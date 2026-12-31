@@ -1,0 +1,160 @@
+# a loop goes through what the property had when it began, also if that is let go meanwhile
+== run 0 use.wyv
+@interface Spot : Struct
+@property int n;
+@property String *name;
+@end
+@interface Bag : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableDictionary<String *, int> *d;
+@property MutableSet<String *> *u;
+@end
+@interface Item : Object
+@property int n;
+@end
+@implementation Item
+@end
+@interface Box : Object
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<Spot> *spots;
+@property (strong) MutableArray<Item *> *items;
+@property (strong) MutableDictionary<String *, Item *> *d;
+@property (strong) Box *next;
+- (void)fill:(int)many from:(int)a;
+- (void)swap;
+- (void)plain;
+- (void)walk:(MutableString *)o;
+- (int)sum:(Array<int> *)xs;
+- (int)over:(MutableArray<int> *)xs;
+@end
+@implementation Box
+- (void)fill:(int)many from:(int)a
+{
+    self.names = [MutableArray array]; self.xs = [MutableArray array]; self.spots = [MutableArray array]; self.items = [MutableArray array]; self.d = [MutableDictionary dictionary];
+    for (int i = a; i < a + many; i++) { Item *t = [[Item alloc] init]; t.n = i; Spot p = { .n = i, .name = [String stringWithFormat:@"a rather long name %d", i] }; [self.names addObject:[String stringWithFormat:@"a rather long name %d", i]]; [self.xs addObject:i]; [self.spots addObject:p]; [self.items addObject:t]; self.d[[String stringWithFormat:@"a rather long name %d", i]] = t; }
+}
+- (void)swap { @autoreleasepool { [self fill:4 from:50]; } @autoreleasepool { [self fill:4 from:90]; } }
+- (void)plain { [self fill:4 from:50]; }
+- (void)walk:(MutableString *)o { for (String *x in self.names) { [self swap]; [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }
+- (int)sum:(Array<int> *)xs { int n = 0; for (int x in xs) { [self swap]; n = n * 10 + x; } return n; }
+- (int)over:(MutableArray<int> *)xs { int n = 0; for (int x in xs) { [self swap]; n = n * 10 + x; } return n; }
+@end
+@interface Loops
++ (void)t0:(Box *)b into:(MutableString *)o;
++ (void)t1:(Box *)b into:(MutableString *)o;
++ (void)t2:(Box *)b into:(MutableString *)o;
++ (void)t3:(Box *)b into:(MutableString *)o;
++ (void)t4:(Box *)b into:(MutableString *)o;
++ (void)t5:(Box *)b into:(MutableString *)o;
++ (void)t6:(Box *)b into:(MutableString *)o;
++ (void)t7:(Box *)b into:(MutableString *)o;
++ (void)t8:(Box *)b into:(MutableString *)o;
++ (void)t9:(Box *)b into:(MutableString *)o;
++ (void)t10:(Box *)b into:(MutableString *)o;
++ (void)t11:(Box *)b into:(MutableString *)o;
++ (void)t12:(Box *)b into:(MutableString *)o;
++ (void)t13:(Box *)b into:(MutableString *)o;
++ (void)t14:(Box *)b into:(MutableString *)o;
++ (void)t15:(Box *)b into:(MutableString *)o;
++ (void)t16:(Box *)b into:(MutableString *)o;
++ (void)t17:(Box *)b into:(MutableString *)o;
++ (void)t18:(Box *)b into:(MutableString *)o;
++ (void)t19:(Box *)b into:(MutableString *)o;
++ (void)t20:(Box *)b into:(MutableString *)o;
++ (void)t21:(Box *)b into:(MutableString *)o;
++ (void)t22:(Box *)b into:(MutableString *)o;
++ (void)t23:(Box *)b into:(MutableString *)o;
++ (void)t24:(Box *)b into:(MutableString *)o;
+@end
+@implementation Loops
++ (void)t0:(Box *)b into:(MutableString *)o { for (String *x in b.names) { @autoreleasepool { [b swap]; } [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }   // names in a pool
++ (void)t1:(Box *)b into:(MutableString *)o { for (int x in b.xs) { @autoreleasepool { [b swap]; } [o appendFormat:@"%d ", x]; } }   // numbers in a pool
++ (void)t2:(Box *)b into:(MutableString *)o { for (Spot x in b.spots) { @autoreleasepool { [b swap]; } [o appendFormat:@"%d ", x.n]; } }   // structs in a pool
++ (void)t3:(Box *)b into:(MutableString *)o { for (Spot x in b.spots) { @autoreleasepool { [b swap]; } String *s = x.name; [o appendFormat:@"%@ ", [s substringFromIndex:19]]; } }   // structs, their strings
++ (void)t4:(Box *)b into:(MutableString *)o { for (auto x in b.xs) { [b swap]; [o appendFormat:@"%d ", x]; } }   // auto
++ (void)t5:(Box *)b into:(MutableString *)o { for (String *x in b.d) { @autoreleasepool { [b swap]; } [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }   // keys in a pool
++ (void)t6:(Box *)b into:(MutableString *)o { [b walk:o]; }   // self in a method
++ (void)t7:(Box *)b into:(MutableString *)o { for (String *x in b.next.names) { @autoreleasepool { [b.next swap]; } [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }   // one deeper
++ (void)t8:(Box *)b into:(MutableString *)o { for (String *x in b.next.names) { @autoreleasepool { b.next = [[Box alloc] init]; [b.next fill:4 from:70]; } [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }   // the owner is replaced
++ (void)t9:(Box *)b into:(MutableString *)o { for (int x in b.next.xs) { @autoreleasepool { b.next = nil; } [o appendFormat:@"%d ", x]; } }   // the owner is nil
++ (void)t10:(Box *)b into:(MutableString *)o { MutableArray<Box *> *all = [MutableArray array]; [all addObject:b]; for (String *x in all[0].names) { @autoreleasepool { [b swap]; } [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }   // in an element
++ (void)t11:(Box *)b into:(MutableString *)o { MutableArray<Box *> *all = [MutableArray array]; [all addObject:b.next]; b.next = nil; for (int x in all[0].xs) { @autoreleasepool { if (all.count > 0) { [all removeObjectAtIndex:0]; } } [o appendFormat:@"%d ", x]; } }   // in an element, taken out
++ (void)t12:(Box *)b into:(MutableString *)o { [b.names enumerateObjectsUsingBlock:^(String *x, UInteger i, BOOL *stop) { [b plain]; [o appendFormat:@"%@ ", [x substringFromIndex:19]]; }]; }   // enumerate names
++ (void)t13:(Box *)b into:(MutableString *)o { __block int n = 0; [b.xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { [b swap]; n += 1; [o appendFormat:@"%d ", x]; }]; }   // enumerate with __block
++ (void)t14:(Box *)b into:(MutableString *)o { [b.d enumerateKeysAndObjectsUsingBlock:^(String *k, Item *v, BOOL *stop) { [b plain]; [o appendFormat:@"%d ", v ? v.n : -1]; }]; }   // enumerate keys and objects
++ (void)t15:(Box *)b into:(MutableString *)o { __block int n = 0; [b.d enumerateKeysAndObjectsUsingBlock:^(String *k, Item *v, BOOL *stop) { [b swap]; n += 1; [o appendFormat:@"%d ", v ? v.n : -1]; }]; }   // enumerate keys, __block
++ (void)t16:(Box *)b into:(MutableString *)o { [o appendFormat:@"%d", [b sum:b.xs]]; }   // as a parameter
++ (void)t17:(Box *)b into:(MutableString *)o { [o appendFormat:@"%d", [b over:b.xs]]; }   // as a parameter that changes
++ (void)t18:(Box *)b into:(MutableString *)o { Bag g; g.xs = [MutableArray array]; for (int i = 0; i < 4; i++) { [g.xs addObject:i]; } for (int x in g.xs) { g.xs = [MutableArray array]; [o appendFormat:@"%d ", x]; } }   // a struct, numbers
++ (void)t19:(Box *)b into:(MutableString *)o { Bag g; for (int i = 0; i < 4; i++) { g.d[[String stringWithFormat:@"%d", i]] = i; } for (String *x in g.d) { g.d = [MutableDictionary dictionary]; [o appendFormat:@"%@ ", x]; } }   // a struct, keys
++ (void)t20:(Box *)b into:(MutableString *)o { Bag g; for (int i = 0; i < 4; i++) { [g.u addObject:[String stringWithFormat:@"%d", i]]; } for (String *x in g.u) { g.u = [MutableSet set]; [o appendFormat:@"%@ ", x]; } }   // a struct, a set
++ (void)t21:(Box *)b into:(MutableString *)o { for (int x in b.xs) { for (int y in b.xs) { if (y == 1) { [b fill:2 from:7]; } [o appendFormat:@"%d", y]; } [o appendFormat:@":%d ", x]; } }   // two loops, one in the other
++ (void)t22:(Box *)b into:(MutableString *)o { for (int x in b.xs) { if (x < 3) { [b.xs addObject:x + 4]; } [o appendFormat:@"%d ", x]; } }   // added to while it goes
++ (void)t23:(Box *)b into:(MutableString *)o { for (int x in b.xs) { if (b.xs.count > 2) { [b.xs removeLastObject]; } [o appendFormat:@"%d ", x]; } }   // taken from while it goes
++ (void)t24:(Box *)b into:(MutableString *)o { Box *t = b.next; b.next = nil; for (int x in t.xs) { @autoreleasepool { t = [[Box alloc] init]; [t fill:4 from:30]; } [o appendFormat:@"%d ", x]; } }   // the variable gets another object
+@end
+int main(void)
+{
+    for (int k = 0; k < 25; k++) {
+        @autoreleasepool {
+            Box *b = [[Box alloc] init]; [b fill:4 from:0]; b.next = [[Box alloc] init]; [b.next fill:4 from:0]; MutableString *o = [MutableString string];
+            switch (k) {
+                case 0: [Loops t0:b into:o]; break;
+                case 1: [Loops t1:b into:o]; break;
+                case 2: [Loops t2:b into:o]; break;
+                case 3: [Loops t3:b into:o]; break;
+                case 4: [Loops t4:b into:o]; break;
+                case 5: [Loops t5:b into:o]; break;
+                case 6: [Loops t6:b into:o]; break;
+                case 7: [Loops t7:b into:o]; break;
+                case 8: [Loops t8:b into:o]; break;
+                case 9: [Loops t9:b into:o]; break;
+                case 10: [Loops t10:b into:o]; break;
+                case 11: [Loops t11:b into:o]; break;
+                case 12: [Loops t12:b into:o]; break;
+                case 13: [Loops t13:b into:o]; break;
+                case 14: [Loops t14:b into:o]; break;
+                case 15: [Loops t15:b into:o]; break;
+                case 16: [Loops t16:b into:o]; break;
+                case 17: [Loops t17:b into:o]; break;
+                case 18: [Loops t18:b into:o]; break;
+                case 19: [Loops t19:b into:o]; break;
+                case 20: [Loops t20:b into:o]; break;
+                case 21: [Loops t21:b into:o]; break;
+                case 22: [Loops t22:b into:o]; break;
+                case 23: [Loops t23:b into:o]; break;
+                case 24: [Loops t24:b into:o]; break;
+            }
+            Log(@"%d: %@", k, o);
+        }
+    }
+    return 0;
+}
+-- gives
+0: 0 1 2 3 
+1: 0 1 2 3 
+2: 0 1 2 3 
+3: 0 1 2 3 
+4: 0 1 2 3 
+5: 0 1 2 3 
+6: 0 1 2 3 
+7: 0 1 2 3 
+8: 0 1 2 3 
+9: 0 1 2 3 
+10: 0 1 2 3 
+11: 0 1 2 3 
+12: 0 1 2 3 
+13: 0 1 2 3 
+14: 0 1 2 3 
+15: 0 1 2 3 
+16: 123
+17: 123
+18: 0 1 2 3 
+19: 0 1 2 3 
+20: 0 1 2 3 
+21: 0123:0 78:1 78:2 78:3 
+22: 0 1 2 3 4 5 6 
+23: 0 1 
+24: 0 1 2 3 

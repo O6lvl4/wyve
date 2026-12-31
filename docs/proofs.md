@@ -1,14 +1,16 @@
 # Proofs and trust
 
-`rattle/prove.py` checks every proof, of the compiler's own source ([`rattle/`](../rattle/README.md)). CI runs it
-whenever that source changes.
+There are two compilers. The `wyvec` of the releases is written in Wyve ([`selfhost/`](../selfhost/README.md)), since 0.7.0. The proofs are about the one in
+Rattle ([`rattle/`](../rattle/README.md)), from which it was carried over: `rattle/prove.py` checks them, and CI runs it whenever that source changes.
+Nothing is proven of the code in Wyve. That it does the same is tested: CI has both compile every program of the tests, and many that are made at
+random, and they have to give the same LLVM IR or the same mistake.
 
 Arithmetic is abstract in every theorem. No algebraic law is assumed, not even
 associativity, so the results hold for floats exactly.
 
 ## Proven
 
-For kernels that `Kernel::verify` accepts:
+For kernels that `Kernel::verify` accepts, in the compiler in Rattle:
 
 | Theorem | Says |
 |---|---|
@@ -17,7 +19,7 @@ For kernels that `Kernel::verify` accepts:
 | `effect-reads` | Memory that `reads(…)` does not lead to cannot influence what is written |
 | `bounds-safe` | With `@bounds`, no access falls outside live memory |
 
-And for the crate `wyve`, which is all of the compiler but the part that calls C: it has no undefined
+And for the crate `wyve`, which is all of that compiler but the part that calls C: it has no undefined
 behavior, whatever source it is given.
 
 Pointers may overlap. A kernel without `restrict` still has one defined result.
@@ -34,7 +36,9 @@ Pointers may overlap. A kernel without `restrict` still has one defined result.
 
 ## Trusted
 
-- Rattle: its prover, compiler and library, and the part of it that writes code for Arm. It is a research preview.
+- For the proofs, Rattle: its prover, compiler and library. It is a research preview.
+- That the compiler in Wyve does what the one in Rattle does, where no test has looked. And that the `wyvec` which built it left nothing in it: each
+  release says in `BUILT-BY` which one that was, and its second and third generation are the same, byte for byte.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.
 - The parser and elaborator, including the rewriting of `&&`, `||`, `? :`, `switch`,
@@ -72,7 +76,7 @@ callee's `restrict` (WVN050) is checked, but not proven.
 
 `wyvec oracle` runs the machine code at `-O0`, `-O2` and `-O3`, and compares every bit,
 including the padding around each buffer, with what the source means. `wyvec` works that out by itself, step by step and without
-LLVM (`rattle/outside/src/oracle.rt`).
+LLVM (`selfhost/Meaning.wyv` and `Oracle.wyv`).
 
 ```console
 $ wyvec oracle examples/saxpy.wyv

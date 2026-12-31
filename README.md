@@ -12,7 +12,8 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The compiler is written in [Rattle](rattle/README.md). Part of it is proven: [what is, and what is not](#what-is-proven-and-what-is-not).
+The compiler is [written in Wyve](selfhost/README.md) and builds itself. A second one, in [Rattle](rattle/README.md), is held against it, and a part of that one is proven:
+[what is, and what is not](#what-is-proven-and-what-is-not).
 
 ```objc
 @interface Mix
@@ -65,14 +66,30 @@ error[WVN050]: `voice` is passed both as `input` and as `output`, and one is `re
 
 ## Kernels and functions
 
-- A **kernel** is one loop over `float`s, like `add` above. Everything about it must be
-  proven, or it is refused.
+- A **kernel** is one loop over `float`s, like `add` above. That it keeps its contracts must
+  be clear when it is compiled, or it is refused.
 - A **function** may use the rest of the language: structs and methods, strings, `while`,
   recursion, buffers. What could go wrong is checked as it runs, so an index past the end,
   an integer overflow or a division by zero stops the program.
 
 You do not choose. A definition that needs more than a kernel can express is a function,
 and one file can hold both.
+
+## What comes with it
+
+Strings, arrays, dictionaries and sets, files, `Result`s for what can fail, JSON, regular expressions, `Data` with Base64, and dates with their formats:
+none of it needs an `#import`, and a program has only what it uses. [The language](docs/language.md) has them all.
+
+```objc
+int main(void)
+{
+    Result<JSON *> *r = [JSON JSONWithString:@"{\"user\": {\"name\": \"Ann\", \"langs\": [\"objc\", \"wyve\"]}}"];
+    if (!r.ok) { return 1; }
+    Result<JSON *> *langs = [r.value valueForKeyPath:@"user.langs"];
+    if (langs.ok) { Log(@"%zu: %@", langs.value.count, [langs.value JSONString]); }   // 2: ["objc","wyve"]
+    return 0;
+}
+```
 
 ## Get it
 
@@ -98,7 +115,7 @@ $ ./wyvec-macos-arm64/wyvec --version
 The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
 at first.
 
-How to build it is in [`rattle/`](rattle/README.md).
+How to build it from its sources, with the release before, is in [`selfhost/`](selfhost/README.md#building-it).
 
 | Command | Does |
 |---|---|
@@ -135,18 +152,22 @@ declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which 
 
 ## What is proven, and what is not
 
-Proven, about the meaning of the source and for all inputs:
+The proofs are about the compiler in Rattle, and not about the `wyvec` that you download. That one is written in Wyve, and nothing of its own code is
+proven. CI holds the two against each other, on all programs of the tests and on many that are made at random: they have to take and refuse the same
+ones, and to write the same LLVM IR.
+
+Proven of the compiler in Rattle, about the meaning of the source and for all inputs:
 
 - An accepted kernel with `@effect` writes only what `writes(…)` names, and what it writes depends
   only on what `reads(…)` names.
 - An accepted kernel with `@bounds` touches only live memory, if its caller passes buffers that long.
 - Vectorizing an accepted kernel with `@vectorize` gives exactly the scalar result, floats included,
   if its caller keeps the `restrict` promise.
-- The library that holds the compiler has no undefined behavior, whatever source it is given. This is
+- The library that holds that compiler has no undefined behavior, whatever source it is given. This is
   about Rattle's intermediate representation, and does not cover the part that calls C.
 
 Not proven, but tested: everything about functions, among it that they never leave live memory; the
-lowering of kernels and functions; and the optimizer.
+lowering of kernels and functions; the optimizer; and that the compiler in Wyve does what the one in Rattle does.
 
 Trusted: Rattle, the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
 from other languages keeping the contracts. `wyvec oracle` compares the machine code with the
@@ -168,7 +189,8 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
-- [The compiler](rattle/README.md): how it is built, and what is proven of it
+- [The compiler](selfhost/README.md): how it is built, and what is in which file
+- [The compiler in Rattle](rattle/README.md): what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Debugging](docs/debugging.md): breakpoints and variables in LLDB and Xcode
 - [Other editors](docs/editors.md): completion, definitions and renaming through clangd
