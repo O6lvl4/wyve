@@ -9,6 +9,7 @@
 #import "Facts.wyv"
 #import "Spans.wyv"
 #import "Halves.wyv"
+#import "Carried.wyv"
 #import "Freed.wyv"
 #import "Smalls.wyv"
 #import "Sweep.wyv"
@@ -678,6 +679,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 {
     MutableArray<Code *> *halves = [Halves loop:c body:b];
     if (halves) { return halves; }
+    // each round waits for the one before, so that several at once are of no use
+    MutableArray<Code *> *kept = [Carried loop:c body:b];
+    if (kept) { return kept; }
     MutableArray<Code *> *free = [self freed:c body:b];
     if (free || !self.f) { return free; }
     Anew *u = [Sweeping unsigned:c body:b];

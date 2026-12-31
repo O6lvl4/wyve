@@ -98,7 +98,7 @@ have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a para
 
 ## The optimizer
 
-[`Rounds.wyv`](Rounds.wyv) looks at each loop and asks who takes it. [`Halves.wyv`](Halves.wyv), [`Freed.wyv`](Freed.wyv) and [`Smalls.wyv`](Smalls.wyv) take some, and the sweeps the rest: these write a loop over
+[`Rounds.wyv`](Rounds.wyv) looks at each loop and asks who takes it. [`Halves.wyv`](Halves.wyv), [`Carried.wyv`](Carried.wyv), [`Freed.wyv`](Freed.wyv) and [`Smalls.wyv`](Smalls.wyv) take some, and the sweeps the rest: these write a loop over
 arrays so that nothing in its rounds can stop the program, and LLVM can do several at once.
 
 - [`Sweep.wyv`](Sweep.wyv) has what is known of a loop, and makes a round of it that cannot stop.
