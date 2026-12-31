@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{fields_name, enough, enough_of_sums, is_known_division, named_for, sum_marks, tall_some, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
+use crate::packed::{CALM, TALL_CALM, fields_name, enough, enough_of_sums, is_known_division, named_for, sum_marks, tall_some, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -1796,8 +1796,8 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
             None => only_set(&all),
         };
         let of: Vec<&Val> = match one {
-            Some((y, e)) if pairs && is_near && x == y && w.set.len() == 1 => match added(x, e) {
-                Some(Val::Bin(L, Op::Mul, a, b)) => vec![&**a, &**b],
+            Some((y, e)) if (pairs || chosen.is_none()) && is_near && x == y && w.set.len() == 1 => match added(x, e) {
+                Some(Val::Bin(L, Op::Mul, a, b)) if pairs => vec![&**a, &**b],
                 Some(e) => vec![e],
                 None => Vec::new(),
             },
@@ -1816,7 +1816,7 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         if from.is_empty() || from.len() < of.len() {
             rows
         } else {
-            all_at_once(i, x, &from, chosen.map(|c| (c.2, c.3)), rows)
+            all_at_once(i, x, &from, chosen.map(|c| (c.2, c.3)), pairs, rows)
         }
     } else if w.totals.is_empty() {
         let too_much = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
@@ -1906,8 +1906,8 @@ const TALL_FROM: u64 = 48;
 
 /// The sum `s` of a run of long numbers in one step, or of the products of two, if they are small, and else as `rows` does it. `from`: the
 /// arrays, and where the run begins in each. `some`: only those that compare so with a number.
-fn all_at_once(i: &str, s: &str, from: &[(String, Val)], some: Option<(String, Val)>, rows: Code) -> Code {
-    let limit: u64 = if from.len() == 1 { 1 << 31 } else { 1 << 26 };
+fn all_at_once(i: &str, s: &str, from: &[(String, Val)], some: Option<(String, Val)>, pairs: bool, rows: Code) -> Code {
+    let limit: u64 = if !pairs { 1 << 56 } else if from.len() == 1 { 1 << 31 } else { 1 << 26 };
     let is_small = |a: &str, at: Val| {
         let e = Val::Load(L, String::from(a), String::from(WITHIN), Box::new(at));
         cmp(WORD, Op::Lt, bin(Op::Wrap, Val::Bits(L, WORD, Box::new(e)), u64_of(limit)), u64_of(2 * limit))
@@ -1915,7 +1915,7 @@ fn all_at_once(i: &str, s: &str, from: &[(String, Val)], some: Option<(String, V
     let near = cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0));
     let (how, with) = match some {
         Some((how, k)) => (how, vec![k]),
-        None => (String::from(if from.len() == 1 { TALL } else { TALL_DOT }), Vec::new()),
+        None => (String::from(if !pairs { TALL_CALM } else if from.len() == 1 { TALL } else { TALL_DOT }), Vec::new()),
     };
     let each = from.iter().map(|(a, at)| (a.clone(), String::from(WITHIN), at.clone())).collect();
     let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: each, with, count: uv(ROW), how });
@@ -2411,6 +2411,24 @@ fn is_quiet(s: &Code, i: &str, names: &[String], loops: &mut usize) -> bool {
 
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
 /// `i` on. The rounds that are left do the rest.
+/// Rows of a long run of `int`s, as long as neither the sum so far nor one on the way is far from 0. The loop after it does the rest.
+fn calm_rows(i: &str, s: &str, from: Place) -> Code {
+    const GOES: &str = ".calm";
+    let below = |a: Val, b: Val| cmp(WORD, Op::Lt, a, b);
+    let near = |x: Val, bits: u64| cmp(T, Op::Eq, int(Op::BitAnd, int(Op::Wrap, x, lit(T, 1 << bits)), lit(T, (u32::MAX << (bits + 1)) as u64)), lit(T, 0));
+    let first = Val::Load(T, from.0.clone(), from.1.clone(), Box::new(from.2.clone()));
+    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: vec![from], with: Vec::new(), count: uv(ROW), how: String::from(CALM) });
+    let more = Val::Conv(L, T, Box::new(of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 31))));
+    let on = seq(put(T, s, int(Op::Wrap, var(T, s), more)), set_word(i, bin(Op::Wrap, uv(i), uv(ROW))));
+    let stop = || set_word(GOES, u64_of(0));
+    let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
+    let turn = seq(row, seq(set_word(CAP, u64_of(4096)), seq(sum, branch(below(uv(RUN), u64_of(1 << 32)), on, stop()))));
+    let turn = branch(below(uv(i), uv(UNTIL)), branch(near(var(T, s), 29), turn, stop()), stop());
+    // a large one at the beginning tells that others are likely
+    let start = branch(near(first, 18), set_word(GOES, u64_of(1)), stop());
+    seq(set_word(CAP, u64_of(SWEEP)), seq(start, repeat(cmp(WORD, Op::Ne, uv(GOES), u64_of(0)), turn)))
+}
+
 /// `ps[i].x += ps[i].vx; ps[i].y += ps[i].vy;`, if all fields are `int`s: many structs at a time, for which only Arm has a mark.
 fn struct_rounds(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let mut all = Vec::new();
@@ -2590,6 +2608,8 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
                     }
                 }
             }
+            // `s += xs[i]` and nothing else
+            let both_plain = if !long && some.is_none() && added(s, e).map_or(false, |e| is_load(e)) { words.from.first().cloned() } else { None };
             let how = words.sum_text(long)?;
             let said = Packed { said: String::from(RUN), to: None, from: words.from, with: words.with, count: uv(ROW), how };
             let (more, not) = sum_marks(long);
@@ -2614,8 +2634,12 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             if !w.pairs {
                 // Longer sums of `int`s are quicker by their parts, for which LLVM takes the widest vectors: 1,000 numbers took up to 2.9
                 // times as long in rows. In 64 bits the rows took a quarter to an eighth of the time
-                let many = if long { rows(said, uv(UNTIL), FIRST, most) } else { Code::Skip };
-                return Some(branch(cmp(WORD, Op::Gt, left.clone(), u64_of(FIRST)), many, once));
+                let many = match (long, both_plain) {
+                    (true, _) => rows(said, uv(UNTIL), FIRST, most),
+                    (_, Some(from)) => calm_rows(&i, s, from),
+                    _ => Code::Skip,
+                };
+                return Some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(FIRST)), once, many));
             }
             // On Arm a long one is taken by the mark, or by its parts
             let many = match both {

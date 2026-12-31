@@ -211,6 +211,15 @@ pub fn tall_some(arm: bool, how: &str) -> String {
     let t = if arm { include_str!("sources/tall_some.ll") } else { include_str!("sources/tall_some_plain.ll") };
     t.replace("WHERE", how)
 }
+/// The sum of a run whose sums on the way are looked at, if there are vectors
+pub fn calm(vectors: bool, long: bool) -> &'static str {
+    match (vectors, long) {
+        (true, false) => include_str!("sources/calm.ll"),
+        (true, true) => include_str!("sources/tall_calm.ll"),
+        (false, false) => include_str!("sources/calm_none.ll"),
+        (false, true) => include_str!("sources/tall_calm_none.ll"),
+    }
+}
 /// The same for products
 pub fn tall_dot(arm: bool) -> &'static str {
     if arm { include_str!("sources/tall_dot.ll") } else { include_str!("sources/tall_dot_plain.ll") }

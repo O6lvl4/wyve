@@ -77,6 +77,10 @@ const SIZES_LONG: &str = "sizes_long";
 const SIZES_BESIDE_LONG: &str = "sizes_beside_long";
 /// The sum of a run of numbers with 64 bits, and 2^62 more, if all are from -2^31 to 2^31, and else 2^63: see `tall.ll`
 pub const TALL: &str = "tall";
+/// The sum of a run of `int`s and 2^31 more, or 2^32 if one of the sums on the way was far from 0; and the same of long numbers, with 2^62
+/// and 2^63: see `calm.ll`. On x86, which has no mark
+pub const CALM: &str = "calm";
+pub const TALL_CALM: &str = "tall_calm";
 /// Before the word for how the numbers that count compare with another one, which has to fit as well: see `tall_some.ll`
 const TALL_SOME: &str = "tall_s";
 /// The same for the products of two arrays: see `tall_dot.ll`
@@ -215,7 +219,23 @@ pub fn tall_some(op: Op) -> Option<String> {
 }
 
 pub fn is_tall(how: &str) -> bool {
-    how == TALL || how == TALL_DOT || how.starts_with(TALL_SOME)
+    how == TALL || how == TALL_DOT || how == TALL_CALM || how.starts_with(TALL_SOME)
+}
+
+/// What `calm` and `tall_calm` give.
+pub fn sum_of_calm(xs: &[i64], long: bool) -> u64 {
+    let (lanes, far) = if long { (16, 1i128 << 57) } else { (32, 1i128 << 25) };
+    let many = xs.len() / lanes * lanes;
+    // one more for what is left over
+    let mut sums = vec![0i128; lanes + 1];
+    for (k, x) in xs.iter().enumerate() {
+        let s = &mut sums[if k < many { k % lanes } else { lanes }];
+        *s += *x as i128;
+        if *s < -far || *s >= far {
+            return if long { 1 << 63 } else { 1 << 32 };
+        }
+    }
+    (sums.iter().sum::<i128>() + if long { 1 << 62 } else { 1 << 31 }) as u64
 }
 
 /// What `tall_some` gives.
@@ -860,6 +880,9 @@ fn fours(k: i32) -> String {
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
+    if how == CALM || how == TALL_CALM {
+        return String::from(crate::sources::calm(arm || x86, how == TALL_CALM));
+    }
     if is_sizes(how) {
         return sizes(how);
     }

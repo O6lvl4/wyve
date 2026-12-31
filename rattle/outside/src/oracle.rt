@@ -536,6 +536,15 @@ impl<'a> Frame<'a> {
             }
             return Ok(0);
         }
+        if p.how == packed::CALM || p.how == packed::TALL_CALM {
+            let from = self.eval(m, &p.from[0].2)?;
+            let mut all = Vec::new();
+            for j in 0..n {
+                let x = m.get(self.at(&p.from[0].0, &p.from[0].1, from.wrapping_add(j))?)?;
+                all.push(if p.how == packed::CALM { x as u32 as i32 as i64 } else { x as i64 });
+            }
+            return Ok(packed::sum_of_calm(&all, p.how == packed::TALL_CALM));
+        }
         if packed::is_tall(&p.how) {
             let mut each: Vec<Vec<u64>> = Vec::new();
             for of in p.from.iter() {
