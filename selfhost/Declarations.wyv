@@ -12,7 +12,7 @@
 + (BOOL)isOwnPart:(String *)symbol;
 @end
 @implementation Declared
-+ (BOOL)isOwnPart:(String *)symbol { return [symbol isEqualToString:@"wyve_base64_to"] || [symbol isEqualToString:@"wyve_base64_from"]; }
++ (BOOL)isOwnPart:(String *)symbol { return [@[@"wyve_base64_to", @"wyve_base64_from", @"wyve_sha256", @"wyve_crc32c"] containsObject:symbol]; }
 @end
 /// What the attributes of a property say: is it `readonly`, is it `strong`, and which word said how it is held, on which line
 @interface Traits : Struct
