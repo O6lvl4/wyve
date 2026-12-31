@@ -1,0 +1,157 @@
+// Holds `selfhost/Bindings.wyv` against programs of which it is known what each name means, and against every program that it is given:
+//
+//     wyvec run selfhost/scripts/bindings.wyv -- rattle/wyve/src/sources tests/*.wyv
+//
+// Of these each use has to be of a declaration that is in reach there, a name that is found nowhere may not be that of a variable of the method, and a second time the same comes out.
+// The folder is the one with the library's texts. Prints what is wrong, and then ends with 1.
+
+#import "../Lexer.wyv"
+#import "../Names.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Parser.wyv"
+#import "../Statements.wyv"
+#import "../Declarations.wyv"
+#import "../Walk.wyv"
+#import "../Files.wyv"
+#import "../Join.wyv"
+#import "../Program.wyv"
+#import "../Bindings.wyv"
+
+/// Puts a statement at a place, counting places as `Bindings` does. Only for this test: no pass does so yet.
+@interface Putter : Object
+@property UInteger next;
+@property UInteger at;
+@property (strong) Stmt *what;
+- (void)put:(Array<Stmt *> *)body into:(MutableArray<Stmt *> *)out;
+@end
+@implementation Putter
+- (void)put:(Array<Stmt *> *)body into:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if (self.next == self.at) { [out addObject:self.what]; }
+        self.next += s.kind == LoopStmt ? 2 : 1; Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+        if ([Bindings hasBody:s]) { [self put:s.body into:new.body]; }
+        if ([Bindings hasOther:s]) { [self put:s.other into:new.other]; }
+        [out addObject:new];
+    }
+    if (self.next == self.at) { [out addObject:self.what]; }
+    self.next += 1;
+}
+@end
+
+@interface Tried : Object
+@property UInteger wrong;
+@property UInteger looked;
+@property UInteger methods;
+- (void)not:(String *)what;
+- (Method *)method:(String *)lines;
+/// `uses`: the names in the order they are used, each with the line where what it means is declared, `x10 i11`, and 0 for none. `lines` is the body
+/// of a method that gets a number `n`, an array `m` and a struct `p`
+- (void)in:(String *)name body:(String *)lines uses:(String *)uses;
+- (void)moving;
+- (void)program:(String *)path sources:(String *)sources;
+- (void)method:(Method *)m path:(String *)path;
+@end
+@implementation Tried
+- (void)not:(String *)what { self.wrong += 1; Log(@"%@", what); }
+- (Method *)method:(String *)lines
+{
+    Lexer lexer = [Lexer new]; lexer.text = lines; lexer.line = 1;
+    if (![lexer readAll]) { [self not:[@"cannot be read: " stringByAppendingString:lexer.why]]; return nil; }
+    Namer n = [Namer new]; if (![n read:lexer.tokens]) { [self not:[@"cannot be read: " stringByAppendingString:n.why]]; return nil; }
+    Parser p = [Parser new]; [p.tokens addObjectsFromArray:n.tokens]; Module *m = [Module empty]; [p moduleInto:m];
+    if (p.why.length > 0) { [self not:[String stringWithFormat:@"cannot be read: line %zu: %@", p.whyLine, p.why]]; return nil; }
+    return m.implementations[0].methods[0];
+}
+- (void)in:(String *)name body:(String *)lines uses:(String *)uses
+{
+    String *head = @"@interface P : Struct\n@property int x;\n@end\n@interface T : Object\n@property int x;\n- (int)f:(int)n in:(MutableArray<int> *)m at:(P)p;\n@end\n@implementation T\n- (int)f:(int)n in:(MutableArray<int> *)m at:(P)p {\n";
+    self.looked += 1; Method *m = [self method:[String stringWithFormat:@"%@%@\n}\n@end\n", head, lines]];
+    if (!m) { return; }
+    [self method:m path:name];
+    Bindings *b = [Bindings of:m]; MutableArray<String *> *all = [MutableArray array];
+    for (NameUse u in b.uses) { [all addObject:[String stringWithFormat:@"%@%zu", u.name, u.binding == 0 ? 0 : b.all[u.binding - 1].line]]; }
+    String *out = [all componentsJoinedByString:@" "];
+    if (![out isEqualToString:uses]) { [self not:[String stringWithFormat:@"%@\n  should be %@\n  and is    %@\n%@", name, uses, out, [b written]]]; }
+}
+/// The example of #895
+- (void)moving
+{
+    self.looked += 1;
+    Method *m = [self method:@"int main(void) {\n    int x[] = { 10, 20, 30 };\n    for (UInteger i = 0; i < 1; i++) { Log(@\"first = %d\", x[i]); }\n    for (UInteger i = 2; i < 3; i++) { Log(@\"second = %d\", x[i]); }\n    return 0;\n}\n"];
+    if (!m) { return; }
+    Bindings *b = [Bindings of:m]; MutableArray<NameUse> *x = [MutableArray array]; MutableArray<NameUse> *i = [MutableArray array];
+    // the uses in the two `Log`s: behind the numbers that `x` begins with
+    for (NameUse u in b.uses) { if (u.line < 3) { continue; } if ([u.name isEqualToString:@"x"]) { [x addObject:u]; } else { [i addObject:u]; } }
+    if (x.count != 2 || i.count != 2) { [self not:[@"two uses of each are to be found:\n" stringByAppendingString:[b written]]]; return; }
+    if (x[0].binding == 0 || x[0].binding != x[1].binding) { [self not:@"`x` is one array in both loops"]; }
+    if (i[0].binding == 0 || i[1].binding == 0 || i[0].binding == i[1].binding) { [self not:@"`i` is another variable in each loop"]; }
+    MutableArray<Stmt *> *loops = [MutableArray array]; for (Stmt *s in m.body) { if (s.kind == LoopStmt) { [loops addObject:s]; } }
+    Expr *first = loops[0].body[0].exprs[1]; Expr *second = loops[1].body[0].exprs[1];
+    if (![first isSame:second]) { [self not:@"the two `x[i]` have one shape"]; }
+    UInteger from = x[0].place; UInteger to = x[1].place; Array<UInteger> *fine = @[from, from + 1];
+    for (UInteger at in fine) {
+        String *why = [b refuses:first from:from to:at];
+        if (why.length > 0) { [self not:[@"it may stand there: " stringByAppendingString:why]]; continue; }
+        Putter *p = [[Putter alloc] init]; p.at = at; p.what = [Stmt doing:first line:3]; Method *new = [Method with:m.sig]; [p put:m.body into:new.body];
+        Bindings *now = [Bindings of:new]; UInteger same = 0;
+        for (NameUse u in now.uses) { if (u.line == 3 && (u.binding == x[0].binding || u.binding == i[0].binding)) { same += 1; } }
+        if (same != 4) { [self not:[String stringWithFormat:@"put at place %zu it means something else:\n%@", at, [now written]]]; }
+    }
+    String *was = [b written];
+    String *why = [b refuses:first from:from to:to]; if (![why isEqualToString:@"`i` is declared at line 3, and is another one at line 4, declared at line 4"]) { [self not:[@"into the second loop: " stringByAppendingString:why]]; }
+    // behind the first loop is in front of the second
+    why = [b refuses:first from:from to:from + 2]; if (![why isEqualToString:@"`i` is declared at line 3, and is not in reach at line 4"]) { [self not:[String stringWithFormat:@"behind the first loop: %@\n%@", why, was]]; }
+    // and so with a variable that is declared in the loop
+    Method *inner = [self method:@"int main(void) {\n    int n = 0;\n    while (n < 3) {\n        int k = n;\n        n = k + 1;\n    }\n    return n;\n}\n"];
+    if (!inner) { return; }
+    Bindings *c = [Bindings of:inner]; UInteger at = 0; for (NameUse u in c.uses) { if ([u.name isEqualToString:@"k"]) { at = u.place; } }
+    why = [c refuses:inner.body[1].body[1].exprs[0] from:at to:c.lines.count - 1]; if (![why isEqualToString:@"`k` is declared at line 4, and is not in reach at line 7"]) { [self not:[@"behind the `while`: " stringByAppendingString:why]]; }
+    why = [b refuses:first from:from to:b.lines.count]; if (why.length == 0) { [self not:@"there is no such place"]; }
+    if (![[[Bindings of:m] written] isEqualToString:was]) { [self not:@"what is refused changes nothing"]; }
+}
+- (void)method:(Method *)m path:(String *)path
+{
+    self.methods += 1; Bindings *b = [Bindings of:m]; String *at = [String stringWithFormat:@"%@: `%@`", path, m.sig.selector];
+    if (![[b written] isEqualToString:[[Bindings of:m] written]]) { [self not:[at stringByAppendingString:@" comes out in two ways"]]; }
+    for (Binding d in b.all) { if (d.from > d.to + 1 || d.to >= b.lines.count) { [self not:[String stringWithFormat:@"%@: `%@` is in reach nowhere", at, d.name]]; } }
+    for (NameUse u in b.uses) {
+        if ([b meaning:u.name at:u.place] != u.binding) { [self not:[String stringWithFormat:@"%@: line %zu: `%@` is found in two ways", at, u.line & 0xffffffff, u.name]]; }
+        if (u.binding > 0) { continue; }
+        // it is a constant or the like then, and none of the variables, but for one in what it begins with
+        for (Binding d in b.all) { if ([d.name isEqualToString:u.name] && d.line != u.line) { [self not:[String stringWithFormat:@"%@: line %zu: `%@` is not found", at, u.line & 0xffffffff, u.name]]; break; } }
+    }
+}
+- (void)program:(String *)path sources:(String *)sources
+{
+    Loader *all = [[Loader alloc] init]; all.sources = sources; [all load:path];
+    if (all.bySystem || [all failed]) { return; }
+    Whole *w = [[Whole alloc] init]; w.files = all;
+    if (![w join]) { return; }
+    self.looked += 1; Module *m = w.joiner.module;
+    for (Named *n in m.implementations) { for (Method *one in n.methods) { [self method:one path:path]; } }
+}
+@end
+
+int main(void)
+{
+    Tried *h = [[Tried alloc] init];
+    [h moving];
+    // the first line of each body is line 10
+    [h in:@"parameters, and a variable that begins with one" body:@"int a = n;\nint b = a + n;\nreturn b;" uses:@"n9 a10 n9 b11"];
+    [h in:@"what is assigned to, and what is sent a message" body:@"int a = 1;\na = n;\na += 1;\n[m addObject:a];\nm[0] = a;\nreturn a;" uses:@"a10 n9 a10 m9 a10 m9 a10 a10"];
+    [h in:@"fields and selectors are no variables" body:@"int x = 1;\nint count = 2;\np.x = x;\nreturn p.x + (int)m.count + count + self.x;" uses:@"p9 x10 p9 m9 count11 self9"];
+    [h in:@"one name in two places, one after the other" body:@"if (n > 0) {\nint a = 1; n = a;\n} else {\nint a = 2; n = a;\n}\nint a = 3; return a;" uses:@"n9 n9 a11 n9 a13 a15"];
+    [h in:@"a `while` asks for what is outside of it" body:@"int a = 0;\nwhile (a < n) {\nint b = a;\na = b + 1;\n}\nreturn a;" uses:@"a10 n9 a10 a10 b12 a10"];
+    [h in:@"a loop over an array" body:@"int s = 0;\nfor (int v in m) { s += v; }\nfor (int v in m) { s += v; }\nreturn s;" uses:@"m9 m9 m9 .each.m.v11 s10 v11 m9 m9 m9 .each.m.v12 s10 v12 s10"];
+    [h in:@"what a block gets, has of its own, and takes from around it" body:@"int k = 1;\nint (^f)(int a) = ^(int a) {\nint c = a + k;\nreturn c + n;\n};\nreturn f(n) + k;" uses:@"a11 k10 c12 n9 f11 n9 k10"];
+    [h in:@"what a block gets may have a name from around it" body:@"int a = 1;\nint (^f)(int a) = ^(int a) { return a; };\nreturn f(a) + a;" uses:@"a11 f11 a10 a10"];
+    [h in:@"a block in a block" body:@"int k = 1;\nint (^f)(int a) = ^(int a) {\nint (^g)(int b) = ^(int b) { return a + b + k; };\nreturn g(a);\n};\nreturn f(k);" uses:@"a11 b12 k10 g12 a11 f11 k10"];
+    [h in:@"a variable is not there in what it begins with" body:@"int b = b;\nreturn b;" uses:@"b0 b10"];
+    [h in:@"behind a block its names are gone" body:@"int a = 1;\nreturn [m each:^(int a) { return a; } with:a];" uses:@"m9 a11 a10"];
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [h program:given[k] sources:given[1]]; } }
+    if (h.wrong == 0) { Log(@"%zu programs, %zu methods of them: each name means what it should", h.looked, h.methods); }
+    return h.wrong == 0 ? 0 : 1;
+}
