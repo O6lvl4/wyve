@@ -17,17 +17,59 @@ static void mark(void)
     __asm__ volatile("mvni v0.4s, #0x80, lsl #24\nsqadd v0.4s, v0.4s, v0.4s" ::: "v0");
 #endif
 }
-hew 0.4.17 — read code the way a model should
-
-  hew <file> [--lines A-B] [--symbol NAME] [--grep RE] [--around N] [--head N] [--tail N] [--clip N]
-  hew outline <file|dir> [--max N]
-  hew read-json <file> [--max-chars N]
-  hew grep <RE> [path...] [--per-file N] [--max-files N]
-  hew tree <dir> [--depth N]
-  hew init [--global]                 add the note that tells an agent to read code with hew to CLAUDE.md
-
-Output is numbered so you can come back with --lines; long lines are clipped; gaps are marked.
---symbol knows Almide, Rust, Go, Python, JavaScript and TypeScript through gramide's grammars, built
-in (a file mid-edit is read through its recovered declarations, and labelled so), and .jsx/.tsx
-through declaration heuristics. Set HEW_OUTLINE_BIN to an external outline program (a path in, the
-outline JSON out) for any other language.
+#define ONE(name) extern int64_t LongSums_##name##_count_than_from_(const int64_t *, size_t, int64_t, int64_t)
+ONE(above); ONE(least); ONE(below); ONE(most);
+extern int64_t LongSums_all_count_from_(const int64_t *, size_t, int64_t);
+extern int64_t LongSums_where_add_count_than_from_(const int64_t *, const int64_t *, size_t, int64_t, int64_t);
+static int64_t xs[3000], ys[3000];
+static int64_t wide(void) { return (int64_t)((uint64_t)any() << 32 | any()); }
+static int64_t call(int way, size_t n, int64_t k, int64_t from)
+{
+    switch (way) {
+    case 0: return LongSums_all_count_from_(xs, n, from);
+    case 1: return LongSums_above_count_than_from_(xs, n, k, from);
+    case 2: return LongSums_least_count_than_from_(xs, n, k, from);
+    case 3: return LongSums_below_count_than_from_(xs, n, k, from);
+    case 4: return LongSums_most_count_than_from_(xs, n, k, from);
+    default: return LongSums_where_add_count_than_from_(xs, ys, n, k, from);
+    }
+}
+int main(void)
+{
+    static const int64_t odd[] = {INT64_C(2147483648), INT64_C(-2147483649), INT64_C(4294967296), INT64_C(-4294967297), INT64_MAX, INT64_MIN, INT64_C(1) << 40};
+    int wrong = 0, fit = 0, not = 0, large = 0;
+    for (int r = 0; r < 12000; r++) {
+        size_t n = any() % (r % 4 ? 200 : 3000);
+        int how = r % 5;
+        for (size_t i = 0; i < n; i++) {
+            xs[i] = how == 0 ? (int32_t)any() : how == 1 ? (int)(any() % 2001) - 1000 : how == 2 ? INT32_MIN : how == 3 ? (any() & 1 ? INT32_MAX : INT32_MIN) : (int)(any() % 7);
+            ys[i] = (int32_t)any();
+        }
+        if (n > 0 && any() % 3 == 0) {
+            xs[any() % n] = odd[any() % 7];
+            ys[any() % n] = odd[any() % 7];
+            large++;
+        }
+        int64_t k = any() % 4 == 0 ? odd[any() % 7] : any() % 3 == 0 && n ? xs[any() % n] : any() % 2 ? (int32_t)any() : (int)(any() % 9);
+        int64_t from = any() % 5 ? wide() >> (any() % 60) : (any() & 1 ? 1 : -1) * (INT64_MAX - (int64_t)any() * 64);
+        for (int way = 0; way < 6; way++) {
+            if (any() % 4 == 0) mark();
+            int64_t s = from;
+            int bad = 0;
+            for (size_t i = 0; !bad && i < n; i++) {
+                int64_t x = xs[i];
+                if (way == 0 || way == 5 && x > k || way == 1 && x > k || way == 2 && x >= k || way == 3 && x < k || way == 4 && x <= k) bad = __builtin_add_overflow(s, way == 5 ? ys[i] : x, &s);
+            }
+            if (bad) {
+                if (not++ < 120 && !STOPS(call(way, n, k, from))) { wrong++; printf("way %d, %zu: does not stop\n", way, n); }
+                continue;
+            }
+            int64_t got = call(way, n, k, from);
+            fit++;
+            if (got != s) { wrong++; printf("way %d, %zu from %lld above %lld: %lld and not %lld\n", way, n, (long long)from, (long long)k, (long long)got, (long long)s); }
+        }
+    }
+    printf("%d wrong, ", wrong);
+    puts(fit > 50000 && not > 120 && large > 3000 ? "enough of both" : "too few of a kind");
+    return wrong != 0;
+}

@@ -170,6 +170,9 @@
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be
 + (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs;
 + (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs most:(Int64)most;
+/// `for (x in v) { s += x; }`, where the element has a name that is read in one statement and nowhere else: the round with the element itself there, so that it
+/// reads as `s += v[i]`; or `nil`. `last` gives the name its last value, for after the loop
++ (MutableArray<Code *> *)withoutName:(Val *)c body:(Array<Code *> *)b last:(Code *)last;
 /// Which variables only have something added, so that the order does not matter: `totals`, and of these `longs`
 + (void)find:(Sweep *)w totalsIn:(Array<Code *> *)all brought:(Array<String *> *)from;
 /// The sums in 64 bits. NO if one is used for something else as well
@@ -672,7 +675,42 @@
     [out addObject:[Asking word:i to:[Val make:Add of:[Swept word:i] and:[Val count:1]]]];
     return [Sweeping swept:f while:c body:out signs:signs pairs:pairs most:45];
 }
-+ (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs { return [Sweeping swept:f while:c body:b signs:signs pairs:pairs most:12]; }
++ (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
+{
+    Code *last = [Code make:SetCode]; MutableArray<Code *> *round = [Sweeping withoutName:c body:b last:last];
+    if (round) {
+        MutableArray<Code *> *all = [Sweeping swept:f while:c body:round signs:signs pairs:pairs most:12];
+        if (all) { [all addObject:last]; return [Asking one:[Asking when:c then:all]]; }
+    }
+    return [Sweeping swept:f while:c body:b signs:signs pairs:pairs most:12];
+}
++ (MutableArray<Code *> *)withoutName:(Val *)c body:(Array<Code *> *)b last:(Code *)last
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    MutableArray<Code *> *all = [Swept withoutStep:b of:u.i];
+    if (!all) { return nil; }
+    MutableArray<Code *> *parts = [Asking doing:all];
+    if (parts.count != 2) { return nil; }
+    Code *first = parts[0]; Code *one = parts[1]; Code *set = one; Val *test = nil; String *i = u.i;
+    if (first.kind != SetCode) { return nil; }
+    Val *load = first.values[0]; String *x = first.name;
+    if (load.kind != LoadVal) { return nil; }
+    if (one.kind == IfCode) {
+        if ([Asking doing:one.otherwise].count > 0) { return nil; }
+        Code *in = [Packing only:one.body]; if (!in) { return nil; }
+        set = in; test = one.values[0];
+    }
+    if (set.kind != SetCode) { return nil; }
+    String *s = set.name; BOOL isRead = [Swept does:set.values[0] read:x];
+    if (test && !isRead) { isRead = [Swept does:test read:x]; }
+    if ([x isEqualToString:i] || [s isEqualToString:x] || [s isEqualToString:i] || [Swept does:load read:x] || [Swept does:load read:s] || !isRead) { return nil; }
+    MutableArray<NewName *> *names = [MutableArray array]; [names addObject:[NewName of:x is:load]]; Val *at = [Swept word:i]; Val *by = [Val count:1];
+    MutableArray<Code *> *round = [Renamed in:@[one] names:names]; [round addObject:[Asking word:i to:[Val make:Add of:at and:by]]];
+    MutableArray<NewName *> *back = [MutableArray array]; [back addObject:[NewName of:i is:[Val make:WrapSub of:at and:by]]];
+    last.type = first.type; last.name = x; [last.values addObject:[Renamed of:load names:back]];
+    return round;
+}
 + (BOOL)isSum:(String *)x type:(Number)t in:(Array<Code *> *)all from:(Array<String *> *)from
 {
     MutableArray<Code *> *each = [MutableArray array]; [Swept sets:all into:each];
