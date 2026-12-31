@@ -825,8 +825,8 @@
         Wyve$Int64 bits = 0;
         while (bits < 63 && apart >> bits != 0) { bits += 1; }
         if (bits > 22 && bits <= 33 && n >> (Wyve$UInteger)(bits - 22) >= 3000) { [Wyve$Sort Wyve$Int64Parts:xs count:n from:low]; return; }
-        [Wyve$Sort Wyve$Int64Wide:xs count:n from:low bits:bits];
-        return;
+        // with more bits, large arrays took longer than by eight
+        if (bits <= 33) { [Wyve$Sort Wyve$Int64Wide:xs count:n from:low bits:bits]; return; }
     }
     if (shift != 0 && n >= 900) { [Wyve$Sort Wyve$Int64Digits:xs count:n]; return; }
     [Wyve$Sort Wyve$Int64Fill:xs count:n by:shift low:low >> shift high:high >> shift];
