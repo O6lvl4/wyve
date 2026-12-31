@@ -12,15 +12,15 @@ int main(void)
     } }
     // so many slots that keys go eight at a time: they come and go at random, and what is there is what an array says
     @autoreleasepool {
-        UInteger n = 60000; MutableArray<int> *is = [MutableArray arrayWithLength:n]; MutableDictionary<Integer, int> *d = [MutableDictionary dictionary]; UInteger there = 0;
+        UInteger n = 60000; MutableArray<int> *is = [MutableArray arrayWithLength:n]; MutableDictionary<Int64, int> *d = [MutableDictionary dictionary]; UInteger there = 0;
         for (int step = 1; step < 900000; step++) {
-            st = (st * 1103515245 + 12345) & 2147483647; UInteger k = (UInteger)(st >> 6) % n; Integer key = (Integer)k * 4294967296 + (Integer)(k % 5);
+            st = (st * 1103515245 + 12345) & 2147483647; UInteger k = (UInteger)(st >> 6) % n; Int64 key = (Int64)k * 4294967296 + (Int64)(k % 5);
             BOOL comes = (st >> 24) % 100 < (step % 300000 < 150000 ? 75 : 25);
             if (comes) { if (is[k] == 0) { there += 1; } is[k] = step; d[key] = step; } else { if (is[k] != 0) { there -= 1; } is[k] = 0; [d removeObjectForKey:key]; }
             if (d.count != there) { wrong += 1; }
         }
-        for (UInteger k = 0; k < n; k++) { Integer key = (Integer)k * 4294967296 + (Integer)(k % 5); if ([d containsKey:key] != (is[k] != 0)) { wrong += 1; } if (is[k] != 0 && d[key] != is[k]) { wrong += 1; } }
-        Integer sum = 0; for (Integer key in d) { sum += (Integer)d[key]; } Integer other = 0; for (UInteger k = 0; k < n; k++) { other += (Integer)is[k]; } if (sum != other) { wrong += 1; }
+        for (UInteger k = 0; k < n; k++) { Int64 key = (Int64)k * 4294967296 + (Int64)(k % 5); if ([d containsKey:key] != (is[k] != 0)) { wrong += 1; } if (is[k] != 0 && d[key] != is[k]) { wrong += 1; } }
+        Int64 sum = 0; for (Int64 key in d) { sum += (Int64)d[key]; } Int64 other = 0; for (UInteger k = 0; k < n; k++) { other += (Int64)is[k]; } if (sum != other) { wrong += 1; }
         Log(@"%zu keys are left", there);
     }
     Log(@"%zu wrong", wrong);
