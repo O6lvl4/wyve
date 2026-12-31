@@ -7,11 +7,12 @@ $ open Saxpy.xcodeproj        # and press ⌘R
 
 A file with `int main(void)` becomes a program by itself. For any other, `Saxpy/main.swift` is made
 too, and calls the first function that takes only plain values and arrays. It is yours to change:
-`wyvec` never writes over it, nor over a project that is there already.
+`wyvec` never writes over it.
 
 The `.wyv` file stays where it is, and the project refers to it. Each build makes its object and its
 C header anew, and Swift sees the header. Errors appear at their line in the `.wyv` file. A change to
-an imported file builds again too; after adding an `#import`, remove the project and make it again.
+an imported file builds again too, also of one that is imported since. The editor finds the definitions in
+a new file once the first command above has run again: it adds and removes files in the project, and leaves the rest as it is.
 
 The project runs the `wyvec` that made it. If that moves, change `WYVEC` in the build settings.
 
@@ -35,7 +36,7 @@ and the tests, and fails on a syntax error.
 ## Breakpoints
 
 In the Debug configuration, which ⌘R uses, the debugger stops in `.wyv` files and shows variables: [Debugging](debugging.md).
-Nothing is optimized there, so measure times in Release. A project made by an older `wyvec` has to be made again for this.
+Nothing is optimized there, so measure times in Release. A project made by an older `wyvec` has to be made again for this, and to see a new `#import` when it builds.
 
 To use Wyve in a project of your own, copy the build phase "Compile Wyve" from one made like this,
 link the object it makes, and set `WYVEC`, `ENABLE_USER_SCRIPT_SANDBOXING = NO` and, for Swift, `SWIFT_OBJC_BRIDGING_HEADER`.

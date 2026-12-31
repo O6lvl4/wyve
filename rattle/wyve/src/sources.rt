@@ -279,12 +279,17 @@ pub const ASYNC_POOL: &str = include_str!("sources/async_pool.ll");
 /// With a system below, nobody has to ask whether an object is there before a property of it is read or written: nothing is ever
 /// at the first addresses, so the machine stops the program. LLVM is told that such an address may be used, and so does not take
 /// what follows for impossible. Without a system there may be something, and in WebAssembly there is, so it is asked: `asks`.
-pub fn heap(asks: bool) -> String {
+///
+/// Without a system there is also nobody to give memory back to. A Mac counts it as given back only this way, and has to be told
+/// before it is used again.
+pub fn heap(asks: bool, mac: bool) -> String {
     let text = include_str!("sources/heap.ll");
     if asks {
-        return String::from(text);
+        let (before, rest) = text.split_once("; back\n").unwrap_or((text, ""));
+        let after = rest.split_once("; so far\n").map_or("", |r| r.1);
+        return format!("{before}{after}").replace("  call void @wyve_heap_rest(ptr %h)\n", "").replace("  call void @wyve_heap_wake(ptr %t, i64 %size)\n", "");
     }
-    text.replace(" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n",
+    text.replace("GIVEBACK", if mac { "7" } else { "4" }).replace("TAKEBACK", if mac { "8" } else { "0" }).replace(" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n",
         " nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n")
 }
 
