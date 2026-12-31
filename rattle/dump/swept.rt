@@ -79,6 +79,19 @@ pub fn written(folder: &str, at: usize, path: &str) {
                 }
                 None => text("none", &mut after),
             }
+            match wyve::freed::known_nest(c, b).or(wyve::freed::known_loop(c, b)) {
+                Some(n) => {
+                    text("-- known", &mut after);
+                    n.asks.iter().for_each(|e| value(e, &mut after));
+                    code(&n.all, &mut after);
+                    for arm in [false, true] {
+                        let (first, calm) = wyve::small::small_nest(&n, arm).unzip();
+                        made("-- small", first, &mut after);
+                        calm.iter().for_each(|c| code(c, &mut after));
+                    }
+                }
+                None => made("-- known", None, &mut after),
+            }
             text("-- up to", &mut after);
             match up_to(c, b) {
                 Some(u) => {

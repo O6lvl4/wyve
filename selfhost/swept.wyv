@@ -8,12 +8,16 @@
 #import "Sweep.wyv"
 #import "Looped.wyv" #import "Sweeping.wyv"
 #import "Bounding.wyv"
+#import "Freed.wyv"
+#import "Smalls.wyv"
 
 @interface Shown
 + (void)made:(String *)name code:(Array<Code *> *)all;
 + (void)none:(String *)name;
 + (void)values:(Array<Val *> *)all;
 + (void)ways:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs;
+/// The loops without questions about places and sizes: `Freed.wyv` and `Smalls.wyv`
++ (void)small:(Val *)c body:(Array<Code *> *)b;
 + (void)loop:(Code *)w of:(Fun *)f;
 @end
 @implementation Shown
@@ -35,6 +39,17 @@
     MutableArray<Code *> *all = [n before]; Code *quick = [Swept repeat:[Asking is:[Swept word:n.w.i] below:[Swept word:@".until"]] body:n.round];
     [all addObject:[Swept when:[Asking is:@".fine" number:1] then:@[quick] otherwise:@[[Swept repeat:c body:b]]]]; [Shown made:@"-- bounded" code:all];
 }
++ (void)small:(Val *)c body:(Array<Code *> *)b
+{
+    MutableArray<Code *> *all = [MutableArray array]; Freed *n = [Freed nest:c body:b into:all];
+    if (!n) { n = [Freed single:c body:b into:all]; }
+    if (!n) { [Shown none:@"-- known"]; return; }
+    [Writer text:@"-- known"]; [Shown values:n.asks]; [Writer codes:all]; Array<BOOL> *each = @[NO, YES];
+    for (BOOL isArm in each) {
+        SmallLoops *s = [Smalls of:n loop:all[0] isArm:isArm];
+        if (s) { [Shown made:@"-- small" code:s.first]; [Writer codes:s.calm]; } else { [Shown none:@"-- small"]; }
+    }
+}
 + (void)loop:(Code *)w of:(Fun *)f
 {
     Val *c = w.values[0]; [Shown ways:f while:c body:w.body signs:YES pairs:NO]; [Shown ways:f while:c body:w.body signs:NO pairs:YES];
@@ -42,6 +57,7 @@
     if (u) { [Writer text:@"-- unsigned"]; [Shown values:u.fits]; [Writer codes:u.first]; [Writer value:u.test]; [Writer codes:u.body]; [Writer codes:u.last]; } else { [Shown none:@"-- unsigned"]; }
     Anew *a = [Sweeping alone:c body:w.body];
     if (a) { [Writer text:@"-- alone"]; [Shown values:a.fits]; [Writer codes:a.first]; [Writer codes:a.body]; [Writer codes:a.last]; } else { [Shown none:@"-- alone"]; }
+    [Shown small:c body:w.body];
     UpTo *t = [Sweeping upTo:c body:w.body];
     if (!t) { [Shown none:@"-- up to"]; return; }
     [Writer text:@"-- up to"]; [Writer value:t.least]; if (t.from) { [Writer value:t.from]; }
