@@ -129,7 +129,7 @@
 + (void)calledIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
 {
     for (Stmt *s in body) {
-        for (String *p in s.pieces) { [out addObjectsFromArray:[[Prelude wordsOf:p] componentsSeparatedByString:@" "]]; }
+        if (s.kind == LogStmt) { for (String *p in s.pieces) { [out addObjectsFromArray:[[Prelude wordsOf:p] componentsSeparatedByString:@" "]]; } }
         for (Expr *e in s.exprs) { [Prelude called:e into:out]; }
         [Prelude calledIn:s.body into:out]; [Prelude calledIn:s.other into:out];
     }

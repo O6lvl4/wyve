@@ -224,6 +224,9 @@ fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
     if f == MathOp::Ones {
         return Ok(v.count_ones() as u64);
     }
+    if f == MathOp::Lowest {
+        return if v == 0 { Err(Trap) } else { Ok(v.trailing_zeros() as u64) };
+    }
     let of = |x: f64| match f {
         MathOp::Sqrt => x.sqrt(),
         MathOp::Floor => x.floor(),
