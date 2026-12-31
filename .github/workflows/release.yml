@@ -4,7 +4,7 @@ name: release
 # changes, it builds and tries the same binaries and leaves them with the run.
 #
 # The compiler is the one in Wyve (selfhost/README.md). On each system the `wyvec` of the release before builds it, and what comes out builds it again, twice
-# (.github/generations.sh). What is packed has passed all of test.py by then. The compiler in Rattle is held against it in ci.yml.
+# (.github/generations.sh). What is packed has passed all tests by then. The compiler in Rattle is held against it in ci.yml.
 on:
   push:
     tags: ["v*"]
@@ -86,7 +86,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
         part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
-    name: test.py ${{ matrix.part }}, ${{ matrix.os }}
+    name: tests ${{ matrix.part }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -95,7 +95,6 @@ jobs:
         with:
           name: wyvec-${{ matrix.os == 'ubuntu-24.04' && 'linux-x86_64' || 'linux-arm64' }}
       - run: tar -xJf wyvec-*.tar.xz && mkdir -p build && cp wyvec-*/wyvec build/wyvec && build/wyvec --version
-      - run: python3 test.py ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
       - if: startsWith(matrix.part, '1/')

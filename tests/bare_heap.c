@@ -1,4 +1,4 @@
-// The memory of programs without a system, which test.py hands over by other names: many random steps, with every block looked at.
+// The memory of programs without a system, which a test hands over by other names: many random steps, with every block looked at.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -48,7 +48,7 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  # test.py holds the emitted code to its meaning. Each part has a machine of its own.
+  # What programs do, what is refused, and the machine code that comes of them. Each part has a machine of its own.
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
     needs: [rattle, itself]
@@ -57,7 +57,7 @@ jobs:
       fail-fast: false
       matrix:
         part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
-    name: test.py ${{ matrix.part }}
+    name: tests ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -66,10 +66,8 @@ jobs:
         with:
           name: wyve-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: python3 test.py ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
-      # the tests that are in Wyve
       - if: matrix.part == '1/6'
         run: |
           build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
@@ -105,7 +103,6 @@ jobs:
       - run: |
           rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t thumbv7em-none-eabihf -t thumbv7m-none-eabi -t thumbv6m-none-eabi; rustup default 1.100.0
           cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
-      - run: python3 test.py boots
       - run: |
           build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec "qemu: "
 

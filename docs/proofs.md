@@ -32,7 +32,7 @@ Pointers may overlap. A kernel without `restrict` still has one defined result.
 - The programs for the matrix unit, and those on vectors for `@product` and `@scan`: that they give what
   the plain loops give.
 
-`test.py` runs programs and refuses wrong ones, and has the oracle look at the machine code.
+The tests in [`tests/scripts`](../tests/scripts) run programs and refuse wrong ones, and have the oracle look at the machine code.
 
 ## Trusted
 

@@ -2,7 +2,7 @@
 //
 //     wyvec run bench/forms/speed.wyv [-- --slack PERCENT]
 //
-// test.py looks at what LLVM makes of each pair, but times differ too much on the machines of CI. So this is to run by hand, on a machine that does nothing else. It
+// tests/sessions/read_by_clang.txt looks at what LLVM makes of each pair, but times differ too much on the machines of CI. So this is to run by hand, on a machine that does nothing else. It
 // fails if a form takes more than PERCENT longer, 10 if it is not said. WYVEC is the compiler, or the one in build/.
 
 #import "../Measured.wyv"
