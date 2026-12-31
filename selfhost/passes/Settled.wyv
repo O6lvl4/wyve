@@ -4,6 +4,7 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Shapes.wyv"
 
 /// A struct with the fields of those inside it: where each starts, the size and the alignment
 @interface Spread : Object
@@ -24,7 +25,6 @@
 + (UInt64)up:(UInt64)n to:(UInt64)k;
 + (UInteger)lineOf:(String *)type in:(Flat *)p;
 + (Spread *)spread:(String *)n in:(Flat *)p seen:(Array<String *> *)seen;
-+ (int)depth:(String *)type in:(Flat *)p seen:(Array<String *> *)seen;
 @end
 @implementation Settled
 + (UInt64)up:(UInt64)n to:(UInt64)k { return (n + k - 1) / k * k; }
@@ -58,27 +58,6 @@
     all.size = [Settled up:at to:all.align];
     return all;
 }
-/// How deep strings and arrays are inside the struct: 0 with none, 1 with a string or an array of numbers, 2 with an array of structs of those.
-/// -1 if it is in itself.
-+ (int)depth:(String *)type in:(Flat *)p seen:(Array<String *> *)seen
-{
-    if ([seen containsObject:type]) { return -1; }
-    MutableArray<String *> *deeper = [seen mutableCopy]; [deeper addObject:type]; int n = 0;
-    for (Four t in p.texts) { if ([t.a isEqualToString:type]) { n = 1; } }
-    for (Four q in p.parts) {
-        if (![q.a isEqualToString:type]) { continue; }
-        int k = [Settled depth:q.c in:p seen:deeper];
-        if (k < 0) { return -1; }
-        n = MAX(n, k);
-    }
-    for (Four l in p.lists) {
-        if (![l.a isEqualToString:type]) { continue; }
-        int k = [Settled depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:deeper];
-        if (k < 0) { return -1; }
-        n = MAX(n, 1 + k);
-    }
-    return n;
-}
 /// With what strings are sorted by
 + (void)starts:(Flat *)p
 {
@@ -111,7 +90,7 @@
         if ([Numbers named:t] != NoNumber) { continue; }
         UInteger line = [Settled lineOf:l.a in:p];
         if (![p structNamed:t]) { [p wrong:[String stringWithFormat:@"`%@` is not a type", t] line:line]; return; }
-        if ([Settled depth:t in:p seen:@[]] < 0) { [p unsupported:[String stringWithFormat:@"`%@`, an array of `%@`, which has such an array itself", l.b, t] line:line]; return; }
+        if ([Shapes depth:t in:p seen:@[]] < 0) { [p unsupported:[String stringWithFormat:@"`%@`, an array of `%@`, which has such an array itself", l.b, t] line:line]; return; }
     }
     [Settled starts:p];
     if (p.parts.count == 0) { return; }

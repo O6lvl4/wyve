@@ -19,9 +19,9 @@
 #import "../Blocks.wyv"
 #import "../Constants.wyv"
 #import "../Templates.wyv"
+#import "../Orders.wyv"
 #import "Answered.wyv"
 #import "Driven.wyv"
-#import "Orders.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -513,7 +513,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// A block has copies of what is around it, and changes none of that.
 - (BOOL)leaves:(Near *)around unchanged:(Array<Stmt *> *)body line:(UInteger)line
 {
-    MutableArray<String *> *changed = [MutableArray array]; [Pair sets:body from:0 into:changed];
+    MutableArray<String *> *changed = [MutableArray array]; [Walk sets:body from:0 into:changed];
     for (String *x in changed) {
         if (![around find:x]) { continue; }
         [self wrong:[String stringWithFormat:@"a block gets a copy of `%@`, so it cannot change it; what it finds can go in an array that grows", [x isEqualToString:@"this$"] ? @"self" : x] line:line];
