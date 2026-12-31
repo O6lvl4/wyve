@@ -15,7 +15,6 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
           grep -q avx512dq /proc/cpuinfo || exit 0
-          b v3 n.ll -march=x86-64-v3; b native n.ll -march=native; b marked n256.ll -march=native; b no512 n.ll -march=native -mno-avx512f
-          for q in 1 2; do for x in v3 native marked no512; do ./$x $x; done; done
-          for f in before after; do clang -O3 -mllvm -unroll-threshold=150 -march=native -w -c -x ir r.$f.ll -o r$f.o; done; clang -O3 -march=native -ffp-contract=off -w r.c rbefore.o rafter.o -lm -o r && ./r
-          for x in v3 native marked; do echo "row $x zmm $(objdump -d $x | grep -c zmm) ymm $(objdump -d $x | grep -c ymm) mask $(objdump -d $x | grep -c '%k[0-7]')"; done
+          b v3 n.ll -march=x86-64-v3; b native n.ll -march=native; b marked n256.ll -march=native; b four n4.ll -march=native; b fourv3 n4.ll -march=x86-64-v3
+          for q in 1 2; do for x in v3 fourv3 native marked four; do ./$x $x; done; done
+          for x in v3 native marked four; do echo "row $x zmm $(objdump -d $x | grep -c zmm) ymm $(objdump -d $x | grep -c ymm) mask $(objdump -d $x | grep -c '%k[0-7]')"; done
