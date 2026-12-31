@@ -58,8 +58,12 @@ int main(void)
         Reading *r = [[Reading alloc] init]; [r take:text.value]; UInt64 count = [r number];
         for (UInt64 k = 0; k < count; k++) {
             @autoreleasepool {
-                Fun *f = [r function]; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:f.body into:each]; int n = 0;
+                Fun *f = [r function]; Fun *g = [r function]; Array<Asked> *ways = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:f.body into:each]; int n = 0;
                 for (Code *c in each) { if (c.kind == WhileCode) { [Writer text:[String stringWithFormat:@"== loop %d of %@", n, f.symbol]]; [Shown loop:c of:f]; n += 1; } }
+                for (int way = 0; way < 3; way++) {
+                    UInt64 how = [r number]; [Writer text:[String stringWithFormat:@"== loop %llu of %@", how, g.symbol]];
+                    [Shown made:@"-- best" code:g.accel == 0 ? [Rounds of:g.body how:ways[(UInteger)how] in:g] : g.body];
+                }
             }
         }
     }

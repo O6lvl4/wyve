@@ -54,7 +54,7 @@
 + (BOOL)isField:(String *)x of:(Fun *)f { for (Fields *r in f.records) { if (!r.isColumns) { if ([r has:x]) { return YES; } } } return NO; }
 + (Code *)only:(Array<Code *> *)all
 {
-    MutableArray<Code *> *each = [Asking listed:all];
+    MutableArray<Code *> *each = [Asking doing:all];
     if (each.count != 1) { return nil; }
     return each[0];
 }
@@ -74,12 +74,12 @@
     Val *a = q.parts[0]; Val *b = q.parts[1]; Val *k = in.values[0]; Val *v = [Swept whole:in.name]; BOOL less = q.op == Less || q.op == LessEqual;
     // `k > v` is `v < k`
     if ([a isSame:v] && [b isSame:k]) { } else if ([b isSame:v] && [a isSame:k]) { less = !less; } else { return nil; }
-    if ([Asking listed:c.otherwise].count > 0 || [Swept does:k read:in.name]) { return nil; }
+    if ([Asking doing:c.otherwise].count > 0 || [Swept does:k read:in.name]) { return nil; }
     return [Code set:IntNumber name:in.name to:[Swept int:less ? Most : Least of:v and:k]];
 }
 + (Code *)atTheEnd:(Array<Code *> *)body
 {
-    MutableArray<Code *> *parts = [Asking listed:body];
+    MutableArray<Code *> *parts = [Asking doing:body];
     if (parts.count == 0) { return nil; }
     Code *last = parts[parts.count - 1]; [parts removeLastObject];
     if (last.kind != StoreCode) { return nil; }
@@ -215,7 +215,7 @@
         if (![p isNext:to.parts[0]]) { return nil; }
     }
     // `if (c) { s += e; }`
-    if (one.kind == IfCode) { if ([Asking listed:one.otherwise].count == 0) { Code *in = [Packing only:one.body]; if (in) { if (in.kind == SetCode && in.type == IntNumber) { some = one.values[0]; one = in; } } } }
+    if (one.kind == IfCode) { if ([Asking doing:one.otherwise].count == 0) { Code *in = [Packing only:one.body]; if (in) { if (in.kind == SetCode && in.type == IntNumber) { some = one.values[0]; one = in; } } } }
     if (one.kind == StoreCode) { return [p stored:one folded:folded]; }
     if (one.kind == SetCode) { return [p summed:one where:some]; }
     return nil;

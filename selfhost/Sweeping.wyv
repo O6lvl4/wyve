@@ -6,7 +6,6 @@
 #import "Typed.wyv"
 #import "Spans.wyv"
 #import "Facts.wyv"
-#import "Rounds.wyv"
 #import "Sweep.wyv"
 #import "Looped.wyv"
 #import "Packing.wyv"
@@ -144,7 +143,7 @@
 }
 + (BOOL)isProduct:(Array<Code *> *)given
 {
-    Array<Code *> *all = [Asking listed:given];
+    Array<Code *> *all = [Asking doing:given];
     if (all.count != 1) { return NO; }
     Code *c = all[0];
     if (c.kind != SetCode || c.type != Int64Number) { return NO; }
@@ -273,7 +272,7 @@
 + (Anew *)unsigned:(Val *)c body:(Array<Code *> *)b
 {
     if (c.kind != CmpVal || c.type != IntNumber || c.parts[0].kind != VarVal || c.parts[0].type != IntNumber) { return nil; }
-    String *i = c.parts[0].name; Val *end = c.parts[1]; MutableArray<Code *> *rest = [Asking listed:b];
+    String *i = c.parts[0].name; Val *end = c.parts[1]; MutableArray<Code *> *rest = [Asking doing:b];
     if (rest.count == 0) { return nil; }
     Code *step = rest[rest.count - 1]; [rest removeLastObject];
     if (step.kind != SetCode || step.type != IntNumber || ![step.name isEqualToString:i]) { return nil; }
@@ -313,7 +312,7 @@
     String *i = u.i; Val *h = u.end; MutableArray<Code *> *all = [Swept withoutStep:b of:i];
     if (u.less != 0 || !all) { return nil; }
     if ([Swept simple:all] < 0 || h.type != UInt64Number || (h.kind != VarVal && h.kind != LitVal && h.kind != SizeVal)) { return nil; }
-    MutableArray<Code *> *round = [Asking listed:all]; UInteger at = 0; String *j = @""; BOOL down = NO; UInt64 k = 0;
+    MutableArray<Code *> *round = [Asking doing:all]; UInteger at = 0; String *j = @""; BOOL down = NO; UInt64 k = 0;
     while (at < round.count) {
         Code *s = round[at];
         if (s.kind == SetCode && s.type == UInt64Number && ![s.name isEqualToString:i]) {
@@ -372,7 +371,7 @@
 }
 + (MutableArray<Code *> *)turned:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
 {
-    MutableArray<Code *> *all = [Asking listed:b]; BOOL isFirst = NO;
+    MutableArray<Code *> *all = [Asking doing:b]; BOOL isFirst = NO;
     if (all.count == 0) { return nil; }
     // `while (i > 0) { i--; … }`: `i` is one less in each round then
     Code *head = all[0];
@@ -462,7 +461,7 @@
     if (!u) { return nil; }
     String *i = u.i; MutableArray<Code *> *all = [Swept withoutStep:b of:i];
     if (!all) { return nil; }
-    MutableArray<Code *> *parts = [Asking listed:all]; UInteger at = 0;
+    MutableArray<Code *> *parts = [Asking doing:all]; UInteger at = 0;
     while (at < parts.count && parts[at].kind != WhileCode) { at += 1; }
     if (at == parts.count || at == 0) { return nil; }
     Until *q = [Until of:parts[at].values[0]];
@@ -515,7 +514,7 @@
 }
 + (Code *)onlySet:(Array<Code *> *)all
 {
-    MutableArray<Code *> *each = [Asking listed:all];
+    MutableArray<Code *> *each = [Asking doing:all];
     if (each.count != 1) { return nil; }
     return each[0].kind == SetCode ? each[0] : nil;
 }
@@ -777,7 +776,7 @@
 }
 + (BOOL)isEnd:(Array<Code *> *)all jump:(String *)jump
 {
-    MutableArray<Code *> *each = [Asking listed:all];
+    MutableArray<Code *> *each = [Asking doing:all];
     if (each.count == 0) { return NO; }
     Code *c = each[each.count - 1];
     if (c.kind == RetCode || c.kind == GiveCode || c.kind == PartCode || c.kind == HandCode) { return YES; }
@@ -793,14 +792,14 @@
 }
 + (MutableArray<Code *> *)sought:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
 {
-    MutableArray<Code *> *find = [Asking listed:b]; String *go = @""; String *jump = @""; Until *u = nil;
+    MutableArray<Code *> *find = [Asking doing:b]; String *go = @""; String *jump = @""; Until *u = nil;
     if (find.count == 0) { return nil; }
     Code *last = find[find.count - 1]; [find removeLastObject];
     // with `break` the condition is in a variable, and is asked at the end of each round
     if (c.kind == VarVal && c.type == BoolNumber) {
         go = c.name;
         if (last.kind != IfCode || find.count == 0) { return nil; }
-        Val *q = last.values[0]; MutableArray<Code *> *step = [Asking listed:last.otherwise];
+        Val *q = last.values[0]; MutableArray<Code *> *step = [Asking doing:last.otherwise];
         if (q.kind != CmpVal || q.parts[0].kind != VarVal || step.count != 2) { return nil; }
         jump = q.parts[0].name;
         if (![Sweeping is:q whole:jump equal:1] || step[0].kind != SetCode || step[0].type != UInt64Number || step[1].kind != SetCode || step[1].type != BoolNumber) { return nil; }
