@@ -440,7 +440,6 @@
     if (o.param == 1 || [self.grown joins:o.name of:t.key]) { return self.caller; }
     // a struct that is only read may be one of those that are changed, if any are, and then its arrays get to where theirs do
     if (([self ofLists] || [self changes]) && ((!o.single && ![Parts inLibrary:t.iface]) || [o.name isEqualToString:@"self"])) {
-        if (![self changes]) { return self.caller; }
         if ([self changesAny:t]) { return self.caller; }
     }
     return [self parameterText:o.name];
