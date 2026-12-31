@@ -11,6 +11,42 @@ small: no
 plain: no
 0 wrong, enough of both
 3
+== sums of bytes
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/byte_sums"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: no
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+== sums of small numbers
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/narrow_sums"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: in one step
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+== sums of columns
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/many_rows"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: no
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
 == sums in one step
 $ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/one_step"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done

@@ -90,7 +90,8 @@
 /// What stays, as often as one instruction takes some
 - (MutableArray<String *> *)staying;
 /// Asks whether a round may need what one before it wrote. The names of whether all lie apart, and whether some of it is written over
-- (void)look:(BOOL)over apart:(MutableArray<String *> *)out;
+/// `read`: how many bytes are read of each array, where it is asked at first whether all lie apart. Empty: it is not
+- (void)look:(BOOL)over quick:(String *)read apart:(MutableArray<String *> *)out;
 /// The words for as many elements as one instruction takes
 - (String *)four:(Array<String *> *)xs with:(Array<String *> *)with;
 - (void)write:(String *)r at:(UInteger)k;
@@ -269,9 +270,19 @@
     }
     return out;
 }
-- (void)look:(BOOL)over apart:(MutableArray<String *> *)out
+- (void)look:(BOOL)over quick:(String *)read apart:(MutableArray<String *> *)out
 {
-    [self line:@"%to = ptrtoint ptr %o to i64"]; String *apart = @"true"; String *same = @"false";
+    [self line:@"%to = ptrtoint ptr %o to i64"]; BOOL quick = read.length > 0 && self.arrays >= 4;
+    // Many arrays, as the rows of a table, mostly lie apart from what is written on either side, and to ask that is one question for each
+    if (quick) {
+        [self line:@"%last.o = sub i64 %bytes, 1"]; String *both = [self set:[String stringWithFormat:@"add i64 %@, %%last.o", read]]; String *end = [self set:@"add i64 %to, %last.o"]; String *all = @"true";
+        for (UInteger k = 0; k < self.arrays; k++) {
+            String *at = [self set:[String stringWithFormat:@"ptrtoint ptr %%x%zu to i64", k]]; String *far = [self set:[String stringWithFormat:@"sub i64 %@, %@", end, at]];
+            String *fine = [self set:[String stringWithFormat:@"icmp uge i64 %@, %@", far, both]]; all = [self set:[String stringWithFormat:@"and i1 %@, %@", all, fine]];
+        }
+        [self line:[String stringWithFormat:@"br i1 %@, label %%fine, label %%near", all]]; [self label:@"near"];
+    }
+    String *apart = @"true"; String *same = @"false";
     for (UInteger k = 0; k < self.arrays; k++) {
         String *at = [self set:[String stringWithFormat:@"ptrtoint ptr %%x%zu to i64", k]]; String *far = [self set:[@"sub i64 %to, " stringByAppendingString:at]];
         // 0 is the largest then
@@ -280,7 +291,9 @@
         // is some of it written over, from its beginning or from before it?
         String *on = [self set:[String stringWithFormat:@"sub i64 %@, %%to", at]]; String *one = [self set:[String stringWithFormat:@"icmp ult i64 %@, %%bytes", on]]; same = [self set:[String stringWithFormat:@"or i1 %@, %@", same, one]];
     }
-    [self line:[String stringWithFormat:@"br i1 %@, label %%fine, label %%out", apart]]; [self label:@"fine"]; [out addObject:apart]; [out addObject:same];
+    [self line:[String stringWithFormat:@"br i1 %@, label %%fine, label %%out", apart]]; [self label:@"fine"];
+    if (quick) { same = [self set:[String stringWithFormat:@"phi i1 [ false, %%start ], [ %@, %%near ]", same]]; }
+    [out addObject:apart]; [out addObject:same];
 }
 - (void)write:(String *)r at:(UInteger)k { [self write:r to:[String stringWithFormat:@"%%i%zu", k]]; }
 - (void)write:(String *)r to:(String *)i
@@ -292,7 +305,7 @@
     [self line:[String stringWithFormat:@"%%bytes = mul i64 %%n, %zu", [self size]]]; String *read = @"%bytes"; UInteger parts = 16 / self.each;
     // what is read is as many times as long
     if (by > 1) { read = [self set:[String stringWithFormat:@"mul i64 %%bytes, %zu", by]]; }
-    [self line:[String stringWithFormat:@"%%last = sub i64 %@, 1", read]]; MutableArray<String *> *said = [MutableArray array]; [self look:YES apart:said]; String *same = said[1];
+    [self line:[String stringWithFormat:@"%%last = sub i64 %@, 1", read]]; MutableArray<String *> *said = [MutableArray array]; [self look:YES quick:read apart:said]; String *same = said[1];
     MutableArray<String *> *with = [self staying]; [self line:[String stringWithFormat:@"br i1 %@, label %%over, label %%first", same]]; [self label:@"over"]; [self begin:@"first"];
     // The last sixteen are worked out before anything is written, and written after all others. So nothing is left over if there are not some times sixteen: a few are
     // done twice then
@@ -310,7 +323,7 @@
 - (void)fewRounds
 {
     // Some are taken twice then, which gives the same once more, as all is read before anything is written. Nothing is written if something does not fit
-    [self line:@"%bytes = shl i64 %n, 2"]; [self line:@"%last = sub i64 %bytes, 1"]; MutableArray<String *> *said = [MutableArray array]; [self look:NO apart:said]; MutableArray<String *> *with = [self staying];
+    [self line:@"%bytes = shl i64 %n, 2"]; [self line:@"%last = sub i64 %bytes, 1"]; MutableArray<String *> *said = [MutableArray array]; [self look:NO quick:@"" apart:said]; MutableArray<String *> *with = [self staying];
     UInteger half = 16 / self.each; MutableArray<String *> *gives = [MutableArray array];
     for (UInteger k = 0; k < 2 * half; k++) {
         if (k == half) { [self line:@"%is.all = icmp eq i64 %n, 16"]; [self line:@"br i1 %is.all, label %first, label %both"]; [self label:@"both"]; }
@@ -326,7 +339,7 @@
 - (void)manyRounds
 {
     // The last of these are worked out first and written last, so that none is left to be taken by itself: what they read may be written over before, if it is the same array
-    [self line:@"%bytes = shl i64 %n, 2"]; [self line:@"%last = sub i64 %bytes, 1"]; MutableArray<String *> *said = [MutableArray array]; [self look:YES apart:said]; String *same = said[1]; MutableArray<String *> *with = [self staying];
+    [self line:@"%bytes = shl i64 %n, 2"]; [self line:@"%last = sub i64 %bytes, 1"]; MutableArray<String *> *said = [MutableArray array]; [self look:YES quick:@"" apart:said]; String *same = said[1]; MutableArray<String *> *with = [self staying];
     UInteger turn = 32 / self.each; UInteger one = turn + 1;
     // where the last ones begin
     [self line:[String stringWithFormat:@"%%i%zu = sub nuw i64 %%n, %zu", turn, self.each]]; self.mark = 0; MutableArray<String *> *ends = [self elements:turn]; String *last = [self four:ends with:with];
