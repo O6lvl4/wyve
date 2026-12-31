@@ -65,7 +65,7 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   %.r6.0 = load i64, ptr %.s.i64.n
   %.r6.1 = load i64, ptr %.s.i64.i
   %.r6.2 = sub i64 %.r6.0, %.r6.1
-  %.r6.3 = icmp uge i64 %.r6.2, 1024
+  %.r6.3 = icmp uge i64 %.r6.2, 8192
   br i1 %.r6.3, label %.L8, label %.L9
 .L8:
   store i64 0, ptr %.s.i64..pick.turn
@@ -194,11 +194,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L44
 .L44:
   %.r44.0 = load i64, ptr %.s.i64.i
-  %.o44.1 = icmp uge i64 %.r44.0, %n
-  br i1 %.o44.1, label %.trap, label %.go44.1
-.go44.1:
   %.p44.1 = getelementptr inbounds i8, ptr %p, i64 %.r44.0
-  %.r44.1 = load i8, ptr %.p44.1, align 1
+  %.r44.1 = load i8, ptr %.p44.1, align 1, !noundef !{}
   store i8 %.r44.1, ptr %.s.i8.c
   br label %.L45
 .L45:
@@ -257,11 +254,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L55
 .L55:
   %.r55.0 = load i64, ptr %.s.i64.i
-  %.o55.1 = icmp uge i64 %.r55.0, %n
-  br i1 %.o55.1, label %.trap, label %.go55.1
-.go55.1:
   %.p55.1 = getelementptr inbounds i8, ptr %p, i64 %.r55.0
-  %.r55.1 = load i8, ptr %.p55.1, align 1
+  %.r55.1 = load i8, ptr %.p55.1, align 1, !noundef !{}
   store i8 %.r55.1, ptr %.s.i8.c
   br label %.L56
 .L56:
@@ -320,11 +314,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L66
 .L66:
   %.r66.0 = load i64, ptr %.s.i64.i
-  %.o66.1 = icmp uge i64 %.r66.0, %n
-  br i1 %.o66.1, label %.trap, label %.go66.1
-.go66.1:
   %.p66.1 = getelementptr inbounds i8, ptr %p, i64 %.r66.0
-  %.r66.1 = load i8, ptr %.p66.1, align 1
+  %.r66.1 = load i8, ptr %.p66.1, align 1, !noundef !{}
   store i8 %.r66.1, ptr %.s.i8.c
   br label %.L67
 .L67:
@@ -383,11 +374,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L77
 .L77:
   %.r77.0 = load i64, ptr %.s.i64.i
-  %.o77.1 = icmp uge i64 %.r77.0, %n
-  br i1 %.o77.1, label %.trap, label %.go77.1
-.go77.1:
   %.p77.1 = getelementptr inbounds i8, ptr %p, i64 %.r77.0
-  %.r77.1 = load i8, ptr %.p77.1, align 1
+  %.r77.1 = load i8, ptr %.p77.1, align 1, !noundef !{}
   store i8 %.r77.1, ptr %.s.i8.c
   br label %.L78
 .L78:
@@ -451,11 +439,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L88
 .L88:
   %.r88.0 = load i64, ptr %.s.i64.i
-  %.o88.1 = icmp uge i64 %.r88.0, %n
-  br i1 %.o88.1, label %.trap, label %.go88.1
-.go88.1:
   %.p88.1 = getelementptr inbounds i8, ptr %p, i64 %.r88.0
-  %.r88.1 = load i8, ptr %.p88.1, align 1
+  %.r88.1 = load i8, ptr %.p88.1, align 1, !noundef !{}
   store i8 %.r88.1, ptr %.s.i8.c
   br label %.L89
 .L89:
@@ -534,11 +519,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r104.2, label %.L105, label %.L31
 .L105:
   %.r105.0 = load i64, ptr %.s.i64.i
-  %.o105.1 = icmp uge i64 %.r105.0, %n
-  br i1 %.o105.1, label %.trap, label %.go105.1
-.go105.1:
   %.p105.1 = getelementptr inbounds i8, ptr %p, i64 %.r105.0
-  %.r105.1 = load i8, ptr %.p105.1, align 1
+  %.r105.1 = load i8, ptr %.p105.1, align 1, !noundef !{}
   store i8 %.r105.1, ptr %.s.i8.c
   br label %.L106
 .L106:
@@ -634,11 +616,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r118.2, label %.L120, label %.L121
 .L120:
   %.r120.0 = load i64, ptr %.s.i64.i
-  %.o120.1 = icmp uge i64 %.r120.0, %n
-  br i1 %.o120.1, label %.trap, label %.go120.1
-.go120.1:
   %.p120.1 = getelementptr inbounds i8, ptr %p, i64 %.r120.0
-  %.r120.1 = load i8, ptr %.p120.1, align 1
+  %.r120.1 = load i8, ptr %.p120.1, align 1, !noundef !{}
   store i8 %.r120.1, ptr %.s.i8.c
   br label %.L122
 .L122:
@@ -694,11 +673,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r131.2, label %.L132, label %.L133
 .L132:
   %.r132.0 = load i64, ptr %.s.i64.i
-  %.o132.1 = icmp uge i64 %.r132.0, %n
-  br i1 %.o132.1, label %.trap, label %.go132.1
-.go132.1:
   %.p132.1 = getelementptr inbounds i8, ptr %p, i64 %.r132.0
-  %.r132.1 = load i8, ptr %.p132.1, align 1
+  %.r132.1 = load i8, ptr %.p132.1, align 1, !noundef !{}
   store i8 %.r132.1, ptr %.s.i8.c
   br label %.L134
 .L134:
@@ -754,11 +730,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r143.2, label %.L144, label %.L145
 .L144:
   %.r144.0 = load i64, ptr %.s.i64.i
-  %.o144.1 = icmp uge i64 %.r144.0, %n
-  br i1 %.o144.1, label %.trap, label %.go144.1
-.go144.1:
   %.p144.1 = getelementptr inbounds i8, ptr %p, i64 %.r144.0
-  %.r144.1 = load i8, ptr %.p144.1, align 1
+  %.r144.1 = load i8, ptr %.p144.1, align 1, !noundef !{}
   store i8 %.r144.1, ptr %.s.i8.c
   br label %.L146
 .L146:
@@ -814,11 +787,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r155.2, label %.L156, label %.L157
 .L156:
   %.r156.0 = load i64, ptr %.s.i64.i
-  %.o156.1 = icmp uge i64 %.r156.0, %n
-  br i1 %.o156.1, label %.trap, label %.go156.1
-.go156.1:
   %.p156.1 = getelementptr inbounds i8, ptr %p, i64 %.r156.0
-  %.r156.1 = load i8, ptr %.p156.1, align 1
+  %.r156.1 = load i8, ptr %.p156.1, align 1, !noundef !{}
   store i8 %.r156.1, ptr %.s.i8.c
   br label %.L158
 .L158:
@@ -874,11 +844,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r167.2, label %.L168, label %.L169
 .L168:
   %.r168.0 = load i64, ptr %.s.i64.i
-  %.o168.1 = icmp uge i64 %.r168.0, %n
-  br i1 %.o168.1, label %.trap, label %.go168.1
-.go168.1:
   %.p168.1 = getelementptr inbounds i8, ptr %p, i64 %.r168.0
-  %.r168.1 = load i8, ptr %.p168.1, align 1
+  %.r168.1 = load i8, ptr %.p168.1, align 1, !noundef !{}
   store i8 %.r168.1, ptr %.s.i8.c
   br label %.L170
 .L170:
@@ -934,11 +901,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r179.2, label %.L180, label %.L181
 .L180:
   %.r180.0 = load i64, ptr %.s.i64.i
-  %.o180.1 = icmp uge i64 %.r180.0, %n
-  br i1 %.o180.1, label %.trap, label %.go180.1
-.go180.1:
   %.p180.1 = getelementptr inbounds i8, ptr %p, i64 %.r180.0
-  %.r180.1 = load i8, ptr %.p180.1, align 1
+  %.r180.1 = load i8, ptr %.p180.1, align 1, !noundef !{}
   store i8 %.r180.1, ptr %.s.i8.c
   br label %.L182
 .L182:
@@ -994,11 +958,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r191.2, label %.L192, label %.L193
 .L192:
   %.r192.0 = load i64, ptr %.s.i64.i
-  %.o192.1 = icmp uge i64 %.r192.0, %n
-  br i1 %.o192.1, label %.trap, label %.go192.1
-.go192.1:
   %.p192.1 = getelementptr inbounds i8, ptr %p, i64 %.r192.0
-  %.r192.1 = load i8, ptr %.p192.1, align 1
+  %.r192.1 = load i8, ptr %.p192.1, align 1, !noundef !{}
   store i8 %.r192.1, ptr %.s.i8.c
   br label %.L194
 .L194:
@@ -1054,11 +1015,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r203.2, label %.L204, label %.L205
 .L204:
   %.r204.0 = load i64, ptr %.s.i64.i
-  %.o204.1 = icmp uge i64 %.r204.0, %n
-  br i1 %.o204.1, label %.trap, label %.go204.1
-.go204.1:
   %.p204.1 = getelementptr inbounds i8, ptr %p, i64 %.r204.0
-  %.r204.1 = load i8, ptr %.p204.1, align 1
+  %.r204.1 = load i8, ptr %.p204.1, align 1, !noundef !{}
   store i8 %.r204.1, ptr %.s.i8.c
   br label %.L206
 .L206:
@@ -1123,11 +1081,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L33, !llvm.loop !10
 .L121:
   %.r121.0 = load i64, ptr %.s.i64.i
-  %.o121.1 = icmp uge i64 %.r121.0, %n
-  br i1 %.o121.1, label %.trap, label %.go121.1
-.go121.1:
   %.p121.1 = getelementptr inbounds i8, ptr %p, i64 %.r121.0
-  %.r121.1 = load i8, ptr %.p121.1, align 1
+  %.r121.1 = load i8, ptr %.p121.1, align 1, !noundef !{}
   store i8 %.r121.1, ptr %.s.i8.c
   br label %.L215
 .L215:
@@ -1205,11 +1160,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L33, !llvm.loop !11
 .L119:
   %.r119.0 = load i64, ptr %.s.i64.i
-  %.o119.1 = icmp uge i64 %.r119.0, %n
-  br i1 %.o119.1, label %.trap, label %.go119.1
-.go119.1:
   %.p119.1 = getelementptr inbounds i8, ptr %p, i64 %.r119.0
-  %.r119.1 = load i8, ptr %.p119.1, align 1
+  %.r119.1 = load i8, ptr %.p119.1, align 1, !noundef !{}
   store i8 %.r119.1, ptr %.s.i8.c
   br label %.L226
 .L226:
@@ -3942,7 +3894,7 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   %.r747.0 = load i64, ptr %.s.i64.n
   %.r747.1 = load i64, ptr %.s.i64.i
   %.r747.2 = sub i64 %.r747.0, %.r747.1
-  %.r747.3 = icmp uge i64 %.r747.2, 1024
+  %.r747.3 = icmp uge i64 %.r747.2, 8192
   br i1 %.r747.3, label %.L748, label %.L749
 .L748:
   store i64 0, ptr %.s.i64..pick.turn
@@ -4071,11 +4023,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L784
 .L784:
   %.r784.0 = load i64, ptr %.s.i64.i
-  %.o784.1 = icmp uge i64 %.r784.0, %n
-  br i1 %.o784.1, label %.trap, label %.go784.1
-.go784.1:
   %.p784.1 = getelementptr inbounds i8, ptr %p, i64 %.r784.0
-  %.r784.1 = load i8, ptr %.p784.1, align 1
+  %.r784.1 = load i8, ptr %.p784.1, align 1, !noundef !{}
   store i8 %.r784.1, ptr %.s.i8.c
   br label %.L785
 .L785:
@@ -4134,11 +4083,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L795
 .L795:
   %.r795.0 = load i64, ptr %.s.i64.i
-  %.o795.1 = icmp uge i64 %.r795.0, %n
-  br i1 %.o795.1, label %.trap, label %.go795.1
-.go795.1:
   %.p795.1 = getelementptr inbounds i8, ptr %p, i64 %.r795.0
-  %.r795.1 = load i8, ptr %.p795.1, align 1
+  %.r795.1 = load i8, ptr %.p795.1, align 1, !noundef !{}
   store i8 %.r795.1, ptr %.s.i8.c
   br label %.L796
 .L796:
@@ -4197,11 +4143,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L806
 .L806:
   %.r806.0 = load i64, ptr %.s.i64.i
-  %.o806.1 = icmp uge i64 %.r806.0, %n
-  br i1 %.o806.1, label %.trap, label %.go806.1
-.go806.1:
   %.p806.1 = getelementptr inbounds i8, ptr %p, i64 %.r806.0
-  %.r806.1 = load i8, ptr %.p806.1, align 1
+  %.r806.1 = load i8, ptr %.p806.1, align 1, !noundef !{}
   store i8 %.r806.1, ptr %.s.i8.c
   br label %.L807
 .L807:
@@ -4260,11 +4203,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L817
 .L817:
   %.r817.0 = load i64, ptr %.s.i64.i
-  %.o817.1 = icmp uge i64 %.r817.0, %n
-  br i1 %.o817.1, label %.trap, label %.go817.1
-.go817.1:
   %.p817.1 = getelementptr inbounds i8, ptr %p, i64 %.r817.0
-  %.r817.1 = load i8, ptr %.p817.1, align 1
+  %.r817.1 = load i8, ptr %.p817.1, align 1, !noundef !{}
   store i8 %.r817.1, ptr %.s.i8.c
   br label %.L818
 .L818:
@@ -4328,11 +4268,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L828
 .L828:
   %.r828.0 = load i64, ptr %.s.i64.i
-  %.o828.1 = icmp uge i64 %.r828.0, %n
-  br i1 %.o828.1, label %.trap, label %.go828.1
-.go828.1:
   %.p828.1 = getelementptr inbounds i8, ptr %p, i64 %.r828.0
-  %.r828.1 = load i8, ptr %.p828.1, align 1
+  %.r828.1 = load i8, ptr %.p828.1, align 1, !noundef !{}
   store i8 %.r828.1, ptr %.s.i8.c
   br label %.L829
 .L829:
@@ -4411,11 +4348,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r844.2, label %.L845, label %.L771
 .L845:
   %.r845.0 = load i64, ptr %.s.i64.i
-  %.o845.1 = icmp uge i64 %.r845.0, %n
-  br i1 %.o845.1, label %.trap, label %.go845.1
-.go845.1:
   %.p845.1 = getelementptr inbounds i8, ptr %p, i64 %.r845.0
-  %.r845.1 = load i8, ptr %.p845.1, align 1
+  %.r845.1 = load i8, ptr %.p845.1, align 1, !noundef !{}
   store i8 %.r845.1, ptr %.s.i8.c
   br label %.L846
 .L846:
@@ -4511,11 +4445,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r858.2, label %.L860, label %.L861
 .L860:
   %.r860.0 = load i64, ptr %.s.i64.i
-  %.o860.1 = icmp uge i64 %.r860.0, %n
-  br i1 %.o860.1, label %.trap, label %.go860.1
-.go860.1:
   %.p860.1 = getelementptr inbounds i8, ptr %p, i64 %.r860.0
-  %.r860.1 = load i8, ptr %.p860.1, align 1
+  %.r860.1 = load i8, ptr %.p860.1, align 1, !noundef !{}
   store i8 %.r860.1, ptr %.s.i8.c
   br label %.L862
 .L862:
@@ -4571,11 +4502,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r871.2, label %.L872, label %.L873
 .L872:
   %.r872.0 = load i64, ptr %.s.i64.i
-  %.o872.1 = icmp uge i64 %.r872.0, %n
-  br i1 %.o872.1, label %.trap, label %.go872.1
-.go872.1:
   %.p872.1 = getelementptr inbounds i8, ptr %p, i64 %.r872.0
-  %.r872.1 = load i8, ptr %.p872.1, align 1
+  %.r872.1 = load i8, ptr %.p872.1, align 1, !noundef !{}
   store i8 %.r872.1, ptr %.s.i8.c
   br label %.L874
 .L874:
@@ -4631,11 +4559,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r883.2, label %.L884, label %.L885
 .L884:
   %.r884.0 = load i64, ptr %.s.i64.i
-  %.o884.1 = icmp uge i64 %.r884.0, %n
-  br i1 %.o884.1, label %.trap, label %.go884.1
-.go884.1:
   %.p884.1 = getelementptr inbounds i8, ptr %p, i64 %.r884.0
-  %.r884.1 = load i8, ptr %.p884.1, align 1
+  %.r884.1 = load i8, ptr %.p884.1, align 1, !noundef !{}
   store i8 %.r884.1, ptr %.s.i8.c
   br label %.L886
 .L886:
@@ -4691,11 +4616,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r895.2, label %.L896, label %.L897
 .L896:
   %.r896.0 = load i64, ptr %.s.i64.i
-  %.o896.1 = icmp uge i64 %.r896.0, %n
-  br i1 %.o896.1, label %.trap, label %.go896.1
-.go896.1:
   %.p896.1 = getelementptr inbounds i8, ptr %p, i64 %.r896.0
-  %.r896.1 = load i8, ptr %.p896.1, align 1
+  %.r896.1 = load i8, ptr %.p896.1, align 1, !noundef !{}
   store i8 %.r896.1, ptr %.s.i8.c
   br label %.L898
 .L898:
@@ -4751,11 +4673,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r907.2, label %.L908, label %.L909
 .L908:
   %.r908.0 = load i64, ptr %.s.i64.i
-  %.o908.1 = icmp uge i64 %.r908.0, %n
-  br i1 %.o908.1, label %.trap, label %.go908.1
-.go908.1:
   %.p908.1 = getelementptr inbounds i8, ptr %p, i64 %.r908.0
-  %.r908.1 = load i8, ptr %.p908.1, align 1
+  %.r908.1 = load i8, ptr %.p908.1, align 1, !noundef !{}
   store i8 %.r908.1, ptr %.s.i8.c
   br label %.L910
 .L910:
@@ -4811,11 +4730,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r919.2, label %.L920, label %.L921
 .L920:
   %.r920.0 = load i64, ptr %.s.i64.i
-  %.o920.1 = icmp uge i64 %.r920.0, %n
-  br i1 %.o920.1, label %.trap, label %.go920.1
-.go920.1:
   %.p920.1 = getelementptr inbounds i8, ptr %p, i64 %.r920.0
-  %.r920.1 = load i8, ptr %.p920.1, align 1
+  %.r920.1 = load i8, ptr %.p920.1, align 1, !noundef !{}
   store i8 %.r920.1, ptr %.s.i8.c
   br label %.L922
 .L922:
@@ -4871,11 +4787,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r931.2, label %.L932, label %.L933
 .L932:
   %.r932.0 = load i64, ptr %.s.i64.i
-  %.o932.1 = icmp uge i64 %.r932.0, %n
-  br i1 %.o932.1, label %.trap, label %.go932.1
-.go932.1:
   %.p932.1 = getelementptr inbounds i8, ptr %p, i64 %.r932.0
-  %.r932.1 = load i8, ptr %.p932.1, align 1
+  %.r932.1 = load i8, ptr %.p932.1, align 1, !noundef !{}
   store i8 %.r932.1, ptr %.s.i8.c
   br label %.L934
 .L934:
@@ -4931,11 +4844,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br i1 %.r943.2, label %.L944, label %.L945
 .L944:
   %.r944.0 = load i64, ptr %.s.i64.i
-  %.o944.1 = icmp uge i64 %.r944.0, %n
-  br i1 %.o944.1, label %.trap, label %.go944.1
-.go944.1:
   %.p944.1 = getelementptr inbounds i8, ptr %p, i64 %.r944.0
-  %.r944.1 = load i8, ptr %.p944.1, align 1
+  %.r944.1 = load i8, ptr %.p944.1, align 1, !noundef !{}
   store i8 %.r944.1, ptr %.s.i8.c
   br label %.L946
 .L946:
@@ -5000,11 +4910,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L773, !llvm.loop !45
 .L861:
   %.r861.0 = load i64, ptr %.s.i64.i
-  %.o861.1 = icmp uge i64 %.r861.0, %n
-  br i1 %.o861.1, label %.trap, label %.go861.1
-.go861.1:
   %.p861.1 = getelementptr inbounds i8, ptr %p, i64 %.r861.0
-  %.r861.1 = load i8, ptr %.p861.1, align 1
+  %.r861.1 = load i8, ptr %.p861.1, align 1, !noundef !{}
   store i8 %.r861.1, ptr %.s.i8.c
   br label %.L955
 .L955:
@@ -5082,11 +4989,8 @@ define i64 @T_after(ptr %p, i64 %n) nounwind align 64 {
   br label %.L773, !llvm.loop !46
 .L859:
   %.r859.0 = load i64, ptr %.s.i64.i
-  %.o859.1 = icmp uge i64 %.r859.0, %n
-  br i1 %.o859.1, label %.trap, label %.go859.1
-.go859.1:
   %.p859.1 = getelementptr inbounds i8, ptr %p, i64 %.r859.0
-  %.r859.1 = load i8, ptr %.p859.1, align 1
+  %.r859.1 = load i8, ptr %.p859.1, align 1, !noundef !{}
   store i8 %.r859.1, ptr %.s.i8.c
   br label %.L966
 .L966:
