@@ -1,0 +1,156 @@
+// A mistake as `wyvec check` tells it: `Files::rendered` in `load.rt`.
+
+#import "Lexer.wyv"
+#import "Files.wyv"
+#import "Flat.wyv"
+#import "Written.wyv"
+
+@interface Said
+/// The text for one mistake. Its notes are one below the other in `b`, `c` is the code, and `yes` says that it is only not supported.
++ (String *)of:(Four)m in:(Loader *)files file:(String *)path;
+/// With the names of the files where there is a place for them, and names as the files have them
++ (String *)fill:(String *)text from:(Loader *)files;
++ (String *)place:(String *)place from:(Loader *)files;
+/// `x.count$` is `x.count`.
++ (String *)counts:(String *)text;
+/// A message with the names as programs have them: `as_written` in `lex.rt`
++ (String *)plain:(String *)text;
+/// One of the types that stand for what a struct holds as it was written, or the same text if there is none
++ (String *)held:(String *)text;
++ (String *)results:(String *)text;
+/// Without the names for what a call returns
++ (String *)unhidden:(String *)text;
+/// Where the name ends that goes on at `from`
++ (UInteger)end:(String *)s from:(UInteger)from dollar:(BOOL)dollar;
+@end
+@implementation Said
++ (String *)of:(Four)m in:(Loader *)files file:(String *)path
+{
+    // what a block calls the `self` around it
+    String *message = [[Said plain:m.a] stringByReplacingOccurrencesOfString:@"this$" withString:@"self"]; UInteger k = m.line >> 32; String *shown = path;
+    if (k > 0 && k < files.files.count) { shown = files.files[k].shown; }
+    String *kind = m.yes ? @"unsupported" : m.c.length > 0 ? [String stringWithFormat:@"error[%@]", m.c] : @"error";
+    MutableString *out = [MutableString string]; [out appendFormat:@"%@: %@\n  --> %@:%zu\n", kind, message, shown, m.line & 0xffffffff];
+    if (m.b.length > 0) { for (String *n in [m.b componentsSeparatedByString:@"\n"]) { [out appendFormat:@"note: %@\n", [Said plain:n]]; } }
+    return [Said fill:[out copy] from:files];
+}
++ (UInteger)end:(String *)s from:(UInteger)from dollar:(BOOL)dollar
+{
+    UInteger i = from;
+    while (i < s.length && ([Letters isInWord:s[i]] || (dollar && s[i] == '$'))) { i += 1; }
+    return i;
+}
++ (String *)plain:(String *)text
+{
+    if (![text containsString:@"$"] && ![text containsString:@"__into:"]) { return text; }
+    String *s = [[Said counts:text] stringByReplacingOccurrencesOfString:@"Wyve$Wide" withString:@"Wyve$UInt64"];
+    while (YES) {
+        String *next = [Said held:s];
+        if ([next isEqualToString:s]) { break; }
+        s = next;
+    }
+    s = [Said unhidden:[Said results:s]];
+    return [[s stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""] stringByReplacingOccurrencesOfString:@".row$items" withString:@""];
+}
++ (String *)held:(String *)text
+{
+    // a version of a method
+    UInteger at = [Written find:@"$held" in:text from:0];
+    if (at < text.length) { return [[text substringToIndex:at] stringByAppendingString:[text substringFromIndex:[Said end:text from:at + 5 dollar:YES]]]; }
+    Array<String *> *names = @[@"Map_", @"KeptMap_", @"Texts_", @"KeptTexts_", @"Row_", @"KeptRow_", @"Group_", @"KeptGroup_", @"Entry_", @"KeptEntry_", @"Line_", @"KeptLine_"];
+    for (UInteger k = 0; k < names.count; k++) {
+        String *name = [@"Wyve$" stringByAppendingString:names[k]]; UInteger i = [Written find:name in:text from:0];
+        if (i == text.length) { continue; }
+        // `Wyve$Map_String` was written `MutableDictionary<String *> *`, and `Wyve$Map_$int_Ball` is `MutableDictionary<int, Ball> *`
+        UInteger from = i + name.length; String *key = @"";
+        if (from < text.length && text[from] == '$') {
+            UInteger j = [Written find:@"_" in:text from:from + 1];
+            if (j < text.length) { key = [text substringFrom:from + 1 length:j - from - 1]; from = j + 1; }
+        }
+        UInteger end = [Said end:text from:from dollar:NO]; String *of = [text substringFrom:from length:end - from]; BOOL changes = ![names[k] hasPrefix:@"Kept"];
+        String *before = [text substringToIndex:i]; String *rest = [text substringFromIndex:end];
+        if ([of hasPrefix:@"Member_"]) {
+            return [String stringWithFormat:@"%@%@<%@>%@", before, k == 0 ? @"MutableSet" : @"Set", key.length > 0 ? key : @"String *", rest];
+        }
+        String *kind = k < 2 || k == 8 || k == 9 ? @"Dictionary" : @"Array";
+        return [String stringWithFormat:@"%@%@%@<%@%@%@>%@", before, changes ? @"Mutable" : @"", kind, key, key.length > 0 ? @", " : @"", of, rest];
+    }
+    // `Wyve$Fixed4_int` was written `int […]`, with a 4
+    UInteger i = [Written find:@"Wyve$Fixed" in:text from:0];
+    if (i == text.length) { return text; }
+    UInteger end = [Said end:text from:i + 10 dollar:NO]; UInteger j = [Written find:@"_" in:text from:i + 10];
+    if (j >= end) { return text; }
+    return [String stringWithFormat:@"%@%@[%@]%@", [text substringToIndex:i], [text substringFrom:j + 1 length:end - j - 1], [text substringFrom:i + 10 length:j - i - 10], [text substringFromIndex:end]];
+}
+/// `Wyve$Result_String` was written `Result<String *> *`
++ (String *)results:(String *)text
+{
+    if (![text containsString:@"Wyve$Result_"]) { return text; }
+    Array<String *> *parts = [text componentsSeparatedByString:@"Wyve$Result_"]; MutableString *out = [MutableString string]; [out appendString:parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *p = parts[i]; UInteger end = [Said end:p from:0 dollar:NO]; String *of = [p substringToIndex:end];
+        BOOL changes = [of hasPrefix:@"MutableArray_"];
+        if (changes || [of hasPrefix:@"Array_"]) {
+            String *t = [of substringFromIndex:changes ? 13 : 6];
+            of = [String stringWithFormat:@"%@Array<%@%@> *", changes ? @"Mutable" : @"", t, [t isEqualToString:@"String"] ? @" *" : @""];
+        }
+        [out appendFormat:@"Result<%@>%@", of, [p substringFromIndex:end]];
+    }
+    return [out copy];
+}
++ (String *)unhidden:(String *)text
+{
+    String *s = [[[text stringByReplacingOccurrencesOfString:@"__into:" withString:@""] stringByReplacingOccurrencesOfString:@"$here" withString:@""] stringByReplacingOccurrencesOfString:@"$value" withString:@".value"];
+    // the version of a method for the types that keep a protocol goes by the name of the method
+    while ([s containsString:@"$as_"]) {
+        UInteger i = [Written find:@"$as_" in:s from:0];
+        s = [[s substringToIndex:i] stringByAppendingString:[s substringFromIndex:[Said end:s from:i + 4 dollar:NO]]];
+    }
+    Array<String *> *names = @[@"again$", @"given$", @"returned$", @"other$", @"made$", @"these$"];
+    Array<String *> *said = @[@"what it is given", @"what the call returns", @"what is returned", @"what is returned", @"what is returned", @"what the loop goes through"];
+    for (UInteger k = 0; k < names.count; k++) {
+        String *name = names[k];
+        while ([s containsString:name]) {
+            UInteger i = [Written find:name in:s from:0]; UInteger end = [Said end:s from:i + name.length dollar:NO]; UInteger from = i;
+            if (i > 0 && end < s.length && s[i - 1] == '`' && s[end] == '`') { from = i - 1; end += 1; }
+            s = [String stringWithFormat:@"%@%@%@", [s substringToIndex:from], said[k], [s substringFromIndex:end]];
+        }
+    }
+    return s;
+}
++ (String *)counts:(String *)text
+{
+    if (![text containsString:@".count$"]) { return text; }
+    Array<String *> *parts = [text componentsSeparatedByString:@".count$"]; MutableString *out = [MutableString string]; [out appendString:parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) {
+        // a variable `count` in a block or a version of a method has more after it
+        String *p = parts[i]; BOOL more = p.length > 0 && p[0] != '_' && ([Letters isInWord:p[0]] || p[0] == '$');
+        [out appendString:more ? @".count$" : @".count"]; [out appendString:p];
+    }
+    return [out copy];
+}
++ (String *)fill:(String *)text from:(Loader *)files
+{
+    String *s = text;
+    // a fetched file goes by its address
+    if (files.hasStore) { s = [s stringByReplacingOccurrencesOfString:[files.store stringByAppendingString:@"/"] withString:@""]; }
+    s = [s stringByReplacingOccurrencesOfString:@"WYVString_added" withString:@"String"]; s = [s stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""];
+    for (Package *p in files.packages) { s = [s stringByReplacingOccurrencesOfString:[p.unique stringByAppendingString:@"$"] withString:@""]; }
+    if (![s containsString:@"⟦"]) { return s; }
+    Array<String *> *parts = [s componentsSeparatedByString:@"⟦"]; MutableString *out = [MutableString string]; [out appendString:parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) {
+        Array<String *> *two = [parts[i] componentsSeparatedByString:@"⟧"]; [out appendString:[Said place:two[0] from:files]];
+        for (UInteger j = 1; j < two.count; j++) { if (j > 1) { [out appendString:@"⟧"]; } [out appendString:two[j]]; }
+    }
+    return [out copy];
+}
++ (String *)place:(String *)place from:(Loader *)files
+{
+    Array<String *> *parts = [place componentsSeparatedByString:@":"];
+    if (parts.count != 2) { return place; }
+    Result<Integer> *k = [parts[0] parseInteger];
+    if (!k.ok) { return place; }
+    if (k.value < 0 || (UInteger)k.value >= files.files.count) { return place; }
+    return [String stringWithFormat:@"%@ of %@", parts[1], files.files[(UInteger)k.value].shown];
+}
+@end

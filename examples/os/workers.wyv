@@ -1,0 +1,61 @@
+// Work that has a stack of its own. It need not give the others their turn: the timer takes the processor away from it.
+//
+// It can calculate and call methods, but not make strings, arrays or objects: it may be stopped in the middle of that, and there is one
+// memory for all.
+#import "turns.wyv"
+
+const UInt32 WORKERS = 2;
+
+const UInt32 SPIN = 1;
+const UInt32 PRIMES = 2;
+
+/// What each of the two is to do, and what came out.
+@interface Work : Shared
+@property (atomic) UInt32 firstKind;
+@property (atomic) UInt32 firstInput;
+@property (atomic) UInt32 firstResult;
+@property (atomic) UInt32 firstIsDone;
+@property (atomic) UInt32 secondKind;
+@property (atomic) UInt32 secondInput;
+@property (atomic) UInt32 secondResult;
+@property (atomic) UInt32 secondIsDone;
+@end
+
+@interface Workers
+/// Where a worker starts: `switch.S` calls it.
++ (void)run:(UInt32)number;
+@end
+
+@implementation Workers
+
+/// An ordinary loop, which does not know that it is interrupted.
++ (UInt32)primesUpTo:(UInt32)end
+{
+    UInt32 found = 0;
+    for (UInt32 n = 2; n <= end; n++) {
+        BOOL isPrime = YES;
+        for (UInt32 d = 2; d * d <= n; d++) { if (n % d == 0) { isPrime = NO; break; } }
+        if (isPrime) { found += 1; }
+    }
+    return found;
+}
+
++ (void)run:(UInt32)number
+{
+    Work *work = [Work shared];
+    UInt32 kind = number == 1 ? work.firstKind : work.secondKind;
+    UInt32 input = number == 1 ? work.firstInput : work.secondInput;
+    // this one never comes back
+    if (kind == SPIN) { while (YES) { } }
+    UInt32 result = [Workers primesUpTo:input];
+    if (number == 1) {
+        work.firstResult = result;
+        work.firstIsDone = 1;
+    } else {
+        work.secondResult = result;
+        work.secondIsDone = 1;
+    }
+    [Turns end];
+}
+
+@end

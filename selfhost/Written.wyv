@@ -7,6 +7,8 @@
 + (UInteger)nameEnd:(String *)s from:(UInteger)from;
 + (String *)lists:(String *)start as:(String *)name star:(String *)star in:(String *)message;
 + (String *)message:(String *)message;
+/// The notes of a mistake, which are one below the other, in one line
++ (String *)inLine:(String *)notes;
 @end
 @implementation Written
 /// Where it is, or the length if it is not there
@@ -36,6 +38,7 @@
     }
     return [out copy];
 }
++ (String *)inLine:(String *)notes { return [notes stringByReplacingOccurrencesOfString:@"\n" withString:@" "]; }
 + (String *)message:(String *)message
 {
     if (![message containsString:@"$"]) { return message; }

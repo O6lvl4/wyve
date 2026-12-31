@@ -146,7 +146,7 @@
             String *shown = [String stringWithFormat:@"%@ %@", s.isMethod ? @"-" : @"+", s.selector];
             if ([lines objectForKey:shown]) {
                 [p wrong:[String stringWithFormat:@"`%@` is declared twice in @interface %@", shown, n.name] line:s.line
-                    note:[String stringWithFormat:@"the first is at %@ types are not part of a method's name: another method needs other labels", [Ready line:lines[shown]]]];
+                    note:[String stringWithFormat:@"the first is at %@\ntypes are not part of a method's name: another method needs other labels", [Ready line:lines[shown]]]];
                 return;
             }
             lines[shown] = s.line;
@@ -192,11 +192,11 @@
         for (String *x in all) { if (![pointers containsObject:x]) { [self wrong:[String stringWithFormat:@"@effect names `%@`, which is not a pointer parameter", x] line:s.line]; return; } }
     }
     for (NamePair b in k.bounds) {
-        if (![pointers containsObject:b.first]) { [self wrong:[String stringWithFormat:@"@bounds names `%@`, which is not a pointer parameter", b.first] line:s.line]; return; }
+        if (![pointers containsObject:b.first]) { [self.program wrong:[String stringWithFormat:@"@bounds names `%@`, which is not a pointer parameter", b.first] line:s.line note:@"" code:@"WVN070"]; return; }
         NamePair two = [Ready factors:b.second]; BOOL isThere = NO;
         if (two.first.length > 0 || two.second.length > 0) { isThere = [sizes containsObject:two.first] && [sizes containsObject:two.second]; }
         else { isThere = [sizes containsObject:b.second] || ([b.second isEqualToString:@"1"] && [b.first hasPrefix:@"self."]); }
-        if (!isThere) { [self wrong:[String stringWithFormat:@"@bounds length `%@` must be a Wyve$UInteger parameter", b.second] line:s.line]; return; }
+        if (!isThere) { [self.program wrong:[String stringWithFormat:@"@bounds length `%@` must be a Wyve$UInteger parameter", b.second] line:s.line note:@"" code:@"WVN070"]; return; }
     }
     for (Count c in k.limits) {
         if (![sizes containsObject:c.name]) { [self wrong:[String stringWithFormat:@"@limit names `%@`, which is not a Wyve$UInteger parameter", c.name] line:s.line]; return; }
@@ -213,7 +213,7 @@
 - (void)method:(Method *)m of:(Named *)n
 {
     Named *in = self.interfaces[n.name]; Sig *d = m.sig; Flat *p = self.program;
-    if (!in) { [self wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line]; return; }
+    if (!in) { [self.program wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line note:@"" code:@"WVN001"]; return; }
     FileValues *constants = [self constants:m of:n]; MutableDictionary<String *, Expr *> *values = [MutableDictionary dictionary];
     for (UInteger i = 0; i < constants.names.count; i++) { String *x = constants.names[i]; if (!values[x]) { values[x] = constants.values[i]; } }
     MutableArray<Stmt *> *with = [MutableArray array]; [Ready put:values into:m.body out:with];
@@ -226,14 +226,14 @@
         if (!s && o.isMethod == d.isMethod) { s = o; }
     }
     if (!s) { s = alike; }
-    if (!s) { [self wrong:[String stringWithFormat:@"kernel `%@` has no contract surface: no matching declaration in @interface %@", d.selector, n.name] line:d.line]; return; }
+    if (!s) { [self.program wrong:[String stringWithFormat:@"kernel `%@` has no contract surface: no matching declaration in @interface %@", d.selector, n.name] line:d.line note:@"" code:@"WVN001"]; return; }
     BOOL isSame = s.isMethod == d.isMethod && s.gift == d.gift && s.number == d.number && [s.how isEqualToString:d.how] && [s.of isEqualToString:d.of] && s.params.count == d.params.count;
     for (UInteger i = 0; isSame && i < s.params.count; i++) {
         Param *a = s.params[i]; Param *b = d.params[i];
         isSame = [a.name isEqualToString:b.name] && a.number == b.number && [a.typeName isEqualToString:b.typeName] && a.isPointer == b.isPointer && a.isConst == b.isConst && a.noalias == b.noalias;
     }
     if (!isSame) {
-        [p wrong:[String stringWithFormat:@"signature of `%@` does not match its declaration in @interface %@", d.selector, n.name] line:d.line note:[@"declared at " stringByAppendingString:[Ready line:s.line]]];
+        [p wrong:[String stringWithFormat:@"signature of `%@` does not match its declaration in @interface %@", d.selector, n.name] line:d.line note:[@"declared at " stringByAppendingString:[Ready line:s.line]] code:@"WVN002"];
         return;
     }
     Contracts *k = s.contracts; self.sig = s;
@@ -372,6 +372,8 @@
 - (BOOL)needsFunction:(Sig *)s body:(Array<Stmt *> *)body
 {
     Passing *f = s.passed;
+    // what does nothing may still be called, with anything
+    if (body.count == 0 && !s.contracts.vectorizes) { return YES; }
     if (s.gift != NothingGiven || [s.selector containsString:@"$"]) { return YES; }
     MutableArray<String *> *used = [MutableArray array]; [Ready arraysIn:body into:used]; MutableSet<String *> *fields = [MutableSet set];
     if (f) {

@@ -47,6 +47,7 @@
 
 @interface Building : Object
 @property (strong) MutableArray<Emittable *> *all;
+@property (strong) Linked *linked;
 /// What stands in the way of the last text, if something does
 @property (copy) String *why;
 /// The program gets the mistakes that are only found here. What is asked once for all rounds of a loop (`asksOnce`) needs a copy of the loop that
@@ -64,7 +65,7 @@
 }
 + (Building *)finished:(Overall *)o asksOnce:(BOOL)asksOnce
 {
-    Building *b = [[Building alloc] init]; b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; Flat *p = o.program;
+    Building *b = [[Building alloc] init]; b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; b.linked = l; Flat *p = o.program;
     for (Definition *d in o.all) {
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
