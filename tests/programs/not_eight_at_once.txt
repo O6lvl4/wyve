@@ -135,7 +135,7 @@ note: in the inner loop, whole numbers may be multiplied, divided and shifted on
 -- gives
 error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
   --> @/a.wyv:6
-note: in the inner loop, a cast may not fit the smaller type
+note: a cast in the inner loop may not fit the smaller type; if the number stays the same there, do it before that loop
 == check 1 a.wyv
 @interface A
 @vectorize(require, width: 8)

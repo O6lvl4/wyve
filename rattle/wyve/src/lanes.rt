@@ -239,7 +239,7 @@ fn fine(v: &Val) -> E<()> {
         Val::Conv(s, t, a) => {
             let fits = matches!(t, Number::Double) || matches!((s, t), (_, Number::Float) | (Number::Int | Number::UInt32 | Number::Byte | Number::Bool, Number::Int64))
                 || matches!((s, t), (Number::Bool | Number::Byte, _) | (Number::UInt32, Number::UInt64));
-            if fits { fine(a) } else { no("in the inner loop, a cast may not fit the smaller type") }
+            if fits { fine(a) } else { no("a cast in the inner loop may not fit the smaller type; if the number stays the same there, do it before that loop") }
         }
         Val::Bits(_, _, a) => fine(a),
         _ => no("the inner loop reads an array; take what it needs into a variable before it"),

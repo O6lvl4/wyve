@@ -294,7 +294,7 @@
         case ConvVal: {
             Number s = v.type; Number t = v.to; BOOL isSmall = s == BoolNumber || s == ByteNumber;
             BOOL fits = t == DoubleNumber || t == FloatNumber || isSmall || (t == Int64Number && (s == IntNumber || s == UInt32Number)) || (s == UInt32Number && t == UInt64Number);
-            return fits ? @"" : @"in the inner loop, a cast may not fit the smaller type";
+            return fits ? @"" : @"a cast in the inner loop may not fit the smaller type; if the number stays the same there, do it before that loop";
         }
         default: return @"the inner loop reads an array; take what it needs into a variable before it";
     }
