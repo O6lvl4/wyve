@@ -87,11 +87,26 @@ static void w_shortWide(const void *x, const void *y, void *o, size_t n, uint64_
 extern void Marked_shortAfter_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
 static void c_shortAfter(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; size_t w = n / 8; T s = 0; for (size_t c = 0; !bad && c < w; c++) { s = 0; for (size_t r = 0; !bad && r < 8; r++) s = A(s, xs[r * w + c]); if (!bad) out[c] = s; } if (!bad && n > 0) out[n - 1] = s; }
 static void w_shortAfter(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortAfter_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortDown_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortDown(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; if (n > 0) { T s = (T)by; for (size_t i = n; !bad && i > 0; i--) s = A(s, xs[i - 1]); if (!bad) out[0] = s; } }
+static void w_shortDown(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortDown_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortDownfrom_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortDownfrom(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; if (n > 0) { T s = (T)by; for (size_t i = n; !bad && i > 0; i--) s = A(s, xs[i - 1]); if (!bad) out[0] = s; } }
+static void w_shortDownfrom(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortDownfrom_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_shortUp_with_into_count_by_(const int32_t *, const int32_t *, int32_t *, size_t, int32_t);
+static void c_shortUp(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef int32_t T; const T *xs = x; T *out = o; (void)y; (void)by; if (n > 0) { T s = (T)by; for (size_t i = 0; !bad && i < n; i++) s = A(s, xs[i]); if (!bad) out[0] = s; } }
+static void w_shortUp(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_shortUp_with_into_count_by_(x, y, o, n, (int32_t)by); }
+extern void Marked_plainUp_with_into_count_by_(const uint32_t *, const uint32_t *, uint32_t *, size_t, uint32_t);
+static void c_plainUp(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef uint32_t T; const T *xs = x; T *out = o; (void)y; (void)by; if (n > 0) { T s = (T)by; for (size_t i = 0; !bad && i < n; i++) s = A(s, xs[i]); if (!bad) out[0] = s; } }
+static void w_plainUp(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_plainUp_with_into_count_by_(x, y, o, n, (uint32_t)by); }
+extern void Marked_plainDown_with_into_count_by_(const uint32_t *, const uint32_t *, uint32_t *, size_t, uint32_t);
+static void c_plainDown(const void *x, const void *y, void *o, size_t n, uint64_t by) { typedef uint32_t T; const T *xs = x; T *out = o; (void)y; (void)by; if (n > 0) { T s = (T)by; for (size_t i = n; !bad && i > 0; i--) s = A(s, xs[i - 1]); if (!bad) out[0] = s; } }
+static void w_plainDown(const void *x, const void *y, void *o, size_t n, uint64_t by) { Marked_plainDown_with_into_count_by_(x, y, o, n, (uint32_t)by); }
 typedef void loop(const void *, const void *, void *, size_t, uint64_t);
 int main(void)
 {
-    static const struct { loop *c, *w; int size, sign; } all[] = {{c_longAdd, w_longAdd, 8, 1}, {c_longSub, w_longSub, 8, 1}, {c_longNeg, w_longNeg, 8, 1}, {c_longThree, w_longThree, 8, 1}, {c_longFive, w_longFive, 8, 1}, {c_longBeside, w_longBeside, 8, 1}, {c_longWith, w_longWith, 8, 1}, {c_plainAdd, w_plainAdd, 4, 0}, {c_plainSub, w_plainSub, 4, 0}, {c_plainThree, w_plainThree, 4, 0}, {c_plainWith, w_plainWith, 4, 0}, {c_shortAdd, w_shortAdd, 4, 1}, {c_shortNeg, w_shortNeg, 4, 1}, {c_shortBeside, w_shortBeside, 4, 1}, {c_longColumns, w_longColumns, 8, 1}, {c_longAfter, w_longAfter, 8, 1}, {c_longWindow, w_longWindow, 8, 1}, {c_plainColumns, w_plainColumns, 4, 0}, {c_shortColumns, w_shortColumns, 4, 1}, {c_shortMany, w_shortMany, 4, 1}, {c_shortWindow, w_shortWindow, 4, 1}, {c_shortWide, w_shortWide, 4, 1}, {c_shortAfter, w_shortAfter, 4, 1}};
-    enum { KINDS = 23, ROOM = 3000 };
+    static const struct { loop *c, *w; int size, sign; } all[] = {{c_longAdd, w_longAdd, 8, 1}, {c_longSub, w_longSub, 8, 1}, {c_longNeg, w_longNeg, 8, 1}, {c_longThree, w_longThree, 8, 1}, {c_longFive, w_longFive, 8, 1}, {c_longBeside, w_longBeside, 8, 1}, {c_longWith, w_longWith, 8, 1}, {c_plainAdd, w_plainAdd, 4, 0}, {c_plainSub, w_plainSub, 4, 0}, {c_plainThree, w_plainThree, 4, 0}, {c_plainWith, w_plainWith, 4, 0}, {c_shortAdd, w_shortAdd, 4, 1}, {c_shortNeg, w_shortNeg, 4, 1}, {c_shortBeside, w_shortBeside, 4, 1}, {c_longColumns, w_longColumns, 8, 1}, {c_longAfter, w_longAfter, 8, 1}, {c_longWindow, w_longWindow, 8, 1}, {c_plainColumns, w_plainColumns, 4, 0}, {c_shortColumns, w_shortColumns, 4, 1}, {c_shortMany, w_shortMany, 4, 1}, {c_shortWindow, w_shortWindow, 4, 1}, {c_shortWide, w_shortWide, 4, 1}, {c_shortAfter, w_shortAfter, 4, 1}, {c_shortDown, w_shortDown, 4, 1}, {c_shortDownfrom, w_shortDownfrom, 4, 1}, {c_shortUp, w_shortUp, 4, 1}, {c_plainUp, w_plainUp, 4, 0}, {c_plainDown, w_plainDown, 4, 0}};
+    enum { KINDS = 28, SUMS = KINDS - 5, ROOM = 3000 };
     static uint64_t was[ROOM], a[ROOM], b[ROOM];
     int wrong = 0, enough = 1, fit[KINDS] = {0}, not[KINDS] = {0};
     for (int r = 0; r < 40000; r++) {
@@ -117,6 +132,8 @@ int main(void)
             if (size == 8) was[at] = v; else ((uint32_t *)was)[at] = (uint32_t)v;
         }
         uint64_t by = any() % 500;
+        // these only read, and store one number at the end: then there is room for longer ones
+        if (k >= SUMS) { n = any() % 3 ? n * 3 : n; o = ROOM - 1; if (any() % 4 == 0) by = top - any() % 300000; }
         memcpy(a, was, sizeof a); memcpy(b, was, sizeof b);
         char *p = (char *)a, *q = (char *)b;
         bad = 0;

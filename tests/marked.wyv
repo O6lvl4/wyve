@@ -46,6 +46,16 @@
 + (void)shortWide:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
 @bounds(xs: n, ys: n, out: n)
 + (void)shortAfter:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortDown:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortDownfrom:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortUp:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainUp:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainDown:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
 @end
 
 @implementation Marked
@@ -140,5 +150,25 @@
 + (void)shortAfter:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
 {
     UInteger w = n / 8; int s = 0; for (UInteger c = 0; c < w; c++) { s = 0; for (UInteger r = 0; r < 8; r++) { s += xs[r * w + c]; } out[c] = s; } if (n > 0) { out[n - 1] = s; }
+}
++ (void)shortDown:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    if (n > 0) { int s = k; for (UInteger i = n; i > 0; i--) { s += xs[i - 1]; } out[0] = s; }
+}
++ (void)shortDownfrom:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    if (n > 0) { int s = k; UInteger i = n; while (i > 0) { i -= 1; s += xs[i]; } out[0] = s; }
+}
++ (void)shortUp:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    if (n > 0) { int s = k; for (UInteger i = 0; i < n; i++) { s += xs[i]; } out[0] = s; }
+}
++ (void)plainUp:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    if (n > 0) { UInt32 s = k; for (UInteger i = 0; i < n; i++) { s += xs[i]; } out[0] = s; }
+}
++ (void)plainDown:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    if (n > 0) { UInt32 s = k; for (UInteger i = n; i > 0; i--) { s += xs[i - 1]; } out[0] = s; }
 }
 @end

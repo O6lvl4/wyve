@@ -1685,6 +1685,13 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
     // `s += xs[i]` and nothing else
     let run = match (only_set(&all), w.totals.as_slice()) {
         (Some((x, e)), [s]) if pairs && is_near && x == s => added(s, e).and_then(|e| run_of(e, elements(&body))),
+        // one after the other, but down: then the last of a run is where it begins, and to add these in any order gives the same
+        (Some((x, e)), [s]) if pairs && x == s && matches!(w.ways.as_slice(), [(_, _, Beside::Far(_, None))]) => {
+            added(s, e).and_then(|e| run_of(e, elements(&body))).and_then(|r| match r {
+                What::Plain(a, at) => Some(What::Plain(a, bin(Op::WrapSub, at, bin(Op::WrapSub, uv(ROW), u64_of(1))))),
+                _ => None,
+            })
+        }
         _ => None,
     };
     // a field of the structs of an array: its values are not next to each other, but as far apart as the structs are large
@@ -1709,7 +1716,20 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
     let is_dot = many.is_some() && !w.totals.is_empty();
     let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
-    let quick = if let Some(x) = &w.big {
+    // `s += us[i]` of numbers without a sign and nothing else: these only grow, so it is enough to ask at the end
+    let plain = match (only_set(&all), w.plain.as_slice()) {
+        (Some((x, e)), [s]) if pairs && is_near && x == s && w.set.len() == 1 => added(s, e).and_then(|e| match e {
+            Val::Load(U, a, _, at) if home_in(f, a).is_none() => w.place(a, WITHIN, at).map(|at| (a.clone(), at)),
+            _ => None,
+        }),
+        _ => None,
+    };
+    let quick = if let (Some((a, at)), [s]) = (plain, w.plain.as_slice()) {
+        let sum = Val::Run(a, String::from(WITHIN), Box::new(at), Box::new(uv(ROW)), 0);
+        let whole = bin(Op::Wrap, Val::Conv(U, WORD, Box::new(var(U, s))), uv(RUN));
+        let done = seq(put(U, s, Val::Conv(WORD, U, Box::new(whole.clone()))), set_word(i, uv(UNTIL)));
+        seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(set_word(RUN, sum), branch(cmp(WORD, Op::Lt, whole, u64_of(1 << 32)), done, repeat(below(UNTIL), b.clone()))))
+    } else if let Some(x) = &w.big {
         in_rows(&w, i, x, &body, b)
     } else if w.totals.is_empty() {
         let too_much = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
