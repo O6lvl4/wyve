@@ -1,0 +1,55 @@
+// Sums of bytes, in rows so long that a sum comes close to the largest `int`: see byte_sums.c.
+@interface ByteSums
+@bounds(bs: n)
++ (int)all:(const Byte *)bs count:(UInteger)n from:(int)from;
+@bounds(bs: n)
++ (int)twice:(const Byte *)bs count:(UInteger)n from:(int)from;
+@bounds(bs: n)
++ (int)masked:(const Byte *)bs count:(UInteger)n from:(int)from;
+@bounds(bs: n)
++ (int)some:(const Byte *)bs count:(UInteger)n from:(int)from;
+/// `v` is large until a byte is above 250
+@bounds(bs: n)
++ (int)last:(const Byte *)bs count:(UInteger)n from:(int)from;
+@bounds(bs: n)
++ (int)down:(const Byte *)bs count:(UInteger)n from:(int)from;
+@end
+
+@implementation ByteSums
++ (int)all:(const Byte *)bs count:(UInteger)n from:(int)from
+{
+    int s = from;
+    for (UInteger i = 0; i < n; i++) { s += (int)bs[i]; }
+    return s;
+}
++ (int)twice:(const Byte *)bs count:(UInteger)n from:(int)from
+{
+    int s = from;
+    for (UInteger i = 0; i < n; i++) { s += (int)bs[i]; s += (int)bs[n - 1 - i]; }
+    return s;
+}
++ (int)masked:(const Byte *)bs count:(UInteger)n from:(int)from
+{
+    int s = from;
+    for (UInteger i = 0; i < n; i++) { int v = (int)bs[i] * 1000; s += v & 127; }
+    return s;
+}
++ (int)some:(const Byte *)bs count:(UInteger)n from:(int)from
+{
+    int s = from;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] > 100) { s += (int)bs[i]; } }
+    return s;
+}
++ (int)last:(const Byte *)bs count:(UInteger)n from:(int)from
+{
+    int s = 0; int v = from;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] > 250) { v = (int)bs[i]; } s += v; }
+    return s;
+}
++ (int)down:(const Byte *)bs count:(UInteger)n from:(int)from
+{
+    int s = from;
+    for (UInteger i = 0; i < n; i++) { s -= (int)bs[i]; }
+    return s;
+}
+@end
