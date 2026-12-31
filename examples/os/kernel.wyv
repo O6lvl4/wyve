@@ -119,10 +119,16 @@ const UInt32 SLICE = 10;
     }
     // no memory is being taken here, so this is a good place to stand still
     for (Task *task in self.tasks) {
-        if (task.worker == 0) { continue; }
+        if (task.worker == 0 || task.isDone) { continue; }
         any = YES;
-        [Turns give:task.worker + (task.isFresh ? 256 : 0) for:SLICE];
+        BOOL isFine = [Turns give:task.worker + (task.isFresh ? 256 : 0) for:SLICE];
         task.isFresh = NO;
+        if (!isFine) {
+            UInt32 place = [Turns place];
+            String *how = place == 0 ? @"has used up its stack" : [String stringWithFormat:@"has failed at 0x%x", place];
+            [Console print:[String stringWithFormat:@"task %d (%@) %@\n", task.number, task.program.name, how]];
+            task.isDone = YES;
+        }
     }
     return any;
 }

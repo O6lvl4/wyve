@@ -69,7 +69,7 @@ What changes a pass in Rattle changes the one here, too, if there is one. What c
 whether it is a kernel. `funs.wyv` writes what that works out in place of what it read. To write the next part, do the same: work it out from the program, and write that.
 Its programs are in `aimed-ready.txt`.
 
-[`Context.wyv`](Context.wyv) is what is known at a place in a function, [`Valued.wyv`](Valued.wyv) makes
+[`Visible.wyv`](Visible.wyv) is what is in reach at a place in a function, [`Context.wyv`](Context.wyv) what else is known there, [`Valued.wyv`](Valued.wyv) makes
 typed values of expressions, [`Handover.wyv`](Handover.wyv) takes the arguments of a call step by step to what the callee gets, [`Functions.wyv`](Functions.wyv) goes through the statements,
 and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top, and what is asked of the function as a whole. What is not written yet sets `later`, and that function is left out
 of the comparison:
