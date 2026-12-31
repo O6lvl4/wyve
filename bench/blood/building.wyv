@@ -1,0 +1,95 @@
+// How long a build takes, for the same eleven programs in Wyve and in Blood:
+//
+//     wyvec run bench/blood/building.wyv -- WYVEC BLOOD
+//
+// Every round changes one number in the source. Both compilers may keep what they made of the rest; the rows that say so measure a Wyve that keeps nothing.
+
+#import "../Measured.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Building : Object
+@property (copy) String *folder;
+/// The sources, with the number that changes
+@property (copy) String *wyve;
+@property (copy) String *blood;
+@property UInteger round;
+@property (strong) MutableArray<String *> *rows;
++ (String *)number;
+/// The same source `n` times over, every name of its own numbered
++ (String *)copies:(String *)text names:(Array<String *> *)names count:(UInteger)n;
+/// The words after `mark`
++ (void)after:(String *)mark in:(Array<String *> *)words into:(MutableArray<String *> *)out;
+- (BOOL)edit;
+/// Nine rounds
+- (BOOL)measure:(String *)name command:(String *)command;
+- (BOOL)all:(String *)wyvec rival:(String *)blood;
+@end
+@implementation Building
++ (String *)number { return @"2166136261"; }
++ (String *)copies:(String *)text names:(Array<String *> *)names count:(UInteger)n
+{
+    MutableArray<String *> *words = [MutableArray array]; [Programs words:text into:words]; MutableArray<BOOL> *own = [MutableArray array];
+    // a field after a point is no name of its own
+    for (UInteger i = 0; i < words.count; i++) { [own addObject:[names containsObject:words[i]] && (i == 0 || ![words[i - 1] isEqualToString:@"."])]; }
+    MutableString *out = [MutableString string];
+    for (UInteger k = 0; k < n; k++) { for (UInteger i = 0; i < words.count; i++) { [out appendString:words[i]]; if (own[i]) { [out appendFormat:@"%zu", k]; } } [out appendString:@"\n"]; }
+    return [out copy];
+}
++ (void)after:(String *)mark in:(Array<String *> *)words into:(MutableArray<String *> *)out
+{
+    for (UInteger i = 0; i + 2 < words.count; i++) { if ([words[i] isEqualToString:mark]) { String *x = words[i + 2]; if (![out containsObject:x] && [Programs isInWord:x[0]]) { [out addObject:x]; } } }
+}
+- (BOOL)edit
+{
+    self.round += 1; String *now = [String stringWithFormat:@"%zu", 2166136261 + self.round];
+    // only the first one: a source several times over has it as often
+    UInteger a = [Programs find:[Building number] in:self.wyve from:0]; UInteger b = [Programs find:[Building number] in:self.blood from:0];
+    String *w = [String stringWithFormat:@"%@%@%@", [self.wyve substringToIndex:a], now, [self.wyve substringFromIndex:a + 10]]; String *r = [String stringWithFormat:@"%@%@%@", [self.blood substringToIndex:b], now, [self.blood substringFromIndex:b + 10]];
+    return [w writeToFile:[self.folder stringByAppendingString:@"/w.wyv"]] && [r writeToFile:[self.folder stringByAppendingString:@"/rival/lib.blood"]];
+}
+- (BOOL)measure:(String *)name command:(String *)command
+{
+    MutableArray<double> *all = [MutableArray array]; double least = 1.0e300; double most = 0.0;
+    for (UInteger i = 0; i < 9; i++) { if (![self edit]) { return NO; } double ms = [Measured milliseconds:command in:self.folder]; if (ms < 0.0) { return NO; } [all addObject:ms]; least = fmin(least, ms); most = fmax(most, ms); }
+    MutableString *row = [[Measured left:name to:40] mutableCopy]; for (double x in @[[Measured median:all], least, most]) { [row appendString:[Measured right:[String stringWithFormat:@"%.0f", x] to:9]]; }
+    [self.rows addObject:[row copy]]; return YES;
+}
+- (BOOL)all:(String *)wyvec rival:(String *)blood
+{
+    String *at = [Shell quoted:self.folder]; String *set = [String stringWithFormat:@"BLOOD_CPU=native WYVE_CPU=native WYVE_CACHE=%@/cache", at]; if (![Measured must:[String stringWithFormat:@"cp -R bench/blood/rival %@/rival", at] in:self.folder]) { return NO; }
+    String *w = [Shell program:wyvec]; String *own = [String stringWithFormat:@"%@ %@ lib %@/w.wyv -o %@/w.dylib", set, w, at, at]; String *afresh = [String stringWithFormat:@"%@ WYVE_CACHE= %@ lib %@/w.wyv -o %@/w.dylib", set, w, at, at];
+    String *b = [String stringWithFormat:@"cd %@/rival && %@ %@ build rival --emit cdylib -o %@/b.dylib", at, set, [Shell quoted:blood], at];
+    if (![self edit]) { return NO; } double first = [Measured milliseconds:[b stringByAppendingString:@" --opt 3"] in:self.folder]; if (first < 0.0) { return NO; }
+    if (![self measure:@"library: Wyve" command:own]) { return NO; }
+    if (![self measure:@"library: Wyve, without clang" command:[String stringWithFormat:@"%@ %@ build %@/w.wyv -o %@/w.ll", set, w, at, at]]) { return NO; }
+    if (![self measure:@"library: Blood --opt 3" command:[b stringByAppendingString:@" --opt 3"]]) { return NO; }
+    if (![self measure:@"library: Blood, default" command:b]) { return NO; }
+    if (![self measure:@"check only: Wyve" command:[String stringWithFormat:@"%@ %@ check %@/w.wyv", set, w, at]]) { return NO; }
+    if (![self measure:@"check only: Blood" command:[String stringWithFormat:@"cd %@/rival && %@ %@ check", at, set, [Shell quoted:blood]]]) { return NO; }
+    UInteger end = [Programs find:@"\n" in:self.blood from:0]; String *head = [self.blood substringToIndex:end + 1]; String *tail = [self.blood substringFromIndex:end + 1];
+    MutableArray<String *> *words = [MutableArray array]; [Programs words:tail into:words]; MutableArray<String *> *names = [MutableArray array]; [Building after:@"fn" in:words into:names]; [names addObject:@"Ball"];
+    for (UInteger i = 0; i + 3 < words.count; i++) { if ([words[i] isEqualToString:@"export"] && ![names containsObject:words[i + 3]]) { [names addObject:words[i + 3]]; } }
+    self.wyve = [Building copies:self.wyve names:@[@"Work", @"Flat", @"Ball"] count:25]; self.blood = [head stringByAppendingString:[Building copies:tail names:names count:25]];
+    UInteger n = [Programs count:@"\n" in:self.wyve]; UInteger m = [Programs count:@"\n" in:self.blood];
+    if (![self measure:[String stringWithFormat:@"%zu lines: Wyve", n] command:own]) { return NO; }
+    if (![self measure:[String stringWithFormat:@"%zu lines: Wyve, keeping nothing", n] command:afresh]) { return NO; }
+    if (![self measure:[String stringWithFormat:@"%zu lines: Blood", m] command:b]) { return NO; }
+    Log(@"milliseconds                               median  fastest  slowest"); for (String *r in self.rows) { Log(@"%@", r); }
+    Log(@"%@%@", [Measured left:@"(the very first Blood build" to:40], [Measured right:[String stringWithFormat:@"%.0f)", first] to:9]);
+    String *sizes = [Measured said:[String stringWithFormat:@"echo $(wc -c <%@/w.dylib) $(wc -c <%@/b.dylib)", at, at] in:self.folder]; Array<String *> *two = [sizes componentsSeparatedByString:@" "];
+    if (two.count == 2) { Log(@"sizes: %@ bytes for Wyve, %@ for Blood, which brings its runtime", two[0], two[1]); }
+    return YES;
+}
+@end
+
+int main(void)
+{
+    if ([ProcessInfo argumentCount] != 3) { Log(@"usage: wyvec run bench/blood/building.wyv -- WYVEC BLOOD"); return 2; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    Building *b = [[Building alloc] init]; b.folder = folder; b.rows = [MutableArray array];
+    b.wyve = [String stringWithFormat:@"%@\n%@", [Programs read:@"bench/blood/work.wyv"], [Programs read:@"bench/blood/flat.wyv"]]; b.blood = [Programs read:@"bench/blood/rival/lib.blood"];
+    BOOL ok = [Programs count:[Building number] in:b.wyve] == 1 && [Programs count:[Building number] in:b.blood] == 1; if (!ok) { Log(@"the number that changes has to be in each source once"); }
+    if (ok) { ok = [b all:[ProcessInfo argumentAtIndex:1] rival:[ProcessInfo argumentAtIndex:2]]; }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}

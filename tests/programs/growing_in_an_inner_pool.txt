@@ -1,0 +1,42 @@
+# growing in an inner pool
+== run 0 tests/outer_pools.wyv
+-- gives
+1 1
+100 4950
+4951 9900
+3 12
+100 2450
+8 36
+21 21 210
+9 36
+9 8 0.5
+b
+n7 1 4
+p29 30 435
+2 x 9 6
+-0-0 -1-1
+2 2
+50 4
+60 v0 v59
+o other
+3
+4 8
+2 3
+== check 3 a.wyv
+int main(void) { String *s = @""; @autoreleasepool { s = [@"a" stringByAppendingString:@"b"]; } return 0; }
+-- gives
+unsupported: another string for `s` from inside this @autoreleasepool
+  --> @/a.wyv:1
+note: what it is given here could be gone when the pool closes
+== build 0 a.wyv
+int main(void) { MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { [xs addObject:1]; } return 0; }
+-- gives
+1+ wyve_pool_aside
+== build 0 a.wyv
+int main(void) { MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { Log(@"%zu", xs.count); } return 0; }
+-- gives
+none wyve_pool_aside
+== build 0 a.wyv
+int main(void) { MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { MutableArray<int> *t = [MutableArray array]; [t addObject:1]; } return 0; }
+-- gives
+none wyve_pool_aside

@@ -1,5 +1,5 @@
 // Arrays and dictionaries written out, `self` in class methods, and lengths as messages.
-// Tested by `literals` in test.py.
+// `tests/programs` has what comes of it.
 
 const int SEVEN = 7;
 

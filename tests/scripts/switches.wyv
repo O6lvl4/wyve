@@ -1,0 +1,93 @@
+// Made up at random: a `break`, a `continue` or a `return` anywhere in a case of a `switch`, cases that go on in the next one, one in another, and loops in one. The same
+// text is compiled as C, and both have to print the same.
+//
+//     WYVEC=build/wyvec build/wyvec run tests/scripts/switches.wyv --release -- 25 60
+//
+// `25` is where the numbers at random begin, and `60` how many functions there are.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface Switches : Object
+@property (strong) Chance *r;
+- (int)from:(int)low to:(int)high;
+- (String *)statements:(int)deep;
+- (String *)statement:(int)deep;
+- (String *)leaves;
+- (String *)one:(int)deep;
+- (String *)body;
+@end
+@implementation Switches
+- (instancetype)init { self.r = [Chance seed:1]; return self; }
+/// `low` up to, but without, `high`
+- (int)from:(int)low to:(int)high { return low + (int)[self.r below:(UInteger)(high - low)]; }
+- (String *)statements:(int)deep
+{
+    String *out = @""; int n = [self from:1 to:4];
+    for (int i = 0; i < n; i++) { out = [String stringWithFormat:@"%@%@ ", out, [self statement:deep]]; }
+    return out;
+}
+- (String *)leaves
+{
+    int k = [self from:0 to:5];
+    return k < 2 ? @"break;" : k == 2 ? @"continue;" : k == 3 ? @"return x;" : @"";
+}
+- (String *)statement:(int)deep
+{
+    UInteger k = [self.r below:100];
+    if (k < 40) { return [String stringWithFormat:@"x = (x * %d + %d) %% 1009;", [self from:2 to:9], [self from:0 to:99]]; }
+    if (k < 65) { int by = [self from:2 to:6]; int is = [self from:0 to:2]; String *inside = [self statements:deep + 1]; return [String stringWithFormat:@"if (x %% %d == %d) { %@%@ }", by, is, inside, [self leaves]]; }
+    if (k < 75) {
+        String *one = [self.r in:50] ? @"break;" : @"x += 7;"; int other = [self from:0 to:3];
+        return [String stringWithFormat:@"if (x > %d) { %@ } else { %@ }", [self from:0 to:1000], one, other == 0 ? @"continue;" : other == 1 ? @"break;" : @"x += 1;"];
+    }
+    if (deep >= 2) { return @"x += 1;"; }
+    if (k < 85) { return [self one:deep + 1]; }
+    return [String stringWithFormat:@"for (int k%d = 0; k%d < 3; k%d++) { %@}", deep, deep, deep, [self statements:deep + 1]];
+}
+- (String *)one:(int)deep
+{
+    // some of the labels from 0 to 11, each once and in any order
+    MutableArray<int> *labels = [MutableArray array]; for (int i = 0; i < 12; i++) { [labels addObject:i]; }
+    for (UInteger i = 11; i > 0; i--) { UInteger j = [self.r below:i + 1]; int x = labels[i]; labels[i] = labels[j]; labels[j] = x; }
+    UInteger many = (UInteger)[self from:2 to:9]; BOOL falls = [self.r in:30]; UInteger at = 0; MutableArray<String *> *cases = [MutableArray array];
+    while (at < many) {
+        UInteger here = [self.r below:5]; here = MIN(many - at, here < 3 ? 1 : here - 1); String *head = @"";
+        for (UInteger i = 0; i < here; i++) { head = [String stringWithFormat:@"%@case %d: ", head, labels[at + i]]; }
+        at += here; [cases addObject:head];
+    }
+    Integer other = [self.r in:80] ? (Integer)[self.r below:cases.count + 1] : -1; String *out = @"";
+    for (UInteger i = 0; i <= cases.count; i++) {
+        for (int k = 0; k < 2; k++) {
+            if (k == 0 ? (Integer)i != other : i == cases.count) { continue; }
+            String *body = [self statements:deep]; String *end = falls && [self.r in:50] ? @"" : [self.r in:75] ? @"break;" : @"continue;";
+            out = [String stringWithFormat:@"%@%@%@%@ ", out, k == 0 ? @"default: " : cases[i], body, end];
+        }
+    }
+    return [String stringWithFormat:@"switch (x %% 12) { %@}", out];
+}
+- (String *)body { return [String stringWithFormat:@"for (int i = 0; i < 40; i++) { x = (x + i) %% 1009; %@ x += 1; } return x;", [self one:0]]; }
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 3) { Log(@"usage: switches SEED COUNT"); return 2; }
+    Switches *s = [[Switches alloc] init]; s.r = [Chance seed:(UInteger)given[1].integerValue]; Integer count = given[2].integerValue;
+    MutableString *c = [MutableString string]; MutableString *head = [MutableString string]; MutableString *made = [MutableString string]; MutableString *calls = [MutableString string]; MutableString *own = [MutableString string];
+    for (Integer i = 0; i < count; i++) {
+        String *b = [s body]; [c appendFormat:@"static int f%zd(int x) { %@ }\n", i, b]; [head appendFormat:@"+ (int)f%zd:(int)x;\n", i]; [made appendFormat:@"+ (int)f%zd:(int)x\n{ %@ }\n", i, b];
+        [calls appendFormat:@"for (int s = 0; s < 30; s++) printf(\"%zd %%d\\n\", f%zd(s));\n", i, i]; [own appendFormat:@"for (int s = 0; s < 30; s++) { Log(@\"%zd %%d\", [S f%zd:s]); }\n", i, i];
+    }
+    String *d = [Shell folder]; String *at = [Shell quoted:d];
+    BOOL ok = [[String stringWithFormat:@"#include <stdio.h>\n%@int main(void) {\n%@}\n", c, calls] writeToFile:[d stringByAppendingString:@"/s.c"]];
+    ok = [[String stringWithFormat:@"@interface S\n%@@end\n@implementation S\n%@@end\nint main(void)\n{\n%@return 0;\n}\n", head, made, own] writeToFile:[d stringByAppendingString:@"/s.wyv"]] && ok;
+    ok = ok && [Shell run:[String stringWithFormat:@"cd %@ && clang -O1 -w -o c s.c && ./c > want", at]];
+    if (!ok) { Log(@"no C to compare with, in %@", d); return 1; }
+    Array<String *> *ways = @[@"--quick", @""];
+    for (String *how in ways) {
+        // the path of wyvec may be one from here
+        if ([Shell run:[String stringWithFormat:@"\"$WYVEC\" exe %@/s.wyv %@ -o %@/w && %@/w > %@/got && cmp %@/want %@/got", at, how, at, at, at, at, at]]) { continue; }
+        Log(@"%@ is not as in C: %@/s.wyv", how.length > 0 ? how : @"the fast one", d); return 1;
+    }
+    [Shell remove:d]; return 0;
+}

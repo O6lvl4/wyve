@@ -1,0 +1,20 @@
+# why
+== why 0 tests/fast.wyv
+-- gives
+first +[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 2 loops on vectors |   stays  line 31: `sum + xs[i]` fits `Int64`
+none gone 
+== why :partition 0 tests/fast.wyv
+-- gives
+4   gone   
+none stays
+none [Fast sum:
+== why 0 tests/find.wyv
+-- gives
+1+ +[Mix saxpy:x:y:count:]: a kernel.
+1+ `x` overlaps no other array
+== why 0 tests/packages/game/main.wyv
+-- gives
+1+ Helper.wyv: `x * 2` fits `int`
+== why :nosuch 1 tests/find.wyv
+-- gives
+1+ there is +[Mix indexOf:in:count:]

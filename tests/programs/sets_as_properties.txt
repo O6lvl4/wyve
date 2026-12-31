@@ -1,0 +1,166 @@
+# sets as properties
+== ends
+    return 0;
+}
+== run 0 a.wyv
+@interface T : Struct
+@property MutableSet<String *> *seen;
+@end
+@implementation T
+@end
+int main(void)
+{
+    T t = [T new]; [t.seen addObject:@"a"];
+    Log(@"%d %zu", [t.seen containsObject:@"a"], t.seen.count);
+-- gives
+1 1
+== run quick 0 tests/set_properties.wyv
+-- gives
+2 1 0 1
+1 0 1
+2 3
+a b
+b 2
+7
+2 1 5
+2 1
+1 2 3
+22 12
+1 0
+1 2 0
+0 3
+50 1 0
+1 0 1 7
+0 1
+2 1
+== run 0 tests/set_properties.wyv
+-- gives
+2 1 0 1
+1 0 1
+2 3
+a b
+b 2
+7
+2 1 5
+2 1
+1 2 3
+22 12
+1 0
+1 2 0
+0 3
+50 1 0
+1 0 1 7
+0 1
+2 1
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    [r.few addObject:1];
+-- gives
+error: this set does not change; make the property a `MutableSet`
+  --> @/a.wyv:10
+== check 3 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    [r.names unionSet:r.names];
+-- gives
+unsupported: a set of a struct as an argument, but for a `Set`: give the method a copy, `MutableSet<…> *s = [… mutableCopy];`
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    r.names[@"a"] = YES;
+-- gives
+error: this is a set: `addObject:` puts something into it
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    Log(@"%@", r.names);
+-- gives
+error: `%@` shows a `MutableSet<String *>` by its `- (String *)description`, and it has none
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    [r.names addObject:3];
+-- gives
+error: the argument for `key` must be a string: a name, or `@"…"`
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    [r.nums sort];
+-- gives
+error: a set in a struct has `addObject:`, `addObjectsFromArray:`, `removeObject:`, `removeAllObjects`, `containsObject:`, `count` and `allObjects`; there is no `sort`
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    [r.d addObject:@"a"];
+-- gives
+error: a dictionary in a struct has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `allKeys`, `allValues`, `removeObjectForKey:` and `removeAllObjects`; there is no `addObject:`
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface R : Struct
+@property MutableSet<String *> *names;
+@property MutableSet<int> *nums;
+@property Set<int> *few;
+@property MutableDictionary<String *, BOOL> *d;
+@end
+int main(void)
+{
+    R r = [R new];
+    MutableSet<int> *s = r.nums; [s addObject:1];
+-- gives
+error: `s` cannot be another name for `r.nums` here, as one of them changes in a way the other may not, is a property, or is used in a block: take a copy, `[r.nums mutableCopy]`
+  --> @/a.wyv:10

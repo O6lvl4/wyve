@@ -1,0 +1,140 @@
+// `doubleValue` and `floatValue` against C's `strtod` and `strtof`, also right between two numbers; `sort`; and examples/csvsum.wyv on a table made at random.
+//
+//     wyvec run tests/scripts/reading.wyv [-- SEED COUNT]
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface FromC : CLibrary
+@symbol("strtod")
++ (double)read:(String *)text end:(UInt64)end;
+@symbol("strtof")
++ (float)readShort:(String *)text end:(UInt64)end;
+@end
+
+@interface Reading : Object
+@property (strong) Chance *r;
+@property UInteger wrong;
+- (void)hold:(String *)text;
+/// m times 2 to the e, with all of its digits, as in 1234e-5. Often a little more or less than that
+- (String *)near:(UInt64)m by:(Int64)e;
+/// Right between a `double` and the next
+- (String *)middle;
+- (String *)shortMiddle;
+- (String *)any;
+- (String *)digits:(UInteger)most;
+- (void)known;
+- (void)sorts;
+- (void)table;
+@end
+@implementation Reading
+- (void)hold:(String *)text
+{
+    double a = [text doubleValue]; double b = [FromC read:text end:0]; float x = [text floatValue]; float y = [FromC readShort:text end:0];
+    if ([Bits ofDouble:a] == [Bits ofDouble:b] && [Bits ofFloat:x] == [Bits ofFloat:y]) { return; }
+    self.wrong += 1; if (self.wrong <= 8) { Log(@"%@ is %.17g and %.9g here, and %.17g and %.9g in C", text.length > 100 ? [text substringToIndex:100] : text, a, x, b, y); }
+}
+- (String *)digits:(UInteger)most { MutableString *s = [MutableString string]; UInteger n = 1 + [self.r below:most]; for (UInteger i = 0; i < n; i++) { [s appendFormat:@"%zu", [self.r below:10]]; } return [s copy]; }
+- (String *)near:(UInt64)m by:(Int64)e
+{
+    // nine digits in each part, the last ones first. Half of a number is five tenths of it
+    MutableArray<UInt64> *parts = [MutableArray array]; UInt64 rest = m; while (rest > 0) { [parts addObject:rest % 1000000000]; rest /= 1000000000; }
+    UInt64 by = e < 0 ? 5 : 2; UInt64 left = e < 0 ? (UInt64)(-e) : (UInt64)e;
+    while (left > 0) {
+        UInt64 factor = 1; for (int i = 0; i < 12 && left > 0; i++) { factor *= by; left -= 1; }
+        UInt64 carry = 0; for (UInteger i = 0; i < parts.count; i++) { UInt64 t = parts[i] * factor + carry; parts[i] = t % 1000000000; carry = t / 1000000000; }
+        while (carry > 0) { [parts addObject:carry % 1000000000]; carry /= 1000000000; }
+    }
+    MutableString *s = [MutableString string]; for (UInteger i = parts.count; i > 0; i--) { if (i == parts.count) { [s appendFormat:@"%llu", parts[i - 1]]; } else { [s appendFormat:@"%09llu", parts[i - 1]]; } }
+    Int64 power = e < 0 ? e : 0; UInteger way = [self.r below:4]; UInteger zeros = [self.r below:30]; String *all = [s copy];
+    if (way == 0) { MutableString *more = [all mutableCopy]; for (UInteger i = 0; i < zeros; i++) { [more appendString:@"0"]; } [more appendString:@"1"]; all = [more copy]; power -= (Int64)zeros + 1; }
+    // the last digit is a 5 there
+    if (way == 1 && e < 0) { MutableString *less = [[all substringToIndex:all.length - 1] mutableCopy]; [less appendString:@"4"]; for (UInteger i = 0; i < zeros; i++) { [less appendString:@"9"]; } all = [less copy]; power -= (Int64)zeros; }
+    UInteger point = [self.r below:3]; if (point == 0 && all.length > 1) { power += (Int64)all.length - 1; all = [String stringWithFormat:@"%@.%@", [all substringToIndex:1], [all substringFromIndex:1]]; }
+    return [String stringWithFormat:@"%@%@e%lld", [self.r below:2] == 0 ? @"" : @"-", all, power];
+}
+- (String *)middle
+{
+    UInt64 b = [Dice wide:self.r below:0x7fe0000000000000]; if ([self.r below:4] == 0) { b = [Dice wide:self.r below:0x20000000000000]; } UInt64 m = b & 0xfffffffffffff; UInt64 e = b >> 52; if (e == 0) { e = 1; } else { m |= 0x10000000000000; }
+    return [self near:m * 2 + 1 by:(Int64)e - 1076];
+}
+- (String *)shortMiddle
+{
+    UInt64 b = [Dice wide:self.r below:0x7f800000]; UInteger way = [self.r below:4]; if (way == 0) { b = [Dice wide:self.r below:0x800000]; } if (way == 1) { b = 0x7f000000 + [Dice wide:self.r below:0x800000]; } UInt64 m = b & 0x7fffff; UInt64 e = b >> 23; if (e == 0) { e = 1; } else { m |= 0x800000; }
+    return [self near:m * 2 + 1 by:(Int64)e - 151];
+}
+- (String *)any
+{
+    switch ([self.r below:6]) {
+        case 0: return [String stringWithFormat:@"%.17g", [Bits toDouble:[Dice wide:self.r below:0x7ff0000000000000]]];
+        case 1: return [String stringWithFormat:@"%.17g", [Bits toDouble:[Dice wide:self.r below:0x10000000000000]]];
+        case 2: { String *a = [self digits:19]; String *b = [self digits:19]; return [String stringWithFormat:@"%@.%@", a, b]; }
+        case 3: return [String stringWithFormat:@"%.2f", [Dice real:self.r from:0.0 to:1.0e9]];
+        case 4: { String *a = [self digits:39]; return [String stringWithFormat:@"%@e%zd", a, (Integer)[self.r below:665] - 345]; }
+        default: { String *a = [self digits:20]; return [String stringWithFormat:@"%@e%zd", a, (Integer)[self.r below:130] - 70]; }
+    }
+}
+- (void)known
+{
+    for (String *t in @[@"0", @"-0", @"0.0", @"1", @"-1.5", @"+2", @"00012.500", @"1e22", @"1e23", @"123456789012345678", @"9007199254740993", @"9007199254740992.5", @"9007199254740993.0000000000000000000000001", @"5e-324",
+        @"2.4703282292062327e-324", @"2.4703282292062328e-324", @"2.2250738585072011e-308", @"2.2250738585072014e-308", @"1.7976931348623157e308", @"1.7976931348623158e308", @"1.7976931348623159e308", @"1e309", @"1e-400", @"1e400", @".5", @"5.",
+        @"0.1", @"0.30000000000000004", @"1e0000000000000000005", @"0e999999999999", @"6.02214076e+23", @"1.00000017881393432617187499", @"1.000000178813934326171875", @"1.00000017881393432617187501", @"3.4028235677973366e38",
+        @"3.4028235677973365e38", @"1e39", @"-1e400", @"16777217", @"16777217.0000000001", @"1e-46", @"7.0064923216240853e-46", @"7.0064923216240854e-46", @"", @"abc", @"12abc", @"1.5.2", @"1e", @"1e+", @".", @"3 4"]) { [self hold:t]; }
+    // a sign alone is no number, and is told as a 0 with this sign
+    if ([@"-" doubleValue] != 0.0) { Log(@"a minus alone is not 0"); self.wrong += 1; }
+    // more digits than any number needs
+    MutableString *zeros = [MutableString string]; MutableString *threes = [MutableString string]; MutableString *ones = [MutableString string]; for (int i = 0; i < 800; i++) { [zeros appendString:@"0"]; [threes appendString:@"3"]; [ones appendString:@"1"]; }
+    String *z = [zeros copy]; String *half = [z substringToIndex:400]; String *t = [threes copy]; String *o = [ones copy];
+    for (String *x in @[[@"1" stringByAppendingString:half], [String stringWithFormat:@"0.%@1", half], [o stringByAppendingString:@"e-790"], [@"0." stringByAppendingString:t], [String stringWithFormat:@"1%@e-800", z], [String stringWithFormat:@"1%@1e-780", [z substringToIndex:779]],
+        [String stringWithFormat:@"9007199254740993%@1e-801", z], [t substringToIndex:330]]) { [self hold:x]; }
+}
+- (void)sorts
+{
+    MutableArray<UInteger> *sizes = [MutableArray array]; for (UInteger i = 0; i < 40; i++) { [sizes addObject:i]; } for (UInteger n in @[100, 1000, 30000, 200000]) { [sizes addObject:n]; }
+    for (UInteger n in sizes) {
+        for (int way = 0; way < 7; way++) {
+            @autoreleasepool {
+                MutableArray<int> *xs = [MutableArray array]; UInt64 sum = 0; UInt64 mix = 0;
+                for (UInteger i = 0; i < n; i++) {
+                    int k = (int)i; int x = 7; switch (way) { case 0: x = (int)((Int64)[Dice wide:self.r below:4294967296] - 2147483648); break; case 1: x = k; break; case 2: x = -k; break; case 3: break; case 4: x = (int)[self.r below:3]; break; case 5: x = k % 17; break; default: x = (int)(i < n - i ? i : n - i); break; }
+                    [xs addObject:x];
+                }
+                // the same numbers have the same sum, and the same sum of what each is mixed to
+                for (int x in xs) { UInt64 u = (UInt64)((Int64)x + 2147483648); sum += u; mix = (mix + u * u % 1000000007 * (u % 65521)) % 0x100000000000; }
+                [xs sort]; BOOL ok = xs.count == n; for (UInteger i = 1; i < xs.count; i++) { if (xs[i - 1] > xs[i]) { ok = NO; } }
+                UInt64 after = 0; UInt64 mixed = 0; for (int x in xs) { UInt64 u = (UInt64)((Int64)x + 2147483648); after += u; mixed = (mixed + u * u % 1000000007 * (u % 65521)) % 0x100000000000; }
+                if (!ok || sum != after || mix != mixed) { Log(@"%zu numbers of kind %d are not in order", n, way); self.wrong += 1; }
+            }
+        }
+    }
+}
+- (void)table
+{
+    String *folder = [Shell folder]; if (folder.length == 0) { self.wrong += 1; return; } String *at = [Shell quoted:folder];
+    if (![Rival must:[String stringWithFormat:@"%@ exe examples/csvsum.wyv -o %@/csvsum", [Rival wyvec], at] in:folder]) { self.wrong += 1; [Shell remove:folder]; return; }
+    for (String *end in @[@"\n", @"\r\n"]) {
+        MutableArray<String *> *names = [MutableArray array]; MutableArray<double> *sums = [MutableArray array]; MutableArray<UInteger> *rows = [MutableArray array]; MutableDictionary<UInteger, UInteger> *places = [MutableDictionary dictionary];
+        MutableString *text = [MutableString string]; [text appendFormat:@"id,region,note,amount%@", end];
+        for (UInteger i = 0; i < 20000; i++) {
+            UInteger k = [self.r below:3003]; String *name = k == 3000 ? @"Tokyo, Japan" : k == 3001 ? @"大阪" : k == 3002 ? @"" : [String stringWithFormat:@"n%zu", k]; String *amount = [String stringWithFormat:@"%.2f", [Dice real:self.r from:-300.0 to:700.0]];
+            String *quote = k == 3000 ? @"\"" : @""; [text appendFormat:@"%zu,%@%@%@,\"a, b\",%@%@", i, quote, name, quote, amount, end];
+            if (![places containsKey:k]) { places[k] = names.count; [names addObject:name]; [sums addObject:0.0]; [rows addObject:0]; } UInteger p = places[k]; sums[p] += [FromC read:amount end:0]; rows[p] += 1;
+        }
+        // the largest sum first, and of two that are the same the one that came first
+        MutableArray<UInteger> *order = [MutableArray array]; for (UInteger i = 0; i < names.count; i++) { UInteger j = order.count; while (j > 0 && sums[order[j - 1]] < sums[i]) { j -= 1; } [order insertObject:i atIndex:j]; }
+        MutableString *want = [MutableString string]; for (UInteger i in order) { [want appendFormat:@"%@: %.2f in %zu rows\n", names[i], sums[i], rows[i]]; }
+        [[text copy] writeToFile:[folder stringByAppendingString:@"/t.csv"]]; [Shell run:[String stringWithFormat:@"%@/csvsum %@/t.csv region amount >%@/out", at, at, at]]; String *got = [Programs read:[folder stringByAppendingString:@"/out"]];
+        if (![got isEqualToString:[want copy]]) { Log(@"csvsum: %@", [Programs difference:got and:[want copy]]); self.wrong += 1; }
+    }
+    [Shell remove:folder];
+}
+@end
+
+int main(void)
+{
+    UInteger seed = [Dice asked:1 or:7]; UInteger count = [Dice asked:2 or:60000]; Reading *t = [[Reading alloc] init]; t.r = [Chance seed:seed]; [t known];
+    for (UInteger i = 0; i < count; i++) { @autoreleasepool { UInteger way = [t.r below:4]; if (way == 0) { [t hold:[t middle]]; } else if (way == 1) { [t hold:[t shortMiddle]]; } else { [t hold:[t any]]; } } }
+    [t sorts]; [t table]; if (t.wrong > 0) { Log(@"%zu are wrong", t.wrong); return 1; }
+    Log(@"%zu numbers, 308 sorts and two tables: all right", count); return 0;
+}

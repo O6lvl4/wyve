@@ -1,4 +1,4 @@
-// Results with an array in them: what each of `listings` in test.py begins with.
+// Results with an array in them: what each program of `tests/programs/arrays_in_results.txt` begins with.
 typedef struct { int k; String *name; } P;
 @interface T
 + (Result<Array<String *> *> *)words:(String *)s;

@@ -1,0 +1,75 @@
+# formats
+== run 0 a.wyv
+int main(void) { Log(@"%5d|%x|%5d|%-4d|", 3, 255, 1 < 2, 7); return 0; }
+-- gives
+    3|ff|    1|7   |
+== run 0 a.wyv
+int main(void) { Log(@"%5@|%-3@|%2@|%4@|", @"a", @"bc", @"long", @""); return 0; }
+-- gives
+    a|bc |long|    |
+== run 0 a.wyv
+int main(void) { String *s = [String stringWithFormat:@"%4@|%-4@|%1@|%2@", @"ab", @"cd", @"efg", @""]; Log(@"%@|%6@", s, s); return 0; }
+-- gives
+  ab|cd  |efg|  |  ab|cd  |efg|  
+== run 1 a.wyv
+int main(void) { Log(@"%05@", @"a"); return 0; }
+-- gives
+error: `%@` takes a width and `-` for the left, as in `%-8@`, and no `0`, `+` or space
+  --> @/a.wyv:1
+== run 0 a.wyv
+int main(void) { Log(@"%5@", 3); return 0; }
+-- gives
+    3
+== run 0 a.wyv
+int main(void) { Log(@"%g %g %.3g|%8g|%-8g|%08.2g|%+g", 0.1f, 1e6, 2.0 / 3.0, 1.5, 1.5, -1.5, 3.0); return 0; }
+-- gives
+0.1 1e+06 0.667|     1.5|1.5     |-00001.5|+3
+== run 1 a.wyv
+int main(void) { Log(@"%g", 3); return 0; }
+-- gives
+error: `%.6g` needs a `float` or a `double`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%.21g", 1.0); return 0; }
+-- gives
+error: `%.21g`: at most 20 digits
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%1000d", 1); return 0; }
+-- gives
+error: a number is at most 999 wide in a format, and this asks for 1000
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%-05q", 1); return 0; }
+-- gives
+error: unknown `%-05q` in a format; there are `%@` for a string, `%d`, `%zu` for a `UInteger`, `%x`, `%f`, `%.2f`, `%g`, `%c` for a `Byte`, and `%%`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%5d", 1.0); return 0; }
+-- gives
+error: `%5d` needs an `int` or a `Int64`, not double
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%05x", 1.0); return 0; }
+-- gives
+error: `%05x` needs a whole number, not double
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%-+8.3f", 1); return 0; }
+-- gives
+error: `%-+8.3f` needs a `float` or a `double`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { Log(@"%5%"); return 0; }
+-- gives
+error: unknown `%5` in a format; there are `%@` for a string, `%d`, `%zu` for a `UInteger`, `%x`, `%f`, `%.2f`, `%g`, `%c` for a `Byte`, and `%%`
+  --> @/a.wyv:1
+== run 0 a.wyv
+int main(void) { @autoreleasepool { String s = [String stringWithFormat:@"%05d|%-3c|%+.1f|%x", -7, (Byte)122, 2.5, -1]; Log(@"%@ %zu", s, s.length); } return 0; }
+-- gives
+-0007|z  |+2.5|ffffffff 23
+== run 1 a.wyv
+int main(void) { @autoreleasepool { String s = [String stringWithFormat:@"%05x", 1.0]; Log(@"%@", s); } return 0; }
+-- gives
+error: `%05x` needs a whole number, not double
+  --> @/a.wyv:1

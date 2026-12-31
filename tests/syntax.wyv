@@ -1,5 +1,5 @@
 /* The forms of statements that are rewritten to others,
-   and arrays of strings. Tested by `syntax` in test.py. */
+   and arrays of strings. */
 
 typedef enum : int { ColorRed, ColorGreen = 5, ColorBlue, ColorNone = -1 } Color;
 

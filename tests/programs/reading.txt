@@ -1,0 +1,239 @@
+# reading
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { xs[0] = 1; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: cannot write through `const` pointer `xs`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { xs[0] += 1; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: cannot write through `const` pointer `xs`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { [xs addObject:1]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` is only read here: to change it, take a `MutableArray`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { [xs removeLastObject]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` is only read here: to change it, take a `MutableArray`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { [xs removeObjectAtIndex:0]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` is only read here: to change it, take a `MutableArray`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { [xs sort]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` is `const`, so it cannot be sorted
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs { [T grow:xs]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `ys` of `grow:` needs a `MutableArray<int>`, and `xs` is none
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<String> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<String> *)xs { [xs addObject:@"a"]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` does not change; make it a `MutableArray<String *>`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<String> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<String> *)xs { [xs sort]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` does not change; make it a `MutableArray<String *>`
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<String> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<String> *)xs { [T names:xs]; }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `ys` of `names:` needs an array that can grow, by its name
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs {  }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) { [T f:3]; return 0; }
+-- gives
+error: `xs` of `f:` needs an array, by its name
+  --> @/a.wyv:11
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs {  }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) { Array<float> *a = @[1.0f]; [T f:a]; return 0; }
+-- gives
+error: `a` does not point at what `xs` expects
+  --> @/a.wyv:11
+== check 1 a.wyv
+@interface T
++ (void)f:(Array<String> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<String> *)xs {  }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) { Array<String> *a = @[@"x"]; [T names:a]; return 0; }
+-- gives
+error: `ys` of `names:` needs an array that can grow, by its name
+  --> @/a.wyv:11
+== check 1 a.wyv
+@interface T
+@bounds(xs: n)
++ (void)f:(Array<int> *)xs n:(UInteger)n;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(Array<int> *)xs n:(UInteger)n {  }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: `xs` brings its own length, `xs.count`: leave it out of @bounds
+  --> @/a.wyv:3
+== check 1 a.wyv
+@interface T
++ (void)f:(const Array<int> *)xs;
++ (void)grow:(MutableArray<int> *)ys;
++ (void)names:(MutableArray<String> *)ys;
+@end
+@implementation T
++ (void)f:(const Array<int> *)xs {  }
++ (void)grow:(MutableArray<int> *)ys { [ys addObject:1]; }
++ (void)names:(MutableArray<String> *)ys { [ys sort]; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: a `Array` is only read as it is: leave out the `const`
+  --> @/a.wyv:2
+== run stops a.wyv
+@interface T
++ (int)at:(UInteger)i of:(Array<int> *)xs;
+@end
+@implementation T
++ (int)at:(UInteger)i of:(Array<int> *)xs { return xs[i]; }
+@end
+int main(void) { MutableArray<int> *a = [MutableArray<int> array]; [a addObject:1]; [a addObject:2]; UInteger at = 0; while (at < 3) { Log(@"%d", [T at:at of:a]); at += 1; } return 0; }
+-- gives
+1
+2
+wyvec: the program was stopped by one of its run-time checks

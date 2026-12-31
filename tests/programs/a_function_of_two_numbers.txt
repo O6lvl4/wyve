@@ -1,0 +1,6 @@
+# a function of two numbers
+== check 1 a.wyv
+int main(void) { Log(@"%d %.3f", (int)hypotf(3.0f, 4.0f), log2(8.0)); double x = hypot(1.0); return 0; }
+-- gives
+error: `hypot` takes two numbers, not 1
+  --> @/a.wyv:1

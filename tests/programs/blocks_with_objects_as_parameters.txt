@@ -1,0 +1,142 @@
+# blocks with objects as parameters
+== begins
+// Blocks that get objects, and return them.
+
+@interface Node : Object
+@property int key;
+@property (copy) String *name;
+@property (strong) Node *left, *right;
+- (void)each:(void (^)(Node *n))body;
+- (Node *)first:(BOOL (^)(Node *n))is;
+@end
+@implementation Node
+- (void)each:(void (^)(Node *n))body { if (self.left) { [self.left each:body]; } body(self); if (self.right) { [self.right each:body]; } }
+- (Node *)first:(BOOL (^)(Node *n))is { if (is(self)) { return self; } if (self.left) { Node *f = [self.left first:is]; if (f) { return f; } } if (self.right) { return [self.right first:is]; } return nil; }
+@end
+@interface Other : Object
+@property int k;
+@end
+@implementation Other
+@end
+typedef struct { int a; } Ball;
+typedef BOOL (^Test)(Node *n);
+@interface U
++ (Node *)tree:(int)lo to:(int)hi;
++ (void)walk:(Node *)n do:(void (^)(Node *x, int depth))body depth:(int)d;
++ (Node *)turn:(Node *)n by:(Node *(^)(Node *x))way;
++ (int)count:(Node *)n where:(Test)t;
++ (int)drain:(Node *)n do:(int (^)(Node *x))f;
+@end
+@implementation U
++ (Node *)tree:(int)lo to:(int)hi { if (lo > hi) { return nil; } int m = (lo + hi) / 2; Node *n = [[Node alloc] init]; n.key = m; n.left = [U tree:lo to:m - 1]; n.right = [U tree:m + 1 to:hi]; return n; }
++ (void)walk:(Node *)n do:(void (^)(Node *x, int depth))body depth:(int)d { if (!n) { return; } body(n, d); [U walk:n.left do:body depth:d + 1]; [U walk:n.right do:body depth:d + 1]; }
++ (Node *)turn:(Node *)n by:(Node *(^)(Node *x))way { if (!n) { return nil; } n.left = [U turn:n.left by:way]; n.right = [U turn:n.right by:way]; return way(n); }
++ (int)count:(Node *)n where:(Test)t { if (!n) { return 0; } return (t(n) ? 1 : 0) + [U count:n.left where:t] + [U count:n.right where:t]; }
++ (int)drain:(Node *)n do:(int (^)(Node *x))f { int s = 0; @autoreleasepool { Node *k = [[Node alloc] init]; k.key = 100; s = f(k) + f(n); } return s + f(n); }
+@end
+@interface A : Struct
+@property int m;
+- (int)take:(Node *)n;
+- (int)give:(int (^)(Node *))f;
+@end
+@implementation A
+- (int)take:(Node *)n { return n.key; }
+- (int)give:(int (^)(Node *))f { Node *n = [[Node alloc] init]; n.key = 3; return f(n); }
+@end
+@interface C : Struct
+@property int m;
+- (int)take:(Other *)n;
+- (int)give:(int (^)(Other *))f;
+@end
+@implementation C
+- (int)take:(Other *)n { return n.k; }
+- (int)give:(int (^)(Other *))f { Other *n = [[Other alloc] init]; n.k = 4; return f(n); }
+@end
+
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 tests/block_objects.wyv
+-- gives
+1 2 3 4 5 6 7 
+6 1
+4 4 3 9 12 15 21 
+1 -2 3 -4 5 -6 7 
+2 3 4 5 6 7 
+15
+8 4
+7 7
+108 4 0
+n1
+n2
+n3
+0
+7 7
+0 2
+1 5
+1
+2
+3
+1 2 3 4
+== check 1 a.wyv
+    Node *t = [U tree:1 to:7]; [t each:^(Other *n) { Log(@"%d", n.k); }];
+-- gives
+error: this block is a `^(Other *)`, and is passed where a `^(Node *)` is expected
+  --> @/a.wyv:56
+== check 1 a.wyv
+    int (^f)(Node *) = ^(Node *n) { return n.key; }; Other *o = [[Other alloc] init]; Log(@"%d", f(o));
+-- gives
+error: this is a `Other`, and not a `Node`
+  --> @/a.wyv:56
+== check 1 a.wyv
+    Node *t = [U tree:1 to:7]; Node *r = [U turn:t by:^(Node *x) { Other *o = [[Other alloc] init]; return o; }]; Log(@"%d", r.key);
+-- gives
+error: this is a `Other`, and not a `Node`
+  --> @/a.wyv:56
+== check 3 a.wyv
+    void (^f)(Ball *) = ^(Ball *b) { Log(@"x"); };
+-- gives
+unsupported: a pointer as the parameter of a block
+  --> @/a.wyv:56
+== check 1 a.wyv
+    Node *t = [U tree:1 to:7]; [t each:^(Node *n) { Log(@"%d", n.nothing); }];
+-- gives
+error: `Node` has no property `nothing`
+  --> @/a.wyv:56
+== check 1 a.wyv
+    Node *t = [U tree:1 to:7]; [U walk:t do:^(Node *x) { Log(@"x"); } depth:1];
+-- gives
+error: this block is a `^(Node *)`, and is passed where a `^(Node *, int)` is expected
+  --> @/a.wyv:56
+== check 1 a.wyv
+    Node *t = [U tree:1 to:7]; void (^f)(Other *) = ^(Other *n) { Log(@"%d", n.k); }; [t each:f];
+-- gives
+error: this block is a `^(Other *)`, and is passed where a `^(Node *)` is expected
+  --> @/a.wyv:56
+== check 1 a.wyv
+    void (^f)(Other *) = ^(Other *n) { Log(@"%d", n.k); }; void (^g)(Node *) = f; g(nil);
+-- gives
+error: this block is a `^(Other *)`, and is passed where a `^(Node *)` is expected
+  --> @/a.wyv:56
+== check 1 a.wyv
+    int (^f)(Node *) = ^(Node *n) { return n.key; }; Log(@"%d", f(5));
+-- gives
+error: this is no `Node`
+  --> @/a.wyv:56
+== check 1 a.wyv
+    Node *t = [U tree:1 to:7]; [t each:^(UInt64 n) { Log(@"x"); }];
+-- gives
+error: this block is a `^(UInt64)`, and is passed where a `^(Node *)` is expected
+  --> @/a.wyv:56
+== check 1 a.wyv
+    C c = [C new]; Node *n = [[Node alloc] init]; n.key = 1; Log(@"%d", [c take:n]);
+-- gives
+error: this takes a `Other`, and not a `Node`
+  --> @/a.wyv:56
+== check 1 a.wyv
+    C c = [C new]; Log(@"%d", [c give:^(Node *x) { return x.key; }]);
+-- gives
+error: this block is a `^(Node *)`, and is passed where a `^(Other *)` is expected
+  --> @/a.wyv:56
