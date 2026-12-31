@@ -20,3 +20,7 @@ $ d="$PWD/a b"; echo Index: > "$d/.clangd"; wyvec clangd "$d" > said 2>&1; echo 
 1
 1
 Index:
+== a `break`, a `continue` or a `return` anywhere in a case of a `switch`, at random, as in C
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/switches.wyv --release -- 25 60) > said 2>&1 || cat said
+== dictionaries with numbers as keys that are of one hash or of one group
+$ for k in 0 1 2; do (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/hashes.wyv --release -- $k) > said 2>&1 || cat said; done
