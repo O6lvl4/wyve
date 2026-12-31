@@ -1449,6 +1449,18 @@ def bare_heap():
         for text, says in [(clock.replace(up, up + " MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;"), "`clockDidFire` is called by an interrupt and takes memory:"),
                            (deep + clock.replace(up, up + " ticks.count += [Deep of:3];"), "`clockDidFire` is called by an interrupt and takes memory by way of `below:`")]:
             rc, out = built(text, "--heap"); expect(rc == REFUSED and says in out, out)
+        # what is `@interruptible` is looked at in the same way, by itself and through others, on a struct, an object and a class
+        def stops(how, body, more=""): return more + "@interface T\n@interruptible\n" + how + ";\n@end\n@implementation T\n" + how + " { " + body + " }\n@end\nint main(void) { return 0; }\n"
+        makes = '@interface M\n+ (UInteger)of:(UInteger)n;\n@end\n@implementation M\n+ (UInteger)of:(UInteger)n { String *s = [String stringWithFormat:@"%zu", n]; return s.length; }\n@end\n'
+        node = "@interface N : Object\n@property int x;\n@interruptible\n- (int)up;\n@end\n@implementation N\n- (int)up { BODY }\n@end\nint main(void) { N *n = [[N alloc] init]; return [n up]; }\n"
+        for text, says in [(stops("+ (UInteger)of:(UInteger)n", "return n * 2;"), ""), (stops("+ (UInteger)of:(UInteger)n", "return [M of:n];", makes), "`of:` is `@interruptible` and takes memory"),
+                           (stops("+ (UInteger)go:(UInteger)n", "return [M of:n];", makes), "`go:` is `@interruptible` and takes memory by way of `of:`"), (stops("- (UInteger)go:(UInteger)n", "return [M of:n + self.x];", makes).replace("@interface T\n", "@interface T : Struct\n@property UInteger x;\n"), "by way of `of:`"),
+                           (node.replace("BODY", "return self.x + 1;"), ""), (node.replace("BODY", "N *m = [[N alloc] init]; return m.x;"), "`up` is `@interruptible` and takes memory"),
+                           ("@protocol P\n- (int)v;\n@end\n" + stops("+ (int)of:(id<P>)p", "return [p v];"), "is not one function that can be looked at")]:
+            rc, out = built(text, "--heap"); expect((rc == 0) if not says else (rc == REFUSED and says in out), (text, out))
+        (d / "t.wyv").write_text(stops("+ (UInteger)of:(UInteger)n", "return n * 2;"))
+        for how, wanted in [(["check", d / "t.wyv"], OK), (["build", d / "t.wyv", "-o", d / "t.ll"], 1), (["exe", d / "t.wyv", "-o", d / "t"], 1), (["build", d / "t.wyv", "--target", "wasm32-wasip1", "-o", d / "t.ll"], 1)]:
+            rc, out = run(WYVEC, *how); expect(rc == wanted and (rc == OK or "`@interruptible` is for programs without a system" in out), (how, rc, out))
 def cortex_m():
     """A Cortex-M0, M3 and M4: interrupts, and memory to take. In QEMU where there is one."""
     at, thumb = EX / "cortex-m", "thumbv7em-none-eabihf"
@@ -1527,14 +1539,10 @@ def small_os():
         for board, target, cpu, script, machine in [("board", "thumbv7m-none-eabi", "cortex-m3", "mps2.ld", "mps2-an385"), ("microbit", "thumbv6m-none-eabi", "cortex-m0", "microbit.ld", "microbit")]:
             shutil.copytree(at, d / board); shutil.copy(at / f"{board}.wyv", d / board / "board.wyv"); ll, elf = d / f"{board}.ll", d / f"{board}.elf"
             rc, out = run(WYVEC, "build", d / board / "os.wyv", "--bare", "--heap", "--target", target, "-o", ll); expect(rc == 0, out)
-            # a worker can be stopped anywhere, and so can what an interrupt calls come anywhere: neither may take memory, by whatever way
-            calls = {(b := one.split("\n}")[0]).split("@")[1].split("(")[0]: set(re.findall(r"@([\w$.]+)", b)) for one in ll.read_text().split("\ndefine ")[1:]}
-            for first in ("Workers_run_", "Turns_next", "Turns_back", "wyve_interrupt"):
-                reached, left = set(), [first]; expect(first in calls, first)
-                while left:
-                    n = left.pop()
-                    if n not in reached: reached.add(n); left += calls.get(n, ())
-                takes = [n for n in reached if re.match(r"wyve_(pool|heap|bare_)", n)]; expect(not takes, (board, first, takes))
+            # a worker can be stopped anywhere, so it may not take memory, by whatever way
+            work = (d / board / "workers.wyv").read_text(); line = "    UInt32 found = 0;\n"; expect(work.count(line) == 1 and work.count("@interruptible\n") == 1, work)
+            (d / board / "workers.wyv").write_text(work.replace(line, line + '    String *t = [String stringWithFormat:@"%u", end];\n    if (t.length > 90) { found += 1; }\n'))
+            rc, out = run(WYVEC, "build", d / board / "os.wyv", "--bare", "--heap", "--target", target, "-o", d / "no.ll"); expect(rc == REFUSED and "`run:` is `@interruptible` and takes memory by way of `primesUpTo:`" in out, out)
             expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
             if lacks: continue
             rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", cortex / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
@@ -7590,6 +7598,25 @@ def empty_methods():
     for how in ([], ["--quick"]):
         rc, out = run(WYVEC, "run", HERE / "tests/empty_methods.wyv", *how); expect((rc, out) == (0, "0 4\n"), (rc, out))
 tests["empty methods"] = empty_methods
+
+def names_of_the_library():
+    """What the library has for itself takes no name that a program could want"""
+    names = ("Arguments", "Folders", "Sets", "MutableStrings", "Uptime", "Random")
+    types = "".join(f"@interface {n} : Object\n@property int n;\n@end\n@implementation {n}\n@end\n" for n in names)
+    made = "".join(f"{n} *a{k} = [[{n} alloc] init]; a{k}.n = {k}; n += a{k}.n; " for k, n in enumerate(names))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        f.write_text(types + "int main(int argc, const char *argv[])\n{\n    @autoreleasepool {\n        int n = 0; " + made + """
+        Array<String *> *all = ProcessInfo.arguments; Result<Array<String *> *> *in = [File contentsOfDirectoryAtPath:@"/nowhere/at/all"];
+        MutableString *s = [@"ab" mutableCopy]; [s insertString:@"x" atIndex:1]; Set<String *> *one = [Set setWithArray:@[@"a", @"b"]]; Set<String *> *two = [Set setWithArray:@[@"b", @"a"]];
+        BOOL later = ProcessInfo.systemUptime > 0; BOOL small = arc4random_uniform(3) < 3;
+        Log(@"%d %zu %d %d %@ %d %d %d", n, all.count, argc, in.ok, s, [one isEqualToSet:two], later, small);
+    }
+    return 0;
+}
+""")
+        rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "15 1 1 0 axb 1 1 1\n"), (rc, out))
+tests["names of the library"] = names_of_the_library
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""

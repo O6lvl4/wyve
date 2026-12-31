@@ -18,8 +18,10 @@
 + (void)tick;
 /// Back to `main` now, says an interrupt.
 + (void)end;
-/// These two are for `switch.S`.
+/// These two are for `switch.S`, which calls them between two others.
+@interruptible
 + (UInt32)next;
+@interruptible
 + (void)back;
 @end
 
