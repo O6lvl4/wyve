@@ -7599,6 +7599,16 @@ def parts_of_elements():
     expect("in_at_" in calls["kept"], f"kept needs whole elements: {calls['kept']}")
 tests["parts of elements"] = parts_of_elements
 
+def names_given_back():
+    """A string from a `static` table may be returned: the table is in the program, and is not freed. A buffer may not."""
+    there = "one one one one one\ntwo two two two two\nthree three three three three\nother\n"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/names_given_back.wyv", *how); expect((rc, out) == (0, there), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text("@interface T\n+ (Array<int> *)all;\n@end\n@implementation T\n+ (Array<int> *)all { int t[3]; t[0] = 1; return t; }\n@end\nint main(void) { return [T all][0]; }\n")
+        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is a buffer, which is freed on return" in out, out)
+tests["names given back"] = names_given_back
+
 def empty_methods():
     """A method that does nothing may be called as any other, also by what passes messages on."""
     for how in ([], ["--quick"]):
