@@ -1,6 +1,7 @@
 // Programs to start from the shell.
 #import "board.wyv"
 #import "kernel.wyv"
+#import "workers.wyv"
 
 /// Says something each second, five times.
 @interface Beat : Object <Program>
@@ -21,31 +22,46 @@
 
 @end
 
-/// Counts prime numbers, for long. It looks at a few numbers in each step, so the others get their turn.
-@interface Primes : Object <Program>
-@property UInt32 at;
-@property UInt32 found;
-@property UInt32 end;
+/// Waits for a worker, and says what came out.
+@interface Job : Object <Program>
+@property UInt32 worker;
+@property UInt32 kind;
+@property UInt32 input;
+- (instancetype)initWithWorker:(UInt32)worker kind:(UInt32)kind input:(UInt32)input;
 @end
 
-@implementation Primes
+@implementation Job
 
-- (String *)name { return @"primes"; }
+- (instancetype)initWithWorker:(UInt32)worker kind:(UInt32)kind input:(UInt32)input
+{
+    self = [super init];
+    if (self) {
+        _worker = worker;
+        _kind = kind;
+        _input = input;
+        Work *work = [Work shared];
+        if (worker == 1) {
+            work.firstKind = kind;
+            work.firstInput = input;
+            work.firstIsDone = 0;
+        } else {
+            work.secondKind = kind;
+            work.secondInput = input;
+            work.secondIsDone = 0;
+        }
+    }
+    return self;
+}
+
+- (String *)name { return self.kind == SPIN ? @"spin" : @"primes"; }
 
 - (int)step
 {
-    for (int i = 0; i < 50; i++) {
-        if (self.at > self.end) {
-            [Console print:[String stringWithFormat:@"%u primes up to %u\n", self.found, self.end]];
-            return DONE;
-        }
-        UInt32 n = self.at;
-        BOOL isPrime = n > 1;
-        for (UInt32 d = 2; d * d <= n; d++) { if (n % d == 0) { isPrime = NO; break; } }
-        if (isPrime) { self.found += 1; }
-        self.at += 1;
-    }
-    return AT_ONCE;
+    Work *work = [Work shared];
+    if ((self.worker == 1 ? work.firstIsDone : work.secondIsDone) == 0) { return 20; }
+    UInt32 result = self.worker == 1 ? work.firstResult : work.secondResult;
+    [Console print:[String stringWithFormat:@"%u primes up to %u\n", result, self.input]];
+    return DONE;
 }
 
 @end

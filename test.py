@@ -1525,10 +1525,19 @@ def small_os():
         for board, target, cpu, script, machine in [("board", "thumbv7m-none-eabi", "cortex-m3", "mps2.ld", "mps2-an385"), ("microbit", "thumbv6m-none-eabi", "cortex-m0", "microbit.ld", "microbit")]:
             shutil.copytree(at, d / board); shutil.copy(at / f"{board}.wyv", d / board / "board.wyv"); ll, elf = d / f"{board}.ll", d / f"{board}.elf"
             rc, out = run(WYVEC, "build", d / board / "os.wyv", "--bare", "--heap", "--target", target, "-o", ll); expect(rc == 0, out)
+            # a worker can be stopped anywhere, and so can what an interrupt calls come anywhere: neither may take memory, by whatever way
+            calls = {(b := one.split("\n}")[0]).split("@")[1].split("(")[0]: set(re.findall(r"@([\w$.]+)", b)) for one in ll.read_text().split("\ndefine ")[1:]}
+            for first in ("Workers_run_", "Turns_next", "Turns_back", "wyve_interrupt"):
+                reached, left = set(), [first]; expect(first in calls, first)
+                while left:
+                    n = left.pop()
+                    if n not in reached: reached.add(n); left += calls.get(n, ())
+                takes = [n for n in reached if re.match(r"wyve_(pool|heap|bare_)", n)]; expect(not takes, (board, first, takes))
             expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
             if lacks: continue
             rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", cortex / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
-            rc, out = run("llvm-irlink", ll, d / "start.o", "--target", target, "--cpu", cpu, "--link-arg", f"-T{cortex / script}", "--link-arg", f"-T{cortex / 'sections.ld'}", "-o", elf); expect(rc == 0, out)
+            rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", at / "switch.S", "-o", d / "switch.o"); expect(rc == 0, out)
+            rc, out = run("llvm-irlink", ll, d / "start.o", d / "switch.o", "--target", target, "--cpu", cpu, "--link-arg", f"-T{cortex / script}", "--link-arg", f"-T{cortex / 'sections.ld'}", "-o", elf); expect(rc == 0, out)
             p = subprocess.Popen(["qemu-system-arm", "-M", machine, "-nographic", "-semihosting", "-kernel", str(elf)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             stops = threading.Timer(60, p.kill); stops.start(); seen = b""
             def until(words):
@@ -1541,6 +1550,9 @@ def small_os():
                 # what is typed, and what has to come, in this order. `beat` goes on while the others work
                 for line, *answers in [("ps", "1 shell "), ("write hello Wyve writes this", "> "), ("ls", "hello 16\n"), ("cat hello", "Wyve writes this\n"), ("write hello again", "> "), ("cat hello", "again\n"),
                                        ("beat", "task 2\n", "beat 5\n", "beat 4\n"), ("ps", "1 shell ", "2 beat "), ("stop 2", "stopped\n"), ("stop 2", "no such task\n"), ("primes 3000", "task 3\n", "430 primes up to 3000\n"),
+                                       # a loop without an end, and all the others go on
+                                       ("spin", "task 4\n"), ("cat hello", "again\n"), ("primes 20000", "task 5\n", "2262 primes up to 20000\n"), ("spin", "task 6\n"), ("primes 5", "all workers are busy\n"),
+                                       ("ps", "1 shell ", "4 spin ", "6 spin "), ("beat", "task 7\n", "beat 5\n", "beat 4\n"), ("stop 4", "stopped\n"), ("primes 3000", "task 8\n", "430 primes up to 3000\n"),
                                        ("rm hello", "> "), ("cat hello", "no such file\n"), ("nox\x7f\x7f\x7fuptime", " ms\n"), ("fly", "fly: what is that?"), ("off", "bye\n")]:
                     # no faster than a person who types well: the board keeps eight keys
                     for c in line + "\r": p.stdin.write(c.encode()); p.stdin.flush(); time.sleep(0.01)

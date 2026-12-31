@@ -2,6 +2,7 @@
 #import "board.wyv"
 #import "kernel.wyv"
 #import "programs.wyv"
+#import "workers.wyv"
 
 @interface File : Object
 @property (copy) String *name;
@@ -62,6 +63,17 @@
     return nil;
 }
 
+- (void)work:(UInt32)kind on:(UInt32)input
+{
+    UInt32 worker = [self.kernel freeWorker];
+    if (worker == 0) {
+        [self say:@"all workers are busy"];
+        return;
+    }
+    Job *job = [[Job alloc] initWithWorker:worker kind:kind input:input];
+    [self say:[String stringWithFormat:@"task %d", [self.kernel start:job with:worker]]];
+}
+
 - (void)obey:(String *)line
 {
     MutableArray<String *> *words = [line componentsSeparatedByString:@" "];
@@ -70,7 +82,7 @@
     if ([what isEqualToString:@""]) {
         return;
     } else if ([what isEqualToString:@"help"]) {
-        [self say:@"ps  stop N  beat  primes N  ls  write NAME TEXT  cat NAME  rm NAME  uptime  off"];
+        [self say:@"ps  stop N  beat  primes N  spin  ls  write NAME TEXT  cat NAME  rm NAME  uptime  off"];
     } else if ([what isEqualToString:@"ps"]) {
         for (Task *task in self.kernel.tasks) {
             [self say:[String stringWithFormat:@"%d %@ %u", task.number, task.program.name, task.steps]];
@@ -82,9 +94,9 @@
         beat.left = 5;
         [self say:[String stringWithFormat:@"task %d", [self.kernel start:beat]]];
     } else if ([what isEqualToString:@"primes"]) {
-        Primes *primes = [[Primes alloc] init];
-        primes.end = (UInt32)MAX(with.intValue, 0);
-        [self say:[String stringWithFormat:@"task %d", [self.kernel start:primes]]];
+        [self work:PRIMES on:(UInt32)MAX(with.intValue, 0)];
+    } else if ([what isEqualToString:@"spin"]) {
+        [self work:SPIN on:0];
     } else if ([what isEqualToString:@"ls"]) {
         for (File *file in self.files) { [self say:[String stringWithFormat:@"%@ %zu", file.name, file.text.length]]; }
     } else if ([what isEqualToString:@"write"] && words.count > 2) {
