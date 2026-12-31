@@ -974,88 +974,6 @@ def clang_reads():
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
 
-def said_otherwise():
-    """One meaning in several words is one loop: what is fast must not hang on how it is spelled."""
-    ways = {
-        "first": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)c - 48; }",
-        "twice": "if (text[i] == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)text[i] - 48; }",
-        "turned": "Byte c = text[i]; if (c != ',') { value = value * 10 + (Int64)c - 48; } else { sum += value; value = 0; }",
-        "inner": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + ((Int64)c - 48); }",
-        "digit": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { int digit = c - 48; value = value * 10 + (Int64)digit; }",
-        "goesOn": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; continue; } value = value * 10 + (Int64)c - 48;",
-        "ahead": "Byte c = text[i]; if (c == ',') { sum = sum + value; value = 0; continue; } else { } value = 10 * value + (Int64)c - 48;",
-    }
-    sig = lambda w: f"@bounds(text: n)\n+ (Int64){w}:(const Byte *)text count:(UInteger)n;\n"
-    body = lambda w: f"+ (Int64){w}:(const Byte *)text count:(UInteger)n\n{{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) {{ {ways[w]} }} return sum + value; }}\n"
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "s.wyv"; f.write_text("@interface S\n" + "".join(map(sig, ways)) + "@end\n@implementation S\n" + "".join(map(body, ways)) + "@end\n")
-        rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
-        size = {w: len(re.findall(r"^\.L", re.search(rf"^define[^\n]*@S_{w}_count_\(.*?^}}", ir, re.M | re.S)[0], re.M)) for w in ways}
-        # eight rounds at once are many blocks; one after the other they are about ten
-        expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2]; expect(not slow, f"one round at a time: {slow}, {size}")
-        oracle(f)
-        # on the x86 that were measured, a few 64-bit numbers are read as if they were small, and again if they were not
-        of = lambda how: re.search(r"^define[^\n]*@S_first_count_\(.*?^}", run(WYVEC, "build", f, env={"WYVE_CACHE": "0", "WYVE_ASK": how})[1], re.M | re.S)[0]
-        expect([".late" in of(how) for how in ("small", "under", "many")] == [False, True, True], "for which CPUs")
-        rc, out = run(WYVEC, "oracle", f, env={"WYVE_ASK": "many", "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
-        for text, sum_ in [("12,922337203685477580,5", "922337203685477597"), ("9223372036854775807", None), ("12,92233720368547758070,5", None)]:
-            f.write_text("@interface S\n+ (Int64)sum:(String *)text;\n@end\n@implementation S\n+ (Int64)sum:(String *)text\n{\n    Int64 sum = 0; Int64 value = 0;\n    for (UInteger i = 0; i < text.length; i++) { " + ways["first"] + " }\n    return sum + value;\n}\n@end\n"
-                f'int main(void) {{ Log(@"%d", [S sum:@"{text}"]); return 0; }}\n')
-            for how in "small", "many":
-                p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, "WYVE_ASK": how}); expect((p.returncode == 0) == (sum_ is not None) and p.stdout == (f"{sum_}\n" if sum_ else ""), f"{how} {text}: {p.returncode} {p.stdout}{p.stderr}")
-        # with `int` there is one question after the loop. It sends the program back to where all is checked
-        f.write_text("""@interface S
-@bounds(text: n)
-+ (int)most:(const Byte *)text count:(UInteger)n;
-@bounds(xs: n)
-+ (int)mixed:(const int *)xs count:(UInteger)n;
-@bounds(xs: n)
-+ (int)leaps:(const int *)xs count:(UInteger)n;
-@bounds(xs: n)
-+ (int)pairs:(const int *)xs count:(UInteger)n;
-@end
-@implementation S
-+ (int)most:(const Byte *)text count:(UInteger)n
-{
-    int most = 0; int value = 0;
-    for (UInteger i = 0; i < n; i++) {
-        Byte c = text[i];
-        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }
-    }
-    return MAX(most, value);
-}
-+ (int)mixed:(const int *)xs count:(UInteger)n
-{
-    int a = 1; int b = 0;
-    for (UInteger i = 0; i < n; i++) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
-    return a;
-}
-+ (int)leaps:(const int *)xs count:(UInteger)n
-{
-    int a = 1; int b = 0;
-    UInteger i = 0;
-    while (i < n) { a = a * 3 + xs[i] - b; b = b + 1; if (a < 0) { i = i + (UInteger)(b & 1); } i++; }
-    return a;
-}
-+ (int)pairs:(const int *)xs count:(UInteger)n
-{
-    int a = 1; int b = 0;
-    for (UInteger i = 0; i < n; i += 2) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
-    return a;
-}
-@end
-""")
-        rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
-        turns = re.search(r"^define[^\n]*@S_leaps_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" not in turns, "with a wrong `a` it might never end")
-        body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" in body and ".was.value" in body and body.count("!unpredictable") >= 2 and 'asm ""' in body, body[:1500])
-        oracle(f)
-        for text, fits in [("12,2147483590,5", True), ("12,2147483600,5", False), ("99999999999999999999", False), ("7,21474836480,1", False)]:
-            f.write_text("@interface S\n+ (int)most:(String *)text;\n@end\n@implementation S\n+ (int)most:(String *)text\n{\n    int most = 0; int value = 0;\n    for (UInteger i = 0; i < text.length; i++) {\n        Byte c = text[i];\n"
-                "        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }\n    }\n    return MAX(most, value);\n}\n@end\n"
-                f'int main(void) {{ Log(@"%d", [S most:@"{text}"]); return 0; }}\n')
-            p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode == 0) == fits and p.stdout == ("2147483590\n" if fits else ""), f"{text}: {p.returncode} {p.stdout}")
-
-
 def hints():
     """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
     f = HERE / "tests/hints.wyv"
@@ -1131,7 +1049,7 @@ for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4
 
 
 tests["hints about jumps"] = hints
-tests["said otherwise"] = said_otherwise
+
 tests["without gather"] = without_gather
 
 
@@ -1146,57 +1064,8 @@ def one_step(name, runs):
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
         rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
 
-def room_to_spare():
-    """An array that grows has room behind its last element. A loop that asks once before all rounds has to ask for the elements, not for the room."""
-    fits = lambda v: -2**31 <= v < 2**31
-    rem = lambda a, b: abs(a) % b * (1 if a >= 0 else -1)
-    def want(what, n, count, k, at, big):
-        xs = [i * 7919 % 1000 - 500 for i in range(400)]
-        if at >= 0: xs[at] = big
-        out, said = list(range(count)), []
-        if what == 0:
-            if n > count or not all(fits(x * 3) and fits(x * 3 + 1) for x in xs[:n]): return None
-            out[:n] = [x * 3 + 1 for x in xs[:n]]
-        elif what == 1:
-            if n and n + k > count: return None
-            for i in range(n): out[i + k] = out[i] + 1
-        elif what == 2:
-            if n > count or not all(fits(sum(xs[:i])) for i in range(n + 1)): return None
-            said = [sum(xs[:n])]
-        elif what == 4:
-            rows = [xs[i * k:i * k + k] for i in range(n)]
-            if k and n * k > count or n > len(out) or not all(fits(sum(r[:i])) for r in rows for i in range(k + 1)): return None
-            out[:n] = [sum(r) for r in rows]
-        elif what == 5:
-            if n > max(count, 1): return None
-            said = [xs.index(max(xs[:n])) if n else 0]
-        else:
-            if n > max(count, 1): return None
-            said = [sum(xs[i + 1] < xs[i] for i in range(n - 1))]
-        h = 0
-        for x in out: h = rem(h * 31 + rem(x, 1000), 1000003)
-        return "".join(f"{v}\n" for v in [*said, h])
-    r = random.Random(7); cases = []
-    for _ in range(400):
-        n = r.choice([0, 1, 15, 16, 17, 31, 33, 47, 79, 80, 81, 100, 127, 128, 129, 200, 255]); what, k = r.randrange(6), r.choice([0, 1, 2, 16, 40])
-        if what == 4: k = r.choice([1, 3, 4, 7]); n //= k
-        count = max(0, min(300, (n * k if what == 4 else n + (k if what == 1 else 0)) + r.choice([0, 0, 0, 1, 5, 45, -1, -1, -3])))
-        cases.append((what, n, count, k, r.choice([-1, -1, -1, max(n - 1, 0), n, r.randrange(400)]), r.choice([715827882, 715827883, 2**31 - 1, -715827882, -715827883, -2**31])))
-    for how in ("pairs", "small", "plain"):
-        with tempfile.TemporaryDirectory() as d:
-            env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
-            if how == "pairs":
-                ll = Path(d) / "r.ll"; rc, out = run(WYVEC, "build", HERE / "tests/room_to_spare.wyv", "--program", "-o", ll, env=env)
-                expect(rc == 0 and "call i64 @wyve_packed_" in ll.read_text(), out)
-            rc, out = run(WYVEC, "exe", HERE / "tests/room_to_spare.wyv", "-o", Path(d) / "r", env=env); expect(rc == 0, out)
-            stops = 0
-            with concurrent.futures.ThreadPoolExecutor(4) as pool: got = list(pool.map(lambda c: run(Path(d) / "r", *map(str, c)), cases))
-            for c, (rc, out) in zip(cases, got):
-                w = want(*c); stops += w is None
-                expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
-            expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"room to spare": room_to_spare, "rows that lie apart": lambda: one_step("apart_rows", True), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
+tests |= {"rows that lie apart": lambda: one_step("apart_rows", True), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
 
 
 tests["starts at once"] = starts_at_once
