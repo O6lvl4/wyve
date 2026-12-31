@@ -55,6 +55,19 @@
 }
 @end
 
+@interface Pieces : Object
+@property (strong) MutableArray<Section *> *all;
+@property (strong) Assembled *assembled;
+/// What they say that they come from
+@property (copy) String *file;
+/// What stands in the way of the last one, if something does
+@property (copy) String *why;
+- (String *)text:(UInteger)i;
+@end
+@implementation Pieces
+- (String *)text:(UInteger)i { String *t = [self.assembled section:self.all[i] file:self.file]; if (self.assembled.why.length > 0) { self.why = self.assembled.why; } return t; }
+@end
+
 @interface Building : Object
 @property (strong) MutableArray<Emittable *> *all;
 @property (strong) Linked *linked;
@@ -74,10 +87,11 @@
 - (void)improveOnce;
 - (void)weighAgain:(UInteger)before;
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow;
+/// The pieces of a program, each as the text for LLVM. One is made when it is asked for, as all of them are much
+- (Pieces *)pieces:(Aim *)t sources:(String *)sources file:(String *)file;
+- (void)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file to:(Sheet *)sheet;
 /// All of it as one text, for whoever compiles it. `hasMain`: with the `main` that a system calls. `isQuiet`: nothing of printing, as no system is below
 - (String *)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file;
-/// The pieces, each as the text for LLVM. `file` is what they say that they come from.
-- (void)pieces:(Aim *)t sources:(String *)sources file:(String *)file into:(MutableArray<String *> *)out;
 @end
 @implementation Building
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow
@@ -177,20 +191,23 @@
         if (i < before) { self.all[i] = new; } else { [self.all addObject:new]; }
     }
 }
-- (String *)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file
+- (void)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file to:(Sheet *)sheet
 {
     Cutting *c = [Cutting of:self.all]; Section *q = [[Section alloc] init]; [q.own addObjectsFromArray:self.all]; q.prints = c.prints && !isQuiet; q.hasArguments = c.hasArguments && !isQuiet; q.hasMain = hasMain;
     a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
-    String *text = [a section:q file:file]; self.why = a.why; return text;
+    [a section:q file:file to:sheet]; self.why = a.why;
 }
-- (void)pieces:(Aim *)t sources:(String *)sources file:(String *)file into:(MutableArray<String *> *)out
+- (String *)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file
+{
+    Sheet *all = [[Sheet alloc] init]; all.parts = [MutableArray array]; [self whole:t assembled:a hasMain:hasMain isQuiet:isQuiet file:file to:all]; [all close]; MutableString *s = [MutableString string];
+    for (UInteger i = 0; i < all.parts.count; i++) { [s appendString:all.parts[i]]; all.parts[i] = @""; }
+    return [s copy];
+}
+- (Pieces *)pieces:(Aim *)t sources:(String *)sources file:(String *)file
 {
     BOOL hasMain = NO; for (Emittable *d in self.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { hasMain = YES; } }
-    Cutting *c = [Cutting of:self.all]; MutableArray<Section *> *all = [MutableArray array]; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:all]; self.why = @"";
+    Cutting *c = [Cutting of:self.all]; Pieces *p = [[Pieces alloc] init]; p.all = [MutableArray array]; p.why = @""; p.file = file; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:p.all]; self.why = @"";
     Assembled *a = [Assembled of:self.all sources:sources]; a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
-    for (Section *q in all) {
-        String *text = [a section:q file:file]; if (a.why.length > 0) { self.why = a.why; text = [String stringWithFormat:@"later: %@\n", a.why]; }
-        [out addObject:text];
-    }
+    p.assembled = a; return p;
 }
 @end
