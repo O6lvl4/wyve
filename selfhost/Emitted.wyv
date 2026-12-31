@@ -11,6 +11,7 @@
 #import "Module.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "IdlePools.wyv"
 #import "Looping.wyv"
 #import "Functions.wyv"
 #import "Matrix.wyv"
@@ -123,6 +124,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property BOOL isQuiet;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
+/// Which pools nothing is put into
+@property (strong) IdlePools *idle;
 @property BOOL isX86;
 /// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
 /// not count on zeros there, and neither does who calls C.
@@ -1120,8 +1123,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
         }
-        case OpenCode: [self note:@""]; [self open:c]; break;
-        case CloseCode: [self note:@""]; [self close:c]; break;
+        case OpenCode: [self note:@""]; if (!c.isIdle) { [self open:c]; } break;
+        case CloseCode: [self note:@""]; if (!c.isIdle) { [self close:c]; } break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1324,6 +1327,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)holds:(String *)x type:(Number)t { if ([self.elements of:x] == 0) { [self.kinds addObject:t]; [self.elements set:x to:self.kinds.count]; } }
 - (void)look:(Fun *)f
 {
+    if (!self.idle) { self.idle = [IdlePools new]; }
+    self.idle.near = self.near; [self.idle look:f];
     self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
     self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.alone = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
