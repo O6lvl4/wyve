@@ -13,7 +13,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          b() { n=$1; shift; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir n.ll -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
-          b v3 -march=x86-64-v3; b native -march=native; b native256 -march=native -mprefer-vector-width=256; b no512 -march=native -mno-avx512f; b v3tuned -march=x86-64-v3 -mtune=native
-          for q in 1 2; do for x in v3 v3tuned native native256 no512; do ./$x $x; done; done
-          for x in v3 native native256; do echo "row $x zmm $(objdump -d $x | grep -c zmm) ymm $(objdump -d $x | grep -c ymm) mask $(objdump -d $x | grep -c '%k[0-7]')"; done
+          b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
+          grep -q avx512dq /proc/cpuinfo || exit 0
+          b v3 n.ll -march=x86-64-v3; b native n.ll -march=native; b marked n256.ll -march=native; b no512 n.ll -march=native -mno-avx512f
+          for q in 1 2; do for x in v3 native marked no512; do ./$x $x; done; done
+          for f in before after; do clang -O3 -mllvm -unroll-threshold=150 -march=native -w -c -x ir r.$f.ll -o r$f.o; done; clang -O3 -march=native -ffp-contract=off -w r.c rbefore.o rafter.o -lm -o r && ./r
+          for x in v3 native marked; do echo "row $x zmm $(objdump -d $x | grep -c zmm) ymm $(objdump -d $x | grep -c ymm) mask $(objdump -d $x | grep -c '%k[0-7]')"; done
