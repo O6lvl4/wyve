@@ -236,6 +236,9 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     String *grows = [String stringWithFormat:@"if (n == [Wyve$Heap readUInt64:list offset:24]) { [Wyve$Heap grow:list size:%llu]; %@ } %@", self.size, said, all];
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)list add:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"Wyve$UInt64 n = %@; %@ %@ %@ [Wyve$Heap writeUInt64:n + 1 at:list offset:16]; return list;", count, grows, [self texts:@"n" new:YES], [self writing:@"n"]]];
+    // room for `n` in a new one, at most for a million; `grow:size:` makes it for four of a size, so that is of a fourth of them
+    [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)list room:(Wyve$UInt64)n"];
+    [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = ((n > 1048576 ? 1048576 : n) + 3) / 4; if (k * %llu > 8) { [Wyve$Heap grow:list size:k * %llu]; [Wyve$Heap writeUInt64:k * 4 at:list offset:24]; %@ } return list;", self.size, self.size, said]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"%@ %@", there, [self writing:@"i"]]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(%@)e", of]];

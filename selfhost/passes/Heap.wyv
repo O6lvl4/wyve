@@ -930,6 +930,7 @@
         String *held = [Rows heldBy:e.name];
         if (([e.name isEqualToString:@"Wyve$MutableArray"] || [e.name isEqualToString:@"Wyve$Array"] || held.length > 0) && ([e.selector isEqualToString:@"array"] || [e.selector isEqualToString:@"new"] || ([e.selector isEqualToString:@"arrayWithCapacity:"] && e.parts.count == 1))) {
             if (held.length > 0 && ![held isEqualToString:of]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and not a `%@ *`", e.name, t] line:line]; }
+            if (e.parts.count == 1) { return [Ways call:[Rows methodsFor:t] selector:@"in:room:" with:@[[self made:t], [self placeIn:e.parts[0] line:line]]]; }
             return [self made:t];
         }
         if ([e.name isEqualToString:@"#list"]) {
