@@ -1,0 +1,44 @@
+// Sums of long numbers around those that just fit in 32 bits, which Arm adds up four at a time: see long_sums.c.
+@interface LongSums
+@bounds(xs: n)
++ (Int64)all:(const Int64 *)xs count:(UInteger)n from:(Int64)from;
+@bounds(xs: n)
++ (Int64)above:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from;
+@bounds(xs: n)
++ (Int64)least:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from;
+/// With the two in the other order
+@bounds(xs: n)
++ (Int64)below:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from;
+@bounds(xs: n)
++ (Int64)most:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from;
+/// What is added is of another place than what is asked about
+@bounds(xs: n, ys: n)
++ (Int64)where:(const Int64 *)xs add:(const Int64 *)ys count:(UInteger)n than:(Int64)k from:(Int64)from;
+@end
+
+@implementation LongSums
++ (Int64)all:(const Int64 *)xs count:(UInteger)n from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s;
+}
++ (Int64)above:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += xs[i]; } } return s;
+}
++ (Int64)least:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { if (xs[i] >= k) { s += xs[i]; } } return s;
+}
++ (Int64)below:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { if (k > xs[i]) { s += xs[i]; } } return s;
+}
++ (Int64)most:(const Int64 *)xs count:(UInteger)n than:(Int64)k from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { if (k >= xs[i]) { s += xs[i]; } } return s;
+}
++ (Int64)where:(const Int64 *)xs add:(const Int64 *)ys count:(UInteger)n than:(Int64)k from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += ys[i]; } } return s;
+}
+@end
