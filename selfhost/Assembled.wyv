@@ -528,7 +528,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; if ([how isEqualToString:@"tall"]) { [self add:[self source:x86 ? @"tall_plain.ll" : @"tall.ll"]]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 x86:x86]]; }
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; if ([how hasPrefix:@"tall"]) { [self add:[self source:[how stringByAppendingString:x86 ? @"_plain.ll" : @".ll"]]]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
     if ([self has:@"wyve_few_sum"]) { [self add:few]; }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
