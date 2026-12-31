@@ -117,7 +117,9 @@ def loops(seed):
             return r.choice([f"({e(deep - 1)} / {r.choice(['2', '9', '-3'])})", f"MAX({e(deep - 1)}, {e(deep - 1)})", f"MIN({e(deep - 1)}, {at()})", f"abs({at()})" if not long else at(), f"({e(deep - 1)} % 10)", f"({to})bs[{x}]"])
         store = "" if long else often(f"xs[{y} * w + {x}] = {t};", f"xs[{x}] = {t};", f"xs[{y} * w + {x}] += {t};", "s += (Int64)" + t + ";"); long_sum = f"s += {'' if long else '(Int64)'}{t};"
         ask = f"if ({t} {r.choice(['>', '<', '=='])} {e(1)}) {{ {t} = {e(1)}; }}{r.choice(['', f' else {{ {t} += 1; }}'])}" if r.random() < .35 else ""
-        if r.random() < .4:
+        if r.random() < .15:
+            body = f"Int64 {t} = 0; for (UInteger {z} = 0; {z} < w; {z}++) {{ {t} += {often(f'(Int64)ys[{y} * w + {z}] * (Int64)ys[{z} * w + {x}]', f'(Int64)(ys[{y} * w + {z}] + ys[{z} * w + {x}])', f'(Int64)ys[{y} * w + {z}]')}; }} if ({t} > 100) {{ q = {r.choice(['1', '2'])}; }}"
+        elif r.random() < .4:
             body = f"{to} {t} = {often('0', '5', at().replace(z, x))}; for (UInteger {z} = 0; {z} < {often('w', '8', 'm')}; {z}++) {{ {t} {often('+=', '-=')} {often(f'{a}[{y} * w + {z}] * {a}[{z} * w + {x}]', e(1), f'{a}[{y} * w + {z}]')}; {ask if r.random() < .3 else ''} }} {store or long_sum}"
         else: body = f"{to} {t} = {e(0).replace(t, '1').replace(z, x)}; {t} = {e(3).replace(z, x)}; {ask.replace(z, x)} {store or long_sum}"
         return f"for (UInteger {y} = 0; {y} < {often('m', 'w', '9')}; {y}++) {{ for (UInteger {x} = 0; {x} < {often('w', '16', 'm')}; {x}++) {{ {body} }} }}"
