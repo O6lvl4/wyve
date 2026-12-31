@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, tall_some, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
+use crate::packed::{fields_name, enough, enough_of_sums, is_known_division, named_for, sum_marks, tall_some, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -132,6 +132,8 @@ struct Sweep<'a> {
     /// What the notes start with, and what is asked of them at the end
     starts: Vec<Code>,
     ends: Vec<Code>,
+    /// The array of structs of which the fields may be taken: see `struct_rounds`
+    structs: Option<String>,
 }
 
 fn uv(x: &str) -> Val {
@@ -1697,7 +1699,7 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
         i, set, totals, longs, plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, spans: Vec::new(), raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
-        factors: false, starts: Vec::new(), ends: Vec::new(),
+        factors: false, starts: Vec::new(), ends: Vec::new(), structs: None,
     };
     if !w.rests(h) || most > 4 {
         return None;
@@ -2138,9 +2140,11 @@ fn in_runs(s: &str, i: &str, what: &What, b: &Code) -> Code {
 
 /// The array, and where in it a store or a load is, if its elements lie next to each other.
 fn element_of(f: &Fun, w: &mut Sweep, a: &str, n: &str, at: &Val) -> Option<Place> {
-    // the fields of an array of structs do not
-    if home_in(f, a).is_some() {
-        return None;
+    // the fields of an array of structs do not, but for `struct_rounds`, which takes only those of one array
+    match (home_in(f, a), &w.structs) {
+        (Some(h), Some(base)) if h.0.base == *base => {}
+        (None, None) => {}
+        _ => return None,
     }
     Some((String::from(a), String::from(WITHIN), w.place(a, n, at)?))
 }
@@ -2407,7 +2411,73 @@ fn is_quiet(s: &Code, i: &str, names: &[String], loops: &mut usize) -> bool {
 
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
 /// `i` on. The rounds that are left do the rest.
+/// `ps[i].x += ps[i].vx; ps[i].y += ps[i].vy;`, if all fields are `int`s: many structs at a time, for which only Arm has a mark.
+fn struct_rounds(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
+    let mut all = Vec::new();
+    listed(body, &mut all);
+    let Code::Store(T, a, _, _, _) = all.first()? else { return None };
+    let r = home_in(f, a)?.0;
+    let many = r.fields.len();
+    if !w.pairs || !w.totals.is_empty() || many < 2 || many > 4 || r.layout.is_some() || r.fields.iter().any(|x| x.1 != T) {
+        return None;
+    }
+    let mut place = None;
+    let mut set: Vec<(usize, String)> = Vec::new();
+    let mut with: Vec<Val> = Vec::new();
+    for s in all.iter() {
+        let Code::Store(T, a, n, at, e) = s else { return None };
+        let (o, k) = home_in(f, a)?;
+        let at = element_of(f, w, a, n, at)?.2;
+        if o.base != r.base || *place.get_or_insert(at.clone()) != at || set.iter().any(|x| x.0 == k) {
+            return None;
+        }
+        let mut words = Words::new();
+        words_of(f, w, e, &mut words)?;
+        let how = words.text()?;
+        let mut order = Vec::new();
+        for x in words.from.iter() {
+            let k = home_in(f, &x.0)?.1;
+            // the next one would read what was stored
+            if x.2 != at || set.iter().any(|s| s.0 == k) {
+                return None;
+            }
+            order.push(k);
+        }
+        // the numbers that stay the same are counted over all of them
+        let first = with.len();
+        let named = |x: &str| match x.strip_prefix('c').and_then(|k| k.parse::<usize>().ok()) {
+            Some(k) => format!("c{}", k + first),
+            None => String::from(x),
+        };
+        set.push((k, in_order(&how, &order).split('_').map(|x| named(x)).collect::<Vec<String>>().join("_")));
+        with.extend(words.with);
+    }
+    if with.len() > 4 {
+        return None;
+    }
+    let at = place?;
+    let how = fields_name(many, &set);
+    let i = String::from(w.i);
+    let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
+    let enough = cmp(WORD, Op::Ge, left.clone(), u64_of(enough(&how)));
+    let from = r.fields.iter().map(|x| (r.field(&x.0), String::from(WITHIN), at.clone())).collect();
+    let said = Packed { said: String::from(RUN), to: None, from, with, count: uv(ROW), how };
+    let stop = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
+    let done = branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1)), set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW))), stop);
+    Some(branch(enough, seq(set_word(ROW, left), seq(Code::Packed(said), done)), Code::Skip))
+}
+
 fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
+    let mut first = Vec::new();
+    listed(body, &mut first);
+    if let Some(Code::Store(_, a, _, _, _)) = first.first() {
+        if let Some(h) = home_in(f, a) {
+            w.structs = Some(h.0.base.clone());
+            let all = struct_rounds(f, w, body);
+            w.structs = None;
+            return all;
+        }
+    }
     let i = String::from(w.i);
     let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
@@ -2750,7 +2820,7 @@ pub fn bounded(c: &Val, b: &Code, signs: bool, pairs: bool, rest: &dyn Fn(&Val, 
     }
     let mut w = Sweep {
         i, set, totals: Vec::new(), longs: Vec::new(), plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, spans: Vec::new(), raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
-        factors: false, starts: Vec::new(), ends: Vec::new(),
+        factors: false, starts: Vec::new(), ends: Vec::new(), structs: None,
     };
     if !w.rests(h) {
         return None;
@@ -2902,7 +2972,7 @@ pub fn sought(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
     });
     let mut w = Sweep {
         i, set, totals: Vec::new(), longs: Vec::new(), plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, spans: Vec::new(), raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
-        factors: false, starts: Vec::new(), ends: Vec::new(),
+        factors: false, starts: Vec::new(), ends: Vec::new(), structs: None,
     };
     if !w.rests(h) {
         return None;

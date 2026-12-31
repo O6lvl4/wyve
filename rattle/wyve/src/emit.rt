@@ -304,7 +304,7 @@ fn starts_empty(f: &Fun, base: &str) -> bool {
         },
         Code::Set(_, _, e) | Code::RetVal(_, e) | Code::If(e, _, _) | Code::While(e, _) | Code::Alloc(_, _, _, e) => fine(e),
         Code::Store(_, a, _, at, e) => (!is(a) || matches!(at, Val::Var(_, y) if *y == count)) && fine(at) && fine(e),
-        Code::Packed(p) => p.places().iter().all(|x| !is(&x.0) || x.1 == crate::parallel::WITHIN) && p.to.iter().all(|x| !is(&x.0)) && p.values().into_iter().all(|e| fine(e)),
+        Code::Packed(p) => p.places().iter().all(|x| !is(&x.0) || x.1 == crate::parallel::WITHIN) && p.written().iter().all(|x| !is(&x.0)) && p.values().into_iter().all(|e| fine(e)),
         Code::RetPart(a, _, _, _) => !is(a),
         Code::Hand(_, xs, _) => !xs.iter().any(|x| is(&x.0)),
         Code::Name(_, _, x, a, _) => !is(x) && !is(a),

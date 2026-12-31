@@ -515,6 +515,27 @@ impl<'a> Frame<'a> {
             }
             return Ok(0);
         }
+        if let Some((_, all)) = packed::in_fields(&p.how) {
+            let mut with = Vec::new();
+            for e in p.with.iter() {
+                with.push(self.eval(m, e)? as u32 as i32);
+            }
+            for j in 0..n {
+                let mut at = Vec::new();
+                let mut xs = Vec::new();
+                for x in p.from.iter() {
+                    let from = self.eval(m, &x.2)?;
+                    let l = self.at(&x.0, &x.1, from.wrapping_add(j))?;
+                    at.push(l);
+                    xs.push(m.get(l)? as u32 as i32);
+                }
+                for (k, words) in all.iter() {
+                    let Some(r) = packed::worked(words, &xs, &with) else { return Ok(1) };
+                    m.set(at[*k], r as u32 as u64)?;
+                }
+            }
+            return Ok(0);
+        }
         if packed::is_tall(&p.how) {
             let mut each: Vec<Vec<u64>> = Vec::new();
             for of in p.from.iter() {

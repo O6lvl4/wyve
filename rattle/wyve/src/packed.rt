@@ -25,6 +25,9 @@ const MANY_ARRAYS: usize = 4;
 /// With so many to go it is worth it. To ask the processor takes as long whatever was done, and to ask each time as long as it takes
 /// for that: so what is quick by itself, and what is done four at a time, has to be more. Measured on an M4 at 32 to 256.
 pub fn enough(how: &str) -> u64 {
+    if how.starts_with(FIELDS) {
+        return 64;
+    }
     let steps = steps_in(how);
     match kind_of(how) {
         Number::Int64 if steps == 1 && !how.ends_with(WHOLE) => ENOUGH_LONG,
@@ -83,6 +86,33 @@ const LONG: &str = "long";
 const UNSIGNED: &str = "unsigned";
 /// The word for a number with a point, of as many bits, as a whole one. If it does not fit, or is no number, Arm sets another mark
 pub const WHOLE: &str = "whole";
+
+/// Before the words for the fields of structs that are all `int`s: `fields4_to0_x0_x2_add_to1_x1_x3_add` is `p.x += p.vx; p.y += p.vy;`, where a
+/// struct has four. After `to0` come the words for what is stored in the first one.
+const FIELDS: &str = "fields";
+
+/// How many fields there are, and the words for each that is stored.
+pub fn in_fields(how: &str) -> Option<(usize, Vec<(usize, String)>)> {
+    let (many, words) = how.strip_prefix(FIELDS)?.split_once('_')?;
+    let mut all: Vec<(usize, Vec<&str>)> = Vec::new();
+    for w in words.split('_') {
+        match w.strip_prefix("to").and_then(|k| k.parse::<usize>().ok()) {
+            Some(k) => all.push((k, Vec::new())),
+            None => all.last_mut()?.1.push(w),
+        }
+    }
+    Some((many.parse::<usize>().ok()?, all.into_iter().map(|(k, w)| (k, w.join("_"))).collect()))
+}
+
+pub fn fields_name(many: usize, all: &[(usize, String)]) -> String {
+    let each: Vec<String> = all.iter().map(|(k, w)| format!("to{k}_{w}")).collect();
+    format!("{FIELDS}{many}_{}", each.join("_"))
+}
+
+/// Which of the arrays that it reads it writes to as well.
+pub fn fields_set(how: &str) -> Vec<usize> {
+    in_fields(how).map_or(Vec::new(), |f| f.1.into_iter().map(|x| x.0).collect())
+}
 
 /// Before the words for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
 /// which `x1` is the second number of each group.
@@ -851,6 +881,9 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     if is_place(how) {
         return place_of_others(how);
     }
+    if let Some((many, all)) = in_fields(how) {
+        return field_rounds(how, many, &all, arm);
+    }
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
     let arm = arm && few.is_none() && span.is_none();
@@ -896,6 +929,87 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     }
     w.out.push_str("}\n");
     w.out
+}
+
+/// Sixteen structs at a time: all numbers of each field together, as `ld4` gives them, and all fields are written as they were or as they become.
+/// If something does not fit it has to stop, as what it was worked out from is written over.
+fn field_rounds(how: &str, many: usize, all: &[(usize, String)], arm: bool) -> String {
+    let mut w = Lines { out: String::new(), of: T, marks: 134217728, arm, n: 0, mark: 0, span: None, each: 4 };
+    let held = all.iter().flat_map(|(_, s)| s.split('_')).filter_map(|w| w.strip_prefix('c').and_then(|k| k.parse::<usize>().ok())).max().map_or(0, |k| k + 1);
+    let xs: String = (0..many).map(|k| format!("ptr %x{k}, ")).collect();
+    let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
+    w.out.push_str(&format!("\ndefine internal i64 @wyve_packed_{how}({xs}{cs}i64 %n) nounwind alwaysinline {{\nstart:\n"));
+    if !arm {
+        for k in 0..MARKS {
+            w.line(&format!("%mark{k} = alloca {V}, align 32"));
+            w.line(&format!("store {V} {NONE}, ptr %mark{k}, align 32"));
+        }
+    }
+    let mut with = Vec::new();
+    for k in 0..held {
+        let one = w.set(&format!("insertelement {V} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {V} {one}, {V} poison, {V} zeroinitializer")));
+    }
+    w.begin("first");
+    // as in `rounds`, the last sixteen are worked out before anything is written
+    w.label("first");
+    w.line("%e0 = sub i64 %n, 16");
+    for k in 1..4 {
+        w.line(&format!("%e{k} = add nuw i64 %e0, {}", 4 * k));
+    }
+    let last = sixteen_structs(&mut w, many, all, "e", &with);
+    w.line("%some = icmp ne i64 %e0, 0");
+    w.line("br i1 %some, label %loop, label %rest");
+    w.label("loop");
+    w.line("%i0 = phi i64 [ 0, %first ], [ %next, %loop ]");
+    for k in 1..4 {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    }
+    let gives = sixteen_structs(&mut w, many, all, "i", &with);
+    structs_stored(&mut w, &gives, "i");
+    w.line("%next = add nuw i64 %i0, 16");
+    w.line("%more = icmp ult i64 %next, %e0");
+    w.line("br i1 %more, label %loop, label %rest");
+    w.label("rest");
+    structs_stored(&mut w, &last, "e");
+    let odd = w.end();
+    w.line(&format!("%said = zext i1 {odd} to i64"));
+    w.line("ret i64 %said");
+    w.out.push_str("}\n");
+    w.out
+}
+
+/// All fields of sixteen structs, four of each at a time.
+fn sixteen_structs(w: &mut Lines, many: usize, all: &[(usize, String)], i: &str, with: &[String]) -> Vec<Vec<String>> {
+    (0..4).map(|k| {
+        let xs = w.group("%x0", &format!("%{i}{k}"), many);
+        let mut gives = xs.clone();
+        for (to, words) in all.iter() {
+            let words: Vec<&str> = words.split('_').collect();
+            gives[*to] = four(w, &words, &xs, with);
+        }
+        gives
+    }).collect()
+}
+
+/// Writes them, one struct after the other: LLVM takes `st4` and its like for that.
+fn structs_stored(w: &mut Lines, all: &[Vec<String>], i: &str) {
+    for (k, xs) in all.iter().enumerate() {
+        let many = xs.len();
+        let numbers = |n: usize| (0..n).map(|k| format!("i32 {k}")).collect::<Vec<String>>().join(", ");
+        // one vector with all of them, and then in the order of the structs
+        let mut one = w.set(&format!("shufflevector {V} {}, {V} {}, <8 x i32> <{}>", xs[0], xs[1], numbers(8)));
+        if many > 2 {
+            let more = w.set(&format!("shufflevector {V} {}, {V} {}, <8 x i32> <{}>", xs[2], xs.get(3).map_or("poison", |x| x.as_str()), numbers(8)));
+            one = w.set(&format!("shufflevector <8 x i32> {one}, <8 x i32> {more}, <{} x i32> <{}>", 4 * many, numbers(4 * many)));
+        }
+        let whole = vector(4 * many, "i32");
+        let order: Vec<String> = (0..4 * many).map(|j| format!("i32 {}", j % many * 4 + j / many)).collect();
+        let r = w.set(&format!("shufflevector {whole} {one}, {whole} poison, {whole} <{}>", order.join(", ")));
+        let from = w.set(&format!("mul i64 %{i}{k}, {many}"));
+        let at = w.set(&format!("getelementptr inbounds i32, ptr %x0, i64 {from}"));
+        w.line(&format!("store {whole} {r}, ptr {at}, align 4"));
+    }
 }
 
 /// What becomes of sixteen elements, from `%i0` on or from another such name. All are read before one is written, as they may be the same.
