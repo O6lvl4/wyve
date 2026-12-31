@@ -145,10 +145,10 @@
     MutableArray<String *> *compiled = [MutableArray array]; if (self.hasSwift) { [compiled addObject:numbers[31]]; }
     [self put:5 text:[String stringWithFormat:@"isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:compiled]]];
     [self put:6 text:[String stringWithFormat:@"isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:@[numbers[30]]]]];
-    // the first file is compiled; a change to any other has it compiled again
-    MutableArray<String *> *inputs = [MutableArray array]; for (String *f in self.sources) { [inputs addObject:[XcodeProject quoted:[f hasPrefix:@"/"] ? f : [@"$(SRCROOT)/" stringByAppendingString:f]]]; }
+    // The first file is compiled. Which others there are, the script writes down with each build, so that a new `#import` is seen too.
+    MutableArray<String *> *inputs = [MutableArray array]; for (String *f in self.sources) { if (inputs.count == 0) { [inputs addObject:[XcodeProject quoted:[f hasPrefix:@"/"] ? f : [@"$(SRCROOT)/" stringByAppendingString:f]]]; } }
     String *first = [XcodeProject quoted:[@"$(BUILT_PRODUCTS_DIR)/" stringByAppendingString:object]]; String *bridge = [String stringWithFormat:@"$(DERIVED_FILE_DIR)/%@.h", base]; String *second = [XcodeProject quoted:bridge];
-    [self put:7 text:[String stringWithFormat:@"isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; inputPaths = %@; outputPaths = %@; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = %@; ",
+    [self put:7 text:[String stringWithFormat:@"isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; dependencyFile = \"$(DERIVED_FILE_DIR)/wyve.d\"; inputPaths = %@; outputPaths = %@; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = %@; ",
         [XcodeProject list:inputs], [XcodeProject list:@[first, second]], [XcodeProject quoted:script]]];
     // Explicitly: `lastKnownFileType` is not enough for the editor, which then goes by the ending and shows plain text.
     for (UInteger i = 0; i < self.sources.count; i++) { [self refer:100 + (UInt64)i path:self.sources[i] kind:@"explicitFileType = sourcecode.c.objc;"]; }
