@@ -2556,8 +2556,11 @@ fn in_two_widths(f: &Fun, text: &str) -> Option<String> {
     let (before, rest) = one.split_once("\ndefine ")?;
     let (head, body) = rest.split_once(&format!("{plain}({params}) nounwind "))?;
     let gives = head.trim_start_matches("weak_odr hidden ").trim();
-    let call = if gives == "void" { ("", String::from("ret void")) } else { ("%.r = ", format!("ret {gives} %.r")) };
-    let way = |to: &str| format!("  {}tail call {gives} {to}({params})\n  {}\n", call.0, call.1);
+    let bare = gives.trim_start_matches("zeroext ").trim_start_matches("signext ");
+    let way = |x: &str, to: &str| match gives {
+        "void" => format!("  tail call void {to}({params})\n  ret void\n"),
+        _ => format!("  %.{x} = tail call {gives} {to}({params})\n  ret {bare} %.{x}\n"),
+    };
     Some(format!("{before}
 define {head}{own}({params}) nounwind {{
 .entry:
@@ -2570,7 +2573,7 @@ define {head}{own}({params}) nounwind {{
 {}}}
 
 define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {body}
-define internal {gives} {plain}({params}) nounwind {body}", way(&wide), way(&plain)))
+define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain)))
 }
 
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and

@@ -732,3 +732,185 @@ int main(int argc, const char *argv[])
     while (m != 0) { a += __builtin_ctzll(m); m &= m - 1; }
     return 0;
 }
+//////// 
+// Loops that ask for the marks of 64 letters. In a program for any x86 each has a form with vectors of 16 bytes and one with 32, and which of
+// them runs is asked while the program runs. What they give is the same.
+@interface Text : Object
+@bounds(b: n) @scan(require, near)
++ (UInt64)marks:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (UInt64)marks:(const Byte *)b from:(UInteger)i count:(UInteger)n;
+@bounds(b: n)
++ (UInteger)commas:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (UInteger)last:(const Byte *)b count:(UInteger)n;
+@bounds(b: n, to: most)
++ (void)places:(const Byte *)b count:(UInteger)n to:(int *)to most:(UInteger)most;
+@bounds(b: n)
++ (BOOL)any:(const Byte *)b count:(UInteger)n;
+@end
+@implementation Text
++ (UInt64)marks:(const Byte *)b count:(UInteger)n
+{
+    UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (b[i] == ',' || b[i] == ';' || b[i] < 9) { m |= (UInt64)1 << i; } } return m;
+}
++ (UInt64)marks:(const Byte *)b from:(UInteger)i count:(UInteger)n { return i >= n ? 0 : [Text marks:b + i count:MIN(n - i, 64)]; }
++ (UInteger)commas:(const Byte *)b count:(UInteger)n
+{
+    UInteger all = 0;
+    for (UInteger i = 0; i < n; i += 64) { UInt64 m = [Text marks:b + i count:MIN(n - i, 64)]; while (m != 0) { m &= m - 1; all += 1; } }
+    return all;
+}
++ (UInteger)last:(const Byte *)b count:(UInteger)n
+{
+    UInteger at = n;
+    for (UInteger i = 0; i < n; i += 64) { UInt64 m = [Text marks:b from:i count:n]; while (m != 0) { at = i + (UInteger)__builtin_ctzll(m); m &= m - 1; } }
+    return at;
+}
++ (void)places:(const Byte *)b count:(UInteger)n to:(int *)to most:(UInteger)most
+{
+    UInteger k = 0;
+    for (UInteger i = 0; i < n && k < most; i += 64) { UInt64 m = [Text marks:b from:i count:n]; while (m != 0 && k < most) { to[k] = (int)i + __builtin_ctzll(m); k += 1; m &= m - 1; } }
+}
++ (BOOL)any:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i += 64) { if ([Text marks:b from:i count:n] != 0) { return YES; } }
+    return NO;
+}
+@end
+// 1
+int main(void)
+{
+    MutableArray<Byte> *t = [MutableArray array]; UInteger wrong = 0;
+    for (int n = 0; n < 400; n++) {
+        UInteger all = 0, last = t.count; int first = -1;
+        for (UInteger i = 0; i < t.count; i++) { if (t[i] == ',' || t[i] == ';' || t[i] < 9) { all += 1; last = i; if (first < 0) { first = (int)i; } } }
+        int to[4] = {-1, -1, -1, -1}; [Text places:t count:t.count to:to most:4];
+        if ([Text commas:t count:t.count] != all || [Text last:t count:t.count] != last || to[0] != first) { wrong += 1; }
+        if ([Text any:t count:t.count] != (first >= 0)) { wrong += 1; }
+        [t addObject:n % 7 == 3 ? ',' : n % 31 == 5 ? ';' : n % 50 == 49 ? (Byte)8 : n % 3 == 0 ? (Byte)200 : 'x'];
+    }
+    Log(@"%zu %zu wrong", t.count, wrong); return 0;
+}
+
+//////// 
+// Loops that ask for the marks of 64 letters. In a program for any x86 each has a form with vectors of 16 bytes and one with 32, and which of
+// them runs is asked while the program runs. What they give is the same.
+@interface Text : Object
+@bounds(b: n) @scan(require, near)
++ (UInt64)marks:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (UInt64)marks:(const Byte *)b from:(UInteger)i count:(UInteger)n;
+@bounds(b: n)
++ (UInteger)commas:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (UInteger)last:(const Byte *)b count:(UInteger)n;
+@bounds(b: n, to: most)
++ (void)places:(const Byte *)b count:(UInteger)n to:(int *)to most:(UInteger)most;
+@bounds(b: n)
++ (BOOL)any:(const Byte *)b count:(UInteger)n;
+@end
+@implementation Text
++ (UInt64)marks:(const Byte *)b count:(UInteger)n
+{
+    UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (b[i] == ',' || b[i] == ';' || b[i] < 9) { m |= (UInt64)1 << i; } } return m;
+}
++ (UInt64)marks:(const Byte *)b from:(UInteger)i count:(UInteger)n { return i >= n ? 0 : [Text marks:b + i count:MIN(n - i, 64)]; }
++ (UInteger)commas:(const Byte *)b count:(UInteger)n
+{
+    UInteger all = 0;
+    for (UInteger i = 0; i < n; i += 64) { UInt64 m = [Text marks:b + i count:MIN(n - i, 64)]; while (m != 0) { m &= m - 1; all += 1; } }
+    return all;
+}
++ (UInteger)last:(const Byte *)b count:(UInteger)n
+{
+    UInteger at = n;
+    for (UInteger i = 0; i < n; i += 64) { UInt64 m = [Text marks:b from:i count:n]; while (m != 0) { at = i + (UInteger)__builtin_ctzll(m); m &= m - 1; } }
+    return at;
+}
++ (void)places:(const Byte *)b count:(UInteger)n to:(int *)to most:(UInteger)most
+{
+    UInteger k = 0;
+    for (UInteger i = 0; i < n && k < most; i += 64) { UInt64 m = [Text marks:b from:i count:n]; while (m != 0 && k < most) { to[k] = (int)i + __builtin_ctzll(m); k += 1; m &= m - 1; } }
+}
++ (BOOL)any:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i += 64) { if ([Text marks:b from:i count:n] != 0) { return YES; } }
+    return NO;
+}
+@end
+// 2
+int main(void)
+{
+    MutableArray<Byte> *t = [MutableArray array]; UInteger wrong = 0;
+    for (int n = 0; n < 400; n++) {
+        UInteger all = 0, last = t.count; int first = -1;
+        for (UInteger i = 0; i < t.count; i++) { if (t[i] == ',' || t[i] == ';' || t[i] < 9) { all += 1; last = i; if (first < 0) { first = (int)i; } } }
+        int to[4] = {-1, -1, -1, -1}; [Text places:t count:t.count to:to most:4];
+        if ([Text commas:t count:t.count] != all || [Text last:t count:t.count] != last || to[0] != first) { wrong += 1; }
+        if ([Text any:t count:t.count] != (first >= 0)) { wrong += 1; }
+        [t addObject:n % 7 == 3 ? ',' : n % 31 == 5 ? ';' : n % 50 == 49 ? (Byte)8 : n % 3 == 0 ? (Byte)200 : 'x'];
+    }
+    Log(@"%zu %zu wrong", t.count, wrong); return 0;
+}
+
+//////// 
+// Loops that ask for the marks of 64 letters. In a program for any x86 each has a form with vectors of 16 bytes and one with 32, and which of
+// them runs is asked while the program runs. What they give is the same.
+@interface Text : Object
+@bounds(b: n) @scan(require, near)
++ (UInt64)marks:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (UInt64)marks:(const Byte *)b from:(UInteger)i count:(UInteger)n;
+@bounds(b: n)
++ (UInteger)commas:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (UInteger)last:(const Byte *)b count:(UInteger)n;
+@bounds(b: n, to: most)
++ (void)places:(const Byte *)b count:(UInteger)n to:(int *)to most:(UInteger)most;
+@bounds(b: n)
++ (BOOL)any:(const Byte *)b count:(UInteger)n;
+@end
+@implementation Text
++ (UInt64)marks:(const Byte *)b count:(UInteger)n
+{
+    UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (b[i] == ',' || b[i] == ';' || b[i] < 9) { m |= (UInt64)1 << i; } } return m;
+}
++ (UInt64)marks:(const Byte *)b from:(UInteger)i count:(UInteger)n { return i >= n ? 0 : [Text marks:b + i count:MIN(n - i, 64)]; }
++ (UInteger)commas:(const Byte *)b count:(UInteger)n
+{
+    UInteger all = 0;
+    for (UInteger i = 0; i < n; i += 64) { UInt64 m = [Text marks:b + i count:MIN(n - i, 64)]; while (m != 0) { m &= m - 1; all += 1; } }
+    return all;
+}
++ (UInteger)last:(const Byte *)b count:(UInteger)n
+{
+    UInteger at = n;
+    for (UInteger i = 0; i < n; i += 64) { UInt64 m = [Text marks:b from:i count:n]; while (m != 0) { at = i + (UInteger)__builtin_ctzll(m); m &= m - 1; } }
+    return at;
+}
++ (void)places:(const Byte *)b count:(UInteger)n to:(int *)to most:(UInteger)most
+{
+    UInteger k = 0;
+    for (UInteger i = 0; i < n && k < most; i += 64) { UInt64 m = [Text marks:b from:i count:n]; while (m != 0 && k < most) { to[k] = (int)i + __builtin_ctzll(m); k += 1; m &= m - 1; } }
+}
++ (BOOL)any:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i += 64) { if ([Text marks:b from:i count:n] != 0) { return YES; } }
+    return NO;
+}
+@end
+// 3
+int main(void)
+{
+    MutableArray<Byte> *t = [MutableArray array]; UInteger wrong = 0;
+    for (int n = 0; n < 400; n++) {
+        UInteger all = 0, last = t.count; int first = -1;
+        for (UInteger i = 0; i < t.count; i++) { if (t[i] == ',' || t[i] == ';' || t[i] < 9) { all += 1; last = i; if (first < 0) { first = (int)i; } } }
+        int to[4] = {-1, -1, -1, -1}; [Text places:t count:t.count to:to most:4];
+        if ([Text commas:t count:t.count] != all || [Text last:t count:t.count] != last || to[0] != first) { wrong += 1; }
+        if ([Text any:t count:t.count] != (first >= 0)) { wrong += 1; }
+        [t addObject:n % 7 == 3 ? ',' : n % 31 == 5 ? ';' : n % 50 == 49 ? (Byte)8 : n % 3 == 0 ? (Byte)200 : 'x'];
+    }
+    Log(@"%zu %zu wrong", t.count, wrong); return 0;
+}
