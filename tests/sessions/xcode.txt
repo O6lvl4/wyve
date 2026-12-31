@@ -1,11 +1,12 @@
 # `wyvec xcode`: a project for Xcode. It is made anywhere, and read, built and run where there is an Xcode
 == what is in the project, and what is not written over
 $ mkdir "a b"; cd "a b"; cp "$REPO/examples/saxpy.wyv" .; cp -R "$REPO/tests/import" import; "$W" xcode saxpy.wyv -o Sax.xcodeproj > said || cat said; "$W" xcode import/game.wyv -o Game.xcodeproj > said || cat said; [ -e Game ] && echo "a folder that nobody asked for"
-> "$W" xcode saxpy.wyv -o Sax.xcodeproj > said 2>&1; echo $?; grep -c 'there already' said; "$W" xcode none.wyv -o Sax.txt/../x.xcodeproj > said 2>&1; echo $?
+> "$W" xcode saxpy.wyv -o Sax.xcodeproj; "$W" xcode saxpy.wyv -o Game.xcodeproj > said 2>&1; echo $?; grep -c 'there already' said; "$W" xcode none.wyv -o Sax.txt/../x.xcodeproj > said 2>&1; echo $?
 > # with `lastKnownFileType`, Xcode's editor shows plain text and finds no definitions
-> p=Game.xcodeproj/project.pbxproj; grep -o 'explicitFileType = sourcecode.c.objc' $p | wc -l | tr -d ' '; grep -qF '$(SRCROOT)/import/parts/Table.wyv' $p || echo "no Table.wyv"; grep -q 'isa = PBXShellScriptBuildPhase' $p || echo "no script"; grep -qe '-ferror-limit=1 -Xclang -relocatable-pch -isysroot' $p || echo "no flags"
+> p=Game.xcodeproj/project.pbxproj; grep -o 'explicitFileType = sourcecode.c.objc' $p | wc -l | tr -d ' '; grep -qF 'path = "import/parts/Table.wyv"' $p || echo "no Table.wyv"; grep -q 'isa = PBXShellScriptBuildPhase' $p || echo "no script"; grep -qe '-ferror-limit=1 -Xclang -relocatable-pch -isysroot' $p || echo "no flags"
 > # only the editor's target has them: it would ask another how to read them, and get no answer
 > grep -cE 'isa = PBXBuildRule|SWIFT_OBJC_BRIDGING_HEADER' $p
+Sax.xcodeproj: has all files already
 1
 1
 1
