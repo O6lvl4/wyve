@@ -1,14 +1,19 @@
 #include <stdio.h>
 #include <stdint.h>
-#include <time.h>
 #include <string.h>
+#include <time.h>
 typedef uint64_t U; typedef double D; static D x[4096],y[4096],w[4096];
-#define V(n) void n(const D*restrict,D*restrict,U);
-#define F(n) D n(const D*restrict,D*restrict,U);
-V(scale_now)V(scale_magic)V(scale_narrow)V(wave_now)V(wave_magic)V(wave_narrow)V(over_now)V(over_magic)V(over_narrow)
-F(dot_now)F(dot_magic)F(dot_split)F(norm_now)F(norm_magic)F(norm_split)F(harm_now)F(harm_magic)F(harm_split)
+#define V(n) void n##_before(const D*,D*,U); void n##_after(const D*,D*,U); __attribute__((noinline)) static void n##_c(const D*restrict x,D*restrict y,U n)
+#define F(n) D n##_before(const D*,U); D n##_after(const D*,U); __attribute__((noinline)) static D n##_c(const D*x,U n)
+F(dot){D s=0;for(U i=0;i<n;i++)s+=x[i]*(D)i;return s;}
+F(chain){D s=0;for(U i=0;i<n;i++)s+=x[i]*(D)i;return s;}
+F(row){D s=0;for(U j=0;j<n;j++)s+=x[j]/((3.0+(D)j)*(3.0+(D)j+1.0)*0.5+4.0);return s;}
+V(scale){for(U i=0;i<n;i++)y[i]=x[i]*(D)i;}
+V(wave){for(U i=0;i<n;i++){D t=(D)(i+1)*0.5;y[i]=x[i]+t*t;}}
+V(root){for(U i=0;i<n;i++)y[i]=__builtin_sqrt((D)i)+x[i];}
+V(image){U q=20,h=n/q;for(U a=0;a<h;a++)for(U b=0;b<q;b++)y[a*q+b]=x[a*q+b]+(D)b*0.25+(D)a;}
 static double t(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e9+q.tv_nsec;}
-#define T(E) ({double b=1e18;for(int k=0;k<9;k++){double s=t();for(int r=0;r<r_;r++){E;__asm__ volatile(""::: "memory");}s=(t()-s)/r_/n;if(s<b)b=s;}b;})
-#define ST(k,c) {double p=T(k##_now(x,y,n));memcpy(w,y,8*n);double q=T(k##_magic(x,y,n));int bad=memcmp(w,y,8*n)!=0;double r=T(k##_##c(x,y,n));bad|=memcmp(w,y,8*n)!=0;printf("row %-6s %5llu: now %.3f ns  magic %.2f  %s %.2f%s\n",#k,(unsigned long long)n,p,q/p,#c,r/p,bad?" WRONG":"");}
-#define SU(k) {volatile D a,b,c;double p=T(a=k##_now(x,y,n)),q=T(b=k##_magic(x,y,n)),r=T(c=k##_split(x,y,n));printf("row %-6s %5llu: now %.3f ns  magic %.2f  split %.2f%s\n",#k,(unsigned long long)n,p,q/p,r/p,a==b&&b==c?"":" WRONG");}
-int main(void){for(int i=0;i<4096;i++)x[i]=1.0+i*0.37;U ns[]={4096,200,20};for(int z=0;z<3;z++){U n=ns[z];int r_=400000/n;ST(scale,narrow)ST(wave,narrow)ST(over,narrow)if(n>=64){SU(dot)SU(norm)SU(harm)}}}
+#define T(E) ({double best_=1e18;for(int k_=0;k_<11;k_++){double s_=t();for(int r_=0;r_<reps;r_++){E;__asm__ volatile(""::: "memory");}s_=(t()-s_)/reps/n;if(s_<best_)best_=s_;}best_;})
+#define SU(k) {volatile D a,b;double c=T(a=k##_c(x,n)),p=T(a=k##_before(x,n)),q=T(b=k##_after(x,n));D a1=a,b1=b;printf("row %-6s %5llu: C %.3f ns before %.2f now %.2f%s\n",#k,(unsigned long long)n,c,p/c,q/c,memcmp(&a1,&b1,8)?" WRONG":"");}
+#define ST(k) {double c=T(k##_c(x,y,n));memset(w,0,sizeof w);double p=T(k##_before(x,w,n));double q=T(k##_after(x,y,n));printf("row %-6s %5llu: C %.3f ns before %.2f now %.2f%s\n",#k,(unsigned long long)n,c,p/c,q/c,memcmp(w,y,8*n)?" WRONG":"");}
+int main(void){for(int i=0;i<4096;i++)x[i]=1.0+i*0.37;U ns[]={4000,200,20};for(int z=0;z<3;z++){U n=ns[z];int reps=400000/n;SU(dot)SU(row)SU(chain)ST(scale)ST(wave)ST(root)ST(image)}}
