@@ -634,7 +634,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     self.notes += 1; UInteger n = self.names; self.names += 1;
     // with a number that is known, one of them does
     int sign = [self signOf:k]; if (op == Sub) { sign = -sign; }
-    BOOL one = !self.inside && !first && (op == Add || op == Sub); MutableArray<Code *> *asks = [MutableArray array];
+    // where that is in a branch, too: what each begins with fits with such a number
+    BOOL one = !first && (op == Add || op == Sub) && (!self.inside || sign != 0); MutableArray<Code *> *asks = [MutableArray array];
     String *most = [String stringWithFormat:@".most.%zu", n]; String *least = [String stringWithFormat:@".least.%zu", n];
     for (int way = 0; way < 2; way++) {
         String *x = way == 0 ? most : least;
@@ -644,7 +645,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         [asks insertObject:[Code set:IntNumber name:@".swept" to:first ? [Swept int:op of:k and:now] : [Swept int:op of:now and:k]] atIndex:0];
     }
     // in a branch there may have been none
-    if (self.inside) { [self.ends addObject:[Swept when:[Val compare:IntNumber with:LessEqual of:[Swept whole:least] and:[Swept whole:most]] then:asks otherwise:@[]]]; }
+    if (self.inside && !one) { [self.ends addObject:[Swept when:[Val compare:IntNumber with:LessEqual of:[Swept whole:least] and:[Swept whole:most]] then:asks otherwise:@[]]]; }
     else { [self.ends addObjectsFromArray:asks]; }
 }
 /// `x * 3 + 1` and the like, with several steps by known numbers: from which to which `x` all of them fit is worked out here, so the largest and the least

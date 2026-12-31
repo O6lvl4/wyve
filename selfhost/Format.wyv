@@ -28,6 +28,8 @@
 + (String *)keyAt:(UInteger)i of:(String *)text;
 + (UInteger)lengthAt:(UInteger)i of:(String *)text;
 + (String *)hexadecimal:(String *)text;
+/// Does that part of a format show a string?
++ (BOOL)takesString:(String *)key;
 @end
 @implementation Format
 - (BOOL)wrong:(String *)why line:(UInteger)line { if (self.why.length == 0) { self.why = why; self.whyLine = line; } return NO; }
@@ -178,4 +180,5 @@
     made.selector = [selector copy];
     return made;
 }
++ (BOOL)takesString:(String *)key { return [key isEqualToString:@"s"] || ([key hasPrefix:@"w"] && [key hasSuffix:@"s"]); }
 @end

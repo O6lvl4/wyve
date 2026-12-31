@@ -1,5 +1,6 @@
 // The compiler's own texts that a pass adds to a program, for one type at a time: `sources.rt`, and `parsed` in `blocks.rt`.
 
+#import "SourceTexts.wyv"
 #import "Lexer.wyv"
 #import "Names.wyv"
 #import "Module.wyv"
@@ -18,9 +19,8 @@
 @implementation Templates
 + (String *)file:(String *)name type:(String *)type in:(Flat *)p
 {
-    Result<String *> *text = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", p.sources, name]];
-    if (!text.ok) { [p wrong:[String stringWithFormat:@"the compiler's file `%@` cannot be read", name] line:0]; return @""; }
-    String *all = text.value;
+    String *all = [SourceTexts named:name in:p.sources];
+    if (all.length == 0) { [p wrong:[String stringWithFormat:@"the compiler's file `%@` cannot be read", name] line:0]; return @""; }
     return [all stringByReplacingOccurrencesOfString:@"TYPE" withString:type];
 }
 + (Module *)read:(String *)text in:(Flat *)p

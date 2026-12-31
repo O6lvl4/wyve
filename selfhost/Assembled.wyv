@@ -1,6 +1,7 @@
 // The text of a module for LLVM: its definitions, and what they need of the parts of the language that are written in LLVM's own words. Does what the
 // second half of `emit.rt` does, for a program that no optimizer has seen. There is always a system here: no WebAssembly, and no bare processor.
 
+#import "SourceTexts.wyv"
 #import "Lexer.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -22,6 +23,7 @@
 @property (copy) String *name;
 @property (strong) MutableArray<Param *> *params;
 @property Number gives;
+@property UInteger line;
 /// Which of the numbers stand for something of C's, that has to be there
 @property (strong) MutableArray<String *> *objects;
 /// Where an address has 32 bits: which of the numbers are a `size_t` of C, and is what it returns one?
@@ -415,9 +417,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
 - (String *)source:(String *)name
 {
-    Result<String *> *r = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", self.sources, name]];
-    if (!r.ok) { self.why = [String stringWithFormat:@"%@ cannot be read", name]; return @""; }
-    return r.value;
+    String *t = [SourceTexts named:name in:self.sources]; if (t.length == 0) { self.why = [String stringWithFormat:@"%@ cannot be read", name]; }
+    return t;
 }
 - (void)list:(String *)name into:(MutableArray<NamePair> *)out
 {
