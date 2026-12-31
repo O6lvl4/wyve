@@ -15,6 +15,8 @@
 @property MutableArray<ResultType> *found;
 @property String *why;
 @property UInteger whyLine;
+/// Is it right, and only not supported?
+@property BOOL isMissing;
 - (BOOL)wrong:(String *)why line:(UInteger)line;
 - (void)find:(String *)name star:(BOOL)star;
 - (BOOL)read:(Array<Token> *)ts;
@@ -54,7 +56,7 @@
             if (end == 0) {
                 star = [Scan is:@"*" in:ts at:i + 3];
                 UInteger e = star ? i + 4 : i + 3;
-                if ([Scan is:@"<" in:ts at:i + 3]) { return [self wrong:[String stringWithFormat:@"a `Result` with a `%@<…>` in it", name] line:line]; }
+                if ([Scan is:@"<" in:ts at:i + 3]) { self.isMissing = YES; return [self wrong:[String stringWithFormat:@"a `Result` with a `%@<…>` in it", name] line:line]; }
                 if (![Scan is:@">" in:ts at:e] || ![Scan is:@"*" in:ts at:e + 1]) {
                     return [self wrong:[String stringWithFormat:@"a result is written `Result<%@%@> *`", name, star || [name isEqualToString:@"String"] ? @" *" : @""] line:line];
                 }

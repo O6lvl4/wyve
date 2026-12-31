@@ -53,7 +53,7 @@
     [out appendString:@"{"];
     for (Stmt *s in all) {
         [out appendFormat:@" (%@ %zu %@ %@ %@ %d %llu %llu", names[(int)s.kind], s.line, s.name, s.type, [Numbers nameOf:s.number], s.flag, s.low, s.sub];
-        for (String *p in s.pieces) { [out appendFormat:@" %@", p]; }
+        if (s.kind == LogStmt) { for (String *p in s.pieces) { [out appendFormat:@" %@", p]; } }
         for (Expr *e in s.exprs) { [out appendString:@" "]; [Show expression:e into:out]; }
         if (s.kind == IfStmt || s.kind == WhileStmt || s.kind == PoolStmt || s.kind == LoopStmt) { [out appendString:@" "]; [Show statements:s.body into:out]; [Show statements:s.other into:out]; }
         [out appendString:@")"];

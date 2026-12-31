@@ -49,7 +49,7 @@
     for (Stmt *s in all) {
         Stmt *new = [Stmt make:s.kind name:s.name line:s.line];
         new.type = s.type; new.number = s.number; new.flag = s.flag; new.low = s.low; new.sub = s.sub;
-        for (String *p in s.pieces) { [new.pieces addObject:p]; }
+        if (s.kind == LogStmt) { [new.pieces addObjectsFromArray:s.pieces]; }
         for (Expr *e in s.exprs) { Expr *made = [Copies expression:e]; [new.exprs addObject:made]; }
         [Copies statements:s.body into:new.body]; [Copies statements:s.other into:new.other];
         [out addObject:new];

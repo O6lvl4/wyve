@@ -1,0 +1,40 @@
+// Methods that do nothing: called on an object, by way of a protocol, and by what passes messages on.
+@protocol Bell
+- (void)ring;
+- (void)ring:(UInteger)times;
+@end
+@interface Mute : Object <Bell>
+@property int rung;
+@end
+@implementation Mute
+- (void)ring { }
+- (void)ring:(UInteger)times { }
+@end
+@interface Door : Object <Bell>
+@property (strong) Mute *bell;
+@end
+@implementation Door
+- (id)forwardingTargetForSelector:(SEL)selector { return self.bell; }
+@end
+@interface Point : Struct
+@property int x;
+- (void)rest;
++ (void)nothing:(UInteger)n;
+@bounds(xs: n)
++ (void)nothing:(const float *)xs count:(UInteger)n;
+@end
+@implementation Point
+- (void)rest { }
++ (void)nothing:(UInteger)n { }
++ (void)nothing:(const float *)xs count:(UInteger)n { }
+@end
+int main(void)
+{
+    Mute *m = [Mute new]; [m ring]; [m ring:3];
+    Door *d = [Door new]; d.bell = m; [d ring]; [d ring:2];
+    id<Bell> any = m; [any ring];
+    Point p = {4}; [p rest]; [Point nothing:7];
+    float xs[2] = {1, 2}; [Point nothing:xs count:2];
+    Log(@"%d %d", d.bell.rung, p.x);
+    return 0;
+}

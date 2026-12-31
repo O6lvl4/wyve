@@ -1466,6 +1466,10 @@ def cortex_m():
         for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
             rc, out = built(text, *how); expect(rc == 0, out); ir = (d / "t.ll").read_text()
             expect(ir.startswith(f'target triple = "{thumb}"\n') and "aarch64" not in ir and "daif" not in ir and "atomic i64" not in ir and not re.search(r"atomicrmw \w+ ptr \S+ i64", ir), "not for this processor")
+        # what is shared has room for all of it, and for each `Shared`: what comes after it in memory belongs to somebody else
+        room = lambda text: (built(text), int(re.search(r"@wyve_shared = internal global \[(\d+) x i8\]", (d / "t.ll").read_text())[1]))[1]
+        two = steps.replace("int main(void)", "@interface More : Shared\n@property (atomic) UInt64 a;\n@property (atomic) UInt64 b;\n@end\nint main(void)", 1).replace("return 0;\n}\n", "More *more = [More shared]; more.b += 1; return 0;\n}\n")
+        expect(room(clock) == 8 and room(steps) >= 20 and room(two) == room(steps) + 16, (room(clock), room(steps), room(two)))
         # a Cortex-M3 has the same steps, and a Cortex-M0 none that both reads and writes: LLVM would call a library for what is atomic
         for other in ("thumbv7m-none-eabi", "thumbv6m-none-eabi"):
             for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
@@ -1504,9 +1508,57 @@ def cortex_m():
             text = on(name, "stm32f103"); expect(text.count(port) == 2, text)
             got = boots(text.replace(port, "0x40011000"), how, "stm32f103", *m3, machine="netduino2"); expect(got == wanted, (name, got, wanted))
         got = boots(on("full", "stm32f103"), heap, "stm32f103", *m3, ram="8K", machine="stm32vldiscovery"); expect(got == (133, "filling\n"), got)
+        # memory for objects is taken in pieces that go by the largest one: 512 bytes where all are small, and 4 KB for one of 4,000
+        large = words.replace("@interface Node", "@interface Large : Object\n" + "".join(f"@property UInt64 p{i};\n" for i in range(500)) + "@end\n@implementation Large\n@end\n@interface Node", 1).replace(
+            "    int all = 0;\n", "    int all = 0;\n    Large *one = [[Large alloc] init]; Large *two = [[Large alloc] init]; one.p499 = 5; two.p0 = 6; all = (int)(one.p499 + two.p0 + one.p0 + two.p499) - 11;\n", 1)
+        for text, size in [(words, 512), (large, 4096)]:
+            got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="40K", machine="mps2-an386"); expect(got == (0, "4 words, `be` 2 times\n1225000 after 1000 turns\n") and f"i64 {size}, i64 {size - 16})" in (d / "t.ll").read_text(), (size, got))
         kept = memory.replace("        @autoreleasepool {", "        {"); all_of_it = "4 words, `be` 2 times\n20700 after 200 turns\n"
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
+
+def small_os():
+    """`examples/os`, on a Cortex-M3 and a Cortex-M0: somebody types into its shell, in QEMU where there is one."""
+    at, cortex = EX / "os", EX / "cortex-m"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); lacks = [t for t in ("qemu-system-arm", "llvm-irlink", "clang") if not shutil.which(t)]
+        for board, target, cpu, script, machine in [("board", "thumbv7m-none-eabi", "cortex-m3", "mps2.ld", "mps2-an385"), ("microbit", "thumbv6m-none-eabi", "cortex-m0", "microbit.ld", "microbit")]:
+            shutil.copytree(at, d / board); shutil.copy(at / f"{board}.wyv", d / board / "board.wyv"); ll, elf = d / f"{board}.ll", d / f"{board}.elf"
+            rc, out = run(WYVEC, "build", d / board / "os.wyv", "--bare", "--heap", "--target", target, "-o", ll); expect(rc == 0, out)
+            # a worker can be stopped anywhere, and so can what an interrupt calls come anywhere: neither may take memory, by whatever way
+            calls = {(b := one.split("\n}")[0]).split("@")[1].split("(")[0]: set(re.findall(r"@([\w$.]+)", b)) for one in ll.read_text().split("\ndefine ")[1:]}
+            for first in ("Workers_run_", "Turns_next", "Turns_back", "wyve_interrupt"):
+                reached, left = set(), [first]; expect(first in calls, first)
+                while left:
+                    n = left.pop()
+                    if n not in reached: reached.add(n); left += calls.get(n, ())
+                takes = [n for n in reached if re.match(r"wyve_(pool|heap|bare_)", n)]; expect(not takes, (board, first, takes))
+            expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+            if lacks: continue
+            rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", cortex / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
+            rc, out = run("clang", f"--target={target}", f"-mcpu={cpu}", "-c", at / "switch.S", "-o", d / "switch.o"); expect(rc == 0, out)
+            rc, out = run("llvm-irlink", ll, d / "start.o", d / "switch.o", "--target", target, "--cpu", cpu, "--link-arg", f"-T{cortex / script}", "--link-arg", f"-T{cortex / 'sections.ld'}", "-o", elf); expect(rc == 0, out)
+            p = subprocess.Popen(["qemu-system-arm", "-M", machine, "-nographic", "-semihosting", "-kernel", str(elf)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            stops = threading.Timer(60, p.kill); stops.start(); seen = b""
+            def until(words):
+                nonlocal seen
+                while words not in seen:
+                    more = os.read(p.stdout.fileno(), 4096); expect(more, (board, words, seen[-600:])); seen += more
+                seen = seen[seen.index(words) + len(words):]
+            try:
+                until(b"Wyve OS\n> ")
+                # what is typed, and what has to come, in this order. `beat` goes on while the others work
+                for line, *answers in [("ps", "1 shell "), ("write hello Wyve writes this", "> "), ("ls", "hello 16\n"), ("cat hello", "Wyve writes this\n"), ("write hello again", "> "), ("cat hello", "again\n"),
+                                       ("beat", "task 2\n", "beat 5\n", "beat 4\n"), ("ps", "1 shell ", "2 beat "), ("stop 2", "stopped\n"), ("stop 2", "no such task\n"), ("primes 3000", "task 3\n", "430 primes up to 3000\n"),
+                                       # a loop without an end, and all the others go on
+                                       ("spin", "task 4\n"), ("cat hello", "again\n"), ("primes 20000", "task 5\n", "2262 primes up to 20000\n"), ("spin", "task 6\n"), ("primes 5", "all workers are busy\n"),
+                                       ("ps", "1 shell ", "4 spin ", "6 spin "), ("beat", "task 7\n", "beat 5\n", "beat 4\n"), ("stop 4", "stopped\n"), ("primes 3000", "task 8\n", "430 primes up to 3000\n"),
+                                       ("rm hello", "> "), ("cat hello", "no such file\n"), ("nox\x7f\x7f\x7fuptime", " ms\n"), ("fly", "fly: what is that?"), ("off", "bye\n")]:
+                    # no faster than a person who types well: the board keeps eight keys
+                    for c in line + "\r": p.stdin.write(c.encode()); p.stdin.flush(); time.sleep(0.01)
+                    for a in answers: until(a.encode())
+                expect(p.wait(20) == 0, (board, p.returncode))
+            finally: stops.cancel(); p.kill(); p.wait(); p.stdin.close(); p.stdout.close()
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
@@ -4096,7 +4148,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/signed.wyv", HERE / "tests/lanes.wyv", HERE / "tests/written.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", HERE / "tests/set_apart.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/signed.wyv", HERE / "tests/lanes.wyv", HERE / "tests/written.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -6897,7 +6949,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m}
+tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -7531,6 +7583,12 @@ def seen_arrays():
     for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
 tests["seen arrays"] = seen_arrays
 
+def empty_methods():
+    """A method that does nothing may be called as any other, also by what passes messages on."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/empty_methods.wyv", *how); expect((rc, out) == (0, "0 4\n"), (rc, out))
+tests["empty methods"] = empty_methods
+
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
     t = 0
@@ -7768,7 +7826,7 @@ words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m}
+if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
