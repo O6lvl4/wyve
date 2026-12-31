@@ -1009,8 +1009,8 @@ fn one_loop(f: &Fun, how: Asking, s: &Code, or: Code) -> Code {
     let Some(at) = parts.iter().position(|s| matches!(s, Code::While(_, _))) else { return or };
     let Code::While(c, b) = parts[at] else { return or };
     let Some(u) = crate::nest::flat(c, b) else { return or };
-    let all = rounds(f, how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
-    if all == looked(f, how, &u.test, &u.body, &Vec::new()) {
+    let all = rounds(Some(f), how, &repeat(u.test.clone(), u.body.clone()), &Vec::new());
+    if all == looked(Some(f), how, &u.test, &u.body, &Vec::new()) {
         return or;
     }
     let one = seq(u.first, seq(all, u.last));
