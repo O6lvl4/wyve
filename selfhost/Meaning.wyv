@@ -603,6 +603,8 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
             for (Typed k in c.kept) { Handing h = [Handing new]; h.slot = [self array:k.name]; h.size = [self size:[Code size:k.name]]; [self.handed addObject:h]; }
             break;
         case RetCode: case GiveCode: break;
+        // only the optimizer makes these, and what a program means is worked out before that
+        case PackedCode: break;
     }
     return a;
 }
@@ -740,6 +742,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
             }
             return n.b > 0 ? out : many;
         }
+        case RunVal: case ApartVal: return [c trap];
     }
 }
 - (void)lead:(UInteger)array size:(UInteger)size to:(MemoryPlace)l length:(UInt64)n level:(UInteger)level
@@ -836,6 +839,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
             case AssumeCode: if (self.values[self.valueBase + a.slot] > self.values[self.valueBase + a.from]) { [c trap]; return YES; } break;
             case OpenCode: if (open != a.level) { [c trap]; return YES; } [self.pools addObject:self.memory.blocks.count]; break;
             case CloseCode: [self closePool:a]; break;
+            case PackedCode: [c trap]; return YES;
         }
         if (c.wrong || self.isLate) { return YES; }
     }
