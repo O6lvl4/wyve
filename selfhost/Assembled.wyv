@@ -383,6 +383,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL isWasm;
 @property BOOL isBare;
 @property BOOL isThumb;
+/// A RISC-V with 64 bits, in the mode of a kernel
+@property BOOL isRiscV;
 /// Linux has more ways to get memory.
 - (BOOL)isLinux;
 /// Every `@name` in the texts, 0 for one that is taken out again
@@ -525,7 +527,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     MutableArray<String *> *packed = [MutableArray array];
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 x86:x86]]; }
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
     if ([self has:@"wyve_few_sum"]) { [self add:few]; }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
@@ -535,7 +537,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     MutableArray<NamePair> *all = [MutableArray array]; MutableArray<NamePair> *shared = [MutableArray array]; MutableArray<NamePair> *threads = [MutableArray array]; MutableArray<String *> *asked = [MutableArray array];
     [self list:q.prints ? @"system_prints.ll" : @"system.ll" into:all]; [self list:@"device.ll" into:all]; [self list:@"shared.ll" into:shared]; 
-    if (self.isThumb) { [self list:@"shared_thumb.ll" into:threads]; } else if (!self.isBare) { [self list:@"shared_threads.ll" into:threads]; }
+    if (self.isThumb) { [self list:@"shared_thumb.ll" into:threads]; } else if (self.isRiscV) { [self list:@"shared_riscv.ll" into:threads]; } else if (!self.isBare) { [self list:@"shared_threads.ll" into:threads]; }
     for (NamePair s in shared) {
         BOOL there = !self.isBare && [s.first isEqualToString:@"Wyve$Memory_release_"]; for (NamePair o in threads) { there = there || [o.first isEqualToString:s.first]; }
         if (!there) { [all addObject:s]; }

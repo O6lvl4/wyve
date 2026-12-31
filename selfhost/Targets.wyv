@@ -1,5 +1,6 @@
 // What is done to the text for LLVM where addresses have 32 bits, or no system is below: `wasi.rt` and `bare.rt` in the version in Rattle.
 
+#import "Debugging.wyv"
 #import "Lexer.wyv"
 #import "Join.wyv"
 #import "Module.wyv"
@@ -91,6 +92,8 @@
 - (instancetype)init;
 /// A Cortex-M4 or M7 with a unit for floats, a Cortex-M3, and a Cortex-M0
 + (BOOL)isThumb:(String *)target;
+/// A RISC-V with 64 bits, as Rust and LLVM call it
++ (BOOL)isRiscV:(String *)target;
 /// With memory to take
 - (String *)giveMemory:(String *)ir;
 /// With room for the kinds of objects that it makes, and for no others. Elsewhere there is room for 256 in each thread, as parts that were compiled
@@ -102,6 +105,10 @@
 /// `bare_memory.ll` where the `size_t` of C has 32 bits, and what stands between it and a program, which counts with 64
 - (String *)narrowMemory;
 - (String *)forThumb:(String *)ir;
++ (String *)forRiscV:(String *)ir;
+/// 32 bits are in a register of 64 with their sign in the upper half, whether they have one or not, and who passes or returns them says so. LLVM's own
+/// functions and assembly are not called that way.
++ (String *)withSigns:(String *)line;
 /// A line of a function for a Cortex-M0: LLVM would call a library for what is atomic. To read or to write a number is one step anyway. For what does
 /// both, interrupts wait.
 + (String *)withoutAtomics:(String *)line;
@@ -126,6 +133,7 @@
 @end
 @implementation Alonely
 - (instancetype)init { self.target = @""; return self; }
++ (BOOL)isRiscV:(String *)target { return [target isEqualToString:@"riscv64gc-unknown-none-elf"]; }
 + (BOOL)isThumb:(String *)target { return [@[@"thumbv7em-none-eabihf", @"thumbv7m-none-eabi", @"thumbv6m-none-eabi"] containsObject:target]; }
 + (Array<String *> *)textsFor:(UInt64)n
 {
@@ -182,7 +190,7 @@
 - (String *)giveMemory:(String *)ir
 {
     Array<String *> *own = @[@"malloc", @"calloc", @"realloc", @"free", @"posix_memalign"]; Array<String *> *into = @[@"wyve_bare_malloc", @"wyve_bare_calloc", @"wyve_bare_realloc", @"wyve_bare_free_", @"wyve_bare_posix_memalign"];
-    MutableString *out = [MutableString string]; String *local = @"call ptr @llvm.threadlocal.address.p0(ptr "; BOOL isThumb = self.target.length > 0;
+    MutableString *out = [MutableString string]; String *local = @"call ptr @llvm.threadlocal.address.p0(ptr "; BOOL isThumb = [Alonely isThumb:self.target];
     for (String *l in [ir componentsSeparatedByString:@"\n"]) {
         String *name = [LineOf declared:l];
         if ([own containsObject:name] || [name isEqualToString:@"memcmp"] || [name isEqualToString:@"memchr"] || [name hasPrefix:@"llvm.threadlocal.address"]) { continue; }
@@ -252,6 +260,24 @@
     [s appendFormat:@"  %%step.was = call i32 asm sideeffect \"mrs $0, primask\\0Acpsid i\", \"=r,~{memory}\"()\n%@ = load volatile %@, ptr %@, %@\n", old, type, at, align];
     [s appendFormat:@"  %%step.now = %@ %@ %@, %@\n  store volatile %@ %%step.now, ptr %@, %@\n  call void asm sideeffect \"msr primask, $0\", \"r,~{memory}\"(i32 %%step.was)", op, type, name, value, type, at, align];
     return [s copy];
+}
++ (String *)withSigns:(String *)line
+{
+    BOOL isHead = [line hasPrefix:@"define "] || [line hasPrefix:@"declare "]; BOOL calls = [line hasPrefix:@"call "] || [line containsString:@" call "];
+    if ((!isHead && !calls) || [line containsString:@" asm "]) { return line; }
+    UInteger at = [StartLines find:@"@" in:line]; if (at == line.length) { return line; }
+    String *rest = [line substringFromIndex:at + 1]; if ([rest hasPrefix:@"llvm."]) { return line; }
+    UInteger open = [StartLines find:@"(" in:rest]; if (open == rest.length) { return line; }
+    String *inside = [rest substringFromIndex:open + 1]; UInteger close = [StartLines find:@")" in:inside]; if (close == inside.length) { return line; }
+    MutableArray<String *> *all = [MutableArray array];
+    for (String *a in [[inside substringToIndex:close] componentsSeparatedByString:@", "]) { [all addObject:[a isEqualToString:@"i32"] || [a hasPrefix:@"i32 "] ? [@"i32 signext" stringByAppendingString:[a substringFromIndex:3]] : a]; }
+    String *before = [line substringToIndex:at]; if ([before hasSuffix:@" i32 "]) { before = [[before substringToIndex:before.length - 4] stringByAppendingString:@"signext i32 "]; }
+    return [String stringWithFormat:@"%@@%@(%@%@", before, [rest substringToIndex:open], [all componentsJoinedByString:@", "], [inside substringFromIndex:close]];
+}
++ (String *)forRiscV:(String *)ir
+{
+    MutableArray<String *> *all = [MutableArray array]; for (String *l in [ir componentsSeparatedByString:@"\n"]) { [all addObject:[Alonely withSigns:l]]; }
+    return [@"target triple = \"riscv64gc-unknown-none-elf\"\n" stringByAppendingString:[all componentsJoinedByString:@"\n"]];
 }
 - (String *)forThumb:(String *)ir
 {
