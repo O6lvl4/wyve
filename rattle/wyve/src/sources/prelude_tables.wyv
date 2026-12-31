@@ -226,7 +226,8 @@
     Wyve$UInteger from = first;
     if (from == 1) { for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = 0; } }
     while (from <= k) {
-        if (![Wyve$Table isGone:ends[from]]) {
+        // unless it is gone
+        if (ends[from] == 0 || (ends[from] & 268435455) != 0) {
             Wyve$String *key = [Wyve$String stringWithBytes:keys + (ends[from] >> 28) length:ends[from] & 268435455];
             Wyve$UInt64 h = [Wyve$Table hash:key];
             Wyve$UInteger at = h & (room - 1);
