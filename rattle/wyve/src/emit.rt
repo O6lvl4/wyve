@@ -272,6 +272,22 @@ fn base_in(f: &Fun, x: &str) -> String {
     home_in(f, x).map_or(String::from(x), |h| h.0.base.clone())
 }
 
+/// Is `x` an array with room for elements that are still to come, as `[MutableArray arrayWithCapacity:n]`? Then nothing reads what is
+/// behind its last element, and its memory does not have to be zero.
+fn starts_empty(s: &Code, x: &str, count: &str) -> bool {
+    let mut all = Vec::new();
+    crate::sweep::listed(s, &mut all);
+    if let Some(at) = all.iter().position(|s| matches!(s, Code::Alloc(_, _, y, _) if y == x)) {
+        let next = all[at..].iter().find(|s| !matches!(s, Code::Alloc(_, _, _, _)));
+        return matches!(next, Some(Code::Set(Number::UInt64, y, Val::Lit(_, 0))) if y == count);
+    }
+    all.iter().any(|s| match s {
+        Code::If(_, a, b) => starts_empty(a, x, count) || starts_empty(b, x, count),
+        Code::While(_, b) => starts_empty(b, x, count),
+        _ => false,
+    })
+}
+
 /// The text of one function.
 /// How a number is written that is known to fit where it goes
 const HELD: &str = "select i1 true, ";
@@ -799,8 +815,9 @@ impl<'a> Text<'a> {
                 self.line(format!("{bad} = icmp uge i64 {n}, {TOO_MANY}"));
                 self.guard(&bad, tag);
                 self.overflowing("u", "mul", "i64", &format!("%.y{tag}"), &n, &bytes, &format!("{tag}y"));
-                self.line(format!("%.d{tag} = call ptr @wyve_pool_alloc(i64 %.y{tag})"));
                 let base = self.base(x);
+                let raw = if starts_empty(&self.f.body, x, &crate::walk::count_name(&base)) { "_raw" } else { "" };
+                self.line(format!("%.d{tag} = call ptr @wyve_pool_alloc{raw}(i64 %.y{tag})"));
                 self.put_array(&base, &format!("%.d{tag}"), &n);
             }
             Instr::Name(_, _, x, a, an) => {
