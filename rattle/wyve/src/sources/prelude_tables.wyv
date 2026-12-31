@@ -133,7 +133,7 @@
     return k;
 }
 // Room for `many` keys, and for none, which is before them
-+ (Wyve$UInteger)wanted:(Wyve$UInt64)many { return many < 8 ? 8 : many > 1048576 ? 1048577 : (Wyve$UInteger)many + 1; }
++ (Wyve$UInteger)wanted:(Wyve$UInt64)many { return many < 8 ? 8 : many > 1048575 ? 1048576 : (Wyve$UInteger)many + 1; }
 // Never more than half full, a power of 2, and 16 or more
 + (Wyve$UInteger)slotsFor:(Wyve$UInteger)want
 {
