@@ -43,7 +43,7 @@ int main(void)
     for (int r = 0; r < 8000; r++) {
         int k = r % KINDS;
         size_t n = any() % (r % 3 ? 200 : 6000);
-        int64_t most = any() % 4 ? 1000 : edge[any() % 6];
+        int64_t most = any() % 4 ? 1000 : edge[any() % 7];
         int signs = any() % 2;
         for (size_t i = 0; i < n; i++) {
             int64_t a = (int64_t)(((uint64_t)any() << 32 | any()) % (uint64_t)most), b = (int64_t)(((uint64_t)any() << 32 | any()) % (uint64_t)most);
@@ -54,6 +54,8 @@ int main(void)
             int64_t e = edge[any() % 8] + (int64_t)(any() % 5) - 2;
             (any() % 2 ? x : y)[any() % n] = any() % 2 ? e : -e;
         }
+        // where the first and the last are small, the others are taken for that, too
+        if (n > 0 && any() % 3 == 0) { x[0] = 3; x[n - 1] = -4; }
         int64_t start = any() % 2 ? 5 : any() % 2 ? INT64_MAX - (int64_t)(any() % 100000) : INT64_MIN + (int64_t)(any() % 100000);
         bad = 0;
         int64_t s = c[k](x, y, n, start);
