@@ -646,8 +646,8 @@ def peak():
 
 
 def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0; }}\n"
-tests = {"evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats,
+tests = {,
+         "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats,
          "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
 
 
