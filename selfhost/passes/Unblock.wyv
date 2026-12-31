@@ -22,6 +22,7 @@
 #import "../Orders.wyv"
 #import "../Answers.wyv"
 #import "../Devices.wyv"
+#import "Lending.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -119,6 +120,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 @property (strong) MutableArray<String *> *unknown;
 /// What the blocks ask of protocols and of devices
 @property (strong) Answers *answers;
+@property (strong) MutableArray<String *> *readers;
 + (void)run:(Flat *)p;
 + (BOOL)isBlockType:(String *)t;
 + (void)types:(String *)t into:(MutableArray<String *> *)out;
@@ -150,7 +152,9 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (BOOL)drive:(MutableArray<Stmt *> *)body;
 - (BOOL)find:(Array<Stmt *> *)body of:(Expr *)block names:(Array<String *> *)here in:(Near *)env into:(Near *)around;
 - (BOOL)leaves:(Near *)around unchanged:(Array<Stmt *> *)body line:(UInteger)line;
-+ (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env;
+- (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env;
+/// The arguments that an array of strings can be, which no method of that name changes: `among:is:#1`
+- (void)findReaders;
 - (BOOL)let:(Sig *)sig give:(String *)ret;
 - (BOOL)write:(Array<Stmt *> *)body of:(Expr *)block as:(Sig *)sig with:(Near *)brought at:(Site *)spot in:(Near *)env;
 - (Expr *)version:(String *)x to:(Expr *)to selector:(String *)s args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
@@ -400,7 +404,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     Near *around = [Near none];
     if (![self find:body of:block names:here in:env into:around]) { return nil; }
     if (![self leaves:around unchanged:body line:line]) { return nil; }
-    Near *brought = [Unblock broughtFrom:around to:body in:env];
+    Near *brought = [self broughtFrom:around to:body in:env];
     String *first = [String stringWithFormat:@"%@$block%lu", spot.first, number]; Sig *sig = [Sig named:first line:line]; sig.first = first;
     if (![self let:sig give:ret]) { return nil; }
     if (![self write:body of:block as:sig with:brought at:spot in:env]) { return nil; }
@@ -497,12 +501,29 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     return YES;
 }
 /// What comes along with the block: what it uses, and what a block that is called in it needs
-+ (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env
+- (void)findReaders
+{
+    self.readers = [MutableArray array]; MutableArray<String *> *found = [MutableArray array]; MutableArray<String *> *others = [MutableArray array];
+    for (Named *n in self.program.interfaces) {
+        for (Sig *s in n.sigs) {
+            for (UInteger i = 0; i < s.params.count; i++) {
+                BOOL reads = [s.params[i].typeName isEqualToString:@"reading Wyve$String"]; String *place = [String stringWithFormat:@"%@#%lu", s.selector, i];
+                if (reads) { [found addObject:place]; } else { [others addObject:place]; }
+            }
+        }
+    }
+    for (String *place in found) { if (![others containsObject:place]) { [self.readers addObject:place]; } }
+}
+- (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env
 {
     Near *brought = [Near none];
     for (InReach *k in around.all) {
         if (k.kind == BlockKept) { continue; }
         BOOL onlyReads = k.kind == GrowingKept && ![Bodies grows:k.name in:body];
+        if (k.kind == GrowingKept && !onlyReads && [k.of isEqualToString:@"Wyve$String"]) {
+            if (!self.readers) { [self findReaders]; }
+            onlyReads = ![Bodies grows:k.name in:body but:self.readers];
+        }
         if (!onlyReads) { [brought.all addObject:k]; continue; }
         // strings lie elsewhere: a function that only reads an array of them takes it as `Wyve$Array<Wyve$String *> *`
         if ([k.of isEqualToString:@"Wyve$String"]) { [brought.all addObject:[InReach named:k.name type:(Type){.number = NoNumber, .name = @"reading Wyve$String", .isPointer = YES, .isConst = YES}]]; }
@@ -545,7 +566,9 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         for (String *how in @[@".count", @".length"]) { [names addObject:[k.name stringByAppendingString:how]]; [lengths addObject:[Ways variable:[k.name stringByAppendingString:@".#"]]]; }
     }
     for (InReach *k in env.all) { if (k.kind == BlockKept) { [inside.all addObject:k]; } }
-    MutableArray<Stmt *> *made = [MutableArray array]; [self statements:body at:[Site at:spot.at of:spot.type first:sig.first] in:inside out:made];
+    MutableArray<Stmt *> *lent = [MutableArray array]; [Lending sorts:body of:sig to:spot.type in:self.program out:lent];
+    if ([self failed]) { return NO; }
+    MutableArray<Stmt *> *made = [MutableArray array]; [self statements:lent at:[Site at:spot.at of:spot.type first:sig.first] in:inside out:made];
     if ([self failed]) { return NO; }
     Added *a = [[Added alloc] init]; a.at = spot.at; a.type = spot.type; a.method = [Method with:sig]; [Pair put:names values:lengths into:made from:0 out:a.method.body];
     [self.made addObject:a];
@@ -853,6 +876,8 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         case BufferStmt: [env first:[InReach named:x kind:ArrayKept of:[Numbers nameOf:s.number]]]; break;
         case PointerStmt:
             if ([t isEqualToString:@"Wyve$String"] || [t isEqualToString:@"mutable Wyve$String"]) { [env first:[InReach named:x kind:GrowingKept of:@"Wyve$String"]]; }
+            // a copy that can change, in the body of a block: outside of one it is an array that grows by now
+            else if ([t hasPrefix:@"mutable "]) { [env first:[InReach named:x kind:GrowingKept of:[t substringFromIndex:8]]]; }
             else { [env first:[InReach named:x kind:ArrayKept of:t]]; }
             break;
         case GrowingStmt: {

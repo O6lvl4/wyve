@@ -59,8 +59,13 @@
 @property (strong) Scope *scope;
 @property (strong) MutableArray<Wanted *> *wanted;
 @property UInteger count;
+/// Is `g[0]` lent as well? Outside of blocks another pass does that.
+@property BOOL lendsRows;
 - (instancetype)init;
 + (void)run:(Flat *)p;
+/// Only `[p.xs sortUsingComparator:…]` and `[g[0] sortUsingComparator:…]`, in the body of a block that becomes the method `sig` of `name`: the rest of it is done once it is one
++ (void)sorts:(Array<Stmt *> *)body of:(Sig *)sig to:(String *)name in:(Flat *)p out:(MutableArray<Stmt *> *)out;
+- (void)sorts:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 + (BOOL)isSingle:(String *)type;
 /// Is `x`, all of it or something in it, in `e`?
 + (BOOL)says:(String *)x in:(Expr *)e;
@@ -201,8 +206,9 @@
         x = w.name; l.ways = w.subscripts;
     }
     String *head = [Walk head:x];
-    if (head.length == x.length) { return nil; }
-    String *type = [self end:x ways:l.ways.count]; l.head = head; l.path = [x substringFromIndex:head.length + 1];
+    BOOL isRow = head.length == x.length;
+    if (isRow && !(self.lendsRows && l.ways.count == 1)) { return nil; }
+    String *type = [self end:x ways:l.ways.count]; l.head = head; l.path = isRow ? @"" : [x substringFromIndex:head.length + 1];
     BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"]; BOOL fits = NO;
     if ([of isEqualToString:@"Wyve$String"]) { fits = isTexts; }
     else { fits = [type isEqualToString:[String stringWithFormat:@"[+%@]", of]] || [type isEqualToString:[@"[+" stringByAppendingString:of]]; }
@@ -338,7 +344,7 @@
         String *x = [String stringWithFormat:@"at$l%llu", (UInt64)self.count];
         [out addObject:[Ways place:x of:i line:line]]; [ways addObject:[Ways variable:x]];
     }
-    String *x = [String stringWithFormat:@"%@.%@", l.head, l.path]; Expr *from = [Ways variable:x];
+    String *x = l.path.length == 0 ? l.head : [String stringWithFormat:@"%@.%@", l.head, l.path]; Expr *from = [Ways variable:x];
     if (ways.count > 0) { from = [Holds way:x with:ways in:scope of:self.program]; if (!from) { return nil; } }
     Expr *copy = from.kind == VarExpr ? [Expr call:from.name selector:@"mutableCopy"] : [Expr send:@"mutableCopy" to:from];
     [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:of] name:t of:copy line:line]];
@@ -413,6 +419,24 @@
         [out addObject:new];
         for (Stmt *b in after) { [out addObject:b]; }
         [Holds after:s in:scope];
+    }
+    [scope forget:known];
+}
++ (void)sorts:(Array<Stmt *> *)body of:(Sig *)sig to:(String *)name in:(Flat *)p out:(MutableArray<Stmt *> *)out
+{
+    // apart from the names that `run:` gives later in the same method
+    Lending *l = [[Lending alloc] init]; l.program = p; l.count = 1000000; l.lendsRows = YES; l.scope = [Holds passed:sig to:name];
+    [l sorts:body out:out];
+}
+- (void)sorts:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        if (self.program.mistakes.count > 0) { return; }
+        if (s.kind == DoStmt) { Stmt *all = [self sorted:s]; if (all) { [out addObject:all]; continue; } }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+        [self sorts:s.body out:new.body]; [self sorts:s.other out:new.other];
+        [out addObject:new]; [Holds after:s in:scope];
     }
     [scope forget:known];
 }
