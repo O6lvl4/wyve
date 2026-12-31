@@ -4,7 +4,6 @@
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
-#import "Program.wyv"
 #import "Typed.wyv"
 #import "Available.wyv"
 #import "Facts.wyv"

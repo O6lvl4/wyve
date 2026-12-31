@@ -7,7 +7,7 @@
 #import "../Module.wyv"
 #import "../Parser.wyv"
 #import "../Flat.wyv"
-#import "../Program.wyv"
+#import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Statements.wyv"
 #import "../Declarations.wyv"
