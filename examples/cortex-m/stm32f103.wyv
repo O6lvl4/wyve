@@ -1,0 +1,112 @@
+// The STM32F103C8 (Cortex-M3) of a Blue Pill, at the 8 MHz that it starts with: what a program needs of such a board.
+
+/// Which parts of the chip have a clock. The others do nothing.
+@interface Clocks : Device
+@offset(0x18)
+@property UInt32 second;
+@property UInt32 first;
+@end
+
+/// The pins A0 to A15, four bits for each.
+@interface Pins : Device
+@property UInt32 low;
+@property UInt32 high;
+@end
+
+/// The first serial port.
+@interface UART : Device
+@property (readonly) UInt32 state;
+@property UInt32 data;
+@property UInt32 divider;
+@property UInt32 control;
+@end
+
+@interface Port
++ (void)open;
++ (void)print:(String *)text;
+@end
+
+@implementation Port
+
+/// 115,200 bits in a second, on pin A9.
++ (void)open
+{
+    Clocks *clocks = [Clocks at:0x40021000];
+    clocks.second = 1 << 2 | 1 << 14;   // the pins and the port
+    Pins *pins = [Pins at:0x40010800];
+    pins.high = 0x444444B4;             // A9 is what the port sends with, and the rest are inputs
+    UART *uart = [UART at:0x40013800];
+    uart.divider = 69;
+    uart.control = 1 << 13 | 1 << 3;    // on, and sending
+}
+
++ (void)print:(String *)text
+{
+    UART *uart = [UART at:0x40013800];
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((uart.state & 1 << 7) == 0) { }
+        uart.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells the program.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// Which interrupts the processor takes.
+@interface Interrupts : Device
+@property UInt32 enabled;
+@end
+
+/// The second timer, which counts up and sends interrupt 28 when it starts from 0 again.
+@interface Timer : Device
+@property UInt32 control;
+@offset(0x0C)
+@property UInt32 interrupts;
+@property UInt32 state;
+@property UInt32 make;
+@offset(0x28)
+@property UInt32 divider;
+@property UInt32 end;
+
+@interrupt(28, at: 0x40000000)
+- (void)timerDidFire;
+@end
+
+@implementation Timer
+
+- (void)timerDidFire
+{
+    self.state = 0;
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+@interface Clock
++ (void)start;
+@end
+
+@implementation Clock
+
+/// Ten times in a second.
++ (void)start
+{
+    Clocks *clocks = [Clocks at:0x40021000];
+    clocks.first = 1;
+    Interrupts *interrupts = [Interrupts at:0xE000E100];
+    interrupts.enabled = 1 << 28;
+    Timer *timer = [Timer at:0x40000000];
+    timer.divider = 7999;   // 1,000 steps in a second
+    timer.end = 99;
+    timer.make = 1;         // it takes these two when it starts afresh,
+    timer.state = 0;        // which is no tick yet
+    timer.interrupts = 1;
+    timer.control = 1;
+}
+
+@end
