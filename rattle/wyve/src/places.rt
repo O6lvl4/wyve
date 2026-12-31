@@ -1,0 +1,179 @@
+//! `(double)i` where `i` is a place in an array.
+//!
+//! An x86 without AVX-512 has no instruction that makes a `double` of a number of 64 bits, except one at a time. LLVM takes five
+//! instead for each vector, since the number may be a large one. But no array has 2^52 elements, so where the program also looks
+//! at `xs[i]`, `i` is a small one: two instructions do. The bits of `2^52 + i` as a `double` are those of `2^52` with `i` in the last
+//! ones, and from that 2^52 is taken away again. Both are exact, so what comes out is the same to the last bit.
+//!
+//! LLVM is told of the check that `i` is within, but does not use that for vectors.
+
+use crate::sweep::reads;
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+const L: Number = Number::Int64;
+const WORD: Number = Number::UInt64;
+const D: Number = Number::Double;
+/// 2^52 as a `double`
+const FAR: u64 = 0x4330_0000_0000_0000;
+
+/// `s` with these in loops made in two steps.
+pub fn as_doubles(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(as_doubles(a), as_doubles(b)),
+        Code::If(c, a, b) => branch(c.clone(), as_doubles(a), as_doubles(b)),
+        Code::While(c, b) => Code::While(c.clone(), Box::new(round(b))),
+        s => s.clone(),
+    }
+}
+
+/// The statements one after the other.
+fn listed<'a>(s: &'a Code, out: &mut Vec<&'a Code>) {
+    match s {
+        Code::Seq(a, b) => {
+            listed(a, out);
+            listed(b, out);
+        }
+        s => out.push(s),
+    }
+}
+
+/// What is inside a loop.
+fn round(b: &Code) -> Code {
+    let mut all = Vec::new();
+    listed(b, &mut all);
+    let mut out: Vec<Code> = Vec::new();
+    for (k, s) in all.iter().enumerate() {
+        out.push(match s {
+            Code::Set(t, x, e) if has(e) => Code::Set(*t, x.clone(), small(e, &around(&all, k))),
+            Code::Store(t, a, n, at, e) if has(e) => Code::Store(*t, a.clone(), n.clone(), at.clone(), small(e, &around(&all, k))),
+            Code::If(c, a, b) => branch(c.clone(), round(a), round(b)),
+            Code::While(_, _) => as_doubles(s),
+            s => (*s).clone(),
+        });
+    }
+    let last = out.pop().unwrap_or(Code::Skip);
+    all_then(out, last)
+}
+
+/// Is there anything to do in it?
+fn has(e: &Val) -> bool {
+    matches!(e, Val::Conv(WORD | L, D, _)) || e.parts().into_iter().any(has)
+}
+
+/// All that is less than 2^52 at the statement `k`, as the program stops there or right before or after if not.
+fn around(all: &[&Code], k: usize) -> Vec<Val> {
+    let mut out = Vec::new();
+    places(all[k], &mut out);
+    // back, as long as nothing in it was set since
+    let mut set: Vec<&String> = Vec::new();
+    for s in all[..k].iter().rev() {
+        match s {
+            Code::Set(_, x, _) => set.push(x),
+            Code::Store(_, _, _, _, _) | Code::Skip => {}
+            _ => break,
+        }
+        add(s, &set, &mut out);
+    }
+    // and on: what is set there is so after its own value was worked out
+    let mut set: Vec<&String> = Vec::new();
+    if let Code::Set(_, x, _) = all[k] {
+        set.push(x);
+    }
+    for s in all[k + 1..].iter() {
+        if !matches!(s, Code::Set(_, _, _) | Code::Store(_, _, _, _, _) | Code::Skip) {
+            break;
+        }
+        add(s, &set, &mut out);
+        if let Code::Set(_, x, _) = s {
+            set.push(x);
+        }
+    }
+    out
+}
+
+/// Those of `s` that read nothing of `set`.
+fn add(s: &Code, set: &[&String], out: &mut Vec<Val>) {
+    let mut new = Vec::new();
+    places(s, &mut new);
+    out.extend(new.into_iter().filter(|v| !set.iter().any(|x| reads(v, x))));
+}
+
+fn places(s: &Code, out: &mut Vec<Val>) {
+    match s {
+        Code::Set(_, _, e) => looked_at(e, out),
+        Code::Store(_, _, _, at, e) => {
+            within(at, out);
+            looked_at(at, out);
+            looked_at(e, out);
+        }
+        _ => {}
+    }
+}
+
+fn looked_at(e: &Val, out: &mut Vec<Val>) {
+    if let Val::Load(_, _, _, at) = e {
+        within(at, out);
+    }
+    for a in e.parts() {
+        looked_at(a, out);
+    }
+}
+
+/// `e` is a place, and so are the parts of it that are no larger: sums and products stop the program where they do not fit.
+fn within(e: &Val, out: &mut Vec<Val>) {
+    match e {
+        Val::Lit(_, _) => return,
+        Val::Bin(WORD, Op::Add, a, b) => {
+            within(a, out);
+            within(b, out);
+        }
+        Val::Bin(WORD, Op::Mul, a, b) => match (&**a, &**b) {
+            (a, Val::Lit(_, k)) | (Val::Lit(_, k), a) if *k > 0 => within(a, out),
+            _ => {}
+        },
+        Val::Conv(L, WORD, a) => out.push((**a).clone()),
+        _ => {}
+    }
+    out.push(e.clone());
+}
+
+/// The same number, whether or not it is asked if it fits?
+fn is_same(a: &Val, b: &Val) -> bool {
+    match (a, b) {
+        (Val::Bin(t, Op::Add | Op::Wrap, a, b), Val::Bin(u, Op::Add | Op::Wrap, c, d)) => t == u && is_same(a, c) && is_same(b, d),
+        (a, b) => a == b,
+    }
+}
+
+/// Is it one of `known`, or that and a little more?
+fn is_small(e: &Val, known: &[Val]) -> bool {
+    if known.iter().any(|k| is_same(k, e)) {
+        return true;
+    }
+    match e {
+        Val::Bin(_, Op::Add, a, k) => match (&**a, &**k) {
+            (a, Val::Lit(_, k)) | (Val::Lit(_, k), a) if *k >> 31 == 0 => known.iter().any(|x| is_same(x, a)),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn small(e: &Val, known: &[Val]) -> Val {
+    let of = |e: &Val| Box::new(small(e, known));
+    match e {
+        Val::Conv(t @ (WORD | L), D, a) if is_small(a, known) => {
+            let word = if *t == L { Val::Bits(L, WORD, a.clone()) } else { (**a).clone() };
+            let near = Val::Bits(WORD, D, Box::new(Val::Bin(WORD, Op::BitOr, Box::new(word), Box::new(u64_of(FAR)))));
+            Val::Bin(D, Op::Sub, Box::new(near), Box::new(Val::Lit(D, FAR)))
+        }
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
+        Val::Neg(t, a) => Val::Neg(*t, of(a)),
+        Val::Math(t, f, a) => Val::Math(*t, *f, of(a)),
+        Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
+        e => e.clone(),
+    }
+}

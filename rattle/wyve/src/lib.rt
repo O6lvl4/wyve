@@ -57,6 +57,7 @@ pub mod windows;
 pub mod fill;
 pub mod packed;
 pub mod carried;
+pub mod places;
 pub mod signs;
 pub mod apart;
 pub mod sweep;
