@@ -1,7 +1,11 @@
 # The compiler in Wyve
 
 This is `wyvec`, since 0.7.0: from the text of a program to LLVM IR, and all commands. [`main.wyv`](main.wyv) is where it begins. It was carried over from the
-one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) to be compared with.
+one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) as it is.
+
+Up to 0.8.1 CI held the two against each other. Now the one in Wyve goes on alone, and `rattle/` gets no more changes. What is said below of comparing is how it was
+carried over; those scripts are still there, and differ where the one in Wyve has changed since. The small programs that they compared are kept with what became of
+them, in [`kept.txt`](kept.txt): `wyvec exe selfhost/scripts/kept.wyv -o kept && ./kept <wyvec> [1/6 | --write]`.
 
 ## Building it
 
@@ -82,7 +86,6 @@ To write one:
 
 Shared by several passes are [`Walk.wyv`](Walk.wyv), [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv), [`Holds.wyv`](Holds.wyv) and [`Subscripts.wyv`](Subscripts.wyv).
 
-What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
 
 ## The type check
 

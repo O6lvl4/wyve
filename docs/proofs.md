@@ -37,7 +37,7 @@ The tests in [`tests/scripts`](../tests/scripts) run programs and refuse wrong o
 ## Trusted
 
 - For the proofs, Rattle: its prover, compiler and library. It is a research preview.
-- That the compiler in Wyve does what the one in Rattle does, where no test has looked. And that the `wyvec` which built it left nothing in it: each
+- That the compiler in Wyve does what the one in Rattle does, where no test has looked, or what has changed since 0.8.1: they are not compared any more. And that the `wyvec` which built it left nothing in it: each
   release says in `BUILT-BY` which one that was, and its second and third generation are the same, byte for byte.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.
