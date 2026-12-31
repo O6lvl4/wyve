@@ -30,7 +30,7 @@ wrong() {
         /\[[^]]*(Parse|Lexical or Preprocessor) Issue\]$/ || /type specifier missing/ { print; next }
         /undeclared|unknown type name/ && index($0, file ":") == 1 { split(substr($0, length(file) + 2), at, ":"); here = substr(line[at[1]], at[2] > 1 ? at[2] - 1 : 1); if (here ~ /^[^A-Za-z0-9_[]?[A-Za-z0-9_]+ +[A-Za-z0-9_]/) print }' "$1" said
 }
-$ wyvec xcode "$REPO/examples/life.wyv" -o L.xcodeproj > said || hew said; sed 's/#error Nothing is wrong here//' L.xcodeproj/WyveLanguage.h > h.h; . ./f.sh
+$ wyvec xcode "$REPO/examples/life.wyv" -o L.xcodeproj > said || cat said; sed 's/#error Nothing is wrong here//' L.xcodeproj/WyveLanguage.h > h.h; . ./f.sh
 > # the check itself: a wrong type is let through, and what is not Objective-C is not
 > for body in 'int x = 3; int *p = x;' 'Array<int> *xs = 0;' 'int x = nowhere;' 'let x = 3;' 'var int x = 3;' 'int x = 3 as int;' 'for x in 3 { }'; do echo "int main(void) { $body return 0; }" > t.wyv; [ -n "$(wrong t.wyv)" ] && echo "wrong: $body" || echo "taken: $body"; done
 taken: int x = 3; int *p = x;
