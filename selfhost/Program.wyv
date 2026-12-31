@@ -88,7 +88,7 @@
 {
     Stmt *new = [Stmt make:s.kind name:s.name line:s.line];
     new.type = s.type; new.number = s.number; new.flag = s.flag; new.low = s.low; new.sub = s.sub;
-    for (String *p in s.pieces) { [new.pieces addObject:p]; }
+    if (s.kind == LogStmt) { [new.pieces addObjectsFromArray:s.pieces]; }
     return new;
 }
 /// The constants in place of their names
@@ -107,8 +107,7 @@
     Expr *new = [Expr make:e.kind number:e.number];
     new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
     if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { new.name = [Walk rename:was to:name of:e.name]; }
-    for (BlockParam p in e.params) { [new.params addObject:p]; }
-    for (Token t in e.body) { [new.body addObject:t]; }
+    if (e.kind == BlockExpr) { for (BlockParam p in e.params) { [new.params addObject:p]; } for (Token t in e.body) { [new.body addObject:t]; } }
     for (Expr *p in e.parts) { Expr *made = [Walk rename:was to:name in:p]; [new.parts addObject:made]; }
     return new;
 }

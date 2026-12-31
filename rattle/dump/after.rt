@@ -1,5 +1,5 @@
 //! `dump after <folder> <file>…`: what is done with a program once its functions are checked, for `Unused.wyv`, `Alone.wyv`, `Threads.wyv`,
-//! `Wide.wyv` and `Facts.wyv` to be held against. `<n>.after.before` has the program, and the same some more times with a few of its functions changed at
+//! `Wide.wyv`, `Facts.wyv` and `Rounds.wyv` to be held against. `<n>.after.before` has the program, and the same some more times with a few of its functions changed at
 //! random, as `dump proved` does. `<n>.after.after` has for each of these what every one of the steps makes of it, only that which the step can change.
 
 use crate::proved::{changed, definitions, widened, Dice};
@@ -53,12 +53,12 @@ fn shared(p: &Prog, out: &mut Out) {
     });
 }
 
-/// What the first step of the optimizer makes of each function
-fn facts(p: &Prog, out: &mut Out) {
+/// What a step of the optimizer makes of each function
+fn facts(p: &Prog, out: &mut Out, of: &dyn Fn(&Code) -> Code) {
     all(p, out, &|(name, d), o| {
         text(name, o);
         if let Def::Fun(f) = d {
-            code(&wyve::opt::told_facts(&f.body), o);
+            code(&of(&f.body), o);
         }
     });
 }
@@ -108,7 +108,12 @@ pub fn written(folder: &str, at: usize, path: &str) {
         // changed ones tell nothing more about it
         if k == 0 {
             text("== facts", &mut after);
-            facts(&q, &mut after);
+            facts(&q, &mut after, &|s| wyve::opt::told_facts(s));
+            use wyve::opt::Asking::*;
+            let how = at % 5;
+            number(how as u64, &mut before);
+            text("== rounds", &mut after);
+            facts(&q, &mut after, &|s| wyve::opt::unswept(s, [Small, Pairs, Plain, Under, Many][how]));
         }
     }
     // a few functions with the type that only a machine with 32 bits has
