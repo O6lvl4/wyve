@@ -3296,6 +3296,8 @@ def struct_fields():
 def filled_arrays():
     one_step("filled_arrays", False)
     rc, ll = run(WYVEC, "build", HERE / "tests/filled_arrays.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("%.s.i64..fill.turns = alloca") == 7 and "@wyve_pool_alloc_raw(" in ll, str(ll.count("fill.turns = alloca")))
+    # in memory that was used before: a method that reads behind the last element finds zeros there
+    rc, out = run(WYVEC, "run", HERE / "tests/room_behind.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and out.split() == ["77", "0", "77", "1", "77", "17", "77", "1128"] * 3, out)
     # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
     kept = "@interface K\n+ (UInteger)f:(int)n;\n+ (int)last:(Array<int> *)v;\n@end\n@implementation K\n+ (int)last:(Array<int> *)v { return v[v.count - 1]; }\n+ (UInteger)f:(int)n\n{\n    MutableArray<int> *v = [MutableArray arrayWithCapacity:9];\n    for (int i = 0; i < n; i++) { [v addObject:i]; }\n    return v.count + (UInteger)LAST;\n}\n@end\n"
     for last, raw in (("v[0]", 1), ("[K last:v]", 0)):
