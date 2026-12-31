@@ -17,7 +17,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 22] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 23] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber", "NotValid", "WrongType", "TooComplex"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -42,6 +42,8 @@ pub const LIBRARY: [(&str, &str, &[&str]); 22] = [
     ("Parse.wyv", include_str!("sources/library/Parse.wyv"), &["parseInteger", "parseDouble"]),
     ("Paths.wyv", include_str!("sources/library/Paths.wyv"),
         &["lastPathComponent", "pathExtension", "stringByAppendingPathComponent", "stringByDeletingPathExtension", "stringByDeletingLastPathComponent"]),
+    ("RegularExpressions.wyv", include_str!("sources/library/RegularExpressions.wyv"),
+        &["RegularExpression", "RegularExpressionMatch", "RegularExpressionMatches", "RegularExpressionOptions"]),
 ];
 
 /// The methods of the library that return a result, by the first word of their names, what is in it, and whether that has a `*`.
