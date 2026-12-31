@@ -347,6 +347,7 @@
 // the program
 - (BOOL)points:(String *)t;
 - (void)noObjects:(Array<Stmt *> *)body;
+- (String *)ownEqual:(String *)of;
 - (BOOL)keepsAny:(String *)type;
 - (void)keepersFirst;
 - (void)check;
@@ -369,6 +370,7 @@
 - (void)accessors;
 - (void)parse:(String *)text;
 - (void)checkBlocks;
+- (void)checkNames;
 - (void)expectNone;
 - (void)keyedValues;
 - (void)checkStructs;
@@ -1248,6 +1250,16 @@
     [self apart:before after:after line:line];
     return done;
 }
+/// A type that `of` can be and that says by itself what is equal, or an empty string
+- (String *)ownEqual:(String *)of
+{
+    for (Named *n in self.sigs) {
+        BOOL fits = [n.name isEqualToString:of]; if (!fits && [Things isAny:of] && ![Things isAny:n.name]) { fits = [self isKept:n.name as:of]; }
+        if (!fits) { continue; }
+        for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:@"isEqual:"]) { return n.name; } }
+    }
+    return @"";
+}
 /// `[xs addObject:e]` and the like, if `to` is an array of objects. Else nil
 - (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
 {
@@ -1262,6 +1274,10 @@
         BOOL isOne = NO;
         for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { isOne = e.pieces[0].path.length == 0; } }
         if (!isOne) { [self unsupported:[String stringWithFormat:@"`%@` of an array of structs", selector] line:line]; return none; }
+    }
+    if (n == 1 && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
+        String *own = [self ownEqual:of];
+        if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`%@` where `%@` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object", selector, own] line:line]; return none; }
     }
     Expr *new = [Ways call:[Rows methodsFor:ty] selector:@"" with:@[to.e]];
     if (n == 1 && [selector isEqualToString:@"addObject:"]) { new.selector = @"in:add:"; [new.parts addObject:[Things had:[self held:ty value:all[0] line:line]]]; }
@@ -1436,6 +1452,9 @@
     }
     if (n == 0 && [selector isEqualToString:@"init"]) { return to; }
     if (n == 1 && [selector isEqualToString:@"isEqual:"]) {
+        if ([Rows heldBy:ty].length > 0) { [self unsupported:@"`isEqual:` of an array or a dictionary that is an object: it would only say whether both are the same one, as `==` does. Go through them to compare what they have" line:line]; return nothing; }
+        String *own = [Things isAny:ty] ? [self ownEqual:ty] : @"";
+        if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`isEqual:` where only a protocol is known, and `%@` has its own: declare it in the protocol", own] line:line]; return nothing; }
         if (![Things isAny:ty]) { return [Worth of:[Expr make:Equal of:to.e and:[self of:ty value:all[0] line:line]] type:@""]; }
         Worth *other = [self typed:all[0] line:line];
         if (other.type.length == 0) { [self wrong:@"only two objects can be the same one" line:line]; return nothing; }
@@ -2453,6 +2472,8 @@
     for (Named *c in p.heap) { [self.kinds addObject:[Kind of:c]]; }
     [self checkBlocks];
     if ([self failed]) { return; }
+    [self checkNames];
+    if ([self failed]) { return; }
     if (self.kinds.count == 0) { [self expectNone]; return; }
     [self check];
     if ([self failed]) { return; }
@@ -2478,6 +2499,21 @@
     for (Element *e in self.elements) { [self parse:[e methods]]; }
     if (p.rows.count > 0) { [self addRows]; [p.rows removeAllObjects]; }
     [self leaveReadonly]; [p.heap removeAllObjects];
+}
+/// Objective-C calls these by itself. (`- (void)load` can be here once more, with its object as a parameter.)
+- (void)checkNames
+{
+    for (Named *n in self.program.implementations) {
+        for (Method *m in n.methods) {
+            String *s = m.sig.selector;
+            if (!m.sig.isMethod && m.sig.params.count == 0 && m.sig.gift == NothingGiven && ([s isEqualToString:@"initialize"] || [s isEqualToString:@"load"])) {
+                [self wrong:[String stringWithFormat:@"`+ (void)%@` of `%@` would never be called: nothing runs by itself before a type is used. Give it another name, and call it where the program begins", s, n.name] line:m.sig.line]; return;
+            }
+            if (m.sig.isMethod && [s isEqualToString:@"dealloc"] && ![self kind:n.name]) {
+                [self wrong:[String stringWithFormat:@"`dealloc` of `%@` would never be called: a struct is a value, and nothing runs when it goes. Give it a method as `- (void)close;`, and call that when you are done with it", n.name] line:m.sig.line]; return;
+            }
+        }
+    }
 }
 /// No block takes a pointer to an object, and nothing is made like an object that is none.
 - (void)checkBlocks

@@ -1412,6 +1412,13 @@ impl Method<'_> {
         Ok(Some(done))
     }
 
+    /// A type that `of` can be and that says by itself what is equal
+    fn own_equal(&self, of: &str) -> Option<String> {
+        let sigs = self.heap.sigs.named("isEqual:");
+        let mut own = sigs.iter().filter(|m| m.1.method && (*m.0 == of || is_any(of) && !is_any(m.0) && self.heap.is_kept(m.0, of)));
+        own.next().map(|m| m.0.clone())
+    }
+
     /// `[xs addObject:e]` and the like, if `ty` is an array of objects.
     fn of_list(&self, env: &Env, to: &Typed, ty: &str, selector: &str, all: &[Expr], line: u64) -> E<Option<Typed>> {
         let of = match held_in(ty) {
@@ -1437,6 +1444,10 @@ impl Method<'_> {
             ("removeObjectAtIndex:", 1) => ("in:removeAt:", vec![at(0)?], None),
             ("insertObject:atIndex:", 2) => ("in:at:insert:", vec![at(1)?, had(one(0)?)], None),
             ("replaceObjectAtIndex:withObject:", 2) => ("in:at:put:", vec![at(0)?, had(one(1)?)], None),
+            ("containsObject:" | "removeObject:", 1) if self.own_equal(&of).is_some() => {
+                let own = self.own_equal(&of).unwrap_or(String::new());
+                return unsupported(line, format!("`{selector}` where `{own}` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object"));
+            }
             ("containsObject:", 1) => ("in:has:", vec![one(0)?], None),
             ("removeObject:", 1) => ("in:remove:", vec![one(0)?], None),
             ("addObjectsFromArray:", 1) => ("in:addAll:", vec![self.of_type(env, &as_kind(ty, false), &all[0], line)?], None),
@@ -1664,6 +1675,12 @@ impl Method<'_> {
         }
         if selector == "init" && all.is_empty() {
             return Ok(to);
+        }
+        if selector == "isEqual:" && all.len() == 1 && held_in(&ty).is_some() {
+            return unsupported(line, String::from("`isEqual:` of an array or a dictionary that is an object: it would only say whether both are the same one, as `==` does. Go through them to compare what they have"));
+        }
+        if let ("isEqual:", 1, Some(own)) = (selector, all.len(), self.own_equal(&ty).filter(|_| is_any(&ty))) {
+            return unsupported(line, format!("`isEqual:` where only a protocol is known, and `{own}` has its own: declare it in the protocol"));
         }
         if selector == "isEqual:" && all.len() == 1 && is_any(&ty) {
             let other = self.typed(env, &all[0], line)?;
@@ -3027,6 +3044,17 @@ impl Program {
         for (_, defs, _) in self.impls.iter() {
             for (_, b) in defs.iter() {
                 no_objects(&kinds, b)?;
+            }
+        }
+        // Objective-C calls these by itself. (`- (void)load` can be here once more, with its object as a parameter.)
+        for (name, defs, _) in self.impls.iter() {
+            for (d, _) in defs.iter() {
+                if !d.method && ["initialize", "load"].contains(&d.selector.as_str()) && d.gives == Gives::Nothing && d.params.is_empty() {
+                    return wrong(d.line, format!("`+ (void){}` of `{name}` would never be called: nothing runs by itself before a type is used. Give it another name, and call it where the program begins", d.selector));
+                }
+                if d.method && d.selector == "dealloc" && !kinds.iter().any(|k| k.name == *name) {
+                    return wrong(d.line, format!("`dealloc` of `{name}` would never be called: a struct is a value, and nothing runs when it goes. Give it a method as `- (void)close;`, and call that when you are done with it"));
+                }
             }
         }
         if kinds.is_empty() {
