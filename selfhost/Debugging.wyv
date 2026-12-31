@@ -563,6 +563,8 @@
 }
 - (void)instruction:(String *)l as:(String *)t
 {
+    // it goes on in the next line, and says there where it is from
+    if ([t hasPrefix:@"switch "] && ![t hasSuffix:@"]"]) { [self.out addObject:l]; return; }
     UInteger now = self.now;
     if (now == 0 && ![t containsString:@"call "]) { [self.out addObject:l]; return; }
     UInteger n = [self.book add:[String stringWithFormat:@"!DILocation(line: %zu, scope: !%zu)", self.isHidden ? 0 : (now > 0 ? now : self.first) & 0xffffffff, self.scope]];
