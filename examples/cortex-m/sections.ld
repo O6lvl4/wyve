@@ -6,7 +6,7 @@ SECTIONS
     .text : { KEEP(*(.vectors)) *(.text .text.*) *(.rodata .rodata.*) } > flash
     /* the stack is first: what needs more of it does not write over the variables, but leaves the memory. Where a board has nothing there,
        that stops the program. QEMU's `mps2` boards are not so: they forget what is written there */
-    .stack (NOLOAD) : { . = . + stack_bytes; . = ALIGN(8); stack_top = .; } > ram
+    .stack (NOLOAD) : { *(.stacks) . = . + stack_bytes; . = ALIGN(8); stack_top = .; } > ram
     .data : { . = ALIGN(8); data_start = .; *(.data .data.*) . = ALIGN(8); data_end = .; } > ram AT > flash
     data_from = LOADADDR(.data);
     .bss (NOLOAD) : { bss_start = .; *(.bss .bss.*) *(COMMON) . = ALIGN(8); bss_end = .; } > ram

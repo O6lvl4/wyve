@@ -1,4 +1,5 @@
 // The BBC micro:bit, with an nRF51822 (Cortex-M0), for an operating system: a console that is read by interrupts, and a clock of milliseconds.
+#import "turns.wyv"
 
 /// What the interrupts tell the kernel.
 @interface Events : Shared
@@ -49,6 +50,7 @@
         events.keys |= (UInt64)key << (8 * events.waiting);
         events.waiting += 1;
     }
+    [Turns end];
 }
 
 @end
@@ -80,6 +82,7 @@
     self.atEnd = 0;
     Events *events = [Events shared];
     events.now += 1;
+    [Turns tick];
 }
 
 @end

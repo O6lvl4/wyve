@@ -1,4 +1,5 @@
 // QEMU's `mps2-an385` (Cortex-M3), for an operating system: a console that is read by interrupts, and a clock of milliseconds.
+#import "turns.wyv"
 
 /// What the interrupts tell the kernel.
 @interface Events : Shared
@@ -35,6 +36,7 @@
         events.keys |= (UInt64)key << (8 * events.waiting);
         events.waiting += 1;
     }
+    [Turns end];
 }
 
 @end
@@ -57,6 +59,7 @@
     self.clear = 1;
     Events *events = [Events shared];
     events.now += 1;
+    [Turns tick];
 }
 
 @end
