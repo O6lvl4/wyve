@@ -488,7 +488,12 @@ fn show_joined(path: &str, out: &mut String) {
     }
 }
 
+// deep programs need as much room here as in `wyvec`
 fn main() {
+    std::thread::join_with_stack(1 << 30, command_line, || ());
+}
+
+fn command_line() {
     if env::args().nth(1).is_some_and(|a| a == "stage") {
         let all: Vec<String> = env::args().skip(2).collect();
         let mut out = String::new();

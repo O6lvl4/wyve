@@ -1,0 +1,297 @@
+// What each whole number can be, and the checks that this makes idle. Does what `range.rt` does. No statement and no value is changed: where something is
+// different there is a new one.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+
+/// A whole number from below -2^63 to above 2^64. `isHuge`: it is so far from 0 that it fits nowhere
+@interface Edge : Struct
+@property BOOL isMinus;
+@property BOOL isHuge;
+@property UInt64 size;
+@end
+
+/// The least and the most
+@interface Limits : Struct
+@property Edge least;
+@property Edge most;
+@end
+
+/// What is known of a variable. There may be another one of the same name with another type.
+@interface Entry : Object
+@property Number type;
+@property BOOL leastIsMinus;
+@property UInt64 least;
+@property BOOL mostIsMinus;
+@property UInt64 most;
+@property (strong) Entry *next;
++ (Entry *)type:(Number)t in:(Limits)r;
+- (Limits)limits;
+@end
+
+@interface Edges
++ (Edge)of:(UInt64)n;
++ (Edge)minus:(UInt64)n;
+/// The bits of an `Int64`
++ (Edge)ofBits:(UInt64)bits;
++ (BOOL)is:(Edge)a below:(Edge)b;
++ (Edge)least:(Edge)a or:(Edge)b;
++ (Edge)most:(Edge)a or:(Edge)b;
++ (Edge)negated:(Edge)a;
++ (Edge)sum:(Edge)a and:(Edge)b;
++ (Edge)product:(Edge)a and:(Edge)b;
+@end
+
+@interface Learnt : Object
+@property (strong) MutableDictionary<String *, Entry *> *all;
+- (instancetype)init;
+/// The same for all of these
++ (Learnt *)all:(Array<String *> *)names type:(Number)t in:(Limits)r;
+- (Learnt *)another;
+- (Limits)find:(String *)x type:(Number)t;
+- (void)put:(String *)x type:(Number)t in:(Limits)r;
+/// What holds whichever of the two does
+- (void)join:(Learnt *)other;
+@end
+
+@interface Spans
++ (Limits)from:(Edge)a to:(Edge)b;
++ (Limits)ofType:(Number)t;
+/// Is there arithmetic on it that may trap?
++ (BOOL)counts:(Number)t;
++ (BOOL)isWhole:(Number)t;
++ (BOOL)is:(Limits)r within:(Number)t;
+/// The result of `a op b`, if it fits whatever they are; `isHuge` if not
++ (Limits)fitting:(Number)t op:(Op)op of:(Limits)a and:(Limits)b;
+/// The result of `a op k` for a known `k`, where nothing is asked, or only whether `k` is 0; `isHuge` if there is nothing to say
++ (Limits)known:(Number)t op:(Op)op of:(Limits)a by:(Limits)k;
++ (Limits)of:(Val *)e known:(Learnt *)known;
+/// `e` without the checks that are idle
++ (Val *)bare:(Val *)e known:(Learnt *)known;
+/// `all` without the checks that are idle; `known` is then what is known after it.
++ (MutableArray<Code *> *)bareAll:(Array<Code *> *)all known:(Learnt *)known;
+/// Is there no check left in it?
++ (BOOL)isClear:(Val *)e;
+/// None in what those in `names` are set to?
++ (BOOL)isClear:(Array<Code *> *)all on:(Array<String *> *)names;
+/// Only assignments and branches: no loop, no call, nothing that gets a name
++ (BOOL)isFlat:(Array<Code *> *)all;
+@end
+
+@implementation Entry
++ (Entry *)type:(Number)t in:(Limits)r
+{
+    Entry *e = [[Entry alloc] init]; e.type = t; e.leastIsMinus = r.least.isMinus; e.least = r.least.size; e.mostIsMinus = r.most.isMinus; e.most = r.most.size; return e;
+}
+- (Limits)limits
+{
+    return [Spans from:(self.leastIsMinus ? [Edges minus:self.least] : [Edges of:self.least]) to:(self.mostIsMinus ? [Edges minus:self.most] : [Edges of:self.most])];
+}
+@end
+
+@implementation Edges
++ (Edge)of:(UInt64)n { return (Edge){.isMinus = NO, .isHuge = NO, .size = n}; }
++ (Edge)minus:(UInt64)n { return (Edge){.isMinus = n > 0, .isHuge = NO, .size = n}; }
++ (Edge)ofBits:(UInt64)bits { return bits >> 63 == 0 ? [Edges of:bits] : [Edges minus:~bits + 1]; }
++ (BOOL)is:(Edge)a below:(Edge)b
+{
+    if (a.isMinus != b.isMinus) { return a.isMinus; }
+    // of the same sign: which is further from 0
+    if (a.isHuge || b.isHuge) { if (a.isHuge && b.isHuge) { return NO; } return a.isMinus ? a.isHuge : b.isHuge; }
+    return a.isMinus ? a.size > b.size : a.size < b.size;
+}
++ (Edge)least:(Edge)a or:(Edge)b { return [Edges is:b below:a] ? b : a; }
++ (Edge)most:(Edge)a or:(Edge)b { return [Edges is:a below:b] ? b : a; }
++ (Edge)negated:(Edge)a { return (Edge){.isMinus = !a.isMinus && (a.size > 0 || a.isHuge), .isHuge = a.isHuge, .size = a.size}; }
++ (Edge)sum:(Edge)a and:(Edge)b
+{
+    if (a.isHuge) { return a; }
+    if (b.isHuge) { return b; }
+    if (a.isMinus == b.isMinus) {
+        if (a.size > ~b.size) { return (Edge){.isMinus = a.isMinus, .isHuge = YES, .size = 0}; }
+        return (Edge){.isMinus = a.isMinus, .isHuge = NO, .size = a.size + b.size};
+    }
+    if (a.size == b.size) { return [Edges of:0]; }
+    return a.size > b.size ? (Edge){.isMinus = a.isMinus, .isHuge = NO, .size = a.size - b.size} : (Edge){.isMinus = b.isMinus, .isHuge = NO, .size = b.size - a.size};
+}
++ (Edge)product:(Edge)a and:(Edge)b
+{
+    if (a.size == 0 || b.size == 0) { return [Edges of:0]; }
+    UInt64 most = ~(UInt64)0;
+    if (b.size > most / a.size) { return (Edge){.isMinus = a.isMinus != b.isMinus, .isHuge = YES, .size = 0}; }
+    return (Edge){.isMinus = a.isMinus != b.isMinus, .isHuge = NO, .size = a.size * b.size};
+}
+@end
+
+@implementation Learnt
+- (instancetype)init { self.all = [MutableDictionary dictionary]; return self; }
++ (Learnt *)all:(Array<String *> *)names type:(Number)t in:(Limits)r { Learnt *k = [[Learnt alloc] init]; for (String *x in names) { [k put:x type:t in:r]; } return k; }
+- (Learnt *)another { Learnt *k = [[Learnt alloc] init]; for (String *x in self.all) { k.all[x] = self.all[x]; } return k; }
+- (Limits)find:(String *)x type:(Number)t
+{
+    Entry *e = self.all[x];
+    while (e != nil) { if (e.type == t) { return [e limits]; } e = e.next; }
+    return [Spans ofType:t];
+}
+- (void)put:(String *)x type:(Number)t in:(Limits)r
+{
+    // an entry is shared with other tables, so that none is changed
+    Entry *new = [Entry type:t in:r]; Entry *e = self.all[x];
+    while (e != nil) { if (e.type != t) { Entry *too = [Entry type:e.type in:[e limits]]; too.next = new.next; new.next = too; } e = e.next; }
+    self.all[x] = new;
+}
+- (void)join:(Learnt *)other
+{
+    MutableArray<String *> *names = [MutableArray array]; for (String *x in self.all) { [names addObject:x]; }
+    for (String *x in names) {
+        Entry *e = self.all[x]; Entry *last = nil;
+        while (e != nil) {
+            Limits r = [other find:x type:e.type]; Limits own = [e limits];
+            Entry *new = [Entry type:e.type in:[Spans from:[Edges least:own.least or:r.least] to:[Edges most:own.most or:r.most]]]; new.next = last; last = new; e = e.next;
+        }
+        self.all[x] = last;
+    }
+}
+@end
+
+@implementation Spans
++ (Limits)from:(Edge)a to:(Edge)b { Limits r = [Limits new]; r.least = a; r.most = b; return r; }
++ (Limits)ofType:(Number)t
+{
+    if (t == IntNumber) { return [Spans from:[Edges minus:0x80000000] to:[Edges of:0x7fffffff]]; }
+    if (t == Int64Number) { return [Spans from:[Edges minus:0x8000000000000000] to:[Edges of:0x7fffffffffffffff]]; }
+    UInt64 most = t == UInt64Number ? ~(UInt64)0 : t == ByteNumber ? 255 : t == UInt32Number ? 0xffffffff : 0;
+    return [Spans from:[Edges of:0] to:[Edges of:most]];
+}
++ (BOOL)counts:(Number)t { return t == IntNumber || t == Int64Number || t == UInt64Number || t == UInt32Number; }
++ (BOOL)isWhole:(Number)t { return [Spans counts:t] || t == ByteNumber; }
++ (BOOL)is:(Limits)r within:(Number)t { Limits all = [Spans ofType:t]; return !r.least.isHuge && !r.most.isHuge && ![Edges is:r.least below:all.least] && ![Edges is:all.most below:r.most]; }
++ (Limits)fitting:(Number)t op:(Op)op of:(Limits)a and:(Limits)b
+{
+    Edge none = {.isMinus = NO, .isHuge = YES, .size = 0}; Limits r = [Spans from:none to:none];
+    if (![Spans counts:t]) { return r; }
+    if (op == Add || op == WrapAdd) { r = [Spans from:[Edges sum:a.least and:b.least] to:[Edges sum:a.most and:b.most]]; }
+    else if (op == Sub || op == WrapSub) { r = [Spans from:[Edges sum:a.least and:[Edges negated:b.most]] to:[Edges sum:a.most and:[Edges negated:b.least]]]; }
+    else if (op == Mul || op == WrapMul) {
+        Edge w = [Edges product:a.least and:b.least]; Edge x = [Edges product:a.most and:b.least]; Edge y = [Edges product:a.least and:b.most]; Edge z = [Edges product:a.most and:b.most];
+        r = [Spans from:[Edges least:[Edges least:w or:x] or:[Edges least:y or:z]] to:[Edges most:[Edges most:w or:x] or:[Edges most:y or:z]]];
+    } else { return r; }
+    return [Spans is:r within:t] ? r : [Spans from:none to:none];
+}
++ (Limits)known:(Number)t op:(Op)op of:(Limits)a by:(Limits)b
+{
+    Edge none = {.isMinus = NO, .isHuge = YES, .size = 0}; Limits r = [Spans from:none to:none]; Edge k = b.least;
+    if (k.isMinus || k.size != b.most.size || b.most.isMinus || ![Spans isWhole:t]) { return r; }
+    if (op == Div && k.size > 0) {
+        return [Spans from:(a.least.isMinus ? [Edges minus:a.least.size / k.size] : [Edges of:a.least.size / k.size]) to:(a.most.isMinus ? [Edges minus:a.most.size / k.size] : [Edges of:a.most.size / k.size])];
+    }
+    if (op == Rem && k.size > 0) {
+        Edge low = [Edges least:[Edges most:[Edges minus:k.size - 1] or:a.least] or:[Edges of:0]]; Edge high = [Edges most:[Edges least:[Edges of:k.size - 1] or:a.most] or:[Edges of:0]];
+        return [Spans from:low to:high];
+    }
+    if (op == ShiftRight && !a.least.isMinus && k.size < 32) { return [Spans from:[Edges of:a.least.size >> k.size] to:[Edges of:a.most.size >> k.size]]; }
+    if (op == BitAnd) { return [Spans from:[Edges of:0] to:a.least.isMinus ? k : [Edges least:k or:a.most]]; }
+    return r;
+}
++ (Limits)of:(Val *)e known:(Learnt *)known
+{
+    Number t = e.type;
+    switch (e.kind) {
+        case VarVal: return [known find:e.name type:t];
+        case LitVal: {
+            if (t == IntNumber) { UInt64 low = e.bits & 0xffffffff; Edge v = low < 0x80000000 ? [Edges of:low] : [Edges minus:0x100000000 - low]; return [Spans from:v to:v]; }
+            if (t == Int64Number) { Edge v = [Edges ofBits:e.bits]; return [Spans from:v to:v]; }
+            if ([Spans isWhole:t]) { return [Spans from:[Edges of:e.bits] to:[Edges of:e.bits]]; }
+            return [Spans ofType:t];
+        }
+        case BinVal: {
+            Limits a = [Spans of:e.parts[0] known:known]; Limits b = [Spans of:e.parts[1] known:known]; Limits r = [Spans fitting:t op:e.op of:a and:b];
+            if (!r.least.isHuge) { return r; }
+            r = [Spans known:t op:e.op of:a by:b];
+            if (!r.least.isHuge) { return r; }
+            if ([Spans isWhole:t] && e.op == Least) { return [Spans from:[Edges least:a.least or:b.least] to:[Edges least:a.most or:b.most]]; }
+            if ([Spans isWhole:t] && e.op == Most) { return [Spans from:[Edges most:a.least or:b.least] to:[Edges most:a.most or:b.most]]; }
+            // without a sign, these give no more than what they start from
+            if ((t == UInt64Number || t == UInt32Number) && (e.op == Sub || e.op == Div || e.op == Rem || e.op == ShiftRight)) { return [Spans from:[Edges of:0] to:a.most]; }
+            return [Spans ofType:t];
+        }
+        case ConvVal: {
+            Limits r = [Spans of:e.parts[0] known:known];
+            return [Spans isWhole:t] && [Spans isWhole:e.to] && [Spans is:r within:e.to] ? r : [Spans ofType:e.to];
+        }
+        case MathVal: { if ([e.name isEqualToString:@"#ones"]) { return [Spans from:[Edges of:0] to:[Edges of:t == UInt32Number ? 32 : 64]]; } return [Spans ofType:t]; }
+        case BitsVal: return [Spans ofType:e.to];
+        case NegVal: case FmaVal: case LoadVal: return [Spans ofType:t];
+        case SizeVal: case EightVal: return [Spans ofType:UInt64Number];
+        case CmpVal: return [Spans from:[Edges of:0] to:[Edges of:0]];
+    }
+}
++ (Val *)bare:(Val *)e known:(Learnt *)known
+{
+    if (e.parts.count == 0) { return e; }
+    Val *new = [Val make:e.kind type:e.type]; new.to = e.to; new.op = e.op; new.name = e.name; new.limit = e.limit; new.bits = e.bits;
+    if (e.kind == BinVal && (e.op == Add || e.op == Sub || e.op == Mul)) {
+        Limits r = [Spans fitting:e.type op:e.op of:[Spans of:e.parts[0] known:known] and:[Spans of:e.parts[1] known:known]];
+        if (!r.least.isHuge) { new.op = e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul; }
+    }
+    for (Val *a in e.parts) { [new.parts addObject:[Spans bare:a known:known]]; }
+    return new;
+}
++ (MutableArray<Code *> *)bareAll:(Array<Code *> *)all known:(Learnt *)known
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        switch (c.kind) {
+            case AssumeCode: [out addObject:c]; break;
+            case SetCode: {
+                Val *v = [Spans bare:c.values[0] known:known]; Limits r = [Spans of:c.values[0] known:known]; [known put:c.name type:c.type in:r];
+                [out addObject:[Code set:c.type name:c.name to:v]]; break;
+            }
+            case StoreCode: [out addObject:[Code store:c.type into:c.name length:c.limit at:[Spans bare:c.values[0] known:known] value:[Spans bare:c.values[1] known:known]]]; break;
+            case IfCode: {
+                Code *new = [Code when:[Spans bare:c.values[0] known:known]]; Learnt *other = [known another];
+                [new.body addObjectsFromArray:[Spans bareAll:c.body known:known]]; [new.otherwise addObjectsFromArray:[Spans bareAll:c.otherwise known:other]];
+                [known join:other]; [out addObject:new]; break;
+            }
+            case WhileCode: {
+                [known.all removeAllObjects]; Code *new = [Code make:WhileCode]; [new.values addObject:[Spans bare:c.values[0] known:known]];
+                [new.body addObjectsFromArray:[Spans bareAll:c.body known:known]]; [known.all removeAllObjects]; [out addObject:new]; break;
+            }
+            default: [known.all removeAllObjects]; [out addObject:c]; break;
+        }
+    }
+    return out;
+}
++ (BOOL)isClear:(Val *)e
+{
+    switch (e.kind) {
+        case VarVal: return YES;
+        case LitVal: return [Spans isWhole:e.type];
+        case BinVal: {
+            if (e.op != WrapAdd && e.op != WrapSub && e.op != WrapMul && e.op != BitAnd && e.op != BitOr && e.op != BitXor) { return NO; }
+            return [Spans isClear:e.parts[0]] && [Spans isClear:e.parts[1]];
+        }
+        case ConvVal: return ((e.to == Int64Number && (e.type == ByteNumber || e.type == IntNumber)) || (e.to == IntNumber && e.type == ByteNumber)) && [Spans isClear:e.parts[0]];
+        // whether it is within the array is another matter, which LLVM mostly knows from the loop
+        case LoadVal: return [Spans isWhole:e.type] && [Spans isClear:e.parts[0]];
+        default: return NO;
+    }
+}
++ (BOOL)isClear:(Array<Code *> *)all on:(Array<String *> *)names
+{
+    for (Code *c in all) {
+        if (c.kind == SetCode && c.type == Int64Number) { if ([names containsObject:c.name] && ![Spans isClear:c.values[0]]) { return NO; } }
+        if (c.kind == IfCode) { if (![Spans isClear:c.body on:names] || ![Spans isClear:c.otherwise on:names]) { return NO; } }
+    }
+    return YES;
+}
++ (BOOL)isFlat:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { if (![Spans isFlat:c.body] || ![Spans isFlat:c.otherwise]) { return NO; } }
+        else if (c.kind != SetCode && c.kind != AssumeCode) { return NO; }
+    }
+    return YES;
+}
+@end
