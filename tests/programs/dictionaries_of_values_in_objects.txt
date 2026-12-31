@@ -1,0 +1,113 @@
+# dictionaries of strings and numbers that an object has
+== begins
+@interface Box : Object
+@property (strong) MutableDictionary<String *, String *> *s;
+@property (strong) MutableDictionary<String *, int> *n;
+@property (copy) Dictionary<double> *d;
+@property MutableDictionary<String *, BOOL> *is;
+- (instancetype)init;
+- (int)of:(String *)key;
+@end
+@implementation Box
+- (instancetype)init { self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.is = [MutableDictionary dictionary]; return self; }
+- (int)of:(String *)key { self.n[key] += 1; return self.n[key]; }
+@end
+@interface T
++ (UInteger)reads:(Dictionary<String *, int> *)d;
++ (void)changes:(MutableDictionary<String *, int> *)d;
++ (Dictionary<String *, String *> *)gives:(Box *)b;
++ (void)lets:(Box *)b;
+@end
+@implementation T
++ (UInteger)reads:(Dictionary<String *, int> *)d { int all = 0; for (String *k in d) { all += d[k]; } return d.count * 100 + (UInteger)all; }
++ (void)changes:(MutableDictionary<String *, int> *)d { d[@"x"] = 1; }
++ (Dictionary<String *, String *> *)gives:(Box *)b { return b.s; }
++ (void)lets:(Box *)b { b.s = [MutableDictionary dictionary]; }
+@end
+int main(void)
+{
+    Box *b = [[Box alloc] init]; Box *c = [[Box alloc] init];
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    b.s[@"a"] = @"one"; b.s[@"b"] = [b.s[@"a"] stringByAppendingString:@" and more"]; [b.s setObject:@"three" forKey:@"c"]; b.s[@"a"] = b.s[@"b"]; b.s[@"a"] = b.s[@"a"];
+    Log(@"%@ %@ %@ <%@> %zu", b.s[@"a"], [b.s objectForKey:@"b"], b.s[@"c"], b.s[@"none"], b.s.count);
+    [b.s removeObjectForKey:@"b"]; [b.s removeObjectForKey:@"none"]; for (String *k in b.s) { Print(@"%@=%@ ", k, b.s[k]); } Log(@"");
+    [b.s removeAllObjects]; Log(@"%zu <%@>", b.s.count, b.s[@"a"]);
+-- gives
+one and more one and more three <> 3
+a=one and more c=three 
+0 <>
+== run 0 a.wyv
+    b.n[@"a"] = 3; b.n[@"a"] += 4; b.n[@"b"] -= 1; Log(@"%d %d %d %zu", b.n[@"a"], b.n[@"b"], b.n[@"none"], b.n.count);
+    Log(@"%d %d %d", [b of:@"b"], [b of:@"new"], [b of:@"new"]); b.is[@"x"] = YES; Log(@"%d %d", b.is[@"x"], b.is[@"y"]);
+    b.d = @{@"pi": 3.25, @"e": 2.5}; Log(@"%.2f %.2f %zu", b.d[@"pi"], b.d[@"e"] + b.d[@"none"], b.d.count);
+-- gives
+7 -1 0 2
+0 1 2
+1 0
+3.25 2.50 2
+== run 0 a.wyv
+    // two objects can have the same one, and a copy is another
+    c.n = b.n; c.n[@"a"] = 5; Log(@"%d", b.n[@"a"]); c.n = [b.n mutableCopy]; c.n[@"a"] = 6; Log(@"%d %d", b.n[@"a"], c.n[@"a"]);
+    [b.n addEntriesFromDictionary:c.n]; Log(@"%d", b.n[@"a"]);
+-- gives
+5
+5 6
+6
+== run 0 a.wyv
+    // what a variable has goes into the object as a copy, and out of it, too
+    MutableDictionary<String *, int> *m = [@{@"a": 1} mutableCopy]; b.n = m; m[@"a"] = 9; Log(@"%d", b.n[@"a"]);
+    MutableDictionary<String *, int> *o = [b.n mutableCopy]; o[@"a"] = 8; Dictionary<String *, int> *r = b.n; Log(@"%d %d %d", b.n[@"a"], o[@"a"], r[@"a"]);
+    b.n[@"b"] = 20; Log(@"%zu %zu", [T reads:b.n], [T reads:m]); b.s[@"k"] = @"v"; Dictionary<String *, String *> *g = [T gives:b]; b.s[@"k"] = @"w"; Log(@"%@ %@", g[@"k"], b.s[@"k"]);
+-- gives
+1
+1 8 1
+221 109
+v w
+== run 0 a.wyv
+    b.n = [@{@"z": 1, @"y": 2} mutableCopy]; Array<String *> *k = b.n.allKeys; Array<int> *v = b.n.allValues; b.n[@"x"] = 3; Log(@"%@ %@ %zu %d", k[0], k[1], v.count, v[1]);
+    for (String *x in b.n.allKeys) { [b.n removeObjectForKey:x]; } Log(@"%zu", b.n.count);
+    [b.n enumerateKeysAndObjectsUsingBlock:^(String *key, int one, BOOL *stop) { Log(@"%@ %d", key, one); }]; b.n[@"q"] = 7; [b.n enumerateKeysAndObjectsUsingBlock:^(String *key, int one, BOOL *stop) { Log(@"%@ %d", key, one); }];
+-- gives
+z y 2 2
+0
+q 7
+== run 0 a.wyv
+    // a loop goes through the one that was there when it began
+    b.s[@"a"] = @"1"; b.s[@"b"] = @"2"; b.s[@"c"] = @"3";
+    for (String *k in b.s) { Print(@"%@ ", k); b.s = [MutableDictionary dictionary]; b.s[@"new"] = k; } Log(@"%zu %@", b.s.count, b.s[@"new"]);
+    b.s[@"x"] = @"4"; for (String *k in b.s) { @autoreleasepool { [T lets:b]; Print(@"%@ ", k); } } Log(@"%zu", b.s.count);
+-- gives
+a b c 1 c
+new x 0
+== run 0 a.wyv
+    // what was read stays, though the dictionary has something else there
+    for (int i = 0; i < 100; i++) { @autoreleasepool { b.s[[String stringWithFormat:@"key %d", i]] = [String stringWithFormat:@"a text of some length, %d", i]; } }
+    String *was = b.s[@"key 7"]; b.s[@"key 7"] = @"another text, which is of another length"; [b.s removeObjectForKey:@"key 7"];
+    for (int i = 0; i < 100; i++) { @autoreleasepool { b.s[[String stringWithFormat:@"more %d", i]] = [String stringWithFormat:@"b text of some length, %d", i]; } }
+    Log(@"%@ %@ %@ %zu", was, b.s[@"key 99"], b.s[@"more 0"], b.s.count);
+-- gives
+a text of some length, 7 a text of some length, 99 b text of some length, 0 199
+== check 1 a.wyv
+    MutableDictionary<String *, int> *m = b.n; m[@"a"] = 1;
+-- gives
+== check 3 a.wyv
+    [T changes:b.n];
+-- gives
+== check 1 a.wyv
+    b.s[@"a"] += @"b";
+-- gives
+== check 1 a.wyv
+    b.d[@"a"] = 1.0;
+-- gives
+== check 1 a.wyv
+    b.n[@"a"] = @"text";
+-- gives
+== check 1 a.wyv
+    b.n = b.s;
+-- gives
+== check 1 a.wyv
+    b.n = [MutableArray array];
+-- gives
