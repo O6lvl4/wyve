@@ -6,7 +6,16 @@
 //     ~30(a~|b~)  the first 30 times of a hundred, and else one of the others, or nothing
 //     ~:x=a~;     from here on `~x` is what `a` has made. It ends with the rule in which it is.
 //     ~*x         the rule whose name `x` was set to. What that sets stays.
+//     ~{2-4 a~|b~}  `a` two to four times, with `b` between
+//     ~<1,9>      a number from 1 to 9
 //     ~new        a number that nothing else has
+//     ~~ ~# ~.    `~`, `#`, and nothing, which ends a name where a letter follows
+//
+// A rule that is in itself has to end somewhere:
+//
+//     ~^name      the rule `name`, one level further down
+//     ~@2name     the rule `name` at level 2
+//     ~!3(a~|b~)  `a` above level 3, and `b` from there on
 //
 // A rule whose name begins with a capital has a number of its own, which is `#`.
 
@@ -30,6 +39,7 @@
 @property (strong) MutableArray<String *> *values;
 @property UInteger number;
 @property UInteger last;
+@property UInteger level;
 /// Where the text that is being filled in goes on
 @property UInteger at;
 /// How often the first of `~(` comes, of a hundred
@@ -48,6 +58,9 @@
 /// The shapes from `at` on to the end that `end` says; `at` is behind that then
 - (MutableArray<String *> *)shapes:(String *)text end:(Byte)end;
 + (BOOL)isDigit:(Byte)c;
+/// The number that begins at `at`, which is behind it then
+- (UInteger)numberIn:(String *)text;
+- (void)repeat:(String *)text into:(MutableString *)out;
 @end
 @implementation Shapes
 - (instancetype)init { self.rules = [MutableDictionary dictionary]; self.names = [MutableArray array]; self.values = [MutableArray array]; self.mostly = 80; return self; }
@@ -56,7 +69,7 @@
 {
     Rule *new = [[Rule alloc] init];
     for (String *t in all) {
-        UInteger k = 0; UInteger weight = 0; while (k < t.length && [Shapes isDigit:t[k]]) { weight = weight * 10 + (UInteger)(t[k] - '0'); k += 1; }
+        UInteger k = 0; UInteger weight = 0; while (k < t.length && k < 4 && [Shapes isDigit:t[k]]) { weight = weight * 10 + (UInteger)(t[k] - '0'); k += 1; }
         BOOL weighs = k > 0 && k < t.length && t[k] == ' ';
         [new.all addObject:weighs ? [t substringFromIndex:k + 1] : t]; [new.weights addObject:weighs ? weight : 1]; new.weight += weighs ? weight : 1;
     }
@@ -74,7 +87,7 @@
 }
 - (String *)made:(String *)name seed:(UInteger)seed
 {
-    self.r = [Chance seed:seed]; [self.names removeAllObjects]; [self.values removeAllObjects]; self.number = 0; self.last = 0;
+    self.r = [Chance seed:seed]; [self.names removeAllObjects]; [self.values removeAllObjects]; self.number = 0; self.last = 0; self.level = 0;
     MutableString *out = [MutableString string]; [self run:name keeps:NO into:out]; return [out copy];
 }
 - (UInteger)indexOf:(String *)name
@@ -97,12 +110,25 @@
     MutableArray<String *> *out = [MutableArray array]; UInteger from = self.at; UInteger i = self.at; UInteger deep = 0;
     while (i + 1 < text.length) {
         if (text[i] != '~') { i += 1; continue; }
-        UInteger k = i + 1; while (k < text.length && [Shapes isDigit:text[k]]) { k += 1; }
+        UInteger k = i + 1; if (k < text.length && text[k] == '!') { k += 1; }
+        while (k < text.length && [Shapes isDigit:text[k]]) { k += 1; }
         Byte c = k < text.length ? text[k] : 0; if (deep == 0 && (c == end || c == '|')) { [out addObject:[text substringFrom:from length:i - from]]; from = k + 1; if (c == end) { break; } }
-        else if (c == '(' || c == '[' || c == ':') { deep += 1; } else if (c == ')' || c == ']' || c == ';') { deep -= 1; }
+        else if (c == '(' || c == '[' || c == '{' || c == ':') { deep += 1; } else if (c == ')' || c == ']' || c == '}' || c == ';') { deep -= 1; }
         i = k + 1;
     }
     self.at = from; return out;
+}
+- (UInteger)numberIn:(String *)text
+{
+    UInteger n = 0; while (self.at < text.length && [Shapes isDigit:text[self.at]]) { n = n * 10 + (UInteger)(text[self.at] - '0'); self.at += 1; }
+    return n;
+}
+- (void)repeat:(String *)text into:(MutableString *)out
+{
+    UInteger low = [self numberIn:text]; self.at += 1; UInteger high = [self numberIn:text]; self.at += 1;
+    MutableArray<String *> *two = [self shapes:text end:'}']; UInteger rest = self.at; UInteger times = low + [self.r below:high - low + 1];
+    for (UInteger n = 0; n < times; n++) { if (n > 0 && two.count > 1) { [self fill:two[1] into:out]; } [self fill:two[0] into:out]; }
+    self.at = rest;
 }
 - (void)fill:(String *)text into:(MutableString *)out
 {
@@ -113,6 +139,25 @@
         self.at = i + 1;
         if (i == text.length) { return; }
         if (text[i] == '#') { [out appendFormat:@"%zu", self.number]; continue; }
+        Byte sign = i + 1 < text.length ? text[i + 1] : 0;
+        if (sign == '~' || sign == '#') { [out appendString:sign == '~' ? @"~" : @"#"]; self.at = i + 2; continue; }
+        if (sign == '.') { self.at = i + 2; continue; }
+        if (sign == '{') { self.at = i + 2; [self repeat:text into:out]; continue; }
+        if (sign == '<') {
+            UInteger e = i + 2; while (e < text.length && text[e] != '>') { e += 1; }
+            Array<String *> *ends = [[text substringFrom:i + 2 length:e - i - 2] componentsSeparatedByString:@","]; Integer low = ends[0].integerValue; Integer high = ends[1].integerValue;
+            [out appendFormat:@"%zd", low + (Integer)[self.r below:(UInteger)(high - low + 1)]]; self.at = e + 1; continue;
+        }
+        if (sign == '!') {
+            self.at = i + 2; UInteger below = [self numberIn:text]; self.at += 1; MutableArray<String *> *all = [self shapes:text end:')']; UInteger rest = self.at;
+            if (self.level < below) { [self fill:all[0] into:out]; } else if (all.count > 1) { [self fill:all[1] into:out]; }
+            self.at = rest; continue;
+        }
+        if (sign == '^' || sign == '@') {
+            self.at = i + 2; UInteger was = self.level; UInteger to = was + 1; if (sign == '@') { to = [self numberIn:text]; }
+            UInteger b = self.at; UInteger e = b; while (e < text.length && [Programs isInWord:text[e]]) { e += 1; }
+            self.level = to; [self run:[text substringFrom:b length:e - b] keeps:NO into:out]; self.level = was; self.at = e; continue;
+        }
         UInteger k = i + 1; UInteger first = 0; while (k < text.length && [Shapes isDigit:text[k]]) { first = first * 10 + (UInteger)(text[k] - '0'); k += 1; }
         Byte c = k < text.length ? text[k] : 0; BOOL isCalled = c == '*'; if (isCalled) { k += 1; }
         if (c == '(' || c == '[') {

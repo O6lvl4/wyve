@@ -1,0 +1,42 @@
+// Makes small.txt: programs that test.py gave to the compiler, without those that are nearly the same as others.
+//
+//     wyvec run selfhost/scripts/collect.wyv -- FOLDER        with the programs, as a script in the place of wyvec (WYVEC=…) can keep them
+//
+// It is run from the root of the repository.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+
+@interface Collected
+/// Each three words in a row, once
++ (void)threes:(String *)text into:(MutableSet<String *> *)out;
+@end
+@implementation Collected
++ (void)threes:(String *)text into:(MutableSet<String *> *)out
+{
+    MutableArray<String *> *all = [MutableArray array]; [Programs words:text into:all]; MutableArray<String *> *words = [MutableArray array];
+    for (String *w in all) { Byte c = w[0]; if (c != ' ' && c != '\n' && c != '\t') { [words addObject:w]; } }
+    for (UInteger i = 0; i + 2 < words.count; i++) { [out addObject:[String stringWithFormat:@"%@\n%@\n%@", words[i], words[i + 1], words[i + 2]]]; }
+}
+@end
+
+int main(void)
+{
+    if (ProcessInfo.arguments.count < 2) { Log(@"usage: collect FOLDER"); return 2; }
+    MutableArray<String *> *files = [MutableArray array]; [Shell below:ProcessInfo.arguments[1] end:@".wyv" without:@[] into:files]; MutableArray<String *> *texts = [MutableArray array];
+    for (String *f in files) {
+        @autoreleasepool { String *t = [Programs read:f]; if (t.length > 0 && t.length <= 4000 && ![t containsString:@"#import \""] && ![t containsString:@"////////"]) { [texts addObject:t]; } }
+    }
+    // the short ones first: what a long one has that is new is in few of them
+    [texts sortUsingComparator:^ComparisonResult(String *a, String *b) { if (a.length != b.length) { return a.length < b.length ? OrderedAscending : OrderedDescending; } return [a compare:b]; }];
+    MutableSet<String *> *seen = [MutableSet set]; MutableArray<String *> *kept = [MutableArray array]; UInteger bytes = 0;
+    for (String *t in texts) {
+        MutableSet<String *> *threes = [MutableSet set]; [Collected threes:t into:threes]; UInteger new = 0;
+        for (String *x in threes) { if (![seen containsObject:x]) { new += 1; } }
+        if (new < 4) { continue; }
+        for (String *x in threes) { [seen addObject:x]; }
+        String *one = [Programs trimmed:t]; [kept addObject:one]; bytes += one.length;
+    }
+    if (![[[kept componentsJoinedByString:@"\n//////// \n"] stringByAppendingString:@"\n"] writeToFile:@"selfhost/small.txt"]) { Log(@"selfhost/small.txt cannot be written"); return 1; }
+    Log(@"%zu programs, %zu bytes", kept.count, bytes); return 0;
+}
