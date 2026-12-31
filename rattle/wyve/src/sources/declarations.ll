@@ -246,6 +246,12 @@ declare i64 @llvm.uadd.sat.i64(i64, i64)
 declare ptr @realloc(ptr, i64)
 ;;;; @nanosleep
 declare i32 @nanosleep(ptr, ptr)
+;;;; @llvm.aarch64.neon.sqxtn.v4i16
+declare <4 x i16> @llvm.aarch64.neon.sqxtn.v4i16(<4 x i32>)
+;;;; @llvm.aarch64.neon.saddlp.v4i32.v8i16
+declare <4 x i32> @llvm.aarch64.neon.saddlp.v4i32.v8i16(<8 x i16>)
+;;;; @llvm.vector.reduce.umax.v16i32
+declare i32 @llvm.vector.reduce.umax.v16i32(<16 x i32>)
 ;;;; @llvm.aarch64.neon.uaddlp.v2i64.v4i32
 declare <2 x i64> @llvm.aarch64.neon.uaddlp.v2i64.v4i32(<4 x i32>)
 ;;;; @llvm.fptosi.sat.v2i64.v2f64
