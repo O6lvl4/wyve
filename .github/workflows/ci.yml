@@ -2,7 +2,7 @@ name: ci
 on:
   push:
     branches: [main, develop]
-  # into develop: only what holds the two compilers against each other. The rest runs on develop, once for all that has come in since
+  # into develop: only `itself` and `kept`. The rest runs on develop, once for all that has come in since
   pull_request:
   workflow_dispatch:   # with `catches`, too
 
@@ -18,7 +18,7 @@ concurrency:
 
 
 jobs:
-  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle. The one in Wyve is held against it, and nothing else is.
+  # The first compiler, written in Rattle (rattle/README.md). It stays as it is, and is built here to see that it still can be. No test runs it.
   rattle:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -130,7 +130,7 @@ jobs:
 
   # The same compiler, built by rustc: it has to say what the one built by Rattle says.
   crate:
-    needs: rattle
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
+          name: wyve-bin
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -151,41 +151,25 @@ jobs:
       - run: WYVEC=$PWD/../build/wyvec cargo test -- --nocapture
         working-directory: rust
 
-  # The compiler in Wyve (selfhost/README.md) has to make of each text what the one in Rattle makes of it, down to the mistakes. What
-  # changes one of them changes the other, too. The texts are made at random, but the same each time. Four parts next to each other, as
-  # one after the other they take longer than 15 minutes on a slow machine.
-  selfhost:
-    needs: rattle
+  # About 4,000 small programs, many with a mistake: selfhost/kept.txt has what became of each. They were made to hold this compiler against the one in Rattle.
+  kept:
+    needs: [rattle, itself]
     if: needs.rattle.outputs.passed != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
     strategy:
-      # each says something else
       fail-fast: false
       matrix:
-        include:
-          - part: passes
-            programs: stage
-            compare: bin/wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage out/dump 1 1000
-          - part: check
-            programs: funs last swept
-            compare: bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions funs out/dump && bin/wyvec exe selfhost/scripts/last.wyv -o checks && ./checks last out/dump && bin/wyvec exe selfhost/scripts/swept.wyv -o loops && ./loops swept out/dump
-          - part: whole
-            programs: wyvec joined loads modules exprs passes tokens packages
-            compare: bin/wyvec exe selfhost/scripts/compare.wyv -o comparing && ./comparing . out/dump 1500 && bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions - out/dump wyvec
-          - part: text
-            programs: wyvec whole
-            compare: bin/wyvec exe selfhost/scripts/whole.wyv -o compare && ./compare whole out/dump wyvec bin/wyvec
-    name: selfhost ${{ matrix.part }}
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+    name: kept ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rattle-bin
-      - run: |
-          tar -xzf bin.tar.gz; mkdir out; cp bin/dump out/
-          printf '%s\n' ${{ matrix.programs }} | xargs -P 4 -I{} bin/wyvec exe selfhost/{}.wyv -o {}
-      - run: ${{ matrix.compare }}
+          name: wyve-bin
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+      - run: build/wyvec exe selfhost/scripts/kept.wyv -o kept && ./kept build/wyvec ${{ matrix.part }}
 
   # The compiler in Wyve, built by the release before, by itself, and by that: the last two have to be the same. All other jobs test this one.
   itself:
@@ -242,14 +226,14 @@ jobs:
   # that this goes into has not passed them either: then they still have to run on develop.
   lean-core:
     name: ${{ needs.rattle.outputs.whole == 'false' && 'lean-core, in part' || 'lean-core' }}
-    needs: [rattle, part, steps, race, bare, wasi, crate, selfhost, itself]
+    needs: [rattle, part, steps, race, bare, wasi, crate, kept, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
             "success false false success success success success success success success success") ;;
-            "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only what holds the two compilers against each other." ;;
+            "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only that it builds itself, and the small programs." ;;
             "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
