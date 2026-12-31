@@ -93,3 +93,68 @@ $ wyvec exe m.wyv -o m; ./m one "" "two words"; echo
 == a count from 0 cannot go over, and is still one in 32 bits
 $ printf '%s\n' '@interface C' '@bounds(xs: n)' '+ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n;' '@end' '@implementation C' '+ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n { UInteger s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += 1; } } return s; }' '@end' 'int main(void) { int xs[3]; Log(@"%lu", [C over:4 in:xs count:3]); return 0; }' > c.wyv; wyvec build c.wyv > c.ll; grep -qF '..few.' c.ll && echo "in 32 bits"
 in 32 bits
+== strings in structs, each function compiled by itself
+$ WYVE_PIECE=1 WYVE_CACHE= wyvec run "$REPO/tests/named.wyv"
+3 [Ann|Lee] red 3
+9 [波|] red 3
+0 [No|Body] blue 2
+2 [No|Body] odd 2
+2 [No|Body] even 2
+3 [Ann|Lee] red 3
+9 [Twin|] red 4
+2 [No|Body] even 2
+70 144
+Bea ee Bea Lee Ann
+red red 1
+Zed 3
+Lee
+e 1
+Lee!
+Bea!
+Lee!
+Lee Lee
+blue/No
+even/No
+even/No
+odd/No
+red/Ann
+red/Ann
+red/Twin
+red/波
+Twin 9
+[] 0
+gold red 波
+red 24
+even 4
+odd 2
+blue 0
+red 3.0
+Ann,Ann,No,No,No,No,Twin,波 Ann
+Twinred red
+波red red
+Annred red
+1 Bea ee
+== sorted by a name: short ones, long ones, with one start, with zeros and other bytes, and in order already
+>> sort.wyv
+typedef struct { int n; String name; } P;
+int main(void)
+{
+    @autoreleasepool {
+        String text = [[String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:1]] valueOr:@""];
+        MutableArray<P> *ps = [MutableArray<P> array];
+        UInteger start = 0;
+        for (UInteger i = 0; i < text.length; i++) {
+            if (text[i] == '\n') { [ps addObject:(P){(int)ps.count, [text substringFrom:start length:i - start]}]; start = i + 1; }
+        }
+        [ps sortUsingComparator:^(P a, P b) { return [a.name compare:b.name]; }];
+        for (P p in ps) { Log(@"%@ %d", p.name, p.n); }
+    }
+    return 0;
+}
+$ wyvec exe sort.wyv -o p; export LC_ALL=C; seed=1; # the names are written in hexadecimal, where `sort` has the order of the bytes, and then as they are
+> plain() { sed 's/^x//' | xxd -r -p; }
+> for n in 0 1 24 25 26 64 300 3000; do for how in "0 6  61,62,00,ff" "1 12  61,62,63,64,65,66,67,68,69,6a,6b,6c,6d,6e,6f,70,e6" "20 40  61,62,63,64,65,66,67,68" "0 9 637573746f6d65722d 78,79,7a" "3 3  61,62,63,64,65,66,67,68,69,6a,6b,6c,6d,6e,6f,70,71,72,73,74,75,76,77,78,79,7a"; do for in_order in 0 1; do seed=$((seed + 1))
+> awk -v seed=$seed -v n=$n -v how="$how" 'BEGIN { srand(seed); split(how, h, " "); start = h[4] == "" ? "" : h[3]; m = split(h[4] == "" ? h[3] : h[4], c, ","); for (i = 0; i < n; i++) { s = "x" start; k = h[1] + int(rand() * (h[2] - h[1] + 1)); while (k-- > 0) s = s c[1 + int(rand() * m)]; print s } }' > names
+> [ $in_order = 1 ] && sort -o names names; sed 's/$/0a/' names | plain > in; awk '{ print $1, NR - 1 }' names | sort -s -k1,1 | awk '{ s = $1 "20"; for (i = 1; i <= length($2); i++) s = s "3" substr($2, i, 1); print s "0a" }' | plain > want
+> ./p in > got; cmp got want || echo "$n of $how"; done; done; done; wc -l < want | tr -d ' '
+3000

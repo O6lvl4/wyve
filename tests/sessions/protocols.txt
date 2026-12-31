@@ -1,0 +1,233 @@
+# Protocols, passing on and blocks: that nothing of them is left in what clang makes, and that they work across files and packages
+== protocols, each function compiled by itself
+$ WYVE_PIECE=1 WYVE_CACHE= wyvec exe "$REPO/tests/protocols.wyv" -o p && ./p
+8.0 4.5
+3.5 3.0
+speaker
+tape
+3.0 3.0
+2.0
+1.0
+1.0 5.0
+12
+12.0 0.5
+3.5 3.5 2.5
+7.0
+== an `id<Player>` costs no more than each type called by itself
+>> a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Tape : Struct <Player>
+@property float gain;
+@end
+@implementation Tape
+- (float)play:(float)x { return x + _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+@interface Both
++ (float)of:(float)x a:(Speaker)a b:(Tape)b;
+@end
+@implementation Both
++ (float)of:(float)x a:(Speaker)a b:(Tape)b { return [Bus send:x to:a] + [Bus send:x to:b]; }
+@end
+>> b.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Tape : Struct <Player>
+@property float gain;
+@end
+@implementation Tape
+- (float)play:(float)x { return x + _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+@interface Both
++ (float)of:(float)x a:(Speaker)a b:(Tape)b;
+@end
+@implementation Both
++ (float)of:(float)x a:(Speaker)a b:(Tape)b { return [a play:x] + [b play:x]; }
+@end
+$ wyvec build a.wyv -o a.ll; clang -O2 -S -emit-llvm -Wno-override-module -o a.o.ll a.ll; sed -n '/^define .*@Both_of_a_b_(/,/^}/p' a.o.ll | sed -E '/^[A-Za-z0-9_.$]+:/d; s/%[A-Za-z0-9_.$]+/%/g' > a.body; [ -s a.body ] || echo "no such function"
+$ wyvec build b.wyv -o b.ll; clang -O2 -S -emit-llvm -Wno-override-module -o b.o.ll b.ll; sed -n '/^define .*@Both_of_a_b_(/,/^}/p' b.o.ll | sed -E '/^[A-Za-z0-9_.$]+:/d; s/%[A-Za-z0-9_.$]+/%/g' > b.body; [ -s b.body ] || echo "no such function"
+$ cmp a.body b.body; grep -c call a.body; cat a.o.ll b.o.ll | grep -c '^define .*@[^(]*\$'
+0
+0
+? 1
+== a struct that passes on is the struct that it passes on to
+>> a.wyv
+@protocol Engine
+- (int)power:(int)x;
+@end
+@interface D : Struct <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * _used; }
+@end
+@interface Car : Struct <Engine>
+@property D engine;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }
+@end
+@interface T
++ (int)of:(Car)c x:(int)x;
+@end
+@implementation T
++ (int)of:(Car)c x:(int)x { return [c power:x]; }
+@end
+>> b.wyv
+@protocol Engine
+- (int)power:(int)x;
+@end
+@interface D : Struct <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * _used; }
+@end
+@interface Car : Struct <Engine>
+@property D engine;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }
+@end
+@interface T
++ (int)of:(Car)c x:(int)x;
+@end
+@implementation T
++ (int)of:(Car)c x:(int)x { return [c.engine power:x]; }
+@end
+$ wyvec build a.wyv -o a.ll; clang -O2 -S -emit-llvm -Wno-override-module -o a.o.ll a.ll; sed -n '/^define .*@T_of_x_(/,/^}/p' a.o.ll | sed -E '/^[A-Za-z0-9_.$]+:/d; s/%[A-Za-z0-9_.$]+/%/g' > a.body; [ -s a.body ] || echo "no such function"
+$ wyvec build b.wyv -o b.ll; clang -O2 -S -emit-llvm -Wno-override-module -o b.o.ll b.ll; sed -n '/^define .*@T_of_x_(/,/^}/p' b.o.ll | sed -E '/^[A-Za-z0-9_.$]+:/d; s/%[A-Za-z0-9_.$]+/%/g' > b.body; [ -s b.body ] || echo "no such function"
+$ cmp a.body b.body; grep -c 'call i32' a.body
+0
+? 1
+== the protocol and what uses it in one file, the type in another
+>> bus.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+>> main.wyv
+#import "bus.wyv"
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+int main(void) { Speaker s = {2.0f}; Log(@"%.1f", [Bus send:4.0f to:s]); return 0; }
+$ wyvec run main.wyv
+8.0
+$ wyvec header main.wyv > h; grep -c 'Speaker__play_(' h; grep -c Bus_ h
+1
+0
+? 1
+== a protocol of a package, under another name here
+>> l1
+@package Sound from:@"github.com/you/sound"
+@end
+>> l2
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Tape : Struct <Player>
+@property float gain;
+@end
+@implementation Tape
+- (float)play:(float)x { return x + _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+>> a1
+@package App from:@"github.com/you/app"
+@requires Sound at:@"../lib"
+@end
+>> a2
+@import Sound (Player as Loud);
+@interface My_Speaker : Struct <Loud>
+@property float gain;
+@end
+@implementation My_Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+int main(void) { My_Speaker s = {2.0f}; Tape t = {1.0f}; Log(@"%.1f %.1f", [Bus send:4.0f to:s], [Bus send:4.0f to:t]); return 0; }
+$ mkdir lib app; mv l1 lib/Package.wyv; mv l2 lib/Bus.wyv; mv a1 app/Package.wyv; mv a2 app/main.wyv; wyvec run app/main.wyv
+8.0 5.0
+== what is made for a block is not seen outside, and nothing of it stays once it is in place
+>> s.wyv
+@interface Speaker : Struct
+@property (nonatomic) float gain;
+- (float)play:(float)x;
+@end
+@implementation Speaker
+- (float)play:(float)x { return self.gain * x; }
+@end
+@interface Relay
++ (float)forward:(float (^)(Speaker))what to:(Speaker)to;
+@end
+@implementation Relay
++ (float)forward:(float (^)(Speaker))what to:(Speaker)to { return what(to); }
+@end
+@interface Bus
++ (float)both:(float)x left:(Speaker)left right:(Speaker)right;
+@end
+@implementation Bus
++ (float)both:(float)x left:(Speaker)left right:(Speaker)right {
+    float (^what)(Speaker) = ^(Speaker to) { return [to play:x]; };
+    return [Relay forward:what to:left] + [Relay forward:what to:right];
+}
+@end
+$ wyvec build s.wyv -o s.ll; grep -c '^define internal .*@[^(]*\$' s.ll; grep '^define' s.ll | grep -v internal | grep -c '@[^(]*\$'; grep '^define internal' s.ll | grep -vc '@[^(]*\$'
+2
+0
+0
+? 1
+$ clang -O2 -S -emit-llvm -Wno-override-module -o - s.ll | sed -nE 's/^define [^@]*@([^(]*)\(.*/\1/p' | sort
+Bus_both_left_right_
+Speaker__play_
+$ # the oracle still calls each of them by itself, and `evidence` tries the very object that it hands out
+> wyvec oracle s.wyv > said || cat said; wyvec oracle s.wyv --ir s.ll > said || cat said; wyvec evidence s.wyv -o out > said || cat said
+$ echo 'int main(void) { Speaker a = {2.0f}; Speaker b = {3.0f}; Log(@"%.1f", [Bus both:4.0f left:a right:b]); return 0; }' >> s.wyv; wyvec exe s.wyv -o s && ./s; WYVE_PIECE=1 WYVE_CACHE= wyvec exe s.wyv -o s && ./s
+20.0
+20.0

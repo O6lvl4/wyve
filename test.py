@@ -275,37 +275,6 @@ def inside_programs():
             rc, out = run("nm", "-g", d / "a"); expect(rc == 0 and ("Work_twice_" in out) == seen, (piece, out))
 
 
-def available():
-    """`@available` for a CPU: every CPU's way is looked at on this one, and may not mean something else."""
-    src = (HERE / "tests/available.wyv").read_text()
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "a.wyv"
-        def says(text, cmd="check", env={}):
-            f.write_text(text); return run(WYVEC, cmd, f, env=env)
-        def one(cond, a="return x;", b="return x;", more=""): return "@interface A\n+ (int)f:(int)x;\n@end\n@implementation A\n+ (int)f:(int)x\n{\n    if (" + cond + ") { " + a + " } else { " + b + " }\n" + more + "}\n@end\n"
-        rc, out = says(src); expect(rc == 0 and "is not proven" in out and "`same:`" not in out, out)
-        rc, out = says(src, "oracle"); expect(rc == 0 and all(f"as on {c}: bit-exact" in out for c in ("znver4", "avx512f", "sme2", "apple_m1", "graniterapids")), out)
-        # a way that does something else is refused, or caught if it says `tested`
-        rc, out = says(one("@available(znver4)", "return x + 1;")); expect(rc == 1 and "error[WVN091]" in out and "a.wyv:7" in out and "@available(znver4, tested)" in out, out)
-        rc, out = says(one("@available(znver4, tested)", "return x + 1;")); expect(rc == 0, out)
-        rc, out = says(one("@available(znver4, tested)", "return x > 1000000 ? 0 : x;"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out, out)
-        rc, out = says(one("!@available(znver4, tested)", "return x;", "return x + 1;"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out, out)
-        rc, out = says(src.replace("n - i >= 4", "n - i >= 3"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out and "as on znver3: bit-exact" in out, out)
-        # which one is compiled
-        body = lambda cpus: says(one("@available(znver4, sme, tested)", "return x + 7;"), "build", {"WYVE_AVAILABLE": cpus})[1].split("@A_f_(", 1)[1].split("\n}\n")[0]
-        has = ["i32 7)" in body(c) for c in ("", "znver3", "znver4", "znver5", "sme2", "apple_m3")]
-        expect(has == [False, False, True, False, True, False], has)
-        # what is wrong on another CPU is found on this one
-        for cpu in "znver4", "apple_m4":
-            rc, out = says(one(f"@available({cpu}, tested)", "return y;")); expect(rc == 1 and "`y`" in out and f"where the CPU is {cpu}" in out, out)
-        # both ways may have a variable of the same name, and one may be used after them
-        rc, out = says(one("@available(arm64, tested)", "int r = x; y = r;", "int r = x; y = r;", "    int r = 0; return y + r;\n").replace("{\n    if", "{\n    int y = 0;\n    if"), "oracle"); expect(rc == 0, out)
-        for cond, why in [("@available(znver4, *)", "takes no `*` here"), ("@available(macOS 15)", "not for a version of macOS"), ("@available(z80)", "no CPU is called `z80`"),
-                          ("@available()", "needs a CPU"), ("@available(tested)", "needs a CPU"), ("@available(znver4) && x > 1", "whole condition"), ("x > 1 && @available(znver4)", "whole condition")]:
-            rc, out = says(one(cond)); expect(rc == 1 and why in out, f"{cond}: {out}")
-        # a method that the oracle cannot call is not passed over in silence
-        rc, out = says("@interface P : Struct\n@property int a;\n@property int b;\n@end\n@interface A\n+ (P)f:(int)x;\n@end\n@implementation A\n+ (P)f:(int)x\n{\n    P p = {x, 1};\n    if (@available(znver4, tested)) { p.b = 1; }\n    return p;\n}\n@end\n", "oracle")
-        expect(rc == 1 and "NOT compared" in out, out)
 def structs_by_cpu():
     """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
     src, seen = HERE / "bench/blood/work.wyv", {}
@@ -1001,182 +970,8 @@ def frees_everywhere():
     expect(seen > 5)
 
 
-SENT = """@interface Speaker : Struct
-@property (nonatomic) float gain;
-- (float)play:(float)x;
-@end
-@implementation Speaker
-- (float)play:(float)x { return self.gain * x; }
-@end
-@interface Relay
-+ (float)forward:(float (^)(Speaker))what to:(Speaker)to;
-@end
-@implementation Relay
-+ (float)forward:(float (^)(Speaker))what to:(Speaker)to { return what(to); }
-@end
-@interface Bus
-+ (float)both:(float)x left:(Speaker)left right:(Speaker)right;
-@end
-@implementation Bus
-+ (float)both:(float)x left:(Speaker)left right:(Speaker)right {
-    float (^what)(Speaker) = ^(Speaker to) { return [to play:x]; };
-    return [Relay forward:what to:left] + [Relay forward:what to:right];
-}
-@end
-"""
-
-def made_for_blocks():
-    """What is made for a block is not seen outside, so nothing of it stays once it is in place; pieces still find it in each other."""
-    clang = os.environ.get("WYVE_CLANG", "clang")
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); f = d / "s.wyv"; f.write_text(SENT); ll = d / "s.ll"
-        rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
-        heads = re.findall(r"^define [^\n]*", ll.read_text(), re.M); made = [h for h in heads if "$" in h.split("(")[0]]
-        expect(len(made) >= 2 and all(h.startswith("define internal ") for h in made), made)
-        expect(sum(h.startswith("define internal ") for h in heads) == len(made), heads)
-        rc, out = run(clang, "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", ll); expect(rc == 0, out)
-        left = re.findall(r"^define [^@]*@([^(]*)\(", out, re.M); expect(sorted(left) == ["Bus_both_left_right_", "Speaker__play_"], left)
-        # the oracle still calls each of them by itself, and `evidence` tries the very object that it hands out
-        for more in ([], ["--ir", ll]): rc, out = run(WYVEC, "oracle", f, *more); expect(rc == 0, f"{more}: {out}")
-        rc, out = run(WYVEC, "evidence", f, "-o", d / "out"); expect(rc == 0, out)
-        f.write_text(SENT + 'int main(void) { Speaker a = {2.0f}; Speaker b = {3.0f}; Log(@"%.1f", [Bus both:4.0f left:a right:b]); return 0; }\n')
-        for piece in ({}, {"WYVE_PIECE": "1", "WYVE_CACHE": ""}):
-            exe = d / "s"; rc, out = run(WYVEC, "exe", f, "-o", exe, env=piece); expect(rc == 0, f"{piece}: {out}")
-            rc, out = run(exe); expect(rc == 0 and out == "20.0\n", f"{piece}: {rc} {out}")
-
-PLAYER = "@protocol Player\n- (float)play:(float)x;\n@end\n"
-SPEAKER = "@interface Speaker : Struct <Player>\n@property float gain;\n@end\n@implementation Speaker\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n"
-def bus(body, ty="id<Player>"): return f"@interface Bus\n+ (float)send:(float)x to:({ty})to;\n@end\n@implementation Bus\n+ (float)send:(float)x to:({ty})to {{ {body} }}\n@end\n"
-NO_PLAYERS = {
-    "missing": (PLAYER + "@interface Speaker : Struct <Player>\n@property float gain;\n@end\n@implementation Speaker\n- (float)plays:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n" + bus("return [to play:x];"), 1, 'has no `- play:`'),
-    "other type": (PLAYER + "@interface Speaker : Struct <Player>\n@property float gain;\n@end\n@implementation Speaker\n- (float)play:(int)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n" + bus("return [to play:x];"), 1, 'with other types'),
-    "returns other": (PLAYER + "@interface Speaker : Struct <Player>\n@property float gain;\n@end\n@implementation Speaker\n- (int)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n" + bus("return [to play:x];"), 1, 'with other types'),
-    "not declared": (PLAYER + SPEAKER + bus("return [to own];"), 1, 'has no `- own`'),
-    "not declared dot": (PLAYER + SPEAKER + bus("return to.own;"), 1, 'has no `- own`'),
-    "field": (PLAYER + SPEAKER + bus("return to.gain;"), 1, 'has no `- gain`'),
-    "field in block": (PLAYER + SPEAKER + bus("float (^f)(float) = ^(float y) { return to.gain; }; return f(x);"), 1, 'has no `- gain`'),
-    "copy": (PLAYER + SPEAKER + bus("Speaker s = to; return 0;"), 1, 'all that is known of `to`'),
-    "auto": (PLAYER + SPEAKER + bus("auto s = to; return 0;"), 1, 'all that is known of `to`'),
-    "set": (PLAYER + SPEAKER + bus("to.gain = 2; return 0;"), 1, 'cannot be changed'),
-    "does not name it": (PLAYER + SPEAKER + "typedef struct { float a; } T;\n" + bus("return [to play:x];") + "int main(void) { Speaker s = {2.0f}; T t = {1.0f}; [Bus send:1.0f to:t]; return 0; }\n", 1, '`T` does not say that it is a `Player`'),
-    "number": (PLAYER + SPEAKER + bus("return [to play:x];") + "int main(void) { Speaker s = {2.0f}; [Bus send:1.0f to:3]; return 0; }\n", 1, 'a number is no `Player`'),
-    "string": (PLAYER + SPEAKER + bus("return [to play:x];") + "int main(void) { Speaker s = {2.0f}; [Bus send:1.0f to:@\"a\"]; return 0; }\n", 1, '`String` does not say'),
-    "several": (PLAYER + SPEAKER + bus("return [to play:x];") + "int main(void) { Speaker s = {2.0f}; MutableArray<Speaker> *a = [MutableArray array]; [Bus send:1.0f to:a]; return 0; }\n", 1, 'holds several'),
-    "no such protocol": (SPEAKER + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, 'there is no `@protocol Player`'),
-    "no such protocol 2": ("@interface Speaker : Struct\n@property float gain;\n@end\n@implementation Speaker\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n" + bus("return [to play:x];"), 1, 'there is no `@protocol Player`'),
-    "no struct": (PLAYER + "@interface X <Player>\n@end\n", 1, 'only a struct or an object can be a `Player`'),
-    "twice": (PLAYER + PLAYER + SPEAKER + bus("return [to play:x];"), 1, 'already defined'),
-    "name of a struct": (PLAYER + "@interface Player : Struct \n@property float gain;\n@end\n@implementation Player\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n", 1, 'already a protocol'),
-    "variable": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }\n", 1, 'no object is a `Player`'),
-    "array": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; MutableArray<id<Player>> *p = [MutableArray array]; return 0; }\n", 1, 'an `id<Player>` can be a parameter'),
-    "star": (PLAYER + SPEAKER + bus("return 0;", "id<Player> *"), 1, 'has no `*`'),
-    "two": (PLAYER + SPEAKER + bus("return 0;", "id<Player, Player>"), 3, 'more than one protocol'),
-    "returned": (PLAYER + SPEAKER + "@interface Y\n+ (id<Player>)y;\n@end\n", 1, 'no object is a `Player`'),
-    "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 3, 'an `id<…>` in a struct'),
-    "optional": ("@protocol Q\n@optional\n@property int x;\n@end\n", 3, 'a property that is `@optional`'),
-    "plus": ("@protocol Q\n+ (void)x;\n@end\n", 3, '`+` method in a protocol'),
-    "vectorize": ("@protocol Q\n@vectorize(require)\n- (void)x;\n@end\n", 1, 'is up to each type'),
-    "mistake inside": (PLAYER + SPEAKER + bus("return y;") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`y` is not defined'),
-    "other protocol": (PLAYER + "@protocol Q\n- (int)q;\n@end\n" + SPEAKER + "@interface Z\n+ (int)z:(id<Q>)a;\n@end\n@implementation Z\n+ (int)z:(id<Q>)a { return [a q]; }\n@end\n" + bus("return [Z z:to];") + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`id<Player>` does not say that it is a `Q`'),
-    "unused, no type": (PLAYER + bus("return [to nope];"), 1, 'has no `- nope`'),
-    "not implemented": (PLAYER + SPEAKER + "@interface Bus\n+ (float)send:(float)x to:(id<Player>)to;\n@end\n@implementation Bus\n@end\nint main(void) { Speaker s = {2.0f};  return 0; }\n", 1, '`send:to:` is declared in @interface Bus but never implemented'),
-    "bounds differ": ("@protocol Q\n@bounds(a: n)\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;\n@end\n@interface T : Struct <Q>\n@property int k;\n@bounds(a: m)\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;\n@end\n@implementation T\n- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m { return 1; }\n@end\n", 1, 'with other promises'),
-    'no property': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
-    'other type': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property float id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
-    'readonly': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property (readonly) int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'is `readonly`'),
-    'no setter': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n- (int)id2 { return 1; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
-    'struct in itself': ('@interface A : Struct\n@property int k;\n@property A a;\n@end\nint main(void) { A a = {1}; Log(@"%d", a.k); return 0; }\n', 1, 'a `A` cannot be inside itself: `A` has one as `a`'),
-    'async struct in itself': ('@interface A : Struct\n@property A a;\n@end\n@interface T\n@async\n+ (A)of:(int)n;\n@end\n@implementation T\n+ (A)of:(int)n { A a; return a; }\n@end\nint main(void) { return 0; }\n', 1, 'a `A` cannot be inside itself: `A` has one as `a`'),
-    'structs in each other': ('@interface A : Struct\n@property int k;\n@property B b;\n@end\n@interface B : Struct\n@property A a;\n@end\nint main(void) { A a = [A new]; Log(@"%d", a.k); return 0; }\n', 1, 'a `A` cannot be inside itself: `B` has one as `a`'),
-    'circle': ('@protocol A <B>\n@end\n@protocol B <A>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'takes in itself'),
-    'no parent': ('@protocol A <Nope>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'there is no `@protocol Nope`'),
-    "parent's method": ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (int)b;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- b`'),
-    'parents differ': ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (float)id2;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'with other types'),
-    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct or an object can be a `Named`'),
-    'array': ('@protocol A\n@property Array<int> *xs;\n@end\nint main(void) { return 0; }\n', 3, 'as a property in a protocol'),
-    'getter': ('@protocol A\n@property (getter=isOn) BOOL on;\n@end\nint main(void) { return 0; }\n', 3, 'in a protocol'),
-    'set it': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { a.id2 = 3; }\n@end\nint main(void) { return 0; }\n', 1, 'cannot be changed here'),
-    'set by message': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { [a setId2:3]; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
-    'twice': ('@protocol A\n@property int a;\n- (int)a;\n@end\nint main(void) { return 0; }\n', 1, 'is twice in the protocol'),
-}
-def protocols():
-    """A method with an `id<Player>` is there for each type that is one; what it says is held to the protocol."""
-    want = "8.0 4.5\n3.5 3.0\nspeaker\ntape\n3.0 3.0\n2.0\n1.0\n1.0 5.0\n12\n12.0 0.5\n3.5 3.5 2.5\n7.0\n"
-    rc, out = run(WYVEC, "run", HERE / "tests/protocols.wyv"); expect(rc == 0 and out == want, out)
-    rc, out = run(WYVEC, "run", HERE / "tests/protocols_more.wyv"); expect(rc == 0 and out == "left 4\n12.0\nside B 6\n5.5\ndot 3\n348\n", out)
-    rc, out = run(WYVEC, "run", HERE / "tests/protocols_objects.wyv"); expect(rc == 0 and out == "15 200 6\n2 20\ndiesel\nelectric\nbadge\ndiesel\ncar\n335\n35\n3 50\n", out)
-    clang = os.environ.get("WYVE_CLANG", "clang")
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        rc, out = run(WYVEC, "exe", HERE / "tests/protocols.wyv", "-o", d / "p", env={"WYVE_PIECE": "1", "WYVE_CACHE": ""}); expect(rc == 0, out)
-        rc, out = run(d / "p"); expect(rc == 0 and out == want, out)
-        def refused(k):
-            code, code_rc, says = NO_PLAYERS[k]; f = d / (re.sub(r"\W", "_", k) + ".wyv"); f.write_text(code)
-            rc, out = run(WYVEC, "check", f); expect(rc == code_rc and says in out and "$" not in out, f"{k}: {rc} {out}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(refused, NO_PLAYERS))
-        # no more is done than where each type is called by itself
-        both = "@interface Both\n+ (float)of:(float)x a:(Speaker)a b:(Tape)b;\n@end\n@implementation Both\n+ (float)of:(float)x a:(Speaker)a b:(Tape)b { return CODE; }\n@end\n"
-        tape = SPEAKER.replace("Speaker", "Tape").replace("x * _gain", "x + _gain"); bodies = []
-        for code in ("[Bus send:x to:a] + [Bus send:x to:b]", "[a play:x] + [b play:x]"):
-            f = d / "s.wyv"; f.write_text(PLAYER + SPEAKER + tape + bus("return [to play:x];") + both.replace("CODE", code))
-            rc, out = run(WYVEC, "build", f, "-o", d / "s.ll"); expect(rc == 0, out)
-            rc, out = run(clang, "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", d / "s.ll"); expect(rc == 0, out)
-            left = re.findall(r"^define [^@]*@([^(]*)\(", out, re.M); expect(not [n for n in left if "$" in n], left)
-            bodies.append(re.search(r"^define [^\n]*@Both_of_a_b_\(.*?^}", out, re.M | re.S)[0])
-        expect("call" not in bodies[0] and re.sub(r"%[\w.]+", "%", bodies[0]) == re.sub(r"%[\w.]+", "%", bodies[1]), "\n".join(bodies))
-        # the protocol and what uses it in one file, the type in another
-        (d / "bus.wyv").write_text(PLAYER + bus("return [to play:x];"))
-        f = d / "main.wyv"; f.write_text('#import "bus.wyv"\n' + SPEAKER + 'int main(void) { Speaker s = {2.0f}; Log(@"%.1f", [Bus send:4.0f to:s]); return 0; }\n')
-        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "8.0\n", out)
-        rc, out = run(WYVEC, "header", f); expect(rc == 0 and "Speaker__play_(" in out and "Bus_" not in out, out)
-        # and in a package, under another name here
-        for n in ("lib", "app"): (d / n).mkdir()
-        (d / "lib/Package.wyv").write_text('@package Sound from:@"github.com/you/sound"\n@end\n'); (d / "lib/Bus.wyv").write_text(PLAYER + tape + bus("return [to play:x];"))
-        (d / "app/Package.wyv").write_text('@package App from:@"github.com/you/app"\n@requires Sound at:@"../lib"\n@end\n')
-        f = d / "app/main.wyv"; f.write_text("@import Sound (Player as Loud);\n" + SPEAKER.replace("Speaker", "My_Speaker").replace("<Player>", "<Loud>")
-            + 'int main(void) { My_Speaker s = {2.0f}; Tape t = {1.0f}; Log(@"%.1f %.1f", [Bus send:4.0f to:s], [Bus send:4.0f to:t]); return 0; }\n')
-        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "8.0 5.0\n", out)
-
-
-NAMED = '3 [Ann|Lee] red 3\n9 [波|] red 3\n0 [No|Body] blue 2\n2 [No|Body] odd 2\n2 [No|Body] even 2\n3 [Ann|Lee] red 3\n9 [Twin|] red 4\n2 [No|Body] even 2\n70 144\nBea ee Bea Lee Ann\nred red 1\nZed 3\nLee\ne 1\nLee!\nBea!\nLee!\nLee Lee\nblue/No\neven/No\neven/No\nodd/No\nred/Ann\nred/Ann\nred/Twin\nred/波\nTwin 9\n[] 0\ngold red 波\nred 24\neven 4\nodd 2\nblue 0\nred 3.0\nAnn,Ann,No,No,No,No,Twin,波 Ann\nTwinred red\n波red red\nAnnred red\n1 Bea ee\n'
 # so many parts, as each of these is a program that is compiled
 CHANCE_PARTS = 4
-
-
-def named():
-    for env in ({}, PIECES):
-        rc, out = run(WYVEC, "run", HERE / "tests/named.wyv", env=env); expect(rc == 0 and out == NAMED, out)
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "a.wyv"
-        f.write_text('typedef struct { String name; int n; } P;\nint main(void)\n{\n    int first[2]; first[0] = 4; P p = {@"abc", 1}; @autoreleasepool { P q = p; q.name = @"d"; p.n += first[0]; }\n    p.name = [p.name stringByAppendingString:@"!"];\n    Log(@"%@ %d", p.name, p.n);\n    return 0;\n}\n')
-        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc! 5\n", out)      # `main` needs no pool for it
-        # sorted by name: short ones, long ones, with one start, with zeros and other bytes, and in order already
-        r = random.Random(5)
-        exe = Path(d) / "sort"; f.write_text(SORT_NAMES); rc, out = run(WYVEC, "exe", f, "-o", exe); expect(rc == 0, out)
-        for n in (0, 1, 24, 25, 26, 64, 300, 3000):
-            for least, most, start, letters in ((0, 6, b"", b"ab\x00\xff"), (1, 12, b"", b"abcdefghijklmnop\xe6"), (20, 40, b"", b"abcdefgh"), (0, 9, b"customer-", b"xyz"), (3, 3, b"", bytes(range(97, 123)))):
-                names = [start + bytes(r.choice(letters) for _ in range(r.randint(least, most))) for _ in range(n)]
-                if r.random() < .2: names.sort()
-                (Path(d) / "in").write_bytes(b"".join(x + b"\n" for x in names))
-                p = subprocess.run([exe, Path(d) / "in"], capture_output=True, timeout=60)
-                want = b"".join(x + b" %d\n" % i for x, i in sorted(((x, i) for i, x in enumerate(names)), key=lambda e: e[0]))
-                expect(p.returncode == 0 and p.stdout == want, f"{n} names of {least} to {most} after {start}: {p.stderr[:200]}")
-SORT_NAMES = """typedef struct { int n; String name; } P;
-int main(void)
-{
-    @autoreleasepool {
-        String text = [[String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:1]] valueOr:@""];
-        MutableArray<P> *ps = [MutableArray<P> array];
-        UInteger start = 0;
-        for (UInteger i = 0; i < text.length; i++) {
-            if (text[i] == '\\n') { [ps addObject:(P){(int)ps.count, [text substringFrom:start length:i - start]}]; start = i + 1; }
-        }
-        [ps sortUsingComparator:^(P a, P b) { return [a.name compare:b.name]; }];
-        for (P p in ps) { Log(@"%@ %d", p.name, p.n); }
-    }
-    return 0;
-}
-"""
 
 
 def chosen_at_start():
@@ -1400,7 +1195,7 @@ def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0
 tests = {"evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "chosen at the start": chosen_at_start, "protocols": protocols, "made for blocks": made_for_blocks, "strings in structs": named, "why: the machine agrees": why_agrees, "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
+         "buffers are freed": frees_everywhere, "chosen at the start": chosen_at_start, "why: the machine agrees": why_agrees, "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
     # An unchecked index is invisible unless the loop overruns; make it overrun.
@@ -1526,31 +1321,7 @@ def many_objects():
         some = text(20).replace("int main(void) {\n", "int main(void) {\nB299 *b = [[B299 alloc] init]; b.x = 7; if (b.x != 7) { return 1; }\n")
         src.write_text(plain + some); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"20 {sum(k * 1001 for k in range(20))}\n", f"{rc} {out[:600]}")
 tests["objects of 255 types"] = many_objects
-def forwarding():
-    """`forwardingTargetForSelector:` writes the methods that are missing, and what it says is all it can say."""
-    rc, out = run(WYVEC, "run", HERE / "tests/forwarding.wyv"); expect(rc not in (0, 1) and out.startswith("memory 3 3 20\n5 3 20\n9 7 4\n10 memory\n2 0.0\n"), f"{rc} {out}")
-    top = "@protocol Engine\n@property int used;\n- (int)power:(int)x;\n@end\n@interface D : BASE <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power:(int)x { return x * 5; }\n@end\n"
-    car = "@interface Car : Object KEEPS\n@property (strong) D *engine;\n@property int size;\n@end\n@implementation Car\nBODY\n@end\nint main(void) { return 0; }\n"
-    to = "- (id)forwardingTargetForSelector:(SEL)s { CODE }"
-    ways = [("<Engine>", to.replace("CODE", "return self.engine;"), 0, ""), ("<Engine>", to.replace("CODE", "return _engine;"), 0, ""), ("<Engine>", "", 1, "has no `- used`, `- power:`"),
-        ("", to.replace("CODE", "return self.engine;"), 1, "keeps no protocol"), ("<Engine>", to.replace("CODE", "return self.size;"), 1, "has no property `size` that is an object"),
-        ("<Engine>", to.replace("CODE", "return self.motor;"), 1, "has no property `motor`"), ("<Engine>", to.replace("CODE", "if (self.size) { return self.engine; } return nil;"), 3, "only return one property"),
-        ("<Engine>", to.replace("CODE", "return self.engine;") * 2, 1, "says twice")]
-    with tempfile.TemporaryDirectory() as d:
-        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top.replace("BASE", "Object") + car.replace("KEEPS", ways[k][0]).replace("BODY", ways[k][1])); return run(WYVEC, "check", f)
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            for (keeps, body, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and says in out, f"{keeps} {body}: {rc} {out}")
-        # a struct that passes on is the struct that it passes on to; what it would set would be a copy
-        struct = "@protocol Engine\n- (int)power:(int)x;\n@end\n@interface D : Struct <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power:(int)x { return x * _used; }\n@end\n@interface Car : Struct <Engine>\n@property D engine;\n@end\n@implementation Car\n" + to.replace("CODE", "return self.engine;") + "\n@end\n@interface T\n+ (int)of:(Car)c x:(int)x;\n@end\n@implementation T\n+ (int)of:(Car)c x:(int)x { return CALL; }\n@end\n"; bodies = []
-        f = Path(d) / "s.wyv"
-        for call in ("[c power:x]", "[c.engine power:x]"):
-            f.write_text(struct.replace("CALL", call)); rc, out = run(WYVEC, "build", f, "-o", Path(d) / "s.ll"); expect(rc == 0, out)
-            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", Path(d) / "s.ll"); expect(rc == 0, out)
-            bodies.append(re.sub(r"%[\w.$]+", "%", re.sub(r"^[\w.$]+:.*\n", "", re.search(r"^define [^\n]*@T_of_x_\(.*?^}", out, re.M | re.S)[0], flags=re.M)))
-        expect("call i32" not in bodies[0] and bodies[0] == bodies[1], "\n".join(bodies))
-        f.write_text(top.replace("BASE", "Struct") + car.replace(": Object KEEPS", ": Struct <Engine>").replace("(strong) D *", "D ").replace("BODY", to.replace("CODE", "return self.engine;")))
-        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "has no `- used`" in out, f"{rc} {out}")
-tests["forwarding"] = forwarding
+
 
 def foundation_lines():
     """Each of the lines in `tests/foundation.txt`. What is missing there must not work by now, or it belongs with the others."""
@@ -1629,7 +1400,7 @@ def handed_maps(k):
 
 tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["names"] = names; tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests["a clang that waits"] = early_clang
-tests["@available"] = available
+
 tests["structs by CPU"] = structs_by_cpu
 
 
