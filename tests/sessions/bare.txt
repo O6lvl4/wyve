@@ -1,0 +1,1036 @@
+# Programs without a system. Those with `qemu:` are started there
+== a type of the program's own goes before the language's, and devices are read and written as often as it says
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+>> t.wyv
+@interface Device : Struct
+@property int x;
+@end
+int main(void) { Device d = {3}; return d.x; }
+$ . ./f.sh; wyvec build t.wyv --bare -o t.ll; wyvec build "$REPO/tests/devices.wyv" --bare -o d.ll; grep '^declare' d.ll | grep -v '@llvm\.'; clang --target=aarch64-none-elf -O2 -S -Wno-override-module d.ll -o d.s
+> # the address of the device comes in x0 or is loaded from there, so one more read may be that
+> for x in "use_ 2 0" "drop_ 1 0" "add_ 1 1" "small_ 0 2" "send_value_ 0 2"; do set -- $x; sed -n "/^_*Work_$1:/,/^.Lfunc_end/p" d.s > body; l=$(grep -cE '^[[:space:]]+ldrb?[[:space:]]+[wx][0-9a-z]+, \[' body); s=$(grep -cE '^[[:space:]]+strb?[[:space:]]+[wx][0-9a-z]+, \[' body); [ $s = $3 ] && { [ $l = $2 ] || [ $l = $(($2 + 1)) ]; } || echo "$1: $l reads and $s writes"; done
+> wyvec exe "$bare/clock.wyv" -o x > said 2>&1; echo $?; grep -c -e --bare said; wyvec build "$bare/clock.wyv" --bare -o c.ll; grep -c 'i32 34, label %n34' c.ll; sed -n '/^n34:/,/^n[0-9]*:.*x/p' c.ll | grep -c 'store i64 151060480'; grep -o 'atomicrmw add' c.ll | wc -l | tr -d ' '
+1
+1
+1
+1
+1
+== what hands out memory without a system, by itself
+$ { sed -E 's/define internal/define/; s/@wyve_bare_free = internal/@wyve_bare_free =/; s/@wyve_bare_free_\(/@own_free(/g; s/@wyve_bare_(malloc|calloc|realloc|posix_memalign)\(/@own_\1(/g' "$REPO/rattle/wyve/src/sources/bare_heap.ll"; printf '%s\n' 'declare i64 @llvm.umax.i64(i64, i64)' 'declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)' 'declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)' 'declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)' 'declare void @llvm.trap()'; } > h.ll
+> clang -O2 -Wno-override-module h.ll "$REPO/tests/bare_heap.c" -o h; { ./h; } 2> /dev/null; [ $? -gt 128 ] && echo stops
+whole again
+stops
+== memory with --heap: what is in the program, and what is refused
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+$ . ./f.sh; cp "$bare/memory.wyv" t.wyv; refused "memory from a pool"; grep -q "makes objects" said && echo "it makes objects"; wyvec build t.wyv --bare --heap -o t.ll; grep -oE 'thread_?local|atomicrmw|align 65536|i64 65536, i64 1048576|, -65536|i64 65472|chunk = weak global i64 65536|\[256 x|icmp eq i64 %i, 256|and i64 %sum, 255' t.ll; grep '^declare' t.ll | grep -v '@llvm\.'
+> # there is room for as many kinds as there are
+> grep -qF '[1 x %wyve.kind]' t.ll && grep -qF 'strong_(i64 0, i64 32, i64 2)' t.ll || echo "another room"; many t.wyv > m.wyv; wyvec build m.wyv --bare --heap -o m.ll; grep -qF '[5 x %wyve.kind]' m.ll || echo "not five kinds"
+> ./swap "$bare/memory.wyv" $'return 0;\n}\n' $'Log(@"x"); return 0;\n}\n' > t.wyv; refused "this program prints" --heap; echo done
+it makes objects
+done
+>> deep
+@interface Deep
++ (UInteger)of:(UInteger)n;
++ (UInteger)below:(UInteger)n;
+@end
+@implementation Deep
++ (UInteger)of:(UInteger)n { return n > 100 ? n : [Deep below:n] + [Deep below:n + 1]; }
++ (UInteger)below:(UInteger)n { String *s = [String stringWithFormat:@"%zu", n]; return s.length; }
+@end
+$ . ./f.sh; up="ticks.count += 1;"; cp "$bare/clock.wyv" t.wyv; wyvec build t.wyv --bare --heap -o t.ll; ./swap "$bare/clock.wyv" "$up" "$up MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;" > t.wyv; refused '`clockDidFire` is called by an interrupt and takes memory:' --heap
+> { cat deep; ./swap "$bare/clock.wyv" "$up" "$up ticks.count += [Deep of:3];"; } > t.wyv; refused '`clockDidFire` is called by an interrupt and takes memory by way of `below:`' --heap
+$ # what the program names with `@symbol` is for the linker to find, in assembly or in C that goes with it
+> printf '%s\n' '@interface Own : CLibrary' '@symbol("own_stack")' '+ (UInt64)stack;' '@end' 'int main(void) { return (int)([Own stack] % 7); }' > t.wyv; wyvec build t.wyv --bare -o t.ll; grep -c 'declare i64 @own_stack()' t.ll
+1
+== `@interruptible`: looked at by itself and through others, on a struct, an object and a class
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+>> makes
+@interface M
++ (UInteger)of:(UInteger)n;
+@end
+@implementation M
++ (UInteger)of:(UInteger)n { String *s = [String stringWithFormat:@"%zu", n]; return s.length; }
+@end
+$ . ./f.sh; stops() { printf '@interface T%s\n%s@interruptible\n%s;\n@end\n@implementation T\n%s { %s }\n@end\nint main(void) { return 0; }\n' "$3" "$4" "$1" "$1" "$2"; }; stops "+ (UInteger)of:(UInteger)n" "return n * 2;" > t.wyv; wyvec build t.wyv --bare --heap -o t.ll
+> wyvec check t.wyv > said || cat said; for how in "build t.wyv -o t.ll" "exe t.wyv -o t" "build t.wyv --target wasm32-wasip1 -o t.ll"; do wyvec $how > said 2>&1; echo "$? $(grep -c '`@interruptible` is for programs without a system' said)"; done
+> { cat makes; stops "+ (UInteger)of:(UInteger)n" "return [M of:n];"; } > t.wyv; refused '`of:` is `@interruptible` and takes memory' --heap; { cat makes; stops "+ (UInteger)go:(UInteger)n" "return [M of:n];"; } > t.wyv; refused '`go:` is `@interruptible` and takes memory by way of `of:`' --heap
+> { cat makes; stops "- (UInteger)go:(UInteger)n" "return [M of:n + self.x];" " : Struct" $'@property UInteger x;\n'; } > t.wyv; refused 'by way of `of:`' --heap; { printf '@protocol P\n- (int)v;\n@end\n'; stops "+ (int)of:(id<P>)p" "return [p v];"; } > t.wyv; refused "is not one function that can be looked at" --heap
+> node() { printf '%s\n' '@interface N : Object' '@property int x;' '@interruptible' '- (int)up;' '@end' '@implementation N' "- (int)up { $1 }" '@end' 'int main(void) { N *n = [[N alloc] init]; return [n up]; }' > t.wyv; }; node "return self.x + 1;"; wyvec build t.wyv --bare --heap -o t.ll; node "N *m = [[N alloc] init]; return m.x;"; refused '`up` is `@interruptible` and takes memory' --heap
+1 1
+1 1
+1 1
+== a Cortex-M0, M3 and M4: what is made for each
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+$ . ./f.sh; on clock mps2 > clock.wyv; steps clock.wyv > steps.wyv; memory > memory.wyv; for f in clock steps memory; do how=; [ $f = memory ] && how=--heap; wyvec build $f.wyv --bare $how --target $thumb -o $f.ll; head -1 $f.ll; grep -E 'aarch64|daif|atomic i64|atomicrmw [a-z]+ ptr [^ ]+ i64' $f.ll
+> # a Cortex-M3 has the same steps, and a Cortex-M0 none that both reads and writes: LLVM would call a library for what is atomic
+> for t in thumbv7m-none-eabi thumbv6m-none-eabi; do wyvec build $f.wyv --bare $how --target $t -o o.ll; [ "$(head -1 o.ll)" = "target triple = \"$t\"" ] || head -1 o.ll; tail -n +2 $f.ll > a; tail -n +2 o.ll > b; if [ $t = thumbv7m-none-eabi ] || ! grep -q atomic a; then cmp a b; else cmp -s a b && echo "$f: the same for $t"; fi; [ $t = thumbv6m-none-eabi ] && grep atomic b; done; done; echo done
+target triple = "thumbv7em-none-eabihf"
+target triple = "thumbv7em-none-eabihf"
+target triple = "thumbv7em-none-eabihf"
+done
+$ # what is shared has room for all of it, and for each `Shared`: what comes after it in memory belongs to somebody else
+> . ./f.sh; room() { wyvec build $1 --bare --target $thumb -o r.ll; sed -nE 's/^@wyve_shared = internal global \[([0-9]+) x i8\].*/\1/p' r.ll; }; ./swap steps.wyv -1 'int main(void)' $'@interface More : Shared\n@property (atomic) UInt64 a;\n@property (atomic) UInt64 b;\n@end\nint main(void)' $'return 0;\n}\n' $'More *more = [More shared]; more.b += 1; return 0;\n}\n' > two.wyv
+> a=$(room clock.wyv); b=$(room steps.wyv); c=$(room two.wyv); [ "$a" = 8 ] && [ $b -ge 20 ] && [ $c = $((b + 16)) ] || echo "$a $b $c"; wyvec build clock.wyv --bare --target thumbv5-none-eabi -o o.ll > /dev/null 2>&1; echo $?
+> cp memory.wyv t.wyv; refused "memory from a pool" --target $thumb; ./swap clock.wyv $'    ticks.count += 1;\n' $'    ticks.count += 1;\n        MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;\n' > t.wyv; refused "takes memory" --heap --target $thumb
+> ./swap clock.wyv "UInteger seen = 0;" "UInteger seen = 0; UInt64 w = 5; seen = w;" > t.wyv; wyvec check t.wyv > said || cat said; wyvec check t.wyv --target $thumb > said 2>&1; echo $?; grep -c "UInteger is needed here" said
+2
+1
+1
+== a RISC-V: 32 bits are passed and returned with their sign in the upper half, and each head and each call says so
+$ t=riscv64gc-unknown-none-elf; wyvec build "$REPO/tests/riscv/signs.wyv" --bare --target $t -o a.ll; wyvec build "$REPO/examples/riscv/memory.wyv" --bare --heap --target $t -o b.ll; for f in a b; do head -1 $f.ll; grep -E 'aarch64|daif|primask' $f.ll; grep -E '^(define|declare) | call ' $f.ll | grep -vE '@llvm\.| asm ' | sed 's/signext i32 @/@/g; s/i32 signext//g' | grep -E '(^|[^A-Za-z0-9_])i32([^A-Za-z0-9_]|$)'; done; echo done
+target triple = "riscv64gc-unknown-none-elf"
+target triple = "riscv64gc-unknown-none-elf"
+done
+== `examples/os`: a worker can be stopped anywhere, so it may not take memory, by whatever way
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+$ . ./f.sh; for b in "board thumbv7m-none-eabi" "microbit thumbv6m-none-eabi"; do set -- $b; cp -R "$REPO/examples/os" $1; cp "$REPO/examples/os/$1.wyv" $1/board.wyv; wyvec build $1/os.wyv --bare --heap --target $2 -o os.ll; ./swap $1/workers.wyv $'    UInt32 found = 0;\n' $'    UInt32 found = 0;\n    String *t = [String stringWithFormat:@"%u", end];\n    if (t.length > 90) { found += 1; }\n' > w && cp w $1/workers.wyv
+> wyvec build $1/os.wyv --bare --heap --target $2 -o os.ll > said 2>&1; echo $?; grep -c '`run:` is `@interruptible` and takes memory by way of `primesUpTo:`' said; done
+1
+1
+1
+1
+== qemu: a machine with nothing on it: its serial port, its clock, and a ball that an interrupt moves
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+bare() { wyvec build "$1" --bare $2 -o t.ll && clang --target=aarch64-none-elf -mstrict-align -O2 -ffreestanding -nostdlib -fuse-ld=lld -Wno-override-module -T "$bare/virt.ld" "$bare/start.S" t.ll -o t.elf && start qemu-system-aarch64 -M virt -cpu cortex-a53 -nographic -nic none -semihosting -kernel t.elf; }
+$ . ./f.sh; bare "$bare/hello.wyv"; { sed '/^int main/,$d' "$bare/hello.wyv"; printf '%s\n' 'int main(void)' '{' 'UART *uart = [UART at:0x09000000];' 'int xs[3] = {1, 2, 3};' 'UInteger i = uart.flags + 3;' 'return xs[i];' '}'; } > a.wyv; bare a.wyv
+> bare "$bare/clock.wyv"; ./swap "$bare/clock.wyv" "ticks.count += 1;" "ticks.count -= 1;" > a.wyv; bare a.wyv; ./swap "$bare/clock.wyv" "@interrupt(34" "@interrupt(35" > a.wyv; bare a.wyv; bare "$bare/bounce.wyv"
+> # an interrupt that is made on purpose: under `@synchronized` it has to wait, and without it does not
+> ./swap "$bare/bounce.wyv" "@offset(0x822)" $'@offset(0x204)\n@property UInt32 pending;\n@offset(0x822)' $'    [clock start];\n' "" $'    UInteger seen = 0;\n' $'    UInteger seen = 0; UInteger a = 0; UInteger b = 0;\n    @synchronized (ball) {\n        a = ball.moves;\n        distributor.pending = 4;\n        for (UInteger i = 0; i < 100000; i++) { b = ball.moves; }\n    }\n    while (ball.moves == 0) { }\n    [uart printDigit:a]; [uart printDigit:b]; [uart printDigit:ball.moves];\n    return 0;\n' > w.wyv; bare w.wyv; echo; ./swap w.wyv -1 "@synchronized (ball) {" "if (YES) {" > a.wyv; bare a.wyv; echo
+hello from Wyve, and no system below
+stops
+tick
+tick
+tick
+done
+tick
+stops
+stops
+1 2
+2 4
+3 6
+001
+011
+$ # memory: all is given back, with more kinds of objects, too. One that keeps all it makes stops when there is no more
+> . ./f.sh; bare "$bare/memory.wyv" --heap; many "$bare/memory.wyv" > a.wyv; bare a.wyv --heap; ./swap "$bare/memory.wyv" "        @autoreleasepool {" "        {" > a.wyv; bare a.wyv --heap
+4 words, `be` 2 times
+20700 after 200 turns
+4 words, `be` 2 times
+20700 after 200 turns
+4 words, `be` 2 times
+stops
+== qemu: a Cortex-M3: interrupts, what is shared, and memory to take
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+$ . ./f.sh; go() { wyvec build $1 --bare $2 --target thumbv7m-none-eabi -o t.ll && arm thumbv7m-none-eabi cortex-m3 mps2-an385 "$m/mps2.ld" $3; }; on clock mps2 > clock.wyv; go clock.wyv; steps clock.wyv > a.wyv; go a.wyv; ./swap clock.wyv "@interrupt(8" "@interrupt(9" > a.wyv; go a.wyv
+> on words mps2 > words.wyv; go words.wyv --heap; on full mps2 > full.wyv; go full.wyv --heap; ./swap full.wyv "i < 1000000" "i < 500" > a.wyv; go a.wyv --heap
+tick
+tick
+tick
+done
+tick
+tick
+tick
+done
+stops
+4 words, `be` 2 times
+1225000 after 1000 turns
+filling
+stops
+filling
+never here
+$ # the stack is as long as it is asked to be, and what needs more stops, but on a board that takes what is written before its memory
+> . ./f.sh; go() { wyvec build $1 --bare --target thumbv7m-none-eabi -o t.ll && arm thumbv7m-none-eabi cortex-m3 mps2-an385 "$m/mps2.ld" $2; }; go clock.wyv --defsym=stack_size=2048
+tick
+tick
+tick
+done
+== qemu: a Cortex-M0: interrupts, what is shared, and memory to take
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+$ . ./f.sh; go() { wyvec build $1 --bare $2 --target thumbv6m-none-eabi -o t.ll && arm thumbv6m-none-eabi cortex-m0 microbit "$m/microbit.ld" $3; }; on clock microbit > clock.wyv; go clock.wyv; steps clock.wyv > a.wyv; go a.wyv; ./swap clock.wyv "@interrupt(8" "@interrupt(9" > a.wyv; go a.wyv
+> on words microbit > words.wyv; go words.wyv --heap; on full microbit > full.wyv; go full.wyv --heap; ./swap full.wyv "i < 1000000" "i < 500" > a.wyv; go a.wyv --heap
+tick
+tick
+tick
+done
+tick
+tick
+tick
+done
+stops
+4 words, `be` 2 times
+1225000 after 1000 turns
+filling
+stops
+filling
+never here
+$ # the stack is as long as it is asked to be, and what needs more stops, but on a board that takes what is written before its memory
+> . ./f.sh; go() { wyvec build $1 --bare --target thumbv6m-none-eabi -o t.ll && arm thumbv6m-none-eabi cortex-m0 microbit "$m/microbit.ld" $2; }; go clock.wyv --defsym=stack_size=2048; go clock.wyv --defsym=stack_size=32
+tick
+tick
+tick
+done
+stops
+== qemu: a Cortex-M4: interrupts, what is shared, and memory to take
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+$ . ./f.sh; go() { wyvec build $1 --bare $2 --target thumbv7em-none-eabihf -o t.ll && arm thumbv7em-none-eabihf cortex-m4 mps2-an386 "$m/mps2.ld" $3; }; on clock mps2 > clock.wyv; go clock.wyv; steps clock.wyv > a.wyv; go a.wyv; ./swap clock.wyv "@interrupt(8" "@interrupt(9" > a.wyv; go a.wyv
+> on words mps2 > words.wyv; go words.wyv --heap; on full mps2 > full.wyv; go full.wyv --heap; ./swap full.wyv "i < 1000000" "i < 500" > a.wyv; go a.wyv --heap
+tick
+tick
+tick
+done
+tick
+tick
+tick
+done
+stops
+4 words, `be` 2 times
+1225000 after 1000 turns
+filling
+stops
+filling
+never here
+$ # the stack is as long as it is asked to be, and what needs more stops, but on a board that takes what is written before its memory
+> . ./f.sh; go() { wyvec build $1 --bare --target thumbv7em-none-eabihf -o t.ll && arm thumbv7em-none-eabihf cortex-m4 mps2-an386 "$m/mps2.ld" $2; }; go clock.wyv --defsym=stack_size=2048
+tick
+tick
+tick
+done
+== qemu: an STM32F103, by what QEMU has that is like it
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+$ # its STM32F205 has the same timer at the same place, and the same serial port at another; and its STM32F100 has the port where it is, but no timers, and 8 KB
+> . ./f.sh; t=thumbv7m-none-eabi; for x in "clock" "words --heap" "full --heap"; do set -- $x; on $1 stm32f103 > a.wyv; ./swap a.wyv 0x40013800 0x40011000 > b.wyv; wyvec build b.wyv --bare $2 --target $t -o t.ll; arm $t cortex-m3 netduino2 "$m/stm32f103.ld"; done
+> ram stm32f103 8K; wyvec build a.wyv --bare --heap --target $t -o t.ll; arm $t cortex-m3 stm32vldiscovery b.ld
+tick
+tick
+tick
+done
+4 words, `be` 2 times
+1225000 after 1000 turns
+filling
+stops
+filling
+stops
+== qemu: memory for objects is taken in pieces that go by the largest one
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+$ . ./f.sh; go() { wyvec build $1 --bare --heap --target $thumb -o t.ll && arm $thumb cortex-m4 mps2-an386 b.ld; }; on words mps2 > words.wyv; ram mps2 40K; go words.wyv; grep -c 'i64 512, i64 496)' t.ll | sed 's/^[1-9].*/512 bytes/'
+> large=$(echo '@interface Large : Object'; i=0; while [ $i -lt 500 ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Large\n@end\n@interface Node'); ./swap words.wyv -1 "@interface Node" "$large" -1 $'    int all = 0;\n' $'    int all = 0;\n    Large *one = [[Large alloc] init]; Large *two = [[Large alloc] init]; one.p499 = 5; two.p0 = 6; all = (int)(one.p499 + two.p0 + one.p0 + two.p499) - 11;\n' > a.wyv; go a.wyv; grep -c 'i64 4096, i64 4080)' t.ll | sed 's/^[1-9].*/4 KB/'
+4 words, `be` 2 times
+1225000 after 1000 turns
+512 bytes
+4 words, `be` 2 times
+1225000 after 1000 turns
+4 KB
+$ . ./f.sh; go() { wyvec build $1 --bare --heap --target $thumb -o t.ll && arm $thumb cortex-m4 mps2-an386 b.ld; }; ram mps2 300K; memory > memory.wyv; go memory.wyv; many memory.wyv > a.wyv; go a.wyv; ./swap memory.wyv "        @autoreleasepool {" "        {" > a.wyv; go a.wyv
+4 words, `be` 2 times
+20700 after 200 turns
+4 words, `be` 2 times
+20700 after 200 turns
+4 words, `be` 2 times
+stops
+== qemu: a RISC-V: numbers to C and back, and memory to take
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+$ . ./f.sh; at="$REPO/examples/riscv"; go() { f=$1; how=$2; shift 2; wyvec build "$f" --bare $how --target riscv64gc-unknown-none-elf -o t.ll && clang --target=riscv64-unknown-elf -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -nostdlib -fuse-ld=lld -Wno-override-module -T "$at/virt.ld" "$at/start.S" t.ll "$@" -o t.elf && start qemu-system-riscv64 -M virt -bios none -m 128M -nographic -kernel t.elf; }
+> go "$REPO/tests/riscv/signs.wyv" "" "$REPO/tests/riscv/signs.c"; go "$at/memory.wyv" --heap; ./swap "$at/memory.wyv" "        @autoreleasepool {" "        {" > a.wyv; go a.wyv --heap
+yyy
+4 words, `be` 2 times
+20700 after 200 turns
+4 words, `be` 2 times
+stops
+== qemu: `examples/os` on a cortex-m3: somebody types into its shell
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+>> typed
+type ps
+see 1 shell 
+type write hello Wyve writes this
+see > 
+type ls
+see hello 16|
+type cat hello
+see Wyve writes this|
+type write hello again
+see > 
+type cat hello
+see again|
+type beat
+see task 2|
+see beat 5|
+see beat 4|
+type ps
+see 1 shell 
+see 2 beat 
+type stop 2
+see stopped|
+type stop 2
+see no such task|
+type primes 3000
+see task 3|
+see 430 primes up to 3000|
+type spin
+see task 4|
+type cat hello
+see again|
+type primes 20000
+see task 5|
+see 2262 primes up to 20000|
+type spin
+see task 6|
+type primes 5
+see all workers are busy|
+type ps
+see 1 shell 
+see 4 spin 
+see 6 spin 
+type beat
+see task 7|
+see beat 5|
+see beat 4|
+type stop 4
+see stopped|
+type primes 3000
+see task 8|
+see 430 primes up to 3000|
+type crash
+see task 9|
+see task 9 (crash) has failed at 0x
+type ps
+see 1 shell 
+see 6 spin 
+type beat
+see task 10|
+see beat 5|
+see beat 4|
+type dive
+see task 11|
+see task 11 (dive) has used up its stack|
+type ps
+see 6 spin 
+type primes 3000
+see task 12|
+see 430 primes up to 3000|
+type stop 6
+see stopped|
+type spin
+see task 13|
+type dive
+see task 14|
+see task 14 (dive) has used up its stack|
+type ps
+see 13 spin 
+type rm hello
+see > 
+type cat hello
+see no such file|
+type nox@@@uptime
+see  ms|
+type fly
+see fly: what is that?
+type off
+see bye|
+>> talk.sh
+# `type` a line, no faster than a person who types well, as the board keeps eight keys (`@` is the key that takes one back), and `see` what has to come after what was seen
+# last. `|` is a new line
+at=1; line() { i=1; while [ $i -le ${#1} ]; do k=$(printf '%s' "$1" | cut -c$i); if [ "$k" = @ ]; then printf '\177' >&3; elif [ "$k" = "" ]; then printf ' ' >&3; else printf '%s' "$k" >&3; fi; sleep 0.01; i=$((i + 1)); done; printf '\r' >&3; }
+see() { n=0; while [ $n -lt 600 ]; do now=$(tr -d '\r' < out | tr '\n' '|' | tail -c +$at); case "$now" in *"$1"*) before=${now%%"$1"*}; at=$((at + $(printf '%s' "$before$1" | wc -c))); return 0;; esac; sleep 0.1; n=$((n + 1)); done; echo "not seen: $1"; echo "$now" | tail -c 600; return 1; }
+$ . ./f.sh; . ./talk.sh; cp -R "$REPO/examples/os" os; cp os/board.wyv os/board.wyv; wyvec build os/os.wyv --bare --heap --target thumbv7m-none-eabi -o t.ll
+> for x in "$m/start.S" "$REPO/examples/os/switch.S"; do clang --target=thumbv7m-none-eabi -mcpu=cortex-m3 -c "$x" -o $(basename "$x" .S).o; done; llvm-irlink t.ll start.o switch.o --target thumbv7m-none-eabi --cpu cortex-m3 --link-arg "-T$m/mps2.ld" --link-arg "-T$m/sections.ld" -o t.elf
+> mkfifo keys; timeout 120 qemu-system-arm -M mps2-an385 -nographic -semihosting -kernel t.elf < keys > out 2>&1 & p=$!; exec 3> keys; see "Wyve OS|> " && while IFS= read -r l; do case "$l" in "type "*) line "${l#type }";; "see "*) see "${l#see }" || break;; esac; done < typed; exec 3>&-; wait $p
+== qemu: `examples/os` on a cortex-m0: somebody types into its shell
+>> f.sh
+bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
+[ -x ./swap ] || wyvec exe "$REPO/tests/scripts/swap.wyv" -o swap
+# with the board `mps2` or another in the file itself, so that it can be changed, too
+on() { sed "/^#import \"mps2.wyv\"$/{ r $m/$2.wyv
+d
+}" "$m/$1.wyv"; }
+steps() { ./swap $1 '    ticks.count += 1;
+' '    ticks.count += 1;
+    ticks.few += 2; ticks.few -= 1; ticks.count += 5; ticks.count -= 5; ticks.wide += 4294967296; ticks.wide -= 1;
+    @synchronized (ticks) { ticks.both += 1; }
+' '@property (atomic) UInteger count;
+' '@property (atomic) UInteger count;
+@property (atomic) UInt32 few;
+@property (atomic) UInt64 wide;
+@property (nonatomic) UInt32 both;
+' '    [Port print:@"done\n"];
+' '    UInteger both = 0;
+    @synchronized (ticks) { both = ticks.both; }
+    if (ticks.few == 3 && ticks.wide == 12884901885 && both == 3) { [Port print:@"done\n"]; }
+'; }
+# four more kinds of objects, of other sizes, of which one owns two others
+kinds() { for n in 3 5 9; do echo "@interface Kind$n : Object"; i=0; while [ $i -lt $n ]; do echo "@property UInt64 p$i;"; i=$((i + 1)); done; printf '@end\n@implementation Kind%s\n@end\n' $n; done
+    printf '@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n'; }
+many() { ./swap $1 -1 '@interface Tree
+' "$(kinds)
+@interface Tree
+" '            all += [Tree sumOf:root] % 10 + xs[turn];
+' '            all += [Tree sumOf:root] % 10 + xs[turn];
+            for (int i = 0; i < 40; i++) {
+                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];
+                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }
+                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;
+            }
+'; }
+# `examples/bare/memory.wyv` for a Cortex-M
+memory() { { cat "$m/mps2.wyv"; echo; sed -n '/^@interface Node/,$p' "$bare/memory.wyv"; } > memory0; ./swap memory0 '    UART *uart = [UART at:0x09000000];
+' '    [Port open];
+' '[uart print:' '[Port print:'; }
+# builds t.wyv: refused WORDS [HOW …] says whether they are in what it says
+refused() { w=$1; shift; wyvec build t.wyv --bare "$@" -o t.ll > said 2>&1; c=$?; [ $c = 1 ] || [ $c = 3 ] || echo "ends with $c, and not refused: $w"; grep -qF "$w" said || { echo "does not say: $w"; cat said; }; }
+# arm TARGET CPU MACHINE SCRIPT [LINKER ARGUMENTS]: starts t.ll. `stops` if a check failed
+start() { timeout 20 "$@" > said 2>&1 < /dev/null; c=$?; cat said; if [ $c = 133 ]; then echo stops; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+arm() { t=$1 cpu=$2 machine=$3 ld=$4; shift 4; more=; for a in "$@"; do more="$more --link-arg $a"; done; clang --target=$t -mcpu=$cpu -c "$m/start.S" -o start.o && llvm-irlink t.ll start.o --target $t --cpu $cpu --link-arg "-T$ld" --link-arg "-T$m/sections.ld" $more -o t.elf && start qemu-system-arm -M $machine -nographic -semihosting -kernel t.elf; }
+# a linker script with another amount of memory
+ram() { sed -E "/ram :/s/LENGTH = .*/LENGTH = $2/" "$m/$1.ld" > b.ld; }
+>> typed
+type ps
+see 1 shell 
+type write hello Wyve writes this
+see > 
+type ls
+see hello 16|
+type cat hello
+see Wyve writes this|
+type write hello again
+see > 
+type cat hello
+see again|
+type beat
+see task 2|
+see beat 5|
+see beat 4|
+type ps
+see 1 shell 
+see 2 beat 
+type stop 2
+see stopped|
+type stop 2
+see no such task|
+type primes 3000
+see task 3|
+see 430 primes up to 3000|
+type spin
+see task 4|
+type cat hello
+see again|
+type primes 20000
+see task 5|
+see 2262 primes up to 20000|
+type spin
+see task 6|
+type primes 5
+see all workers are busy|
+type ps
+see 1 shell 
+see 4 spin 
+see 6 spin 
+type beat
+see task 7|
+see beat 5|
+see beat 4|
+type stop 4
+see stopped|
+type primes 3000
+see task 8|
+see 430 primes up to 3000|
+type crash
+see task 9|
+see task 9 (crash) has failed at 0x
+type ps
+see 1 shell 
+see 6 spin 
+type beat
+see task 10|
+see beat 5|
+see beat 4|
+type dive
+see task 11|
+see task 11 (dive) has used up its stack|
+type ps
+see 6 spin 
+type primes 3000
+see task 12|
+see 430 primes up to 3000|
+type stop 6
+see stopped|
+type spin
+see task 13|
+type dive
+see task 14|
+see task 14 (dive) has used up its stack|
+type rm hello
+see > 
+type cat hello
+see no such file|
+type nox@@@uptime
+see  ms|
+type fly
+see fly: what is that?
+type off
+see bye|
+>> talk.sh
+# `type` a line, no faster than a person who types well, as the board keeps eight keys (`@` is the key that takes one back), and `see` what has to come after what was seen
+# last. `|` is a new line
+at=1; line() { i=1; while [ $i -le ${#1} ]; do k=$(printf '%s' "$1" | cut -c$i); if [ "$k" = @ ]; then printf '\177' >&3; elif [ "$k" = "" ]; then printf ' ' >&3; else printf '%s' "$k" >&3; fi; sleep 0.01; i=$((i + 1)); done; printf '\r' >&3; }
+see() { n=0; while [ $n -lt 600 ]; do now=$(tr -d '\r' < out | tr '\n' '|' | tail -c +$at); case "$now" in *"$1"*) before=${now%%"$1"*}; at=$((at + $(printf '%s' "$before$1" | wc -c))); return 0;; esac; sleep 0.1; n=$((n + 1)); done; echo "not seen: $1"; echo "$now" | tail -c 600; return 1; }
+$ . ./f.sh; . ./talk.sh; cp -R "$REPO/examples/os" os; cp os/microbit.wyv os/board.wyv; ./swap os/workers.wyv $'    return few[index];\n' $'    UInt32 x = 0;\n    Work *work = [Work shared];\n    @synchronized (work) { x = few[index]; }\n    return x;\n' > w && cp w os/workers.wyv; wyvec build os/os.wyv --bare --heap --target thumbv6m-none-eabi -o t.ll
+> for x in "$m/start.S" "$REPO/examples/os/switch.S"; do clang --target=thumbv6m-none-eabi -mcpu=cortex-m0 -c "$x" -o $(basename "$x" .S).o; done; llvm-irlink t.ll start.o switch.o --target thumbv6m-none-eabi --cpu cortex-m0 --link-arg "-T$m/microbit.ld" --link-arg "-T$m/sections.ld" -o t.elf
+> mkfifo keys; timeout 120 qemu-system-arm -M microbit -nographic -semihosting -kernel t.elf < keys > out 2>&1 & p=$!; exec 3> keys; see "Wyve OS|> " && while IFS= read -r l; do case "$l" in "type "*) line "${l#type }";; "see "*) see "${l#see }" || break;; esac; done < typed; exec 3>&-; wait $p

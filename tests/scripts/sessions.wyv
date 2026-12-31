@@ -2,7 +2,7 @@
 //
 //     # what the text is about
 //     == a name                      a session of its own, in a folder of its own. `== mac: a name` and `== linux: …` are only for that system, and
-//                                    `== wasi: …` for where llvm-irlink and node are
+//                                    `== wasi: …` for where llvm-irlink and node are, `== qemu: …` for QEMU
 //     >> a.wyv                       a file in that folder, with the lines up to the next `>>`, `$` or `==`
 //     $ wyvec exe a.wyv -o a         a command of the shell. `wyvec` is the one that is tested, and `$REPO` the root of the repository. It may go on in lines that
 //     >   && ./a                     begin with `>`
@@ -30,6 +30,8 @@ const UInteger together = 4;
 @property BOOL isMac;
 /// Is there what makes a program for WebAssembly, and what runs it?
 @property BOOL hasWasi;
+/// And for programs without a system?
+@property BOOL hasQemu;
 /// What was wrong in the session, if anything
 @property (copy) String *wrong;
 /// Those whose name, or that of their text, has `part` in it
@@ -53,7 +55,7 @@ const UInteger together = 4;
         for (String *l in [[Programs read:f] componentsSeparatedByString:@"\n"]) {
             if ([l hasPrefix:@"== "]) {
                 if (open) { [out addObject:s]; } s = [Session new]; s.text = text; String *name = [l substringFromIndex:3];
-                open = [text containsString:part] || [name containsString:part]; if ([name hasPrefix:@"mac: "] && !self.isMac) { open = NO; } if ([name hasPrefix:@"linux: "] && self.isMac) { open = NO; } if ([name hasPrefix:@"wasi: "] && !self.hasWasi) { open = NO; }
+                open = [text containsString:part] || [name containsString:part]; if ([name hasPrefix:@"mac: "] && !self.isMac) { open = NO; } if ([name hasPrefix:@"linux: "] && self.isMac) { open = NO; } if ([name hasPrefix:@"wasi: "] && !self.hasWasi) { open = NO; } if ([name hasPrefix:@"qemu: "] && !self.hasQemu) { open = NO; }
                 s.name = name; continue;
             }
             [s.lines addObject:l];
@@ -112,7 +114,8 @@ const UInteger together = 4;
 int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: sessions WYVEC [part of a name]"); return 2; }
-    Sessions *all = [[Sessions alloc] init]; all.isMac = [Shell run:@"[ \"$(uname)\" = Darwin ]"]; all.hasWasi = [Shell run:@"command -v llvm-irlink > /dev/null && command -v node > /dev/null"]; String *part = given.count > 2 ? given[2] : @"";
+    Sessions *all = [[Sessions alloc] init]; all.isMac = [Shell run:@"[ \"$(uname)\" = Darwin ]"]; all.hasWasi = [Shell run:@"command -v llvm-irlink > /dev/null && command -v node > /dev/null"];
+    all.hasQemu = [Shell run:@"for t in qemu-system-arm qemu-system-aarch64 qemu-system-riscv64 llvm-irlink ld.lld; do command -v $t > /dev/null || exit 1; done"]; String *part = given.count > 2 ? given[2] : @"";
     MutableArray<Session> *sessions = [MutableArray array]; [all read:part into:sessions];
     if (given.count == 5) {
         // one lot of them, for `main` below: `sessions WYVEC PART FOLDER N`
