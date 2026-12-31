@@ -13,7 +13,7 @@
 
 @interface Prelude : Object
 @property (strong) Flat *program;
-+ (void)run:(Flat *)p;
++ (void)joinTo:(Flat *)p;
 - (BOOL)any:(BOOL (^)(Expr *))test;
 - (BOOL)hasMath;
 + (BOOL)hasShort:(Array<Stmt *> *)body;
@@ -33,9 +33,9 @@
 - (String *)rooms:(Array<String *> *)types less:(BOOL)less;
 - (String *)lists;
 - (void)join:(Module *)m;
-- (void)sorts;
+- (void)addSorts;
 - (BOOL)own:(Module *)m cut:(Outline *)o;
-- (void)work;
+- (void)joinLibrary;
 @end
 @implementation Prelude
 - (BOOL)any:(BOOL (^)(Expr *))test
@@ -247,11 +247,11 @@
     }
     for (Named *i in m.implementations) { [p.implementations addObject:i]; }
 }
-- (void)sorts
+- (void)addSorts
 {
     Flat *p = self.program;
     for (String *t in p.sorts) {
-        Module *m = [Templates read:[self sort:t] in:p];
+        Module *m = [Templates readMuch:[self sort:t] in:p];
         if (p.mistakes.count > 0) { return; }
         Flat *q = [[Flat alloc] init]; q.sources = p.sources; q.interfaces = m.interfaces; q.implementations = m.implementations; [Unblock run:q];
         if (q.mistakes.count > 0) { [p.mistakes addObject:q.mistakes[0]]; return; }
@@ -276,7 +276,7 @@
     self.program.later = all;
     return YES;
 }
-- (void)work
+- (void)joinLibrary
 {
     Flat *p = self.program; MutableArray<String *> *used = [MutableArray array]; BOOL tables = p.hasTables; BOOL hasShort = NO; BOOL copies = p.lists.count > 0;
     // a dictionary in a struct uses the same functions
@@ -299,9 +299,9 @@
     String *made = [text copy]; MutableArray<String *> *words = [MutableArray array];
     if (!p.readsAll) { [self words:words]; [Outline words:made into:words]; for (String *t in p.sorts) { [Outline words:[self sort:t] into:words]; } }
     if (p.mistakes.count > 0) { return; }
-    Outline *o = [Outline of:whole words:words all:p.readsAll]; Module *m = [Templates read:[o.text stringByAppendingString:made] in:p];
+    Outline *o = [Outline of:whole words:words all:p.readsAll]; Module *m = [Templates readMuch:[o.text stringByAppendingString:made] in:p];
     if (p.mistakes.count > 0) { return; }
-    if (![self own:m cut:o]) { m = [Templates read:[whole stringByAppendingString:made] in:p]; }
+    if (![self own:m cut:o]) { m = [Templates readMuch:[whole stringByAppendingString:made] in:p]; }
     Named *added = [p interfaceNamed:@"WYVString_added"]; Named *own = nil;
     for (Named *i in m.interfaces) { if (!own && [i.name isEqualToString:@"Wyve$String"]) { own = i; } }
     if (added && own) {
@@ -313,7 +313,7 @@
             }
         }
     }
-    [self join:m]; [self sorts];
+    [self join:m]; [self addSorts];
 }
-+ (void)run:(Flat *)p { Prelude *all = [[Prelude alloc] init]; all.program = p; [all work]; }
++ (void)joinTo:(Flat *)p { Prelude *all = [[Prelude alloc] init]; all.program = p; [all joinLibrary]; }
 @end

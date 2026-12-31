@@ -73,7 +73,7 @@
 @property UInteger count;
 /// The versions of methods that are needed
 @property (strong) MutableArray<HeldMethod *> *wanted;
-+ (void)run:(Flat *)p;
++ (void)mapAll:(Flat *)p;
 + (BOOL)isMap:(String *)type;
 + (BOOL)isTexts:(String *)type;
 + (BOOL)isMember:(String *)type;
@@ -1115,7 +1115,7 @@
     [scope forget:before];
 }
 - (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; Nested *n = self.nested; n.scope = self.scope; }
-+ (void)run:(Flat *)p
++ (void)mapAll:(Flat *)p
 {
     // where it stays there is no property for it
     BOOL needed = NO;
@@ -1129,7 +1129,7 @@
     MutableArray<Method *> *made = [MutableArray array];
     for (Named *i in p.implementations) {
         for (Method *d in i.methods) {
-            Method *new = [Method with:d.sig]; [m enter:d.sig of:i.name]; [m statements:d.body out:new.body]; [made addObject:new];
+            @autoreleasepool { Method *new = [Method with:d.sig]; [m enter:d.sig of:i.name]; [m statements:d.body out:new.body]; [made addObject:new]; }
             if (p.mistakes.count > 0) { return; }
         }
     }

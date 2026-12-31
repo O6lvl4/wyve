@@ -69,8 +69,8 @@
     if (![l read:c]) { Log(@"%zu wrong %@", l.whyLine, l.why); return; }
     [Steps show:l.out from:0 to:l.out.count];
     Resulter r = [Resulter new];
-    if (![r read:l.out]) { Log(@"%zu wrong %@", r.whyLine, r.why); return; }
-    MutableArray<Token> *d = [MutableArray array]; [Scan withRanges:r.out into:d];
+    MutableArray<Token> *all = [l.out mutableCopy]; if (![r read:all]) { Log(@"%zu wrong %@", r.whyLine, r.why); return; }
+    MutableArray<Token> *d = [MutableArray array]; MutableArray<Token> *found = [r.out mutableCopy]; [Scan withRanges:found into:d];
     [Steps show:d from:0 to:d.count];
     // here all that is declared counts as an object
     Print(@"%@", [Resulter source:r.found objects:own]);
@@ -78,7 +78,8 @@
     BOOL lines = [Holder hasLines:d]; Holder f = [Holder new];
     if (![f fixed:d]) { Log(@"%zu wrong %@ %d", f.whyLine, f.why, f.unsupported); return; }
     Holder h = [Holder new];
-    if (![h read:f.out lines:lines]) { Log(@"%zu wrong %@ %d", h.whyLine, h.why, h.unsupported); return; }
+    MutableArray<Token> *rest = [f.out mutableCopy];
+    if (![h read:rest lines:lines]) { Log(@"%zu wrong %@ %d", h.whyLine, h.why, h.unsupported); return; }
     [Steps show:h.out from:0 to:h.out.count];
     for (Made m in h.found) { Log(@"held %@ | %@", m.name, m.of); }
     Print(@"%@%@", [h source:texts], [Holder fixedSource:f.fixed]);

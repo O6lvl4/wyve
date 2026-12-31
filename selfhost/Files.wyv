@@ -59,6 +59,12 @@
 - (instancetype)init;
 - (void)take:(Array<Token> *)ts;
 - (BOOL)uses:(String *)word;
+/// Is there a struct or a property in it?
+- (BOOL)hasFields;
+/// An array, a dictionary or a set?
+- (BOOL)hasHolders;
+/// A name that was made for one of these?
+- (BOOL)namesMade;
 - (void)findTypes;
 @end
 @implementation Source
@@ -73,6 +79,23 @@
     for (Token t in ts) { [self.tokens addObject:t]; }
 }
 - (BOOL)uses:(String *)word { return [Holder has:word in:self.tokens]; }
+- (BOOL)hasFields
+{
+    for (UInteger i = 0; i < self.tokens.count; i++) { if ([self.tokens[i] isWord:@"struct"] || (self.tokens[i].kind == AtToken && [self.tokens[i].text isEqualToString:@"property"])) { return YES; } }
+    return NO;
+}
+- (BOOL)hasHolders
+{
+    Array<String *> *kinds = @[@"MutableDictionary", @"Dictionary", @"MutableArray", @"Array", @"MutableSet", @"Set"];
+    for (UInteger i = 0; i < self.tokens.count; i++) { if (self.tokens[i].kind == WordToken && [kinds containsObject:self.tokens[i].text]) { return YES; } }
+    return NO;
+}
+- (BOOL)namesMade
+{
+    Array<String *> *others = @[@"Wyve$Uptime", @"Wyve$Folders", @"Wyve$Arguments", @"Wyve$Sets", @"Wyve$MutableStrings"];
+    for (UInteger i = 0; i < self.tokens.count; i++) { if (self.tokens[i].kind == WordToken && [self.tokens[i].text hasPrefix:@"Wyve$"] && ![others containsObject:self.tokens[i].text]) { return YES; } }
+    return NO;
+}
 - (void)findTypes
 {
     MutableArray<UInteger> *at = [MutableArray array]; [Scan interfaces:self.tokens into:at]; [Scan enums:self.tokens into:at];
@@ -498,11 +521,7 @@
     for (Source *f in self.files) { if ([Holder hasLines:f.tokens]) { lines = YES; } }
     for (UInteger k = 0; k < count; k++) {
         Source *f = self.files[k]; BOOL isUser = NO; BOOL has = NO; BOOL holds = NO;
-        Array<String *> *kinds = @[@"MutableDictionary", @"Dictionary", @"MutableArray", @"Array", @"MutableSet", @"Set"];
-        for (Token t in f.tokens) {
-            if ([t isWord:@"struct"] || (t.kind == AtToken && [t.text isEqualToString:@"property"])) { has = YES; }
-            if (t.kind == WordToken && [kinds containsObject:t.text]) { holds = YES; }
-        }
+        has = [f hasFields]; holds = [f hasHolders];
         if (has) {
             [h.out removeAllObjects];
             if (![h fixed:f.tokens]) { self.isMissing = h.unsupported; return [self wrong:h.why line:h.whyLine]; }
@@ -515,7 +534,7 @@
         }
         if (has || holds) {
             // these are the only names with a `$` by now, but for some of the library's
-            for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"Wyve$"] && ![@[@"Wyve$Uptime", @"Wyve$Folders", @"Wyve$Arguments", @"Wyve$Sets", @"Wyve$MutableStrings"] containsObject:t.text]) { isUser = YES; } }
+            if ([f namesMade]) { isUser = YES; }
         }
         if (!ownResult) {
             for (String *m in [Library resultMethods]) {
@@ -532,7 +551,8 @@
                 if (![text containsString:@"Result<"]) { continue; }
                 Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
                 [r.out removeAllObjects];
-                if (![lexer readAll] || ![r read:lexer.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
+                BOOL isRead = [lexer readAll]; MutableArray<Token> *all = [lexer.tokens mutableCopy];
+                if (!isRead || ![r read:all]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
             }
             if ([f uses:@"Result"]) {
                 isUser = YES; [r.out removeAllObjects];
@@ -581,6 +601,7 @@
     UInteger results = [self withResults]; BOOL ranges = ![self.own containsObject:@"MakeRange"];
     UInteger k = 0;
     while (k < self.files.count && ![self failed]) {
+        @autoreleasepool {
         Source *f = self.files[k];
         for (String *name in [Library files]) {
             String *shown = [@"<wyvec>/" stringByAppendingString:name];
@@ -594,13 +615,15 @@
                 Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Loader firstLine:j]; lexer.inside = YES;
                 if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
                 Resulter r = [Resulter new];
-                if (![r read:lexer.tokens]) { self.isMissing = r.isMissing; [self wrong:r.why line:r.whyLine]; return; }
+                MutableArray<Token> *all = [lexer.tokens mutableCopy];
+                if (![r read:all]) { self.isMissing = r.isMissing; [self wrong:r.why line:r.whyLine]; return; }
                 [more take:r.out];
                 [self.files addObject:more];
             }
             [f.sees addObject:j];
         }
         if (ranges) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withRanges:f.tokens into:out]; [f take:out]; } }
+        }
         k += 1;
     }
 }

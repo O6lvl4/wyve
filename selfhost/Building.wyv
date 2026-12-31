@@ -61,6 +61,10 @@
 @property (copy) String *why;
 /// The program gets the mistakes that are only found here.
 + (Building *)finished:(Overall *)o;
+/// For a debugger: every function as it is, with its marks
++ (Building *)marked:(Overall *)o;
++ (BOOL)link:(Overall *)o into:(Building *)b;
+- (void)gather:(Overall *)o;
 /// The optimizer, for functions that the matrix unit does not take: those are known by their shape
 - (void)improve:(Asked)how;
 /// One form of each loop, without what is only there to be faster: for a program that is built again and again
@@ -86,21 +90,37 @@
     }
     return f;
 }
-+ (Building *)finished:(Overall *)o
++ (Building *)marked:(Overall *)o
 {
-    Building *b = [[Building alloc] init]; b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; b.linked = l; Flat *p = o.program;
+    Building *b = [[Building alloc] init]; if (![Building link:o into:b]) { return b; }
+    [Alone run:b.linked]; [b gather:o]; for (Emittable *d in b.all) { if (d.made) { Fun *f = d.made; f.isMarked = YES; } } return b;
+}
++ (BOOL)link:(Overall *)o into:(Building *)b
+{
+    b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; b.linked = l;
     for (Definition *d in o.all) {
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
             case KernelMade: [l add:[Callable kernel:d.kernel symbol:d.symbol]]; break;
             case SystemMade: case ForeignMade: { Gives g = [d.sig gives]; [l add:[Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol]]; break; }
-            case LaterMade: b.why = d.symbol; return b;
+            case LaterMade: b.why = d.symbol; return NO;
         }
     }
+    return YES;
+}
++ (Building *)finished:(Overall *)o
+{
+    Building *b = [[Building alloc] init]; if (![Building link:o into:b]) { return b; }
+    Linked *l = b.linked; Flat *p = o.program;
     [Unused leaveOut:l]; [Alone run:l]; [Threads run:l program:p];
     if ([o failed]) { return b; }
     Proved *last = [[Proved alloc] init]; last.program = l; [last run:p];
     if ([o failed]) { return b; }
+    [b gather:o]; return b;
+}
+- (void)gather:(Overall *)o
+{
+    Building *b = self; Linked *l = self.linked; Flat *p = o.program;
     for (Callable *c in l.all) {
         if (c.made) { [b.all addObject:[Emittable function:c.made symbol:c.symbol]]; continue; }
         UInteger k = [o.places of:c.symbol]; Definition *d = o.all[k - 1];
@@ -108,7 +128,6 @@
         else if (d.kind == ForeignMade) { [b.all addObject:[Emittable foreign:[Building foreign:d.sig narrow:p.narrow] symbol:c.symbol]]; }
         else { [b.all addObject:[Emittable system:c.symbol]]; }
     }
-    return b;
 }
 - (void)improve:(Asked)how
 {
