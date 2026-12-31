@@ -116,7 +116,7 @@
                 // a number that follows `i`: the last one is the largest. The mask changes nothing then, and tells LLVM that it fits
                 UInt64 most = e.to == IntNumber ? 2147483647 : e.to == UInt32Number ? 4294967295 : 4611686018427387903;
                 [self ask:[Put is:[Swept word:@".until"] atMost:[Val count:(most - a.more) / a.by]]];
-                return [Val from:UInt64Number to:e.to of:[Val make:BitAnd of:a.value and:[Val count:most]]];
+                return [Val from:UInt64Number to:e.to of:[Val make:And of:a.value and:[Val count:most]]];
             }
         }
     }

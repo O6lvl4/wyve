@@ -729,7 +729,8 @@
     BOOL isBig = w.big.length > 0;
     if (isBig && (w.notes > 0 || w.ends.count > 0)) { return nil; }
     // what lies next to each other comes one after the other only in a loop that goes up by one
-    BOOL isNear = YES; BOOL allWithin = YES;
+    BOOL isNear = YES; BOOL allWithin = YES; BOOL forks = NO;
+    for (Code *x in all) { if (x.kind == IfCode) { forks = YES; } }
     for (Route *r in w.ways) { if (r.beside.kind == FarBeside || r.beside.kind == LooseBeside) { isNear = NO; } if (![r.limit isEqualToString:@"#within"]) { allWithin = NO; } }
     // `s += xs[i]` and nothing else
     Code *only = [Sweeping onlySet:all]; Ran *run = nil;
@@ -749,7 +750,7 @@
     BOOL inSteps = run ? YES : NO; BOOL asks = w.note || w.wide || w.ends.count > 0 || w.totals.count > 0 || longs.count > 0 || isBig;
     // where all are known to be within, LLVM has nothing left to learn about places
     if (!asks && allWithin) { return nil; }
-    if (w.ways.count == 0 || !(asks || [Rounds hasForks:all] || w.beside.count > 0 || h.kind != VarVal || u.less > 0)) { return nil; }
+    if (w.ways.count == 0 || !(asks || forks || w.beside.count > 0 || h.kind != VarVal || u.less > 0)) { return nil; }
     // on Arm there is an instruction for the sums of `run`
     MutableArray<Code *> *many = [MutableArray array]; BOOL hasMany = NO;
     if (longs.count == 0 && !inSteps && isNear) { MutableArray<Code *> *more = [Sweeping packed:f sweep:w body:all]; if (more) { [many addObjectsFromArray:more]; hasMany = YES; } }

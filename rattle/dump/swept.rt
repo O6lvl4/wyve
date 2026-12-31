@@ -1,0 +1,99 @@
+//! `dump swept <folder> <file>…`: what each way of `sweep.rt` makes of every loop, for `Sweep.wyv`, `Sweeping.wyv` and `Bounding.wyv` to be held against.
+//! `<n>.swept.before` has the functions with a loop, as they are once `told_facts` was there, and `<n>.swept.after` what becomes of each loop, for x86 and
+//! for Arm. A way that says nothing about a loop writes `none`.
+
+use crate::stages::*;
+use crate::typed::{code, fun, value};
+use std::fs;
+use wyve::load::Files;
+use wyve::program::Program;
+use wyve::sweep::*;
+use wyve::typed::*;
+
+fn made(name: &str, c: Option<Code>, out: &mut Out) {
+    text(name, out);
+    match c {
+        Some(c) => code(&c, out),
+        None => text("none", out),
+    }
+}
+
+fn ways(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, out: &mut Out) {
+    made("-- swept", swept(f, c, b, signs, pairs), out);
+    made("-- turned", turned(f, c, b, signs, pairs), out);
+    made("-- written out", written_out(f, c, b, signs, pairs), out);
+    made("-- sought", sought(f, c, b, signs, pairs), out);
+    made("-- bounded", bounded(c, b, signs, pairs, &|c, b| Code::While(c.clone(), Box::new(b.clone()))), out);
+}
+
+pub fn written(folder: &str, at: usize, path: &str) {
+    let mut files = Files::none();
+    if files.load(path).is_err() {
+        return;
+    }
+    let p = match files.join() {
+        Ok(j) => Program::of(j),
+        Err(_) => return,
+    };
+    let Ok(p) = p.elab_plain() else { return };
+    let mut all = Vec::new();
+    for (_, d) in p.iter() {
+        if let Def::Fun(f) = d {
+            let mut f = f.clone();
+            f.body = wyve::opt::told_facts(&f.body);
+            let mut loops = Vec::new();
+            f.body.each(&mut |s| if let Code::While(c, b) = s {
+                loops.push((c.clone(), (**b).clone()));
+            });
+            if !loops.is_empty() {
+                all.push((f, loops));
+            }
+        }
+    }
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    number(all.len() as u64, &mut before);
+    for (f, loops) in all.iter() {
+        fun(f, &mut before);
+        for (k, (c, b)) in loops.iter().enumerate() {
+            text(&format!("== loop {} of {}", k, f.symbol), &mut after);
+            ways(f, c, b, true, false, &mut after);
+            ways(f, c, b, false, true, &mut after);
+            text("-- unsigned", &mut after);
+            match unsigned(c, b) {
+                Some(u) => {
+                    u.fits.iter().for_each(|e| value(e, &mut after));
+                    code(&u.first, &mut after);
+                    value(&u.test, &mut after);
+                    code(&u.body, &mut after);
+                    code(&u.last, &mut after);
+                }
+                None => text("none", &mut after),
+            }
+            text("-- alone", &mut after);
+            match alone(c, b) {
+                Some(u) => {
+                    u.fits.iter().for_each(|e| value(e, &mut after));
+                    code(&all_then(u.first, Code::Skip), &mut after);
+                    code(&u.body, &mut after);
+                    code(&u.last, &mut after);
+                }
+                None => text("none", &mut after),
+            }
+            text("-- up to", &mut after);
+            match up_to(c, b) {
+                Some(u) => {
+                    value(&u.least, &mut after);
+                    u.from.iter().for_each(|e| value(e, &mut after));
+                    text(&u.to, &mut after);
+                    value(&u.end, &mut after);
+                    value(&u.test, &mut after);
+                }
+                None => text("none", &mut after),
+            }
+        }
+    }
+    before.push(String::new());
+    after.push(String::new());
+    let _ = fs::write(format!("{folder}/{at}.swept.before"), before.join("\n"));
+    let _ = fs::write(format!("{folder}/{at}.swept.after"), after.join("\n"));
+}

@@ -79,6 +79,12 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (BOOL)is:(Val *)e word:(String *)x;
 + (BOOL)is:(Val *)e number:(UInt64)k;
 + (String *)beside:(UInteger)k;
+/// An `int` as the bits of a literal, and back
++ (UInt64)bitsOf:(Int64)n;
++ (Int64)intOf:(UInt64)bits;
+/// The same of an `Int64`
++ (UInt64)wideBitsOf:(Int64)n;
++ (Int64)wideIntOf:(UInt64)bits;
 /// Something that cannot be worked out, so that the program stops there
 + (Code *)stop;
 /// Assignments and branches, and nothing else: how many, or -1
@@ -118,6 +124,10 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b { return [Rounds when:c then:a otherwise:b]; }
 + (BOOL)is:(Val *)e word:(String *)x { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:x]; }
 + (BOOL)is:(Val *)e number:(UInt64)k { return e.kind == LitVal && e.type == UInt64Number && e.bits == k; }
++ (UInt64)bitsOf:(Int64)n { return n < 0 ? 4294967296 - (UInt64)(0 - n) : (UInt64)n; }
++ (UInt64)wideBitsOf:(Int64)n { return n < 0 ? UINT64_MAX - (UInt64)(-1 - n) : (UInt64)n; }
++ (Int64)wideIntOf:(UInt64)bits { return bits > INT64_MAX ? -1 - (Int64)(UINT64_MAX - bits) : (Int64)bits; }
++ (Int64)intOf:(UInt64)bits { Int64 n = (Int64)(bits % 4294967296); return n >= 2147483648 ? n - 4294967296 : n; }
 + (String *)beside:(UInteger)k { return [String stringWithFormat:@".beside.%zu", k]; }
 + (Code *)stop { return [Code set:IntNumber name:@".swept" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]]; }
 + (Int64)simple:(Array<Code *> *)all
@@ -275,13 +285,13 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     Val *a = e.parts[0]; Val *b = e.parts[1]; BOOL isLast = b.kind == LitVal && b.type == IntNumber;
     if (!isLast && !(a.kind == LitVal && a.type == IntNumber)) { return e; }
     Val *x = [Treads of:isLast ? a : b into:out]; Tread *t = [[Tread alloc] init];
-    t.op = e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul; t.by = (int)(UInt32)(isLast ? b.bits : a.bits); t.isFirst = !isLast; [out addObject:t];
+    t.op = e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul; t.by = (int)[Swept intOf:isLast ? b.bits : a.bits]; t.isFirst = !isLast; [out addObject:t];
     return x;
 }
 + (Val *)take:(Array<Tread *> *)all from:(Val *)x
 {
     Val *r = x;
-    for (Tread *t in all) { Val *k = [Swept number:IntNumber is:(UInt64)(UInt32)t.by]; r = t.isFirst ? [Swept int:t.op of:k and:r] : [Swept int:t.op of:r and:k]; }
+    for (Tread *t in all) { Val *k = [Swept number:IntNumber is:[Swept bitsOf:(Int64)t.by]]; r = t.isFirst ? [Swept int:t.op of:k and:r] : [Swept int:t.op of:r and:k]; }
     return r;
 }
 /// `a / k` for a `k` above 0, rounded up, and down
@@ -617,7 +627,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 /// 1 or -1 for what is known to be above or below 0, else 0
 - (int)signOf:(Val *)k
 {
-    if (k.kind == LitVal) { int n = (int)(UInt32)k.bits; return n > 0 ? 1 : n < 0 ? -1 : 0; }
+    if (k.kind == LitVal) { Int64 n = [Swept intOf:k.bits]; return n > 0 ? 1 : n < 0 ? -1 : 0; }
     return k.kind == VarVal && k.type == IntNumber && [self.raised containsObject:k.name] ? 1 : 0;
 }
 - (void)mostAndLeast:(Val *)e op:(Op)op with:(Val *)k first:(BOOL)first
@@ -651,7 +661,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (self.signs && hi - lo >= 2147483648) { return nil; }
     x = [self calm:x];
     if (!x) { return nil; }
-    x = [self named:IntNumber of:x]; self.notes += 1; Val *low = [Swept number:IntNumber is:(UInt64)(UInt32)(int)lo]; Val *high = [Swept number:IntNumber is:(UInt64)(UInt32)(int)hi];
+    x = [self named:IntNumber of:x]; self.notes += 1; Val *low = [Swept number:IntNumber is:[Swept bitsOf:lo]]; Val *high = [Swept number:IntNumber is:[Swept bitsOf:hi]];
     if (self.signs) {
         // As they are less than 2^31 apart, one of these is below 0 just if `x` is not between them, also where it goes round
         self.note = YES; [self note:IntNumber name:@".note" with:[Swept int:BitOr of:[Swept int:WrapSub of:high and:x] and:[Swept int:WrapSub of:x and:low]]];
@@ -720,7 +730,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
             }
             // by a number that is known, and neither 0 nor -1
             Val *k = e.parts[1];
-            if (t == IntNumber && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == IntNumber && (UInt32)k.bits != 0 && (UInt32)k.bits != UINT32_MAX) {
+            if (t == IntNumber && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == IntNumber && [Swept intOf:k.bits] != 0 && [Swept intOf:k.bits] != -1) {
                 Val *a = [self calm:e.parts[0]]; return a ? [Swept int:e.op of:a and:k] : nil;
             }
             if (isPoint) { return [self calmParts:e]; }
@@ -802,15 +812,15 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 /// `x * 3` in 64 bits: from which to which `x` it fits is worked out here
 - (Val *)calmTimes:(Val *)e
 {
-    BOOL last = e.parts[1].kind == LitVal; Val *x = last ? e.parts[0] : e.parts[1]; Int64 k = (Int64)(last ? e.parts[1].bits : e.parts[0].bits); Number t = Int64Number;
+    BOOL last = e.parts[1].kind == LitVal; Val *x = last ? e.parts[0] : e.parts[1]; Int64 k = [Swept wideIntOf:last ? e.parts[1].bits : e.parts[0].bits]; Number t = Int64Number;
     if (k > -2 && k < 2) { return nil; }
     Int64 lo = k > 0 ? INT64_MIN / k : INT64_MAX / k; Int64 hi = k > 0 ? INT64_MAX / k : INT64_MIN / k;
     x = [self calm:x];
     if (!x) { return nil; }
     x = [self named:t of:x]; self.notes += 1;
     // they are less than 2^63 apart, so one of these is below 0 just if `x` is not between them
-    [self noted:t odd:[Swept make:t op:BitOr of:[Swept make:t op:WrapSub of:[Swept number:t is:(UInt64)hi] and:x] and:[Swept make:t op:WrapSub of:x and:[Swept number:t is:(UInt64)lo]]]];
-    return [Swept make:t op:WrapMul of:x and:[Swept number:t is:(UInt64)k]];
+    [self noted:t odd:[Swept make:t op:BitOr of:[Swept make:t op:WrapSub of:[Swept number:t is:[Swept wideBitsOf:hi]] and:x] and:[Swept make:t op:WrapSub of:x and:[Swept number:t is:[Swept wideBitsOf:lo]]]]];
+    return [Swept make:t op:WrapMul of:x and:[Swept number:t is:[Swept wideBitsOf:k]]];
 }
 /// `a + b` and `a - b` in 64 bits, or without a sign
 - (Val *)calmLong:(Val *)e

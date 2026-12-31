@@ -42,6 +42,10 @@ fn flat(f: &Flat, out: &mut Out) {
     names(&f.reads, out);
 }
 
+pub fn value(v: &Val, out: &mut Out) {
+    val(v, out);
+}
+
 /// The kinds are numbered by their names, and the parts of each come last.
 fn val(v: &Val, out: &mut Out) {
     let line = |out: &mut Out, all: &[&str]| all.iter().for_each(|s| text(s, out));
@@ -65,7 +69,21 @@ fn val(v: &Val, out: &mut Out) {
             yes(h.is_some(), out);
         }
         // only the optimizer makes these
-        Val::Run(..) | Val::Apart(..) => text("later", out),
+        Val::Run(a, n, _, _, k) => {
+            line(out, &["run", Number::UInt64.name(), a, n]);
+            number(*k as u64, out);
+        }
+        Val::Apart(a, b, m) => {
+            line(out, &["apart", Number::UInt64.name(), &a.0, &a.1]);
+            yes(b.is_some(), out);
+            val(&a.2, out);
+            // the second array as what is loaded from it
+            if let Some(b) = b {
+                line(out, &["load", Number::Int.name(), &b.0, &b.1]);
+                val(&b.2, out);
+            }
+            return val(m, out);
+        }
     }
     v.parts().into_iter().for_each(|p| val(p, out));
 }

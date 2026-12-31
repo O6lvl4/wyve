@@ -1,0 +1,67 @@
+// Reads what `dump swept` writes, and prints what `Sweeping.wyv` and `Bounding.wyv` make of each loop in it.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Rounds.wyv"
+#import "Sweep.wyv"
+#import "Sweeping.wyv"
+#import "Bounding.wyv"
+
+@interface Shown
++ (void)made:(String *)name code:(Array<Code *> *)all;
++ (void)none:(String *)name;
++ (void)values:(Array<Val *> *)all;
++ (void)ways:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs;
++ (void)loop:(Code *)w of:(Fun *)f;
+@end
+@implementation Shown
++ (void)made:(String *)name code:(Array<Code *> *)all { [Writer text:name]; [Writer codes:all]; }
++ (void)none:(String *)name { [Writer text:name]; [Writer text:@"none"]; }
++ (void)values:(Array<Val *> *)all { for (Val *v in all) { [Writer value:v]; } }
++ (void)ways:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
+{
+    MutableArray<Code *> *a = [Sweeping swept:f while:c body:b signs:signs pairs:pairs];
+    if (a) { [Shown made:@"-- swept" code:a]; } else { [Shown none:@"-- swept"]; }
+    MutableArray<Code *> *t = [Sweeping turned:f while:c body:b signs:signs pairs:pairs];
+    if (t) { [Shown made:@"-- turned" code:t]; } else { [Shown none:@"-- turned"]; }
+    MutableArray<Code *> *o = [Sweeping writtenOut:f while:c body:b signs:signs pairs:pairs];
+    if (o) { [Shown made:@"-- written out" code:o]; } else { [Shown none:@"-- written out"]; }
+    MutableArray<Code *> *s = [Sweeping sought:f while:c body:b signs:signs pairs:pairs];
+    if (s) { [Shown made:@"-- sought" code:s]; } else { [Shown none:@"-- sought"]; }
+    Bounding *n = [Bounding loop:c body:b signs:signs pairs:pairs];
+    if (!n) { [Shown none:@"-- bounded"]; return; }
+    MutableArray<Code *> *all = [n before]; Code *quick = [Swept repeat:[Put is:[Swept word:n.w.i] below:[Swept word:@".until"]] body:n.round];
+    [all addObject:[Swept when:[Put is:@".fine" number:1] then:@[quick] otherwise:@[[Swept repeat:c body:b]]]]; [Shown made:@"-- bounded" code:all];
+}
++ (void)loop:(Code *)w of:(Fun *)f
+{
+    Val *c = w.values[0]; [Shown ways:f while:c body:w.body signs:YES pairs:NO]; [Shown ways:f while:c body:w.body signs:NO pairs:YES];
+    Anew *u = [Sweeping unsigned:c body:w.body];
+    if (u) { [Writer text:@"-- unsigned"]; [Shown values:u.fits]; [Writer codes:u.first]; [Writer value:u.test]; [Writer codes:u.body]; [Writer codes:u.last]; } else { [Shown none:@"-- unsigned"]; }
+    Anew *a = [Sweeping alone:c body:w.body];
+    if (a) { [Writer text:@"-- alone"]; [Shown values:a.fits]; [Writer codes:a.first]; [Writer codes:a.body]; [Writer codes:a.last]; } else { [Shown none:@"-- alone"]; }
+    UpTo *t = [Sweeping upTo:c body:w.body];
+    if (!t) { [Shown none:@"-- up to"]; return; }
+    [Writer text:@"-- up to"]; [Writer value:t.least]; if (t.from) { [Writer value:t.from]; }
+    [Writer text:t.to]; [Writer value:t.end]; [Writer value:t.test];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *paths = ProcessInfo.arguments;
+    for (UInteger i = 1; i < paths.count; i++) {
+        Result<String *> *text = [String stringWithContentsOfFile:paths[i]];
+        if (!text.ok) { return 1; }
+        Reading *r = [[Reading alloc] init]; [r take:text.value]; UInt64 count = [r number];
+        for (UInt64 k = 0; k < count; k++) {
+            @autoreleasepool {
+                Fun *f = [r function]; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:f.body into:each]; int n = 0;
+                for (Code *c in each) { if (c.kind == WhileCode) { [Writer text:[String stringWithFormat:@"== loop %d of %@", n, f.symbol]]; [Shown loop:c of:f]; n += 1; } }
+            }
+        }
+    }
+    return 0;
+}
