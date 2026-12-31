@@ -255,6 +255,15 @@ fn picks_number(e: &Expr) -> bool {
 /// The one method of a string that is not in its @interface
 const PART: &str = "substringFrom:length:";
 
+/// Is it made of written numbers and choices between them, so that no part of it has a type of its own?
+fn is_bare(e: &Expr) -> bool {
+    match e {
+        Expr::Cond(_, a, b) => is_bare(a) && is_bare(b),
+        Expr::Binary(op, a, b) => !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or) && is_bare(a) && is_bare(b),
+        e => only_numbers(e),
+    }
+}
+
 /// In a `? :` of plain numbers these are of the type that is needed.
 fn fit(e: &Expr, t: Number) -> Expr {
     if is_float(t) || t == Number::Bool {
@@ -269,6 +278,8 @@ fn fit(e: &Expr, t: Number) -> Expr {
     match e {
         Expr::Cond(c, a, b) => Expr::Cond(c.clone(), arm(a), arm(b)),
         Expr::Binary(op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) => eb(*op, fit(a, t), fit(b, t)),
+        // one side with a type of its own says what the other is, see `fitted`
+        Expr::Binary(op, a, b) if matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr) && is_bare(a) && is_bare(b) => eb(*op, fit(a, t), fit(b, t)),
         e => e.clone(),
     }
 }

@@ -437,12 +437,15 @@ trap:
 ; What was noted since goes, if nobody has it now, and with it what only that had.
 ; The same where up to four variables see an object, which stays if nobody else has it. The other way is to `hold` them meanwhile. This
 ; is quicker on x86, where many additions to one number wait for each other, and slower on Apple's chips.
-define linkonce_odr void @Wyve$Heap_drain_but_and_and_and_(i64 %mark0, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
+; What a variable has is noted below the mark, where the next pool in a loop does not look. So where more than 16 such notes are left
+; since the mark `turns` from before the loop, it goes on from there. One note is enough for each of them, so at most four stay.
+define linkonce_odr void @Wyve$Heap_drain_since_but_and_and_and_(i64 %mark0, i64 %turns, i64 %a, i64 %b, i64 %c, i64 %d) nounwind alwaysinline {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %p.many = getelementptr %wyve.heap, ptr %h, i64 0, i32 1
   br label %next
 next:
-  %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark.up, %keep ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
+  %mark = phi i64 [ %mark0, %0 ], [ %mark, %had ], [ %mark, %keep ], [ %mark.next, %keep.one ], [ %mark, %free ], [ %mark, %maybe ], [ %mark, %list ]
+  %kept = phi i32 [ 0, %0 ], [ %kept, %had ], [ %kept, %keep ], [ %kept.next, %keep.one ], [ %kept, %free ], [ %kept, %maybe ], [ %kept, %list ]
   %many = load i64, ptr %p.many
   %done = icmp ule i64 %many, %mark
   br i1 %done, label %out, label %one
@@ -467,6 +470,13 @@ look:
   %is.seen = or i1 %ab, %cd
   br i1 %is.seen, label %keep, label %gone
 keep:
+  %bit.cd = select i1 %is.c, i32 4, i32 8
+  %bit.bcd = select i1 %is.b, i32 2, i32 %bit.cd
+  %bit = select i1 %is.a, i32 1, i32 %bit.bcd
+  %was = and i32 %kept, %bit
+  %again = icmp ne i32 %was, 0
+  br i1 %again, label %next, label %keep.one
+keep.one:
   ; its note goes below what is still to be looked at
   %low.at = getelementptr i64, ptr %all, i64 %mark
   %other = load i64, ptr %low.at
@@ -474,6 +484,11 @@ keep:
   store i64 %object, ptr %low.at
   store i64 %many, ptr %p.many
   %mark.up = add i64 %mark, 1
+  %left = sub i64 %mark.up, %turns
+  %far = icmp ugt i64 %left, 16
+  %mark.next = select i1 %far, i64 %turns, i64 %mark.up
+  %kept.more = or i32 %kept, %bit
+  %kept.next = select i1 %far, i32 0, i32 %kept.more
   br label %next
 had:
   %said = or i32 %count, -2147483648

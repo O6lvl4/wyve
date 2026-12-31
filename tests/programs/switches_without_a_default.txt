@@ -78,3 +78,24 @@ error: not every path returns a value
 int main(void) { S s = [S new]; Log(@"%d", [s go]); return 0; }
 -- gives
 6
+== run 0 library_enum.wyv
+@interface T
++ (int)a:(ComparisonResult)c;
+@end
+@implementation T
++ (int)a:(ComparisonResult)c { switch (c) { case OrderedAscending: return 1; case OrderedSame: return 2; case OrderedDescending: return 3; } }
+@end
+int main(void) { Log(@"%d", [T a:[@"a" compare:@"b"]]); return 0; }
+-- gives
+1
+== check 1 library_enum_lacks.wyv
+@interface T
++ (int)a:(ComparisonResult)c;
+@end
+@implementation T
++ (int)a:(ComparisonResult)c { switch (c) { case OrderedAscending: return 1; case OrderedSame: return 2; } }
+@end
+int main(void) { Log(@"%d", [T a:[@"a" compare:@"b"]]); return 0; }
+-- gives
+error: this `switch` has nothing for `OrderedDescending`: add a `case`, or a `default`
+  --> @/library_enum_lacks.wyv:5

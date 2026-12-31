@@ -1,0 +1,58 @@
+# messages that change a struct in a dictionary and give back a string, a struct or a result
+== run 0 G.wyv
+@interface Account : Struct
+@property int money;
+@property String *owner;
+@property MutableArray<int> *log;
+- (Result<int> *)take:(int)n;
+- (String *)rename:(String *)to;
+- (int)add:(int)n;
+- (Account)split:(int)n;
+@end
+@implementation Account
+- (Result<int> *)take:(int)n { if (n > self.money) { return [Result error:NotFound]; } self.money -= n; [self.log addObject:n]; return [Result value:self.money]; }
+- (String *)rename:(String *)to { String *was = self.owner; self.owner = to; return was; }
+- (int)add:(int)n { self.money += n; return self.money; }
+- (Account)split:(int)n { Account a; a.money = n; a.owner = [self.owner stringByAppendingString:@"+"]; self.money -= n; return a; }
+@end
+@interface T
++ (String *)name:(int)i;
++ (void)say:(String *)a and:(int)n then:(String *)b;
++ (void)all:(MutableDictionary<int, Account> *)d;
+@end
+@implementation T
++ (String *)name:(int)i { return [String stringWithFormat:@"k%d", i]; }
++ (void)say:(String *)a and:(int)n then:(String *)b { Log(@"%@ %d %@", a, n, b); }
++ (void)all:(MutableDictionary<int, Account> *)d { String *was = [d[7] rename:@"Seven"]; Log(@"'%@' '%@' %zu", was, d[7].owner, d.count); }
+@end
+int main(void)
+{
+    MutableDictionary<String *, Account> *d = [MutableDictionary dictionary]; Account a; a.money = 10; a.owner = @"Ann"; d[@"ann"] = a;
+    Result<int> *r = [d[@"ann"] take:3]; if (r.ok) { Log(@"%d", r.value); }
+    Result<int> *none = [d[@"ann"] take:30]; Log(@"%d %d", none.ok, [[d[@"ann"] take:1] valueOr:-1]);
+    String *was = [d[@"ann"] rename:@"Bo"]; Log(@"%@ %@ %zu", was, d[@"ann"].owner, d[@"ann"].log.count);
+    // a key that was not there is there from now on
+    Log(@"'%@' %zu", [d[@"new"] rename:@"Cy"], d.count);
+    // in the order that they are written in
+    [T say:[d[@"new"] rename:@"Di"] and:[d[@"new"] add:5] then:[d[@"new"] rename:@"Ed"]]; Log(@"%@", d[@"new"].owner);
+    Account half = [d[@"ann"] split:4]; Log(@"%@ %d %d", half.owner, half.money, d[@"ann"].money);
+    if ([[d[@"ann"] rename:@"Fo"] isEqualToString:@"Bo"]) { Log(@"yes %@", d[@"ann"].owner); }
+    for (int i = 0; i < 50; i++) { String *k = [T name:i % 7]; String *b = [d[k] rename:[String stringWithFormat:@"v%d", i]]; if (i > 46) { Log(@"%@ %@ %zu", b, d[k].owner, d.count); } }
+    MutableDictionary<int, Account> *by = [MutableDictionary dictionary]; [T all:by]; [T all:by]; Log(@"%zu", by.count);
+    return 0;
+}
+-- gives
+7
+0 6
+Ann Bo 2
+'' 2
+Cy 5 Di
+Ed
+Bo+ 4 2
+yes Fo
+v40 v47 9
+v41 v48 9
+v42 v49 9
+'' 'Seven' 1
+'Seven' 'Seven' 1
+1

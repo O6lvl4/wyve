@@ -942,8 +942,16 @@ impl<'a> Tables<'a> {
     /// `s` with a name for what a method returns that changes a struct in a dictionary, as in `BOOL ok = [d[key] withdraw:3.0];`. That
     /// is sent before the statement, and so not where it may not be sent at all.
     fn changed_first(&self, s: &Stmt, nth: usize, first: &mut Vec<Stmt>) -> E<Stmt> {
-        if matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _) | Stmt::Do(_, _)) {
+        if matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _)) {
             return Ok(s.clone());
+        }
+        // a message in a line of its own is sent there, and only what it is given is looked through
+        if let Stmt::Do(e, l) = s {
+            let mut es = Vec::new();
+            for a in e.parts() {
+                es.push(self.sent_first(a, *l, nth, first)?);
+            }
+            return Ok(Stmt::Do(e.rebuilt(es), *l));
         }
         let mut es = Vec::new();
         for e in s.exprs() {
@@ -961,14 +969,22 @@ impl<'a> Tables<'a> {
         let e = e.rebuilt(es);
         if let Expr::Send(x, m, args) = &e {
             if let (Expr::Index(a, i), Some((d, t))) = (&**x, self.element(x)) {
-                if let (true, Some(n), Some(Table::Structs(own, true))) = (self.shapes.is_changing(&t, m), self.shapes.number_of(&t, m), self.lookup(&d)) {
-                    let result = format!("sent${nth}_{}", first.len());
+                if let (true, Some(Table::Structs(own, true))) = (self.shapes.is_changing(&t, m), self.lookup(&d)) {
                     let values = structs_of(&d);
-                    let to = index(&format!("{}{}", values, &a[d.len()..]), var(".at"));
-                    let last = Stmt::Set(result.clone(), false, Expr::Send(Box::new(to), m.clone(), self.pass(line, args)?), line);
+                    let whose = format!("{}{}", values, &a[d.len()..]);
+                    // what gives no number is sent in the statement, to a place that is found before; and so is all that comes after it
+                    let is_later = first.iter().any(|s| matches!(s, Stmt::Declare(_, x, _, _) if x.starts_with("there$")));
+                    let number = self.shapes.number_of(&t, m).filter(|_| !is_later);
+                    let result = format!("{}${nth}_{}", if number.is_some() { "sent" } else { "there" }, first.len());
+                    let n = number.unwrap_or(Number::UInt64);
+                    let value = match number {
+                        Some(_) => Expr::Send(Box::new(index(&whose, var(".at"))), m.clone(), self.pass(line, args)?),
+                        None => var(".at"),
+                    };
+                    let last = Stmt::Set(result.clone(), false, value, line);
                     first.push(Stmt::Declare(n, result.clone(), none_of(n), line));
                     first.push(self.with(&d, &values, self.shapes.zero(own), self.expr(line, i)?, line, None, last));
-                    return Ok(var(&result));
+                    return Ok(if number.is_some() { var(&result) } else { Expr::Send(Box::new(index(&whose, var(&result))), m.clone(), args.clone()) });
                 }
             }
         }
