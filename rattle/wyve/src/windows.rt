@@ -3,6 +3,9 @@
 //! Eight numbers from `i` on are four from `i` on and four from `i + 4` on, and these are there already, as the next vector needs them as well. So 8
 //! take 4 instructions and not 7, and 16 take 6 and not 15. That may be done in any order if all numbers are so small that no sum of
 //! them can go too far. A processor for Arm tells that with one more instruction: it multiplies by 8, and leaves a mark if that does not fit.
+//!
+//! Where a number is larger, its sums mostly fit all the same. Then all are added up in the order of the source, each step with a mark, and what is
+//! left of the array is taken that way from the start.
 
 use crate::parallel::WITHIN;
 use crate::sweep::{added, listed, reads, until, without_step};
@@ -21,6 +24,7 @@ const SAID: &str = ".window.said";
 const MANY: &str = ".window.many";
 const AT: &str = ".window.at";
 const GOES: &str = ".window.goes";
+const LARGE: &str = ".window.large";
 /// How many sums at once: if a number is large, these are for nothing
 const ROWS: u64 = 512;
 
@@ -39,13 +43,11 @@ fn bits_for(wide: usize) -> u32 {
     usize::BITS - (wide - 1).leading_zeros()
 }
 
-/// What the function does: the sums, or nothing if a number is so large that a sum may not fit.
-pub fn sums(xs: &[i32], wide: usize) -> Option<Vec<i32>> {
+/// What the function does: the sums, or nothing if one does not fit on the way. And whether a number is so large that this had to be asked.
+pub fn sums(xs: &[i32], wide: usize) -> (bool, Option<Vec<i32>>) {
     let by = bits_for(wide);
-    if xs.iter().any(|x| x.checked_mul(1 << by).is_none()) {
-        return None;
-    }
-    Some(xs.windows(wide).map(|w| w.iter().sum()).collect())
+    let large = xs.iter().any(|x| x.checked_mul(1 << by).is_none());
+    (large, xs.windows(wide).map(|w| w.iter().try_fold(0i32, |s, x| s.checked_add(*x))).collect())
 }
 
 fn uv(x: &str) -> Val {
@@ -94,7 +96,7 @@ pub fn windowed(c: &Val, b: &Code) -> Option<Code> {
         return None;
     }
     let from = |a: &String| (a.clone(), String::from(WITHIN), uv(row));
-    let said = Packed { said: String::from(SAID), to: Some(from(out)), from: vec![from(a)], with: Vec::new(), count: uv(MANY), how: format!("{BESIDE}{wide}") };
+    let said = Packed { said: String::from(SAID), to: Some(from(out)), from: vec![from(a)], with: vec![Val::Conv(WORD, T, Box::new(uv(LARGE)))], count: uv(MANY), how: format!("{BESIDE}{wide}") };
     let after = bin(Op::Wrap, uv(row), uv(MANY));
     let mut done = set_word(row, after.clone());
     if !matches!(e, Val::Var(T, x) if x == sum) {
@@ -104,12 +106,12 @@ pub fn windowed(c: &Val, b: &Code) -> Option<Code> {
         let round = seq(own, seq(Code::Store(T, out.clone(), within, uv(AT), e.clone()), set_word(AT, bin(Op::Wrap, uv(AT), u64_of(1)))));
         done = seq(set_word(AT, uv(row)), seq(Code::While(cmp(WORD, Op::Lt, uv(AT), after), Box::new(round)), done));
     }
-    let on = branch(cmp(WORD, Op::Eq, uv(SAID), u64_of(0)), done, set_word(GOES, u64_of(0)));
+    let on = branch(cmp(WORD, Op::Lt, uv(SAID), u64_of(2)), seq(done, set_word(LARGE, uv(SAID))), set_word(GOES, u64_of(0)));
     let left = bin(Op::WrapSub, bin(Op::WrapSub, end.clone(), uv(row)), u64_of(1));
     let turn = seq(set_word(MANY, bin(Op::Min, left.clone(), u64_of(ROWS))), seq(Code::Packed(said), on));
     // the function takes no less than 4
     let goes = Val::Bin(Number::Bool, Op::And, Box::new(cmp(WORD, Op::Ne, uv(GOES), u64_of(0))), Box::new(cmp(WORD, Op::Lt, u64_of(4), left)));
-    let quick = seq(set_word(GOES, u64_of(1)), Code::While(goes, Box::new(turn)));
+    let quick = seq(set_word(LARGE, u64_of(0)), seq(set_word(GOES, u64_of(1)), Code::While(goes, Box::new(turn))));
     let asks = vec![
         cmp(WORD, Op::Lt, uv(row), end.clone()),
         // so that none of the others goes round
@@ -183,6 +185,21 @@ impl Lines {
         self.line(&format!("store {V} {all}, ptr %far, align 16"));
     }
 
+    /// A sum that leaves a mark if it does not fit.
+    fn marked(&mut self, a: &str, b: &str) -> String {
+        if self.arm {
+            return self.set(&format!("call {V} @llvm.aarch64.neon.sqadd.v4i32({V} {a}, {V} {b})"));
+        }
+        let s = self.add(a, b);
+        let x = self.set(&format!("xor {V} {a}, {s}"));
+        let y = self.set(&format!("xor {V} {b}, {s}"));
+        let both = self.set(&format!("and {V} {x}, {y}"));
+        let had = self.set(&format!("load {V}, ptr %over, align 16"));
+        let all = self.set(&format!("or {V} {had}, {both}"));
+        self.line(&format!("store {V} {all}, ptr %over, align 16"));
+        s
+    }
+
     /// Adds to each kind as many vectors as `need` says. A sum of 16 needs those of 8, and so on.
     fn more(&mut self, s: &mut Sums, need: &[usize; 4], i: &str) {
         while s.all[0].len() < need[0] {
@@ -211,10 +228,10 @@ impl Lines {
     }
 }
 
-/// The function for `wide` numbers. It gives 0 if all is done. If it gives 2, the rounds have to be taken in another way, and all that they read
-/// is as it was: a number is large, or what is written lies in what is read.
+/// The function for `wide` numbers. It gives 0 if all is done, and 1 if it is, but a number is large: the next time it should be told so. If it gives
+/// 2, the rounds have to be taken in another way, and all that they read is as it was: a sum does not fit, or what is written lies in what is read.
 pub fn function(wide: usize, arm: bool) -> String {
-    let mut w = Lines { out: format!("\ndefine internal i64 @wyve_packed_{BESIDE}{wide}(ptr %o, ptr nocapture readonly %x0, i64 %n) nounwind noinline {{\nstart:\n"), n: 0, wide, arm };
+    let mut w = Lines { out: format!("\ndefine internal i64 @wyve_packed_{BESIDE}{wide}(ptr %o, ptr nocapture readonly %x0, i32 %large, i64 %n) nounwind noinline {{\nstart:\n"), n: 0, wide, arm };
     // 13 are 8, and 4 from the eighth on, and 1: which kind, and from where on
     let mut parts: Vec<(usize, usize)> = Vec::new();
     let mut from = 0;
@@ -238,8 +255,10 @@ pub fn function(wide: usize, arm: bool) -> String {
     // the last number that a round of sixteen reads is this many from its first
     let reach = 16 + 4 * kept[0];
     if !arm {
-        w.line(&format!("%far = alloca {V}, align 16"));
-        w.line(&format!("store {V} zeroinitializer, ptr %far, align 16"));
+        for x in ["far", "over"] {
+            w.line(&format!("%{x} = alloca {V}, align 16"));
+            w.line(&format!("store {V} zeroinitializer, ptr %{x}, align 16"));
+        }
     }
     w.line(&format!("%all = add i64 %n, {}", wide - 1));
     w.line("%to = getelementptr inbounds i32, ptr %o, i64 %n");
@@ -254,6 +273,9 @@ pub fn function(wide: usize, arm: bool) -> String {
         w.line("%without = and i64 %was, -134217729");
         w.line("call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %without)");
     }
+    w.line("%known = icmp ne i32 %large, 0");
+    w.line("br i1 %known, label %each, label %small");
+    w.label("small");
     w.line(&format!("%long = icmp ugt i64 %all, {reach}"));
     w.line("%some = icmp uge i64 %n, 16");
     w.line("%both = and i1 %long, %some");
@@ -297,7 +319,7 @@ pub fn function(wide: usize, arm: bool) -> String {
     w.out.insert_str(top, &phis);
     // four at a time, each by itself, and the last four once more
     w.label("rest");
-    w.line("%from = phi i64 [ 0, %fine ], [ %next, %loop ]");
+    w.line("%from = phi i64 [ 0, %small ], [ %next, %loop ]");
     w.line("%last = sub i64 %n, 4");
     w.line("%left = icmp ult i64 %from, %n");
     w.line("br i1 %left, label %few, label %done");
@@ -325,24 +347,85 @@ pub fn function(wide: usize, arm: bool) -> String {
     if arm {
         w.line("%mark = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
         w.line("%bit = and i64 %mark, 134217728");
-        w.line("%large = icmp ne i64 %bit, 0");
+        w.line("%odd = icmp ne i64 %bit, 0");
     } else {
         w.line(&format!("%seen = load {V}, ptr %far, align 16"));
         w.line(&format!("%one = call i32 @llvm.vector.reduce.or.v4i32({V} %seen)"));
-        w.line(&format!("%large = icmp uge i32 %one, {}", 1u64 << (32 - bits_for(wide))));
+        w.line(&format!("%odd = icmp uge i32 %one, {}", 1u64 << (32 - bits_for(wide))));
     }
-    w.line("br i1 %large, label %not, label %well");
+    w.line("br i1 %odd, label %again, label %well");
     w.label("well");
     w.line("ret i64 0");
-    w.label("not");
+    w.label("again");
     if arm {
-        // whoever looks at the mark next would take it for its own
         w.line("%off = and i64 %mark, -134217729");
         w.line("call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %off)");
     }
-    w.line("br label %no");
+    w.line("br label %each");
+    in_order(&mut w);
     w.label("no");
     w.line("ret i64 2");
     w.out.push_str("}\n");
     w.out
+}
+
+/// All sums once more, or for the first time where it is known that numbers are large: each from its first number to its last, as in the source.
+fn in_order(w: &mut Lines) {
+    let wide = w.wide;
+    w.label("each");
+    w.line("%sixteen = and i64 %n, -16");
+    w.line("%enough = icmp ne i64 %sixteen, 0");
+    w.line("br i1 %enough, label %many, label %tail");
+    w.label("many");
+    w.line("%m = phi i64 [ 0, %each ], [ %m.next, %many ]");
+    let xs: Vec<String> = (0..12 + wide).map(|k| w.load("%m", k)).collect();
+    for k in 0..4 {
+        let mut sum = xs[4 * k].clone();
+        for x in xs[4 * k + 1..4 * k + wide].iter() {
+            sum = w.marked(&sum, x);
+        }
+        let p = w.at("o", "%m", 4 * k);
+        w.line(&format!("store {V} {sum}, ptr {p}, align 4"));
+    }
+    w.line("%m.next = add nuw i64 %m, 16");
+    w.line("%m.more = icmp ult i64 %m.next, %sixteen");
+    w.line("br i1 %m.more, label %many, label %tail");
+    w.label("tail");
+    w.line("%t0 = phi i64 [ 0, %each ], [ %sixteen, %many ]");
+    w.line("%t.last = sub i64 %n, 4");
+    w.line("%t.left = icmp ult i64 %t0, %n");
+    w.line("br i1 %t.left, label %four, label %over.all");
+    w.label("four");
+    w.line("%t = phi i64 [ %t0, %tail ], [ %t.next, %four ]");
+    w.line("%t.at = call i64 @llvm.umin.i64(i64 %t, i64 %t.last)");
+    let mut sum = w.load("%t.at", 0);
+    for k in 1..wide {
+        let one = w.load("%t.at", k);
+        sum = w.marked(&sum, &one);
+    }
+    let p = w.at("o", "%t.at", 0);
+    w.line(&format!("store {V} {sum}, ptr {p}, align 4"));
+    w.line("%t.next = add nuw i64 %t, 4");
+    w.line("%t.more = icmp ult i64 %t.next, %n");
+    w.line("br i1 %t.more, label %four, label %over.all");
+    w.label("over.all");
+    if w.arm {
+        w.line("%mark2 = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
+        w.line("%bit2 = and i64 %mark2, 134217728");
+        w.line("%odd2 = icmp ne i64 %bit2, 0");
+    } else {
+        w.line(&format!("%seen2 = load {V}, ptr %over, align 16"));
+        w.line(&format!("%one2 = call i32 @llvm.vector.reduce.or.v4i32({V} %seen2)"));
+        w.line("%odd2 = icmp slt i32 %one2, 0");
+    }
+    w.line("br i1 %odd2, label %not, label %fits");
+    w.label("fits");
+    w.line("ret i64 1");
+    w.label("not");
+    if w.arm {
+        // whoever looks at the mark next would take it for its own
+        w.line("%off2 = and i64 %mark2, -134217729");
+        w.line("call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %off2)");
+    }
+    w.line("br label %no");
 }

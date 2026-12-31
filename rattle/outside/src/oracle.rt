@@ -503,11 +503,12 @@ impl<'a> Frame<'a> {
             for l in from.iter() {
                 xs.push(m.get(*l)? as u32 as i32);
             }
-            let Some(sums) = windows::sums(&xs, wide) else { return Ok(2) };
+            let (large, sums) = windows::sums(&xs, wide);
+            let Some(sums) = sums else { return Ok(2) };
             for (l, s) in to.iter().zip(sums.iter()) {
                 m.set(*l, *s as u32 as u64)?;
             }
-            return Ok(0);
+            return Ok(if large || self.eval(m, &p.with[0])? != 0 { 1 } else { 0 });
         }
         if p.how == table::TABLE {
             let (wide, step) = (self.eval(m, &p.with[0])? as u32 as u64, self.eval(m, &p.with[1])? as u32 as u64);

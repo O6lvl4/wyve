@@ -26,7 +26,7 @@
 + (Code *)windowed:(Val *)c body:(Array<Code *> *)b;
 /// How many numbers `how` adds up, or 0 if it is none of these
 + (UInteger)widthOf:(String *)how;
-/// The function for `wide` numbers. It gives 0 if all is done, and 2 if the rounds have to be taken in another way
+/// The function for `wide` numbers. It gives 0 if all is done, 1 if it is, but a number is large, and 2 if the rounds have to be taken in another way
 + (String *)of:(UInteger)wide arm:(BOOL)arm;
 /// How far to the left a number is moved to see whether all sums of so many like it fit
 + (UInteger)bitsFor:(UInteger)wide;
@@ -43,6 +43,10 @@
 - (void)starts;
 - (void)loop:(Array<WindowSums *> *)need parts:(Array<UInteger> *)parts;
 - (void)few;
+/// A sum that leaves a mark if it does not fit
+- (String *)marked:(String *)a to:(String *)b;
+/// All sums once more, or for the first time where it is known that numbers are large: each in the order of the source
+- (void)inOrder;
 - (void)ends;
 @end
 
@@ -87,8 +91,8 @@
     // it was tried before, when all was asked for
     if ([load.limit isEqualToString:@"#within"] || [store.limit isEqualToString:@"#within"]) { return nil; }
     Val *row = [Swept word:u.i]; Val *many = [Swept word:@".window.many"]; Val *left = [Val make:WrapSub of:end and:row];
-    Val *from = [Val load:IntNumber from:load.name length:@"#within" at:row]; Val *to = [Val load:IntNumber from:store.name length:@"#within" at:row]; Array<Val *> *none = @[];
-    Code *said = [Packing code:[String stringWithFormat:@"window%zu", wide] to:to from:@[from] with:none count:many]; said.name = @".window.said";
+    Val *from = [Val load:IntNumber from:load.name length:@"#within" at:row]; Val *to = [Val load:IntNumber from:store.name length:@"#within" at:row]; Array<Val *> *isLarge = @[[Val from:UInt64Number to:IntNumber of:[Swept word:@".window.large"]]];
+    Code *said = [Packing code:[String stringWithFormat:@"window%zu", wide] to:to from:@[from] with:isLarge count:many]; said.name = @".window.said";
     // how many sums at once: if a number is large, these are for nothing
     Val *most = [Val make:WrapSub of:left and:[Val count:1]]; MutableArray<Code *> *turn = [MutableArray array];
     [turn addObject:[Asking word:@".window.many" to:[Val make:Least of:most and:[Val count:512]]]]; [turn addObject:said];
@@ -99,10 +103,11 @@
         [round addObject:[Code store:IntNumber into:store.name length:@"#within" at:place value:e]]; [round addObject:[Asking word:@".window.at" to:[Val make:WrapAdd of:place and:[Val count:1]]]];
         [done addObject:[Asking word:@".window.at" to:row]]; [done addObject:[Swept repeat:[Asking is:place below:after] body:round]];
     }
-    [done addObject:[Asking word:u.i to:after]]; [turn addObject:[Swept when:[Asking is:@".window.said" number:0] then:done otherwise:@[[Asking word:@".window.goes" is:0]]]];
+    [done addObject:[Asking word:u.i to:after]]; [done addObject:[Asking word:@".window.large" to:[Swept word:@".window.said"]]];
+    [turn addObject:[Swept when:[Asking is:[Swept word:@".window.said"] below:[Val count:2]] then:done otherwise:@[[Asking word:@".window.goes" is:0]]]];
     // the function takes no less than 4
     Val *goes = [Swept make:BoolNumber op:And of:[Val compare:UInt64Number with:NotEqual of:[Swept word:@".window.goes"] and:[Val count:0]] and:[Asking is:[Val count:4] below:most]];
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".window.goes" is:1]]; [out addObject:[Swept repeat:goes body:turn]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".window.large" is:0]]; [out addObject:[Asking word:@".window.goes" is:1]]; [out addObject:[Swept repeat:goes body:turn]];
     // From how many sums on it is quicker than what LLVM makes of the loop. And none of these is so large that another goes round
     UInt64 enough = wide <= 8 ? 192 : 80; Val *last = [Val make:WrapAdd of:end and:[Val count:wide - 1]];
     Array<Val *> *asks = @[[Asking is:row below:end], [Asking is:end below:[Val count:2305843009213693952]], [Asking is:[Val count:enough] below:left],
@@ -148,8 +153,10 @@
 }
 - (void)starts
 {
-    [self.lines addObject:@""]; [self.lines addObject:[String stringWithFormat:@"define internal i64 @wyve_packed_window%zu(ptr %%o, ptr nocapture readonly %%x0, i64 %%n) nounwind noinline {", self.wide]]; [self label:@"start"];
-    if (!self.arm) { [self line:@"%far = alloca <4 x i32>, align 16"]; [self line:@"store <4 x i32> zeroinitializer, ptr %far, align 16"]; }
+    [self.lines addObject:@""]; [self.lines addObject:[String stringWithFormat:@"define internal i64 @wyve_packed_window%zu(ptr %%o, ptr nocapture readonly %%x0, i32 %%large, i64 %%n) nounwind noinline {", self.wide]]; [self label:@"start"];
+    if (!self.arm) {
+        for (String *x in @[@"far", @"over"]) { [self line:[String stringWithFormat:@"%%%@ = alloca <4 x i32>, align 16", x]]; [self line:[String stringWithFormat:@"store <4 x i32> zeroinitializer, ptr %%%@, align 16", x]]; }
+    }
     [self line:[String stringWithFormat:@"%%all = add i64 %%n, %zu", self.wide - 1]];
     for (String *x in @[@"%to = getelementptr inbounds i32, ptr %o, i64 %n", @"%end = getelementptr inbounds i32, ptr %x0, i64 %all", @"%before = icmp ule ptr %to, %x0", @"%behind = icmp ule ptr %end, %o",
                         @"%apart = or i1 %before, %behind", @"br i1 %apart, label %fine, label %no"]) { [self line:x]; }
@@ -162,6 +169,7 @@
 {
     // the last number that a round of sixteen reads is this many from its first
     UInteger reach = 16 + 4 * [need[0] kept];
+    [self line:@"%known = icmp ne i32 %large, 0"]; [self line:@"br i1 %known, label %each, label %small"]; [self label:@"small"];
     [self line:[String stringWithFormat:@"%%long = icmp ugt i64 %%all, %zu", reach]];
     [self line:@"%some = icmp uge i64 %n, 16"]; [self line:@"%both = and i1 %long, %some"]; [self line:@"br i1 %both, label %first, label %rest"]; [self label:@"first"];
     [self line:[String stringWithFormat:@"%%stop0 = sub i64 %%all, %zu", reach + 1]]; [self line:@"%stop1 = sub i64 %n, 16"]; [self line:@"%stop = call i64 @llvm.umin.i64(i64 %stop0, i64 %stop1)"];
@@ -194,7 +202,7 @@
 {
     // four at a time, each by itself, and the last four once more
     [self label:@"rest"];
-    for (String *x in @[@"%from = phi i64 [ 0, %fine ], [ %next, %loop ]", @"%last = sub i64 %n, 4", @"%left = icmp ult i64 %from, %n", @"br i1 %left, label %few, label %done"]) { [self line:x]; }
+    for (String *x in @[@"%from = phi i64 [ 0, %small ], [ %next, %loop ]", @"%last = sub i64 %n, 4", @"%left = icmp ult i64 %from, %n", @"br i1 %left, label %few, label %done"]) { [self line:x]; }
     [self label:@"few"]; [self line:@"%j = phi i64 [ %from, %rest ], [ %on, %few ]"]; [self line:@"%at = call i64 @llvm.umin.i64(i64 %j, i64 %last)"];
     String *sum = [self load:@"%at" plus:0]; [self look:sum];
     for (UInteger k = 1; k < self.wide; k++) {
@@ -205,20 +213,54 @@
     String *p = [self at:@"o" from:@"%at" plus:0]; [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %@, align 4", sum, p]];
     [self line:@"%on = add nuw i64 %j, 4"]; [self line:@"%yet = icmp ult i64 %on, %n"]; [self line:@"br i1 %yet, label %few, label %done"];
 }
+- (String *)marked:(String *)a to:(String *)b
+{
+    if (self.arm) { return [self set:[String stringWithFormat:@"call <4 x i32> @llvm.aarch64.neon.sqadd.v4i32(<4 x i32> %@, <4 x i32> %@)", a, b]]; }
+    String *s = [self add:a to:b]; String *x = [self set:[String stringWithFormat:@"xor <4 x i32> %@, %@", a, s]]; String *y = [self set:[String stringWithFormat:@"xor <4 x i32> %@, %@", b, s]];
+    String *both = [self set:[String stringWithFormat:@"and <4 x i32> %@, %@", x, y]]; String *had = [self set:@"load <4 x i32>, ptr %over, align 16"];
+    String *all = [self set:[String stringWithFormat:@"or <4 x i32> %@, %@", had, both]]; [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %%over, align 16", all]];
+    return s;
+}
+- (void)inOrder
+{
+    [self label:@"each"]; [self line:@"%sixteen = and i64 %n, -16"]; [self line:@"%enough = icmp ne i64 %sixteen, 0"]; [self line:@"br i1 %enough, label %many, label %tail"];
+    [self label:@"many"]; [self line:@"%m = phi i64 [ 0, %each ], [ %m.next, %many ]"]; MutableArray<String *> *xs = [MutableArray array];
+    for (UInteger k = 0; k < 12 + self.wide; k++) { String *x = [self load:@"%m" plus:k]; [xs addObject:x]; }
+    for (UInteger k = 0; k < 4; k++) {
+        String *sum = xs[4 * k];
+        for (UInteger j = 1; j < self.wide; j++) { sum = [self marked:sum to:xs[4 * k + j]]; }
+        String *p = [self at:@"o" from:@"%m" plus:4 * k]; [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %@, align 4", sum, p]];
+    }
+    [self line:@"%m.next = add nuw i64 %m, 16"]; [self line:@"%m.more = icmp ult i64 %m.next, %sixteen"]; [self line:@"br i1 %m.more, label %many, label %tail"];
+    [self label:@"tail"]; [self line:@"%t0 = phi i64 [ 0, %each ], [ %sixteen, %many ]"]; [self line:@"%t.last = sub i64 %n, 4"]; [self line:@"%t.left = icmp ult i64 %t0, %n"];
+    [self line:@"br i1 %t.left, label %four, label %over.all"]; [self label:@"four"]; [self line:@"%t = phi i64 [ %t0, %tail ], [ %t.next, %four ]"];
+    [self line:@"%t.at = call i64 @llvm.umin.i64(i64 %t, i64 %t.last)"]; String *sum = [self load:@"%t.at" plus:0];
+    for (UInteger k = 1; k < self.wide; k++) { String *one = [self load:@"%t.at" plus:k]; sum = [self marked:sum to:one]; }
+    String *p = [self at:@"o" from:@"%t.at" plus:0]; [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %@, align 4", sum, p]];
+    [self line:@"%t.next = add nuw i64 %t, 4"]; [self line:@"%t.more = icmp ult i64 %t.next, %n"]; [self line:@"br i1 %t.more, label %four, label %over.all"]; [self label:@"over.all"];
+    if (self.arm) {
+        [self line:@"%mark2 = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()"]; [self line:@"%bit2 = and i64 %mark2, 134217728"]; [self line:@"%odd2 = icmp ne i64 %bit2, 0"];
+    } else {
+        [self line:@"%seen2 = load <4 x i32>, ptr %over, align 16"]; [self line:@"%one2 = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %seen2)"]; [self line:@"%odd2 = icmp slt i32 %one2, 0"];
+    }
+    [self line:@"br i1 %odd2, label %not, label %fits"]; [self label:@"fits"]; [self line:@"ret i64 1"]; [self label:@"not"];
+    // whoever looks at the mark next would take it for its own
+    if (self.arm) { [self line:@"%off2 = and i64 %mark2, -134217729"]; [self line:@"call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %off2)"]; }
+    [self line:@"br label %no"];
+}
 - (void)ends
 {
     // the last four numbers, which no round has looked at if there are none for `few`
     [self label:@"done"]; String *end = [self load:@"%n" plus:self.wide - 5]; [self look:end];
     if (self.arm) {
-        [self line:@"%mark = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()"]; [self line:@"%bit = and i64 %mark, 134217728"]; [self line:@"%large = icmp ne i64 %bit, 0"];
+        [self line:@"%mark = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()"]; [self line:@"%bit = and i64 %mark, 134217728"]; [self line:@"%odd = icmp ne i64 %bit, 0"];
     } else {
         [self line:@"%seen = load <4 x i32>, ptr %far, align 16"]; [self line:@"%one = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %seen)"];
-        [self line:[String stringWithFormat:@"%%large = icmp uge i32 %%one, %zu", (UInteger)1 << (32 - [Windows bitsFor:self.wide])]];
+        [self line:[String stringWithFormat:@"%%odd = icmp uge i32 %%one, %zu", (UInteger)1 << (32 - [Windows bitsFor:self.wide])]];
     }
-    [self line:@"br i1 %large, label %not, label %well"]; [self label:@"well"]; [self line:@"ret i64 0"]; [self label:@"not"];
-    // whoever looks at the mark next would take it for its own
+    [self line:@"br i1 %odd, label %again, label %well"]; [self label:@"well"]; [self line:@"ret i64 0"]; [self label:@"again"];
     if (self.arm) { [self line:@"%off = and i64 %mark, -134217729"]; [self line:@"call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %off)"]; }
-    [self line:@"br label %no"]; [self label:@"no"]; [self line:@"ret i64 2"]; [self.lines addObject:@"}"];
+    [self line:@"br label %each"]; [self inOrder]; [self label:@"no"]; [self line:@"ret i64 2"]; [self.lines addObject:@"}"];
 }
 + (String *)of:(UInteger)wide arm:(BOOL)arm
 {
