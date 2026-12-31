@@ -1,6 +1,6 @@
 //! `wyvec evidence`: the IR, the object, and what is known of them.
 //!
-//! What `prove.py` proves of the check of a kernel ends where the kernel is lowered, so nothing here is called proven: what
+//! What `proofs.sh` proves of the check of a kernel ends where the kernel is lowered, so nothing here is called proven: what
 //! ought to be a theorem is `open`.
 
 use wyve::flow::{blocks_of, Instr};

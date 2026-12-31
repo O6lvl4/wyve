@@ -1,4 +1,4 @@
-// What `wyvec evidence` writes down of the IR and the object. What `prove.py` proves of the check of a kernel ends where the kernel is lowered, so nothing here
+// What `wyvec evidence` writes down of the IR and the object. What `proofs.sh` proves of the check of a kernel ends where the kernel is lowered, so nothing here
 // is called proven: what ought to be a theorem is `open`.
 
 #import "Tree.wyv"
