@@ -662,6 +662,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *ty = [Spelled type:t];
     // LLVM puts sums in an order of its own, but not through this. It is no instruction
     if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
+    if ([f isEqualToString:@"#clock"]) { [self line:[String stringWithFormat:@"%@ = call i64 @llvm.readcyclecounter()", d]]; return; }
     if ([f isEqualToString:@"#ones"]) { [self line:[String stringWithFormat:@"%@ = call %@ @llvm.ctpop.%@(%@ %@)", d, ty, ty, ty, a]]; return; }
     // a number that is known to fit where it goes
     if ([f isEqualToString:@"#held"]) { [self line:[String stringWithFormat:@"%@ = select i1 true, %@ %@, %@ %@", d, ty, a, ty, a]]; return; }

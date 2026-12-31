@@ -565,3 +565,6 @@ int main(void)
 }
 $ export WYVE_CPU=native WYVE_CACHE=0; WYVE_GATHER=no wyvec run a.wyv > no; WYVE_GATHER=yes wyvec run a.wyv > yes; cmp no yes; wc -l < no | tr -d ' '
 128
+== loops that go by the clock
+$ export WYVE_CACHE=0; for how in under many pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/by_the_clock"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @llvm.readcyclecounter' a.ll && echo "$how: by the clock" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done

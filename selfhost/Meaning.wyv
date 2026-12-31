@@ -16,6 +16,8 @@
 /// What cells hold, and what is done with them. What cannot be done sets `wrong`, and gives 0.
 @interface Cells : Object
 @property BOOL wrong;
+/// How often the clock was asked. Any clock will do, and this one is as often fast as slow
+@property UInt64 ticks;
 + (UInt64)ofFloat:(float)x;
 + (UInt64)ofDouble:(double)x;
 /// Without a stop where it does not fit
@@ -308,6 +310,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
 - (UInt64)math:(UInt64)which type:(Number)t of:(UInt64)v
 {
     if (which >= 20) { return v; }
+    if (which == 9) { self.ticks += 1; UInt64 n = self.ticks * 1103515245 % 4294967296; return n >> 8; }
     if (which == 8) { UInt64 n = 0; UInt64 w = v; while (w != 0) { w = w & (w - 1); n += 1; } return n; }
     if (which == 7) { if (v == 0) { return [self trap]; } UInt64 n = 0; UInt64 w = v; while ((w & 1) == 0) { w = w >> 1; n += 1; } return n; }
     if (t != FloatNumber && t != DoubleNumber) {
@@ -560,7 +563,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
         case VarVal: n.slot = [self variable:v.name type:v.type]; break;
         case LoadVal: case SizeVal: case EightVal: n.slot = [self array:v.name]; n.size = [self size:v.limit]; break;
         case MathVal: {
-            Array<String *> *names = @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll", @"#ones"]; n.bits = 20;
+            Array<String *> *names = @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll", @"#ones", @"#clock"]; n.bits = 20;
             for (UInteger i = 0; i < names.count; i++) { if ([names[i] isEqualToString:v.name]) { n.bits = i; } }
             break;
         }
