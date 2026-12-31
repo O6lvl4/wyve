@@ -1,0 +1,44 @@
+# literals: tiny and huge
+== run 0 l.wyv
+int main(void) {
+    Log(@"%d%d", 4.e-39 == [@"4.e-39" doubleValue], 4.e-39f == (float)[@"4.e-39" doubleValue]);
+    Log(@"%d%d", 9.1e-42 == [@"9.1e-42" doubleValue], 9.1e-42f == (float)[@"9.1e-42" doubleValue]);
+    Log(@"%d%d", 1.4e-45 == [@"1.4e-45" doubleValue], 1.4e-45f == (float)[@"1.4e-45" doubleValue]);
+    Log(@"%d%d", 7.1e-46 == [@"7.1e-46" doubleValue], 7.1e-46f == (float)[@"7.1e-46" doubleValue]);
+    Log(@"%d%d", 2.2250738585072011e-308 == [@"2.2250738585072011e-308" doubleValue], 2.2250738585072011e-308f == (float)[@"2.2250738585072011e-308" doubleValue]);
+    Log(@"%d%d", 8.44e-323 == [@"8.44e-323" doubleValue], 8.44e-323f == (float)[@"8.44e-323" doubleValue]);
+    Log(@"%d%d", 2.5e-324 == [@"2.5e-324" doubleValue], 2.5e-324f == (float)[@"2.5e-324" doubleValue]);
+    Log(@"%d%d", 1e-99999999999999999999 == [@"1e-99999999999999999999" doubleValue], 1e-99999999999999999999f == (float)[@"1e-99999999999999999999" doubleValue]);
+    Log(@"%d%d", 0e99999999999999999999 == [@"0e99999999999999999999" doubleValue], 0e99999999999999999999f == (float)[@"0e99999999999999999999" doubleValue]);
+    return 0;
+}
+-- gives
+11
+11
+11
+11
+11
+11
+11
+11
+11
+== check 1 l.wyv
+int main(void) { Log(@"%f", 1e99999999999999999999); return 0; }
+-- gives
+error: literal does not fit a `double`
+  --> @/l.wyv:1
+== check 1 l.wyv
+int main(void) { Log(@"%f", 1e99999999999999999999f); return 0; }
+-- gives
+error: float literal does not fit a 32-bit float
+  --> @/l.wyv:1
+== check 1 l.wyv
+int main(void) { Log(@"%f", 1.7976931348623159e308); return 0; }
+-- gives
+error: literal does not fit a `double`
+  --> @/l.wyv:1
+== check 1 l.wyv
+int main(void) { Log(@"%f", 3.4028236e38f); return 0; }
+-- gives
+error: float literal does not fit a 32-bit float
+  --> @/l.wyv:1

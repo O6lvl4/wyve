@@ -1,0 +1,59 @@
+# dictionaries as properties, uses 0
+== begins
+@interface Q : Struct
+@property int x;
+@property double t;
+@end
+@implementation Q
+@end
+@interface P : Struct
+@property int k;
+@property (nonatomic, copy) MutableDictionary<int> *n;
+@property MutableDictionary<String *, String *> *s;
+@property MutableDictionary<Q> *q;
+@property Dictionary<double> *f;
+- (void)win:(String *)who;
+- (int)total;
+@end
+@implementation P
+- (void)win:(String *)who { self.n[who] += 1; }
+- (int)total { int t = 0; for (int v in self.n.allValues) { t += v; } return t; }
+@end
+== run 0 m8.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@"a"] = 1; p.n[@"b"] = 2; p.n[@"c"] = 3; [p.n removeObjectForKey:@"b"]; [p.n removeObjectForKey:@"zz"]; for (String *k in p.n.allKeys) { Print(@"%@%d ", k, p.n[k]); } Log(@"%lu %d", p.n.count, [p.n containsKey:@"b"]); return 0; }
+-- gives
+a1 c3 2 0
+== run 0 m12.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; Dictionary<double> *d = @{@"a": 1.5}; p.f = d; Log(@"%.1f %lu", p.f[@"a"], p.f.count); return 0; }
+-- gives
+1.5 1
+== run 0 m4.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@"a"] = 1; P r = p; r.n[@"a"] = 9; r.n[@"b"] = 1; Log(@"%d %lu %d %lu", p.n[@"a"], p.n.count, r.n[@"a"], r.n.count); return 0; }
+-- gives
+1 1 9 2
+== run 0 m0.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; P r = [P new]; p.n[@"x"] = 1; r.s[@"y"] = @"t"; r.f = @{@"z": 0.5}; r.n = p.n; p.s = r.s; p.f = r.f; Log(@"%d %@ %.1f", r.n[@"x"], p.s[@"y"], p.f[@"z"]); return 0; }
+-- gives
+1 t 0.5
+== run 1 m28.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@"a"] = @"x"; return 0; }
+-- gives
+error: a string cannot be used here
+  --> @/m28.wyv:20
+== run 1 m32.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; Log(@"%d", @{@"a": 1}); return 0; }
+-- gives
+error: give this dictionary a name first: `Dictionary<int> *d = @{…};`
+  --> @/m32.wyv:20
+== run 0 m16.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; P r = p; r.n[@"a"] = 2; p.n = r.n; r.n[@"a"] = 3; Log(@"%d %d", p.n[@"a"], r.n[@"a"]); return 0; }
+-- gives
+2 3
+== run 0 m20.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@""] = 4; p.n[@"é"] = 5; Log(@"%d %d %lu", p.n[@""], p.n[@"é"], p.n.count); return 0; }
+-- gives
+4 5 2
+== run 0 m24.wyv
+int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; p.n[@"b"] = 1; p.n[@"a"] = 2; [ps addObject:p]; for (P x in ps) { for (String *k in x.n.allKeys) { Print(@"%@=%d ", k, x.n[k]); } } Log(@""); return 0; }
+-- gives
+b=1 a=2 

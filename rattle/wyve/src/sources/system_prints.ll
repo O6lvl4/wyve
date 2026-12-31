@@ -412,6 +412,26 @@ take:
   ret i64 %all
 }
 
+;;;; Wyve$System_offsetAt_
+
+; How far the clock on the wall is before that of UTC then, in seconds, or 2^40 if there is none. It is the sixth word of a `struct tm`, on
+; macOS and with both libraries of Linux.
+define weak_odr i64 @Wyve$System_offsetAt_(i64 %seconds) nounwind noinline {
+  %t = alloca i64
+  %tm = alloca [10 x i64]
+  store i64 %seconds, ptr %t
+  call void @tzset()
+  %r = call ptr @localtime_r(ptr %t, ptr %tm)
+  %none = icmp eq ptr %r, null
+  br i1 %none, label %out, label %take
+take:
+  %at = getelementptr i64, ptr %tm, i64 5
+  %offset = load i64, ptr %at
+  ret i64 %offset
+out:
+  ret i64 1099511627776
+}
+
 ;;;; Wyve$System_argumentCount
 
 define weak_odr i64 @Wyve$System_argumentCount() nounwind noinline {

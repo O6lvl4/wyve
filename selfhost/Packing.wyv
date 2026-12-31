@@ -275,7 +275,7 @@
     if (pairs) {
         Val *most = folded ? [Val make:WrapSub of:left and:[Val count:1]] : left; Val *enough = [Val count:folded ? [Worded enoughOfSums:how] : [Worded enough:how]];
         Code *many = [Packing code:how to:to from:from with:words.with count:row];
-        [out addObject:[Asking when:[Asking is:left atLeast:enough] then:@[[Asking word:@".row" to:[Val make:BitAnd of:most and:[Val count:18446744073709551600]]], many, then]]];
+        [out addObject:[Asking when:[Asking is:left atLeast:enough] then:@[[Asking word:@".row" to:most], many, then]]];
         return out;
     }
     // Only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster. The function takes all of 16 to 32

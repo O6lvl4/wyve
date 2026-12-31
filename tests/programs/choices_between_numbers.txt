@@ -1,0 +1,16 @@
+# choices between numbers
+== check 1 a.wyv
+int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@"%llu", n >> (one ? -1 : 5)); return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@"%llu", n + (one ? 4 : -1)); return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@"%llu", n >> -1); return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/a.wyv:1

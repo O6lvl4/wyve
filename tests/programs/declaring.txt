@@ -1,0 +1,112 @@
+# declaring
+== begins
+@interface P : Struct
+@property int x;
+@property int y;
+- (void)move;
+@end
+@implementation P
+- (void)move { self.x += 1; }
+@end
+const UInteger W = 3;
+== run 0 tests/declaring.wyv
+-- gives
+8 511 0 31
+0.500 1.500 0.250 0.500
+one two 3
+ab 2
+72 195 83 515 0
+== run 1 f.wyv
+int main(void) { int x = 08; return 0; }
+-- gives
+error: `08` begins with 0, so it is an octal number, and those have no 8 and no 9
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { int x = 07777777777777777777777777; return 0; }
+-- gives
+error: octal literal does not fit a 64-bit value
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const int x = 1; x = 2; return 0; }
+-- gives
+error: `x` is `const`
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const int x = 1; x++; return 0; }
+-- gives
+error: `x` is `const`
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const P p = {1, 2}; p.x = 3; return 0; }
+-- gives
+error: `p` is `const`
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const P p = {1, 2}; P q = {3, 4}; p = q; return 0; }
+-- gives
+error: `p` is `const`
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const P p = {1, 2}; [p move]; return 0; }
+-- gives
+error: `move` may change `p`, which is `const`: make a copy first, `P copy = p;`
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const int a[2] = {1}; a[0] = 2; return 0; }
+-- gives
+error: cannot write through `const` pointer `a`
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { int a[2] = {1, 2, 3}; return 0; }
+-- gives
+error: `a` has room for 2, and this gives 3
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { int a[]; return 0; }
+-- gives
+error: `a` needs a length, `a[4]`, or what is in it
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { int a[2]; { int a[2]; a[0] = 1; } return 0; }
+-- gives
+error: `a` is already defined
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { if (1 > 0) { int a[2]; a[0] = 1; } a[0] = 2; return 0; }
+-- gives
+error: `a` is also used where it is not declared
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { Log(@"a"); a[0] = 1; int a[2]; return 0; }
+-- gives
+error: `a` is also used where it is not declared
+  --> @/f.wyv:10
+== run 3 f.wyv
+int main(void) { int n = 3; n++; int a[n]; return 0; }
+-- gives
+unsupported: the length of `a` has to be known when the function starts: a number, a constant, or parameters that do not change
+  --> @/f.wyv:10
+== run 3 f.wyv
+int main(void) { { int a[2]; } { int a[3]; } return 0; }
+-- gives
+unsupported: there is another array `a` in this function, of another type or length: give one of them a name of its own
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { static int x = 1; return 0; }
+-- gives
+error: a `static` variable that changes is not there: pass what is to be kept
+  --> @/f.wyv:10
+== run 1 f.wyv
+int main(void) { const x = 1; return 0; }
+-- gives
+error: after `const` comes a variable with its type
+  --> @/f.wyv:10
+== run 0 f.wyv
+int main(void) { static const int x = 1; Log(@"%d", x); return 0; }
+-- gives
+1
+== run 0 f.wyv
+int main(void) { for (int i = 0; i < 2; i++) { int a[W]; a[0] += i; Log(@"%d", a[0]); } return 0; }
+-- gives
+0
+1

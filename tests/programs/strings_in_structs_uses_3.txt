@@ -1,0 +1,17 @@
+# strings in structs, uses 3
+== begins
+typedef struct { String name; int n; } P;
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; p.name = [p.name substringFrom:1 length:1]; Log(@"%@", p.name); }
+-- gives
+b
+== run 1 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; if (p.name == p.name) { } }
+-- gives
+error: `.c0` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+  --> @/a.wyv:4

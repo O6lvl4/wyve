@@ -1,0 +1,92 @@
+# objects: nil
+== begins
+@interface N : Object
+@property int k;
+@property (strong) N *a, *b;
+@end
+@implementation N
+@end
+@interface T
++ (int)f:(N *)n;
++ (N *)g:(int)k;
+@end
+@interface D : Object
+@end
+@implementation D
+- (String *)description { return @"d"; }
+@end
+@implementation T
++ (int)f:(N *)n { return n == nil ? -1 : n.k; }
++ (N *)g:(int)k { if (k < 0) return nil; N *n = [[N alloc] init]; n.k = k; return n; }
+@end
+== run 0 2.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; [n setA:n]; [n setA:nil]; m = n; m = nil; if (n.a != nil || !(nil == m)) Log(@"no"); } return 0; }
+-- gives
+== run 1 4.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; Log(@"%@", n); } return 0; }
+-- gives
+error: `%@` shows a `N` by its `- (String *)description`, and it has none
+  --> @/4.wyv:20
+== run 0 1.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; n.a = [T g:5]; n.a.b = n; Log(@"%d", n.a.b.k); n.a.b = nil; n.a = nil; Log(@"%d %d", n.a == nil, [T g:-1] == nil); } return 0; }
+-- gives
+4
+1 1
+== run 0 0.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; Log(@"%d %d %d %d", [T f:nil], [T f:n], m == nil, nil != n); m = n.k > 3 ? n : nil; Log(@"%d %d", m == n, z == m); } return 0; }
+-- gives
+-1 4 1 1
+1 0
+== run 1 7.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; auto x = nil; Log(@"%d", n.k); } return 0; }
+-- gives
+error: the type of `x` is not clear here: write it
+  --> @/7.wyv:20
+== run 1 8.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; N *q = n, r; Log(@"%d", q.k); } return 0; }
+-- gives
+error: expected `;`, found `,`
+  --> @/8.wyv:20
+== run 0 3.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; n.b = [T g:6]; for (N *e = n, *f = nil; e != nil; e = e.b) { if (f) { Log(@"%d %d", f.k, e.k); continue; } f = e; } } return 0; }
+-- gives
+4 6
+== run 1 10.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; for (N *e in n) { } } return 0; }
+-- gives
+error: a `N` is no array, and `for (… in …)` goes through one
+  --> @/10.wyv:20
+== run 1 11.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; int x = nil; Log(@"%d", x); } return 0; }
+-- gives
+error: there is no `nil`: a name always leads to something
+  --> @/11.wyv:20
+== run 1 12.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; Log(@"%d", nil == nil); } return 0; }
+-- gives
+error: there is no `nil`: a name always leads to something
+  --> @/12.wyv:20
+== run 1 13.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; if (n.k == nil) Log(@"x"); } return 0; }
+-- gives
+error: there is no `nil`: a name always leads to something
+  --> @/13.wyv:20
+== run 1 14.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; if (nil) Log(@"x"); } return 0; }
+-- gives
+error: there is no `nil`: a name always leads to something
+  --> @/14.wyv:20
+== run stops 5.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; D *d = nil; Log(@"%@", d); } return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run 0 6.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; D *d = [D new]; Log(@"%@ %d", d, [String stringWithFormat:@"%5@|", d].length == 6); } return 0; }
+-- gives
+d 1
+== run stops 9.wyv
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; Log(@"%d", m.k); } return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks

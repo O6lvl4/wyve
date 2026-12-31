@@ -8,17 +8,85 @@
 #import "../../selfhost/scripts/Programs.wyv"
 #import "Things.wyv"
 #import "Changes.wyv"
+#import "Owners.wyv"
+#import "Reuse.wyv"
+#import "Variables.wyv"
+#import "Pools.wyv"
+#import "Returned.wyv"
+#import "Kept.wyv"
+#import "People.wyv"
+#import "Shadows.wyv"
+#import "OwnTexts.wyv"
+#import "Links.wyv"
+#import "Herds.wyv"
 
 /// Into how many lots the programs of a kind go
 const UInteger parts = 4;
 
+/// A program, and what it should print
+@interface Sample : Object
+@property (copy) String *text;
+@property (copy) String *prints;
+/// Another program that has to print the same, instead of `prints`: its last line is `that is all`
+@property (copy) String *twin;
+/// In `prints`, `5?` stands for 5 or 0
+@property BOOL loose;
++ (Sample *)text:(String *)text prints:(String *)prints;
+@end
+@implementation Sample
+- (instancetype)init { self.text = @""; self.prints = @""; self.twin = @""; return self; }
++ (Sample *)text:(String *)text prints:(String *)prints { Sample *s = [[Sample alloc] init]; s.text = text; s.prints = prints; return s; }
+@end
+
 @interface Kinds
++ (Sample *)sample:(String *)kind seed:(UInteger)seed;
+/// What the program `text` says, which goes to the file `f`
++ (String *)run:(String *)text by:(String *)wyvec at:(String *)f;
+/// `wanted` with what `said` has where that is right, for each `5?` in it
++ (String *)settled:(String *)wanted by:(String *)said;
 + (Array<String *> *)all;
 /// A program of this kind before its steps
 + (Steps *)of:(String *)kind seed:(UInteger)seed;
 @end
 @implementation Kinds
-+ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested"]; }
++ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds"]; }
++ (String *)run:(String *)text by:(String *)wyvec at:(String *)f
+{
+    // the allocator writes over what is freed, so that a use of it shows
+    [text writeToFile:f]; [Shell run:[String stringWithFormat:@"MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165 %@ run %@ > %@.said 2>&1", [Shell program:wyvec], [Shell quoted:f], [Shell quoted:f]]];
+    return [Programs read:[f stringByAppendingString:@".said"]];
+}
++ (String *)settled:(String *)wanted by:(String *)said
+{
+    Array<String *> *lines = [wanted componentsSeparatedByString:@"\n"]; Array<String *> *others = [said componentsSeparatedByString:@"\n"]; MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < lines.count; i++) {
+        Array<String *> *words = [lines[i] componentsSeparatedByString:@" "]; Array<String *> *there = [(i < others.count ? others[i] : @"") componentsSeparatedByString:@" "]; if (i > 0) { [out appendString:@"\n"]; }
+        for (UInteger k = 0; k < words.count; k++) {
+            String *word = words[k]; if (k > 0) { [out appendString:@" "]; }
+            if (![word hasSuffix:@"?"]) { [out appendString:word]; continue; }
+            BOOL none = k < there.count && [there[k] isEqualToString:@"0"]; [out appendString:none ? @"0" : [word substringToIndex:word.length - 1]];
+        }
+    }
+    return [out copy];
+}
++ (Sample *)sample:(String *)kind seed:(UInteger)seed
+{
+    if ([kind isEqualToString:@"links"]) { Links *l = [Links seed:seed]; Sample *s = [Sample text:[l program] prints:@""]; s.prints = [l prints]; s.loose = YES; return s; }
+    if ([kind isEqualToString:@"herds"]) { Herd *h = [Herd seed:seed]; Sample *s = [Sample text:[h program] prints:@""]; s.prints = [h prints]; s.loose = YES; return s; }
+    if ([kind isEqualToString:@"owners"]) { Owners *o = [Owners seed:seed]; String *text = [o program]; return [Sample text:text prints:[o prints]]; }
+    if ([kind isEqualToString:@"reuse"]) { Reuse *u = [Reuse seed:seed]; String *text = [u program]; return [Sample text:text prints:[u prints]]; }
+    if ([kind isEqualToString:@"variables"]) { Variables *v = [Variables seed:seed]; String *text = [v program]; return [Sample text:text prints:[v prints]]; }
+    if ([kind isEqualToString:@"pools"]) { Pools *p = [Pools seed:seed]; String *text = [p program]; return [Sample text:text prints:[p prints]]; }
+    if ([kind isEqualToString:@"returned"]) { Returned *g = [Returned seed:seed]; String *text = [g program]; return [Sample text:text prints:[g prints]]; }
+    if ([kind isEqualToString:@"objects by key"]) { KeptObjects *k = [KeptObjects seed:seed]; String *text = [k program]; return [Sample text:text prints:[k prints]]; }
+    if ([kind isEqualToString:@"shadows"] || [kind isEqualToString:@"pairs"]) {
+        Shadows *s = [kind isEqualToString:@"pairs"] ? [Shadows pairs:seed] : [Shadows seed:seed]; return [Sample text:[s program] prints:[s prints]];
+    }
+    if ([kind isEqualToString:@"own texts"]) { Sample *s = [Sample text:[[OwnTexts seed:seed] program] prints:@""]; s.twin = [OwnTexts shared:s.text]; return s; }
+    if ([kind isEqualToString:@"people"]) { People *p = [People seed:seed]; String *text = [p program]; return [Sample text:text prints:[p prints]]; }
+    if ([kind isEqualToString:@"strings in objects"]) { KeptTexts *k = [KeptTexts seed:seed]; String *text = [k program]; return [Sample text:text prints:[k prints]]; }
+    Steps *s = [Kinds of:kind seed:seed]; String *text = [s program:40]; return [Sample text:text prints:[s prints]];
+}
 + (Steps *)of:(String *)kind seed:(UInteger)seed
 {
     Steps *s = [[Steps alloc] init]; s.r = [Chance seed:seed]; Form *n = [Form number]; Form *t = [Form text]; Form *ns = [Form list:n]; Form *ts = [Form list:t]; Form *row = [Form row:t];
@@ -36,9 +104,8 @@ const UInteger parts = 4;
         Form *p = [[[[Form called:@"P"] with:n as:@"k"] with:[Form list:ns] as:@"r"] with:[Form list:row] as:@"w"]; [s.structs addObject:p]; [s add:@"a" form:p]; [s add:@"b" form:p]; [s add:@"ps" form:[Form list:p]]; [s add:@"x" form:ns]; return s;
     }
     if ([kind isEqualToString:@"cubes"]) {
-        // the strings are in a struct that is in no array: #755
-        Form *c = [Form list:[Form list:ns]]; Form *p = [[Form called:@"P"] with:c as:@"c"]; Form *b = [[Form called:@"B"] with:[Form list:[Form list:row]] as:@"w"]; [s.structs addObject:p]; [s.structs addObject:b];
-        [s add:@"c" form:c]; [s add:@"p" form:p]; [s add:@"ps" form:[Form list:p]]; [s add:@"b" form:b]; return s;
+        Form *c = [Form list:[Form list:ns]]; Form *p = [[[Form called:@"P"] with:c as:@"c"] with:[Form list:[Form list:row]] as:@"w"]; [s.structs addObject:p];
+        [s add:@"c" form:c]; [s add:@"p" form:p]; [s add:@"ps" form:[Form list:p]]; return s;
     }
     if ([kind isEqualToString:@"lines"]) { Form *p = [[Form called:@"P"] with:[Form list:row] as:@"l"]; [s.structs addObject:p]; [s add:@"g" form:[Form list:row]]; [s add:@"p" form:p]; return s; }
     if ([kind isEqualToString:@"maps"]) {
@@ -66,13 +133,16 @@ int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: steps WYVEC [COUNT [SEED [KIND]]]"); return 2; }
     UInteger count = given.count > 2 ? (UInteger)given[2].integerValue : 40; UInteger seed = given.count > 3 ? (UInteger)given[3].integerValue : 1; Array<String *> *kinds = [Kinds all];
-    if (given.count == 5) { Steps *s = [Kinds of:given[4] seed:seed]; Print(@"%@", [s program:40]); Log(@"//// prints"); Print(@"%@", [s prints]); return 0; }
+    if (given.count == 5) { Sample *s = [Kinds sample:given[4] seed:seed]; Print(@"%@", s.text); Log(@"//// prints"); Print(@"%@", s.prints); return 0; }
     if (given.count == 7) {
         UInteger n = (UInteger)given[6].integerValue; String *kind = kinds[n / parts]; String *base = [String stringWithFormat:@"%@/lot%zu", given[4], n];
         for (UInteger i = n % parts; i < count; i += parts) {
             @autoreleasepool {
-                Steps *s = [Kinds of:kind seed:seed + i]; String *text = [s program:40]; String *f = [String stringWithFormat:@"%@.%zu.wyv", base, i]; [text writeToFile:f]; String *wanted = [s prints];
-                [Shell run:[String stringWithFormat:@"%@ run %@ > %@.said 2>&1", [Shell program:given[1]], [Shell quoted:f], [Shell quoted:f]]]; String *said = [Programs read:[f stringByAppendingString:@".said"]];
+                Sample *s = [Kinds sample:kind seed:seed + i]; String *f = [String stringWithFormat:@"%@.%zu.wyv", base, i]; String *said = [Kinds run:s.text by:given[1] at:f]; String *wanted = s.loose ? [Kinds settled:s.prints by:said] : s.prints;
+                if (s.twin.length > 0) {
+                    wanted = [Kinds run:s.twin by:given[1] at:[f stringByAppendingString:@".twin.wyv"]];
+                    if (![wanted hasSuffix:@"that is all\n"]) { said = [wanted stringByAppendingString:@"(it does not come to its end)\n"]; }
+                }
                 if (![said isEqualToString:wanted]) { [[String stringWithFormat:@"%@, seed %zu: %@\n", kind, seed + i, [Programs difference:said and:wanted]] writeToFile:[base stringByAppendingString:@".wrong"]]; return 0; }
             }
         }

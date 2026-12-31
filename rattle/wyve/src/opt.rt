@@ -7,6 +7,7 @@ use crate::bits::without_counting;
 use crate::carried::carried;
 use crate::freed::{known_loop, known_nest};
 use crate::halved::halved;
+use crate::apart::told_apart;
 use crate::signs::one_question;
 use crate::small::{small_nest, SMALL};
 use crate::most::placed;
@@ -1273,7 +1274,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
             if f.accel.is_none() {
-                f.body = one_question(&f.body);
+                f.body = told_apart(&one_question(&f.body));
             }
         }
     }

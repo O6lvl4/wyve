@@ -1,0 +1,103 @@
+# arrays as properties
+== run 0 tests/held.wyv
+-- gives
+0
+3 5 7 12
+12 12
+3 4 0
+3 4 5 10 11 2 11 made
+3 21
+== check 0 how.wyv
+@interface P : Struct
+@property (strong) Array<int> *xs;
+@end
+int main(void) { P a = [P new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 0 how.wyv
+@interface P : Struct
+@property (copy) Array<int> *xs;
+@end
+int main(void) { P a = [P new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 3 function(s), checked as they run
+== check 0 how.wyv
+@interface P : Struct
+@property (nonatomic, strong) Array<int> *xs;
+@end
+int main(void) { P a = [P new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 1 how.wyv
+@interface P : Struct
+@property (copy, strong) Array<int> *xs;
+@end
+int main(void) { P a = [P new]; return 0; }
+-- gives
+error: a property is either `copy` or `strong`
+  --> @/how.wyv:2
+== check 1 how.wyv
+@interface P : Struct
+@property (strong) MutableArray<int> *xs;
+@end
+int main(void) { P a = [P new]; return 0; }
+-- gives
+error: `strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own
+  --> @/how.wyv:2
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<int> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[1, 2]; P b = a; b.xs = a.xs; Print(@"%zu %d", b.xs.count, b.xs[1]); return 0; }
+-- gives
+2 2
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<Byte> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[1, 2]; P b = a; b.xs = a.xs; Print(@"%zu %d", b.xs.count, (int)b.xs[1]); return 0; }
+-- gives
+2 2
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<BOOL> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[NO, YES]; P b = a; b.xs = a.xs; Print(@"%zu %d", b.xs.count, b.xs[1] ? 1 : 0); return 0; }
+-- gives
+2 1
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<double> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[1.0, 2.0]; P b = a; b.xs = a.xs; Print(@"%zu %.0f", b.xs.count, b.xs[1]); return 0; }
+-- gives
+2 2
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<UInteger> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[1, 2]; P b = a; b.xs = a.xs; Print(@"%zu %zu", b.xs.count, b.xs[1]); return 0; }
+-- gives
+2 2
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<Int64> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[1, 2]; P b = a; b.xs = a.xs; Print(@"%zu %lld", b.xs.count, b.xs[1]); return 0; }
+-- gives
+2 2
+== run 0 alone.wyv
+@interface P : Struct
+@property Array<float> *xs;
+@end
+int main(void) { P a = [P new]; a.xs = @[1.0f, 2.0f]; P b = a; b.xs = a.xs; Print(@"%zu %.0f", b.xs.count, b.xs[1]); return 0; }
+-- gives
+2 2
+== run 0 alone.wyv
+typedef struct { int k; } B;
+@interface P : Struct
+@property Array<B> *bs;
+@end
+int main(void) { P a = [P new]; B b = {4}; a.bs = @[b]; Print(@"%d", a.bs[0].k); return 0; }
+-- gives
+4

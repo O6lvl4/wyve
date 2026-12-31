@@ -1,0 +1,24 @@
+# limits
+== run 0 l.wyv
+const BOOL big = IntegerMax > 0;
+int main(void) {
+    BOOL c = big; Integer a = c ? IntegerMax : 0; UInteger u = c ? UIntegerMax : 0; Byte b = c ? 3 : 4; Log(@"%d %zu %d", a, u, (int)b);
+    if (IntegerMax > 0) { Print(@"1"); } else { Print(@"0"); }
+    if (UIntegerMax > 0) { Print(@"1"); } else { Print(@"0"); }
+    if (INT64_MAX == 0) { Print(@"1"); } else { Print(@"0"); }
+    if (0 > IntegerMin) { Print(@"1"); } else { Print(@"0"); }
+    if (5000000000 > 3) { Print(@"1"); } else { Print(@"0"); }
+    if (IntegerMax / 2 > 0) { Print(@"1"); } else { Print(@"0"); }
+    if (MAX(IntegerMax, 0) > 0) { Print(@"1"); } else { Print(@"0"); }
+    if (INT_MIN < 0) { Print(@"1"); } else { Print(@"0"); }
+    if (IntegerMax - 1) { Print(@"1"); } else { Print(@"0"); }
+    return 0;
+}
+-- gives
+9223372036854775807 18446744073709551615 3
+110111111
+== check 1 l.wyv
+int main(void) { if (UIntegerMax > -1) { return 1; } return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/l.wyv:1

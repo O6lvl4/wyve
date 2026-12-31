@@ -1,0 +1,100 @@
+// `Data`: bytes that do not change. Tested by `bytes in Data` in test.py.
+@interface T
++ (Data *)some:(UInteger)n;
++ (void)round:(UInteger)n;
++ (void)base64:(String *)text;
++ (void)hex:(String *)text;
++ (void)utf8:(String *)hex;
+@end
+@implementation T
++ (Data *)some:(UInteger)n
+{
+    MutableArray<Byte> *xs = [MutableArray array];
+    for (UInteger i = 0; i < n; i++) { [xs addObject:(Byte)(i * 89 % 256)]; }
+    return [Data dataWithBytes:xs length:xs.count];
+}
+// There and back, by text and by a file
++ (void)round:(UInteger)n
+{
+    Data *d = [T some:n];
+    Result<Data *> *a = [Data dataWithBase64EncodedString:[d base64EncodedString]];
+    Result<Data *> *b = [Data dataWithHexString:[d hexString]];
+    BOOL wrote = [d writeToFile:@"bytes.bin"];
+    Result<Data *> *c = [Data dataWithContentsOfFile:@"bytes.bin"];
+    BOOL all = a.ok && [a.value isEqualToData:d] && b.ok && [b.value isEqualToData:d] && wrote && c.ok && [c.value isEqualToData:d] && c.value.length == n;
+    if (!all) { Log(@"%zu does not come back", n); }
+}
++ (void)base64:(String *)text
+{
+    Result<Data *> *r = [Data dataWithBase64EncodedString:text];
+    Log(@"%@: %@", text, r.ok ? [r.value hexString] : r.error == NotValid ? @"not valid" : @"?");
+}
++ (void)hex:(String *)text
+{
+    Result<Data *> *r = [Data dataWithHexString:text];
+    Log(@"%@: %@", text, r.ok ? [r.value base64EncodedString] : r.error == NotValid ? @"not valid" : @"?");
+}
++ (void)utf8:(String *)hex
+{
+    Result<Data *> *d = [Data dataWithHexString:hex];
+    if (!d.ok) { return; }
+    Result<String *> *s = [String stringWithData:d.value encoding:UTF8StringEncoding];
+    Log(@"%@: %d", hex, s.ok);
+}
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Byte xs[5] = {104, 0, 255, 0, 105};
+        Data *d = [Data dataWithBytes:xs length:5];
+        Log(@"%zu %d %@ %@", d.length, (int)d.bytes[2], [d hexString], [d base64EncodedString]);
+        Data *part = [d subdataWithRange:MakeRange(1, 3)];
+        Log(@"%@ %d %d %zu", [part hexString], [part isEqualToData:d], [part isEqualToData:[d subdataWithRange:MakeRange(1, 3)]], [d subdataWithRange:MakeRange(5, 0)].length);
+        Data *none = [Data data];
+        Log(@"%zu [%@] [%@] %d", none.length, [none base64EncodedString], [none hexString], [none isEqualToData:[Data dataWithBytes:xs length:0]]);
+
+        // an array has what can change, and what it does later is not in the data
+        MutableArray<Byte> *m = [MutableArray array];
+        [m addObjectsFromArray:d.bytes];
+        [m addObjectsFromArray:part.bytes];
+        Data *before = [Data dataWithBytes:m length:m.count];
+        m[0] = 7;
+        [m removeLastObject];
+        Log(@"%@ %@", [before hexString], [[Data dataWithBytes:m length:m.count] hexString]);
+        UInteger sum = 0;
+        for (Byte b in before.bytes) { sum += b; }
+        Log(@"%zu", sum);
+
+        // in what holds others, and longer than the pool that it was made in
+        MutableArray<Data *> *many = [MutableArray array];
+        MutableDictionary<String *, Data *> *named = [MutableDictionary dictionary];
+        Data *kept = none;
+        for (UInteger k = 0; k < 20; k++) {
+            @autoreleasepool {
+                Data *one = [T some:k * 50];
+                [many addObject:one];
+                named[@"last"] = one;
+                if (k == 11) { kept = one; }
+            }
+        }
+        BOOL good = [kept isEqualToData:[T some:550]] && [named[@"last"] isEqualToData:[T some:950]];
+        for (UInteger k = 0; k < 20; k++) { good = good && [many[k] isEqualToData:[T some:k * 50]]; }
+        Log(@"%d", good);
+
+        for (UInteger n = 0; n < 70; n++) { [T round:n]; }
+        [T round:65535]; [T round:65536]; [T round:65537]; [T round:200000];
+
+        for (String *t in @[@"", @"QQ==", @"QUI=", @"QUJD", @"+/+/", @"QQ=", @"QQ", @"Q===", @"====", @"=QQQ", @"QQ==QQ==", @"QU JD", @"QUJ\n", @"QUJ-", @"QR=="]) { [T base64:t]; }
+        for (String *t in @[@"", @"00", @"fF", @"0A0b", @"0", @"0g", @" 0", @"0x10"]) { [T hex:t]; }
+        // the first and the last of each length, and what is none
+        for (String *t in @[@"", @"00", @"7f", @"80", @"c1bf", @"c280", @"dfbf", @"e09fbf", @"e0a080", @"ed9fbf", @"eda080", @"ee8080", @"efbfbf", @"f08fbfbf", @"f0908080", @"f48fbfbf", @"f4908080",
+                            @"f5808080", @"c2", @"e0a0", @"f09080", @"c241", @"e08041", @"e0a041", @"f0908041", @"41c3a942", @"ff"]) { [T utf8:t]; }
+
+        Data *text = [@"é\n" dataUsingEncoding:UTF8StringEncoding];
+        Result<String *> *s = [String stringWithData:text encoding:UTF8StringEncoding];
+        if (s.ok) { Log(@"%zu %d", text.length, [s.value isEqualToString:@"é\n"]); }
+        Log(@"%d %d", [Data dataWithContentsOfFile:@"no/such"].error == NotReadable, [Data dataWithContentsOfFile:@"."].error == NotReadable);
+        Log(@"%d", [d writeToFile:@"no/such"]);
+    }
+    return 0;
+}

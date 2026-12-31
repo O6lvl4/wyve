@@ -1,0 +1,23 @@
+# arrays in properties as a whole
+== begins
+@interface B : Struct
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@end
+== run 0 tests/property_wholes.wyv
+-- gives
+1 4 5 n2 n3 n4 n5 1 2 3 
+1 2 3 4 5 n1 n2 n3 n4 n5 1 2 3 4 5 
+1 5 n2 n4 1 2 3 
+4 9 7 x y 1 2 3 
+x y 1 2 3 
+1 2 3 4 5 n1 n2 n3 n4 n5 1 2 3 4 5 
+== run stops a.wyv
+int main(void) { B b = [B new]; [b.xs addObject:1]; [b.xs removeObjectsInRange:MakeRange(1, 1)]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+int main(void) { B b = [B new]; [b.xs addObject:1]; [b.ys removeObjectsInRange:MakeRange(0, 1)]; return 0; }
+-- gives
+error: `b.ys` is an `Array`, which does not change: give the property a new one
+  --> @/a.wyv:5

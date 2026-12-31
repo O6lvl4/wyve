@@ -1,0 +1,147 @@
+# blocks and self
+== begins
+@interface B : Struct
+@property int x;
+- (void)each:(void (^)(int))f;
+- (void)go;
+- (void)up;
+@end
+@interface C : Struct
+@property int x;
+- (void)each:(void (^)(int))f;
+@end
+@interface T
++ (B)one;
+@end
+@implementation B
+- (void)each:(void (^)(int))f { f(self.x); }
+- (void)up { self.x += 1; }
+== run 0 tests/owned_blocks.wyv
+-- gives
+3 6 3 6 6 9 
+5 69
+15 4
+105 100
+4203 10
+18 100 200 1500 
+5 many many 
+2
+2 1 
+4 made 12
+a- -b- -c-3 6 8
+== run 1 b.wyv
+- (void)go { [self each:^(int i) { self.x = i; }]; }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: a block gets a copy of `self`, so it cannot change it; what it finds can go in an array that grows
+  --> @/b.wyv:17
+== run 1 b.wyv
+- (void)go { [self each:^(int i) { _x += i; }]; }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: a block gets a copy of `self`, so it cannot change it; what it finds can go in an array that grows
+  --> @/b.wyv:17
+== run 1 b.wyv
+- (void)go { [self each:^(int i) { [self up]; }]; }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: a block gets a copy of `self`, so it cannot change it; what it finds can go in an array that grows
+  --> @/b.wyv:17
+== run 1 b.wyv
+- (void)go {  }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { B b; [b each:3]; return 0; }
+-- gives
+error: `f` of `each:` needs a block, `^(…) { … }`
+  --> @/b.wyv:25
+== run 1 b.wyv
+- (void)go {  }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { B b; [b up:^(int i) { }]; return 0; }
+-- gives
+error: `up:` of `B` takes no block
+  --> @/b.wyv:25
+== run 0 b.wyv
+- (void)go {  }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { B b; C c = {4}; [c each:^(int i) { Print(@"%d", i); }]; [b each:^(int i) { Print(@"%d", i); }]; return 0; }
+-- gives
+50
+== run 1 b.wyv
+- (void)go {  }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { [[T one] each:^(int i) { }]; return 0; }
+-- gives
+error: more than one type has a `each:` that takes a block: give what it is sent to a name first
+  --> @/b.wyv:25
+== run 1 b.wyv
+- (void)go {  }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { B b; [b each:^(int i, int j) { }]; return 0; }
+-- gives
+error: this block is a `^(int, int)`, and is passed where a `^(int)` is expected
+  --> @/b.wyv:25
+== run 1 b.wyv
+- (void)go {  }
+@end
+@implementation C
+- (void)each:(void (^)(int))f { f(self.x + 1); }
+@end
+@implementation T
++ (B)one { return (B){1}; }
+@end
+int main(void) { [B each:^(int i) { }]; return 0; }
+-- gives
+error: `each:` of `B` takes no block
+  --> @/b.wyv:25

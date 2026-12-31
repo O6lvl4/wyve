@@ -2347,7 +2347,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let many = seq(Code::Packed(said), then);
             if w.pairs {
                 let most = if folded.is_some() { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
-                return Some(from(&how, seq(set_word(ROW, sixteens(most)), many)));
+                return Some(from(&how, seq(set_word(ROW, most), many)));
             }
             // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
             let some = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(SOME)), then, Code::Skip);

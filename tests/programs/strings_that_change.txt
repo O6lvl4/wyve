@@ -1,0 +1,88 @@
+# strings that change
+== run 0 tests/mutable.wyv
+-- gives
+a1 2 1
+a1 a1a1xyxy 8
+<>a1a1xyxy!
+<a1xyxy!
+123451xyxy!
+12123451xyxy!1xyxy!
+NEW ONE|New One|new|1 0
+new one-- me (7)
+abc abcd
+290 ,97,98,99, 5-q 5-Q5-Q5-Q5-Q5-Q5-Q5-Q5-Q5-Q5-Q
+qa/b/c/
+in qa/b/c/78 9 QA/B/C/78
+10
+qa/b/c/78 1
+qa/b/c/78+abc
+5 ab01c
+36 0wxyz012120wxywxyyz67012xyz562cwxy0z
+56 wxyzwxyzx1wxyzw12345678zwxyz3w0123456xyz01201wxyz3wxyz78
+46 wxyzxyzyz6wwxywxyz101234567890123412345wxyz014
+23 3zwxyz67wxyz789wxyz5014
+54 wwxyzz012345yz04wxy00123451001012324wxyzwxyz71256wxyzz
+35 wxyzwxw678wxyz2wxyz5012345678ywyzzz
+54 wxyzxwxwxyzz2z65wxzxyz301234678012wxyz3401256701289zzz
+33 w01234wxyz7w3456xyzx01234z9wxyzzz
+33 wxyz234wxyz00123456123wxyzwxyzz01
+wxyy0123y89zwwxyz0123xy0123450wxyz4xywxyzy012zz01
+== run 1 0.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; m = [MutableString string]; } return 0; }
+-- gives
+error: `m` stays the same string, and what is in it changes: `[m setString:…]`, or `[m appendString:…]`
+  --> @/0.wyv:1
+== run 1 2.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; MutableString *n = @"x"; } return 0; }
+-- gives
+error: `n` needs a string of its own: `= [MutableString string]`, or `= [s mutableCopy]`
+  --> @/2.wyv:1
+== run 1 3.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; [m explode]; } return 0; }
+-- gives
+error: no kernel or function `explode` in @interface String
+  --> @/3.wyv:1
+== run 1 1.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; m = @"x"; } return 0; }
+-- gives
+error: `m` stays the same string, and what is in it changes: `[m setString:…]`, or `[m appendString:…]`
+  --> @/1.wyv:1
+== run 1 7.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; String *s = @"a"; [s appendString:@"b"]; } return 0; }
+-- gives
+error: no kernel or function `appendString:` in @interface String
+  --> @/7.wyv:1
+== run 1 8.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; [m appendFormat:@"%d", @"x"]; } return 0; }
+-- gives
+error: `%d` needs an `int` or a `Int64`, not a string
+  --> @/8.wyv:1
+== run stops 4.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; [m deleteCharactersInRange:MakeRange(2, 2)]; Log(@"bad"); } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops 6.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; UInteger n = 0; [m deleteCharactersInRange:MakeRange(1, ~n)]; Log(@"bad"); } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops 5.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; [m insertString:@"x" atIndex:4]; Log(@"bad"); } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 9.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; String *s = m; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:m]; [m appendString:xs[0]]; Log(@"%@ %@ %@", s, xs[0], m); } return 0; }
+-- gives
+abc abc abcabc
+== run 0 10.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; m[0] = 'z'; for (Byte c in m) { Print(@"%c.", c); } Log(@"%c", m[2]); } return 0; }
+-- gives
+z.b.c.c
+== run 0 11.wyv
+int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[m] = 3; Log(@"%d %@", d[@"abc"], m.length > 9 ? m : @"-"); } return 0; }
+-- gives
+3 -
+== run 0 own.wyv
+typedef struct { int k; } MutableString;
+int main(void) { MutableString m = {3}; Log(@"%d", m.k); return 0; }
+-- gives
+3

@@ -1,0 +1,151 @@
+# accessors
+== begins
+@interface B : Struct
+@property int k;
+@end
+== run 0 tests/accessors.wyv
+-- gives
+1 1 hi hi 0
+1 1 1
+0 3
+102 2
+== check 0 a.wyv
+@interface A : Struct
+@property (nonatomic, retain) String *s;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 0 a.wyv
+@interface A : Struct
+@property (strong) B b;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 0 a.wyv
+@interface A : Struct
+@property (copy) B b;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 3 function(s), checked as they run
+== check 0 a.wyv
+@interface A : Struct
+@property (retain) B b;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 0 a.wyv
+@interface A : Struct
+@property (retain, strong) String *s;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+== check 1 a.wyv
+@interface A : Struct
+@property (retain, copy) String *s;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: a property is either `copy` or `strong`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (strong) int n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: `strong` has no meaning here: a struct is a value, so nothing is retained, copied or locked
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (strong) BOOL n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: `strong` has no meaning here: a struct is a value, so nothing is retained, copied or locked
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (class) int n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: there are no variables outside of methods, so a class has no properties
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (weak) B b;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: nothing here becomes `nil`, so there is nothing for `weak` to do
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (atomic) int n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: a struct is a value, and nothing locks it: `atomic` is for what is `Shared`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (readonly, setter=x:) int n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: `n` is `readonly`, so it has no setter
+  --> @/a.wyv:5
+== check 3 a.wyv
+@interface A : Struct
+@property (getter=x) Array<int> *n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+unsupported: `getter=` or `setter=` of an array or a dictionary is not implemented yet
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (getter=x) int n, m;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: `getter=` and `setter=` name the methods of one property
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Struct
+@property (getter=) int n;
+@end
+int main(void) { A a = [A new]; return 0; }
+-- gives
+error: expected the name of a method, found `)`
+  --> @/a.wyv:5
+== check 1 a.wyv
+int main(void) { __block int n = 1; return 0; }
+-- gives
+error: `__block` is for the blocks of `enumerateObjectsUsingBlock:` and the like: any other gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary
+  --> @/a.wyv:4
+== check 1 a.wyv
+int main(void) { __weak B b; return 0; }
+-- gives
+error: nothing here becomes `nil`, and nothing is counted: leave it out
+  --> @/a.wyv:4
+== check 1 a.wyv
+int main(void) { __strong String *s = @"a"; return 0; }
+-- gives
+error: leave it out: whatever has a name stays as long as the name does
+  --> @/a.wyv:4
+== check 1 a.wyv
+int main(void) { B b; [b retain]; return 0; }
+-- gives
+error: there is no `retain`: memory is given back by itself, so there is nothing to call
+  --> @/a.wyv:4
+== check 1 a.wyv
+int main(void) { B b; [b dealloc]; return 0; }
+-- gives
+error: there is no `dealloc`: memory is given back by itself, so there is nothing to call
+  --> @/a.wyv:4

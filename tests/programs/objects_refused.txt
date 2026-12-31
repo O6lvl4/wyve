@@ -1,0 +1,157 @@
+# objects refused
+== begins
+@interface Leaf : Object
+@end
+@implementation Leaf
+@end
+@interface Node : Object
+@property int key;
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node n = [[Node alloc] init]; return 0; }
+-- gives
+error: a `Node` is an object: write `Node *n = …`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Leaf alloc] init]; return 0; }
+-- gives
+error: this is a `Leaf`, and not a `Node`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; n.left = [[Leaf alloc] init]; return 0; }
+-- gives
+error: this is a `Leaf`, and not a `Node`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; n.size = 3; return 0; }
+-- gives
+error: `Node` has no property `size`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; n.total = 3; return 0; }
+-- gives
+error: `total` of `Node` is `readonly`: only its own methods can set it, as `_total`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; [n grow]; return 0; }
+-- gives
+error: `Node` has no property and no method `grow`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; int k = n + 1; return 0; }
+-- gives
+error: this is a `Node`, an object: it can be given on, compared with another, and asked whether it is there
+  --> @/a.wyv:12
+== check 1 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; Leaf *l = [[Leaf alloc] init]; if (n == l) { return 1; } return 0; }
+-- gives
+error: only two objects of the same type can be the same one
+  --> @/a.wyv:12
+== check 3 a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+- (int)total { return 3; }
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: a method `total` for the property `total` of an `Object`
+  --> @/a.wyv:11
+== run stops a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@"%d", n.key); return n.left.key; }
+-- gives
+0
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+- (int)seven;
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+- (int)seven { return 7; }
+@end
+int main(void) { Node *n = [[Node alloc] init]; Log(@"%d", [n seven]); Log(@"%d", [n.left seven]); return 0; }
+-- gives
+7
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+@property (readonly) int total;
+@property (strong) Node *left;
+@end
+@implementation Node
+@end
+int main(void) { Node *n = [[Node alloc] init]; Log(@"before"); n.left.key = 3; Log(@"after"); return 0; }
+-- gives
+before
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+@end
+@implementation Node
+- (void)dealloc { Log(@"gone"); }
+@end
+int main(void) { return 0; }
+-- gives
+error: `dealloc` of `Node` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`
+  --> @/a.wyv:9
+== check 1 a.wyv
+@end
+@interface Node (More)
+- (void)dealloc;
+@end
+@implementation Node
+@end
+@implementation Node (More)
+- (void)dealloc { }
+@end
+int main(void) { return 0; }
+-- gives
+error: `dealloc` of `Node` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`
+  --> @/a.wyv:14

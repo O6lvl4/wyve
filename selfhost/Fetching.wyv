@@ -286,7 +286,7 @@
     // what a program can do outside its own memory, and what of the system it asks for that
     Array<String *> *all = @[@"print Wyve$Output_print_", @"read files Wyve$System_openToRead_ Wyve$System_exists_ Wyve$System_folder_into_count_", @"write files Wyve$System_create_ Wyve$System_openToAppend_ Wyve$System_makeFolder_",
         @"remove files Wyve$System_remove_", @"read the environment Wyve$System_environment_into_count_", @"end the program Wyve$System_leave_", @"ask for random numbers Wyve$System_random",
-        @"read the clock Wyve$System_now Wyve$System_uptime", @"read standard input Wyve$System_input_count_", @"see the program's arguments Wyve$System_argumentCount Wyve$System_argumentLength_ Wyve$System_argument_into_count_",
+        @"read the clock Wyve$System_now Wyve$System_uptime Wyve$System_offsetAt_", @"read standard input Wyve$System_input_count_", @"see the program's arguments Wyve$System_argumentCount Wyve$System_argumentLength_ Wyve$System_argument_into_count_",
         @"reach any address, as a device Wyve$Registers_read8_ Wyve$Registers_read32_ Wyve$Registers_read64_ Wyve$Registers_write8_to_ Wyve$Registers_write32_to_ Wyve$Registers_write64_to_"];
     for (String *a in all) {
         UInteger at = [Around find:@" Wyve$" in:a from:0]; BOOL has = NO;
