@@ -14,7 +14,7 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           for p in vec_sum sum_proved churn; do
-            for v in before after; do clang -O3 -march=native -Wno-override-module ${p}_$v.ll -lm -o ${p}_$v; clang -O3 -Wno-override-module ${p}_$v.ll -lm -o ${p}_${v}_any; done
+            for v in before after; do clang -O3 -march=native -w ${p}_$v.ll start.c -lm -o ${p}_$v; clang -O3 -w ${p}_$v.ll start.c -lm -o ${p}_${v}_any; done
             clang -O3 -march=native -w ${p}_c.c -o ${p}_c; clang -O3 -w ${p}_c.c -o ${p}_c_any
           done
           python3 lab.py
