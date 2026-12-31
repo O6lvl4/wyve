@@ -1,0 +1,174 @@
+# outside
+== run 0 tests/outside.wyv
+-- gives
+6 24 -2147483648 -4 24
+0.333333343 -0.166666672 0.30000000000000004
+1 0 1099511627776
+8 9 10 7
+-1 0 98
+42 18446744073709551615
+== check 1 a.wyv
+const int a = b; const int b = 1;
+int main(void) { return 0; }
+-- gives
+error: `a` needs `b`, which is declared further down
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = a;
+int main(void) { return 0; }
+-- gives
+error: `a` needs its own value
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = x;
+int main(void) { return 0; }
+-- gives
+error: `a` needs a value that is known when compiling, and `x` is no constant
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = [P f];
+int main(void) { return 0; }
+-- gives
+error: `a` needs a value that is known when compiling
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = 2147483647 + 1;
+int main(void) { return 0; }
+-- gives
+error: `a` does not fit `int`
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = 1 << 31;
+int main(void) { return 0; }
+-- gives
+error: `a` does not fit `int`
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = 1 << 32;
+int main(void) { return 0; }
+-- gives
+error: a shift by 32, in a type of 32 bits
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = 1 / 0;
+int main(void) { return 0; }
+-- gives
+error: division by zero
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = -2147483648 % -1;
+int main(void) { return 0; }
+-- gives
+error: `a` does not fit `int`
+  --> @/a.wyv:1
+== check 1 a.wyv
+const UInteger a = 1 - 2;
+int main(void) { return 0; }
+-- gives
+error: `a` cannot be negative
+  --> @/a.wyv:1
+== check 1 a.wyv
+const Byte a = 255 + 1;
+int main(void) { return 0; }
+-- gives
+error: `a` does not fit `Byte`
+  --> @/a.wyv:1
+== check 1 a.wyv
+const float a = 1.0;
+int main(void) { return 0; }
+-- gives
+error: `a` is a `float`, and this is not one
+  --> @/a.wyv:1
+== check 1 a.wyv
+const float a = 16777217;
+int main(void) { return 0; }
+-- gives
+error: `a` would be 16777217, which no `float` is exactly
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = 1.0;
+int main(void) { return 0; }
+-- gives
+error: `a` is a `int`, and this is not one
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a = 1, a = 2;
+int main(void) { return 0; }
+-- gives
+error: `a` is already defined
+  --> @/a.wyv:1
+== check 1 a.wyv
+static int a = 1;
+int main(void) { return 0; }
+-- gives
+error: a variable outside of methods is not there, only a constant: `const int a = 1;`
+  --> @/a.wyv:1
+== check 1 a.wyv
+int a = 1;
+int main(void) { return 0; }
+-- gives
+error: a variable outside of methods is not there, only a constant: `const int a = 1;`
+  --> @/a.wyv:1
+== check 1 a.wyv
+static int f(int x) { return x; }
+int main(void) { return 0; }
+-- gives
+error: a function belongs to an @implementation: `+ (int)f:(int)n`
+  --> @/a.wyv:1
+== check 1 a.wyv
+const Ball s = 1;
+int main(void) { return 0; }
+-- gives
+error: a constant is a number, a `BOOL` or a `String`, and `Ball` is none of these
+  --> @/a.wyv:1
+== check 1 a.wyv
+const long a = 1;
+int main(void) { return 0; }
+-- gives
+error: `long` differs between machines in C; write `Int64`, 64 bits everywhere
+  --> @/a.wyv:1
+== check 1 a.wyv
+typedef enum { A };
+int main(void) { return 0; }
+-- gives
+error: this enumeration has no name after its `}`
+  --> @/a.wyv:1
+== check 1 a.wyv
+typedef enum { } E;
+int main(void) { return 0; }
+-- gives
+error: this enumeration has no values
+  --> @/a.wyv:1
+== check 1 a.wyv
+enum : long { A };
+int main(void) { return 0; }
+-- gives
+error: an enumeration is of `int`
+  --> @/a.wyv:1
+== check 1 a.wyv
+enum { A = 2147483647, B };
+int main(void) { return 0; }
+-- gives
+error: `B` does not fit `int`
+  --> @/a.wyv:1
+== check 1 a.wyv
+enum { A, A };
+int main(void) { return 0; }
+-- gives
+error: `A` is already defined
+  --> @/a.wyv:1
+== check 1 a.wyv
+@layout(columns)
+@interface Q
+@end
+typedef struct { int x; } R;
+int main(void) { return 0; }
+-- gives
+error: @layout goes before the @interface or the `typedef` of a struct
+  --> @/a.wyv:1
+== check 1 a.wyv
+#pragma once
+int main(void) { return 0; }
+-- gives
+error: unknown directive `#pragma`; there is only `#import "file.wyv"`
+  --> @/a.wyv:1

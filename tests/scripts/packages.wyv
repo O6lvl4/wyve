@@ -159,6 +159,8 @@ const String *GammaAddress = @"example.test/x/gamma";
     [self run:add status:0 says:@"it can read files, write files, and do nothing else"]; [self expect:[self.said containsString:@"NEW: 1.0.0 could not write files"] that:@"that it writes is new"];
     String *input = [Texts unit:@"Alpha" value:@"1" before:@"" also:@"String *s = [Input readLine]; if (s.length > [ProcessInfo argumentCount]) { return 2; } "]; [self publish:a version:@"v1.2.0" names:@[@"a.wyv"] texts:@[input]];
     [self run:add status:0 says:@"it can read standard input, see the program's arguments, and"];
+    String *system = [Texts unit:@"Alpha" value:@"1" before:@"" also:@"if ([File removeItemAtPath:@\"x\"]) { return 2; } if ([Environment valueForName:@\"x\"].ok) { return 3; } "]; [self publish:a version:@"v1.3.0" names:@[@"a.wyv"] texts:@[system]];
+    [self run:add status:0 says:@"it can remove files, read the environment, and do nothing else"];
 }
 /// What is not as it was, or could do harm, is refused, and nothing here changes.
 - (void)watches

@@ -1,0 +1,166 @@
+# nested
+== run 0 tests/nested.wyv
+-- gives
+2.00 9.00 2.00 1.00 1
+3.00 4 26.0
+0/0 1/1 2/2 3/3 4/4 4 3 2 1 0 6
+== run 0 a.wyv
+// Structs inside structs. Tested by `nested` in test.py, and against nested.c.
+@interface Point : Struct
+@property float x, y;
+- (float)norm;
+- (void)by:(float)k;
++ (Point)x:(float)x y:(float)y;
+@end
+// 16 bytes, of which the last 3 are between this and what comes next
+typedef struct { double d; int k; Byte b; } Tail;
+@layout(columns)
+@interface Ball : Struct
+@property Byte tag;
+@property Point at;
+@property Point speed;
+@property int hits;
+- (void)step:(float)t;
+- (Point)ahead:(float)t;
+@end
+@layout(columns)
+@interface Team : Struct
+@property Byte n;
+@property Tail first;
+@property Ball a, b;
+@property Tail last;
+@property Byte end;
+- (void)swap;
+@end
+@interface N
+@bounds(balls: n)
++ (void)step:(Ball *)balls count:(UInteger)n by:(float)t;
+@bounds(balls: n)
++ (void)scale:(Ball *)balls count:(UInteger)n by:(float)k;
+@bounds(balls: n)
++ (float)length:(const Ball *)balls count:(UInteger)n;
+@bounds(teams: n)
++ (void)turn:(Team *)teams count:(UInteger)n;
+@bounds(teams: n)
++ (int)hits:(const Team *)teams count:(UInteger)n;
++ (float)far:(Ball)b;
++ (Ball)ball:(int)k;
+@end
+@implementation Point
+- (float)norm { return self.x * self.x + self.y * self.y; }
+- (void)by:(float)k { self.x *= k; self.y *= k; }
++ (Point)x:(float)x y:(float)y { return (Point){x, y}; }
+@end
+@implementation Ball
+- (void)step:(float)t { self.at.x += self.speed.x * t; self.at.y += self.speed.y * t; self.hits += 1; }
+- (Point)ahead:(float)t { return (Point){self.at.x + self.speed.x * t, self.at.y + self.speed.y * t}; }
+@end
+@implementation Team
+- (void)swap { Ball c = self.a; self.a = self.b; self.b = c; self.first.k += 1; self.last.d += self.first.d; }
+@end
+@implementation N
++ (void)step:(Ball *)balls count:(UInteger)n by:(float)t { for (UInteger i = 0; i < n; i++) { [balls[i] step:t]; } }
+// a method of what lies inside
++ (void)scale:(Ball *)balls count:(UInteger)n by:(float)k
+{
+    for (UInteger i = 0; i < n; i++) {
+        [balls[i].speed by:k];
+        if ([balls[i].at norm] > 100.0f) { balls[i].at = balls[i].speed; }
+    }
+}
++ (float)length:(const Ball *)balls count:(UInteger)n
+{
+    float sum = 0.0f;
+    for (UInteger i = 0; i < n; i++) { Point p = balls[i].at; sum += p.x * 0.5f + [N far:balls[i]] + [[balls[i] ahead:2.0f] norm]; }
+    return sum;
+}
++ (void)turn:(Team *)teams count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        [teams[i] swap];
+        [teams[i].a step:0.5f];
+        [teams[i].b.at by:2.0f];
+        teams[i].end = teams[i].last.b;
+        teams[i].b.speed = (Point){teams[i].a.at.y, 1.0f};
+    }
+}
++ (int)hits:(const Team *)teams count:(UInteger)n
+{
+    int sum = 0;
+    for (UInteger i = 0; i < n; i++) { Team t = teams[i]; sum = (sum + (t.a.hits & 0xff) + (t.b.hits & 0xff) * 3 + (t.first.k & 0xff) + (int)t.last.b) & 0xffffff; }
+    return sum;
+}
++ (float)far:(Ball)b { Point p = b.speed; [p by:2.0f]; return p.x + b.at.y; }
++ (Ball)ball:(int)k { Point p = {(float)k, 1.0f}; return (Ball){7, p, [Point x:2.0f y:(float)k], k}; }
+@end
+int main(void)
+{
+    Ball b = {1, (Point){1.0f, 2.0f}, (Point){0.5f, 0.25f}, 0};
+    [b step:2.0f];
+    [b.speed by:4.0f];
+    b.at.y = 9.0f;
+    Log(@"%.2f %.2f %.2f %.2f %d", b.at.x, b.at.y, b.speed.x, b.speed.y, b.hits);
+    Log(@"%.2f %d %.1f", [N ball:3].speed.y, [N ball:4].hits, [[N ball:5].at norm]);
+    Point far = [N ball:6].at;
+    @autoreleasepool {
+        MutableArray<Ball> *all = [MutableArray<Ball> array];
+        for (int i = 0; i < 5; i++) { [all addObject:[N ball:4 - i]]; }
+        [all sortUsingComparator:^(Ball p, Ball q) { return p.at.x < q.at.x ? -1 : p.at.x > q.at.x ? 1 : 0; }];
+        for (Ball q in all) { Print(@"%.0f/%.0f ", q.at.x, q.speed.y); }
+        [all sortUsingComparator:^(Ball p, Ball q) { return q.hits < p.hits ? -1 : q.hits > p.hits ? 1 : 0; }];
+        for (Ball q in all) { Print(@"%d ", q.hits); }
+        all[1].speed.x = far.x;
+        Log(@"%.0f", all[1].speed.x);
+    }
+    return 0;
+}
+-- gives
+2.00 9.00 2.00 1.00 1
+3.00 4 26.0
+0/0 1/1 2/2 3/3 4/4 4 3 2 1 0 6
+== run 0 a.wyv
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; [bs[1].a hit]; B b = bs[1]; [b.a hit]; b.n = b.a.k; bs[2] = b; Log(@"%d %d", bs[1].a.k, bs[2].n); return 0; }
+-- gives
+1 2
+== run stops a.wyv
+typedef struct { A a; int n; } B;
+@interface A : Struct
+@property float x;
+@property int k;
+- (void)hit;
+@end
+@interface T
+@bounds(xs: n)
++ (void)all:(A *)xs count:(UInteger)n;
+@bounds(bs: n)
++ (void)look:(const B *)bs count:(UInteger)n;
+@end
+@implementation A
+- (void)hit { self.k += 1; }
+@end
+@implementation T
++ (void)all:(A *)xs count:(UInteger)n { }
++ (void)look:(const B *)bs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; [bs[3].a hit]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

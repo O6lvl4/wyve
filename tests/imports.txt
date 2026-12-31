@@ -1486,3 +1486,242 @@ int main(void) { return 1; }
 + (int)two { return 2; }
 @end
 int main(void) { return 1; }
+== ends 3: a category in a file of its own
+>> a.wyv
+#import "Words.wyv"
+int main(void) { String *s = @"abcdef"; return (int)[s half]; }
+>> Words.wyv
+@interface String (Words)
+- (UInteger)half;
+@end
+const UInteger TWO = 2;
+@implementation String (Words)
+- (UInteger)half { return self.length / TWO; }
+@end
+== refused s.wyv:10: this `switch` has nothing for `KindB` and `KindC`: add a `case`, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case KindA: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== refused s.wyv:10: this `switch` has nothing for `KindC`: add a `case`, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case KindA: break; case KindB: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== refused s.wyv:10: this `switch` has nothing for `A0`, `A2`, `A3`, `A4`, `A5` and 3 more: add a `case`, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case A1: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== refused s.wyv:10: this `switch` has nothing for `ColorBlue`: add a `case`, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case KindA: switch (c) { case ColorRed: break; } break; case KindB: break; case KindC: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== refused s.wyv:10: this `switch` has nothing for `KindC`: add a `case`, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; [T each:^(int i) { switch (i) { case KindA: break; case KindB: break; } }]; return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== ok: a switch with all names, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case KindA: case KindB: case KindLast: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== ok: a switch with all names, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case KindA: break; default: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== ok: a switch with all names, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (c) { case ColorRed: { int x = 3; break; } case ColorBlue: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== ok: a switch with all names, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case 0: break; case KindB: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== ok: a switch with all names, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case 7: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== ok: a switch with all names, or a `default`
+>> s.wyv
+#import "Kinds.wyv"
+typedef enum : int { ColorRed, ColorBlue } Color;
+enum { WIDTH = 3, HEIGHT = 4 };
+@interface T
++ (void)each:(void (^)(int))f;
+@end
+@implementation T
++ (void)each:(void (^)(int))f { f(1); }
+@end
+int main(void) { Kind k = KindA; Color c = ColorRed; switch (k) { case WIDTH: break; } return 0; }
+>> Kinds.wyv
+typedef enum : int { KindA, KindB, KindC = 7, KindLast = KindC } Kind;
+typedef enum { A0, A1, A2, A3, A4, A5, A6, A7, A8 } Many;
+== refused a.wyv:2: more properties of `C` belong in the file with its first @interface, as they say how large it is
+>> a.wyv
+#import "c.wyv"
+@interface C ()
+@property int m;
+@end
+int main(void) {  return 0; }
+>> c.wyv
+@interface C : Struct
+@property int n;
+@end
+@implementation C
+@end
+== ends 7: what is only in the file of its @implementation
+>> f.wyv
+#import "a.wyv"
+int main(void) { Meters m = [Q f]; return m; }
+>> a.wyv
+typedef int Meters;
+@interface Q
++ (Meters)f;
+@end
+@implementation Q
++ (int)f { return [self g]; }
++ (int)g { return 7; }
+@end
+== refused f.wyv:2: `g` is not in the @interface of Q, so only its own file can call it
+>> f.wyv
+#import "a.wyv"
+int main(void) { Meters m = [Q g]; Log(@"%d", m); return 0; }
+>> a.wyv
+typedef int Meters;
+@interface Q
++ (Meters)f;
+@end
+@implementation Q
++ (int)f { return [self g]; }
++ (int)g { return 7; }
+@end
+== ends 96: constants of files that are read later
+>> f.wyv
+#import "b.wyv"
+#import "a.wyv"
+const int ALL = TWICE + SIZE;
+int main(void) { return ALL; }
+>> a.wyv
+const int SIZE = 1 << 5;
+const int HIDDEN = 1;
+>> b.wyv
+#import "a.wyv"
+const int TWICE = SIZE * 2;
+== refused f.wyv:2: `ALL` needs a value that is known when compiling, and `SIZE` is no constant
+>> f.wyv
+#import "b.wyv"
+const int ALL = TWICE + SIZE;
+int main(void) { return 0; }
+>> b.wyv
+#import "a.wyv"
+const int TWICE = SIZE * 2;
+>> a.wyv
+const int SIZE = 1 << 5;
+const int HIDDEN = 1;

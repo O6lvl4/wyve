@@ -1,0 +1,23 @@
+# one name for variables of different kinds
+== run quick 0 tests/one_name.wyv
+-- gives
+20 3
+2 12354 4 5
+1853 8763 34
+== run 0 tests/one_name.wyv
+-- gives
+20 3
+2 12354 4 5
+1853 8763 34
+== check 1 a.wyv
+typedef struct { int a; } V;
+@interface T
++ (int)f:(int)n;
+@end
+@implementation T
++ (int)f:(int)n { { int x = 1; n += x; } { V x = {1}; n += x.b; } return n; }
+@end
+int main(void) { return [T f:1]; }
+-- gives
+error: `x.b` is not defined
+  --> @/a.wyv:6

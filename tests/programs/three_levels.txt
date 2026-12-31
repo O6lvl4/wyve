@@ -1,0 +1,25 @@
+# three levels
+== run 0 tests/three_levels.wyv
+-- gives
+0 0 a,zz,new,via
+0 1 c
+7 0 m7
+7 1 c,q,q
+7 2 r1,r2
+old 0 0 a,b
+old 0 1 c
+old 1 0 a,b
+old 1 1 c
+5 4
+== run quick 0 tests/three_levels.wyv
+-- gives
+0 0 a,zz,new,via
+0 1 c
+7 0 m7
+7 1 c,q,q
+7 2 r1,r2
+old 0 0 a,b
+old 0 1 c
+old 1 0 a,b
+old 1 1 c
+5 4
