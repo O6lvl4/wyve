@@ -608,6 +608,17 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         BOOL arm = !x86 && !self.isWasm && !self.isThumb && !self.isRiscV;
         [self add:arm ? [[few stringByReplacingOccurrencesOfString:@"@wyve_few_sum(" withString:@"@wyve_few_plain("] stringByAppendingString:[self source:@"narrow_sum.ll"]] : few];
     }
+    // what the processor has for the sums in `Data.wyv`
+    BOOL armSums = !x86 && !self.isWasm && !self.isBare; BOOL sums = NO;
+    for (String *x in @[@"sha256", @"crc32c"]) {
+        if (![self has:[@"wyve_" stringByAppendingString:x]]) { continue; }
+        sums = YES; [self add:[self source:[x stringByAppendingString:x86 && !self.isBare ? @"_x86.ll" : armSums ? @"_arm.ll" : @"_none.ll"]]];
+    }
+    // every Mac with Arm has them; Linux says it in the 16th of the values that a program is given
+    if (sums && armSums) {
+        [self add:self.isMac ? @"\ndefine internal i32 @wyve_arm_has(i32 %bit) nounwind alwaysinline {\n  ret i32 1\n}\n"
+            : @"\ndeclare i64 @getauxval(i64)\ndefine internal i32 @wyve_arm_has(i32 %bit) nounwind {\n  %all = call i64 @getauxval(i64 16)\n  %by = zext i32 %bit to i64\n  %down = lshr i64 %all, %by\n  %one = and i64 %down, 1\n  %r = trunc i64 %one to i32\n  ret i32 %r\n}\n"];
+    }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
     if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }
 }
@@ -653,7 +664,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (!self.isWasm) { for (NamePair k in known) { [declared addObject:[k.first substringFromIndex:1]]; } }
     for (int i = 0; i < 2; i++) {
         for (Emittable *d in i == 0 ? q.own : q.copied) {
-            if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name]) { continue; }
+            if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name] || [d.foreign.name hasPrefix:@"wyve_"]) { continue; }
             Foreign *f = d.foreign; [declared addObject:f.name]; MutableArray<NamePair> *given = [MutableArray array]; MutableString *none = [MutableString string]; MutableString *nor = [MutableString string];
             [Around forC:f isWasm:self.isWasm before:none after:nor into:given]; MutableArray<String *> *types = [MutableArray array]; for (NamePair a in given) { [types addObject:a.first]; }
             String *gives = [Around givenByC:f isLoose:self.emitted.isLoose];
