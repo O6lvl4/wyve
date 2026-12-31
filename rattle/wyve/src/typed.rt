@@ -647,7 +647,7 @@ pub struct Kernel {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
-    Exists, Remove, MakeFolder, Environment, Folder, Exit, Random, Now, Uptime,
+    Exists, Remove, MakeFolder, Environment, Folder, Exit, Random, Now, Uptime, OffsetAt,
     /// A copy of a string that C has at an address
     TextAt,
     /// A register of so many bits
@@ -697,6 +697,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::Random, "Wyve$System", "random"),
     (Sys::Now, "Wyve$System", "now"),
     (Sys::Uptime, "Wyve$System", "uptime"),
+    (Sys::OffsetAt, "Wyve$System", "offsetAt:"),
     (Sys::DeviceRead(8), "Wyve$Registers", "read8:"),
     (Sys::DeviceRead(32), "Wyve$Registers", "read32:"),
     (Sys::DeviceRead(64), "Wyve$Registers", "read64:"),
@@ -818,6 +819,7 @@ impl Sys {
             Sys::TaskGive(Number::Int64) => &[("value", Number::Int64), ("place", Number::UInt64)],
             Sys::TaskGive(Number::Bool) => &[("value", Number::Bool), ("place", Number::UInt64)],
             Sys::Exit => &[("code", Number::Int64)],
+            Sys::OffsetAt => &[("seconds", Number::Int64)],
             Sys::HeapMake => &[("kind", Number::UInt64), ("size", Number::UInt64), ("strong", Number::UInt64)],
             Sys::HeapNote | Sys::HeapThere | Sys::HeapStop | Sys::HeapHold | Sys::HeapLose | Sys::HeapRelease => &[("object", Number::UInt64)],
             Sys::HeapGrow => &[("object", Number::UInt64), ("size", Number::UInt64)],

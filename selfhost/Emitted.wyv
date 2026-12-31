@@ -103,6 +103,9 @@
 /// that is written there, or is not
 @property BOOL asksSmall;
 @property BOOL asksMany;
+/// Does it write to a place that no other round has to do with: see `AloneRounds`? And does it work out a product of two `Int64`, neither of which is in the program?
+@property BOOL isAlone;
+@property BOOL hasLongProduct;
 /// Does it note how large the factors of a sum in 64 bits are?
 @property BOOL multipliesLong;
 @property BOOL isRare;
@@ -120,6 +123,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
 @property BOOL isX86;
+/// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
+/// not count on zeros there, and neither does who calls C.
+@property BOOL isLoose;
 /// Has it a matrix unit?
 @property BOOL hasUnit;
 /// Does it load only the bytes that it is told to, as fast as any?
@@ -135,6 +141,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property (strong) MutableArray<Passage> *blocks;
 /// The arrays that are stored to, and in which block
 @property (strong) MutableArray<Count> *stores;
+/// The lines that load or store at such a place
+@property (strong) MutableArray<UInteger> *alone;
 @property (strong) Fun *f;
 @property (strong) Homes *homes;
 /// Every statement, those in loops and branches after what they are in
@@ -463,7 +471,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     NamePair p = [self fetch:x length:n tag:tag];
     // a struct in memory is an array of one, and its place is known to be there
-    if (![n isEqualToString:@"#within"] && ![Spelled is:i below:p.second]) {
+    if (![n isEqualToString:@"#within"] && ![n isEqualToString:@"#alone"] && ![Spelled is:i below:p.second]) {
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
         [self guard:[@"%.o" stringByAppendingString:tag] tag:tag];
     }
@@ -567,7 +575,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     switch (v.kind) {
         case VarVal: [self line:[String stringWithFormat:@"%@ = load %@, ptr %@", d, ty, [Spelled slot:t name:v.name]]]; break;
         case LitVal: break;
-        case BinVal: [self arithmetic:t op:v.op to:d of:a and:b tag:tag]; break;
+        case BinVal:
+            if (t == Int64Number && (v.op == Mul || v.op == WrapMul) && a[0] == '%' && b[0] == '%' && self.blocks.count > 0) { self.blocks[self.blocks.count - 1].hasLongProduct = YES; }
+            [self arithmetic:t op:v.op to:d of:a and:b tag:tag]; break;
         case NegVal: [self line:[String stringWithFormat:@"%@ = fneg %@ %@", d, ty, a]]; break;
         case FmaVal: [self line:[String stringWithFormat:@"%@ = call %@ @llvm.fma.%@(%@ %@, %@ %@, %@ %@)", d, ty, t == FloatNumber ? @"f32" : @"f64", ty, a, ty, b, ty, c]]; break;
         case MathVal: [self math:t name:v.name to:d of:a tag:tag]; break;
@@ -586,7 +596,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
                 [self line:[String stringWithFormat:@"%@ = icmp ne i8 %%.y%@, 0", d, tag]];
             } else {
                 // nothing in an array is undefined: `emit.rt` says what comes of it if that is not said
-                String *said = [v.limit isEqualToString:@"#within"] ? @", !noundef !{}" : @""; [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@", d, ty, tag, [Spelled bytes:t], said]];
+                String *said = [v.limit isEqualToString:@"#within"] || [v.limit isEqualToString:@"#alone"] ? @", !noundef !{}" : @""; if ([v.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; } [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@", d, ty, tag, [Spelled bytes:t], said]];
             }
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
@@ -981,7 +991,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             if (c.type == BoolNumber) {
                 [self line:[String stringWithFormat:@"%%.y%@ = zext i1 %@ to i8", tag, v]];
                 [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1", tag, tag]];
-            } else { [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu", [Spelled type:c.type], v, tag, [Spelled bytes:c.type]]]; }
+            } else { if ([c.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; self.blocks[self.blocks.count - 1].isAlone = YES; } [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu", [Spelled type:c.type], v, tag, [Spelled bytes:c.type]]]; }
             break;
         }
         case IfCode: {
@@ -1244,7 +1254,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)look:(Fun *)f
 {
     self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
-    self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.marks = [MutableArray array];
+    self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.alone = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
     self.binds = [MutableArray array]; self.bound = [[NameTable alloc] init]; self.elements = [[NameTable alloc] init]; self.kinds = [MutableArray array]; self.shared = [[NameTable alloc] init]; self.steady = [[NameTable alloc] init];
     self.literals = [MutableArray array];
@@ -1499,7 +1509,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before it. Each loop starts at a
     // multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their first round: the way to it would be longer.
     BOOL isMine = ![Bare isPrelude:self.f.interface]; MutableArray<UInteger> *from = [MutableArray array]; MutableArray<UInteger> *to = [MutableArray array];
-    MutableArray<BOOL> *scattered = [MutableArray array]; BOOL hasMany = NO; BOOL hasEnd = NO; BOOL eight = NO;
+    MutableArray<BOOL> *scattered = [MutableArray array]; BOOL hasMany = NO; BOOL hasEnd = NO; BOOL eight = NO; BOOL apart = NO;
     for (UInteger q = 0; q < self.blocks.count; q++) {
         hasMany = hasMany || self.blocks[q].asksMany; UInteger p = [self round:q]; if (p == 0) { continue; }
         BOOL is = [self isScattered:p - 1 to:q]; if (isMine || is) { [from addObject:p - 1]; [to addObject:q]; [scattered addObject:is]; }
@@ -1513,6 +1523,15 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (small && !many) { [refs appendFormat:@", !%zu", knobs + 3]; }
         // Arm has no product of two whole numbers with 64 bits in vectors, and LLVM would bring each there and back
         if (!self.isX86 && isLong) { [refs appendFormat:@", !%zu, !%zu", knobs + 1, knobs + 7]; eight = YES; }
+        // Those of a loop in it are not of this one. Of 14 numbers LLVM would take none at once by itself, as two are left over then: it takes half as long as in C if it
+        // does. Where it has no instruction for that, a product of matrices took a tenth longer
+        BOOL isAlone = NO; BOOL hasProduct = NO;
+        for (UInteger i = from[k]; i <= to[k]; i++) {
+            hasProduct = hasProduct || self.blocks[i].hasLongProduct; if (!self.blocks[i].isAlone) { continue; }
+            BOOL own = YES; for (UInteger m = 0; m < from.count; m++) { if (m != k && from[m] >= from[k] && to[m] <= to[k] && from[m] <= i && i <= to[m]) { own = NO; } }
+            isAlone = isAlone || own;
+        }
+        if (isAlone && (self.isX86 || !hasProduct)) { [refs appendFormat:@", !%zu, !%zu", knobs + 9, knobs + 10]; apart = YES; }
         [self.marks addObject:[String stringWithFormat:@"distinct !{%@}", refs]];
         [self end:to[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]]; hasEnd = YES;
     }
@@ -1526,7 +1545,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self.marks addObject:self.scatter == FourScatter ? @"!{!\"llvm.loop.interleave.count\", i32 4}" : @"!{!\"llvm.loop.interleave.count\", i32 1}"];
     [self.marks addObject:@"!{!\"llvm.loop.unroll.count\", i32 2}"]; [self.marks addObject:@"!{!\"branch_weights\", i32 1000, i32 1}"];
     [self.marks addObject:@"!{!\"branch_weights\", i32 1, i32 8}"]; [self.marks addObject:@"!{!\"branch_weights\", i32 8, i32 1}"];
-    if (eight) { [self.marks addObject:@"!{!\"llvm.loop.interleave.count\", i32 8}"]; }
+    if (eight || apart) { [self.marks addObject:@"!{!\"llvm.loop.interleave.count\", i32 8}"]; }
+    if (!apart) { return; }
+    [self.marks addObject:@"distinct !{}"]; [self.marks addObject:[String stringWithFormat:@"!{!\"llvm.loop.parallel_accesses\", !%zu}", knobs + 8]]; [self.marks addObject:@"!{!\"llvm.loop.vectorize.enable\", i1 true}"];
+    for (UInteger at in self.alone) { self.lines[at] = [self.lines[at] stringByAppendingFormat:@", !llvm.access.group !%zu", knobs + 8]; }
 }
 @end
 
@@ -1630,7 +1652,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (f.gives != NoNumber && f.also.count > 0) { gives = [Spelled all:f.gives more:f.also]; }
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints may be asked for by C as well.
     String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] || f.isHere ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
-    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "], f.isTask ? @"presplitcoroutine " : @"",
+    String *list = [params componentsJoinedByString:@", "]; if (self.isLoose) { list = [list stringByReplacingOccurrencesOfString:@" zeroext %" withString:@" %"]; }
+    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, list, f.isTask ? @"presplitcoroutine " : @"",
         // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
         f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read

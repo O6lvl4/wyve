@@ -1,6 +1,7 @@
 # wyvec in Rattle
 
-The compiler, written in [Rattle](https://github.com/anthropics/rattle).
+The compiler, written in [Rattle](https://github.com/anthropics/rattle). The `wyvec` of the releases was this one up to 0.6.1. Since 0.7.0 it is the one in
+Wyve ([`selfhost/`](../selfhost/README.md)), and this one is what CI holds it against. What is proven is proven of this one.
 
 What `prove.py` checks, of Rattle's intermediate representation and not of the machine code:
 

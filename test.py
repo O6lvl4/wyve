@@ -3338,7 +3338,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "rows that lie apart": lambda: one_step("apart_rows", True), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -3729,6 +3729,48 @@ def dates():
                      '    Array<Date *> *all = @[d, [d dateByAddingTimeInterval:2.0]]; Result<Date *> *r = [T found];\n    if (r.ok) { Log(@"%.1f %.1f %.1f %@", [T of:d], [T of:all[1]], [T of:r.value], [@"1a2" stringByTrimmingCharactersInSet:c]); }\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5.0 7.0 5.0 a\n", out)
 tests["dates"] = dates
+def date_formats():
+    """Dates as texts and back. Both `.txt` are what Foundation says, the second one in New York."""
+    rc, out = run(WYVEC, "run", HERE / "tests/date_formats.wyv"); expect(rc == 0 and out == (HERE / "tests/date_formats.txt").read_text(), out[-2000:])
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/local/dates.wyv", "-o", exe); expect(rc == 0, out)
+        p = subprocess.run([exe], capture_output=True, text=True, env={**os.environ, "TZ": "EST5EDT,M3.2.0,M11.1.0"}); expect(p.returncode == 0 and p.stdout == (HERE / "tests/local/dates.txt").read_text(), (p.stdout + p.stderr)[-2000:])
+        f = Path(d) / "a.wyv"; begin = "int main(void)\n{\n    DateFormatter *f = [DateFormatter new]; f.timeZone = [TimeZone timeZoneForSecondsFromGMT:0];\n    "
+        for line, says in (('f.dateFormat = @"d MMM"; Log(@"%@", [f stringFromDate:[Date date]]);', "`MMM` is not known in a date format"), ('f.dateFormat = @"hh:mm"; Result<Date *> *r = [f dateFromString:@"10:20"]; Log(@"%d", r.ok);', "`hh` is not known in a date format"),
+                           ('f.dateFormat = @"HH \'h"; Log(@"%@", [f stringFromDate:[Date date]]);', "has no other one in the date format"), ('f.timeZone = [TimeZone timeZoneForSecondsFromGMT:90000];', "at most 18 hours from GMT")):
+            f.write_text(begin + line + "\n    return 0;\n}\n"); p = subprocess.run([WYVEC, "run", f], capture_output=True, text=True); expect(p.returncode not in (0, 1) and says in p.stderr, f"{line}: {p.returncode} {p.stderr}")
+        f.write_text("""int main(void)
+{
+    ISO8601DateFormatter *i = [ISO8601DateFormatter new];
+    for (String *s in @[@"2026-12-31T09:30:00Z", @"2026-12-31T09:30:00.25+09:00", @"1500-02-28T00:00:00Z", @"2026-02-30T00:00:00Z", @"2026-12-31T24:00:00Z", @"2026-12-31 09:30:00Z", @"2026-12-31T09:30:00", @"", @"2026-12-31T09:30:00Zx"]) {
+        Result<Date *> *r = [i dateFromString:s];
+        if (r.ok) { Log(@"%@", [i stringFromDate:r.value]); } else { Log(@"%d", r.error == NotValid); }
+    }
+    DateComponents *c = [DateComponents new];
+    c.year = 2100; c.month = 2; c.day = 29;
+    TimeZone zone = [TimeZone timeZoneForSecondsFromGMT:0];
+    Result<Date *> *no = [Date dateWithComponents:c timeZone:zone];
+    Log(@"%d", no.error == NotValid);
+    c.day = 28;
+    Result<Date *> *last = [Date dateWithComponents:c timeZone:zone];
+    if (last.ok) { Log(@"%.0f", last.value.timeIntervalSince1970); }
+    return 0;
+}
+""")
+        rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "2026-12-31T09:30:00Z\n2026-12-31T00:30:00Z\n1500-02-28T00:00:00Z\n" + "1\n" * 7 + "4107456000\n"), out)
+tests["formats of dates"] = date_formats
+def data_bytes():
+    """`Data`. `tests/data_bytes.txt` was compared with what Python says of the same bytes."""
+    with tempfile.TemporaryDirectory() as d:
+        p = subprocess.run([WYVEC, "run", HERE / "tests/data_bytes.wyv"], cwd=d, capture_output=True, text=True); expect(p.returncode == 0 and p.stdout == (HERE / "tests/data_bytes.txt").read_text(), (p.stdout + p.stderr)[-2000:])
+        f = Path(d) / "a.wyv"; begin = "int main(void)\n{\n    Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; UInteger n = d.length;\n    "
+        for line in ("Log(@\"%d\", (int)d.bytes[n]);", "Log(@\"%zu\", [d subdataWithRange:MakeRange(2, 2)].length);", "Log(@\"%zu\", [d subdataWithRange:MakeRange(n + 1, 0)].length);"):
+            f.write_text(begin + line + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1), f"{line}: {rc} {out}")
+        # more than fits is an error, and does not stop the program
+        with open(Path(d) / "large", "wb") as large: large.truncate(268435456)
+        f.write_text('int main(void) { Result<Data *> *r = [Data dataWithContentsOfFile:@"large"]; Log(@"%d", r.error == TooComplex); return 0; }\n')
+        p = subprocess.run([WYVEC, "run", f], cwd=d, capture_output=True, text=True); expect(p.stdout == "1\n", p.stdout + p.stderr)
+tests["bytes in Data"] = data_bytes
 def many_objects():
     """255 types that can be an `id<Named>`: a number in a byte tells them apart, and one more is refused. Any number of others can be there."""
     def text(n):
@@ -3901,6 +3943,31 @@ tests["foundation"] = foundation
 tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switches_as_in_c; tests["constant arrays"] = constant_arrays; tests["rows everywhere"] = rows_everywhere; tests["UInt32"] = uint32s; tests["forgotten cases"] = forgotten_cases; tests["nearest floats"] = nearest_floats
 
 tests |= {"methods of strings": texts, "strings that structs own": owned_strings, "replaced again and again": replaced, "growing in an inner pool": outer_pools, "arrays that change as properties": movable}
+
+def unreadable():
+    """What is wrong with a file that cannot be read. The compiler in Rattle says it in the words of its library."""
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.wyv"; bad.write_bytes(b"\xff\xfe")
+        for f, says in [(Path(d) / "none.wyv", ("there is no such file", "No such file")), (d, ("this is a folder", "Is a directory")), (bad, ("not text in UTF-8", "valid UTF-8"))]:
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and str(f) in out and any(s in out for s in says), (rc, out))
+    rc, out = run(WYVEC, "fly"); expect(rc == 2 and all(w in out for w in ("--static", "--version", "thumbv6m-none-eabi", "--diagnostics=clang")), out)
+tests["a file that cannot be read"] = unreadable
+def narrow():
+    """Numbers of 8 bits that C passes, takes and gives back, with whatever the system lets stand above them in a register."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/narrow.wyv", "-o", d / "n.o"); expect(rc == 0, out)
+        for how in ("-O0", "-O2"):
+            rc, out = run("clang", how, "-w", HERE / "tests/narrow.c", d / "n.o", "-lm", "-o", d / "n"); expect(rc == 0, out)
+            rc, out = run(d / "n"); expect(rc == 0 and out == "all as they should be\n", (rc, out[:600]))
+        # where there is no system it is as on Linux, wherever this is compiled: what takes a number clears what is above it
+        f = d / "b.wyv"; f.write_text("@interface T\n+ (int)twice:(Byte)c;\n+ (int)pick:(BOOL)on;\n@end\n@implementation T\n+ (int)twice:(Byte)c { return (int)c * 2; }\n+ (int)pick:(BOOL)on { return on ? 1 : 0; }\n@end\n")
+        rc, out = run(WYVEC, "build", f, "--bare", "-o", d / "b.ll"); expect(rc == 0, out)
+        heads = [l for l in (d / "b.ll").read_text().split("\n") if l.startswith("define") and "@T_" in l]; expect(len(heads) == 2 and not any("zeroext %" in l for l in heads), heads)
+tests["bytes and BOOLs that cross to C and back"] = narrow
+def changing_keys():
+    """A loop over the keys of a dictionary of objects goes through those from when it began."""
+    rc, out = run(WYVEC, "run", HERE / "tests/changing_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/changing_keys.txt").read_text(), out)
+tests["keys that change in a loop"] = changing_keys
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
 IN_LISTS = [("[a removeObjectAtIndex:2];", None), ("[a insertObject:1 atIndex:3];", None), ("[a removeAllObjects]; [a removeObjectAtIndex:0];", None), ("[n removeObjectAtIndex:1];", None),
             ("[n insertObject:@\"b\" atIndex:2];", None), ("n[1] = @\"b\";", None), ("[a removeAllObjects]; Log(@\"%d\", a.lastObject);", None), ("[a removeAllObjects]; Log(@\"%d\", a.firstObject);", None),

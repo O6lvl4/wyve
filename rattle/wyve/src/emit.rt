@@ -1,6 +1,7 @@
 //! LLVM IR text. An instruction that may trap prints as its test, a branch to `.trap`, and
 //! a label to go on from. Every name made here starts with `.`, which no Wyve identifier can. It is trusted, and tested.
 
+use crate::apart::ALONE;
 use crate::sweep::BIG_FACTOR;
 use crate::elab::factors;
 use crate::emit_scan;
@@ -291,6 +292,8 @@ struct Text<'a> {
     literals: Vec<(String, Vec<u8>)>,
     /// The lengths of buffers that are a number, by their names
     sizes: HashMap<String, u64>,
+    /// The number by which LLVM knows the places that are marked by `apart.rs`
+    group: Option<usize>,
     out: Vec<String>,
 }
 
@@ -324,7 +327,7 @@ impl<'a> Text<'a> {
             Val::Lit(_, n) => Some((size_name(&b.name), *n)),
             _ => None,
         }).collect();
-        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, sizes, out: Vec::new() };
+        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, sizes, group: None, out: Vec::new() };
         let handed: HashSet<String> = f.hands.iter().map(|h| t.base(&h.0)).collect();
         t.steady = handed.into_iter().filter(|x| t.is_steady(x)).collect();
         t
@@ -406,8 +409,16 @@ impl<'a> Text<'a> {
         self.elems.get(x).map_or("; no such array", |t| stored(*t))
     }
 
+    /// What LLVM is told of a place that no other round of its loop has to do with.
+    fn apart(&self, len: &str) -> String {
+        match self.group {
+            Some(g) if len == ALONE => format!(", !llvm.access.group !{g}"),
+            _ => String::new(),
+        }
+    }
+
     fn index(&mut self, t: Number, arr: &str, len: &str, i: &str, tag: &str) {
-        let known = len == crate::parallel::WITHIN;
+        let known = len == crate::parallel::WITHIN || len == ALONE;
         let (start, len) = self.fetch(arr, len, tag);
         // a struct in memory is an array of one, and its place is known to be there
         if !known && !is_below(i, &len) {
@@ -711,8 +722,9 @@ impl<'a> Text<'a> {
                 } else {
                     // Nothing in an array is undefined. If that is not said, LLVM may put a `freeze` into a loop that notes how large numbers
                     // are, and then does not see that it is a sum: products of small `int`s took 12 times as long as in C
-                    let known = if len == crate::parallel::WITHIN { ", !noundef !{}" } else { "" };
-                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}{known}", r(d), text_of(*t), bytes_of(*t)));
+                    let known = if len == crate::parallel::WITHIN || len == ALONE { ", !noundef !{}" } else { "" };
+                    let apart = self.apart(len);
+                    self.line(format!("{} = load {}, ptr %.p{tag}, align {}{known}{apart}", r(d), text_of(*t), bytes_of(*t)));
                 }
             }
             Instr::Apart(d, a, b, m) => {
@@ -767,7 +779,8 @@ impl<'a> Text<'a> {
                     self.line(format!("%.y{tag} = zext i1 {} to i8", opnd(l, v)));
                     self.line(format!("store i8 %.y{tag}, ptr %.p{tag}, align 1"));
                 } else {
-                    self.line(format!("store {} {}, ptr %.p{tag}, align {}", text_of(*t), opnd(l, v), bytes_of(*t)));
+                    let apart = self.apart(len);
+                    self.line(format!("store {} {}, ptr %.p{tag}, align {}{apart}", text_of(*t), opnd(l, v), bytes_of(*t)));
                 }
             }
             Instr::Assume(a, b) => {
@@ -1325,6 +1338,15 @@ pub struct Machine {
     pub riscv: bool,
 }
 
+impl Machine {
+    /// On 64-bit Arm but for Apple's, C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a
+    /// function does not count on zeros there, and neither does who calls C.
+    fn is_loose(self) -> bool {
+        // what is made on a Mac for a machine without a system has its `mac`, too
+        !self.x86 && (!self.mac || self.bare) && !self.wasm && !self.thumb && !self.riscv
+    }
+}
+
 /// The loop that ends with the block at `q`, if one does: from where on.
 fn round_of(blocks: &[Block], q: usize) -> Option<usize> {
     let to = match blocks[q].end {
@@ -1381,6 +1403,11 @@ fn multiplies_long(b: &Block) -> bool {
         Instr::Set(Number::Int64, x, _) => x == BIG_FACTOR,
         _ => false,
     })
+}
+
+/// Does it work out a product of two `Int64`, neither of which is in the program? Those of `UInt64` are of places.
+fn has_long_product(b: &Block) -> bool {
+    b.code.iter().any(|i| matches!(i, Instr::Bin(Number::Int64, Op::Mul | Op::WrapMul, _, Opnd::Reg(_, _), Opnd::Reg(_, _))))
 }
 
 /// Or that of `opt::calmly`, before several rounds?
@@ -1454,6 +1481,8 @@ fn is_choice(b: &Block, blocks: &[Block]) -> bool {
 struct Told {
     ends: Vec<(usize, String)>,
     marks: Vec<String>,
+    /// The number of the places that no other round has to do with, if there are any
+    group: Option<usize>,
 }
 
 /// How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before
@@ -1478,7 +1507,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
         }
     }
     let knobs = md + loops.len();
-    let mut told = Told { ends: Vec::new(), marks: Vec::new() };
+    let mut told = Told { ends: Vec::new(), marks: Vec::new(), group: None };
     let mut eight = false;
     for (k, l) in loops.iter().enumerate() {
         let mut refs = format!("!{}, !{knobs}", md + k);
@@ -1495,6 +1524,14 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
         if !on.x86 && inside.iter().any(multiplies_long) {
             refs.push_str(&format!(", !{}, !{}", knobs + 1, knobs + 7));
             eight = true;
+        }
+        // Those of a loop in it are not of this one. Of 14 numbers LLVM would take none at once by itself, as two are left over then: it
+        // takes half as long as in C if it does. Where it has no instruction for that, a product of matrices took a tenth longer
+        let own = |q: usize| !loops.iter().any(|m| m != l && m.0 >= l.0 && m.1 <= l.1 && m.0 <= q && q <= m.1);
+        let alone = (l.0..l.1 + 1).any(|q| own(q) && blocks[q].code.iter().any(|i| matches!(i, Instr::Store(_, _, n, _, _) if n == ALONE)));
+        if alone && (on.x86 || !inside.iter().any(has_long_product)) {
+            refs.push_str(&format!(", !{}, !{}", knobs + 9, knobs + 10));
+            told.group = Some(knobs + 8);
         }
         told.marks.push(format!("distinct !{{{refs}}}"));
         told.ends.push((blocks[l.1].label, format!(", !llvm.loop !{}", md + k)));
@@ -1519,8 +1556,13 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
             "!{!\"branch_weights\", i32 1, i32 8}", "!{!\"branch_weights\", i32 8, i32 1}"] {
             told.marks.push(String::from(m));
         }
-        if eight {
+        if eight || told.group.is_some() {
             told.marks.push(String::from("!{!\"llvm.loop.interleave.count\", i32 8}"));
+        }
+        if let Some(g) = told.group {
+            told.marks.push(String::from("distinct !{}"));
+            told.marks.push(format!("!{{!\"llvm.loop.parallel_accesses\", !{g}}}"));
+            told.marks.push(String::from("!{!\"llvm.loop.vectorize.enable\", i1 true}"));
         }
     }
     told
@@ -1877,8 +1919,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     let top = blocks.iter().map(|b| b.label).max().unwrap_or(0) + 1;
     let told = match md {
         Some(md) => told_of(&t, &blocks, md, on),
-        None => Told { ends: Vec::new(), marks: Vec::new() },
+        None => Told { ends: Vec::new(), marks: Vec::new(), group: None },
     };
+    t.group = told.group;
     let unit = if on.sme { sme_of(f) } else { None };
     let plain = if unit.is_none() && f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
     let places = t.places.clone();
@@ -1886,6 +1929,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     let hands = f.hands.iter().filter(|x| t.is_first(&x.0)).count();
     params.extend((0..hands).map(|j| format!("ptr noalias %.hand.{j}")));
     let params = params.join(", ");
+    let params = if on.is_loose() { params.replace(" zeroext %", " %") } else { params };
     let all: Vec<String> = f.params.iter().map(|p| format!("{} %{}", p.ty.scalar().map_or(String::from("ptr"), |t| passed(t)), p.name)).collect();
     let all = all.join(", ");
 
@@ -2378,8 +2422,9 @@ fn for_c(f: &Foreign, on: Machine, before: &mut String, after: &mut String) -> V
     out
 }
 
-fn returned_by_c(f: &Foreign) -> String {
-    if f.gives_place { String::from("ptr") } else if f.gives_size { String::from("i32") } else { returned(f.ret) }
+fn returned_by_c(f: &Foreign, on: Machine) -> String {
+    let own = if f.gives_place { String::from("ptr") } else if f.gives_size { String::from("i32") } else { returned(f.ret) };
+    if on.is_loose() { own.replace("zeroext ", "") } else { own }
 }
 
 /// A function of C, called by the name that the rest of a program knows it by. What C leaves to who calls it, as the
@@ -2395,7 +2440,7 @@ fn foreign_text(d: &Def, f: &Foreign, on: Machine) -> String {
         None => format!("  call void @{}({args})\n{after}  ret void", name),
         Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", name),
         Some(_) if f.gives_size => format!("  %.p = call i32 @{}({args})\n{after}  %.r = zext i32 %.p to i64\n  ret i64 %.r", name),
-        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", name, text_of(t)),
+        Some(t) => format!("  %.r = call {} @{}({args})\n{after}  ret {} %.r", returned_by_c(f, on), name, text_of(t)),
     };
     format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
 }
@@ -2620,7 +2665,7 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
 /// depends on the machine is taken from `n`, which also is the first number of the metadata.
 pub fn plain_text<'a>(d: &'a Def, n: usize, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
     let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
-    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false, riscv: false };
+    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: true, bare: false, wasm: false, thumb: false, riscv: false };
     let (text, marks) = def_text(d, on, n, true, near);
     text + &marks.iter().enumerate().map(|(i, m)| format!("!{} = {m}\n", n + i)).collect::<String>()
 }
@@ -2850,7 +2895,7 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
             if !declared.contains(&f.name.as_str()) && (on.wasm || !sources::declarations().iter().any(|d| d.0[1..] == *f.name)) {
                 declared.push(&f.name);
                 let types: Vec<String> = for_c(f, on, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
-                more.push(format!("\ndeclare {} @{}{}({})\n", returned_by_c(f), if on.wasm { crate::wasi::REAL } else { "" }, f.name, types.join(", ")));
+                more.push(format!("\ndeclare {} @{}{}({})\n", returned_by_c(f, on), if on.wasm { crate::wasi::REAL } else { "" }, f.name, types.join(", ")));
             }
         }
     }

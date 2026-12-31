@@ -1,0 +1,58 @@
+@interface Compare
++ (void)write:(int)count;
++ (void)read:(String *)format of:(Array<String *> *)texts zone:(TimeZone)zone;
+@end
+@implementation Compare
++ (void)write:(int)count
+{
+    Array<String *> *formats = @[@"yyyy-MM-dd HH:mm:ss.SSS", @"y/M/d H:m:s S", @"yy.MM.dd'T'HHmmss SSSSSS Z", @"yyyyMMddHHmmssSSS", @"'at' HH 'o''clock' '' ZZZZZ", @"yyyy年M月d日", @"X XX XXX x xx xxx ZZZ", @"yyyyy S SS"];
+    Array<int> *zones = @[0, 32400, 34200, -12600, -36000, 50400];
+    UInt64 seed = 11;
+    DateFormatter *f = [DateFormatter new];
+    ISO8601DateFormatter *i = [ISO8601DateFormatter new];
+    for (int k = 0; k < count; k++) {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        // from 1590 to 2270 or so
+        double t = floor(((double)seed - 1073741824.0) * 10.0 + 1000000000.0) + (double)(seed % 1000) / 1000.0;
+        Date *d = [Date dateWithTimeIntervalSince1970:t];
+        f.timeZone = [TimeZone timeZoneForSecondsFromGMT:(Integer)zones[(UInteger)(k % 6)]];
+        i.timeZone = f.timeZone;
+        i.formatOptions = k % 2 == 0 ? ISO8601DateFormatWithInternetDateTime : ISO8601DateFormatWithInternetDateTime | ISO8601DateFormatWithFractionalSeconds;
+        for (String *s in formats) { f.dateFormat = s; Log(@"%@ | %@", s, [f stringFromDate:d]); }
+        String *iso = [i stringFromDate:d];
+        Result<Date> *back = [i dateFromString:iso];
+        Log(@"%@ %.3f", iso, back.ok ? back.value.timeIntervalSince1970 : 0.5);
+        f.dateFormat = formats[(UInteger)(k % 4)];
+        String *text = [f stringFromDate:d];
+        Result<Date> *again = [f dateFromString:text];
+        Log(@"%@ %.3f", text, again.ok ? again.value.timeIntervalSince1970 : 0.5);
+    }
+}
++ (void)read:(String *)format of:(Array<String *> *)texts zone:(TimeZone)zone
+{
+    DateFormatter *f = [DateFormatter new];
+    f.dateFormat = format;
+    f.timeZone = zone;
+    for (String *s in texts) {
+        Result<Date> *d = [f dateFromString:s];
+        if (d.ok) { Log(@"%@ | %@ | %.3f", format, s, d.value.timeIntervalSince1970); } else { Log(@"%@ | %@ | no", format, s); }
+    }
+}
+@end
+int main(void)
+{
+    [Compare write:48];
+    TimeZone utc = [TimeZone timeZoneForSecondsFromGMT:0];
+    [Compare read:@"yyyy-MM-dd HH:mm:ss" of:@[@"2024-02-29 00:00:00", @"2023-02-29 00:00:00", @"2000-02-29 12:00:00", @"2100-02-29 12:00:00", @"2100-02-28 23:59:59", @"1900-02-29 00:00:00", @"1969-12-31 23:59:59", @"1970-01-01 00:00:00",
+        @"2026-02-30 00:00:00", @"2026-04-31 00:00:00", @"2026-13-01 00:00:00", @"2026-00-10 00:00:00", @"2026-01-00 00:00:00", @"2026-01-01 24:00:00", @"2026-01-01 23:60:00", @"2026-01-01 23:59:60", @"2026-1-2 3:4:5", @"2026-01-01", @"",
+        @" 2026-01-01 00:00:00", @"2026-01-01 00:00:00 ", @"2026-01-01  00:00:00", @"2026-01-01T00:00:00", @"2026-01-01 00:00:00x", @"+2026-01-01 00:00:00", @"-2026-01-01 00:00:00", @"12345-01-01 00:00:00"] zone:utc];
+    [Compare read:@"yyyyMMdd" of:@[@"20261231", @"2026123", @"020261231", @"20260230"] zone:utc];
+    [Compare read:@"M/d/yy" of:@[@"2/3/26", @"2/3/49", @"2/3/50", @"12/31/99", @"2/3/00", @"2/30/26"] zone:utc];
+    [Compare read:@"HH:mm" of:@[@"10:20", @"0:0", @"25:00", @"10"] zone:utc];
+    [Compare read:@"HH:mm:ss.SSS" of:@[@"10:20:30.5", @"10:20:30.25", @"10:20:30.125", @"10:20:30.", @"10:20:30"] zone:utc];
+    [Compare read:@"yyyy-MM-dd'T'HH:mm:ssZ" of:@[@"2026-12-31T00:00:00+0900", @"2026-12-31T00:00:00+09:00", @"2026-12-31T00:00:00-0330", @"2026-12-31T00:00:00Z", @"2026-12-31T00:00:00"] zone:utc];
+    [Compare read:@"yyyy-MM-dd'T'HH:mm:ssXXX" of:@[@"2026-12-31T00:00:00+0900", @"2026-12-31T00:00:00+09:00", @"2026-12-31T00:00:00Z", @"2026-12-31T00:00:00+09"] zone:utc];
+    [Compare read:@"yyyy年M月d日 'at' HH 'o''clock'" of:@[@"2026年2月3日 at 05 o'clock", @"2026年2月3日 at 05 oclock"] zone:utc];
+    for (int k = 0; k < 300; k += 7) { DateComponents *c = [[Date dateWithTimeIntervalSince1970:(double)(k - 150) * 86400.0 * 111.0 + 0.25] componentsInTimeZone:[TimeZone timeZoneForSecondsFromGMT:-12600]]; Log(@"%zd %zd %zd %zd %zd %zd %zd %zd", c.year, c.month, c.day, c.hour, c.minute, c.second, c.nanosecond, c.weekday); }
+    return 0;
+}

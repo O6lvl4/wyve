@@ -1,0 +1,555 @@
+// `RegularExpression`: patterns, and where they are in a string. In the way of Foundation, whose patterns are those of ICU. A pattern becomes
+// steps with jumps that are relative, so that a part of it can be repeated by copying it. `run:` goes through them, and back to the last place
+// with another way when one does not work out.
+typedef enum : int { RegularExpressionCaseInsensitive = 1, RegularExpressionDotMatchesLineSeparators = 8, RegularExpressionAnchorsMatchLines = 16 } RegularExpressionOptions;
+
+/// One match. The range at 0 is all of it, and the others are those of the groups. Ranges are in bytes, as everywhere in `String`.
+@interface RegularExpressionMatch : Object
+@property (copy) String *string;
+/// Where each begins and ends, or -1
+@property (strong) MutableArray<int> *ends;
+@property UInteger numberOfRanges;
+- (instancetype)init;
+- (Range)range;
+/// `NotFound` for a group that has no part in the match, and for one that is not there
+- (Result<Range> *)rangeAtIndex:(UInteger)i;
+/// `@""` for these
+- (String *)substringAtIndex:(UInteger)i;
+@end
+
+/// All matches, in the order of the string
+@interface RegularExpressionMatches : Object
+@property (strong) MutableArray<RegularExpressionMatch *> *matches;
+@property UInteger count;
+- (instancetype)init;
+@end
+
+/// `First` goes on at `a` and may come back for `b`; `LookAhead`, `LookBehind`: `a` steps follow, and with `b` they must not match
+typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneOfSet, Wyve$First, Wyve$Go, Wyve$Save, Wyve$Mark, Wyve$Again, Wyve$TextBegin, Wyve$TextEnd, Wyve$LastLine, Wyve$LineBegin, Wyve$LineEnd, Wyve$WordEdge, Wyve$NoWordEdge, Wyve$LookAhead, Wyve$LookBehind, Wyve$SameAs, Wyve$HasEnded, Wyve$IsHere } Wyve$PatternOp;
+
+@interface Wyve$PatternStep : Struct
+@property Wyve$PatternOp op;
+@property int a;
+@property int b;
+@end
+/// Two numbers for each range from `from` on
+@interface Wyve$PatternSet : Struct
+@property int from;
+@property int count;
+@property BOOL isOther;
+@end
+/// Go on at the step `a` with the place `b`, or the slot `a` was `b`
+@interface Wyve$PatternWay : Struct
+@property BOOL isSlot;
+@property int a;
+@property int b;
+@end
+
+@interface RegularExpression : Object
+@property (copy) String *pattern;
+@property int options;
+@property UInteger numberOfCaptureGroups;
+/// `NotValid` for a pattern that is none: `mistakeInPattern:` says what is wrong with it
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern;
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern options:(int)options;
+/// `@""` if there is none
++ (String *)mistakeInPattern:(String *)pattern;
+/// The pattern that is just this text
++ (String *)escapedPatternForString:(String *)text;
+/// `NotFound` if there is none. This and the others are `TooComplex` where the pattern goes back too often in this string to come to an end.
+- (Result<RegularExpressionMatch *> *)firstMatchInString:(String *)string;
+- (Result<RegularExpressionMatches *> *)matchesInString:(String *)string;
+- (Result<UInteger> *)numberOfMatchesInString:(String *)string;
+/// `$1` in the template is what group 1 has, `$0` all of the match, and a `\` before a letter is for just that letter
+- (Result<String *> *)stringByReplacingMatchesInString:(String *)string withTemplate:(String *)templ;
+- (String *)replacementStringForResult:(RegularExpressionMatch *)match template:(String *)templ;
+// what it is made of
+@property (copy) String *wrong;
+@property (strong) MutableArray<Wyve$PatternStep> *steps;
+@property (strong) MutableArray<int> *bounds;
+@property (strong) MutableArray<Wyve$PatternSet> *sets;
+@property int marks;
+@property int depth;
+@property int at;
+// and the search: the string, what the groups have, the ways back, and how many steps are left
+@property (copy) String *subject;
+@property (strong) MutableArray<int> *slots;
+@property (strong) MutableArray<Wyve$PatternWay> *ways;
+@property Integer left;
+- (instancetype)initWithPattern:(String *)pattern options:(int)options;
+- (void)fail:(String *)why;
+- (void)step:(Wyve$PatternOp)op a:(int)a b:(int)b;
+- (void)insert:(Wyve$PatternOp)op a:(int)a b:(int)b at:(int)at;
+- (int)peek;
+- (BOOL)isNext:(Byte)c;
+- (int)next;
+- (void)choices;
+- (void)sequence;
+- (void)one;
+- (void)group;
+- (void)escaped;
+- (int)count;
+- (BOOL)repeats:(int)from;
+- (void)repeat:(int)from least:(int)least most:(int)most lazy:(BOOL)lazy;
+- (void)ranges:(Array<int> *)all;
+- (BOOL)class:(int)c;
+- (int)letter:(int)c;
+- (int)hex:(int)least most:(int)most;
+- (void)set;
+- (void)add:(int)from isOther:(BOOL)other;
+- (BOOL)has:(int)c in:(int)set;
+- (BOOL)isIn:(int)set letter:(int)c;
+- (int)letterAt:(int)i;
+- (int)sizeAt:(int)i;
+- (int)before:(int)i;
+- (BOOL)isLineBegin:(int)i;
+- (BOOL)isLineEnd:(int)i;
+- (BOOL)isLast:(int)i;
+- (BOOL)isWordAt:(int)i;
+- (BOOL)same:(int)group at:(int)i;
+- (void)slot:(int)s to:(int)i;
+- (int)run:(int)pc at:(int)i until:(int)limit;
+- (void)begin:(String *)string;
+- (BOOL)find:(int)from;
+- (RegularExpressionMatch *)found;
+- (int)behind;
++ (BOOL)isWord:(int)c;
++ (BOOL)endsLine:(int)c;
++ (int)small:(int)c;
++ (int)large:(int)c;
+@end
+
+@implementation RegularExpressionMatch
+- (instancetype)init { self.ends = [MutableArray array]; return self; }
+- (Range)range { return MakeRange((UInteger)self.ends[0], (UInteger)(self.ends[1] - self.ends[0])); }
+- (Result<Range> *)rangeAtIndex:(UInteger)i
+{
+    if (i >= self.ends.count / 2 || self.ends[i * 2] < 0) { return [Result error:NotFound]; }
+    return [Result value:MakeRange((UInteger)self.ends[i * 2], (UInteger)(self.ends[i * 2 + 1] - self.ends[i * 2]))];
+}
+- (String *)substringAtIndex:(UInteger)i
+{
+    if (i >= self.ends.count / 2 || self.ends[i * 2] < 0) { return @""; }
+    UInteger from = (UInteger)self.ends[i * 2]; UInteger to = (UInteger)self.ends[i * 2 + 1]; return [self.string substringFrom:from length:to - from];
+}
+@end
+
+@implementation RegularExpressionMatches
+- (instancetype)init { self.matches = [MutableArray array]; return self; }
+@end
+
+@implementation RegularExpression
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern { return [RegularExpression regularExpressionWithPattern:pattern options:0]; }
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern options:(int)options
+{
+    RegularExpression *r = [[RegularExpression alloc] initWithPattern:pattern options:options];
+    if (r.wrong.length > 0) { return [Result error:NotValid]; }
+    return [Result value:r];
+}
++ (String *)mistakeInPattern:(String *)pattern { RegularExpression *r = [[RegularExpression alloc] initWithPattern:pattern options:0]; return r.wrong; }
++ (String *)escapedPatternForString:(String *)text
+{
+    MutableString *out = [MutableString string];
+    for (Byte c in text) {
+        if (c == '\\' || c == '*' || c == '?' || c == '+' || c == '[' || c == ']' || c == '(' || c == ')' || c == '{' || c == '}' || c == '^' || c == '$' || c == '|' || c == '.' || c == '/' || c == '-' || c == '&' || c == '#') { [out appendString:@"\\"]; }
+        [out appendFormat:@"%c", c];
+    }
+    return [out copy];
+}
+- (instancetype)initWithPattern:(String *)pattern options:(int)options
+{
+    self.pattern = pattern; self.options = options; self.wrong = @""; self.subject = @"";
+    self.steps = [MutableArray array]; self.bounds = [MutableArray array]; self.sets = [MutableArray array]; self.slots = [MutableArray array]; self.ways = [MutableArray array];
+    if (pattern.length > 1000000) { self.wrong = @"the pattern is too long"; return self; }
+    [self choices];
+    if (self.at < (int)pattern.length) { [self fail:@"a `)` without its `(`"]; }
+    [self step:Wyve$HasEnded a:0 b:0];
+    for (UInteger i = 0; i < self.steps.count; i++) { if (self.steps[i].op == Wyve$SameAs && (UInteger)self.steps[i].a > self.numberOfCaptureGroups) { [self fail:@"there is no group with the number behind the `\\`"]; } }
+    return self;
+}
+- (void)fail:(String *)why { if (self.wrong.length == 0) { self.wrong = why; } }
+- (void)step:(Wyve$PatternOp)op a:(int)a b:(int)b { [self.steps addObject:(Wyve$PatternStep){op, a, b}]; }
+- (void)insert:(Wyve$PatternOp)op a:(int)a b:(int)b at:(int)at { [self.steps insertObject:(Wyve$PatternStep){op, a, b} atIndex:(UInteger)at]; }
+/// The byte at `at`, or -1 behind the end
+- (int)peek { UInteger k = (UInteger)self.at; return k < self.pattern.length ? (int)self.pattern[k] : -1; }
+- (BOOL)isNext:(Byte)c { return [self peek] == (int)c; }
+/// The next letter of the pattern
+- (int)next
+{
+    int c = [self peek]; if (c < 0) { [self fail:@"the pattern ends too early"]; return 0; }
+    self.at += 1; if (c < 0xC0) { return c; }
+    int more = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; int x = c & (0x3F >> more);
+    for (int k = 0; k < more && [self peek] >= 0; k++) { x = x << 6 | ([self peek] & 0x3F); self.at += 1; }
+    return x;
+}
+- (void)choices
+{
+    // a deeper one would need too much of the stack
+    self.depth += 1; if (self.depth > 200) { [self fail:@"the groups are nested too deeply"]; return; }
+    int from = (int)self.steps.count; MutableArray<int> *ends = [MutableArray array]; [self sequence];
+    while (self.wrong.length == 0 && [self isNext:'|']) {
+        self.at += 1; [self insert:Wyve$First a:1 b:(int)self.steps.count - from + 2 at:from];
+        [ends addObject:(int)self.steps.count]; [self step:Wyve$Go a:0 b:0]; from = (int)self.steps.count; [self sequence];
+    }
+    for (int e in ends) { self.steps[e].a = (int)self.steps.count - e; }
+    self.depth -= 1;
+}
+- (void)sequence
+{
+    while (self.wrong.length == 0 && self.at < (int)self.pattern.length && ![self isNext:'|'] && ![self isNext:')']) {
+        int from = (int)self.steps.count; [self one];
+        if (self.wrong.length == 0 && [self repeats:from] && ([self isNext:'*'] || [self isNext:'+'] || [self isNext:'?'])) { [self fail:@"two repetitions behind each other: write `(?:…)` around the first"]; }
+    }
+}
+/// A number, or -1
+- (int)count
+{
+    int n = -1;
+    while ([self peek] >= '0' && [self peek] <= '9') { n = MIN((n < 0 ? 0 : n) * 10 + [self peek] - 48, 1000000); self.at += 1; }
+    return n;
+}
+/// What is behind a part, that begins at the step `from`: how often it is there
+- (BOOL)repeats:(int)from
+{
+    int least = 0; int most = -1;
+    if ([self isNext:'*']) { self.at += 1; } else if ([self isNext:'+']) { least = 1; self.at += 1; } else if ([self isNext:'?']) { most = 1; self.at += 1; }
+    else if ([self isNext:'{']) {
+        self.at += 1; least = [self count]; most = least;
+        if ([self isNext:',']) { self.at += 1; most = [self count]; }
+        if (least < 0 || ![self isNext:'}']) { [self fail:@"behind a `{` there are one or two numbers, as in `{2,3}`: write `\\{` for the letter"]; return NO; }
+        self.at += 1; if (most >= 0 && most < least) { [self fail:@"in `{2,3}` the second number is not the smaller one"]; return NO; }
+    } else { return NO; }
+    BOOL lazy = [self isNext:'?']; if (lazy) { self.at += 1; }
+    [self repeat:from least:least most:most lazy:lazy]; return YES;
+}
+- (void)repeat:(int)from least:(int)least most:(int)most lazy:(BOOL)lazy
+{
+    int n = (int)self.steps.count - from; MutableArray<Wyve$PatternStep> *body = [MutableArray array]; for (int i = 0; i < n; i++) { [body addObject:self.steps[from + i]]; }
+    if ((Integer)(n + 1) * (Integer)(most < 0 ? least + 1 : most) > 200000) { [self fail:@"what is repeated is too much"]; return; }
+    while ((int)self.steps.count > from) { [self.steps removeLastObject]; }
+    for (int k = 0; k < least; k++) { for (Wyve$PatternStep s in body) { [self.steps addObject:s]; } }
+    if (most < 0) {
+        // a round that takes nothing is the last one
+        int mark = self.marks; self.marks += 1; int out = n + 3; [self step:Wyve$First a:lazy ? out : 1 b:lazy ? 1 : out]; [self step:Wyve$Mark a:mark b:0];
+        for (Wyve$PatternStep s in body) { [self.steps addObject:s]; }
+        [self step:Wyve$Again a:-(n + 2) b:mark]; return;
+    }
+    for (int k = least; k < most; k++) { int out = (most - k) * (n + 1); [self step:Wyve$First a:lazy ? out : 1 b:lazy ? 1 : out]; for (Wyve$PatternStep s in body) { [self.steps addObject:s]; } }
+}
+- (void)one
+{
+    int c = [self next]; BOOL lines = (self.options & RegularExpressionAnchorsMatchLines) != 0;
+    switch (c) {
+        case '.': [self step:(self.options & RegularExpressionDotMatchesLineSeparators) != 0 ? Wyve$AnyLetter : Wyve$AnyButLines a:0 b:0]; return;
+        case '^': [self step:lines ? Wyve$LineBegin : Wyve$TextBegin a:0 b:0]; return;
+        case '$': [self step:lines ? Wyve$LineEnd : Wyve$LastLine a:0 b:0]; return;
+        case '[': [self set]; return;
+        case '(': [self group]; return;
+        case '\\': [self escaped]; return;
+        case '*': case '+': case '?': [self fail:@"there is nothing before a `*`, `+` or `?` that it could repeat"]; return;
+        case '{': [self fail:@"there is nothing before a `{` that it could repeat: write `\\{` for the letter"]; return;
+        default: [self step:Wyve$OneLetter a:c b:0]; return;
+    }
+}
+- (void)group
+{
+    int from = (int)self.steps.count; int number = 0; Wyve$PatternOp op = Wyve$HasEnded; BOOL not = NO;
+    if ([self isNext:'?']) {
+        self.at += 1; int d = [self next]; BOOL behind = d == '<'; if (behind) { d = [self next]; }
+        if (d == '=' || d == '!') { op = behind ? Wyve$LookBehind : Wyve$LookAhead; not = d == '!'; }
+        else if (behind) { [self fail:@"groups have no names here, only numbers"]; return; }
+        else if (d != ':') { [self fail:@"behind `(?` there is `:`, `=`, `!`, `<=` or `<!`, and options are given with the pattern"]; return; }
+    } else { self.numberOfCaptureGroups += 1; number = (int)self.numberOfCaptureGroups; [self step:Wyve$Save a:2 * number b:0]; }
+    [self choices]; if (self.wrong.length > 0) { return; }
+    if (![self isNext:')']) { [self fail:@"a `(` without its `)`"]; return; }
+    self.at += 1; if (number > 0) { [self step:Wyve$Save a:2 * number + 1 b:0]; }
+    if (op == Wyve$HasEnded) { return; }
+    [self step:op == Wyve$LookBehind ? Wyve$IsHere : Wyve$HasEnded a:0 b:0]; [self insert:op a:(int)self.steps.count - from b:not ? 1 : 0 at:from];
+}
+- (void)ranges:(Array<int> *)all { for (int x in all) { [self.bounds addObject:x]; } }
+/// What `\d` and its like stand for, as ranges. What is a letter of a word is asked for: -1, or -2 for what is none
+- (BOOL)class:(int)c
+{
+    switch (c) {
+        case 'd': [self ranges:@[48, 57]]; return YES; case 'D': [self ranges:@[0, 47, 58, 0x10FFFF]]; return YES;
+        case 's': [self ranges:@[9, 13, 32, 32, 0x85, 0x85, 0xA0, 0xA0, 0x1680, 0x1680, 0x2000, 0x200A, 0x2028, 0x2029, 0x202F, 0x202F, 0x205F, 0x205F, 0x3000, 0x3000]]; return YES;
+        case 'S': [self ranges:@[0, 8, 14, 31, 33, 0x84, 0x86, 0x9F, 0xA1, 0x167F, 0x1681, 0x1FFF, 0x200B, 0x2027, 0x202A, 0x202E, 0x2030, 0x205E, 0x2060, 0x2FFF, 0x3001, 0x10FFFF]]; return YES;
+        case 'w': [self ranges:@[-1, -1]]; return YES; case 'W': [self ranges:@[-2, -2]]; return YES;
+        default: return NO;
+    }
+}
+- (int)hex:(int)least most:(int)most
+{
+    int n = 0; int k = 0;
+    while (k < most) {
+        int c = [self peek]; int d = c >= '0' && c <= '9' ? c - 48 : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 87 : -1;
+        if (d < 0) { break; }
+        n = n * 16 + d; k += 1; self.at += 1;
+    }
+    if (k < least || n > 0x10FFFF) { [self fail:@"the number of a letter is written `\\x41`, `\\u3042` or `\\x{1F600}`"]; return 0; }
+    return n;
+}
+/// The letter that is meant by a `\` and `c`
+- (int)letter:(int)c
+{
+    switch (c) {
+        case 'n': return 10; case 't': return 9; case 'r': return 13; case 'f': return 12;
+        case 'u': return [self hex:4 most:4];
+        case 'x': {
+            if (![self isNext:'{']) { return [self hex:2 most:2]; }
+            self.at += 1; int n = [self hex:1 most:6]; if (![self isNext:'}']) { [self fail:@"a `{` without its `}`"]; } self.at += 1; return n;
+        }
+        case 'p': case 'P': [self fail:@"`\\p{…}` is not known yet"]; return 0;
+        default: break;
+    }
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { [self fail:[String stringWithFormat:@"`\\%c` is not known", (Byte)c]]; }
+    return c;
+}
+- (void)escaped
+{
+    int c = [self next];
+    switch (c) {
+        case 'b': [self step:Wyve$WordEdge a:0 b:0]; return; case 'B': [self step:Wyve$NoWordEdge a:0 b:0]; return;
+        case 'A': [self step:Wyve$TextBegin a:0 b:0]; return; case 'z': [self step:Wyve$TextEnd a:0 b:0]; return; case 'Z': [self step:Wyve$LastLine a:0 b:0]; return;
+        default: break;
+    }
+    if (c >= '1' && c <= '9') { [self step:Wyve$SameAs a:c - 48 b:0]; return; }
+    int from = (int)self.bounds.count; if ([self class:c]) { [self add:from isOther:NO]; return; }
+    int one = [self letter:c]; [self step:Wyve$OneLetter a:one b:0];
+}
+- (void)add:(int)from isOther:(BOOL)other { [self.sets addObject:(Wyve$PatternSet){from, (int)self.bounds.count - from, other}]; [self step:Wyve$OneOfSet a:(int)self.sets.count - 1 b:0]; }
+/// From behind the `[`
+- (void)set
+{
+    int from = (int)self.bounds.count; BOOL other = [self isNext:'^']; if (other) { self.at += 1; }
+    if ([self isNext:']']) { [self fail:@"nothing is in the `[…]`: write `\\]` for the letter"]; return; }
+    while (self.wrong.length == 0 && ![self isNext:']']) {
+        if (self.at >= (int)self.pattern.length) { [self fail:@"a `[` without its `]`"]; return; }
+        int c = [self next]; if (c == '[') { [self fail:@"a `[` in a `[…]`: write `\\[` for the letter"]; return; }
+        if ((c == '&' && [self isNext:'&']) || (c == '-' && [self isNext:'-'])) { [self fail:@"`&&` and `--` in a `[…]` are not known: write a `\\` before the letter"]; return; }
+        if (c == '\\') { c = [self next]; if ([self class:c]) { continue; } c = [self letter:c]; }
+        int last = c;
+        BOOL isRange = NO; if ([self isNext:'-']) { self.at += 1; isRange = [self peek] >= 0 && [self peek] != ']'; if (!isRange) { self.at -= 1; } }
+        if (isRange) {
+            last = [self next]; if (last == '[') { [self fail:@"a `[` in a `[…]`: write `\\[` for the letter"]; return; }
+            if (last == '\\') { last = [self next]; if ([self class:last]) { [self fail:@"a range in a `[…]` ends with a letter"]; return; } last = [self letter:last]; }
+            if (last < c) { [self fail:@"a range in a `[…]` goes from the smaller letter to the larger one"]; return; }
+        }
+        [self.bounds addObject:c]; [self.bounds addObject:last];
+    }
+    if (self.wrong.length > 0) { return; }
+    self.at += 1; [self add:from isOther:other];
+}
+
+// Letters
++ (int)small:(int)c
+{
+    if (c < 128) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+    if ((c >= 0xC0 && c <= 0xDE && c != 0xD7) || (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) || (c >= 0x410 && c <= 0x42F) || (c >= 0xFF21 && c <= 0xFF3A)) { return c + 32; }
+    return c >= 0x400 && c <= 0x40F ? c + 80 : c;
+}
++ (int)large:(int)c
+{
+    if (c < 128) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
+    if ((c >= 0xE0 && c <= 0xFE && c != 0xF7) || (c >= 0x3B1 && c <= 0x3C9 && c != 0x3C2) || (c >= 0x430 && c <= 0x44F) || (c >= 0xFF41 && c <= 0xFF5A)) { return c - 32; }
+    return c >= 0x450 && c <= 0x45F ? c - 80 : c;
+}
+/// Letters, digits and `_`. Of what is behind Latin, only signs, pictures and what stands between words in Japanese are none
++ (BOOL)isWord:(int)c
+{
+    if (c < 128) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
+    if (c < 0xC0) { return c == 0xAA || c == 0xB5 || c == 0xBA; }
+    if (c < 0x2000) { return c != 0xD7 && c != 0xF7 && c != 0x37E && c != 0x387 && c != 0x482; }
+    if (c < 0x3000) { return c == 0x200C || c == 0x200D || (c >= 0x2C00 && c < 0x2E00); }
+    if (c < 0x3040) { return c >= 0x3005 && c != 0x3030 && c != 0x303D && c != 0x3020 && !(c >= 0x3008 && c <= 0x3020) && !(c >= 0x3012 && c <= 0x3013) && c != 0x3036 && c != 0x3037 && c < 0x303E; }
+    if (c < 0xE000) { return c != 0x309B && c != 0x309C && c != 0x30A0 && c != 0x30FB && !(c >= 0x3200 && c < 0x3400) && !(c >= 0x4DC0 && c < 0x4E00); }
+    if (c < 0xF900) { return NO; }
+    if (c >= 0xFF00 && c < 0x10000) { return (c >= 0xFF10 && c <= 0xFF19) || (c >= 0xFF21 && c <= 0xFF3A) || c == 0xFF3F || (c >= 0xFF41 && c <= 0xFF5A) || (c >= 0xFF66 && c <= 0xFFDC); }
+    if (c >= 0xFE10 && c < 0xFE70) { return c == 0xFE33 || c == 0xFE34 || (c >= 0xFE20 && c < 0xFE30) || (c >= 0xFE4D && c <= 0xFE4F); }
+    return !(c >= 0x1D000 && c < 0x1D400) && !(c >= 0x1F000 && c < 0x20000);
+}
++ (BOOL)endsLine:(int)c { return (c >= 10 && c <= 13) || c == 0x85 || c == 0x2028 || c == 0x2029; }
+- (int)letterAt:(int)i
+{
+    int c = (int)self.subject[(UInteger)i]; if (c < 0xC0) { return c; }
+    int more = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; int x = c & (0x3F >> more); int n = (int)self.subject.length;
+    for (int k = 1; k <= more && i + k < n; k++) { x = x << 6 | ((int)self.subject[(UInteger)(i + k)] & 0x3F); }
+    return x;
+}
+- (int)sizeAt:(int)i { int c = (int)self.subject[(UInteger)i]; int size = c < 0xC0 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4; return MIN(size, (int)self.subject.length - i); }
+/// Where the letter before `i` begins
+- (int)before:(int)i { int k = i - 1; while (k > 0 && ((int)self.subject[(UInteger)k] & 0xC0) == 0x80) { k -= 1; } return k; }
+- (BOOL)isLineBegin:(int)i
+{
+    if (i == 0) { return YES; } if (i >= (int)self.subject.length || ![RegularExpression endsLine:[self letterAt:[self before:i]]]) { return NO; }
+    return self.subject[(UInteger)(i - 1)] != '\r' || self.subject[(UInteger)i] != '\n';
+}
+- (BOOL)isLineEnd:(int)i
+{
+    if (i >= (int)self.subject.length) { return YES; } if (![RegularExpression endsLine:[self letterAt:i]]) { return NO; }
+    return self.subject[(UInteger)i] != '\n' || i == 0 || self.subject[(UInteger)(i - 1)] != '\r';
+}
+/// The end of the string, or of its last line
+- (BOOL)isLast:(int)i
+{
+    int n = (int)self.subject.length; if (i >= n) { return YES; } if (![self isLineEnd:i]) { return NO; }
+    int next = i + [self sizeAt:i]; if (self.subject[(UInteger)i] == '\r' && next < n && self.subject[(UInteger)next] == '\n') { next += 1; }
+    return next == n;
+}
+- (BOOL)isWordAt:(int)i { return i >= 0 && i < (int)self.subject.length && [RegularExpression isWord:[self letterAt:i]]; }
+- (BOOL)has:(int)c in:(int)set
+{
+    Wyve$PatternSet s = self.sets[set];
+    for (int i = s.from; i < s.from + s.count; i += 2) {
+        int low = self.bounds[i];
+        if (low < 0) { if ([RegularExpression isWord:c] == (low == -1)) { return YES; } } else if (c >= low && c <= self.bounds[i + 1]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)isIn:(int)set letter:(int)c
+{
+    BOOL there = [self has:c in:set];
+    if (!there && (self.options & RegularExpressionCaseInsensitive) != 0) { there = [self has:[RegularExpression small:c] in:set] || [self has:[RegularExpression large:c] in:set]; }
+    return there != self.sets[set].isOther;
+}
+/// Is what `group` has at `i` again?
+- (BOOL)same:(int)group at:(int)i
+{
+    int from = self.slots[2 * group]; int size = self.slots[2 * group + 1] - from; BOOL any = (self.options & RegularExpressionCaseInsensitive) != 0;
+    if (from < 0 || size < 0 || i + size > (int)self.subject.length) { return NO; }
+    for (int k = 0; k < size; k++) {
+        if (self.subject[(UInteger)(from + k)] == self.subject[(UInteger)(i + k)]) { continue; }
+        if (!any) { return NO; }
+        // the two begin at letters, and those of another case are as long
+        int a = from + k; int b = i + k; while (((int)self.subject[(UInteger)a] & 0xC0) == 0x80 && a > from) { a -= 1; b -= 1; }
+        if ([RegularExpression small:[self letterAt:a]] != [RegularExpression small:[self letterAt:b]]) { return NO; }
+    }
+    return YES;
+}
+
+// The search
+- (void)slot:(int)s to:(int)i { [self.ways addObject:(Wyve$PatternWay){YES, s, self.slots[s]}]; self.slots[s] = i; }
+/// Where it ends from the step `first` on at `place`, or -1. `limit`: where it has to end, for what is looked at behind
+- (int)run:(int)first at:(int)place until:(int)limit
+{
+    int base = (int)self.ways.count; int end = (int)self.subject.length; int marks = 2 * (int)self.numberOfCaptureGroups + 2; int pc = first; int i = place; BOOL any = (self.options & RegularExpressionCaseInsensitive) != 0;
+    while (YES) {
+        self.left -= 1; if (self.left < 0) { return -1; }
+        Wyve$PatternStep s = self.steps[pc]; BOOL good = YES;
+        switch (s.op) {
+            case Wyve$OneLetter: {
+                if (i >= end) { good = NO; break; }
+                int c = [self letterAt:i]; good = c == s.a || (any && [RegularExpression small:c] == [RegularExpression small:s.a]); if (good) { i += [self sizeAt:i]; pc += 1; } break;
+            }
+            case Wyve$AnyButLines: if (i >= end || [RegularExpression endsLine:[self letterAt:i]]) { good = NO; break; } i += [self sizeAt:i]; pc += 1; break;
+            case Wyve$AnyLetter: {
+                if (i >= end) { good = NO; break; }
+                // the two that end a line are one, but not over the end of what is looked at behind
+                BOOL two = i + 1 != limit && self.subject[(UInteger)i] == '\r' && i + 1 < end && self.subject[(UInteger)(i + 1)] == '\n'; i += two ? 2 : [self sizeAt:i]; pc += 1; break;
+            }
+            case Wyve$OneOfSet: if (i >= end || ![self isIn:s.a letter:[self letterAt:i]]) { good = NO; break; } i += [self sizeAt:i]; pc += 1; break;
+            case Wyve$First: [self.ways addObject:(Wyve$PatternWay){NO, pc + s.b, i}]; pc += s.a; break;
+            case Wyve$Go: pc += s.a; break;
+            case Wyve$Save: [self slot:s.a to:i]; pc += 1; break;
+            case Wyve$Mark: [self slot:marks + s.a to:i]; pc += 1; break;
+            case Wyve$Again: pc += self.slots[marks + s.b] == i ? 1 : s.a; break;
+            case Wyve$TextBegin: good = i == 0; pc += 1; break;
+            case Wyve$TextEnd: good = i == end; pc += 1; break;
+            case Wyve$LastLine: good = [self isLast:i]; pc += 1; break;
+            case Wyve$LineBegin: good = [self isLineBegin:i]; pc += 1; break;
+            case Wyve$LineEnd: good = [self isLineEnd:i]; pc += 1; break;
+            case Wyve$WordEdge: good = [self isWordAt:[self before:i]] != [self isWordAt:i]; pc += 1; break;
+            case Wyve$NoWordEdge: good = [self isWordAt:[self before:i]] == [self isWordAt:i]; pc += 1; break;
+            case Wyve$LookAhead: case Wyve$LookBehind: {
+                int before = (int)self.ways.count; int to = -1;
+                if (s.op == Wyve$LookAhead) { to = [self run:pc + 1 at:i until:-1]; }
+                else { int k = i; while (k >= 0 && to < 0) { to = [self run:pc + 1 at:k until:i]; if (k == 0) { break; } k = [self before:k]; } }
+                // there is no way back into it, but what the groups had before has to be known
+                int kept = before; for (int k = before; k < (int)self.ways.count; k++) { Wyve$PatternWay w = self.ways[k]; if (w.isSlot) { self.ways[kept] = w; kept += 1; } }
+                while ((int)self.ways.count > kept) { [self.ways removeLastObject]; }
+                good = (to >= 0) == (s.b == 0); pc += s.a + 1; break;
+            }
+            case Wyve$SameAs: good = [self same:s.a at:i]; if (good) { i += self.slots[2 * s.a + 1] - self.slots[2 * s.a]; } pc += 1; break;
+            case Wyve$IsHere: if (i == limit) { return i; } good = NO; break;
+            case Wyve$HasEnded: return i;
+        }
+        if (good) { continue; }
+        BOOL other = NO;
+        while ((int)self.ways.count > base && !other) {
+            Wyve$PatternWay w = self.ways[self.ways.count - 1]; [self.ways removeLastObject];
+            if (w.isSlot) { self.slots[w.a] = w.b; } else { pc = w.a; i = w.b; other = YES; }
+        }
+        if (!other) { return -1; }
+    }
+    return -1;
+}
+/// A pattern that goes back no more than usual needs a few rounds through its steps for each letter. More than that has no end that one would wait for.
+- (void)begin:(String *)string { self.subject = string; self.left = 10000000 + 4 * (Integer)self.steps.count * ((Integer)string.length + 1); }
+/// The first match from `from` on; then `slots` has it. With `left` below 0 it was given up
+- (BOOL)find:(int)from
+{
+    int n = (int)self.subject.length; Wyve$PatternStep first = self.steps[0]; BOOL plain = first.op == Wyve$OneLetter && first.a < 128 && (self.options & RegularExpressionCaseInsensitive) == 0;
+    int all = 2 * (int)self.numberOfCaptureGroups + 2 + self.marks; [self.slots removeAllObjects]; for (int k = 0; k < all; k++) { [self.slots addObject:-1]; }
+    int i = from;
+    while (i <= n) {
+        if (plain) { while (i < n && (int)self.subject[(UInteger)i] != first.a) { i += 1; } if (i >= n) { return NO; } }
+        [self.ways removeAllObjects]; int to = [self run:0 at:i until:-1];
+        if (to >= 0) { self.slots[0] = i; self.slots[1] = to; return YES; }
+        if (self.left < 0 || first.op == Wyve$TextBegin || i >= n) { return NO; }
+        i += [self sizeAt:i];
+    }
+    return NO;
+}
+- (RegularExpressionMatch *)found
+{
+    RegularExpressionMatch *m = [[RegularExpressionMatch alloc] init]; m.string = self.subject;
+    m.numberOfRanges = self.numberOfCaptureGroups + 1;
+    for (int k = 0; k < 2 * (int)self.numberOfCaptureGroups + 2; k++) { [m.ends addObject:self.slots[k]]; }
+    return m;
+}
+/// Where to look for the next one: behind one that takes nothing, a letter further. Behind the last one that is no place
+- (int)behind { int to = self.slots[1]; if (to > self.slots[0]) { return to; } return to >= (int)self.subject.length ? to + 1 : to + [self sizeAt:to]; }
+- (Result<RegularExpressionMatch *> *)firstMatchInString:(String *)string
+{
+    [self begin:string]; if ([self find:0]) { return [Result value:[self found]]; }
+    if (self.left < 0) { return [Result error:TooComplex]; }
+    return [Result error:NotFound];
+}
+- (Result<RegularExpressionMatches *> *)matchesInString:(String *)string
+{
+    [self begin:string]; RegularExpressionMatches *all = [[RegularExpressionMatches alloc] init]; int from = 0;
+    while ([self find:from]) { [all.matches addObject:[self found]]; all.count += 1; from = [self behind]; }
+    if (self.left < 0) { return [Result error:TooComplex]; }
+    return [Result value:all];
+}
+- (Result<UInteger> *)numberOfMatchesInString:(String *)string
+{
+    [self begin:string]; UInteger n = 0; int from = 0; while ([self find:from]) { n += 1; from = [self behind]; }
+    if (self.left < 0) { return [Result error:TooComplex]; }
+    return [Result value:n];
+}
+- (String *)replacementStringForResult:(RegularExpressionMatch *)match template:(String *)templ
+{
+    MutableString *out = [MutableString string]; UInteger i = 0; UInteger n = templ.length; UInteger groups = match.numberOfRanges;
+    while (i < n) {
+        Byte c = templ[i]; i += 1;
+        if (c == '\\' && i < n) { [out appendFormat:@"%c", templ[i]]; i += 1; continue; }
+        if (c != '$' || i >= n || templ[i] < '0' || templ[i] > '9') { [out appendFormat:@"%c", c]; continue; }
+        // as many digits as there are groups for
+        UInteger k = (UInteger)(templ[i] - '0'); i += 1;
+        while (i < n && templ[i] >= '0' && templ[i] <= '9' && k * 10 + (UInteger)(templ[i] - '0') < groups) { k = k * 10 + (UInteger)(templ[i] - '0'); i += 1; }
+        [out appendString:[match substringAtIndex:k]];
+    }
+    return [out copy];
+}
+- (Result<String *> *)stringByReplacingMatchesInString:(String *)string withTemplate:(String *)templ
+{
+    [self begin:string]; MutableString *out = [MutableString string]; int from = 0; UInteger done = 0;
+    while ([self find:from]) {
+        RegularExpressionMatch *m = [self found]; Range r = [m range]; [out appendString:[string substringFrom:done length:r.location - done]];
+        [out appendString:[self replacementStringForResult:m template:templ]]; done = r.location + r.length; from = [self behind];
+    }
+    if (self.left < 0) { return [Result error:TooComplex]; }
+    [out appendString:[string substringFromIndex:done]]; return [Result value:[out copy]];
+}
+@end

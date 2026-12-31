@@ -1,0 +1,407 @@
+// Dates as texts, and texts as dates, for a time zone: the one of this computer, or so many seconds before UTC.
+@interface TimeZone : Struct
+// 0: not said, 1: so many seconds, and 2: what the clock on the wall shows here
+@property (readonly) int kind;
+@property (readonly) Integer seconds;
++ (TimeZone)timeZoneForSecondsFromGMT:(Integer)seconds;
++ (TimeZone)localTimeZone;
+- (Integer)secondsFromGMT;
+- (Integer)secondsFromGMTForDate:(Date)date;
+- (Int64)offsetAt:(Int64)seconds;
+- (Result<Int64> *)momentOf:(Int64)wall;
+@end
+
+@interface DateComponents : Struct
+@property Integer year;
+@property Integer month;
+@property Integer day;
+@property Integer hour;
+@property Integer minute;
+@property Integer second;
+@property Integer nanosecond;
+// 1 is Sunday. To make a date it is not needed
+@property Integer weekday;
+@end
+
+@interface Wyve$Calendar
++ (void)stop:(String *)why with:(String *)what;
++ (Int64)dayOf:(Int64)year month:(Int64)month day:(Int64)day;
++ (Int64)daysIn:(Int64)month of:(Int64)year;
++ (DateComponents)of:(Int64)seconds nanosecond:(Int64)nanosecond;
++ (Result<Date> *)dateOf:(DateComponents)c zone:(TimeZone)zone;
++ (Int64)milliseconds:(Date)date;
++ (void)write:(Int64)n digits:(UInteger)digits to:(MutableString *)out;
++ (void)writeOffset:(Int64)seconds colon:(BOOL)colon to:(MutableString *)out;
+@end
+
+@interface Date (Components)
+- (DateComponents)componentsInTimeZone:(TimeZone)zone;
++ (Result<Date> *)dateWithComponents:(DateComponents)components timeZone:(TimeZone)zone;
+@end
+
+// The formats are those of Unicode, as in Foundation: `y M d H m s S`, `Z` and `X` for the time zone, and `'…'`.
+@interface DateFormatter : Struct
+@property (copy) String *dateFormat;
+@property TimeZone timeZone;
+- (String *)stringFromDate:(Date)date;
+- (Result<Date> *)dateFromString:(String *)text;
+- (TimeZone)zone;
+- (UInteger)runAt:(UInteger)i;
+- (UInteger)quoteAt:(UInteger)i;
+- (void)refuseAt:(UInteger)i count:(UInteger)count;
+@end
+
+typedef enum : int { ISO8601DateFormatWithFractionalSeconds = 2048, ISO8601DateFormatWithInternetDateTime = 1907 } ISO8601DateFormatOptions;
+
+@interface ISO8601DateFormatter : Struct
+@property TimeZone timeZone;
+@property int formatOptions;
+- (String *)stringFromDate:(Date)date;
+- (Result<Date> *)dateFromString:(String *)text;
+@end
+
+// Goes through a text from the left.
+@interface Wyve$DateReader : Struct
+@property (copy) String *text;
+@property UInteger at;
+@property BOOL failed;
+- (BOOL)isDigit;
+- (Int64)number:(UInteger)most exactly:(BOOL)exactly;
+- (Int64)fraction;
+- (Int64)offset:(BOOL)z;
+- (void)skip:(Byte)c;
+- (void)spaces;
+@end
+
+@implementation Wyve$Calendar
++ (void)stop:(String *)why with:(String *)what
+{
+    [Wyve$System complain:@"wyve: "];
+    [Wyve$System complain:why];
+    [Wyve$System complain:what];
+    [Wyve$System complain:@"\n"];
+    UInteger none = 0;
+    none = none - 1;
+}
+// Days since the first one of 1970. The year begins with March here, so that the day that is not in each year is its last.
++ (Int64)dayOf:(Int64)year month:(Int64)month day:(Int64)day
+{
+    Int64 y = month <= 2 ? year - 1 : year;
+    Int64 turn = (y >= 0 ? y : y - 399) / 400;
+    Int64 of = y - turn * 400;
+    Int64 rest = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+    return turn * 146097 + of * 365 + of / 4 - of / 100 + rest - 719468;
+}
++ (Int64)daysIn:(Int64)month of:(Int64)year
+{
+    if (month == 2) { return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28; }
+    return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+}
+// Of so many seconds since 1970 on the wall
++ (DateComponents)of:(Int64)seconds nanosecond:(Int64)nanosecond
+{
+    Int64 day = seconds / 86400;
+    Int64 left = seconds % 86400;
+    if (left < 0) { left += 86400; day -= 1; }
+    Int64 d = day + 719468;
+    Int64 turn = (d >= 0 ? d : d - 146096) / 146097;
+    Int64 of = d - turn * 146097;
+    Int64 year = (of - of / 1460 + of / 36524 - of / 146096) / 365;
+    Int64 rest = of - (365 * year + year / 4 - year / 100);
+    Int64 m = (5 * rest + 2) / 153;
+    DateComponents c = [DateComponents new];
+    c.day = (Integer)(rest - (153 * m + 2) / 5 + 1);
+    c.month = (Integer)(m < 10 ? m + 3 : m - 9);
+    c.year = (Integer)(year + turn * 400 + (c.month <= 2 ? 1 : 0));
+    c.hour = (Integer)(left / 3600);
+    c.minute = (Integer)(left / 60 % 60);
+    c.second = (Integer)(left % 60);
+    c.nanosecond = (Integer)nanosecond;
+    // the first day of 1970 was a Thursday
+    Int64 week = (day + 4) % 7;
+    c.weekday = (Integer)(week < 0 ? week + 8 : week + 1);
+    return c;
+}
++ (Result<Date> *)dateOf:(DateComponents)c zone:(TimeZone)zone
+{
+    if (c.year < -999999 || c.year > 999999 || c.month < 1 || c.month > 12 || c.day < 1) { return [Result error:NotValid]; }
+    if ((Int64)c.day > [Wyve$Calendar daysIn:(Int64)c.month of:(Int64)c.year] || c.hour < 0 || c.hour > 23 || c.minute < 0 || c.minute > 59) { return [Result error:NotValid]; }
+    if (c.second < 0 || c.second > 59 || c.nanosecond < 0 || c.nanosecond > 999999999) { return [Result error:NotValid]; }
+    Int64 day = [Wyve$Calendar dayOf:(Int64)c.year month:(Int64)c.month day:(Int64)c.day];
+    Result<Int64> *at = [zone momentOf:day * 86400 + (Int64)c.hour * 3600 + (Int64)c.minute * 60 + (Int64)c.second];
+    if (!at.ok) { return [Result error:NotValid]; }
+    return [Result value:[Date dateWithTimeIntervalSinceReferenceDate:(double)(at.value - 978307200) + (double)c.nanosecond / 1e9]];
+}
+// Since 1970, the nearest: so a tenth of a second that no `double` is exactly is not shown as the one before
++ (Int64)milliseconds:(Date)date
+{
+    double at = date.timeIntervalSinceReferenceDate;
+    // years with up to six digits; and one that is no number
+    if (!(at > -3.2e13 && at < 3.1e13)) { [Wyve$Calendar stop:@"a date is too far away to be shown" with:@""]; }
+    return (Int64)floor(at * 1000.0 + 0.5) + 978307200000;
+}
++ (void)write:(Int64)n digits:(UInteger)digits to:(MutableString *)out
+{
+    if (n < 0) { [out appendString:@"-"]; }
+    String *s = [String stringWithFormat:@"%lld", n < 0 ? -n : n];
+    for (UInteger i = s.length; i < digits; i++) { [out appendString:@"0"]; }
+    [out appendString:s];
+}
++ (void)writeOffset:(Int64)seconds colon:(BOOL)colon to:(MutableString *)out
+{
+    Int64 all = (seconds < 0 ? -seconds : seconds) / 60;
+    [out appendString:seconds < 0 && all > 0 ? @"-" : @"+"];
+    [Wyve$Calendar write:all / 60 digits:2 to:out];
+    if (colon) { [out appendString:@":"]; }
+    [Wyve$Calendar write:all % 60 digits:2 to:out];
+}
+@end
+
+@implementation TimeZone
++ (TimeZone)timeZoneForSecondsFromGMT:(Integer)seconds
+{
+    if (seconds < -64800 || seconds > 64800) { [Wyve$Calendar stop:@"a time zone is at most 18 hours from GMT, and not so many seconds: " with:[String stringWithFormat:@"%zd", seconds]]; }
+    return (TimeZone){1, seconds};
+}
++ (TimeZone)localTimeZone { return (TimeZone){2, 0}; }
+- (Integer)secondsFromGMT { return [self secondsFromGMTForDate:[Date date]]; }
+- (Integer)secondsFromGMTForDate:(Date)date { return (Integer)[self offsetAt:(Int64)floor(date.timeIntervalSince1970)]; }
+- (Int64)offsetAt:(Int64)seconds
+{
+    if (self.kind == 1) { return (Int64)self.seconds; }
+    Int64 offset = [Wyve$System offsetAt:seconds];
+    if (offset == 1099511627776) { [Wyve$Calendar stop:@"there is no local time here: say which with `timeZone`, as `[TimeZone timeZoneForSecondsFromGMT:0]`" with:@""]; }
+    return offset;
+}
+// When the clock on the wall shows that. Where it is put back, it does so twice, and it is the later one; and where it is put forward, never.
+- (Result<Int64> *)momentOf:(Int64)wall
+{
+    Int64 before = wall - [self offsetAt:wall - 86400];
+    Int64 after = wall - [self offsetAt:wall + 86400];
+    BOOL isBefore = before + [self offsetAt:before] == wall;
+    BOOL isAfter = after + [self offsetAt:after] == wall;
+    if (isBefore && isAfter) { return [Result value:MAX(before, after)]; }
+    if (isBefore) { return [Result value:before]; }
+    if (isAfter) { return [Result value:after]; }
+    return [Result error:NotValid];
+}
+@end
+
+@implementation Date (Components)
+- (DateComponents)componentsInTimeZone:(TimeZone)zone
+{
+    double at = self.timeIntervalSinceReferenceDate;
+    if (!(at > -3.2e13 && at < 3.1e13)) { [Wyve$Calendar stop:@"a date is too far away to be shown" with:@""]; }
+    double whole = floor(at);
+    Int64 seconds = (Int64)whole + 978307200;
+    return [Wyve$Calendar of:seconds + [zone offsetAt:seconds] nanosecond:(Int64)((at - whole) * 1e9)];
+}
++ (Result<Date> *)dateWithComponents:(DateComponents)components timeZone:(TimeZone)zone { return [Wyve$Calendar dateOf:components zone:zone]; }
+@end
+
+@implementation Wyve$DateReader
+- (BOOL)isDigit { return self.at < self.text.length && self.text[self.at] >= '0' && self.text[self.at] <= '9'; }
+- (Int64)number:(UInteger)most exactly:(BOOL)exactly
+{
+    Int64 n = 0;
+    UInteger digits = 0;
+    while (digits < most && [self isDigit]) { n = n * 10 + (Int64)(self.text[self.at] - '0'); self.at += 1; digits++; }
+    if (digits == 0 || exactly && digits < most) { self.failed = YES; }
+    return n;
+}
+// Of a second, as nanoseconds. What is smaller does not count
+- (Int64)fraction
+{
+    Int64 n = 0;
+    UInteger digits = 0;
+    while ([self isDigit]) { if (digits < 9) { n = n * 10 + (Int64)(self.text[self.at] - '0'); } self.at += 1; digits++; }
+    if (digits == 0) { self.failed = YES; }
+    for (UInteger k = digits; k < 9; k++) { n = n * 10; }
+    return n;
+}
+// `Z`, `+09:00`, `+0900` or `+09`
+- (Int64)offset:(BOOL)z
+{
+    if (self.at == self.text.length) { self.failed = YES; return 0; }
+    Byte c = self.text[self.at];
+    self.at += 1;
+    if (z && c == 'Z') { return 0; }
+    if (c != '+' && c != '-') { self.failed = YES; return 0; }
+    Int64 hours = [self number:2 exactly:YES];
+    Int64 minutes = 0;
+    if (self.at < self.text.length && self.text[self.at] == ':') { self.at += 1; minutes = [self number:2 exactly:YES]; } else if ([self isDigit]) { minutes = [self number:2 exactly:YES]; }
+    if (hours > 18 || minutes > 59 || hours == 18 && minutes > 0) { self.failed = YES; }
+    Int64 all = hours * 3600 + minutes * 60;
+    return c == '-' ? -all : all;
+}
+- (void)skip:(Byte)c { if (self.at < self.text.length && self.text[self.at] == c) { self.at += 1; } else { self.failed = YES; } }
+- (void)spaces { while (self.at < self.text.length && self.text[self.at] == ' ') { self.at += 1; } }
+@end
+
+@implementation DateFormatter
+- (TimeZone)zone { return self.timeZone.kind == 0 ? [TimeZone localTimeZone] : self.timeZone; }
+// How often the letter at `i` is there, one after the other
+- (UInteger)runAt:(UInteger)i
+{
+    UInteger k = i + 1;
+    while (k < self.dateFormat.length && self.dateFormat[k] == self.dateFormat[i]) { k++; }
+    return k - i;
+}
+// Where the `'…'` ends that begins at `i`
+- (UInteger)quoteAt:(UInteger)i
+{
+    UInteger k = i + 1;
+    while (k < self.dateFormat.length)
+    {
+        if (self.dateFormat[k] != '\'') { k++; continue; }
+        if (k + 1 < self.dateFormat.length && self.dateFormat[k + 1] == '\'') { k += 2; continue; }
+        return k;
+    }
+    [Wyve$Calendar stop:@"a `'` has no other one in the date format " with:self.dateFormat];
+    return k;
+}
+- (void)refuseAt:(UInteger)i count:(UInteger)count
+{
+    String *run = [self.dateFormat substringFrom:i length:count];
+    [Wyve$Calendar stop:[String stringWithFormat:@"`%@` is not known in a date format. There are y yy yyyy, M MM, d dd, H HH, m mm, s ss, S and more of it, Z ZZZZZ X XX XXX x xx xxx, and text in '…': ", run] with:self.dateFormat];
+}
+- (String *)stringFromDate:(Date)date
+{
+    MutableString *out = [MutableString string];
+    Int64 at = [Wyve$Calendar milliseconds:date];
+    Int64 seconds = (at >= 0 ? at : at - 999) / 1000;
+    Int64 offset = [[self zone] offsetAt:seconds];
+    DateComponents c = [Wyve$Calendar of:seconds + offset nanosecond:(at - seconds * 1000) * 1000000];
+    UInteger i = 0;
+    while (i < self.dateFormat.length)
+    {
+        Byte w = self.dateFormat[i];
+        if (w == '\'')
+        {
+            UInteger end = [self quoteAt:i];
+            if (end == i + 1) { [out appendString:@"'"]; } else { [out appendString:[[self.dateFormat substringFrom:i + 1 length:end - i - 1] stringByReplacingOccurrencesOfString:@"''" withString:@"'"]]; }
+            i = end + 1;
+            continue;
+        }
+        if (!(w >= 'a' && w <= 'z' || w >= 'A' && w <= 'Z')) { [out appendString:[self.dateFormat substringFrom:i length:1]]; i++; continue; }
+        UInteger n = [self runAt:i];
+        if (w == 'y' && n == 2) { Int64 y = (Int64)c.year % 100; [Wyve$Calendar write:y < 0 ? -y : y digits:2 to:out]; }
+        else if (w == 'y') { [Wyve$Calendar write:(Int64)c.year digits:n to:out]; }
+        else if (w == 'M' && n <= 2) { [Wyve$Calendar write:(Int64)c.month digits:n to:out]; }
+        else if (w == 'd' && n <= 2) { [Wyve$Calendar write:(Int64)c.day digits:n to:out]; }
+        else if (w == 'H' && n <= 2) { [Wyve$Calendar write:(Int64)c.hour digits:n to:out]; }
+        else if (w == 'm' && n <= 2) { [Wyve$Calendar write:(Int64)c.minute digits:n to:out]; }
+        else if (w == 's' && n <= 2) { [Wyve$Calendar write:(Int64)c.second digits:n to:out]; }
+        else if (w == 'S')
+        {
+            Int64 part = (Int64)c.nanosecond;
+            for (UInteger k = 0; k < n; k++) { [Wyve$Calendar write:part / 100000000 digits:1 to:out]; part = part % 100000000 * 10; }
+        }
+        else if (w == 'Z' && (n <= 3 || n == 5)) { if (n == 5 && offset == 0) { [out appendString:@"Z"]; } else { [Wyve$Calendar writeOffset:offset colon:n == 5 to:out]; } }
+        else if ((w == 'X' || w == 'x') && n <= 3)
+        {
+            Int64 minutes = offset / 60 % 60;
+            if (w == 'X' && offset == 0) { [out appendString:@"Z"]; }
+            else if (n == 1 && minutes == 0) { [out appendString:offset < 0 ? @"-" : @"+"]; [Wyve$Calendar write:(offset < 0 ? -offset : offset) / 3600 digits:2 to:out]; }
+            else { [Wyve$Calendar writeOffset:offset colon:n == 3 to:out]; }
+        }
+        else { [self refuseAt:i count:n]; }
+        i += n;
+    }
+    return [out copy];
+}
+- (Result<Date> *)dateFromString:(String *)text
+{
+    Wyve$DateReader r = [Wyve$DateReader new];
+    r.text = text;
+    DateComponents c = [DateComponents new];
+    c.year = 2000;
+    c.month = 1;
+    c.day = 1;
+    TimeZone zone = [self zone];
+    [r spaces];
+    BOOL isBehind = NO;
+    UInteger i = 0;
+    while (i < self.dateFormat.length)
+    {
+        Byte w = self.dateFormat[i];
+        if (w == '\'')
+        {
+            UInteger end = [self quoteAt:i];
+            if (end == i + 1) { [r skip:'\'']; }
+            isBehind = NO;
+            for (UInteger k = i + 1; k < end; k++) { [r skip:self.dateFormat[k]]; if (self.dateFormat[k] == '\'') { k++; } }
+            i = end + 1;
+            continue;
+        }
+        BOOL behind = isBehind;
+        isBehind = NO;
+        if (w == ' ') { UInteger was = r.at; [r spaces]; if (r.at == was) { r.failed = YES; } i++; continue; }
+        if (!(w >= 'a' && w <= 'z' || w >= 'A' && w <= 'Z')) { [r skip:w]; i++; continue; }
+        UInteger n = [self runAt:i];
+        // with another number right before or behind it, it has just as many digits as there are letters
+        BOOL next = behind;
+        if (i + n < self.dateFormat.length)
+        {
+            Byte b = self.dateFormat[i + n];
+            next = behind || b == 'y' || b == 'M' || b == 'd' || b == 'H' || b == 'm' || b == 's' || b == 'S';
+        }
+        UInteger most = next ? MIN(n, 9) : 9;
+        isBehind = w == 'y' || w == 'M' || w == 'd' || w == 'H' || w == 'm' || w == 's';
+        if (w == 'y')
+        {
+            UInteger from = r.at;
+            Int64 y = [r number:most exactly:next];
+            c.year = (Integer)(n == 2 && r.at - from == 2 ? (y < 50 ? y + 2000 : y + 1900) : y);
+        }
+        else if (w == 'M' && n <= 2) { c.month = (Integer)[r number:most exactly:next]; }
+        else if (w == 'd' && n <= 2) { c.day = (Integer)[r number:most exactly:next]; }
+        else if (w == 'H' && n <= 2) { c.hour = (Integer)[r number:most exactly:next]; }
+        else if (w == 'm' && n <= 2) { c.minute = (Integer)[r number:most exactly:next]; }
+        else if (w == 's' && n <= 2) { c.second = (Integer)[r number:most exactly:next]; }
+        else if (w == 'S') { c.nanosecond = (Integer)[r fraction]; }
+        else if (w == 'Z' && (n <= 3 || n == 5) || (w == 'X' || w == 'x') && n <= 3)
+        {
+            Int64 offset = [r offset:w != 'x'];
+            if (!r.failed) { zone = [TimeZone timeZoneForSecondsFromGMT:(Integer)offset]; }
+        }
+        else { [self refuseAt:i count:n]; }
+        i += n;
+    }
+    [r spaces];
+    if (r.failed || r.at < text.length) { return [Result error:NotValid]; }
+    return [Wyve$Calendar dateOf:c zone:zone];
+}
+@end
+
+@implementation ISO8601DateFormatter
+- (String *)stringFromDate:(Date)date
+{
+    DateFormatter f = [DateFormatter new];
+    f.timeZone = self.timeZone.kind == 0 ? [TimeZone timeZoneForSecondsFromGMT:0] : self.timeZone;
+    f.dateFormat = (self.formatOptions & ISO8601DateFormatWithFractionalSeconds) != 0 ? @"yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ" : @"yyyy-MM-dd'T'HH:mm:ssZZZZZ";
+    return [f stringFromDate:date];
+}
+// With or without parts of a second
+- (Result<Date> *)dateFromString:(String *)text
+{
+    Wyve$DateReader r = [Wyve$DateReader new];
+    r.text = text;
+    DateComponents c = [DateComponents new];
+    c.year = (Integer)[r number:4 exactly:YES];
+    [r skip:'-'];
+    c.month = (Integer)[r number:2 exactly:YES];
+    [r skip:'-'];
+    c.day = (Integer)[r number:2 exactly:YES];
+    [r skip:'T'];
+    c.hour = (Integer)[r number:2 exactly:YES];
+    [r skip:':'];
+    c.minute = (Integer)[r number:2 exactly:YES];
+    [r skip:':'];
+    c.second = (Integer)[r number:2 exactly:YES];
+    if (r.at < text.length && text[r.at] == '.') { [r skip:'.']; c.nanosecond = (Integer)[r fraction]; }
+    Int64 offset = [r offset:YES];
+    if (r.failed || r.at < text.length) { return [Result error:NotValid]; }
+    return [Wyve$Calendar dateOf:c zone:[TimeZone timeZoneForSecondsFromGMT:(Integer)offset]];
+}
+@end

@@ -79,10 +79,14 @@
 /// An `i1`: was something marked?
 - (String *)end;
 /// The elements at `%i + k` of an array
-- (String *)loaded:(UInteger)x at:(UInteger)k;
+/// `i`: `%i0`, or another name of a place
+- (String *)loaded:(UInteger)x at:(String *)i;
 - (MutableArray<String *> *)elements:(UInteger)k;
 /// The first number of each of some groups from there on, the second of each, and so on
-- (MutableArray<String *> *)group:(UInteger)k by:(UInteger)by;
+- (MutableArray<String *> *)group:(String *)i by:(UInteger)by;
+/// What becomes of sixteen elements, from `%i0` on or from another such name. All are read before one is written, as they may be the same
+- (MutableArray<String *> *)sixteen:(String *)i by:(UInteger)by with:(Array<String *> *)with;
+- (void)write:(String *)r to:(String *)i;
 /// What stays, as often as one instruction takes some
 - (MutableArray<String *> *)staying;
 /// Asks whether a round may need what one before it wrote. The names of whether all lie apart, and whether some of it is written over
@@ -223,21 +227,31 @@
     String *ty = [self element]; String *one = [self set:[String stringWithFormat:@"call %@ @llvm.vector.reduce.or.v%zu%@(%@ %@)", ty, self.each, ty, v, all]];
     return [self set:[String stringWithFormat:@"icmp slt %@ %@, 0", ty, one]];
 }
-- (String *)loaded:(UInteger)x at:(UInteger)k
+- (String *)loaded:(UInteger)x at:(String *)i
 {
-    String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%x%zu, i64 %%i%zu", [self element], x, k]];
+    String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%x%zu, i64 %@", [self element], x, i]];
     return [self set:[String stringWithFormat:@"load %@, ptr %@, align %zu", [self vector], at, [self size]]];
 }
 - (MutableArray<String *> *)elements:(UInteger)k
 {
     MutableArray<String *> *out = [MutableArray array];
-    for (UInteger x = 0; x < self.arrays; x++) { String *one = [self loaded:x at:k]; [out addObject:one]; }
+    for (UInteger x = 0; x < self.arrays; x++) { String *one = [self loaded:x at:[String stringWithFormat:@"%%i%zu", k]]; [out addObject:one]; }
     return out;
 }
-- (MutableArray<String *> *)group:(UInteger)k by:(UInteger)by
+- (MutableArray<String *> *)sixteen:(String *)i by:(UInteger)by with:(Array<String *> *)with
+{
+    MutableArray<String *> *gives = [MutableArray array];
+    for (UInteger k = 0; k < 16 / self.each; k++) {
+        String *at = [String stringWithFormat:@"%%%@%zu", i, k]; MutableArray<String *> *xs = [MutableArray array];
+        if (by > 1) { [xs addObjectsFromArray:[self group:at by:by]]; } else { for (UInteger x = 0; x < self.arrays; x++) { String *one = [self loaded:x at:at]; [xs addObject:one]; } }
+        String *r = [self four:xs with:with]; [gives addObject:r];
+    }
+    return gives;
+}
+- (MutableArray<String *> *)group:(String *)i by:(UInteger)by
 {
     // `ld3` and its like do that at once
-    MutableArray<String *> *out = [MutableArray array]; String *ty = [self element]; String *all = [PackedLines vector:self.each * by of:ty]; String *from = [self set:[String stringWithFormat:@"mul i64 %%i%zu, %zu", k, by]];
+    MutableArray<String *> *out = [MutableArray array]; String *ty = [self element]; String *all = [PackedLines vector:self.each * by of:ty]; String *from = [self set:[String stringWithFormat:@"mul i64 %@, %zu", i, by]];
     String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%x0, i64 %@", ty, from]]; String *v = [self set:[String stringWithFormat:@"load %@, ptr %@, align %zu", all, at, [self size]]];
     for (UInteger n = 0; n < by; n++) {
         MutableArray<String *> *which = [MutableArray array];
@@ -268,9 +282,10 @@
     }
     [self line:[String stringWithFormat:@"br i1 %@, label %%fine, label %%out", apart]]; [self label:@"fine"]; [out addObject:apart]; [out addObject:same];
 }
-- (void)write:(String *)r at:(UInteger)k
+- (void)write:(String *)r at:(UInteger)k { [self write:r to:[String stringWithFormat:@"%%i%zu", k]]; }
+- (void)write:(String *)r to:(String *)i
 {
-    String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%o, i64 %%i%zu", [self element], k]]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@, align %zu", [self vector], r, at, [self size]]];
+    String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%o, i64 %@", [self element], i]]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@, align %zu", [self vector], r, at, [self size]]];
 }
 - (void)rounds:(UInteger)by
 {
@@ -278,18 +293,17 @@
     // what is read is as many times as long
     if (by > 1) { read = [self set:[String stringWithFormat:@"mul i64 %%bytes, %zu", by]]; }
     [self line:[String stringWithFormat:@"%%last = sub i64 %@, 1", read]]; MutableArray<String *> *said = [MutableArray array]; [self look:YES apart:said]; String *same = said[1];
-    MutableArray<String *> *with = [self staying]; [self line:[String stringWithFormat:@"br i1 %@, label %%over, label %%loop", same]]; [self label:@"over"]; [self begin:@"loop"]; [self label:@"loop"];
-    [self line:[String stringWithFormat:@"%%i0 = phi i64 [ 0, %%fine ], [ 0, %%over ], %@[ %%next, %%loop ]", self.onArm ? @"[ 0, %clear ], " : @""]];
+    MutableArray<String *> *with = [self staying]; [self line:[String stringWithFormat:@"br i1 %@, label %%over, label %%first", same]]; [self label:@"over"]; [self begin:@"first"];
+    // The last sixteen are worked out before anything is written, and written after all others. So nothing is left over if there are not some times sixteen: a few are
+    // done twice then
+    [self label:@"first"]; [self line:@"%e0 = sub i64 %n, 16"];
+    for (UInteger k = 1; k < parts; k++) { [self line:[String stringWithFormat:@"%%e%zu = add nuw i64 %%e0, %zu", k, self.each * k]]; }
+    MutableArray<String *> *last = [self sixteen:@"e" by:by with:with]; [self line:@"%some = icmp ne i64 %e0, 0"]; [self line:@"br i1 %some, label %loop, label %rest"]; [self label:@"loop"];
+    [self line:@"%i0 = phi i64 [ 0, %first ], [ %next, %loop ]"];
     for (UInteger k = 1; k < parts; k++) { [self line:[String stringWithFormat:@"%%i%zu = add nuw i64 %%i0, %zu", k, self.each * k]]; }
-    // all are read before one is written, as they may be the same
-    MutableArray<String *> *gives = [MutableArray array];
-    for (UInteger k = 0; k < parts; k++) {
-        MutableArray<String *> *xs = [MutableArray array];
-        if (by > 1) { [xs addObjectsFromArray:[self group:k by:by]]; } else { [xs addObjectsFromArray:[self elements:k]]; }
-        String *r = [self four:xs with:with]; [gives addObject:r];
-    }
-    for (UInteger k = 0; k < parts; k++) { [self write:gives[k] at:k]; }
-    [self line:@"%next = add nuw i64 %i0, 16"]; [self line:@"%more = icmp ult i64 %next, %n"]; [self line:@"br i1 %more, label %loop, label %done"]; [self label:@"done"];
+    MutableArray<String *> *gives = [self sixteen:@"i" by:by with:with]; for (UInteger k = 0; k < parts; k++) { [self write:gives[k] at:k]; }
+    [self line:@"%next = add nuw i64 %i0, 16"]; [self line:@"%more = icmp ult i64 %next, %e0"]; [self line:@"br i1 %more, label %loop, label %rest"]; [self label:@"rest"];
+    for (UInteger k = 0; k < parts; k++) { [self write:last[k] to:[String stringWithFormat:@"%%e%zu", k]]; }
     String *odd = [self end]; [self line:[String stringWithFormat:@"br i1 %@, label %%odd, label %%fits", odd]]; [self label:@"fits"]; [self line:@"ret i64 0"]; [self label:@"odd"];
     [self line:[String stringWithFormat:@"br i1 %@, label %%stop, label %%again", same]]; [self label:@"stop"]; [self line:@"ret i64 1"]; [self label:@"again"]; [self clear]; [self line:@"br label %out"]; [self label:@"out"]; [self line:@"ret i64 2"];
 }
