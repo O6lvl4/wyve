@@ -5248,6 +5248,9 @@ def wasi_words():
         # all of these are the same with 64 bits, too
         for line in ("w = a; w = xs.count; w += a;", "a = xs.count - 1; a = (UInteger)w % 7;", "Int64 z = i; double q = (double)i;", "UInt32 n = 7; a = n; w = n;", "for (UInteger k = 0; k < xs.count; k++) { a = k; w += k; }"):
             for how in (check, lambda f: run(WYVEC, "check", f)): f.write_text(main(line)); rc, out = how(f); expect(rc == OK, (line, out))
+        # what the library has for numbers of 64 bits: each by itself, as one that is refused would hide the others
+        for line in ("[ws sort];", "BOOL b = [ws containsObject:w];", "[ws sortUsingComparator:^(UInt64 x, UInt64 y) { return x < y ? 1 : x > y ? -1 : 0; }];", "MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; k[w] = w; k[w] += w; w = k[w];"):
+            f.write_text(main("MutableArray<UInt64> *ws = [@[w, 7] mutableCopy]; " + line)); rc, out = check(f); expect(rc == OK, (line, out))
         if not all(shutil.which(t) for t in ("llvm-irlink", "node")): return
         says = [("a + 294967295", 4294967295), ("a - 1", 3999999999), ("a / 3", 1333333333), ("a << 1", 4000000000 * 2 % 2**32), ("~a", 294967295), ("a >> 31", 1), ("a ^ 1", 4000000001), ("a & 255", 0), ("UIntegerMax", 2**32 - 1), ("(UInteger)[T i:7] * 9", 63),
             ("w * 3", 15000000000), ("w + a", 9000000000), ("~w", 2**64 - 1 - 5000000000), ("w << 40", (5000000000 << 40) % 2**64), ("[T w:18446744073709551615]", 2**64 - 1), ("(UInt64)a * a", 16 * 10**18)]
