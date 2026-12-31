@@ -215,8 +215,6 @@ typedef enum { SetGoal, AssignGoal, ReturnGoal, AddGoal } GoalKind;
 + (BOOL)hasChoice:(Expr *)e;
 /// Is it the same whenever it is asked? Looking for a key in a dictionary may be in it.
 + (BOOL)isPlain:(Expr *)e;
-/// Is it there to be worked out, and not to do something?
-+ (BOOL)isPure:(Expr *)e;
 + (BOOL)inLibrary:(String *)iface;
 /// `p.name.length` without the end
 + (String *)noLength:(String *)x;
@@ -285,12 +283,6 @@ typedef enum { SetGoal, AssignGoal, ReturnGoal, AddGoal } GoalKind;
         if (!finds && ![e.selector isEqualToString:@"kFind:"]) { return NO; }
     }
     for (Expr *a in e.parts) { if (![Parts isPlain:a]) { return NO; } }
-    return YES;
-}
-+ (BOOL)isPure:(Expr *)e
-{
-    if (e.kind == CallExpr || e.kind == SendExpr || e.kind == BlockExpr) { return NO; }
-    for (Expr *a in e.parts) { if (![Parts isPure:a]) { return NO; } }
     return YES;
 }
 + (BOOL)inLibrary:(String *)iface

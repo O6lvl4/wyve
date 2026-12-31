@@ -8,6 +8,8 @@
 @interface Said
 /// The text for one mistake. Its notes are one below the other in `b`, `c` is the code, and `yes` says that it is only not supported.
 + (String *)of:(Four)m in:(Loader *)files file:(String *)path;
+/// The same as clang tells it, for editors
++ (String *)likeClang:(Four)m in:(Loader *)files file:(String *)path;
 /// With the names of the files where there is a place for them, and names as the files have them
 + (String *)fill:(String *)text from:(Loader *)files;
 + (String *)place:(String *)place from:(Loader *)files;
@@ -24,6 +26,16 @@
 + (UInteger)end:(String *)s from:(UInteger)from dollar:(BOOL)dollar;
 @end
 @implementation Said
++ (String *)likeClang:(Four)m in:(Loader *)files file:(String *)path
+{
+    String *message = [[Said plain:m.a] stringByReplacingOccurrencesOfString:@"this$" withString:@"self"]; UInteger k = m.line >> 32; String *shown = path;
+    if (k > 0 && k < files.files.count) { shown = files.files[k].shown; }
+    MutableString *out = [MutableString string]; [out appendFormat:@"%@:%zu: error: %@%@", shown, m.line & 0xffffffff, m.yes ? @"unsupported: " : @"", message];
+    if (m.c.length > 0) { [out appendFormat:@" [%@]", m.c]; }
+    [out appendString:@"\n"];
+    if (m.b.length > 0) { for (String *n in [m.b componentsSeparatedByString:@"\n"]) { [out appendFormat:@"%@:%zu: note: %@\n", shown, m.line & 0xffffffff, [Said plain:n]]; } }
+    return [Said fill:[out copy] from:files];
+}
 + (String *)of:(Four)m in:(Loader *)files file:(String *)path
 {
     // what a block calls the `self` around it
