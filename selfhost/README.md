@@ -104,6 +104,7 @@ arrays so that nothing in its rounds can stop the program, and LLVM can do sever
 - [`Sweep.wyv`](Sweep.wyv) has what is known of a loop, and makes a round of it that cannot stop.
 - [`Sweeping.wyv`](Sweeping.wyv) has the loops: what is asked before one, and how sums, searches, and loops that go down or by two are written.
 - [`Bounding.wyv`](Bounding.wyv) is for places that are asked about once, as the largest they can be is known.
+- [`Nests.wyv`](Nests.wyv) is for rows: short ones that are added up, and those that are nothing but one long row. [`Placed.wyv`](Placed.wyv) finds where the largest number is.
 - [`Packing.wyv`](Packing.wyv) takes sixteen rounds at a time by a function whose name says what it does, as `wyve_packed_x0_x1_add`. [`Worded.wyv`](Worded.wyv) finds the words, and
   [`EmittedPacked.wyv`](EmittedPacked.wyv) and [`EmittedPlaces.wyv`](EmittedPlaces.wyv) write the functions.
 - [`Signs.wyv`](Signs.wyv) comes last: a place that a number with a sign says is asked about once.

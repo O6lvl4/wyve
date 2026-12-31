@@ -123,14 +123,11 @@ pub fn written(folder: &str, at: usize, path: &str) {
         }
         // the whole optimizer, for x86, for Arm, and one way more
         use wyve::opt::Asking::*;
-        // `best` ends with `opened`, which has a file of its own in Wyve, and this is what it changes in one function
-        let is_leaf = f.iface == "Wyve$Parallel" && f.selector.starts_with("leaf");
         for how in [1, 2, n % 5] {
-            if is_leaf {
-                continue;
-            }
             number(how as u64, &mut before);
+            // without `opened`, which is about several functions and has a file of its own in Wyve
             let best = wyve::opt::improved(given, [Small, Pairs, Plain, Under, Many][how]);
+            let best = if f.accel.is_none() { wyve::signs::one_question(&best) } else { best };
             text(&format!("== loop {} of {}", how, f.symbol), &mut after);
             text("-- best", &mut after);
             code(&best, &mut after);
