@@ -78,7 +78,7 @@
     Flat *p = self.ready.program;
     if (p.mistakes.count == 0) { return @""; }
     Four m = p.mistakes[0]; [p.mistakes removeAllObjects];
-    return [String stringWithFormat:@"wrong %zu %d %@ | %@", m.line, m.yes ? 1 : 0, m.a, m.b];
+    return [String stringWithFormat:@"wrong %zu %d %@ | %@", m.line, m.yes ? 1 : 0, m.a, [Written inLine:m.b]];
 }
 - (void)before:(Reading *)r
 {
@@ -142,7 +142,7 @@
         return;
     }
     MutableArray<String *> *all = [MutableArray array];
-    for (Four f in p.mistakes) { [all addObject:[String stringWithFormat:@"wrong %zu %d %@ | %@", f.line, f.yes ? 1 : 0, f.a, f.b]]; }
+    for (Four f in p.mistakes) { [all addObject:[String stringWithFormat:@"wrong %zu %d %@ | %@", f.line, f.yes ? 1 : 0, f.a, [Written inLine:f.b]]]; }
     [p.mistakes removeAllObjects]; String *lines = [all componentsJoinedByString:@"\n"]; [Writer text:lines];
     if (!self.wrong[symbol]) { self.wrong[symbol] = [Told of:lines]; }
 }
