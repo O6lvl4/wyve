@@ -1,0 +1,222 @@
+# methods with a pool, by the type of the variable that a message goes to
+== run 0 a.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    Node *f = [[Node alloc] init]; f.k = 5; Other *o = [[Other alloc] init]; int s = 0; int t = 0;
+    while (s < [f go]) { Node *m = [[Node alloc] init]; m.k = s; s += 1 + m.k; }
+    for (int i = 0; i < f.go; i++) { t += i; }
+    int g = [o go];
+    Log(@"%d %d %d %d", s, t, g, [f size]);
+    return 0;
+}
+-- gives
+7 10 3 6
+== run 0 7.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    MutableArray<Node *> *all = [MutableArray array]; Node *a = [[Node alloc] init]; a.k = 4; [all addObject:a]; int s = 0; for (Node *n in all) { int k = 0; while (k < [n go]) { Node *m = [[Node alloc] init]; m.k = 1; k += m.k; } s += k; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+4
+== run 3 1.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    Other *o = [[Other alloc] init]; int s = 0; while (s < [o go]) { Node *m = [[Node alloc] init]; m.k = s; s += 1; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+unsupported: a method with an `@autoreleasepool` (`go` of `Other`) in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,
+  --> @/1.wyv:19
+== run 3 2.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    Other *o = [[Other alloc] init]; int s = 0; for (int i = 0; i < o.go; i++) { Node *m = [[Node alloc] init]; m.k = s; s += 1; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+unsupported: a method with an `@autoreleasepool` (`go` of `Other`) in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,
+  --> @/2.wyv:19
+== run 3 3.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    int s = 0; if (s == 0) { Node *f = [[Node alloc] init]; f.k = 2; s += f.k; } Other *f = [[Other alloc] init]; while (s < [f go]) { Node *m = [[Node alloc] init]; m.k = 1; s += m.k; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+unsupported: a method with an `@autoreleasepool` (`go` of `Other`) in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,
+  --> @/3.wyv:19
+== run 3 4.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    Other *o = [[Other alloc] init]; [o go]; int s = 0; while (s < [o.n go]) { Node *m = [[Node alloc] init]; m.k = 1; s += m.k; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+unsupported: a method with an `@autoreleasepool` (`go` of `Other`) in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,
+  --> @/4.wyv:19
+== run 0 5.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    Node *a = [[Node alloc] init]; a.k = 9; Other *o = [[Other alloc] init]; int g = [o go]; Node *b = [[Node alloc] init]; b.k = 1; Log(@"%d %d %d", a.k, g, b.k);
+    return 0;
+}
+-- gives
+9 3 1
+== run 3 6.wyv
+@interface Node : Object
+@property int k;
+- (int)go;
+- (int)size;
+@end
+@implementation Node
+- (int)go { return self.k; }
+- (int)size { return self.k + 1; }
+@end
+@interface Other : Object
+@property (strong) Node *n;
+- (int)go;
+@end
+@implementation Other
+- (int)go { @autoreleasepool { Node *a = [[Node alloc] init]; a.k = 3; self.n = a; } return self.n.k; }
+@end
+int main(void)
+{
+    MutableArray<Node *> *all = [MutableArray array]; Node *a = [[Node alloc] init]; a.k = 4; [all addObject:a]; int s = 0; while (s < [all[0] go]) { Node *m = [[Node alloc] init]; m.k = 1; s += m.k; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+unsupported: a method with an `@autoreleasepool` (`go` of `Other`) in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,
+  --> @/6.wyv:19
+== run 3 pr.wyv
+@protocol Goes
+- (int)go;
+@end
+@interface A : Object <Goes>
+@property int k;
+@end
+@implementation A
+- (int)go { return self.k; }
+@end
+@interface B : Object <Goes>
+@property (strong) A *a;
+@end
+@implementation B
+- (int)go { @autoreleasepool { A *x = [[A alloc] init]; x.k = 9; self.a = x; } return 9; }
+@end
+int main(void) { id<Goes> g = [[B alloc] init]; int s = 0; while (s < [g go]) { A *m = [[A alloc] init]; m.k = 4; s += m.k; } Log(@"%d", s); return 0; }
+-- gives
+unsupported: a method with an `@autoreleasepool` (`go` of `id<Goes>` calls `go` of `B`) in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,
+  --> @/pr.wyv:16

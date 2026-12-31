@@ -1,0 +1,42 @@
+# the length of a string of an object that has no name of its own: `ns[0].name.length`
+== run 0 L.wyv
+@interface N : Object
+@property (copy) String *name;
+@property (strong) N *next;
+@property (strong) MutableArray<N *> *all;
+- (N *)me;
+- (String *)made;
+@end
+@implementation N
+- (N *)me { return self; }
+- (String *)made { return [self.name stringByAppendingString:@"!"]; }
+@end
+@interface B : Struct
+@property String *type;
+@end
+@implementation B
+@end
+@interface T
++ (String *)of:(String *)s;
++ (void)see:(String *)a type:(String *)b;
+@end
+@implementation T
++ (String *)of:(String *)s { return [s substringFromIndex:2]; }
++ (void)see:(String *)a type:(String *)b { Log(@"%@ '%@'", a, b); }
+@end
+int main(void)
+{
+    MutableArray<N *> *ns = [MutableArray array];
+    for (int i = 0; i < 3; i++) { N *n = [[N alloc] init]; n.name = [String stringWithFormat:@"n%d", i * 60]; n.next = i > 0 ? ns[i - 1] : nil; n.all = [MutableArray array]; [n.all addObject:n.next ? n.next : ns.count > 0 ? ns[0] : [[N alloc] init]]; [ns addObject:n]; }
+    Log(@"%zu %zu %zu", ns[0].name.length, ns[2].next.name.length, [ns[1] me].name.length);
+    if (ns[2].name.length > 3 && ns[2].name.length < 9) { Log(@"%zu", ns[2].next.next.name.length + ns[1].all[0].name.length); }
+    Log(@"%zu %zu", [ns[2] made].length, ns[2].made.length);
+    B q; q.type = @"* int"; for (int k = 0; k < 2; k++) { [T see:q.type type:[q.type hasPrefix:@"* "] ? [T of:q.type] : @""]; q.type = @"int"; }
+    return 0;
+}
+-- gives
+2 3 3
+4
+5 5
+* int 'int'
+int ''
