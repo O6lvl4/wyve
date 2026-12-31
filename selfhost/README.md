@@ -65,7 +65,7 @@ What changes a pass in Rattle changes the one here, too, if there is one. What c
 ## The type check
 
 `dump typed` writes down what the check gets, the program after all passes, and what each function becomes. [`funs.wyv`](funs.wyv) reads that into [`Typed.wyv`](Typed.wyv) and writes it again, and
-[`funs.py`](funs.py) holds it against what was there. [`Ready.wyv`](Ready.wyv) is what comes before the types of a method: whether its contracts name what is there, its constants, its arrays, and
+[`scripts/funs.wyv`](scripts/funs.wyv) holds it against what was there. [`Ready.wyv`](Ready.wyv) is what comes before the types of a method: whether its contracts name what is there, its constants, its arrays, and
 whether it is a kernel. `funs.wyv` writes what that works out in place of what it read. To write the next part, do the same: work it out from the program, and write that.
 Its programs are in `aimed-ready.txt`.
 
@@ -83,7 +83,8 @@ program into pieces for several clangs. `dump module` writes both down for whole
 bare processor yet, and a piece with something that `Emitted.wyv` leaves out is left out as a whole.
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
-    python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
+    wyvec exe selfhost/scripts/funs.wyv -o functions
+    ./functions funs dump                         holds the check in Wyve against that, for all programs and some made at random
     rattle/dump module <folder> <file>…           whole programs before the optimizer, and the text of their pieces
     wyvec exe selfhost/scripts/whole.wyv -o compare
     ./compare whole dump                          holds that text in Wyve against the one in Rattle
@@ -106,4 +107,4 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
     rattle/dump checked <file>…                   what comes of each function, or the mistakes
     wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
     wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
-    python3 selfhost/funs.py funs dump wyvec      holds them against each other as well
+    ./functions funs dump wyvec                   holds them against each other as well

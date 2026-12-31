@@ -7,6 +7,9 @@
 @property UInt64 state;
 + (Chance *)seed:(UInteger)seed;
 - (UInteger)below:(UInteger)n;
+/// YES that many times of a hundred
+- (BOOL)in:(UInteger)hundred;
+- (String *)pick:(Array<String *> *)all;
 @end
 @implementation Chance
 + (Chance *)seed:(UInteger)seed { Chance *c = [[Chance alloc] init]; c.state = (UInt64)seed * 2654435761 % 2147483648 + 7; return c; }
@@ -16,6 +19,8 @@
     self.state = (self.state * 1103515245 + 12345) % 2147483648; UInt64 high = self.state / 65536; self.state = (self.state * 1103515245 + 12345) % 2147483648;
     return (UInteger)((high * 32768 + self.state / 65536) % (UInt64)n);
 }
+- (BOOL)in:(UInteger)hundred { return [self below:100] < hundred; }
+- (String *)pick:(Array<String *> *)all { return all[[self below:all.count]]; }
 @end
 
 @interface Programs
@@ -33,6 +38,12 @@
 /// The first line in which they differ, with what is around it
 + (String *)difference:(String *)a and:(String *)b;
 + (String *)lines:(Array<String *> *)all around:(UInteger)at;
+/// Where `mark` is in `text`, from `at` on, or the length of the text
++ (UInteger)find:(String *)mark in:(String *)text from:(UInteger)at;
+/// How many times `mark` is in `text`
++ (UInteger)count:(String *)mark in:(String *)text;
+/// The parts of a text, each after a line that begins with `mark` and then has its name
++ (void)parts:(String *)text mark:(String *)mark into:(MutableDictionary<String *, String *> *)out;
 /// Without the line breaks at the end
 + (String *)trimmed:(String *)text;
 /// Runs `count` parts of a kind next to each other: each is the script itself with `arguments`, `kind`, and a number, and writes to `<kind><n>.wrong` or `.count` in
@@ -43,6 +54,31 @@
 + (String *)read:(String *)path { Result<String *> *r = [String stringWithContentsOfFile:path]; return r.ok ? r.value : @""; }
 + (void)files:(MutableArray<String *> *)out { for (String *d in @[@"bench", @"examples", @"tests"]) { [Shell below:d end:@".wyv" without:@[@"invalid", @"planned"] into:out]; } }
 + (String *)trimmed:(String *)text { UInteger end = text.length; while (end > 0 && text[end - 1] == '\n') { end -= 1; } return [text substringToIndex:end]; }
++ (UInteger)find:(String *)mark in:(String *)text from:(UInteger)at
+{
+    Byte first = mark[0];
+    for (UInteger i = at; i + mark.length <= text.length; i++) {
+        if (text[i] != first) { continue; }
+        UInteger k = 1; while (k < mark.length && text[i + k] == mark[k]) { k += 1; }
+        if (k == mark.length) { return i; }
+    }
+    return text.length;
+}
++ (UInteger)count:(String *)mark in:(String *)text
+{
+    UInteger n = 0; UInteger at = [Programs find:mark in:text from:0];
+    while (at < text.length) { n += 1; at = [Programs find:mark in:text from:at + mark.length]; }
+    return n;
+}
++ (void)parts:(String *)text mark:(String *)mark into:(MutableDictionary<String *, String *> *)out
+{
+    UInteger k = 0;
+    for (String *part in [[@"\n" stringByAppendingString:text] componentsSeparatedByString:[@"\n" stringByAppendingString:mark]]) {
+        UInteger end = 0; while (end < part.length && part[end] != '\n') { end += 1; }
+        if (k > 0) { out[[part substringToIndex:end]] = end < part.length ? [part substringFromIndex:end + 1] : @""; }
+        k += 1;
+    }
+}
 + (void)words:(String *)t into:(MutableArray<String *> *)out
 {
     UInteger i = 0;

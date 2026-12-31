@@ -1,0 +1,327 @@
+// Programs made at random for the type check, the same each time for one seed: with expressions, with loops, kernels, and loops for a matrix unit or a search with
+// a word or two exchanged. Mostly right, so that not every one of them is a mistake.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+
+@interface Maker : Object
+@property (strong) Chance *r;
+/// How many of a hundred expressions are calls
+@property UInteger calls;
+/// How many names there are, so that each is another one
+@property UInteger names;
++ (Maker *)seed:(UInteger)seed;
++ (String *)top;
++ (String *)done;
++ (String *)params;
++ (Array<String *> *)types;
++ (BOOL)isWhole:(String *)t;
++ (Array<String *> *)named:(String *)t;
++ (Array<String *> *)called:(String *)t;
+- (String *)number;
+/// `x`, or one of the others now and then
+- (String *)often:(String *)x or:(Array<String *> *)others;
+/// Mostly of the type `t`
+- (String *)expression:(String *)type deep:(UInteger)deep;
+/// With an expression for each `{type}`
+- (String *)filled:(String *)text deep:(UInteger)deep;
+- (String *)statement:(MutableArray<String *> *)names;
+/// Statements in braces, with loops in loops, and ways out of them
+- (String *)block:(Array<String *> *)names loops:(UInteger)loops deep:(UInteger)deep;
+- (String *)value:(Array<String *> *)own;
+- (String *)question:(Array<String *> *)own;
+- (String *)simple:(MutableArray<String *> *)own;
+- (String *)loop:(Array<String *> *)own loops:(UInteger)loops deep:(UInteger)deep;
+/// The pieces of kernels
+- (String *)place:(String *)i;
+- (String *)term:(String *)i deep:(UInteger)deep own:(Array<String *> *)own;
+- (String *)puts:(String *)i;
++ (String *)made:(UInteger)seed;
++ (String *)looping:(UInteger)seed;
++ (String *)kernels:(UInteger)seed;
++ (String *)turned:(UInteger)seed;
+@end
+@implementation Maker
++ (Maker *)seed:(UInteger)seed { Maker *m = [[Maker alloc] init]; m.r = [Chance seed:seed]; return m; }
++ (String *)top
+{
+    MutableString *s = [MutableString string];
+    [s appendString:@"@interface P : Struct\n@property int x;\n@property double y;\n- (int)sum:(int)n;\n- (int)grow:(int)n;\n@end\n@implementation P\n"];
+    [s appendString:@"- (int)sum:(int)n { return self.x + n; }\n- (int)grow:(int)n { self.x += n; return n; }\n@end\n@interface W : Struct\n@property P at;\n"];
+    [s appendString:@"@property int k;\n@end\n@interface T\n+ (int)add:(int)a to:(int)b;\n+ (int)of:(P)p;\n+ (P)make:(int)n;\n+ (W)wrap:(P)p;\n"];
+    [s appendString:@"+ (int)first:(Array<int> *)xs;\n@bounds(p: n)\n+ (int)many:(const int *)p n:(UInteger)n;\n+ (double)half:(double)x;\n"];
+    [s appendString:@"+ (UInteger)size:(String *)s;\n+ (UInteger)wide:(UInteger)n;\n+ (BOOL)is:(int)n;\n+ (float)low:(float)x;\n+ (Byte)byte:(Byte)b;\n"];
+    [s appendString:@"+ (Int64)far:(Int64)n;\n+ (UInt32)bits:(UInt32)n;\n+ (UInt64)all:(UInt64)n;\n"];
+    return [s copy];
+}
++ (String *)done
+{
+    MutableString *s = [MutableString string];
+    [s appendString:@"@implementation T\n+ (int)add:(int)a to:(int)b { return a + b; }\n+ (int)of:(P)p { return p.x; }\n"];
+    [s appendString:@"+ (P)make:(int)n { return (P){.x = n, .y = 0.5}; }\n+ (W)wrap:(P)p { return (W){.at = p, .k = 1}; }\n"];
+    [s appendString:@"+ (int)first:(Array<int> *)xs { return xs[0]; }\n+ (int)many:(const int *)p n:(UInteger)n { return p[n - 1]; }\n"];
+    [s appendString:@"+ (double)half:(double)x { return x / 2; }\n+ (UInteger)size:(String *)s { return s.length; }\n"];
+    [s appendString:@"+ (UInteger)wide:(UInteger)n { return n; }\n+ (BOOL)is:(int)n { return n > 0; }\n+ (float)low:(float)x { return x; }\n"];
+    [s appendString:@"+ (Byte)byte:(Byte)b { return b; }\n+ (Int64)far:(Int64)n { return n; }\n+ (UInt32)bits:(UInt32)n { return n; }\n"];
+    [s appendString:@"+ (UInt64)all:(UInt64)n { return n; }\n"];
+    return [s copy];
+}
++ (String *)params { return @"(int)a b:(Int64)b c:(UInteger)c d:(UInt32)d w:(UInt64)w e:(Byte)e f:(BOOL)f g:(float)g h:(double)h xs:(Array<int> *)xs s:(String *)s v:(P)v ps:(Array<P> *)ps ws:(Array<W> *)ws w0:(W)w0 p:(const int *)p n:(UInteger)n"; }
++ (Array<String *> *)types { return @[@"int", @"Int64", @"UInteger", @"UInt32", @"UInt64", @"Byte", @"BOOL", @"float", @"double"]; }
++ (BOOL)isWhole:(String *)t { return ![t isEqualToString:@"float"] && ![t isEqualToString:@"double"]; }
++ (Array<String *> *)named:(String *)t
+{
+    if ([t isEqualToString:@"int"]) { return @[@"a", @"v.x", @"xs[a]", @"ps[c].x", @"p[c]", @"ps[1].x"]; }
+    if ([t isEqualToString:@"Int64"]) { return @[@"b"]; }
+    if ([t isEqualToString:@"UInteger"]) { return @[@"c", @"xs.count", @"s.length", @"ps.count", @"n"]; }
+    if ([t isEqualToString:@"UInt32"]) { return @[@"d"]; }
+    if ([t isEqualToString:@"UInt64"]) { return @[@"w"]; }
+    if ([t isEqualToString:@"Byte"]) { return @[@"e", @"s[c]", @"s[0]"]; }
+    if ([t isEqualToString:@"BOOL"]) { return @[@"f", @"YES", @"NO"]; }
+    if ([t isEqualToString:@"float"]) { return @[@"g", @"2.5f", @"sqrtf(g)"]; }
+    return @[@"h", @"v.y", @"0.5", @"ps[c].y", @"sqrt(h)", @"fabs(h)"];
+}
++ (Array<String *> *)called:(String *)t
+{
+    if ([t isEqualToString:@"int"]) {
+        return @[@"[T add:{int} to:{int}]", @"[v sum:{int}]", @"[v grow:{int}]", @"[ps[{UInteger}] sum:{int}]", @"[ws[{UInteger}].at sum:{int}]", @"[ws[{UInteger}].at grow:{int}]", @"[T of:v]",
+            @"[T of:ps[{UInteger}]]", @"[T make:{int}].x", @"[w0.at sum:{int}]", @"[[T make:{int}] sum:{int}]", @"[T first:xs]", @"[T many:p n:n]", @"[T many:p + 1 n:{UInteger}]"];
+    }
+    if ([t isEqualToString:@"double"]) { return @[@"[T half:{double}]", @"[T make:{int}].y", @"[T wrap:v].at.y", @"w0.at.y"]; }
+    if ([t isEqualToString:@"UInteger"]) { return @[@"[T size:s]", @"[T size:@\"abc\"]", @"[s length]", @"[T wide:{UInteger}]"]; }
+    if ([t isEqualToString:@"BOOL"]) { return @[@"[T is:{int}]", @"({BOOL} && {BOOL})", @"({BOOL} || {BOOL})", @"!{BOOL}", @"({BOOL} && {int})", @"!{int}", @"[s isEqualToString:@\"abc\"]"]; }
+    if ([t isEqualToString:@"float"]) { return @[@"[T low:{float}]"]; }
+    if ([t isEqualToString:@"Byte"]) { return @[@"[T byte:{Byte}]"]; }
+    if ([t isEqualToString:@"Int64"]) { return @[@"[T far:{Int64}]"]; }
+    return [t isEqualToString:@"UInt32"] ? @[@"[T bits:{UInt32}]"] : @[@"[T all:{UInt64}]"];
+}
+- (String *)number
+{
+    Array<String *> *all = @[@"0", @"1", @"2", @"7", @"31", @"32", @"255", @"256", @"2147483647", @"2147483648", @"4294967295", @"4294967296", @"9223372036854775807", @"9223372036854775808",
+        @"18446744073709551615", @"16777217", @"9007199254740993"];
+    UInteger few = [self.r in:70] ? 7 : all.count; return all[[self.r below:few]];
+}
+- (String *)often:(String *)x or:(Array<String *> *)others { return [self.r in:80] ? x : [self.r pick:others]; }
+- (String *)filled:(String *)text deep:(UInteger)deep
+{
+    MutableString *s = [MutableString string]; UInteger k = 0;
+    for (String *part in [text componentsSeparatedByString:@"{"]) {
+        if (k > 0) {
+            UInteger end = [Programs find:@"}" in:part from:0]; String *e = [self expression:[part substringToIndex:end] deep:deep]; [s appendString:e]; [s appendString:[part substringFromIndex:end + 1]];
+        } else { [s appendString:part]; }
+        k += 1;
+    }
+    return [s copy];
+}
+- (String *)expression:(String *)type deep:(UInteger)deep
+{
+    Chance *r = self.r; String *t = type; if ([r in:5]) { t = [r pick:[Maker types]]; }
+    BOOL isTruth = [t isEqualToString:@"BOOL"]; BOOL isWhole = [Maker isWhole:t];
+    if (deep > 0 && [r in:self.calls]) {
+        if (![r in:30]) { String *call = [r pick:[Maker called:t]]; return [self filled:call deep:deep - 1]; }
+        if ([r in:15]) { return [self filled:[String stringWithFormat:@"({%@} ?: {%@})", t, t] deep:deep - 1]; }
+        return [self filled:[String stringWithFormat:@"({BOOL} ? {%@} : {%@})", t, t] deep:deep - 1];
+    }
+    if (deep == 0 || [r in:20]) {
+        if (isTruth || ![r in:30]) { return [r pick:[Maker named:t]]; }
+        String *sign = [r in:20] ? @"-" : @""; String *n = [self number]; return [sign stringByAppendingString:n];
+    }
+    if (isTruth) { String *u = [r pick:[Maker types]]; String *op = [r pick:@[@"<", @"<=", @">", @">=", @"==", @"!="]]; return [self filled:[String stringWithFormat:@"({%@} %@ {%@})", u, op, u] deep:deep - 1]; }
+    UInteger q = [r below:100]; String *form = @"";
+    if (q < 45) { form = [String stringWithFormat:@"({%@} %@ {%@})", t, [r pick:@[@"+", @"-", @"*", @"/"]], t]; }
+    else if (q < 55 && isWhole) { form = [String stringWithFormat:@"({%@} %@ {%@})", t, [r pick:@[@"%", @"&", @"|", @"^"]], t]; }
+    else if (q < 65 && isWhole) {
+        String *op = [r pick:@[@"<<", @">>"]]; String *u = [r pick:[Maker types]]; String *by = [String stringWithFormat:@"{%@}", u]; if ([r in:50]) { by = [self number]; } form = [String stringWithFormat:@"({%@} %@ %@)", t, op, by];
+    }
+    else if (q < 77) { form = [String stringWithFormat:@"(%@{%@})", q < 70 ? @"~" : @"-", t]; }
+    else if (q < 82) { form = [String stringWithFormat:@"%@({%@}, {%@})", [r pick:@[@"MIN", @"MAX"]], t, t]; }
+    else if (q < 85) { form = [String stringWithFormat:@"%@({%@})", [r pick:@[@"abs", @"fabs", @"sqrt", @"floor", @"round"]], t]; }
+    else if (q < 88) { form = [String stringWithFormat:@"fma({%@}, {%@}, {%@})", t, t, t]; }
+    else { form = [String stringWithFormat:@"(%@){%@}", t, [r pick:[Maker types]]]; }
+    return [self filled:form deep:deep - 1];
+}
+- (String *)statement:(MutableArray<String *> *)names
+{
+    Chance *r = self.r; UInteger q = [r below:100]; String *t = [r pick:[Maker types]];
+    if (q < 35) { String *x = [String stringWithFormat:@"l%zu", names.count]; [names addObject:x]; String *e = [self expression:t deep:2]; return [String stringWithFormat:@"%@ %@ = %@;", t, x, e]; }
+    if (q < 45) {
+        String *x = [r pick:@[@"a", @"b", @"c", @"g", @"h", @"n", @"v.x", @"l0", @"f", @"d"]]; String *op = [r pick:@[@"=", @"+=", @"-="]]; String *e = [self expression:t deep:2]; return [String stringWithFormat:@"%@ %@ %@;", x, op, e];
+    }
+    if (q >= 60) { return @""; }
+    String *asks = [self expression:[r in:50] ? @"BOOL" : t deep:2]; MutableArray<String *> *one = [names mutableCopy]; String *a = [self statement:one]; String *other = @"";
+    if ([r in:50]) { MutableArray<String *> *two = [names mutableCopy]; String *b = [self statement:two]; other = [String stringWithFormat:@" else { %@ }", b]; }
+    return [String stringWithFormat:@"if (%@) { %@ }%@", asks, a, other];
+}
+- (String *)value:(Array<String *> *)own
+{
+    Array<String *> *all = @[@"a", @"3", @"xs[c]", @"grow[c]", @"v.x", @"a + 1", @"ps[1].x", @"p[0]", @"l"]; UInteger k = [self.r below:all.count + own.count]; return k < all.count ? all[k] : own[k - all.count];
+}
+// most of it is right, so that what comes after it is looked at, too
+- (String *)question:(Array<String *> *)own
+{
+    Chance *r = self.r; if ([r in:3]) { return [self expression:@"BOOL" deep:1]; }
+    String *a = [self value:own]; String *b = [self value:own]; UInteger most = [r in:10] ? 9 : 7;
+    switch ([r below:most]) {
+        case 0: return @"f";
+        case 1: return [String stringWithFormat:@"%@ > %@", a, b];
+        case 2: return [a stringByAppendingString:@" % 2 == 0"];
+        case 3: return @"xs.count > c";
+        case 4: return @"h < 2";
+        case 5: return @"s[0] == 65";
+        case 6: return @"grow.count > c";
+        case 7: return [String stringWithFormat:@"!(a < %@)", a];
+        default: return @"a > 1 && f";
+    }
+}
+- (String *)simple:(MutableArray<String *> *)own
+{
+    Chance *r = self.r; if ([r in:3]) { return [self statement:own]; }
+    String *a = [self value:own]; self.names += 1;
+    switch ([r below:6]) {
+        case 0: { String *op = [r pick:@[@"+=", @"-=", @"="]]; return [String stringWithFormat:@"a %@ %@;", op, a]; }
+        case 1: return [String stringWithFormat:@"l = a * %@;", a];
+        case 2: return @"c += 1;";
+        case 3: return @"h += 0.5;";
+        case 4: return @"f = a > 2;";
+        default: return [String stringWithFormat:@"int m%zu = %@;", self.names, a];
+    }
+}
+- (String *)loop:(Array<String *> *)own loops:(UInteger)loops deep:(UInteger)deep
+{
+    Chance *r = self.r; self.names += 1; String *i = [String stringWithFormat:@"i%zu", self.names]; MutableArray<String *> *known = [own mutableCopy];
+    String *to = [r pick:@[@"3", @"a", @"n", @"c", @"xs.count", @"grow.count", @"grow.count", @"(int)grow.count", @"(int)xs.count", @"s.length", @"ps.count", @"b", @"2147483648", @"v.x", @"a + 1"]];
+    BOOL isInt = [@[@"3", @"a", @"(int)xs.count", @"(int)grow.count", @"v.x", @"a + 1"] containsObject:to] || [r in:65]; if (isInt) { [known addObject:i]; }
+    UInteger way = [r below:7]; String *step = way < 5 ? [i stringByAppendingString:@"++"] : way == 5 ? [i stringByAppendingString:@" += 2"] : [String stringWithFormat:@"%@ = %@ - 1", i, i];
+    String *first = [r pick:@[@"0", @"0", @"1", @"2"]]; UInteger cmp = [r below:8]; String *body = [self block:known loops:loops + 1 deep:deep - 1];
+    return [String stringWithFormat:@"for (%@ %@ = %@; %@ %@ %@; %@) %@", isInt ? @"int" : @"UInteger", i, first, i, cmp < 6 ? @"<" : cmp == 6 ? @"<=" : @"!=", to, step, body];
+}
+- (String *)block:(Array<String *> *)names loops:(UInteger)loops deep:(UInteger)deep
+{
+    Chance *r = self.r; MutableArray<String *> *own = [names mutableCopy]; MutableString *s = [MutableString stringWithString:@"{ "]; UInteger count = 1 + [r below:3];
+    for (UInteger k = 0; k < count; k++) {
+        UInteger q = [r below:100]; String *one = @"";
+        if (deep == 0 || q < 25) { one = [self simple:own]; }
+        else if (q < 50) { one = [self loop:own loops:loops deep:deep]; }
+        else if (q < 56) {
+            self.names += 1; String *x = [String stringWithFormat:@"xi%zu", self.names]; MutableArray<String *> *known = [own mutableCopy]; BOOL isInt = [r in:80]; [known addObject:isInt ? x : [x stringByAppendingString:@".x"]];
+            String *body = [self block:known loops:loops + 1 deep:deep - 1]; one = [String stringWithFormat:@"for (%@ %@ in %@) %@", isInt ? @"int" : @"P", x, isInt ? @"xs" : @"ps", body];
+        }
+        else if (q < 66) {
+            String *a = [self question:own]; String *b = [self question:own]; String *body = [self block:own loops:loops + 1 deep:deep - 1]; UInteger way = [r below:3];
+            String *test = way == 0 ? a : way == 1 ? @"YES" : [String stringWithFormat:@"(%@ && %@)", a, b]; one = [String stringWithFormat:@"while (%@) %@", test, body];
+        }
+        else if (q < 70) { String *body = [self block:own loops:loops + 1 deep:deep - 1]; String *a = [self question:own]; one = [String stringWithFormat:@"do %@ while (%@);", body, a]; }
+        else if (q < 80) { String *body = [self block:own loops:loops deep:deep - 1]; one = q < 75 ? [@"@autoreleasepool " stringByAppendingString:body] : body; }
+        else if (q < 90) {
+            String *a = [self question:own]; String *b = [self question:own];
+            if (q < 85) { String *body = [self block:own loops:loops deep:deep - 1]; one = [String stringWithFormat:@"if (%@ && %@) %@", a, b, body]; }
+            else { String *back = [r pick:@[@"0", @"a", @"-1", @"1 + a"]]; one = [String stringWithFormat:@"if (%@ || %@) { return %@; }", a, b, back]; }
+        }
+        else {
+            String *a = [self question:own]; MutableArray<String *> *in = [own mutableCopy]; String *does = [self simple:in]; BOOL leaves = loops > 0 || [r in:10]; String *out = @"return 0"; if (leaves) { out = [r pick:@[@"break", @"continue"]]; }
+            one = [String stringWithFormat:@"if (%@) { %@ %@; }", a, does, out];
+        }
+        [s appendString:one]; [s appendString:@" "];
+    }
+    [s appendString:@"}"]; return [s copy];
+}
++ (String *)made:(UInteger)seed
+{
+    Maker *m = [Maker seed:seed]; m.calls = seed % 2 * 35; MutableString *s = [MutableString string]; [s appendString:[Maker top]]; MutableString *bodies = [MutableString string];
+    for (UInteger i = 0; i < 25; i++) {
+        String *t = [m.r pick:[Maker types]]; MutableArray<String *> *names = [MutableArray array]; String *head = [String stringWithFormat:@"+ (%@)f%zu:%@", t, i, [Maker params]]; [s appendFormat:@"@bounds(p: n)\n%@;\n", head];
+        [bodies appendFormat:@"%@ {", head]; UInteger count = [m.r below:4]; for (UInteger k = 0; k < count; k++) { String *one = [m statement:names]; [bodies appendFormat:@" %@", one]; }
+        String *e = [m expression:t deep:3]; [bodies appendFormat:@" return %@; }\n", e];
+    }
+    [s appendString:@"@end\n"]; [s appendString:[Maker done]]; [s appendString:[bodies copy]]; [s appendString:@"@end"]; return [s copy];
+}
+// fewer functions, so that one mistake does not hide the others
++ (String *)looping:(UInteger)seed
+{
+    Maker *m = [Maker seed:seed + 1000]; m.calls = seed % 3 * 15; MutableString *s = [MutableString string]; [s appendString:[Maker top]]; MutableString *bodies = [MutableString string]; Chance *r = m.r;
+    for (UInteger i = 0; i < 25; i++) {
+        String *more = [r in:50] ? @" all:(MutableArray<P> *)all" : @""; String *head = [String stringWithFormat:@"+ (int)f%zu:%@ grow:(MutableArray<int> *)grow%@", i, [Maker params], more]; [s appendFormat:@"@bounds(p: n)\n%@;\n", head];
+        String *last = [r pick:@[@"3", @"3", @"16777217"]]; UInteger few = [r below:4]; UInteger at = [r below:6]; [bodies appendFormat:@"%@ { ", head];
+        MutableArray<String *> *arrays = [@[@"int k[4]; ", @"const int t[] = {1, -2, 3}; ", @"const double u[2] = {1, 2.5}; ", @"P q[3]; ", @"Byte m[n + 1]; "] mutableCopy]; [arrays addObject:[String stringWithFormat:@"const float w1[] = {-1.5f, %@}; ", last]];
+        for (UInteger k = 1; k < few; k++) { [bodies appendString:arrays[(at + (k - 1) * (1 + i % 5)) % 6]]; }
+        String *body = [m block:@[] loops:0 deep:3]; UInteger end = [r below:14]; [bodies appendFormat:@"int l = 1; %@ %@ }\n", body, end < 12 ? @"return a;" : end == 12 ? @"" : @"while (YES) { }"];
+    }
+    [s appendString:@"@end\n"]; [s appendString:[Maker done]]; [s appendString:[bodies copy]]; [s appendString:@"@end"]; return [s copy];
+}
+- (String *)place:(String *)i
+{
+    if ([self.r in:80]) { return i; }
+    switch ([self.r below:9]) {
+        case 0: return [i stringByAppendingString:@" + 1"];
+        case 1: return [i stringByAppendingString:@" - 1"];
+        case 2: return [@"2 + " stringByAppendingString:i];
+        case 3: return @"0";
+        case 4: return @"3";
+        case 5: return [i stringByAppendingString:@" + 2305843009213693952"];
+        case 6: return [i stringByAppendingString:@" - 2305843009213693953"];
+        default: return @"n";
+    }
+}
+- (String *)term:(String *)i deep:(UInteger)deep own:(Array<String *> *)own
+{
+    Chance *r = self.r;
+    if (deep == 0 || [r in:30]) {
+        String *at = [self place:i]; String *z = [String stringWithFormat:@"z[%@]", at]; if (![r in:80]) { return [r pick:@[@"0.0f", @"2.0f", z, @"n", @"1", @"q", i]]; }
+        UInteger k = [r below:4 + own.count]; return k == 0 ? [String stringWithFormat:@"x[%@]", at] : k == 1 ? [String stringWithFormat:@"y[%@]", at] : k == 2 ? @"k" : k == 3 ? @"1.5f" : own[k - 4];
+    }
+    UInteger q = [r below:100]; String *a = [self term:i deep:deep - 1 own:own]; if (q >= 70 && q < 80) { return [@"-" stringByAppendingString:a]; }
+    if (q >= 80 && q < 90) { return [String stringWithFormat:@"exp(%@)", a]; }
+    String *b = [self term:i deep:deep - 1 own:own]; if (q < 70) { String *op = [r pick:@[@"+", @"-", @"*", @"/"]]; return [String stringWithFormat:@"(%@ %@ %@)", a, op, b]; }
+    String *c = [self term:i deep:deep - 1 own:own]; return [String stringWithFormat:@"fmaf(%@, %@, %@)", a, b, c];
+}
+- (String *)puts:(String *)i
+{
+    Chance *r = self.r; MutableArray<String *> *own = [MutableArray array]; MutableString *s = [MutableString string]; UInteger count = 1 + [r below:3];
+    for (UInteger k = 0; k < count; k++) {
+        if (k > 0) { [s appendString:@"\n"]; }
+        if ([r in:15]) { String *e = [self term:i deep:1 own:own]; String *x = [String stringWithFormat:@"e%zu", own.count]; [own addObject:x]; [s appendFormat:@"float %@ = %@;", x, e]; continue; }
+        String *to = [r pick:@[@"z", @"z", @"z", @"y"]]; if ([r in:30]) { to = [r pick:@[@"z", @"z", @"z", @"y", @"z", @"x"]]; } String *at = [self place:i]; String *op = [self often:@"=" or:@[@"+="]]; String *e = [self term:i deep:2 own:own];
+        [s appendFormat:@"%@[%@] %@ %@;", to, at, op, e];
+    }
+    return [s copy];
+}
+/// About half of these may not be compiled: each has its contracts, one loop or more, and assignments in and out of them.
++ (String *)kernels:(UInteger)seed
+{
+    Maker *m = [Maker seed:seed + 2000]; Chance *r = m.r; MutableString *s = [MutableString stringWithString:@"@interface K\n"]; MutableString *bodies = [MutableString string];
+    for (UInteger i = 0; i < 20; i++) {
+        String *x = [m often:@"const float *" or:@[@"float *"]]; String *a = [m often:@"restrict " or:@[@""]]; String *b = [r pick:@[@"restrict ", @""]]; String *c = [m often:@"restrict " or:@[@""]];
+        String *head = [String stringWithFormat:@"+ (void)f%zu:(%@%@)x y:(float *%@)y z:(float *%@)z k:(float)k n:(UInteger)n m:(UInteger)m", i, x, a, b, c]; MutableArray<String *> *said = [MutableArray array];
+        [said addObject:[m often:@"@bounds(x: n, y: n, z: n)" or:@[@"@bounds(x: n, z: n)", @"@bounds(x: n, y: m, z: n)", @"@bounds(x: n*m, y: n, z: n)", @""]]]; [said addObject:[r pick:@[@"", @"@vectorize(require)", @"@vectorize(require)"]]];
+        [said addObject:[m often:@"" or:@[@"@profile(airborne)"]]]; [said addObject:[r pick:@[@"", @"", @"@limit(n: 64)", @"@limit(n: 64, m: 8)"]]]; [said addObject:[r pick:@[@"", @"@effect(reads(x, y), writes(z, y))", @"@effect(reads(x), writes(z))"]]];
+        [said addObject:[m often:@"" or:@[@"@peak(50%)", @"@peak(50%, at: 32)", @"@peak(50%, at: 100)"]]]; for (String *l in said) { if (l.length > 0) { [s appendString:l]; [s appendString:@"\n"]; } }
+        [s appendFormat:@"%@;\n", head]; [bodies appendFormat:@"%@\n{\n", head]; UInteger loops = [r in:80] ? 1 : 2 + [r below:2];
+        for (UInteger k = 0; k < loops; k++) {
+            if (![r in:85]) { String *put = [m puts:@"0"]; [bodies appendFormat:@"%@\n", put]; continue; }
+            String *from = [m often:@"0" or:@[@"1", @"2"]]; String *test = [m often:@"i" or:@[@"i + 1", @"i + 2"]]; String *to = [m often:@"n" or:@[@"m", @"16", @"k"]]; String *put = [m puts:@"i"];
+            [bodies appendFormat:@"for (UInteger i = %@; %@ < %@; i++) {\n%@\n}\n", from, test, to, put];
+        }
+        [bodies appendString:@"}\n"];
+    }
+    [s appendString:@"@end\n@implementation K\n"]; [s appendString:[bodies copy]]; [s appendString:@"@end"]; return [s copy];
+}
++ (String *)turned:(UInteger)seed
+{
+    Chance *r = [Chance seed:seed + 3000]; String *text = [Programs read:[r pick:@[@"tests/matrix.wyv", @"tests/product.wyv", @"tests/scan.wyv", @"examples/matmul.wyv"]]]; UInteger count = [r below:3];
+    for (UInteger n = 0; n < count; n++) {
+        MutableArray<String *> *all = [MutableArray array]; [Programs words:text into:all]; MutableArray<UInteger> *words = [MutableArray array]; MutableArray<String *> *out = [MutableArray array];
+        // `==` and its like are one
+        UInteger k = 0;
+        while (k < all.count) {
+            String *w = all[k]; if (k + 1 < all.count && [@[@"=", @"&", @"|", @"!"] containsObject:w] && ([all[k + 1] isEqualToString:@"="] || ([all[k + 1] isEqualToString:w] && ![w isEqualToString:@"!"]))) { w = [w stringByAppendingString:all[k + 1]]; k += 1; }
+            Byte c = w[0]; BOOL isName = (c >= 'a' && c <= 'z') && ![@[@"return", @"for", @"if", @"int", @"float", @"const"] containsObject:w];
+            if (isName || (c >= '0' && c <= '9') || [@[@"-", @"+", @"*", @"<", @"==", @"!=", @"&&", @"||"] containsObject:w]) { [words addObject:out.count]; }
+            [out addObject:w]; k += 1;
+        }
+        UInteger a = words[[r below:words.count]]; UInteger b = words[[r below:words.count]]; String *w = out[b]; out[a] = w; text = [out componentsJoinedByString:@""];
+    }
+    if (![r in:30]) { return text; }
+    MutableArray<UInteger> *ends = [MutableArray array]; for (UInteger i = 1; i < text.length; i++) { if (text[i] == '\n' && (text[i - 1] == ';' || text[i - 1] == '{')) { [ends addObject:i + 1]; } }
+    UInteger at = ends[[r below:ends.count]]; return [String stringWithFormat:@"%@{ }\n%@", [text substringToIndex:at], [text substringFromIndex:at]];
+}
+@end

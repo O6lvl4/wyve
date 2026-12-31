@@ -28,8 +28,6 @@ const UInteger each = 250;
 + (void)passes:(Array<String *> *)asked into:(MutableArray<String *> *)out;
 /// The name of a pass without what says that it is the second time
 + (String *)base:(String *)pass;
-/// The names and the texts in `== @@ name` and so on. A program has lines with `== interfaces` in it, so its own line has a mark.
-+ (void)parts:(String *)text into:(MutableDictionary<String *, String *> *)out;
 - (String *)arguments;
 - (void)says:(String *)what of:(String *)name;
 - (void)list:(String *)name into:(MutableArray<String *> *)out;
@@ -56,15 +54,6 @@ const UInteger each = 250;
     for (String *how in @[@"", @"2", @"_in_blocks"]) { for (String *p in all) { String *name = [p stringByAppendingString:how]; if ([order containsString:[String stringWithFormat:@"\"%@\"", name]]) { [out addObject:name]; } } }
 }
 + (String *)base:(String *)pass { return [pass hasSuffix:@"2"] ? [pass substringToIndex:pass.length - 1] : [pass hasSuffix:@"_in_blocks"] ? [pass substringToIndex:pass.length - 10] : pass; }
-+ (void)parts:(String *)text into:(MutableDictionary<String *, String *> *)out
-{
-    UInteger k = 0;
-    for (String *part in [[@"\n" stringByAppendingString:text] componentsSeparatedByString:@"\n@@ "]) {
-        UInteger end = 0; while (end < part.length && part[end] != '\n') { end += 1; }
-        if (k > 0 && end < part.length) { out[[part substringToIndex:end]] = [part substringFromIndex:end + 1]; }
-        k += 1;
-    }
-}
 - (String *)arguments { return [String stringWithFormat:@"part %@ %@ %@ %@ ", [Shell quoted:self.stage], [Shell quoted:self.dump], [Shell quoted:self.passes], [Shell quoted:self.folder]]; }
 - (void)says:(String *)what of:(String *)name { [what writeToFile:[String stringWithFormat:@"%@/%@", self.folder, name]]; }
 - (void)list:(String *)name into:(MutableArray<String *> *)out
@@ -81,7 +70,8 @@ const UInteger each = 250;
     for (String *p in [self.passes componentsSeparatedByString:@","]) {
         @autoreleasepool {
             [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources %@ %@ %zu > %@/mine 2> %@/why", [Shell program:self.stage], p, q, files.count, q, q]];
-            MutableDictionary<String *, String *> *parts = [MutableDictionary dictionary]; [Staged parts:[Programs read:[here stringByAppendingString:@"/mine"]] into:parts]; int went = 0; int changed = 0; int bad = 0;
+            // a program has lines with `== interfaces` in it, so its own line has another mark
+            MutableDictionary<String *, String *> *parts = [MutableDictionary dictionary]; [Programs parts:[Programs read:[here stringByAppendingString:@"/mine"]] mark:@"@@ " into:parts]; int went = 0; int changed = 0; int bad = 0;
             for (UInteger i = 0; i < files.count; i++) {
                 String *name = [String stringWithFormat:@"%zu.%@.before", i, p]; String *path = [String stringWithFormat:@"%@/%@", here, name]; if (![File fileExistsAtPath:path]) { continue; }
                 String *a = [Programs read:path]; String *b = [Programs read:[String stringWithFormat:@"%@/%zu.%@.after", here, i, p]]; BOOL isThere = NO; String *got = @""; if ([parts containsKey:name]) { isThere = YES; got = parts[name]; }
@@ -101,7 +91,7 @@ const UInteger each = 250;
     String *one = [String stringWithFormat:@"%@/row%zu.a", self.folder, n]; String *two = [String stringWithFormat:@"%@/row%zu.b", self.folder, n];
     [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources +%@ > %@ 2> /dev/null", [Shell program:self.stage], files, [Shell quoted:one]]];
     [Shell run:[String stringWithFormat:@"%@ stage + -%@ > %@ 2> /dev/null", [Shell program:self.dump], files, [Shell quoted:two]]];
-    MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Staged parts:[Programs read:one] into:mine]; MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Staged parts:[Programs read:two] into:right];
+    MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Programs parts:[Programs read:one] mark:@"@@ " into:mine]; MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Programs parts:[Programs read:two] mark:@"@@ " into:right];
     for (UInteger i = n; i < all.count; i += 4) {
         String *f = all[i]; String *a = @"nothing"; if ([mine containsKey:f]) { a = [Programs trimmed:mine[f]]; } String *b = @"nothing"; if ([right containsKey:f]) { b = [Programs trimmed:right[f]]; }
         if ([a isEqualToString:b]) { continue; }
