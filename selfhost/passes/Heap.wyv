@@ -296,6 +296,8 @@
 @property (strong) Named *senders;
 @property (strong) MutableArray<Method *> *waiting;
 @property (strong) MutableArray<Named *> *written;
+/// Of which type the method at hand is
+@property (copy) String *whose;
 /// How many of `wanted` are made
 @property UInteger versionsDone;
 @property (strong) Flat *program;
@@ -333,6 +335,7 @@
 - (BOOL)failedSince:(UInteger)count;
 // the variables
 - (void)see:(String *)name type:(String *)type;
+- (void)tellLayout;
 - (void)forget:(UInteger)count;
 - (BOOL)knows:(String *)name;
 - (String *)typeOf:(String *)name;
@@ -648,7 +651,29 @@
     return YES;
 }
 
-- (void)see:(String *)name type:(String *)type { [self.env addObject:(Sees){.name = name, .type = type}]; }
+- (void)see:(String *)name type:(String *)type
+{
+    [self.env addObject:(Sees){.name = name, .type = type}];
+    if (!self.program.isMarked || type.length == 0 || self.method.selector.length == 0 || [name hasPrefix:@"#"] || [name hasPrefix:@"^"] || [name containsString:@"."]) { return; }
+    [self.program.pointed addObject:(Four){.a = [String stringWithFormat:@"%@ %@", self.whose, self.method.selector], .b = [name isEqualToString:@"self"] ? @"self$" : name, .c = type}];
+}
+/// How the objects and the elements of their arrays lie, for a debugger
+- (void)tellLayout
+{
+    for (Kind *k in self.kinds) {
+        [self.program.laid addObject:(Four){.a = k.name, .line = (UInteger)k.size}];
+        for (Seat *s in k.seats) {
+            if (s.by.length > 0 || [s.name hasPrefix:@"#"]) { continue; }
+            // what is weak is no address alone, and of a protocol the type is beside it
+            String *is = s.holds == NumberSeat ? [Numbers nameOf:s.number] : s.holds == TextSeat ? @"String" : s.holds == StrongSeat && ![Things isAny:s.type] ? [@"* " stringByAppendingString:s.type] : @"UInt64";
+            [self.program.laid addObject:(Four){.a = k.name, .b = s.name, .c = is, .line = (UInteger)s.offset}];
+        }
+    }
+    for (Element *e in self.elements) {
+        String *name = [@"[" stringByAppendingString:e.name]; [self.program.laid addObject:(Four){.a = name, .line = (UInteger)e.size}];
+        for (Part p in e.pieces) { [self.program.laid addObject:(Four){.a = name, .b = p.path, .c = [p.how isEqualToString:@"Text"] ? @"String" : p.type, .line = (UInteger)p.at}]; }
+    }
+}
 - (void)forget:(UInteger)count { while (self.env.count > count) { [self.env removeLastObject]; } }
 - (BOOL)knows:(String *)name { for (UInteger i = self.env.count; i > 0; i--) { if ([self.env[i - 1].name isEqualToString:name]) { return YES; } } return NO; }
 /// Empty if it is no object, or not known
@@ -791,7 +816,7 @@
 /// One method, with numbers for the objects
 - (void)settle:(Method *)m of:(String *)name
 {
-    Sig *d = m.sig; self.of = d.isMethod && [self kind:name] ? name : @""; self.method = d;
+    Sig *d = m.sig; self.of = d.isMethod && [self kind:name] ? name : @""; self.method = d; self.whose = name;
     self.isTask = d.contracts.isTask; self.isVersion = [d.selector containsString:@"$as_"];
     if (d.contracts.isCounted && !d.contracts.isHere && d.gift == StructGiven) { if ([self inResult:d.of].length > 0) { [self unsupported:@"an object in an `@async` method" line:d.line]; return; } }
     self.isTask = d.contracts.isCounted; self.turns = @"";
@@ -2524,7 +2549,7 @@
 }
 - (void)sender:(String *)selector first:(String *)first at:(HeldAt *)at sends:(Sig *)s line:(UInteger)line
 {
-    Sig *d = [s copied]; d.selector = selector; d.first = first; d.isMethod = NO; d.isPrivate = NO; d.contracts = [Contracts none]; [d.params removeAllObjects];
+    Sig *d = [s copied]; d.selector = selector; d.first = first; d.isMethod = NO; d.isPrivate = NO; d.line = line; d.contracts = [Contracts none]; [d.params removeAllObjects];
     Param *o = [Param of:(Type){.number = UInt64Number, .name = [@"* " stringByAppendingString:at.ownerType], .isPointer = YES}]; o.name = @"o$"; [d.params addObject:o];
     if (at.index) { [d.params addObject:[Things word:@"i$"]]; }
     for (Param *p in [s copied].params) { [d.params addObject:p]; }
@@ -3253,6 +3278,7 @@
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
     [p.implementations addObject:self.senders]; [self settleSent];
     if ([self failed]) { return; }
+    if (p.isMarked) { [self tellLayout]; }
     if (self.senders.methods.count == 0) {
         for (UInteger i = p.implementations.count; i > 0; i--) { if (p.implementations[i - 1] == self.senders) { [p.implementations removeObjectAtIndex:i - 1]; break; } }
         if (self.elements.count > 0) { for (UInteger i = p.interfaces.count; i > 0; i--) { if ([p.interfaces[i - 1].name isEqualToString:@"sent$"]) { [p.interfaces removeObjectAtIndex:i - 1]; break; } } }
