@@ -1,0 +1,94 @@
+// `Data *d = [Data dataWithBytes:b length:n];`, where `b` is not used any more after it. A `Data` has its bytes for itself, so they are copied. Here that is
+// said: `[Wyve$Left leave:b count:b.count]` stands before it, and `[Wyve$Left none]` behind it. If `b` lies well when the program runs, the place where the
+// arrays of structs are grows over it, and nothing is copied: see `pool_left.ll`. It is the same value either way.
+//
+// Only an array that was made in the same block, so in the same pool and in the same round of a loop, and that has no other name.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Scope.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+
+@interface Left
++ (void)run:(Flat *)p;
+/// The array that the statement makes a `Data` of, or an empty name
++ (String *)takenBy:(Stmt *)s;
+/// May `x` get another name in `e`, or go into something?
++ (BOOL)leaks:(String *)x in:(Expr *)e;
++ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
++ (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
++ (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body;
++ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body;
+@end
+@implementation Left
++ (String *)takenBy:(Stmt *)s
+{
+    BOOL is = (s.kind == RecordStmt && !s.flag) || s.kind == SetStmt;
+    if (!is || s.exprs.count != 1) { return @""; }
+    Expr *e = s.exprs[0];
+    if (e.kind != CallExpr || ![e.name isEqualToString:@"Data"] || ![e.selector isEqualToString:@"dataWithBytes:length:"] || e.parts.count != 2) { return @""; }
+    return e.parts[0].kind == VarExpr ? e.parts[0].name : @"";
+}
++ (BOOL)leaks:(String *)x in:(Expr *)e
+{
+    if (e.kind == VarExpr) { return [e.name isEqualToString:x]; }
+    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
+    BOOL isCall = (e.kind == CallExpr || e.kind == SendExpr) && ![e.name hasPrefix:@"#"] && ![e.name hasPrefix:@"^"] && ![e.selector hasPrefix:@"#"];
+    for (Expr *a in e.parts) {
+        if (isCall && a.kind == VarExpr) { continue; }
+        if ([Left leaks:x in:a]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to
+{
+    for (UInteger i = from; i < to; i++) {
+        Stmt *s = body[i];
+        // what a method gives back may be what it got
+        BOOL names = s.kind == PointerStmt || s.kind == ReturnStmt || s.kind == RecordsStmt;
+        for (Expr *e in s.exprs) {
+            if ([Left leaks:x in:e]) { return YES; }
+            if (names) { MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used]; if ([used containsObject:x]) { return YES; } }
+        }
+        if ([Left leaksAny:x in:s.body from:0 to:s.body.count] || [Left leaksAny:x in:s.other from:0 to:s.other.count]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    MutableArray<Stmt *> *rest = [MutableArray array]; for (UInteger i = from; i < body.count; i++) { [rest addObject:body[i]]; }
+    MutableArray<String *> *used = [MutableArray array]; [Bodies usesAll:rest into:used]; String *part = [x stringByAppendingString:@"."];
+    for (String *u in used) { if ([u isEqualToString:x] || [u hasPrefix:part]) { return YES; } }
+    return [Bodies anyStatement:rest from:0 is:^BOOL(Stmt *s) { return [s.name isEqualToString:x] || [s.name hasPrefix:part]; }];
+}
++ (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body
+{
+    for (UInteger i = at; i > 0; i--) {
+        Stmt *s = body[i - 1];
+        if (![s.name isEqualToString:x]) { continue; }
+        if (s.kind != GrowingStmt && s.kind != BufferStmt) { continue; }
+        return ![Left leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
+    }
+    return NO;
+}
++ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body
+{
+    MutableArray<Stmt *> *out = [MutableArray array];
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i]; Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+        [new.body addObjectsFromArray:[Left statements:s.body]]; [new.other addObjectsFromArray:[Left statements:s.other]];
+        String *x = [Left takenBy:s]; BOOL leaves = NO;
+        if (x.length > 0) { leaves = [Left mayLeave:x at:i in:body]; }
+        if (leaves) { [out addObject:[Stmt doing:[Ways call:@"Wyve$Left" selector:@"leave:count:" with:@[[Ways variable:x], [Ways variable:[x stringByAppendingString:@".count"]]]] line:s.line]]; }
+        [out addObject:new];
+        if (leaves) { MutableArray<Expr *> *none = [MutableArray array]; [out addObject:[Stmt doing:[Ways call:@"Wyve$Left" selector:@"none" with:none] line:s.line]]; }
+    }
+    return out;
+}
++ (void)run:(Flat *)p
+{
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0; }]) { m.body = [Left statements:m.body]; } } }
+}
+@end

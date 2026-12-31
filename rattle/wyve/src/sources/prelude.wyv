@@ -173,6 +173,17 @@
 + (void)writeDouble:(double)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @end
 
+// An array that its owner does not use any more: see `pool_left.ll`
+@interface Wyve$Left
+@bounds(b: n)
++ (void)leave:(const Wyve$Byte *)b count:(Wyve$UInt64)n;
++ (void)none;
+@bounds(text: count, xs: n)
++ (Wyve$UInt64)behind:(const Wyve$Byte *)text count:(Wyve$UInt64)count of:(const Wyve$Byte *)xs count:(Wyve$UInt64)n;
+@bounds(from: n, to: n)
++ (void)copy:(const Wyve$Byte *)from to:(Wyve$Byte *)to count:(Wyve$UInt64)n;
+@end
+
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;

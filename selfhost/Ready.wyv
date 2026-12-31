@@ -130,6 +130,7 @@
                         @"drain:since:but:and:and:and:", @"grow:size:", @"giveAt:offset:string:", @"compareAt:offset:string:", @"byte:at:offset:", @"textAt:offset:", @"bytesAt:into:count:"]) {
         [all addObject:[@"Wyve$Heap " stringByAppendingString:s]];
     }
+    for (String *s in @[@"leave:count:", @"none", @"behind:count:of:count:", @"copy:to:count:"]) { [all addObject:[@"Wyve$Left " stringByAppendingString:s]]; }
     for (String *s in @[@"sleepForTimeInterval:", @"waitFor:", @"drop:", @"giveAt:string:", @"bytesAt:into:count:"]) { [all addObject:[@"Wyve$Async " stringByAppendingString:s]]; }
     for (String *t in @[@"Bool", @"Byte", @"Int32", @"UInt32", @"Int64", @"UInt64", @"Float", @"Double"]) {
         [all addObject:[String stringWithFormat:@"Wyve$Heap read%@:offset:", t]]; [all addObject:[String stringWithFormat:@"Wyve$Heap write%@:at:offset:", t]];
