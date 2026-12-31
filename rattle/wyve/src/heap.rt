@@ -1663,10 +1663,18 @@ impl Method<'_> {
         let path = selector.strip_prefix('.').unwrap_or(selector);
         if all.is_empty() {
             let mut at = to;
+            let mut text: Option<(Expr, &Place)> = None;
             for f in path.split('.') {
+                // `ns[0].name.length`: a string is no object, so this is the last of them
+                if let ("length", Some((from, p)), true) = (f, &text, path.ends_with(&format!("{}.length", text.as_ref().map_or("", |t| t.1.name.as_str())))) {
+                    return Ok((self.of_text(from.clone(), p, "length", Vec::new()), None));
+                }
                 let t = at.1.clone().unwrap_or(String::new());
                 match self.place(&t, f) {
-                    Some(p) => at = self.heap.read(at.0, p),
+                    Some(p) => {
+                        text = if p.held == Held::Text { Some((at.0.clone(), p)) } else { None };
+                        at = self.heap.read(at.0, p);
+                    }
                     None => return wrong(line, format!("`{ty}` has no property and no method `{f}`")),
                 }
             }

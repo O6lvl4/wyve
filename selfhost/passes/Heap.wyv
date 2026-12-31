@@ -1441,9 +1441,13 @@
     if (n > 0) { [self wrong:[String stringWithFormat:@"`%@` declares no `- %@`", ty, selector] line:line]; return nothing; }
     // `[n left]`, or `.left.key` of what a call gave
     Worth *at = to; String *path = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector;
+    FoundSeat *text = nil; Array<Expr *> *none = @[];
     for (String *f in [path componentsSeparatedByString:@"."]) {
+        // `ns[0].name.length`: a string is no object, so this is the last of them
+        if (text && [f isEqualToString:@"length"] && [path hasSuffix:[text.seat.name stringByAppendingString:@".length"]]) { return [Worth of:[self ofText:text.from seat:text.seat selector:@"length" with:none] type:@""]; }
         Seat *p = [self seat:f of:at.type];
         if (!p) { [self wrong:[String stringWithFormat:@"`%@` has no property and no method `%@`", ty, f] line:line]; return nothing; }
+        text = p.holds == TextSeat ? [FoundSeat in:at.e type:at.type seat:p] : nil;
         at = [self read:at.e seat:p];
     }
     return at;
