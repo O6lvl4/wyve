@@ -279,9 +279,9 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
     let turn = all_then(round, set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))));
     // in 64 bits, where the difference of two `int`s fits
     let long = |e: &Val| Box::new(Val::Conv(T, L, Box::new(e.clone())));
-    let left = match t {
+    let left = match *t {
         T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
-        t => as_word(*t, Val::Bin(*t, Op::WrapSub, end.clone(), at.clone())),
+        t => as_word(t, Val::Bin(t, Op::WrapSub, end.clone(), at.clone())),
     };
     let rounds = rooms.iter().fold(left, |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
     let quick = all_then(vec![set_word(TURNS, rounds), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
