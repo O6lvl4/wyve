@@ -20,7 +20,17 @@ for i in 1 2 3; do
   WYVE_CACHE='' "$by" run selfhost/scripts/build.wyv --release -- "$by" "$work/$i/wyvec"
   by=$work/$i/wyvec; echo "generation $i: $("$by" --version), $SECONDS s"
 done
-if ! cmp "$work/2/wyvec" "$work/3/wyvec"; then echo "the second and the third generation differ"; exit 1; fi
+if ! cmp "$work/2/wyvec" "$work/3/wyvec"; then
+  echo "the second and the third generation differ"
+  # It has happened once, and nobody could see where (#848). So both stay in OUT/differ, with two more
+  # that the second makes, as it made the third, and here is where they differ.
+  mkdir -p "$out/differ"; cp "$work/2/wyvec" "$out/differ/second"; cp "$work/3/wyvec" "$out/differ/third"
+  for i in fourth fifth; do mkdir "$work/$i"; WYVE_CACHE='' "$work/2/wyvec" run selfhost/scripts/build.wyv --release -- "$work/2/wyvec" "$work/$i/wyvec" && cp "$work/$i/wyvec" "$out/differ/$i"; done
+  (cd "$out/differ"; ls -l; for i in second third fourth fifth; do cksum "$i"; done
+    if command -v readelf > /dev/null; then for i in *; do readelf -SW "$i" > "$i.sections"; readelf -sW "$i" | awk '{ print $3, $4, $8 }' > "$i.symbols"; done; diff second.sections third.sections; diff second.symbols third.symbols | head -40; fi
+    cmp -l second third | awk '{ print int(($1 - 1) / 4096) }' | uniq -c | head -40) || true
+  exit 1
+fi
 echo "the second and the third generation are the same"
 cp "$work/2/wyvec" "$out/wyvec"
 printf 'wyvec is written in Wyve. This one was built by itself, after a generation that wyvec %s built (%s, sha256 %s).\n' "$version" "$pack" "$sum" > "$out/BUILT-BY"
