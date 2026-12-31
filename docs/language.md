@@ -1116,7 +1116,7 @@ Database *db;
 if ([SQLite open:@"notes.db" into:&db] != 0) { Log(@"%@", [db message]); return 1; }
 ```
 
-- `dealloc` says how one is closed, and is needed. It is called by itself where the scope of the variable ends, on every way out:
+- `dealloc` says how one is closed, and is needed. An `Object` cannot have one, as it would never be called: give it a method as `- (void)close;`, and call that. It is called by itself where the scope of the variable ends, on every way out:
   `return`, `break` and `continue` too. The last one opened is closed first. A program that is stopped by a check closes nothing.
 - C gives one through a `Database **`, which takes `&db`, or by returning a `Database *`. A variable that is filled again closes
   what it had.
