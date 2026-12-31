@@ -143,8 +143,8 @@ jobs:
             programs: stage
             compare: bin/wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage out/dump 1 1000
           - part: check
-            programs: funs last
-            compare: bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions funs out/dump && python3 selfhost/last.py last out/dump
+            programs: funs last swept
+            compare: bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions funs out/dump && python3 selfhost/last.py last out/dump && bin/wyvec exe selfhost/scripts/swept.wyv -o loops && ./loops swept out/dump
           - part: whole
             programs: wyvec joined loads modules exprs passes tokens packages
             compare: python3 selfhost/compare.py tokens packages loads joined passes exprs modules out/dump 1 1500 && bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions - out/dump wyvec
