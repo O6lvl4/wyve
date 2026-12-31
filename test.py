@@ -3319,8 +3319,8 @@ def near_remainders():
 
 def window_sums():
     one_step("window_sums", True, ("pairs", "small"))
-    # one function for each width from 5 to 16, and two loops more of 8 and of 9. Only Arm has the mark for it
-    for how, many in (("pairs", 14), ("small", 0)):
+    # one function for each width from 5 to 16, and three loops more of 7, 8 and 9. Only Arm has the mark for it
+    for how, many in (("pairs", 15), ("small", 0)):
         rc, ll = run(WYVEC, "build", HERE / "tests/window_sums.wyv", env={"WYVE_ASK": how, "WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("call i64 @wyve_packed_window") == many, ll[:2000])
 
 def named_elements():

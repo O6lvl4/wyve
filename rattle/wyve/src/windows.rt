@@ -5,7 +5,8 @@
 //! them can go too far. A processor for Arm tells that with one more instruction: it multiplies by 8, and leaves a mark if that does not fit.
 
 use crate::parallel::WITHIN;
-use crate::sweep::{added, listed, until, without_step};
+use crate::sweep::{added, listed, reads, until, without_step};
+use crate::table::is_of_sum;
 use crate::tree::{Number, Op};
 use crate::typed::*;
 
@@ -18,6 +19,10 @@ const MOST: u64 = 16;
 /// Names that no program can write
 const SAID: &str = ".window.said";
 const MANY: &str = ".window.many";
+const AT: &str = ".window.at";
+const GOES: &str = ".window.goes";
+/// How many sums at once: if a number is large, these are for nothing
+const ROWS: u64 = 512;
 
 /// How many numbers `how` adds up, if it is one of these.
 pub fn width_of(how: &str) -> Option<usize> {
@@ -26,7 +31,7 @@ pub fn width_of(how: &str) -> Option<usize> {
 
 /// From how many sums on it is quicker than what LLVM makes of the loop. Measured on an M4 at 32 to 4096.
 fn enough(wide: u64) -> u64 {
-    if wide <= 8 { 96 } else { 48 }
+    if wide <= 8 { 192 } else { 80 }
 }
 
 /// How far to the left a number is moved to see whether all sums of so many like it fit.
@@ -81,7 +86,7 @@ pub fn windowed(c: &Val, b: &Code) -> Option<Code> {
         Val::Lit(WORD, _) => true,
         _ => false,
     };
-    if !beside || !rests || s != *sum || row == each || !is_var(to, row) || !matches!(e, Val::Var(T, x) if x == sum) || !(LEAST..=MOST).contains(wide) {
+    if !beside || !rests || s != *sum || row == each || !is_var(to, row) || !reads(e, sum) || !is_of_sum(e, sum, row, each) || !(LEAST..=MOST).contains(wide) {
         return None;
     }
     // it was tried before, when all was asked for
@@ -90,8 +95,21 @@ pub fn windowed(c: &Val, b: &Code) -> Option<Code> {
     }
     let from = |a: &String| (a.clone(), String::from(WITHIN), uv(row));
     let said = Packed { said: String::from(SAID), to: Some(from(out)), from: vec![from(a)], with: Vec::new(), count: uv(MANY), how: format!("{BESIDE}{wide}") };
-    let on = branch(cmp(WORD, Op::Eq, uv(SAID), u64_of(0)), set_word(row, bin(Op::Wrap, uv(row), uv(MANY))), Code::Skip);
-    let quick = seq(set_word(MANY, bin(Op::WrapSub, bin(Op::WrapSub, end.clone(), uv(row)), u64_of(1))), seq(Code::Packed(said), on));
+    let after = bin(Op::Wrap, uv(row), uv(MANY));
+    let mut done = set_word(row, after.clone());
+    if !matches!(e, Val::Var(T, x) if x == sum) {
+        // what is not the sum itself is worked out from it, and from the first one on, as it may stop the program
+        let within = String::from(WITHIN);
+        let own = Code::Set(T, sum.clone(), Val::Load(T, out.clone(), within.clone(), Box::new(uv(AT))));
+        let round = seq(own, seq(Code::Store(T, out.clone(), within, uv(AT), e.clone()), set_word(AT, bin(Op::Wrap, uv(AT), u64_of(1)))));
+        done = seq(set_word(AT, uv(row)), seq(Code::While(cmp(WORD, Op::Lt, uv(AT), after), Box::new(round)), done));
+    }
+    let on = branch(cmp(WORD, Op::Eq, uv(SAID), u64_of(0)), done, set_word(GOES, u64_of(0)));
+    let left = bin(Op::WrapSub, bin(Op::WrapSub, end.clone(), uv(row)), u64_of(1));
+    let turn = seq(set_word(MANY, bin(Op::Min, left.clone(), u64_of(ROWS))), seq(Code::Packed(said), on));
+    // the function takes no less than 4
+    let goes = Val::Bin(Number::Bool, Op::And, Box::new(cmp(WORD, Op::Ne, uv(GOES), u64_of(0))), Box::new(cmp(WORD, Op::Lt, u64_of(4), left)));
+    let quick = seq(set_word(GOES, u64_of(1)), Code::While(goes, Box::new(turn)));
     let asks = vec![
         cmp(WORD, Op::Lt, uv(row), end.clone()),
         // so that none of the others goes round
@@ -313,8 +331,16 @@ pub fn function(wide: usize, arm: bool) -> String {
         w.line(&format!("%one = call i32 @llvm.vector.reduce.or.v4i32({V} %seen)"));
         w.line(&format!("%large = icmp uge i32 %one, {}", 1u64 << (32 - bits_for(wide))));
     }
-    w.line("%said = select i1 %large, i64 2, i64 0");
-    w.line("ret i64 %said");
+    w.line("br i1 %large, label %not, label %well");
+    w.label("well");
+    w.line("ret i64 0");
+    w.label("not");
+    if arm {
+        // whoever looks at the mark next would take it for its own
+        w.line("%off = and i64 %mark, -134217729");
+        w.line("call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %off)");
+    }
+    w.line("br label %no");
     w.label("no");
     w.line("ret i64 2");
     w.out.push_str("}\n");

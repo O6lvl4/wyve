@@ -83,16 +83,28 @@
     if (at.kind != BinVal || at.type != UInt64Number || (at.op != Add && at.op != WrapAdd)) { return nil; }
     BOOL isBeside = ([Swept is:at.parts[0] word:u.i] && [Swept is:at.parts[1] word:w.i]) || ([Swept is:at.parts[0] word:w.i] && [Swept is:at.parts[1] word:u.i]);
     if (!isBeside || ![RowSums rests:end row:u.i each:w.i] || [u.i isEqualToString:w.i] || ![Swept is:store.values[0] word:u.i] || wide < 5 || wide > 16) { return nil; }
-    if (e.kind != VarVal || e.type != IntNumber || ![e.name isEqualToString:s]) { return nil; }
+    if (![Swept does:e read:s] || ![RowSums isOfSum:e sum:s row:u.i each:w.i]) { return nil; }
     // it was tried before, when all was asked for
     if ([load.limit isEqualToString:@"#within"] || [store.limit isEqualToString:@"#within"]) { return nil; }
     Val *row = [Swept word:u.i]; Val *many = [Swept word:@".window.many"]; Val *left = [Val make:WrapSub of:end and:row];
     Val *from = [Val load:IntNumber from:load.name length:@"#within" at:row]; Val *to = [Val load:IntNumber from:store.name length:@"#within" at:row]; Array<Val *> *none = @[];
     Code *said = [Packing code:[String stringWithFormat:@"window%zu", wide] to:to from:@[from] with:none count:many]; said.name = @".window.said";
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".window.many" to:[Val make:WrapSub of:left and:[Val count:1]]]]; [out addObject:said];
-    [out addObject:[Asking when:[Asking is:@".window.said" number:0] then:@[[Asking word:u.i to:[Val make:WrapAdd of:row and:many]]]]];
+    // how many sums at once: if a number is large, these are for nothing
+    Val *most = [Val make:WrapSub of:left and:[Val count:1]]; MutableArray<Code *> *turn = [MutableArray array];
+    [turn addObject:[Asking word:@".window.many" to:[Val make:Least of:most and:[Val count:512]]]]; [turn addObject:said];
+    Val *after = [Val make:WrapAdd of:row and:many]; MutableArray<Code *> *done = [MutableArray array];
+    if (e.kind != VarVal || e.type != IntNumber || ![e.name isEqualToString:s]) {
+        // what is not the sum itself is worked out from it, and from the first one on, as it may stop the program
+        Val *place = [Swept word:@".window.at"]; MutableArray<Code *> *round = [MutableArray array]; [round addObject:[Code set:IntNumber name:s to:[Val load:IntNumber from:store.name length:@"#within" at:place]]];
+        [round addObject:[Code store:IntNumber into:store.name length:@"#within" at:place value:e]]; [round addObject:[Asking word:@".window.at" to:[Val make:WrapAdd of:place and:[Val count:1]]]];
+        [done addObject:[Asking word:@".window.at" to:row]]; [done addObject:[Swept repeat:[Asking is:place below:after] body:round]];
+    }
+    [done addObject:[Asking word:u.i to:after]]; [turn addObject:[Swept when:[Asking is:@".window.said" number:0] then:done otherwise:@[[Asking word:@".window.goes" is:0]]]];
+    // the function takes no less than 4
+    Val *goes = [Swept make:BoolNumber op:And of:[Val compare:UInt64Number with:NotEqual of:[Swept word:@".window.goes"] and:[Val count:0]] and:[Asking is:[Val count:4] below:most]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".window.goes" is:1]]; [out addObject:[Swept repeat:goes body:turn]];
     // From how many sums on it is quicker than what LLVM makes of the loop. And none of these is so large that another goes round
-    UInt64 enough = wide <= 8 ? 96 : 48; Val *last = [Val make:WrapAdd of:end and:[Val count:wide - 1]];
+    UInt64 enough = wide <= 8 ? 192 : 80; Val *last = [Val make:WrapAdd of:end and:[Val count:wide - 1]];
     Array<Val *> *asks = @[[Asking is:row below:end], [Asking is:end below:[Val count:2305843009213693952]], [Asking is:[Val count:enough] below:left],
                            [Asking is:last atMost:[Val size:load.name length:load.limit]], [Asking is:end atMost:[Val size:store.name length:store.limit]]];
     for (UInteger i = asks.count; i > 0; i--) { Code *q = [Asking when:asks[i - 1] then:out]; [Asking only:q in:out]; }
@@ -203,7 +215,10 @@
         [self line:@"%seen = load <4 x i32>, ptr %far, align 16"]; [self line:@"%one = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %seen)"];
         [self line:[String stringWithFormat:@"%%large = icmp uge i32 %%one, %zu", (UInteger)1 << (32 - [Windows bitsFor:self.wide])]];
     }
-    [self line:@"%said = select i1 %large, i64 2, i64 0"]; [self line:@"ret i64 %said"]; [self label:@"no"]; [self line:@"ret i64 2"]; [self.lines addObject:@"}"];
+    [self line:@"br i1 %large, label %not, label %well"]; [self label:@"well"]; [self line:@"ret i64 0"]; [self label:@"not"];
+    // whoever looks at the mark next would take it for its own
+    if (self.arm) { [self line:@"%off = and i64 %mark, -134217729"]; [self line:@"call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %off)"]; }
+    [self line:@"br label %no"]; [self label:@"no"]; [self line:@"ret i64 2"]; [self.lines addObject:@"}"];
 }
 + (String *)of:(UInteger)wide arm:(BOOL)arm
 {

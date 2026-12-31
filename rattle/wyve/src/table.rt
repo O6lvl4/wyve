@@ -56,7 +56,7 @@ fn step_of<'a>(at: &'a Val, r: &str, c: &str) -> Option<&'a Val> {
 }
 
 /// Does `e` ask for nothing but the sum and what stays the same? Then it can be worked out later, from the sum that was stored.
-fn is_of_sum(e: &Val, s: &str, r: &str, c: &str) -> bool {
+pub fn is_of_sum(e: &Val, s: &str, r: &str, c: &str) -> bool {
     match e {
         Val::Var(_, x) => x == s || x != r && x != c,
         Val::Lit(_, _) => true,
