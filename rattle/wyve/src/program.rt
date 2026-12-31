@@ -151,6 +151,11 @@ impl Methods {
         self.by_name.contains_key(selector)
     }
 
+    /// Each of them, with whose it is
+    pub fn each(&self) -> Vec<(&String, &Sig)> {
+        self.all.iter().flat_map(|i| i.1.iter().map(move |s| (&i.0, s))).collect()
+    }
+
     /// How many interfaces have one with this name.
     pub fn owners(&self, selector: &str) -> usize {
         let mut of: Vec<usize> = self.by_name.get(selector).map_or(Vec::new(), |at| at.iter().map(|a| a.0).collect());

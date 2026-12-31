@@ -1,0 +1,66 @@
+// Numbers with a point as whole ones: see cut_floats.c.
+@interface Cut
+@bounds(xs: n, to: n)
++ (void)doubleToInt:(const double *)xs into:(int *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)doubleToLong:(const double *)xs into:(Int64 *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)doubleToPlain:(const double *)xs into:(UInt32 *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)doubleToByte:(const double *)xs into:(Byte *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)doubleToWord:(const double *)xs into:(UInteger *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)floatToInt:(const float *)xs into:(int *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)floatToLong:(const float *)xs into:(Int64 *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)floatToPlain:(const float *)xs into:(UInt32 *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)floatToByte:(const float *)xs into:(Byte *)to count:(UInteger)n;
+@bounds(xs: n, to: n)
++ (void)floatToWord:(const float *)xs into:(UInteger *)to count:(UInteger)n;
+@end
+
+@implementation Cut
++ (void)doubleToInt:(const double *)xs into:(int *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (int)xs[i]; }
+}
++ (void)doubleToLong:(const double *)xs into:(Int64 *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (Int64)xs[i]; }
+}
++ (void)doubleToPlain:(const double *)xs into:(UInt32 *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (UInt32)xs[i]; }
+}
++ (void)doubleToByte:(const double *)xs into:(Byte *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (Byte)xs[i]; }
+}
++ (void)doubleToWord:(const double *)xs into:(UInteger *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (UInteger)xs[i]; }
+}
++ (void)floatToInt:(const float *)xs into:(int *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (int)xs[i]; }
+}
++ (void)floatToLong:(const float *)xs into:(Int64 *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (Int64)xs[i]; }
+}
++ (void)floatToPlain:(const float *)xs into:(UInt32 *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (UInt32)xs[i]; }
+}
++ (void)floatToByte:(const float *)xs into:(Byte *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (Byte)xs[i]; }
+}
++ (void)floatToWord:(const float *)xs into:(UInteger *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = (UInteger)xs[i]; }
+}
+@end
