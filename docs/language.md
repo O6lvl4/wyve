@@ -1400,7 +1400,7 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `value` can only be read where `ok` was asked and was `YES`, or `error` was 0. Anywhere else it is an error when compiling. After
   the variable got another result it has to be asked again.
 - A result that nobody looks at is an error too.
-- `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
+- `error` is an `Error`: `NotFound`, `NotReadable`, `NotANumber`, `NotValid`, `WrongType` or `TooComplex`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
 It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
@@ -1524,6 +1524,38 @@ A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppending
 All of these are written in Wyve ([`library/`](../rattle/wyve/src/sources/library/)). A program has them without an `#import`, and
 one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
 
+## Regular expressions
+
+```objc
+Result<RegularExpression *> *made = [RegularExpression regularExpressionWithPattern:@"(\\w+) = (\\d+)"];
+if (!made.ok) { Log(@"%@", [RegularExpression mistakeInPattern:@"(\\w+) = (\\d+)"]); return 1; }
+RegularExpression *pair = made.value;
+
+Result<RegularExpressionMatches *> *all = [pair matchesInString:@"a = 1, 東京 = 23"];
+if (all.ok) { for (RegularExpressionMatch *m in all.value.matches) { Log(@"%@", [m substringAtIndex:1]); } }   // a, 東京
+Result<String *> *turned = [pair stringByReplacingMatchesInString:@"a = 1" withTemplate:@"$2 = $1"];
+if (turned.ok) { Log(@"%@", turned.value); }   // 1 = a
+```
+
+It is `NSRegularExpression` with a few differences: nothing takes `options:0 range:…`, a match is a `RegularExpressionMatch`, and where there may be nothing,
+there is a [`Result`](#results).
+
+- `firstMatchInString:` gives the first match, or `NotFound`. `matchesInString:` gives all, and `count` says how many; `numberOfMatchesInString:` only counts.
+- In a match, group 0 is all of it. `[m substringAtIndex:1]` is the text of group 1, or `@""` if it has no part in the match; `[m rangeAtIndex:1]` is
+  `NotFound` then. `[m range]` is that of group 0. Ranges are in bytes, as everywhere in `String`.
+- In a template, `$1` is group 1, `$0` the match, and `\\$` a `$`. `escapedPatternForString:` makes the pattern that is just a text.
+- `options:` takes `RegularExpressionCaseInsensitive`, `RegularExpressionDotMatchesLineSeparators` and `RegularExpressionAnchorsMatchLines`, joined by `|`.
+- A pattern that is none is `NotValid`, and `mistakeInPattern:` says why in a sentence.
+- A pattern like `(a+)+b` tries more and more ways the longer the text is. After about ten million steps, and more for a long text, it is given up with
+  `TooComplex`. That is an error, and not the answer that there is no match.
+
+What a pattern can have: `.`, `[a-z]`, `[^a-z]`, `\d \w \s` and `\D \W \S`, `^ $ \A \z \Z \b \B`, `* + ? {2} {2,} {2,3}`, each with `?` behind it for as little as
+possible, `(…)`, `(?:…)`, `a|b`, `\1`, `(?=…) (?!…) (?<=…) (?<!…)`, and `\n \r \t \f \x41 \u3042 \x{1F600}`. A letter of UTF-8 is one letter. What it does not have
+is a mistake in the pattern: `\p{…}`, names for groups, `(?i)`, `a++`, and sets in sets.
+
+`\d` is `0` to `9`, and not the digits of other scripts. `\w` is a letter, a digit or `_`, where all of other scripts counts as letters but for signs, emoji and
+punctuation. Upper and lower case are known for Latin with accents up to `ÿ`, Greek and Cyrillic.
+
 ## Files, input and arguments
 
 ```objc
@@ -1600,6 +1632,85 @@ it writes thousandths, too; it reads both. It refuses 30 February and 24:00, whi
 
 `[date componentsInTimeZone:zone]` has a date's `year`, `month`, `day`, `hour`, `minute`, `second`, `nanosecond` and `weekday` (1 is Sunday), and
 `[Date dateWithComponents:c timeZone:zone]` is a `Result<Date *> *`, or `NotValid`.
+
+`Data` is bytes that do not change, of a file or for one, with any byte in it. It is a value, too: `Data *d` and `Data d` are the same.
+
+```objc
+Result<Data *> *file = [Data dataWithContentsOfFile:@"a.png"];
+if (!file.ok) { return 1; }
+Data *d = file.value;                                  // copies nothing
+Log(@"%zu %d", d.length, (int)d.bytes[0]);             // past the end the program stops
+for (Byte b in d.bytes) { … }
+Data *head = [d subdataWithRange:MakeRange(0, 8)];
+
+MutableArray<Byte> *m = [MutableArray array];          // to change bytes, where Foundation has `NSMutableData`
+[m addObjectsFromArray:head.bytes];
+m[0] = 7;
+BOOL wrote = [[Data dataWithBytes:m length:m.count] writeToFile:@"b.bin"];
+```
+
+| | |
+|---|---|
+| `[Data data]`, `[Data dataWithBytes:bytes length:n]` | None, and a copy of those |
+| `[Data dataWithContentsOfFile:path]` | A `Result<Data *> *` with the whole file, `NotReadable`, or `TooComplex` for 256 MB and more |
+| `[d writeToFile:path]` | `NO` if not all of it could be written |
+| `[d isEqualToData:other]`, `[d subdataWithRange:range]` | |
+| `[text dataUsingEncoding:UTF8StringEncoding]` | The bytes of a string |
+| `[String stringWithData:d encoding:UTF8StringEncoding]` | A `Result<String *> *`, which is `NotValid` if that is no UTF-8 |
+| `[d base64EncodedString]`, `[Data dataWithBase64EncodedString:text]` | Base64, with `=` at the end. The second is a `Result<Data *> *`, and `NotValid` for any other character, also a line break |
+| `[d hexString]`, `[Data dataWithHexString:text]` | `00ff`, as above. Foundation does not have these |
+
+Two things are not as in Foundation. `d.bytes` is an `Array<Byte> *`, where it has a `const void *`: `d.bytes[i]` is what it is there after a cast to
+`const Byte *`, and the array has all that others have. And there is no `NSMutableData`: a `MutableArray<Byte> *` does all of that, and two names for one are
+the same array, as they are the same object there.
+
+`JSON` reads and writes [JSON](https://www.rfc-editor.org/rfc/rfc8259). There is no `id`, so a value of it is an object that says what it is:
+
+```objc
+Result<JSON *> *r = [JSON JSONWithString:text];
+if (!r.ok) {
+    JSONError *e = [JSON errorInString:text];
+    Log(@"line %zu, column %zu: %@", e.line, e.column, e.reason);   // line 1, column 16: `,` or `}` is expected here
+    return 1;
+}
+JSON *user = r.value;
+Result<String *> *name = [user stringForKey:@"name"];               // or `NotFound`, or `WrongType` if it is no string
+Result<JSON *> *city = [user valueForKeyPath:@"address.city"];
+
+JSON *out = [JSON object];
+[out setString:@"Ann" forKey:@"name"];
+JSON *list = [JSON array];
+[list addValue:[JSON valueWithDouble:1.5]];
+[out setValue:list forKey:@"list"];
+Log(@"%@", [out JSONString]);                                       // {"name":"Ann","list":[1.5]}
+```
+
+| | |
+|---|---|
+| `type` | `JSONTypeNull`, `JSONTypeBool`, `JSONTypeNumber`, `JSONTypeString`, `JSONTypeArray` or `JSONTypeObject` |
+| `asString`, `asInteger`, `asDouble`, `asBool` | A `Result` with what it is, or `WrongType` |
+| `valueForKey:`, `stringForKey:`, `integerForKey:`, `doubleForKey:`, `boolForKey:` | The same for what an object has under a key, or `NotFound` |
+| `valueAtIndex:`, `count`, `allValues`, `allKeys` | What is in an array or an object. The keys are in the order of the text |
+| `[JSON null]`, `[JSON array]`, `[JSON object]`, `valueWithString:`, `valueWithInteger:`, `valueWithDouble:`, `valueWithBool:` | New ones |
+| `addValue:`, `setValue:forKey:`, `setString:forKey:`, `setInteger:forKey:`, `setDouble:forKey:`, `setBool:forKey:`, `removeValueForKey:` | Change it. `NO` if it is no array, or no object, or has no such key |
+| `JSONString`, `stringWithOptions:` | The text, with `JSONWritingPrettyPrinted`, `JSONWritingSortedKeys`, or both by a <code>&#124;</code> between them |
+
+- A text that is no JSON gives `NotValid`, and one with more than 512 arrays and objects in each other `TooComplex`. Comments, a comma behind the last value, bytes that are no UTF-8 and half a
+  surrogate pair, as `"\ud800"`, are no JSON.
+- A number stays as it was written, so a large one is written again with all its digits. `integerForKey:` is for whole numbers that fit an `Integer`, `3.0` among them; others are `WrongType`.
+- Of a key that is there more than once the last one counts, as in JavaScript.
+- JSON has no infinity: `valueWithDouble:` makes `null` of that, and of what is no number.
+
+What is read stays until a pool ends, as all objects do. So a loop that reads many texts needs one of its own, or it keeps them all:
+
+```objc
+for (String *line in lines) {
+    @autoreleasepool {
+        Result<JSON *> *r = [JSON JSONWithString:line];
+        if (r.ok) { sum += [[r.value integerForKey:@"id"] valueOr:0]; }
+    }
+}
+```
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.

@@ -1,0 +1,60 @@
+5 255 6800ff0069 aAD/AGk=
+00ff00 0 1 0
+0 [] [] 1
+6800ff006900ff00 0700ff006900ff
+719
+1
+: 
+QQ==: 41
+QUI=: 4142
+QUJD: 414243
++/+/: fbffbf
+QQ=: not valid
+QQ: not valid
+Q===: not valid
+====: not valid
+=QQQ: not valid
+QQ==QQ==: not valid
+QU JD: not valid
+QUJ
+: not valid
+QUJ-: not valid
+QR==: 41
+: 
+00: AA==
+fF: /w==
+0A0b: Cgs=
+0: not valid
+0g: not valid
+ 0: not valid
+0x10: not valid
+: 1
+00: 1
+7f: 1
+80: 0
+c1bf: 0
+c280: 1
+dfbf: 1
+e09fbf: 0
+e0a080: 1
+ed9fbf: 1
+eda080: 0
+ee8080: 1
+efbfbf: 1
+f08fbfbf: 0
+f0908080: 1
+f48fbfbf: 1
+f4908080: 0
+f5808080: 0
+c2: 0
+e0a0: 0
+f09080: 0
+c241: 0
+e08041: 0
+e0a041: 0
+f0908041: 0
+41c3a942: 1
+ff: 0
+3 1
+1 1
+0

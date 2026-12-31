@@ -15,7 +15,7 @@ use crate::fixed;
 use crate::maps;
 use crate::nested;
 use crate::results;
-use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
+use crate::sources::{library_text, LIBRARY, LIBRARY_MORE, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
 use crate::conform::renamed_all;
 use crate::tree::*;
 use crate::walk::*;
@@ -337,6 +337,17 @@ pub fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
 
 /// Where the files of the library are said to be.
 const LIBRARY_FOLDER: &str = "<wyvec>/";
+
+/// `@interface Node : Object`: the names of these
+fn objects_in(ts: &[Token], out: &mut Vec<String>) {
+    for w in ts.windows(4) {
+        if let (Kind::At(at), Kind::Word(n), true, Kind::Word(on)) = (&w[0].kind, &w[1].kind, w[2].is_symbol(":"), &w[3].kind) {
+            if at == "interface" && (on == "Object" || on == "Wyve$Object") {
+                out.push(n.clone());
+            }
+        }
+    }
+}
 
 /// The types, constants and methods that are declared in it: of a method the first word of its name.
 pub fn declared(ts: &[Token]) -> Vec<String> {
@@ -897,6 +908,7 @@ impl Files {
         let has_own = own.iter().any(|w| w == "Result");
         let count = self.files.len();
         let mut users = Vec::new();
+        let mut objects: Vec<String> = Vec::new();
         let lines = self.files.iter().any(|f| crate::records::has_lines(&f.tokens));
         for k in 0..count {
             let mut is_user = false;
@@ -926,10 +938,13 @@ impl Files {
                 }
             }
             // a file of the library comes as a whole, with the results of methods that nobody here calls
-            for (_, text, words) in LIBRARY.iter() {
+            for (name, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
                 let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
-                if is_used && text.contains("Result<") {
-                    results::spelled(own_tokens(text, 1)?, &mut found)?;
+                let text = if is_used { library_text(name) } else { "" };
+                if text.contains("Result<") {
+                    let ts = own_tokens(text, 1)?;
+                    objects_in(&ts, &mut objects);
+                    results::spelled(ts, &mut found)?;
                 }
             }
             if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {
@@ -944,16 +959,8 @@ impl Files {
         if found.is_empty() && maps.is_empty() && fixed.is_empty() {
             return Ok(None);
         }
-        // `@interface Node : Object`
-        let mut objects: Vec<String> = Vec::new();
         for f in self.files.iter() {
-            for w in f.tokens.windows(4) {
-                if let (Kind::At(at), Kind::Word(n), true, Kind::Word(on)) = (&w[0].kind, &w[1].kind, w[2].is_symbol(":"), &w[3].kind) {
-                    if at == "interface" && (on == "Object" || on == "Wyve$Object") {
-                        objects.push(n.clone());
-                    }
-                }
-            }
+            objects_in(&f.tokens, &mut objects);
         }
         let text = format!("{}{}{}", results::source(&found, &objects), maps::source(&maps), fixed::source(&fixed));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
@@ -1039,7 +1046,7 @@ impl Files {
         let results = self.with_results(&own)?;
         let mut k = 0;
         while k < self.files.len() {
-            for (name, text, words) in LIBRARY.iter() {
+            for (name, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
                 let shown = format!("{LIBRARY_FOLDER}{name}");
                 let is_used = self.files[k].tokens.iter().any(|t| match &t.kind {
                     Kind::Word(w) => words.contains(&w.as_str()) && !own.contains(w),
@@ -1051,9 +1058,9 @@ impl Files {
                 let j = match self.files.iter().position(|f| f.real == shown) {
                     Some(j) => j,
                     None => {
-                        let j = self.files.len();
+                        let (j, text) = (self.files.len(), library_text(name));
                         self.files.push(Source {
-                            shown: shown.clone(), real: shown, text: String::from(*text), package: None,
+                            shown: shown.clone(), real: shown, text: String::from(text), package: None,
                             sees: results.into_iter().collect(), packages: Vec::new(),
                             tokens: results::spelled(own_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
                         });
