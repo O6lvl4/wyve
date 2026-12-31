@@ -39,6 +39,10 @@
 + (String *)answers:(Array<Questioner *> *)all on:(Array<String *> *)has;
 /// The CPUs for which a program differs, one for each way to answer all the questions, and none for the way where no answer is yes
 + (MutableArray<Machine *> *)others:(Array<Questioner *> *)all here:(Array<String *> *)here;
+/// Each CPU that `@available` may ask for, and what it has for sure
++ (Array<String *> *)known;
+/// What a CPU has, itself first; nothing if there is none by that name
++ (Array<String *> *)hadBy:(String *)name;
 /// Are they the same, statement for statement? What is not compared, as calls are not, is not the same.
 + (BOOL)same:(Array<Code *> *)a as:(Array<Code *> *)b;
 /// Is it the same but for what the optimizer changes, which is nothing? With buffers of its own it is not looked at.
@@ -88,15 +92,23 @@
     for (Questioner *a in all) { for (Query *q in a.queries) { [s appendString:[q holdsOn:has] ? @"1" : @"0"]; } }
     return [s copy];
 }
-+ (MutableArray<Machine *> *)others:(Array<Questioner *> *)all here:(Array<String *> *)here
++ (Array<String *> *)hadBy:(String *)name
+{
+    for (String *line in [Machines known]) { Array<String *> *words = [line componentsSeparatedByString:@" "]; if ([words[0] isEqualToString:name]) { return words; } }
+    return @[];
+}
++ (Array<String *> *)known
 {
     // what `@available` may ask for, as clang calls it but with `_` for `-`, and what each has for sure: `CPUS` in `available.rt`
-    Array<String *> *cpus = @[@"x86_64", @"avx2 x86_64", @"bmi2 x86_64", @"avx512f x86_64 avx2", @"avx512bw x86_64 avx2 avx512f", @"avx512vl x86_64 avx2 avx512f", @"znver3 x86_64 avx2 bmi2",
+    return @[@"x86_64", @"avx2 x86_64", @"bmi2 x86_64", @"avx512f x86_64 avx2", @"avx512bw x86_64 avx2 avx512f", @"avx512vl x86_64 avx2 avx512f", @"znver3 x86_64 avx2 bmi2",
         @"znver4 x86_64 avx2 bmi2 avx512f avx512bw avx512vl", @"znver5 x86_64 avx2 bmi2 avx512f avx512bw avx512vl", @"icelake_server x86_64 avx2 bmi2 avx512f avx512bw avx512vl",
         @"sapphirerapids x86_64 avx2 bmi2 avx512f avx512bw avx512vl", @"emeraldrapids x86_64 avx2 bmi2 avx512f avx512bw avx512vl", @"graniterapids x86_64 avx2 bmi2 avx512f avx512bw avx512vl",
         @"arm64", @"sme arm64", @"sme2 arm64 sme", @"apple_m1 arm64", @"apple_m2 arm64", @"apple_m3 arm64", @"apple_m4 arm64 sme sme2", @"apple_m5 arm64 sme sme2"];
+}
++ (MutableArray<Machine *> *)others:(Array<Questioner *> *)all here:(Array<String *> *)here
+{
     MutableArray<Machine *> *named = [MutableArray array]; MutableArray<Machine *> *rest = [MutableArray array];
-    for (String *line in cpus) {
+    for (String *line in [Machines known]) {
         Machine *m = [[Machine alloc] init]; m.has = [MutableArray array]; m.name = @""; BOOL isNamed = NO;
         for (String *w in [line componentsSeparatedByString:@" "]) { if (m.name.length == 0) { m.name = w; } [m.has addObject:w]; }
         for (Questioner *a in all) { for (Query *q in a.queries) { if ([q.names containsObject:m.name]) { isNamed = YES; } } }
