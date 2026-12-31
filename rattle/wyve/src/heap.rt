@@ -127,6 +127,14 @@ fn for_own(selector: &str, which: &[usize]) -> String {
     format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
 }
 
+/// What is in the pools of `body`, without these
+fn without_pools(body: &[Stmt]) -> Vec<Stmt> {
+    body.iter().map(|s| match s {
+        Stmt::Pool(b, l) => Stmt::If(Expr::Bool(true), without_pools(b), Vec::new(), *l),
+        s => s.with(&|e| e.clone(), &|b| without_pools(b)),
+    }).collect()
+}
+
 /// `e` with `these[key]` for `whole[key]`, where `key` is a variable
 fn asked_of(e: &Expr, whole: &str, these: &str) -> Expr {
     match e.with_parts(&|a| asked_of(a, whole, these)) {
@@ -2500,9 +2508,10 @@ impl Method<'_> {
                     };
                     if let Some((e, of, f, at)) = once {
                         let these = format!("keys${depth}_{k}");
-                        // a property lets go of it when it gets another one, and a pool in the loop may not take it then. New keys are from before that pool.
+                        // a property lets go of it when it gets another one, and a pool in the loop may not take it then. Where nothing is changed
+                        // there is no need, and new keys are from before that pool.
                         let mut later = later.clone();
-                        if !matches!(&e, Expr::Call(_, f, _) if f == "in:keys:") {
+                        if !matches!(&e, Expr::Call(_, f, _) if f == "in:keys:") && !self.heap.are_quiet(&env, &without_pools(b)) {
                             later.push(these.clone());
                         }
                         out.push(Stmt::Declare(Number::UInt64, these.clone(), e, l));

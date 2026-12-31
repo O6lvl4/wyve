@@ -66,6 +66,7 @@
 + (void)t21:(Box *)b into:(MutableString *)o;
 + (void)t22:(Box *)b into:(MutableString *)o;
 + (void)t23:(Box *)b into:(MutableString *)o;
++ (void)t24:(Box *)b into:(MutableString *)o;
 @end
 @implementation Loops
 + (void)t0:(Box *)b into:(MutableString *)o { for (String *x in b.names) { @autoreleasepool { [b swap]; } [o appendFormat:@"%@ ", [x substringFromIndex:19]]; } }   // names in a pool
@@ -92,10 +93,11 @@
 + (void)t21:(Box *)b into:(MutableString *)o { for (int x in b.xs) { for (int y in b.xs) { if (y == 1) { [b fill:2 from:7]; } [o appendFormat:@"%d", y]; } [o appendFormat:@":%d ", x]; } }   // two loops, one in the other
 + (void)t22:(Box *)b into:(MutableString *)o { for (int x in b.xs) { if (x < 3) { [b.xs addObject:x + 4]; } [o appendFormat:@"%d ", x]; } }   // added to while it goes
 + (void)t23:(Box *)b into:(MutableString *)o { for (int x in b.xs) { if (b.xs.count > 2) { [b.xs removeLastObject]; } [o appendFormat:@"%d ", x]; } }   // taken from while it goes
++ (void)t24:(Box *)b into:(MutableString *)o { Box *t = b.next; b.next = nil; for (int x in t.xs) { @autoreleasepool { t = [[Box alloc] init]; [t fill:4 from:30]; } [o appendFormat:@"%d ", x]; } }   // the variable gets another object
 @end
 int main(void)
 {
-    for (int k = 0; k < 24; k++) {
+    for (int k = 0; k < 25; k++) {
         @autoreleasepool {
             Box *b = [[Box alloc] init]; [b fill:4 from:0]; b.next = [[Box alloc] init]; [b.next fill:4 from:0]; MutableString *o = [MutableString string];
             switch (k) {
@@ -123,6 +125,7 @@ int main(void)
                 case 21: [Loops t21:b into:o]; break;
                 case 22: [Loops t22:b into:o]; break;
                 case 23: [Loops t23:b into:o]; break;
+                case 24: [Loops t24:b into:o]; break;
             }
             Log(@"%d: %@", k, o);
         }
@@ -154,3 +157,4 @@ int main(void)
 21: 0123:0 78:1 78:2 78:3 
 22: 0 1 2 3 4 5 6 
 23: 0 1 
+24: 0 1 2 3 
