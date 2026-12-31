@@ -76,9 +76,11 @@ int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [n.xs so
 -- gives
 unsupported: `sort` of an array that is a property of an object
   --> @/a.wyv:15
-== run 139 a.wyv
+== run stops a.wyv
 int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [n.ro lastObject]; return 0; }
 -- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.xs[2] = 1; return 0; }
 -- gives
