@@ -206,7 +206,7 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: grep -m1 "model name" /proc/cpuinfo; python3 bench/race/race.py --report
+      - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:

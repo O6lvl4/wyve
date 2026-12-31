@@ -1,0 +1,107 @@
+// How long the forms of Objective-C take, next to the plain loops they stand for: the pairs in tests/forms.wyv.
+//
+//     wyvec run bench/forms/speed.wyv [-- --slack PERCENT]
+//
+// test.py looks at what LLVM makes of each pair, but times differ too much on the machines of CI. So this is to run by hand, on a machine that does nothing else. It
+// fails if a form takes more than PERCENT longer, 10 if it is not said. WYVEC is the compiler, or the one in build/.
+
+#import "../Measured.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+/// One pair: what it gets, with `%` in the place of its name, and how often it is called in one round
+@interface Pair : Struct
+@property String *name;
+@property String *call;
+@property UInteger times;
+/// What is another each time, so that no call can be taken out of the loop
+@property String *changed;
+/// The new form gets rows, and the plain one the same numbers in one array: two long ones, as many short loops are something else
+@property BOOL hasRows;
+/// The issue that says that it is slower, or 0
+@property UInteger behind;
+@end
+
+@interface Forms
++ (Array<Pair> *)pairs;
++ (String *)program:(Array<Pair> *)all;
+/// Without the methods of the pairs put in place in `main`: a call may be better there than the method is by itself, and only one of the two may be
++ (String *)apart:(String *)ir;
++ (int)run:(double)slack in:(String *)folder;
+@end
+@implementation Forms
++ (Array<Pair> *)pairs
+{
+    String *xs = @"xs[r] = (xs[r] + 2) % 10000; ";
+    return @[(Pair){.name = @"IntCounter", .call = @"%:xs", .times = 400, .changed = xs}, (Pair){.name = @"ForIn", .call = @"%:xs", .times = 400, .changed = xs},
+        (Pair){.name = @"Grid", .call = @"%:(int)r", .times = 400, .changed = @""}, (Pair){.name = @"Block", .call = @"%:xs", .times = 400, .changed = xs},
+        (Pair){.name = @"Passed", .call = @"%:xs", .times = 400, .changed = xs}, (Pair){.name = @"Init", .call = @"%:(int)r + 5000", .times = 400, .changed = @""},
+        (Pair){.name = @"Access", .call = @"%:balls count:balls.count", .times = 400, .changed = @"balls[r % 4000].y = (int)r; "}, (Pair){.name = @"Reversed", .call = @"%:xs", .times = 400, .changed = xs},
+        (Pair){.name = @"Enumerated", .call = @"%:xs", .times = 200, .changed = xs}, (Pair){.name = @"Protocol", .call = @"%:speakers", .times = 400, .changed = @"speakers[r % 4000].gain = (float)r; "},
+        (Pair){.name = @"Literal", .call = @"%:(int)r", .times = 40000, .changed = @""}, (Pair){.name = @"Property", .call = @"%:xs", .times = 200, .changed = xs, .behind = 391},
+        (Pair){.name = @"Keys", .call = @"%:xs in:keys", .times = 40, .changed = xs}, (Pair){.name = @"Members", .call = @"%:xs of:members", .times = 40, .changed = xs},
+        (Pair){.name = @"Rows", .call = @"%:xs", .times = 400, .changed = xs, .hasRows = YES}, (Pair){.name = @"RowsAt", .call = @"%:xs", .times = 400, .changed = xs, .hasRows = YES}];
+}
++ (String *)program:(Array<Pair> *)all
+{
+    MutableString *s = [MutableString string]; UInteger n = all.count;
+    [s appendString:@"#import \"forms.wyv\"\n\nint main(void) {\n    UInteger seed = 1;\n    MutableArray<int> *xs = [MutableArray array];\n    for (int i = 0; i < 8000; i++) { seed = (seed * 1103515245 + 12345) % 2147483648; [xs addObject:(int)(seed / 65536 % 10000)]; }\n"];
+    [s appendString:@"    MutableArray<Ball> *balls = [MutableArray arrayWithLength:4000];\n    MutableArray<Speaker> *speakers = [MutableArray arrayWithLength:4000];\n    for (int i = 0; i < 4000; i++) { balls[i].y = xs[i]; speakers[i].gain = (float)xs[i]; }\n"];
+    [s appendString:@"    MutableDictionary<int, int> *keys = [MutableDictionary dictionary];\n    MutableSet<int> *members = [MutableSet set];\n    for (int x in xs) { keys[x] = x ^ 5; if (x % 2 == 0) [members addObject:x]; }\n"];
+    [s appendString:@"    MutableArray<Array<int> *> *rows = [MutableArray array];\n    for (UInteger i = 0; i < 2; i++) { Array<int> *part = [xs subarrayWithRange:MakeRange(i * 4000, 4000)]; [rows addObject:part]; }\n    Int64 kept = 0;\n"];
+    [s appendFormat:@"    double best[%zu][2];\n    for (int i = 0; i < %zu; i++) { best[i][0] = 1.0e9; best[i][1] = 1.0e9; }\n    for (int round = 0; round < 20; round++) {\n", n, n];
+    for (UInteger i = 0; i < n; i++) {
+        Pair p = all[i];
+        // each is first once: what comes second finds its data in the cache, and its jumps foreseen
+        for (UInteger k in @[0, 1, 1, 0]) {
+            BOOL isNew = k == 0; String *name = [(isNew ? @"new" : @"plain") stringByAppendingString:p.name]; String *call = [p.call stringByReplacingOccurrencesOfString:@"%" withString:name];
+            if (p.hasRows && isNew) { call = [call stringByReplacingOccurrencesOfString:@"xs" withString:@"rows"]; }
+            String *changed = p.hasRows && isNew ? @"" : p.changed; String *kept = [p.name isEqualToString:@"Access"] ? [String stringWithFormat:@"[F %@]; kept += (Int64)balls[r].x;", call] : [String stringWithFormat:@"kept += (Int64)[F %@];", call];
+            [s appendFormat:@"        @autoreleasepool { double from = ProcessInfo.systemUptime; for (UInteger r = 0; r < %zu; r++) { %@%@ } double took = ProcessInfo.systemUptime - from; if (took < best[%zu][%zu]) best[%zu][%zu] = took; }\n", p.times, changed, kept, i, k, i, k];
+        }
+    }
+    [s appendString:@"    }\n"];
+    for (UInteger i = 0; i < n; i++) { [s appendFormat:@"    Log(@\"%@ %%.5f %%.5f\", best[%zu][0] * 1.0e6 / %zu.0, best[%zu][1] * 1.0e6 / %zu.0);\n", all[i].name, i, all[i].times, i, all[i].times]; }
+    [s appendString:@"    Log(@\"kept %lld\", kept);\n    return 0;\n}\n"]; return [s copy];
+}
++ (String *)apart:(String *)ir
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (String *l in [ir componentsSeparatedByString:@"\n"]) {
+        // one with a `$` was made for a single block, and belongs into the method that calls it
+        BOOL isPair = [l hasPrefix:@"define "] && [l hasSuffix:@" {"] && ([l containsString:@"@F_new"] || [l containsString:@"@F_plain"]) && ![l containsString:@"$"];
+        [out addObject:isPair ? [[l substringToIndex:l.length - 1] stringByAppendingString:@"noinline {"] : l];
+    }
+    return [out componentsJoinedByString:@"\n"];
+}
++ (int)run:(double)slack in:(String *)folder
+{
+    Array<Pair> *all = [Forms pairs]; String *at = [Shell quoted:folder]; String *ll = [folder stringByAppendingString:@"/forms.ll"];
+    if (![[Forms program:all] writeToFile:[folder stringByAppendingString:@"/main.wyv"]]) { return 1; }
+    if (![Measured must:[String stringWithFormat:@"cp tests/forms.wyv %@/ && %@ build %@/main.wyv --program -o %@", at, [Shell program:[Measured setting:@"WYVEC" or:@"build/wyvec"]], at, [Shell quoted:ll]] in:folder]) { return 1; }
+    Result<String *> *ir = [String stringWithContentsOfFile:ll]; if (!ir.ok) { return 1; }
+    if (![[Forms apart:ir.value] writeToFile:ll]) { return 1; }
+    // as wyvec does it without `--quick`: `flags:` in selfhost/Host.wyv
+    String *how = @"-O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -Wno-override-module"; String *clang = [Shell quoted:[Measured setting:@"WYVE_CLANG" or:@"clang"]];
+    if (![Measured must:[String stringWithFormat:@"%@ %@ -o %@/forms %@ -lm", clang, how, at, [Shell quoted:ll]] in:folder]) { return 1; }
+    String *said = [Measured said:[at stringByAppendingString:@"/forms"] in:folder]; if (said.length == 0) { Log(@"the program did not come to its end"); return 1; }
+    Log(@"form            new us  plain us   times"); MutableArray<String *> *slow = [MutableArray array];
+    for (String *l in [said componentsSeparatedByString:@"\n"]) {
+        Array<String *> *w = [l componentsSeparatedByString:@" "]; if (w.count != 3) { continue; }
+        double new = [w[1] doubleValue]; double plain = [w[2] doubleValue]; BOOL isSlow = new > plain * (1.0 + slack / 100.0); UInteger behind = 0; for (Pair p in all) { if ([p.name isEqualToString:w[0]]) { behind = p.behind; } }
+        Log(@"%@%@%@%@", [Measured left:w[0] to:12], [Measured right:[String stringWithFormat:@"%.4f", new] to:10], [Measured right:[String stringWithFormat:@"%.4f", plain] to:10], [Measured right:[String stringWithFormat:@"%.2f", new / plain] to:8]);
+        if (isSlow && behind == 0) { [slow addObject:w[0]]; }
+        if (!isSlow && behind > 0) { [slow addObject:[String stringWithFormat:@"%@ is not any more: take it out of `pairs`, and close #%zu", w[0], behind]]; }
+    }
+    if (slow.count > 0) { Log(@"slower than what they stand for: %@", [slow componentsJoinedByString:@", "]); return 1; }
+    return 0;
+}
+@end
+
+int main(void)
+{
+    double slack = 10.0; UInteger n = [ProcessInfo argumentCount];
+    if (n == 3 && [[ProcessInfo argumentAtIndex:1] isEqualToString:@"--slack"]) { slack = [[ProcessInfo argumentAtIndex:2] doubleValue]; }
+    else if (n > 1) { Log(@"usage: wyvec run bench/forms/speed.wyv [-- --slack PERCENT]"); return 2; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    int code = [Forms run:slack in:folder]; [Shell remove:folder]; return code;
+}

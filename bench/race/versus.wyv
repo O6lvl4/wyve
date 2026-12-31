@@ -1,0 +1,107 @@
+// Races two or more versions of wyvec against each other, on this machine.
+//
+//     RATTLE=<folder> wyvec run bench/race/versus.wyv -- <commit> <commit> … [--rounds N]
+//
+// RATTLE is the compiler that wyvec is built with, as `rattle/linux/get.sh <folder>` fetches it for Linux. Each commit is checked out and built by itself, and makes
+// the programs of the race from its own files. The versions take turns, so what the machine does in the meantime hits them all. For each case it prints the median
+// time of the first, and then for each other one its time by that of the first: below 1, it is faster. Behind it, in brackets, stands the time by that of the fastest
+// of C, C++, Rust and Blood in the same rounds.
+
+#import "Racers.wyv"
+#import "../Measured.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+/// What one version took for one case, in each round
+@interface Row : Object
+@property (copy) String *name;
+@property (strong) MutableArray<double> *own;
+/// … by the time of the fastest other one
+@property (strong) MutableArray<double> *byBest;
+@end
+@implementation Row
+@end
+
+@interface Version : Object
+/// As it was given, and as git calls it
+@property (copy) String *name;
+@property (copy) String *commit;
+@property (copy) String *place;
+@property (strong) MutableArray<Row *> *rows;
+@property (strong) MutableArray<String *> *wrong;
+- (Row *)of:(String *)name;
+/// Checks it out, builds its wyvec, and makes the race
+- (BOOL)build:(String *)rattle in:(String *)folder;
+- (BOOL)round:(String *)folder order:(MutableArray<String *> *)order;
+@end
+@implementation Version
+- (Row *)of:(String *)name { for (Row *r in self.rows) { if ([r.name isEqualToString:name]) { return r; } } return nil; }
+- (BOOL)build:(String *)rattle in:(String *)folder
+{
+    String *place = [Shell quoted:self.place];
+    if (![Measured must:[String stringWithFormat:@"git worktree add --detach %@ %@", place, self.commit] in:folder]) { return NO; }
+    String *how = [Measured isMac] ? [String stringWithFormat:@"rattle/linux/cross.sh %@ arm64-macos wyvec-out/wyvec", [Shell quoted:rattle]]
+        : [String stringWithFormat:@"rattle/linux/build.sh %@/build/rattle %@/library wyvec-out wyvec", [Shell quoted:rattle], [Shell quoted:rattle]];
+    if (![Measured must:[String stringWithFormat:@"cd %@ && mkdir -p wyvec-out race-out && %@", place, how] in:folder]) { return NO; }
+    return [[Racers in:self.place wyvec:[self.place stringByAppendingString:@"/wyvec-out/wyvec"] out:[self.place stringByAppendingString:@"/race-out"]] build];
+}
+- (BOOL)round:(String *)folder order:(MutableArray<String *> *)order
+{
+    String *said = [Measured said:[Shell quoted:[self.place stringByAppendingString:@"/race-out/race"]] in:folder]; if (said.length == 0) { Log(@"the race of %@ did not come to its end", self.name); return NO; }
+    for (String *l in [said componentsSeparatedByString:@"\n"]) {
+        Array<String *> *f = [l componentsSeparatedByString:@"\t"]; if (f.count < 7) { Log(@"what is this? %@", l); return NO; }
+        String *name = f[0]; if (![f[f.count - 1] isEqualToString:@"same"] && ![self.wrong containsObject:name]) { [self.wrong addObject:name]; }
+        if (![order containsObject:name]) { [order addObject:name]; }
+        // C, Wyve, C++, Rust, Blood; Zig has no part in this
+        double own = [f[2] doubleValue]; double best = 0.0;
+        for (UInteger i in @[1, 3, 4, 5]) { if ([f[i] isEqualToString:@"-"]) { continue; } double t = [f[i] doubleValue]; if (best == 0.0 || t < best) { best = t; } }
+        Row *r = [self of:name]; if (!r) { r = [[Row alloc] init]; r.name = name; r.own = [MutableArray array]; r.byBest = [MutableArray array]; [self.rows addObject:r]; }
+        [r.own addObject:own]; [r.byBest addObject:own / best];
+    }
+    return YES;
+}
+@end
+
+@interface Versus
++ (BOOL)race:(Array<Version *> *)all rounds:(UInteger)rounds rattle:(String *)rattle in:(String *)folder;
+@end
+@implementation Versus
++ (BOOL)race:(Array<Version *> *)all rounds:(UInteger)rounds rattle:(String *)rattle in:(String *)folder
+{
+    for (Version *v in all) { if (![v build:rattle in:folder]) { return NO; } }
+    MutableArray<String *> *order = [MutableArray array];
+    for (UInteger k = 0; k < rounds; k++) { for (UInteger i = 0; i < all.count; i++) { if (![all[(k + i) % all.count] round:folder order:order]) { return NO; } } }
+    MutableString *head = [[Measured left:@"" to:28] mutableCopy]; for (Version *v in all) { [head appendString:[Measured right:v.name.length <= 18 ? v.name : [v.commit substringToIndex:12] to:20]]; } Log(@"%@", [head copy]);
+    for (String *name in order) {
+        MutableString *line = [[Measured left:name to:28] mutableCopy]; Row *first = [all[0] of:name];
+        for (UInteger i = 0; i < all.count; i++) {
+            Row *r = [all[i] of:name]; if (!r) { [line appendString:[Measured right:@"-" to:20]]; continue; }
+            double own = [Measured median:r.own]; String *cell = [String stringWithFormat:@"%.2f", own]; if (i > 0 && first) { cell = [String stringWithFormat:@"%.2fx", own / [Measured median:first.own]]; }
+            [line appendFormat:@"%@ (%@)", [Measured right:cell to:12], [Measured right:[String stringWithFormat:@"%.2f", [Measured median:r.byBest]] to:5]];
+        }
+        Log(@"%@", [line copy]);
+    }
+    BOOL ok = YES; for (Version *v in all) { for (String *w in v.wrong) { Log(@"WRONG RESULT: %@, by %@", w, v.name); ok = NO; } }
+    return ok;
+}
+@end
+
+int main(void)
+{
+    MutableArray<Version *> *all = [MutableArray array]; UInteger rounds = 5; UInteger i = 1; UInteger n = [ProcessInfo argumentCount]; BOOL ok = YES; String *rattle = [Measured setting:@"RATTLE" or:@""];
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    while (i < n && ok) {
+        String *x = [ProcessInfo argumentAtIndex:i]; i += 1;
+        if ([x isEqualToString:@"--rounds"] && i < n) { Result<Integer> *r = [[ProcessInfo argumentAtIndex:i] parseInteger]; i += 1; if (r.ok) { rounds = r.value > 0 ? (UInteger)r.value : 0; } else { rounds = 0; } continue; }
+        // whole names, also so that nothing that looks like an option gets to git
+        Version *v = [[Version alloc] init]; v.name = x; v.commit = [Measured said:[@"git rev-parse --verify --end-of-options " stringByAppendingString:[Shell quoted:[x stringByAppendingString:@"^{commit}"]]] in:folder];
+        if (v.commit.length < 12) { Log(@"there is no commit %@", x); ok = NO; continue; }
+        for (Version *o in all) { if ([o.commit isEqualToString:v.commit]) { Log(@"%@ and %@ are the same commit", o.name, x); ok = NO; } }
+        v.place = [String stringWithFormat:@"%@/%@", folder, [v.commit substringToIndex:12]]; v.rows = [MutableArray array]; v.wrong = [MutableArray array]; [all addObject:v];
+    }
+    if (ok && (all.count < 2 || rounds == 0 || rattle.length == 0)) { Log(@"usage: RATTLE=<folder> wyvec run bench/race/versus.wyv -- <commit> <commit> … [--rounds N]"); ok = NO; }
+    if (ok) {
+        ok = [Versus race:all rounds:rounds rattle:rattle in:folder];
+        for (Version *v in all) { [Shell run:[String stringWithFormat:@"git worktree remove --force %@ 2>/dev/null", [Shell quoted:v.place]]]; }
+    }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}

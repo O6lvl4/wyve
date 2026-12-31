@@ -1,0 +1,78 @@
+// The program of the race, made of Wyve, C, C++ and those of Rust, Blood and Zig that are there
+
+#import "../Measured.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+/// Where everything is, with one version of wyvec
+@interface Racers : Object
+/// The repository, or a checkout of one of its commits
+@property (copy) String *root;
+@property (copy) String *wyvec;
+@property (copy) String *clang;
+/// `@""` for one that is not there
+@property (copy) String *rust;
+@property (copy) String *blood;
+@property (copy) String *zig;
+/// A folder for what is made
+@property (copy) String *out;
+/// For this very processor
+@property (copy) String *machine;
+@property (copy) String *library;
++ (Racers *)in:(String *)root wyvec:(String *)wyvec out:(String *)out;
+/// Makes `race` in the folder. NO after telling why not
+- (BOOL)build;
+- (String *)rust:(String *)to kind:(String *)kind;
+- (String *)blood:(String *)package in:(String *)folder to:(String *)to;
+@end
+@implementation Racers
++ (Racers *)in:(String *)root wyvec:(String *)wyvec out:(String *)out
+{
+    Racers *r = [[Racers alloc] init]; r.root = root; r.wyvec = [Shell program:wyvec]; r.out = out; r.clang = [Measured setting:@"CC" or:@"clang"];
+    r.rust = [Measured setting:@"RUSTC" or:[Measured find:@"rustc" in:out]]; r.zig = [Measured setting:@"ZIG" or:[Measured find:@"zig" in:out]];
+    r.blood = [Measured setting:@"BLOOD" or:[Measured find:@"blood || PATH=\"$HOME/.blood/bin\" command -v blood" in:out]];
+    r.machine = [Measured isX86:out] ? @"-march=native" : @"-mcpu=native"; r.library = [Measured isMac] ? @"dylib" : @"so"; return r;
+}
+- (String *)rust:(String *)to kind:(String *)kind
+{
+    return [String stringWithFormat:@"%@ --edition 2021 -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type %@ -A warnings %@/bench/race/rival.rs -o %@", [Shell quoted:self.rust], kind, [Shell quoted:self.root], [Shell quoted:to]];
+}
+- (String *)blood:(String *)package in:(String *)folder to:(String *)to
+{
+    return [String stringWithFormat:@"(cd %@ && BLOOD_CPU=native %@ build %@ --emit cdylib --opt 3 -o %@)", [Shell quoted:folder], [Shell quoted:self.blood], package, [Shell quoted:to]];
+}
+- (BOOL)build
+{
+    String *root = [Shell quoted:self.root]; String *out = [Shell quoted:self.out]; MutableString *objects = [MutableString string]; String *all = self.out;
+    Array<String *> *own = @[@"bench/race/race", @"bench/race/numbers", @"bench/blood/work", @"tests/product"];
+    for (UInteger i = 0; i < own.count; i++) {
+        if (![Measured must:[String stringWithFormat:@"WYVE_CPU=native %@ lib %@/%@.wyv -o %@/w%zu.o", self.wyvec, root, own[i], out, i] in:all]) { return NO; }
+        [objects appendFormat:@" %@/w%zu.o", out, i];
+    }
+    Array<String *> *c = @[@"bench/race/rival", @"bench/blood/c"];
+    for (UInteger i = 0; i < c.count; i++) {
+        if (![Measured must:[String stringWithFormat:@"%@ -O3 %@ -ffp-contract=off -c %@/%@.c -o %@/c%zu.o", self.clang, self.machine, root, c[i], out, i] in:all]) { return NO; }
+        [objects appendFormat:@" %@/c%zu.o", out, i];
+    }
+    if (![Measured must:[String stringWithFormat:@"%@ -std=c++17 -O3 %@ -c %@/bench/race/rival.cpp -o %@/cpp.o", self.clang, self.machine, root, out] in:all]) { return NO; }
+    [objects appendFormat:@" %@/cpp.o", out];
+    if (self.rust.length > 0) {
+        if (![Measured must:[self rust:[self.out stringByAppendingString:@"/librival_rs.a"] kind:@"staticlib"] in:all]) { return NO; }
+        [objects appendFormat:@" %@/librival_rs.a -DRUST", out];
+    }
+    if (self.blood.length > 0) {
+        [objects appendFormat:@" -DBLOOD -Wl,-rpath,%@", out]; Array<String *> *where = @[@"bench/blood/rival", @"bench/race/rival"]; Array<String *> *names = @[@"rival", @"strings"];
+        for (UInteger i = 0; i < 2; i++) {
+            String *folder = [String stringWithFormat:@"%@/%@", self.out, names[i]]; if (![Measured must:[String stringWithFormat:@"cp -R %@/%@ %@", root, where[i], [Shell quoted:folder]] in:all]) { return NO; }
+            String *to = [String stringWithFormat:@"%@/lib%@.dylib", self.out, names[i]]; if (![Measured must:[self blood:names[i] in:folder to:to] in:all]) { return NO; }
+            [objects appendFormat:@" %@", [Shell quoted:to]];
+        }
+    }
+    if (self.zig.length > 0) {
+        // a library of its own, so that it has the functions of numbers that come with Zig, as a program in Zig does
+        String *to = [String stringWithFormat:@"%@/librival_zig.%@", out, self.library];
+        if (![Measured must:[String stringWithFormat:@"r=$(cd %@ && pwd) && cd %@ && %@ build-lib -dynamic -O ReleaseFast -mcpu=native -lc --cache-dir zig --global-cache-dir zig -femit-bin=%@ \"$r\"/bench/race/rival.zig", root, out, [Shell quoted:self.zig], to] in:all]) { return NO; }
+        [objects appendFormat:@" -DZIGLANG %@ -Wl,-rpath,%@", to, out];
+    }
+    return [Measured must:[String stringWithFormat:@"%@ -O2 -w %@/bench/race/main.c%@ -lm -lpthread -o %@/race", self.clang, root, [objects copy], out] in:all];
+}
+@end
