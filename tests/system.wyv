@@ -1,4 +1,4 @@
-// Files, folders and the environment. Tested by `system_calls` in test.py, in an empty folder but for a file `here`.
+// Files, folders and the environment. They want an empty folder but for a file `here`.
 int main(void)
 {
     @autoreleasepool {

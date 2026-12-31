@@ -5,7 +5,7 @@
 3.00 4 26.0
 0/0 1/1 2/2 3/3 4/4 4 3 2 1 0 6
 == run 0 a.wyv
-// Structs inside structs. Tested by `nested` in test.py, and against nested.c.
+// Structs inside structs. Tested against nested.c.
 @interface Point : Struct
 @property float x, y;
 - (float)norm;

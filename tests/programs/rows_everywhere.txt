@@ -1,6 +1,6 @@
 # rows everywhere
 == begins
-// Rows where any array can stand, the arguments of `main`, and `auto` in blocks. Tested by `rows everywhere` in test.py.
+// Rows where any array can stand, the arguments of `main`, and `auto` in blocks.
 @interface P : Struct
 @property int k;
 @property MutableArray<int> *xs;
