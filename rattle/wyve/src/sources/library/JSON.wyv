@@ -16,7 +16,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @property BOOL truth;
 // what is in an array, or in an object in the order of its keys
 @property (strong) MutableArray<JSON *> *elements;
-// the keys of an object, one behind the other, and where each ends: a string for each would take most of the time of reading
+// The keys of an object, one behind the other: a string for each would take most of the time of reading. Where they end is in `marks`, or, if there
+// are at most eight and they are short, in the bytes of `number`, and `marks` is empty.
 @property (strong) MutableArray<Byte> *letters;
 @property (strong) MutableArray<int> *marks;
 // for an object with more than eight keys: where each is, and one more, by its hash. Others have none.
@@ -26,7 +27,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // one with the number `k` ends before the byte `slots[k]`, the first that begins after that is `elements[0].slots[k]`, and `elements[1].slots[k]` are in it.
 // So it is because each value has all of these properties: more of them would make every value larger.
 @property (strong) JSON *source;
-@property UInteger number;
+@property UInt64 number;
 - (void)open;
 // The value of a key to be read at once, for `integerForKey:` and the like. In a small object that was not asked yet it is taken from the text, and nothing else is made.
 - (Result<JSON *> *)glanceForKey:(String *)key;
@@ -63,10 +64,12 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (String *)JSONString;
 - (String *)stringWithOptions:(int)options;
 - (UInteger)place:(String *)key;
+- (UInteger)endOf:(UInteger)i;
 - (String *)keyAt:(UInteger)i;
 - (BOOL)isKey:(UInteger)i equalTo:(String *)key;
 // one more key: these bytes of a text
 - (void)addKeyOf:(String *)s from:(UInteger)a to:(UInteger)b;
+- (void)markAll;
 // the place of the key that is the same as these bytes, or how many there are
 - (UInteger)sameAs:(String *)s from:(UInteger)a to:(UInteger)b;
 - (void)placeAll;
@@ -160,7 +163,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     if (self.source == nil) { return; }
     JSON *all = self.source; String *part = self.text; Wyve$JSONReader *r = [Wyve$JSONReader reader];
-    UInteger number = self.number; self.source = nil; self.text = @""; self.elements = [MutableArray arrayWithCapacity:8]; if (self.type == JSONTypeObject) { self.letters = [MutableArray arrayWithCapacity:64]; self.marks = [MutableArray arrayWithCapacity:8]; }
+    UInteger number = (UInteger)self.number; self.number = 0; self.source = nil; self.text = @""; self.elements = [MutableArray arrayWithCapacity:8]; if (self.type == JSONTypeObject) { self.letters = [MutableArray arrayWithCapacity:64]; self.marks = [MutableArray array]; }
     // of a small one everything is made at once, as that is less work than leaving it for later
     if (part.length > 4096) { r.source = all; r.before = (UInteger)all.slots[number] - part.length; r.number = number + 1; [r known:part into:self]; }
     else if (self.type == JSONTypeObject) { [r members:part into:self depth:0]; } else { [r elements:part into:self depth:0]; }
@@ -184,15 +187,15 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     return [Result value:x.value];
 }
 - (Result<BOOL> *)asBool { if (self.type != JSONTypeBool) { return [Result error:WrongType]; } return [Result value:self.truth]; }
-- (UInteger)count { if (self.source != nil && self.type == JSONTypeArray) { return (UInteger)self.source.elements[1].slots[self.number]; } [self open]; return self.type == JSONTypeArray || self.type == JSONTypeObject ? self.elements.count : 0; }
+- (UInteger)count { if (self.source != nil && self.type == JSONTypeArray) { return (UInteger)self.source.elements[1].slots[(UInteger)self.number]; } [self open]; return self.type == JSONTypeArray || self.type == JSONTypeObject ? self.elements.count : 0; }
 - (Array<JSON *> *)allValues { [self open]; MutableArray<JSON *> *all = [MutableArray array]; for (UInteger i = 0; i < [self count]; i++) { [all addObject:self.elements[i]]; } return all; }
 - (Array<String *> *)allKeys
 {
     MutableArray<String *> *all = [MutableArray array]; if (self.type != JSONTypeObject) { return all; }
     [self open];
     UInteger a = 0; Byte b[64];
-    for (UInteger i = 0; i < _marks.count; i++) {
-        UInteger end = (UInteger)_marks[i]; if (end - a > 64) { [all addObject:[self keyAt:i]]; a = end; continue; }
+    for (UInteger i = 0; i < _elements.count; i++) {
+        UInteger end = [self endOf:i]; if (end - a > 64) { [all addObject:[self keyAt:i]]; a = end; continue; }
         for (UInteger j = a; j < end; j++) { b[j - a] = _letters[j]; }
         [all addObject:[String stringWithBytes:b length:end - a]]; a = end;
     }
@@ -206,33 +209,48 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     return [Result value:self.elements[i]];
 }
 // Where `key` is among the names, or their count. Up to eight are looked at one after the other.
+- (UInteger)endOf:(UInteger)i { return _marks.count > 0 ? (UInteger)_marks[i] : (UInteger)(_number >> (8 * i) & 255); }
 - (String *)keyAt:(UInteger)i
 {
-    UInteger a = i == 0 ? 0 : (UInteger)_marks[i - 1]; UInteger b = (UInteger)_marks[i];
+    UInteger a = i == 0 ? 0 : [self endOf:i - 1]; UInteger b = [self endOf:i];
     MutableArray<Byte> *k = [MutableArray arrayWithCapacity:b - a];
     for (UInteger j = a; j < b; j++) { [k addObject:_letters[j]]; }
     return [String stringWithBytes:k length:k.count];
 }
 - (BOOL)isKey:(UInteger)i equalTo:(String *)key
 {
-    UInteger a = i == 0 ? 0 : (UInteger)_marks[i - 1]; UInteger n = (UInteger)_marks[i] - a; if (n != key.length) { return NO; }
+    UInteger a = i == 0 ? 0 : [self endOf:i - 1]; UInteger n = [self endOf:i] - a; if (n != key.length) { return NO; }
     for (UInteger j = 0; j < n; j++) { if (_letters[a + j] != key[j]) { return NO; } }
     return YES;
 }
-- (void)addKeyOf:(String *)s from:(UInteger)a to:(UInteger)b { for (UInteger j = a; j < b; j++) { [_letters addObject:s[j]]; } [_marks addObject:(int)_letters.count]; }
+// before its value is added
+- (void)addKeyOf:(String *)s from:(UInteger)a to:(UInteger)b
+{
+    for (UInteger j = a; j < b; j++) { [_letters addObject:s[j]]; }
+    UInteger i = _elements.count; UInteger end = _letters.count;
+    if (_marks.count == 0) { if (i < 8 && end < 256) { _number = _number | (UInt64)end << (8 * i); return; } [self markAll]; }
+    [_marks addObject:(int)end];
+}
+- (void)markAll
+{
+    UInt64 ends = _number; if (_marks.count > 0) { return; }
+    for (UInteger i = 0; i < _elements.count; i++) { [_marks addObject:(int)(ends >> (8 * i) & 255)]; }
+    _number = 0;
+}
 - (UInteger)sameAs:(String *)s from:(UInteger)a to:(UInteger)b
 {
     UInteger from = 0; UInteger n = b - a;
-    for (UInteger i = 0; i < _marks.count; i++) {
-        UInteger end = (UInteger)_marks[i];
+    UInteger many = _elements.count;
+    for (UInteger i = 0; i < many; i++) {
+        UInteger end = [self endOf:i];
         if (end - from == n) { UInteger j = 0; while (j < n && _letters[from + j] == s[a + j]) { j += 1; } if (j == n) { return i; } }
         from = end;
     }
-    return _marks.count;
+    return many;
 }
 - (UInteger)place:(String *)key
 {
-    UInteger n = _marks.count;
+    UInteger n = _elements.count;
     if (n <= 8) { for (UInteger i = 0; i < n; i++) { if ([self isKey:i equalTo:key]) { return i; } } return n; }
     if (self.slots == nil) { [self placeAll]; } else if (self.slots.count < 2 * n) { [self placeAll]; }
     UInteger size = self.slots.count; UInteger at = [JSON hash:key] % size;
@@ -249,8 +267,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 }
 - (void)placeAll
 {
-    UInteger size = 4 * _marks.count; MutableArray<int> *all = [MutableArray arrayWithCapacity:size]; for (UInteger i = 0; i < size; i++) { [all addObject:0]; } self.slots = all;
-    for (UInteger i = 0; i < _marks.count; i++) { [self note:i]; }
+    UInteger size = 4 * _elements.count; MutableArray<int> *all = [MutableArray arrayWithCapacity:size]; for (UInteger i = 0; i < size; i++) { [all addObject:0]; } self.slots = all;
+    for (UInteger i = 0; i < _elements.count; i++) { [self note:i]; }
 }
 - (void)note:(UInteger)i
 {
@@ -262,14 +280,14 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     if (self.type != JSONTypeObject) { return [Result error:WrongType]; }
     [self open];
-    UInteger i = [self place:key]; if (i == _marks.count) { return [Result error:NotFound]; }
+    UInteger i = [self place:key]; if (i == _elements.count) { return [Result error:NotFound]; }
     return [Result value:self.elements[i]];
 }
 - (Result<JSON *> *)glanceForKey:(String *)key
 {
     if (self.source == nil || self.type != JSONTypeObject) { return [self valueForKey:key]; }
     if (_text.length > 1024) { return [self valueForKey:key]; }
-    String *s = self.text; UInteger n = s.length; UInteger i = 1; UInteger from = 0; UInteger to = 0; UInteger k = self.number + 1; UInteger before = (UInteger)self.source.slots[self.number] - n;
+    String *s = self.text; UInteger n = s.length; UInteger i = 1; UInteger from = 0; UInteger to = 0; UInteger k = (UInteger)self.number + 1; UInteger before = (UInteger)self.source.slots[(UInteger)self.number] - n;
     while (i < n) {
         Byte c = s[i]; if (c != '"') { if (c == '}') { break; } i += 1; continue; }
         UInteger a = i + 1; i = a; while (i < n && s[i] != '"') { if (s[i] == '\\') { return [self valueForKey:key]; } i += 1; }
@@ -310,9 +328,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     if (self.type != JSONTypeObject) { return NO; }
     [self open];
-    UInteger i = [self place:key]; if (i < _marks.count) { self.elements[i] = value; return YES; }
+    UInteger i = [self place:key]; if (i < _elements.count) { self.elements[i] = value; return YES; }
     [self addKeyOf:key from:0 to:key.length]; [self.elements addObject:value];
-    if (self.slots != nil) { if (self.slots.count >= 2 * _marks.count) { [self note:i]; } }
+    if (self.slots != nil) { if (self.slots.count >= 2 * _elements.count) { [self note:i]; } }
     return YES;
 }
 - (BOOL)setString:(String *)s forKey:(String *)key { return [self setValue:[JSON valueWithString:s] forKey:key]; }
@@ -323,8 +341,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     if (self.type != JSONTypeObject) { return NO; }
     [self open];
-    UInteger i = [self place:key]; if (i == _marks.count) { return NO; }
-    UInteger a = i == 0 ? 0 : (UInteger)_marks[i - 1]; UInteger n = (UInteger)_marks[i] - a;
+    UInteger i = [self place:key]; if (i == _elements.count) { return NO; }
+    [self markAll]; UInteger a = i == 0 ? 0 : [self endOf:i - 1]; UInteger n = [self endOf:i] - a;
     for (UInteger j = a; j + n < _letters.count; j++) { _letters[j] = _letters[j + n]; }
     for (UInteger j = 0; j < n; j++) { [_letters removeLastObject]; }
     [_marks removeObjectAtIndex:i]; for (UInteger j = i; j < _marks.count; j++) { _marks[j] = _marks[j] - (int)n; }
@@ -449,7 +467,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         while (i < n && s[i] != ':') { i += 1; }
         i += 1; while (i < n && (s[i] == ' ' || s[i] == '\n' || s[i] == '\t' || s[i] == '\r')) { i += 1; }
         self.at = i; JSON *one = [self known:s]; i = self.at;
-        if (!isPlain) { [v setValue:one forKey:key]; many = v.marks.count; continue; }
+        if (!isPlain) { [v setValue:one forKey:key]; many = v.elements.count; continue; }
         // of keys that are there more than once the last one counts, at the place of the first
         UInteger same = [v sameAs:s from:a to:b];
         if (same < many) { v.elements[same] = one; } else { [v addKeyOf:s from:a to:b]; [v.elements addObject:one]; many += 1; }
@@ -461,7 +479,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (c == '{' || c == '[') {
         // what is in it is left for later
         UInteger k = self.number; UInteger end = (UInteger)self.source.slots[k] - self.before;
-        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; later.source = self.source; later.number = k;
+        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; later.source = self.source; later.number = (UInt64)k;
         later.text = [s substringWithRange:MakeRange(i, end - i)]; self.at = end; self.number = (UInteger)self.source.elements[0].slots[k]; return later;
     }
     if (c == '"') { JSON *v = [[JSON alloc] init]; v.type = JSONTypeString; v.text = [self string:s]; return v; }
@@ -518,7 +536,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (s[self.at] != '"') { return [self wrong:@"a key in quotes is expected here"]; }
         // most keys are plain and few: they are taken from the text without a string for them
         UInteger a = self.at + 1; UInteger b = a; while (b < s.length && s[b] >= 0x20 && s[b] < 0x80 && s[b] != '"' && s[b] != '\\') { b += 1; }
-        BOOL isPlain = v.marks.count < 8 && b < s.length && s[b] == '"'; String *key = @"";
+        BOOL isPlain = v.elements.count < 8 && b < s.length && s[b] == '"'; String *key = @"";
         if (isPlain) { self.at = b + 1; } else { key = [self string:s]; if (self.reason.length > 0) { return v; } }
         [self skip:s]; if (self.at >= s.length) { return [self wrong:@"the text ends inside an object"]; }
         if (s[self.at] != ':') { return [self wrong:@"`:` is expected here"]; }
