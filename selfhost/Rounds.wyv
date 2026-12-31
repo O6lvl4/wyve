@@ -34,7 +34,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 /// `s = s + e`, or `nil`
 + (Summing *)added:(Code *)c;
 /// The statements without what does nothing
-+ (MutableArray<Code *> *)listed:(Array<Code *> *)all;
++ (MutableArray<Code *> *)inOrder:(Array<Code *> *)all;
 /// What the loop counts, in place of it; `nil` if it is another one
 + (MutableArray<Code *> *)count:(Code *)loop;
 + (MutableArray<Code *> *)run:(Array<Code *> *)all;
@@ -154,13 +154,13 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (![Bitwise is:v.parts[0] type:c.type variable:c.name]) { return nil; }
     Summing *a = [[Summing alloc] init]; a.type = c.type; a.name = c.name; a.value = v.parts[1]; return a;
 }
-+ (MutableArray<Code *> *)listed:(Array<Code *> *)all { MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { if (c.kind != AssumeCode) { [out addObject:c]; } } return out; }
++ (MutableArray<Code *> *)inOrder:(Array<Code *> *)all { MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { if (c.kind != AssumeCode) { [out addObject:c]; } } return out; }
 + (MutableArray<Code *> *)count:(Code *)loop
 {
     Val *c = loop.values[0]; Number t = c.type;
     if (c.kind != CmpVal || (t != UInt32Number && t != UInt64Number) || (c.op != NotEqual && c.op != Greater)) { return nil; }
     if (c.parts[0].kind != VarVal || ![Bitwise is:c.parts[1] number:0]) { return nil; }
-    String *x = c.parts[0].name; MutableArray<Code *> *all = [Bitwise listed:loop.body];
+    String *x = c.parts[0].name; MutableArray<Code *> *all = [Bitwise inOrder:loop.body];
     if (all.count != 2) { return nil; }
     Code *one = all[0]; Code *two = all[1]; BOOL first = one.kind == SetCode && one.type == t && [one.name isEqualToString:x]; BOOL second = two.kind == SetCode && two.type == t && [two.name isEqualToString:x];
     if (first == second) { return nil; }
@@ -171,7 +171,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
         if (![Bitwise is:sum.value number:1]) { return nil; }
     } else if (second && [Bitwise halves:goes type:t of:x]) {
         if (other.kind == IfCode) {
-            Val *test = other.values[0]; MutableArray<Code *> *then = [Bitwise listed:other.body];
+            Val *test = other.values[0]; MutableArray<Code *> *then = [Bitwise inOrder:other.body];
             if (test.kind != CmpVal || other.otherwise.count > 0 || then.count != 1) { return nil; }
             if (![Bitwise isLowest:test.parts[0] type:t of:x]) { return nil; }
             if (!(test.op == Equal && [Bitwise is:test.parts[1] number:1]) && !(test.op == NotEqual && [Bitwise is:test.parts[1] number:0])) { return nil; }
