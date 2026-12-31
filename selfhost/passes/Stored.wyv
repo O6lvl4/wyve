@@ -14,7 +14,7 @@
 #import "../Shapes.wyv"
 #import "../Storage.wyv"
 #import "../Subscripts.wyv"
-#import "Apart.wyv"
+#import "../OwnNames.wyv"
 #import "Adding.wyv"
 
 /// A call on its way out of the function at hand, as `sent:want:` puts it together
@@ -229,7 +229,7 @@
 + (void)pointersTo:(String *)of level:(UInteger)level in:(Array<Stmt *> *)body names:(MutableArray<String *> *)names levels:(MutableArray<UInteger> *)levels;
 + (String *)name:(String *)x level:(UInteger)level;
 + (MutableArray<Stmt *> *)byLevel:(Array<String *> *)names level:(UInteger)level in:(Array<Stmt *> *)body;
-- (void)kinds:(Array<Stmt *> *)body into:(Apart *)a;
+- (void)kinds:(Array<Stmt *> *)body into:(OwnNames *)a;
 - (BOOL)function:(Array<Stmt *> *)was out:(MutableArray<Stmt *> *)out;
 - (Sig *)signature;
 @end
@@ -2004,7 +2004,7 @@
     return named;
 }
 /// Which kinds of variables each name stands for, in the order of the text
-- (void)kinds:(Array<Stmt *> *)body into:(Apart *)a
+- (void)kinds:(Array<Stmt *> *)body into:(OwnNames *)a
 {
     // what comes a second time in one place says something about the same variable, such as that it is `const`
     MutableArray<String *> *here = [MutableArray array];
@@ -2019,7 +2019,7 @@
 {
     Sig *s = self.own.sig; self.holders = [self parametersOf:self.own]; MutableArray<Stmt *> *body = [[self withOwn:was] mutableCopy];
     // a variable of another kind with the same name, elsewhere in the function, gets a name of its own
-    Apart *a = [[Apart alloc] init]; a.shapes = self.shapes;
+    OwnNames *a = [[OwnNames alloc] init]; a.shapes = self.shapes;
     for (Param *p in s.params) {
         Owner *h = [self owner:p.name]; Meaning *m = [Meaning of:p.name]; [a.all addObject:m];
         String *kind = @""; if (h) { kind = h.single ? h.type : [@"*" stringByAppendingString:h.type]; } [m.kinds addObject:kind];
