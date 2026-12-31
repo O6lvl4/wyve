@@ -376,6 +376,20 @@ fn talk(dir: &Folder, prog: &Prog, ir: &str) -> S<bool> {
     for (_, d) in prog.iter() {
         let k = match d {
             Def::Kernel(k) => k,
+            Def::Fun(f) if f.lanes => {
+                let mut g = f.clone();
+                wyve::opt::in_lanes(&mut g, machine().asking);
+                let want = wyve::lanes::many(&g);
+                if want == 0 {
+                    println!("{}: @vectorize(require) goes one round after the other, which is faster here: without AVX2, vectors have no products of 64 bits. For x86, WYVE_CPU says which CPU it is for", f.symbol);
+                    continue;
+                }
+                let done = record.split("--- !").filter(|d| d.starts_with("Passed") && field(d, "Name").as_deref() == Some("Vectorized")
+                    && field(d, "Function").as_deref() == Some(f.symbol.as_str()) && field(d, "VectorizationFactor").as_deref() == Some("8")).count();
+                // on x86 it may write out the eight and then join them again, of which the record says nothing
+                println!("{}: @vectorize(require) goes eight rounds at once{}", f.symbol, if done >= want { ", each a step of LLVM's vectors" } else { ", written out by LLVM" });
+                continue;
+            }
             _ => continue,
         };
         let (width, interleave) = match &k.vectorize {

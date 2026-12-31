@@ -1982,7 +1982,9 @@ same to the last bit, every check stays, and where one fails the program stops a
   three to eight tenths. With ten or fewer it is often slower, up to three times, as a processor already works on several such
   rounds side by side. Where one of eight goes on for far longer than the rest, it took up to five times as long. So measure it.
 - Whole numbers with 64 bits that are multiplied in the inner loop go one after the other on Arm, and on an x86 without AVX2,
-  where that is faster. So does everything in WebAssembly and on small processors, which have no vectors here.
+  where that is faster. So does everything in WebAssembly and on small processors, which have no vectors here. With
+  `WYVE_CPU=x86-64-v3` or `native` they go eight at once: counting the steps of `n * 3 + 1` took 0.80 to 0.87 of the time, and
+  from 0.64 to 1.05 with `native`. `wyvec talk` says which it is.
 - The outer loop counts up by one. A round of it takes nothing from the one before, but for what is added up after the inner loop.
 - In the inner loop there are variables, `if` and `break`, but no arrays, no calls but `sqrt`, `fabs`, `floor`, `ceil` and `trunc`, and
   whole numbers are multiplied, divided and shifted only by known ones. Read an array before it, and store after it, into one
