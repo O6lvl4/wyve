@@ -19,16 +19,13 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @property (strong) MutableArray<String *> *names;
 // for an object with many keys: where each is, and one more, by its hash
 @property (strong) MutableArray<int> *slots;
-// An array or an object that was read and not asked yet begins at the byte `from` of the text of `source`, and is the one with the `number`, in the order in
-// which they begin. `open` makes what is in it, and forgets the source. A source is none of the values: it has the whole text, in `bytes`. The array or object with
-// the number `k` ends before the byte `slots[k]`, and the first that begins after that has the number `after[k]`.
+// An array or an object that was read and not asked yet has its own part of the text in `text`, a `source`, and the `number` that it has among all of the
+// whole text, in the order in which they begin. `open` makes what is in it, and forgets the source. A source is none of the values. In the whole text, the
+// one with the number `k` ends before the byte `slots[k]`, the first that begins after that is `elements[0].slots[k]`, and `elements[1].slots[k]` are in it.
+// So it is because each value has all of these properties: more of them would make every value larger.
 @property (strong) JSON *source;
-@property (strong) MutableArray<int> *after;
-@property (strong) MutableArray<Byte> *bytes;
-@property UInteger from;
 @property UInteger number;
 - (void)open;
-- (String *)from:(UInteger)start to:(UInteger)end;
 + (Result<JSON *> *)JSONWithString:(String *)text;
 + (JSONError)errorInString:(String *)text;
 + (JSON *)null;
@@ -95,7 +92,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // where that says no: what it does not know is left to that.
 @interface Wyve$JSONGlance
 @bounds(b: n)
-+ (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text ends:(MutableArray<int> *)ends next:(MutableArray<int> *)next;
++ (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text ends:(MutableArray<int> *)ends next:(MutableArray<int> *)next counts:(MutableArray<int> *)counts;
 @end
 
 @interface Wyve$JSONWriter
@@ -123,10 +120,11 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     // a short one is made at once
     if (text.length > 200 && text.length < 2000000000 && (text[0] == '{' || text[0] == '[')) {
-        MutableArray<int> *ends = [MutableArray array]; MutableArray<int> *next = [MutableArray array];
-        if ([Wyve$JSONGlance at:text.bytes count:text.length text:text ends:ends next:next]) {
-            JSON *all = [JSON null]; MutableArray<Byte> *bytes = [MutableArray arrayWithCapacity:text.length]; [bytes addObjectsFromArray:text]; all.bytes = bytes; all.slots = ends; all.after = next;
-            JSON *later = [JSON null]; later.type = text[0] == '{' ? JSONTypeObject : JSONTypeArray; later.source = all; return [Result value:later];
+        MutableArray<int> *ends = [MutableArray array]; MutableArray<int> *next = [MutableArray array]; MutableArray<int> *counts = [MutableArray array];
+        if ([Wyve$JSONGlance at:text.bytes count:text.length text:text ends:ends next:next counts:counts]) {
+            JSON *after = [JSON null]; after.slots = next; JSON *many = [JSON null]; many.slots = counts;
+            JSON *all = [JSON array]; all.slots = ends; [all.elements addObject:after]; [all.elements addObject:many];
+            JSON *later = [JSON null]; later.type = text[0] == '{' ? JSONTypeObject : JSONTypeArray; later.text = text; later.source = all; return [Result value:later];
         }
     }
     Wyve$JSONReader *r = [Wyve$JSONReader reader]; JSON *v = [r whole:text];
@@ -144,21 +142,14 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     }
     return e;
 }
-// Bytes of the text of a source. They are in an array, as a message to a string that an object has copies all of it first.
-- (String *)from:(UInteger)start to:(UInteger)end
-{
-    MutableArray<Byte> *part = [MutableArray arrayWithCapacity:end - start]; for (UInteger i = start; i < end; i++) { [part addObject:_bytes[i]]; }
-    return [String stringWithBytes:part length:part.count];
-}
 - (void)open
 {
     if (self.source == nil) { return; }
-    // only its own part of the text is taken out of it, as that may be long
-    JSON *all = self.source; UInteger end = (UInteger)all.slots[self.number]; String *part = [all from:self.from to:end];
-    Wyve$JSONReader *r = [Wyve$JSONReader reader]; r.source = all; r.before = self.from; r.number = self.number + 1;
+    JSON *all = self.source; String *part = self.text; Wyve$JSONReader *r = [Wyve$JSONReader reader];
+    r.source = all; r.before = (UInteger)all.slots[self.number] - part.length; r.number = self.number + 1;
     JSON *made = self.type == JSONTypeObject ? [r members:part depth:0] : [r elements:part depth:0];
     self.elements = made.elements; if (self.type == JSONTypeObject) { self.names = made.names; self.slots = made.slots; }
-    self.source = nil;
+    self.source = nil; self.text = @"";
 }
 - (Result<String *> *)asString { if (self.type != JSONTypeString) { return [Result error:WrongType]; } return [Result value:self.text]; }
 // `3.0` and `3e2` are whole numbers, too
@@ -179,7 +170,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     return [Result value:x.value];
 }
 - (Result<BOOL> *)asBool { if (self.type != JSONTypeBool) { return [Result error:WrongType]; } return [Result value:self.truth]; }
-- (UInteger)count { [self open]; return self.type == JSONTypeArray || self.type == JSONTypeObject ? self.elements.count : 0; }
+- (UInteger)count { if (self.source != nil && self.type == JSONTypeArray) { return (UInteger)self.source.elements[1].slots[self.number]; } [self open]; return self.type == JSONTypeArray || self.type == JSONTypeObject ? self.elements.count : 0; }
 - (Array<JSON *> *)allValues { [self open]; MutableArray<JSON *> *all = [MutableArray array]; for (UInteger i = 0; i < [self count]; i++) { [all addObject:self.elements[i]]; } return all; }
 - (Array<String *> *)allKeys
 {
@@ -270,7 +261,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @end
 
 @implementation Wyve$JSONGlance
-+ (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text ends:(MutableArray<int> *)ends next:(MutableArray<int> *)next
++ (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text ends:(MutableArray<int> *)ends next:(MutableArray<int> *)next counts:(MutableArray<int> *)counts
 {
     int open[512]; UInteger depth = 0; UInteger i = 0;
     // 0: a value, 1: a value or `]`, 2: a key or `}`, 3: a key, 4: what comes after a value
@@ -282,9 +273,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (want == 4) {
             if (depth == 0) { return NO; }
             int k = open[depth - 1]; BOOL inObject = ends[(UInteger)k] == 1; i += 1;
-            if (c == ',') { want = inObject ? 3 : 0; continue; }
+            if (c == ',') { counts[(UInteger)k] += 1; want = inObject ? 3 : 0; continue; }
             if (c != (inObject ? '}' : ']')) { return NO; }
-            ends[(UInteger)k] = (int)i; next[(UInteger)k] = (int)ends.count; depth -= 1; continue;
+            ends[(UInteger)k] = (int)i; next[(UInteger)k] = (int)ends.count; counts[(UInteger)k] += 1; depth -= 1; continue;
         }
         if (c == '"') {
             i += 1;
@@ -319,7 +310,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (c == '{' || c == '[') {
             if (depth >= 512) { return NO; }
             // until its end is known, 1 stands for an object and 0 for an array
-            open[depth] = (int)ends.count; depth += 1; [ends addObject:c == '{' ? 1 : 0]; [next addObject:0]; want = c == '{' ? 2 : 1; i += 1; continue;
+            open[depth] = (int)ends.count; depth += 1; [ends addObject:c == '{' ? 1 : 0]; [next addObject:0]; [counts addObject:0]; want = c == '{' ? 2 : 1; i += 1; continue;
         }
         want = 4;
         if (c == 't') { if (i + 4 > n || b[i + 1] != 'r' || b[i + 2] != 'u' || b[i + 3] != 'e') { return NO; } i += 4; continue; }
@@ -361,8 +352,13 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     [self skip:s]; if (self.at >= s.length) { return [self wrong:@"the text ends where a value is expected"]; }
     Byte c = s[self.at];
     if (self.source != nil && (c == '{' || c == '[')) {
-        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; later.source = self.source; later.from = self.before + self.at; later.number = self.number;
-        self.at = (UInteger)self.source.slots[later.number] - self.before; self.number = (UInteger)self.source.after[later.number]; return later;
+        // a large one is left for later, and a small one is made with the one that it is in
+        UInteger k = self.number; UInteger end = (UInteger)self.source.slots[k] - self.before;
+        if (end - self.at > 4096) {
+            JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; later.source = self.source; later.number = k;
+            later.text = [s substringWithRange:MakeRange(self.at, end - self.at)]; self.at = end; self.number = (UInteger)self.source.elements[0].slots[k]; return later;
+        }
+        self.number = k + 1;
     }
     if (c == '{') { return [self members:s depth:depth]; }
     if (c == '[') { return [self elements:s depth:depth]; }
@@ -444,7 +440,11 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 }
 - (String *)string:(String *)text
 {
-    UInteger i = self.at + 1; UInteger start = i; UInteger end = text.length; MutableString *s = [MutableString string]; BOOL plain = YES;
+    UInteger i = self.at + 1; UInteger start = i; UInteger end = text.length;
+    // most have only letters of ASCII and no escape
+    while (i < end && text[i] >= 0x20 && text[i] < 0x80 && text[i] != '"' && text[i] != '\\') { i += 1; }
+    if (i < end && text[i] == '"') { self.at = i + 1; return [text substringWithRange:MakeRange(start, i - start)]; }
+    MutableString *s = [MutableString string]; BOOL plain = YES;
     while (YES) {
         if (i >= end) { self.at = end; [self wrong:@"the text ends inside a string"]; return @""; }
         Byte c = text[i];
