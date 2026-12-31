@@ -1,0 +1,807 @@
+# protocols
+== run 0 tests/protocols.wyv
+-- gives
+8.0 4.5
+3.5 3.0
+speaker
+tape
+3.0 3.0
+2.0
+1.0
+1.0 5.0
+12
+12.0 0.5
+3.5 3.5 2.5
+7.0
+== run 0 tests/protocols_more.wyv
+-- gives
+left 4
+12.0
+side B 6
+5.5
+dot 3
+348
+== run 0 tests/protocols_objects.wyv
+-- gives
+15 200 6
+2 20
+diesel
+electric
+badge
+diesel
+car
+335
+35
+3 50
+== check 1 a.wyv
+@protocol Named
+@property (readonly) int id2;
+@end
+@interface S : Struct <Named>
+@property float id2;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: `S` says that it is a `Named`, and has no `- id2`
+  --> @/a.wyv:4
+note: the protocol is at line 1
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (int)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+-- gives
+error: the `- play:` of `Speaker` is not that of the protocol `Player`: it is there with other types
+  --> @/a.wyv:8
+note: the protocol asks for it at line 2
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)plays:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+-- gives
+error: `Speaker` says that it is a `Player`, and has no `- play:`
+  --> @/a.wyv:4
+note: the protocol is at line 1
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to own]; }
+@end
+-- gives
+error: the protocol `Player` has no `- own`, and more is not known of an `id<Player>`
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return to.gain; }
+@end
+-- gives
+error: the protocol `Player` has no `- gain`, and more is not known of an `id<Player>`
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return to.own; }
+@end
+-- gives
+error: the protocol `Player` has no `- own`, and more is not known of an `id<Player>`
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { Speaker s = to; return 0; }
+@end
+-- gives
+error: all that is known of `to` is that it is a `Player`: it can get messages, and be passed on as an `id<Player>`. It may be a `Speaker`, and that is no object
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { float (^f)(float) = ^(float y) { return to.gain; }; return f(x); }
+@end
+-- gives
+error: the protocol `Player` has no `- gain`, and more is not known of an `id<Player>`
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { to.gain = 2; return 0; }
+@end
+-- gives
+error: all that is known of `to` is that it is a `Player`, so it cannot be changed here
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { auto s = to; return 0; }
+@end
+-- gives
+error: all that is known of `to` is that it is a `Player`: it can get messages, and be passed on as an `id<Player>`. It may be a `Speaker`, and that is no object
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+typedef struct { float a; } T;
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+int main(void) { Speaker s = {2.0f}; T t = {1.0f}; [Bus send:1.0f to:t]; return 0; }
+-- gives
+error: `T` does not say that it is a `Player`
+  --> @/a.wyv:18
+note: `@interface T : Struct <Player>` does, if it has the methods of `Player`
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+int main(void) { Speaker s = {2.0f}; [Bus send:1.0f to:3]; return 0; }
+-- gives
+error: a number is no `Player`: only a struct or an object can say that it is one
+  --> @/a.wyv:17
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+int main(void) { Speaker s = {2.0f}; MutableArray<Speaker> *a = [MutableArray array]; [Bus send:1.0f to:a]; return 0; }
+-- gives
+error: an `id<Player>` is one `Player`, and this holds several
+  --> @/a.wyv:17
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+int main(void) { Speaker s = {2.0f}; [Bus send:1.0f to:@"a"]; return 0; }
+-- gives
+error: `String` does not say that it is a `Player`
+  --> @/a.wyv:17
+== check 1 a.wyv
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+int main(void) { Speaker s = {2.0f};  return 0; }
+-- gives
+error: there is no `@protocol Player`
+  --> @/a.wyv:1
+== check 1 a.wyv
+@interface Speaker : Struct
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+-- gives
+error: there is no `@protocol Player`
+  --> @/a.wyv:9
+== check 1 a.wyv
+@protocol A
+@property int a;
+- (int)a;
+@end
+int main(void) { return 0; }
+-- gives
+error: `- a` is twice in the protocol `A`
+  --> @/a.wyv:3
+note: the other is at line 2
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface X <Player>
+@end
+-- gives
+error: only a struct or an object can be a `Player`, as nothing else is a value that is passed: `@interface X : Struct <Player>`
+  --> @/a.wyv:4
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Player : Struct 
+@property float gain;
+@end
+@implementation Player
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+-- gives
+error: `Player` is already a protocol
+  --> @/a.wyv:4
+note: the other is at line 1
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }
+-- gives
+error: no object is a `Player`: there is no `@interface … : Object <Player>`
+  --> @/a.wyv:11
+== check 3 a.wyv
+@protocol A
+@property Array<int> *xs;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: an array or a dictionary as a property in a protocol is not implemented yet
+  --> @/a.wyv:2
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player> *)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player> *)to { return 0; }
+@end
+-- gives
+error: an `id<Player>` has no `*`: `(id<Player>)x`
+  --> @/a.wyv:12
+== check 3 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player, Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player, Player>)to { return 0; }
+@end
+-- gives
+unsupported: an `id` with more than one protocol is not implemented yet
+  --> @/a.wyv:12
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Y
++ (id<Player>)y;
+@end
+-- gives
+error: no object is a `Player`: there is no `@interface … : Object <Player>`
+  --> @/a.wyv:12
+== check 3 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Y : Struct
+@property id<Player> y;
+@end
+-- gives
+unsupported: an `id<…>` in a struct: an `Object` can have one. This is not implemented yet
+  --> @/a.wyv:12
+== check 3 a.wyv
+@protocol Q
+@optional
+@property int x;
+@end
+-- gives
+unsupported: a property that is `@optional` is not implemented yet
+  --> @/a.wyv:3
+== check 3 a.wyv
+@protocol Q
++ (void)x;
+@end
+-- gives
+unsupported: a `+` method in a protocol is not implemented yet
+  --> @/a.wyv:2
+== check 1 a.wyv
+@protocol Q
+@vectorize(require)
+- (void)x;
+@end
+-- gives
+error: a protocol says `@bounds` and `@effect` of its methods; `@vectorize` is up to each type
+  --> @/a.wyv:2
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@protocol Q
+- (int)q;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Z
++ (int)z:(id<Q>)a;
+@end
+@implementation Z
++ (int)z:(id<Q>)a { return [a q]; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [Z z:to]; }
+@end
+int main(void) { Speaker s = {2.0f};  return 0; }
+-- gives
+error: `id<Player>` does not say that it is a `Q`
+  --> @/a.wyv:24
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to nope]; }
+@end
+-- gives
+error: the protocol `Player` has no `- nope`, and more is not known of an `id<Player>`
+  --> @/a.wyv:8
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return y; }
+@end
+int main(void) { Speaker s = {2.0f};  return 0; }
+-- gives
+error: `y` is not defined
+  --> @/a.wyv:15
+== check 1 a.wyv
+@protocol Q
+@bounds(a: n)
+- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;
+@end
+@interface T : Struct <Q>
+@property int k;
+@bounds(a: m)
+- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m;
+@end
+@implementation T
+- (int)q:(const int *)a count:(UInteger)n and:(UInteger)m { return 1; }
+@end
+-- gives
+error: the `- q:count:and:` of `T` is not that of the protocol `Q`: it is there with other promises, `@bounds` or `@effect`
+  --> @/a.wyv:8
+note: the protocol asks for it at line 3
+== check 1 a.wyv
+@protocol Player
+- (float)play:(float)x;
+@end
+@interface Speaker : Struct <Player>
+@property float gain;
+@end
+@implementation Speaker
+- (float)play:(float)x { return x * _gain; }
+- (float)own { return 1; }
+@end
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+@implementation Bus
+@end
+int main(void) { Speaker s = {2.0f};  return 0; }
+-- gives
+error: kernel `send:to:` is declared in @interface Bus but never implemented
+  --> @/a.wyv:12
+== check 1 a.wyv
+@protocol Named
+@property int id2;
+@end
+@interface S : Struct <Named>
+@property (readonly) int id2;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: `id2` of `S` is `readonly`, and the protocol `Named` asks for one that can be set
+  --> @/a.wyv:4
+== check 1 a.wyv
+@protocol Named
+@property (readonly) int id2;
+@end
+@interface S : Struct <Named>
+@property int k;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: `S` says that it is a `Named`, and has no `- id2`
+  --> @/a.wyv:4
+note: the protocol is at line 1
+== check 1 a.wyv
+@interface A : Struct
+@property int k;
+@property A a;
+@end
+int main(void) { A a = {1}; Log(@"%d", a.k); return 0; }
+-- gives
+error: a `A` cannot be inside itself: `A` has one as `a`
+  --> @/a.wyv:1
+== check 1 a.wyv
+@protocol Named
+@property int id2;
+@end
+@interface S : Struct <Named>
+@property int k;
+@end
+@implementation S
+- (int)id2 { return 1; }
+@end
+int main(void) { return 0; }
+-- gives
+error: `S` says that it is a `Named`, and has no `- setId2:`
+  --> @/a.wyv:4
+note: the protocol is at line 1
+== check 1 a.wyv
+@interface A : Struct
+@property A a;
+@end
+@interface T
+@async
++ (A)of:(int)n;
+@end
+@implementation T
++ (A)of:(int)n { A a; return a; }
+@end
+int main(void) { return 0; }
+-- gives
+error: a `A` cannot be inside itself: `A` has one as `a`
+  --> @/a.wyv:1
+== check 1 a.wyv
+@interface A : Struct
+@property int k;
+@property B b;
+@end
+@interface B : Struct
+@property A a;
+@end
+int main(void) { A a = [A new]; Log(@"%d", a.k); return 0; }
+-- gives
+error: a `A` cannot be inside itself: `B` has one as `a`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@protocol A <B>
+@end
+@protocol B <A>
+@end
+@interface S : Struct <A>
+@property int id2;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: the protocol `A` takes in itself
+  --> @/a.wyv:1
+== check 1 a.wyv
+@protocol A <Nope>
+@end
+@interface S : Struct <A>
+@property int id2;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: there is no `@protocol Nope`
+  --> @/a.wyv:1
+== check 1 a.wyv
+@protocol Named
+@property (readonly) int id2;
+@end
+@protocol B <Named>
+- (float)id2;
+@end
+@interface S : Struct <B>
+@property int id2;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: `B` and `Named`, which it takes in, have a `- id2` with other types
+  --> @/a.wyv:4
+== check 1 a.wyv
+@protocol Named
+@property (readonly) int id2;
+@end
+@protocol B <Named>
+- (int)b;
+@end
+@interface S : Struct <B>
+@property int id2;
+@end
+@implementation S
+
+@end
+int main(void) { return 0; }
+-- gives
+error: `S` says that it is a `B`, and has no `- b`
+  --> @/a.wyv:7
+note: the protocol is at line 4
+== check 3 a.wyv
+@protocol A
+@property (getter=isOn) BOOL on;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: `getter=` and `setter=` in a protocol is not implemented yet
+  --> @/a.wyv:2
+== check 1 a.wyv
+@protocol Named
+@property (readonly) int id2;
+@end
+@interface X
+@end
+@implementation X
+@end
+@interface X (Y) <Named>
+@end
+int main(void) { return 0; }
+-- gives
+error: only a struct or an object can be a `Named`, as nothing else is a value that is passed
+  --> @/a.wyv:8
+== check 1 a.wyv
+@protocol Named
+@property int id2;
+@end
+@interface S : Struct <Named>
+@property int id2;
+@end
+@implementation S
+
+@end
+@interface T
++ (void)t:(id<Named>)a;
+@end
+@implementation T
++ (void)t:(id<Named>)a { a.id2 = 3; }
+@end
+int main(void) { return 0; }
+-- gives
+error: all that is known of `a` is that it is a `Named`, so it cannot be changed here: a `S` is one too, and a struct is passed as a copy
+  --> @/a.wyv:14
+== check 1 a.wyv
+@protocol Named
+@property int id2;
+@end
+@interface S : Struct <Named>
+@property int id2;
+@end
+@implementation S
+
+@end
+@interface T
++ (void)t:(id<Named>)a;
+@end
+@implementation T
++ (void)t:(id<Named>)a { [a setId2:3]; }
+@end
+int main(void) { return 0; }
+-- gives
+error: the protocol `Named` has no `- setId2:`, and more is not known of an `id<Named>`
+  --> @/a.wyv:14

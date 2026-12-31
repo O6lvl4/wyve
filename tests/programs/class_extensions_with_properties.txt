@@ -1,0 +1,53 @@
+# class extensions with properties
+== run 0 tests/class_extras.wyv
+-- gives
+Not enough money
+ 1. +100.00 Salary
+ 2. -30.50 Books
+Balance: 69.50
+Hello, you 2 1 5 30
+== check 1 a.wyv
+@interface C : Struct
+@property int n;
+@end
+@interface C ()
+@property int n;
+@end
+int main(void) {  return 0; }
+-- gives
+error: `n` is already a property of `C`
+  --> @/a.wyv:4
+== check 1 a.wyv
+@interface C : Struct
+@property (readonly) int n;
+@end
+@interface C ()
+@property (readwrite) int n;
+@end
+int main(void) { C c = [C new]; c.n = 5; return 0; }
+-- gives
+error: `n` of `C` is `readonly`
+  --> @/a.wyv:7
+note: a method of `C` changes it as `_n`
+== check 1 a.wyv
+@interface C : Struct
+@property int n;
+@end
+@implementation C { int count; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: a variable of a class begins with `_`, so that it is plain what `count` is: `_count`
+  --> @/a.wyv:4
+== check 1 a.wyv
+@interface C : Struct
+@property int n;
+@end
+@interface C ()
+@property (readonly) int m;
+@end
+int main(void) { C c = [C new]; c.m = 5; return 0; }
+-- gives
+error: `m` of `C` is `readonly`
+  --> @/a.wyv:7
+note: a method of `C` changes it as `_m`

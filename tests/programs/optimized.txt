@@ -1,0 +1,15 @@
+# optimized
+== build 0 tests/fast.wyv
+-- gives
+in Fast_sum_…: 1+  = add i64 
+in Fast_sumBytes_…: 1+  = add i64 
+in Fast_sumScaled_…: 1+  = add i64 
+in Fast_partition_…: 1+ @llvm.assume
+in Fast_squeeze_…: 1+ @llvm.assume
+in Fast_quick_…: 1+ @llvm.assume
+in Fast_drift_…: none @llvm.assume
+in Fast_primesBelow_…: 1+ , 4294967295
+in Fast_primesBelow_…: 1+ icmp ult i64 0, 0
+in Fast_sieve_…: 1+ , 4294967295
+in Fast_sieve_…: 1+ icmp ult i64 0, 0
+in Fast_squeeze_…: first  = icmp … i32 | call void @llvm.assume

@@ -1,0 +1,93 @@
+# strings that structs own
+== run 0 a.wyv
+// Strings that each struct has for itself: a name for one, or a part of it, stays what it was when the struct gets another.
+@interface P : Struct
+@property String *name;
+@property int n;
+@end
+@interface P ()
+- (String *)title;
+- (void)rename:(String *)s;
+- (int)count:(String *)s;
+@end
+@implementation P
+- (String *)title { return self.name; }
+- (void)rename:(String *)s { self.name = @"XXXX"; self.name = s; }
+- (int)count:(String *)s { self.name = @"zz"; return (int)s.length + (s[0] == 'z' ? 100 : 0); }
+@end
+int main(void) {
+    P p = [P new]; p.name = @"hello world";
+    String *s = p.name; String *t = [p.name substringFrom:6 length:5]; String *u = [p title];
+    p.name = @"changed";
+    Log(@"%@ %@ %@ %@", s, t, u, p.name);
+    P q = p; q.name = [q.name substringFrom:3 length:4]; Log(@"%@ %@", p.name, q.name);
+    [p rename:p.name]; Log(@"%@", p.name);
+    [p rename:[p title]]; Log(@"%@", p.name);
+    int k = [p count:p.name]; Log(@"%d %@", k, p.name);
+    String *w = @""; for (int i = 0; i < 3; i++) { Log(@"%@", w); p.name = [String stringWithFormat:@"r%d", i]; w = p.name; p.name = @"gone"; }
+    Log(@"%@ %zu %d", w, p.name.length, (int)p.name[1]);
+    return 0;
+}
+-- gives
+hello world world hello world changed
+changed nged
+changed
+changed
+7 zz
+
+r0
+r1
+r2 4 111
+== run 0 a.wyv
+// Strings that each struct has for itself: a name for one, or a part of it, stays what it was when the struct gets another.
+@interface P : Struct
+@property (strong) String *name;
+@property int n;
+@end
+@interface P ()
+- (String *)title;
+- (void)rename:(String *)s;
+- (int)count:(String *)s;
+@end
+@implementation P
+- (String *)title { return self.name; }
+- (void)rename:(String *)s { self.name = @"XXXX"; self.name = s; }
+- (int)count:(String *)s { self.name = @"zz"; return (int)s.length + (s[0] == 'z' ? 100 : 0); }
+@end
+int main(void) {
+    P p = [P new]; p.name = @"hello world";
+    String *s = p.name; String *t = [p.name substringFrom:6 length:5]; String *u = [p title];
+    p.name = @"changed";
+    Log(@"%@ %@ %@ %@", s, t, u, p.name);
+    P q = p; q.name = [q.name substringFrom:3 length:4]; Log(@"%@ %@", p.name, q.name);
+    [p rename:p.name]; Log(@"%@", p.name);
+    [p rename:[p title]]; Log(@"%@", p.name);
+    int k = [p count:p.name]; Log(@"%d %@", k, p.name);
+    String *w = @""; for (int i = 0; i < 3; i++) { Log(@"%@", w); p.name = [String stringWithFormat:@"r%d", i]; w = p.name; p.name = @"gone"; }
+    Log(@"%@ %zu %d", w, p.name.length, (int)p.name[1]);
+    return 0;
+}
+-- gives
+hello world world hello world changed
+changed nged
+changed
+changed
+7 zz
+
+r0
+r1
+r2 4 111
+== check 1 a.wyv
+@interface P : Struct
+@property String *s;
+@end
+@interface T
++ (int)f:(P)p;
+@end
+@implementation T
++ (int)f:(const P)p { p.s = @"a"; return 1; }
+@end
+int main(void) { P p = [P new]; [T f:p]; return 0; }
+-- gives
+error: `p` is `const`
+  --> @/a.wyv:8

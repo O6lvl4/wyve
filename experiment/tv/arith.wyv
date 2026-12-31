@@ -1,4 +1,4 @@
-// Kernels for tv.py: fma, subtraction and constants, several to a file.
+// Kernels for tv.wyv: fma, subtraction and constants, several to a file.
 
 @interface Arith
 @effect(reads(a, b, c), writes(result))

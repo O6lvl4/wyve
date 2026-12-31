@@ -1,0 +1,118 @@
+# dictionaries of structs
+== begins
+@interface P : Struct
+@property int n;
+@property String s;
+- (int)next;
+- (int)twice;
+@end
+@implementation P
+- (int)next { self.n++; return self.n; }
+- (int)twice { return self.n * 2; }
+@end
+int main(void)
+{
+    MutableDictionary<P> *d = [MutableDictionary<P> dictionary]; d[@"a"].n = 4;
+== ends
+    return 0;
+}
+== run 0 tests/tables.wyv
+-- gives
+3 16.75 1 0
+[] 0.0 0 0.0 3
+red: red! 5.00 -2..4 3
+blue: blue! 2.25 -2..4 20
+green: green! 10.00 -1..2 1
+pink: Pink 0.00 0..0 0
+copy: copy 4.50 7..8 2
+blue copy green pink red 1.67
+1 1 0 []
+34|12,34|  1|,34 |1
+<12><34>
+== run 0 a.wyv
+    Log(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);
+-- gives
+8 0 1
+== run 3 a.wyv
+    BOOL b = d.count > 9 && [d[@"a"] next] == 1;
+-- gives
+unsupported: `next` changes what is in a dictionary: send it in a statement of its own
+  --> @/a.wyv:14
+== run 0 a.wyv
+    [d[@"b"] next]; Log(@"%d %zu", d[@"b"].n, d.count);
+-- gives
+1 2
+== run 1 a.wyv
+    d[@"a"] += 1;
+-- gives
+error: a `P` has no `+`
+  --> @/a.wyv:14
+== run 1 a.wyv
+    d[@"a"].s += @"x";
+-- gives
+error: a string has no `+`; join them with `stringByAppendingString:`
+  --> @/a.wyv:14
+== run 1 a.wyv
+    d[@"a"].m = 1;
+-- gives
+error: `P` has no field `m`
+  --> @/a.wyv:14
+== run 1 a.wyv
+    d[@"a"] = 3;
+-- gives
+error: a `P` is needed here: a variable, or an element of an array
+  --> @/a.wyv:14
+== run 1 a.wyv
+    d[@"a"].n = @"x";
+-- gives
+error: a string cannot be used here
+  --> @/a.wyv:14
+== run 0 a.wyv
+    d[@"b"].n = (int)d.count; Log(@"%d", d[@"b"].n);
+-- gives
+1
+== run 0 a.wyv
+    d[@"b"].n = 3; for (String key in d) { Print(@"%@=%d ", key, d[key].n); } Log(@"");
+-- gives
+a=4 b=3 
+== run 1 a.wyv
+    Array<UInteger> *o = [d indexesSortedByValue];
+-- gives
+error: structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`
+  --> @/a.wyv:14
+== run 0 a.wyv
+    d[d[@"a"].s].n = d[@"a"].n + d[@"zz"].n; Log(@"%d %d", d[@""].n, [d containsKey:@"zz"]);
+-- gives
+4 0
+== run 0 a.wyv
+    d[@"a"] = d[@"none"]; Log(@"%d", d[@"a"].n);
+-- gives
+0
+== run 0 a.wyv
+    @autoreleasepool { d[@"new"].n = 1; } Log(@"%d", d[@"new"].n);
+-- gives
+1
+== run 0 a.wyv
+    Log(@"%d %.1f %d", [@" 	-12x" intValue], [@"  2.5" doubleValue], [@"" intValue]);
+-- gives
+-12 2.5 0
+== run stops a.wyv
+    Log(@"%@", [@"abc" substringToIndex:4]);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    Log(@"%@", [@"abc" substringFromIndex:4]);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+    Log(@"[%@][%@][%@]", [@"abc" substringFromIndex:3], [@" \t\n" stringByTrimmingWhitespace], [@"a b" stringByTrimmingWhitespace]);
+-- gives
+[][][a b]
+== run 0 a.wyv
+    Log(@"%zu %d", [@"abc" substringToIndex:2].length, [@"a=5" substringFromIndex:2].length == 1);
+-- gives
+2 1
+== run 0 a.wyv
+    for (String x in [@"" componentsSeparatedByString:@","]) { Print(@"<%@>", x); } Log(@"");
+-- gives
+<>

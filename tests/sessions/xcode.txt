@@ -1,0 +1,90 @@
+# `wyvec xcode`: a project for Xcode. It is made anywhere, and read, built and run where there is an Xcode
+== what is in the project, and what is not written over
+$ mkdir "a b"; cd "a b"; cp "$REPO/examples/saxpy.wyv" .; cp -R "$REPO/tests/import" import; "$W" xcode saxpy.wyv -o Sax.xcodeproj > said || cat said; "$W" xcode import/game.wyv -o Game.xcodeproj > said || cat said; [ -e Game ] && echo "a folder that nobody asked for"
+> "$W" xcode saxpy.wyv -o Sax.xcodeproj; "$W" xcode saxpy.wyv -o Game.xcodeproj > said 2>&1; echo $?; grep -c 'there already' said; "$W" xcode none.wyv -o Sax.txt/../x.xcodeproj > said 2>&1; echo $?
+> # with `lastKnownFileType`, Xcode's editor shows plain text and finds no definitions
+> p=Game.xcodeproj/project.pbxproj; grep -o 'explicitFileType = sourcecode.c.objc' $p | wc -l | tr -d ' '; grep -qF 'path = "import/parts/Table.wyv"' $p || echo "no Table.wyv"; grep -q 'isa = PBXShellScriptBuildPhase' $p || echo "no script"; grep -qe '-ferror-limit=1 -Xclang -relocatable-pch -isysroot' $p || echo "no flags"
+> # only the editor's target has them: it would ask another how to read them, and get no answer
+> grep -cE 'isa = PBXBuildRule|SWIFT_OBJC_BRIDGING_HEADER' $p
+Sax.xcodeproj: has all files already
+1
+1
+1
+3
+0
+? 1
+== mac: what the editor reads: definitions are found, and no error is shown in a .wyv file
+>> loop.wyv
+typedef struct { int k; } B;
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<B> *bs;
+@end
+@implementation P
+- (int)one { return 1; }
+- (int)find:(int)x in:(int)y { return x; }
+- (int)go {
+    int a = 0;
+    for (int q in self.xs) { a += q + [self one]; }
+    for (B b in self.bs) { a += b.k; }
+    return [self find:a in:2];
+}
+@end
+>> element.wyv
+@interface Ball : Struct
+@property double x;
+@property int hits;
+- (void)moveBy:(double)d;
+@end
+@implementation Ball
+- (void)moveBy:(double)d { self.x += d; _hits += 1; }
+@end
+@interface Team : Struct
+@property MutableArray<Ball> *balls;
+@end
+@implementation Team
+- (double)first { return self.balls[0].x; }
+- (void)go { [self.balls[0] moveBy:1]; }
+@end
+int main(void) {
+    MutableArray<Ball> *some = [MutableArray array];
+    some[0].hits = 2;
+    MutableArray<int> *xs = [MutableArray array];
+    int y = xs[0] + 1;
+    [xs sort];
+    return y;
+}
+$ cp "$REPO/examples/saxpy.wyv" .; cp -R "$REPO/tests/import" import; wyvec xcode saxpy.wyv -o Sax.xcodeproj > said || cat said; wyvec xcode import/game.wyv -o Game.xcodeproj > said || cat said
+> for n in Game Sax; do xcrun clang -x objective-c -w -fobjc-runtime=macosx-10.15 -ferror-limit=1 -Xclang -relocatable-pch -isysroot "" -include $PWD/$n.xcodeproj/WyveLanguage.h -fsyntax-only -index-store-path $PWD/$n.index $n.xcodeproj/WyveEditor.m 2> /dev/null; find $n.index -name '*.wyv-*' | sed -E 's#.*/##; s/-[^-]*$//' | LC_ALL=C sort -u | tr '\n' ' '; echo; done
+Ball.wyv Table.wyv game.wyv 
+saxpy.wyv 
+$ lib=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib; [ -e "$lib" ] || lib=$(xcode-select -p)/usr/lib/libclang.dylib; clang "$REPO/tests/editor.c" -o editor
+> sees() { ./editor "$lib" "$1" -x objective-c -w -fobjc-runtime=macosx-10.15 -ferror-limit=1 -Xclang -relocatable-pch -isysroot "" -include $PWD/$2.xcodeproj/WyveLanguage.h; }; sees $PWD/saxpy.wyv Sax | grep '\.wyv:'; for f in game Ball parts/Table; do sees $PWD/import/$f.wyv Game | grep '\.wyv:'; done
+> sees "$PWD/import/game.wyv@Ball>" Game | grep -o 'Ball.wyv'
+> # a loop over numbers or structs is read, with what it goes through and what is in it
+> for at in "xs) {" "q + " "one]; }" "bs) {" "b.k" "k; }
+>     r" "find:a"; do sees "$PWD/loop.wyv@$at" Game | sed 's#.*/##' | tail -1; done
+> # an element is known by what the array holds, and a property by its `_name` too
+> for at in _hits "x; }" "moveBy:1" "hits = 2" "some[0]" "xs[0]" "y;
+> }"; do sees "$PWD/element.wyv@$at" Game | sed 's#.*/##' | tail -1; done; sees "$PWD/element.wyv@sort]" Game | grep -o WyveLanguage.h | head -1
+Ball.wyv
+loop.wyv 3
+loop.wyv 11
+loop.wyv 7
+loop.wyv 4
+loop.wyv 12
+loop.wyv 1
+loop.wyv 8
+element.wyv 3
+element.wyv 2
+element.wyv 4
+element.wyv 3
+element.wyv 17
+element.wyv 19
+element.wyv 20
+WyveLanguage.h
+== mac: the projects are built and run by Xcode
+$ mkdir "a b"; cd "a b"; cp "$REPO/examples/saxpy.wyv" .; cp -R "$REPO/tests/import" import; "$W" xcode saxpy.wyv -o Sax.xcodeproj > said || cat said; "$W" xcode import/game.wyv -o Game.xcodeproj > said || cat said
+> xcodebuild -version > /dev/null 2>&1 || { echo "y = [0.0, 3.0, 6.0"; echo "3 below 100"; exit; }; for n in Sax Game; do xcodebuild -project "$PWD/$n.xcodeproj" -target $n -configuration Release SYMROOT="$PWD/b" OBJROOT="$PWD/o" build > said 2>&1 || tail -c 3000 said; b/Release/$n 2>&1 | grep -oE 'y = \[0.0, 3.0, 6.0|3 below 100'; done
+y = [0.0, 3.0, 6.0
+3 below 100

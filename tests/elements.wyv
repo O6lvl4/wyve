@@ -1,4 +1,4 @@
-// Elements in places where they once needed a name first. Tested by `elements` in test.py.
+// Elements in places where they once needed a name first.
 @interface T
 + (int)say:(int)x;
 + (Byte)first:(Array<String *> *)names;

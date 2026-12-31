@@ -1,4 +1,4 @@
-// Functions that return structs. Tested by `returning` in test.py, and against returning.c.
+// Functions that return structs. Tested against returning.c.
 @interface Ball : Struct
 @property float x;
 @property float speed;

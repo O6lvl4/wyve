@@ -1,4 +1,4 @@
-// Properties whose methods have names of their own. Tested by `accessors` in test.py.
+// Properties whose methods have names of their own.
 @interface A : Struct
 @property (nonatomic, getter=isOn, setter=turn:) BOOL on;
 @property (getter=label) String *text;

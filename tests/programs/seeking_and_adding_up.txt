@@ -1,0 +1,12 @@
+# seeking, and adding up
+== run stops tests/seeking_sums.wyv
+-- gives
+542967 541603 27162 -200031 643534 76864 966296 3.690063
+43 17 -72
+1234567 42 0
+5049 4950 570
+wyvec: the program was stopped by one of its run-time checks
+== build 0 tests/seeking_sums.wyv
+-- gives
+9 .found = alloca
+in Until_copy_count_what_: none .found

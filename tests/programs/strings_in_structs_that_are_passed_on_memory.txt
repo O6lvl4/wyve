@@ -1,0 +1,24 @@
+# strings in structs that are passed on, memory
+== exe 20MB 0 a.wyv
+typedef struct { int kind; String *text; } Tok;
+@interface T
++ (BOOL)has:(String *)word;
++ (int)uses:(Array<Tok> *)ts;
+@end
+@implementation T
++ (BOOL)has:(String *)word { return [word isEqualToString:@"x"]; }
++ (int)uses:(Array<Tok> *)ts
+{
+    int n = 0;
+    for (Tok t in ts) { n += t.kind; if (t.kind == 1 && [T has:t.text]) { return -1; } }
+    return n;
+}
+@end
+int main(void)
+{
+    MutableArray<Tok> *ts = [MutableArray array]; for (int i = 0; i < 1000; i++) { [ts addObject:(Tok){i % 2, @"some longer text for this"}]; }
+    int n = 0; for (int i = 0; i < 8000; i++) { n += [T uses:ts]; }
+    Log(@"%d", n); return 0;
+}
+-- gives
+4000000

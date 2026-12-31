@@ -886,6 +886,9 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     if is_sizes(how) {
         return sizes(how);
     }
+    if let Some(wide) = crate::windows::width_of(how) {
+        return crate::windows::function(wide, arm);
+    }
     if how == crate::table::TABLE {
         return String::from(crate::sources::table(arm));
     }

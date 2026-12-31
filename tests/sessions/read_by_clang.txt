@@ -1,0 +1,48 @@
+# What clang makes of what wyvec writes: headers, the IR of what Objective-C lets one write, and the source itself, which Xcode reads with clang
+== what a header declares is what was compiled: clang's own idea of each declaration, against the IR
+>> types.awk
+# `name(type type)` for each line of LLVM that begins with `word`: the types, without what LLVM is told of them
+$1 == word && match($0, /@"?[A-Za-z0-9_$]+"?\(/) {
+    name = substr($0, RSTART + 1, RLENGTH - 2); gsub(/"/, "", name); rest = substr($0, RSTART + RLENGTH); i = index(rest, ") "); if (i == 0) i = index(rest, ")")
+    if (word == "declare") { i = length(rest); while (substr(rest, i, 1) != ")") i--; }
+    n = split(substr(rest, 1, i - 1), p, ","); out = name "("; for (k = 1; k <= n; k++) { split(p[k], t, " "); out = out (k > 1 ? " " : "") t[1] }
+    print out ")"
+}
+$ n=0; for f in "$REPO"/tests/*.wyv; do wyvec build "$f" -o a.ll 2> /dev/null > /dev/null || continue; wyvec header "$f" -o h.h || echo "$f has no header"
+> { echo '#include "h.h"'; sed -nE '/^typedef/d; s/^[^ (][^(]*[ *]([A-Za-z0-9_]+)\(.*\);$/\1/p' h.h | grep -v '^wyve_pool' | awk '{ print "void *use" NR " = (void *)" $1 ";" }'; } > h.c
+> clang -O0 -S -emit-llvm -o c.ll h.c || echo "$f"; awk -v word=declare -f types.awk c.ll | grep -v '^llvm' | sort > a; awk -v word=define -f types.awk a.ll | sort > b; n=$((n + $(wc -l < a))); comm -23 a b | sed "s#^#$(basename "$f"): not in the IR: #"; done; [ $n -gt 100 ] && echo "all of many" || echo "$n"
+all of many
+== what Objective-C lets one write costs no more than the plain loop: no call, no memory and no vectors lost
+$ # as `wyvec` has it compiled. What stands in `behind` is known to be worse, and has to come out of here once it is not (#391)
+> behind=" Property "; wyvec build "$REPO/tests/forms.wyv" -o f.ll; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -S -emit-llvm -Wno-override-module -o o.ll f.ll
+> of() { awk -v a="@F_$1(" '/^define /{ x = $0; gsub(/"/, "", x); on = index(x, a) > 0 } on { print } /^}/{ on = 0 }' o.ll; }
+> calls() { grep -oE '(^|[^A-Za-z0-9_.])call .*' $1 | sed -E 's/^[^@%]*([@%][A-Za-z0-9_."$]+)\(.*/\1/' | grep -v '^@llvm\.' | sort -u; }; vectors() { grep -qE '<[0-9]+ x (i[0-9]+|float|double)>' $1; }
+> n=0; fast=0; for f in $(sed -nE 's/^define [^@]*@"?F_new([A-Za-z0-9_]+)"?\(.*/\1/p' o.ll | sort -u); do n=$((n + 1)); of new$f > new; of plain$f > plain; [ -s plain ] || echo "no plain $f"; lost=
+> calls new > a; calls plain > b; grep -q '^%' a && lost="$lost a call through a pointer,"; more=$(comm -23 a b); [ -n "$more" ] && lost="$lost calls $more,"; if vectors plain; then fast=$((fast + 1)); vectors new || lost="$lost not on vectors,"; fi
+> case "$behind" in *" ${f%%_*} "*) [ -n "$lost" ] || echo "$f is as good as the plain form now";; *) [ -z "$lost" ] || echo "$f:$lost";; esac; done; echo $n; [ $fast -ge 6 ] || echo "only $fast plain forms are on vectors"
+16
+== Xcode reads .wyv files with clang: it may complain of types, but the syntax has to be Objective-C's
+>> f.sh
+# the errors in syntax. So is a word that clang does not know with another after it: `let x = 3;`
+wrong() {
+    clang -x objective-c -fblocks -w -fobjc-runtime=macosx-10.15 -include h.h -fsyntax-only -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics -fdiagnostics-show-category=name "$1" 2> said
+    awk -v file="$1" 'NR == FNR { line[FNR] = $0; next } !/: (fatal )?error: /{ next } /fatal error/{ print; next }
+        /\[[^]]*(Parse|Lexical or Preprocessor) Issue\]$/ || /type specifier missing/ { print; next }
+        /undeclared|unknown type name/ && index($0, file ":") == 1 { split(substr($0, length(file) + 2), at, ":"); here = substr(line[at[1]], at[2] > 1 ? at[2] - 1 : 1); if (here ~ /^[^A-Za-z0-9_[]?[A-Za-z0-9_]+ +[A-Za-z0-9_]/) print }' "$1" said
+}
+$ wyvec xcode "$REPO/examples/life.wyv" -o L.xcodeproj > said || cat said; sed 's/#error Nothing is wrong here//' L.xcodeproj/WyveLanguage.h > h.h; . ./f.sh
+> # the check itself: a wrong type is let through, and what is not Objective-C is not
+> for body in 'int x = 3; int *p = x;' 'Array<int> *xs = 0;' 'int x = nowhere;' 'let x = 3;' 'var int x = 3;' 'int x = 3 as int;' 'for x in 3 { }'; do echo "int main(void) { $body return 0; }" > t.wyv; [ -n "$(wrong t.wyv)" ] && echo "wrong: $body" || echo "taken: $body"; done
+taken: int x = 3; int *p = x;
+taken: Array<int> *xs = 0;
+taken: int x = nowhere;
+wrong: let x = 3;
+wrong: var int x = 3;
+wrong: int x = 3 as int;
+wrong: for x in 3 { }
+$ . ./f.sh; cp -R "$REPO/examples" "$REPO/tests" .; n=0; for f in examples/*.wyv tests/*.wyv $(find tests/import -name '*.wyv'); do n=$((n + 1)); wrong $f; done; [ $n -gt 80 ] || echo "$n files"
+== the compiler's own texts have no words that it does not look for in them, and no method writes to `self` unseen
+$ cd "$REPO/rattle/wyve/src/sources"; for f in *.wyv; do sed 's#//.*##' $f | grep -nwE 'instancetype|id|_{0,2}non[nN]ull|_{0,2}nullable|_Nonnull|_Nullable' | sed "s/^/$f: /"; done
+> # the bodies are cut out by the lines of their braces
+> cat prelude.wyv math.wyv math_tables.wyv | awk '/^[-+] \([^;]*$/ && !/\{.*\}$/{ heads++; head = $0; getline; if ($0 != "{") { print "no brace of its own: " head; next } on = 1; next } on && /^\}$/{ on = 0; whole++; next } (on || /^[-+] \([^;]*\{.*\}$/) && /(^|[^A-Za-z0-9_])self(\.[A-Za-z0-9_]+|\[[^]]*\])*[ ]*([-+*\/|&^]|<<|>>)?=[^=]/{ print "writes to self: " $0 } END { if (heads != whole || heads <= 50) print heads " methods, " whole " bodies" }'
+$ [ $(wc -c < "$W") -lt 40000000 ] || ls -l "$W"

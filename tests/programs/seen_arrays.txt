@@ -1,0 +1,48 @@
+# seen arrays
+== run 0 tests/seen_arrays.wyv
+-- gives
+0 0 nothing 99
+25 1 0 1
+2 99 1 0
+THREE 50 12 138
+one/three/two/one//
+10 10
+10 10
+10 three
+120 50
+15 0
+5021 0
+5062 0
+51
+0
+== run quick 0 tests/seen_arrays.wyv
+-- gives
+0 0 nothing 99
+25 1 0 1
+2 99 1 0
+THREE 50 12 138
+one/three/two/one//
+10 10
+10 10
+10 three
+120 50
+15 0
+5021 0
+5062 0
+51
+0
+== build 0 tests/seen_arrays.wyv
+-- gives
+1+ define …@T_kinds$own
+1+ define …@T_has_in$own
+1+ define …@T_find_in_from$own
+1+ define …@T_longest$own
+1+ define …@T_twice_of$own
+1+ define …@T_pairs$own
+1+ define …@T_count_and$own
+none define …@T_clear_seeing$own
+none define …@T_cut_seeing$own
+none define …@T_through_seeing$own
+none define …@T_same$own
+none define …@T_sum_by$own
+none define …@T_pooled$own
