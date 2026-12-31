@@ -1695,6 +1695,27 @@ together; on text made to defeat that, its time grows with both lengths multipli
 `@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
 it goes 16 bytes at a time at most, and starts sooner. It is also put in place wherever it is called.
 
+`@scan` also takes the loop that says for each of up to 64 bytes whether one of the tests holds, as a bit:
+
+```objc
++ (UInt64)quotes:(const Byte *)a count:(UInteger)n
+{
+    UInt64 m = 0;
+    for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] < 32) { m |= (UInt64)1 << i; } }
+    return m;
+}
+```
+
+If `n` is 64, that is one comparison of all of them; otherwise the loop runs as it stands, and stops the program if a test holds for a byte
+behind the 64th, as each shift that is too far does. To go from one bit to the next there is `__builtin_ctzll(m)`, by the name that it has in
+C: how many bits there are below the lowest that is 1, as an `int`. C leaves open what it is of 0; here that stops the program.
+
+```objc
+while (m != 0) { int at = __builtin_ctzll(m); …; m &= m - 1; }
+```
+
+So a loop that looks for many short things, as a reader of JSON does, asks 64 bytes at once, and not once for each word.
+
 ## Another way for some CPUs
 
 Most of the time there is nothing to write: where one form of a loop is faster on some CPUs, wyvec

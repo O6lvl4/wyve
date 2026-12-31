@@ -502,6 +502,12 @@ impl<'a> Text<'a> {
             // what it says stands at the jump: see `said_of`
             return self.line(format!("{d} = or i1 {a}, false"));
         }
+        if f == MathOp::Lowest {
+            // C leaves open what it is of 0, and there is no such bit
+            self.line(format!("%.o{tag} = icmp eq {ty} {a}, 0"));
+            self.guard(&format!("%.o{tag}"), tag);
+            return self.line(format!("{d} = call {ty} @llvm.cttz.{ty}({ty} {a}, i1 true)"));
+        }
         if f == MathOp::Ones {
             return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
         }
@@ -1958,6 +1964,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     let backs = t.calls.iter().map(|c| c.takes.iter().filter(|x| t.is_first(&x.0.0)).count()).max().unwrap_or(0);
     for j in 0..backs {
         s.push_str(&format!("  %.back.{j} = alloca {HANDED}\n"));
+    }
+    if let (Some(u), false) = (matrix::marks(f), on.bare || on.wasm || on.thumb) {
+        s.push_str(&emit_scan::all_at_once(&u, on));
     }
     let whole = if f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
     if let Some(u) = &whole {

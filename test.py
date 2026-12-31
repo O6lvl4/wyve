@@ -975,6 +975,33 @@ def scan_catches(what, a, b, name="scan", env={}):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+def marks_of_64():
+    """A bit for each of 64 letters says what a plain loop says, at each length and place, for tests of each kind; `__builtin_ctzll` goes from one to the next."""
+    tests = ["a[i] == '\"'", "a[i] == '\"' || a[i] == '\\\\' || a[i] < 32", "a[i] >= 127 || a[i] == c", "a[i] != b[i]", "a[i] <= b[i] || a[i] > 200"]
+    names = range(len(tests)); D = "(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n"
+    made = "".join("@bounds(a: n, b: n)%s\n+ (UInt64)%s%d:%s;\n" % (h, w, k, D) for k in names for h, w in (("", "plain"), (" @scan(require)", "wide"), (" @scan(require, near)", "near")))
+    body = lambda t, sign: "{ UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (%s) { m %s (UInt64)1 << i; } } return m; }" % (t, sign)
+    does = "".join("+ (UInt64)%s%d:%s %s\n" % (w, k, D, body(tests[k], sign)) for k in names for w, sign in (("plain", "+="), ("wide", "|="), ("near", "|=")))
+    asks = "".join("w = [M plain%d:xs + p and:ys + p with:9 count:n]; bad += [M wide%d:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near%d:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; " % (k, k, k) for k in names)
+    whole = ("@interface M\n" + made + "+ (UInteger)bits:(UInt64)m;\n@end\n@implementation M\n" + does + "+ (UInteger)bits:(UInt64)m { UInteger k = 0, last = 0; while (m != 0) { UInteger at = (UInteger)__builtin_ctzll(m); if (k > 0 && at <= last) { return 1000; } last = at; k += 1; m &= m - 1; } return k; }\n@end\n"
+             "int main(void) { Byte xs[200], ys[200]; for (UInteger i = 0; i < 200; i++) { xs[i] = (Byte)((i * 37 + i / 7) % 256); ys[i] = i % 3 == 0 ? xs[i] : (Byte)(i % 251); }\n"
+             "    UInteger bad = 0, all = 0; UInt64 w = 0;\n    for (UInteger p = 0; p < 130; p++) { for (UInteger n = 0; n <= 64; n++) { ASKS } }\n    Log(@\"%zu %zu\", bad, all); return 0; }\n").replace("ASKS", asks)
+    def expected():
+        xs = [(i * 37 + i // 7) % 256 for i in range(200)]; ys = [xs[i] if i % 3 == 0 else i % 251 for i in range(200)]
+        of = [lambda a, b: a == 34, lambda a, b: a in (34, 92) or a < 32, lambda a, b: a >= 127 or a == 9, lambda a, b: a != b, lambda a, b: a <= b or a > 200]
+        return sum(f(xs[p + i], ys[p + i]) for f in of for p in range(130) for n in range(65) for i in range(n))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"; f.write_text(whole); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"0 {expected()}\n", out)
+        rc, out = run(WYVEC, "build", f); expect(rc == 0 and out.count("bitcast <64 x i1>") >= 2 * len(tests), "not at once")
+        for bad in ("a[i + 1] == 3", "a[0] == 3", "i == 3", "a[i] == 3 && a[i] < 9"):
+            f.write_text("@interface M\n@bounds(a: n) @scan(require)\n+ (UInt64)m:(const Byte *)a count:(UInteger)n;\n@end\n@implementation M\n+ (UInt64)m:(const Byte *)a count:(UInteger)n %s\n@end\nint main(void) { return 0; }\n" % body(bad, "|="))
+            refusal(f, "WVN081")
+        # the 65th has no bit, and there is none in 0
+        for main, stops in (("Byte xs[65] = {0}; Log(@\"%llu\", [M m:xs count:65]);", False), ("Byte xs[65] = {0}; xs[64] = 3; Log(@\"%llu\", [M m:xs count:65]);", True),
+                            ("UInt64 z = 0; Log(@\"%d\", __builtin_ctzll(z));", True), ("Log(@\"%d\", __builtin_ctzll((UInt64)1 << 63));", False)):
+            f.write_text("@interface M\n@bounds(a: n) @scan(require)\n+ (UInt64)m:(const Byte *)a count:(UInteger)n;\n@end\n@implementation M\n+ (UInt64)m:(const Byte *)a count:(UInteger)n %s\n@end\nint main(void) { %s return 0; }\n" % (body("a[i] == 3", "|="), main))
+            rc, out = run(WYVEC, "run", f); expect((rc not in (0, 1)) == stops, f"{main}: {rc} {out}")
+
 def scan_in_place():
     """Of a program's own scans, those with `near` are put where they are called, and the others are not."""
     rc, ir = run(WYVEC, "build", HERE / "tests/scan.wyv"); expect(rc == 0, ir)
@@ -4061,7 +4088,7 @@ INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementa
 for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'value: changes', 'value: changed by method', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
-tests = {"saxpy runs": saxpy_run, "counted from the end": from_the_end, "evidence: airborne": lambda: evidence(True),
+tests = {"saxpy runs": saxpy_run, "marks of 64": marks_of_64, "counted from the end": from_the_end, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "asked before it is read": asked_first, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
