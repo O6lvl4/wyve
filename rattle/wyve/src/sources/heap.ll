@@ -551,12 +551,16 @@ define linkonce_odr void @Wyve$Heap_grow_size_(i64 %object, i64 %size) nounwind 
   %all = load ptr, ptr %p.all
   %room = load i64, ptr %p.room
   %twice = shl i64 %room, 1
-  %more = call i64 @llvm.umax.i64(i64 %twice, i64 4)
+  ; 32 bytes at first, or four: short lists of small numbers would be moved again and again
+  %fit = udiv i64 32, %size
+  %least = call i64 @llvm.umax.i64(i64 %fit, i64 4)
+  %more = call i64 @llvm.umax.i64(i64 %twice, i64 %least)
   %bytes = mul i64 %more, %size
   %new = call ptr @realloc(ptr %all, i64 %bytes)
   %no = icmp eq ptr %new, null
   br i1 %no, label %trap, label %fine
 fine:
+  ; on Linux there is more to say of a large one
   store ptr %new, ptr %p.all
   store i64 %more, ptr %p.room
   ret void

@@ -1,0 +1,256 @@
+// Loops whose rounds go through one inside them until each is done, eight at once and one after the other: see lanes.rt.
+@interface Eight
+@vectorize(require, width: 8)
++ (Int64)points:(Int64)size at:(double)ci;
+@vectorize(require, width: 8)
+@bounds(xs: n, ys: n)
++ (void)roots:(const double *)xs into:(double *restrict)ys count:(UInteger)n;
+@vectorize(require, width: 8)
++ (Int64)steps:(Int64)to from:(Int64)from;
+@vectorize(require, width: 8)
+@bounds(xs: n, ys: n)
++ (void)floats:(const float *)xs into:(float *restrict)ys count:(UInteger)n;
+@vectorize(require, width: 8)
++ (int)sums:(int)n by:(int)by;
+@vectorize(require, width: 8)
++ (int)grows:(int)n times:(int)times;
+@vectorize(require, width: 8)
++ (UInteger)last:(UInteger)n;
+@vectorize(require, width: 8)
++ (Int64)top:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)inner:(int)n;
+@end
+@implementation Eight
++ (Int64)points:(Int64)size at:(double)ci
+{
+    Int64 total = 0;
+    for (Int64 x = 0; x < size; x++) {
+        double cr = (double)x * 0.02 - 1.5; double zr = 0.0; double zi = 0.0; Int64 it = 0;
+        while (it < 100) {
+            double a = zr * zr; double b = zi * zi;
+            if (a + b > 4.0) { break; }
+            zi = 2.0 * zr * zi + ci; zr = a - b + cr; it += 1;
+        }
+        total += it;
+    }
+    return total;
+}
++ (void)roots:(const double *)xs into:(double *restrict)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        double x = xs[i]; double r = x; int it = 0;
+        while (it < 60) { double q = 0.5 * (r + x / r); if (fabs(q - r) <= 0.000000001 * q) { break; } r = q; it += 1; }
+        ys[i] = r + (double)it;
+    }
+}
++ (Int64)steps:(Int64)to from:(Int64)from
+{
+    Int64 total = 0;
+    for (Int64 i = from; i <= to; i++) {
+        Int64 n = i; Int64 s = 0;
+        while (n > 1) { if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } s += 1; }
+        total += s;
+    }
+    return total;
+}
++ (void)floats:(const float *)xs into:(float *restrict)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        float v = xs[i]; float low = 0.0f; int k = 0;
+        while (v > 1.0f && k < 40) {
+            if (v > 10.0f) { v = v * 0.5f; low = v; } else { v = v - 0.75f; if (v < 3.0f) { low = low + 1.0f; } }
+            k += 1;
+        }
+        ys[i] = v + low + (float)k;
+    }
+}
++ (int)sums:(int)n by:(int)by
+{
+    int most = 0;
+    for (int i = 0; i < n; i++) {
+        int a = i; int b = 1; int left = i % 13;
+        while (left > 0) { int c = a + b; a = b; b = c; left -= 1; if (b > by) { break; } }
+        if (b > most) { most = b; }
+    }
+    return most;
+}
++ (int)grows:(int)n times:(int)times
+{
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+        int v = i; int k = 0;
+        while (k < times) { v = v * 3 - 1; k += 1; }
+        total = total ^ v;
+    }
+    return total;
+}
++ (UInteger)last:(UInteger)n
+{
+    UInteger seen = 0; UInteger kept = 0;
+    for (UInteger i = 0; i < n; i++) {
+        UInteger v = i * 7 + 3; seen = 0;
+        while (v > 5) { v = v >> 1; seen += 1; }
+        kept = kept * 3 % 1000003 + v;
+    }
+    return kept * 100 + seen;
+}
++ (Int64)top:(Int64)from
+{
+    Int64 total = 0;
+    for (Int64 i = from; i < 9223372036854775807; i++) {
+        double x = (double)(i - from); Int64 k = 0;
+        while (x > 0.5) { x = x * 0.5; k += 1; }
+        total += k;
+    }
+    return total;
+}
++ (Int64)inner:(int)n
+{
+    Int64 total = 0;
+    for (int i = 0; i < n; i++) {
+        int v = 1; double x = 0.0;
+        for (int j = 0; j < i % 17; j++) { v = (v * 5 + i - j) % 1009; if (v > 900) { break; } x += 0.5 * (double)j; }
+        total += (Int64)v + (Int64)x;
+    }
+    return total;
+}
+@end
+
+@interface One
++ (Int64)points:(Int64)size at:(double)ci;
+@bounds(xs: n, ys: n)
++ (void)roots:(const double *)xs into:(double *restrict)ys count:(UInteger)n;
++ (Int64)steps:(Int64)to from:(Int64)from;
+@bounds(xs: n, ys: n)
++ (void)floats:(const float *)xs into:(float *restrict)ys count:(UInteger)n;
++ (int)sums:(int)n by:(int)by;
++ (int)grows:(int)n times:(int)times;
++ (UInteger)last:(UInteger)n;
++ (Int64)top:(Int64)from;
++ (Int64)inner:(int)n;
+@end
+@implementation One
++ (Int64)points:(Int64)size at:(double)ci
+{
+    Int64 total = 0;
+    for (Int64 x = 0; x < size; x++) {
+        double cr = (double)x * 0.02 - 1.5; double zr = 0.0; double zi = 0.0; Int64 it = 0;
+        while (it < 100) {
+            double a = zr * zr; double b = zi * zi;
+            if (a + b > 4.0) { break; }
+            zi = 2.0 * zr * zi + ci; zr = a - b + cr; it += 1;
+        }
+        total += it;
+    }
+    return total;
+}
++ (void)roots:(const double *)xs into:(double *restrict)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        double x = xs[i]; double r = x; int it = 0;
+        while (it < 60) { double q = 0.5 * (r + x / r); if (fabs(q - r) <= 0.000000001 * q) { break; } r = q; it += 1; }
+        ys[i] = r + (double)it;
+    }
+}
++ (Int64)steps:(Int64)to from:(Int64)from
+{
+    Int64 total = 0;
+    for (Int64 i = from; i <= to; i++) {
+        Int64 n = i; Int64 s = 0;
+        while (n > 1) { if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } s += 1; }
+        total += s;
+    }
+    return total;
+}
++ (void)floats:(const float *)xs into:(float *restrict)ys count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        float v = xs[i]; float low = 0.0f; int k = 0;
+        while (v > 1.0f && k < 40) {
+            if (v > 10.0f) { v = v * 0.5f; low = v; } else { v = v - 0.75f; if (v < 3.0f) { low = low + 1.0f; } }
+            k += 1;
+        }
+        ys[i] = v + low + (float)k;
+    }
+}
++ (int)sums:(int)n by:(int)by
+{
+    int most = 0;
+    for (int i = 0; i < n; i++) {
+        int a = i; int b = 1; int left = i % 13;
+        while (left > 0) { int c = a + b; a = b; b = c; left -= 1; if (b > by) { break; } }
+        if (b > most) { most = b; }
+    }
+    return most;
+}
++ (int)grows:(int)n times:(int)times
+{
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+        int v = i; int k = 0;
+        while (k < times) { v = v * 3 - 1; k += 1; }
+        total = total ^ v;
+    }
+    return total;
+}
++ (UInteger)last:(UInteger)n
+{
+    UInteger seen = 0; UInteger kept = 0;
+    for (UInteger i = 0; i < n; i++) {
+        UInteger v = i * 7 + 3; seen = 0;
+        while (v > 5) { v = v >> 1; seen += 1; }
+        kept = kept * 3 % 1000003 + v;
+    }
+    return kept * 100 + seen;
+}
++ (Int64)top:(Int64)from
+{
+    Int64 total = 0;
+    for (Int64 i = from; i < 9223372036854775807; i++) {
+        double x = (double)(i - from); Int64 k = 0;
+        while (x > 0.5) { x = x * 0.5; k += 1; }
+        total += k;
+    }
+    return total;
+}
++ (Int64)inner:(int)n
+{
+    Int64 total = 0;
+    for (int i = 0; i < n; i++) {
+        int v = 1; double x = 0.0;
+        for (int j = 0; j < i % 17; j++) { v = (v * 5 + i - j) % 1009; if (v > 900) { break; } x += 0.5 * (double)j; }
+        total += (Int64)v + (Int64)x;
+    }
+    return total;
+}
+@end
+
+int main(void)
+{
+    int wrong = 0; Int64 all = 0;
+    for (int n = 0; n < 50; n++) {
+        for (int y = 0; y < 10; y++) {
+            double ci = (double)y * 0.23 - 1.0;
+            Int64 p = [One points:n * 3 at:ci]; all += p;
+            if ([Eight points:n * 3 at:ci] != p) { wrong += 1; }
+            if ([Eight steps:n * 5 from:y - 3] != [One steps:n * 5 from:y - 3]) { wrong += 1; }
+            if ([Eight sums:n by:y * y * 9] != [One sums:n by:y * y * 9]) { wrong += 1; }
+            if ([Eight grows:n times:y] != [One grows:n times:y]) { wrong += 1; }
+        }
+        if ([Eight last:(UInteger)n] != [One last:(UInteger)n]) { wrong += 1; }
+        if ([Eight inner:n * 4] != [One inner:n * 4]) { wrong += 1; }
+        Int64 from = 9223372036854775807 - (Int64)n;
+        if ([Eight top:from] != [One top:from]) { wrong += 1; }
+        MutableArray<double> *xs = [MutableArray array]; MutableArray<float> *fs = [MutableArray array];
+        for (int i = 0; i < n; i++) { [xs addObject:(double)(i * i * 37 % 1001) + 0.25]; [fs addObject:(float)(i * i * 91 % 977) * 0.5f]; }
+        MutableArray<double> *a = [xs mutableCopy]; MutableArray<double> *b = [xs mutableCopy];
+        [Eight roots:xs into:a count:xs.count]; [One roots:xs into:b count:xs.count];
+        for (UInteger i = 0; i < xs.count; i++) { if (a[i] != b[i]) { wrong += 1; } }
+        MutableArray<float> *c = [fs mutableCopy]; MutableArray<float> *d = [fs mutableCopy];
+        [Eight floats:fs into:c count:fs.count]; [One floats:fs into:d count:fs.count];
+        for (UInteger i = 0; i < fs.count; i++) { if (c[i] != d[i]) { wrong += 1; } }
+    }
+    Log(@"%d wrong, %lld rounds", wrong, all);
+    return wrong;
+}

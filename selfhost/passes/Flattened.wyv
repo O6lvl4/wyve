@@ -33,12 +33,16 @@
 - (void)all:(Array<Sig *> *)sigs of:(String *)name by:(Changing *)changing;
 @end
 @implementation Flattened
++ (BOOL)isMade:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$String"] && [e.selector isEqualToString:@"stringWithBytes:length:"]; }
++ (MutableArray<Expr *> *)partsOf:(Expr *)e { MutableArray<Expr *> *out = [MutableArray array]; for (Expr *a in e.parts) { [out addObject:[Flattened copied:a]]; } return out; }
 + (Expr *)copied:(Expr *)e
 {
     MutableArray<Expr *> *parts = [MutableArray array];
-    for (Expr *a in e.parts) { [parts addObject:[Flattened copied:a]]; }
+    // what `Data` gets here it copies at once, before anything else can change it
+    BOOL isTaken = e.kind == CallExpr && [e.selector isEqualToString:@"Wyve$of:"] && [Flattened isMade:e.parts[0]];
+    for (Expr *a in e.parts) { if (isTaken) { [parts addObject:[Ways rebuilt:a parts:[Flattened partsOf:a]]]; } else { [parts addObject:[Flattened copied:a]]; } }
     Expr *new = [Ways rebuilt:e parts:parts];
-    if (new.kind != CallExpr || ![new.name isEqualToString:@"Wyve$String"] || ![new.selector isEqualToString:@"stringWithBytes:length:"]) { return new; }
+    if (![Flattened isMade:new]) { return new; }
     return [[Expr send:@"stringByAppendingString:" to:new] with:[Ways text:@""]];
 }
 + (void)copied:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out

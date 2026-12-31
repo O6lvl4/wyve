@@ -1,0 +1,133 @@
+# arrays in objects
+== begins
+typedef struct { int k; double d; } P;
+@interface N : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) Array<int> *ro;
+@property (strong) MutableArray<P> *ps;
+@end
+@implementation N
+@end
+@interface T
++ (void)grow:(MutableArray<int> *)a;
+@end
+@implementation T
++ (void)grow:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+== run stops tests/arrays_in_objects.wyv
+-- gives
+1 0
+5 30 30
+3 1.5 0 1
+34 7 1.25 1734
+6 16 1 0
+5 6 0
+84 7 1.5 0
+4 76
+1000 1
+40071
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [T grow:n.xs]; Log(@"%d", (int)n.xs.count); return 0; }
+-- gives
+3
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.ro = @[1]; [T grow:n.ro]; return 0; }
+-- gives
+error: an `Array<int> *` does not change, and this would change it: `[… mutableCopy]` makes one that does
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; MutableArray<int> *a = n.xs; return 0; }
+-- gives
+error: `a` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; Array<double> *a = n.xs; return 0; }
+-- gives
+error: this is a `MutableArray<int> *`, and `a` holds `double`
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.ro = n.xs; n.ro[0] = 3; return 0; }
+-- gives
+error: an `Array<int> *` does not change: `MutableArray<int> *` is one that does
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.xs = n.ro; return 0; }
+-- gives
+error: an `Array<int> *` does not change, and a `MutableArray<int> *` can: `[… mutableCopy]` makes one
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.xs = 3; return 0; }
+-- gives
+error: this is no `MutableArray<int> *`
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [n.xs addObject:2.5]; return 0; }
+-- gives
+error: this expression is not int
+  --> @/a.wyv:15
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.ps[0].z = 3; return 0; }
+-- gives
+error: `P` has no property `z`
+  --> @/a.wyv:15
+== run 3 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [n.xs sort]; return 0; }
+-- gives
+unsupported: `sort` of an array that is a property of an object
+  --> @/a.wyv:15
+== run stops a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [n.ro lastObject]; return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.xs[2] = 1; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; int (^f)(int) = ^(int i) { return n.xs[i]; }; auto a = n.xs; [a addObject:6]; Log(@"%d %d", f(2), (int)n.xs.count); return 0; }
+-- gives
+6 3
+== run 0 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.ps = [MutableArray array]; [n.ps addObject:(P){7, 2.5}]; n.ps[0].k++; for (P p in n.ps) { Log(@"%d", p.k); } return 0; }
+-- gives
+8
+== run 0 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.xs[0] += 0; [n.xs addObject:18]; [n.xs addObject:24]; [n.xs addObject:-46]; [n.xs addObject:3]; [n.xs addObject:-39]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:30]; [n.xs addObject:-44]; [n.xs insertObject:21 atIndex:0]; [n.xs addObject:3]; [n.xs addObject:-35]; [n.xs removeObjectAtIndex:8]; [n.xs addObject:24]; [n.xs insertObject:-38 atIndex:5]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-24]; [n.xs removeLastObject]; [n.xs removeObject:24]; [n.xs removeLastObject]; n.xs[4] += -19; [n.xs addObject:-40]; [n.xs removeObjectAtIndex:8]; n.xs[7] += -14; [n.xs addObject:15]; [n.xs removeObject:5]; n.xs[2] += 12; [n.xs removeObject:21]; [n.xs addObject:23]; n.xs[5] += 38; n.xs[9] += 13; [n.xs removeLastObject]; [n.xs removeObjectAtIndex:7]; [n.xs addObject:43]; [n.xs removeObjectAtIndex:7]; [n.xs removeObject:-15]; [n.xs removeLastObject]; [n.xs addObject:-43]; [n.xs insertObject:-14 atIndex:6]; [n.xs addObject:0]; [n.xs removeObject:-43]; [n.xs addObject:1]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeObject:1]; [n.xs removeObject:3]; [n.xs removeObject:30]; [n.xs addObject:-31]; [n.xs insertObject:-21 atIndex:5]; [n.xs addObject:25]; [n.xs addObject:-14]; [n.xs addObject:3]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } n.xs[2] += 38; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:49]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeObject:-31]; [n.xs removeLastObject]; [n.xs insertObject:-24 atIndex:1]; [n.xs removeLastObject]; n.xs[0] += -37; [n.xs addObject:18]; [n.xs addObject:28]; [n.xs addObject:-24]; [n.xs removeObject:-57]; [n.xs removeObjectAtIndex:5]; n.xs[7] += -35; [n.xs addObject:9]; [n.xs removeLastObject]; [n.xs addObject:-37]; n.xs[4] += 11; [n.xs addObject:-48]; [n.xs insertObject:-4 atIndex:8]; [n.xs addObject:19]; [n.xs addObject:17]; [n.xs removeObjectAtIndex:10]; [n.xs removeObjectAtIndex:8]; [n.xs addObject:48]; [n.xs insertObject:19 atIndex:8]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs insertObject:47 atIndex:9]; [n.xs insertObject:1 atIndex:7]; [n.xs insertObject:16 atIndex:6]; [n.xs removeLastObject]; [n.xs addObject:-15]; [n.xs removeLastObject]; n.xs[14] += 42; n.xs[11] += -40; [n.xs insertObject:-21 atIndex:3]; [n.xs removeLastObject]; [n.xs insertObject:29 atIndex:15]; [n.xs addObject:33]; n.xs[2] += 34; [n.xs addObject:41]; [n.xs insertObject:-28 atIndex:15]; [n.xs removeObject:41]; [n.xs addObject:9]; [n.xs removeObject:26]; [n.xs addObject:-34]; [n.xs addObject:25]; [n.xs removeLastObject]; [n.xs removeLastObject]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:42]; [n.xs addObject:45]; [n.xs addObject:-26]; [n.xs insertObject:-18 atIndex:0]; [n.xs insertObject:14 atIndex:9]; [n.xs insertObject:25 atIndex:24]; n.xs[8] += 19; [n.xs removeObject:-14]; n.xs[14] += 34; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-31]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeLastObject]; [n.xs addObject:-31]; [n.xs addObject:10]; [n.xs addObject:-43]; n.xs[21] += 16; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-43]; [n.xs insertObject:-15 atIndex:6]; [n.xs addObject:-38]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-42]; [n.xs removeLastObject]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs insertObject:-15 atIndex:22]; [n.xs removeLastObject]; [n.xs insertObject:16 atIndex:22]; [n.xs removeObjectAtIndex:12]; [n.xs addObject:-35]; [n.xs removeObject:10]; [n.xs addObject:-20]; [n.xs removeObject:11]; [n.xs removeObjectAtIndex:25]; [n.xs addObject:32]; n.xs[4] += -18; [n.xs addObject:9]; [n.xs insertObject:0 atIndex:6]; [n.xs removeLastObject]; [n.xs insertObject:40 atIndex:10]; [n.xs removeObject:32]; n.xs[26] += -25; n.xs[20] += -39; n.xs[1] += -7; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-8]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-21]; [n.xs addObject:-17]; [n.xs removeObjectAtIndex:2]; [n.xs addObject:46]; [n.xs addObject:36]; [n.xs removeObjectAtIndex:25]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeLastObject]; [n.xs removeObjectAtIndex:3]; [n.xs addObject:-41]; [n.xs removeObjectAtIndex:1]; [n.xs addObject:-40]; [n.xs insertObject:-17 atIndex:4]; [n.xs addObject:-49]; n.xs[35] += 3; [n.xs removeObjectAtIndex:8]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-44]; [n.xs addObject:-11]; [n.xs removeObjectAtIndex:33]; [n.xs insertObject:7 atIndex:18]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } n.xs[1] += -18; [n.xs addObject:-48]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeLastObject]; [n.xs removeObject:-17]; [n.xs removeObject:-44]; [n.xs insertObject:-7 atIndex:14]; [n.xs insertObject:1 atIndex:8]; n.xs[3] += -34; [n.xs addObject:30]; [n.xs removeObjectAtIndex:27]; [n.xs addObject:35]; [n.xs removeObject:-46]; [n.xs removeObjectAtIndex:15]; [n.xs removeObjectAtIndex:2]; [n.xs addObject:-16]; [n.xs removeLastObject]; n.xs[21] += 20; n.xs[15] += -46; [n.xs removeObjectAtIndex:13]; [n.xs addObject:-8]; [n.xs removeObject:14]; [n.xs removeObjectAtIndex:12]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-39]; [n.xs addObject:25]; [n.xs addObject:-48]; [n.xs removeObjectAtIndex:19]; [n.xs insertObject:24 atIndex:5]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeObject:-43]; [n.xs removeLastObject]; [n.xs addObject:41]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs insertObject:-47 atIndex:5]; [n.xs addObject:31]; n.xs[6] += -2; [n.xs removeLastObject]; [n.xs addObject:12]; [n.xs removeObjectAtIndex:0]; [n.xs addObject:18]; [n.xs addObject:-42]; [n.xs removeLastObject]; [n.xs removeObjectAtIndex:15]; [n.xs insertObject:44 atIndex:14]; [n.xs removeLastObject]; [n.xs addObject:37]; [n.xs removeObjectAtIndex:2]; [n.xs insertObject:26 atIndex:4]; [n.xs addObject:-18]; [n.xs removeObjectAtIndex:8]; [n.xs removeLastObject]; [n.xs removeObjectAtIndex:6]; [n.xs insertObject:-13 atIndex:31]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeLastObject]; [n.xs addObject:-11]; [n.xs addObject:-48]; [n.xs removeObjectAtIndex:29]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeObject:7]; [n.xs addObject:-32]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-15]; [n.xs addObject:-21]; [n.xs removeLastObject]; [n.xs addObject:-50]; [n.xs removeLastObject]; [n.xs removeObjectAtIndex:9]; n.xs[24] += -10; [n.xs addObject:-50]; n.xs[21] += 0; [n.xs addObject:41]; [n.xs addObject:-18]; n.xs[4] += 0; [n.xs removeObject:26]; [n.xs removeObject:-21]; [n.xs removeObjectAtIndex:6]; [n.xs removeObjectAtIndex:9]; [n.xs removeObjectAtIndex:27]; n.xs[6] += 48; n.xs[25] += 4; [n.xs addObject:47]; [n.xs removeObject:-20]; [n.xs addObject:43]; [n.xs removeObject:41]; [n.xs addObject:-14]; [n.xs removeLastObject]; [n.xs addObject:10]; [n.xs removeObject:25]; [n.xs removeObjectAtIndex:8]; [n.xs removeObjectAtIndex:12]; [n.xs insertObject:11 atIndex:9]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:32]; [n.xs addObject:-24]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs insertObject:-8 atIndex:28]; [n.xs removeLastObject]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs addObject:-7]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs insertObject:-17 atIndex:23]; [n.xs insertObject:45 atIndex:1]; [n.xs removeObject:-17]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeObjectAtIndex:21]; [n.xs addObject:-15]; n.xs[8] += 37; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs insertObject:-16 atIndex:5]; [n.xs insertObject:1 atIndex:24]; [n.xs removeLastObject]; [n.xs addObject:-46]; [n.xs removeObject:-8]; [n.xs removeLastObject]; [n.xs removeObject:-7]; [n.xs removeLastObject]; [n.xs insertObject:-31 atIndex:4]; { int s = 0; for (int x in n.xs) { s = (s * 3 + x) % 10007; } Log(@"%d %d", (int)n.xs.count, s); } [n.xs removeLastObject]; [n.xs addObject:-34]; [n.xs insertObject:32 atIndex:2]; [n.xs removeObjectAtIndex:8]; [n.xs removeObjectAtIndex:27]; return 0; }
+-- gives
+7 5793
+13 6762
+9 9301
+10 -8125
+10 -5075
+11 -5169
+15 -2940
+20 -7593
+25 -6625
+26 -9899
+28 -7391
+31 -7724
+31 -7724
+32 -1116
+33 -3356
+35 -3055
+35 -3717
+37 -783
+38 -1652
+38 -1652
+31 -1901
+34 -2526
+32 -1555
+32 -1555
+32 -1555
+33 -4623
+33 -5710
+33 -2819
+30 -431
+32 -3807
+32 -4897
+33 -4691
+34 -9760
+34 -1807
+32 -9903

@@ -1,0 +1,853 @@
+//! `@vectorize(require, width: 8)` before a method that is no kernel: a loop with one inside it that each round leaves when it is
+//! done, as for the points of a picture. LLVM takes such rounds one after the other. Here eight go through the inner loop
+//! together until the last of them is done.
+//!
+//! The answers are those of the loop as it is. What does not fit is only noted on the way: then none of the eight has done anything
+//! that is seen, and the loop as it is takes over from there and stops where it has to. It also does what is left in the end.
+
+use crate::tell::is_mark;
+use crate::tree::{MathOp, Number, Op};
+use crate::typed::*;
+
+const WIDTH: u64 = 8;
+const ROOM: &str = ".v.room";
+const BAD: &str = ".v.bad";
+pub const ANY: &str = ".v.any";
+const ON: &str = ".v.on";
+const GO: &str = ".v.go";
+pub const AT: &str = ".v.k";
+/// The number of the round
+const ROUND: &str = ".v.i";
+
+type E<T> = Result<T, String>;
+type Names = Vec<String>;
+
+/// A loop that eight rounds can go through at once.
+struct Shape<'a> {
+    /// What counts the rounds, and how it is compared with what
+    i: &'a str,
+    t: Number,
+    op: Op,
+    end: &'a Val,
+    before: Vec<&'a Code>,
+    /// Whether there is another round of the inner loop, and what it does. A variable is set before it and in each round
+    test: &'a Val,
+    /// If `test` is what is asked, the variable that is 1 once the inner loop is left by `break`
+    left: Option<&'a str>,
+    round: Vec<&'a Code>,
+    after: Vec<&'a Code>,
+}
+
+fn add(all: &mut Names, x: &str) {
+    if !all.iter().any(|y| y == x) {
+        all.push(String::from(x));
+    }
+}
+
+fn no<T>(why: &str) -> E<T> {
+    Err(String::from(why))
+}
+
+fn flat<'a>(c: &'a Code, out: &mut Vec<&'a Code>) {
+    match c {
+        Code::Skip => {}
+        c if is_mark(c) => {}
+        Code::Seq(a, b) => {
+            flat(a, out);
+            flat(b, out);
+        }
+        c => out.push(c),
+    }
+}
+
+fn parts(c: &Code) -> Vec<&Code> {
+    let mut out = Vec::new();
+    flat(c, &mut out);
+    out
+}
+
+/// The variables that a value depends on, with those that say how long an array is.
+fn reads(v: &Val, out: &mut Vec<String>) {
+    match v {
+        Val::Var(_, x) | Val::Load(_, _, x, _) | Val::Size(_, x) => out.push(x.clone()),
+        _ => {}
+    }
+    v.parts().into_iter().for_each(|v| reads(v, out));
+}
+
+fn arrays(v: &Val, out: &mut Vec<String>) {
+    match v {
+        Val::Load(_, x, _, _) | Val::Size(x, _) => out.push(x.clone()),
+        _ => {}
+    }
+    v.parts().into_iter().for_each(|v| arrays(v, out));
+}
+
+/// What a list of statements does with variables.
+#[derive(Default)]
+struct Uses {
+    /// Set on every way through
+    sure: Names,
+    set: Vec<(Number, String)>,
+    /// Read where it may not have been set here
+    first: Names,
+}
+
+impl Uses {
+    fn value(&mut self, v: &Val) {
+        let mut names = Vec::new();
+        reads(v, &mut names);
+        for x in names {
+            if !self.sure.contains(&x) {
+                add(&mut self.first, &x);
+            }
+        }
+    }
+
+    /// Only for what `plain` lets through.
+    fn code(&mut self, c: &Code) {
+        match c {
+            Code::Seq(a, b) => {
+                self.code(a);
+                self.code(b);
+            }
+            Code::Set(t, x, v) => {
+                self.value(v);
+                add(&mut self.sure, x);
+                if !self.set.iter().any(|s| s.1 == *x) {
+                    self.set.push((*t, x.clone()));
+                }
+            }
+            Code::Store(_, _, len, i, v) => {
+                self.value(&Val::Load(Number::Int, String::new(), len.clone(), Box::new(i.clone())));
+                self.value(v);
+            }
+            Code::If(q, a, b) => {
+                self.value(q);
+                let had = self.sure.clone();
+                self.code(a);
+                let one = std::mem::replace(&mut self.sure, had);
+                self.code(b);
+                self.sure.retain(|x| one.contains(x));
+            }
+            _ => {}
+        }
+    }
+
+    fn of(all: &[&Code]) -> Uses {
+        let mut out = Uses::default();
+        all.iter().for_each(|c| out.code(c));
+        out
+    }
+
+    fn sets(&self, x: &str) -> bool {
+        self.set.iter().any(|s| s.1 == x)
+    }
+}
+
+/// Does it only set variables, and, if that is allowed, elements?
+fn plain(c: &Code, stores: bool) -> E<()> {
+    match c {
+        c if is_mark(c) => Ok(()),
+        Code::Skip | Code::Set(_, _, _) => Ok(()),
+        Code::Store(_, _, _, _, _) if stores => Ok(()),
+        Code::Store(_, _, _, _, _) => no("it stores into an array before the inner loop is done; do that after it"),
+        Code::Seq(a, b) | Code::If(_, a, b) => {
+            plain(a, stores)?;
+            plain(b, stores)
+        }
+        Code::While(_, _) => no("there is more than one loop in a round"),
+        Code::Ret | Code::RetVal(_, _) | Code::RetPart(_, _, _, _) | Code::Hand(_, _, _) => no("a round may return"),
+        _ => no("a round calls a method, or makes something"),
+    }
+}
+
+fn is_whole(t: Number) -> bool {
+    matches!(t, Number::Int | Number::Int64 | Number::UInt64 | Number::UInt32)
+}
+
+fn is_long(t: Number) -> bool {
+    matches!(t, Number::Int64 | Number::UInt64 | Number::Double)
+}
+
+fn width_of(t: Number) -> u64 {
+    if is_long(t) { 64 } else { 32 }
+}
+
+fn as_signed(t: Number, n: u64) -> i128 {
+    match t {
+        Number::Int => n as u32 as i32 as i128,
+        Number::Int64 => n as i64 as i128,
+        Number::UInt32 => n as u32 as i128,
+        _ => n as i128,
+    }
+}
+
+fn ends_of(t: Number) -> (i128, i128) {
+    match t {
+        Number::Int => (i32::MIN as i128, i32::MAX as i128),
+        Number::Int64 => (i64::MIN as i128, i64::MAX as i128),
+        Number::UInt32 => (0, u32::MAX as i128),
+        _ => (0, u64::MAX as i128),
+    }
+}
+
+fn whole_lit(t: Number, n: i128) -> Val {
+    Val::Lit(t, if width_of(t) == 32 { n as u32 as u64 } else { n as u64 })
+}
+
+/// `i` of a `for (int i …)`, which is counted without a sign and always fits. Only such a one is let through, and then has the other name.
+fn is_counted(v: &Val) -> bool {
+    matches!(v, Val::Conv(Number::UInt64, Number::Int, x) if matches!(&**x, Val::Var(_, x) if x.starts_with(".at.") || x == ROUND))
+}
+
+/// Can each of eight do it, where one that is done must not stop the program?
+fn fine(v: &Val) -> E<()> {
+    match v {
+        Val::Var(_, _) | Val::Lit(_, _) => Ok(()),
+        Val::Bin(t, op, a, b) => {
+            fine(a)?;
+            fine(b)?;
+            let known = |v: &Val| if let Val::Lit(_, n) = v { Some(as_signed(*t, *n)) } else { None };
+            let ok = if is_whole(*t) {
+                match op {
+                    Op::Add | Op::Sub | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Wrap | Op::WrapSub | Op::WrapMul | Op::Min | Op::Max => true,
+                    Op::Mul => known(a).is_some() || known(b).is_some(),
+                    Op::Div | Op::Rem => known(b).is_some_and(|n| n > 0),
+                    Op::Shl | Op::Shr => known(b).is_some_and(|n| n >= 0 && n < width_of(*t) as i128),
+                    _ => false,
+                }
+            } else {
+                matches!(t, Number::Float | Number::Double) && matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Min | Op::Max | Op::Like)
+            };
+            if ok { Ok(()) } else { no("in the inner loop, whole numbers may be multiplied, divided and shifted only by a known number") }
+        }
+        Val::Neg(t, a) if matches!(t, Number::Float | Number::Double) => fine(a),
+        Val::Neg(_, _) => no("in the inner loop, write `0 - x` for a whole number"),
+        Val::Fma(_, a, b, c) => {
+            fine(a)?;
+            fine(b)?;
+            fine(c)
+        }
+        Val::Math(_, MathOp::Sqrt | MathOp::Floor | MathOp::Ceil | MathOp::Trunc | MathOp::Fabs, a) => fine(a),
+        Val::Math(_, _, _) => no("the inner loop uses a function that eight cannot go through at once"),
+        Val::Cmp(_, _, a, b) => {
+            fine(a)?;
+            fine(b)
+        }
+        v if is_counted(v) => Ok(()),
+        Val::Conv(Number::UInt64, Number::UInt32 | Number::Int, a) => fine(a),
+        Val::Conv(s, t, a) => {
+            let fits = matches!(t, Number::Double) || matches!((s, t), (_, Number::Float) | (Number::Int | Number::UInt32 | Number::Byte | Number::Bool, Number::Int64))
+                || matches!((s, t), (Number::Bool | Number::Byte, _) | (Number::UInt32, Number::UInt64));
+            if fits { fine(a) } else { no("a cast in the inner loop may not fit the smaller type; if the number stays the same there, do it before that loop") }
+        }
+        Val::Bits(_, _, a) => fine(a),
+        _ => no("the inner loop reads an array; take what it needs into a variable before it"),
+    }
+}
+
+fn all_fine(c: &Code) -> E<()> {
+    match c {
+        Code::Seq(a, b) => {
+            all_fine(a)?;
+            all_fine(b)
+        }
+        Code::Set(_, _, v) => fine(v),
+        Code::If(q, a, b) => {
+            fine(q)?;
+            all_fine(a)?;
+            all_fine(b)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The variable that says whether the inner loop goes on, if there is one: with a `break`, or an `&&`.
+fn goes_by(test: &Val) -> Option<&String> {
+    if let Val::Var(Number::Bool, x) = test { Some(x) } else { None }
+}
+
+/// `if (left == 1) { on = false; } else { on = test; }`, the end of a round that `break` can leave.
+fn closing<'a>(c: &'a Code, on: &str) -> Option<(&'a str, &'a Val)> {
+    match c {
+        Code::If(Val::Cmp(_, Op::Eq, l, one), a, b) => match (&**l, &**one, &**a, &**b) {
+            (Val::Var(_, l), Val::Lit(_, 1), Code::Set(_, x, _), Code::Set(_, y, test)) if x == on && y == on => Some((l, test)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The loop, if it is one with a loop inside.
+fn shape<'a>(f: &Fun, c: &'a Code, others: &Names) -> E<Shape<'a>> {
+    let (test, body) = match c {
+        Code::While(q, b) => (q, parts(b)),
+        _ => return no("this is no loop"),
+    };
+    let (t, op, i, end) = match test {
+        Val::Cmp(t, op @ (Op::Lt | Op::Le), i, end) if is_whole(*t) => match &**i {
+            Val::Var(_, i) => (*t, *op, i.as_str(), &**end),
+            _ => return no("the outer loop has to count: `for (… i = 0; i < n; i++)`"),
+        },
+        _ => return no("the outer loop has to count: `for (… i = 0; i < n; i++)`"),
+    };
+    let (last, body) = match body.split_last() {
+        Some(x) => x,
+        None => return no("this loop does nothing"),
+    };
+    let steps = matches!(last, Code::Set(_, x, Val::Bin(_, Op::Add, a, b)) if x == i && matches!(&**a, Val::Var(_, y) if y == i) && matches!(&**b, Val::Lit(_, 1)));
+    if !steps {
+        return no("the outer loop has to count: `for (… i = 0; i < n; i++)`");
+    }
+    let k = body.iter().position(|c| matches!(c, Code::While(_, _))).ok_or(String::from("there is no loop inside it"))?;
+    let (mut before, after) = (body[..k].to_vec(), body[k + 1..].to_vec());
+    let (mut test, inner) = match body[k] {
+        Code::While(q, b) => (q, &**b),
+        _ => return no("there is no loop inside it"),
+    };
+    let mut round = parts(inner);
+    let mut left = None;
+    // where one thing is asked before each round, that goes to the start of it: what holds there says of most that it fits
+    if let (Some(on), Some(Code::Set(_, x, first)), Some(c)) = (goes_by(test), before.last(), round.last()) {
+        if let Some((l, again)) = closing(c, on).filter(|e| x == on && e.1 == first) {
+            test = again;
+            left = Some(l);
+            before.pop();
+            round.pop();
+        }
+    }
+    before.iter().try_for_each(|c| plain(c, false))?;
+    round.iter().try_for_each(|c| plain(c, false).and_then(|_| all_fine(c)))?;
+    after.iter().try_for_each(|c| plain(c, true))?;
+    fine(test)?;
+    // what goes from one round of the outer loop to the next can only do so after the inner one
+    let (a, z) = (Uses::of(&before), Uses::of(&after));
+    let b = in_round(test, &round);
+    if goes_by(test).is_some_and(|x| !a.sure.contains(x) || !b.sure.contains(x)) {
+        return no("the inner loop has to ask anew before each round whether it goes on");
+    }
+    let is_set = |x: &str| x == i || a.sets(x) || b.sets(x) || z.sets(x);
+    if a.sets(i) || b.sets(i) || z.sets(i) {
+        return no("a round changes the number that counts the rounds");
+    }
+    let mut ends = Vec::new();
+    reads(end, &mut ends);
+    let mut asked = Vec::new();
+    arrays(end, &mut asked);
+    if !asked.is_empty() || ends.iter().any(|x| is_set(x)) {
+        return no("how far the outer loop goes changes on the way");
+    }
+    let goes_on = |x: &&String| *x != i && is_set(x);
+    let used_before = a.first.iter().find(goes_on).or_else(|| b.first.iter().filter(|x| !a.sure.contains(*x)).find(goes_on));
+    if let Some(x) = used_before {
+        return no(&format!("`{x}` goes from one round of the outer loop to the next, so they cannot go at once"));
+    }
+    for (_, x) in b.set.iter().filter(|s| z.first.contains(&s.1) || others.contains(&s.1)) {
+        if !a.sure.contains(x) {
+            return no(&format!("`{x}` is used after the inner loop, but does not get a value before it"));
+        }
+    }
+    // what a round reads must not be what an earlier one stores
+    let mut read = Vec::new();
+    let mut stored = Vec::new();
+    before.iter().for_each(|c| touched(c, &mut read, &mut stored));
+    let is_alone = |x: &str| f.bufs.iter().any(|b| b.name == x) || f.params.iter().any(|p| p.name == x && p.noalias);
+    for x in {
+        let mut none = Vec::new();
+        after.iter().for_each(|c| touched(c, &mut none, &mut stored));
+        stored.iter()
+    } {
+        if read.iter().any(|y| y == x) {
+            return no(&format!("a round reads `{x}`, which the one before it may have stored into"));
+        }
+        if !read.is_empty() && !is_alone(x) && !read.iter().all(|y| is_alone(y)) {
+            return no(&format!("`{x}` may overlap what is read; say that it does not with `restrict`"));
+        }
+    }
+    Ok(Shape { i, t, op, end, before, test, left, round, after })
+}
+
+/// What a round of the inner loop does with variables, with what is asked before it.
+fn in_round(test: &Val, round: &[&Code]) -> Uses {
+    let mut out = Uses::default();
+    if goes_by(test).is_none() {
+        out.value(test);
+    }
+    round.iter().for_each(|c| out.code(c));
+    out
+}
+
+/// The arrays that are read, and those that are stored into.
+fn touched(c: &Code, read: &mut Vec<String>, stored: &mut Vec<String>) {
+    match c {
+        Code::Seq(a, b) => {
+            touched(a, read, stored);
+            touched(b, read, stored);
+        }
+        Code::Set(_, _, v) => arrays(v, read),
+        Code::Store(_, x, _, i, v) => {
+            stored.push(x.clone());
+            arrays(i, read);
+            arrays(v, read);
+        }
+        Code::If(q, a, b) => {
+            arrays(q, read);
+            touched(a, read, stored);
+            touched(b, read, stored);
+        }
+        _ => {}
+    }
+}
+
+fn boxed(v: Val) -> Box<Val> {
+    Box::new(v)
+}
+
+fn is_not_0(t: Number, x: &str) -> Val {
+    cmp(t, Op::Ne, var(t, x), Val::Lit(t, 0))
+}
+
+/// With another name for a variable.
+fn renamed(v: &Val, x: &str, y: &str) -> Val {
+    let go = |v: &Val| boxed(renamed(v, x, y));
+    match v {
+        Val::Var(t, z) if z == x => Val::Var(*t, String::from(y)),
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, go(a), go(b)),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, go(a), go(b)),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, go(a), go(b), go(c)),
+        Val::Neg(t, a) => Val::Neg(*t, go(a)),
+        Val::Math(t, m, a) => Val::Math(*t, *m, go(a)),
+        Val::Conv(s, t, a) => Val::Conv(*s, *t, go(a)),
+        Val::Bits(s, t, a) => Val::Bits(*s, *t, go(a)),
+        Val::Load(t, a, len, i) => Val::Load(*t, a.clone(), len.clone(), go(i)),
+        v => v.clone(),
+    }
+}
+
+fn with_round(c: &Code, i: &str) -> Code {
+    let v = |e: &Val| renamed(e, i, ROUND);
+    match c {
+        Code::Seq(a, b) => seq(with_round(a, i), with_round(b, i)),
+        Code::Set(t, x, e) => Code::Set(*t, x.clone(), v(e)),
+        Code::Store(t, a, len, k, e) => Code::Store(*t, a.clone(), len.clone(), v(k), v(e)),
+        Code::If(q, a, b) => branch(v(q), with_round(a, i), with_round(b, i)),
+        c => c.clone(),
+    }
+}
+
+/// Writes the round of one of the eight, without a jump on what is known only for it.
+struct Lane<'a> {
+    out: Vec<Code>,
+    count: usize,
+    /// What says yes and no: as wide as the numbers
+    mask: Number,
+    /// What is used after the inner loop, and so stays as it is for one that is done
+    kept: &'a Names,
+}
+
+impl<'a> Lane<'a> {
+    fn named(&mut self, t: Number, v: Val) -> Val {
+        self.count += 1;
+        let x = format!(".v.{}", self.count);
+        self.out.push(Code::Set(t, x.clone(), v));
+        Val::Var(t, x)
+    }
+
+    fn yes(&mut self, v: Val) -> Val {
+        let m = self.mask;
+        self.named(m, Val::Conv(Number::Bool, m, boxed(v)))
+    }
+
+    fn both(&mut self, a: &Val, b: Val) -> Val {
+        let m = self.mask;
+        self.named(m, Val::Bin(m, Op::BitAnd, boxed(a.clone()), boxed(b)))
+    }
+
+    fn noted(&mut self, on: &Val, wrong: Val) {
+        let m = self.mask;
+        let w = self.yes(wrong);
+        let w = self.both(on, w);
+        self.out.push(Code::Set(m, String::from(BAD), Val::Bin(m, Op::BitOr, boxed(var(m, BAD)), boxed(w))));
+    }
+
+    /// The value, where what does not fit is noted if `on` is not 0.
+    fn value(&mut self, v: &Val, on: &Val) -> Val {
+        match v {
+            Val::Bin(t, op, a, b) => {
+                let (a, b) = (self.value(a, on), self.value(b, on));
+                if !is_whole(*t) || !matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Shl) {
+                    return Val::Bin(*t, *op, boxed(a), boxed(b));
+                }
+                self.whole(*t, *op, a, b, on)
+            }
+            Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, boxed(self.value(a, on)), boxed(self.value(b, on))),
+            Val::Fma(t, a, b, c) => Val::Fma(*t, boxed(self.value(a, on)), boxed(self.value(b, on)), boxed(self.value(c, on))),
+            Val::Neg(t, a) => Val::Neg(*t, boxed(self.value(a, on))),
+            Val::Math(t, m, a) => Val::Math(*t, *m, boxed(self.value(a, on))),
+            // the count of one that is done is worth nothing, and must not stop the program
+            Val::Conv(s, t, a) if is_counted(v) => Val::Conv(*s, *t, boxed(Val::Bin(*s, Op::BitAnd, a.clone(), boxed(Val::Lit(*s, i32::MAX as u64))))),
+            // as for each `UInteger` where an address has 32 bits
+            Val::Conv(Number::UInt64, t @ (Number::UInt32 | Number::Int), a) => {
+                let a = self.value(a, on);
+                let x = self.named(Number::UInt64, a);
+                let most = u64_of(ends_of(*t).1 as u64);
+                self.noted(on, cmp(Number::UInt64, Op::Gt, x.clone(), most.clone()));
+                Val::Conv(Number::UInt64, *t, boxed(bin(Op::BitAnd, x, most)))
+            }
+            Val::Conv(s, t, a) => Val::Conv(*s, *t, boxed(self.value(a, on))),
+            Val::Bits(s, t, a) => Val::Bits(*s, *t, boxed(self.value(a, on))),
+            v => v.clone(),
+        }
+    }
+
+    fn whole(&mut self, t: Number, op: Op, a: Val, b: Val, on: &Val) -> Val {
+        // a shift to the left loses bits without a word
+        if op == Op::Shl {
+            return Val::Bin(t, op, boxed(a), boxed(b));
+        }
+        let (lo, hi) = ends_of(t);
+        // what lies outside of these two does not fit
+        let out = |s: &mut Lane, x: &Val, low: i128, high: i128| {
+            if high < hi {
+                s.noted(on, cmp(t, Op::Gt, x.clone(), whole_lit(t, high)));
+            }
+            if low > lo {
+                s.noted(on, cmp(t, Op::Lt, x.clone(), whole_lit(t, low)));
+            }
+        };
+        let known = |v: &Val| if let Val::Lit(_, n) = v { Some(as_signed(t, *n)) } else { None };
+        let bin = |op: Op, a: &Val, b: &Val| Val::Bin(t, op, boxed(a.clone()), boxed(b.clone()));
+        if op == Op::Mul {
+            let (x, k) = match (known(&a), known(&b)) {
+                (_, Some(k)) => (a, k),
+                (Some(k), _) => (b, k),
+                _ => return bin(op, &a, &b),
+            };
+            let x = self.named(t, x);
+            match k {
+                0 => {}
+                -1 => out(self, &x, -hi, hi),
+                k if k > 0 => out(self, &x, lo / k, hi / k),
+                k => out(self, &x, hi / k, lo / k),
+            }
+            return bin(Op::WrapMul, &x, &whole_lit(t, k));
+        }
+        let x = self.named(t, a);
+        if let Some(k) = known(&b).filter(|k| *k != lo || lo == 0) {
+            match (op == Op::Add, k > 0) {
+                (true, true) => out(self, &x, lo, hi - k),
+                (true, false) => out(self, &x, lo - k, hi),
+                (false, true) => out(self, &x, lo + k, hi),
+                (false, false) => out(self, &x, lo, hi + k),
+            }
+            return bin(if op == Op::Add { Op::Wrap } else { Op::WrapSub }, &x, &b);
+        }
+        let y = self.named(t, b);
+        let s = self.named(t, bin(if op == Op::Add { Op::Wrap } else { Op::WrapSub }, &x, &y));
+        let wrong = match (op, lo == 0) {
+            (Op::Add, true) => cmp(t, Op::Lt, s.clone(), x),
+            (_, true) => cmp(t, Op::Lt, x, y),
+            // the sign of the sum is that of neither, and the sign of the difference not that of the first though they differ
+            (Op::Add, _) => cmp(t, Op::Lt, bin(Op::BitAnd, &bin(Op::BitXor, &x, &s), &bin(Op::BitXor, &y, &s)), Val::Lit(t, 0)),
+            _ => cmp(t, Op::Lt, bin(Op::BitAnd, &bin(Op::BitXor, &x, &y), &bin(Op::BitXor, &x, &s)), Val::Lit(t, 0)),
+        };
+        self.noted(on, wrong);
+        s
+    }
+
+    /// `within` is what the statement depends on in the round, if on anything, and `on` whether this one of the eight does it.
+    fn code(&mut self, c: &Code, within: &Option<Val>, on: &Val) {
+        match c {
+            Code::Seq(a, b) => {
+                self.code(a, within, on);
+                self.code(b, within, on);
+            }
+            Code::Set(t, x, v) => {
+                let v = self.value(v, on);
+                let asks = if self.kept.contains(x) { Some(on.clone()) } else { within.clone() };
+                let mask = self.mask;
+                match asks {
+                    None => self.out.push(Code::Set(*t, x.clone(), v)),
+                    Some(m) => {
+                        let v = self.named(*t, v);
+                        self.out.push(branch(cmp(mask, Op::Ne, m, Val::Lit(mask, 0)), Code::Set(*t, x.clone(), v), Code::Skip));
+                    }
+                }
+            }
+            Code::If(q, a, b) => {
+                let q = self.value(q, on);
+                let q = self.yes(q);
+                let mask = self.mask;
+                for (c, turned) in [(a, false), (b, true)] {
+                    if parts(c).is_empty() {
+                        continue;
+                    }
+                    let q = if turned { self.named(mask, Val::Bin(mask, Op::BitXor, boxed(q.clone()), boxed(Val::Lit(mask, 1)))) } else { q.clone() };
+                    let inside = match within {
+                        None => q.clone(),
+                        Some(w) => self.both(w, q.clone()),
+                    };
+                    let on = self.both(on, q);
+                    self.code(c, &Some(inside), &on);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn lane_of(t: Number, x: &str) -> String {
+    format!(".v.{}.{x}", t.name())
+}
+
+fn get(t: Number, x: &str) -> Code {
+    let a = lane_of(t, x);
+    Code::Set(t, String::from(x), Val::Load(t, a.clone(), size_name(&a), boxed(var(Number::UInt64, AT))))
+}
+
+fn put(t: Number, x: &str) -> Code {
+    let a = lane_of(t, x);
+    Code::Store(t, a.clone(), size_name(&a), var(Number::UInt64, AT), var(t, x))
+}
+
+/// For each of the eight.
+fn each(mut body: Vec<Code>) -> Code {
+    body.push(set(AT, bin(Op::Wrap, var(Number::UInt64, AT), u64_of(1))));
+    seq(set(AT, u64_of(0)), Code::While(cmp(Number::UInt64, Op::Lt, var(Number::UInt64, AT), u64_of(WIDTH)), Box::new(all_then(body, Code::Skip))))
+}
+
+fn unsigned(t: Number, v: Val) -> Val {
+    match t {
+        Number::UInt64 => v,
+        Number::Int64 => Val::Bits(Number::Int64, Number::UInt64, boxed(v)),
+        Number::Int => unsigned(Number::Int64, Val::Conv(Number::Int, Number::Int64, boxed(v))),
+        t => Val::Conv(t, Number::UInt64, boxed(v)),
+    }
+}
+
+/// The loop `c` with eight at once first, and the arrays that this needs.
+fn joined(s: &Shape, c: &Code, others: &Names) -> (Code, Vec<Buf>) {
+    let before: Vec<Code> = s.before.iter().map(|c| with_round(c, s.i)).collect();
+    let after: Vec<Code> = s.after.iter().map(|c| with_round(c, s.i)).collect();
+    let round: Vec<Code> = s.round.iter().map(|c| with_round(c, s.i)).collect();
+    let test = renamed(s.test, s.i, ROUND);
+    let refs = |all: &[Code]| -> Uses {
+        let mut u = Uses::default();
+        all.iter().for_each(|c| u.code(c));
+        u
+    };
+    let (a, z) = (refs(&before), refs(&after));
+    let b = in_round(&test, &round.iter().collect::<Vec<&Code>>());
+    let is_used_after = |x: &String| z.first.contains(x) || others.contains(x);
+    let mut known = a.set.clone();
+    known.push((s.t, String::from(ROUND)));
+    // what each has of its own when the inner loop starts, what a round needs of it, and what it changes
+    let inner: Vec<(Number, String)> = known.iter().filter(|x| b.first.contains(&x.1) || b.sets(&x.1) && is_used_after(&x.1)).cloned().collect();
+    let held: Vec<(Number, String)> = known.iter().filter(|x| x.1 != ROUND && (is_used_after(&x.1) || inner.contains(x)) || x.1 == ROUND && inner.contains(x)).cloned().collect();
+    let kept: Names = held.iter().map(|x| x.1.clone()).filter(|x| is_used_after(x)).collect();
+    let mask = if held.iter().chain(b.set.iter()).any(|x| is_long(x.0)) { Number::UInt64 } else { Number::UInt32 };
+    let one = Val::Lit(mask, 1);
+    let next = Code::Set(s.t, String::from(ROUND), Val::Bin(s.t, Op::Wrap, boxed(var(s.t, ROUND)), boxed(Val::Lit(s.t, 1))));
+    let start = Code::Set(s.t, String::from(ROUND), var(s.t, s.i));
+    // before the inner loop
+    let mut first = before;
+    first.extend(held.iter().map(|x| put(x.0, &x.1)));
+    let goes = |x: &String| Val::Conv(Number::Bool, mask, boxed(Val::Var(Number::Bool, x.clone())));
+    first.push(Code::Set(mask, String::from(ON), goes_by(&test).map_or(one.clone(), |x| goes(x))));
+    first.push(put(mask, ON));
+    first.push(next.clone());
+    // a round of it
+    let mut lane = Lane { out: inner.iter().map(|x| get(x.0, &x.1)).collect(), count: 0, mask, kept: &kept };
+    lane.out.push(get(mask, ON));
+    let asked = match goes_by(&test) {
+        Some(_) => var(mask, ON),
+        None => {
+            let yes = lane.value(&test, &var(mask, ON));
+            let yes = lane.yes(yes);
+            lane.both(&var(mask, ON), yes)
+        }
+    };
+    lane.out.push(Code::Set(mask, String::from(GO), asked));
+    let go = var(mask, GO);
+    round.iter().for_each(|c| lane.code(c, &None, &go));
+    let still = match s.left {
+        Some(l) => Some(Val::Conv(Number::Bool, mask, boxed(cmp(Number::Int, Op::Ne, var(Number::Int, l), Val::Lit(Number::Int, 1))))),
+        None => goes_by(&test).map(|x| goes(x)),
+    };
+    let stays = still.map_or(go.clone(), |v| Val::Bin(mask, Op::BitAnd, boxed(go.clone()), boxed(v)));
+    lane.out.push(Code::Set(mask, String::from(ON), stays));
+    lane.out.extend(inner.iter().filter(|x| b.sets(&x.1)).map(|x| put(x.0, &x.1)));
+    lane.out.push(put(mask, ON));
+    lane.out.push(Code::Set(mask, String::from(ANY), Val::Bin(mask, Op::BitOr, boxed(var(mask, ANY)), boxed(var(mask, ON)))));
+    let rounds = Code::While(is_not_0(mask, ANY), Box::new(all_then(vec![
+        Code::Set(mask, String::from(ANY), Val::Lit(mask, 0)),
+        each(lane.out),
+    ], branch(is_not_0(mask, BAD), Code::Set(mask, String::from(ANY), Val::Lit(mask, 0)), Code::Skip))));
+    // after it, one after the other
+    let mut last: Vec<Code> = held.iter().filter(|x| kept.contains(&x.1)).map(|x| get(x.0, &x.1)).collect();
+    last.extend(after);
+    last.push(next);
+    let room = seq(set(ROOM, u64_of(0)), branch(cmp(s.t, s.op, var(s.t, s.i), s.end.clone()),
+        set(ROOM, bin(Op::WrapSub, unsigned(s.t, s.end.clone()), unsigned(s.t, var(s.t, s.i)))), Code::Skip));
+    let done = all_then(vec![
+        start.clone(),
+        each(last),
+        Code::Set(s.t, String::from(s.i), Val::Bin(s.t, Op::Wrap, boxed(var(s.t, s.i)), boxed(Val::Lit(s.t, WIDTH)))),
+    ], room.clone());
+    let block = all_then(vec![
+        start,
+        each(first),
+        Code::Set(mask, String::from(BAD), Val::Lit(mask, 0)),
+        Code::Set(mask, String::from(ANY), one),
+        rounds,
+    ], branch(is_not_0(mask, BAD), set(ROOM, u64_of(0)), done));
+    let all = Code::While(cmp(Number::UInt64, Op::Ge, var(Number::UInt64, ROOM), u64_of(WIDTH)), Box::new(block));
+    let mut bufs: Vec<Buf> = held.iter().map(|x| Buf { name: lane_of(x.0, &x.1), elem: x.0, len: u64_of(WIDTH), data: Vec::new() }).collect();
+    bufs.push(Buf { name: lane_of(mask, ON), elem: mask, len: u64_of(WIDTH), data: Vec::new() });
+    (all_then(vec![room, all], c.clone()), bufs)
+}
+
+fn has_loop(c: &Code) -> bool {
+    let mut found = false;
+    c.each(&mut |c| found = found || matches!(c, Code::While(_, _)));
+    found
+}
+
+/// Every variable that is read outside of the loop `out`.
+fn read_elsewhere(c: &Code, out: &Code, names: &mut Names) {
+    if std::ptr::eq(c, out) {
+        return;
+    }
+    match c {
+        Code::Seq(a, b) => {
+            read_elsewhere(a, out, names);
+            read_elsewhere(b, out, names);
+        }
+        Code::If(q, a, b) => {
+            note(q, names);
+            read_elsewhere(a, out, names);
+            read_elsewhere(b, out, names);
+        }
+        Code::While(q, a) => {
+            note(q, names);
+            read_elsewhere(a, out, names);
+        }
+        Code::Set(_, _, v) | Code::RetVal(_, v) => note(v, names),
+        Code::Store(_, _, len, i, v) => {
+            add(names, len);
+            note(i, names);
+            note(v, names);
+        }
+        Code::Call(k) => {
+            for a in k.args.iter() {
+                match a {
+                    Arg::Val(_, v) | Arg::Ptr(_, v) => note(v, names),
+                }
+            }
+            names.extend(k.checks.iter().flat_map(|c| [c.1.clone(), c.2.clone()]));
+        }
+        Code::RetPart(_, len, off, n) => names.extend([len.clone(), off.clone(), n.clone()]),
+        Code::Hand(first, all, also) => {
+            names.extend(first.iter().chain(also.iter()).map(|x| x.1.clone()));
+            names.extend(all.iter().map(|x| x.1.clone()));
+        }
+        Code::Name(_, _, _, _, len) | Code::Grow(_, _, _, len) => add(names, len),
+        Code::Join(_, _, a, b, c, d) => names.extend([a.clone(), b.clone(), c.clone(), d.clone()]),
+        Code::Alloc(_, _, _, v) => note(v, names),
+        _ => {}
+    }
+}
+
+fn note(v: &Val, names: &mut Names) {
+    let mut all = Vec::new();
+    reads(v, &mut all);
+    names.extend(all);
+}
+
+fn walked(f: &Fun, c: &Code, bufs: &mut Vec<Buf>, why: &mut Option<String>) -> Code {
+    match c {
+        Code::Seq(a, b) => {
+            let a = walked(f, a, bufs, why);
+            seq(a, walked(f, b, bufs, why))
+        }
+        Code::If(q, a, b) => {
+            let a = walked(f, a, bufs, why);
+            branch(q.clone(), a, walked(f, b, bufs, why))
+        }
+        Code::While(q, a) if !has_loop(a) => Code::While(q.clone(), a.clone()),
+        Code::While(q, a) => {
+            let mut others = Names::new();
+            read_elsewhere(&f.body, c, &mut others);
+            match shape(f, c, &others) {
+                Ok(s) => {
+                    let (out, more) = joined(&s, c, &others);
+                    for b in more {
+                        if !bufs.iter().any(|a| a.name == b.name) {
+                            bufs.push(b);
+                        }
+                    }
+                    out
+                }
+                Err(e) => {
+                    // the innermost pair says it best
+                    let had = why.take();
+                    let inside = walked(f, a, bufs, why);
+                    if why.is_none() {
+                        *why = had.or(Some(e));
+                    }
+                    Code::While(q.clone(), Box::new(inside))
+                }
+            }
+        }
+        c => c.clone(),
+    }
+}
+
+/// The function with eight rounds at once where that can be, or why it cannot.
+pub fn lanes(f: &Fun) -> Result<Fun, String> {
+    let mut bufs = Vec::new();
+    let mut why = None;
+    let body = walked(f, &f.body, &mut bufs, &mut why);
+    if bufs.is_empty() {
+        return Err(why.unwrap_or(String::from("there is no loop with another inside it")));
+    }
+    let mut out = f.clone();
+    out.body = body;
+    out.bufs.extend(bufs);
+    Ok(out)
+}
+
+/// How many loops of it are taken eight rounds at once.
+pub fn many(f: &Fun) -> usize {
+    let mut n = 0;
+    f.body.each(&mut |c| if let Code::While(Val::Cmp(_, Op::Ge, x, _), _) = c {
+        n += matches!(&**x, Val::Var(_, x) if x == ROOM) as usize;
+    });
+    n
+}
+
+/// For a machine without any vectors, where eight at once are only more work.
+pub fn without(p: &Prog) -> Prog {
+    let mut out = p.clone();
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            f.lanes = false;
+        }
+    }
+    out
+}
+
+/// Does a round of the eight work out products of two numbers with 64 bits? Arm and an x86 without AVX2 have none in
+/// vectors, and are faster one after the other.
+pub fn has_long_products(f: &Fun) -> bool {
+    let mut found = false;
+    f.body.each(&mut |c| if let Code::Set(_, x, v) = c {
+        found = found || x.starts_with(".v.") && is_long_product(v);
+    });
+    found
+}
+
+fn is_long_product(v: &Val) -> bool {
+    matches!(v, Val::Bin(Number::Int64 | Number::UInt64, Op::WrapMul, _, _)) || v.parts().into_iter().any(is_long_product)
+}

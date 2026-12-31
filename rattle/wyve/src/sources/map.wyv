@@ -10,6 +10,7 @@ EXTRA- (UInteger)many;
 - (void)put:(VALUE)v forKey:(TYPE)key;
 ADDS- (BOOL)containsKey:(TYPE)key;
 - (void)drop:(TYPE)key;
+- (void)pack;
 - (void)clear;
 - (String *)keyAtIndex:(UInteger)i;
 - (VALUE)valueAtIndex:(UInteger)i;
@@ -60,23 +61,34 @@ KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n -
 - (VALUE)at:(TYPE)key { UInteger k = [self kFind:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
 - (void)put:(VALUE)v forKey:(TYPE)key { UInteger k = [self place:key]; PUT }
 ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
-// The keys after it move down, and so do their characters: what is left takes no more room than before.
+// The keys after it move down. Its characters stay until half of all are of keys that are gone: `kEnds[0]`, which is no key, counts these.
 - (void)drop:(TYPE)key {
-    UInteger k = [self kFind:key];
+    if (self.kEnds.count == 0) { return; }
+    UInteger k = [Wyve$Table drop:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:self.kEnds.count slots:self.kSlots room:self.kSlots.count];
     if (k == 0) { return; }
-    UInteger start = self.kEnds[k] >> 28;
-    UInteger n = self.kEnds[k] & 268435455;
+    self.kEnds[0] = self.kEnds[0] + (self.kEnds[k] & 268435455);
     UInteger count = self.kEnds.count;
-    UInteger used = self.kBytes.count;
-    for (UInteger i = start + n; i < used; i++) { self.kBytes[i - n] = self.kBytes[i]; }
-    for (UInteger i = 0; i < n; i++) { [self.kBytes removeLastObject]; }
     for (UInteger i = k + 1; i < count; i++) {
-        self.kEnds[i - 1] = self.kEnds[i] - (n << 28);
+        self.kEnds[i - 1] = self.kEnds[i];
         self.kValues[i - 1] = self.kValues[i];
     }
     [self.kEnds removeLastObject];
     [self.kValues removeLastObject];
-    [self note:count - 2 from:1];
+    if (self.kEnds[0] * 2 > self.kBytes.count) { [self pack]; }
+}
+// The characters of the keys that are there, one behind the other again: they are in the order of the keys
+- (void)pack {
+    UInteger to = 0;
+    for (UInteger j = 1; j < self.kEnds.count; j++) {
+        UInteger start = self.kEnds[j] >> 28;
+        UInteger n = self.kEnds[j] & 268435455;
+        for (UInteger i = 0; i < n; i++) { self.kBytes[to + i] = self.kBytes[start + i]; }
+        self.kEnds[j] = (to << 28) | n;
+        to += n;
+    }
+    UInteger gone = self.kBytes.count - to;
+    for (UInteger i = 0; i < gone; i++) { [self.kBytes removeLastObject]; }
+    self.kEnds[0] = 0;
 }
 - (void)clear {
     [self.kBytes removeAllObjects];

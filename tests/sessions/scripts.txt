@@ -1,0 +1,26 @@
+# The tests that are scripts of their own
+== the regular expressions that scripts use
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/expressions.wyv --release -- ) > said 2>&1 || cat said
+== programs of several files and packages: what is wrong, and in which file and line that is
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/imports.wyv --release -- "$W") > said 2>&1 || cat said
+== `wyvec add` and `wyvec fetch`
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/packages.wyv --release -- "$W") > said 2>&1 || cat said
+== a value gets a wider type without a cast, as in C, at random
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/widening.wyv --release -- 1 200) > said 2>&1 || cat said
+== widths, flags and hexadecimal numbers in formats, at random, against C's `printf`
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/formats.wyv --release -- 1 1200) > said 2>&1 || cat said
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/formats.wyv --release -- 2 1200) > said 2>&1 || cat said
+== mac: statements as Objective-C has them, written at random, against C
+$ for seed in 1 2 3; do (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/statements.wyv --release -- $seed 40) > said 2>&1 || cat said; done
+== the files that `wyvec clangd` makes; read by clangd where there is one
+$ mkdir "a b"; cp -R "$REPO/tests/import" "a b/in"; d="$PWD/a b"; wyvec clangd "$d" > said || cat said; for f in .clangd .wyve/compile_flags.txt .wyve/WyveLanguage.h; do [ -e "$d/$f" ] || echo "no $f"; grep -F "$d" "$d/$f"; done; echo old > "$d/.wyve/WyveLanguage.h"; wyvec clangd "$d" > said || cat said; [ $(wc -l < "$d/.wyve/WyveLanguage.h") -gt 9 ] || echo "the header is old"
+> if tool=$(command -v clangd); then clangd --version | grep -q Apple && more=--enable-config; wyvec run "$REPO/tests/scripts/clangd.wyv" -- "$d/in/game.wyv" "Ball>" "$tool" $more | tr '\n' ' ' | sed 's/ *$//'; else printf 'Ball.wyv mistakes: 0'; fi; echo
+Ball.wyv mistakes: 0
+$ d="$PWD/a b"; echo Index: > "$d/.clangd"; wyvec clangd "$d" > said 2>&1; echo $?; grep -c 'there already' said; cat "$d/.clangd"
+1
+1
+Index:
+== a `break`, a `continue` or a `return` anywhere in a case of a `switch`, at random, as in C
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/switches.wyv --release -- 25 60) > said 2>&1 || cat said
+== dictionaries with numbers as keys that are of one hash or of one group
+$ for k in 0 1 2; do (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/hashes.wyv --release -- $k) > said 2>&1 || cat said; done

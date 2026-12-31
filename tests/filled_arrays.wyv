@@ -1,0 +1,87 @@
+// Loops that put one more element into an array in each round: see filled_arrays.c.
+@interface Pair : Struct
+@property int a;
+@property Int64 b;
+@end
+
+@interface Filled
+/// Each gives a number that depends on every element and on where it is
++ (Int64)longs:(Int64)n from:(Int64)first times:(Int64)k room:(UInteger)room;
++ (Int64)ints:(int)n from:(int)first times:(int)k room:(UInteger)room;
+/// With what is in another array
+@bounds(xs: m)
++ (Int64)read:(const int *)xs count:(UInteger)n plus:(int)k room:(UInteger)room of:(UInteger)m;
+/// Two in each, and a name for what both have in common
++ (Int64)pairs:(int)n plus:(int)k room:(UInteger)room;
+/// It has elements already, and is filled up to there and beyond
++ (Int64)more:(Int64)n after:(Int64)had room:(UInteger)room;
+/// One step that may not fit, whatever is known of the others
++ (Int64)square:(Int64)n from:(Int64)first room:(UInteger)room;
+/// The memory is not new, and its room is not read
++ (Int64)again:(int)n;
+@end
+
+@implementation Filled
++ (Int64)longs:(Int64)n from:(Int64)first times:(Int64)k room:(UInteger)room
+{
+    MutableArray<Int64> *v = [MutableArray arrayWithCapacity:room];
+    for (Int64 i = first; i < n; i++) { [v addObject:(i * 17 + k) % 997]; }
+    Int64 s = (Int64)v.count; for (Int64 x in v) { s = (s * 31 + x) % 1000003; }
+    return s;
+}
++ (Int64)ints:(int)n from:(int)first times:(int)k room:(UInteger)room
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:room];
+    for (int i = first; i < n; i++) { [v addObject:i * 3 - k]; }
+    Int64 s = (Int64)v.count; for (int x in v) { s = (s * 31 + x) % 1000003; }
+    return s;
+}
++ (Int64)read:(const int *)xs count:(UInteger)n plus:(int)k room:(UInteger)room of:(UInteger)m
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:room];
+    for (UInteger i = 0; i < n; i++) { [v addObject:xs[i] / 2 + k]; }
+    Int64 s = (Int64)v.count; for (int x in v) { s = (s * 31 + x) % 1000003; }
+    return s;
+}
++ (Int64)pairs:(int)n plus:(int)k room:(UInteger)room
+{
+    MutableArray<Pair> *v = [MutableArray arrayWithCapacity:room];
+    for (int i = 0; i < n; i++) { int both = i % 100 + k; [v addObject:(Pair){.a = both, .b = both * 2}]; }
+    Int64 s = (Int64)v.count; for (Pair p in v) { s = (s * 31 + p.a + p.b) % 1000003; }
+    return s;
+}
++ (Int64)more:(Int64)n after:(Int64)had room:(UInteger)room
+{
+    MutableArray<Int64> *v = [MutableArray arrayWithCapacity:room];
+    for (Int64 i = 0; i < had; i++) { [v addObject:i]; }
+    for (Int64 i = 0; i < n; i++) { [v addObject:i * 5]; }
+    Int64 s = (Int64)v.count; for (Int64 x in v) { s = (s * 31 + x) % 1000003; }
+    return s;
+}
++ (Int64)square:(Int64)n from:(Int64)first room:(UInteger)room
+{
+    MutableArray<Int64> *v = [MutableArray arrayWithCapacity:room];
+    for (Int64 i = first; i < n; i++) { [v addObject:i * i + 1]; }
+    Int64 s = (Int64)v.count; for (Int64 x in v) { s = (s * 31 + x % 1000) % 1000003; }
+    return s;
+}
++ (Int64)again:(int)n
+{
+    Int64 s = 0;
+    for (int r = 0; r < 4; r++) {
+        @autoreleasepool {
+            MutableArray<int> *v = [MutableArray arrayWithCapacity:(UInteger)n + 40];
+            for (int i = 0; i < n; i++) { [v addObject:i + r]; }
+            // it goes on where it was, with what is behind the last element
+            [v addObject:7]; [v addObject:9];
+            for (int x in v) { s = (s * 31 + x) % 1000003; }
+            s += (Int64)v.count;
+            // and what is said to be zero is, though the memory was used before
+            MutableArray<int> *w = [MutableArray array];
+            for (int i = 0; i < 20; i++) { [w addObject:0]; }
+            for (int x in w) { s += x; }
+        }
+    }
+    return s;
+}
+@end

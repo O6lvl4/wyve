@@ -1,0 +1,74 @@
+# `wyvec diff` fails for what got worse, and only then
+== against another file
+>> base.wyv
+@interface T
+@effect(reads(xs)) @bounds(xs: n)
++ (int)largest:(const int *)xs count:(UInteger)n;
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) @vectorize(require)
++ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (int)largest:(const int *)xs count:(UInteger)n
+{
+    int best = 0;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
+    return best;
+}
++ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+$ go() { wyvec diff new.wyv base.wyv > said 2>&1; echo $? $(grep -c WORSE said); for w in "$@"; do grep -qF -e "$w" said || { echo "it does not say: $w"; sed p said; }; done; }
+> declare -f go > go.sh; cp base.wyv new.wyv; go "nothing got worse"
+> awk '{ print } /^@implementation T/ { print "\n\n// a comment\n" }' base.wyv > new.wyv; go "nothing got worse"
+0 0
+0 0
+$ . ./go.sh; sed 's/best = xs\[i\]; }/best = xs[i] + 1; }/' base.wyv > new.wyv; go "a check is new, and stays: line 11: \`xs[i] + 1\` fits \`int\`" "ran on vectors, and now 0" | sed 's/^1 [1-9]*$/worse/'
+> cp new.wyv added.wyv; cp base.wyv new.wyv; wyvec diff new.wyv added.wyv | grep -E 'better|WORSE'
+worse
+better  +[T largest:count:]: 1 check less…
+better  +[T largest:count:]: 1 loop on vectors, up from 0
+$ . ./go.sh; sed 's/ @vectorize(require)//' base.wyv > new.wyv; go "no longer asks for @vectorize" | sed 's/^1 [1-9]*$/worse/'
+> sed 's/largest:(const int \*)xs/largest:(const int *restrict)xs/' base.wyv > new.wyv; go "one thing more, that \`xs\` overlaps" | sed 's/^1 [1-9]*$/worse/'
+> sed -e 's/ @vectorize(require)//' -e 's/y\[i\] = x\[i\]; }/&\
+>     return;/' base.wyv > new.wyv; go "was a kernel" | sed 's/^1 [1-9]*$/worse/'
+worse
+worse
+worse
+== against a commit, from elsewhere
+>> base.wyv
+@interface T
+@effect(reads(xs)) @bounds(xs: n)
++ (int)largest:(const int *)xs count:(UInteger)n;
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) @vectorize(require)
++ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (int)largest:(const int *)xs count:(UInteger)n
+{
+    int best = 0;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
+    return best;
+}
++ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+>> part.wyv
+@interface P
++ (int)one;
+@end
+@implementation P
++ (int)one { return 1; }
+@end
+$ mkdir sub; { echo '#import "../part.wyv"'; cat base.wyv; } > sub/h.wyv; g() { git -c user.name=t -c user.email=t@example.com "$@"; }; g init -q; g add .; g commit -qm x; wyvec diff sub/h.wyv | grep -c 'nothing got worse since HEAD'
+1
+$ sed -i.old 's/best = xs\[i\]; }/best = xs[i] + 1; }/' sub/h.wyv; wyvec diff sub/h.wyv HEAD > said; echo $?; grep -q WORSE said && echo worse
+1
+worse
+$ for bad in nosuch --output=x; do wyvec diff sub/h.wyv $bad > said 2>&1; echo $?; grep WORSE said; done; cp base.wyv new.wyv; wyvec diff new.wyv 2>&1 | grep -c 'HEAD has no'
+2
+2
+1

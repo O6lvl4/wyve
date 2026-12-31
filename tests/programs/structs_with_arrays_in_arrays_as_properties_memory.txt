@@ -1,0 +1,37 @@
+# structs with arrays in arrays as properties, memory
+== exe 10MB 0 a.wyv
+@interface E : Struct
+@property int k;
+@property String *s;
+@property MutableArray<int> *xs;
+- (void)hit:(int)n;
+- (int)sum;
+@end
+@implementation E
+- (void)hit:(int)n { [self.xs addObject:n]; self.k = self.k + n; self.s = [self.s stringByAppendingString:@"!"]; }
+- (int)sum { int t = 0; for (int x in self.xs) { t = t + x; } return t; }
+@end
+@interface P : Struct
+@property int z;
+@property MutableArray<E> *es;
+@property MutableDictionary<String *, E> *d;
+- (void)add:(E)e;
+- (void)grow;
+@end
+@implementation P
+- (void)add:(E)e { [self.es addObject:e]; }
+- (void)grow { [self.es addObject:[U make:9]]; self.es[0].s = @"g"; [self.es[0].xs addObject:5]; }
+@end
+@interface U
++ (E)make:(int)k;
++ (P)full;
+@end
+@implementation U
++ (E)make:(int)k { E e; e.k = k; e.s = [String stringWithFormat:@"n%d", k]; for (int i = 0; i < k; i++) { [e.xs addObject:i]; } return e; }
++ (P)full { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } return p; }
+@end
+int main(void) { P p; E a = [U make:3]; for (int i = 0; i < 200000; i++) { @autoreleasepool {
+    [p.es removeAllObjects]; [p.es addObject:a]; [p.es addObject:a]; p.es[1] = a; [p.es removeLastObject]; [p.es insertObject:a atIndex:0]; p.d[@"a"] = a; p.es[0].s = @"abc"; } }
+    Log(@"%lu %@", p.es.count, p.es[0].s); return 0; }
+-- gives
+2 abc

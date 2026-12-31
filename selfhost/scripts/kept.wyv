@@ -1,0 +1,116 @@
+// What becomes of the small programs in `small.txt` and `aimed-….txt`: `kept.txt` says for each how it ends and what it prints, or the mistake that is told.
+// These were made to hold the compiler in Wyve against the one in Rattle, and do what it does.
+//
+//     wyvec exe selfhost/scripts/kept.wyv -o kept && ./kept wyvec [1/6 | --write]
+//
+// `--write` writes what comes of them now into `kept.txt`, to look at it in the diff. It is run from the root of the repository.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+
+const UInteger lots = 48;
+const UInteger width = 6;
+/// So many lines are kept of what one prints
+const UInteger most = 40;
+
+@interface Kept : Object
+@property (copy) String *wyvec;
+@property (copy) String *what;
+@property (copy) String *folder;
++ (String *)place;
+/// The files with programs, in order
++ (void)files:(MutableArray<String *> *)out;
++ (void)programs:(String *)file into:(MutableArray<String *> *)out;
+/// Without how wide LLVM made a loop, which goes by the processor
++ (String *)anyWidth:(String *)line;
++ (String *)brief:(String *)said;
+/// How it ends, and what it prints
+- (String *)comes:(String *)text of:(UInteger)number;
+/// `NO` if one of these is not as it was. What came of them goes to `n.lot`.
+- (BOOL)lot:(UInteger)n;
+@end
+@implementation Kept
++ (String *)place { return @"selfhost/kept.txt"; }
++ (void)files:(MutableArray<String *> *)out
+{
+    [out addObject:@"small.txt"]; Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:@"selfhost"];
+    if (!names.ok) { return; }
+    MutableArray<String *> *aimed = [MutableArray array];
+    for (String *n in names.value) { if ([n hasPrefix:@"aimed"] && [n hasSuffix:@".txt"]) { [aimed addObject:n]; } }
+    [aimed sortUsingSelector:@selector(compare:)]; [out addObjectsFromArray:aimed];
+}
++ (void)programs:(String *)file into:(MutableArray<String *> *)out
+{
+    for (String *t in [[Programs read:[@"selfhost/" stringByAppendingString:file]] componentsSeparatedByString:@"\n//////// \n"]) { [out addObject:t]; }
+}
++ (String *)anyWidth:(String *)line { UInteger at = [Programs find:@"honored by LLVM" in:line from:0]; return at < line.length ? [line substringToIndex:at + 15] : line; }
+/// Without what goes by the machine, as a line with the folder of a program or how wide a loop is, and with the first lines alone if there are many
++ (String *)brief:(String *)said
+{
+    MutableArray<String *> *out = [MutableArray array]; Array<String *> *lines = [said componentsSeparatedByString:@"\n"]; UInteger more = 0;
+    for (String *l in lines) { if ([l containsString:@"/wyve-"]) { continue; } if (out.count < most) { [out addObject:[Kept anyWidth:l]]; } else { more += 1; } }
+    if (more > 0) { [out addObject:[String stringWithFormat:@"… and %zu more", more]]; }
+    return [out componentsJoinedByString:@"\n"];
+}
+- (String *)comes:(String *)text of:(UInteger)number
+{
+    String *place = [String stringWithFormat:@"%@/p%zu", self.folder, number]; String *file = [place stringByAppendingString:@"/a.wyv"];
+    if (![File createDirectoryAtPath:place]) { return @"nothing\nno folder"; }
+    if (![text writeToFile:file]) { return @"nothing\nit cannot be written"; }
+    String *out = [place stringByAppendingString:@"/out.said"]; String *code = [place stringByAppendingString:@"/out.code"];
+    [Shell run:[String stringWithFormat:@"ulimit -t 20; %@ run %@ > %@ 2>&1 < /dev/null; echo $? > %@", [Shell program:self.wyvec], [Shell quoted:file], [Shell quoted:out], [Shell quoted:code]]];
+    String *end = [[Programs read:code] stringByReplacingOccurrencesOfString:@"\n" withString:@""]; if ([end isEqualToString:@"132"] || [end isEqualToString:@"133"]) { end = @"stops"; }
+    // no more time: a Mac and Linux end it with signals of their own
+    if ([end isEqualToString:@"152"] || [end isEqualToString:@"137"]) { end = @"too long"; }
+    String *said = [[Programs read:out] stringByReplacingOccurrencesOfString:[place stringByAppendingString:@"/"] withString:@"@/"];
+    // each linker says that in its own way
+    for (String *no in @[@"Undefined symbols", @"undefined reference", @"undefined symbol", @"cannot find -l", @"' not found"]) { if ([said containsString:no]) { end = @"unlinked"; said = @""; } }
+    [Shell remove:place]; while ([said hasSuffix:@"\n"]) { said = [said substringToIndex:said.length - 1]; }
+    return [String stringWithFormat:@"%@\n%@", end, [Kept brief:said]];
+}
+- (BOOL)lot:(UInteger)n
+{
+    BOOL ok = YES; UInteger at = 0; UInteger part = 0; UInteger of = 1; BOOL writes = [self.what hasPrefix:@"--"]; MutableArray<String *> *names = [MutableArray array]; [Kept files:names];
+    if ([self.what containsString:@"/"]) { Array<String *> *two = [self.what componentsSeparatedByString:@"/"]; part = (UInteger)two[0].integerValue - 1; of = (UInteger)two[1].integerValue; }
+    Array<String *> *were = [[Programs read:[Kept place]] componentsSeparatedByString:@"\n//////// "]; MutableString *all = [MutableString string]; UInteger count = 0;
+    for (String *name in names) {
+        MutableArray<String *> *texts = [MutableArray array]; [Kept programs:name into:texts];
+        for (UInteger i = 0; i < texts.count; i++) {
+            UInteger own = at; at += 1; if (own % of != part || own / of % lots != n) { continue; }
+            @autoreleasepool {
+                String *came = [String stringWithFormat:@"%@ %zu %@", name, i, [self comes:texts[i] of:own]]; count += 1;
+                while ([came hasSuffix:@"\n"]) { came = [came substringToIndex:came.length - 1]; }
+                if (writes) { [all appendFormat:@"%zu %@\n//////// ", own, came]; continue; }
+                String *was = own + 1 < were.count ? were[own + 1] : @""; while ([was hasSuffix:@"\n"]) { was = [was substringToIndex:was.length - 1]; }
+                if (![came isEqualToString:was]) { Log(@"%@\n-- was\n%@\n-- and is\n%@\n", texts[i], was, came); ok = NO; }
+            }
+        }
+    }
+    [[all copy] writeToFile:[String stringWithFormat:@"%@/%zu.lot", self.folder, n]]; [[String stringWithFormat:@"%zu", count] writeToFile:[String stringWithFormat:@"%@/%zu.count", self.folder, n]];
+    return ok;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Kept *k = [[Kept alloc] init];
+    if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: kept wyvec [1/6 | --write]"); return 2; }
+    k.wyvec = given[1]; k.what = given.count > 2 ? given[2] : @"";
+    if (given.count == 5) { k.folder = given[3]; return [k lot:(UInteger)given[4].integerValue] ? 0 : 1; }
+    k.folder = [Shell folder]; BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:k.wyvec], [Shell quoted:k.what], [Shell quoted:k.folder]] count:lots width:width];
+    Integer sum = 0; for (UInteger i = 0; i < lots; i++) { sum += [Programs read:[String stringWithFormat:@"%@/%zu.count", k.folder, i]].integerValue; }
+    if ([k.what hasPrefix:@"--"]) {
+        MutableDictionary<UInteger, String *> *all = [MutableDictionary dictionary];
+        for (UInteger i = 0; i < lots; i++) {
+            for (String *one in [[Programs read:[String stringWithFormat:@"%@/%zu.lot", k.folder, i]] componentsSeparatedByString:@"\n//////// "]) {
+                Array<String *> *words = [one componentsSeparatedByString:@" "]; if (words.count > 1) { all[(UInteger)words[0].integerValue] = [one substringFromIndex:words[0].length + 1]; }
+            }
+        }
+        MutableString *s = [MutableString string]; [s appendString:@"What becomes of each of the small programs: see scripts/kept.wyv"];
+        for (UInteger i = 0; i < all.count; i++) { [s appendFormat:@"\n//////// %@", all[i]]; }
+        [s appendString:@"\n"]; if (![[s copy] writeToFile:[Kept place]]) { Log(@"%@ cannot be written", [Kept place]); ok = NO; }
+    }
+    [Shell remove:k.folder];
+    if (ok) { Log(@"%zd small programs do what they did", sum); }
+    return ok ? 0 : 1;
+}

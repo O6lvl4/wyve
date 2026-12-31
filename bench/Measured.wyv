@@ -1,0 +1,61 @@
+// What the races share: programs that are started and timed, the middle one of some times, and what a table is made of
+
+#import "../selfhost/scripts/Shell.wyv"
+
+@interface Measured
+/// What the command prints, without the line break at the end, or `@""` if it fails. `folder` is for a file on the way.
++ (String *)said:(String *)command in:(String *)folder;
+/// Runs it. If it fails, tells what it printed, and gives NO.
++ (BOOL)must:(String *)command in:(String *)folder;
+/// How many milliseconds it takes, or -1 after telling why it failed. The shell that starts it is part of it, for all alike.
++ (double)milliseconds:(String *)command in:(String *)folder;
+/// The one in the middle, or halfway between the two there
++ (double)median:(Array<double> *)all;
+/// The variable, or `other` if it is not set or empty
++ (String *)setting:(String *)name or:(String *)other;
+/// Where the program is, or `@""`
++ (String *)find:(String *)program in:(String *)folder;
++ (BOOL)isMac;
++ (BOOL)isX86:(String *)folder;
+/// `text`, with spaces after it up to `width`
++ (String *)left:(String *)text to:(UInteger)width;
+/// … or before it
++ (String *)right:(String *)text to:(UInteger)width;
+/// The words between spaces
++ (MutableArray<String *> *)words:(String *)line;
+@end
+@implementation Measured
++ (String *)said:(String *)command in:(String *)folder
+{
+    String *to = [folder stringByAppendingString:@"/said"]; if (![Shell run:[String stringWithFormat:@"{ %@; } >%@ 2>/dev/null", command, [Shell quoted:to]]]) { return @""; }
+    Result<String *> *r = [String stringWithContentsOfFile:to]; if (!r.ok) { return @""; }
+    UInteger end = r.value.length; while (end > 0 && r.value[end - 1] == '\n') { end -= 1; } return [r.value substringToIndex:end];
+}
++ (BOOL)must:(String *)command in:(String *)folder
+{
+    String *to = [folder stringByAppendingString:@"/told"]; if ([Shell run:[String stringWithFormat:@"{ %@; } >%@ 2>&1", command, [Shell quoted:to]]]) { return YES; }
+    Result<String *> *r = [String stringWithContentsOfFile:to]; Log(@"failed: %@\n%@", command, r.ok ? r.value : @""); return NO;
+}
++ (double)milliseconds:(String *)command in:(String *)folder
+{
+    double from = ProcessInfo.systemUptime; if (![Measured must:command in:folder]) { return -1.0; }
+    return (ProcessInfo.systemUptime - from) * 1000.0;
+}
++ (double)median:(Array<double> *)all
+{
+    MutableArray<double> *s = [MutableArray array];
+    for (double x in all) { UInteger at = s.count; while (at > 0 && s[at - 1] > x) { at -= 1; } [s insertObject:x atIndex:at]; }
+    if (s.count == 0) { return 0.0; }
+    UInteger half = s.count / 2; return s.count % 2 == 1 ? s[half] : (s[half - 1] + s[half]) / 2.0;
+}
++ (String *)setting:(String *)name or:(String *)other { Result<String *> *v = [Environment valueForName:name]; if (!v.ok) { return other; } return v.value.length > 0 ? v.value : other; }
++ (String *)find:(String *)program in:(String *)folder { return [Measured said:[@"command -v " stringByAppendingString:program] in:folder]; }
++ (BOOL)isMac { return [File fileExistsAtPath:@"/System/Library/CoreServices/SystemVersion.plist"]; }
++ (BOOL)isX86:(String *)folder { return [[Measured said:@"uname -m" in:folder] isEqualToString:@"x86_64"]; }
++ (String *)left:(String *)text to:(UInteger)width { MutableString *s = [text mutableCopy]; while (s.length < width) { [s appendString:@" "]; } return [s copy]; }
++ (String *)right:(String *)text to:(UInteger)width { MutableString *s = [MutableString string]; for (UInteger i = text.length; i < width; i++) { [s appendString:@" "]; } [s appendString:text]; return [s copy]; }
++ (MutableArray<String *> *)words:(String *)line
+{
+    MutableArray<String *> *out = [MutableArray array]; for (String *w in [line componentsSeparatedByString:@" "]) { if (w.length > 0) { [out addObject:w]; } } return out;
+}
+@end

@@ -1,0 +1,39 @@
+# Programs made at random, each night with other seeds: `tests/scripts/steps.wyv`. Those of `ci.yml` are the same each time, and fewer.
+# A failure names the kind and the seed. `./steps wyvec 1 SEED "KIND"` writes that program.
+name: random
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: The first seed; if there is none, it goes by the number of the run
+        default: ""
+      count:
+        description: How many of each kind
+        default: "40"
+permissions:
+  contents: read
+jobs:
+  steps:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {machine: ubuntu-24.04, system: linux-x86_64, part: 0}
+          - {machine: ubuntu-24.04-arm, system: linux-arm64, part: 1}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 90
+    env:
+      SEED: ${{ inputs.seed }}
+      COUNT: ${{ inputs.count || '40' }}
+      RUN: ${{ github.run_number }}
+      PART: ${{ matrix.part }}
+      SYSTEM: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+      - run: .github/generations.sh "$SYSTEM" bin
+      - run: |
+          seed=${SEED:-$((RUN * 1000 + PART * 500))}; echo "from seed $seed on, $COUNT of each kind"
+          bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec "$COUNT" "$seed" all

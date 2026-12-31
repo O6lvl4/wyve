@@ -1,0 +1,61 @@
+# a pool that nothing is put into is not opened: objects are noted elsewhere. One is where a string is made in it, also by what is called there.
+== begins
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (copy) String *name;
+@end
+@implementation Node
+@end
+@interface T
++ (int)walk:(Node *)all;
++ (int)twice:(int)n;
++ (int)down:(int)n;
++ (int)calls:(int)n;
++ (int)leaves:(int)n;
++ (UInteger)made:(int)n;
++ (UInteger)length:(int)n;
++ (UInteger)over:(int)n;
++ (UInteger)calling:(int)n;
++ (UInteger)both:(int)n;
+@end
+@implementation T
++ (int)walk:(Node *)all { int s = 0; for (Node *e = all; e; e = e.next) { @autoreleasepool { Node *x = [Node new]; x.key = e.key; s += x.key; } } return s; }
++ (int)twice:(int)n { return n * 2; }
++ (int)down:(int)n { if (n <= 0) { return 0; } return 1 + [T down:n - 1]; }
++ (int)calls:(int)n { int s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { Node *x = [Node new]; x.key = [T twice:i] + [T down:3]; s += x.key; } } return s; }
++ (int)leaves:(int)n { for (int i = 0; i < n; i++) { @autoreleasepool { Node *x = [Node new]; x.key = i; if (i == 2) { continue; } if (x.key == 5) { return x.key; } if (i == 7) { break; } } } return -1; }
++ (UInteger)made:(int)n { UInteger s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { String *t = [String stringWithFormat:@"%d and a hundred letters that take room, so that nobody can keep all of them for long: %d", i, i]; s += t.length; } } return s; }
++ (UInteger)length:(int)n { String *t = [String stringWithFormat:@"%d and a hundred letters that take room, so that nobody can keep all of them for long: %d", n, n]; return t.length; }
++ (UInteger)over:(int)n { return [T length:n]; }
++ (UInteger)calling:(int)n { UInteger s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { s += [T over:i]; } } return s; }
++ (UInteger)both:(int)n { UInteger s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { Node *x = [Node new]; x.key = i; @autoreleasepool { s += [T length:x.key]; } @autoreleasepool { Node *y = [Node new]; y.key = i; s += (UInteger)(y.key - x.key); } } } return s; }
+@end
+int main() {
+== ends
+    return 0;
+}
+== build 0 a.wyv
+    Log(@"%d %d %d %zu %zu %zu", [T walk:nil], [T calls:3], [T leaves:3], [T made:3], [T calling:3], [T both:3]);
+-- gives
+in T_walk_: none wyve_pool_
+in T_calls_: none wyve_pool_
+in T_leaves_: none wyve_pool_
+in T_made_: 1 = call {ptr, ptr} @wyve_pool_open
+in T_calling_: 1 = call {ptr, ptr} @wyve_pool_open
+in T_both_: 2 = call {ptr, ptr} @wyve_pool_open
+== run 0 a.wyv
+    Node *all = nil; for (int i = 0; i < 9; i++) { Node *x = [Node new]; x.key = i; x.next = all; all = x; }
+    Log(@"%d %d %d %d %zu %zu %zu", [T walk:all], [T calls:9], [T leaves:9], [T leaves:4], [T made:20], [T calling:20], [T both:20]);
+-- gives
+36 99 5 -1 1760 1760 1760
+== exe 20MB 0 a.wyv
+    Log(@"%zu", [T made:400000] + [T calling:400000] + [T both:400000]);
+-- gives
+115733340
+== exe 20MB 0 a.wyv
+    Node *all = [Node new]; all.next = [Node new]; int s = 0;
+    for (int k = 0; k < 400000; k++) { s ^= [T walk:all] + [T calls:3] + [T leaves:6]; }
+    Log(@"%d", s);
+-- gives
+0

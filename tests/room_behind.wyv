@@ -1,0 +1,74 @@
+// A method that gets an array with a length of its own never sees what is behind the last element: it stops there, also where the array has room for
+// more, in memory that was used before. `room_behind none`, `some` and `more` ask for that. `own` does not, and works.
+
+@interface Behind
+@bounds(a: n)
++ (int)sum:(const int *)a count:(UInteger)n;
+@bounds(a: n)
++ (int)first:(const int *)a count:(UInteger)n;
++ (int)used;
++ (int)none:(int)k;
++ (int)some:(int)k;
++ (int)more:(int)k;
++ (int)own:(int)k;
+@end
+
+@implementation Behind
++ (int)sum:(const int *)a count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) { s += a[i]; }
+    return s;
+}
+
++ (int)first:(const int *)a count:(UInteger)n { return n > 0 ? a[0] : 0; }
+
+// leaves its numbers in memory that the next array gets
++ (int)used
+{
+    MutableArray<int> *w = [MutableArray arrayWithCapacity:16];
+    for (int i = 0; i < 100; i++) { [w addObject:77]; }
+    return w[50];
+}
+
++ (int)none:(int)k
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:(UInteger)k];
+    return [Behind sum:v count:4] + [Behind first:v count:1];
+}
+
++ (int)some:(int)k
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:(UInteger)k];
+    [v addObject:1];
+    return [Behind sum:v count:(UInteger)k];
+}
+
++ (int)more:(int)k
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:2];
+    for (int i = 0; i < k + 1; i++) { [v addObject:1]; }
+    return [Behind sum:v count:v.count + 1];
+}
+
+// nobody else gets this one
++ (int)own:(int)k
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:(UInteger)k];
+    int s = 0;
+    for (int i = 0; i < k * 3; i++) { [v addObject:i]; }
+    for (int x in v) { s += x; }
+    return s;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; String *way = given.count > 1 ? given[1] : @"own"; int was = 0;
+    @autoreleasepool { was = [Behind used]; }
+    @autoreleasepool {
+        int now = [way isEqualToString:@"none"] ? [Behind none:16] : [way isEqualToString:@"some"] ? [Behind some:16] : [way isEqualToString:@"more"] ? [Behind more:16] : [Behind own:16];
+        Log(@"%d %d", was, now);
+    }
+    return 0;
+}

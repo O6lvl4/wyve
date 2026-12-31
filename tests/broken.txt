@@ -1,0 +1,421 @@
+# Programs whose IR is broken on purpose, one place at a time, and that this is noticed: `tests/scripts/broken.wyv` does it.
+#
+#     == oracle tests/find.wyv       it is `wyvec oracle` that has to say FAILED; with `c`, tests/find.c, which looks at what the program does, has to end with
+#                                    something else than 0. After it may stand what is set in the environment, `on x86` or `elsewhere`, and `if` with what has to
+#                                    be in the IR
+#     -- the index is not looked at  a name for the mistake
+#     - icmp uge i64 (%\S+), %n      what is there, a regular expression
+#     + icmp uge i64 $1, 0           and what stands there instead: all of them. There may be more such pairs
+== oracle examples/saxpy.wyv
+-- operation
+- fmul
++ fadd
+-- operand
+- fadd float %\.v1, %\.v2
++ fadd float %.v1, %.v1
+-- first iteration
+- \[ 0, %\.entry \]
++ [ 1, %.entry ]
+-- one iteration too many
+- icmp ult
++ icmp ule
+-- wrong element
+- float, ptr %y, i64 %\.i0\n  store
++ float, ptr %y, i64 0\n  store
+-- fused rounding
+-   (%\.v\d+) = fmul float (\S+), (\S+)\n((?:.*\n)*?)  (%\.v\d+) = fadd float \1, (\S+)
++ $4  $5 = call float @llvm.fma.f32(float $2, float $3, float $6)
+== oracle tests/overrun.wyv
+-- no index check
+- icmp uge i64 %\.r\d+\.0, %n
++ icmp uge i64 0, 1
+-- index check off by one
+- icmp uge i64 (%\.r\d+\.0), %n
++ icmp ugt i64 $1, %n
+== oracle tests/find.wyv
+-- wrong result
+- ret i64 %\.r\d+\.0
++ ret i64 0
+-- wrong comparison
+- icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)
++ icmp sle i32 $1
+-- endless loop
+- (add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)
++ $1, 0\n$2
+-- a find among sixteen forgotten
+- store i32 1, ptr %\.s\.i32\.\.found
++ store i32 0, ptr %.s.i32..found
+-- back to the wrong one of sixteen
+- (sub i64 %\.r\d+\.0), 16\n(  store i64 \S+ ptr %\.s\.i64\.i\n)
++ $1, 8\n$2
+-- reads past the end
+- (= sub i64 %\S+), 16\n(  store i64 \S+, ptr \S*\.\.last\n)
++ $1, 0\n$2
+== oracle tests/functions.wyv
+-- wrapping sum
+- @llvm\.sadd\.with\.overflow\.i32\(i32
++ @llvm.uadd.with.overflow.i32(i32
+-- unsigned division
+- sdiv i32
++ udiv i32
+-- no zero check
+- icmp eq i32 %\.r0\.1, 0
++ icmp eq i32 1, 0
+-- signed gcd
+- urem i64
++ srem i64
+== oracle tests/calls.wyv
+-- no length check on a call
+- (%\.g\S+) = icmp ugt i64 .*
++ $1 = icmp ugt i64 0, 1
+-- wrong callee
+- call i32 @R_isEven_\(
++ call i32 @R_isOdd_(
+-- result dropped
+- store i32 (%\.v\d+), ptr
++ store i32 0, ptr
+-- arguments swapped
+- (call void @R_quicksort_count_from_to_\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)
++ $1, i64 $3, i64 $2)
+== oracle tests/buffers.wyv
+-- buffer not zeroed
+- call ptr @calloc\(i64 (%\S+), i64 4\)
++ call ptr @dirty(i64 $1)
+-- buffer too small
+- (%\.n\.tmp = add i64 \S+), 0
++ $1, -1
+== oracle tests/matrix.wyv
+-- fma rounds twice
+- (%\S+) = call float @llvm\.fma\.f32\(float (\S+), float (\S+), float (\S+)\)
++ $1.m = fmul float $2, $3\n  $1 = fadd float $1.m, $4
+-- rows out of order
+- float %a1, float %\.v6
++ float %a2, float %.v6
+== oracle tests/slices.wyv
+-- slice start not checked
+- icmp ugt i64 (%\.r\S+), %n\n
++ icmp ugt i64 0, 1\n
+-- slice end not checked
+- (%\.g\S+) = icmp ugt i64 .*
++ $1 = icmp ugt i64 0, 1
+-- slice start ignored
+- (%\.a\S+ = getelementptr inbounds float, ptr %x, i64) %\S+
++ $1 0
+-- product too large wraps
+- (%\.k\S+ = select i1) \S+, i64 -1
++ $1 false, i64 -1
+== oracle tests/everyday.wyv
+-- shift: sign lost
+- = ashr i32
++ = lshr i32
+-- shift: not checked
+- icmp uge i32 (\S+), 32\n
++ icmp uge i32 0, 32\n
+-- bits: or for xor
+- = xor i64
++ = or i64
+-- cast: negative index
+- icmp slt i32 (\S+), 0\n  br i1 (\S+), label %\.trap
++ icmp slt i32 0, 0\n  br i1 $2, label %.trap
+-- cast: too large for int
+- icmp ugt i64 \S+, 2147483647
++ icmp ugt i64 0, 2147483647
+-- cast: float too large
+- (%\.o\S+) = xor i1 (%\.in\S+), true
++ $1 = xor i1 true, true
+-- cast: size taken as signed
+- uitofp i64
++ sitofp i64
+== oracle tests/types.wyv
+-- types: element too narrow
+- getelementptr inbounds i64, ptr %xs
++ getelementptr inbounds i32, ptr %xs
+-- types: byte with a sign
+- icmp uge i8
++ icmp sge i8
+-- types: byte sign-extended
+- zext i8
++ sext i8
+-- types: 64 bits not checked
+- (%\.o\S+) = icmp ne i64 (%\.x\S+), \S+
++ $1 = icmp ne i64 $2, $2
+-- types: double too large
+- olt double (\S+), 9223372036854775808\.0
++ olt double $1, 0x7E37E43C8800759C
+-- types: rounds through float
+- (%\.r\S+) = sitofp i64 (\S+) to double
++ $1.f = sitofp i64 $2 to float\n  $1 = fpext float $1.f to double
+-- types: buffer too small
+- i64 8\)
++ i64 1)
+== oracle tests/structs.wyv
+-- struct: other field
+- (ptr %balls, i64 %\.r\d+\.0, i32) 1
++ $1 0
+-- struct: packed
+- \{ i8, double, i8, i8, i32, i64, float \}
++ <{ i8, double, i8, i8, i32, i64, float }>
+-- struct: buffer too small
+- (@calloc\(i64 \S+ i64) 12\)
++ $1 1)
+-- struct: slice by floats
+- (%\.a2\.0 = getelementptr inbounds) \{ float, float, i32 \}(.*), i32 0
++ $1 float$2
+== oracle tests/methods.wyv
+-- method: not copied back
+- (load float, ptr %\.p\S+, align 4\n  store float) (\S+), (ptr %\.s\.float\.b\.x\n)
++ $1 0.0, $3
+-- method: other struct
+- (%\.a\d+\.0 = getelementptr inbounds \{ float, float, i32 \}, ptr %balls, i64) %\S+,
++ $1 0,
+== oracle tests/columns.wyv
+-- columns: other field
+- ptr %balls\.vx, i64
++ ptr %balls.vy, i64
+-- columns: fields swapped in a call
+- call void @Sky_drift_count_by_\(ptr (\S+), ptr (\S+),
++ call void @Sky_drift_count_by_(ptr $2, ptr $1,
+== oracle tests/strings.wyv
+-- string: other text
+- \\E6\\B3\\A2
++ \\E6\\B3\\A3
+-- string: part starts elsewhere
+- (call i32 @Wyve\$String__intValue\(ptr) %\.a\S+,
++ $1 %list.bytes,
+-- string: end of a part not checked
+- (%\.o\S+ = icmp ult i64 \S+), \S+
++ $1, 0
+== oracle tests/output.wyv
+-- print: one byte only
+- \[ %text\.length, %\.entry \]
++ [ 1, %.entry ]
+-- print: elsewhere
+- @write\(i32 1,
++ @write(i32 2,
+-- print: digits lost
+- udiv i64 (\S+), 100\n
++ udiv i64 $1, 1000\n
+== oracle tests/flags.wyv
+-- bool: stored as -1
+- zext i1 (\S+) to i8
++ sext i1 $1 to i8
+-- bool: read inverted
+- icmp ne i8 (%\.y\S+), 0
++ icmp eq i8 $1, 0
+== oracle tests/pools.wyv
+-- pool: too little allocated
+- call ptr @wyve_pool_alloc\(i64 (%\S+)\)
++ call ptr @wyve_pool_alloc(i64 16)
+-- pool: length of a result lost
+- store i64 %\.vn(\S+), ptr %\.len\.
++ store i64 99, ptr %.len.
+-- pool: part returned from its start
+- (%\.at\S+ = getelementptr inbounds i8, ptr \S+ i64) \S+
++ $1 0
+-- pool: closed too early
+- (  %\.d(\S+) = call \{ptr, ptr\} @wyve_pool_open\(\)\n  store \{ptr, ptr\} %\.d\S+, ptr %\.mark\.0\n)((?:.*\n)*?)(  store ptr %\.d(\S+), ptr %\.ptr\.xs\n)
++ $1$3$4  %.early$5 = load {ptr, ptr}, ptr %.mark.0\n  call void @wyve_pool_close({ptr, ptr} %.early$5)\n
+== oracle tests/growing.wyv
+-- growing: what was there lost
+- (wyve_pool_stretch\(ptr %\.f\S+, i64) %\.g\S+,
++ $1 0,
+-- growing: less memory than said
+- (wyve_pool_stretch\(ptr %\.f\S+, i64 %\.g\S+, i64) %\.y\S+,
++ $1 16,
+-- growing: a length made up
+- store i64 %\.n(\S+), ptr %\.len\.
++ store i64 99999, ptr %.len.
+== oracle tests/fast.wyv
+-- opt: always the sum without a check
+- (%\.r\S+) = icmp eq i64 (\S+), 0\n  br i1 \1
++ $1 = icmp eq i64 $2, 0\n  br i1 true
+-- opt: something false assumed
+- icmp ule i64 (%\.a\S+), (%\.b\S+)
++ icmp ult i64 $1, $1
+== oracle tests/matrix.wyv if sme.mopa
+-- sme: wrong tile
+- sme\.mopa\.nxv4f32\(i32 0,
++ sme.mopa.nxv4f32(i32 1,
+-- sme: factors swapped
+- (mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)
++ $1, $3, $2)
+-- sme: writes past the columns
+- i64 %columns\)\n
++ i64 99)\n
+-- sme: old block not loaded
+- call void @llvm\.aarch64\.sme\.ld1w\.horiz\(.*, i32 0, .*\n
++ \n
+-- sme: guard ignored
+- br i1 %\.t\d+, label %\.sme
++ br i1 true, label %.sme
+-- sme: columns stored as rows
+- call void @llvm\.aarch64\.sme\.st1w\.vert\(
++ call void @llvm.aarch64.sme.st1w.horiz(
+-- sme: last columns left out
+- udiv i64 \S+,
++ udiv i64 %k,
+-- sme: a step short
+- (%\.more\d+ = icmp ult i64 )(\S+), %depth
++ $1$2, 1
+== oracle tests/product.wyv if sme.mopa
+-- product: wrong tile
+- sme\.mopa\.nxv4f32\(i32 1,
++ sme.mopa.nxv4f32(i32 0,
+-- product: tiles not zeroed
+-   call void @llvm\.aarch64\.sme\.zero\(i32 255\)\n
++ 
+-- product: columns stored as rows
+- call void @llvm\.aarch64\.sme\.st1w\.vert\(
++ call void @llvm.aarch64.sme.st1w.horiz(
+-- product: writes past the columns
+- (call <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64\(i64 \S+, i64) %n\)
++ $1 -1)
+-- product: too little room
+- wyve_pool_alloc_raw\(i64 %\.t\d+\)
++ wyve_pool_alloc_raw(i64 64)
+-- product: a step short
+- (%\.more\d+ = icmp ult i64 )(\S+), %k
++ $1$2, 1
+== c tests/product.wyv if sme.mopa
+-- product: a thread's rows are the wrong ones
+- mul i64 (%\.t), (%\.t\d+)\n
++ mul i64 0, $2\n
+-- product: rows left out between threads
+- (store i64 )(%\.t\d+)(, ptr %\.t\d+\n  call void @wyve_team_run)
++ $164$3
+-- product: third tile wrong
+- sme\.mopa\.nxv4f32\(i32 2,
++ sme.mopa.nxv4f32(i32 1,
+-- product: fourth tile not zeroed
+- sme\.zero\(i32 255\)
++ sme.zero(i32 119)
+== oracle tests/product.wyv WYVE_SME=0
+-- product on vectors: a row twice
+- <16 x i32> <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
++ <16 x i32> <i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0>
+-- product on vectors: rows not zeroed
+- store <16 x float> zeroinitializer, ptr %\.za2, align 64
++ 
+-- product on vectors: whole where it is not
+- = and i1 true, 
++ = or i1 true, 
+- = and i1 (%\S+), 
++ = or i1 $1, 
+-- product on vectors: a lane too many
+- icmp ult <16 x i64> (<[^>]*>), (%\S+)
++ icmp ule <16 x i64> $1, $2
+-- product on vectors: a lane too few
+- icmp ult <4 x i64> <i64 0,
++ icmp ult <4 x i64> <i64 1,
+-- product on vectors: turned the wrong way
+- (= extractelement <4 x float> %\S+, i64) 3
++ $1 2
+-- product on vectors: two roundings
+- (%\S+) = call <16 x float> @llvm.fma.v16f32\(<16 x float> (\S+), <16 x float> (\S+), <16 x float> (\S+)\)
++ $1.m = fmul <16 x float> $2, $3\n  $1 = fadd <16 x float> $1.m, $4
+== c tests/scan.wyv WYVE_SCAN=steps
+-- scan: past the end
+- (%\.e2\.fits = icmp uge i64 \S+), 64
++ $1, 48
+-- scan: past the end, short
+- %\.some = icmp uge i64 %n, 8
++ %.some = icmp uge i64 %n, 7
+-- scan: past the end, four
+- %\.four = icmp uge i64 %n, 4
++ %.four = icmp uge i64 %n, 3
+-- scan: past the end, two at once
+- (%\.f0\.fits = icmp ugt i64 \S+), 32
++ $1, 24
+-- scan: too many without a loop
+- %\.one = icmp ule i64 %n, 32
++ %.one = icmp ule i64 %n, 40
+-- scan: before the start
+- %\.long = icmp uge i64 %n, 16
++ %.long = icmp uge i64 %n, 9
+-- scan: last ones not seen
+- br label %\.a1\n
++ br label %.none\n
+-- scan: some skipped
+- (%\.f0\.k2 = add i64 \S+), 32
++ $1, 33
+-- scan: first look skips some
+- (%\.e0\.k2 = add i64 \S+), 16
++ $1, 17
+-- scan: signed
+- icmp ult <16 x i8>
++ icmp slt <16 x i8>
+-- scan: one test of two
+- (%(\S+)\.h1 = and <16 x i1> %\S+), %\S+
++ $1, %$2.h0
+-- scan: all of them for any
+- (\.h2 =) or (<16 x i1>)
++ $1 and $2
+-- join: second part misplaced
+- (%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+
++ $1 0
+-- join: too little memory
+- @wyve_pool_alloc_raw\(i64 %\.y\S+\)\n
++ @wyve_pool_alloc_raw(i64 1)\n
+== c tests/scan.wyv WYVE_SCAN=steps on x86
+-- scan: found one late
+- (%\S+\.zeros) = (call i64 @llvm.cttz.i64\(i64 %\S+, i1 true\))
++ $1.z = $2\n  $1 = xor i64 $1.z, 1
+== c tests/compare.wyv WYVE_SCAN=steps on x86
+-- same: goes on too far on
+- %\.i2 = add i64 %\.i, 128
++ %.i2 = add i64 %.i, 136
+-- same: starts too late
+- %\.from = sub i64 128, %\.past
++ %.from = sub i64 160, %.past
+-- same: stops too soon
+- %\.again = icmp ult i64 %\.i2, %\.tail
++ %.again = icmp ult i64 %.i2, 256
+-- same: the last one not seen
+- %\.tail = sub i64 %n, 128
++ %.tail = sub i64 %n, 129
+== c tests/scan.wyv WYVE_SCAN=steps elsewhere
+-- scan: found one late
+- (%\S+\.first = lshr i64 \S+), 2
++ $1, 1
+-- scan: found in the wrong half
+- (%\.f0\.none0 = icmp) eq
++ $1 ne
+-- scan: the second half's start
+- (%\.f0\.base = select i1 \S+ i64) 16
++ $1 8
+== c tests/compare.wyv WYVE_SCAN=steps elsewhere
+-- scan: handed over too early
+- %\.until = select i1 %\.far, i64 288
++ %.until = select i1 %.far, i64 256
+-- scan: the rest misplaced
+- %\.over\.r = add i64 %\.over\.r0, 256
++ %.over.r = add i64 %.over.r0, 224
+== c tests/scan.wyv WYVE_SCAN=masked
+-- scan: masked loads for too many
+- %\.usual = icmp ule i64 %n, 32
++ %.usual = icmp ule i64 %n, 40
+-- scan: masked, one too many
+- (%\.g0\.not = shl i64) -1
++ $1 -2
+-- scan: masked, one not seen
+- %\.g0\.low = trunc i64 (\S+) to i32
++ %.g0.fewer = lshr i64 $1, 1\n  %.g0.low = trunc i64 %.g0.fewer to i32
+-- scan: masked, all loaded
+- (@llvm.masked.load.v32i8.p0\(ptr \S+, i32 1, <32 x i1>) %\.g0\.k
++ $1 splat (i1 true)
+== c tests/compare.wyv WYVE_SCAN=masked
+-- order: a gap between the halves
+- %\.upto = icmp ule i64 %n, 128
++ %.upto = icmp ule i64 %n, 130
+-- order: the later half first
+- %\.p\.soon = icmp ne
++ %.p.soon = icmp eq
+-- order: the last 128 begin too soon
+- %\.t\.k = sub i64 %n, 128
++ %.t.k = sub i64 %n, 129
+-- order: the first 128 misplaced
+- %\.q\.base = select i1 %\.q\.soon, i64 0, i64 64
++ %.q.base = select i1 %.q.soon, i64 0, i64 32
+-- order: goes on too late
+- %\.l0\.end = add i64 128, 0
++ %.l0.end = add i64 128, 32

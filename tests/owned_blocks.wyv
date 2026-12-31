@@ -1,4 +1,4 @@
-// Blocks and `self`: methods that take blocks, blocks that read `self`, and what blocks return. Tested by `blocks and self` in test.py.
+// Blocks and `self`: methods that take blocks, blocks that read `self`, and what blocks return.
 @interface Ball : Struct
 @property int x;
 @property String *name;

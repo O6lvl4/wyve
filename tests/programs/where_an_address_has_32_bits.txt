@@ -1,0 +1,181 @@
+# `UInteger` and `Integer` have 32 bits where an address has
+== begins
+@interface Box : Struct
+@property UInt64 big;
+@end
+@interface T
++ (UInteger)u:(UInteger)a;
++ (UInt64)w:(UInt64)a;
++ (Integer)i:(Integer)a;
++ (UInteger)sum:(Array<UInteger> *)xs;
++ (void)grow:(MutableArray<UInteger> *)xs;
+@end
+@implementation T
++ (UInteger)u:(UInteger)a { return a; }
++ (UInt64)w:(UInt64)a { return a; }
++ (Integer)i:(Integer)a { return a; }
++ (UInteger)sum:(Array<UInteger> *)xs { return xs[0]; }
++ (void)grow:(MutableArray<UInteger> *)xs { [xs addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [@[1, 2, 3] mutableCopy];
+    UInteger a = [T u:4000000000]; UInt64 w = [T w:5000000000]; Integer i = [T i:2000000000];
+== ends
+    return 0;
+}
+== check :--target :wasm32-wasip1 1 a.wyv
+UInteger b = w;
+-- gives
+error: `w` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+a = [T w:1];
+-- gives
+error: `.c0` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+[T u:w];
+-- gives
+error: `w` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+a += w;
+-- gives
+error: `w` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+a = a + w;
+-- gives
+error: `w` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+Array<UInteger> *ys = @[w];
+-- gives
+error: `w` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+a = 4294967296;
+-- gives
+error: `4294967296` does not fit a `UInteger`, which has 32 bits here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+i = 3000000000;
+-- gives
+error: `3000000000` does not fit `int`
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+i = [T w:1];
+-- gives
+error: `.c0` is UInt64, but int is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+Int64 z = 1; i = z;
+-- gives
+error: `z` is Int64, but int is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+a = [Bits ofDouble:1.0];
+-- gives
+error: `ofDouble:` gives UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; a = ws[0];
+-- gives
+error: `ws` holds UInt64, not UInteger
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; for (UInt64 x in ws) { a = x; }
+-- gives
+error: `x` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; a = [ws lastObject];
+-- gives
+error: `ws` holds UInt64, not UInteger
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; a = d[@"a"];
+-- gives
+error: this is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; a = k[w];
+-- gives
+error: this is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; for (UInt64 x in k) { a = x; }
+-- gives
+error: `x` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; a = [k keyAtIndex:0];
+-- gives
+error: `k.ends` holds UInt64, not UInteger
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; a = b.big;
+-- gives
+error: `b.big` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; [d enumerateKeysAndObjectsUsingBlock:^(String *s, UInt64 v, BOOL *stop) { a = v; }];
+-- gives
+error: a block gets a copy of `a`, so it cannot change it; what it finds can go in an array that grows
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; UInteger (^f)(void) = ^UInteger { return w; };
+-- gives
+error: `w` is UInt64, but UInteger is needed here
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; [T sum:ws];
+-- gives
+error: `ws` does not point at what `xs` expects
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 1 a.wyv
+MutableArray<UInt64> *ws = [@[w] mutableCopy]; MutableDictionary<String *, UInt64> *d = [MutableDictionary dictionary]; MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; Box b; [T grow:ws];
+-- gives
+error: `ws` holds `UInt64`, and `xs` of `grow:` is of `UInt64`
+  --> @/a.wyv:22
+== check :--target :wasm32-wasip1 0 a.wyv
+w = a; w = xs.count; w += a;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check 0 a.wyv
+w = a; w = xs.count; w += a;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check :--target :wasm32-wasip1 0 a.wyv
+a = xs.count - 1; a = (UInteger)w % 7;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check 0 a.wyv
+a = xs.count - 1; a = (UInteger)w % 7;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check :--target :wasm32-wasip1 0 a.wyv
+Int64 z = i; double q = (double)i;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check 0 a.wyv
+Int64 z = i; double q = (double)i;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check :--target :wasm32-wasip1 0 a.wyv
+UInt32 n = 7; a = n; w = n;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check 0 a.wyv
+UInt32 n = 7; a = n; w = n;
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check :--target :wasm32-wasip1 0 a.wyv
+for (UInteger k = 0; k < xs.count; k++) { a = k; w += k; }
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run
+== check 0 a.wyv
+for (UInteger k = 0; k < xs.count; k++) { a = k; w += k; }
+-- gives
+ok: 0 kernel(s), contracts verified; 6 function(s), checked as they run

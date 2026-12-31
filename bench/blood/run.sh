@@ -22,4 +22,4 @@ $CC -O2 -w sorts.c "$out/c.o" "$out/work.o" "$out/flat.o" "$out/own.o" $link -o 
 $CC -O2 -w alloc.c "$out/alloc_c.o" "$out/alloc.o" $link -o "$out/alloc_run"; "$out/alloc_run"
 $CC -O2 -w str.c "$out/str.o" $link -o "$out/str_run"; "$out/str_run"
 $CC -O3 -mcpu=native -w grow.c "$out/grow.o" $link -o "$out/grow_run"; "$out/grow_run"
-python3 build_time.py "$WYVEC" "$BLOOD"
+cd ../.. && "$WYVEC" run bench/blood/building.wyv -- "$WYVEC" "$BLOOD"

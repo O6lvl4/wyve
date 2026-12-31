@@ -6,6 +6,7 @@
 #import "Typed.wyv"
 #import "Sweep.wyv"
 #import "Worded.wyv"
+#import "Windows.wyv"
 
 /// Where a sum stands: the next round, what the numbers so far have in common, and the sum
 @interface SumSoFar : Object
@@ -26,6 +27,8 @@
 @property Int64 marks;
 @property BOOL onArm;
 @property UInteger next;
+/// Which array each is, and how far on in it: see `nearIn:`
+@property (strong) MutableArray<UInt64> *near;
 /// How many are taken by one instruction
 @property UInteger each;
 /// The mark that is in use, as each of several waits only for itself
@@ -45,6 +48,13 @@
 - (instancetype)init;
 /// The function for these words
 + (String *)of:(String *)how arm:(BOOL)arm x86:(BOOL)x86;
+/// Sixteen structs at a time: all numbers of each field together, as `ld4` gives them, and all fields are written as they were or as they become
++ (String *)fields:(String *)how arm:(BOOL)arm;
+/// All fields of sixteen structs, four of each at a time
+- (MutableArray<String *> *)structs:(UInteger)many set:(Array<UInteger> *)set words:(Array<String *> *)words at:(String *)i with:(Array<String *> *)with;
+/// Writes them, one struct after the other: LLVM takes `st4` and its like for that
+- (void)writeStructs:(Array<String *> *)all of:(UInteger)many at:(String *)i;
++ (String *)numbers:(UInteger)n;
 /// The number after the first letter of a word
 + (UInt64)numberIn:(String *)w;
 + (Int64)intIn:(String *)w;
@@ -81,6 +91,8 @@
 /// The elements at `%i + k` of an array
 /// `i`: `%i0`, or another name of a place
 - (String *)loaded:(UInteger)x at:(String *)i;
+/// The vector number `k` of the array `x`, from `%i0` on or from another such name. `places` and `had` are what was read of arrays that are one
+- (String *)read:(UInteger)x from:(String *)i number:(UInteger)k places:(MutableArray<UInt64> *)places had:(MutableArray<String *> *)had;
 - (MutableArray<String *> *)elements:(UInteger)k;
 /// The first number of each of some groups from there on, the second of each, and so on
 - (MutableArray<String *> *)group:(String *)i by:(UInteger)by;
@@ -94,6 +106,8 @@
 - (void)look:(BOOL)over quick:(String *)read apart:(MutableArray<String *> *)out;
 /// The words for as many elements as one instruction takes
 - (String *)four:(Array<String *> *)xs with:(Array<String *> *)with;
+/// `k8_div_k0_max`: how far to the right instead of the division. They differ by 1 below 0, and there the larger of the two is that `0`, or more. 0: it is not that
+- (Int64)shifts:(UInteger)at;
 - (void)write:(String *)r at:(UInteger)k;
 - (void)rounds:(UInteger)by;
 /// The first 16 of 16 to 32 rounds, and the last 16
@@ -233,6 +247,14 @@
     String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%x%zu, i64 %@", [self element], x, i]];
     return [self set:[String stringWithFormat:@"load %@, ptr %@, align %zu", [self vector], at, [self size]]];
 }
+- (String *)read:(UInteger)x from:(String *)i number:(UInteger)k places:(MutableArray<UInt64> *)places had:(MutableArray<String *> *)had
+{
+    if (self.near.count == 0) { return [self loaded:x at:[String stringWithFormat:@"%%%@%zu", i, k]]; }
+    UInt64 of = self.near[2 * x]; UInt64 by = (UInt64)(k * self.each) + self.near[2 * x + 1]; UInt64 place = of * 4294967296 + by;
+    for (UInteger n = 0; n < places.count; n++) { if (places[n] == place) { return had[n]; } }
+    String *on = [self set:[String stringWithFormat:@"add i64 %%%@0, %llu", i, by]]; String *v = [self loaded:(UInteger)of at:on]; [places addObject:place]; [had addObject:v];
+    return v;
+}
 - (MutableArray<String *> *)elements:(UInteger)k
 {
     MutableArray<String *> *out = [MutableArray array];
@@ -241,10 +263,10 @@
 }
 - (MutableArray<String *> *)sixteen:(String *)i by:(UInteger)by with:(Array<String *> *)with
 {
-    MutableArray<String *> *gives = [MutableArray array];
+    MutableArray<String *> *gives = [MutableArray array]; MutableArray<UInt64> *places = [MutableArray array]; MutableArray<String *> *had = [MutableArray array];
     for (UInteger k = 0; k < 16 / self.each; k++) {
         String *at = [String stringWithFormat:@"%%%@%zu", i, k]; MutableArray<String *> *xs = [MutableArray array];
-        if (by > 1) { [xs addObjectsFromArray:[self group:at by:by]]; } else { for (UInteger x = 0; x < self.arrays; x++) { String *one = [self loaded:x at:at]; [xs addObject:one]; } }
+        if (by > 1) { [xs addObjectsFromArray:[self group:at by:by]]; } else { for (UInteger x = 0; x < self.arrays; x++) { String *one = [self read:x from:i number:k places:places had:had]; [xs addObject:one]; } }
         String *r = [self four:xs with:with]; [gives addObject:r];
     }
     return gives;
@@ -356,6 +378,16 @@
     String *odd = [self end]; [self line:[String stringWithFormat:@"br i1 %@, label %%odd, label %%fits", odd]]; [self label:@"fits"]; [self line:@"ret i64 0"]; [self label:@"odd"];
     [self line:[String stringWithFormat:@"br i1 %@, label %%stop, label %%out", same]]; [self label:@"stop"]; [self line:@"ret i64 1"]; [self label:@"out"]; [self line:@"ret i64 2"];
 }
+- (Int64)shifts:(UInteger)at
+{
+    if (at == 0 || at + 2 >= self.words.count) { return 0; }
+    String *x = self.words[at - 1]; String *y = self.words[at + 1];
+    if (x[0] != 'k' || y[0] != 'k' || ![self.words[at + 2] isEqualToString:@"max"]) { return 0; }
+    UInt64 by = [PackedLines numberIn:x]; UInteger k = 0;
+    if ([PackedLines numberIn:y] > 2147483647 || by < 2 || by > 1073741824 || (by & (by - 1)) != 0) { return 0; }
+    while ((UInt64)1 << k < by) { k += 1; }
+    return (Int64)k;
+}
 - (String *)four:(Array<String *> *)xs with:(Array<String *> *)with
 {
     String *v = [self vector]; MutableArray<String *> *all = [MutableArray array]; BOOL asked = NO;
@@ -388,6 +420,7 @@
         String *a = all[all.count - 1]; [all removeLastObject];
         if ([w isEqualToString:@"add"] || [w isEqualToString:@"sub"]) { r = [self asked:c == 's' of:a and:b]; }
         else if ([w isEqualToString:@"min"] || [w isEqualToString:@"max"]) { r = [self intrinsic:[@"s" stringByAppendingString:w] of:a and:b]; }
+        else if ([w isEqualToString:@"div"] && [self shifts:at] > 0) { r = [self set:[String stringWithFormat:@"ashr %@ %@, %@", v, a, [self all:[self shifts:at]]]]; }
         else {
             String *op = c == 'w' ? [w substringFromIndex:1] : [w isEqualToString:@"div"] ? @"sdiv" : [w isEqualToString:@"rem"] ? @"srem" : w;
             r = [self set:[String stringWithFormat:@"%@ %@ %@, %@", op, v, a, b]];
@@ -515,10 +548,76 @@
     }
     [self line:@"ret i64 %said"];
 }
++ (String *)numbers:(UInteger)n
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (UInteger k = 0; k < n; k++) { [out addObject:[String stringWithFormat:@"i32 %zu", k]]; }
+    return [out componentsJoinedByString:@", "];
+}
+- (MutableArray<String *> *)structs:(UInteger)many set:(Array<UInteger> *)set words:(Array<String *> *)words at:(String *)i with:(Array<String *> *)with
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (UInteger k = 0; k < 4; k++) {
+        MutableArray<String *> *xs = [self group:[String stringWithFormat:@"%%%@%zu", i, k] by:many]; MutableArray<String *> *gives = [xs mutableCopy];
+        for (UInteger n = 0; n < set.count; n++) {
+            [self.words removeAllObjects];
+            for (String *w in [words[n] componentsSeparatedByString:@"_"]) { [self.words addObject:w]; }
+            gives[set[n]] = [self four:xs with:with];
+        }
+        [out addObjectsFromArray:gives];
+    }
+    return out;
+}
+- (void)writeStructs:(Array<String *> *)all of:(UInteger)many at:(String *)i
+{
+    String *v = @"<4 x i32>"; String *whole = [PackedLines vector:4 * many of:@"i32"];
+    for (UInteger k = 0; k < 4; k++) {
+        UInteger at = k * many;
+        // one vector with all of them, and then in the order of the structs
+        String *one = [self set:[String stringWithFormat:@"shufflevector %@ %@, %@ %@, <8 x i32> <%@>", v, all[at], v, all[at + 1], [PackedLines numbers:8]]];
+        if (many > 2) {
+            String *last = many > 3 ? all[at + 3] : @"poison"; String *more = [self set:[String stringWithFormat:@"shufflevector %@ %@, %@ %@, <8 x i32> <%@>", v, all[at + 2], v, last, [PackedLines numbers:8]]];
+            one = [self set:[String stringWithFormat:@"shufflevector <8 x i32> %@, <8 x i32> %@, <%zu x i32> <%@>", one, more, 4 * many, [PackedLines numbers:4 * many]]];
+        }
+        MutableArray<String *> *order = [MutableArray array];
+        for (UInteger j = 0; j < 4 * many; j++) { [order addObject:[String stringWithFormat:@"i32 %zu", j % many * 4 + j / many]]; }
+        String *r = [self set:[String stringWithFormat:@"shufflevector %@ %@, %@ poison, %@ <%@>", whole, one, whole, whole, [order componentsJoinedByString:@", "]]];
+        String *from = [self set:[String stringWithFormat:@"mul i64 %%%@%zu, %zu", i, k, many]]; String *to = [self set:[String stringWithFormat:@"getelementptr inbounds i32, ptr %%x0, i64 %@", from]];
+        [self line:[String stringWithFormat:@"store %@ %@, ptr %@, align 4", whole, r, to]];
+    }
+}
++ (String *)fields:(String *)how arm:(BOOL)arm
+{
+    PackedLines *w = [[PackedLines alloc] init]; w.onArm = arm; UInteger many = [Worded fieldsIn:how]; MutableArray<String *> *words = [MutableArray array]; MutableArray<UInteger> *set = [Worded fieldsSet:how words:words];
+    for (String *x in words) { for (String *y in [x componentsSeparatedByString:@"_"]) { [w.words addObject:y]; } }
+    w.held = [w count:'c']; MutableArray<String *> *params = [MutableArray array]; String *v = @"<4 x i32>";
+    for (UInteger k = 0; k < many; k++) { [params addObject:[String stringWithFormat:@"ptr %%x%zu", k]]; }
+    for (UInteger k = 0; k < w.held; k++) { [params addObject:[String stringWithFormat:@"i32 %%c%zu", k]]; }
+    [params addObject:@"i64 %n"]; [w.lines addObject:@""]; [w.lines addObject:[String stringWithFormat:@"define internal i64 @wyve_packed_%@(%@) nounwind alwaysinline {", how, [params componentsJoinedByString:@", "]]]; [w label:@"start"];
+    if (!arm) { for (int k = 0; k < 4; k++) { [w line:[String stringWithFormat:@"%%mark%d = alloca %@, align 32", k, v]]; [w line:[String stringWithFormat:@"store %@ zeroinitializer, ptr %%mark%d, align 32", v, k]]; } }
+    MutableArray<String *> *with = [MutableArray array];
+    for (UInteger k = 0; k < w.held; k++) {
+        String *one = [w set:[String stringWithFormat:@"insertelement %@ poison, i32 %%c%zu, i64 0", v, k]]; [with addObject:[w set:[String stringWithFormat:@"shufflevector %@ %@, %@ poison, %@ zeroinitializer", v, one, v, v]]];
+    }
+    // as in `rounds`, the last sixteen are worked out before anything is written
+    [w begin:@"first"]; [w label:@"first"]; [w line:@"%e0 = sub i64 %n, 16"];
+    for (UInteger k = 1; k < 4; k++) { [w line:[String stringWithFormat:@"%%e%zu = add nuw i64 %%e0, %zu", k, 4 * k]]; }
+    MutableArray<String *> *last = [w structs:many set:set words:words at:@"e" with:with];
+    [w line:@"%some = icmp ne i64 %e0, 0"]; [w line:@"br i1 %some, label %loop, label %rest"]; [w label:@"loop"]; [w line:@"%i0 = phi i64 [ 0, %first ], [ %next, %loop ]"];
+    for (UInteger k = 1; k < 4; k++) { [w line:[String stringWithFormat:@"%%i%zu = add nuw i64 %%i0, %zu", k, 4 * k]]; }
+    MutableArray<String *> *gives = [w structs:many set:set words:words at:@"i" with:with]; [w writeStructs:gives of:many at:@"i"];
+    [w line:@"%next = add nuw i64 %i0, 16"]; [w line:@"%more = icmp ult i64 %next, %e0"]; [w line:@"br i1 %more, label %loop, label %rest"]; [w label:@"rest"]; [w writeStructs:last of:many at:@"e"];
+    // if something does not fit it has to stop, as what it was worked out from is written over
+    String *odd = [w end]; [w line:[String stringWithFormat:@"%%said = zext i1 %@ to i64", odd]]; [w line:@"ret i64 %said"]; [w.lines addObject:@"}"]; [w.lines addObject:@""];
+    MutableArray<String *> *lines = [w.lines mutableCopy]; return [lines componentsJoinedByString:@"\n"];
+}
 + (String *)of:(String *)how arm:(BOOL)arm x86:(BOOL)x86
 {
+    if ([Windows widthOf:how] > 0) { return [Windows of:[Windows widthOf:how] arm:arm]; }
+    if ([Worded fieldsIn:how] > 0) { return [PackedLines fields:how arm:arm]; }
     PackedLines *w = [[PackedLines alloc] init]; BOOL isFew = [how hasPrefix:@"few_"]; BOOL isSpan = [how hasPrefix:@"span_"]; BOOL isDot = [how isEqualToString:@"dot"]; String *words = [Worded ofGroup:how]; UInteger by = 1;
-    if (words.length < how.length) { by = (UInteger)(how[2] - '0'); }
+    if (words.length < how.length && ![how hasPrefix:@"near."]) { by = (UInteger)(how[2] - '0'); }
+    w.near = [Worded nearIn:how];
     w.type = [Worded kindOf:how]; w.onArm = arm && !isFew && !isSpan; w.each = w.type == Int64Number ? 2 : x86 && !isDot ? 8 : 4;
     if (isFew) { words = [how substringFromIndex:4]; } else if (isSpan) { words = [how substringFromIndex:5]; } else if ([words hasPrefix:@"long_"]) { words = [words substringFromIndex:5]; } else if ([words hasPrefix:@"unsigned_"]) { words = [words substringFromIndex:9]; }
     for (String *x in [words componentsSeparatedByString:@"_"]) { [w.words addObject:x]; }

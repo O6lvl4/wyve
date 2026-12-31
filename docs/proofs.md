@@ -1,7 +1,7 @@
 # Proofs and trust
 
 There are two compilers. The `wyvec` of the releases is written in Wyve ([`selfhost/`](../selfhost/README.md)), since 0.7.0. The proofs are about the one in
-Rattle ([`rattle/`](../rattle/README.md)), from which it was carried over: `rattle/prove.py` checks them, and CI runs it whenever that source changes.
+Rattle ([`rattle/`](../rattle/README.md)), from which it was carried over: `rattle/linux/proofs.sh` checks them, and CI runs it whenever that source changes.
 Nothing is proven of the code in Wyve. That it does the same is tested: CI has both compile every program of the tests, and many that are made at
 random, and they have to give the same LLVM IR or the same mistake.
 
@@ -32,12 +32,12 @@ Pointers may overlap. A kernel without `restrict` still has one defined result.
 - The programs for the matrix unit, and those on vectors for `@product` and `@scan`: that they give what
   the plain loops give.
 
-`test.py` runs programs and refuses wrong ones, and has the oracle look at the machine code.
+The tests in [`tests/scripts`](../tests/scripts) run programs and refuse wrong ones, and have the oracle look at the machine code.
 
 ## Trusted
 
 - For the proofs, Rattle: its prover, compiler and library. It is a research preview.
-- That the compiler in Wyve does what the one in Rattle does, where no test has looked. And that the `wyvec` which built it left nothing in it: each
+- That the compiler in Wyve does what the one in Rattle does, where no test has looked, or what has changed since 0.8.1: they are not compared any more. And that the `wyvec` which built it left nothing in it: each
   release says in `BUILT-BY` which one that was, and its second and third generation are the same, byte for byte.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.

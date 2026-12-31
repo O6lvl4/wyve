@@ -1,0 +1,41 @@
+# A Data is a value of its own, also where it is made of itself, or of bytes that change afterwards
+== run 0 a.wyv
+@interface K : Struct
+@property Data one;
+@property Data two;
+@end
+@interface P
+@bounds(b: n)
++ (Data)from:(const Byte *)b length:(UInteger)n;
++ (K)both:(MutableArray<Byte> *)b;
+@end
+@implementation P
++ (Data)from:(const Byte *)b length:(UInteger)n { return [Data dataWithBytes:b length:n]; }
++ (K)both:(MutableArray<Byte> *)b
+{
+    Data one = [Data dataWithBytes:b length:b.count]; b[0] = 200; Data two = [Data dataWithBytes:b + 1 length:b.count - 1]; b[1] = 201;
+    return (K){.one = one, .two = two};
+}
+@end
+int main(void)
+{
+    MutableArray<Byte> *b = [MutableArray array]; for (int i = 0; i < 5; i++) { [b addObject:(Byte)(i + 1)]; }
+    Data d = [Data dataWithBytes:b length:3]; b[0] = 99; Log(@"%@ %zu", [d hexString], d.length);
+    // of itself, and of what lies in the same place, while that grows
+    for (int i = 0; i < 12; i++) { d = [Data dataWithBytes:d.bytes length:d.length]; Data e = [P from:d.bytes length:2]; if (e.bytes[1] != 2 || d.bytes[2] != 3) { Log(@"wrong at %d", i); } }
+    Log(@"%@", [d hexString]);
+    MutableArray<Data> *all = [MutableArray array]; for (int i = 0; i < 40; i++) { b[1] = (Byte)i; [all addObject:[Data dataWithBytes:b length:(UInteger)(i % 6)]]; }
+    UInteger sum = 0; for (Data x in all) { sum += x.length; if (x.length > 1) { sum += (UInteger)x.bytes[1] * 100; } } Log(@"%zu", sum);
+    K k = [P both:b]; Log(@"%@ %@", [k.one hexString], [k.two hexString]); k.one = k.two; b[2] = 0; Log(@"%@", [k.one hexString]);
+    Data none = [Data dataWithBytes:b length:0]; Log(@"%zu %@", none.length, [none isEqualToData:[Data data]] ? @"same" : @"other");
+    String *s = @"héllo"; Data t = [s dataUsingEncoding:UTF8StringEncoding]; Log(@"%zu %@", t.length, [t base64EncodedString]);
+    return 0;
+}
+-- gives
+010203 3
+010203
+52196
+6327030405 27030405
+27030405
+0 same
+6 aMOpbGxv
