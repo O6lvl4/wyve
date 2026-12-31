@@ -127,6 +127,16 @@ fn for_own(selector: &str, which: &[usize]) -> String {
     format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
 }
 
+/// What a type that says by itself what is equal is asked for arrays of it: `[o containsObject:all]` is `[all containsObject:o]`, and so for
+/// the other. The names are the same, so whatever is made of a call by its name holds of these. As in Foundation, the one that is looked
+/// for gets the message, and the same one is not asked.
+fn equal_ones(of: &str) -> String {
+    format!("@interface {of} : Wyve$Object\n- (BOOL)containsObject:(kept${of} *)all;\n- (void)removeObject:(list${of} *)all;\n@end\n@implementation {of}\n\
+        - (BOOL)containsObject:(kept${of} *)all\n{{\nif (self == nil) {{ return NO; }}\nfor ({of} *x in all) {{ if (x == self || [self isEqual:x]) {{ return YES; }} }}\nreturn NO;\n}}\n\
+        - (void)removeObject:(list${of} *)all\n{{\nif (self == nil) {{ return; }}\nfor (Wyve$UInteger i = all.count; i > 0; i--) {{\nif (i > all.count) {{ continue; }}\n{of} *x = all[i - 1];\n\
+        if ((x == self || [self isEqual:x]) && i <= all.count) {{ [all removeObjectAtIndex:i - 1]; }}\n}}\n}}\n@end\n")
+}
+
 /// What is in the pools of `body`, without these
 fn without_pools(body: &[Stmt]) -> Vec<Stmt> {
     body.iter().map(|s| match s {
@@ -1444,6 +1454,12 @@ impl Method<'_> {
             ("removeObjectAtIndex:", 1) => ("in:removeAt:", vec![at(0)?], None),
             ("insertObject:atIndex:", 2) => ("in:at:insert:", vec![at(1)?, had(one(0)?)], None),
             ("replaceObjectAtIndex:withObject:", 2) => ("in:at:put:", vec![at(0)?, had(one(1)?)], None),
+            // `equal_ones`: the one that is looked for is asked. `nil` is in no array
+            ("containsObject:" | "removeObject:", 1) if self.own_equal(&of).is_some() && self.heap.sigs.named(selector).iter().any(|m| *m.0 == of) => {
+                let one = one(0)?;
+                self.apart(&[&all[0], &Expr::Int(0)], &[(one.clone(), Some(of.clone())), to.clone()], line)?;
+                return Ok(Some((Expr::Call(of.clone(), String::from(selector), vec![one, list]), None)));
+            }
             ("containsObject:" | "removeObject:", 1) if self.own_equal(&of).is_some() => {
                 let own = self.own_equal(&of).unwrap_or(String::new());
                 return unsupported(line, format!("`{selector}` where `{own}` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object"));
@@ -3028,8 +3044,37 @@ impl Program {
         Ok(())
     }
 
+    /// With `equal_ones` for each type of object that has its own `isEqual:`.
+    fn with_equal_ones(&mut self) -> E<()> {
+        let types: Vec<String> = self.heap.iter().map(|c| c.name.clone()).filter(|c| {
+            let own = |s: &str| self.impls.iter().any(|i| i.0 == *c && i.1.iter().any(|d| d.0.method && d.0.selector == s));
+            own("isEqual:") && !own("containsObject:") && !own("removeObject:")
+        }).collect();
+        for of in types.iter() {
+            let made = crate::blocks::parsed(&equal_ones(of))?;
+            for (n, sigs, _) in made.ifaces.into_iter() {
+                if let Some(i) = self.ifaces.iter_mut().find(|i| i.0 == n) {
+                    i.1.extend(sigs);
+                }
+            }
+            for (n, defs, _) in made.impls.into_iter() {
+                if let Some(i) = self.impls.iter_mut().find(|i| i.0 == n) {
+                    i.1.extend(defs);
+                }
+            }
+            for start in [CHANGING, KEPT] {
+                let t = format!("{start}{of}");
+                if !self.rows.iter().any(|r| r.0 == t) {
+                    self.rows.push((t, 1));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// With numbers for the objects.
     pub fn without_heap(mut self) -> E<Program> {
+        self.with_equal_ones()?;
         // the first ones have a number that fits
         if self.heap.len() > KINDS {
             let keeps = self.keeps.clone();
