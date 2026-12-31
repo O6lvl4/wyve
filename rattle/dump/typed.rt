@@ -117,7 +117,7 @@ fn call(c: &Call, out: &mut Out) {
 }
 
 /// One statement after the other is a list here, however they are put together: how many there are, and each. An empty one is none.
-fn code(c: &Code, out: &mut Out) {
+pub fn code(c: &Code, out: &mut Out) {
     let mut all_of: Vec<&Code> = Vec::new();
     fn gather<'a>(c: &'a Code, to: &mut Vec<&'a Code>) {
         match c {
@@ -462,6 +462,29 @@ impl Looking for Last {
     }
 }
 
+/// The check, first with what is used of the prelude, and after a mistake with all of it.
+fn looked_at(p: Program, last: &Last) -> E<Prog> {
+    match p.clone().elab_shown(last) {
+        Err(_) => Program { reads_all: true, ..p }.elab_shown(last),
+        made => made,
+    }
+}
+
+/// What is wrong with a program, as `wyvec check` prints it, and nothing if nothing is.
+pub fn said(path: &str, out: &mut String) {
+    out.push_str(&format!("@@ {path}\n"));
+    let mut files = Files::none();
+    match files.load(path) {
+        Ok(()) => {}
+        Err(wyve::load::Stop::System(_)) => return out.push_str("system\n"),
+        Err(wyve::load::Stop::Wrong(m)) => return out.push_str(&files.rendered(&m, path, false)),
+    }
+    let made = files.join().map_err(|m| vec![m]).and_then(|j| Program::of(j).checked().map(|_| ()));
+    if let Err(ms) = made {
+        ms.iter().for_each(|m| out.push_str(&files.rendered(m, path, false)));
+    }
+}
+
 /// A whole program as it is checked, for `wyvec.wyv`: each function, or the mistakes.
 pub fn checked(path: &str, out: &mut String) {
     out.push_str(&format!("@@ {path}\n"));
@@ -478,10 +501,7 @@ pub fn checked(path: &str, out: &mut String) {
     };
     let p = Program::of(j);
     let last = Last(Mutex::new(Vec::new()));
-    let made = match p.clone().elab_shown(&last) {
-        Err(_) => Program { reads_all: true, ..p }.elab_shown(&last),
-        made => made,
-    };
+    let made = looked_at(p, &last);
     if let Err(ms) = made {
         out.push_str(&mistakes(&ms));
         return;

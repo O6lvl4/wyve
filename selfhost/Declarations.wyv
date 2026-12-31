@@ -890,10 +890,10 @@
     Traits t = [self property:fields];
     if ([self failed]) {
         // `@property (strong) Node *next;`, as an interface on `Object` has it
-        String *why = self.why; UInteger whyLine = self.whyLine; String *note = self.note;
+        String *why = self.why; UInteger whyLine = self.whyLine; String *note = self.note; BOOL isMissing = self.isMissing;
         self.why = @""; self.at = start; [fields removeAllObjects];
         t = [self heapProperty:fields];
-        if ([self failed]) { self.why = why; self.whyLine = whyLine; self.note = note; return; }
+        if ([self failed]) { self.why = why; self.whyLine = whyLine; self.note = note; self.isMissing = isMissing; return; }
     }
     for (Accessor a in self.accessors) { if (a.of.length == 0) { [self unsupported:@"`getter=` and `setter=` in a protocol" line:line]; } }
     for (Field f in fields) {

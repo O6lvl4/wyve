@@ -500,9 +500,10 @@ fn main() {
         let _ = io::stdout().write_all(out.as_bytes());
         return;
     }
-    if env::args().nth(1).is_some_and(|a| a == "checked") {
+    if env::args().nth(1).is_some_and(|a| a == "checked" || a == "said") {
         let mut out = String::new();
-        env::args().skip(2).for_each(|f| typed::checked(&f, &mut out));
+        let is_said = env::args().nth(1).is_some_and(|a| a == "said");
+        env::args().skip(2).for_each(|f| if is_said { typed::said(&f, &mut out) } else { typed::checked(&f, &mut out) });
         let _ = io::stdout().write_all(out.as_bytes());
         return;
     }

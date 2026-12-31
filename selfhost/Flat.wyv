@@ -133,6 +133,8 @@
 - (void)wrong:(String *)why line:(UInteger)line;
 /// With notes, one after the other
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
+/// With a code, `WVN050` and the like
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note code:(String *)code;
 - (void)unsupported:(String *)why line:(UInteger)line;
 - (Named *)interfaceNamed:(String *)name;
 - (Named *)structNamed:(String *)name;
@@ -153,7 +155,8 @@
     return self;
 }
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
-- (void)wrong:(String *)why line:(UInteger)line note:(String *)note { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = note, .line = line}]; } }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note { [self wrong:why line:line note:note code:@""]; }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note code:(String *)code { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = note, .c = code, .line = line}]; } }
 - (void)unsupported:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = @"", .line = line, .yes = YES}]; } }
 /// `nil` if there is none
 - (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
@@ -315,7 +318,7 @@
 + (void)program:(Flat *)p
 {
     if (p.mistakes.count > 0) {
-        for (Four m in p.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
+        for (Four m in p.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
         return;
     }
     [Writer interfaces:p.interfaces name:@"interfaces"];
