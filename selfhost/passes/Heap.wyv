@@ -365,7 +365,10 @@
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
 - (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line;
 - (void)holds:(String *)x type:(String *)t;
-- (String *)along:(String *)rest from:(String *)type;
+- (String *)along:(String *)rest from:(String *)type at:(UInteger)at;
++ (String *)oneOf:(String *)t;
+- (String *)atEnd:(String *)way at:(UInteger)at;
++ (BOOL)picks:(String *)selector;
 - (String *)heldIn:(String *)x;
 - (String *)unnamed:(Expr *)e line:(UInteger)line;
 - (String *)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector to:(Expr *)to line:(UInteger)line;
@@ -1442,20 +1445,35 @@
 - (void)holds:(String *)x type:(String *)t
 {
     String *of = [t componentsSeparatedByString:@" "].lastObject;
-    if ([self.program structNamed:of]) { [self see:[@"[]" stringByAppendingString:x] type:of]; }
+    String *in = of;
+    while ([in hasPrefix:@"["]) { in = [Heap oneOf:in]; }
+    if ([self.program structNamed:in]) { [self see:[@"[]" stringByAppendingString:x] type:[String stringWithFormat:@"[%@]", of]]; }
 }
-/// The type of what the way `rest` leads to from a `type`, through the parts of structs and what their arrays hold. Empty for a number, or if it is not known
-- (String *)along:(String *)rest from:(String *)type
+/// What the way `rest` leads to from a `type`: `Ball`, or `[+Ball]` for an array of them, as the parts of a struct have it. `at`: so many indexes stand on the
+/// way, which belong to the first arrays there. Empty for a number, or if it is not known
+- (String *)along:(String *)rest from:(String *)type at:(UInteger)at
 {
-    String *t = type;
+    String *t = type; UInteger left = at;
     for (String *f in [rest componentsSeparatedByString:@"."]) {
         if (f.length == 0 || t.length == 0) { continue; }
+        while ([t hasPrefix:@"["] && left > 0) { t = [Heap oneOf:t]; left -= 1; }
+        if ([t hasPrefix:@"["]) {
+            if (![f isEqualToString:@"lastObject"] && ![f isEqualToString:@"firstObject"]) { return @""; }
+            t = [Heap oneOf:t]; continue;
+        }
         String *held = [Shapes held:self.program.lists by:f of:t];
-        t = held.length > 0 ? held : [self.program partOf:t field:f];
+        t = held.length > 0 ? [String stringWithFormat:@"[%@]", held] : [self.program partOf:t field:f];
     }
+    while ([t hasPrefix:@"["] && left > 0) { t = [Heap oneOf:t]; left -= 1; }
     return t;
 }
-/// What the variable `x` holds, if it is an array or a dictionary of structs
+/// What an array has in it: `Ball` for `[+Ball]`
++ (String *)oneOf:(String *)t
+{
+    String *in = [t substringWithRange:MakeRange(1, t.length - 2)];
+    return [in hasPrefix:@"+"] ? [in substringFromIndex:1] : in;
+}
+/// What the variable `x` is, if it is an array or a dictionary of structs
 - (String *)heldIn:(String *)x
 {
     String *of = [@"[]" stringByAppendingString:x];
@@ -1465,19 +1483,25 @@
     }
     return @"";
 }
-/// The struct that `e` is, which has no name: an element of an array or a dictionary, a part of one, a new one, or what a method returns. Empty if it is
-/// not known here
+/// What is at the end of a way that begins with a variable
+- (String *)atEnd:(String *)way at:(UInteger)at
+{
+    String *head = [Walk head:way]; String *t = [self heldIn:head];
+    if (t.length == 0) { t = [self structOf:head]; }
+    return [self along:head.length == way.length ? @"" : [way substringFromIndex:head.length + 1] from:t at:at];
+}
+/// The struct that `e` is, which has no name: an element of an array or a dictionary, a part of one, a new one, or what a method returns. `[+Ball]` if it is
+/// an array of them. Empty if it is not known here
 - (String *)unnamed:(Expr *)e line:(UInteger)line
 {
-    if (e.kind == VarExpr) { return [self structOf:e.name]; }
+    if (e.kind == VarExpr) { return [self atEnd:e.name at:0]; }
     if (e.kind == CondExpr) { String *a = [self unnamed:e.parts[1] line:line]; return [a isEqualToString:[self unnamed:e.parts[2] line:line]] ? a : @""; }
     if (e.kind == IndexExpr) {
         UInteger before = self.program.mistakes.count; FoundSeat *a = [self arrayIn:e.name line:line];
         if ([self failedSince:before]) { return @""; }
-        if (a) { return [Rows hasValues:a.type] ? [self along:a.rest from:[Rows heldBy:a.type]] : @""; }
-        String *head = [Walk head:e.name]; String *t = [self heldIn:head];
-        if (t.length == 0) { if (head.length == e.name.length) { return @""; } t = [self structOf:head]; }
-        return head.length == e.name.length ? t : [self along:[e.name substringFromIndex:head.length + 1] from:t];
+        if (a) { return [Rows hasValues:a.type] ? [self along:a.rest from:[Rows heldBy:a.type] at:0] : @""; }
+        Expr *i = e.parts[0]; BOOL isSeveral = i.kind == CallExpr && [i.name isEqualToString:@"#at"];
+        return [self atEnd:e.name at:isSeveral ? i.parts.count : 1];
     }
     if (e.kind == CallExpr) {
         if ([e.selector isEqualToString:@"#make"]) { return e.name; }
@@ -1487,25 +1511,31 @@
         if (isType) {
             s = [self declared:e.name selector:e.selector isMethod:NO];
             if (!s && ([e.selector isEqualToString:@"new"] || [e.selector isEqualToString:@"alloc"])) { return e.name; }
-        } else { String *t = [self structOf:e.name]; s = t.length > 0 ? [self declared:t selector:e.selector isMethod:YES] : [self ofObject:[Ways variable:e.name] selector:e.selector]; }
+        } else {
+            String *t = [self atEnd:e.name at:0];
+            if ([t hasPrefix:@"["]) { return [Heap picks:e.selector] ? [Heap oneOf:t] : @""; }
+            s = t.length > 0 ? [self declared:t selector:e.selector isMethod:YES] : [self ofObject:[Ways variable:e.name] selector:e.selector];
+        }
         if (!s) { if (![self knows:e.name]) { s = [self declared:e.name selector:e.selector isMethod:NO]; } }
         if (!s) { return @""; }
         return s.gift == StructGiven ? s.of : @"";
     }
     if (e.kind == SendExpr) {
         Expr *to = e.parts[0]; String *t = [self unnamed:to line:line];
-        if (t.length > 0 && [e.selector hasPrefix:@"."]) { return [self along:e.selector from:t]; }
+        if ([t hasPrefix:@"["] && [Heap picks:e.selector]) { return [Heap oneOf:t]; }
+        if (t.length > 0 && [e.selector hasPrefix:@"."]) { return [self along:[e.selector substringFromIndex:1] from:t at:0]; }
         Sig *s = t.length > 0 ? [self declared:t selector:e.selector isMethod:YES] : [self ofObject:to selector:e.selector];
         if (!s) { return [e.selector hasPrefix:@"init"] ? t : @""; }
         return s.gift == StructGiven && s.of.length > 0 ? s.of : [e.selector hasPrefix:@"init"] ? t : @"";
     }
     return @"";
 }
+/// Does this message to an array or a dictionary give one of what is in it?
++ (BOOL)picks:(String *)selector { return [@[@"#character:", @"#at:", @"objectAtIndex:", @"objectForKey:", @"firstObject", @"lastObject"] containsObject:selector]; }
 /// The struct without a name that gets this message, if an array of an object among `all` was copied for it that a method with this selector could change:
 /// what that does would be lost. Empty if there is no such thing
 - (String *)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector to:(Expr *)to line:(UInteger)line
 {
-    if (to.kind == VarExpr) { if ([self heldIn:to.name].length > 0) { return @""; } }
     for (UInteger i = 0; i < given.count; i++) {
         Expr *a = all[from + i]; Expr *g = given[i].e;
         if (g.kind != CallExpr || ![g.selector isEqualToString:@"copied:"] || [a.selector isEqualToString:@"mutableCopy"] || [a.selector isEqualToString:@"copy"]) { continue; }
@@ -1515,9 +1545,10 @@
                 if (!s.isMethod || ![s.selector isEqualToString:selector] || i >= s.params.count) { continue; }
                 if (![s.params[i].typeName hasPrefix:@"growing "]) { continue; }
                 String *t = [self unnamed:to line:line];
-                if (t.length > 0) { return [self declared:t selector:selector isMethod:YES] ? t : @""; }
+                if ([t hasPrefix:@"["]) { return @""; }
+                if (t.length > 0) { if ([self declared:t selector:selector isMethod:YES]) { return t; } }
                 String *how = [selector stringByReplacingOccurrencesOfString:@":" withString:@": "]; how = [how hasSuffix:@" "] ? [how substringToIndex:how.length - 1] : how;
-                [self unsupported:[String stringWithFormat:@"`%@` may change the array of an object that it gets, and which struct gets the message is not known here: give the struct a name first, as in `%@ b = …; [b %@…];`,", how, n.name, selector] line:line];
+                [self unsupported:[String stringWithFormat:@"`%@` may change the array of an object that it gets, and which struct gets the message is not known here: give the struct a name first, and send the message to that,", how] line:line];
                 return @"";
             }
         }
@@ -1739,7 +1770,7 @@
     if (self.isParallel) { [self unsupported:@"an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This" line:line]; return e; }
     if (self.counts && ([Things hasPool:read.body] || [[self.drains unsure] least:read.body own:[VariableTypes none]].length > 0)) { [self unsupported:@"an `@autoreleasepool`, or the call of a method with one, in a block with objects" line:line]; return e; }
     MutableArray<BlockParam> *params = [MutableArray array]; UInteger before = self.env.count;
-    for (UInteger i = e.params.count; i > 0; i--) { BlockParam q = e.params[i - 1]; String *t = [q.type hasPrefix:@"* "] ? [self object:q.type] : @""; [self see:q.name type:t]; }
+    for (UInteger i = e.params.count; i > 0; i--) { BlockParam q = e.params[i - 1]; String *t = [q.type hasPrefix:@"* "] ? [self object:q.type] : @""; [self see:q.name type:t]; if ([self.program structNamed:q.type]) { [self see:[@"#" stringByAppendingString:q.name] type:q.type]; } }
     for (BlockParam q in e.params) { [params addObject:(BlockParam){.type = [[self numbers:[@"^" stringByAppendingString:q.type]] substringFromIndex:1], .name = q.name}]; }
     Sig *method = self.method; Sig *own = [Sig named:@"" line:line];
     if (gives.length > 0) { own.gift = StructGiven; own.of = gives; }
