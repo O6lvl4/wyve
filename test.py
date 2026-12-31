@@ -5023,6 +5023,14 @@ def unreadable():
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and str(f) in out and any(s in out for s in says), (rc, out))
     rc, out = run(WYVEC, "fly"); expect(rc == 2 and all(w in out for w in ("--static", "--version", "thumbv6m-none-eabi", "--diagnostics=clang")), out)
 tests["a file that cannot be read"] = unreadable
+def narrow():
+    """Numbers of 8 bits that C passes, takes and gives back, with whatever the system lets stand above them in a register."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/narrow.wyv", "-o", d / "n.o"); expect(rc == 0, out)
+        for how in ("-O0", "-O2"):
+            rc, out = run("clang", how, "-w", HERE / "tests/narrow.c", d / "n.o", "-lm", "-o", d / "n"); expect(rc == 0, out)
+            rc, out = run(d / "n"); expect(rc == 0 and out == "all as they should be\n", (rc, out[:600]))
+tests["bytes and BOOLs that cross to C and back"] = narrow
 def changing_keys():
     """A loop over the keys of a dictionary of objects goes through those from when it began."""
     rc, out = run(WYVEC, "run", HERE / "tests/changing_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/changing_keys.txt").read_text(), out)
