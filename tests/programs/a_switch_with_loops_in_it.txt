@@ -1,0 +1,35 @@
+# a `switch` with a `return` for each name of an enumeration: every path returns, also where a loop in it is left by a `break`, or another `switch` is in it. One that is left itself does not return.
+== begins
+typedef enum { Red, Blue } Color;
+@interface T
++ (int)of:(Color)c n:(int)n;
+@end
+@implementation T
++ (int)of:(Color)c n:(int)n
+{
+== ends
+}
+@end
+int main() { Log(@"%d %d %d", [T of:Red n:9], [T of:Red n:2], [T of:Blue n:5]); return 0; }
+== run 0 a.wyv
+    switch (c) { case Red: for (int i = 0; i < n; i++) { if (i == 3) { break; } n += 0; } return n; case Blue: return -1; }
+-- gives
+9 2 -1
+== run 0 a.wyv
+    switch (c) { case Red: { int s = 0; while (YES) { s += 1; if (s >= n) break; } return s; } case Blue: { int s = 0; for (int i = 0; i < n; i++) if (i == 2) break; else s += i; return s; } }
+-- gives
+9 2 1
+== run 0 a.wyv
+    switch (c) { case Red: { int s = 0; switch (n) { case 9: s = 1; break; default: s = 2; } return s; } case Blue: { int s = 0; do { s += 1; if (s == 4) { break; } } while (s < n); return s; } }
+-- gives
+1 2 4
+== check 1 a.wyv
+    switch (c) { case Red: if (n > 3) { break; } return 1; case Blue: return 2; }
+-- gives
+error: not every path returns a value
+  --> @/a.wyv:6
+== check 1 a.wyv
+    switch (c) { case Red: for (int i = 0; i < n; i++) { if (i == 3) { break; } } if (n > 3) { break; } return 1; case Blue: return 2; }
+-- gives
+error: not every path returns a value
+  --> @/a.wyv:6
