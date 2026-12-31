@@ -1,9 +1,10 @@
 #include <stdio.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <time.h>
-#include <string.h>
-void wide(int64_t*,int64_t,int64_t,int64_t),narrow(int64_t*,int64_t,int64_t,int64_t),plain(int64_t*,int64_t,int64_t,int64_t);
-static int64_t a[1000000],b[1000000];
-static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e3+t.tv_nsec/1e6;}
-int main(void){ void(*f[])(int64_t*,int64_t,int64_t,int64_t)={wide,narrow,plain}; const char*n[]={"wide","narrow","plain"};
- for(int s=0;s<2;s++) for(int k=0;k<3;k++){ int64_t z=s?1000000:4096; double best=1e9; int turns=s?20:2000; for(int q=0;q<9;q++){ double t=now(); for(int r=0;r<turns;r++) f[k](b,0,z,r%500); t=now()-t; if(t<best)best=t; } wide(a,0,z,(turns-1)%500); printf("row %s %s %.3f ns %s\n",s?"1M":"4096",n[k],best*1e6/turns/z,memcmp(a,b,z*8)?"WRONG":""); } }
+int64_t S_hash_from_by_(int64_t,int64_t,int64_t),S_days_from_(int,int),S_buckets_(size_t),S_read_count_(const int64_t*,size_t),S_rows_count_(const int*,size_t);
+static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
+static int64_t ls[4096]; static int xs[4096]; volatile int64_t out; volatile int64_t far=1ll<<40;
+#define R(name,e) do{ printf("row %-8s",name); for(int q=0;q<6;q++){ size_t n=ns[q]; int turns=400000/(n+20); double b=1e18; for(int z=0;z<9;z++){ double t=now(); for(int r=0;r<turns;r++) out=e; t=now()-t; if(t<b)b=t;} printf(" %8.1f",b/turns);} puts(""); }while(0)
+int main(void){ size_t ns[]={1,4,16,64,512,4096}; for(int i=0;i<4096;i++){ls[i]=i*7919ll*7919*7919;xs[i]=(int)(i*2654435761u);}
+ R("hash",S_hash_from_by_(n,0,r&7)); R("hash far",S_hash_from_by_(n,far,r&7)); R("days",S_days_from_(n,r&7)); R("buckets",S_buckets_(n)); R("read",S_read_count_(ls,n)); R("rows",S_rows_count_(xs,n)); return 0; }
