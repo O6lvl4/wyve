@@ -1,0 +1,431 @@
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; while (s < [Foo make]) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; while (s < [Bar make]) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; for (int i = 0; i < [Bar calls]; i++) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; for (int i = 0; i < [Foo make]; i++) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; while (s < [self go]) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; while (s < self.go) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; while (s < [f go]) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; Bar *Foo = [Bar new]; while (s < [Foo go]) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; { int Foo = 1; s += Foo; } while (s < [Foo make]) { s += 1 + f.a; } return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; self.b = 4; Bar *q = [Bar new]; q.b = 3; s += q.a + f.a; return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; void (^k)(int) = ^(int n) { Foo *g = [Foo new]; Log(@"%d", [Foo make] + g.a + n); }; k(1); return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
+//////// 
+@interface Foo : Object
+@property int a;
+- (int)go;
++ (int)make;
+@end
+@implementation Foo
+- (int)go { return 1; }
++ (int)make { return 2; }
+@end
+@interface Bar : Object
+@property int a;
+- (int)go;
+- (int)far;
++ (int)make;
++ (int)calls;
+- (void)setB:(int)b;
+@end
+@implementation Bar
+- (int)go { @autoreleasepool { return self.a; } }
+- (int)far { return self.go + 1; }
++ (int)make { Bar *b = [Bar new]; return [b far]; }
++ (int)calls { return [Bar make] + 1; }
+- (void)setB:(int)b { @autoreleasepool { self.a = b; } }
+@end
+@interface T : Object
+@property (strong) Foo *foo;
+@property int b;
+- (int)go;
+- (int)total;
+@end
+@implementation T
+- (int)go { return 3; }
+- (int)total { int s = 0; Foo *f = self.foo; void (^k)(int) = ^(int n) { Foo *g = [Foo new]; Log(@"%d", g.a + n); }; k(1); return s + f.a; }
+@end
+int main(void) { T *t = [T new]; t.foo = [Foo new]; Log(@"%d", [t total]); return 0; }
