@@ -300,7 +300,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     MutableArray<String *> *name = [MutableArray array]; [name addObject:@"this$"]; MutableArray<Expr *> *value = [MutableArray array]; [value addObject:[Ways variable:@"self"]];
     [Pair put:name values:value into:body from:0 out:out];
 }
-+ (BOOL)isMath:(String *)f { for (String *m in @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_unpredictable"]) { if ([m isEqualToString:f]) { return YES; } } return NO; }
++ (BOOL)isMath:(String *)f { for (String *m in @[@"sqrt", @"floor", @"ceil", @"trunc", @"round", @"fabs", @"abs", @"__builtin_ctzll", @"__builtin_unpredictable"]) { if ([m isEqualToString:f]) { return YES; } } return NO; }
 /// How many numbers a function of the library takes; 0 if there is none
 + (UInteger)library:(String *)f
 {

@@ -30,7 +30,9 @@ def held(n, files, d):
         got = subprocess.run([WHOLE, str(SOURCES), str(before)], capture_output=True, timeout=600); mine, there = pieces(got.stdout), pieces(after.read_bytes())
         if BOTH and (i + n) % 6 == 0:
             own = subprocess.run([BOTH[0], str(SOURCES), f"--pieces={i}", str(f)], capture_output=True, timeout=600)
-            if not own.stdout.startswith(b"not written in Wyve yet") and own.stdout != got.stdout:
+            # what is written down before the last check may still be refused by it, but then by both
+            refused = own.stdout.startswith(b"wrong ") and subprocess.run([BOTH[1], "check", str(f)], capture_output=True, timeout=600).returncode != 0
+            if not refused and not own.stdout.startswith(b"not written in Wyve yet") and own.stdout != got.stdout:
                 return f"{f}, as number {i}: from the file on, other pieces than from the checked program\n{own.stdout[:300].decode(errors='replace')}{own.stderr[-300:].decode(errors='replace')}", total
             total[3] += 1
         if len(mine) != len(there): return f"{f} is cut into {len(mine)} pieces, and in Rattle into {len(there)}\n{got.stderr.decode()[-300:]}", total

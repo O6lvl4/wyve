@@ -976,6 +976,16 @@ fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     Some(branch(left(i, h, FEW), slow.clone(), few))
 }
 
+/// Is there a function with a mark for numbers that are no `int`s?
+fn marks_others(s: &Code) -> bool {
+    let mut any = false;
+    s.each(&mut |s| any = any || match s {
+        Code::Packed(p) => crate::packed::of_others(&p.how).is_some(),
+        _ => false,
+    });
+    any
+}
+
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
 /// can be before `s`.
 fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
@@ -1038,7 +1048,16 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some((n, (first, calm))) = known_loop(c, b).and_then(|n| small_nest(&n, how == Asking::Pairs).map(|s| (n, s))) {
                 let quick = seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, Code::Skip));
                 let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
-                let slow = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs).unwrap_or(looked(f, how, c, b, &Vec::new()));
+                let taken = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs);
+                // long numbers need no look at them where the processor marks what does not fit, if there are enough for that
+                let quick = match (taken.as_ref().filter(|s| marks_others(s)), c) {
+                    (Some(_), Val::Cmp(WORD, Op::Lt, at, to)) => {
+                        let left = bin(Op::WrapSub, (**to).clone(), (**at).clone());
+                        branch(cmp(WORD, Op::Lt, left, u64_of(crate::packed::ENOUGH_LONG)), quick, Code::Skip)
+                    }
+                    _ => quick,
+                };
+                let slow = taken.unwrap_or(looked(f, how, c, b, &Vec::new()));
                 return seq(branch(c.clone(), quick, Code::Skip), slow);
             }
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
