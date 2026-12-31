@@ -3902,6 +3902,14 @@ tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switch
 
 tests |= {"methods of strings": texts, "strings that structs own": owned_strings, "replaced again and again": replaced, "growing in an inner pool": outer_pools, "arrays that change as properties": movable}
 
+def unreadable():
+    """What is wrong with a file that cannot be read. The compiler in Rattle says it in the words of its library."""
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.wyv"; bad.write_bytes(b"\xff\xfe")
+        for f, says in [(Path(d) / "none.wyv", ("there is no such file", "No such file")), (d, ("this is a folder", "Is a directory")), (bad, ("not text in UTF-8", "valid UTF-8"))]:
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and str(f) in out and any(s in out for s in says), (rc, out))
+    rc, out = run(WYVEC, "fly"); expect(rc == 2 and all(w in out for w in ("--static", "--version", "thumbv6m-none-eabi", "--diagnostics=clang")), out)
+tests["a file that cannot be read"] = unreadable
 def changing_keys():
     """A loop over the keys of a dictionary of objects goes through those from when it began."""
     rc, out = run(WYVEC, "run", HERE / "tests/changing_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/changing_keys.txt").read_text(), out)
