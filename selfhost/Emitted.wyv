@@ -19,6 +19,7 @@
 #import "Waiting.wyv"
 #import "Products.wyv"
 #import "EmittedProducts.wyv"
+#import "Sweep.wyv"
 
 /// A field of an array of structs
 @interface FieldHome : Object
@@ -750,9 +751,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @end
 
 @interface Emitted (Statements)
-/// Is `x` an array with room for elements that are still to come, as `[MutableArray arrayWithCapacity:n]`? Then nothing reads what is behind its last element, and
-/// its memory does not have to be zero
-+ (BOOL)does:(Array<Code *> *)all start:(String *)x empty:(String *)count;
+/// Is `base` an array with room for elements that are still to come, as `[MutableArray arrayWithCapacity:n]`, of which nothing reads what is behind its last
+/// element? Then its memory does not have to be zero. `emit.rt` says when that is so
++ (BOOL)startsEmpty:(String *)base in:(Fun *)f;
++ (BOOL)isFine:(Val *)e names:(Array<String *> *)names count:(String *)count;
+/// Does the statement leave these alone, but for elements that are added at the end?
++ (BOOL)isLeft:(Code *)c names:(Array<String *> *)names count:(String *)count;
 /// The blocks of these, from the label `s` on, and what comes after them at the label `e`
 - (void)put:(Array<Code *> *)all from:(UInteger)s to:(UInteger)e;
 - (void)one:(Code *)c from:(UInteger)s to:(UInteger)e;
@@ -926,20 +930,58 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @end
 
 @implementation Emitted (Statements)
-+ (BOOL)does:(Array<Code *> *)all start:(String *)x empty:(String *)count
++ (BOOL)startsEmpty:(String *)base in:(Fun *)f
 {
-    BOOL isThere = NO;
-    for (Code *c in all) {
-        if (isThere) {
-            if (c.kind == AllocCode || c.kind == AssumeCode) { continue; }
-            if (c.kind != SetCode || c.type != UInt64Number || ![c.name isEqualToString:count]) { return NO; }
-            Val *e = c.values[0]; return e.kind == LitVal && e.bits == 0;
-        }
-        if (c.kind == AllocCode) { isThere = [c.name isEqualToString:x]; }
-        if (c.kind == IfCode) { if ([Emitted does:c.body start:x empty:count]) { return YES; } if ([Emitted does:c.otherwise start:x empty:count]) { return YES; } }
-        if (c.kind == WhileCode) { if ([Emitted does:c.body start:x empty:count]) { return YES; } }
+    MutableArray<String *> *names = [MutableArray array]; String *count = [base stringByAppendingString:@".count"]; BOOL isRecord = NO; BOOL starts = NO;
+    for (Fields *r in f.records) { if (!isRecord && [r.name isEqualToString:base]) { isRecord = YES; for (Typed t in r.all) { [names addObject:[r field:t.name]]; } } }
+    if (!isRecord) { [names addObject:base]; }
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    for (Code *c in each) {
+        if (![Emitted isLeft:c names:names count:count]) { return NO; }
+        if (c.kind == SetCode && [c.name isEqualToString:count]) { Val *e = c.values[0]; if (e.kind == LitVal) { starts = YES; } }
     }
-    return NO;
+    return starts;
+}
++ (BOOL)isFine:(Val *)e names:(Array<String *> *)names count:(String *)count
+{
+    BOOL isWithin = [e.limit isEqualToString:@"#within"];
+    if (e.kind == LoadVal && [names containsObject:e.name] && !isWithin && ![e.limit isEqualToString:@"#alone"]) {
+        Two *t = [Loop belowCount:e.parts[0]]; if (!t) { return NO; }
+        Val *n = t.first; if (n.kind != VarVal || ![n.name isEqualToString:count]) { return NO; }
+    }
+    if (e.kind == RunVal && [names containsObject:e.name] && !isWithin) { return NO; }
+    if (e.kind == EightVal && [names containsObject:e.name]) { return NO; }
+    // the second array is loaded in one of its parts
+    if (e.kind == ApartVal && [names containsObject:e.name] && !isWithin) { return NO; }
+    for (Val *p in e.parts) { if (![Emitted isFine:p names:names count:count]) { return NO; } }
+    return YES;
+}
++ (BOOL)isLeft:(Code *)c names:(Array<String *> *)names count:(String *)count
+{
+    for (Val *v in c.values) { if (![Emitted isFine:v names:names count:count]) { return NO; } }
+    BOOL is = [names containsObject:c.name]; BOOL isOf = [names containsObject:c.of];
+    switch (c.kind) {
+        case SetCode: {
+            if (![c.name isEqualToString:count]) { return YES; }
+            Val *e = c.values[0];
+            if (e.kind == LitVal) { return e.bits == 0; }
+            if (e.kind != BinVal || (e.op != Add && e.op != WrapAdd)) { return NO; }
+            Val *a = e.parts[0]; Val *k = e.parts[1]; return a.kind == VarVal && [a.name isEqualToString:count] && k.kind == LitVal && k.bits == 1;
+        }
+        case StoreCode: { Val *at = c.values[0]; return !is || (at.kind == VarVal && [at.name isEqualToString:count]); }
+        case PackedCode: { if (!c.gives) { return YES; } Val *to = c.values[0]; return ![names containsObject:to.name]; }
+        case PartCode: case BytesCode: return !is;
+        case NameCode: return !is && !isOf;
+        case JoinCode: return !is && !isOf && ![names containsObject:c.with];
+        case HandCode: for (NamePair a in c.arrays) { if ([names containsObject:a.first]) { return NO; } } return YES;
+        case OpenCode: case CloseCode: for (Typed t in c.kept) { if ([names containsObject:t.name]) { return NO; } } return YES;
+        case CallCode:
+            for (Argument *a in c.call.args) { if ([names containsObject:a.name]) { return NO; } if (a.value) { if (![Emitted isFine:a.value names:names count:count]) { return NO; } } }
+            for (Typed t in c.call.array) { if ([names containsObject:t.name]) { return NO; } }
+            for (Taken t in c.call.takes) { if ([names containsObject:t.name]) { return NO; } }
+            return YES;
+        default: return YES;
+    }
 }
 - (void)begin:(UInteger)label
 {
@@ -1039,7 +1081,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag];
             [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:n and:[String stringWithFormat:@"%zu", [self elementBytes:c.name type:c.type]] tag:[tag stringByAppendingString:@"y"]];
-            String *base = [self.homes base:c.name]; BOOL isEmpty = [Emitted does:self.f.body start:c.name empty:[base stringByAppendingString:@".count"]];
+            String *base = [self.homes base:c.name]; BOOL isEmpty = [Emitted startsEmpty:base in:self.f];
             [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc%@(i64 %%.y%@)", tag, isEmpty ? @"_raw" : @"", tag]];
             [self keep:base start:[@"%.d" stringByAppendingString:tag] length:n];
             break;

@@ -3291,6 +3291,12 @@ def one_step(name, runs):
 def filled_arrays():
     one_step("filled_arrays", False)
     rc, ll = run(WYVEC, "build", HERE / "tests/filled_arrays.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("%.s.i64..fill.turns = alloca") == 7 and "@wyve_pool_alloc_raw(" in ll, str(ll.count("fill.turns = alloca")))
+    # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
+    kept = "@interface K\n+ (UInteger)f:(int)n;\n+ (int)last:(Array<int> *)v;\n@end\n@implementation K\n+ (int)last:(Array<int> *)v { return v[v.count - 1]; }\n+ (UInteger)f:(int)n\n{\n    MutableArray<int> *v = [MutableArray arrayWithCapacity:9];\n    for (int i = 0; i < n; i++) { [v addObject:i]; }\n    return v.count + (UInteger)LAST;\n}\n@end\n"
+    for last, raw in (("v[0]", 1), ("[K last:v]", 0)):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "k.wyv"; f.write_text(kept.replace("LAST", last))
+            rc, ll = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("call ptr @wyve_pool_alloc_raw(") == raw, ll[-1500:])
 
 def named_elements():
     one_step("named_elements", True)
