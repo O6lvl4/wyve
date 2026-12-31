@@ -1508,6 +1508,11 @@ def cortex_m():
             text = on(name, "stm32f103"); expect(text.count(port) == 2, text)
             got = boots(text.replace(port, "0x40011000"), how, "stm32f103", *m3, machine="netduino2"); expect(got == wanted, (name, got, wanted))
         got = boots(on("full", "stm32f103"), heap, "stm32f103", *m3, ram="8K", machine="stm32vldiscovery"); expect(got == (133, "filling\n"), got)
+        # memory for objects is taken in pieces that go by the largest one: 512 bytes where all are small, and 4 KB for one of 4,000
+        large = words.replace("@interface Node", "@interface Large : Object\n" + "".join(f"@property UInt64 p{i};\n" for i in range(500)) + "@end\n@implementation Large\n@end\n@interface Node", 1).replace(
+            "    int all = 0;\n", "    int all = 0;\n    Large *one = [[Large alloc] init]; Large *two = [[Large alloc] init]; one.p499 = 5; two.p0 = 6; all = (int)(one.p499 + two.p0 + one.p0 + two.p499) - 11;\n", 1)
+        for text, size in [(words, 512), (large, 4096)]:
+            got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="40K", machine="mps2-an386"); expect(got == (0, "4 words, `be` 2 times\n1225000 after 1000 turns\n") and f"i64 {size}, i64 {size - 16})" in (d / "t.ll").read_text(), (size, got))
         kept = memory.replace("        @autoreleasepool {", "        {"); all_of_it = "4 words, `be` 2 times\n20700 after 200 turns\n"
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
