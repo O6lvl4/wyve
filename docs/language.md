@@ -1205,9 +1205,15 @@ From one property to another, `b.lines = a.lines;`, it is one array for both, an
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
 There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
-`mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came, so to take one out looks at all of them.
+`mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came.
 
-Not yet: dictionaries of numbers and structs in an object, whole numbers as the keys of objects, structs in an object, objects in a struct, and in an `@async` method.
+So can dictionaries of strings and of numbers be properties, `@property (strong) MutableDictionary<String *, String *> *headers;`. What there is no key for is `0` or an empty
+string, as in every such dictionary, and `request.headers[name] = value`, `counter.seen[word] += 1` and `for (String *key in request.headers)` are about the one that the object has.
+As with arrays of numbers, a variable is not that one: `request.headers = d;` copies what `d` has, and what is done with `d` after that is not in the object, unlike in Objective-C.
+`[request.headers mutableCopy]` and `Dictionary<String *, String *> *h = request.headers;` are copies the other way round, and a method that takes a `Dictionary` gets one, too. `MutableDictionary<String *, String *> *h = request.headers;` is an error: it would be a copy that nobody asked for. To
+give it to a method that takes a `MutableDictionary` is an error, as that would change a copy.
+
+Not yet: dictionaries of structs and of arrays in an object, sets in an object, whole numbers as the keys of a dictionary that an object has, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
