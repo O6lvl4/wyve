@@ -140,7 +140,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
     Flat *p = self.program;
     for (UInteger i = 0; i < MIN(p.mine, p.implementations.count); i++) {
         Named *n = p.implementations[i];
-        if (n.methods.count == 0 && !self.ready.interfaces[n.name]) { [p wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line]; return; }
+        if (n.methods.count == 0 && !self.ready.interfaces[n.name]) { [p wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line note:@"" code:@"WVN001"]; return; }
         for (Method *m in n.methods) {
             Definition *d = nil;
             @autoreleasepool { d = [self define:m of:n]; }

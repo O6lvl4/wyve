@@ -212,7 +212,7 @@
     }
     if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return nil; }
     if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return nil; }
-    if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel]]; return nil; }
+    if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel] code:@"WVN081"]; return nil; }
     if (k.peak > 0 || k.peakLine > 0) {
         self.line = k.peakLine;
         if (![Matrix isProduct:f]) { [self cannot:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product"]; return nil; }
@@ -221,7 +221,7 @@
     }
     if (k.threads > 1 && ![Matrix isProduct:f divided:YES]) {
         [self wrong:@"the rows cannot be shared out among threads here"
-               note:@"each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns `a`, `b` and `c` have to be three parameters"];
+               note:@"each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns\n`a`, `b` and `c` have to be three parameters" code:@"WVN081"];
         return nil;
     }
     return f;
@@ -267,7 +267,7 @@
     for (Expr *e in s.exprs) {
         if (![Bare saysNothing:e whole:s.kind == IfStmt]) { continue; }
         self.line = s.line;
-        [self wrong:@"this says nothing here" note:@"`__builtin_unpredictable` and `__builtin_expect` are about a jump, so they go around the whole condition of an `if` or of `? :` `if (__builtin_unpredictable(a < b && c)) { … }`"];
+        [self wrong:@"this says nothing here" note:@"`__builtin_unpredictable` and `__builtin_expect` are about a jump, so they go around the whole condition of an `if` or of `? :`\n`if (__builtin_unpredictable(a < b && c)) { … }`" code:@"WVN081"];
         return;
     }
     UInteger was = self.line; self.line = s.line;

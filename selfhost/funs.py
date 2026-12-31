@@ -238,8 +238,12 @@ def files_of(text):
     return {p[0].decode(): p[1].rstrip(b"\n") if len(p) > 1 else b"" for p in parts}
 
 def whole(files):
-    """The same for the whole way, from the files on: what is different, if anything is"""
-    mine, theirs = (files_of(subprocess.run([*c, *map(str, files)], capture_output=True, timeout=600).stdout) for c in ([FRONT, str(ROOT / "rattle/wyve/src/sources")], [DUMP, "checked"]))
+    """The same for the whole way, from the files on, and for the messages: what is different, if anything is"""
+    texts = str(ROOT / "rattle/wyve/src/sources")
+    return compared(files, [FRONT, texts], [DUMP, "checked"]) or compared(files, [FRONT, texts, "--said"], [DUMP, "said"])
+
+def compared(files, one, other):
+    mine, theirs = (files_of(subprocess.run([*c, *map(str, files)], capture_output=True, timeout=600).stdout) for c in (one, other))
     for f in map(str, files):
         got, there = mine.get(f, b"nothing"), theirs.get(f)
         if there is None: return f"the one in Rattle says nothing of {f}"

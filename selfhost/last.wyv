@@ -3,6 +3,7 @@
 // make of it.
 
 #import "Tree.wyv"
+#import "Written.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Typed.wyv"
@@ -93,6 +94,7 @@
             if (flat.mistakes.count == 0) { [Last shared:p]; }
             for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
             if (k == 0) { r.at = from; p = [Last program:r]; [Writer text:@"== facts"]; [Last facts:p]; }
+            for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
         }
     }
     UInt64 wide = [r number];

@@ -70,6 +70,8 @@
 @property String *why;
 @property UInteger whyLine;
 @property String *note;
+/// Is it right, and only not supported?
+@property BOOL isMissing;
 /// The tokens that were written over, and where they were: a parse can be undone
 @property MutableArray<Token> *old;
 @property MutableArray<UInteger> *oldAt;
@@ -151,10 +153,14 @@
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note
 {
-    if (self.why.length == 0) { self.why = why; self.whyLine = line; self.note = note; }
+    if (self.why.length == 0) { self.why = why; self.whyLine = line; self.note = note; self.isMissing = NO; }
     self.at = self.tokens.count;
 }
-- (void)unsupported:(String *)what line:(UInteger)line { [self wrong:[String stringWithFormat:@"%@ is not implemented yet", what] line:line]; }
+- (void)unsupported:(String *)what line:(UInteger)line
+{
+    BOOL isFirst = self.why.length == 0; [self wrong:[String stringWithFormat:@"%@ is not implemented yet", what] line:line];
+    if (isFirst) { self.isMissing = YES; }
+}
 /// What stands for an expression after a mistake
 - (Expr *)nothing { return [Expr make:IntExpr number:0]; }
 - (Token)ahead:(UInteger)on
