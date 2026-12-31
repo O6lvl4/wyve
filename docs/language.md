@@ -1172,7 +1172,7 @@ to search with a block, is not there yet.
 
 Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
-everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too.
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
 One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
 would change a copy unnoticed is an error.
 
@@ -1694,6 +1694,27 @@ compare and search with it. `indexOfString:` looks for the first and last byte o
 together; on text made to defeat that, its time grows with both lengths multiplied.
 `@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
 it goes 16 bytes at a time at most, and starts sooner. It is also put in place wherever it is called.
+
+`@scan` also takes the loop that says for each of up to 64 bytes whether one of the tests holds, as a bit:
+
+```objc
++ (UInt64)quotes:(const Byte *)a count:(UInteger)n
+{
+    UInt64 m = 0;
+    for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] < 32) { m |= (UInt64)1 << i; } }
+    return m;
+}
+```
+
+If `n` is 64, that is one comparison of all of them; otherwise the loop runs as it stands, and stops the program if a test holds for a byte
+behind the 64th, as each shift that is too far does. To go from one bit to the next there is `__builtin_ctzll(m)`, by the name that it has in
+C: how many bits there are below the lowest that is 1, as an `int`. C leaves open what it is of 0; here that stops the program.
+
+```objc
+while (m != 0) { int at = __builtin_ctzll(m); …; m &= m - 1; }
+```
+
+So a loop that looks for many short things, as a reader of JSON does, asks 64 bytes at once, and not once for each word.
 
 ## Another way for some CPUs
 

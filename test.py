@@ -975,6 +975,33 @@ def scan_catches(what, a, b, name="scan", env={}):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+def marks_of_64():
+    """A bit for each of 64 letters says what a plain loop says, at each length and place, for tests of each kind; `__builtin_ctzll` goes from one to the next."""
+    tests = ["a[i] == '\"'", "a[i] == '\"' || a[i] == '\\\\' || a[i] < 32", "a[i] >= 127 || a[i] == c", "a[i] != b[i]", "a[i] <= b[i] || a[i] > 200"]
+    names = range(len(tests)); D = "(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n"
+    made = "".join("@bounds(a: n, b: n)%s\n+ (UInt64)%s%d:%s;\n" % (h, w, k, D) for k in names for h, w in (("", "plain"), (" @scan(require)", "wide"), (" @scan(require, near)", "near")))
+    body = lambda t, sign: "{ UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (%s) { m %s (UInt64)1 << i; } } return m; }" % (t, sign)
+    does = "".join("+ (UInt64)%s%d:%s %s\n" % (w, k, D, body(tests[k], sign)) for k in names for w, sign in (("plain", "+="), ("wide", "|="), ("near", "|=")))
+    asks = "".join("w = [M plain%d:xs + p and:ys + p with:9 count:n]; bad += [M wide%d:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near%d:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; " % (k, k, k) for k in names)
+    whole = ("@interface M\n" + made + "+ (UInteger)bits:(UInt64)m;\n@end\n@implementation M\n" + does + "+ (UInteger)bits:(UInt64)m { UInteger k = 0, last = 0; while (m != 0) { UInteger at = (UInteger)__builtin_ctzll(m); if (k > 0 && at <= last) { return 1000; } last = at; k += 1; m &= m - 1; } return k; }\n@end\n"
+             "int main(void) { Byte xs[200], ys[200]; for (UInteger i = 0; i < 200; i++) { xs[i] = (Byte)((i * 37 + i / 7) % 256); ys[i] = i % 3 == 0 ? xs[i] : (Byte)(i % 251); }\n"
+             "    UInteger bad = 0, all = 0; UInt64 w = 0;\n    for (UInteger p = 0; p < 130; p++) { for (UInteger n = 0; n <= 64; n++) { ASKS } }\n    Log(@\"%zu %zu\", bad, all); return 0; }\n").replace("ASKS", asks)
+    def expected():
+        xs = [(i * 37 + i // 7) % 256 for i in range(200)]; ys = [xs[i] if i % 3 == 0 else i % 251 for i in range(200)]
+        of = [lambda a, b: a == 34, lambda a, b: a in (34, 92) or a < 32, lambda a, b: a >= 127 or a == 9, lambda a, b: a != b, lambda a, b: a <= b or a > 200]
+        return sum(f(xs[p + i], ys[p + i]) for f in of for p in range(130) for n in range(65) for i in range(n))
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"; f.write_text(whole); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"0 {expected()}\n", out)
+        rc, out = run(WYVEC, "build", f); expect(rc == 0 and out.count("bitcast <64 x i1>") >= 2 * len(tests), "not at once")
+        for bad in ("a[i + 1] == 3", "a[0] == 3", "i == 3", "a[i] == 3 && a[i] < 9"):
+            f.write_text("@interface M\n@bounds(a: n) @scan(require)\n+ (UInt64)m:(const Byte *)a count:(UInteger)n;\n@end\n@implementation M\n+ (UInt64)m:(const Byte *)a count:(UInteger)n %s\n@end\nint main(void) { return 0; }\n" % body(bad, "|="))
+            refusal(f, "WVN081")
+        # the 65th has no bit, and there is none in 0
+        for main, stops in (("Byte xs[65] = {0}; Log(@\"%llu\", [M m:xs count:65]);", False), ("Byte xs[65] = {0}; xs[64] = 3; Log(@\"%llu\", [M m:xs count:65]);", True),
+                            ("UInt64 z = 0; Log(@\"%d\", __builtin_ctzll(z));", True), ("Log(@\"%d\", __builtin_ctzll((UInt64)1 << 63));", False)):
+            f.write_text("@interface M\n@bounds(a: n) @scan(require)\n+ (UInt64)m:(const Byte *)a count:(UInteger)n;\n@end\n@implementation M\n+ (UInt64)m:(const Byte *)a count:(UInteger)n %s\n@end\nint main(void) { %s return 0; }\n" % (body("a[i] == 3", "|="), main))
+            rc, out = run(WYVEC, "run", f); expect((rc not in (0, 1)) == stops, f"{main}: {rc} {out}")
+
 def scan_in_place():
     """Of a program's own scans, those with `near` are put where they are called, and the others are not."""
     rc, ir = run(WYVEC, "build", HERE / "tests/scan.wyv"); expect(rc == 0, ir)
@@ -1470,6 +1497,13 @@ def cortex_m():
                 got = boots(text, how, board, *cpu, machine=machine); expect(got == wanted, (cpu, got, wanted))
             # the stack is as long as it is asked to be, and what needs more stops, but on a board that takes what is written before its memory
             for stack, wanted in [(2048, (0, ticks))] + [(32, (133, ""))] * (board == "microbit"): got = boots(clock, [], board, *cpu, machine=machine, stack=stack); expect(got == wanted, (cpu, stack, got))
+        # QEMU has no STM32F103. Its STM32F205 has the same timer at the same place, and the same serial port at another; and its STM32F100 has
+        # the port where it is, but no timers, and 8 KB
+        m3 = ("thumbv7m-none-eabi", "cortex-m3"); port = "0x40013800"
+        for name, how, wanted in [("clock", [], (0, ticks)), ("words", heap, (0, "4 words, `be` 2 times\n1225000 after 1000 turns\n")), ("full", heap, (133, "filling\n"))]:
+            text = on(name, "stm32f103"); expect(text.count(port) == 2, text)
+            got = boots(text.replace(port, "0x40011000"), how, "stm32f103", *m3, machine="netduino2"); expect(got == wanted, (name, got, wanted))
+        got = boots(on("full", "stm32f103"), heap, "stm32f103", *m3, ram="8K", machine="stm32vldiscovery"); expect(got == (133, "filling\n"), got)
         kept = memory.replace("        @autoreleasepool {", "        {"); all_of_it = "4 words, `be` 2 times\n20700 after 200 turns\n"
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
@@ -4054,7 +4088,7 @@ INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementa
 for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'value: changes', 'value: changed by method', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
-tests = {"saxpy runs": saxpy_run, "counted from the end": from_the_end, "evidence: airborne": lambda: evidence(True),
+tests = {"saxpy runs": saxpy_run, "marks of 64": marks_of_64, "counted from the end": from_the_end, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "asked before it is read": asked_first, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
@@ -7483,6 +7517,19 @@ def text_among():
         body = re.search(rf'^define [^\n]*@{name}\(.*?^}}', ir, re.S | re.M); expect(body, f"no {name}")
         expect("literal$" not in body.group(0) and "wyve_pool" not in body.group(0), f"{name} makes an array, or a copy")
 tests["text among"] = text_among
+
+def seen_arrays():
+    """The array of an object as an argument is a copy as far as anybody can tell, and none is made where nobody can"""
+    f = HERE / "tests/seen_arrays.wyv"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, '0 0 nothing 99\n25 1 0 1\n2 99 1 0\nTHREE 50 12 138\none/three/two/one//\n10 10\n10 10\n10 three\n120 50\n15 0\n5021 0\n5062 0\n51\n0\n'), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    made = set(re.findall(r"^define [^(\n]*@T_(\w+)\$own", ir, re.M))
+    for name in ("kinds", "has_in", "find_in_from", "longest", "twice_of", "pairs", "count_and"): expect(name in made, f"{name} gets a copy: {sorted(made)}")
+    # these change an array of an object, return the array, or go through it with a block or a pool
+    for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
+tests["seen arrays"] = seen_arrays
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""

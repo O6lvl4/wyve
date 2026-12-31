@@ -1,0 +1,412 @@
+// Which methods see the array of an object where it is, though they take an `Array<…> *`, which is a copy: those that change no array of an
+// object, with all that they call. Nobody can tell the difference then. Does what `look` in `heap.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Program.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+#import "Kinds.wyv"
+
+/// A variable, with its type if it is an object. `#p` is the struct that `p` is, `r.value` the object in the result `r`, and `^f` the type of a block.
+@interface Sees : Struct
+@property String *name;
+@property String *type;
+@end
+
+/// The methods with one selector, and whose they are
+@interface Owners : Object
+@property (strong) MutableArray<String *> *types;
+@property (strong) MutableArray<Sig *> *sigs;
+@end
+@implementation Owners
+- (instancetype)init { self.types = [MutableArray array]; self.sigs = [MutableArray array]; return self; }
+@end
+
+/// What a method calls: `Lexer next`, or `? next` where it is not known whose that is
+@interface Caller : Object
+@property (copy) String *name;
+@property (strong) MutableArray<String *> *calls;
+@property BOOL isDone;
+@end
+@implementation Caller
+- (instancetype)init { self.name = @""; self.calls = [MutableArray array]; return self; }
+@end
+
+/// A method of `of` that may see an array where it is, as what it takes at `at`
+@interface Seer : Object
+@property (copy) String *of;
+@property (strong) Method *method;
+@property UInteger at;
+@property BOOL isOut;
+@end
+@implementation Seer
+- (instancetype)init { self.of = @""; return self; }
+@end
+
+@interface Seeing : Object
+@property (strong) MutableDictionary<String *, Owners *> *owners;
+@property (strong) MutableDictionary<String *, Kind *> *kinds;
+@property (strong) MutableArray<Element *> *elements;
+@property (strong) Flat *program;
+/// The names of the properties that are objects, or arrays of them
+@property (strong) MutableDictionary<String *, Kind *> *strong;
+/// The methods that may change an array of an object, or let an object go, with all that calls one of these
+@property (strong) MutableDictionary<String *, Owners *> *noisy;
+@property (strong) MutableArray<Seer *> *seers;
+/// The variables of the method that is read
+@property (strong) MutableArray<Sees> *env;
+@property (strong) MutableArray<String *> *calls;
++ (Seeing *)of:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs;
+- (instancetype)init;
+- (void)look:(Array<Named *> *)written;
++ (BOOL)isChanging:(String *)s;
++ (String *)last:(String *)t;
++ (String *)whole:(String *)of selector:(String *)s;
++ (String *)any:(String *)one;
++ (String *)setterOf:(String *)f;
+- (BOOL)isStrongName:(String *)f;
+- (BOOL)isStrong:(String *)x;
+- (BOOL)isOwn:(String *)s;
+- (String *)object:(String *)t;
+- (BOOL)isDeclared:(String *)s of:(String *)t;
+- (void)call:(String *)s of:(String *)t;
+- (String *)step:(String *)f of:(String *)t;
+- (String *)typeOf:(String *)x;
+- (String *)way:(String *)x;
+- (void)note:(String *)x as:(String *)t;
+- (String *)rowOf:(String *)t;
+- (void)names:(Array<Stmt *> *)body;
+- (BOOL)acts:(Expr *)e;
+- (BOOL)givesToChange:(Expr *)e;
+- (BOOL)allAct:(Array<Stmt *> *)body;
+- (BOOL)isNoisy:(Caller *)c;
+/// Is nothing changed where `e` is worked out, with these variables?
+- (BOOL)isQuiet:(Expr *)e env:(Array<Sees> *)env;
+- (Element *)element:(String *)of;
+- (BOOL)has:(String *)f in:(Element *)of;
+/// What the array that `p` is holds, if it has strings and does not change
+- (Element *)seenIn:(Param *)p;
+- (BOOL)sees:(String *)x of:(Element *)of depth:(UInteger)depth in:(Expr *)e;
+- (BOOL)givenOn:(String *)x of:(Element *)of depth:(UInteger)depth in:(Expr *)e;
+- (BOOL)sees:(String *)x of:(Element *)of depth:(UInteger)depth body:(Array<Stmt *> *)body;
+- (BOOL)does:(String *)of selector:(String *)s isMethod:(BOOL)isMethod see:(UInteger)k;
+@end
+@implementation Seeing
+- (instancetype)init
+{
+    self.owners = [MutableDictionary dictionary]; self.kinds = [MutableDictionary dictionary]; self.elements = [MutableArray array]; self.strong = [MutableDictionary dictionary];
+    self.noisy = [MutableDictionary dictionary]; self.seers = [MutableArray array]; self.env = [MutableArray array]; self.calls = [MutableArray array];
+    return self;
+}
++ (Seeing *)of:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs
+{
+    Seeing *s = [[Seeing alloc] init]; s.program = p; [s.elements addObjectsFromArray:elements];
+    for (Kind *k in kinds) { if (!s.kinds[k.name]) { s.kinds[k.name] = k; } for (Seat *a in k.seats) { if (a.holds == StrongSeat) { s.strong[a.name] = k; } } }
+    for (Named *n in sigs) {
+        for (Sig *m in n.sigs) { Owners *o = s.owners[m.selector]; if (!o) { o = [[Owners alloc] init]; s.owners[m.selector] = o; } [o.types addObject:n.name]; [o.sigs addObject:m]; }
+    }
+    return s;
+}
+/// Is it a name for what changes an array or a dictionary, or a property?
++ (BOOL)isChanging:(String *)s
+{
+    for (String *b in @[@"add", @"remove", @"insert", @"replace", @"exchange", @"sort", @"set", @"union", @"minus", @"intersect"]) { if ([s hasPrefix:b]) { return YES; } }
+    return NO;
+}
+/// `Token` of `reading Token`
++ (String *)last:(String *)t { UInteger i = t.length; while (i > 0 && t[i - 1] != ' ') { i -= 1; } return [t substringFromIndex:i]; }
++ (String *)whole:(String *)of selector:(String *)s { return [String stringWithFormat:@"%@ %@", of, s]; }
+/// `? next` for `Lexer next`
++ (String *)any:(String *)one { return [@"? " stringByAppendingString:[Seeing last:one]]; }
++ (String *)setterOf:(String *)f { return [String stringWithFormat:@"set%@%@:", [[f substringToIndex:1] uppercaseString], [f substringFromIndex:1]]; }
+- (BOOL)isStrongName:(String *)f { return self.strong[f] != nil; }
+/// Is one of the properties on the way `x` an object, or an array of one?
+- (BOOL)isStrong:(String *)x
+{
+    BOOL isFirst = YES;
+    for (String *f in [x componentsSeparatedByString:@"."]) {
+        if (!isFirst && [self isStrongName:f]) { return YES; }
+        if (isFirst && [f hasPrefix:@"_"]) { if ([self isStrongName:[f substringFromIndex:1]]) { return YES; } }
+        isFirst = NO;
+    }
+    return NO;
+}
+- (BOOL)isOwn:(String *)s { return self.owners[s] != nil; }
+- (String *)object:(String *)t { String *of = [t hasPrefix:@"* "] ? [t substringFromIndex:2] : t; return self.kinds[of] ? of : @""; }
+- (BOOL)isDeclared:(String *)s of:(String *)t
+{
+    Owners *o = self.owners[s];
+    if (!o) { return NO; }
+    for (UInteger i = 0; i < o.sigs.count; i++) { if (o.sigs[i].isMethod && [o.types[i] isEqualToString:t]) { return YES; } }
+    return NO;
+}
+- (void)call:(String *)s of:(String *)t
+{
+    Owners *o = self.owners[s];
+    if (!o) { return; }
+    BOOL isKnown = ![t hasPrefix:@"any$"] && [o.types containsObject:t];
+    [self.calls addObject:[Seeing whole:isKnown ? t : @"?" selector:s]];
+}
+/// The type of `f` of something of the type `t`. If that is a method, it goes to `calls`. `?` is a type that is not known, for which each method of
+/// this name counts, `[Token` is an array, and nothing is a number, a string, or an array of the caller.
+- (String *)step:(String *)f of:(String *)t
+{
+    if (t.length == 0 && ([f isEqualToString:@"count"] || [f isEqualToString:@"length"] || [f isEqualToString:@"#"])) { return @""; }
+    if (t.length == 0 || [t isEqualToString:@"?"] || [t hasPrefix:@"any$"]) { [self call:f of:t]; return @"?"; }
+    String *of = [t hasPrefix:@"["] ? [t substringFromIndex:1] : [Rows heldBy:t];
+    if (of.length > 0) {
+        if ([@[@"count", @"length", @"#", @"allKeys"] containsObject:f]) { return @""; }
+        if ([f isEqualToString:@"lastObject"] || [f isEqualToString:@"firstObject"]) { return of; }
+        if ([Rows isKeyed:t]) { [self call:f of:t]; return @"?"; }
+        return [self step:f of:of];
+    }
+    Kind *k = self.kinds[t];
+    if (k) {
+        Seat *s = [k seat:f];
+        if (s) { if (s.by.length == 0) { return [s isObject] ? s.type : @""; } }
+        [self call:f of:t]; return @"?";
+    }
+    if ([self isDeclared:f of:t]) { [self call:f of:t]; return @"?"; }
+    String *part = [self.program partOf:t field:f];
+    return part.length > 0 ? part : @"?";
+}
+- (String *)typeOf:(String *)x
+{
+    BOOL isThere = NO;
+    for (UInteger i = self.env.count; i > 0; i--) { if ([self.env[i - 1].name isEqualToString:x]) { String *t = self.env[i - 1].type; if (t.length > 0) { return t; } isThere = YES; break; } }
+    String *kind = [@"#" stringByAppendingString:x];
+    for (UInteger i = self.env.count; i > 0; i--) { if ([self.env[i - 1].name isEqualToString:kind]) { String *t = self.env[i - 1].type; if (t.length > 0) { return t; } break; } }
+    return isThere ? @"" : @"?";
+}
+/// The methods that are called on the way `x`, as `engine.power` may be one, and the type at its end
+- (String *)way:(String *)x
+{
+    if ([x hasPrefix:@"."]) { return @"?"; }
+    String *t = @""; BOOL isFirst = YES;
+    for (String *f in [x componentsSeparatedByString:@"."]) {
+        if (!isFirst) { t = [self step:f of:t]; continue; }
+        isFirst = NO; BOOL isThere = NO;
+        if ([f hasPrefix:@"_"]) { for (Sees s in self.env) { if ([s.name isEqualToString:f]) { isThere = YES; } } }
+        if ([f hasPrefix:@"_"] && !isThere) { t = [self step:[f substringFromIndex:1] of:[self typeOf:@"self"]]; } else { t = [self typeOf:f]; }
+    }
+    return t;
+}
+/// `x` of the type `t`. A name for two things is one that nothing is known of.
+- (void)note:(String *)x as:(String *)t
+{
+    String *kind = [@"#" stringByAppendingString:x]; String *name = x; String *type = [self object:t];
+    if (type.length == 0) {
+        if ([t hasPrefix:@"any$"]) { type = t; }
+        else if (t.length > 0 && ![t isEqualToString:@"Wyve$String"] && ![t hasPrefix:@"^"]) { name = kind; type = t; }
+    }
+    for (UInteger i = 0; i < self.env.count; i++) {
+        BOOL isPlain = [self.env[i].name isEqualToString:x]; BOOL isKind = [self.env[i].name isEqualToString:kind];
+        if (!isPlain && !isKind) { continue; }
+        if (![self.env[i].name isEqualToString:name] || ![self.env[i].type isEqualToString:type]) { self.env[i] = (Sees){.name = kind, .type = @"?"}; }
+        return;
+    }
+    [self.env addObject:(Sees){.name = name, .type = type}];
+}
+/// What an array or a pointer of the type `t` is for `note`
+- (String *)rowOf:(String *)t
+{
+    if ([self object:t].length > 0 || [t hasPrefix:@"any$"] || [t hasPrefix:@"^"]) { return t; }
+    return [t hasPrefix:@"dictionary "] || [t hasPrefix:@"keys "] ? @"?" : [@"[" stringByAppendingString:[Seeing last:t]];
+}
+/// The variables that are declared there
+- (void)names:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        switch (s.kind) {
+            case PointerStmt: case RecordsStmt: [self note:s.name as:[self rowOf:s.type]]; break;
+            case GrowingStmt: if (![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [self note:s.name as:[self rowOf:s.type]]; } break;
+            case RecordStmt: [self note:s.name as:[s.type hasPrefix:@"#"] ? @"?" : s.type]; break;
+            case DeclareStmt: case BufferStmt: [self note:s.name as:@""]; break;
+            default: break;
+        }
+        [self names:s.body]; [self names:s.other];
+    }
+}
+/// Does a method get the array of an object here to change it?
+- (BOOL)givesToChange:(Expr *)e
+{
+    Owners *o = self.owners[e.selector];
+    if (!o) { return NO; }
+    UInteger from = e.kind == SendExpr ? 1 : 0;
+    for (UInteger k = from; k < e.parts.count; k++) {
+        Expr *a = e.parts[k];
+        if (a.kind != VarExpr && a.kind != IndexExpr) { continue; }
+        if (![self isStrong:a.name]) { continue; }
+        for (Sig *s in o.sigs) { if (k - from < s.params.count) { if ([s.params[k - from].typeName hasPrefix:@"growing "]) { return YES; } } }
+    }
+    return NO;
+}
+/// May it change an array of an object by itself? The methods of the program that it calls go to `calls`.
+- (BOOL)acts:(Expr *)e
+{
+    BOOL is = e.kind == BlockExpr; String *s = e.selector;
+    if (e.kind == VarExpr || e.kind == IndexExpr) { [self way:e.name]; }
+    if (e.kind == CallExpr) {
+        String *x = e.name; String *of = [self way:x]; String *here = [self typeOf:x]; BOOL isKnown = NO; BOOL isObject = NO;
+        for (UInteger i = self.env.count; i > 0; i--) { if ([self.env[i - 1].name isEqualToString:x]) { isKnown = YES; isObject = here.length > 0 && self.env[i - 1].type.length > 0; break; } }
+        // a message to a type, or to something of one
+        if ([of isEqualToString:@"?"] && !isKnown) { of = x; }
+        [self call:s of:of];
+        if ([s isEqualToString:@"new"]) { [self call:@"init" of:of]; }
+        BOOL sets = NO;
+        if (s.length > 4 && [s hasPrefix:@"set"] && [s hasSuffix:@":"]) { sets = [self isStrong:[String stringWithFormat:@".%@%@", [[s substringFrom:3 length:1] lowercaseString], [s substringFrom:4 length:s.length - 5]]]; }
+        if ([x hasPrefix:@"^"] || [x hasPrefix:@"Wyve$Task"] || [x hasPrefix:@"Wyve$Parallel"] || sets || [self givesToChange:e]) { is = YES; }
+        if ([Seeing isChanging:s]) { if ([self isStrong:x] || (isObject && ![s hasPrefix:@"add"] && ![s hasPrefix:@"insert"])) { is = YES; } }
+    }
+    if (e.kind == SendExpr) { [self call:s of:@"?"]; if ([Seeing isChanging:s] || [self givesToChange:e]) { is = YES; } }
+    for (Expr *p in e.parts) { if ([self acts:p]) { is = YES; } }
+    return is;
+}
+- (BOOL)allAct:(Array<Stmt *> *)body
+{
+    BOOL is = NO;
+    for (Stmt *s in body) {
+        if (s.kind == PoolStmt) { is = YES; }
+        if (s.kind == SetStmt || s.kind == AssignStmt) {
+            if ([s.name containsString:@"."]) { String *f = [s.name componentsSeparatedByString:@"."].lastObject; [self call:[Seeing setterOf:f] of:@"?"]; }
+            if ([self isStrong:s.name]) { is = YES; }
+        }
+        for (Expr *e in s.exprs) { if ([self acts:e]) { is = YES; } }
+        if ([self allAct:s.body]) { is = YES; }
+        if ([self allAct:s.other]) { is = YES; }
+    }
+    return is;
+}
+- (BOOL)isNoisy:(Caller *)c { for (String *s in c.calls) { if (self.noisy[s]) { return YES; } } return NO; }
+- (BOOL)isQuiet:(Expr *)e env:(Array<Sees> *)env
+{
+    [self.env removeAllObjects]; [self.env addObjectsFromArray:env]; [self.calls removeAllObjects];
+    if ([self acts:e]) { return NO; }
+    for (String *s in self.calls) { if (self.noisy[s]) { return NO; } }
+    return YES;
+}
+- (Element *)element:(String *)of { for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { return e; } } return nil; }
+- (BOOL)has:(String *)f in:(Element *)of { for (Part p in of.pieces) { if ([p.path isEqualToString:f]) { return YES; } } return NO; }
+- (Element *)seenIn:(Param *)p
+{
+    if (p.noalias || ![p.typeName hasPrefix:@"reading "]) { return nil; }
+    Element *e = [self element:[p.typeName substringFromIndex:8]];
+    if (e) { if ([e hasTexts]) { return e; } }
+    return nil;
+}
+- (BOOL)does:(String *)of selector:(String *)s isMethod:(BOOL)isMethod see:(UInteger)k
+{
+    for (Seer *w in self.seers) { if (w.at == k && w.method.sig.isMethod == isMethod && [w.of isEqualToString:of] && [w.method.sig.selector isEqualToString:s]) { return YES; } }
+    return NO;
+}
+/// `x` is given on as it is, where it is plain whose method that is.
+- (BOOL)givenOn:(String *)x of:(Element *)of depth:(UInteger)depth in:(Expr *)e
+{
+    Owners *o = self.owners[e.selector]; BOOL isSelf = [e.name isEqualToString:@"self"];
+    if (!o) { return NO; }
+    if (!isSelf && ![o.types containsObject:e.name]) { return NO; }
+    for (UInteger k = 0; k < e.parts.count; k++) {
+        if (![e.parts[k] isName:x]) { if (![self sees:x of:of depth:depth in:e.parts[k]]) { return NO; } continue; }
+        for (UInteger i = 0; i < o.sigs.count; i++) { if (o.sigs[i].isMethod != isSelf || ![self does:o.types[i] selector:e.selector isMethod:isSelf see:k]) { return NO; } }
+    }
+    return YES;
+}
+/// Is the array `x` only asked in `e` for what an array of an object can be asked? `depth`: in how many loops it is. An element as a whole is a copy,
+/// which is no more than the copy of the array as long as it is in one loop.
+- (BOOL)sees:(String *)x of:(Element *)of depth:(UInteger)depth in:(Expr *)e
+{
+    BOOL isNamed = e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr;
+    if (isNamed) { isNamed = [[Walk head:e.name] isEqualToString:x]; }
+    if (isNamed) {
+        String *f = e.name.length > x.length ? [e.name substringFromIndex:x.length + 1] : @"";
+        if (e.kind == VarExpr) { return [f isEqualToString:@"count"]; }
+        if (e.kind == IndexExpr) {
+            if (f.length == 0) { if (depth > 1) { return NO; } }
+            else if (![self has:f in:of]) { if (![f hasSuffix:@".length"]) { return NO; } if (![self has:[f substringToIndex:f.length - 7] in:of]) { return NO; } }
+        } else {
+            if (f.length > 0) { return NO; }
+            String *s = e.selector;
+            if ([s isEqualToString:@"containsObject:"]) { if (![of.name isEqualToString:@"Wyve$String"]) { return NO; } }
+            else if ([s isEqualToString:@"#at:"] || [s isEqualToString:@"objectAtIndex:"]) { if (depth > 1) { return NO; } }
+            else if (![s isEqualToString:@"count"]) { return NO; }
+        }
+    } else if (e.kind == CallExpr) {
+        for (Expr *p in e.parts) { if ([p isName:x]) { return [self givenOn:x of:of depth:depth in:e]; } }
+    }
+    for (Expr *p in e.parts) { if (![self sees:x of:of depth:depth in:p]) { return NO; } }
+    return YES;
+}
+- (BOOL)sees:(String *)x of:(Element *)of depth:(UInteger)depth body:(Array<Stmt *> *)body
+{
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k]; UInteger inside = depth;
+        if ((s.kind == SetStmt || s.kind == AssignStmt) && [[Walk head:s.name] isEqualToString:x]) { return NO; }
+        if (s.kind == LoopStmt) {
+            BOOL isEach = [s.exprs[0] isName:[x stringByAppendingString:@".#"]];
+            if (!isEach) { if (![self sees:x of:of depth:depth in:s.exprs[0]]) { return NO; } }
+            if (![self sees:x of:of depth:depth + 1 body:s.body]) { return NO; }
+            continue;
+        }
+        if (s.kind == WhileStmt) { inside = depth + 1; }
+        // the `if` after it asks the element where it is: see `askedThere:`
+        BOOL isAsked = NO;
+        if (k == 0 && body.count > 1 && s.kind == RecordStmt && s.exprs.count == 1) {
+            Expr *e = s.exprs[0];
+            if (e.kind == IndexExpr && [e.name isEqualToString:x] && body[1].kind == IfStmt) { isAsked = e.parts[0].kind == VarExpr && [e.parts[0].name hasPrefix:@".each."]; }
+        }
+        if (isAsked) { continue; }
+        for (Expr *e in s.exprs) { if (![self sees:x of:of depth:inside in:e]) { return NO; } }
+        if (![self sees:x of:of depth:inside body:s.body] || ![self sees:x of:of depth:inside body:s.other]) { return NO; }
+    }
+    return YES;
+}
+/// `written`: the methods as they were before anything was changed
+- (void)look:(Array<Named *> *)written
+{
+    BOOL has = NO;
+    for (Element *e in self.elements) { if ([e hasTexts]) { has = YES; } }
+    if (!has) { return; }
+    Owners *mark = [[Owners alloc] init]; MutableArray<Caller *> *all = [MutableArray array]; MutableDictionary<String *, Owners *> *here = [MutableDictionary dictionary];
+    for (Named *n in written) {
+        for (Method *m in n.methods) {
+            [self.env removeAllObjects]; [self.calls removeAllObjects];
+            if (m.sig.isMethod) { [self note:@"self" as:n.name]; }
+            for (Param *p in m.sig.params) { [self note:p.name as:p.isPointer && p.typeName.length > 0 ? [self rowOf:p.typeName] : p.typeName]; }
+            [self names:m.body];
+            Caller *c = [[Caller alloc] init]; c.name = [Seeing whole:n.name selector:m.sig.selector]; here[c.name] = mark;
+            BOOL isTask = m.sig.contracts.isTask || m.sig.contracts.isCounted || m.sig.contracts.isHere;
+            if ([self allAct:m.body] || isTask) { self.noisy[c.name] = mark; self.noisy[[Seeing any:c.name]] = mark; }
+            else { [c.calls addObjectsFromArray:self.calls]; [all addObject:c]; }
+        }
+    }
+    // what is not written here may do anything
+    for (String *s in self.owners.allKeys) {
+        for (String *t in self.owners[s].types) { String *one = [Seeing whole:t selector:s]; if (!here[one]) { self.noisy[one] = mark; self.noisy[[Seeing any:one]] = mark; } }
+    }
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Caller *c in all) { if (!c.isDone) { if ([self isNoisy:c]) { c.isDone = YES; self.noisy[c.name] = mark; self.noisy[[Seeing any:c.name]] = mark; more = YES; } } }
+    }
+    for (Named *n in written) {
+        for (Method *m in n.methods) {
+            if (![m.sig.contracts isNone] || self.noisy[[Seeing whole:n.name selector:m.sig.selector]]) { continue; }
+            for (UInteger k = 0; k < m.sig.params.count; k++) { if ([self seenIn:m.sig.params[k]]) { Seer *w = [[Seer alloc] init]; w.of = n.name; w.method = m; w.at = k; [self.seers addObject:w]; } }
+        }
+    }
+    // one that gives it on needs one that sees it there
+    more = YES;
+    while (more) {
+        more = NO;
+        for (Seer *w in self.seers) {
+            Param *p = w.method.sig.params[w.at]; MutableArray<String *> *others = [MutableArray array]; [Walk declares:w.method.body into:others];
+            if ([others containsObject:p.name] || ![self sees:p.name of:[self seenIn:p] depth:0 body:w.method.body]) { w.isOut = YES; more = YES; }
+        }
+        MutableArray<Seer *> *left = [MutableArray array];
+        for (Seer *w in self.seers) { if (!w.isOut) { [left addObject:w]; } }
+        self.seers = left;
+    }
+}
+@end
