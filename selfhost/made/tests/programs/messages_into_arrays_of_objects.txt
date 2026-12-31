@@ -255,7 +255,7 @@ error: `v` would be a copy of an array of an object, and what is changed in it w
 == check 3 a.wyv
     [t.balls[0] drop:t]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
-unsupported: `drop:` changes a `Ball` in an array, and may change that array by its `t` too: give the element a name, and put it back afterwards, or else
+unsupported: `drop:` changes a `Ball` in an array, and may change or read that array by its `t` too: give the element a name, and put it back afterwards, or else
   --> @/a.wyv:74
 == run 0 a.wyv
     [t.balls[0] peek:t]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);

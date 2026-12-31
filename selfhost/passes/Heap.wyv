@@ -396,6 +396,18 @@
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line;
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
 - (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line;
++ (String *)besideC:(String *)library;
+- (BOOL)isUpToC:(String *)type selector:(String *)selector;
++ (BOOL)writes:(Param *)q;
+- (BOOL)isWritten:(UInteger)i by:(Sig *)s;
++ (BOOL)isPointer:(Param *)q;
++ (String *)pointed:(Param *)q;
+- (void)pointers:(Sig *)s of:(String *)of given:(Array<Worth *> *)given into:(MutableArray<String *> *)which line:(UInteger)line;
+- (BOOL)reaches:(Method *)m of:(String *)of through:(Array<UInteger> *)through;
+- (BOOL)reachesIn:(Array<Stmt *> *)body;
+- (BOOL)reachesFrom:(Expr *)e;
+- (BOOL)isHeldArray:(String *)way;
+- (void)written:(Sig *)s of:(String *)of which:(Array<UInteger> *)which at:(UInteger)at against:(UInteger)against as:(Array<UInteger> *)as into:(MutableArray<Stmt *> *)out;
 - (void)holds:(String *)x type:(String *)t;
 - (String *)along:(String *)rest from:(String *)type at:(UInteger)at;
 + (String *)oneOf:(String *)t;
@@ -1224,6 +1236,7 @@
         if (whose.length > 0) { s = [self declared:whose selector:selector isMethod:YES]; [given removeAllObjects]; [self arguments:e.parts from:0 of:s line:line into:given]; }
     }
     new.selector = [self version:whose sig:s selector:selector all:e.parts from:0 given:given line:line];
+    if (![new.selector isEqualToString:selector] && [self isUpToC:whose selector:selector]) { new.name = [Heap besideC:whose]; }
     [self apart:e.parts after:given line:line];
     for (Worth *g in given) { [new.parts addObject:g.e]; }
     return [Worth of:new type:s ? [self givenBy:s] : @""];
@@ -1469,7 +1482,7 @@
         } else if (wants.length > 0) {
             if (![w.type isEqualToString:wants]) { [self wrong:[String stringWithFormat:@"this takes a `%@`, and not a `%@`", wants, w.type] line:line]; return; }
             [out addObject:w];
-        } else if ([Rows hasValues:w.type]) { [out addObject:[t hasPrefix:@"growing "] ? w : [Worth of:[self copied:w.e type:w.type] type:@""]]; }
+        } else if ([Rows hasValues:w.type]) { [out addObject:[t hasPrefix:@"growing "] || [self isWritten:i - from by:s] ? w : [Worth of:[self copied:w.e type:w.type] type:@""]]; }
         else { [self wrong:[String stringWithFormat:@"this takes no `%@`", w.type] line:line]; return; }
     }
 }
@@ -1588,7 +1601,7 @@
             if ([self kind:n.name]) { continue; }
             for (Sig *s in n.sigs) {
                 if (!s.isMethod || ![s.selector isEqualToString:selector] || i >= s.params.count) { continue; }
-                if (![s.params[i].typeName hasPrefix:@"growing "]) { continue; }
+                if (![s.params[i].typeName hasPrefix:@"growing "] && ![Heap writes:s.params[i]]) { continue; }
                 String *t = [self unnamed:to line:line];
                 if ([t hasPrefix:@"["]) { return @""; }
                 if (t.length > 0) { if ([self declared:t selector:selector isMethod:YES]) { return t; } }
@@ -1599,6 +1612,135 @@
         }
     }
     return @"";
+}
+/// The type that has the versions of the functions of `library`, which are up to C
++ (String *)besideC:(String *)library { return [library stringByAppendingString:@"$away"]; }
+/// Is this a function of C, with nothing written here?
+- (BOOL)isUpToC:(String *)type selector:(String *)selector
+{
+    Sig *s = [self declared:type selector:selector isMethod:NO];
+    if (!s) { return NO; }
+    if (s.contracts.symbol.length == 0) { return NO; }
+    for (Named *n in self.written) { if ([n.name isEqualToString:type]) { for (Method *m in n.methods) { if ([m.sig.selector isEqualToString:selector]) { return NO; } } } }
+    return YES;
+}
+/// Can a method write through this parameter into an array that is not its own: `(int *)a`?
++ (BOOL)writes:(Param *)q { return q.isPointer && !q.isConst && [Heap isPointer:q]; }
+- (BOOL)isWritten:(UInteger)i by:(Sig *)s
+{
+    if (!s) { return NO; }
+    return i < s.params.count && [Heap writes:s.params[i]];
+}
+/// Is it `(int *)a` or `(const int *)a`, and neither an array, a block nor an object?
++ (BOOL)isPointer:(Param *)q { return q.isPointer && ![q.typeName containsString:@" "] && ![q.typeName hasPrefix:@"^"]; }
+/// What such a pointer points to
++ (String *)pointed:(Param *)q { return q.typeName.length > 0 ? q.typeName : [Numbers nameOf:q.number]; }
+/// The arrays of objects among `given` that the method `s` of `of` writes into through a pointer go to `which`. A version of it gets them, see
+/// `written:of:which:`. So do those that it only reads, if they could be one of the others.
+- (void)pointers:(Sig *)s of:(String *)of given:(Array<Worth *> *)given into:(MutableArray<String *> *)which line:(UInteger)line
+{
+    MutableArray<String *> *kinds = [MutableArray array]; UInteger least = given.count < s.params.count ? given.count : s.params.count;
+    for (UInteger i = 0; i < least; i++) {
+        Param *q = s.params[i]; String *t = given[i].type;
+        if (![Rows hasValues:t] || ![Heap writes:q]) { continue; }
+        String *w = [Heap pointed:q];
+        if (![[Rows heldBy:t] isEqualToString:w]) { [self wrong:[String stringWithFormat:@"this takes a `%@ *`, and not a `%@ *`", w, t] line:line]; return; }
+        if (![Rows doesChange:t]) { [self wrong:[String stringWithFormat:@"an `%@ *` does not change, and this could change it: `[… mutableCopy]` makes one that does", t] line:line]; return; }
+        [kinds addObject:w]; [which addObject:[String stringWithFormat:@"%zu", i]];
+    }
+    if (kinds.count == 0) { return; }
+    for (UInteger i = 0; i < least; i++) {
+        Param *q = s.params[i]; Expr *e = given[i].e;
+        if ([Rows hasValues:given[i].type] && [q.typeName hasPrefix:@"growing "]) {
+            if ([kinds containsObject:[Ways last:q.typeName]]) { [self unsupported:@"giving arrays of objects to a method that writes into one through a pointer, and may make the other longer," line:line]; return; }
+        }
+        if (!q.isConst || ![Heap isPointer:q] || ![kinds containsObject:[Heap pointed:q]]) { continue; }
+        if (e.kind == CallExpr && [e.selector isEqualToString:@"copied:"]) { given[i].e = e.parts[0]; [which addObject:[String stringWithFormat:@"%zu", i]]; }
+    }
+    if (which.count > 4) { [self unsupported:@"giving more than four arrays of objects to a method that writes into them through pointers" line:line]; return; }
+    if (s.gift != NothingGiven && s.gift != NumberGiven && (s.gift != StructGiven || [self givenBy:s].length > 0 || [s.of hasPrefix:@"#"])) {
+        [self unsupported:@"giving the array of an object to a method that writes into it through a pointer, and returns neither a number nor a struct," line:line];
+    }
+}
+/// Could the method get at an array of an object by itself, and not only through its pointers?
+- (BOOL)reaches:(Method *)m of:(String *)of through:(Array<UInteger> *)through
+{
+    // a function for a message to a struct in an array of an object, see `sender:`: it uses that array, and a struct gets at no other but by what it is given
+    if ([of isEqualToString:self.senders.name]) {
+        for (UInteger k in through) { if ([[Heap pointed:m.sig.params[k]] isEqualToString:m.body[0].type]) { return YES; } }
+        for (UInteger i = 1; i < m.sig.params.count; i++) { String *t = m.sig.params[i].typeName; if ([t hasPrefix:@"^"] || [t hasPrefix:@"any$"] || [self object:[Ways last:t]].length > 0 || [self object:t].length > 0) { return YES; } }
+        return NO;
+    }
+    BOOL has = m.sig.isMethod && [self kind:of];
+    for (Param *q in m.sig.params) {
+        String *t = q.typeName;
+        if ([t hasPrefix:@"^"] || [self object:t].length > 0 || [t hasPrefix:@"any$"] || [self object:[Ways last:t]].length > 0) { has = YES; }
+    }
+    return has && [self reachesIn:m.body];
+}
+- (BOOL)reachesIn:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if ([self isHeldArray:s.name]) { return YES; }
+        for (Expr *e in s.exprs) { if ([self reachesFrom:e]) { return YES; } }
+        if ([self reachesIn:s.body] || [self reachesIn:s.other]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)reachesFrom:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return YES; }
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { if ([self isHeldArray:e.name]) { return YES; } }
+    if (e.kind == CallExpr || e.kind == SendExpr) { if ([e.name hasPrefix:@"^"] || [self isOwn:e.selector]) { return YES; } }
+    for (Expr *p in e.parts) { if ([self reachesFrom:p]) { return YES; } }
+    return NO;
+}
+/// Does this way lead over an array of numbers or structs that an object has?
+- (BOOL)isHeldArray:(String *)way
+{
+    BOOL isFirst = YES;
+    for (String *f in [way componentsSeparatedByString:@"."]) {
+        String *x = isFirst ? ([f hasPrefix:@"_"] ? [f substringFromIndex:1] : @"") : f; isFirst = NO;
+        if (x.length == 0) { continue; }
+        for (Kind *k in self.kinds) { Seat *a = [k seat:x]; if (a) { if ([Rows hasValues:a.type]) { return YES; } } }
+    }
+    return NO;
+}
+/// The body of a version for pointers: the method gets a copy of each array, which goes back into the array of the object afterwards. If two of them are one
+/// array, both pointers point into one copy. `at`: the first of the arrays for which that is not known yet, `against`: the first that it has not been held against, `as`: which copy each before it gets.
+- (void)written:(Sig *)s of:(String *)of which:(Array<UInteger> *)which at:(UInteger)at against:(UInteger)against as:(Array<UInteger> *)as into:(MutableArray<Stmt *> *)out
+{
+    UInteger l = s.line;
+    if (at < which.count) {
+        Param *q = s.params[which[at]]; MutableArray<UInteger> *next = [as mutableCopy];
+        for (UInteger j = against; j < at; j++) {
+            Param *r = s.params[which[j]];
+            if (as[j] != j || (q.isConst && r.isConst) || ![[Heap pointed:q] isEqualToString:[Heap pointed:r]]) { continue; }
+            Stmt *same = [Stmt when:[Expr make:Equal of:[Ways variable:q.name] and:[Ways variable:r.name]] line:l]; [next addObject:j];
+            [self written:s of:of which:which at:at + 1 against:0 as:next into:same.body]; [self written:s of:of which:which at:at against:j + 1 as:as into:same.other];
+            [out addObject:same]; return;
+        }
+        [next addObject:at]; [self written:s of:of which:which at:at + 1 against:0 as:next into:out];
+        return;
+    }
+    Expr *call = [Expr call:s.isMethod ? @"self" : of selector:s.selector];
+    for (UInteger k = 0; k < s.params.count; k++) {
+        String *x = s.params[k].name;
+        for (UInteger j = 0; j < which.count; j++) { if (which[j] == k) { x = [String stringWithFormat:@"all$%zu", as[j]]; } }
+        [call.parts addObject:[Ways variable:x]];
+    }
+    if (s.gift == NothingGiven) { [out addObject:[Stmt doing:call line:l]]; }
+    else if (s.gift == NumberGiven) { [out addObject:[Stmt declare:s.number name:@"gives$" of:call line:l]]; }
+    else { [out addObject:[Stmt make:RecordStmt type:s.of name:@"gives$" of:call line:l]]; }
+    for (UInteger j = 0; j < which.count; j++) {
+        BOOL isWritten = NO;
+        for (UInteger k = 0; k < which.count; k++) { if (as[k] == j && !s.params[which[k]].isConst) { isWritten = YES; } }
+        if (!isWritten) { continue; }
+        String *copy = [String stringWithFormat:@"all$%zu", j]; Expr *i = [Ways variable:@"at$"];
+        Stmt *back = [[[Stmt make:AssignStmt name:s.params[which[j]].name line:l] with:i] with:[[Expr make:IndexExpr name:copy] with:i]];
+        Stmt *loop = [[Stmt make:LoopStmt name:@"at$" line:l] with:[Ways variable:[copy stringByAppendingString:@".count"]]]; [loop.body addObject:back]; [out addObject:loop];
+    }
+    if (s.gift != NothingGiven) { [out addObject:[[Stmt make:ReturnStmt name:@"" line:l] with:[Ways variable:@"gives$"]]]; }
 }
 /// The selector for what is given to the method `s` of `of`: of a version of it, if that takes a `MutableArray<int> *` and gets one that an
 /// object has. Nothing is copied then. Nor if it takes an `Array<Token> *`, and nobody could tell that this is no copy. `all`: what was written, from
@@ -1616,6 +1758,7 @@
         if (![Rows doesChange:t]) { [self wrong:[String stringWithFormat:@"an `%@ *` does not change, and this would change it: `[… mutableCopy]` makes one that does", t] line:line]; return selector; }
         [which addObject:[String stringWithFormat:@"%zu", i]];
     }
+    if (s) { [self pointers:s of:of given:given into:which line:line]; if ([self failed]) { return selector; } }
     if (which.count == 0) { return selector; }
     if (of.length == 0) { [self unsupported:@"giving the array of an object to a method that changes it, where it is not plain whose method that is," line:line]; return selector; }
     Wanting v = (Wanting){.of = of, .selector = selector, .isMethod = s.isMethod, .which = [which componentsJoinedByString:@"_"]}; BOOL there = NO;
@@ -2293,8 +2436,10 @@
                 }
                 if (self.of.length > 0) { for (Token k in all[i].body) { if (k.kind == WordToken && [self isOwn:k.text]) { if ([self reaches:at.ownerType from:self.of]) { could = YES; } } } }
             } else if (![Ways isNil:all[i]]) { could = YES; }
-        } else if ([p.typeName hasPrefix:@"growing "]) {
-            if ([[p.typeName substringFromIndex:8] isEqualToString:at.element]) {
+        } else if ([p.typeName hasPrefix:@"growing "] || [p.typeName hasPrefix:@"reading "] || (of.length == 0 && [Heap isPointer:p])) {
+            // a copy to read is made before the struct changes, and would not have that either
+            String *takes = [Heap isPointer:p] ? [Heap pointed:p] : [Ways last:p.typeName];
+            if ([takes isEqualToString:at.element]) {
                 UInteger before = self.program.mistakes.count; Worth *w = [self value:all[i] line:line];
                 if (![self failedSince:before]) { could = [Rows hasValues:w.type]; }
             }
@@ -2302,7 +2447,7 @@
             could = YES; if (found) { could = ![self onlyReads:p.name of:of body:found.body]; }
         }
         if (could) {
-            [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array, and may change that array by its `%@` too: give the element a name, and put it back afterwards, or else", s.selector, t, p.name] line:line];
+            [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array, and may change or read that array by its `%@` too: give the element a name, and put it back afterwards, or else", s.selector, t, p.name] line:line];
             return;
         }
     }
@@ -2347,6 +2492,8 @@
     String *list = at.field.length > 0 ? [@"o$." stringByAppendingString:at.field] : @"o$"; Expr *i = [Ways variable:@"i$"]; MutableArray<Expr *> *given = [MutableArray array];
     if (!at.index) { i = [at.end isEqualToString:@"firstObject"] ? [Things number:0] : [Expr make:Sub of:[Ways variable:[list stringByAppendingString:@".count"]] and:[Things number:1]]; }
     for (Param *p in s.params) { [given addObject:[Ways variable:p.name]]; }
+    // the lengths of the pointers that it gives on
+    Sig *promises = [self declared:at.type selector:s.selector isMethod:YES]; if (promises) { [d.contracts.bounds addObjectsFromArray:promises.contracts.bounds]; }
     Method *m = [Method with:d];
     [m.body addObject:[Stmt make:RecordStmt type:at.element name:@"b$" of:[[Expr make:IndexExpr name:list] with:i] line:line]];
     Expr *send = [Ways call:at.rest.length > 0 ? [@"b$." stringByAppendingString:at.rest] : @"b$" selector:s.selector with:given]; BOOL gives = s.gift != NothingGiven;
@@ -2953,8 +3100,37 @@
 - (void)versions:(Array<Named *> *)written
 {
     while (self.versionsDone < self.wanted.count) {
-        Wanting v = self.wanted[self.versionsDone]; self.versionsDone += 1; Method *found = nil; Flat *p = self.program;
+        Wanting v = self.wanted[self.versionsDone]; self.versionsDone += 1; Method *found = nil; Flat *p = self.program; MutableArray<UInteger> *through = [MutableArray array];
         for (Named *n in written) { if ([n.name isEqualToString:v.of]) { for (Method *m in n.methods) { if (!found && m.sig.isMethod == v.isMethod && [m.sig.selector isEqualToString:v.selector]) { found = m; } } } }
+        Sig *says = found ? found.sig : [self declared:v.of selector:v.selector isMethod:v.isMethod];
+        if (says) { for (String *i in [v.which componentsSeparatedByString:@"_"]) { if ([Heap isPointer:says.params[(UInteger)i.intValue]]) { [through addObject:(UInteger)i.intValue]; } } }
+        if (through.count > 0) {
+            if (found) { if ([self reaches:found of:v.of through:through]) { [self unsupported:[String stringWithFormat:@"`%@` gets the array of an object as a pointer to write into, and may use arrays of objects itself, or call what does. This", v.selector] line:found.sig.line]; return; } }
+            Sig *w = [Sig named:[Heap own:v.selector which:v.which] line:says.line]; w.isMethod = v.isMethod; [w give:[says gives]];
+            if (says.params.count == 1) { w.first = [w.selector substringToIndex:w.selector.length - 1]; }
+            Method *one = [Method with:w]; MutableArray<UInteger> *none = [MutableArray array];
+            for (Param *q in [says copied].params) { [w.params addObject:q]; }
+            for (UInteger j = 0; j < through.count; j++) {
+                Param *q = says.params[through[j]];
+                [one.body addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:[Heap pointed:q]] name:[String stringWithFormat:@"all$%zu", j] of:[Expr call:q.name selector:@"mutableCopy"] line:says.line]];
+            }
+            // what is no array of an object still comes as a pointer, and needs its length
+            Sig *promises = [self declared:v.of selector:v.selector isMethod:v.isMethod];
+            if (promises) { for (NamePair b in promises.contracts.bounds) { BOOL isOne = NO; for (UInteger k in through) { if ([says.params[k].name isEqualToString:b.first]) { isOne = YES; } } if (!isOne) { [w.contracts.bounds addObject:b]; } } }
+            Sig *calls = [says copied]; calls.selector = v.selector;
+            [self written:calls of:v.of which:through at:0 against:0 as:none into:one.body];
+            for (String *i in [v.which componentsSeparatedByString:@"_"]) { Param *q = w.params[(UInteger)i.intValue]; q.typeName = [String stringWithFormat:@"%@%@", [Heap isPointer:q] || [q.typeName hasPrefix:@"growing "] ? @"vals$" : @"fixv$", [Heap isPointer:q] ? [Heap pointed:q] : [Ways last:q.typeName]]; q.isPointer = YES; q.isConst = NO; }
+            // a function of C has no methods beside it: its version is of a type of its own
+            String *home = [self isUpToC:v.of selector:v.selector] ? [Heap besideC:v.of] : v.of; Named *open = nil; Named *does = nil;
+            for (Named *n in p.interfaces) { if (!open && [n.name isEqualToString:home]) { open = n; } }
+            for (Named *n in p.implementations) { if (!does && [n.name isEqualToString:home]) { does = n; } }
+            if (!open) { open = [Named called:home line:says.line]; [p.interfaces addObject:open]; }
+            if (!does) { does = [Named called:home line:says.line]; [p.implementations addObject:does]; }
+            [open.sigs addObject:[w copied]]; [self settle:one of:home];
+            if ([self failed]) { return; }
+            [does.methods addObject:one];
+            continue;
+        }
         if (!found) { Named *in = [p interfaceNamed:v.of]; [self wrong:[String stringWithFormat:@"`%@` of `%@` gets the array of an object to change, and is not written here", v.selector, v.of] line:in ? in.line : 1]; return; }
         Method *one = [Method with:[found.sig copied]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
         if (s.params.count == 1) { s.first = [s.selector substringToIndex:s.selector.length - 1]; }
@@ -2996,7 +3172,7 @@
     [p.implementations addObject:self.senders]; [self settleSent];
     if ([self failed]) { return; }
     if (self.senders.methods.count == 0) {
-        [p.implementations removeLastObject];
+        for (UInteger i = p.implementations.count; i > 0; i--) { if (p.implementations[i - 1] == self.senders) { [p.implementations removeObjectAtIndex:i - 1]; break; } }
         if (self.elements.count > 0) { for (UInteger i = p.interfaces.count; i > 0; i--) { if ([p.interfaces[i - 1].name isEqualToString:@"sent$"]) { [p.interfaces removeObjectAtIndex:i - 1]; break; } } }
     }
     [self plainSigs];
@@ -3064,7 +3240,7 @@
     for (Named *n in p.extensions) { Named *c = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [c.sigs addObject:[s copied]]; } [self.sigs addObject:c]; }
     for (Named *n in p.implementations) {
         Named *c = [Named called:n.name line:n.line]; Named *w = [Named called:n.name line:n.line]; [self.sigs addObject:c]; [written addObject:w];
-        for (Method *m in n.methods) { Sig *s = [m.sig copied]; [c.sigs addObject:s]; Method *was = [Method with:s]; [was.body addObjectsFromArray:m.body]; if (self.elements.count > 0) { [w.methods addObject:was]; } }
+        for (Method *m in n.methods) { Sig *s = [m.sig copied]; [c.sigs addObject:s]; Method *was = [Method with:s]; [was.body addObjectsFromArray:m.body]; [w.methods addObject:was]; }
     }
 }
 /// In each method that is declared, an object is a number from now on
