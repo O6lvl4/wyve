@@ -10,7 +10,6 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Changing.wyv"
-#import "Nested.wyv"
 
 /// Where a dictionary is: `path` is its name, `type` its struct, and `rest` what comes after. If it has no name, or has a key, that is what `to` and
 /// `key` are for.
@@ -69,7 +68,6 @@
 @property (strong) Scope *scope;
 @property (strong) Changing *changing;
 /// Finds the way through several arrays
-@property (strong) Nested *nested;
 @property UInteger count;
 /// The versions of methods that are needed
 @property (strong) MutableArray<HeldMethod *> *wanted;
@@ -916,10 +914,10 @@
 }
 - (BOOL)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out
 {
-    String *x = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; UInteger line = s.line; BOOL inside = [Mapped isInside:i]; Nested *nested = self.nested; Scope *scope = self.scope;
+    String *x = s.name; Expr *i = s.exprs[0]; Expr *e = s.exprs[1]; UInteger line = s.line; BOOL inside = [Mapped isInside:i]; Scope *scope = self.scope;
     // `v[i].leaves[j].names[k] = s;`, and `v[i].leaves[j].names = xs;`
     if (inside && i.parts.count > 1) {
-        Expr *own = [nested way:x with:i.parts];
+        Expr *own = [Holds way:x with:i.parts in:scope of:self.program];
         if (own) {
             String *ty = [self whole:own];
             if (ty.length > 0 && ![ty isEqualToString:[self whole:e]]) {
@@ -929,7 +927,7 @@
         }
         UInteger last = i.parts.count - 1; MutableArray<Expr *> *ways = [MutableArray array];
         for (UInteger k = 0; k < last; k++) { [ways addObject:i.parts[k]]; }
-        own = last > 1 ? [nested way:x with:ways] : nil;
+        own = last > 1 ? [Holds way:x with:ways in:scope of:self.program] : nil;
         if (own) {
             String *ty = [self whole:own];
             if (ty.length > 0) {
@@ -1127,7 +1125,6 @@
     }
     if (!needed) { return; }
     Mapped *m = [[Mapped alloc] init]; m.program = p; m.wanted = [MutableArray array]; m.changing = [Changing of:p];
-    Nested *nested = [[Nested alloc] init]; nested.program = p; m.nested = nested;
     MutableArray<Method *> *made = [MutableArray array];
     for (Named *i in p.implementations) {
         for (Method *d in i.methods) {

@@ -11,7 +11,6 @@
 #import "../Storage.wyv"
 #import "../Rooms.wyv"
 #import "../Templates.wyv"
-#import "Settled.wyv"
 #import "Stored.wyv"
 
 /// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method
@@ -272,7 +271,7 @@
     MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *early = [MutableArray array]; MutableArray<int> *deep = [MutableArray array];
     for (Four l in p.lists) {
         if ([types containsObject:l.c]) { continue; }
-        int d = [Settled depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:@[]]; UInteger at = 0; d = MAX(d, 0);
+        int d = [Shapes depth:[l.c hasPrefix:@"+"] ? [l.c substringFromIndex:1] : l.c in:p seen:@[]]; UInteger at = 0; d = MAX(d, 0);
         while (at < types.count && deep[at] >= d) { at += 1; }
         [types insertObject:l.c atIndex:at]; [deep insertObject:d atIndex:at];
     }

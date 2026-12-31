@@ -8,413 +8,33 @@
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
+#import "../Devices.wyv"
 
-/// What `uart.data` leads to
-@interface Reached : Object
-/// The variable, or empty for `[Ticks shared].count`
-@property (copy) String *variable;
-@property (strong) FlatDevice *device;
-@property (copy) String *name;
-@property UInt64 bits;
-@property UInt64 at;
-@property BOOL isWide;
-/// Is it one that others change as well, and that changes in one step?
-@property BOOL isAtomic;
-@end
-@implementation Reached
-- (instancetype)init { self.variable = @""; self.name = @""; return self; }
-@end
-
-/// `x + e` as the value of `x`, and `x - e`: the two that are one step for a processor, with what they ask for
-@interface Step : Object
-@property (copy) String *verb;
-@property (copy) String *to;
-@property (strong) Expr *value;
-@end
-@implementation Step
-- (instancetype)init { self.verb = @"write"; self.to = @"to"; return self; }
-@end
-
-@interface Driven : Object
-@property (strong) Flat *program;
-@property (strong) MutableArray<FlatDevice *> *devices;
-/// Does an interrupt call the method that is looked through? No other one comes until it is done.
-@property BOOL isInterrupted;
-/// The types with a `@synchronized` around
-@property (strong) MutableArray<String *> *held;
-+ (void)run:(Flat *)p;
-+ (String *)structIn:(String *)type;
-+ (UInteger)pointIn:(String *)path;
+/// What is seen to in the whole program
+@interface Devices (Driven)
 + (UInt64)sizeOf:(FlatDevice *)d;
-+ (Reached *)in:(FlatDevice *)d named:(String *)f;
-+ (Expr *)ask:(BOOL)shared selector:(String *)selector;
-+ (Expr *)from:(Expr *)start by:(UInt64)n;
-+ (Expr *)placeOf:(Reached *)r;
-+ (Expr *)as:(Number)n of:(Expr *)e;
-+ (Expr *)sized:(Reached *)r of:(Expr *)e;
-+ (Expr *)read:(Reached *)r shared:(BOOL)shared;
-+ (Step *)step:(String *)path adds:(BOOL)adds of:(Expr *)e;
-+ (BOOL)leaves:(Array<Stmt *> *)body loop:(BOOL)inLoop;
 + (UInteger)synchronizedIn:(Array<Stmt *> *)body;
-+ (BOOL)isSynchronized:(Stmt *)s;
 + (BOOL)word:(String *)w isIn:(String *)type;
-- (FlatDevice *)device:(String *)name;
-- (Reached *)register:(String *)path scope:(Scope *)scope;
-- (Reached *)sharedField:(Expr *)e scope:(Scope *)scope;
-- (Expr *)expression:(Expr *)e scope:(Scope *)scope;
-- (String *)made:(Expr *)e;
-- (String *)ownerOf:(String *)path scope:(Scope *)scope;
-- (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
-- (void)see:(String *)path scope:(Scope *)scope line:(UInteger)line;
-- (void)allow:(Expr *)e scope:(Scope *)scope line:(UInteger)line;
-- (BOOL)refuses:(Stmt *)s scope:(Scope *)scope;
-- (Stmt *)synchronized:(String *)x body:(Array<Stmt *> *)body scope:(Scope *)scope line:(UInteger)line;
-- (Stmt *)change:(Stmt *)s of:(Reached *)r scope:(Scope *)scope;
-- (Stmt *)write:(Stmt *)s to:(Reached *)r scope:(Scope *)scope;
-- (void)declare:(Stmt *)s scope:(Scope *)scope;
-- (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out;
 - (void)single:(Sig *)s;
 - (void)method:(Method *)m of:(String *)type;
 - (BOOL)place;
 @end
-@implementation Driven
-/// `Ball` of `growing Ball`
-+ (String *)structIn:(String *)type
-{
-    for (UInteger i = type.length; i > 0; i--) { if (type[i - 1] == ' ') { return [type substringFromIndex:i]; } }
-    return type;
-}
-/// Where the first point is, or the length
-+ (UInteger)pointIn:(String *)path
-{
-    for (UInteger i = 0; i < path.length; i++) { if (path[i] == '.') { return i; } }
-    return path.length;
-}
+@implementation Devices (Driven)
 + (UInt64)sizeOf:(FlatDevice *)d
 {
     UInt64 most = 0;
     for (Slot s in d.slots) { UInt64 end = s.at + s.bits / 8; if (end > most) { most = end; } }
     return most;
 }
-- (FlatDevice *)device:(String *)name
-{
-    for (FlatDevice *d in self.devices) { if ([d.name isEqualToString:name]) { return d; } }
-    return nil;
-}
-/// Nil if the device has none of the name
-+ (Reached *)in:(FlatDevice *)d named:(String *)f
-{
-    for (Slot s in d.slots) {
-        if (![s.name isEqualToString:f]) { continue; }
-        Reached *r = [[Reached alloc] init]; r.device = d; r.name = s.name; r.bits = s.bits; r.at = s.at; r.isWide = s.isWide;
-        r.isAtomic = d.isShared && ![d.guarded containsObject:f];
-        return r;
-    }
-    return nil;
-}
-/// The register in `uart.data`; nil for what is none
-- (Reached *)register:(String *)path scope:(Scope *)scope
-{
-    UInteger point = [Driven pointIn:path];
-    if (point == path.length) { return nil; }
-    String *x = [path substringToIndex:point];
-    FlatDevice *d = [self device:[scope held:x]];
-    if (!d) { return nil; }
-    Reached *r = [Driven in:d named:[path substringFromIndex:point + 1]];
-    if (r) { r.variable = x; }
-    return r;
-}
-/// `[Ticks shared].count`
-- (Reached *)sharedField:(Expr *)e scope:(Scope *)scope
-{
-    if (e.kind != SendExpr || e.parts.count != 1) { return nil; }
-    Expr *to = e.parts[0];
-    if (to.kind != CallExpr || ![to.selector isEqualToString:@"shared"] || to.parts.count > 0 || [scope knows:to.name]) { return nil; }
-    FlatDevice *d = [self device:to.name];
-    if (!d) { return nil; }
-    if (!d.isShared) { return nil; }
-    // a field is written with its point, a method without arguments is not
-    String *f = [e.selector hasPrefix:@"."] ? [e.selector substringFromIndex:1] : e.selector;
-    return [Driven in:d named:f];
-}
-+ (Expr *)ask:(BOOL)shared selector:(String *)selector { return [Expr call:shared ? @"Wyve$Memory" : @"Wyve$Registers" selector:selector]; }
-+ (Expr *)from:(Expr *)start by:(UInt64)n { return n == 0 ? start : [Expr make:Add of:start and:[Expr make:IntExpr number:n]]; }
-+ (Expr *)placeOf:(Reached *)r { return [Driven from:[Ways variable:[r.variable stringByAppendingString:@".$at"]] by:r.at]; }
-+ (Expr *)as:(Number)n of:(Expr *)e { Expr *c = [Expr make:CastExpr of:e]; c.type = n; return c; }
-/// What was read, as the type that the property has
-+ (Expr *)sized:(Reached *)r of:(Expr *)e
-{
-    if (r.bits == 8) { return [Driven as:ByteNumber of:e]; }
-    if (r.bits == 32) { return [Driven as:UInt32Number of:e]; }
-    return r.isWide ? [Driven as:WideNumber of:e] : e;
-}
-+ (Expr *)read:(Reached *)r shared:(BOOL)shared
-{
-    Expr *e = [Driven ask:shared selector:[String stringWithFormat:@"read%llu:", r.bits]];
-    return [Driven sized:r of:[e with:[Driven placeOf:r]]];
-}
-- (Expr *)expression:(Expr *)e scope:(Scope *)scope
-{
-    Reached *own = [self sharedField:e scope:scope];
-    if (own) {
-        Expr *read = [Driven ask:YES selector:[String stringWithFormat:@"read%llu:", own.bits]];
-        return [Driven sized:own of:[read with:[Driven from:[Driven ask:YES selector:@"place"] by:own.device.start + own.at]]];
-    }
-    if (e.kind == VarExpr) {
-        Reached *r = [self register:e.name scope:scope];
-        if (r) { return [Driven read:r shared:r.isAtomic]; }
-        return e;
-    }
-    if (e.kind == CallExpr) {
-        FlatDevice *d = [self device:e.name];
-        if (d) { if (![scope knows:e.name]) {
-            if (d.isShared && [e.selector isEqualToString:@"shared"] && e.parts.count == 0) {
-                return [[Expr call:e.name selector:@"#make"] with:[Driven from:[Driven ask:YES selector:@"place"] by:d.start]];
-            }
-            if (!d.isShared && [e.selector isEqualToString:@"at:"] && e.parts.count == 1) {
-                Expr *at = [self expression:e.parts[0] scope:scope];
-                return [[Expr call:e.name selector:@"#make"] with:at];
-            }
-        } }
-        // `[uart flags]`
-        if (e.parts.count == 0) {
-            Reached *r = [self register:[String stringWithFormat:@"%@.%@", e.name, e.selector] scope:scope];
-            if (r) { return [Driven read:r shared:r.isAtomic]; }
-            return e;
-        }
-    }
-    MutableArray<Expr *> *parts = [MutableArray array];
-    for (Expr *p in e.parts) { Expr *made = [self expression:p scope:scope]; [parts addObject:made]; }
-    return [Ways rebuilt:e parts:parts];
-}
-/// The device that is made in another way than by `at:`, or `shared`; empty if there is none
-- (String *)made:(Expr *)e
-{
-    if (e.kind == CallExpr && ([e.selector isEqualToString:@"new"] || [e.selector isEqualToString:@"alloc"] || [e.selector isEqualToString:@"#make"])) {
-        FlatDevice *d = [self device:e.name];
-        if (d) { return e.name; }
-    }
-    for (Expr *p in e.parts) { String *t = [self made:p]; if (t.length > 0) { return t; } }
-    return @"";
-}
-+ (Step *)step:(String *)path adds:(BOOL)adds of:(Expr *)e
-{
-    Step *s = [[Step alloc] init]; s.value = e;
-    if (adds) { s.verb = @"add"; return s; }
-    if (e.kind != BinaryExpr || (e.op != Add && e.op != Sub)) { return s; }
-    if (![e.parts[0] isName:path]) { return s; }
-    s.value = e.parts[1];
-    if (e.op == Add) { s.verb = @"add"; } else { s.verb = @"subtract"; s.to = @"from"; }
-    return s;
-}
-/// The type of `x` in `x.f`, or `path` itself
-- (String *)ownerOf:(String *)path scope:(Scope *)scope
-{
-    UInteger point = [Driven pointIn:path];
-    if (point == path.length) { return path; }
-    String *x = [path substringToIndex:point];
-    return [scope knows:x] ? [scope held:x] : path;
-}
-/// Does it end before its last statement, by a `return`, or by a `break` or `continue` of a loop around it?
-+ (BOOL)leaves:(Array<Stmt *> *)body loop:(BOOL)inLoop
-{
-    for (Stmt *s in body) {
-        if (s.kind == ReturnStmt || (s.kind == LeaveStmt && !inLoop)) { return YES; }
-        BOOL inside = inLoop || s.kind == WhileStmt || s.kind == LoopStmt;
-        if ([Driven leaves:s.body loop:inside] || [Driven leaves:s.other loop:inside]) { return YES; }
-    }
-    return NO;
-}
-/// `@synchronized (x)` is an `if` that asks this of `x` until here.
-+ (BOOL)isSynchronized:(Stmt *)s
-{
-    if (s.kind != IfStmt) { return NO; }
-    Expr *e = s.exprs[0];
-    return e.kind == CallExpr && [e.name isEqualToString:@"#synchronized"];
-}
 /// The line of the first one, or 0
 + (UInteger)synchronizedIn:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        if ([Driven isSynchronized:s]) { return s.line; }
-        UInteger l = [Driven synchronizedIn:s.body]; if (l > 0) { return l; }
-        l = [Driven synchronizedIn:s.other]; if (l > 0) { return l; }
+        if ([Devices isSynchronized:s]) { return s.line; }
+        UInteger l = [Devices synchronizedIn:s.body]; if (l > 0) { return l; }
+        l = [Devices synchronizedIn:s.other]; if (l > 0) { return l; }
     }
     return 0;
-}
-- (void)wrong:(String *)why line:(UInteger)line note:(String *)note
-{
-    if (self.program.mistakes.count == 0) { [self.program.mistakes addObject:(Four){.a = why, .b = note, .line = line}]; }
-}
-/// Is it something that is guarded, with nothing around that guards it?
-- (void)see:(String *)path scope:(Scope *)scope line:(UInteger)line
-{
-    UInteger point = [Driven pointIn:path];
-    if (point == path.length || self.isInterrupted) { return; }
-    String *x = [path substringToIndex:point]; String *f = [path substringFromIndex:point + 1]; String *t = [scope held:x];
-    FlatDevice *d = [self device:t];
-    if (!d) { return; }
-    if ([self.held containsObject:t] || ![d.guarded containsObject:f]) { return; }
-    [self wrong:[String stringWithFormat:@"`%@` is `nonatomic`, and an interrupt or another thread could come in the middle", f] line:line
-           note:[String stringWithFormat:@"`@synchronized (%@) { … }` around it makes them wait", x]];
-}
-- (void)allow:(Expr *)e scope:(Scope *)scope line:(UInteger)line
-{
-    for (Interrupt i in self.program.interrupts) {
-        BOOL calls = NO;
-        if (e.kind == CallExpr) { calls = [e.selector isEqualToString:i.selector] && [scope knows:e.name] && [[scope held:e.name] isEqualToString:i.type]; }
-        // whatever it is sent to: what that is, is known only later
-        else if (e.kind == SendExpr) { calls = [e.selector isEqualToString:i.selector]; }
-        else if (e.kind == VarExpr) {
-            UInteger point = [Driven pointIn:e.name];
-            if (point < e.name.length) {
-                String *x = [e.name substringToIndex:point];
-                calls = [[e.name substringFromIndex:point + 1] isEqualToString:i.selector] && [scope knows:x] && [[scope held:x] isEqualToString:i.type];
-            }
-        }
-        if (calls) { [self.program wrong:[String stringWithFormat:@"`%@` is for interrupt %llu to call: put what both need in another method", i.selector, i.number] line:line]; return; }
-    }
-    if (e.kind == VarExpr) { [self see:e.name scope:scope line:line]; }
-    if (e.kind == CallExpr && e.parts.count == 0) { [self see:[String stringWithFormat:@"%@.%@", e.name, e.selector] scope:scope line:line]; }
-    Reached *r = [self sharedField:e scope:scope];
-    if (r) {
-        if (!self.isInterrupted && ![self.held containsObject:r.device.name] && [r.device.guarded containsObject:r.name]) {
-            [self.program wrong:[String stringWithFormat:@"`%@` is `nonatomic`: give `[%@ shared]` a name, and read it within `@synchronized` on that", r.name, r.device.name] line:line];
-            return;
-        }
-    }
-    for (Expr *p in e.parts) { [self allow:p scope:scope line:line]; }
-}
-/// Is something wrong with the statement by itself?
-- (BOOL)refuses:(Stmt *)s scope:(Scope *)scope
-{
-    for (Expr *e in s.exprs) { [self allow:e scope:scope line:s.line]; }
-    if (s.kind == SetStmt) { [self see:s.name scope:scope line:s.line]; }
-    String *t = @"";
-    if (s.kind == RecordStmt && s.flag) { FlatDevice *d = [self device:s.type]; if (d) { t = s.type; } }
-    for (Expr *e in s.exprs) { if (t.length == 0) { t = [self made:e]; } }
-    if (t.length > 0) {
-        FlatDevice *d = [self device:t];
-        [self.program wrong:d.isShared ? [String stringWithFormat:@"there is one `%@` for the whole program: `[%@ shared]`", t, t]
-                                       : @"a device is where the machine has it: say so with `at:`, as in `[UART at:0x09000000]`" line:s.line];
-    }
-    return self.program.mistakes.count > 0;
-}
-/// `@synchronized (x) { … }`: interrupts wait until its end, and then it is again as it was before.
-- (Stmt *)synchronized:(String *)x body:(Array<Stmt *> *)body scope:(Scope *)scope line:(UInteger)line
-{
-    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line];
-    String *t = [scope held:x]; FlatDevice *d = [self device:t]; BOOL isShared = NO;
-    if (d) { isShared = d.isShared; }
-    if (!isShared) {
-        [self.program wrong:[String stringWithFormat:@"`%@` is no `Shared`, so nobody else can change it, and there is nothing to wait for", x] line:line]; return all;
-    }
-    if ([Driven leaves:body loop:NO]) {
-        [self.program unsupported:@"leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`" line:line]; return all;
-    }
-    if ([Bodies any:body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Processor"] && [e.selector isEqualToString:@"waitForInterrupt"]; }]) {
-        [self.program wrong:@"this would wait for ever: inside of `@synchronized` no interrupt is seen to" line:line]; return all;
-    }
-    String *was = [String stringWithFormat:@".held%zu", self.held.count];
-    [all.body addObject:[Stmt declare:UInt64Number name:was of:[Driven ask:YES selector:@"hold"] line:line]];
-    [self.held addObject:t];
-    [self statements:body scope:scope out:all.body];
-    [self.held removeLastObject];
-    [all.body addObject:[Stmt doing:[[Driven ask:YES selector:@"release:"] with:[Ways variable:was]] line:line]];
-    return all;
-}
-/// What is shared changes in one step, or an interrupt could come between reading and writing.
-- (Stmt *)change:(Stmt *)s of:(Reached *)r scope:(Scope *)scope
-{
-    String *path = s.name; String *owner = [self ownerOf:path scope:scope];
-    Step *step = [Driven step:path adds:s.flag of:s.exprs[0]];
-    BOOL again = [Bodies any:step.value is:^BOOL(Expr *e) {
-        if (e.kind == VarExpr) { return [e.name isEqualToString:path]; }
-        if (e.kind == CallExpr) { return e.parts.count == 0 && [[String stringWithFormat:@"%@.%@", e.name, e.selector] isEqualToString:path]; }
-        Reached *q = [self sharedField:e scope:scope];
-        if (!q) { return NO; }
-        return [q.device.name isEqualToString:owner] && [q.name isEqualToString:r.name];
-    }];
-    if (again) {
-        [self wrong:[String stringWithFormat:@"`%@` of `%@` is read and then written here, and an interrupt or another thread could change it in between", r.name, owner] line:s.line
-               note:@"`+=`, `-=`, `++` and `--` are one step each"];
-        return s;
-    }
-    Expr *value = [Driven as:UInt64Number of:[self expression:step.value scope:scope]];
-    Expr *asked = [Driven ask:YES selector:[String stringWithFormat:@"%@%llu:%@:", step.verb, r.bits, step.to]];
-    return [Stmt doing:[[asked with:value] with:[Driven placeOf:r]] line:s.line];
-}
-/// `s` is through already, but for its name.
-- (Stmt *)write:(Stmt *)s to:(Reached *)r scope:(Scope *)scope
-{
-    String *d = [scope held:r.variable];
-    for (Four k in self.program.readonly) {
-        if ([k.a isEqualToString:d] && [k.b isEqualToString:r.name]) {
-            [self.program wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: the device takes no value there", r.name, d] line:s.line]; return s;
-        }
-    }
-    Expr *e = s.exprs[0];
-    if (s.flag) { e = [Expr make:Add of:[Driven read:r shared:NO] and:e]; }
-    Expr *asked = [Driven ask:NO selector:[String stringWithFormat:@"write%llu:to:", r.bits]];
-    return [Stmt doing:[[asked with:[Driven as:UInt64Number of:e]] with:[Driven placeOf:r]] line:s.line];
-}
-- (void)declare:(Stmt *)s scope:(Scope *)scope
-{
-    switch (s.kind) {
-        case RecordStmt: case RecordsStmt: case PointerStmt: case GrowingStmt:
-            if (![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [scope add:s.name as:[Driven structIn:s.type]]; }
-            break;
-        case DeclareStmt: case BufferStmt: [scope add:s.name as:@""]; break;
-        default: break;
-    }
-}
-- (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out
-{
-    UInteger known = [scope count];
-    for (Stmt *s in body) {
-        if ([Driven isSynchronized:s]) {
-            Expr *on = s.exprs[0];
-            if (on.parts.count == 1) { Expr *x = on.parts[0]; if (x.kind == VarExpr) {
-                Stmt *made = [self synchronized:x.name body:s.body scope:scope line:s.line]; [out addObject:made];
-                if (self.program.mistakes.count > 0) { return; }
-                continue;
-            } }
-        }
-        if ([self refuses:s scope:scope]) { return; }
-        if (s.kind == SetStmt) {
-            Reached *r = [self register:s.name scope:scope];
-            if (r) { if (r.isAtomic) {
-                Stmt *made = [self change:s of:r scope:scope]; [out addObject:made];
-                if (self.program.mistakes.count > 0) { return; }
-                continue;
-            } }
-        }
-        for (Expr *e in s.exprs) {
-            BOOL blocked = [Bodies any:e is:^BOOL(Expr *b) {
-                if (b.kind != BlockExpr) { return NO; }
-                for (NamePair v in scope.all) { FlatDevice *d = [self device:v.second]; if (d) { if ([Bodies block:b says:v.first]) { return YES; } } }
-                return NO;
-            }];
-            if (blocked) { [self.program unsupported:@"a device in a block" line:s.line]; return; }
-        }
-        Stmt *new = [Walk copy:s];
-        for (Expr *e in s.exprs) { Expr *made = [self expression:e scope:scope]; [new.exprs addObject:made]; }
-        UInteger outside = [scope count];
-        if (s.kind == LoopStmt) { [scope add:s.name as:@""]; }
-        [self statements:s.body scope:scope out:new.body]; [self statements:s.other scope:scope out:new.other];
-        [scope forget:outside];
-        if (self.program.mistakes.count > 0) { return; }
-        // `UART *uart` is one device, and no array of them
-        if (s.kind == PointerStmt) { FlatDevice *d = [self device:s.type]; if (d) { new.kind = RecordStmt; new.flag = NO; } }
-        [self declare:new scope:scope];
-        if (new.kind == SetStmt) {
-            Reached *r = [self register:new.name scope:scope];
-            if (r) { new = [self write:new to:r scope:scope]; }
-        }
-        [out addObject:new];
-        if (self.program.mistakes.count > 0) { return; }
-    }
-    [scope forget:known];
 }
 /// `(UART *)uart` is one device, and no array of them.
 - (void)single:(Sig *)s
@@ -426,7 +46,7 @@
     // the first one of a name counts, and the last one that is added
     Scope *scope = [[Scope alloc] init]; Sig *sig = m.sig;
     if (sig.isMethod) { [scope add:@"self" as:type]; }
-    for (UInteger i = sig.params.count; i > 0; i--) { Param *p = sig.params[i - 1]; [scope add:p.name as:[Driven structIn:p.typeName]]; }
+    for (UInteger i = sig.params.count; i > 0; i--) { Param *p = sig.params[i - 1]; [scope add:p.name as:[Devices structIn:p.typeName]]; }
     MutableArray<Stmt *> *body = [MutableArray array];
     FlatDevice *own = sig.isMethod ? [self device:type] : nil;
     if (own) {
@@ -437,7 +57,7 @@
         [Bodies rename:m.body from:0 by:^String *(String *x) {
             if (![x hasPrefix:@"_"]) { return x; }
             if ([names containsObject:x]) { return x; }
-            String *f = [x substringFromIndex:1]; Reached *r = [Driven in:own named:f];
+            String *f = [x substringFromIndex:1]; Reached *r = [Devices in:own named:f];
             return r ? [@"self." stringByAppendingString:f] : x;
         } loops:NO out:body];
     } else { [body addObjectsFromArray:m.body]; }
@@ -464,7 +84,7 @@
             s.bits = 32; d.slots[i] = s;
         }
         if (!d.isShared) { continue; }
-        d.start = start; start += ([Driven sizeOf:d] + 7) / 8 * 8;
+        d.start = start; start += ([Devices sizeOf:d] + 7) / 8 * 8;
         if (start > 4096) { [self.program unsupported:@"more than 4096 bytes in all that is `Shared`" line:line]; return NO; }
     }
     return YES;
@@ -482,24 +102,30 @@
     }
     return NO;
 }
+@end
+
+@interface Driven
++ (void)run:(Flat *)p;
+@end
+@implementation Driven
 /// `readonly` is seen to here, as after this no register is a property any more.
 + (void)run:(Flat *)p
 {
     if (p.devices.count == 0) {
         for (Named *i in p.implementations) {
             for (Method *m in i.methods) {
-                UInteger l = [Driven synchronizedIn:m.body];
+                UInteger l = [Devices synchronizedIn:m.body];
                 if (l > 0) { [p wrong:@"`@synchronized` is for a `Shared`, and there is none: everything else has one place that uses it at a time" line:l]; return; }
             }
         }
         return;
     }
-    Driven *all = [[Driven alloc] init]; all.program = p; all.devices = [MutableArray array]; all.held = [MutableArray array];
+    Devices *all = [[Devices alloc] init]; all.program = p; all.devices = [MutableArray array]; all.held = [MutableArray array];
     [all.devices addObjectsFromArray:p.devices]; [p.devices removeAllObjects];
     if (![all place]) { return; }
     for (Four part in p.parts) {
         for (FlatDevice *d in all.devices) {
-            if (![Driven word:d.name isIn:part.c]) { continue; }
+            if (![Devices word:d.name isIn:part.c]) { continue; }
             Named *n = [p interfaceNamed:part.a]; UInteger line = 1;
             if (n) { line = n.line; }
             [p unsupported:[String stringWithFormat:@"`%@`, a device in a struct: `%@`", part.b, d.name] line:line]; return;

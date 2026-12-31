@@ -189,6 +189,7 @@ jobs:
         with:
           name: rattle-bin
       - run: tar -xzf bin.tar.gz
+      - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
       - run: bin/wyvec exe selfhost/scripts/itself.wyv -o itself && ./itself bin/wyvec
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:

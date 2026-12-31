@@ -7,31 +7,24 @@
 #import "../Flat.wyv"
 #import "../Walk.wyv"
 #import "../Ways.wyv"
+#import "../Instead.wyv"
 
 @interface Called : Object
 @property (strong) Flat *program;
-/// For the names it makes
-@property UInteger count;
+/// Puts the ways in, and counts the names that are made
+@property (strong) Instead *instead;
 + (void)run:(Flat *)p;
-/// `body` with `way` for the array `r`
-+ (void)instead:(String *)r way:(Expr *)way body:(Array<Stmt *> *)body in:(Flat *)p out:(MutableArray<Stmt *> *)out;
-+ (Expr *)longer:(Expr *)way by:(String *)more;
 /// What may be done to the arrays on the way: all else could move what is in them.
 + (BOOL)stays:(String *)selector;
 + (BOOL)sends:(String *)a in:(Expr *)e;
 + (BOOL)moves:(String *)a ways:(UInteger)ways in:(Array<Stmt *> *)body from:(UInteger)from;
 + (BOOL)isArray:(String *)type;
-- (Expr *)expression:(Expr *)e name:(String *)r way:(Expr *)way;
-- (Stmt *)through:(Stmt *)s name:(String *)r way:(Expr *)way;
-- (Stmt *)statement:(Stmt *)s name:(String *)r way:(Expr *)way;
-- (void)write:(Array<Stmt *> *)body from:(UInteger)from name:(String *)r way:(Expr *)way out:(MutableArray<Stmt *> *)out;
 - (Expr *)hold:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)held:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Stmt *)rows:(Stmt *)s;
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 @end
 @implementation Called
-+ (Expr *)longer:(Expr *)way by:(String *)more { return more.length == 0 ? way : [Ways field:[more substringFromIndex:1] of:way]; }
 + (BOOL)stays:(String *)selector
 {
     Array<String *> *all = @[@"addObject:", @"addObjectsFromArray:", @"count", @"length", @"containsObject:", @"indexOfObject:", @"objectAtIndex:", @"#at:"];
@@ -65,73 +58,12 @@
     return NO;
 }
 + (BOOL)isArray:(String *)type { return [type hasPrefix:@"mutable "] && ![type containsString:@"["] && ![type isEqualToString:@"mutable Wyve$String"]; }
-- (Expr *)expression:(Expr *)e name:(String *)r way:(Expr *)way
-{
-    MutableArray<Expr *> *parts = [MutableArray array];
-    for (Expr *p in e.parts) { Expr *made = [self expression:p name:r way:way]; [parts addObject:made]; }
-    Expr *new = [Ways rebuilt:e parts:parts];
-    if ((e.kind != VarExpr && e.kind != IndexExpr && e.kind != CallExpr) || ![Ways is:e.name in:r]) { return new; }
-    String *more = [e.name substringFromIndex:r.length];
-    if (e.kind == VarExpr) { return [Called longer:way by:more]; }
-    if (e.kind == IndexExpr) { return [Called longer:[[Expr send:@"#character:" to:way] with:new.parts[0]] by:more]; }
-    Expr *sent = [Expr send:e.selector to:[Called longer:way by:more]];
-    for (Expr *p in new.parts) { [sent.parts addObject:p]; }
-    return sent;
-}
-/// `for (int x in r)`; nil for any other statement
-- (Stmt *)through:(Stmt *)s name:(String *)r way:(Expr *)way
-{
-    String *start = [String stringWithFormat:@".each.%@.", r];
-    if (s.kind != LoopStmt || ![s.name hasPrefix:start] || s.body.count == 0) { return nil; }
-    String *x = [s.name substringFromIndex:start.length]; Stmt *first = s.body[0]; String *type = @"";
-    if (first.kind == DeclareStmt) { type = [Numbers nameOf:first.number]; }
-    else if (first.kind == RecordStmt) { type = first.type; }
-    else { [self.program unsupported:[String stringWithFormat:@"going through `%@`, which is another name for an array in an element: write it out", r] line:s.line]; return s; }
-    self.count += 1;
-    String *these = [String stringWithFormat:@"these$c%llu", (UInt64)self.count]; String *to = [String stringWithFormat:@".each.%@.%@", these, x];
-    Stmt *loop = [Stmt make:LoopStmt name:to line:s.line]; loop.low = s.low; loop.sub = s.sub;
-    [loop.exprs addObject:[Ways variable:[these stringByAppendingString:@".#"]]];
-    Expr *each = [Expr make:IndexExpr name:these]; [each.parts addObject:[Ways variable:to]];
-    Stmt *new = [Walk copy:first]; [new.exprs addObject:each]; [loop.body addObject:new];
-    [self write:s.body from:1 name:r way:way out:loop.body];
-    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line];
-    [all.body addObject:[Stmt make:PointerStmt type:type name:these of:way line:s.line]]; [all.body addObject:loop];
-    return all;
-}
-- (Stmt *)statement:(Stmt *)s name:(String *)r way:(Expr *)way
-{
-    Stmt *loop = [self through:s name:r way:way];
-    if (loop) { return loop; }
-    Stmt *new = [Walk copy:s];
-    [self write:s.body from:0 name:r way:way out:new.body]; [self write:s.other from:0 name:r way:way out:new.other];
-    for (Expr *e in s.exprs) { Expr *made = [self expression:e name:r way:way]; [new.exprs addObject:made]; }
-    if (s.kind == SetStmt && [s.name isEqualToString:r]) {
-        [self.program wrong:[String stringWithFormat:@"`%@` is another name for an array in an element, and stays that: give another array a name of its own", r] line:s.line]; return new;
-    }
-    if (s.kind != AssignStmt || ![Ways is:s.name in:r]) { return new; }
-    Way *w = [Ways of:way];
-    if (!w) { return new; }
-    Expr *k = new.exprs[0]; Expr *inside = [Expr call:@"#inside" selector:@""];
-    for (Expr *i in w.subscripts) { [inside.parts addObject:i]; }
-    if (k.kind == CallExpr && [k.name isEqualToString:@"#inside"]) { for (Expr *i in k.parts) { [inside.parts addObject:i]; } } else { [inside.parts addObject:k]; }
-    new.name = [w.name stringByAppendingString:[s.name substringFromIndex:r.length]]; new.exprs[0] = inside;
-    return new;
-}
-- (void)write:(Array<Stmt *> *)body from:(UInteger)from name:(String *)r way:(Expr *)way out:(MutableArray<Stmt *> *)out
-{
-    for (UInteger k = from; k < body.count; k++) { Stmt *s = [self statement:body[k] name:r way:way]; [out addObject:s]; }
-}
-+ (void)instead:(String *)r way:(Expr *)way body:(Array<Stmt *> *)body in:(Flat *)p out:(MutableArray<Stmt *> *)out
-{
-    Called *c = [[Called alloc] init]; c.program = p;
-    [c write:body from:0 name:r way:way out:out];
-}
 /// The subscript as it is now
 - (Expr *)hold:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
     if (e.kind == IntExpr || e.kind == TextExpr || (e.kind == VarExpr && [e.name hasPrefix:@"nth$"])) { return e; }
-    self.count += 1;
-    String *x = [String stringWithFormat:@"at$c%llu", (UInt64)self.count];
+    self.instead.count += 1;
+    String *x = [String stringWithFormat:@"at$c%llu", (UInt64)self.instead.count];
     [out addObject:[Ways place:x of:e line:line]];
     return [Ways variable:x];
 }
@@ -154,8 +86,8 @@
     if (first.kind != PointerStmt || ![Called isArray:first.type]) { return nil; }
     Expr *e = first.exprs[0];
     if (e.kind != IndexExpr || ![e.name containsString:@"."] || ![e.parts[0] isName:s.name]) { return nil; }
-    self.count += 1;
-    String *nth = [String stringWithFormat:@"nth$c%llu", (UInt64)self.count];
+    self.instead.count += 1;
+    String *nth = [String stringWithFormat:@"nth$c%llu", (UInt64)self.instead.count];
     Stmt *loop = [Stmt make:LoopStmt name:nth line:s.line]; loop.low = s.low; loop.sub = s.sub;
     [loop.exprs addObject:[Ways variable:[e.name stringByAppendingString:@".count"]]];
     Expr *each = [Expr make:IndexExpr name:e.name]; [each.parts addObject:[Ways variable:nth]];
@@ -182,7 +114,7 @@
                     BOOL marks = t.kind == GrowingStmt && [t.name isEqualToString:s.name] && ([t.type isEqualToString:@"frozen"] || [t.type isEqualToString:@"fixed"]);
                     if (!marks) { [rest addObject:t]; }
                 }
-                [self write:rest from:0 name:s.name way:way out:made];
+                [self.instead write:rest from:0 name:s.name way:way out:made];
                 [self statements:made out:out];
                 return;
             } }
@@ -197,7 +129,7 @@
 }
 + (void)run:(Flat *)p
 {
-    Called *c = [[Called alloc] init]; c.program = p;
+    Called *c = [[Called alloc] init]; c.program = p; c.instead = [Instead in:p];
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
             MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body out:made];
