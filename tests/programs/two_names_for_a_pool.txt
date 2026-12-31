@@ -1,0 +1,14 @@
+# two names for a pool
+== run 0 tests/beside.wyv
+-- gives
+8016240 50 77 161
+42951702 100 305 714
+153890783 150 835 2112
+430353136 200 1969 5261
+1061944966 250 4311 11973
+== build 0 tests/beside.wyv
+-- gives
+in Wyve$Rooms_moreWyve$Int64_to_into_: 1+ call …@wyve_pool_stretch(…, i1 true)
+in Wyve$Rooms_moreWyve$Int64_to_into_: none call …@wyve_pool_stretch(…, i1 false)
+in Wyve$Rooms_moreWyve$Int64_to_into_$beside: 1+ call …@wyve_pool_stretch(…, i1 false)
+in Wyve$Rooms_moreWyve$Int64_to_into_$beside: none call …@wyve_pool_stretch(…, i1 true)

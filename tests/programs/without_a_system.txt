@@ -1,0 +1,2663 @@
+# devices, and programs without a system: what is refused
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+UART uart = {5};
+return 0;
+}
+-- gives
+error: a device is where the machine has it: say so with `at:`, as in `[UART at:0x09000000]`
+  --> @/a.wyv:33
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+UART uart = [UART new];
+return 0;
+}
+-- gives
+error: a device is where the machine has it: say so with `at:`, as in `[UART at:0x09000000]`
+  --> @/a.wyv:33
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+UART *uart = [UART at:0x09000000];
+uart.flags = 1;
+return 0;
+}
+-- gives
+error: `flags` of `UART` is `readonly`: the device takes no value there
+  --> @/a.wyv:34
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    _flags = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"hello from Wyve, and no system below\n"];
+    return 0;
+}
+-- gives
+error: `flags` of `UART` is `readonly`: the device takes no value there
+  --> @/a.wyv:19
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x19)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"hello from Wyve, and no system below\n"];
+    return 0;
+}
+-- gives
+error: `flags` has 4 bytes, so it is at a multiple of that, and 25 is none
+  --> @/a.wyv:6
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x00)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"hello from Wyve, and no system below\n"];
+    return 0;
+}
+-- gives
+error: `flags` is where `data` is
+  --> @/a.wyv:6
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property int data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"hello from Wyve, and no system below\n"];
+    return 0;
+}
+-- gives
+error: the register `data` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits
+  --> @/a.wyv:5
+== build :--bare :-o :/dev/null 3 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+@interface P : Struct
+@property UART port;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: `port`, a device in a struct: `UART`
+  --> @/a.wyv:31
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+UART *uart = [UART at:0x09000000];
+Log(@"hi");
+return 0;
+}
+-- gives
+error: with `--bare` there is no system, and this program prints
+== build :--bare :-o :/dev/null 1 a.wyv
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+UART *uart = [UART at:0x09000000];
+[uart print:[@"a" stringByAppendingString:@"b"]];
+return 0;
+}
+-- gives
+error: with `--bare` there is no system, and this program takes memory from a pool: a string or an array is made as it runs
+== build :--bare :-o :/dev/null 1 a.wyv
+int main(void) { int x = 1; @synchronized (x) { x = 2; } return x; }
+-- gives
+error: `@synchronized` is for a `Shared`, and there is none: everything else has one place that uses it at a time
+  --> @/a.wyv:1
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count = ticks.count * 2;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: `count` of `Ticks` is read and then written here, and an interrupt or another thread could change it in between
+  --> @/a.wyv:60
+note: `+=`, `-=`, `++` and `--` are one step each
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count = [ticks count] + 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: `count` of `Ticks` is read and then written here, and an interrupt or another thread could change it in between
+  --> @/a.wyv:60
+note: `+=`, `-=`, `++` and `--` are one step each
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += ticks.count;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: `count` of `Ticks` is read and then written here, and an interrupt or another thread could change it in between
+  --> @/a.wyv:60
+note: `+=`, `-=`, `++` and `--` are one step each
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    Log(@"x");
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: with `--bare` there is no system, and this program prints
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (nonatomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: `count` is `nonatomic`, and an interrupt or another thread could come in the middle
+  --> @/a.wyv:94
+note: `@synchronized (ticks) { … }` around it makes them wait
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start]; [clock clockDidFire];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: `clockDidFire` is for interrupt 34 to call: put what both need in another method
+  --> @/a.wyv:91
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [[Clock at:0x09010000] clockDidFire];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: `clockDidFire` is for interrupt 34 to call: put what both need in another method
+  --> @/a.wyv:91
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [Device write32:1 to:5];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: no kernel or function `write32:to:` in @interface Device
+  --> @/a.wyv:91
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [Shared release:0];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: no kernel or function `release:` in @interface Shared
+  --> @/a.wyv:91
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks ticks = {1};
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks ticks = {1};
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: there is one `Ticks` for the whole program: `[Ticks shared]`
+  --> @/a.wyv:59
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire:(int)x;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire:(int)x
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: nobody is there to give `clockDidFire:` something, or to take it: an interrupt calls a `- (void)` method without arguments
+  --> @/a.wyv:40
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+@interrupt(34, at: 1)
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: interrupt 34 already calls `start` of `Clock`
+  --> @/a.wyv:41
+note: the other is at line 39
+== build :--bare :-o :/dev/null 1 a.wyv
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface Z
+@interrupt(3, at: 4)
++ (void)z;
+@end
+@implementation Z
++ (void)z { }
+@end
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}
+-- gives
+error: @interrupt is for a method in the @interface of a `Device`, the one that sends it
+  --> @/a.wyv:6
+== build :--bare :-o :/dev/null 1 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+            y = ball.y;
+        }
+        [uart printDigit:ball.x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
+-- gives
+error: `x` is `nonatomic`, and an interrupt or another thread could come in the middle
+  --> @/a.wyv:116
+note: `@synchronized (ball) { … }` around it makes them wait
+== build :--bare :-o :/dev/null 1 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+            y = ball.y;
+        }
+        [uart printDigit:[ball x]];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
+-- gives
+error: `x` is `nonatomic`, and an interrupt or another thread could come in the middle
+  --> @/a.wyv:116
+note: `@synchronized (ball) { … }` around it makes them wait
+== build :--bare :-o :/dev/null 1 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+            y = ball.y;
+        }
+        [uart printDigit:x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    ball.y = 3;
+    return 0;
+}
+-- gives
+error: `y` is `nonatomic`, and an interrupt or another thread could come in the middle
+  --> @/a.wyv:121
+note: `@synchronized (ball) { … }` around it makes them wait
+== build :--bare :-o :/dev/null 3 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+if (x > 9) { return 1; }            y = ball.y;
+        }
+        [uart printDigit:x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
+-- gives
+unsupported: leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`
+  --> @/a.wyv:112
+== build :--bare :-o :/dev/null 3 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+if (x > 9) { break; }            y = ball.y;
+        }
+        [uart printDigit:x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
+-- gives
+unsupported: leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`
+  --> @/a.wyv:112
+== build :--bare :-o :/dev/null 1 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+[Processor waitForInterrupt];            y = ball.y;
+        }
+        [uart printDigit:x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
+-- gives
+error: this would wait for ever: inside of `@synchronized` no interrupt is seen to
+  --> @/a.wyv:112
+== build :--bare :-o :/dev/null 1 a.wyv
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (uart) {
+            x = ball.x;
+            y = ball.y;
+        }
+        [uart printDigit:x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
+-- gives
+error: `uart` is no `Shared`, so nobody else can change it, and there is nothing to wait for
+  --> @/a.wyv:112

@@ -1,0 +1,116 @@
+# string variables
+== begins
+@interface T
++ (String)f:(String)p;
+@end
+@implementation T
+== ends
+    return 0;
+}
+== run 0 tests/variables.wyv
+-- gives
+a
+bcd 3 c
+cdbcd bcd
+cdbcd-5
+none
+the longest xxx plus minus zero
+bin file 3 0
+p99 new
+p99? p99?! p99? 
+hi
+== run 0 a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; s = @"x"; Log(@"%@", s);
+-- gives
+x
+== run 1 a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; s += @"x";
+-- gives
+error: a string has no `+`; join them with `stringByAppendingString:`
+  --> @/a.wyv:9
+== run 1 a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; s = 3;
+-- gives
+error: a string here is a name, `@"…"`, `[name substringFrom:i length:n]` or `[String stringWithBytes:array length:n]`
+  --> @/a.wyv:9
+== run 1 a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; s.length = 2;
+-- gives
+error[WVN072]: cannot assign to loop variable `s.length`: induction variables are immutable
+  --> @/a.wyv:9
+== run stops a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; s = [s substringFromIndex:4];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 3 a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; @autoreleasepool { s = @"x"; }
+-- gives
+unsupported: another string for `s` from inside this @autoreleasepool
+  --> @/a.wyv:9
+note: what it is given here could be gone when the pool closes
+== run 0 a.wyv
++ (String)f:(String)p { return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; @autoreleasepool { String t = s; t = [t stringByAppendingString:s]; Log(@"%@", t); }
+-- gives
+abcabc
+== run 1 a.wyv
++ (String)f:(String)p { p = @"x"; return p; }
+@end
+int main(void)
+{
+    String s = @"abc"; Log(@"%@", [T f:s]);
+-- gives
+error: cannot assign to parameter `p`
+  --> @/a.wyv:5
+== run 0 a.wyv
++ (String)f:(String)p { String t = p; t = [t substringFromIndex:1]; return t; }
+@end
+int main(void)
+{
+    String s = @"abc"; Log(@"%@", [T f:s]);
+-- gives
+bc
+== run 0 a.wyv
++ (String)f:(String)p { String t = @"one"; if (p.length > 2) { t = @"two"; } return t; }
+@end
+int main(void)
+{
+    String s = @"abc"; Log(@"%@", [T f:s]);
+-- gives
+two
+== run 1 a.wyv
++ (String)f:(String)p { Byte b[4]; b[0] = 65; String t = p; t = [String stringWithBytes:b length:1]; return t; }
+@end
+int main(void)
+{
+    String s = @"abc"; Log(@"%@", [T f:s]);
+-- gives
+error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
+  --> @/a.wyv:5

@@ -1,0 +1,21 @@
+# vectors of any width
+== build 0 a.wyv
+@interface Spot : Struct
+@property int x;
+@property int y;
+@end
+@interface T
+@bounds(ps: n)
++ (int)sum:(const Spot *)ps count:(UInteger)n;
+@bounds(ps: n)
++ (void)mix:(Spot *)ps count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(const Spot *)ps count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += ps[i].x; } return s; }
++ (void)mix:(Spot *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].x ^ ps[i].y; } }
+@end
+-- gives
+on x86: all define …@T_sum… | "min-legal-vector-width"="0"
+on x86: each define … alwaysinline | "min-legal-vector-width"="0"
+elsewhere: none define …"min-legal-vector-width"="0"
+none define …@T_mix…"min-legal-vector-width"="0"

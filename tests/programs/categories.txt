@@ -1,0 +1,91 @@
+# categories
+== begins
+@interface B : Struct
+@property (readonly) int x;
+@end
+== ends
+@end
+int main(void) { return 0; }
+== run 0 tests/category.wyv
+-- gives
+5 2 6
+8 103 7
+4 0 1
+never nevernever yes 1
+== check 1 a.wyv
+@interface String (More)
+- (UInteger)indexOf:(Byte)b;
+@end
+@implementation String (More)
+- (UInteger)indexOf:(Byte)b { return 1; }
+-- gives
+error: `- indexOf:` is a method that every `String` has already
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface Q (More)
+- (int)a;
+@end
+@implementation Q (More)
+- (int)a { return 1; }
+-- gives
+error: there is no @interface Q that this could extend
+  --> @/a.wyv:4
+== check 3 a.wyv
+@interface Array (More)
+- (int)a;
+@end
+@implementation Array (More)
+- (int)a { return 1; }
+-- gives
+unsupported: methods for `Array`: of the language's own types, only `String` can be given more
+  --> @/a.wyv:4
+== check 3 a.wyv
+@interface File (More)
++ (int)a;
+@end
+@implementation File (More)
++ (int)a { return 1; }
+-- gives
+unsupported: methods for `File`: of the language's own types, only `String` can be given more
+  --> @/a.wyv:4
+== check 1 a.wyv
+@interface String (More)
+- (void)a;
+@end
+@implementation String (More)
+- (void)a { self = @"b"; }
+-- gives
+error: cannot assign to parameter `self`
+  --> @/a.wyv:8
+== check 1 a.wyv
+@interface String (More)
+- (int)a;
+-- gives
+error: kernel `a` is declared in @interface String but never implemented
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface B (More)
+- (void)a;
+@end
+@implementation B (More)
+- (void)a { self.x = 2; }
+-- gives
+error: `x` of `B` is `readonly`
+  --> @/a.wyv:8
+note: a method of `B` changes it as `_x`
+== check 0 a.wyv
+@interface B (More)
+- (int)a;
+@end
+@implementation B (More)
+- (int)a { _x = 2; return self.x; }
+-- gives
+ok: 0 kernel(s), contracts verified; 2 function(s), checked as they run
+== check 0 a.wyv
+@interface String (More)
+- (UInteger)a;
+@end
+@implementation String (More)
+- (UInteger)a { return self.length; }
+-- gives
+ok: 0 kernel(s), contracts verified; 2 function(s), checked as they run

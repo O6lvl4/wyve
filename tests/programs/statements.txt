@@ -1,0 +1,69 @@
+# statements
+== begins
+@interface T
++ (int)f:(int)a;
+@end
+@implementation T
+== ends
+@end
+int main(void) { return [T f:1]; }
+== run 0 tests/grammar.wyv
+-- gives
+3 2 9 | 4 7 | 14 18 | 12 25 10 0.125
+307 314 328 | 1 0
+== run 0 tests/places.wyv
+-- gives
+1 1
+2 2
+2 0
+2 5 10
+2 5 20
+0 5 20
+1
+2 0
+1
+== check 1 a.wyv
++ (int)f:(int)a { if (a > 1) int b = 2; return 1; }
+-- gives
+error: a variable that is declared here is gone at once: put `{ … }` around what uses it
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { switch (a) { case 1: return 1; } }
+-- gives
+error: not every path returns a value
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { switch (a) { case 1: break; default: return 1; } }
+-- gives
+error: not every path returns a value
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { for (;;) { if (a > 1) break; } }
+-- gives
+error: not every path returns a value
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { switch (a) { case 1: case 1: return 1; default: return 2; } }
+-- gives
+error: this case is already above, so it would never run
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { else return 1; }
+-- gives
+error: an `else` without an `if`
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { continue; }
+-- gives
+error: `continue` outside a loop
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { switch (a) { case 1: continue; default: return 2; } return 1; }
+-- gives
+error: `continue` outside a loop
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (int)f:(int)a { for (int i = 0; i < 3; i++) int b = i; return 1; }
+-- gives
+error: a variable that is declared here is gone at once: put `{ … }` around what uses it
+  --> @/a.wyv:5

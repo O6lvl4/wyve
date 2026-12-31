@@ -1,0 +1,46 @@
+# had at once
+== begins
+@interface N : Object
+@property int key;
+@property (strong) N *next;
+@end
+@implementation N
+@end
+int main(void)
+{
+    N *a = [[N alloc] init];
+    for (int i = 0; i < 9; i++) {
+        @autoreleasepool {
+== ends
+        }
+    }
+    return 0;
+}
+== build 0 a.wyv
+            N *m = [[N alloc] init]; m.key = i; a.next = m;
+-- gives
+in WYVProgram_main: 1 @Wyve$Heap_note_(
+== build 0 a.wyv
+            a.next = [[N alloc] init];
+-- gives
+in WYVProgram_main: 1 @Wyve$Heap_note_(
+== build 0 a.wyv
+            N *m = [[N alloc] init]; if (i > 3) { a.next = m; } else { a.next.next = m; }
+-- gives
+in WYVProgram_main: 1 @Wyve$Heap_note_(
+== build 0 a.wyv
+            N *m = [[N alloc] init]; if (i > 3) { a.next = m; }
+-- gives
+in WYVProgram_main: 2 @Wyve$Heap_note_(
+== build 0 a.wyv
+            N *m = [[N alloc] init]; if (i > 3) { break; } a.next = m;
+-- gives
+in WYVProgram_main: 2 @Wyve$Heap_note_(
+== build 0 a.wyv
+            N *m = [[N alloc] init]; m = a; a.next = m;
+-- gives
+in WYVProgram_main: 2 @Wyve$Heap_note_(
+== build 0 a.wyv
+            N *m = [[N alloc] init]; m.next = a;
+-- gives
+in WYVProgram_main: 2 @Wyve$Heap_note_(

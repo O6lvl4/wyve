@@ -1,0 +1,25 @@
+# why knows every pass
+== why 0 bench/blood/work.wyv
+-- gives
+1+  checks written
+== why 0 tests/counting.wyv
+-- gives
+1+  checks written
+== why 0 tests/everyday.wyv
+-- gives
+1+  checks written
+== why 0 tests/functions.wyv
+-- gives
+1+  checks written
+== why 0 tests/grammar.wyv
+-- gives
+1+  checks written
+== why 0 tests/signed.wyv
+-- gives
+1+  checks written
+== why 0 tests/small.wyv
+-- gives
+1+  checks written
+== why 0 tests/syntax.wyv
+-- gives
+1+  checks written

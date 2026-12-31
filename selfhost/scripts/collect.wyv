@@ -1,4 +1,4 @@
-// Makes small.txt: programs that test.py gave to the compiler, without those that are nearly the same as others.
+// Makes small.txt: programs that the tests gave to the compiler, without those that are nearly the same as others.
 //
 //     wyvec run selfhost/scripts/collect.wyv -- FOLDER        with the programs, as a script in the place of wyvec (WYVEC=…) can keep them
 //

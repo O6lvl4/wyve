@@ -1,0 +1,53 @@
+# strings in structs
+== run 0 tests/named.wyv
+-- gives
+3 [Ann|Lee] red 3
+9 [波|] red 3
+0 [No|Body] blue 2
+2 [No|Body] odd 2
+2 [No|Body] even 2
+3 [Ann|Lee] red 3
+9 [Twin|] red 4
+2 [No|Body] even 2
+70 144
+Bea ee Bea Lee Ann
+red red 1
+Zed 3
+Lee
+e 1
+Lee!
+Bea!
+Lee!
+Lee Lee
+blue/No
+even/No
+even/No
+odd/No
+red/Ann
+red/Ann
+red/Twin
+red/波
+Twin 9
+[] 0
+gold red 波
+red 24
+even 4
+odd 2
+blue 0
+red 3.0
+Ann,Ann,No,No,No,No,Twin,波 Ann
+Twinred red
+波red red
+Annred red
+1 Bea ee
+== run 0 a.wyv
+typedef struct { String name; int n; } P;
+int main(void)
+{
+    int first[2]; first[0] = 4; P p = {@"abc", 1}; @autoreleasepool { P q = p; q.name = @"d"; p.n += first[0]; }
+    p.name = [p.name stringByAppendingString:@"!"];
+    Log(@"%@ %d", p.name, p.n);
+    return 0;
+}
+-- gives
+abc! 5

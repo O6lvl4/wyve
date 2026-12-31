@@ -1,0 +1,192 @@
+# parallel loops
+== begins
+@interface T
+@bounds(xs: n, ys: n)
++ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w;
+@bounds(xs: n)
++ (void)set:(int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(UInteger)n;
++ (int)say:(int)x;
+@end
+@interface P : CLibrary
+@symbol("getpid")
++ (int)processID;
+@end
+@implementation T
++ (void)set:(int *)xs count:(UInteger)n { xs[0] = 1; }
++ (int)sum:(const int *)xs count:(UInteger)n { return xs[0]; }
++ (int)say:(int)x { Log(@"%d", x); return x; }
++ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w
+{
+== ends
+}
+@end
+== check 0 a.wyv
+    Int64 s = [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)ys[i]; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 14 function(s), checked as they run
+== check 0 a.wyv
+    Int64 s = [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)[T sum:ys count:n]; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 14 function(s), checked as they run
+== check 1 a.wyv
+    Int64 s = [Parallel sumInt64Count:n body:^Int64(UInteger i) { xs[i] = 1; return 1; }];
+-- gives
+error: this block gives a value to add, and cannot write to `xs`: do that in `forCount:body:`
+  --> @/a.wyv:20
+== check 1 a.wyv
+    Int64 s = [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)[T say:1]; }];
+-- gives
+error: a parallel loop cannot do this: `say:` writes to an array
+  --> @/a.wyv:20
+note: several threads would do it at the same time
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i] = ys[i]; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i] += 1; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[2 * i] = 1; xs[2 * i + 1] = 2; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i + 5] = ys[n - 1 - i]; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { for (UInteger j = 0; j < w; j++) { xs[i * w + j] = 1; } }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { UInteger k = i * 4; xs[k + 3] = xs[k]; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i] = [T sum:ys count:n]; }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { for (UInteger j = 0; j < 4; j++) { xs[i * 4 + j] = 1; } }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 0 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { if (ys[i] > 0) { xs[i] = 1; } else { xs[i] = 2; } }];
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[0] = 1; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i + 1] = xs[i]; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one reads the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[(UInteger)ys[i]] = 1; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i / 2] = 1; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[2 * i] = 1; xs[i] = 2; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { for (UInteger j = 0; j <= w; j++) { xs[i * w + j] = 1; } }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { for (UInteger j = 0; j < 5; j++) { xs[i * 4 + j] = 1; } }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i * w] = 1; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i] = [T sum:xs count:n]; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one reads the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { UInteger k = i; if (ys[i] > 0) { k = 3; } xs[k] = 1; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { UInteger j = 0; while (j < w) { j += 1; xs[i * w + j] = 1; } }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[n - i] = 1; xs[i] = 2; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[4 * i] = xs[4 * i + 4]; }];
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one reads the same place
+  --> @/a.wyv:20
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { [T set:xs count:n]; }];
+-- gives
+error: a parallel loop cannot do this: `set:count:` writes to an array
+  --> @/a.wyv:20
+note: several threads would do it at the same time
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i] = [T say:1]; }];
+-- gives
+error: a parallel loop cannot do this: `say:` writes to an array
+  --> @/a.wyv:20
+note: several threads would do it at the same time
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { Log(@"x"); }];
+-- gives
+error: a parallel loop cannot do this: `Output_print_` reaches out of the program
+  --> @/a.wyv:20
+note: several threads would do it at the same time
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { xs[i] = [P processID]; }];
+-- gives
+error: a parallel loop cannot do this: `processID` is a function of C, and nobody knows what it does
+  --> @/a.wyv:20
+note: several threads would do it at the same time
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { n = 2; }];
+-- gives
+error: a block gets a copy of `n`, so it cannot change it; what it finds can go in an array that grows
+  --> @/a.wyv:20
+== check 1 a.wyv
+    [Parallel forCount:n body:^(UInteger i) { [Parallel forCount:3 body:^(UInteger j) { }]; }];
+-- gives
+error: a parallel loop cannot do this: `forCount_body_$T_f_and_count_by_$block1$block2` is a parallel loop itself
+  --> @/a.wyv:20
+note: several threads would do it at the same time

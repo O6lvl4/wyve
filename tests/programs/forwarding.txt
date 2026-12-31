@@ -1,0 +1,163 @@
+# forwarding
+== begins
+@protocol Engine
+@property int used;
+- (int)power:(int)x;
+@end
+== ends
+@end
+int main(void) { return 0; }
+== run stops tests/forwarding.wyv
+-- gives
+memory 3 3 20
+5 3 20
+9 7 4
+10 memory
+2 0.0
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+
+-- gives
+error: `Car` says that it is a `Engine`, and has no `- used`, `- power:`
+  --> @/a.wyv:11
+note: the protocol is at line 1
+== check 0 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 1 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object 
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }
+-- gives
+error: `Car` keeps no protocol, and only the methods of one are passed on: `@interface Car : … <Engine>`
+  --> @/a.wyv:16
+== check 0 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return _engine; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 1 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.size; }
+-- gives
+error: `Car` has no property `size` that is an object or a struct, so nothing can go there
+  --> @/a.wyv:16
+== check 1 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.motor; }
+-- gives
+error: `Car` has no property `motor` that is an object or a struct, so nothing can go there
+  --> @/a.wyv:16
+== check 1 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }
+-- gives
+error: `Car` says twice where its messages go
+  --> @/a.wyv:16
+note: the other is at line 16
+== check 3 a.wyv
+@interface D : Object <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Object <Engine>
+@property (strong) D *engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { if (self.size) { return self.engine; } return nil; }
+-- gives
+unsupported: it can only return one property, `{ return self.engine; }`, as where a message goes is known when compiling. Anything else is not implemented yet
+  --> @/a.wyv:16
+== check 1 a.wyv
+@interface D : Struct <Engine>
+@property int used;
+@end
+@implementation D
+- (int)power:(int)x { return x * 5; }
+@end
+@interface Car : Struct <Engine>
+@property D engine;
+@property int size;
+@end
+@implementation Car
+- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }
+-- gives
+error: `Car` says that it is a `Engine`, and has no `- used`
+  --> @/a.wyv:11
+note: the protocol is at line 1
