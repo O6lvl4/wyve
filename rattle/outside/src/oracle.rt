@@ -478,7 +478,7 @@ impl<'a> Frame<'a> {
             }
             return Ok(packed::size_of_all(kind, &all));
         }
-        if kind != Number::Int {
+        if kind != Number::Int && packed::of_others(&p.how).is_none() {
             // the first that is over all before it, and over what there was
             let mut best = self.eval(m, &p.with[0])?;
             let mut said = u64::MAX;

@@ -56,6 +56,11 @@
 + (void)plainUp:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
 @bounds(xs: n, ys: n, out: n)
 + (void)plainDown:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
++ (Int64)ownSteps;
++ (Int64)ownCuts;
++ (Int64)ownShortCuts;
++ (Int64)ownPlain;
++ (Int64)ownGroups;
 @end
 
 @implementation Marked
@@ -170,5 +175,55 @@
 + (void)plainDown:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
 {
     if (n > 0) { UInt32 s = k; for (UInteger i = n; i > 0; i--) { s += xs[i - 1]; } out[0] = s; }
+}
+// Long enough for the marks, with nothing given: so what these come to is held against the model, too.
++ (Int64)ownSteps
+{
+    Int64 xs[150];
+    Int64 to[150];
+    for (UInteger i = 0; i < 150; i++) { xs[i] = (Int64)i * 3000000000 - 7; }
+    Int64 s = 0;
+    for (UInteger i = 0; i < 150; i++) { to[i] = xs[i] * 3 - 1; }
+    for (UInteger i = 0; i < 150; i++) { s = s ^ (to[i] + (Int64)i); }
+    return s;
+}
++ (Int64)ownCuts
+{
+    double xs[150];
+    Int64 to[150];
+    for (UInteger i = 0; i < 150; i++) { xs[i] = (double)(int)i * 2.5 - 100.0; }
+    Int64 s = 0;
+    for (UInteger i = 0; i < 150; i++) { to[i] = (Int64)xs[i]; }
+    for (UInteger i = 0; i < 150; i++) { s = s ^ (to[i] * 1000 + (Int64)i); }
+    return s;
+}
++ (Int64)ownShortCuts
+{
+    float xs[150];
+    int to[150];
+    for (UInteger i = 0; i < 150; i++) { xs[i] = (float)(int)i * 1.5f; }
+    Int64 s = 0;
+    for (UInteger i = 0; i < 150; i++) { to[i] = (int)xs[i]; }
+    for (UInteger i = 0; i < 150; i++) { s = s ^ ((Int64)to[i] * 99 + (Int64)i); }
+    return s;
+}
++ (Int64)ownPlain
+{
+    UInt32 xs[270];
+    UInt32 to[270];
+    for (UInteger i = 0; i < 270; i++) { xs[i] = (UInt32)i * 5; }
+    Int64 s = 0;
+    for (UInteger i = 0; i < 270; i++) { to[i] = xs[i] + 9; }
+    for (UInteger i = 0; i < 270; i++) { s = s ^ ((Int64)to[i] * 77 + (Int64)i); }
+    return s;
+}
++ (Int64)ownGroups
+{
+    int xs[270];
+    for (UInteger i = 0; i < 270; i++) { xs[i] = (int)i * 7 - 90; }
+    Int64 s = 0;
+    for (UInteger c = 0; c < 90; c++) { int t = 0; for (UInteger r = 0; r < 3; r++) { t += xs[c * 3 + r]; } xs[c] = t; }
+    for (UInteger i = 0; i < 270; i++) { s = s ^ ((Int64)xs[i] * 101 + (Int64)i); }
+    return s;
 }
 @end
