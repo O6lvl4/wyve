@@ -101,6 +101,8 @@
     BOOL isJoined = NO; @autoreleasepool { isJoined = [w join]; }
     if (!isJoined) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
     Flat *p = nil; @autoreleasepool { p = [Parsed from:w sources:self.sources]; }
+    // they are read: a message needs only the texts of the files
+    for (Source *f in files.files) { f.tokens = [MutableArray array]; }
     if (self.isCommand) { 
         p.narrow = self.isNarrow; p.x86 = !self.isNarrow && [Host isX86]; p.masked = !self.isNarrow && [Host aim].isMasked; [p.here removeAllObjects];
         if (!self.isNarrow) { [p.here addObjectsFromArray:[Host ownFeatures]]; }
