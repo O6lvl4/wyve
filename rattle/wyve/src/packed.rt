@@ -28,6 +28,11 @@ pub fn enough(how: &str) -> u64 {
         _ => 80,
     }
 }
+/// The same where a round adds up several numbers: the more of them, the sooner it is worth it.
+pub fn enough_of_sums(how: &str) -> u64 {
+    let steps = how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs")).count() as u64;
+    (224 / steps.max(1)).max(32).min(enough(how))
+}
 /// As many products are tried first
 pub const FIRST: u64 = 256;
 /// The words that add up products, which are not of one element
@@ -380,6 +385,11 @@ impl Words {
     /// `None`: there is nothing to ask, so that LLVM does as well with the loop as it is, or it would be too much.
     pub fn text(&self) -> Option<String> {
         if self.asks && self.all.len() <= 24 && self.from.len() <= 4 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
+    }
+
+    /// The same for what was added up on the way, which may be of more elements.
+    pub fn long_text(&self) -> Option<String> {
+        if self.asks && self.all.len() <= 48 && self.from.len() <= 16 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
     }
 
     fn word(&mut self, w: &str) {

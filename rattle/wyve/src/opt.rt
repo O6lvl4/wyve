@@ -976,6 +976,32 @@ fn late(t: Number, c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     Some(branch(left(i, h, FEW), slow.clone(), few))
 }
 
+/// From how many rounds on it is worth it, and a loop that adds up a few numbers in each round and stores them, if it is one for which the processor marks what does not fit.
+/// That takes no more than C needs, however large the numbers are.
+fn marked_sums(f: &Fun, how: Asking, s: &Code) -> Option<(u64, Code)> {
+    if how != Asking::Pairs {
+        return None;
+    }
+    let mut parts = Vec::new();
+    crate::sweep::listed(s, &mut parts);
+    let at = parts.iter().position(|s| matches!(s, Code::While(_, _)))?;
+    let Code::While(c, b) = parts[at] else { return None };
+    let all = written_out(f, c, b, false, true)?;
+    let mut from = None;
+    all.each(&mut |s| match s {
+        Code::Packed(p) if p.to.is_some() => from = Some((crate::packed::enough_of_sums(&p.how), p.from.len())),
+        _ => {}
+    });
+    // of more than four that lie next to each other C reads each vector once, and the function would read it several times
+    let (from, many) = from?;
+    if many > 4 && crate::sweep::has_window(b) {
+        return None;
+    }
+    let mut out: Vec<Code> = parts.iter().map(|s| (*s).clone()).collect();
+    out[at] = all;
+    Some((from, out.into_iter().fold(Code::Skip, |all, s| crate::sweep::joined(all, s))))
+}
+
 /// Is there a function with a mark for numbers that are no `int`s?
 fn marks_others(s: &Code) -> bool {
     let mut any = false;
@@ -1005,6 +1031,13 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                 let quick = match small_nest(&n, how == Asking::Pairs) {
                     Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
                     None => quick,
+                };
+                let quick = match (marked_sums(f, how, &n.all), c) {
+                    (Some((from, all)), Val::Cmp(WORD, Op::Lt, at, to)) => {
+                        let left = bin(Op::WrapSub, (**to).clone(), (**at).clone());
+                        branch(cmp(WORD, Op::Lt, left, u64_of(from)), quick, all)
+                    }
+                    _ => quick,
                 };
                 let quick = n.asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                 // it is over then, if all that was so
