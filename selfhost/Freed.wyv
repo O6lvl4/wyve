@@ -31,6 +31,32 @@
 + (MutableArray<Code *> *)round:(Array<Code *> *)b counter:(String *)i;
 @end
 
+/// How often the loops come to the same place: once; once, but the innermost loop goes down a column or takes larger steps; as two of them go on along it, about
+/// as often as the inner one has rounds; or in each round of a loop that it does not rest on
+typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
+
+/// The places of an array that a statement comes to
+@interface Visit : Object
+@property Number type;
+@property (copy) String *array;
+@property (strong) Val *least;
+@property (strong) Val *most;
+@property BOOL writes;
+@property Again again;
+/// For `AlongAgain`: how many rounds the inner loop has, if that is known
+@property BOOL hasRounds;
+@property UInt64 rounds;
+@end
+
+/// A loop around, by its counter; or a number, and on which counters it rests
+@interface Resting : Object
+@property (copy) String *name;
+@property BOOL hasRounds;
+@property UInt64 rounds;
+@property (strong) MutableArray<String *> *on;
++ (Resting *)of:(String *)x;
+@end
+
 @interface Freed : Object
 /// What is set anywhere in the loops
 @property (strong) MutableArray<String *> *set;
@@ -38,6 +64,11 @@
 @property (strong) MutableArray<Going *> *known;
 @property (strong) MutableArray<Val *> *asks;
 @property UInteger freed;
+@property (strong) MutableArray<Visit *> *visits;
+/// How many rounds each loop has at most, in the order in which they stand. With 0 bits: nobody can say
+@property (strong) MutableArray<Going *> *rounds;
+@property (strong) MutableArray<Resting *> *around;
+@property (strong) MutableArray<Resting *> *rests;
 - (instancetype)init;
 /// The same with what is known to be a number worked out
 + (Val *)plain:(Op)op of:(Val *)a and:(Val *)b;
@@ -61,8 +92,14 @@
 /// The same, but nothing is asked for in vain.
 - (Going *)attempt:(Val *)e;
 - (void)demandOnly:(UInteger)asked;
+/// The counters that `e` rests on
+- (void)counters:(Val *)e into:(MutableArray<String *> *)out;
+/// The variables that are added up in it
++ (void)steps:(Val *)e into:(MutableArray<String *> *)out;
+/// Is a loop around in which it stays the same, do two go on along it, or is what follows in the innermost not next to it?
+- (void)comesAgain:(Val *)at to:(Visit *)v;
 /// `at` without its checks, if it is known to be within once all has been asked; `nil` if not
-- (Val *)place:(Val *)at of:(String *)a length:(String *)n;
+- (Val *)place:(Val *)at type:(Number)t of:(String *)a length:(String *)n writes:(BOOL)writes;
 - (Val *)freedValue:(Val *)e;
 - (MutableArray<Code *> *)freedCodes:(Array<Code *> *)all;
 /// A loop. Of its counter it is known from where to where it goes, if it begins at something known and goes up by one.
@@ -70,11 +107,20 @@
 /// `while (c) b` with a loop in it: what has to hold before it so that its places are within is in `asks`, and `out` gets the same loop without asking. `nil`
 /// if it is not for that
 + (Freed *)nest:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
+/// The same for a loop with none in it
++ (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
++ (Freed *)known:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
 @end
 
 @implementation Going
 + (Going *)from:(Val *)least to:(Val *)most bits:(UInteger)bits value:(Val *)v { Going *e = [[Going alloc] init]; e.name = @""; e.least = least; e.most = most; e.bits = bits; e.value = v; return e; }
 - (Going *)named:(String *)x { Going *e = [Going from:self.least to:self.most bits:self.bits value:self.value]; e.name = x; return e; }
+@end
+
+@implementation Visit
+@end
+@implementation Resting
++ (Resting *)of:(String *)x { Resting *r = [[Resting alloc] init]; r.name = x; r.on = [MutableArray array]; return r; }
 @end
 
 @implementation Counts
@@ -105,7 +151,7 @@
 @end
 
 @implementation Freed
-- (instancetype)init { self.known = [MutableArray array]; self.asks = [MutableArray array]; self.set = [MutableArray array]; return self; }
+- (instancetype)init { self.visits = [MutableArray array]; self.rounds = [MutableArray array]; self.around = [MutableArray array]; self.rests = [MutableArray array]; self.known = [MutableArray array]; self.asks = [MutableArray array]; self.set = [MutableArray array]; return self; }
 + (Val *)plain:(Op)op of:(Val *)a and:(Val *)b
 {
     BOOL x = a.kind == LitVal; BOOL y = b.kind == LitVal;
@@ -216,7 +262,34 @@
     if (bits > 62) { return nil; }
     return [Going from:[Freed plain:op of:a.least and:b.least] to:[Freed plain:op of:a.most and:b.most] bits:bits value:[Val make:op of:a.value and:b.value]];
 }
-- (Val *)place:(Val *)at of:(String *)a length:(String *)n
+- (void)counters:(Val *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == VarVal && e.type == UInt64Number) {
+        Resting *r = nil; for (Resting *x in self.rests) { if (!r && [x.name isEqualToString:e.name]) { r = x; } }
+        if (r != nil) { for (Resting *x in self.around) { if ([x.name isEqualToString:e.name]) { r = nil; break; } } }
+        if (r != nil) { [out addObjectsFromArray:r.on]; } else { [out addObject:e.name]; }
+    }
+    for (Val *a in e.parts) { [self counters:a into:out]; }
+}
++ (void)steps:(Val *)e into:(MutableArray<String *> *)out
+{
+    if (e.type != UInt64Number) { return; }
+    if (e.kind == VarVal) { [out addObject:e.name]; }
+    if (e.kind == BinVal && (e.op == Add || e.op == WrapAdd || e.op == Sub || e.op == WrapSub)) { [Freed steps:e.parts[0] into:out]; [Freed steps:e.parts[1] into:out]; }
+}
+- (void)comesAgain:(Val *)at to:(Visit *)v
+{
+    MutableArray<String *> *on = [MutableArray array]; [self counters:at into:on]; MutableArray<String *> *steps = [MutableArray array]; [Freed steps:at into:steps];
+    UInteger along = 0; BOOL isAlways = NO; Resting *last = nil; BOOL isDown = NO;
+    for (Resting *i in self.around) {
+        isDown = ![steps containsObject:i.name];
+        if (!isDown) { along += 1; last = i; }
+        if (![on containsObject:i.name]) { isAlways = YES; }
+    }
+    v.again = isAlways ? AlwaysAgain : along > 1 ? AlongAgain : isDown ? DownAgain : OnceAgain;
+    if (v.again == AlongAgain && last) { v.hasRounds = last.hasRounds; v.rounds = last.rounds; }
+}
+- (Val *)place:(Val *)at type:(Number)t of:(String *)a length:(String *)n writes:(BOOL)writes
 {
     if ([n isEqualToString:@"#within"]) { return nil; }
     UInteger asked = self.asks.count; MutableArray<Val *> *below = [Freed belowCount:at]; Val *count = nil;
@@ -225,13 +298,14 @@
     if (s == nil) { [self demandOnly:asked]; return nil; }
     if (count != nil) { [self demand:[Val compare:UInt64Number with:Less of:s.most and:count]]; }
     [self demand:[Val compare:UInt64Number with:Less of:s.most and:[Val size:a length:n]]]; self.freed += 1;
+    Visit *v = [[Visit alloc] init]; v.type = t; v.array = a; v.least = s.least; v.most = s.most; v.writes = writes; [self comesAgain:s.value to:v]; [self.visits addObject:v];
     return s.value;
 }
 - (Val *)freedValue:(Val *)e
 {
     if (e.kind == BinVal && e.type == UInt64Number) { Going *s = [self attempt:e]; if (s != nil) { return s.value; } }
     if (e.kind == LoadVal) {
-        Val *at = [self place:e.parts[0] of:e.name length:e.limit];
+        Val *at = [self place:e.parts[0] type:e.type of:e.name length:e.limit writes:NO];
         if (at != nil) { return [Val load:e.type from:e.name length:@"#within" at:at]; }
     }
     if (e.kind == ConvVal && e.type == UInt64Number && e.to == IntNumber) {
@@ -254,11 +328,16 @@
         if (c.kind == SetCode) {
             Going *s = nil; if (c.type == UInt64Number) { s = [self attempt:c.values[0]]; }
             Val *v = nil; if (s == nil) { v = [self freedValue:c.values[0]]; } else { v = s.value; }
+            if (s != nil) {
+                Resting *r = [Resting of:c.name]; [self counters:s.value into:r.on]; MutableArray<Resting *> *left = [MutableArray array];
+                for (Resting *x in self.rests) { if (![x.name isEqualToString:c.name]) { [left addObject:x]; } }
+                [left addObject:r]; self.rests = left;
+            }
             if (c.type == UInt64Number) { MutableArray<String *> *gone = [MutableArray array]; [gone addObject:c.name]; [self forget:gone]; }
             if (s != nil) { [self.known addObject:[s named:c.name]]; }
             [out addObject:[Code set:c.type name:c.name to:v]];
         } else if (c.kind == StoreCode) {
-            Val *at = [self place:c.values[0] of:c.name length:c.limit]; String *n = c.limit; if (at == nil) { at = [self freedValue:c.values[0]]; } else { n = @"#within"; }
+            Val *at = [self place:c.values[0] type:c.type of:c.name length:c.limit writes:YES]; String *n = c.limit; if (at == nil) { at = [self freedValue:c.values[0]]; } else { n = @"#within"; }
             [out addObject:[Code store:c.type into:c.name length:n at:at value:[self freedValue:c.values[1]]]];
         } else if (c.kind == IfCode) {
             Code *new = [Code when:[self freedValue:c.values[0]]]; MutableArray<Going *> *was = [MutableArray array]; [was addObjectsFromArray:self.known];
@@ -280,18 +359,24 @@
         if (![inside containsObject:t.counter] && ![Freed does:t.end read:gone]) { to = [self attempt:t.end]; }
     }
     [self forget:gone]; Code *new = [Code make:WhileCode];
-    if (to == nil) { [new.values addObject:[self freedValue:c]]; [new.body addObjectsFromArray:[self freedCodes:b]]; [self forget:gone]; return new; }
+    if (to == nil) { [self.rounds addObject:[Going from:[Val count:0] to:[Val count:0] bits:0 value:nil]]; [new.values addObject:[self freedValue:c]]; [new.body addObjectsFromArray:[self freedCodes:b]]; [self forget:gone]; return new; }
     // the last round has `i + less + 1 == end`; where there is none this goes round, and is no place
     Val *last = [Freed plain:WrapSub of:to.most and:[Val count:t.less + 1]]; Val *i = [Val var:UInt64Number name:t.counter];
+    // one more than there can be, so that it is not 0
+    Val *rounds = [Freed plain:WrapAdd of:[Freed plain:WrapSub of:last and:from.least] and:[Val count:2]]; Resting *own = [Resting of:t.counter];
+    if (rounds.kind == LitVal) { own.hasRounds = YES; own.rounds = rounds.bits == 0 ? ~(UInt64)0 : rounds.bits - 1; }
+    [self.rounds addObject:[Going from:rounds to:rounds bits:MAX(from.bits, to.bits) + 1 value:rounds]]; [self.around addObject:own];
     [self.known addObject:[[Going from:from.least to:last bits:MAX(from.bits, to.bits) value:i] named:t.counter]];
     [new.values addObject:[Val compare:UInt64Number with:Less of:(t.less > 0 ? [Val make:WrapAdd of:i and:[Val count:t.less]] : i) and:to.value]];
-    [new.body addObjectsFromArray:[self freedCodes:round]]; [self forget:gone];
+    [new.body addObjectsFromArray:[self freedCodes:round]]; [self.around removeLastObject]; [self forget:gone];
     [new.body addObject:[Code set:UInt64Number name:t.counter to:[Val make:WrapAdd of:i and:[Val count:1]]]]; return new;
 }
-+ (Freed *)nest:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out
++ (Freed *)nest:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? [Freed known:c body:b into:out] : nil; }
++ (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? nil : [Freed known:c body:b into:out]; }
++ (Freed *)known:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out
 {
     // more than 48, and the loops would be long to have twice
-    if ([Freed size:b] > 48 || ![Freed hasLoop:b]) { return nil; }
+    if ([Freed size:b] > 48) { return nil; }
     Counts *t = [Counts of:c];
     if (t == nil) { return nil; }
     Freed *f = [[Freed alloc] init]; f.set = [Freed sets:b]; Val *start = [Val var:UInt64Number name:t.counter];
