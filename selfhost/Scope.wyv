@@ -4,7 +4,7 @@
 #import "Lexer.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
-#import "Program.wyv"
+#import "Walk.wyv"
 
 /// The variables, and what each holds: `[int` an array, `[+int` one that may grow, `{int` a dictionary, `Ball` a struct, `?` a number.
 /// The last one of a name counts, so what a body adds is taken away after it with `count`.

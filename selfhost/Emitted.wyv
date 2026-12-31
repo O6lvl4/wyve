@@ -120,6 +120,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property BOOL hasUnit;
 /// Does it load only the bytes that it is told to, as fast as any?
 @property BOOL isMasked;
+/// For WebAssembly or a machine without a system: nothing is done with many marks at once.
+@property BOOL isAlone;
 /// Does a vector of 64 bytes take less than two of 32?
 @property BOOL isFull;
 @property Scatter scatter;
@@ -1652,7 +1654,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         String *which = onUnit ? [Tiles unitGuard:tiled given:given] : [Tiles guard:tiled given:given]; [first appendString:which];
         for (String *l in [first componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
     }
-    if (f.accel > 3 && [Matrix isMarks:f]) { Scanned *u = [Scanned marksOf:f by:self]; Array<String *> *once = [u allAtOnce]; for (String *l in once) { [self line:l]; } }
+    if (!self.isAlone && f.accel > 3 && [Matrix isMarks:f]) { Scanned *u = [Scanned marksOf:f by:self]; Array<String *> *once = [u allAtOnce]; for (String *l in once) { [self line:l]; } }
     // up to here it is where things are, and from here on what is done
     UInteger start = self.lines.count; MutableSet<String *> *sizes = [MutableSet set];
     for (NamePair b in f.bounds) {

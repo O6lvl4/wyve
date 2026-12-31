@@ -1,0 +1,378 @@
+// `wyvec add` and `wyvec fetch`: the only two commands that use the network. Git is asked for the files of a tagged commit, and nothing of the package is
+// run. There is no checkout: the contents are read out of an empty repository without hooks, and only of `.wyv` files. `fetch.rt` in the version in Rattle.
+
+#import "Paths.wyv"
+#import "Lexer.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Overall.wyv"
+#import "Kernels.wyv"
+#import "Functions.wyv"
+#import "Assembled.wyv"
+#import "Manifest.wyv"
+#import "Hash.wyv"
+#import "Files.wyv"
+#import "Said.wyv"
+#import "Compiler.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+/// A file of a package
+@interface Fetched : Struct
+@property String *path;
+@property String *text;
+@end
+
+/// What a package can do to the world, and how many times its callers promise that arrays do not overlap
+@interface Powers : Object
+@property (strong) MutableArray<String *> *all;
+@property UInteger asks;
+- (instancetype)init;
+- (String *)described;
+@end
+
+/// What is known about the packages so far
+@interface Shelf : Object
+@property (copy) String *store;
+@property (copy) String *root;
+/// As `Package.lock` was, whose hashes have to stay true
+@property (strong) MutableArray<Locked> *locked;
+@property (strong) MutableArray<Locked> *got;
+/// Asked for so far: the highest version of each, and what was looked at
+@property (strong) MutableArray<Locked> *chosen;
+@property (strong) MutableArray<String *> *seen;
+/// Why it cannot go on. Nothing is done after that.
+@property (copy) String *why;
+- (instancetype)init;
+- (BOOL)failed;
+- (void)stop:(String *)why;
++ (int)fetch;
++ (int)add:(String *)address version:(String *)version;
+- (BOOL)openShelf;
+- (void)addPackage:(String *)address version:(String *)version;
+- (void)fetchAll;
+/// What git prints, or an empty text after a failure
+- (String *)git:(String *)arguments in:(String *)folder;
+- (Version)latestOf:(String *)address;
++ (BOOL)isAllowed:(String *)path;
+- (void)download:(String *)address version:(Version)v in:(String *)folder into:(MutableArray<Fetched> *)out;
++ (String *)hashOf:(Array<Fetched> *)files;
+- (void)readBelow:(String *)folder path:(String *)path into:(MutableArray<Fetched> *)out;
+/// The package at an address, from this machine or from its tag, held to its hash if that is known. What it requires is not looked at.
+- (Manifest)obtain:(String *)address version:(Version)v;
+- (void)keep:(Array<Fetched> *)files in:(String *)folder;
+- (Manifest)manifestAt:(String *)file shown:(String *)shown;
+- (Manifest)manifestOf:(String *)text shown:(String *)shown;
+- (void)visit:(Manifest)m in:(String *)folder;
+/// All that is required, as Go does it: of each package the highest of the versions that anyone asks for, and never a higher one, so that the answer is
+/// always the same.
+- (MutableArray<Locked> *)resolve:(Manifest)m;
+- (Powers *)powersOf:(Locked)l among:(Array<Locked> *)all;
++ (void)abilities:(Array<String *> *)symbols into:(MutableArray<String *> *)out;
++ (String *)written:(Array<Locked> *)all;
+- (void)replace:(String *)file with:(String *)text;
+@end
+
+@implementation Powers
+- (instancetype)init { self.all = [MutableArray array]; return self; }
+- (String *)described
+{
+    Array<String *> *all = self.all;
+    String *s = all.count == 0 ? @"it only computes: it cannot print, or touch files or the network" : [String stringWithFormat:@"it can %@, and do nothing else outside its own memory", [all componentsJoinedByString:@", "]];
+    return self.asks > 0 ? [String stringWithFormat:@"%@\n  callers promise %zu times that arrays do not overlap (`restrict`)", s, self.asks] : s;
+}
+@end
+
+@implementation Shelf
+- (instancetype)init
+{
+    self.store = @""; self.root = @""; self.why = @""; self.locked = [MutableArray array]; self.got = [MutableArray array]; self.chosen = [MutableArray array]; self.seen = [MutableArray array]; return self;
+}
+- (BOOL)failed { return self.why.length > 0; }
+- (void)stop:(String *)why { if (self.why.length == 0) { self.why = why; } }
+- (BOOL)openShelf
+{
+    String *at = [Host realOf:@"."];
+    while (![File fileExistsAtPath:[Path join:at with:@"Package.wyv"]]) {
+        UInteger end = at.length; while (end > 0 && at[end - 1] != '/') { end -= 1; }
+        if (at.length <= 1) { [self stop:@"there is no `Package.wyv` in this folder or one above it"]; return NO; }
+        at = end <= 1 ? @"/" : [at substringToIndex:end - 1];
+    }
+    self.root = at; self.store = [Loader storeFolder];
+    if (self.store.length == 0) { [self stop:@"there is no place for fetched packages; WYVE_PACKAGES can name one"]; return NO; }
+    String *file = [Path join:at with:@"Package.lock"]; Result<String *> *text = [String stringWithContentsOfFile:file];
+    if (text.ok) { MutableArray<Locked> *all = [MutableArray array]; String *why = [Manifest lock:text.value into:all]; if (why.length > 0) { [self stop:why]; return NO; } for (Locked l in all) { [self.locked addObject:l]; } }
+    return YES;
+}
++ (int)fetch
+{
+    Shelf *s = [[Shelf alloc] init]; if ([s openShelf]) { [s fetchAll]; }
+    if ([s failed]) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", s.why]]; return 1; }
+    return 0;
+}
++ (int)add:(String *)address version:(String *)version
+{
+    String *a = address; if ([a hasPrefix:@"https://"]) { a = [a substringFromIndex:8]; }
+    if ([a hasSuffix:@"/"]) { a = [a substringToIndex:a.length - 1]; }
+    if ([a hasSuffix:@".git"]) { a = [a substringToIndex:a.length - 4]; }
+    if (![Manifest isAddress:a]) { [Host tell:[String stringWithFormat:@"wyvec: `%@` is not an address like github.com/someone/physics\n", a]]; return 1; }
+    Shelf *s = [[Shelf alloc] init]; if ([s openShelf]) { [s addPackage:a version:version]; }
+    if ([s failed]) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", s.why]]; return 1; }
+    return 0;
+}
+- (String *)git:(String *)arguments in:(String *)folder
+{
+    if ([self failed]) { return @""; }
+    // To ask for a password there would be nobody, and what a surrounding git says of its own repository is not about this one.
+    String *said = [folder stringByAppendingString:@"/said"]; String *wrong = [folder stringByAppendingString:@"/wrong"];
+    int status = [Host status:[String stringWithFormat:@"env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY GIT_TERMINAL_PROMPT=0 LC_ALL=C git -c core.hooksPath=/dev/null -c protocol.ext.allow=never -C %@ %@ >%@ 2>%@",
+        [Shell quoted:folder], arguments, [Shell quoted:said], [Shell quoted:wrong]]];
+    String *first = [arguments componentsSeparatedByString:@" "][0];
+    if (status == 127) { [self stop:[String stringWithFormat:@"git %@ failed:\nthere is no git", first]]; return @""; }
+    if (status != 0) {
+        Result<String *> *w = [String stringWithContentsOfFile:wrong]; String *text = w.ok ? w.value : @""; while ([text hasSuffix:@"\n"]) { text = [text substringToIndex:text.length - 1]; }
+        [self stop:[String stringWithFormat:@"git %@ failed:\n%@", first, text]]; return @"";
+    }
+    Result<String *> *r = [String stringWithContentsOfFile:said]; if (!r.ok) { [self stop:@"what git says cannot be read"]; return @""; }
+    if (![Manifest isText:r.value]) { [self stop:@"it is not text"]; return @""; }
+    return r.value;
+}
+- (Version)latestOf:(String *)address
+{
+    String *folder = [Shell folder]; Version best = [Version new]; String *out = [self git:[@"ls-remote --tags --refs -- " stringByAppendingString:[Shell quoted:[@"https://" stringByAppendingString:address]]] in:folder];
+    for (String *l in [out componentsSeparatedByString:@"\n"]) {
+        Array<String *> *two = [l componentsSeparatedByString:@"\trefs/tags/v"]; if (two.count != 2) { continue; }
+        Version v = [Version read:two[1]]; if (!v.ok) { continue; }
+        if (!best.ok || [best atMost:v]) { best = v; }
+    }
+    [Shell remove:folder]; if (!best.ok) { [self stop:[String stringWithFormat:@"%@ has no version: that is a tag like `v1.0.0`", address]]; }
+    return best;
+}
+/// May a file of a package be called this? Its path becomes one on this machine.
++ (BOOL)isAllowed:(String *)path
+{
+    Array<String *> *parts = [path componentsSeparatedByString:@"/"]; if (path.length > 300 || parts.count > 20) { return NO; }
+    for (String *s in parts) { if (s.length == 0 || [s hasPrefix:@"."] || [s hasPrefix:@"-"]) { return NO; } }
+    for (UInteger i = 0; i < path.length; i++) { Byte c = path[i]; if (c < 32 || c == '\\' || c == ':' || c == 127) { return NO; } }
+    return YES;
+}
+- (void)download:(String *)address version:(Version)v in:(String *)folder into:(MutableArray<Fetched> *)out
+{
+    String *is = [v shown]; String *tag = [@"refs/tags/v" stringByAppendingString:is]; String *repository = [folder stringByAppendingString:@"/git"];
+    if (![File createDirectoryAtPath:repository]) { [self stop:@"there is no place for what is fetched"]; return; }
+    [self git:@"init --quiet --bare --template= ." in:repository];
+    [self git:[String stringWithFormat:@"fetch --quiet --depth=1 --no-tags --no-recurse-submodules -- %@ %@:%@", [Shell quoted:[@"https://" stringByAppendingString:address]], tag, tag] in:repository];
+    String *tree = [self git:[String stringWithFormat:@"ls-tree -r -l -z --full-tree '%@^{commit}'", tag] in:repository]; if ([self failed]) { return; }
+    MutableArray<String *> *paths = [MutableArray array]; MutableArray<String *> *objects = [MutableArray array]; UInt64 size = 0; BOOL has = NO;
+    for (String *e in [tree componentsSeparatedByString:@"\0"]) {
+        // mode, kind, object, size, a tab and the path
+        UInteger tab = [Around find:@"\t" in:e from:0]; if (tab == e.length) { continue; }
+        String *path = [e substringFromIndex:tab + 1]; MutableArray<String *> *info = [MutableArray array];
+        for (String *w in [[e substringToIndex:tab] componentsSeparatedByString:@" "]) { if (w.length > 0) { [info addObject:w]; } }
+        if (info.count != 4) { continue; }
+        if (![info[1] isEqualToString:@"blob"] || ![path hasSuffix:@".wyv"]) { continue; }
+        // a link would lead who knows where
+        if (![info[0] isEqualToString:@"100644"] && ![info[0] isEqualToString:@"100755"]) { [self stop:[String stringWithFormat:@"`%@` in %@ v%@ is not an ordinary file", path, address, is]]; return; }
+        if (![Shelf isAllowed:path]) { [self stop:[String stringWithFormat:@"%@ v%@ has a file with a name that is not allowed: \"%@\"", address, is, path]]; return; }
+        Result<Integer> *n = [info[3] parseInteger]; if (n.ok) { if (n.value > 0) { size += (UInt64)n.value; } }
+        if (paths.count >= 5000 || size > 50000000) { [self stop:[String stringWithFormat:@"%@ v%@ is too large for a package", address, is]]; return; }
+        [paths addObject:path]; [objects addObject:info[2]]; if ([path isEqualToString:@"Package.wyv"]) { has = YES; }
+    }
+    MutableSet<String *> *lower = [MutableSet set]; for (String *p in paths) { [lower addObject:[p lowercaseString]]; }
+    if (lower.count != paths.count) { [self stop:[String stringWithFormat:@"%@ v%@ has files whose names differ only in upper and lower case", address, is]]; return; }
+    if (!has) { [self stop:[String stringWithFormat:@"%@ v%@ is not a package: it has no `Package.wyv`", address, is]]; return; }
+    for (UInteger i = 0; i < paths.count; i++) {
+        String *text = [self git:[@"cat-file blob " stringByAppendingString:objects[i]] in:repository];
+        if ([self failed]) { self.why = [String stringWithFormat:@"`%@` in %@ v%@ cannot be read: %@", paths[i], address, is, self.why]; return; }
+        [out addObject:(Fetched){.path = paths[i], .text = text}];
+    }
+}
++ (String *)hashOf:(Array<Fetched> *)files
+{
+    MutableArray<String *> *lines = [MutableArray array]; for (Fetched f in files) { [lines addObject:[String stringWithFormat:@"%@\n%@", f.path, [Hash of:f.text]]]; }
+    [lines sortUsingSelector:@selector(compare:)]; MutableString *all = [MutableString string];
+    for (String *one in lines) { Array<String *> *two = [one componentsSeparatedByString:@"\n"]; [all appendFormat:@"%@  %@\n", two[1], two[0]]; }
+    return [Hash of:[all copy]];
+}
+- (void)readBelow:(String *)folder path:(String *)path into:(MutableArray<Fetched> *)out
+{
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:folder]; if (!names.ok) { [self stop:[folder stringByAppendingString:@": it cannot be read"]]; return; }
+    for (String *n in names.value) {
+        String *full = [Path join:folder with:n]; String *here = [path stringByAppendingString:n];
+        if ([Loader isFolder:full]) { [self readBelow:full path:[here stringByAppendingString:@"/"] into:out]; continue; }
+        Result<String *> *text = [String stringWithContentsOfFile:full]; if (!text.ok) { [self stop:[full stringByAppendingString:@": it cannot be read"]]; return; }
+        [out addObject:(Fetched){.path = here, .text = text.value}];
+    }
+}
+- (Manifest)manifestOf:(String *)text shown:(String *)shown
+{
+    Manifest m = [Manifests read:text line:1]; if (m.why.length == 0) { return m; }
+    Loader *none = [[Loader alloc] init]; [self stop:[Said of:(Four){.a = m.why, .b = m.note, .c = @"", .d = @"", .line = m.whyLine} in:none file:shown]]; return m;
+}
+- (Manifest)manifestAt:(String *)file shown:(String *)shown
+{
+    Result<String *> *text = [String stringWithContentsOfFile:file]; if (!text.ok) { [self stop:[file stringByAppendingString:@": it cannot be read"]]; return [Manifest new]; }
+    return [self manifestOf:text.value shown:shown];
+}
+- (void)keep:(Array<Fetched> *)files in:(String *)folder
+{
+    // whole or not at all
+    String *up = [Path parent:folder or:@"."]; String *new = [String stringWithFormat:@"%@/.%d.new", up, [System processID]]; [Shell run:[String stringWithFormat:@"mkdir -p %@ && rm -rf %@", [Shell quoted:up], [Shell quoted:new]]];
+    for (Fetched f in files) {
+        String *to = [Path join:new with:f.path]; BOOL ok = [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:[Path parent:to or:new]]]]; if (ok) { ok = [f.text writeToFile:to]; }
+        if (!ok) { [self stop:[to stringByAppendingString:@": it cannot be written"]]; return; }
+    }
+    // another `wyvec` may have been faster: what is in the way is then whole already
+    if (![Shell run:[String stringWithFormat:@"[ ! -e %@ ] && mv %@ %@", [Shell quoted:folder], [Shell quoted:new], [Shell quoted:folder]]]) {
+        [Shell remove:new]; if (![File fileExistsAtPath:[Path join:folder with:@"Package.wyv"]]) { [self stop:[folder stringByAppendingString:@": it cannot be written"]]; }
+    }
+}
+- (Manifest)obtain:(String *)address version:(Version)v
+{
+    String *is = [v shown]; String *folder = [Path join:self.store with:[String stringWithFormat:@"%@@%@", address, is]]; BOOL here = [File fileExistsAtPath:[Path join:folder with:@"Package.wyv"]]; String *known = @""; BOOL isGot = NO;
+    for (Locked l in self.got) { if ([l.address isEqualToString:address] && [[l.version shown] isEqualToString:is]) { known = l.hash; isGot = YES; } }
+    for (Locked l in self.locked) { if ([l.address isEqualToString:address] && [[l.version shown] isEqualToString:is]) { known = l.hash; } }
+    MutableArray<Fetched> *files = [MutableArray array];
+    if (here) { [self readBelow:folder path:@"" into:files]; }
+    else {
+        [Host tell:[String stringWithFormat:@"fetching %@ %@\n", address, is]]; String *place = [Shell folder]; [self download:address version:v in:place into:files]; [Shell remove:place];
+    }
+    if ([self failed]) { return [Manifest new]; }
+    String *hash = [Shelf hashOf:files];
+    if (known.length > 0 && ![known isEqualToString:hash]) {
+        String *why = here ? [String stringWithFormat:@"somebody changed them in %@; delete that folder to fetch it again", folder] : @"the tag was moved, or something in between is not what it seems; nothing was changed here";
+        [self stop:[String stringWithFormat:@"%@ %@ is not what it was: its files have another hash than `Package.lock` says\n%@", address, is, why]]; return [Manifest new];
+    }
+    String *text = @""; BOOL has = NO; for (Fetched f in files) { if ([f.path isEqualToString:@"Package.wyv"]) { text = f.text; has = YES; } }
+    if (!has) { [self stop:[String stringWithFormat:@"%@ %@ is not a package: it has no `Package.wyv`", address, is]]; return [Manifest new]; }
+    Manifest m = [self manifestOf:text shown:[String stringWithFormat:@"%@@%@/Package.wyv", address, is]]; if ([self failed]) { return m; }
+    if (m.address.length > 0 && ![m.address isEqualToString:address]) { [self stop:[String stringWithFormat:@"the package at %@ says that it is %@", address, m.address]]; return m; }
+    for (Need n in m.needs) { if (n.isFolder) { [self stop:[String stringWithFormat:@"%@ %@ requires a folder, `%@`, which only its author has", address, is, n.folder]]; return m; } }
+    if (!here) { [self keep:files in:folder]; }
+    if (!isGot) { [self.got addObject:(Locked){.address = address, .version = v, .hash = hash}]; }
+    return m;
+}
+- (void)visit:(Manifest)m in:(String *)folder
+{
+    for (Need n in m.needs) {
+        if ([self failed]) { return; }
+        if (n.isFolder) {
+            if (folder.length == 0) { [self stop:[String stringWithFormat:@"`%@` requires a folder, `%@`, which only its author has", m.name, n.folder]]; return; }
+            String *to = [Path join:folder with:n.folder]; String *file = [Path join:to with:@"Package.wyv"];
+            if (![File fileExistsAtPath:file]) { [self stop:[String stringWithFormat:@"there is no package in `%@`, which `%@` requires", [Path tidy:to], m.name]]; return; }
+            String *real = [Host realOf:to]; if ([self.seen containsObject:real]) { continue; }
+            [self.seen addObject:real]; Manifest other = [self manifestAt:file shown:[Path tidy:file]]; if ([self failed]) { return; }
+            [self visit:other in:to]; continue;
+        }
+        BOOL isKnown = NO;
+        for (UInteger i = 0; i < self.chosen.count; i++) {
+            if (![self.chosen[i].address isEqualToString:n.address] || self.chosen[i].version.major != n.version.major) { continue; }
+            isKnown = YES; if (![n.version atMost:self.chosen[i].version]) { self.chosen[i] = (Locked){.address = n.address, .version = n.version, .hash = @""}; } break;
+        }
+        if (!isKnown) { [self.chosen addObject:(Locked){.address = n.address, .version = n.version, .hash = @""}]; }
+        String *key = [String stringWithFormat:@"%@@%@", n.address, [n.version shown]]; if ([self.seen containsObject:key]) { continue; }
+        [self.seen addObject:key]; Manifest other = [self obtain:n.address version:n.version]; if ([self failed]) { return; }
+        [self visit:other in:@""];
+    }
+}
+- (MutableArray<Locked> *)resolve:(Manifest)m
+{
+    [self.chosen removeAllObjects]; [self.seen removeAllObjects]; [self visit:m in:self.root]; MutableArray<Locked> *out = [MutableArray array];
+    for (Locked c in self.chosen) { for (Locked l in self.got) { if ([l.address isEqualToString:c.address] && [[l.version shown] isEqualToString:[c.version shown]]) { [out addObject:l]; break; } } }
+    return out;
+}
++ (void)abilities:(Array<String *> *)symbols into:(MutableArray<String *> *)out
+{
+    // what a program can do outside its own memory, and what of the system it asks for that
+    Array<String *> *all = @[@"print Wyve$Output_print_", @"read files Wyve$System_openToRead_ Wyve$System_exists_ Wyve$System_folder_into_count_", @"write files Wyve$System_create_ Wyve$System_openToAppend_ Wyve$System_makeFolder_",
+        @"remove files Wyve$System_remove_", @"read the environment Wyve$System_environment_into_count_", @"end the program Wyve$System_leave_", @"ask for random numbers Wyve$System_random",
+        @"read the clock Wyve$System_now Wyve$System_uptime", @"read standard input Wyve$System_input_count_", @"see the program's arguments Wyve$System_argumentCount Wyve$System_argumentLength_ Wyve$System_argument_into_count_",
+        @"reach any address, as a device Wyve$Registers_read8_ Wyve$Registers_read32_ Wyve$Registers_read64_ Wyve$Registers_write8_to_ Wyve$Registers_write32_to_ Wyve$Registers_write64_to_"];
+    for (String *a in all) {
+        UInteger at = [Around find:@" Wyve$" in:a from:0]; BOOL has = NO;
+        for (String *s in [[a substringFromIndex:at + 1] componentsSeparatedByString:@" "]) { if ([symbols containsObject:s]) { has = YES; } }
+        if (has) { [out addObject:[a substringToIndex:at]]; }
+    }
+}
+/// By what its face reaches. Something is wrong if it does not compile.
+- (Powers *)powersOf:(Locked)l among:(Array<Locked> *)all
+{
+    Powers *p = [[Powers alloc] init]; if ([self failed]) { return p; }
+    String *folder = [Path join:self.store with:[String stringWithFormat:@"%@@%@", l.address, [l.version shown]]]; Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:folder]; BOOL any = NO;
+    if (!names.ok) { [self stop:[folder stringByAppendingString:@": it cannot be read"]]; return p; }
+    MutableArray<String *> *symbols = [MutableArray array]; MutableArray<String *> *ofC = [MutableArray array];
+    for (String *n in names.value) {
+        if (![n hasSuffix:@".wyv"] || [n isEqualToString:@"Package.wyv"]) { continue; }
+        any = YES; Compiler *c = [[Compiler alloc] init]; c.path = [Path join:folder with:n]; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.files.isAsked = YES; for (Locked x in all) { [c.files.locked addObject:x]; }
+        Judged *r = [c reachAll]; if (!r) { [self stop:@"the package does not compile"]; return p; }
+        Array<Four> *wrong = r.checked.program.mistakes; if (wrong.count > 0) { [c tell:wrong]; [self stop:@"the package does not compile"]; return p; }
+        for (Emittable *d in r.made.all) {
+            if (d.foreign) { if (![ofC containsObject:d.foreign.name]) { [ofC addObject:d.foreign.name]; } continue; }
+            if (!d.made && !d.kernel) { if (![symbols containsObject:d.symbol]) { [symbols addObject:d.symbol]; } continue; }
+            if (![d isOwn] || [d.symbol containsString:@"$"]) { continue; }
+            Array<Param *> *params = d.made ? d.made.params : d.kernel.sig.params; for (Param *q in params) { if (q.noalias) { p.asks += 1; } }
+        }
+    }
+    if (!any) { [self stop:[String stringWithFormat:@"%@ %@ has no `.wyv` files in its folder, so there is nothing to import", l.address, [l.version shown]]]; return p; }
+    MutableArray<String *> *can = [MutableArray array]; [Shelf abilities:symbols into:can]; for (String *x in can) { [p.all addObject:x]; }
+    if (ofC.count > 0) { [ofC sortUsingSelector:@selector(compare:)]; [p.all addObject:[@"call these functions of C, which can do anything: " stringByAppendingString:[ofC componentsJoinedByString:@", "]]]; }
+    return p;
+}
++ (String *)written:(Array<Locked> *)all
+{
+    MutableArray<String *> *lines = [MutableArray array]; for (Locked l in all) { [lines addObject:[String stringWithFormat:@"%@ %@ sha256:%@\n", l.address, [l.version shown], l.hash]]; }
+    [lines sortUsingSelector:@selector(compare:)]; return [@"// Made by `wyvec add` and `wyvec fetch`. Keep it with the source.\n" stringByAppendingString:[lines componentsJoinedByString:@""]];
+}
+- (void)replace:(String *)file with:(String *)text
+{
+    if ([self failed]) { return; }
+    String *new = [file stringByAppendingString:@".new"]; BOOL ok = [text writeToFile:new]; if (ok) { ok = [Shell run:[String stringWithFormat:@"mv %@ %@", [Shell quoted:new], [Shell quoted:file]]]; }
+    if (!ok) { [self stop:[file stringByAppendingString:@": it cannot be written"]]; }
+}
+- (void)fetchAll
+{
+    String *file = [Path join:self.root with:@"Package.wyv"]; Manifest m = [self manifestAt:file shown:file]; if ([self failed]) { return; }
+    MutableArray<Locked> *all = [self resolve:m]; for (Locked l in all) { [self powersOf:l among:all]; }
+    if ([self failed]) { return; }
+    if (all.count == 0) { Log(@"nothing to fetch"); return; }
+    [self replace:[Path join:self.root with:@"Package.lock"] with:[Shelf written:all]]; if ([self failed]) { return; }
+    for (Locked l in all) { Log(@"%@ %@", l.address, [l.version shown]); }
+}
+/// `Package.wyv` and `Package.lock` change only when all has gone well.
+- (void)addPackage:(String *)address version:(String *)version
+{
+    String *file = [Path join:self.root with:@"Package.wyv"]; Result<String *> *old = [String stringWithContentsOfFile:file]; if (!old.ok) { [self stop:[file stringByAppendingString:@": it cannot be read"]]; return; }
+    Manifest m = [self manifestOf:old.value shown:file]; if ([self failed]) { return; }
+    Version v = [Version new];
+    if (version.length > 0) { v = [Version read:[version hasPrefix:@"v"] ? [version substringFromIndex:1] : version]; if (!v.ok) { [self stop:[String stringWithFormat:@"`%@` is not a version like 1.4.0", version]]; return; } }
+    else { v = [self latestOf:address]; }
+    Manifest p = [self obtain:address version:v]; if ([self failed]) { return; }
+    String *line = [String stringWithFormat:@"@requires %@ %@ from:@\"%@\"", p.name, [v shown], address]; MutableArray<String *> *lines = [[old.value componentsSeparatedByString:@"\n"] mutableCopy]; BOOL isThere = NO;
+    for (Need n in m.needs) {
+        if (![n.name isEqualToString:p.name]) { continue; }
+        if (n.isFolder) { [self stop:[String stringWithFormat:@"`Package.wyv` already has a `%@`, in the folder %@", p.name, n.folder]]; return; }
+        if (![n.address isEqualToString:address]) { [self stop:[String stringWithFormat:@"`Package.wyv` already has another `%@`, from %@", p.name, n.address]]; return; }
+        lines[n.line - 1] = line; isThere = YES;
+    }
+    if (!isThere) { UInteger at = m.last - 1; if (at > lines.count) { at = lines.count; } [lines insertObject:line atIndex:at]; }
+    String *text = [lines componentsJoinedByString:@"\n"]; Manifest new = [self manifestOf:text shown:file]; if ([self failed]) { return; }
+    MutableArray<Locked> *all = [self resolve:new]; if ([self failed]) { return; }
+    Locked own = [Locked new]; BOOL has = NO; for (Locked l in all) { if (!has && [l.address isEqualToString:address] && l.version.major == v.major) { own = l; has = YES; } }
+    if (!has) { [self stop:@"the package got lost (a bug in wyvec)"]; return; }
+    Powers *now = [self powersOf:own among:all]; for (Locked l in all) { if (![l.address isEqualToString:own.address] || ![[l.version shown] isEqualToString:[own.version shown]]) { [self powersOf:l among:all]; } }
+    if ([self failed]) { return; }
+    // does the new version do more than the one before?
+    Locked before = [Locked new]; BOOL hadOne = NO; Array<Locked> *earlier = self.locked;
+    for (Locked l in earlier) { if (!hadOne && [l.address isEqualToString:address] && l.version.major == v.major && ![[l.version shown] isEqualToString:[own.version shown]]) { before = l; hadOne = YES; } }
+    Powers *was = hadOne ? [self powersOf:before among:earlier] : now; if ([self failed]) { self.why = @""; was = now; }
+    [self replace:[Path join:self.root with:@"Package.lock"] with:[Shelf written:all]]; [self replace:file with:text]; if ([self failed]) { return; }
+    Log(@"%@ %@ from %@\n  %@", p.name, [own.version shown], address, [now described]);
+    for (String *a in now.all) { if (![was.all containsObject:a]) { Log(@"  NEW: %@ could not %@", [before.version shown], a); } }
+    for (Locked l in all) {
+        BOOL isOwn = [l.address isEqualToString:own.address] && [[l.version shown] isEqualToString:[own.version shown]]; BOOL wasThere = NO;
+        for (Locked o in earlier) { if ([o.address isEqualToString:l.address] && [[o.version shown] isEqualToString:[l.version shown]] && [o.hash isEqualToString:l.hash]) { wasThere = YES; } }
+        if (!isOwn && !wasThere) { Log(@"  with %@ %@", l.address, [l.version shown]); }
+    }
+    Log(@"  use it with `@import %@;`", p.name);
+}
+@end

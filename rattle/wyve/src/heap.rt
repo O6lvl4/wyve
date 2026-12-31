@@ -303,6 +303,17 @@ impl Heap {
         !self.acts(e, env, &mut calls) && !calls.iter().any(|s| self.noisy.binary_search(s).is_ok())
     }
 
+    /// The same for statements. Where nothing is `noisy`, nobody has looked: not in a program for several cores.
+    fn are_quiet(&self, env: &Env, body: &[Stmt]) -> bool {
+        if self.noisy.is_empty() {
+            return false;
+        }
+        let mut env = env.clone();
+        self.names_in(body, &mut env);
+        let mut calls = Vec::new();
+        !self.all_acts(body, &env, &mut calls) && !calls.iter().any(|s| self.noisy.binary_search(s).is_ok())
+    }
+
     /// Is the array `x` of `of` only asked in `e` for what an array of an object can be asked? `depth`: in how many loops it is. An element as a whole is a
     /// copy, which is no more than the copy of the array as long as it is in one loop.
     fn sees_part(&self, x: &str, of: &str, depth: usize, e: &Expr) -> bool {
@@ -437,7 +448,11 @@ impl Heap {
             Type::Record(t, _, _) if !p.noalias => t.strip_prefix("reading ")?,
             _ => return None,
         };
-        if self.spots.iter().any(|s| s.0 == of && s.1.held == Held::Text) { Some(of) } else { None }
+        if self.has_texts(of) { Some(of) } else { None }
+    }
+
+    fn has_texts(&self, of: &str) -> bool {
+        self.spots.iter().any(|s| s.0 == of && s.1.held == Held::Text)
     }
 
     /// The variables that are declared there
@@ -2122,11 +2137,96 @@ impl Method<'_> {
         Ok(Some(out))
     }
 
+    /// `e` with each `x.f` as a variable of its own, or read where it is, in element `i` of the array `a`, if a method only compares it and nothing changes: `quiet`.
+    /// What needs a variable goes to `needs`. `None`: it needs all of `x`.
+    fn read_apart(&self, x: &str, a: &str, i: &Expr, of: &str, quiet: bool, e: &Expr, needs: &mut Vec<String>) -> Option<Expr> {
+        let has = |f: &str| self.heap.spots.iter().any(|s| s.0 == of && s.1.name == f);
+        let mut parts = Vec::new();
+        for p in e.parts() {
+            parts.push(self.read_apart(x, a, i, of, quiet, p, needs)?);
+        }
+        let f = match e {
+            Expr::Block(_, _, _) => return None,
+            Expr::Var(y) | Expr::Index(y, _) | Expr::Call(y, _, _) if head_of(y) == x => y.strip_prefix(x)?.strip_prefix('.')?,
+            _ => return Some(e.rebuilt(parts)),
+        };
+        if !has(f) && !f.strip_suffix(".length").map_or(false, |f| has(f)) {
+            return None;
+        }
+        if let Expr::Call(_, s, _) = e {
+            if quiet && ["isEqualToString:", "hasPrefix:", "hasSuffix:"].contains(&s.as_str()) && self.heap.sigs.named(s).is_empty() {
+                return Some(Expr::Send(Box::new(Expr::Index(format!("{a}.{f}"), Box::new(i.clone()))), s.clone(), parts));
+            }
+        }
+        let own = format!("{x}${}", f.replace('.', "$"));
+        if !needs.iter().any(|n| n == f) {
+            needs.push(String::from(f));
+        }
+        Some(match e {
+            Expr::Call(_, s, _) => Expr::Call(own, s.clone(), parts),
+            Expr::Index(_, _) => Expr::Index(own, Box::new(parts.remove(0))),
+            _ => Expr::Var(own),
+        })
+    }
+
+    fn all_apart(&self, x: &str, a: &str, i: &Expr, of: &str, quiet: bool, body: &[Stmt], needs: &mut Vec<String>) -> Option<Vec<Stmt>> {
+        let mut out = Vec::new();
+        for s in body.iter() {
+            if matches!(s, Stmt::Set(y, _, _, _) | Stmt::Assign(y, _, _, _, _) if head_of(y) == x) {
+                return None;
+            }
+            let mut es = Vec::new();
+            for e in s.exprs() {
+                es.push(self.read_apart(x, a, i, of, quiet, e, needs)?);
+            }
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.all_apart(x, a, i, of, quiet, b, needs)?);
+            }
+            out.push(s.rebuilt(es, bodies));
+        }
+        Some(out)
+    }
+
+    /// `for (Pair p in node.pairs) { n += p.count; }`: `p` would have copies of all its strings. Where only some of its properties are asked for, there is a
+    /// variable for each of these instead. `None`: `body` stays as it is.
+    fn taken_apart(&self, env: &Env, body: &[Stmt]) -> E<Option<Vec<Stmt>>> {
+        let is_one = |s: &Stmt| matches!(s, Stmt::Record(_, _, es, _, _) if matches!(es.as_slice(), [Expr::Index(_, i)] if matches!(&**i, Expr::Var(i) if i.starts_with(".each."))));
+        let Some(k) = body.iter().position(|s| is_one(s)) else { return Ok(None) };
+        let Stmt::Record(of, x, es, _, l) = &body[k] else { return Ok(None) };
+        let [Expr::Index(a, i)] = es.as_slice() else { return Ok(None) };
+        if !self.heap.spots.iter().any(|s| s.0 == *of && s.1.held == Held::Text) {
+            return Ok(None);
+        }
+        match self.array_in(env, a, *l)? {
+            Some(((_, Some(t)), "")) if has_values(&t) && !is_keyed(&t) && held_in(&t) == Some(of.as_str()) => {}
+            _ => return Ok(None),
+        }
+        let rest = &body[k + 1..];
+        let mut others = Vec::new();
+        declares(rest, &mut others);
+        if others.contains(x) {
+            return Ok(None);
+        }
+        sets(rest, &mut others);
+        let quiet = !others.contains(&head_of(a)) && self.heap.are_quiet(env, rest);
+        let mut needs = Vec::new();
+        let Some(rest) = self.all_apart(x, a, i, of, quiet, rest, &mut needs) else { return Ok(None) };
+        let mut out = body[..k].to_vec();
+        for f in needs.iter() {
+            out.push(Stmt::Record(String::from("#auto"), format!("{x}${}", f.replace('.', "$")), vec![Expr::Index(format!("{a}.{f}"), i.clone())], false, *l));
+        }
+        out.extend(rest);
+        Ok(Some(out))
+    }
+
     /// `from`: which of `pools` are in the innermost loop
     /// `after`: the names that are used after this, or in another round of a loop around it
     fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
         let made = self.asked_there(env, body)?;
         let body = made.as_deref().unwrap_or(body);
+        let apart = self.taken_apart(env, body)?;
+        let body = apart.as_deref().unwrap_or(body);
         let mut env = env.clone();
         let mut out: Vec<Stmt> = Vec::new();
         for (k, s) in body.iter().enumerate() {
@@ -2157,11 +2257,24 @@ impl Method<'_> {
                         if t.starts_with("mutable ") && !is_new {
                             return wrong(l, format!("`{x}` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so"));
                         }
+                        // nobody can tell that this is no copy
+                        let of = struct_in(t);
+                        let is_said = matches!(body.get(k + 1), Some(Stmt::Growing(how, y, _, _)) if y == x && (how == "fixed" || how == "frozen"));
+                        let rest = &body[k + 1 + is_said as usize..];
+                        let mut others = Vec::new();
+                        declares(rest, &mut others);
+                        if !is_new && !others.contains(x) && self.heap.has_texts(&of) && self.heap.sees(x, &of, 0, rest) && self.heap.are_quiet(&env, rest) {
+                            out.push(Stmt::Declare(Number::UInt64, x.clone(), e, l));
+                            env.insert(0, (x.clone(), Some(format!("{}{of}", crate::lists::FIXED))));
+                            continue;
+                        }
                         out.push(Stmt::Pointer(t.clone(), x.clone(), self.copied(e, &o), l));
                         env.insert(0, (x.clone(), None));
                         continue;
                     }
                 }
+                // that `ts` does not change, where it is no copy
+                Stmt::Growing(how, x, _, _) if (how == "fixed" || how == "frozen") && matches!(lookup(&env, x), Some(Some(t)) if has_values(t)) => continue,
                 Stmt::Pointer(t, x, e, _) if self.heap.object(t).is_some() => {
                     let e = match e {
                         Expr::Call(n, _, _) if n == NOTHING => int(0),

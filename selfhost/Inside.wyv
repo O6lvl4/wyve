@@ -4,7 +4,7 @@
 #import "Tree.wyv"
 #import "Parser.wyv"
 #import "Statements.wyv"
-#import "Program.wyv"
+#import "Walk.wyv"
 
 @interface Inside
 /// The statements in the block, and whether it can be read. `said` is what was put into the block around it: see `said` of an `Expr`.
