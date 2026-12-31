@@ -1,6 +1,7 @@
 // The way to a value: `ps[i].xs[j]` is the name `ps.xs` and the subscripts `i` and `j`. What several passes do with it.
 
 #import "Tree.wyv"
+#import "Module.wyv"
 
 /// `name`, and the subscripts from the left
 @interface Way : Object
@@ -27,6 +28,19 @@
 + (BOOL)isWorked:(String *)name;
 /// Is it there to be worked out, and not to do something? No call is in it, and no block.
 + (BOOL)isPure:(Expr *)e;
+/// `Ball` of `growing Ball`
++ (String *)last:(String *)type;
+/// Where the last `.` is, or the length
++ (UInteger)lastDot:(String *)x;
+/// Is it `nil`, as it is written?
++ (BOOL)isNil:(Expr *)e;
+/// `[to selector…]` and `[(to) selector…]`, with these arguments
++ (Expr *)call:(String *)to selector:(String *)selector with:(Array<Expr *> *)all;
++ (Expr *)send:(String *)selector to:(Expr *)to with:(Array<Expr *> *)all;
+/// `setName:` for `name`
++ (String *)setterOf:(String *)property;
+/// The message that sets what `s` gives; nil if nothing can
++ (Sig *)setting:(Sig *)s;
 @end
 @implementation Ways
 + (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
@@ -73,5 +87,25 @@
     if (e.kind == CallExpr || e.kind == SendExpr || e.kind == BlockExpr) { return NO; }
     for (Expr *p in e.parts) { if (![Ways isPure:p]) { return NO; } }
     return YES;
+}
++ (String *)last:(String *)type
+{
+    UInteger at = type.length;
+    while (at > 0) { if (type[at - 1] == ' ') { break; } at -= 1; }
+    return [type substringFromIndex:at];
+}
++ (UInteger)lastDot:(String *)x { UInteger i = x.length; while (i > 0) { i -= 1; if (x[i] == '.') { return i; } } return x.length; }
++ (BOOL)isNil:(Expr *)e { return [e isName:@"nil"]; }
++ (Expr *)call:(String *)to selector:(String *)selector with:(Array<Expr *> *)all { Expr *e = [Expr call:to selector:selector]; for (Expr *a in all) { [e.parts addObject:a]; } return e; }
++ (Expr *)send:(String *)selector to:(Expr *)to with:(Array<Expr *> *)all { Expr *e = [Expr send:selector to:to]; for (Expr *a in all) { [e.parts addObject:a]; } return e; }
++ (String *)setterOf:(String *)property { return [String stringWithFormat:@"set%@%@:", [[property substringToIndex:1] uppercaseString], [property substringFromIndex:1]]; }
++ (Sig *)setting:(Sig *)s
+{
+    Type t = (Type){.number = NoNumber, .name = @"", .isPointer = NO, .isConst = NO};
+    if (s.gift == NumberGiven) { t.number = s.number; } else if (s.gift == StringGiven) { t.name = @"Wyve$String"; }
+    else if (s.gift == StructGiven) { t.isPointer = [s.of hasPrefix:@"* "]; t.name = t.isPointer ? [s.of substringFromIndex:2] : s.of; } else { return nil; }
+    Sig *to = [s copied]; to.selector = [Ways setterOf:s.selector]; to.first = [to.selector substringToIndex:to.selector.length - 1];
+    Param *p = [Param of:t]; p.name = @"to"; [to.params removeAllObjects]; [to.params addObject:p]; [to give:(Gives){.kind = NothingGiven, .number = NoNumber, .how = @"", .name = @""}];
+    return to;
 }
 @end

@@ -223,7 +223,7 @@
         case MathVal: { if ([e.name isEqualToString:@"#ones"]) { return [Spans from:[Edges of:0] to:[Edges of:t == UInt32Number ? 32 : 64]]; } return [Spans ofType:t]; }
         case BitsVal: return [Spans ofType:e.to];
         case NegVal: case FmaVal: case LoadVal: return [Spans ofType:t];
-        case SizeVal: case EightVal: return [Spans ofType:UInt64Number];
+        case SizeVal: case EightVal: case RunVal: case ApartVal: return [Spans ofType:UInt64Number];
         case CmpVal: return [Spans from:[Edges of:0] to:[Edges of:0]];
     }
 }

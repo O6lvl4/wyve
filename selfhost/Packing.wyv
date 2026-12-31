@@ -1,0 +1,360 @@
+// Sixteen rounds of a loop at a time, by a function that goes through them with instructions that do not stop where something does not fit, but say so afterwards.
+// Does what `packed` in `sweep.rt` does, and gives a `PackedCode` with the words of `Worded`.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Worded.wyv"
+
+@interface Packing : Object
+@property (strong) Fun *f;
+@property (strong) Sweep *w;
+/// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves `i` on. The rounds that are left do
+/// the rest
++ (MutableArray<Code *> *)rounds:(Fun *)f sweep:(Sweep *)w body:(Array<Code *> *)body;
+/// Is it a field of the structs of an array? These do not lie next to each other
++ (BOOL)isField:(String *)x of:(Fun *)f;
++ (Code *)only:(Array<Code *> *)all;
+/// What a round stores at its end, if it is one number, with what it is worked out from on the way put in. Nothing else that a round does may stop
++ (Code *)atTheEnd:(Array<Code *> *)body;
+/// `if (v < k) { v = k; }` as `v = MAX(v, k)`, and the other way round
++ (Code *)noFurther:(Code *)c;
+/// How many numbers and names there are in it
++ (UInteger)elements:(Val *)e;
+/// Where a load is, as it is once all is known to be within
+- (Val *)element:(Val *)load;
+- (Val *)element:(String *)a length:(String *)n at:(Val *)at type:(Number)t;
+/// The words for `e`, an `int`. These say NO if there are none
+- (BOOL)words:(Val *)e into:(Worded *)out;
+/// For a number of 64 bits or one without a sign, for which there are only sums and differences
+- (BOOL)otherWords:(Val *)e type:(Number)t into:(Worded *)out;
+/// A number with a point that is loaded, of as many bits, as a whole one
+- (BOOL)whole:(Val *)x type:(Number)t into:(Worded *)out;
+/// For what is added, which is taken without a check: that all numbers are small is asked
+- (BOOL)sumWords:(Val *)e into:(Worded *)out;
+/// For the one of the two that a comparison is of: what is there needs no check, so that it is what the program compares
+- (BOOL)compared:(Val *)e into:(Worded *)out;
+- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded;
+/// Does all that is read or written come one after the other?
+- (BOOL)isNear;
+/// Is it `i`, or that and one more thing?
+- (BOOL)isNext:(Val *)at;
+/// Are these the numbers of a group, each group after the one before? Then the words for that, and `from` is where the first group begins. Empty: they are not
+- (String *)grouped:(String *)how from:(MutableArray<Val *> *)from;
+- (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some;
+/// Rows of up to `most`. If the first ones are not small, it is likely that others are not either: then these are all that was for nothing
+- (MutableArray<Code *> *)rows:(String *)how from:(Array<Val *> *)from with:(Array<Val *> *)with to:(Val *)to first:(UInt64)first most:(UInt64)most sum:(Code *)sum isLong:(BOOL)isLong;
++ (Code *)code:(String *)how to:(Val *)to from:(Array<Val *> *)from with:(Array<Val *> *)with count:(Val *)count;
+/// Is there room in the 64 bits of `s` for one row more?
++ (Val *)hasRoom:(String *)s;
+@end
+@implementation Packing
++ (BOOL)isField:(String *)x of:(Fun *)f { for (Fields *r in f.records) { if (!r.isColumns) { if ([r has:x]) { return YES; } } } return NO; }
++ (Code *)only:(Array<Code *> *)all
+{
+    MutableArray<Code *> *each = [Asking doing:all];
+    if (each.count != 1) { return nil; }
+    return each[0];
+}
++ (UInteger)elements:(Val *)e
+{
+    if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal && e.kind != BitsVal && e.kind != FmaVal) { return 1; }
+    UInteger n = 0;
+    for (Val *p in e.parts) { n += [Packing elements:p]; }
+    return n;
+}
++ (Code *)noFurther:(Code *)c
+{
+    if (c.kind != IfCode) { return nil; }
+    Val *q = c.values[0]; Code *in = [Packing only:c.body];
+    if (q.kind != CmpVal || q.type != IntNumber || !in) { return nil; }
+    if (in.kind != SetCode || in.type != IntNumber || (q.op != Less && q.op != LessEqual && q.op != Greater && q.op != GreaterEqual)) { return nil; }
+    Val *a = q.parts[0]; Val *b = q.parts[1]; Val *k = in.values[0]; Val *v = [Swept whole:in.name]; BOOL less = q.op == Less || q.op == LessEqual;
+    // `k > v` is `v < k`
+    if ([a isSame:v] && [b isSame:k]) { } else if ([b isSame:v] && [a isSame:k]) { less = !less; } else { return nil; }
+    if ([Asking doing:c.otherwise].count > 0 || [Swept does:k read:in.name]) { return nil; }
+    return [Code set:IntNumber name:in.name to:[Swept int:less ? Most : Least of:v and:k]];
+}
++ (Code *)atTheEnd:(Array<Code *> *)body
+{
+    MutableArray<Code *> *parts = [Asking doing:body];
+    if (parts.count == 0) { return nil; }
+    Code *last = parts[parts.count - 1]; [parts removeLastObject];
+    if (last.kind != StoreCode) { return nil; }
+    // what each is by now, and whether it is part of what comes after it
+    MutableArray<NewName *> *now = [MutableArray array]; MutableArray<String *> *open = [MutableArray array];
+    for (Code *part in parts) {
+        Code *bounded = [Packing noFurther:part]; Code *s = bounded ? bounded : part;
+        if (s.kind != SetCode) { return nil; }
+        Val *given = s.values[0]; UInteger k = 0;
+        while (k < open.count) { if ([Swept does:given read:open[k]]) { [open removeObjectAtIndex:k]; } else { k += 1; } }
+        // another number for one that nothing has read
+        if ([open containsObject:s.name]) { return nil; }
+        Val *e = [Renamed of:given names:now];
+        // a sum begins with 0
+        if (e.kind == BinVal && e.op == Add && e.type == s.type) { Val *a = e.parts[0]; if (a.kind == LitVal && a.type == s.type && a.bits == 0) { e = e.parts[1]; } }
+        if ([Packing elements:e] > 32) { return nil; }
+        if (e.kind != LitVal) { [open addObject:s.name]; }
+        [Renamed set:s.name to:e in:now];
+    }
+    for (String *x in open) { if (![Swept does:last.values[0] read:x] && ![Swept does:last.values[1] read:x]) { return nil; } }
+    if (now.count == 0) { return nil; }
+    Val *e = [Renamed of:last.values[1] names:now];
+    return [Packing elements:e] > 32 ? nil : [Code store:last.type into:last.name length:last.limit at:[Renamed of:last.values[0] names:now] value:e];
+}
+- (Val *)element:(Val *)load { return [self element:load.name length:load.limit at:load.parts[0] type:load.type]; }
+- (Val *)element:(String *)a length:(String *)n at:(Val *)at type:(Number)t
+{
+    if ([Packing isField:a of:self.f]) { return nil; }
+    Val *to = [self.w place:a length:n at:at];
+    return to ? [Val load:t from:a length:@"#within" at:to] : nil;
+}
+- (BOOL)words:(Val *)e into:(Worded *)out
+{
+    if (e.kind == LoadVal && e.type == IntNumber) { Val *x = [self element:e]; if (!x) { return NO; } [out element:x]; return YES; }
+    if (e.kind == LitVal && e.type == IntNumber) { [out known:e.bits]; return YES; }
+    if ([self.w stays:e]) { [out held:e]; return YES; }
+    if (e.kind == ConvVal && e.type == FloatNumber && e.to == IntNumber && self.w.pairs) { return [self whole:e.parts[0] type:IntNumber into:out]; }
+    if (e.type != IntNumber) { return NO; }
+    if (e.kind == MathVal) {
+        if (![self words:e.parts[0] into:out] || ![e.name isEqualToString:@"abs"]) { return NO; }
+        [out ask:@"abs"];
+        return YES;
+    }
+    if (e.kind == NegVal) { [out known:0]; return [self words:e.parts[0] into:out] && [out op:Sub]; }
+    if (e.kind != BinVal) { return NO; }
+    MutableArray<Tread *> *steps = [MutableArray array]; Val *x = [Treads of:e into:steps]; BOOL times = NO;
+    for (Tread *t in steps) { if (t.op == WrapMul) { times = YES; } }
+    if (times) {
+        if (![self words:x into:out]) { return NO; }
+        // `x * 3 + 1`: to add needs less than to ask from where to where it fits, and to multiply, where there is a mark. Elsewhere to ask once from where to where needs less
+        BOOL adds = self.w.pairs && x.kind == LoadVal && steps[0].op == WrapMul && steps[0].by >= 2 && steps[0].by <= 5;
+        for (UInteger k = 1; k < steps.count; k++) { Tread *t = steps[k]; if (t.op != WrapAdd && !(t.op == WrapSub && !t.isFirst)) { adds = NO; } }
+        if (adds) {
+            [out times:steps[0].by];
+            for (UInteger k = 1; k < steps.count; k++) { Tread *t = steps[k]; [out known:[Swept bitsOf:(Int64)t.by]]; [out ask:t.op == WrapAdd ? @"add" : @"sub"]; }
+            return YES;
+        }
+        MutableArray<Int64> *ends = [MutableArray array];
+        return [Treads fit:steps into:ends] && [out steps:steps from:ends[0] to:ends[1]];
+    }
+    Val *k = e.parts[1];
+    if (e.op == Div || e.op == Rem) {
+        // by a number that is neither 0 nor -1, dividing always fits
+        if (k.kind != LitVal || k.type != IntNumber) { return NO; }
+        Int64 by = [Swept intOf:k.bits];
+        if (by == 0 || by == -1) { return NO; }
+    }
+    return [self words:e.parts[0] into:out] && [self words:k into:out] && [out op:e.op];
+}
+- (BOOL)whole:(Val *)x type:(Number)t into:(Worded *)out
+{
+    if (x.kind != LoadVal) { return NO; }
+    Val *at = [self element:x.name length:x.limit at:x.parts[0] type:t];
+    if (!at) { return NO; }
+    [out element:at]; [out ask:@"whole"];
+    return YES;
+}
+- (BOOL)otherWords:(Val *)e type:(Number)t into:(Worded *)out
+{
+    if (e.kind == ConvVal && e.type == DoubleNumber && e.to == Int64Number) { return [self whole:e.parts[0] type:Int64Number into:out]; }
+    if (e.type != t) { return NO; }
+    if (e.kind == LoadVal) { Val *x = [self element:e]; if (!x) { return NO; } [out element:x]; return YES; }
+    if (e.kind == LitVal) { [out knownLong:e.bits]; return YES; }
+    if (e.kind == VarVal) { if (![self.w rests:e]) { return NO; } [out held:e]; return YES; }
+    if (e.kind == NegVal && t == Int64Number) { [out knownLong:0]; return [self otherWords:e.parts[0] type:t into:out] && [out op:Sub]; }
+    if (e.kind != BinVal) { return NO; }
+    Val *a = e.parts[0]; Val *b = e.parts[1];
+    if (e.op == Add || e.op == Sub) { return [self otherWords:a type:t into:out] && [self otherWords:b type:t into:out] && [out op:e.op]; }
+    if (e.op != Mul) { return NO; }
+    // one way or the other round
+    Val *x = a.kind == LoadVal ? a : b; Val *k = a.kind == LoadVal ? b : a;
+    if (x.kind != LoadVal || k.kind != LitVal || k.bits < 2 || k.bits > 5 || ![self otherWords:x type:t into:out]) { return NO; }
+    [out times:(int)k.bits];
+    return YES;
+}
+- (BOOL)sumWords:(Val *)e into:(Worded *)out
+{
+    if (e.kind == LoadVal && e.type == IntNumber) { Val *x = [self element:e]; if (!x) { return NO; } [out element:x]; return YES; }
+    if (e.kind == LitVal && e.type == IntNumber) { [out known:e.bits]; return YES; }
+    if ([self.w stays:e]) { [out held:e]; return YES; }
+    if (e.type != IntNumber) { return NO; }
+    if (e.kind == MathVal && [e.name isEqualToString:@"abs"]) { if (![self sumWords:e.parts[0] into:out]) { return NO; } [out word:@"wabs"]; return YES; }
+    if (e.kind != BinVal) { return NO; }
+    return [self sumWords:e.parts[0] into:out] && [self sumWords:e.parts[1] into:out] && [out plain:e.op];
+}
+- (BOOL)compared:(Val *)e into:(Worded *)out
+{
+    if (e.type != IntNumber) { return NO; }
+    if (e.kind == LoadVal) { Val *x = [self element:e]; if (!x) { return NO; } [out element:x]; return YES; }
+    if (e.kind == LitVal) { [out known:e.bits]; return YES; }
+    if (e.kind != VarVal || ![self.w stays:e]) { return NO; }
+    [out held:e];
+    return YES;
+}
++ (Code *)code:(String *)how to:(Val *)to from:(Array<Val *> *)from with:(Array<Val *> *)with count:(Val *)count
+{
+    Code *c = [Code make:PackedCode]; c.name = @".run"; c.of = how;
+    if (to) { c.gives = YES; [c.values addObject:to]; }
+    [c.values addObjectsFromArray:from]; c.level = c.values.count; [c.values addObjectsFromArray:with]; [c.values addObject:count];
+    return c;
+}
++ (MutableArray<Code *> *)rounds:(Fun *)f sweep:(Sweep *)w body:(Array<Code *> *)body
+{
+    Packing *p = [[Packing alloc] init]; p.f = f; p.w = w; Code *one = [Packing only:body]; Val *some = nil; BOOL folded = NO;
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    if (!one) { if (!w.pairs) { return nil; } one = [Packing atTheEnd:body]; folded = YES; }
+    if (!one) { return nil; }
+    // where not all is one after the other, that is for what is stored one after the other and read in groups
+    if (![p isNear]) {
+        if (one.kind != StoreCode) { return nil; }
+        Val *to = [p element:one.name length:one.limit at:one.values[0] type:one.type];
+        if (!to) { return nil; }
+        if (![p isNext:to.parts[0]]) { return nil; }
+    }
+    // `if (c) { s += e; }`
+    if (one.kind == IfCode) { if ([Asking doing:one.otherwise].count == 0) { Code *in = [Packing only:one.body]; if (in) { if (in.kind == SetCode && in.type == IntNumber) { some = one.values[0]; one = in; } } } }
+    if (one.kind == StoreCode) { return [p stored:one folded:folded]; }
+    if (one.kind == SetCode) { return [p summed:one where:some]; }
+    return nil;
+}
+- (BOOL)isNear { for (Route *r in self.w.ways) { if (r.beside.kind == FarBeside || r.beside.kind == LooseBeside) { return NO; } } return YES; }
+- (BOOL)isNext:(Val *)at
+{
+    if (at.kind != BinVal || at.type != UInt64Number || (at.op != WrapAdd && at.op != WrapSub)) { return [Swept is:at word:self.w.i]; }
+    Val *k = at.parts[1];
+    return [Swept is:at.parts[0] word:self.w.i] && (k.kind == VarVal || k.kind == LitVal);
+}
+- (String *)grouped:(String *)how from:(MutableArray<Val *> *)from
+{
+    if ([self isNear]) { return how; }
+    MutableArray<UInt64> *each = [MutableArray array]; UInt64 by = 0; UInt64 least = UINT64_MAX; UInteger first = 0; Array<Val *> *beside = self.w.beside;
+    for (UInteger n = 0; n < from.count; n++) {
+        Val *p = from[n]; Val *at = p.parts[0];
+        if (at.kind != BinVal || at.type != UInt64Number || at.op != WrapAdd || ![p.name isEqualToString:from[0].name]) { return @""; }
+        Val *on = at.parts[1]; Val *base = at.parts[0]; UInteger b = 0;
+        if (on.kind != BinVal || on.type != UInt64Number || on.op != WrapMul) { return @""; }
+        Val *k = on.parts[1];
+        if (k.kind != LitVal || k.type != UInt64Number || ![Swept is:on.parts[0] word:self.w.i]) { return @""; }
+        while (b < beside.count) { if ([Swept is:base word:[Swept beside:b]]) { break; } b += 1; }
+        if (b == beside.count || (n > 0 && k.bits != by)) { return @""; }
+        by = k.bits;
+        if (beside[b].kind != LitVal || beside[b].type != UInt64Number) { return @""; }
+        UInt64 start = beside[b].bits; [each addObject:start];
+        if (start < least) { least = start; first = n; }
+    }
+    if (by < 2 || by > 4 || each.count != by) { return @""; }
+    // each of them is read, so that nothing is that the program does not read
+    for (UInt64 k = 0; k < by; k++) { if (![each containsObject:least + k]) { return @""; } }
+    MutableArray<String *> *words = [MutableArray array]; Val *begin = from[first];
+    for (String *w in [how componentsSeparatedByString:@"_"]) {
+        BOOL isElement = [w hasPrefix:@"x"] && ![w isEqualToString:@"xor"];
+        [words addObject:isElement ? [String stringWithFormat:@"x%llu", each[(UInteger)(w[1] - '0')] - least] : w];
+    }
+    [from removeAllObjects]; [from addObject:begin];
+    return [String stringWithFormat:@"by%llu_%@", by, [words componentsJoinedByString:@"_"]];
+}
+- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded
+{
+    Number t = one.type; BOOL pairs = self.w.pairs; String *i = self.w.i;
+    if (self.w.totals.count > 0 || (t != IntNumber && !(pairs && (t == Int64Number || t == UInt32Number)))) { return nil; }
+    Val *to = [self element:one.name length:one.limit at:one.values[0] type:t]; Worded *words = [[Worded alloc] init];
+    if (!to) { return nil; }
+    if (t == IntNumber) { if (![self words:one.values[1] into:words]) { return nil; } } else if (![self otherWords:one.values[1] type:t into:words]) { return nil; }
+    String *how = folded ? [words longText] : [words text];
+    if (how.length == 0 || words.from.count == 0) { return nil; }
+    if (t == Int64Number) { how = [@"long_" stringByAppendingString:how]; } else if (t == UInt32Number) { how = [@"unsigned_" stringByAppendingString:how]; }
+    MutableArray<Val *> *from = [MutableArray array]; [from addObjectsFromArray:words.from]; how = [self grouped:how from:from];
+    if (how.length == 0) { return nil; }
+    // 0: they are done, 1: something does not fit, and 2: they have to be taken as before
+    Val *run = [Swept word:@".run"]; Val *left = [Asking left:i]; Val *row = [Swept word:@".row"]; Code *on = [Asking word:i to:[Val make:WrapAdd of:[Swept word:i] and:row]];
+    Code *stop = [Code set:IntNumber name:@".note" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]];
+    Code *then = [Swept when:[Asking is:run below:[Val count:1]] then:@[on] otherwise:@[[Asking when:[Asking is:run below:[Val count:2]] then:@[stop]]]]; MutableArray<Code *> *out = [MutableArray array];
+    if (pairs) {
+        Val *most = folded ? [Val make:WrapSub of:left and:[Val count:1]] : left; Val *enough = [Val count:folded ? [Worded enoughOfSums:how] : [Worded enough:how]];
+        Code *many = [Packing code:how to:to from:from with:words.with count:row];
+        [out addObject:[Asking when:[Asking is:left atLeast:enough] then:@[[Asking word:@".row" to:[Val make:BitAnd of:most and:[Val count:18446744073709551600]]], many, then]]];
+        return out;
+    }
+    // Only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster. The function takes all of 16 to 32
+    Code *all = [Asking word:@".row" to:left]; Code *few = [Packing code:[@"few_" stringByAppendingString:how] to:to from:from with:words.with count:row]; Code *span = [Packing code:[@"span_" stringByAppendingString:how] to:to from:from with:words.with count:row];
+    Code *more = [Asking when:[Asking is:left atMost:[Val count:256]] then:@[all, span, then]];
+    Code *each = [Swept when:[Asking is:left atMost:[Val count:32]] then:@[all, few, then] otherwise:@[more]]; [out addObject:[Asking when:[Asking is:left atLeast:[Val count:16]] then:@[each]]];
+    return out;
+}
++ (Val *)hasRoom:(String *)s
+{
+    Val *near = [Swept make:Int64Number op:WrapAdd of:[Val var:Int64Number name:s] and:[Swept number:Int64Number is:4611686018427387904]];
+    return [Val compare:Int64Number with:GreaterEqual of:near and:[Swept number:Int64Number is:0]];
+}
+- (MutableArray<Code *> *)rows:(String *)how from:(Array<Val *> *)from with:(Array<Val *> *)with to:(Val *)to first:(UInt64)first most:(UInt64)most sum:(Code *)sum isLong:(BOOL)isLong
+{
+    Val *i = [Swept word:self.w.i]; Val *packed = [Swept word:@".packed"]; Val *row = [Swept word:@".row"]; Code *end = [Asking word:@".packed" to:i]; Code *on = [Asking word:self.w.i to:[Val make:WrapAdd of:i and:row]];
+    MutableArray<Code *> *each = [MutableArray array]; [each addObject:[Asking word:@".row" to:[Val make:Least of:[Val make:WrapSub of:packed and:i] and:[Swept word:@".cap"]]]];
+    Code *many = [Packing code:how to:nil from:from with:with count:row]; Val *fits = [Asking is:[Swept word:@".run"] below:[Val count:isLong ? 9223372036854775808 : 4294967296]];
+    Array<Code *> *turn = @[many, [Swept when:fits then:@[sum, on] otherwise:@[end]], [Asking word:@".cap" is:most]];
+    // so that a row on it still fits
+    if (isLong) { [each addObject:[Swept when:[Packing hasRoom:sum.name] then:turn otherwise:@[end]]]; } else { [each addObjectsFromArray:turn]; }
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".packed" to:to]]; [out addObject:[Asking word:@".cap" is:first]]; [out addObject:[Swept repeat:[Asking is:i below:packed] body:each]];
+    return out;
+}
+- (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some
+{
+    String *s = one.name; BOOL isLong = one.type == Int64Number; Number l = Int64Number; MutableArray<Val *> *both = [MutableArray array];
+    if ((!isLong && one.type != IntNumber) || self.w.totals.count != 1) { return nil; }
+    if (![self.w.totals[0] isEqualToString:s]) { return nil; }
+    Worded *words = [[Worded alloc] init]; Val *e = [Swept addedTo:s by:one.values[0]];
+    if (!e) { return nil; }
+    if (isLong) {
+        Two *x = [Loop longFactors:e];
+        if (!x) { return nil; }
+        if (x.first.kind != LoadVal || x.first.type != IntNumber || x.second.kind != LoadVal || x.second.type != IntNumber) { return nil; }
+        if (![self sumWords:x.first into:words] || ![self sumWords:x.second into:words]) { return nil; }
+        [words word:@"lmul"];
+    } else {
+        // what the sum is added to
+        [words.with addObject:[Swept whole:s]];
+        if (![self sumWords:e into:words]) { return nil; }
+        if (some) {
+            // to count needs no question about how large the numbers are, and LLVM does that well
+            if (e.kind == LitVal || some.kind != CmpVal || some.type != IntNumber) { return nil; }
+            // the same with the two in the other order
+            BOOL turns = some.op == Less || some.op == LessEqual; Op op = some.op == Less ? Greater : some.op == LessEqual ? GreaterEqual : some.op;
+            if (![self compared:some.parts[turns ? 1 : 0] into:words] || ![self compared:some.parts[turns ? 0 : 1] into:words] || ![words onlyWhere:op]) { return nil; }
+        } else if (e.kind == BinVal && e.type == IntNumber && e.op == Mul) {
+            Val *a = e.parts[0]; Val *b = e.parts[1];
+            if (a.kind == LoadVal && a.type == IntNumber && b.kind == LoadVal && b.type == IntNumber) {
+                Val *x = [self element:a]; Val *y = [self element:b];
+                if (!x || !y) { return nil; }
+                [both addObject:x]; [both addObject:y];
+            }
+        }
+    }
+    String *how = [words sumText:isLong];
+    if (how.length == 0) { return nil; }
+    Val *run = [Swept word:@".run"]; Val *left = [Asking left:self.w.i]; Val *i = [Swept word:self.w.i];
+    Val *sum = [Swept make:l op:WrapSub of:[Val from:UInt64Number to:l of:run] and:[Swept number:l is:isLong ? 2305843009213693952 : 2147483648]];
+    Code *add = isLong ? [Code set:l name:s to:[Swept make:l op:WrapAdd of:[Val var:l name:s] and:sum]] : [Code set:IntNumber name:s to:[Val from:l to:IntNumber of:sum]];
+    // all at once, if that is no more than one row
+    Val *fits = [Asking is:run below:[Val count:isLong ? 9223372036854775808 : 4294967296]]; Code *whole = [Packing code:how to:nil from:words.from with:words.with count:left];
+    MutableArray<Code *> *once = [MutableArray array]; [once addObject:whole]; [once addObject:[Asking when:fits then:@[add, [Asking word:self.w.i to:[Swept word:@".until"]]]]];
+    if (isLong) { Code *asked = [Asking when:[Packing hasRoom:s] then:once]; [Asking only:asked in:once]; }
+    MutableArray<Code *> *many = [MutableArray array]; MutableArray<Code *> *out = [MutableArray array];
+    if (!self.w.pairs) {
+        // Longer sums of `int`s are quicker by their parts, for which LLVM takes the widest vectors: 1,000 numbers took up to 2.9 times as long in rows. In 64 bits the
+        // rows took a quarter to an eighth of the time
+        if (isLong) { [many addObjectsFromArray:[self rows:how from:words.from with:words.with to:[Swept word:@".until"] first:256 most:1024 sum:add isLong:YES]]; }
+        [out addObject:[Swept when:[Val compare:UInt64Number with:Greater of:left and:[Val count:256]] then:many otherwise:once]];
+        return out;
+    }
+    // On Arm a long one is taken by the mark, or by its parts
+    if (both.count > 0) {
+        Val *to = [Val make:WrapAdd of:i and:[Val make:BitAnd of:left and:[Val count:18446744073709551600]]];
+        [many addObjectsFromArray:[self rows:@"dot" from:both with:words.with to:to first:256 most:4096 sum:add isLong:isLong]];
+    }
+    [out addObject:[Swept when:[Asking is:left atLeast:[Val count:80]] then:many otherwise:once]];
+    return out;
+}
+@end

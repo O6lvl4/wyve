@@ -1,0 +1,206 @@
+// Loops with places that are asked about once: `ys[bs[i]] += 1`, where a `Byte` is at most 255, and `ys[j] = xs[i]; j += 1;` in a branch, where `j` is at most as many
+// further as there are rounds. All else is asked as it is written. Does what `bounded` in `sweep.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Spans.wyv"
+#import "Facts.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Sweeping.wyv"
+
+/// A variable that goes up by no more than `most` in a round
+@interface Climber : Object
+@property (copy) String *name;
+@property UInt64 most;
+/// Is one read after it has gone up?
+@property BOOL isLate;
+@end
+@implementation Climber
+- (instancetype)init { self.name = @""; return self; }
+@end
+
+/// `i * by + more`, for two numbers below 2^20, and the same without a question whether it goes round: `i` is below 2^40
+@interface Along : Object
+@property UInt64 by;
+@property UInt64 more;
+@property (strong) Val *value;
++ (Along *)of:(Val *)e in:(String *)i;
+@end
+@implementation Along
++ (Along *)of:(Val *)e in:(String *)i
+{
+    Along *a = [[Along alloc] init]; a.value = e;
+    if (e.type != UInt64Number) { return nil; }
+    if (e.kind == VarVal) { if (![e.name isEqualToString:i]) { return nil; } a.by = 1; return a; }
+    if (e.kind == LitVal) { a.more = e.bits; return a.more < 1048576 ? a : nil; }
+    BOOL plus = e.op == Add || e.op == WrapAdd; BOOL times = e.op == Mul || e.op == WrapMul;
+    if (e.kind != BinVal || (!plus && !times)) { return nil; }
+    Along *p = [Along of:e.parts[0] in:i]; Along *q = [Along of:e.parts[1] in:i];
+    if (!p || !q) { return nil; }
+    if (plus) { a.by = p.by + q.by; a.more = p.more + q.more; a.value = [Val make:WrapAdd of:p.value and:q.value]; }
+    else {
+        if (p.by > 0 && q.by > 0) { return nil; }
+        a.by = p.by * q.more + q.by * p.more; a.more = p.more * q.more; a.value = [Val make:WrapMul of:p.value and:q.value];
+    }
+    return a.by < 1048576 && a.more < 1048576 ? a : nil;
+}
+@end
+
+/// A subscript, and whether it is known to be within once all has been asked
+@interface There : Object
+@property (strong) Val *at;
+@property BOOL isKnown;
++ (There *)at:(Val *)at known:(BOOL)known;
+@end
+@implementation There
++ (There *)at:(Val *)at known:(BOOL)known { There *t = [[There alloc] init]; t.at = at; t.isKnown = known; return t; }
+@end
+
+@interface Bounding : Object
+@property (strong) Sweep *w;
+@property (strong) MutableArray<Climber *> *climbers;
+/// What has to hold before the loop, with `.rounds` of it
+@property (strong) MutableArray<Val *> *asks;
+- (instancetype)init;
+- (void)ask:(Val *)e;
+- (There *)there:(String *)a length:(String *)n at:(Val *)at;
+- (Val *)value:(Val *)e;
+- (MutableArray<Code *> *)body:(Array<Code *> *)all;
+/// Is `x` read at a place of an array?
++ (BOOL)does:(Val *)e placeBy:(String *)x;
+/// Is `x` read at a place after it has been set, in the order in which it is written? 1: it has been set. 2: and read
++ (int)late:(Array<Code *> *)all of:(String *)x from:(int)state;
+/// The loop with all that asked before it: `body` is what a round is then. `nil`: LLVM knows as much
++ (Bounding *)loop:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs;
+/// The rounds for when all of it holds, up to `.until`
+@property (strong) MutableArray<Code *> *round;
+@property (strong) Val *end;
+/// What comes before both loops: it sets `.fine` to 1 if all of it holds
+- (MutableArray<Code *> *)before;
+@end
+@implementation Bounding
+- (instancetype)init { self.climbers = [MutableArray array]; self.asks = [MutableArray array]; self.round = [MutableArray array]; return self; }
+- (void)ask:(Val *)e { for (Val *a in self.asks) { if ([a isSame:e]) { return; } } [self.asks addObject:e]; }
+- (There *)there:(String *)a length:(String *)n at:(Val *)at
+{
+    Val *to = [self.w place:a length:n at:at];
+    if (to) { return [There at:to known:YES]; }
+    Val *size = [Val size:a length:n];
+    if (at.kind == VarVal && at.type == UInt64Number) {
+        for (Climber *c in self.climbers) {
+            if (![c.name isEqualToString:at.name]) { continue; }
+            // before the last round it has gone up in all others
+            Val *rounds = [Swept word:@".rounds"];
+            if (!c.isLate) { rounds = [Val make:WrapSub of:rounds and:[Val count:1]]; }
+            [self ask:[Asking is:at below:[Val count:(UInt64)1 << 62]]]; [self ask:[Asking is:[Val make:WrapAdd of:at and:[Val make:WrapMul of:rounds and:[Val count:c.most]]] below:size]];
+            return [There at:at known:YES];
+        }
+    }
+    // the same place in every round: LLVM asks before the loop by itself, and sees better what the loop does
+    BOOL goes = [Swept does:at read:self.w.i];
+    for (Code *s in self.w.set) { if ([Swept does:at read:s.name]) { goes = YES; } }
+    if (!goes && at.kind != LoadVal) { return [There at:at known:NO]; }
+    Learnt *none = [[Learnt alloc] init]; Limits r = [Spans of:at known:none]; Val *v = [self value:at];
+    if (!r.least.isMinus && !r.least.isHuge && !r.most.isMinus && !r.most.isHuge && r.most.size < 65536 && v.kind != LitVal) { [self ask:[Asking is:[Val count:r.most.size] below:size]]; return [There at:v known:YES]; }
+    return [There at:v known:NO];
+}
+- (Val *)value:(Val *)e
+{
+    if (e.kind == LoadVal) { There *t = [self there:e.name length:e.limit at:e.parts[0]]; return [Val load:e.type from:e.name length:t.isKnown ? @"#within" : e.limit at:t.at]; }
+    if (e.kind == ConvVal && e.type == UInt64Number && (e.to == IntNumber || e.to == UInt32Number || e.to == Int64Number)) {
+        Along *a = [Along of:e.parts[0] in:self.w.i];
+        if (a) {
+            if (a.by > 0) {
+                // a number that follows `i`: the last one is the largest. The mask changes nothing then, and tells LLVM that it fits
+                UInt64 most = e.to == IntNumber ? 2147483647 : e.to == UInt32Number ? 4294967295 : 4611686018427387903;
+                [self ask:[Asking is:[Swept word:@".until"] atMost:[Val count:(most - a.more) / a.by]]];
+                return [Val from:UInt64Number to:e.to of:[Val make:And of:a.value and:[Val count:most]]];
+            }
+        }
+    }
+    if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[self value:p]]; }
+    return new;
+}
+- (MutableArray<Code *> *)body:(Array<Code *> *)all
+{
+    // marks, and what is told to LLVM, are left out: that is asked before the loop here
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) {
+            Val *v = c.values[0]; BOOL climbs = NO;
+            if (c.type == UInt64Number && v.kind == BinVal && v.type == UInt64Number && v.op == Add) { for (Climber *x in self.climbers) { if ([x.name isEqualToString:c.name]) { climbs = YES; } } }
+            [out addObject:[Code set:c.type name:c.name to:climbs ? [Val make:WrapAdd of:v.parts[0] and:v.parts[1]] : [self value:v]]];
+        } else if (c.kind == StoreCode) {
+            There *t = [self there:c.name length:c.limit at:c.values[0]]; Val *v = [self value:c.values[1]]; [out addObject:[Code store:c.type into:c.name length:t.isKnown ? @"#within" : c.limit at:t.at value:v]];
+        } else if (c.kind == IfCode) {
+            Val *v = [self value:c.values[0]]; MutableArray<Code *> *then = [self body:c.body]; MutableArray<Code *> *or = [self body:c.otherwise]; [out addObject:[Swept when:v then:then otherwise:or]];
+        }
+    }
+    return out;
+}
++ (BOOL)does:(Val *)e placeBy:(String *)x
+{
+    if (e.kind == LoadVal) { if ([Swept does:e.parts[0] read:x]) { return YES; } }
+    for (Val *p in e.parts) { if ([Bounding does:p placeBy:x]) { return YES; } }
+    return NO;
+}
++ (int)late:(Array<Code *> *)all of:(String *)x from:(int)state
+{
+    int now = state;
+    for (Code *c in all) {
+        if (now == 2) { return 2; }
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode) { continue; }
+        if (now == 1) {
+            for (Val *v in c.values) { if ([Bounding does:v placeBy:x]) { return 2; } }
+            if (c.kind == StoreCode) { if ([Swept does:c.values[0] read:x]) { return 2; } }
+        }
+        if (c.kind == SetCode && [c.name isEqualToString:x]) { now = 1; }
+        if (c.kind == IfCode) { now = [Bounding late:c.body of:x from:now]; now = [Bounding late:c.otherwise of:x from:now]; }
+    }
+    return now;
+}
++ (Bounding *)loop:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    MutableArray<Code *> *all = [Swept withoutStep:b of:u.i];
+    if (u.less != 0 || !all) { return nil; }
+    Int64 count = [Swept simple:all];
+    if (count <= 0 || count > 24) { return nil; }
+    MutableArray<Code *> *each = [MutableArray array]; [Swept sets:all into:each];
+    for (Code *s in each) { if ([s.name isEqualToString:u.i]) { return nil; } }
+    Bounding *n = [[Bounding alloc] init]; n.end = u.end; n.w = [Sweeping sweep:u.i set:[Sweeping set:all but:@""] signs:signs pairs:pairs];
+    for (Code *x in n.w.set) {
+        UInt64 most = 0; BOOL goesUp = x.type == UInt64Number;
+        for (Code *s in each) {
+            if (![s.name isEqualToString:x.name]) { continue; }
+            Val *v = s.values[0];
+            if (v.kind != BinVal || v.type != UInt64Number || v.op != Add) { goesUp = NO; break; }
+            Val *k = v.parts[1];
+            if (![Swept is:v.parts[0] word:x.name] || k.kind != LitVal || k.type != UInt64Number || k.bits < 1 || k.bits > 64) { goesUp = NO; break; }
+            most = MAX(most, k.bits);
+        }
+        if (!goesUp) { continue; }
+        Climber *up = [[Climber alloc] init]; up.name = x.name; up.most = most * [Swept times:all of:x.name]; up.isLate = [Bounding late:all of:x.name from:0] == 2; [n.climbers addObject:up];
+    }
+    if (![n.w rests:u.end]) { return nil; }
+    [n.round addObjectsFromArray:[n body:all]];
+    if (n.asks.count == 0 || n.w.before.count > 0) { return nil; }
+    [n.round addObject:[Asking word:u.i to:[Val make:WrapAdd of:[Swept word:u.i] and:[Val count:1]]]];
+    return n;
+}
+- (MutableArray<Code *> *)before
+{
+    MutableArray<Code *> *fine = [MutableArray array]; [fine addObject:[Asking word:@".fine" is:1]];
+    for (Val *e in self.asks) { Code *one = [Asking when:e then:fine]; [Asking only:one in:fine]; }
+    MutableArray<Code *> *first = [MutableArray array]; [Sweeping besides:self.w into:first]; [first addObject:[Asking word:@".rounds" to:[Asking left:self.w.i]]];
+    [first addObject:[Asking when:[Asking is:[Swept word:@".until"] below:[Val count:(UInt64)1 << 40]] then:[Sweeping within:self.w then:fine]]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".fine" is:0]]; [out addObject:[Asking word:@".until" to:self.end]];
+    [out addObject:[Asking when:[Asking is:[Swept word:self.w.i] below:[Swept word:@".until"]] then:first]];
+    return out;
+}
+@end

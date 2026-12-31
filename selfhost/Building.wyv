@@ -14,6 +14,7 @@
 #import "Emitted.wyv"
 #import "Rounds.wyv"
 #import "Opening.wyv"
+#import "Signs.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
 
@@ -134,9 +135,16 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [Rounds of:f.body how:how]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Rounds of:f.body how:how in:f]; }
     }
-    [Opening run:l]; [self weighAgain:before];
+    [Opening run:l];
+    // the last, as what is known to be within by now has no question that could stand for the others
+    for (Callable *c in l.all) {
+        if (!c.made) { continue; }
+        if (c.made.accel != 0) { continue; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Signs of:f.body]; }
+    }
+    [self weighAgain:before];
 }
 - (void)improveOnce
 {
