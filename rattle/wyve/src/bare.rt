@@ -40,6 +40,25 @@ const SMALLER: [(&str, &str); 10] = [
 const CHUNK: [(&str, &str); 2] = [("@wyve_pool_chunk = weak global i64 4000", "@wyve_pool_chunk = weak global i64 1000"),
     ("%four = add i64 %times, 4096", "%four = add i64 %up, 0")];
 
+/// What `SMALLER` makes of a piece for objects, and with `small` bytes in place of 4096. There is one for each kind of object, so
+/// where the memory is small, a program with many kinds and a few of each needs small ones.
+fn with_pieces(ir: &str, small: u64) -> String {
+    let texts = |n: u64| [format!("(ptr %out, i64 {n}, i64 {})", n - 16), format!("%p.after = getelementptr i8, ptr %p, i64 {n}"), format!("(ptr align {n} %p, i8 0, i64 {}, i1 false)", n - 16),
+        format!("%many = udiv i64 {}, %size", n - 80), format!("%a.piece = and i64 %object, -{n}")];
+    let mut s = String::from(ir);
+    for (more, less) in texts(4096).iter().zip(texts(small).iter()) {
+        s = s.replace(more, less);
+    }
+    s
+}
+
+/// The least piece, of 512 to 4096 bytes, that has room for eight of the largest object that `ir` makes.
+fn piece_for(ir: &str) -> u64 {
+    let sizes = ir.split('\n').filter(|l| !l.starts_with("define ")).filter_map(|l| l.split_once(MAKE)).map(|(_, r)| r.split(", i64 ").nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap_or(4096));
+    let largest = sizes.max().unwrap_or(0).min(4096);
+    [512, 1024, 2048].into_iter().find(|n| largest * 8 + 80 <= *n).unwrap_or(4096)
+}
+
 /// `ir` with room for `size` bytes that are shared, where there would be room for any number of them. Nobody else comes to it.
 pub fn with_own_shared(ir: &str, size: u64) -> String {
     ir.replace("@wyve_shared = internal global [4096 x i8]", &format!("@wyve_shared = internal global [{} x i8]", size.max(8)))
@@ -165,6 +184,7 @@ pub fn with_heap(ir: &str, thumb: bool) -> String {
         for (more, less) in CHUNK.iter() {
             s = s.replace(more, less);
         }
+        s = with_pieces(&s, piece_for(&s));
         for name in MEMORY.iter() {
             s = s.replace(&format!("@{name}("), &format!("@wyve_bare_{name}("));
         }
