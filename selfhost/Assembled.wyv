@@ -492,10 +492,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"wyve_pool_"]) {
         BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL moves = keeps || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
-        t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:![self isLinux] ? @"" : [self source:@"pool_long.ll"]];
+        t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
-        t = [t stringByReplacingOccurrencesOfString:@"ROOM" withString:![self isLinux] ? @"room" : @"asks"]; t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
-        [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:![self isLinux] ? @"67108864" : @"134217728"]];
+        t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
+        [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
         if (moves) { [self add:[self source:@"pool_move.ll"]]; }
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }

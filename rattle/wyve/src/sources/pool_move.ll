@@ -30,7 +30,12 @@ longer:
   %used = icmp ult ptr %cur, %zero
   br i1 %used, label %clear, label %done
 clear:
-  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %rest, i1 false)
+  ; only what was written to: the rest may be a hundred times as much
+  %z = ptrtoint ptr %zero to i64
+  %dirty = sub i64 %z, %a
+  %more.dirty = icmp ult i64 %dirty, %rest
+  %some = select i1 %more.dirty, i64 %dirty, i64 %rest
+  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %some, i1 false)
   br label %done
 done:
   ret ptr %from
