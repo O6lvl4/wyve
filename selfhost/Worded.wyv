@@ -47,6 +47,9 @@
 + (UInt64)enough:(String *)how;
 /// The same where a round adds up several numbers: the more of them, the sooner it is worth it
 + (UInt64)enoughOfSums:(String *)how;
+/// The words after `by3_`, which stands before those for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
+/// which `x1` is the second number of each group
++ (String *)ofGroup:(String *)how;
 /// What the function is about
 + (Number)kindOf:(String *)how;
 @end
@@ -148,8 +151,10 @@
     }
     return YES;
 }
-+ (Number)kindOf:(String *)how
++ (String *)ofGroup:(String *)how { return [how hasPrefix:@"by2_"] || [how hasPrefix:@"by3_"] || [how hasPrefix:@"by4_"] ? [how substringFromIndex:4] : how; }
++ (Number)kindOf:(String *)given
 {
+    String *how = [Worded ofGroup:given];
     if ([how hasPrefix:@"long_"]) { return Int64Number; }
     if ([how hasPrefix:@"unsigned_"]) { return UInt32Number; }
     for (String *x in @[@"most_long", @"least_long", @"sizes_long", @"sizes_beside_long"]) { if ([how isEqualToString:x]) { return Int64Number; } }

@@ -610,7 +610,9 @@
     if (w.ways.count == 0 || !(asks || forks || w.beside.count > 0 || h.kind != VarVal || u.less > 0)) { return nil; }
     // on Arm there is an instruction for the sums of `run`
     MutableArray<Code *> *many = [MutableArray array]; BOOL hasMany = NO;
-    if (longs.count == 0 && !inSteps && isNear) { MutableArray<Code *> *more = [Packing rounds:f sweep:w body:all]; if (more) { [many addObjectsFromArray:more]; hasMany = YES; } }
+    BOOL inGroups = NO;
+    for (Route *r in w.ways) { Beside *way = r.beside; if (pairs && way.kind == FarBeside && !way.isDown && way.by >= 2 && way.by <= 4) { inGroups = YES; } }
+    if (longs.count == 0 && !inSteps && (isNear || inGroups)) { MutableArray<Code *> *more = [Packing rounds:f sweep:w body:all]; if (more) { [many addObjectsFromArray:more]; hasMany = YES; } }
     BOOL isDot = hasMany && w.totals.count > 0; Val *at = [Swept word:i]; [body addObject:[Asking word:i to:[Val make:WrapAdd of:at and:[Val count:1]]]];
     Val *below = [Asking is:at below:[Swept word:@".until"]]; MutableArray<Code *> *quick = [MutableArray array];
     // `s += us[i]` of numbers without a sign and nothing else: these only grow, so it is enough to ask at the end
