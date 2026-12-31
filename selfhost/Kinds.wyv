@@ -127,11 +127,12 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 
 /// Arrays and dictionaries that are objects, by the names that the parser gives them: `list$Node` is `MutableArray<Node *> *` and `kept$Node` an
 /// `Array`, `vals$int` and `fixv$int` are the same of numbers, strings and structs, and `dict$Node` and `dicf$Node` are dictionaries,
-/// whose values are numbers or strings in `keyv$int` and `keyw$int`. Only a property of an object is one with numbers, strings or structs: a variable gets a copy.
+/// whose values are numbers or strings in `keyv$int` and `keyw$int`. `keyv$$member` and `keyw$$member` are sets of strings, held as dictionaries of `BOOL`. Only a property of an object is one with numbers, strings or structs: a variable gets a copy.
 @interface Rows
 /// What it holds; empty if it is none of these
 + (String *)heldBy:(String *)t;
 + (BOOL)isKeyed:(String *)t;
++ (BOOL)isSet:(String *)t;
 + (BOOL)hasValues:(String *)t;
 + (BOOL)doesChange:(String *)t;
 /// The type of one with the same elements that does not change, or does
@@ -148,6 +149,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     return [@[@"list$", @"kept$", @"vals$", @"fixv$", @"dict$", @"dicf$", @"keyv$", @"keyw$"] containsObject:[t substringToIndex:5]] ? [t substringFromIndex:5] : @"";
 }
 + (BOOL)isKeyed:(String *)t { return [t hasPrefix:@"dict$"] || [t hasPrefix:@"dicf$"] || [t hasPrefix:@"keyv$"] || [t hasPrefix:@"keyw$"]; }
++ (BOOL)isSet:(String *)t { return [t isEqualToString:@"keyv$$member"] || [t isEqualToString:@"keyw$$member"]; }
 + (BOOL)hasValues:(String *)t { return [t hasPrefix:@"vals$"] || [t hasPrefix:@"fixv$"] || [t hasPrefix:@"keyv$"] || [t hasPrefix:@"keyw$"]; }
 + (BOOL)doesChange:(String *)t { return [t hasPrefix:@"list$"] || [t hasPrefix:@"vals$"] || [t hasPrefix:@"dict$"] || [t hasPrefix:@"keyv$"]; }
 + (String *)kind:(String *)t changes:(BOOL)changes
@@ -159,6 +161,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 + (String *)methodsFor:(String *)t
 {
     BOOL keyed = [Rows isKeyed:t];
+    if ([Rows isSet:t]) { return @"Wyve$Keyed$BOOL"; }
     if (![Rows hasValues:t]) { return keyed ? @"Wyve$Keyed" : @"Wyve$List"; }
     return [(keyed ? @"Wyve$Keyed$" : @"Wyve$List$") stringByAppendingString:[[Rows heldBy:t] stringByReplacingOccurrencesOfString:@"$" withString:@"_"]];
 }
@@ -234,6 +237,14 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:xs[k]]; } return d;", whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$MutableDictionary<%@> *)copied:(Wyve$UInt64)d", of]];
     [does addObject:[String stringWithFormat:@"Wyve$MutableDictionary<%@> *made = [Wyve$MutableDictionary dictionary]; [%@ settle:d]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { made[[%@ in:d at:i]] = [%@ in:[Wyve$Heap readUInt64:d offset:16] at:i]; } return made;", of, whose, whose, whose, values]];
+    if (isBool) {
+        // what a set is asked for
+        [heads addObject:@"(BOOL)in:(Wyve$UInt64)d has:(Wyve$String *)key"]; [does addObject:[String stringWithFormat:@"return [%@ in:d find:key] != 0;", whose]];
+        [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)d addKeys:(Wyve$Array<Wyve$String *> *)xs"]; [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:YES]; } return d;", whose]];
+        [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)d addSet:(Wyve$Set<Wyve$String *> *)xs"]; [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:YES]; } return d;", whose]];
+        [heads addObject:@"(Wyve$MutableSet<Wyve$String *> *)members:(Wyve$UInt64)d"];
+        [does addObject:[String stringWithFormat:@"Wyve$MutableSet<Wyve$String *> *made = [Wyve$MutableSet set]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:d at:i]]; } return made;", whose, whose]];
+    }
     if (!isText && !isBool) {
         [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d add:(%@)e to:(Wyve$String *)key", of]];
         [does addObject:[String stringWithFormat:@"%@ old = [%@ in:d get:key]; old += e; [%@ in:d put:key value:old];", of, whose, whose]];

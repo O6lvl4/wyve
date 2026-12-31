@@ -1,0 +1,104 @@
+# sets of strings that an object has
+== begins
+@interface Box : Object
+@property (strong) MutableSet<String *> *tags;
+@property (copy) Set<String *> *words;
+- (instancetype)init;
+- (BOOL)see:(String *)x;
+@end
+@implementation Box
+- (instancetype)init { self.tags = [MutableSet set]; self.words = [Set setWithArray:@[@"a", @"b", @"a"]]; return self; }
+- (BOOL)see:(String *)x { if ([self.tags containsObject:x]) { return YES; } [self.tags addObject:x]; return NO; }
+@end
+int main(void)
+{
+    Box *b = [[Box alloc] init]; Box *c = [[Box alloc] init];
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    Log(@"%d %d %d %zu", [b see:@"x"], [b see:@"x"], [b see:@"y"], b.tags.count);
+    for (String *t in b.tags) { Log(@"%@", t); }
+    Log(@"%zu %d %d", b.words.count, [b.words containsObject:@"b"], [b.words containsObject:@"c"]);
+    c.tags = b.tags; [c.tags addObject:@"z"]; Log(@"%zu", b.tags.count);
+    c.tags = [b.tags mutableCopy]; [c.tags removeObject:@"x"]; Log(@"%zu %zu", b.tags.count, c.tags.count);
+    [c.tags addObjectsFromArray:@[@"p", @"q"]]; [c.tags unionSet:b.words]; Log(@"%zu", c.tags.count);
+    Array<String *> *all = c.tags.allObjects; Log(@"%@", [all componentsJoinedByString:@","]);
+    Array<String *> *two = [b.tags allObjects]; Log(@"%@", [two componentsJoinedByString:@" "]);
+    MutableSet<String *> *v = [MutableSet set]; [v addObject:@"v"]; b.tags = v; [v addObject:@"w"]; Log(@"%zu", b.tags.count);
+    MutableSet<String *> *m = [b.tags mutableCopy]; [m addObject:@"m"]; Log(@"%zu %zu", m.count, b.tags.count);
+    Set<String *> *r = b.tags; [b.tags removeAllObjects]; Log(@"%zu %zu", r.count, b.tags.count);
+    b.words = [Set setWithArray:all]; Log(@"%zu", b.words.count);
+-- gives
+0 1 0 2
+x
+y
+2 1 0
+3
+3 2
+6
+y,z,p,q,a,b
+x y z
+1
+2 1
+1 0
+6
+== run 0 a.wyv
+    b.tags = [MutableSet setWithSet:b.words]; [b.tags addObject:@"n"]; Log(@"%zu %zu", b.tags.count, b.words.count); b.words = b.tags; Log(@"%zu %d", b.words.count, [b.words containsObject:@"n"]);
+-- gives
+3 2
+3 1
+== run 0 a.wyv
+    // a loop goes through what was there when it began
+    b.tags = [[MutableSet alloc] init]; [b.tags addObject:@"1"]; for (String *x in b.tags) { [b.tags addObject:@"2"]; [b.tags removeObject:x]; } Log(@"%zu", b.tags.count);
+-- gives
+1
+== run 0 a.wyv
+    MutableArray<String *> *a = [MutableArray array]; [a addObject:@"k"]; [a addObject:@""]; [b.tags addObjectsFromArray:a]; c.tags = [MutableSet setWithArray:a]; Log(@"%zu %zu %d", b.tags.count, c.tags.count, [c.tags containsObject:@""]);
+-- gives
+2 2 1
+== check 1 a.wyv
+    MutableSet<String *> *m = b.tags; [m addObject:@"a"];
+-- gives
+error: `m` would be a copy of a set of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
+  --> @/a.wyv:14
+== check 1 a.wyv
+    b.tags[@"a"] = YES;
+-- gives
+error: a set has no `[…]`: `[s addObject:x]` puts one in
+  --> @/a.wyv:14
+== check 1 a.wyv
+    Log(@"%d", b.tags[@"a"]);
+-- gives
+error: a set has no `[…]`: `[s containsObject:x]` says whether it has one
+  --> @/a.wyv:14
+== check 1 a.wyv
+    [b.words addObject:@"a"];
+-- gives
+error: a `Set<String *> *` does not change: `MutableSet<String *> *` is one that does
+  --> @/a.wyv:14
+== check 3 a.wyv
+    [b.tags minusSet:b.words];
+-- gives
+unsupported: `minusSet:` of a set that an object has
+  --> @/a.wyv:14
+== check 1 a.wyv
+    b.tags = @[@"a"];
+-- gives
+error: this is no `MutableSet<String *> *`
+  --> @/a.wyv:14
+== check 1 a.wyv
+    b.tags = [MutableDictionary dictionary];
+-- gives
+error: this is no `MutableSet<String *> *`
+  --> @/a.wyv:14
+== check 1 a.wyv
+    b.tags = b.words;
+-- gives
+error: a `Set<String *> *` does not change, and a `MutableSet<String *> *` can: `[… mutableCopy]` makes one
+  --> @/a.wyv:14
+== check 1 a.wyv
+    Log(@"%zu", b.tags.allValues.count);
+-- gives
+error: `MutableSet<String *>` has no property `allValues`
+  --> @/a.wyv:14

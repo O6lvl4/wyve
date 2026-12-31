@@ -1622,7 +1622,7 @@ error: this is a `N`, and not a `M`
 error: this function does not return an array
   --> @/a.wyv:6
 //////// small.txt 588 1
-error: an `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
+error: a `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
   --> @/a.wyv:10
 //////// small.txt 589 1
 error: `x` is an `Array`, which does not change, and `put:count:` may write through `p`: make it a `MutableArray<…>`
@@ -1651,7 +1651,7 @@ note:   or with `||` in place of each `&&`, and
 note:   return n;
 note: or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`
 //////// small.txt 597 1
-error: an `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
+error: a `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
   --> @/a.wyv:10
 //////// small.txt 598 3
 unsupported: `#keysSortedByValue` of a dictionary that an object has
@@ -12505,7 +12505,7 @@ error: `Sq` declares no `- initWith:`
 error: `[Sq alloc]` goes with an `init`: `[[Sq alloc] init]`
   --> @/a.wyv:72
 //////// aimed-heap.txt 26 1
-error: an `Dictionary<String *, Sq *> *` does not change: `MutableDictionary<String *, Sq *> *` is one that does
+error: a `Dictionary<String *, Sq *> *` does not change: `MutableDictionary<String *, Sq *> *` is one that does
   --> @/a.wyv:72
 //////// aimed-heap.txt 27 1
 error: a `Dictionary<String *, Sq *> *` does not change: `MutableDictionary<String *, Sq *> *` is one that does
@@ -12733,7 +12733,7 @@ error: this is a `Work`, an object: it can be given on, compared with another, a
 error: a `MutableDictionary<String *, N *>` is an object: write `MutableDictionary<String *, N *> *Nd = …`
   --> @/a.wyv:10
 //////// aimed-heap.txt 116 1
-error: an `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
+error: a `Dictionary<String *, N *> *` does not change: `MutableDictionary<String *, N *> *` is one that does
   --> @/a.wyv:10
 //////// aimed-heap.txt 117 1
 error: `Work` declares no `+ int:`

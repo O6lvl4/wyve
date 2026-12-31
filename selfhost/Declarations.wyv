@@ -503,8 +503,12 @@
         else if ([of hasPrefix:@"["] || ([of hasPrefix:@"Wyve$"] && [of containsString:@"_"])) { [self unsupported:@"a dictionary of arrays in an `Object`" line:line]; }
         else if (![of isEqualToString:@"Wyve$String"] && [Numbers named:of] == NoNumber) { [self unsupported:@"a dictionary of structs in an `Object`" line:line]; }
         f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Dictionary"] ? @"keyw$" : @"keyv$", of];
+    } else if (([n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) && [self is:@"<" on:1]) {
+        [self skip:1];
+        if ([[self member:n] containsString:@", "]) { [self unsupported:@"a set of numbers in an `Object`" line:line]; }
+        f.of = [String stringWithFormat:@"%@ %@$member", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Set"] ? @"keyw$" : @"keyv$"];
     } else {
-        if ([self is:@"*" on:1] || [self is:@"<" on:1]) { [self unsupported:@"a set in an `Object`" line:line]; }
+        if ([self is:@"*" on:1] || [self is:@"<" on:1]) { [self unsupported:[String stringWithFormat:@"a `%@` in an `Object`", n] line:line]; }
         if (how.length > 0) { [self wrong:@"`strong` and `weak` are for objects, and this is a value" line:line]; }
         UInteger before = out.count;
         [self fieldLine:out];

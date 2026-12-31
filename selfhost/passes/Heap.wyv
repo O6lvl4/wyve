@@ -377,6 +377,8 @@
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line;
 - (Expr *)list:(String *)t value:(Expr *)e line:(UInteger)line;
 - (Expr *)held:(String *)t value:(Expr *)e line:(UInteger)line;
+- (Expr *)members:(String *)t value:(Expr *)e line:(UInteger)line;
+- (Expr *)fill:(Expr *)set with:(Expr *)given line:(UInteger)line;
 - (Expr *)copied:(Expr *)e type:(String *)t;
 - (Expr *)placeIn:(Expr *)i line:(UInteger)line;
 - (BOOL)isValues:(Expr *)e line:(UInteger)line;
@@ -399,6 +401,7 @@
 - (Sig *)called:(String *)to selector:(String *)selector;
 - (Sig *)ofObject:(Expr *)e selector:(String *)selector;
 - (Worth *)ofDictionary:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
+- (Worth *)ofSet:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line;
 - (void)arguments:(Array<Expr *> *)all from:(UInteger)from of:(Sig *)s line:(UInteger)line into:(MutableArray<Worth *> *)out;
@@ -757,7 +760,7 @@
     if ([Rows heldBy:p.by].length > 0) {
         if ([Rows isKeyed:p.by]) {
             if (p.holds != WeakSeat) { return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:@"count:" with:@[from]] type:@""]; }
-            return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"allKeys"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
+            return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"allKeys"] || [p.name isEqualToString:@"allObjects"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
         }
         Expr *e = [Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"lastObject"] ? @"last:" : @"first:" with:@[from]];
         return [Worth of:e type:p.holds == WeakSeat ? [Rows heldBy:p.by] : @""];
@@ -940,6 +943,7 @@
 }
 - (Worth *)elementOf:(Expr *)list type:(String *)t at:(Expr *)i line:(UInteger)line
 {
+    if ([Rows isSet:t]) { [self wrong:@"a set has no `[…]`: `[s containsObject:x]` says whether it has one" line:line]; }
     BOOL keyed = [Rows isKeyed:t]; Expr *at = keyed ? [self plain:i line:line] : [self placeIn:i line:line];
     return [Worth of:[Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
 }
@@ -1033,11 +1037,12 @@
     String *of = [Rows heldBy:t]; BOOL keyed = [Rows isKeyed:t]; BOOL isCall = e.kind == CallExpr; BOOL starts = NO; BOOL copies = NO;
     if (e.kind == SendExpr) {
         Expr *to = e.parts[0];
-        if ([e.selector isEqualToString:@"init"] && to.kind == CallExpr && [to.selector isEqualToString:@"#make"]) { starts = [to.name isEqualToString:keyed ? @"Wyve$MutableDictionary" : @"Wyve$MutableArray"] || [to.name isEqualToString:t]; }
+        if ([e.selector isEqualToString:@"init"] && to.kind == CallExpr && [to.selector isEqualToString:@"#make"]) { String *made = [Rows isSet:t] ? @"Wyve$MutableSet" : keyed ? @"Wyve$MutableDictionary" : @"Wyve$MutableArray"; starts = [to.name isEqualToString:made] || [to.name isEqualToString:t]; }
         copies = e.parts.count == 1 && ([e.selector isEqualToString:@"mutableCopy"] || [e.selector isEqualToString:@"copy"]);
     }
     if (starts) { return [self made:t]; }
-    if (keyed) {
+    if ([Rows isSet:t]) { Expr *set = [self members:t value:e line:line]; if (set) { return set; } }
+    else if (keyed) {
         if (isCall && ([e.name isEqualToString:@"Wyve$MutableDictionary"] || [e.name isEqualToString:@"Wyve$Dictionary"] || [e.name isEqualToString:t]) && [@[@"dictionary", @"new", @"dictionaryWithCapacity:"] containsObject:e.selector]) { return [self made:t]; }
         Expr *given = copies ? e.parts[0] : e;
         // `@{@"a": n}`
@@ -1052,7 +1057,7 @@
             return made;
         }
     }
-    if (isCall && keyed && ([e.name isEqualToString:@"Wyve$MutableArray"] || [e.name isEqualToString:@"Wyve$Array"] || [e.name isEqualToString:@"#list"])) {
+    if (isCall && keyed && ([e.name isEqualToString:@"Wyve$MutableArray"] || [e.name isEqualToString:@"Wyve$Array"] || [e.name isEqualToString:@"#list"] || ([Rows isSet:t] && [e.name isEqualToString:@"Wyve$MutableDictionary"]))) {
         [self wrong:[String stringWithFormat:@"this is no `%@ *`", t] line:line]; return e;
     }
     if (isCall && !keyed) {
@@ -1079,7 +1084,7 @@
     if (o.length > 0) {
         BOOL isIt = [[Rows heldBy:o] isEqualToString:of] && [Rows hasValues:o] == [Rows hasValues:t] && [Rows isKeyed:o] == keyed;
         if ([o isEqualToString:t] || (![Rows doesChange:t] && isIt)) { return w.e; }
-        if (isIt) { [self wrong:[String stringWithFormat:@"an `%@ *` does not change, and a `%@ *` can: `[… mutableCopy]` makes one", o, t] line:line]; return w.e; }
+        if (isIt) { [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change, and a `%@ *` can: `[… mutableCopy]` makes one", [Rows isKeyed:o] ? @"a" : @"an", o, t] line:line]; return w.e; }
         [self wrong:[String stringWithFormat:@"this is a `%@ *`, and not a `%@ *`", o, t] line:line]; return w.e;
     }
     // an array of numbers from elsewhere: the property gets a copy
@@ -1087,10 +1092,40 @@
     [self wrong:[String stringWithFormat:@"this is no `%@ *`", t] line:line];
     return w.e;
 }
+/// `[MutableSet set]`, `[MutableSet setWithArray:xs]` and the like as a set of an object. Nil if it is none of these
+- (Expr *)members:(String *)t value:(Expr *)e line:(UInteger)line
+{
+    BOOL isNew = e.kind == CallExpr && ([e.name isEqualToString:@"Wyve$MutableSet"] || [e.name isEqualToString:@"Wyve$Set"]); String *s = e.selector; UInteger from = 0;
+    if (e.kind == SendExpr && e.parts[0].kind == CallExpr && ([e.parts[0].name isEqualToString:@"Wyve$MutableSet"] || [e.parts[0].name isEqualToString:@"Wyve$Set"])) { isNew = YES; from = 1; }
+    if (!isNew) { return nil; }
+    UInteger n = e.parts.count - from; Expr *made = [self made:t];
+    if (n == 0 && [@[@"set", @"new", @"init"] containsObject:s]) { return made; }
+    if (n != 1) { return nil; }
+    Expr *given = e.parts[from];
+    if ([s isEqualToString:@"setWithSet:"] || [s isEqualToString:@"initWithSet:"]) {
+        Expr *other = [self list:[Rows kind:t changes:NO] value:given line:line];
+        [self apart:@[given] after:@[[Worth of:other type:[Rows kind:t changes:NO]]] line:line];
+        return [Ways call:[Rows methodsFor:t] selector:@"in:addAll:" with:@[made, other]];
+    }
+    if (![s isEqualToString:@"setWithArray:"] && ![s isEqualToString:@"initWithArray:"]) { return nil; }
+    return [self fill:made with:given line:line];
+}
+/// `set` with the strings of the array `given`
+- (Expr *)fill:(Expr *)set with:(Expr *)given line:(UInteger)line
+{
+    if (given.kind == CallExpr && [given.name isEqualToString:@"#list"]) {
+        Expr *made = set;
+        for (Expr *a in given.parts) { made = [Ways call:@"Wyve$Keyed$BOOL" selector:@"in:put:value:" with:@[made, [self plain:a line:line], [Expr make:BoolExpr number:1]]]; }
+        return made;
+    }
+    Worth *w = [self typed:given line:line];
+    if (w.type.length > 0 && ![w.type hasSuffix:@"v$Wyve$String"]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and a set of strings takes an array of strings", w.type] line:line]; return set; }
+    return [Ways call:@"Wyve$Keyed$BOOL" selector:@"in:addKeys:" with:@[set, w.type.length > 0 ? [self copied:w.e type:w.type] : w.e]];
+}
 /// `e` as an element of an array of the type `t`
 - (Expr *)held:(String *)t value:(Expr *)e line:(UInteger)line { return [Rows hasValues:t] ? [self plain:e line:line] : [self of:[Rows heldBy:t] value:e line:line]; }
 /// An array of numbers of an object, as one that a variable or a parameter can be: a copy
-- (Expr *)copied:(Expr *)e type:(String *)t { return [Ways call:[Rows methodsFor:t] selector:@"copied:" with:@[e]]; }
+- (Expr *)copied:(Expr *)e type:(String *)t { return [Ways call:[Rows methodsFor:t] selector:[Rows isSet:t] ? @"members:" : @"copied:" with:@[e]]; }
 /// A subscript or a number, for the methods of an array
 - (Expr *)placeIn:(Expr *)i line:(UInteger)line
 {
@@ -1440,6 +1475,28 @@
         }
     }
 }
+/// The same for a set of strings that an object has
+- (Worth *)ofSet:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
+{
+    String *ty = to.type; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; String *k = @"Wyve$Keyed$BOOL"; Expr *d = to.e; Expr *done = nil; String *gives = @"";
+    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeObject:", @"removeAllObjects", @"addObjectsFromArray:", @"unionSet:"] containsObject:selector]) {
+        [self wrong:[String stringWithFormat:@"a `%@ *` does not change: `%@ *` is one that does", ty, [Rows kind:ty changes:YES]] line:line]; return none;
+    }
+    if ([selector hasPrefix:@"."] || [@[@"count", @"allObjects", @"isEqual:"] containsObject:selector]) { return nil; }
+    if (n == 1 && [selector isEqualToString:@"addObject:"]) { done = [Ways call:k selector:@"in:put:value:" with:@[d, [self plain:all[0] line:line], [Expr make:BoolExpr number:1]]]; }
+    else if (n == 1 && [selector isEqualToString:@"containsObject:"]) { done = [Ways call:k selector:@"in:has:" with:@[d, [self plain:all[0] line:line]]]; }
+    else if (n == 1 && [selector isEqualToString:@"#at:"]) { done = [Ways call:k selector:@"in:at:" with:@[d, [self placeIn:all[0] line:line]]]; }
+    else if (n == 1 && [selector isEqualToString:@"removeObject:"]) { done = [Ways call:k selector:@"in:remove:" with:@[d, [self plain:all[0] line:line]]]; }
+    else if (n == 0 && [selector isEqualToString:@"removeAllObjects"]) { done = [Ways call:k selector:@"removeAll:" with:@[d]]; }
+    else if (n == 1 && [selector isEqualToString:@"addObjectsFromArray:"]) { done = [self fill:d with:all[0] line:line]; }
+    else if (n == 1 && [selector isEqualToString:@"unionSet:"]) { done = [Ways call:k selector:@"in:addAll:" with:@[d, [self list:[Rows kind:ty changes:NO] value:all[0] line:line]]]; }
+    else if (n == 0 && [@[@"mutableCopy", @"copy"] containsObject:selector]) { gives = [Rows kind:ty changes:[selector isEqualToString:@"mutableCopy"]]; done = [Ways call:k selector:@"in:addAll:" with:@[[self made:gives], d]]; }
+    else { [self unsupported:[String stringWithFormat:@"`%@` of a set that an object has", selector] line:line]; return none; }
+    MutableArray<Expr *> *before = [MutableArray array]; MutableArray<Worth *> *after = [MutableArray array];
+    for (Expr *a in all) { [before addObject:a]; [after addObject:none]; }
+    [before addObject:[Things number:0]]; [after addObject:to]; [self apart:before after:after line:line];
+    return [Worth of:done type:gives];
+}
 /// `[to selector…]`, where `to` is a dictionary of objects. Nil for what is asked of any object
 - (Worth *)ofDictionary:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
 {
@@ -1447,6 +1504,7 @@
     if ([@[@"setObject:forKey:", @"setValue:forKey:", @"removeObjectForKey:", @"removeAllObjects", @"addEntriesFromDictionary:"] containsObject:selector] && ![Rows doesChange:ty]) {
         [self wrong:[String stringWithFormat:@"a `%@ *` does not change: `%@ *` is one that does", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
+    if ([Rows isSet:ty]) { return [self ofSet:to selector:selector with:all line:line]; }
     MutableArray<Expr *> *before = [MutableArray array]; MutableArray<Worth *> *after = [MutableArray array]; Worth *done = none; BOOL found = YES; String *k = [Rows methodsFor:ty];
     for (Expr *a in all) { [before addObject:a]; [after addObject:none]; }
     [before addObject:[Things number:0]]; [after addObject:to];
@@ -1485,7 +1543,7 @@
     String *ty = to.type; String *of = [Rows heldBy:ty]; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; BOOL values = [Rows hasValues:ty];
     if (of.length == 0) { return nil; }
     if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
-        [self wrong:[String stringWithFormat:@"an `%@ *` does not change: `%@ *` is one that does", ty, [Rows kind:ty changes:YES]] line:line]; return none;
+        [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
     if ([Rows isKeyed:ty]) { return [self ofDictionary:to selector:selector with:all line:line]; }
     if (n == 1 && [@[@"#character:", @"#at:", @"objectAtIndex:"] containsObject:selector]) { return [self elementOf:to.e type:ty at:all[0] line:line]; }
@@ -2645,11 +2703,12 @@
         if ([self object:t].length == 0 && !empty && e.kind != BlockExpr && [self isValues:e line:l]) {
             // `Array<int> *xs = node.values;`
             Worth *w = [self typed:e line:l]; BOOL isNew = w.e.kind == CallExpr && [w.e.selector isEqualToString:@"in:addAll:"];
-            if (![[Rows heldBy:w.type] isEqualToString:[Ways last:t]]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and `%@` holds `%@`", w.type, x, [Ways last:t]] line:l]; return YES; }
+            BOOL fixedSet = [t isEqualToString:@"dictionary $fixed"];
+            if (![[Rows heldBy:w.type] isEqualToString:fixedSet ? @"$member" : [Ways last:t]]) { [self wrong:[String stringWithFormat:@"this is a `%@ *`, and `%@` holds `%@`", w.type, x, [Ways last:t]] line:l]; return YES; }
             // `for (String *k in [self.d allKeys])`: the parser made the name, and nothing changes what has it
             if (!isNew && [x hasPrefix:@"these$"] && [t hasPrefix:@"mutable "]) { t = [Ways last:t]; }
             BOOL keyed = [Rows isKeyed:w.type];
-            if (([t hasPrefix:@"mutable "] || [t hasPrefix:@"dictionary "]) && !isNew) { [self wrong:[String stringWithFormat:@"`%@` would be a copy of %@ of an object, and what is changed in it would not be there: `[… mutableCopy]` says so", x, keyed ? @"a dictionary" : @"an array"] line:l]; return YES; }
+            if (([t hasPrefix:@"mutable "] || ([t hasPrefix:@"dictionary "] && !fixedSet)) && !isNew) { [self wrong:[String stringWithFormat:@"`%@` would be a copy of %@ of an object, and what is changed in it would not be there: `[… mutableCopy]` says so", x, [Rows isSet:w.type] ? @"a set" : keyed ? @"a dictionary" : @"an array"] line:l]; return YES; }
             // nobody can tell that this is no copy
             String *of = [Ways last:t]; UInteger from = k + 1;
             if (from < body.count) { Stmt *said = body[from]; if (said.kind == GrowingStmt && [said.name isEqualToString:x] && ([said.type isEqualToString:@"fixed"] || [said.type isEqualToString:@"frozen"])) { from += 1; } }
@@ -2748,10 +2807,11 @@
     Expr *i = [self last:a of:s.exprs[0] given:e line:l];
     if ([self failed]) { return YES; }
     String *ty = a.type; String *rest = a.rest; Expr *new = nil; BOOL values = [Rows hasValues:ty];
-    if ((rest.length == 0 || values) && ![Rows doesChange:ty]) { [self wrong:[String stringWithFormat:@"an `%@ *` does not change: `%@ *` is one that does", ty, [Rows kind:ty changes:YES]] line:l]; return YES; }
+    if ((rest.length == 0 || values) && ![Rows doesChange:ty]) { [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:l]; return YES; }
     if (rest.length == 0) {
         new = [Things had:[self held:ty value:e line:l]];
         if ([self failed]) { return YES; }
+        if ([Rows isSet:ty]) { [self wrong:@"a set has no `[…]`: `[s addObject:x]` puts one in" line:l]; return YES; }
         if ([Rows isKeyed:ty]) {
             Expr *key = [self plain:i line:l]; String *of = [Rows heldBy:ty]; BOOL adds = s.flag && values;
             if (adds && [of isEqualToString:@"Wyve$String"]) { [self wrong:@"a string has no `+=`: `[s stringByAppendingString:t]` makes one of two" line:l]; return YES; }
@@ -3035,7 +3095,7 @@
 {
     for (String *start in @[@"keyv$", @"keyw$"]) {
         String *name = [start stringByAppendingString:of]; if ([self kind:name]) { return; }
-        [self keyedKind:name values:[@"fixv$" stringByAppendingString:of]];
+        [self keyedKind:name values:[@"fixv$" stringByAppendingString:[Rows isSet:name] ? @"BOOL" : of]];
     }
     [self keysAt:1];
 }
@@ -3048,10 +3108,11 @@
 }
 - (void)keyedKind:(String *)name values:(String *)values
 {
-    for (String *f in @[@"count", @"allKeys", @"allValues"]) { [self lock:name property:f]; }
+    for (String *f in @[@"count", @"allKeys", @"allValues", @"allObjects"]) { [self lock:name property:f]; }
     Kind *k = [Kind named:name size:32 strong:3];
     [k.seats addObject:[[Seat named:@"count" number:UInt64Number at:0] by:name]]; [k.seats addObject:[[Seat named:@"#" number:UInt64Number at:0] by:name]];
-    [k.seats addObject:[[Seat named:@"allKeys" holds:WeakSeat type:@"fixv$Wyve$String" at:0] by:name]]; [k.seats addObject:[[Seat named:@"allValues" holds:WeakSeat type:values at:0] by:name]];
+    if ([Rows isSet:name]) { [k.seats addObject:[[Seat named:@"allObjects" holds:WeakSeat type:@"fixv$Wyve$String" at:0] by:name]]; }
+    else { [k.seats addObject:[[Seat named:@"allKeys" holds:WeakSeat type:@"fixv$Wyve$String" at:0] by:name]]; [k.seats addObject:[[Seat named:@"allValues" holds:WeakSeat type:values at:0] by:name]]; }
     [self.kinds addObject:k];
 }
 /// The types of arrays of numbers and structs that are properties of these objects, and what those hold
@@ -3062,6 +3123,7 @@
         if (![Rows hasValues:t]) { continue; }
         String *name = [Rows heldBy:t]; BOOL there = NO;
         if ([Rows isKeyed:t]) { [self keyed:name]; }
+        if ([Rows isSet:t]) { name = @"BOOL"; }
         for (Element *o in self.elements) { if ([o.name isEqualToString:name]) { there = YES; } }
         if (there) { continue; }
         Element *e = [[Element alloc] init]; e.name = name; Number n = [Numbers named:name]; MutableArray<UInt64> *most = [MutableArray array]; [most addObject:1];
@@ -3429,7 +3491,7 @@
     if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
     for (Element *e in self.elements) {
         [self parse:[e methods]];
-        if ([self kind:[@"keyv$" stringByAppendingString:e.name]]) { [self parse:[e keyed:[self keyedText]]]; }
+        if ([self kind:[@"keyv$" stringByAppendingString:e.name]] || ([e.name isEqualToString:@"BOOL"] && [self kind:@"keyv$$member"])) { [self parse:[e keyed:[self keyedText]]]; }
     }
     if (p.rows.count > 0) { [self addRows]; [p.rows removeAllObjects]; }
     [self leaveReadonly]; [p.heap removeAllObjects];
