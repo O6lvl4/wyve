@@ -11,6 +11,7 @@
 #import "Module.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "IdlePools.wyv"
 #import "Looping.wyv"
 #import "Functions.wyv"
 #import "Matrix.wyv"
@@ -109,6 +110,9 @@
 @property BOOL hasLongProduct;
 /// Does it note how large the factors of a sum in 64 bits are?
 @property BOOL multipliesLong;
+/// Is it of a loop over the eight of `AtOnce`, and of one that is a round of theirs?
+@property BOOL isOfLanes;
+@property BOOL isRoundOfLanes;
 @property BOOL isRare;
 @property BOOL isUsual;
 /// What the program says of the condition
@@ -123,6 +127,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property BOOL isQuiet;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
+/// Which pools nothing is put into
+@property (strong) IdlePools *idle;
 @property BOOL isX86;
 /// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
 /// not count on zeros there, and neither does who calls C.
@@ -701,6 +707,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         return;
     }
     if (a == ByteNumber) { [self line:[String stringWithFormat:@"%@ = zext i8 %@ to %@", d, v, to]]; return; }
+    // only `AtOnce` counts with conditions
+    if (a == BoolNumber) { [self line:[String stringWithFormat:@"%@ = zext i1 %@ to %@", d, v, to]]; return; }
     if (a == IntNumber && b == Int64Number) { [self line:[String stringWithFormat:@"%@ = sext i32 %@ to i64", d, v]]; return; }
     if (a == UInt32Number && (b == Int64Number || b == UInt64Number)) { [self line:[String stringWithFormat:@"%@ = zext i32 %@ to i64", d, v]]; return; }
     String *last = @"";
@@ -1006,7 +1014,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case AllocCode: case GrowCode: case JoinCode: case BytesCode: case NameCode: case OpenCode: case CloseCode: self.blocks[at].isSimple = NO; return;
         case StoreCode: { Count n = [Count new]; n.name = c.name; n.count = at; [self.stores addObject:n]; return; }
         case IfCode: case WhileCode: { String *w = [self said:c]; self.blocks[at].said = w; break; }
-        case SetCode: if (c.type == Int64Number && [c.name isEqualToString:@".big.factor"]) { self.blocks[at].multipliesLong = YES; } return;
+        case SetCode: if (c.type == Int64Number && [c.name isEqualToString:@".big.factor"]) { self.blocks[at].multipliesLong = YES; }
+            if ([c.name isEqualToString:@".v.k"]) { self.blocks[at].isOfLanes = YES; } if ([c.name isEqualToString:@".v.any"]) { self.blocks[at].isRoundOfLanes = YES; } return;
         default: return;
     }
     Val *v = c.values[0];
@@ -1120,8 +1129,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
         }
-        case OpenCode: [self note:@""]; [self open:c]; break;
-        case CloseCode: [self note:@""]; [self close:c]; break;
+        case OpenCode: [self note:@""]; if (!c.isIdle) { [self open:c]; } break;
+        case CloseCode: [self note:@""]; if (!c.isIdle) { [self close:c]; } break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1324,6 +1333,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)holds:(String *)x type:(Number)t { if ([self.elements of:x] == 0) { [self.kinds addObject:t]; [self.elements set:x to:self.kinds.count]; } }
 - (void)look:(Fun *)f
 {
+    if (!self.idle) { self.idle = [IdlePools new]; }
+    self.idle.near = self.near; [self.idle look:f];
     self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
     self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.alone = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
@@ -1543,6 +1554,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 
 @interface Emitted (Telling)
 /// What LLVM is told of the loops and of some branches: something at the end of a block, and `marks`. It changes no meaning.
+- (BOOL)tellLanes:(UInteger)k from:(Array<UInteger> *)from to:(Array<UInteger> *)to;
 - (void)tell;
 /// Where the loop starts that ends with the block at `q`, and 1; or 0
 - (UInteger)round:(UInteger)q;
@@ -1581,6 +1593,16 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     return YES;
 }
 - (void)end:(UInteger)block with:(String *)s { UInteger at = self.blocks[block].line; self.lines[at] = [self.lines[at] stringByAppendingString:s]; }
+- (BOOL)tellLanes:(UInteger)k from:(Array<UInteger> *)from to:(Array<UInteger> *)to
+{
+    // a round of the eight is one step of vectors, and any other loop over them is written out
+    BOOL is = NO; BOOL isRound = NO;
+    for (UInteger i = from[k]; i <= to[k]; i++) { is = is || self.blocks[i].isOfLanes; isRound = isRound || self.blocks[i].isRoundOfLanes; }
+    if (!is) { return NO; }
+    for (UInteger m = 0; m < from.count; m++) { if (m != k && from[m] >= from[k] && to[m] <= to[k]) { return NO; } }
+    String *how = isRound ? @"!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}" : @"!{!\"llvm.loop.unroll.full\"}";
+    [self.marks addObject:[String stringWithFormat:@"distinct !{!%zu, %@}", self.first + k, how]]; [self end:to[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]]; return YES;
+}
 - (void)tell
 {
     // How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before it. Each loop starts at a
@@ -1593,6 +1615,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     UInteger knobs = self.first + from.count;
     for (UInteger k = 0; k < from.count; k++) {
+        if ([self tellLanes:k from:from to:to]) { continue; }
         MutableString *refs = [MutableString string]; [refs appendFormat:@"!%zu, !%zu", self.first + k, knobs]; BOOL small = NO; BOOL many = NO; BOOL isLong = NO;
         if (scattered[k] && self.scatter != FreeScatter) { [refs appendFormat:@", !%zu, !%zu", knobs + 1, knobs + 2]; }
         // LLVM does not make several rounds of a loop that may trap by itself, and on x86 two rounds are felt where one is so short

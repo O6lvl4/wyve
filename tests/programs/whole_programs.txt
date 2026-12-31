@@ -609,3 +609,20 @@ example.org 80 7 none
 -- gives
 1 1; 1 0 | 89 55; 55 34
 0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50
+== run 0 tests/sorting_kinds.wyv
+-- gives
+16383: 0 are at another place
+16384: 0 are at another place
+20011: 0 are at another place
+100003: 0 are at another place
+1600000: 0 are at another place
+3100000: 0 are at another place
+== run 0 tests/sorting_many.wyv
+-- gives
+16383
+16384
+20011
+48000
+100003
+1600000
+3100000

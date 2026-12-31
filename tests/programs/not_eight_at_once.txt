@@ -1,0 +1,247 @@
+# loops whose rounds cannot be taken eight at once, and why
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { t += (double)i; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: there is no loop with another inside it
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i += 2) { double x = (double)i; while (x > 1.0) { x = x * 0.7; } t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: the outer loop has to count: `for (… i = 0; i < n; i++)`
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    double x = 9.0;
+    for (int i = 0; i < n; i++) { int k = 0; while (x > 1.0 && k < 5) { x = x * 0.7; k += 1; } t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: `x` goes from one round of the outer loop to the next, so they cannot go at once
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { double x = (double)i; while (x > 1.0) { x = x * 0.7; } if (x > 0.9) { return x; } }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: a round may return
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { double x = (double)i; while (x > 1.0) { x = sin(x); } t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: a round calls a method, or makes something
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { double x = (double)i; Log(@"%d", i); while (x > 1.0) { x = x * 0.7; } t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: a round calls a method, or makes something
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { int x = i; int k = 0; while (k < 3) { x = x * i; k += 1; } t += (double)x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: in the inner loop, whole numbers may be multiplied, divided and shifted only by a known number
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { double x = (double)i; int k = 0; while (k < 3) { k += (int)x; } t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: a cast in the inner loop may not fit the smaller type; if the number stays the same there, do it before that loop
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { double x = (double)i; while (x > 1.0) { x = x * 0.7; } n -= 1; t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: how far the outer loop goes changes on the way
+== check 1 a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (double)f:(int)n;
+@end
+@implementation A
++ (double)f:(int)n
+{
+    double t = 0.0;
+    for (int i = 0; i < n; i++) { double x = (double)i; for (int j = 0; j < 3; j++) { x += 1.0; } while (x > 1.0) { x = x * 0.7; } t += x; }
+    return t;
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:6
+note: there is more than one loop in a round
+== check 1 a.wyv
+@interface B
+@bounds(xs: m, ys: m)
+@vectorize(require, width: 8)
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m;
+@end
+@implementation B
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m
+{
+    for (UInteger i = 0; i < m; i++) { double x = 9.0; while (x > 1.0) { x = x * 0.7 - xs[i]; } ys[i] = x; }
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:7
+note: the inner loop reads an array; take what it needs into a variable before it
+== check 1 a.wyv
+@interface B
+@bounds(xs: m, ys: m)
+@vectorize(require, width: 8)
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m;
+@end
+@implementation B
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m
+{
+    for (UInteger i = 0; i < m; i++) { double x = xs[i]; while (x > 1.0) { x = x * 0.7; } ys[i] = x; }
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:7
+note: `ys` may overlap what is read; say that it does not with `restrict`
+== check 1 a.wyv
+@interface B
+@bounds(xs: m, ys: m)
+@vectorize(require, width: 8)
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m;
+@end
+@implementation B
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m
+{
+    for (UInteger i = 0; i < m; i++) { double x = xs[i]; ys[i] = 0.0; while (x > 1.0) { x = x * 0.7; } ys[i] = x; }
+}
+@end
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/a.wyv:7
+note: it stores into an array before the inner loop is done; do that after it
+== check 3 a.wyv
+@interface B
+@bounds(xs: m, ys: m)
+@vectorize(require, width: 4)
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m;
+@end
+@implementation B
++ (void)f:(const double *)xs into:(double *)ys count:(UInteger)m
+{
+    for (UInteger i = 0; i < m; i++) { double x = xs[i]; while (x > 1.0) { x = x * 0.7; } ys[i] = x; }
+}
+@end
+-- gives
+unsupported: @vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may
+  --> @/a.wyv:7
+== run stops a.wyv
+@interface A
+@vectorize(require, width: 8)
++ (int)f:(int)n;
+@end
+@implementation A
++ (int)f:(int)n { int most = 0; for (int i = 0; i < n; i++) { int v = 1; int k = 0; while (k < i) { v = v * 3; k += 1; } if (v > most) { most = v; } } return most; }
+@end
+int main(void) { Log(@"%d", [A f:20]); Log(@"%d", [A f:21]); return 0; }
+-- gives
+1162261467
+wyvec: the program was stopped by one of its run-time checks
