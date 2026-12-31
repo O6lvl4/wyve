@@ -1,8 +1,8 @@
 // `[File contentsOfDirectoryAtPath:]`: what is in a folder, but for `.` and `..`, in the order of the bytes.
-@interface Folders
+@interface Wyve$Folders
 + (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path;
 @end
-@implementation Folders
+@implementation Wyve$Folders
 + (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path
 {
     MutableArray<String *> *names = [MutableArray array];
