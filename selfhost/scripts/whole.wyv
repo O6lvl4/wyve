@@ -21,6 +21,9 @@ const UInteger each = 24;
 - (String *)arguments;
 /// All texts, one path in a line; `NO` if there are none
 - (BOOL)list;
+/// The programs of lot `n`; the last one has those with products again and again, as the program for a matrix unit is only taken for some numbers
+- (void)files:(MutableArray<String *> *)out of:(UInteger)n;
+- (UInteger)lots;
 /// What is different among the files of lot `n`, or `@""`; and in the file `n.count` the programs, pieces, those left for later, and those from the file on
 - (void)lot:(UInteger)n;
 /// Makes program `n` with each of the two compilers, and runs both
@@ -64,7 +67,7 @@ const UInteger each = 24;
 + (Array<String *> *)programs
 {
     return @[@"examples/account", @"examples/life", @"examples/route", @"tests/lists", @"tests/blocks", @"tests/cores", @"tests/rows", @"tests/movable", @"tests/held",
-        @"tests/program_bank", @"tests/program_events", @"tests/program_shelves", @"tests/waits", @"tests/waits_texts", @"tests/waits_deep"];
+        @"tests/program_bank", @"tests/program_events", @"tests/program_shelves", @"tests/waits", @"tests/waits_texts", @"tests/waits_deep", @"examples/matmul"];
 }
 @end
 
@@ -94,10 +97,16 @@ const UInteger each = 24;
     return [[files componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/files"]];
 }
 - (void)says:(String *)what of:(String *)name { [what writeToFile:[String stringWithFormat:@"%@/%@", self.folder, name]]; }
+- (UInteger)lots { return [[Pieces read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"].count / each + 2; }
+- (void)files:(MutableArray<String *> *)out of:(UInteger)n
+{
+    UInteger lots = [self lots] - 1; Array<String *> *all = [[Pieces read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"];
+    if (n < lots) { for (UInteger i = n; i < all.count; i += lots) { [out addObject:all[i]]; } return; }
+    Array<String *> *few = @[@"tests/matrix.wyv", @"tests/product.wyv", @"examples/matmul.wyv"]; for (UInteger i = 0; i < each; i++) { [out addObject:few[(i + i / 6) % 3]]; }
+}
 - (void)lot:(UInteger)n
 {
-    Array<String *> *all = [[Pieces read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"]; UInteger lots = all.count / each + 1;
-    MutableArray<String *> *files = [MutableArray array]; for (UInteger i = n; i < all.count; i += lots) { [files addObject:all[i]]; }
+    MutableArray<String *> *files = [MutableArray array]; [self files:files of:n];
     String *here = [String stringWithFormat:@"%@/lot%zu", self.folder, n]; [File createDirectoryAtPath:here]; MutableString *command = [MutableString string];
     [command appendFormat:@"%@ module %@", [Shell program:self.dump], [Shell quoted:here]]; for (String *f in files) { [command appendFormat:@" %@", [Shell quoted:f]]; }
     String *name = [String stringWithFormat:@"lot%zu.wrong", n]; int programs = 0; int pieces = 0; int later = 0; int whole = 0;
@@ -165,7 +174,7 @@ int main(void)
         return 0;
     }
     c.folder = [Shell folder]; if (![c list]) { Log(@"no programs: this is run from the root of the repository"); [Shell remove:c.folder]; return 1; }
-    UInteger lots = [[Pieces read:[c.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"].count / each + 1; BOOL ok = [c all:@"lot" count:lots];
+    UInteger lots = [c lots]; BOOL ok = [c all:@"lot" count:lots];
     MutableArray<Integer> *sums = [@[0, 0, 0, 0] mutableCopy];
     for (UInteger i = 0; i < lots; i++) {
         Array<String *> *four = [[Pieces read:[String stringWithFormat:@"%@/lot%zu.count", c.folder, i]] componentsSeparatedByString:@"\n"];

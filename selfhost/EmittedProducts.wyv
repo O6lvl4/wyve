@@ -1,0 +1,454 @@
+// The programs of `Products.wyv`, spelled for LLVM: on vectors of four floats, which any processor has or LLVM makes do without, as `emit_vec.rt` does, and for a
+// matrix unit, as `emit_sme.rt` does. On vectors, row `r` of the four tiles is one vector of 16 floats, `%.za{r}`. LLVM keeps the four of them in registers, as a
+// number of a row is always written out: a loop over at most a vector's worth of rows is printed as four times its body.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Products.wyv"
+
+/// A vector or a counter, by its number
+@interface Numbered : Struct
+@property UInteger number;
+@property String *name;
+@end
+
+@interface Tiles : Object
+@property BOOL onUnit;
+/// Is it known that all lanes are active?
+@property BOOL isWhole;
+@property UInteger next;
+/// The block being written, for the loops' phis
+@property (copy) String *here;
+@property (strong) MutableArray<String *> *lines;
+/// The newest last. What is loaded in a loop does not outlive it.
+@property (strong) MutableArray<Numbered> *vectors;
+@property (strong) MutableArray<Numbered> *counters;
++ (Tiles *)onUnit:(BOOL)onUnit;
+- (void)line:(String *)s;
+- (UInteger)fresh;
+- (String *)value:(String *)s;
+- (void)label:(String *)s;
+- (void)jump:(String *)to;
+- (String *)amount:(Amount *)n up:(String *)up at:(String *)i;
+- (String *)top:(Amount *)n;
+- (String *)vector:(UInteger)n;
+- (void)keep:(String *)name at:(UInteger)n;
+- (String *)address:(Move *)m up:(String *)up at:(String *)i;
+/// The lines, as they stand in a function
+- (String *)text;
+
+/// On vectors: which of `n` lanes are active
+- (String *)mask:(Lane *)l of:(UInteger)n up:(String *)up at:(String *)i;
+- (String *)load:(Move *)m of:(UInteger)n up:(String *)up at:(String *)i;
+- (void)store:(Move *)m of:(UInteger)n value:(String *)x up:(String *)up at:(String *)i;
+/// Where row `r` of tile `t` is; `r` is a number that is written out
+- (String *)row:(String *)r of:(UInteger)t;
+- (void)move:(Move *)m up:(String *)up at:(String *)i;
+/// The same on all four tiles
+- (void)four:(Move *)m up:(String *)up at:(String *)i;
+- (void)rounds:(Plan *)p count:(String *)count at:(String *)i;
+
+/// On the unit: the lanes for one vector, or for four
+- (String *)lanes:(Lane *)l isFour:(BOOL)isFour up:(String *)up at:(String *)i;
+- (void)unitMove:(Move *)m up:(String *)up at:(String *)i;
+
+/// The start of `for k < n`: the number of the loop
+- (void)start:(UInteger)k count:(String *)n;
+- (void)end:(UInteger)k;
+- (void)when:(String *)c number:(UInteger)k;
+- (void)otherwise:(UInteger)k;
+- (void)join:(UInteger)k;
+- (void)plan:(Plan *)p up:(String *)up at:(String *)i;
+/// The same, and what it loads is gone after it
+- (void)inside:(Plan *)p up:(String *)up at:(String *)i;
+/// Calls another version, with memory for its copies
+- (void)call:(Tiled *)t end:(String *)end given:(String *)args;
+/// Is each of these at most the other? `%x` of all, beginning with `all`
+- (String *)guard:(Tiled *)t from:(String *)all;
+/// Divides the work, if there is enough
+- (void)share:(Tiled *)t given:(String *)args;
+
+/// The product for a few rows and columns, and when it is taken. A matrix unit takes longer to get ready than any of this does.
++ (String *)smallText:(Tiled *)t params:(String *)params;
++ (String *)smallGuard:(Tiled *)t given:(String *)args onUnit:(BOOL)onUnit;
+/// The product on vectors, and when it is taken
++ (String *)text:(Tiled *)t params:(String *)params;
++ (String *)guard:(Tiled *)t given:(String *)args;
+/// What the matrix unit does, and when
++ (String *)unitText:(Tiled *)t params:(String *)params given:(String *)args;
++ (String *)unitGuard:(Tiled *)t given:(String *)args;
+/// What thread `t` does: its rows of `a` and `c`, and all of `b`
++ (String *)shared:(Tiled *)t given:(String *)args;
+/// The arguments, by type and name
++ (void)list:(String *)args into:(MutableArray<NamePair> *)out;
++ (String *)params:(String *)params with:(Tiled *)t;
+@end
+@implementation Tiles
++ (Tiles *)onUnit:(BOOL)onUnit
+{
+    Tiles *t = [[Tiles alloc] init]; t.onUnit = onUnit; t.here = @".entry"; t.lines = [MutableArray array]; t.vectors = [MutableArray array]; t.counters = [MutableArray array]; return t;
+}
+- (void)line:(String *)s { [self.lines addObject:s]; }
+- (UInteger)fresh { self.next += 1; return self.next - 1; }
+- (String *)value:(String *)s { String *x = [String stringWithFormat:@"%%.t%zu", [self fresh]]; [self.lines addObject:[String stringWithFormat:@"%@ = %@", x, s]]; return x; }
+- (void)label:(String *)s { [self.lines addObject:[s stringByAppendingString:@":"]]; self.here = s; }
+- (void)jump:(String *)to { [self.lines addObject:[@"br label %" stringByAppendingString:to]]; }
+- (String *)amount:(Amount *)n up:(String *)up at:(String *)i
+{
+    String *how = @"";
+    switch (n.kind) {
+        case LitAmount: return [String stringWithFormat:@"%zu", n.number];
+        case ArgAmount: return [@"%" stringByAppendingString:n.name];
+        case RoundAmount: return i;
+        case UpAmount: return up;
+        case WidthAmount: return @"%.vl";
+        case CounterAmount: for (UInteger k = self.counters.count; k > 0; k--) { if (self.counters[k - 1].number == n.number) { return self.counters[k - 1].name; } } return @"; no such counter";
+        case AddAmount: how = @"add"; break;
+        case MulAmount: how = @"mul"; break;
+        case SubAmount: how = @"usub.sat"; break;
+        case MinAmount: how = @"umin"; break;
+        case DivAmount: how = @"udiv"; break;
+    }
+    String *a = [self amount:n.a up:up at:i]; String *b = [self amount:n.b up:up at:i];
+    if (n.kind == SubAmount || n.kind == MinAmount) { return [self value:[String stringWithFormat:@"call i64 @llvm.%@.i64(i64 %@, i64 %@)", how, a, b]]; }
+    return [self value:[String stringWithFormat:@"%@ i64 %@, %@", how, a, b]];
+}
+- (String *)top:(Amount *)n { return [self amount:n up:@"0" at:@"0"]; }
+- (String *)vector:(UInteger)n
+{
+    for (UInteger k = self.vectors.count; k > 0; k--) { if (self.vectors[k - 1].number == n) { return self.vectors[k - 1].name; } }
+    return @"; no such vector";
+}
+- (void)keep:(String *)name at:(UInteger)n { [self.vectors addObject:(Numbered){.number = n, .name = name}]; }
+- (String *)address:(Move *)m up:(String *)up at:(String *)i
+{
+    String *off = [self amount:m.place up:up at:i]; return [self value:[String stringWithFormat:@"getelementptr float, ptr %%%@, i64 %@", m.array, off]];
+}
+- (String *)text
+{
+    MutableString *s = [MutableString string]; for (String *l in self.lines) { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+    return [s copy];
+}
+- (String *)mask:(Lane *)l of:(UInteger)n up:(String *)up at:(String *)i
+{
+    String *left = [self amount:[Amount sub:l.high less:l.low] up:up at:i]; String *one = [self value:[String stringWithFormat:@"insertelement <%zu x i64> poison, i64 %@, i64 0", n, left]];
+    String *all = [self value:[String stringWithFormat:@"shufflevector <%zu x i64> %@, <%zu x i64> poison, <%zu x i32> zeroinitializer", n, one, n, n]];
+    MutableArray<String *> *places = [MutableArray array]; for (UInteger k = 0; k < n; k++) { [places addObject:[String stringWithFormat:@"i64 %zu", k]]; }
+    return [self value:[String stringWithFormat:@"icmp ult <%zu x i64> <%@>, %@", n, [places componentsJoinedByString:@", "], all]];
+}
+- (String *)load:(Move *)m of:(UInteger)n up:(String *)up at:(String *)i
+{
+    String *v = [String stringWithFormat:@"<%zu x float>", n]; String *a = [self address:m up:up at:i];
+    if (self.isWhole) { return [self value:[String stringWithFormat:@"load %@, ptr %@, align 4", v, a]]; }
+    String *mask = [self mask:m.lane of:n up:up at:i];
+    // the copies have room for whole vectors, so there all lanes may be read
+    if ([m.array isEqualToString:@".left"] || [m.array isEqualToString:@".right"]) {
+        String *all = [self value:[String stringWithFormat:@"load %@, ptr %@, align 4", v, a]];
+        // nobody has written to the others
+        String *x = [self value:[String stringWithFormat:@"freeze %@ %@", v, all]];
+        return [self value:[String stringWithFormat:@"select <%zu x i1> %@, %@ %@, %@ zeroinitializer", n, mask, v, x, v]];
+    }
+    return [self value:[String stringWithFormat:@"call %@ @llvm.masked.load.v%zuf32.p0(ptr %@, i32 4, <%zu x i1> %@, %@ zeroinitializer)", v, n, a, n, mask, v]];
+}
+- (void)store:(Move *)m of:(UInteger)n value:(String *)x up:(String *)up at:(String *)i
+{
+    String *v = [String stringWithFormat:@"<%zu x float>", n]; String *a = [self address:m up:up at:i];
+    if (self.isWhole) { [self line:[String stringWithFormat:@"store %@ %@, ptr %@, align 4", v, x, a]]; return; }
+    String *mask = [self mask:m.lane of:n up:up at:i]; [self line:[String stringWithFormat:@"call void @llvm.masked.store.v%zuf32.p0(%@ %@, ptr %@, i32 4, <%zu x i1> %@)", n, v, x, a, n, mask]];
+}
+- (String *)row:(String *)r of:(UInteger)t { return [self value:[String stringWithFormat:@"getelementptr float, ptr %%.za%@, i64 %zu", r, 4 * t]]; }
+- (void)move:(Move *)m up:(String *)up at:(String *)i
+{
+    if (self.onUnit) { [self unitMove:m up:up at:i]; return; }
+    switch (m.kind) {
+        case LoadMove: { String *v = [self load:m of:4 up:up at:i]; [self keep:v at:m.at]; break; }
+        case LoadFourMove: { String *v = [self load:m of:16 up:up at:i]; [self keep:v at:m.at]; break; }
+        case StoreFourMove: [self store:m of:16 value:[self vector:m.at] up:up at:i]; break;
+        case ZeroMove: for (int r = 0; r < 4; r++) { [self line:[String stringWithFormat:@"store <16 x float> zeroinitializer, ptr %%.za%d, align 64", r]]; } break;
+        case LoadRowMove: {
+            String *v = [self load:m of:4 up:up at:i]; String *r = [self amount:m.row up:up at:i]; String *to = [self row:r of:m.at];
+            [self line:[String stringWithFormat:@"store <4 x float> %@, ptr %@, align 4", v, to]]; break;
+        }
+        case StoreRowMove: {
+            String *r = [self amount:m.row up:up at:i]; String *from = [self row:r of:m.at]; String *v = [self value:[String stringWithFormat:@"load <4 x float>, ptr %@, align 4", from]];
+            [self store:m of:4 value:v up:up at:i]; break;
+        }
+        case StoreColumnMove: {
+            String *c = [self amount:m.row up:up at:i]; String *v = @"poison";
+            for (int r = 0; r < 4; r++) {
+                String *from = [self row:[String stringWithFormat:@"%d", r] of:m.at]; String *whole = [self value:[String stringWithFormat:@"load <4 x float>, ptr %@, align 4", from]];
+                String *x = [self value:[String stringWithFormat:@"extractelement <4 x float> %@, i64 %@", whole, c]];
+                v = [self value:[String stringWithFormat:@"insertelement <4 x float> %@, float %@, i64 %d", v, x, r]];
+            }
+            [self store:m of:4 value:v up:up at:i]; break;
+        }
+        // only ever for all four
+        case AddMove: [self line:@"; a tile of its own is not spelled here"]; break;
+    }
+}
+- (void)four:(Move *)m up:(String *)up at:(String *)i
+{
+    if (m.kind == StoreRowMove) {
+        String *r = [self amount:m.row up:up at:i]; String *v = [self value:[String stringWithFormat:@"load <16 x float>, ptr %%.za%@, align 64", r]]; [self store:m of:16 value:v up:up at:i]; return;
+    }
+    String *rows = @""; String *columns = @""; if (!self.isWhole) { rows = [self mask:m.lane of:4 up:up at:i]; columns = [self mask:m.other of:16 up:up at:i]; }
+    for (int r = 0; r < 4; r++) {
+        MutableArray<String *> *same = [MutableArray array]; for (int k = 0; k < 16; k++) { [same addObject:[String stringWithFormat:@"i32 %d", r]]; }
+        String *x = [self value:[String stringWithFormat:@"shufflevector <4 x float> %@, <4 x float> poison, <16 x i32> <%@>", [self vector:m.x], [same componentsJoinedByString:@", "]]];
+        String *had = [self value:[String stringWithFormat:@"load <16 x float>, ptr %%.za%d, align 64", r]];
+        String *v = [self value:[String stringWithFormat:@"call <16 x float> @llvm.fma.v16f32(<16 x float> %@, <16 x float> %@, <16 x float> %@)", x, [self vector:m.y], had]];
+        if (rows.length > 0) {
+            String *on = [self value:[String stringWithFormat:@"extractelement <4 x i1> %@, i64 %d", rows, r]];
+            v = [self value:[String stringWithFormat:@"select <16 x i1> %@, <16 x float> %@, <16 x float> %@", columns, v, had]];
+            v = [self value:[String stringWithFormat:@"select i1 %@, <16 x float> %@, <16 x float> %@", on, v, had]];
+        }
+        [self line:[String stringWithFormat:@"store <16 x float> %@, ptr %%.za%d, align 64", v, r]];
+    }
+}
+- (String *)lanes:(Lane *)l isFour:(BOOL)isFour up:(String *)up at:(String *)i
+{
+    String *low = [self amount:l.low up:up at:i]; String *high = [self amount:l.high up:up at:i];
+    if (isFour) { return [self value:[String stringWithFormat:@"call target(\"aarch64.svcount\") @llvm.aarch64.sve.whilelo.c32(i64 %@, i64 %@, i32 4)", low, high]]; }
+    return [self value:[String stringWithFormat:@"call <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64(i64 %@, i64 %@)", low, high]];
+}
+- (void)unitMove:(Move *)m up:(String *)up at:(String *)i
+{
+    String *four = @"{<vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x float>}"; String *how = @"";
+    switch (m.kind) {
+        case LoadMove: {
+            String *p = [self lanes:m.lane isFour:NO up:up at:i]; String *a = [self address:m up:up at:i];
+            String *v = [self value:[String stringWithFormat:@"call <vscale x 4 x float> @llvm.aarch64.sve.ld1.nxv4f32(<vscale x 4 x i1> %@, ptr %@)", p, a]]; [self keep:v at:m.at]; return;
+        }
+        case LoadFourMove: {
+            String *p = [self lanes:m.lane isFour:YES up:up at:i]; String *a = [self address:m up:up at:i];
+            String *v = [self value:[String stringWithFormat:@"call %@ @llvm.aarch64.sve.ld1.pn.x4.nxv4f32(target(\"aarch64.svcount\") %@, ptr %@)", four, p, a]];
+            for (UInteger q = 0; q < 4; q++) { String *part = [self value:[String stringWithFormat:@"extractvalue %@ %@, %zu", four, v, q]]; [self keep:part at:m.at + q]; }
+            return;
+        }
+        case StoreFourMove: {
+            String *p = [self lanes:m.lane isFour:YES up:up at:i]; MutableArray<String *> *vs = [MutableArray array];
+            for (UInteger q = 0; q < 4; q++) { [vs addObject:[@"<vscale x 4 x float> " stringByAppendingString:[self vector:m.at + q]]]; }
+            String *a = [self address:m up:up at:i];
+            [self line:[String stringWithFormat:@"call void @llvm.aarch64.sve.st1.pn.x4.nxv4f32(%@, target(\"aarch64.svcount\") %@, ptr %@)", [vs componentsJoinedByString:@", "], p, a]]; return;
+        }
+        case ZeroMove: [self line:@"call void @llvm.aarch64.sme.zero(i32 255)"]; return;
+        case AddMove: {
+            String *rows = [self lanes:m.lane isFour:NO up:up at:i]; String *columns = [self lanes:m.other isFour:NO up:up at:i];
+            [self line:[String stringWithFormat:@"call void @llvm.aarch64.sme.mopa.nxv4f32(i32 %zu, <vscale x 4 x i1> %@, <vscale x 4 x i1> %@, <vscale x 4 x float> %@, <vscale x 4 x float> %@)",
+                m.at, rows, columns, [self vector:m.x], [self vector:m.y]]]; return;
+        }
+        case LoadRowMove: how = @"ld1w.horiz"; break;
+        case StoreRowMove: how = @"st1w.horiz"; break;
+        case StoreColumnMove: how = @"st1w.vert"; break;
+    }
+    String *p = [self lanes:m.lane isFour:NO up:up at:i]; String *a = [self address:m up:up at:i]; String *r = [self amount:m.row up:up at:i];
+    String *s = [self value:[String stringWithFormat:@"trunc i64 %@ to i32", r]];
+    [self line:[String stringWithFormat:@"call void @llvm.aarch64.sme.%@(<vscale x 4 x i1> %@, ptr %@, i32 %zu, i32 %@)", how, p, a, m.at, s]];
+}
+- (void)start:(UInteger)k count:(String *)n
+{
+    String *before = self.here; [self jump:[String stringWithFormat:@".head%zu", k]]; [self label:[String stringWithFormat:@".head%zu", k]];
+    [self line:[String stringWithFormat:@"%%.i%zu = phi i64 [ 0, %%%@ ], [ %%.i%zu.next, %%.latch%zu ]", k, before, k, k]]; [self line:[String stringWithFormat:@"%%.more%zu = icmp ult i64 %%.i%zu, %@", k, k, n]];
+    [self line:[String stringWithFormat:@"br i1 %%.more%zu, label %%.body%zu, label %%.exit%zu", k, k, k]]; [self label:[String stringWithFormat:@".body%zu", k]];
+}
+- (void)end:(UInteger)k
+{
+    [self jump:[String stringWithFormat:@".latch%zu", k]]; [self label:[String stringWithFormat:@".latch%zu", k]]; [self line:[String stringWithFormat:@"%%.i%zu.next = add i64 %%.i%zu, 1", k, k]];
+    [self jump:[String stringWithFormat:@".head%zu", k]]; [self label:[String stringWithFormat:@".exit%zu", k]];
+}
+- (void)when:(String *)c number:(UInteger)k { [self line:[String stringWithFormat:@"br i1 %@, label %%.then%zu, label %%.else%zu", c, k, k]]; [self label:[String stringWithFormat:@".then%zu", k]]; }
+- (void)otherwise:(UInteger)k { [self jump:[String stringWithFormat:@".join%zu", k]]; [self label:[String stringWithFormat:@".else%zu", k]]; }
+- (void)join:(UInteger)k { [self jump:[String stringWithFormat:@".join%zu", k]]; [self label:[String stringWithFormat:@".join%zu", k]]; }
+- (void)inside:(Plan *)p up:(String *)up at:(String *)i { UInteger had = self.vectors.count; [self plan:p up:up at:i]; while (self.vectors.count > had) { [self.vectors removeLastObject]; } }
+- (void)rounds:(Plan *)p count:(String *)count at:(String *)i
+{
+    // at most a vector's worth
+    if (p.count.kind == MinAmount && p.count.b.kind == WidthAmount) {
+        for (int r = 0; r < 4; r++) {
+            String *c = [self value:[String stringWithFormat:@"icmp ult i64 %d, %@", r, count]]; UInteger k = [self fresh];
+            [self when:c number:k]; [self inside:p.a up:i at:[String stringWithFormat:@"%d", r]]; [self otherwise:k]; [self join:k];
+        }
+        return;
+    }
+    UInteger k = [self fresh]; [self start:k count:count]; [self inside:p.a up:i at:[String stringWithFormat:@"%%.i%zu", k]]; [self end:k];
+}
+- (void)plan:(Plan *)p up:(String *)up at:(String *)i
+{
+    if (!self.onUnit) { Move *four = [p four]; if (four) { [self four:four up:up at:i]; return; } }
+    switch (p.kind) {
+        case MovePlan: [self move:p.move up:up at:i]; break;
+        case ThenPlan: [self plan:p.a up:up at:i]; [self plan:p.b up:up at:i]; break;
+        case LoopPlan: {
+            if (self.onUnit) {
+                UInteger k = [self fresh]; String *n = [self amount:p.count up:up at:i]; [self start:k count:n]; [self inside:p.a up:i at:[String stringWithFormat:@"%%.i%zu", k]]; [self end:k]; break;
+            }
+            String *count = [self amount:p.count up:up at:i]; MutableArray<Move *> *moves = [MutableArray array]; [p.a moves:moves];
+            // whether all lanes are active is asked once, before the loop, and there are two of it
+            MutableArray<Lane *> *lanes = [MutableArray array]; MutableArray<UInteger> *widths = [MutableArray array]; BOOL changes = NO;
+            for (Move *m in moves) {
+                if (m.kind == ZeroMove) { continue; }
+                [lanes addObject:m.lane]; [widths addObject:m.kind == LoadFourMove || m.kind == StoreFourMove ? 16 : 4]; if (m.kind == AddMove) { [lanes addObject:m.other]; [widths addObject:4]; }
+            }
+            for (Lane *l in lanes) { changes = changes || [l.low usesRounds] || [l.high usesRounds]; }
+            if (self.isWhole || lanes.count == 0 || changes) { [self rounds:p count:count at:i]; break; }
+            String *all = @"true";
+            for (UInteger q = 0; q < lanes.count; q++) {
+                Lane *l = lanes[q]; String *end = [self amount:[Amount add:l.low to:[Amount lit:widths[q]]] up:up at:i]; String *high = [self amount:l.high up:up at:i];
+                String *one = [self value:[String stringWithFormat:@"icmp ule i64 %@, %@", end, high]]; all = [self value:[String stringWithFormat:@"and i1 %@, %@", all, one]];
+            }
+            UInteger k = [self fresh]; [self when:all number:k]; self.isWhole = YES; [self rounds:p count:count at:i]; self.isWhole = NO; [self otherwise:k]; [self rounds:p count:count at:i]; [self join:k]; break;
+        }
+        case EachPlan: {
+            UInteger k = 0; String *n = @"";
+            if (self.onUnit) { k = [self fresh]; n = [self amount:p.count up:up at:i]; } else { n = [self amount:p.count up:up at:i]; k = [self fresh]; }
+            [self start:k count:n]; [self.counters addObject:(Numbered){.number = p.counter, .name = [String stringWithFormat:@"%%.i%zu", k]}]; [self inside:p.a up:up at:i]; [self.counters removeLastObject]; [self end:k]; break;
+        }
+        case AtMostPlan: {
+            UInteger k = 0; if (self.onUnit) { k = [self fresh]; }
+            String *m = [self amount:p.count up:up at:i]; String *n = [self amount:p.most up:up at:i]; String *c = @"";
+            if (self.onUnit) { c = [String stringWithFormat:@"%%.few%zu", k]; [self line:[String stringWithFormat:@"%@ = icmp ule i64 %@, %@", c, m, n]]; }
+            else { c = [self value:[String stringWithFormat:@"icmp ule i64 %@, %@", m, n]]; k = [self fresh]; }
+            [self when:c number:k]; [self inside:p.a up:up at:i]; [self otherwise:k]; [self inside:p.b up:up at:i]; [self join:k]; break;
+        }
+    }
+}
+- (void)call:(Tiled *)t end:(String *)end given:(String *)args
+{
+    MutableArray<Amount *> *sizes = [MutableArray array]; [t sizes:sizes];
+    if (sizes.count == 0) { [self line:[String stringWithFormat:@"call void @%@%@(%@)", t.symbol, end, args]]; return; }
+    [self line:@"%.scratch = call {ptr, ptr} @wyve_pool_open()"];
+    // one piece of memory, which is there again for the next call, cut into the parts
+    Amount *all = [Amount lit:0]; for (UInteger k = sizes.count; k > 0; k--) { all = [Amount add:sizes[k - 1] to:all]; }
+    String *whole = [self top:[Amount mul:all by:[Amount lit:4]]]; String *start = [self value:[String stringWithFormat:@"call ptr @wyve_pool_alloc_raw(i64 %@)", whole]];
+    MutableString *given = [MutableString string]; [given appendString:args]; Amount *off = [Amount lit:0];
+    for (Amount *n in sizes) {
+        String *at = [self top:off]; String *part = [self value:[String stringWithFormat:@"getelementptr float, ptr %@, i64 %@", start, at]]; [given appendFormat:@", ptr %@", part]; off = [Amount add:off to:n];
+    }
+    [self line:[String stringWithFormat:@"call void @%@%@(%@)", t.symbol, end, given]]; [self line:@"call void @wyve_pool_close({ptr, ptr} %.scratch)"];
+}
+- (String *)guard:(Tiled *)t from:(String *)all
+{
+    MutableArray<Amount *> *low = [MutableArray array]; MutableArray<Amount *> *high = [MutableArray array]; [t low:low high:high]; String *now = all;
+    for (UInteger k = 0; k < low.count; k++) {
+        String *a = [self top:low[k]]; String *b = [self top:high[k]]; String *one = [self value:[String stringWithFormat:@"icmp ule i64 %@, %@", a, b]]; now = [self value:[String stringWithFormat:@"and i1 %@, %@", now, one]];
+    }
+    return now;
+}
++ (void)list:(String *)args into:(MutableArray<NamePair> *)out
+{
+    for (String *x in [args componentsSeparatedByString:@", "]) {
+        UInteger k = x.length; while (k > 0 && x[k - 1] != ' ') { k -= 1; }
+        NamePair p = [NamePair new]; if (k > 0 && k < x.length && x[k] == '%') { p.first = [x substringToIndex:k - 1]; p.second = [x substringFromIndex:k + 1]; } else { p.first = @""; p.second = x; }
+        [out addObject:p];
+    }
+}
+- (void)share:(Tiled *)t given:(String *)args
+{
+    MutableArray<NamePair> *all = [MutableArray array]; [Tiles list:args into:all]; String *work = [self top:[t work]];
+    // fewer multiplications are done sooner by one
+    String *much = [self value:[String stringWithFormat:@"icmp uge i64 %@, 6000000", work]]; [self line:[String stringWithFormat:@"br i1 %@, label %%.many, label %%.one", much]]; [self line:@".many:"];
+    String *job = [self value:[String stringWithFormat:@"alloca [%zu x i64]", all.count + 1]];
+    for (UInteger n = 0; n < all.count; n++) {
+        String *to = [self value:[String stringWithFormat:@"getelementptr i64, ptr %@, i64 %zu", job, n]]; [self line:[String stringWithFormat:@"store %@ %%%@, ptr %@", all[n].first, all[n].second, to]];
+    }
+    // whole blocks for each but the last
+    Amount *width = [Amount plain:WidthAmount]; String *step = [self top:[Amount mul:[Amount upTo:[Amount upTo:t.rows by:[Amount lit:t.threads]] by:width] by:width]];
+    String *to = [self value:[String stringWithFormat:@"getelementptr i64, ptr %@, i64 %zu", job, all.count]]; [self line:[String stringWithFormat:@"store i64 %@, ptr %@", step, to]];
+    [self line:[String stringWithFormat:@"call void @wyve_team_run(ptr @%@.part, ptr %@, i64 %zu)", t.symbol, job, t.threads]]; [self line:@"ret void"]; [self line:@".one:"];
+}
++ (String *)params:(String *)params with:(Tiled *)t { return t.accel == ProductAccel ? [params stringByAppendingString:@", ptr noalias %.left, ptr noalias %.right"] : params; }
++ (String *)text:(Tiled *)t params:(String *)params
+{
+    Tiles *l = [Tiles onUnit:NO]; [l plan:[t plan:1024] up:@"0" at:@"0"]; MutableString *s = [MutableString string]; String *all = [Tiles params:params with:t];
+    [s appendFormat:@"\n; the same on vectors\ndefine internal void @%@.vec(%@) noinline nounwind {\n.entry:\n  %%.vl = add i64 4, 0\n", t.symbol, all];
+    for (int r = 0; r < 4; r++) { [s appendFormat:@"  %%.za%d = alloca <16 x float>, align 64\n", r]; }
+    String *body = [l text]; [s appendString:body]; [s appendString:@"  ret void\n}\n"]; return [s copy];
+}
++ (String *)guard:(Tiled *)t given:(String *)args
+{
+    // a product that is too large for 64 bits may look small; the loops are right as well
+    Tiles *l = [Tiles onUnit:NO]; String *work = [l top:[t work]]; String *first = [l value:[String stringWithFormat:@"icmp uge i64 %@, 130", work]]; String *all = [l guard:t from:first];
+    [l line:[String stringWithFormat:@"br i1 %@, label %%.vec, label %%.loops", all]]; [l line:@".vec:"]; [l call:t end:@".vec" given:args]; [l line:@"ret void"]; [l line:@".loops:"];
+    return [@"  %.vl = add i64 4, 0\n" stringByAppendingString:[l text]];
+}
++ (String *)smallGuard:(Tiled *)t given:(String *)args onUnit:(BOOL)onUnit
+{
+    // below 130 it is always quicker, and up to 800 too, but for whole vectors of columns: those the copies do in half the time
+    Tiles *l = [Tiles onUnit:NO]; String *work = [l top:[t work]]; String *few = [l value:[String stringWithFormat:@"icmp ult i64 %@, 800", work]];
+    if (!onUnit) {
+        String *least = [l value:[String stringWithFormat:@"icmp ult i64 %@, 130", work]]; String *narrow = [l value:[String stringWithFormat:@"icmp ult i64 %%%@, 16", t.columns.name]];
+        String *either = [l value:[String stringWithFormat:@"or i1 %@, %@", least, narrow]]; few = [l value:[String stringWithFormat:@"and i1 %@, %@", few, either]];
+    }
+    [l line:[String stringWithFormat:@"br i1 %@, label %%.few, label %%.not.few", few]]; [l line:@".few:"]; [l line:[String stringWithFormat:@"call void @%@.small(%@)", t.symbol, args]];
+    [l line:@"ret void"]; [l line:@".not.few:"]; return [[l text] stringByReplacingOccurrencesOfString:@"%.t" withString:@"%.few.t"];
+}
++ (String *)unitGuard:(Tiled *)t given:(String *)args
+{
+    Tiles *l = [Tiles onUnit:YES]; String *all = [l guard:t from:@"true"]; [l line:[String stringWithFormat:@"br i1 %@, label %%.sme, label %%.loops", all]]; [l line:@".sme:"];
+    if (t.accel == ProductAccel && t.threads > 1) { [l share:t given:args]; }
+    [l call:t end:@".sme" given:args]; [l line:@"ret void"]; [l line:@".loops:"]; return [@"  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" stringByAppendingString:[l text]];
+}
++ (String *)shared:(Tiled *)t given:(String *)args
+{
+    MutableArray<NamePair> *all = [MutableArray array]; [Tiles list:args into:all]; Tiles *l = [Tiles onUnit:YES]; String *rows = t.rows.name;
+    for (UInteger n = 0; n < all.count; n++) {
+        String *x = all[n].second; String *from = [l value:[String stringWithFormat:@"getelementptr i64, ptr %%.job, i64 %zu", n]]; BOOL isShare = [x isEqualToString:t.a] || [x isEqualToString:t.c] || [x isEqualToString:rows];
+        [l line:[String stringWithFormat:@"%%%@%@ = load %@, ptr %@", x, isShare ? @".all" : @"", all[n].first, from]];
+    }
+    String *last = [l value:[String stringWithFormat:@"getelementptr i64, ptr %%.job, i64 %zu", all.count]]; String *step = [l value:[@"load i64, ptr " stringByAppendingString:last]];
+    String *first = [l value:[@"mul i64 %.t, " stringByAppendingString:step]]; String *left = [l value:[String stringWithFormat:@"call i64 @llvm.usub.sat.i64(i64 %%%@.all, i64 %@)", rows, first]];
+    [l line:[String stringWithFormat:@"%%%@ = call i64 @llvm.umin.i64(i64 %@, i64 %@)", rows, step, left]];
+    for (int k = 0; k < 2; k++) {
+        String *x = k == 0 ? t.a : t.c; String *n = k == 0 ? t.inner.name : t.columns.name; String *off = [l value:[String stringWithFormat:@"mul i64 %@, %%%@", first, n]];
+        [l line:[String stringWithFormat:@"%%%@ = getelementptr float, ptr %%%@.all, i64 %@", x, x, off]];
+    }
+    String *none = [l value:[String stringWithFormat:@"icmp eq i64 %%%@, 0", rows]]; [l line:[String stringWithFormat:@"br i1 %@, label %%.none, label %%.some", none]]; [l line:@".some:"];
+    [l call:t end:@".sme" given:args]; [l line:@"br label %.none"]; [l line:@".none:"]; MutableString *s = [MutableString string]; String *body = [l text];
+    [s appendFormat:@"\ndefine internal void @%@.part(ptr %%.job, i64 %%.t) noinline nounwind \"target-features\"=\"+sme\" {\n.entry:\n", t.symbol];
+    [s appendFormat:@"  %%.vl = call i64 @llvm.aarch64.sme.cntsw()\n%@  ret void\n}\n", body]; return [s copy];
+}
++ (String *)unitText:(Tiled *)t params:(String *)params given:(String *)args
+{
+    // four vectors at once are of SME2, which the machines that have the unit have too
+    Tiles *l = [Tiles onUnit:YES]; [l plan:[t plan:65536] up:@"0" at:@"0"]; MutableString *s = [MutableString string]; String *all = [Tiles params:params with:t]; String *body = [l text];
+    [s appendFormat:@"\n; the same on the matrix unit\ndefine internal void @%@.sme(%@) noinline nounwind \"aarch64_pstate_sm_body\" \"aarch64_new_za\" \"target-features\"=\"%@\" {\n.entry:\n",
+        t.symbol, all, t.accel == ProductAccel ? @"+sme2" : @"+sme"];
+    [s appendFormat:@"  %%.vl = call i64 @llvm.aarch64.sme.cntsw()\n%@  ret void\n}\n", body];
+    if (t.accel == ProductAccel && t.threads > 1) { String *shared = [Tiles shared:t given:args]; [s appendString:shared]; }
+    return [s copy];
+}
++ (String *)smallText:(Tiled *)t params:(String *)params
+{
+    // four columns of a row at once, each sum in the order of the loops. The last four may take some a second time, which gives the same. Fewer than four go one by
+    // one. That all is within is known from the lengths.
+    MutableString *s = [MutableString string]; [s appendFormat:@"\n; the same for a few rows and columns\ndefine internal void @%@.small(%@) nounwind {\n", t.symbol, params];
+    [s appendString:@".entry:\n  %.last.four = sub i64 %<n>, 4\n  %.no.rows = icmp eq i64 %<m>, 0\n  br i1 %.no.rows, label %.end, label %.row\n.row:\n"];
+    [s appendString:@"  %.i = phi i64 [ 0, %.entry ], [ %.i.next, %.row.end ]\n  %.a.off = mul i64 %.i, %<k>\n"];
+    [s appendString:@"  %.a.row = getelementptr inbounds float, ptr %<a>, i64 %.a.off\n  %.c.off = mul i64 %.i, %<n>\n"];
+    [s appendString:@"  %.c.row = getelementptr inbounds float, ptr %<c>, i64 %.c.off\n  %.no.four = icmp ult i64 %<n>, 4\n  br i1 %.no.four, label %.rest, label %.four\n"];
+    [s appendString:@".four:\n  %.j = phi i64 [ 0, %.row ], [ %.j.next, %.four.end ]\n  %.b.four = getelementptr inbounds float, ptr %<b>, i64 %.j\n  br label %.four.ask\n"];
+    [s appendString:@".four.ask:\n  %.p = phi i64 [ 0, %.four ], [ %.p.next, %.four.add ]\n  %.v = phi <4 x float> [ zeroinitializer, %.four ], [ %.v.next, %.four.add ]\n"];
+    [s appendString:@"  %.p.more = icmp ult i64 %.p, %<k>\n  br i1 %.p.more, label %.four.add, label %.four.end\n.four.add:\n"];
+    [s appendString:@"  %.x.at = getelementptr inbounds float, ptr %.a.row, i64 %.p\n  %.x = load float, ptr %.x.at, align 4\n"];
+    [s appendString:@"  %.x.one = insertelement <4 x float> poison, float %.x, i64 0\n"];
+    [s appendString:@"  %.x.four = shufflevector <4 x float> %.x.one, <4 x float> poison, <4 x i32> zeroinitializer\n  %.b.off = mul i64 %.p, %<n>\n"];
+    [s appendString:@"  %.b.at = getelementptr inbounds float, ptr %.b.four, i64 %.b.off\n  %.y = load <4 x float>, ptr %.b.at, align 4\n"];
+    [s appendString:@"  %.v.next = call <4 x float> @llvm.fma.v4f32(<4 x float> %.x.four, <4 x float> %.y, <4 x float> %.v)\n  %.p.next = add nuw i64 %.p, 1\n"];
+    [s appendString:@"  br label %.four.ask\n.four.end:\n  %.c.four = getelementptr inbounds float, ptr %.c.row, i64 %.j\n  store <4 x float> %.v, ptr %.c.four, align 4\n"];
+    [s appendString:@"  %.j.end = add nuw i64 %.j, 4\n  %.j.more = icmp ult i64 %.j.end, %<n>\n  %.j.next = call i64 @llvm.umin.i64(i64 %.j.end, i64 %.last.four)\n"];
+    [s appendString:@"  br i1 %.j.more, label %.four, label %.row.end\n.rest:\n  %.h = phi i64 [ 0, %.row ], [ %.h.next, %.one.end ]\n  %.h.more = icmp ult i64 %.h, %<n>\n"];
+    [s appendString:@"  br i1 %.h.more, label %.one, label %.row.end\n.one:\n  %.b.one = getelementptr inbounds float, ptr %<b>, i64 %.h\n  br label %.one.ask\n.one.ask:\n"];
+    [s appendString:@"  %.q = phi i64 [ 0, %.one ], [ %.q.next, %.one.add ]\n  %.s = phi float [ 0.0, %.one ], [ %.s.next, %.one.add ]\n"];
+    [s appendString:@"  %.q.more = icmp ult i64 %.q, %<k>\n  br i1 %.q.more, label %.one.add, label %.one.end\n.one.add:\n"];
+    [s appendString:@"  %.w.at = getelementptr inbounds float, ptr %.a.row, i64 %.q\n  %.w = load float, ptr %.w.at, align 4\n  %.d.off = mul i64 %.q, %<n>\n"];
+    [s appendString:@"  %.d.at = getelementptr inbounds float, ptr %.b.one, i64 %.d.off\n  %.d = load float, ptr %.d.at, align 4\n"];
+    [s appendString:@"  %.s.next = call float @llvm.fma.f32(float %.w, float %.d, float %.s)\n  %.q.next = add nuw i64 %.q, 1\n  br label %.one.ask\n.one.end:\n"];
+    [s appendString:@"  %.c.one = getelementptr inbounds float, ptr %.c.row, i64 %.h\n  store float %.s, ptr %.c.one, align 4\n  %.h.next = add nuw i64 %.h, 1\n"];
+    [s appendString:@"  br label %.rest\n.row.end:\n  %.i.next = add nuw i64 %.i, 1\n  %.i.more = icmp ult i64 %.i.next, %<m>\n  br i1 %.i.more, label %.row, label %.end\n"];
+    [s appendString:@".end:\n  ret void\n}\n"];
+    String *text = [s copy]; Array<String *> *marks = @[@"<a>", @"<b>", @"<c>", @"<m>", @"<k>", @"<n>"]; Array<String *> *names = @[t.a, t.b, t.c, t.rows.name, t.inner.name, t.columns.name];
+    for (UInteger i = 0; i < marks.count; i++) { text = [text stringByReplacingOccurrencesOfString:marks[i] withString:names[i]]; }
+    return text;
+}
+@end

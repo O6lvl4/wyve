@@ -14,6 +14,8 @@
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
 #import "Waiting.wyv"
+#import "Products.wyv"
+#import "EmittedProducts.wyv"
 
 /// A field of an array of structs
 @interface FieldHome : Object
@@ -111,6 +113,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
 @property BOOL isX86;
+/// Has it a matrix unit?
+@property BOOL hasUnit;
 /// Does it load only the bytes that it is told to, as fast as any?
 @property BOOL isMasked;
 /// Does a vector of 64 bytes take less than two of 32?
@@ -1446,8 +1450,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)text:(Fun *)f tells:(BOOL)tells
 {
     self.marks = [MutableArray array];
-    // products of matrices, and what `wyvec why` tells
-    if (f.accel == 3 || f.isMarked) { return @""; }
+    // what `wyvec why` tells
+    if (f.isMarked) { return @""; }
+    Tiled *tiled = f.accel == 3 || (self.hasUnit && f.accel > 0 && f.accel < 3) ? [Tiled of:f] : nil; BOOL onUnit = tiled && self.hasUnit; String *list = @""; String *given = @"";
     [self look:f]; MutableArray<String *> *params = [MutableArray array]; UInteger hands = 0;
     for (Param *p in f.params) { if ([Spelled part:[self.homes base:p.name] of:self.places] == 0) { String *x = [self parameter:p]; if (x.length > 0) { [params addObject:x]; } } }
     for (NamePair h in f.hands) { if ([self.homes isFirst:h.first]) { [params addObject:[String stringWithFormat:@"ptr noalias %%.hand.%zu", hands]]; hands += 1; } }
@@ -1462,7 +1467,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
         f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read
-        isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
+        onUnit ? @"\"target-features\"=\"+sme\" " : isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         self.isX86 ? @"align 64 " : @""];
     if (f.isTask) { String *b = [Waiting begins:f]; [s appendString:b]; }
@@ -1515,6 +1520,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInteger most = 0;
     for (Code *c in self.each) { if (c.kind == CallCode) { UInteger n = 0; for (Taken t in c.call.takes) { if ([self.homes isFirst:t.name]) { n += 1; } } most = MAX(most, n); } }
     for (UInteger j = 0; j < most; j++) { [self line:[String stringWithFormat:@"%%.back.%zu = alloca {ptr, i64, i64}", j]]; }
+    if (tiled) {
+        MutableArray<String *> *all = [MutableArray array]; for (Param *p in f.params) { [all addObject:[String stringWithFormat:@"%@ %%%@", [Spelled isValue:p] ? [Spelled passed:p.number] : @"ptr", p.name]]; }
+        given = [all componentsJoinedByString:@", "]; list = [params componentsJoinedByString:@", "]; MutableString *first = [MutableString string];
+        if (f.accel == 3) { String *few = [Tiles smallGuard:tiled given:given onUnit:onUnit]; [first appendString:few]; }
+        String *which = onUnit ? [Tiles unitGuard:tiled given:given] : [Tiles guard:tiled given:given]; [first appendString:which];
+        for (String *l in [first componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
+    }
     // up to here it is where things are, and from here on what is done
     UInteger start = self.lines.count; MutableSet<String *> *sizes = [MutableSet set];
     for (NamePair b in f.bounds) {
@@ -1543,6 +1555,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [s appendString:task];
     }
     [s appendString:@".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"];
+    if (tiled) {
+        if (f.accel == 3) { String *few = [Tiles smallText:tiled params:list]; [s appendString:few]; }
+        String *more = onUnit ? [Tiles unitText:tiled params:list given:given] : [Tiles text:tiled params:list]; [s appendString:more];
+    }
     return [s copy];
 }
 @end

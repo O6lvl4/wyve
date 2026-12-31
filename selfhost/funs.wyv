@@ -196,7 +196,7 @@
         if ([Funs isWrong:r]) { while ([Funs isWrong:r]) { [r word]; } continue; }
         Fun *f = [r function]; [all addObject:f]; BOOL own = [r yes]; if (own) { Fun *g = [r function]; [owns addObject:g]; } [has addObject:owns.count];
     }
-    Emitted *e = [Emitted of:all]; e.isX86 = n % 2 == 1; e.isMasked = n % 5 == 3; e.isFull = n % 4 == 3; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter]; e.scatter = how[n % 3]; UInteger done = 0;
+    Emitted *e = [Emitted of:all]; e.isX86 = n % 2 == 1; e.hasUnit = n % 6 == 4; e.isMasked = n % 5 == 3; e.isFull = n % 4 == 3; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter]; e.scatter = how[n % 3]; UInteger done = 0;
     for (UInteger i = 0; i < all.count; i++) {
         @autoreleasepool {
             String *text = [e definition:all[i] marks:n]; [Funs text:text of:all[i].symbol marks:e.marks number:n];

@@ -1,0 +1,348 @@
+// What a processor does for `@outer`, `@transpose` and `@product` instead of the loops: a program of its own for a matrix unit, and for a product also one on
+// vectors. Here is what is done, and `EmittedProducts.wyv` spells it for LLVM. Does what the first half of `emit_sme.rt` does.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Matrix.wyv"
+
+/// `RoundAmount` counts the loop around it, `UpAmount` the one around that, `WidthAmount` is the length of a vector, `CounterAmount` a counter by its number, and
+/// `SubAmount` stops at zero.
+typedef enum { LitAmount, ArgAmount, RoundAmount, UpAmount, WidthAmount, CounterAmount, AddAmount, MulAmount, SubAmount, MinAmount, DivAmount } AmountKind;
+
+@interface Amount : Object
+@property AmountKind kind;
+/// Of a number itself, or of a counter
+@property UInteger number;
+@property (copy) String *name;
+@property (strong) Amount *a;
+@property (strong) Amount *b;
++ (Amount *)lit:(UInteger)n;
++ (Amount *)arg:(String *)x;
++ (Amount *)plain:(AmountKind)kind;
++ (Amount *)counter:(UInteger)c;
++ (Amount *)make:(AmountKind)kind of:(Amount *)a and:(Amount *)b;
++ (Amount *)add:(Amount *)a to:(Amount *)b;
++ (Amount *)mul:(Amount *)a by:(Amount *)b;
+/// `a - b`
++ (Amount *)sub:(Amount *)a less:(Amount *)b;
++ (Amount *)min:(Amount *)a or:(Amount *)b;
+/// So many whole vectors
++ (Amount *)vectors:(UInteger)q;
+/// How many times `b` fits into `a`, counting what is left over
++ (Amount *)upTo:(Amount *)a by:(Amount *)b;
+- (BOOL)isSame:(Amount *)o;
+/// Does it depend on the counter of the loop at hand, or of the one around that?
+- (BOOL)usesRounds;
+/// Is it `x + k * width`?
+- (BOOL)hasVectors;
+@end
+@implementation Amount
++ (Amount *)plain:(AmountKind)kind { Amount *x = [[Amount alloc] init]; x.kind = kind; x.name = @""; return x; }
++ (Amount *)lit:(UInteger)n { Amount *x = [Amount plain:LitAmount]; x.number = n; return x; }
++ (Amount *)arg:(String *)name { Amount *x = [Amount plain:ArgAmount]; x.name = name; return x; }
++ (Amount *)counter:(UInteger)c { Amount *x = [Amount plain:CounterAmount]; x.number = c; return x; }
++ (Amount *)make:(AmountKind)kind of:(Amount *)a and:(Amount *)b { Amount *x = [Amount plain:kind]; x.a = a; x.b = b; return x; }
++ (Amount *)add:(Amount *)a to:(Amount *)b { return [Amount make:AddAmount of:a and:b]; }
++ (Amount *)mul:(Amount *)a by:(Amount *)b { return [Amount make:MulAmount of:a and:b]; }
++ (Amount *)sub:(Amount *)a less:(Amount *)b { return [Amount make:SubAmount of:a and:b]; }
++ (Amount *)min:(Amount *)a or:(Amount *)b { return [Amount make:MinAmount of:a and:b]; }
++ (Amount *)vectors:(UInteger)q { return [Amount mul:[Amount lit:q] by:[Amount plain:WidthAmount]]; }
++ (Amount *)upTo:(Amount *)a by:(Amount *)b { return [Amount make:DivAmount of:[Amount add:a to:[Amount sub:b less:[Amount lit:1]]] and:b]; }
+- (BOOL)isSame:(Amount *)o
+{
+    if (self.kind != o.kind || self.number != o.number || ![self.name isEqualToString:o.name]) { return NO; }
+    if (self.kind < AddAmount) { return YES; }
+    return [self.a isSame:o.a] && [self.b isSame:o.b];
+}
+- (BOOL)usesRounds
+{
+    if (self.kind < AddAmount) { return self.kind == RoundAmount || self.kind == UpAmount; }
+    return [self.a usesRounds] || [self.b usesRounds];
+}
+- (BOOL)hasVectors
+{
+    if (self.kind != AddAmount) { return NO; }
+    Amount *y = self.b; if (y.kind != MulAmount) { return NO; }
+    return y.a.kind == LitAmount && y.b.kind == WidthAmount;
+}
+@end
+
+/// Lane `k` is active when `low + k < high`.
+@interface Lane : Object
+@property (strong) Amount *low;
+@property (strong) Amount *high;
++ (Lane *)from:(Amount *)low to:(Amount *)high;
+- (BOOL)isSame:(Lane *)o;
+/// Is `o` what this is, `t` vectors further on?
+- (BOOL)comesBefore:(Lane *)o by:(UInteger)t;
+@end
+@implementation Lane
++ (Lane *)from:(Amount *)low to:(Amount *)high { Lane *l = [[Lane alloc] init]; l.low = low; l.high = high; return l; }
+- (BOOL)isSame:(Lane *)o { return [self.low isSame:o.low] && [self.high isSame:o.high]; }
+- (BOOL)comesBefore:(Lane *)o by:(UInteger)t
+{
+    if (![self.low hasVectors] || ![o.low hasVectors]) { return NO; }
+    return self.low.b.a.number == 0 && o.low.b.a.number == t && [self.low.a isSame:o.low.a] && [self.high isSame:o.high];
+}
+@end
+
+/// `LoadFourMove` and `StoreFourMove` are of four vectors, from this one on. `ZeroMove` makes every tile zero. The next three move a row or a column of a tile, and
+/// `AddMove` is `tile[r][k] = fma(x[r], y[k], tile[r][k])`.
+typedef enum { LoadMove, LoadFourMove, StoreFourMove, ZeroMove, LoadRowMove, StoreRowMove, StoreColumnMove, AddMove } MoveKind;
+
+@interface Move : Object
+@property MoveKind kind;
+/// The vector or the tile
+@property UInteger at;
+@property (strong) Amount *row;
+@property (strong) Lane *lane;
+/// Of `AddMove`, the lanes of `y`
+@property (strong) Lane *other;
+@property (copy) String *array;
+@property (strong) Amount *place;
+@property UInteger x;
+@property UInteger y;
+@end
+@implementation Move
+@end
+
+/// `EachPlan` is a loop whose counter has a number, and leaves `RoundAmount` and `UpAmount` as they are. `AtMostPlan` is the first if `count` is at most `most`.
+typedef enum { MovePlan, ThenPlan, LoopPlan, EachPlan, AtMostPlan } PlanKind;
+
+@interface Plan : Object
+@property PlanKind kind;
+@property (strong) Move *move;
+@property (strong) Plan *a;
+@property (strong) Plan *b;
+@property (strong) Amount *count;
+@property (strong) Amount *most;
+@property UInteger counter;
++ (Plan *)move:(MoveKind)kind at:(UInteger)at lane:(Lane *)lane array:(String *)array place:(Amount *)place;
+/// Row or column `RoundAmount` of tile `at`
++ (Plan *)line:(MoveKind)kind at:(UInteger)at lane:(Lane *)lane array:(String *)array place:(Amount *)place;
++ (Plan *)add:(UInteger)x of:(Lane *)rows times:(UInteger)y of:(Lane *)columns at:(UInteger)tile;
++ (Plan *)zero;
++ (Plan *)first:(Plan *)a then:(Plan *)b;
+/// One after the other, as `a, (b, (c, d))`
++ (Plan *)all:(Array<Plan *> *)all;
++ (Plan *)repeat:(Amount *)n of:(Plan *)b;
++ (Plan *)each:(UInteger)counter to:(Amount *)n of:(Plan *)b;
+/// If these are four moves that do the same on each of the four tiles, the first of them
+- (Move *)four;
+- (void)moves:(MutableArray<Move *> *)out;
+@end
+@implementation Plan
++ (Plan *)move:(MoveKind)kind at:(UInteger)at lane:(Lane *)lane array:(String *)array place:(Amount *)place
+{
+    Move *m = [[Move alloc] init]; m.kind = kind; m.at = at; m.lane = lane; m.array = array; m.place = place; Plan *p = [[Plan alloc] init]; p.kind = MovePlan; p.move = m; return p;
+}
++ (Plan *)line:(MoveKind)kind at:(UInteger)at lane:(Lane *)lane array:(String *)array place:(Amount *)place
+{
+    Plan *p = [Plan move:kind at:at lane:lane array:array place:place]; p.move.row = [Amount plain:RoundAmount]; return p;
+}
++ (Plan *)add:(UInteger)x of:(Lane *)rows times:(UInteger)y of:(Lane *)columns at:(UInteger)tile
+{
+    Plan *p = [Plan move:AddMove at:tile lane:rows array:@"" place:nil]; p.move.other = columns; p.move.x = x; p.move.y = y; return p;
+}
++ (Plan *)zero { return [Plan move:ZeroMove at:0 lane:nil array:@"" place:nil]; }
++ (Plan *)first:(Plan *)a then:(Plan *)b { Plan *p = [[Plan alloc] init]; p.kind = ThenPlan; p.a = a; p.b = b; return p; }
++ (Plan *)all:(Array<Plan *> *)all
+{
+    Plan *p = all[all.count - 1]; for (UInteger i = all.count - 1; i > 0; i--) { p = [Plan first:all[i - 1] then:p]; }
+    return p;
+}
++ (Plan *)repeat:(Amount *)n of:(Plan *)b { Plan *p = [[Plan alloc] init]; p.kind = LoopPlan; p.count = n; p.a = b; return p; }
++ (Plan *)each:(UInteger)counter to:(Amount *)n of:(Plan *)b { Plan *p = [Plan repeat:n of:b]; p.kind = EachPlan; p.counter = counter; return p; }
+- (Move *)four
+{
+    MutableArray<Move *> *all = [MutableArray array]; Plan *at = self;
+    for (int i = 0; i < 3; i++) { if (at.kind != ThenPlan) { return nil; } if (at.a.kind != MovePlan) { return nil; } [all addObject:at.a.move]; at = at.b; }
+    if (at.kind != MovePlan) { return nil; }
+    [all addObject:at.move]; Move *f = all[0];
+    if (f.at != 0 || (f.kind != AddMove && f.kind != StoreRowMove)) { return nil; }
+    for (UInteger t = 0; t < 4; t++) {
+        Move *m = all[t]; if (m.kind != f.kind || m.at != t) { return nil; }
+        if (f.kind == AddMove) {
+            if (t > 0 && (m.x != f.x || m.y != f.y + t || ![m.lane isSame:f.lane] || ![f.other comesBefore:m.other by:t])) { return nil; }
+            continue;
+        }
+        if (t > 0 && (![m.row isSame:f.row] || ![m.array isEqualToString:f.array] || ![f.lane comesBefore:m.lane by:t])) { return nil; }
+        if (f.place.kind != AddAmount || m.place.kind != AddAmount) { return nil; }
+        if (![f.place.b isSame:f.lane.low] || ![m.place.b isSame:m.lane.low] || ![f.place.a isSame:m.place.a]) { return nil; }
+    }
+    return f;
+}
+- (void)moves:(MutableArray<Move *> *)out
+{
+    if (self.kind == MovePlan) { [out addObject:self.move]; return; }
+    [self.a moves:out]; if (self.kind == ThenPlan || self.kind == AtMostPlan) { [self.b moves:out]; }
+}
+@end
+
+/// The names in the loops of a function that a matrix unit has a program for. `c[i][j] = sum of a[i][p] * b[p][j]` for a product, whose counters are: 0 and 4 panels of
+/// `b`, 1 the 16 blocks that are worked on at a time, 2 and 5 a block of rows among them, 3 a vector's worth of columns of `a`.
+@interface Tiled : Object
+@property Accel accel;
+@property (copy) String *symbol;
+@property UInteger threads;
+@property (copy) String *a;
+@property (copy) String *b;
+@property (copy) String *c;
+@property (strong) Amount *rows;
+/// Of an outer product, the depth
+@property (strong) Amount *inner;
+@property (strong) Amount *columns;
+@property (strong) Amount *stride;
+@property (strong) Amount *column;
+/// `nil` if it has other loops
++ (Tiled *)of:(Fun *)f;
+/// What has to be at most what, for this to be taken
+- (void)low:(MutableArray<Amount *> *)low high:(MutableArray<Amount *> *)high;
+/// How many elements the copies of `a`, `.left`, and of `b`, `.right`, take
+- (void)sizes:(MutableArray<Amount *> *)out;
+/// How many multiplications a product has
+- (Amount *)work;
+/// All of it. A `b` of up to `small` elements is quick to read as it lies.
+- (Plan *)plan:(UInteger)small;
+- (Plan *)both:(MoveKind)kind half:(UInteger)q;
+- (Plan *)outerPlan;
+- (Plan *)transposePlan;
+- (Amount *)rowAt:(UInteger)d;
+- (Amount *)columnAt:(UInteger)d quarter:(UInteger)t;
+- (Lane *)columnsIn:(UInteger)d quarter:(UInteger)t;
+- (Lane *)rowsOn:(UInteger)d;
+- (Amount *)rowsIn:(UInteger)d;
+- (Amount *)blocks;
+/// Where row `RoundAmount` of panel `d` is in the copy of `b`, and in `b`
+- (Amount *)rightAt:(UInteger)d;
+- (Amount *)inB:(UInteger)d;
+/// Where column `p` of block `d` is in the copy of `a`
+- (Amount *)leftAt:(UInteger)d column:(Amount *)p;
+- (Plan *)copyRight;
+- (Plan *)turnLeft;
+- (Plan *)main:(BOOL)isCopied;
+@end
+@implementation Tiled
++ (Tiled *)of:(Fun *)f
+{
+    Tiled *t = [[Tiled alloc] init]; t.symbol = f.symbol; t.threads = (UInteger)f.threads; t.b = @"";
+    switch (f.accel) {
+        case 1: t.accel = OuterAccel; if (![Matrix isOuter:f]) { return nil; } break;
+        case 2: t.accel = TransposeAccel; if (![Matrix isTranspose:f]) { return nil; } break;
+        case 3: t.accel = ProductAccel; if (![Matrix isProduct:f]) { return nil; } break;
+        default: return nil;
+    }
+    Counting *x = [Counting in:f.body at:0]; Counting *y = [Counting in:x.inside at:0];
+    if (t.accel == TransposeAccel) {
+        Code *put = y.inside[0]; t.c = put.name; t.a = [Matrix loaded:put.values[1]]; t.rows = [Amount arg:y.end]; t.columns = [Amount arg:x.end]; return t;
+    }
+    Counting *z = [Counting in:y.inside at:t.accel == ProductAccel ? 1 : 0]; Val *sum = nil;
+    if (t.accel == ProductAccel) {
+        t.c = y.inside[3].name; sum = z.inside[0].values[0]; t.rows = [Amount arg:x.end]; t.columns = [Amount arg:y.end]; t.inner = [Amount arg:z.end];
+    } else {
+        Code *put = z.inside[0]; Val *left = put.values[0].parts[0]; t.c = put.name; sum = put.values[1]; t.inner = [Amount arg:x.end]; t.rows = [Amount arg:y.end]; t.columns = [Amount arg:z.end];
+        t.column = [Amount arg:[Matrix named:left.parts[1]]]; t.stride = [Amount arg:[Matrix named:left.parts[0].parts[1]]];
+    }
+    t.a = [Matrix loaded:sum.parts[0]]; t.b = [Matrix loaded:sum.parts[1]]; return t;
+}
+- (void)low:(MutableArray<Amount *> *)low high:(MutableArray<Amount *> *)high
+{
+    Amount *one = [Amount lit:1]; Amount *two = [Amount vectors:2];
+    switch (self.accel) {
+        case OuterAccel:
+            // there is something to add, the block fits the tiles, and its columns fit the row
+            [low addObject:one]; [high addObject:self.inner]; [low addObject:self.rows]; [high addObject:two]; [low addObject:self.columns]; [high addObject:two];
+            [low addObject:self.columns]; [high addObject:self.stride]; [low addObject:self.column]; [high addObject:[Amount sub:self.stride less:self.columns]]; break;
+        case TransposeAccel: [low addObject:self.rows]; [high addObject:two]; break;
+        case ProductAccel: for (int i = 0; i < 3; i++) { [low addObject:one]; } [high addObject:self.rows]; [high addObject:self.inner]; [high addObject:self.columns]; break;
+        case NoAccel: case ScanAccel: case NearAccel: case OrderAccel: break;
+    }
+}
+- (void)sizes:(MutableArray<Amount *> *)out
+{
+    if (self.accel != ProductAccel) { return; }
+    [out addObject:[Amount mul:[Amount vectors:16] by:self.inner]];
+    [out addObject:[Amount mul:[Amount mul:[Amount upTo:self.columns by:[Amount vectors:4]] by:[Amount vectors:4]] by:self.inner]];
+}
+- (Amount *)work { return [Amount mul:[Amount mul:self.rows by:self.inner] by:self.columns]; }
+- (Plan *)both:(MoveKind)kind half:(UInteger)q
+{
+    MutableArray<Plan *> *two = [MutableArray array];
+    for (UInteger k = 0; k < 2; k++) {
+        Amount *row = [Amount mul:[Amount add:[Amount vectors:q] to:[Amount plain:RoundAmount]] by:self.stride]; Amount *at = [Amount add:[Amount add:row to:self.column] to:[Amount vectors:k]];
+        [two addObject:[Plan line:kind at:2 * q + k lane:[Lane from:[Amount vectors:k] to:self.columns] array:self.c place:at]];
+    }
+    return [Plan repeat:[Amount min:[Amount sub:self.rows less:[Amount vectors:q]] or:[Amount plain:WidthAmount]] of:[Plan all:two]];
+}
+- (Plan *)outerPlan
+{
+    MutableArray<Plan *> *step = [MutableArray array];
+    for (UInteger z = 0; z < 4; z++) {
+        BOOL first = z < 2; UInteger q = z % 2; Amount *n = first ? self.rows : self.columns;
+        [step addObject:[Plan move:LoadMove at:z lane:[Lane from:[Amount vectors:q] to:n] array:first ? self.a : self.b place:[Amount add:[Amount mul:[Amount plain:RoundAmount] by:n] to:[Amount vectors:q]]]];
+    }
+    for (UInteger t = 0; t < 4; t++) {
+        [step addObject:[Plan add:t / 2 of:[Lane from:[Amount vectors:t / 2] to:self.rows] times:2 + t % 2 of:[Lane from:[Amount vectors:t % 2] to:self.columns] at:t]];
+    }
+    Plan *in = [Plan first:[self both:LoadRowMove half:0] then:[self both:LoadRowMove half:1]]; Plan *out = [Plan first:[self both:StoreRowMove half:0] then:[self both:StoreRowMove half:1]];
+    return [Plan first:in then:[Plan first:[Plan repeat:self.inner of:[Plan all:step]] then:out]];
+}
+- (Plan *)transposePlan
+{
+    MutableArray<Plan *> *all = [MutableArray array]; MutableArray<Plan *> *drain = [MutableArray array]; Amount *width = [Amount plain:WidthAmount]; Amount *round = [Amount plain:RoundAmount];
+    for (UInteger q = 0; q < 2; q++) {
+        // rows of half `q`, a vector's worth of columns, into tile `q`
+        Amount *from = [Amount mul:[Amount plain:UpAmount] by:width]; Amount *at = [Amount add:[Amount mul:[Amount add:[Amount vectors:q] to:round] by:self.columns] to:from];
+        [all addObject:[Plan repeat:[Amount min:[Amount sub:self.rows less:[Amount vectors:q]] or:width] of:[Plan line:LoadRowMove at:q lane:[Lane from:from to:self.columns] array:self.a place:at]]];
+        Amount *to = [Amount add:[Amount mul:[Amount add:from to:round] by:self.rows] to:[Amount vectors:q]];
+        [drain addObject:[Plan line:StoreColumnMove at:q lane:[Lane from:[Amount vectors:q] to:self.rows] array:self.c place:to]];
+    }
+    // and out again by columns
+    [all addObject:[Plan repeat:[Amount min:[Amount sub:self.columns less:[Amount mul:round by:width]] or:width] of:[Plan all:drain]]];
+    return [Plan repeat:[Amount upTo:self.columns by:width] of:[Plan all:all]];
+}
+- (Amount *)rowAt:(UInteger)d { return [Amount add:[Amount mul:[Amount counter:1] by:[Amount vectors:16]] to:[Amount mul:[Amount counter:d] by:[Amount plain:WidthAmount]]]; }
+- (Amount *)columnAt:(UInteger)d quarter:(UInteger)t { return [Amount add:[Amount mul:[Amount counter:d] by:[Amount vectors:4]] to:[Amount vectors:t]]; }
+- (Lane *)columnsIn:(UInteger)d quarter:(UInteger)t { return [Lane from:[self columnAt:d quarter:t] to:self.columns]; }
+- (Lane *)rowsOn:(UInteger)d { return [Lane from:[self rowAt:d] to:self.rows]; }
+- (Amount *)rowsIn:(UInteger)d { return [Amount min:[Amount sub:self.rows less:[self rowAt:d]] or:[Amount plain:WidthAmount]]; }
+- (Amount *)blocks { return [Amount min:[Amount lit:16] or:[Amount upTo:[Amount sub:self.rows less:[Amount mul:[Amount counter:1] by:[Amount vectors:16]]] by:[Amount plain:WidthAmount]]]; }
+- (Amount *)rightAt:(UInteger)d { return [Amount mul:[Amount add:[Amount mul:[Amount counter:d] by:self.inner] to:[Amount plain:RoundAmount]] by:[Amount vectors:4]]; }
+- (Amount *)inB:(UInteger)d { return [Amount add:[Amount mul:[Amount plain:RoundAmount] by:self.columns] to:[self columnAt:d quarter:0]]; }
+- (Amount *)leftAt:(UInteger)d column:(Amount *)p { return [Amount mul:[Amount add:[Amount mul:[Amount counter:d] by:self.inner] to:p] by:[Amount plain:WidthAmount]]; }
+- (Plan *)copyRight
+{
+    Lane *lane = [self columnsIn:0 quarter:0]; Plan *load = [Plan move:LoadFourMove at:0 lane:lane array:self.b place:[self inB:0]]; Plan *store = [Plan move:StoreFourMove at:0 lane:lane array:@".right" place:[self rightAt:0]];
+    return [Plan each:0 to:[Amount upTo:self.columns by:[Amount vectors:4]] of:[Plan repeat:self.inner of:[Plan first:load then:store]]];
+}
+- (Plan *)turnLeft
+{
+    Amount *width = [Amount plain:WidthAmount]; Amount *round = [Amount plain:RoundAmount]; Amount *first = [Amount mul:[Amount counter:3] by:width];
+    Amount *from = [Amount add:[Amount mul:[Amount add:[self rowAt:2] to:round] by:self.inner] to:first]; Plan *rows = [Plan line:LoadRowMove at:0 lane:[Lane from:first to:self.inner] array:self.a place:from];
+    Plan *columns = [Plan line:StoreColumnMove at:0 lane:[self rowsOn:2] array:@".left" place:[self leftAt:2 column:[Amount add:first to:round]]];
+    Plan *both = [Plan first:[Plan repeat:[self rowsIn:2] of:rows] then:[Plan repeat:[Amount min:[Amount sub:self.inner less:first] or:width] of:columns]];
+    return [Plan each:2 to:[self blocks] of:[Plan each:3 to:[Amount upTo:self.inner by:width] of:both]];
+}
+- (Plan *)main:(BOOL)isCopied
+{
+    Amount *round = [Amount plain:RoundAmount]; MutableArray<Plan *> *step = [MutableArray array]; MutableArray<Plan *> *finish = [MutableArray array];
+    // add what column `p` of `a` and row `p` of `b` give. The row is read from the copy of `b` or, if there is none, where it is
+    [step addObject:[Plan move:LoadMove at:4 lane:[self rowsOn:5] array:@".left" place:[self leftAt:5 column:round]]];
+    [step addObject:[Plan move:LoadFourMove at:0 lane:[self columnsIn:4 quarter:0] array:isCopied ? @".right" : self.b place:isCopied ? [self rightAt:4] : [self inB:4]]];
+    for (UInteger t = 0; t < 4; t++) {
+        [step addObject:[Plan add:4 of:[self rowsOn:5] times:t of:[self columnsIn:4 quarter:t] at:t]];
+        Amount *at = [Amount add:[Amount mul:[Amount add:[self rowAt:5] to:round] by:self.columns] to:[self columnAt:4 quarter:t]];
+        [finish addObject:[Plan line:StoreRowMove at:t lane:[self columnsIn:4 quarter:t] array:self.c place:at]];
+    }
+    Plan *block = [Plan first:[Plan zero] then:[Plan first:[Plan repeat:self.inner of:[Plan all:step]] then:[Plan repeat:[self rowsIn:5] of:[Plan all:finish]]]];
+    Plan *blocks = [Plan each:4 to:[Amount upTo:self.columns by:[Amount vectors:4]] of:[Plan each:5 to:[self blocks] of:block]];
+    return [Plan each:1 to:[Amount upTo:self.rows by:[Amount vectors:16]] of:[Plan first:[self turnLeft] then:blocks]];
+}
+- (Plan *)plan:(UInteger)small
+{
+    if (self.accel == OuterAccel) { return [self outerPlan]; }
+    if (self.accel == TransposeAccel) { return [self transposePlan]; }
+    Plan *p = [Plan first:[self main:NO] then:[Plan first:[self copyRight] then:[self main:YES]]]; p.kind = AtMostPlan; p.count = [Amount mul:self.inner by:self.columns]; p.most = [Amount lit:small]; return p;
+}
+@end

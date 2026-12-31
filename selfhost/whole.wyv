@@ -67,7 +67,7 @@ int main(void)
         Array<String *> *paths = ProcessInfo.arguments; if (paths.count < 3) { return 1; }
         Result<String *> *text = [String stringWithContentsOfFile:paths[2]]; if (!text.ok) { return 1; }
         Reading *r = [[Reading alloc] init]; [r take:text.value]; MutableArray<Emittable *> *all = [MutableArray array];
-        BOOL isX86 = [r yes]; BOOL isMasked = [r yes]; BOOL isFull = [r yes]; UInteger scatter = [r number]; BOOL isMac = [r yes]; UInteger full = [r number]; UInteger many = [r number]; BOOL isMain = [r yes]; String *file = [r word];
+        BOOL isX86 = [r yes]; BOOL hasUnit = [r yes]; BOOL isMasked = [r yes]; BOOL isFull = [r yes]; UInteger scatter = [r number]; BOOL isMac = [r yes]; UInteger full = [r number]; UInteger many = [r number]; BOOL isMain = [r yes]; String *file = [r word];
         UInt64 count = [r number];
         for (UInt64 i = 0; i < count; i++) {
             String *symbol = [r word]; String *kind = [r word];
@@ -77,7 +77,7 @@ int main(void)
             else { [all addObject:[Emittable system:symbol]]; }
         }
         Cutting *c = [Cutting of:all]; MutableArray<Section *> *pieces = [MutableArray array]; [c pieces:full main:isMain many:many into:pieces]; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter];
-        Assembled *a = [Assembled of:all sources:paths[1]]; a.isMac = isMac; a.emitted.isX86 = isX86; a.emitted.isMasked = isMasked; a.emitted.isFull = isFull; a.emitted.scatter = how[scatter];
+        Assembled *a = [Assembled of:all sources:paths[1]]; a.isMac = isMac; a.emitted.isX86 = isX86; a.emitted.hasUnit = hasUnit; a.emitted.isMasked = isMasked; a.emitted.isFull = isFull; a.emitted.scatter = how[scatter];
         for (UInteger i = 0; i < pieces.count; i++) {
             @autoreleasepool {
                 String *t = [a section:pieces[i] file:file]; Print(@"== piece %zu\n", i);
