@@ -342,6 +342,8 @@
 // the program
 - (BOOL)points:(String *)t;
 - (void)noObjects:(Array<Stmt *> *)body;
+- (BOOL)keepsAny:(String *)type;
+- (void)keepersFirst;
 - (void)check;
 + (void)parts:(Expr *)e into:(MutableArray<Expr *> *)out;
 + (Seat *)seatOf:(Sig *)s;
@@ -2022,6 +2024,16 @@
 }
 /// `e` and all that is in it
 + (void)parts:(Expr *)e into:(MutableArray<Expr *> *)out { [out addObject:e]; for (Expr *p in e.parts) { [Heap parts:p into:out]; } }
+/// Can an object of this type be an `id<Engine>`? Only then its type has a number, which is a byte.
+- (BOOL)keepsAny:(String *)type { for (Four k in self.program.keeps) { if ([k.a isEqualToString:type]) { return YES; } } return NO; }
+/// Of more than 255 types, those that need a number come first.
+- (void)keepersFirst
+{
+    Flat *p = self.program; MutableArray<Named *> *first = [MutableArray array]; MutableArray<Named *> *others = [MutableArray array];
+    if (p.heap.count <= 255) { return; }
+    for (Named *c in p.heap) { if ([self keepsAny:c.name]) { [first addObject:c]; } else { [others addObject:c]; } }
+    [p.heap removeAllObjects]; [p.heap addObjectsFromArray:first]; [p.heap addObjectsFromArray:others];
+}
 /// What is wrong with the types themselves
 - (void)check
 {
@@ -2040,7 +2052,8 @@
             if ([s isObject] && ![Things isAny:s.type] && [Rows heldBy:s.type].length == 0 && ![self kind:s.type]) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is no object: there is no `@interface %@ : Object`", s.name, c.name, s.type] line:c.line]; return; }
         }
     }
-    if (self.kinds.count > 255) { [self unsupported:@"more than 255 types of objects" line:p.heap[255].line]; }
+    UInteger many = 0; for (Named *c in p.heap) { if ([self keepsAny:c.name]) { many += 1; } }
+    if (many > 255) { [self unsupported:@"more than 255 types of objects that keep a protocol" line:p.heap[255].line]; }
 }
 /// What a method returns, as if it were a property; nil if it returns nothing that can be one
 + (Seat *)seatOf:(Sig *)s
@@ -2328,7 +2341,7 @@
 }
 - (void)work
 {
-    Flat *p = self.program;
+    Flat *p = self.program; [self keepersFirst];
     for (Named *c in p.heap) { [self.kinds addObject:[Kind of:c]]; }
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *a in s.params) { if ([a.typeName hasPrefix:@"^"]) { if ([self points:a.typeName]) { [self unsupported:@"a pointer as the parameter of a block" line:s.line]; } } } } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { for (Param *a in s.params) { if ([a.typeName hasPrefix:@"^"]) { if ([self points:a.typeName]) { [self unsupported:@"a pointer as the parameter of a block" line:s.line]; } } } } }
