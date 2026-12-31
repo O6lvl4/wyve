@@ -1,0 +1,126 @@
+// `if (xs[i] > xs[m]) { m = i; }`, and the same with the largest in a variable: where the largest number is. Does what `most.rt` does, where it is told why.
+// No statement is changed.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Facts.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Packing.wyv"
+
+@interface Placed
+/// Is it the same in all rounds?
++ (BOOL)rests:(Val *)e set:(Array<String *> *)set;
+/// `e` with plain subscripts. An array that may have more room than elements is asked for its count as well: that goes to `counts`.
++ (Val *)plain:(Val *)e counts:(MutableArray<Val *> *)counts;
+/// The element of this round
++ (BOOL)isHere:(Val *)e of:(String *)i;
+/// `while (c) b` with what goes before it: that moves `i` on, a row at a time, as long as there are 32 to go. `nil` if it is another loop. What to
+/// do if there are fewer from the start is not in it: that goes to its `otherwise`, and all of it is only for when `c` holds.
++ (Code *)in:(Fun *)f while:(Val *)c body:(Array<Code *> *)b;
+@end
+@implementation Placed
++ (BOOL)rests:(Val *)e set:(Array<String *> *)set
+{
+    if (e.kind == VarVal) { return ![set containsObject:e.name]; }
+    if (e.kind == LitVal || e.kind == SizeVal) { return YES; }
+    if (e.kind != BinVal && e.kind != ConvVal) { return NO; }
+    for (Val *p in e.parts) { if (![Placed rests:p set:set]) { return NO; } }
+    return YES;
+}
++ (Val *)plain:(Val *)e counts:(MutableArray<Val *> *)counts
+{
+    if (e.kind == CmpVal) { Val *a = [Placed plain:e.parts[0] counts:counts]; return [Val compare:e.type with:e.op of:a and:[Placed plain:e.parts[1] counts:counts]]; }
+    if (e.kind != LoadVal) { return e; }
+    Two *room = [Loop belowCount:e.parts[0]];
+    if (!room) { return e; }
+    BOOL isThere = NO;
+    for (Val *n in counts) { if ([n isSame:room.first]) { isThere = YES; } }
+    if (!isThere) { [counts addObject:room.first]; }
+    return [Val load:e.type from:e.name length:e.limit at:room.second];
+}
++ (BOOL)isHere:(Val *)e of:(String *)i { if (e.kind != LoadVal) { return NO; } return [Swept is:e.parts[0] word:i]; }
++ (Code *)in:(Fun *)f while:(Val *)c body:(Array<Code *> *)b
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    if (u.less != 0) { return nil; }
+    String *i = u.i; Val *h = u.end; MutableArray<Code *> *all = [Swept withoutStep:b of:i];
+    if (!all) { return nil; }
+    MutableArray<Code *> *round = [Asking doing:all];
+    if (round.count == 0) { return nil; }
+    Code *fork = round[round.count - 1];
+    if (fork.kind != IfCode) { return nil; }
+    // what a round names first: the element, and nothing that would go from one round to the next
+    MutableArray<NewName *> *names = [MutableArray array]; MutableArray<Val *> *counts = [MutableArray array]; MutableArray<String *> *set = [MutableArray array];
+    for (UInteger k = 0; k + 1 < round.count; k++) {
+        Code *s = round[k];
+        if (s.kind != SetCode) { return nil; }
+        Val *e = [Placed plain:s.values[0] counts:counts];
+        if ([s.name isEqualToString:i] || [set containsObject:s.name] || names.count > 3 || ![Placed isHere:e of:i]) { return nil; }
+        [names addObject:[NewName of:s.name is:e]]; [set addObject:s.name];
+    }
+    MutableArray<Code *> *rest = [Asking doing:fork.otherwise]; MutableArray<Code *> *sets = [Asking doing:fork.body];
+    if (rest.count > 0 || sets.count == 0 || sets.count > 2) { return nil; }
+    Val *ask = [Renamed of:[Placed plain:fork.values[0] counts:counts] names:names];
+    if (ask.kind != CmpVal || (ask.op != Greater && ask.op != Less)) { return nil; }
+    // the element comes first, or the largest so far
+    Number kind = ask.type; BOOL isFirst = [Placed isHere:ask.parts[0] of:i]; Val *here = ask.parts[isFirst ? 0 : 1]; Val *best = ask.parts[isFirst ? 1 : 0];
+    BOOL more = (ask.op == Greater) == isFirst;
+    if (![Placed isHere:here of:i]) { return nil; }
+    if (here.type != kind || [Packing isField:here.name of:f]) { return nil; }
+    if (kind != IntNumber && kind != Int64Number && kind != DoubleNumber && kind != FloatNumber) { return nil; }
+    String *how = [String stringWithFormat:@"%@%@", more ? @"most" : @"least", kind == IntNumber ? @"" : kind == Int64Number ? @"_long" : kind == DoubleNumber ? @"_double" : @"_float"];
+    Code *place = nil; Val *at = nil; Code *largest = nil;
+    for (Code *s in sets) {
+        if (s.kind != SetCode) { return nil; }
+        Val *e = [Renamed of:[Placed plain:s.values[0] counts:counts] names:names]; BOOL isPlace = [Swept is:e word:i];
+        if (e.kind == ConvVal && e.type == UInt64Number) { isPlace = [Swept is:e.parts[0] word:i]; }
+        if (isPlace && !place) { place = s; at = e; } else if (!largest && [e isSame:here]) { largest = s; } else { return nil; }
+    }
+    if (!place) { return nil; }
+    Number t = place.type; String *m = place.name; [set addObject:m]; [set addObject:i];
+    if (largest) { [set addObject:largest.name]; }
+    if (![Placed rests:h set:set] || (t != IntNumber && t != UInt64Number)) { return nil; }
+    for (Val *n in counts) { if (![Placed rests:n set:set]) { return nil; } }
+    // the largest so far is in its variable, or where the place says
+    Val *there = nil;
+    if (largest) { if (best.kind != VarVal || ![best.name isEqualToString:largest.name] || [largest.name isEqualToString:m]) { return nil; } }
+    else {
+        if (best.kind != LoadVal) { return nil; }
+        if (![best.name isEqualToString:here.name]) { return nil; }
+        there = best.parts[0]; BOOL isPlace = t == UInt64Number && [Swept is:there word:m];
+        if (there.kind == ConvVal && there.type == IntNumber && there.to == UInt64Number && t == IntNumber) { Val *y = there.parts[0]; isPlace = y.kind == VarVal && y.type == IntNumber && [y.name isEqualToString:m]; }
+        if (!isPlace) { return nil; }
+    }
+    // a variable has one type
+    String *named = [String stringWithFormat:@".best.%@", how]; Val *some = [Val count:32]; Val *word = [Swept word:i]; Val *left = [Swept word:@".left"]; Val *said = [Swept word:@".most"];
+    // no more than there is room for, and no more than there are
+    Val *room = [here.limit isEqualToString:@"#within"] ? [Val count:(UInt64)1 << 62] : [Val size:here.name length:here.limit];
+    for (Val *n in counts) { room = [Val make:Least of:room and:n]; }
+    Val *until = [Swept word:@".stop"]; Val *togo = [Val make:WrapSub of:until and:word];
+    Code *row = [Packing code:how to:nil from:@[[Val load:kind from:here.name length:@"#within" at:word]] with:@[[Val var:kind name:named]] count:left]; row.name = @".most";
+    MutableArray<Code *> *found = [MutableArray array]; [found addObject:[Asking word:@".place" to:[Val make:WrapAdd of:word and:[Val make:ShiftRight of:said and:some]]]];
+    [found addObject:[Code set:kind name:named to:[Val load:kind from:here.name length:@"#within" at:[Swept word:@".place"]]]];
+    [found addObject:[Code set:t name:m to:[Renamed of:at names:@[[NewName of:i is:[Swept word:@".place"]]]]]];
+    if (largest) { [found addObject:[Code set:kind name:largest.name to:[Val var:kind name:named]]]; }
+    // As many are looked at together: they are still in the nearest cache if they are looked at once more
+    MutableArray<Code *> *turn = [MutableArray array]; [turn addObject:[Asking word:@".left" to:[Val make:Least of:togo and:[Val count:1024]]]]; [turn addObject:row];
+    [turn addObject:[Asking when:[Val compare:UInt64Number with:NotEqual of:said and:[Val count:UINT64_MAX]] then:found]]; [turn addObject:[Asking word:i to:[Val make:WrapAdd of:word and:left]]];
+    MutableArray<Code *> *go = [MutableArray array]; [go addObject:[Code set:kind name:named to:best]];
+    [go addObject:[Swept repeat:[Asking is:[Val make:WrapAdd of:word and:some] atMost:until] body:turn]];
+    if (there) {
+        // a place that is not there stops the program in the first round
+        Code *w = [Asking when:[Asking is:there below:room] then:go]; [Asking only:w in:go];
+        if (t == IntNumber) { Code *v = [Asking when:[Val compare:IntNumber with:GreaterEqual of:[Swept whole:m] and:[Swept number:IntNumber is:0]] then:go]; [Asking only:v in:go]; }
+    }
+    // all of them are there, and their places fit an `int`
+    Val *most = t == IntNumber ? [Val make:Least of:room and:[Val count:2147483648]] : room; Code *many = [Asking when:[Asking is:togo atLeast:some] then:go];
+    // what a round names may be read after the loop: the last round is its own then
+    Val *stop = names.count == 0 ? h : [Val make:WrapSub of:h and:[Val count:1]]; MutableArray<Code *> *far = [MutableArray array];
+    [far addObject:[Asking word:@".stop" to:stop]]; [far addObject:[Asking when:[Asking is:until atMost:most] then:@[many]]]; [far addObject:[Swept repeat:c body:b]];
+    // only if there is a round, as `h` is one more than the last then
+    return [Asking when:[Val compare:UInt64Number with:Greater of:[Val make:WrapSub of:h and:word] and:some] then:far];
+}
+@end

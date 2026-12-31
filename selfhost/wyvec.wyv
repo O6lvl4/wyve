@@ -1,4 +1,4 @@
-// The compiler in Wyve, from the files to the text for LLVM, with an optimizer that has no sweeps yet: `wyvec SOURCES [HOW] FILE…`, with the folder of the texts that the one in
+// The compiler in Wyve, from the files to the text for LLVM: `wyvec SOURCES [HOW] FILE…`, with the folder of the texts that the one in
 // Rattle has inside. Prints for each file what comes out. Without a `HOW` these are the checked functions, as `dump checked` writes them.
 //
 // `--said`: only what is wrong with it, as `wyvec check` prints it, and nothing if nothing is

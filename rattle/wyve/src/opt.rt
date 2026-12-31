@@ -1193,23 +1193,13 @@ pub fn told_facts(s: &Code) -> Code {
     first(s, false)
 }
 
-/// What becomes of a body without any sweep, for `selfhost/Rounds.wyv` to be held against.
-pub fn unswept(s: &Code, how: Asking) -> Code {
-    counted(&briefs(&rounds(None, how, &without_counting(&first(s, false)), &Vec::new())), &mut None)
-}
-
-/// `best` without any sweep.
-pub fn best_unswept(p: &Prog, how: Asking) -> Prog {
-    let mut out = p.clone();
-    for (_, d) in out.iter_mut() {
-        if let Def::Fun(f) = d {
-            if f.accel.is_none() {
-                f.body = unswept(&f.body, how);
-            }
-        }
+/// What becomes of the body of `f`.
+pub fn improved(f: &Fun, how: Asking) -> Code {
+    // the matrix unit's functions are known by their shape
+    if f.accel.is_some() {
+        return f.body.clone();
     }
-    crate::parallel::opened(&mut out);
-    out
+    counted(&briefs(&rounds(Some(f), how, &without_counting(&first(&f.body, false)), &Vec::new())), &mut None)
 }
 
 /// The variable that `s` adds a known number to, if that is all it does: of which type, and the number.
@@ -1275,11 +1265,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
-            // the matrix unit's functions are known by their shape
-            if f.accel.is_none() {
-                f.body = briefs(&rounds(Some(&*f), how, &without_counting(&first(&f.body, false)), &Vec::new()));
-                f.body = counted(&f.body, &mut None);
-            }
+            f.body = improved(f, how);
         }
     }
     crate::parallel::opened(&mut out);

@@ -1,0 +1,86 @@
+// Holds what the optimizer makes of loops, `Sweeping.wyv`, `Bounding.wyv`, `Freed.wyv`, `Smalls.wyv` and all of `Rounds.wyv`, against `sweep.rt` and `opt.rt`. `dump swept`
+// writes down each function with a loop, and what each way makes of every loop in it, what becomes of the function, and the functions that are called for many rounds at once.
+//
+//     wyvec exe selfhost/swept.wyv -o swept        and rattle/dump, built as rattle/wyvec is
+//     wyvec exe selfhost/scripts/swept.wyv -o compare && ./compare swept dump [COUNT [SEED]]
+//
+// It takes the programs of the repository, and COUNT made at random from SEED on, 4000 if nothing is said. It is run from the root of the repository.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+#import "Rows.wyv"
+
+const UInteger each = 50;
+
+@interface Held : Object
+@property (copy) String *swept;
+@property (copy) String *dump;
+@property (copy) String *folder;
+- (Array<String *> *)files;
+/// All programs, one path in a line; `NO` if there are none
+- (BOOL)list:(UInteger)count seed:(UInteger)seed;
+/// What is different in lot `n`, as the file `n.wrong`; and in `n.count` the programs, the loops, and the functions for many rounds
+- (void)lot:(UInteger)n of:(UInteger)lots;
+/// The headings that stand before the first difference
++ (String *)place:(String *)a and:(String *)b;
+@end
+@implementation Held
+- (Array<String *> *)files { return [[Programs read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"]; }
+- (BOOL)list:(UInteger)count seed:(UInteger)seed
+{
+    MutableArray<String *> *files = [MutableArray array]; [Programs files:files]; if (files.count == 0) { return NO; }
+    for (UInteger i = 0; i < count; i++) {
+        @autoreleasepool { String *path = [String stringWithFormat:@"%@/rows%zu.wyv", self.folder, seed + i]; if (![[Rows made:seed + i] writeToFile:path]) { return NO; } [files addObject:path]; }
+    }
+    return [[files componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/files"]];
+}
++ (String *)place:(String *)a and:(String *)b
+{
+    Array<String *> *x = [a componentsSeparatedByString:@"\n"]; Array<String *> *y = [b componentsSeparatedByString:@"\n"]; UInteger at = 0; String *loop = @""; String *way = @"";
+    while (at < x.count && at < y.count) {
+        if (![x[at] isEqualToString:y[at]]) { break; }
+        if ([y[at] hasPrefix:@"== "]) { loop = y[at]; way = @""; } else if ([y[at] hasPrefix:@"-- "]) { way = y[at]; }
+        at += 1;
+    }
+    return [String stringWithFormat:@"%@ %@", loop, way];
+}
+- (void)lot:(UInteger)n of:(UInteger)lots
+{
+    Array<String *> *all = [self files]; MutableArray<String *> *files = [MutableArray array]; for (UInteger i = n; i < all.count; i += lots) { [files addObject:all[i]]; }
+    String *here = [String stringWithFormat:@"%@/of%zu", self.folder, n]; [File createDirectoryAtPath:here]; String *base = [String stringWithFormat:@"%@/lot%zu", self.folder, n]; MutableString *command = [MutableString string];
+    [command appendFormat:@"%@ swept %@", [Shell program:self.dump], [Shell quoted:here]]; for (String *f in files) { [command appendFormat:@" %@", [Shell quoted:f]]; }
+    if (![Shell run:[command copy]]) { [@"dump failed" writeToFile:[base stringByAppendingString:@".wrong"]]; return; }
+    UInteger programs = 0; UInteger loops = 0; UInteger packed = 0;
+    for (UInteger i = 0; i < files.count; i++) {
+        @autoreleasepool {
+            String *path = [String stringWithFormat:@"%@/%zu.swept", here, i]; if (![File fileExistsAtPath:[path stringByAppendingString:@".before"]]) { continue; }
+            BOOL ended = [Shell run:[String stringWithFormat:@"%@ %@.before > %@.made 2>&1", [Shell program:self.swept], [Shell quoted:path], [Shell quoted:path]]];
+            String *mine = [Programs trimmed:[Programs read:[path stringByAppendingString:@".made"]]]; String *right = [Programs trimmed:[Programs read:[path stringByAppendingString:@".after"]]];
+            if (!ended || ![mine isEqualToString:right]) {
+                String *text = [files[i] hasPrefix:self.folder] ? [Programs read:files[i]] : @"";
+                [[String stringWithFormat:@"%@, %@, %@\n%@", files[i], [Held place:mine and:right], [Programs difference:mine and:right], text] writeToFile:[base stringByAppendingString:@".wrong"]]; return;
+            }
+            programs += 1; loops += [Programs count:@"-- unsigned" in:right]; packed += [Programs count:@"-- packed" in:right];
+        }
+    }
+    [Shell remove:here]; [[String stringWithFormat:@"%zu\n%zu\n%zu", programs, loops, packed] writeToFile:[base stringByAppendingString:@".count"]];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Held *h = [[Held alloc] init];
+    if (given.count < 3) { Log(@"usage: compare swept dump [COUNT [SEED]]"); return 2; }
+    h.swept = given[1]; h.dump = given[2];
+    if (given.count == 7) { h.folder = given[3]; [h lot:(UInteger)given[6].integerValue of:(UInteger)given[4].integerValue]; return 0; }
+    UInteger count = given.count > 3 ? (UInteger)given[3].integerValue : 4000; UInteger seed = given.count > 4 ? (UInteger)given[4].integerValue : 1;
+    h.folder = [Shell folder]; if (![h list:count seed:seed]) { Log(@"no programs: this is run from the root of the repository"); [Shell remove:h.folder]; return 1; }
+    UInteger lots = [h files].count / each + 1; String *arguments = [String stringWithFormat:@"%@ %@ %@ %zu ", [Shell quoted:h.swept], [Shell quoted:h.dump], [Shell quoted:h.folder], lots];
+    BOOL ok = [Programs all:@"lot" count:lots given:arguments folder:h.folder]; MutableArray<Integer> *sums = [@[0, 0, 0] mutableCopy];
+    for (UInteger i = 0; i < lots; i++) {
+        Array<String *> *three = [[Programs read:[String stringWithFormat:@"%@/lot%zu.count", h.folder, i]] componentsSeparatedByString:@"\n"];
+        if (three.count == 3) { for (UInteger k = 0; k < 3; k++) { sums[k] += three[k].integerValue; } }
+    }
+    if (ok) { Log(@"%zd programs with %zd loops, the same, and %zd functions for many rounds at once", sums[0], sums[1], sums[2]); }
+    [Shell remove:h.folder]; return ok ? 0 : 1;
+}

@@ -14,7 +14,6 @@
 #import "../Blocks.wyv"
 #import "../Written.wyv"
 #import "../Subscripts.wyv"
-#import "Heap.wyv"
 
 /// What a name is here: rows, or a part of an array
 @interface Row : Object
