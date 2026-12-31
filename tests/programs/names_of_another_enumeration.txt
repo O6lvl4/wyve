@@ -1,0 +1,119 @@
+# names of another enumeration
+== begins
+typedef enum : int { KindA, KindB } Kind;
+typedef enum : int { ColorRed, ColorBlue } Color;
+@interface P : Struct
+@property Kind kind;
+@property (nonatomic) Color color, other;
+@end
+@implementation P
+@end
+@interface T
++ (int)f:(Kind)k and:(Color)c;
+@end
+@implementation T
+== check 1 a0.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = ColorBlue; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` is its number
+  --> @/a0.wyv:15
+== check 1 a1.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = KindA; k = ColorRed; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorRed` is a `Color`, and a `Kind` is needed here; `(int)ColorRed` is its number
+  --> @/a1.wyv:15
+== check 1 a2.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = KindA; if (k == ColorBlue) { n = 1; } Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` is its number
+  --> @/a2.wyv:15
+== check 1 a3.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; P p = [P new]; p.kind = ColorBlue; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` is its number
+  --> @/a3.wyv:15
+== check 1 a4.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; P p = [P new]; if (p.other != KindB) { n = 2; } Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `KindB` is a `Kind`, and a `Color` is needed here; `(int)KindB` is its number
+  --> @/a4.wyv:15
+== check 1 a5.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = KindA; while (n < 3) { n++; if (n == 2) { k = ColorRed; } } Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorRed` is a `Color`, and a `Kind` is needed here; `(int)ColorRed` is its number
+  --> @/a5.wyv:15
+== check 1 a6.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind a = KindA, b = KindB; a = ColorBlue; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` is its number
+  --> @/a6.wyv:15
+== check 1 a7.wyv
++ (int)f:(Kind)k and:(Color)c { k = ColorRed; return k + c; }
+@end
+int main(void) { int n = 0;  Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `ColorRed` is a `Color`, and a `Kind` is needed here; `(int)ColorRed` is its number
+  --> @/a7.wyv:13
+== check 1 a8.wyv
++ (int)f:(Kind)k and:(Color)c { if (c == KindA) { return 1; } return k + c; }
+@end
+int main(void) { int n = 0;  Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+error: `KindA` is a `Kind`, and a `Color` is needed here; `(int)KindA` is its number
+  --> @/a8.wyv:13
+== check 0 a100.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = KindB; k = KindA; n = k; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 0 a101.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = 1; Color c = ColorBlue; if (c == ColorBlue && k == KindB) { n = 5; } Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 0 a102.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; { Kind k = KindA; n = k; } { int k = ColorBlue; n = k; k = ColorRed; } Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 0 a103.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = (int)ColorBlue; n = k; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 0 a104.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; P p = [P new]; p.kind = KindB; p.color = ColorBlue; n = p.kind; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 0 a105.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; int k = KindA; k = ColorBlue; n = k; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+== check 0 a106.wyv
++ (int)f:(Kind)k and:(Color)c {  return k + c; }
+@end
+int main(void) { int n = 0; Kind k = n > 0 ? KindA : KindB; n = k; Log(@"%d", n + [T f:KindA and:ColorRed]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run

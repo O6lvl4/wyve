@@ -1,0 +1,42 @@
+# a stop at nil says so
+== begins
+@interface M : Object
+@property (strong) MutableArray<int> *kinds;
+- (int)go;
+@end
+@implementation M
+- (int)go { return 1; }
+@end
+int main(void)
+{
+== ends
+    return 0;
+}
+== run stops 1.wyv
+    M *m = [[M alloc] init]; Log(@"before"); [m.kinds addObject:3];
+-- gives
+before
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops 0.wyv
+    M *m = [[M alloc] init]; Log(@"before"); Log(@"%zu", m.kinds.count);
+-- gives
+before
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops 2.wyv
+    M *m = [[M alloc] init]; Log(@"before"); M *n = nil; Log(@"%d", [n go]);
+-- gives
+before
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops 3.wyv
+    M *m = [[M alloc] init]; Log(@"before"); m.kinds = [MutableArray array]; Log(@"%d", m.kinds[2]);
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run stops 4.wyv
+    M *m = [[M alloc] init]; Log(@"before"); int k = (int)m.go - 1; Log(@"%d", 3 / k);
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks

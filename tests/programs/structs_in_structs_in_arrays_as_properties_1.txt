@@ -1,0 +1,334 @@
+# structs in structs in arrays as properties 1
+== begins
+@interface L : Struct
+== run 0 p1.wyv
+@property int k;
+@property MutableArray<int> *xs;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property int k;
+@property MutableArray<M> *ms;
+@end
+@implementation T
+@end
+int main(void) { L l; [l.xs addObject:4]; M m; [m.ls addObject:l]; T t; [t.ms addObject:m]; T u = t; M x = t.ms[0]; L y = x.ls[0]; y.xs[0] = 9; M x2 = u.ms[0]; L y2 = x2.ls[0]; Log(@"%d", y2.xs[0]); return 0; }
+-- gives
+4
+== run 0 p9.wyv
+@property int k;
+@property String *s;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableDictionary<L> *ls;
+@end
+@implementation M
+@end
+int main(void) { L l; l.s = @"four"; M m; m.ls[@"q"] = l; M w = m; L y = m.ls[@"q"]; y.s = @"x"; L y2 = w.ls[@"q"]; Log(@"%d", (int)y2.s.length); return 0; }
+-- gives
+4
+== run 0 p13.wyv
+@property int k;
+@property MutableDictionary<int> *n;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property int k;
+@property MutableArray<M> *ms;
+@end
+@implementation T
+@end
+int main(void) { L l; l.n[@"a"] = 4; M m; [m.ls addObject:l]; T t; [t.ms addObject:m]; T u = t; M x = t.ms[0]; L y = x.ls[0]; y.n[@"a"] = 9; M x2 = u.ms[0]; L y2 = x2.ls[0]; Log(@"%d", y2.n[@"a"]); return 0; }
+-- gives
+4
+== run 0 p5.wyv
+@property int k;
+@property MutableArray<int> *xs;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableDictionary<L> *ls;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property int k;
+@property MutableDictionary<M> *ms;
+@end
+@implementation T
+@end
+int main(void) { L l; [l.xs addObject:4]; M m; m.ls[@"q"] = l; T t; t.ms[@"q"] = m; T u = t; M x = t.ms[@"q"]; L y = x.ls[@"q"]; y.xs[0] = 9; M x2 = u.ms[@"q"]; L y2 = x2.ls[@"q"]; Log(@"%d", y2.xs[0]); return 0; }
+-- gives
+4
+== run 0 p17.wyv
+@property int k;
+@property MutableDictionary<int> *n;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableDictionary<L> *ls;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property int k;
+@property MutableDictionary<M> *ms;
+@end
+@implementation T
+@end
+int main(void) { L l; l.n[@"a"] = 4; M m; m.ls[@"q"] = l; T t; t.ms[@"q"] = m; T u = t; M x = t.ms[@"q"]; L y = x.ls[@"q"]; y.n[@"a"] = 9; M x2 = u.ms[@"q"]; L y2 = x2.ls[@"q"]; Log(@"%d", y2.n[@"a"]); return 0; }
+-- gives
+4
+== run 0 p21.wyv
+@property int k;
+@property MutableDictionary<String *> *n;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableDictionary<L> *ls;
+@end
+@implementation M
+@end
+int main(void) { L l; l.n[@"a"] = @"four"; M m; m.ls[@"q"] = l; M w = m; L y = m.ls[@"q"]; y.n[@"a"] = @"x"; L y2 = w.ls[@"q"]; Log(@"%d", (int)y2.n[@"a"].length); return 0; }
+-- gives
+4
+== run 0 p25.wyv
+@property int k;
+@property MutableArray<String *> *n;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property int k;
+@property MutableArray<M> *ms;
+@end
+@implementation T
+@end
+int main(void) { L l; [l.n addObject:@"four"]; M m; [m.ls addObject:l]; T t; [t.ms addObject:m]; T u = t; M x = t.ms[0]; L y = x.ls[0]; y.n[0] = @"x"; M x2 = u.ms[0]; L y2 = x2.ls[0]; Log(@"%d", (int)y2.n[0].length); return 0; }
+-- gives
+4
+== run 0 p29.wyv
+@property int k;
+@property MutableArray<String *> *n;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableDictionary<L> *ls;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property int k;
+@property MutableDictionary<M> *ms;
+@end
+@implementation T
+@end
+int main(void) { L l; [l.n addObject:@"four"]; M m; m.ls[@"q"] = l; T t; t.ms[@"q"] = m; T u = t; M x = t.ms[@"q"]; L y = x.ls[@"q"]; y.n[0] = @"x"; M x2 = u.ms[@"q"]; L y2 = x2.ls[@"q"]; Log(@"%d", (int)y2.n[0].length); return 0; }
+-- gives
+4
+== run 0 p33.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+m.ls[0].names[0] = @"zz"; Log(@"%@ %@", m.ls[0].names[0], l.names[0]); return 0; }
+-- gives
+zz nn
+== run 0 p37.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+M w = m; w.ls[0].n[@"a"] = 8; [w.ls[0].names addObject:@"c"]; Log(@"%d %lu", m.ls[0].n[@"a"], m.ls[0].names.count); return 0; }
+-- gives
+5 1
+== run 0 p41.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+[m.ls[0].names addObject:@"b"]; [m.ls[0].xs addObject:7]; int i = 0; t.ms[0] = m; MutableArray<L> *v = [MutableArray array]; [v addObject:m.ls[0]]; MutableArray<M> *w = [MutableArray array]; [w addObject:m]; for (int x in m.ls[0].xs) { Print(@"%d,", x); } Log(@""); return 0; }
+-- gives
+4,7,
+== run 0 p45.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+[m.ls[0].names addObject:@"b"]; [m.ls[0].xs addObject:7]; int i = 0; t.ms[0] = m; MutableArray<L> *v = [MutableArray array]; [v addObject:m.ls[0]]; MutableArray<M> *w = [MutableArray array]; [w addObject:m]; for (int x in v[0].xs) { Print(@"%d,", x); } Log(@""); return 0; }
+-- gives
+4,7,
+== run 0 p49.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+[m.ls[0].names addObject:@"b"]; [m.ls[0].xs addObject:7]; int i = 0; t.ms[0] = m; MutableArray<L> *v = [MutableArray array]; [v addObject:m.ls[0]]; MutableArray<M> *w = [MutableArray array]; [w addObject:m]; for (L x in w[0].ls) { Print(@"%@ %d,", x.s, x.xs[1]); } Log(@""); return 0; }
+-- gives
+l1 7,
+== run stops p53.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+[m.ls[0].names addObject:@"b"]; [m.ls[0].xs addObject:7]; int i = 0; t.ms[0] = m; MutableArray<L> *v = [MutableArray array]; [v addObject:m.ls[0]]; MutableArray<M> *w = [MutableArray array]; [w addObject:m]; for (int x in m.ls[1].xs) { Print(@"%d,", x); } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 p57.wyv
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *n;
+@property MutableArray<String *> *names;
+@end
+@implementation L
+@end
+@interface M : Struct
+@property int k;
+@property MutableArray<L> *ls;
+@property MutableDictionary<L> *d;
+@end
+@implementation M
+@end
+@interface T : Struct
+@property MutableArray<M> *ms;
+@property MutableDictionary<M> *by;
+@end
+@implementation T
+@end
+int main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; 
+[m.ls[0].names addObject:@"b"]; [m.ls[0].xs addObject:7]; int i = 0; t.ms[0] = m; MutableArray<L> *v = [MutableArray array]; [v addObject:m.ls[0]]; MutableArray<M> *w = [MutableArray array]; [w addObject:m]; if ([m.ls[0].s isEqualToString:@"l1"] && [m.ls[0].s hasPrefix:@"l"]) { Print(@"yes %lu", m.ls[0].s.length); } Log(@""); return 0; }
+-- gives
+yes 2

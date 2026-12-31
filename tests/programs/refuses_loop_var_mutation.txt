@@ -1,0 +1,5 @@
+# refuses loop-var-mutation
+== check 1 examples/invalid/loop-var-mutation.wyv
+-- gives
+error[WVN072]: cannot assign to loop variable `i`: induction variables are immutable
+  --> @/loop-var-mutation.wyv:31

@@ -1,0 +1,33 @@
+# strong strings, together
+== run 0 tests/together.wyv
+-- gives
+long enough 12345
+long enough 12345
+long enough 12345
+long enough 12345
+long enough 12345
+long enough 12345
+a
+a
+a
+a
+== run 0 t.wyv
+@interface P : Struct
+@property (strong) String *s;
+- (void)f:(MutableArray<P> *)ps;
+@end
+@implementation P
+- (void)f:(MutableArray<P> *)ps { ps[0].s = [String stringWithFormat:@"long enough %d", 9]; Log(@"%@", self.s); }
+@end
+int main(void) {
+    P p = {@"a"}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [p f:ps];
+    @autoreleasepool { P in = {[String stringWithFormat:@"inner %d", 3]}; [in f:ps]; }
+    Log(@"%@", ps[0].s);
+    @autoreleasepool { MutableArray<P> *own = [MutableArray array]; [own addObject:p]; own[0].s = ps[0].s; Log(@"%@", own[0].s); }
+    return 0;
+}
+-- gives
+a
+inner 3
+long enough 9
+long enough 9

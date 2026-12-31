@@ -1,0 +1,42 @@
+# own arrays given on
+== begins
+@interface N : Object
+@property (strong) MutableArray<int> *xs;
+@end
+@implementation N
+@end
+@interface T
++ (void)half:(MutableArray<double> *)a;
++ (void)sort:(MutableArray<int> *)a;
+@end
+@implementation T
++ (void)half:(MutableArray<double> *)a { [a addObject:0.5]; }
++ (void)sort:(MutableArray<int> *)a { [a sort]; }
+@end
+== run 0 tests/own_arrays.wyv
+-- gives
+3 100 99
+2 121
+401 13
+304 20
+404
+4 26
+4 1 4
+2 -2 1 -1 0 0 
+zero one!
+0 12
+15 9 8
+== run 1 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [MutableArray array]; [T half:n.xs]; return 0; }
+-- gives
+error: this takes a `MutableArray<double> *`, and not a `MutableArray<int> *`
+  --> @/a.wyv:14
+== run 3 a.wyv
+int main(void) { N *n = [[N alloc] init]; n.xs = [MutableArray array]; [T sort:n.xs]; return 0; }
+-- gives
+unsupported: `sort` of an array that is a property of an object
+  --> @/a.wyv:12
+== run 0 a.wyv
+int main(void) { N *n = [[N alloc] init]; MutableArray<int> *a = [@[3, 1] mutableCopy]; [T sort:a]; Log(@"%d", a[0]); return 0; }
+-- gives
+1

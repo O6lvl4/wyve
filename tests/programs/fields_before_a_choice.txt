@@ -1,0 +1,47 @@
+# fields before a choice
+== run 0 tests/fields_before_a_choice.wyv
+-- gives
+ab-
+ab 0 7 AB
+cd-CD
+cd 1 8 none
+cd-AB
+1 AB
+== run 0 a.wyv
+@interface T
++ (int)say:(String *)s n:(int)n;
++ (int)go:(String *)q b:(BOOL)b;
+@end
+@implementation T
++ (int)say:(String *)s n:(int)n { Log(@"%@ %d", s, n); return n; }
++ (int)go:(String *)q b:(BOOL)b { [T say:b ? [String stringWithFormat:@"a%@", q] : [String stringWithFormat:@"b%@", q] n:3];
+String *s = [q stringByAppendingString:b ? [String stringWithFormat:@"%d", 4] : [String stringWithFormat:@"%@!", q]]; Log(@"%@", s);
+return b && [T say:b ? [String stringWithFormat:@"%d", 1] : [String stringWithFormat:@"%d", 2] n:5] > 0 ? 1 : 0; }
+@end
+int main(void) { Log(@"%d %d", [T go:@"x" b:YES], [T go:@"y" b:NO]); return 0; }
+-- gives
+ax 3
+x4
+1 5
+by 3
+yy!
+1 0
+== run quick 0 a.wyv
+@interface T
++ (int)say:(String *)s n:(int)n;
++ (int)go:(String *)q b:(BOOL)b;
+@end
+@implementation T
++ (int)say:(String *)s n:(int)n { Log(@"%@ %d", s, n); return n; }
++ (int)go:(String *)q b:(BOOL)b { [T say:b ? [String stringWithFormat:@"a%@", q] : [String stringWithFormat:@"b%@", q] n:3];
+String *s = [q stringByAppendingString:b ? [String stringWithFormat:@"%d", 4] : [String stringWithFormat:@"%@!", q]]; Log(@"%@", s);
+return b && [T say:b ? [String stringWithFormat:@"%d", 1] : [String stringWithFormat:@"%d", 2] n:5] > 0 ? 1 : 0; }
+@end
+int main(void) { Log(@"%d %d", [T go:@"x" b:YES], [T go:@"y" b:NO]); return 0; }
+-- gives
+ax 3
+x4
+1 5
+by 3
+yy!
+1 0

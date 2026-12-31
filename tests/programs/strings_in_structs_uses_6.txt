@@ -1,0 +1,17 @@
+# strings in structs, uses 6
+== begins
+typedef struct { String name; int n; } P;
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 1 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; P *q = p; }
+-- gives
+error: an array gets its name from `[MutableArray<P> arrayWithLength:n]` or from a call that returns one
+  --> @/a.wyv:4
+== run 0 a.wyv
+    @autoreleasepool { P p = {@"abc", 1}; @autoreleasepool { P q = p; q.name = @"b"; p.n = q.n + 1; Log(@"%@ %@ %d", p.name, q.name, p.n); } }
+-- gives
+abc b 2

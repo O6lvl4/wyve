@@ -1,0 +1,106 @@
+# arrays of objects
+== begins
+@interface N : Object
+@property int key;
+@property (strong) MutableArray<N *> *kids;
+@end
+@implementation N
+@end
+@interface M : Object
+@end
+@implementation M
+@end
+== run stops tests/object_arrays.wyv
+-- gives
+15 4 2
+4 1 3
+5 12999
+7919 1 1 9
+0 799 1 0
+799799
+1
+38 9
+49 9
+12345 1
+24 1
+4 1
+wyvec: the program was stopped by one of its run-time checks
+== run stops 3.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs removeLastObject]; [xs removeLastObject]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops 1.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; Log(@"%d", xs[1].key); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops 2.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; int i = -1; Log(@"%d", xs[i].key); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 6.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs addObject:[[M alloc] init]]; return 0; }
+-- gives
+error: this is a `M`, and not a `N`
+  --> @/6.wyv:11
+== run 1 7.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs addObject:3]; return 0; }
+-- gives
+error: this is no `N`
+  --> @/7.wyv:11
+== run 1 8.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; xs.count = 3; return 0; }
+-- gives
+error: `count` of `MutableArray<N *>` is `readonly`: only its own methods can set it, as `_count`
+  --> @/8.wyv:11
+== run 1 9.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; Array<N *> *ys = xs; [ys addObject:n]; return 0; }
+-- gives
+error: an `Array<N *> *` does not change: `MutableArray<N *> *` is one that does
+  --> @/9.wyv:11
+== run 1 10.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; Array<N *> *ys = xs; ys[0] = n; return 0; }
+-- gives
+error: an `Array<N *> *` does not change: `MutableArray<N *> *` is one that does
+  --> @/10.wyv:11
+== run 1 11.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; Array<N *> *ys = xs; MutableArray<N *> *zs = ys; return 0; }
+-- gives
+error: an `Array<N *> *` does not change, and a `MutableArray<N *> *` can: `[… mutableCopy]` makes one
+  --> @/11.wyv:11
+== run 1 12.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; MutableArray<M *> *ys = xs; return 0; }
+-- gives
+error: this is a `MutableArray<N *> *`, and not a `MutableArray<M *> *`
+  --> @/12.wyv:11
+== run 1 13.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; MutableArray<Q *> *ys = [MutableArray array]; return 0; }
+-- gives
+error: `Q` is no object: there is no `@interface Q : Object`
+  --> @/13.wyv:11
+== run 3 14.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs sort]; return 0; }
+-- gives
+unsupported: `sort` of an array of objects
+  --> @/14.wyv:11
+== run 1 15.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; for (M *m in xs) { } return 0; }
+-- gives
+error: this is a `N`, and not a `M`
+  --> @/15.wyv:11
+== run 0 0.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; Log(@"%d", xs[0].key); return 0; }
+-- gives
+4
+== run stops 4.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs addObject:nil]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops 5.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; MutableArray<N *> *none; Log(@"%d", (int)none.count); return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run 0 16.wyv
+int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; n.kids = xs; n.kids[0].key += 2; Log(@"%d", n.key); n.kids = nil; return 0; }
+-- gives
+6

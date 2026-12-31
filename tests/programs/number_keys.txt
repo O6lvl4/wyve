@@ -1,0 +1,489 @@
+# number keys
+== run 0 tests/number_keys.wyv
+-- gives
+0 0 0 0
+34 -659147 34 0
+76 -912489 76 0
+97 -217303 97 0
+115 -47617 115 1
+388
+140 -80657 140 1
+485
+143 -371062 143 0
+160 -434669 160 0
+157 -185179 157 1
+776
+155 -655570 155 0
+169 -67152 169 0
+174 -675431 174 0
+171 -106778 171 0
+176 -9385 176 1
+1261
+162 -720041 162 1
+1358
+174 -768847 174 1
+1455
+19 270202 168 1
+1552
+47 794467 168 1
+1649
+84 182530 179 1
+1552
+97 152024 164 0
+112 986346 166 1
+1940
+134 92183 177 0
+137 596469 168 0
+149 469173 171 0
+157 508879 170 1
+2328
+166 98828 177 1
+2425
+173 241984 179 1
+2522
+168 599637 173 0
+174 308146 179 0
+176 135549 181 1
+2768
+170 580897 173 0
+180 919225 183 1
+3007
+177 544416 179 1
+3104
+178 683413 180 1
+2370
+183 468014 184 1
+3298
+171 127168 172 0
+176 667273 176 1
+3492
+174 -486729 174 1
+3589
+168 -146946 168 1
+3686
+178 18822 178 0
+180 151494 180 1
+3880
+176 427609 176 0
+175 506657 175 1
+4074
+167 412686 167 0
+166 796526 166 1
+4268
+162 898685 162 0
+160 407293 160 0
+36 992127 171 1
+4559
+65 218784 166 1
+4656
+92 930939 172 0
+119 433018 179 0
+118 236106 164 0
+134 334052 168 0
+138 726692 166 0
+142 126363 162 1
+5238
+158 143759 170 0
+154 214015 166 0
+155 390292 163 1
+5529
+158 739179 165 0
+156 373452 162 1
+5535
+164 324691 168 1
+5820
+162 673102 165 1
+5917
+== run 0 1.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; [d setObject:3 forKey:4]; Log(@"%d %d %d", [d objectForKey:4], [d keyAtIndex:0], [d valueAtIndex:0]); } return 0; }
+-- gives
+3 4 3
+== run 0 0.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[5] = 50; d[-7] = 70; d[0] = 1; d[5] += 5; d[9] += 9; Print(@"%zu %d %d %d;", d.count, d[5], d[-7], d[1234]); [d removeObjectForKey:5]; [d removeObjectForKey:55]; for (int k in d) { Print(@" %d=%d", k, d[k]); } [d removeAllObjects]; Log(@"; %zu %d %d", d.count, d[0], [d containsKey:0]); } return 0; }
+-- gives
+4 55 70 0; 9=9 -7=70 0=1; 0 0 0
+== run 0 3.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, String *> *d = [@{1: @"one", 2: @"two"} mutableCopy]; d[3] = @"three"; Print(@"%@ %zu", d[1], d[2].length); for (int k in d) { Print(@" %d%@", k, d[k]); } [d enumerateKeysAndObjectsUsingBlock:^(int k, String *v, BOOL *stop) { Print(@" %d:%@", k, v); }]; Log(@""); } return 0; }
+-- gives
+one 3 1one 2two 3three 1:one 2:two 3:three
+== run 0 2.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int, double> *d = @{3: 0.5, 1: 1.5}; Array<int> *k = d.allKeys; Array<double> *v = d.allValues; Array<UInteger> *o = [d indexesSortedByKey]; for (int x in d.allKeys) { Print(@"%d ", x); } Log(@"%zu %d %.1f %zu", k.count, k[1], v[1], o[0]); } return 0; }
+-- gives
+3 1 2 1 1.5 1
+== run 0 4.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<Int64, P> *d = [MutableDictionary dictionary]; d[10000000000] = (P){1.5f, 2}; d[10000000000].hits += 3; d[-1].x = 2; Print(@"%d %.1f ", d[10000000000].hits, d[-1].x); [d removeObjectForKey:10000000000]; Log(@"%zu %.1f %d", d.count, d[-1].x, d[7].hits); } return 0; }
+-- gives
+5 2.0 1 2.0 0
+== run 0 5.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [T made:4]; [T add:d]; MutableDictionary<int, int> *e = [d mutableCopy]; e[3] = 0; Log(@"%zu %d %d %d", d.count, d[3], d[100], e[3]); } return 0; }
+-- gives
+5 9 7 0
+== run 0 6.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<UInteger, BOOL> *d = [MutableDictionary dictionary]; d[18446744073709551615] = YES; UInteger i = 3; d[i] = YES; Log(@"%d %d %zu", d[18446744073709551615], d[4], d.count); } return 0; }
+-- gives
+1 0 2
+== run 0 7.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<Byte, int> *d = [MutableDictionary dictionary]; String *s = @"banana"; for (UInteger i = 0; i < s.length; i++) { d[s[i]] += 1; } Log(@"%d %d %zu", d['a'], d['n'], d.count); } return 0; }
+-- gives
+3 2 3
+== run 0 8.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[2] = 20; Array<int> *a = @[2, 1, 2]; [a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Print(@"%d ", d[x]); d[x] += 1; }]; Log(@"%d", d[2]); } return 0; }
+-- gives
+20 0 21 22
+== run 1 12.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int, int> *f = @{4: 1}; [T add:f]; } return 0; }
+-- gives
+error: `d` of `add:` needs an array that can grow, by its name
+  --> @/12.wyv:14
+== run 1 13.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; } return 0; }
+-- gives
+error: a string cannot be used here
+  --> @/13.wyv:14
+== run 1 14.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[1.5] = 1; } return 0; }
+-- gives
+error: this expression is not int
+  --> @/14.wyv:14
+== run 1 15.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; Int64 k = 5000000000; d[k] = 1; } return 0; }
+-- gives
+error: `k` is Int64, but int is needed here
+  --> @/15.wyv:14
+== run 1 16.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int, int> *d = @{1: 1, 1: 2}; } return 0; }
+-- gives
+error: a key is in here twice
+  --> @/16.wyv:14
+== run 1 17.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { Dictionary<int, int> *d = @{1: 1}; d[2] = 1; } return 0; }
+-- gives
+error: `d` does not change; make it a `MutableDictionary`
+  --> @/17.wyv:14
+== run 1 18.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[1] = 1; for (int k in d) { d[k + 1] = 1; } } return 0; }
+-- gives
+error: `d` cannot change while `for (… in d)` goes through it
+  --> @/18.wyv:14
+note: collect the changes, and make them after the loop
+== run 1 19.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (String *k in d) { } } return 0; }
+-- gives
+error: the keys of `d` are `int`: `for (int k in d)`
+  --> @/19.wyv:14
+== run 3 20.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<double, int> *d = [MutableDictionary dictionary]; } return 0; }
+-- gives
+unsupported: a dictionary with `double` for keys: they are strings or whole numbers is not implemented yet
+  --> @/20.wyv:14
+== run 0 9.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[5] = 1; d[3] = 9; MutableArray<int> *k = [d.allKeys mutableCopy]; [k addObjectsFromArray:d.allValues]; [k sort]; for (int x in k) { Print(@"%d", x); } Log(@""); } return 0; }
+-- gives
+1359
+== run 1 21.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *d = [MutableDictionary dictionary]; [T add:d]; } return 0; }
+-- gives
+error: `d.keys` holds `Byte`, and `d` of `add:` is of `int`
+  --> @/21.wyv:14
+== run 0 10.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int> *d = [@{@"a": 2, @"b": 1} mutableCopy]; MutableArray<int> *v = [d.allValues mutableCopy]; [v sort]; Log(@"%d", v[0]); } return 0; }
+-- gives
+1
+== run 0 11.wyv
+typedef struct { float x; int hits; } P;
+@interface T
++ (MutableDictionary<int, int> *)made:(int)n;
++ (void)add:(MutableDictionary<int, int> *)d;
++ (int)sum:(Dictionary<int, int> *)d;
++ (UInteger)letters:(Dictionary<Int64, String *> *)d;
+@end
+@implementation T
++ (int)sum:(Dictionary<int, int> *)d { int s = 0; for (int k in d) { s += k * d[k]; } return s + d[-1]; }
++ (UInteger)letters:(Dictionary<Int64, String *> *)d { UInteger n = 0; for (Int64 k in d) { n += d[k].length; } return n; }
++ (MutableDictionary<int, int> *)made:(int)n { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { d[i] = i * i; } return d; }
++ (void)add:(MutableDictionary<int, int> *)d { d[100] = 7; }
+@end
+int main(void) { @autoreleasepool { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[2] = 5; d[3] = 7; Dictionary<int, int> *f = @{4: 1, 5: 2}; Dictionary<Int64, String *> *t = @{1: @"ab", 2: @"c"}; Array<UInteger> *o = [t indexesSortedByValue]; Log(@"%d %d %zu %zu", [T sum:d], [T sum:f], [T letters:t], o[1]); } return 0; }
+-- gives
+31 14 3 1
+== run 1 p.wyv
+@interface Q : Struct
+@property MutableDictionary<float, int> *d;
+@end
+int main(void) { return 0; }
+-- gives
+error: the keys of a dictionary are strings, or whole numbers
+  --> @/p.wyv:2

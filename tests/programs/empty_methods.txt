@@ -1,0 +1,7 @@
+# empty methods
+== run 0 tests/empty_methods.wyv
+-- gives
+0 4
+== run quick 0 tests/empty_methods.wyv
+-- gives
+0 4

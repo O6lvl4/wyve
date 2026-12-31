@@ -1,0 +1,28 @@
+# structs that change places
+== begins
+@interface E : Struct
+@property int k;
+== run 0 a.wyv
+
+@end
+@implementation E
+@end
+int main(void) { MutableArray<E> *v = [MutableArray array]; for (int i = 0; i < 3; i++) { @autoreleasepool { E e; e.k = i;  [v addObject:e]; } } [v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@"%d", e.k);  } return 0; }
+-- gives
+1210
+== run 0 a.wyv
+@property String *s;
+@end
+@implementation E
+@end
+int main(void) { MutableArray<E> *v = [MutableArray array]; for (int i = 0; i < 3; i++) { @autoreleasepool { E e; e.k = i; e.s = [String stringWithFormat:@"n%d", i]; [v addObject:e]; } } [v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@"%d", e.k); Print(@"%@", e.s); } return 0; }
+-- gives
+1n12n21n10n0
+== run 0 a.wyv
+@property MutableArray<int> *xs;
+@end
+@implementation E
+@end
+int main(void) { MutableArray<E> *v = [MutableArray array]; for (int i = 0; i < 3; i++) { @autoreleasepool { E e; e.k = i; [e.xs addObject:i * 10]; [v addObject:e]; } } [v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@"%d", e.k); Print(@"%d", e.xs[0]); } return 0; }
+-- gives
+11022011000

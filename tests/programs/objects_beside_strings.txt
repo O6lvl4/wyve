@@ -1,0 +1,46 @@
+# objects beside strings
+== begins
+@interface Node : Object
+@property int value;
+@property (strong) MutableArray<Node *> *parts;
++ (Node *)make:(int)value;
+- (Node *)copied;
+- (void)add:(int)v;
+@end
+@implementation Node
+- (void)add:(int)v { self.value += v; }
++ (Node *)make:(int)value { Node *n = [[Node alloc] init]; n.value = value; n.parts = [MutableArray array]; return n; }
+- (Node *)copied
+{
+    Node *new = [Node make:0]; [new add:self.value];
+    for (Node *p in self.parts) { [new.parts addObject:[p copied]]; }
+    return new;
+}
+@end
+@interface Names : Struct
+@property MutableArray<String *> *all;
+- (void)set:(String *)s;
+- (int)value;
+@end
+@implementation Names
+- (int)value { [self set:@"x"]; return 1; }
+- (void)set:(String *)s { [self.all addObject:s]; self.all[0] = [s stringByAppendingString:@"!"]; }
+@end
+int main(void)
+{
+    Node *n = [Node make:1]; [n.parts addObject:[Node make:2]]; [n.parts addObject:[Node make:3]];
+    Names names = [Names new];
+== ends
+    int sum = 0;
+    for (Node *p in n.parts) { sum += p.value; }
+    Log(@"%d %@ %zu", sum, names.all[0], names.all.count);
+    return 0;
+}
+== run 0 a.wyv
+    for (int i = 0; i < 3000; i++) { [names set:[String stringWithFormat:@"name %d", i]]; n = [n copied]; }
+-- gives
+5 name 2999! 3000
+== run 0 a.wyv
+    for (int i = 0; i < 3000; i++) @autoreleasepool { [names set:[String stringWithFormat:@"name %d", i]]; n = [n copied]; }
+-- gives
+5 name 2999! 3000
