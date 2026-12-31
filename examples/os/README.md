@@ -20,6 +20,22 @@ ps
 2 spin 142
 ```
 
+A worker that fails ends alone, and the others go on. `crash` asks for the fifth of four numbers, and `dive` calls itself without an end:
+
+```console
+> crash
+task 4
+> task 4 (crash) has failed at 0x3736
+dive
+task 5
+> task 5 (dive) has used up its stack
+ps
+1 shell 180
+2 spin 190
+```
+
+`llvm-nm -n os.elf` says which method is at that place.
+
 - [`os.wyv`](os.wyv): the shell and its files, and `main`.
 - [`programs.wyv`](programs.wyv): programs to start from the shell. A new one is an object that is a `Program`.
 - [`kernel.wyv`](kernel.wyv): the tasks. The kernel asks each whose time has come to do a `step`, which says when it wants to go on: at once, after
@@ -44,6 +60,8 @@ For a micro:bit it is `thumbv6m-none-eabi`, `cortex-m0`, `microbit.ld` and `-M m
   [`@interruptible`](../../docs/language.md#without-a-system) in front of `run:` has `wyvec` refuse it.
 - **A `step` has to come to an end.** Only a worker is stopped by the timer. There are two, with 1 KB for the stack of each.
 - It is not for a Cortex-M4 with a unit for floats, whose registers `switch.S` does not keep.
-- Nothing keeps one task out of the memory of another. When the memory is used up or a check fails, all of it stops.
+- **Only a worker can fail alone.** When a check fails in the shell or in a `step`, or the memory for strings and objects is used up, all of it stops.
+- Nothing keeps one task out of the memory of another, but for the stacks on a Cortex-M3. A Cortex-M0 has no unit that guards memory: there the
+  second worker writes over the stack of the first when it needs more than its own, and both fail.
 - The files are gone when it is switched off, and a program is part of the system when that is built.
 - It has not been run on a real board yet.

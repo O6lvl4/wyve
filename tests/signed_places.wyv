@@ -1,0 +1,246 @@
+// Places that numbers with a sign say, where one question has to stand for all: see signed_places.c.
+@interface Places
+@bounds(xs: n, ys: m)
++ (int)plain:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)sum:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)before:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)parts:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)ones:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)wide:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)edge:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)shifted:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)far:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)less:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)lessParts:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)times:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)two:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)negative:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)byMinus:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)bytes:(const int *)xs count:(UInteger)n into:(Byte *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)long:(const Int64 *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)longParts:(const Int64 *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)longFar:(const Int64 *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m;
+@bounds(xs: n, ys: m)
++ (int)longPlain:(const Int64 *)xs count:(UInteger)n into:(Byte *)ys room:(UInteger)m;
+@end
+
+@implementation Places
++ (int)plain:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x)];
+        ys[(UInteger)(x)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)sum:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x + 1000)];
+        ys[(UInteger)(x + 1000)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)before:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(2147483647 + x)];
+        ys[(UInteger)(2147483647 + x)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)parts:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 1000) / 128)];
+        ys[(UInteger)((x + 1000) / 128)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)ones:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 2147483647) / 1)];
+        ys[(UInteger)((x + 2147483647) / 1)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)wide:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 2147483000) / 2147483647)];
+        ys[(UInteger)((x + 2147483000) / 2147483647)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)edge:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 5) / 2147483640)];
+        ys[(UInteger)((x + 5) / 2147483640)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)shifted:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 7000) >> 9)];
+        ys[(UInteger)((x + 7000) >> 9)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)far:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 2147483647) >> 31)];
+        ys[(UInteger)((x + 2147483647) >> 31)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)less:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x - 1000)];
+        ys[(UInteger)(x - 1000)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)lessParts:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x - 1000) / 8)];
+        ys[(UInteger)((x - 1000) / 8)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)times:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x * 3 + 1)];
+        ys[(UInteger)(x * 3 + 1)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)two:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x + 7 + 9)];
+        ys[(UInteger)(x + 7 + 9)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)negative:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x + (0 - 50))];
+        ys[(UInteger)(x + (0 - 50))] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)byMinus:(const int *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 100) / (0 - 3))];
+        ys[(UInteger)((x + 100) / (0 - 3))] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)bytes:(const int *)xs count:(UInteger)n into:(Byte *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const int x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 300) / 4)];
+        ys[(UInteger)((x + 300) / 4)] = (Byte)(i % 100);
+    }
+    return s;
+}
++ (int)long:(const Int64 *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const Int64 x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x + 1000)];
+        ys[(UInteger)(x + 1000)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)longParts:(const Int64 *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const Int64 x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 1000) / 64)];
+        ys[(UInteger)((x + 1000) / 64)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)longFar:(const Int64 *)xs count:(UInteger)n into:(int *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const Int64 x = xs[i];
+        s = s ^ (int)ys[(UInteger)((x + 9223372036854775807) >> 62)];
+        ys[(UInteger)((x + 9223372036854775807) >> 62)] = (int)(i % 100);
+    }
+    return s;
+}
++ (int)longPlain:(const Int64 *)xs count:(UInteger)n into:(Byte *)ys room:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        const Int64 x = xs[i];
+        s = s ^ (int)ys[(UInteger)(x)];
+        ys[(UInteger)(x)] = (Byte)(i % 100);
+    }
+    return s;
+}
+@end
