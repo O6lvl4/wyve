@@ -113,6 +113,8 @@
 @property (copy) String *store;
 @property BOOL hasStore;
 @property (strong) MutableArray<Locked> *locked;
+/// Was it said what is locked? Then `Package.lock` is not looked at.
+@property BOOL isAsked;
 /// Is it for a machine whose addresses have 32 bits?
 @property BOOL narrow;
 /// Texts by the names that they import each other by, in place of the disk, which is then not looked at
@@ -676,7 +678,7 @@
     if (p > 0) {
         // only the lock of the package that is compiled counts, not those of others
         String *lock = [Path join:self.packages[p - 1].shown with:@"Package.lock"];
-        if ([File fileExistsAtPath:lock]) {
+        if (!self.isAsked && [File fileExistsAtPath:lock]) {
             String *text = [self textOf:lock]; MutableArray<Locked> *all = [MutableArray array]; String *why = [Manifest lock:text into:all];
             if (why.length > 0) { [self wrong:why line:1]; return; }
             for (Locked l in all) { [self.locked addObject:l]; }
