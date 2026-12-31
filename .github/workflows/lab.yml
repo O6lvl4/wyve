@@ -13,7 +13,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          for p in vec_sum sum_proved churn; do for m in any:x86-64 v3:x86-64-v3; do
-            for v in before after; do clang -O3 -march=${m#*:} -w ${p}_$v.ll start.c -lm -o ${p}_${v}_${m%%:*}; done; clang -O3 -march=${m#*:} -w ${p}_c.c -o ${p}_c_${m%%:*}
-          done; done
-          python3 lab.py
+          for m in x86-64 x86-64-v3; do echo "row == $m"; clang -O3 -march=$m r.c m.c -o r && ./r; done
