@@ -501,6 +501,8 @@
 - (void)checkBlocks;
 - (void)checkNames;
 - (void)expectNone;
+- (void)addEqualOnes;
++ (String *)equalOnes:(String *)of;
 - (void)keyedValues;
 - (void)checkStructs;
 - (void)keepSigs:(MutableArray<Named *> *)written;
@@ -1466,7 +1468,14 @@
         if (!isOne) { [self unsupported:[String stringWithFormat:@"`%@` of an array of structs", selector] line:line]; return none; }
     }
     if (n == 1 && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
-        String *own = [self ownEqual:of];
+        String *own = [self ownEqual:of]; BOOL asks = NO;
+        for (Named *i in self.sigs) { if ([i.name isEqualToString:of]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { asks = YES; } } } }
+        if (own.length > 0 && asks) {
+            // `equalOnes:`: the one that is looked for is asked. `nil` is in no array
+            Expr *one = [self held:ty value:all[0] line:line];
+            [self apart:@[all[0], [Things number:0]] after:@[[Worth of:one type:of], to] line:line];
+            return [Worth of:[Ways call:of selector:selector with:@[one, to.e]] type:@""];
+        }
         if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`%@` where `%@` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object", selector, own] line:line]; return none; }
     }
     Expr *new = [Ways call:[Rows methodsFor:ty] selector:@"" with:@[to.e]];
@@ -3196,9 +3205,52 @@
         for (Named *n in p.implementations) { if ([n.name isEqualToString:v.of]) { [n.methods addObject:one]; break; } }
     }
 }
+/// What a type that says by itself what is equal is asked for arrays of it: `[o containsObject:all]` is `[all containsObject:o]`, and so for
+/// the other. The names are the same, so whatever is made of a call by its name holds of these. As in Foundation, the one that is looked
+/// for gets the message, and the same one is not asked.
++ (String *)equalOnes:(String *)of
+{
+    MutableString *s = [MutableString string];
+    [s appendFormat:@"@interface %@ : Wyve$Object\n- (BOOL)containsObject:(kept$%@ *)all;\n- (void)removeObject:(list$%@ *)all;\n@end\n@implementation %@\n", of, of, of, of];
+    [s appendFormat:@"- (BOOL)containsObject:(kept$%@ *)all\n{\nif (self == nil) { return NO; }\nfor (%@ *x in all) { if (x == self || [self isEqual:x]) { return YES; } }\nreturn NO;\n}\n", of, of];
+    [s appendFormat:@"- (void)removeObject:(list$%@ *)all\n{\nif (self == nil) { return; }\nfor (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1];\n", of, of];
+    [s appendString:@"if ((x == self || [self isEqual:x]) && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n@end\n"];
+    return s;
+}
+/// With these for each type of object that has its own `isEqual:`
+- (void)addEqualOnes
+{
+    Flat *p = self.program;
+    for (Named *c in p.heap) {
+        BOOL equal = NO; BOOL others = NO; Named *own = nil;
+        for (Named *n in p.implementations) {
+            if (![n.name isEqualToString:c.name]) { continue; }
+            if (!own) { own = n; }
+            for (Method *m in n.methods) {
+                String *s = m.sig.selector;
+                if (!m.sig.isMethod) { continue; }
+                if ([s isEqualToString:@"isEqual:"]) { equal = YES; }
+                if ([s isEqualToString:@"containsObject:"] || [s isEqualToString:@"removeObject:"]) { others = YES; }
+            }
+        }
+        Named *declared = [p interfaceNamed:c.name];
+        if (!equal || others || !declared) { continue; }
+        [self parse:[Heap equalOnes:c.name]];
+        if ([self failed]) { return; }
+        Named *i = p.interfaces.lastObject; [p.interfaces removeLastObject]; [declared.sigs addObjectsFromArray:i.sigs];
+        Named *made = p.implementations.lastObject; [p.implementations removeLastObject]; [own.methods addObjectsFromArray:made.methods];
+        for (String *start in @[@"list$", @"kept$"]) {
+            String *t = [start stringByAppendingString:c.name]; BOOL there = NO;
+            for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
+            if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
+        }
+    }
+}
 - (void)work
 {
-    Flat *p = self.program; [self keepersFirst];
+    Flat *p = self.program; [self addEqualOnes];
+    if ([self failed]) { return; }
+    [self keepersFirst];
     for (Named *c in p.heap) { [self.kinds addObject:[Kind of:c]]; }
     [self checkBlocks];
     if ([self failed]) { return; }
