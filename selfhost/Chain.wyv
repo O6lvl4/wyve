@@ -169,6 +169,8 @@
     if (![Chain row:@[@"elements", @"rowed", @"boxed", @"settled_boxes", @"gridded"] on:p]) { return; }
     p.written = written;
     if (![Chain row:@[@"surfaced"] on:p]) { return; }
+    // nobody asks after this how it was written, and that is another whole program
+    p.written = nil;
     [Copies sortsInBlocks:p];
     if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
     p.mine = p.implementations.count; [Chain row:@[@"with_prelude", @"flattened"] on:p];
