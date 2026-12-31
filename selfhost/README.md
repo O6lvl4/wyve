@@ -44,7 +44,7 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
-is run on what was before, and has to make of it what is after, down to the mistakes. `surfaced` looks names up in a second program, which is written down behind the first. [`stages.py`](stages.py) does that with all programs, with the small ones in
+is run on what was before, and has to make of it what is after, down to the mistakes. `surfaced` looks names up in a second program, which is written down behind the first. [`scripts/stages.wyv`](scripts/stages.wyv) does that with all programs, with the small ones in
 `small.txt`, which `test.py` once gave to the compiler ([`collect.py`](collect.py)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
@@ -56,7 +56,7 @@ To write one:
 3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).
    A mistake is told by `[p wrong:… line:…]`, and the first one counts.
 4. Put programs that the pass changes into `aimed-name.txt`, and one for each mistake that it tells of.
-5. `wyvec exe selfhost/stage.wyv -o stage && python3 selfhost/stages.py stage dump 1 3000 name`
+5. `wyvec exe selfhost/stage.wyv -o stage && wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage dump 1 3000 name`
 
 Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) and [`Holds.wyv`](Holds.wyv), and `Subscripts` in [`Gridded.wyv`](passes/Gridded.wyv).
 
@@ -65,7 +65,7 @@ What changes a pass in Rattle changes the one here, too, if there is one. What c
 ## The type check
 
 `dump typed` writes down what the check gets, the program after all passes, and what each function becomes. [`funs.wyv`](funs.wyv) reads that into [`Typed.wyv`](Typed.wyv) and writes it again, and
-[`funs.py`](funs.py) holds it against what was there. [`Ready.wyv`](Ready.wyv) is what comes before the types of a method: whether its contracts name what is there, its constants, its arrays, and
+[`scripts/funs.wyv`](scripts/funs.wyv) holds it against what was there. [`Ready.wyv`](Ready.wyv) is what comes before the types of a method: whether its contracts name what is there, its constants, its arrays, and
 whether it is a kernel. `funs.wyv` writes what that works out in place of what it read. To write the next part, do the same: work it out from the program, and write that.
 Its programs are in `aimed-ready.txt`.
 
@@ -76,17 +76,19 @@ of the comparison:
 [`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
 [`Emitted.wyv`](Emitted.wyv) writes the text of a checked function for LLVM, before the optimizer: what `flow.rt` and the first half of `emit.rt` do. `funs.py` holds that against
-`<n>.typed.text`. [`EmittedKernel.wyv`](EmittedKernel.wyv) does the same for kernels. [`EmittedScan.wyv`](EmittedScan.wyv) writes searches on vectors, as `emit_scan.rt` does. They leave out tasks, products of matrices, the matrix unit, and what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
+`<n>.typed.text`. [`EmittedKernel.wyv`](EmittedKernel.wyv) does the same for kernels. [`EmittedScan.wyv`](EmittedScan.wyv) writes searches on vectors, as `emit_scan.rt` does. [`Waiting.wyv`](Waiting.wyv) cuts tasks where they wait. [`Products.wyv`](Products.wyv) has what is done for products of matrices, and [`EmittedProducts.wyv`](EmittedProducts.wyv) spells it for vectors and for a matrix unit. They leave out what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
 
 [`Assembled.wyv`](Assembled.wyv) puts the text of a module together, with what it needs of the parts of the language that are written in LLVM's words, and [`Cutting.wyv`](Cutting.wyv) cuts a
-program into pieces for several clangs. `dump module` writes both down for whole programs, and [`whole.py`](whole.py) holds [`whole.wyv`](whole.wyv) against that. There is no WebAssembly and no
+program into pieces for several clangs. `dump module` writes both down for whole programs, and [`scripts/whole.wyv`](scripts/whole.wyv) holds [`whole.wyv`](whole.wyv) against that. There is no WebAssembly and no
 bare processor yet, and a piece with something that `Emitted.wyv` leaves out is left out as a whole.
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
-    python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
+    wyvec exe selfhost/scripts/funs.wyv -o functions
+    ./functions funs dump                         holds the check in Wyve against that, for all programs and some made at random
     rattle/dump module <folder> <file>…           whole programs before the optimizer, and the text of their pieces
-    python3 selfhost/whole.py whole dump          holds that text in Wyve against the one in Rattle
-    python3 selfhost/whole.py whole dump wyvec by-rattle     and that of `wyvec.wyv`, from the files on; some programs are made by both and run
+    wyvec exe selfhost/scripts/whole.wyv -o compare
+    ./compare whole dump                          holds that text in Wyve against the one in Rattle
+    ./compare whole dump wyvec by-rattle          and that of `wyvec.wyv`, from the files on; some programs are made by both and run
 
 [`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
 wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
@@ -107,7 +109,7 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
     rattle/dump said <file>…                      only what is wrong, as `wyvec check` prints it
     wyvec rattle/wyve/src/sources --said <file>…  the same, by `Said.wyv`
     wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
-    python3 selfhost/funs.py funs dump wyvec      holds them against each other as well
+    ./functions funs dump wyvec                   holds them against each other as well
 
 With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. The sweeps, `sweep.rt` and the files that it goes with, are not written in Wyve yet, and the text for LLVM does not use any of it. `last.py` holds each against Rattle, `Rounds.wyv` against `unswept`, which is `best` without the sweeps.
 

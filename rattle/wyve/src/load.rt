@@ -395,7 +395,7 @@ pub fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
         return ts;
     }
     let line = ts[start].line;
-    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Arguments arguments]; int {count} = (int){all}.count;");
+    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Wyve$Arguments arguments]; int {count} = (int){all}.count;");
     let mut out = ts[..start].to_vec();
     match own_tokens(&made, line) {
         Ok(made) => out.extend(made.into_iter().filter(|t| t.kind != Kind::End)),
@@ -1015,11 +1015,9 @@ impl Files {
                 }
             }
         }
-        if !own.iter().any(|w| w == "Arguments") {
-            for f in self.files.iter_mut() {
-                let ts = std::mem::take(&mut f.tokens);
-                f.tokens = with_arguments(ts);
-            }
+        for f in self.files.iter_mut() {
+            let ts = std::mem::take(&mut f.tokens);
+            f.tokens = with_arguments(ts);
         }
         for f in self.files.iter_mut() {
             if f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if enumerate::ALL.contains(&w.as_str()))) {

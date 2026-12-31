@@ -27,8 +27,8 @@
     if ([name isEqualToString:@"Dates.wyv"]) { return [@[@"Date", @"TimeInterval"] containsObject:word]; }
     if ([name isEqualToString:@"Uptime.wyv"]) { return [@[@"systemUptime"] containsObject:word]; }
     if ([name isEqualToString:@"Random.wyv"]) { return [@[@"arc4random", @"arc4random_uniform"] containsObject:word]; }
-    if ([name isEqualToString:@"Folders.wyv"]) { return [@[@"Folders"] containsObject:word]; }
-    if ([name isEqualToString:@"Arguments.wyv"]) { return [@[@"Arguments"] containsObject:word]; }
+    if ([name isEqualToString:@"Folders.wyv"]) { return [@[@"Wyve$Folders"] containsObject:word]; }
+    if ([name isEqualToString:@"Arguments.wyv"]) { return [@[@"Wyve$Arguments"] containsObject:word]; }
     if ([name isEqualToString:@"Files.wyv"]) { return [@[@"stringWithContentsOfFile"] containsObject:word]; }
     if ([name isEqualToString:@"Letters.wyv"]) { return [@[@"capitalizedString", @"caseInsensitiveCompare", @"stringByPaddingToLength"] containsObject:word]; }
     if ([name isEqualToString:@"Characters.wyv"]) { return [@[@"CharacterSet", @"stringByTrimmingCharactersInSet", @"componentsSeparatedByCharactersInSet"] containsObject:word]; }
@@ -66,8 +66,8 @@
 /// Which interface of the library has this method of one of the language's, or `@""`
 + (String *)placeOf:(String *)type method:(String *)method
 {
-    if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Folders" : @""; }
+    if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
     if (![type isEqualToString:@"ProcessInfo"]) { return @""; }
-    return [method isEqualToString:@"arguments"] ? @"Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
+    return [method isEqualToString:@"arguments"] ? @"Wyve$Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
 }
 @end

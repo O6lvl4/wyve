@@ -19,7 +19,7 @@ static void test_doubleToInt(void)
     static int32_t to[300];
     const double low = -2147483648.0, high = 2147483648.0, near[] = {low, nextafter(low, -INFINITY), nextafter(low, INFINITY), low - (double).5, low - 1, high, nextafter(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(double).99, -1, -(double)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((double)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= -2147483648.0 && x < 2147483648.0); }
@@ -37,7 +37,7 @@ static void test_doubleToLong(void)
     static int64_t to[300];
     const double low = -9223372036854775808.0, high = 9223372036854775808.0, near[] = {low, nextafter(low, -INFINITY), nextafter(low, INFINITY), low - (double).5, low - 1, high, nextafter(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(double).99, -1, -(double)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((double)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= -9223372036854775808.0 && x < 9223372036854775808.0); }
@@ -55,7 +55,7 @@ static void test_doubleToPlain(void)
     static uint32_t to[300];
     const double low = 0.0, high = 4294967296.0, near[] = {low, nextafter(low, -INFINITY), nextafter(low, INFINITY), low - (double).5, low - 1, high, nextafter(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(double).99, -1, -(double)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((double)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= 0.0 && x < 4294967296.0); }
@@ -73,7 +73,7 @@ static void test_doubleToByte(void)
     static uint8_t to[300];
     const double low = 0.0, high = 256.0, near[] = {low, nextafter(low, -INFINITY), nextafter(low, INFINITY), low - (double).5, low - 1, high, nextafter(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(double).99, -1, -(double)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((double)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= 0.0 && x < 256.0); }
@@ -91,7 +91,7 @@ static void test_doubleToWord(void)
     static uint64_t to[300];
     const double low = 0.0, high = 18446744073709551616.0, near[] = {low, nextafter(low, -INFINITY), nextafter(low, INFINITY), low - (double).5, low - 1, high, nextafter(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(double).99, -1, -(double)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((double)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= 0.0 && x < 18446744073709551616.0); }
@@ -109,7 +109,7 @@ static void test_floatToInt(void)
     static int32_t to[300];
     const float low = -2147483648.0, high = 2147483648.0, near[] = {low, nextafterf(low, -INFINITY), nextafterf(low, INFINITY), low - (float).5, low - 1, high, nextafterf(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(float).99, -1, -(float)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((float)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= -2147483648.0 && x < 2147483648.0); }
@@ -127,7 +127,7 @@ static void test_floatToLong(void)
     static int64_t to[300];
     const float low = -9223372036854775808.0, high = 9223372036854775808.0, near[] = {low, nextafterf(low, -INFINITY), nextafterf(low, INFINITY), low - (float).5, low - 1, high, nextafterf(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(float).99, -1, -(float)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((float)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= -9223372036854775808.0 && x < 9223372036854775808.0); }
@@ -145,7 +145,7 @@ static void test_floatToPlain(void)
     static uint32_t to[300];
     const float low = 0.0, high = 4294967296.0, near[] = {low, nextafterf(low, -INFINITY), nextafterf(low, INFINITY), low - (float).5, low - 1, high, nextafterf(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(float).99, -1, -(float)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((float)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= 0.0 && x < 4294967296.0); }
@@ -163,7 +163,7 @@ static void test_floatToByte(void)
     static uint8_t to[300];
     const float low = 0.0, high = 256.0, near[] = {low, nextafterf(low, -INFINITY), nextafterf(low, INFINITY), low - (float).5, low - 1, high, nextafterf(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(float).99, -1, -(float)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((float)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= 0.0 && x < 256.0); }
@@ -181,7 +181,7 @@ static void test_floatToWord(void)
     static uint64_t to[300];
     const float low = 0.0, high = 18446744073709551616.0, near[] = {low, nextafterf(low, -INFINITY), nextafterf(low, INFINITY), low - (float).5, low - 1, high, nextafterf(high, 0), high - 1, high + 1, NAN, INFINITY, -INFINITY, -(float).99, -1, -(float)0.0};
     for (int r = 0; r < 3000; r++) {
-        size_t n = any() % 80, bad = 0;
+        size_t n = any() % (any() % 2 ? 80 : 300), bad = 0;
         for (size_t i = 0; i < n; i++) xs[i] = low / 2 + (high / 2 - low / 2) * ((float)(any() % 1000) / 1000);
         if (n > 0 && any() % 2) xs[any() % n] = near[any() % (sizeof near / sizeof *near)];
         for (size_t i = 0; i < n; i++) { const double x = xs[i]; bad += !(trunc(x) >= 0.0 && x < 18446744073709551616.0); }

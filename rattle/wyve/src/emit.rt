@@ -2531,6 +2531,51 @@ define weak_odr hidden void {thunk}(ptr %.job, i64 {from}, i64 {to}) nounwind {{
 {text}", f.selector, (640000 / a.weight.max(1)).max(2))
 }
 
+/// Does `f` go around a loop that asks for the marks of 64 elements, itself or by a function that has no loop? These are the loops for
+/// which twice as wide a vector pays while all else in them stays as it is.
+fn asks_marks(f: &Fun, near: Near) -> bool {
+    fn leads(f: &Fun, near: Near, deep: usize) -> bool {
+        matrix::marks(f).is_some()
+            || deep > 0 && !has_loop(f) && f.body.calls().iter().any(|c| near(&c.fun).map_or(false, |g| leads(g, near, deep - 1)))
+    }
+    matrix::marks(f).is_none() && has_loop(f) && f.body.calls().iter().any(|c| near(&c.fun).map_or(false, |g| leads(g, near, 2)))
+}
+
+fn has_loop(f: &Fun) -> bool {
+    let mut any = false;
+    f.body.each(&mut |c| any = any || matches!(c, Code::While(_, _)));
+    any
+}
+
+/// `text`, a function of a program that any x86 may run, in two forms: as it is, and with the vectors of 32 bytes that nearly all have had
+/// since 2013. Which of them runs is asked each time, as in `at_start`: the bits are those of `avx2`, `bmi` and `bmi2`.
+fn in_two_widths(f: &Fun, text: &str) -> Option<String> {
+    let own = format!("@{}", f.symbol);
+    let (plain, wide) = (format!("{own}.plain"), format!("{own}.wide"));
+    let (params, one) = renamed(f, text, &plain)?;
+    let (before, rest) = one.split_once("\ndefine ")?;
+    let (head, body) = rest.split_once(&format!("{plain}({params}) nounwind "))?;
+    let gives = head.trim_start_matches("weak_odr hidden ").trim();
+    let bare = gives.trim_start_matches("zeroext ").trim_start_matches("signext ");
+    let way = |x: &str, to: &str| match gives {
+        "void" => format!("  tail call void {to}({params})\n  ret void\n"),
+        _ => format!("  %.{x} = tail call {gives} {to}({params})\n  ret {bare} %.{x}\n"),
+    };
+    Some(format!("{before}
+define {head}{own}({params}) nounwind {{
+.entry:
+  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4
+  %.both = and i32 %.cpu, 197632
+  %.has = icmp eq i32 %.both, 197632
+  br i1 %.has, label %.wide, label %.plain
+.wide:
+{}.plain:
+{}}}
+
+define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {body}
+define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain)))
+}
+
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
 /// not for a copy that is only there to be put in place.
 fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String, Vec<String>) {
@@ -2555,7 +2600,12 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
             if whole && is_twice(f) {
                 return (twice(f, emit_fn(f, on, None, near).0, on), Vec::new());
             }
-            emit_fn(f, on, if whole { Some(md) } else { None }, near)
+            let made = emit_fn(f, on, if whole { Some(md) } else { None }, near);
+            let is_any = on.x86 && !on.masked && !on.bare && !on.wasm && !f.marked && f.accel.is_none() && f.task.is_none();
+            if let (true, Some(two)) = (whole && is_any && asks_marks(f, near), in_two_widths(f, &made.0)) {
+                return (two, made.1);
+            }
+            made
         }
         Def::C(f) => (foreign_text(d, f, on), Vec::new()),
         Def::Sys(_) => (String::new(), Vec::new()),
@@ -2566,7 +2616,7 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
 /// depends on the machine is taken from `n`, which also is the first number of the metadata.
 pub fn plain_text<'a>(d: &'a Def, n: usize, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
     let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
-    let on = Machine { sme: false, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false };
+    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: false, bare: false, wasm: false, thumb: false };
     let (text, marks) = def_text(d, on, n, true, near);
     text + &marks.iter().enumerate().map(|(i, m)| format!("!{} = {m}\n", n + i)).collect::<String>()
 }

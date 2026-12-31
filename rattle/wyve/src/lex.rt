@@ -1009,7 +1009,7 @@ fn written_out(ts: Vec<Token>) -> Result<Vec<Token>, Mistake> {
             _ => "",
         };
         let is_set = kind.ends_with("Set");
-        let fits = !kind.is_empty() && if is_set { how.starts_with("setWithObject") } else { how.starts_with("arrayWithObject") || how == "arrayWithArray" && kind == "MutableArray" };
+        let fits = !kind.is_empty() && if is_set { ["setWithObject", "setWithObjects"].contains(&how) } else { ["arrayWithObject", "arrayWithObjects"].contains(&how) || how == "arrayWithArray" && kind == "MutableArray" };
         let Some((end, commas)) = (if fits { closed_at(&ts, i) } else { None }) else {
             out.push(ts[i].clone());
             i += 1;
