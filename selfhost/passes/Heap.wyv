@@ -262,7 +262,39 @@
 + (Param *)word:(String *)name;
 @end
 
+/// The struct in an array of an object that a message goes to: `owner.field[index].rest`
+@interface HeldAt : Object
+/// On the way: the call that it begins with, if it does, the names behind that, and the subscripts, in order
+@property (strong) Expr *giver;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Expr *> *subscripts;
+@property (strong) Expr *owner;
+@property (copy) String *ownerType;
+@property (copy) String *field;
+/// Nil for `lastObject` and `firstObject`, and `end` says which
+@property (strong) Expr *index;
+@property (copy) String *end;
+@property (copy) String *rest;
+/// What the array holds, and the struct that `rest` ends on
+@property (copy) String *element;
+@property (copy) String *type;
+- (instancetype)init;
+@end
+@implementation HeldAt
+- (instancetype)init
+{
+    self.names = [MutableArray array]; self.subscripts = [MutableArray array]; self.ownerType = @""; self.field = @""; self.end = @""; self.rest = @""; self.element = @""; self.type = @"";
+    return self;
+}
+@end
+
 @interface Heap : Object
+/// The functions that change a struct in an array of an object, and those that are still to be settled
+@property (strong) Named *senders;
+@property (strong) MutableArray<Method *> *waiting;
+@property (strong) MutableArray<Named *> *written;
+/// How many of `wanted` are made
+@property UInteger versionsDone;
 @property (strong) Flat *program;
 @property (strong) MutableArray<Kind *> *kinds;
 /// All methods as they were before anything was changed
@@ -392,10 +424,17 @@
 + (BOOL)isByBlock:(Expr *)e;
 + (Expr *)asked:(Expr *)e of:(String *)whole by:(String *)these;
 - (void)body:(Array<Stmt *> *)given pools:(Array<OpenPool *> *)pools from:(UInteger)from depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
-+ (Expr *)byIndex:(Expr *)e;
-- (String *)changedBy:(Expr *)e line:(UInteger)line;
-- (Expr *)changeIn:(Expr *)e line:(UInteger)line;
-- (void)sentInto:(MutableArray<Stmt *> *)body at:(UInteger)k place:(String *)place;
+// messages that change a struct in an array of an object
+- (BOOL)way:(Expr *)e into:(HeldAt *)at;
+- (HeldAt *)heldAt:(Expr *)e line:(UInteger)line;
+- (BOOL)isChanging:(String *)selector of:(String *)t;
+- (BOOL)reaches:(String *)t from:(String *)from;
+- (BOOL)onlyReads:(String *)x of:(String *)t in:(Expr *)e;
+- (BOOL)onlyReads:(String *)x of:(String *)t body:(Array<Stmt *> *)body;
+- (void)check:(Sig *)s of:(String *)t given:(Array<Expr *> *)all at:(HeldAt *)at line:(UInteger)line;
+- (Expr *)change:(Expr *)e line:(UInteger)line;
+- (void)sender:(String *)selector first:(String *)first at:(HeldAt *)at sends:(Sig *)s line:(UInteger)line;
+- (void)settleSent;
 - (BOOL)declares:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)sets:(Stmt *)s name:(String *)tmp around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)assigns:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
@@ -1124,6 +1163,9 @@
 }
 - (Worth *)calling:(Expr *)e line:(UInteger)line
 {
+    Expr *change = [self change:e line:line];
+    if ([self failed]) { return [Worth of:e type:@""]; }
+    if (change) { return [self calling:change line:line]; }
     String *to = e.name; String *selector = e.selector; MutableArray<Worth *> *given = [MutableArray array]; Expr *new = [Expr call:to selector:selector];
     if ([to hasPrefix:@"^"] && [self knows:to]) {
         // `body(n)`, where a block is given to this method, or in a variable
@@ -1210,6 +1252,9 @@
 }
 - (Worth *)sending:(Expr *)e line:(UInteger)line
 {
+    Expr *change = [self change:e line:line];
+    if ([self failed]) { return [Worth of:e type:@""]; }
+    if (change) { return [self calling:change line:line]; }
     // a string of an object is read where it is, which an array of the others would only see a copy of
     BOOL isAmong = [self isAmong:e line:line];
     if ([self failed]) { return [Worth of:e type:@""]; }
@@ -1572,8 +1617,9 @@
 - (Expr *)setter:(Expr *)e line:(UInteger)line
 {
     Worth *to = nil; UInteger first = 0;
+    if (![e.selector hasPrefix:@"set"]) { return nil; }
     if (e.kind == CallExpr) { to = [self receiver:e.name line:line]; }
-    else if (e.kind == SendExpr && [e.selector hasPrefix:@"set"]) { to = [self typed:e.parts[0] line:line]; first = 1; }
+    else if (e.kind == SendExpr) { to = [self typed:e.parts[0] line:line]; first = 1; }
     if (!to) { return nil; }
     if (to.type.length == 0 || e.parts.count != first + 1) { return nil; }
     if ([self declared:to.type selector:e.selector isMethod:YES]) { return nil; }
@@ -1881,12 +1927,8 @@
     UInteger known = self.env.count;
     MutableArray<Stmt *> *made = [MutableArray array]; Array<Stmt *> *asked = [self askedThere:given out:made] ? made : given;
     if ([self failed]) { return; }
-    MutableArray<Stmt *> *parted = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array]; [body addObjectsFromArray:[self takenApart:asked out:parted] ? parted : asked]; UInteger next = 0;
-    while (next < body.count) {
-        UInteger k = next; next += 1;
-        if ([self failed]) { return; }
-        String *place = [String stringWithFormat:@"%zu_%zu", depth, k];
-        if (self.elements.count > 0) { [self sentInto:body at:k place:place]; }
+    MutableArray<Stmt *> *parted = [MutableArray array]; Array<Stmt *> *body = [self takenApart:asked out:parted] ? parted : asked;
+    for (UInteger k = 0; k < body.count; k++) {
         if ([self failed]) { return; }
         Stmt *s = [self told:body[k]]; UInteger l = s.line;
         if ([self failed]) { return; }
@@ -1900,6 +1942,7 @@
             if (ends) { [self seen:now into:around]; }
             if (isLoop) { later = [now mutableCopy]; }
         }
+        String *place = [String stringWithFormat:@"%zu_%zu", depth, k];
         switch (s.kind) {
             case PointerStmt: case RecordStmt: case RecordsStmt: case GrowingStmt:
                 if ([self declares:s in:body at:k around:around out:out]) { continue; }
@@ -1955,120 +1998,239 @@
     }
     [self forget:known];
 }
-/// `[t.balls.lastObject hit]`, `[[t.balls firstObject] hit]` and `[[t.balls objectAtIndex:i] hit]` with a subscript. Anything else is what it was.
-+ (Expr *)byIndex:(Expr *)e
+// `[t.balls[i] hit]` changes the one in the array. An element is a copy when it is read, so what is called is a function made for it:
+//
+//     + (void)Team$balls$hit:(Team *)o$ at:(UInteger)i$ { Ball b$ = o$.balls[i$]; [b$ hit]; o$.balls[i$] = b$; }
+//
+// It can stand wherever the message can, and what comes before is worked out once.
+
+/// The names and subscripts of `e`, from its start on. NO if it is nothing with these
+- (BOOL)way:(Expr *)e into:(HeldAt *)at
 {
-    String *name = @""; String *rest = @""; String *end = @""; Expr *i = nil; UInteger from = 0;
+    if (e.kind == VarExpr || e.kind == IndexExpr) {
+        [at.names addObjectsFromArray:[e.name componentsSeparatedByString:@"."]];
+        if (e.kind == IndexExpr) { [at.subscripts addObject:e.parts[0]]; }
+        return YES;
+    }
+    if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+    BOOL isAt = [e.selector isEqualToString:@"objectAtIndex:"]; BOOL isEnd = [e.selector isEqualToString:@"lastObject"] || [e.selector isEqualToString:@"firstObject"];
     if (e.kind == CallExpr) {
-        Array<String *> *way = [e.name componentsSeparatedByString:@"."];
-        for (String *f in way) {
-            if (end.length > 0) { rest = [[rest stringByAppendingString:@"."] stringByAppendingString:f]; }
-            else if (name.length > 0 && ([f isEqualToString:@"lastObject"] || [f isEqualToString:@"firstObject"])) { end = f; }
-            else { name = name.length > 0 ? [[name stringByAppendingString:@"."] stringByAppendingString:f] : f; }
+        if (isAt || isEnd) {
+            [at.names addObjectsFromArray:[e.name componentsSeparatedByString:@"."]];
+            if (isAt) { [at.subscripts addObject:e.parts[0]]; } else { [at.names addObject:e.selector]; }
+            return YES;
         }
-    } else if (e.kind == SendExpr) {
-        Expr *to = e.parts[0]; from = 1;
-        if (to.kind == SendExpr && [to.selector hasPrefix:@"."] && to.parts.count == 1) { rest = to.selector; to = to.parts[0]; }
-        if (to.kind != CallExpr && to.kind != SendExpr) { return e; }
-        end = to.selector; UInteger k = to.kind == SendExpr ? 1 : 0;
-        BOOL isAt = [end isEqualToString:@"objectAtIndex:"];
-        if (!isAt && ![end isEqualToString:@"lastObject"] && ![end isEqualToString:@"firstObject"]) { return e; }
-        if (to.kind == SendExpr) {
-            // of an array in an element: which one it is does not matter, as it is refused
-            Expr *list = to.parts[0]; Way *w = [Ways of:list];
-            if (!w) { return e; }
-            Expr *part = [Ways field:[@"lastObject" stringByAppendingString:rest] of:list]; Expr *other = [Expr send:e.selector to:part];
-            for (UInteger j = 1; j < e.parts.count; j++) { [other.parts addObject:e.parts[j]]; }
-            return other;
-        }
-        name = to.name; if (isAt) { i = to.parts[k]; }
+        // `[t balls]` is `t.balls`
+        BOOL isGetter = e.parts.count == 0 && ![e.selector hasPrefix:@"#"] && [self knows:[Walk head:e.name]];
+        if (isGetter) { Worth *w = [self receiver:e.name line:0]; if (w) { Seat *p = [self seat:e.selector of:w.type]; isGetter = p != nil && p.by.length == 0; } else { isGetter = NO; } }
+        if (isGetter) { [at.names addObjectsFromArray:[e.name componentsSeparatedByString:@"."]]; [at.names addObject:e.selector]; return YES; }
+        at.giver = e; return YES;
     }
-    if (end.length == 0 || name.length == 0) { return e; }
-    if (!i) { i = [end isEqualToString:@"firstObject"] ? [Things number:0] : [Expr make:Sub of:[Ways variable:[name stringByAppendingString:@".count"]] and:[Things number:1]]; }
-    Expr *new = [Expr send:e.selector to:[[Expr make:IndexExpr name:[name stringByAppendingString:rest]] with:i]];
-    for (UInteger j = from; j < e.parts.count; j++) { [new.parts addObject:e.parts[j]]; }
-    return new;
-}
-/// The type of the struct that `e` goes to, if it changes one in an array of an object: `[t.balls[i] hit]`. Else empty
-- (String *)changedBy:(Expr *)asked line:(UInteger)line
-{
-    Expr *e = [Heap byIndex:asked];
-    if (e.kind != SendExpr) { return @""; }
-    if ([e.selector hasPrefix:@"."] || [e.selector hasPrefix:@"#"]) { return @""; }
-    Way *w = [Ways of:e.parts[0]];
-    if (!w) { return @""; }
-    FoundSeat *a = [self arrayIn:w.name line:line];
-    if (!a || [self failed]) { return @""; }
-    String *t = [Rows heldBy:a.type];
-    if (![Rows hasValues:a.type]) {
-        // `ts[0].balls[0]`, by names alone
-        if (w.subscripts.count < 2 || a.rest.length == 0) { return @""; }
-        for (String *f in [a.rest componentsSeparatedByString:@"."]) {
-            if ([f isEqualToString:@"lastObject"]) { continue; }
-            Seat *p = [self seat:f of:t]; String *part = p ? @"" : [self.program partOf:t field:f];
-            if (p) { t = [Rows heldBy:p.type].length > 0 ? [Rows heldBy:p.type] : p.type; } else if (part.length > 0) { t = part; } else { return @""; }
+    BOOL isPart = [e.selector hasPrefix:@"."] && e.parts.count == 1; BOOL isSubscript = [e.selector isEqualToString:@"#character:"];
+    if (!isPart && !isSubscript && !isAt && !isEnd) {
+        if (e.parts.count == 1 && ![e.selector hasPrefix:@"#"]) {
+            // `[[t me] balls]`
+            UInteger before = self.program.mistakes.count; Worth *w = [self value:e.parts[0] line:0]; Seat *p = [self failedSince:before] ? nil : [self seat:e.selector of:w.type];
+            if (p) { if (p.by.length == 0 && [self way:e.parts[0] into:at]) { [at.names addObject:e.selector]; return YES; } }
         }
-    } else if (a.rest.length > 0) {
-        for (String *f in [a.rest componentsSeparatedByString:@"."]) { if (t.length > 0) { t = [self.program partOf:t field:f]; } }
+        at.giver = e; return YES;
     }
-    if (t.length == 0 || [self kind:t]) { return @""; }
-    return self.changing.failed || [self.changing has:e.selector of:t] ? t : @"";
+    if (![self way:e.parts[0] into:at]) { return NO; }
+    if (isPart) { [at.names addObjectsFromArray:[[e.selector substringFromIndex:1] componentsSeparatedByString:@"."]]; }
+    else if (isEnd) { [at.names addObject:e.selector]; }
+    else { [at.subscripts addObject:e.parts[1]]; }
+    return YES;
 }
-/// The first such message in `e`, wherever it stands but in a block, or nil
-- (Expr *)changeIn:(Expr *)e line:(UInteger)line
+/// Where `e` is, if that is a struct in an array of an object. Else nil
+- (HeldAt *)heldAt:(Expr *)e line:(UInteger)line
 {
-    if (e.kind == BlockExpr) { return nil; }
-    if ([self changedBy:e line:line].length > 0) { return e; }
-    for (Expr *p in e.parts) { Expr *in = [self changeIn:p line:line]; if (in) { return in; } }
+    HeldAt *at = [[HeldAt alloc] init];
+    if (![self way:e into:at]) { return nil; }
+    BOOL any = at.subscripts.count > 0; for (String *f in at.names) { if ([f isEqualToString:@"lastObject"] || [f isEqualToString:@"firstObject"]) { any = YES; } }
+    if (!any) { return nil; }
+    Expr *now = at.giver; String *t = @""; UInteger n = 0; UInteger sub = 0; MutableArray<String *> *names = [at.names mutableCopy];
+    if (now) {
+        UInteger before = self.program.mistakes.count; Worth *w = [self value:now line:line];
+        if ([self failedSince:before]) { return nil; }
+        t = w.type;
+    } else {
+        String *head = names[0];
+        if (![self knows:head] && self.of.length > 0 && [head hasPrefix:@"_"]) { names[0] = [head substringFromIndex:1]; [names insertObject:@"self" atIndex:0]; head = @"self"; }
+        t = [self typeOf:head]; now = [Ways variable:head]; n = 1;
+        // the object in a result
+        if (t.length == 0 && names.count > 1) { if ([names[1] isEqualToString:@"value"]) { t = [self objectIn:head]; now = [Ways variable:[head stringByAppendingString:@".value"]]; n = 2; } }
+    }
+    Expr *owner = nil; String *ownerType = @""; String *field = @"";
+    while (t.length > 0) {
+        if ([Rows heldBy:t].length > 0) {
+            BOOL isEnd = NO; if (n < names.count) { isEnd = [names[n] isEqualToString:@"lastObject"] || [names[n] isEqualToString:@"firstObject"]; }
+            if (!isEnd && sub == at.subscripts.count) { return nil; }
+            if ([Rows hasValues:t]) {
+                // the array itself, in a version of a method that takes one to change it; anything else without an owner is a new one
+                if (!owner) { if (now.kind != VarExpr || ![Rows doesChange:t]) { return nil; } owner = now; ownerType = t; field = @""; }
+                at.owner = owner; at.ownerType = ownerType; at.field = field; at.element = [Rows heldBy:t]; at.type = at.element;
+                if (isEnd) { at.end = names[n]; n += 1; } else { at.index = at.subscripts[sub]; sub += 1; }
+                if (sub < at.subscripts.count) { return nil; }
+                MutableArray<String *> *rest = [MutableArray array];
+                while (n < names.count) { [rest addObject:names[n]]; if (at.type.length > 0) { at.type = [self.program partOf:at.type field:names[n]]; } n += 1; }
+                at.rest = [rest componentsJoinedByString:@"."];
+                return at.type.length > 0 ? at : nil;
+            }
+            owner = nil;
+            if (isEnd) { now = [Ways field:names[n] of:now]; n += 1; }
+            else { now = now.kind == VarExpr ? [[Expr make:IndexExpr name:now.name] with:at.subscripts[sub]] : [[Expr send:@"#character:" to:now] with:at.subscripts[sub]]; sub += 1; }
+            t = [Rows heldBy:t]; continue;
+        }
+        if (n == names.count) { return nil; }
+        String *f = names[n]; Seat *p = [self seat:f of:t]; n += 1; owner = nil;
+        if (p) { owner = now; ownerType = t; field = f; t = p.type; }
+        else { Sig *s = [self declared:t selector:f isMethod:YES]; t = s ? [self givenBy:s] : @""; }
+        now = [Ways field:f of:now];
+    }
     return nil;
 }
-/// An element is a copy when it is read. So where statement `k` has such a message there are three: the copy, the message to that, and what puts it back.
-- (void)sentInto:(MutableArray<Stmt *> *)body at:(UInteger)k place:(String *)place
+- (BOOL)isChanging:(String *)selector of:(String *)t { return ![self kind:t] && (self.changing.failed || [self.changing has:selector of:t]); }
+/// Can one come from an object of the type `from` to one of the type `t`?
+- (BOOL)reaches:(String *)t from:(String *)from
 {
-    Stmt *s = body[k]; UInteger l = s.line; Expr *e = nil;
-    for (Expr *x in s.exprs) { if (!e) { e = [self changeIn:x line:l]; } }
-    if (!e || [self failed]) { return; }
-    String *how = [e.selector stringByReplacingOccurrencesOfString:@":" withString:@": "]; how = [how hasSuffix:@" "] ? [how substringToIndex:how.length - 1] : how;
-    String *t = [self changedBy:e line:l]; Expr *written = e; e = [Heap byIndex:e]; Way *w = [Ways of:e.parts[0]]; FoundSeat *a = [self arrayIn:w.name line:l];
-    BOOL isWhole = s.exprs.count == 1 && s.exprs[0] == written; BOOL gives = s.kind == ReturnStmt;
-    if (!isWhole || (s.kind != DoStmt && s.kind != DeclareStmt && s.kind != SetStmt && s.kind != RecordStmt && s.kind != PointerStmt && !gives)) {
-        [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array of an object in the middle of something else: give what it returns a name first, in a line of its own", how, t] line:l]; return;
+    MutableArray<String *> *all = [MutableArray array]; [all addObject:from]; UInteger i = 0;
+    while (i < all.count) {
+        String *x = all[i]; i += 1;
+        if ([x isEqualToString:t] || [Things isAny:x]) { return YES; }
+        String *held = [Rows heldBy:x]; Kind *k = [self kind:x];
+        if (held.length > 0 && ![Rows hasValues:x] && ![all containsObject:held]) { [all addObject:held]; }
+        if (!k) { continue; }
+        for (Seat *p in k.seats) { if (p.type.length > 0 && ![all containsObject:p.type]) { [all addObject:p.type]; } }
     }
-    if (![Rows hasValues:a.type] && w.subscripts.count == 2 && ![a.rest containsString:@"lastObject"]) {
-        // `ts[k].balls[i]`: the object gets a name, and then it is as for any. That has no `.` at its start, as what is in it is looked for by its name.
-        String *whose = [@"whose$" stringByAppendingString:place]; String *list = [w.name substringToIndex:w.name.length - a.rest.length - 1];
-        Expr *to = [Expr send:e.selector to:[[Expr make:IndexExpr name:[String stringWithFormat:@"%@.%@", whose, a.rest]] with:w.subscripts[1]]];
-        for (UInteger j = 1; j < e.parts.count; j++) { [to.parts addObject:e.parts[j]]; }
-        Stmt *same = [Walk copy:s]; [same.exprs addObject:to];
-        [body removeObjectAtIndex:k]; [body insertObject:same atIndex:k]; [body insertObject:[Stmt make:RecordStmt type:@"#auto" name:whose of:[[Expr make:IndexExpr name:list] with:w.subscripts[0]] line:l] atIndex:k];
-        [self sentInto:body at:k place:[place stringByAppendingString:@"_"]]; return;
-    }
-    if (w.subscripts.count != 1 || ![Rows hasValues:a.type]) {
-        [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array of an object that is in an array itself: give the object a name first, as in `Team *t = teams[i];`", how, t] line:l]; return;
-    }
-    if (self.isTask) { [self unsupported:[String stringWithFormat:@"`%@`, which changes a `%@` in an array of an object, in an `@async` method", how, t] line:l]; return; }
-    // through an object the method could get to the same array, and what it does there would be written over
-    Sig *known = [self declared:t selector:e.selector isMethod:YES];
-    if (known) { for (Param *p in known.params) { if ([self object:p.typeName].length > 0) { [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array of an object and takes an object: give the `%@` a name, and put it back afterwards", how, t, t] line:l]; return; } } }
-    MutableArray<Stmt *> *made = [MutableArray array]; MutableArray<Expr *> *all = [MutableArray array]; Expr *i = w.subscripts[0];
-    if (i.kind != IntExpr) { String *at = [@".at" stringByAppendingString:place]; [made addObject:[Stmt make:RecordStmt type:@"#auto" name:at of:i line:l]]; i = [Ways variable:at]; }
-    for (UInteger j = 1; j < e.parts.count; j++) {
-        Expr *x = e.parts[j];
-        if (x.kind == BlockExpr) { [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array of an object and takes a block", how, t] line:l]; return; }
-        // what is worked out for it comes before the copy: it may change the same one
-        if (![Things onlyReads:x]) { String *by = [String stringWithFormat:@".by%@_%zu", place, j]; [made addObject:[Stmt make:RecordStmt type:@"#auto" name:by of:x line:l]]; x = [Ways variable:by]; }
-        [all addObject:x];
-    }
-    String *path = a.rest.length > 0 ? [w.name substringToIndex:w.name.length - a.rest.length - 1] : w.name; String *copy = [@".sent" stringByAppendingString:place];
-    [made addObject:[Stmt make:RecordStmt type:[Rows heldBy:a.type] name:copy of:[[Expr make:IndexExpr name:path] with:i] line:l]];
-    Expr *send = [Ways call:a.rest.length > 0 ? [String stringWithFormat:@"%@.%@", copy, a.rest] : copy selector:e.selector with:all]; String *given = [@".gave" stringByAppendingString:place];
-    if (gives) { [made addObject:[Stmt make:RecordStmt type:@"#auto" name:given of:send line:l]]; } else { Stmt *same = [Walk copy:s]; [same.exprs addObject:send]; [made addObject:same]; }
-    [made addObject:[[[Stmt make:AssignStmt name:path line:l] with:i] with:[Ways variable:copy]]];
-    if (gives) { Stmt *back = [Walk copy:s]; [back.exprs addObject:[Ways variable:given]]; [made addObject:back]; }
-    [body removeObjectAtIndex:k]; for (UInteger j = 0; j < made.count; j++) { [body insertObject:made[j] atIndex:k + j]; }
-    // the first of them is what is looked at next, and may have one in it too
-    [self sentInto:body at:k place:[place stringByAppendingString:@"_"]];
+    return NO;
 }
+/// Is the object `x` of the type `t` only asked for numbers, strings and structs in `e`? What it could be changed by, or could be given another name by, does not count.
+- (BOOL)onlyReads:(String *)x of:(String *)t in:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return ![Bodies block:e says:x]; }
+    BOOL isNamed = (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) && [e.name hasPrefix:x];
+    if (isNamed) { isNamed = [[Walk head:e.name] isEqualToString:x]; }
+    if (isNamed) {
+        if (e.kind == CallExpr || e.name.length == x.length) { return NO; }
+        String *now = t; BOOL isStruct = NO;
+        for (String *f in [[e.name substringFromIndex:x.length + 1] componentsSeparatedByString:@"."]) {
+            if (isStruct) { continue; }
+            if ([Rows heldBy:now].length > 0 && ![f isEqualToString:@"count"] && ![f isEqualToString:@"#"]) { now = [Rows heldBy:now]; if (![self kind:now]) { isStruct = YES; continue; } }
+            Seat *p = [self seat:f of:now];
+            if (!p) { return NO; }
+            if (p.by.length > 0 && [Rows heldBy:now].length == 0) { return NO; }
+            now = p.type;
+            if (now.length == 0) { isStruct = YES; }
+        }
+        if (!isStruct && now.length > 0) { if (e.kind != IndexExpr || ![Rows hasValues:now]) { return NO; } }
+    }
+    for (Expr *p in e.parts) { if (![self onlyReads:x of:t in:p]) { return NO; } }
+    return YES;
+}
+- (BOOL)onlyReads:(String *)x of:(String *)t body:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        // what a loop goes through is in its name
+        if (s.kind != LoopStmt) { if ([[s.name componentsSeparatedByString:@"."] containsObject:x]) { return NO; } }
+        for (Expr *e in s.exprs) { if (![self onlyReads:x of:t in:e]) { return NO; } }
+        if (![self onlyReads:x of:t body:s.body] || ![self onlyReads:x of:t body:s.other]) { return NO; }
+    }
+    return YES;
+}
+/// Could the method get to the array by something that it is given? What it did to it there would be written over by what is put back.
+- (void)check:(Sig *)s of:(String *)t given:(Array<Expr *> *)all at:(HeldAt *)at line:(UInteger)line
+{
+    Method *found = nil;
+    for (Named *n in self.written) { if ([n.name isEqualToString:t]) { for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:s.selector]) { found = m; } } } }
+    for (UInteger i = 0; i < s.params.count && i < all.count; i++) {
+        Param *p = s.params[i]; BOOL could = NO; String *of = [self object:p.typeName];
+        if ([p.typeName hasPrefix:@"^"]) {
+            // a block that says no object has none
+            if (all[i].kind == BlockExpr) {
+                Stmt *read = [Blocks read:all[i]];
+                for (Sees v in self.env) {
+                    if (v.type.length == 0 || [v.name hasPrefix:@"#"] || [v.name hasPrefix:@"^"]) { continue; }
+                    if ([Bodies block:all[i] says:[Walk head:v.name]] && [self reaches:at.ownerType from:v.type]) { if ([v.name containsString:@"."] || ![self onlyReads:v.name of:v.type body:read.body]) { could = YES; } }
+                }
+                if (self.of.length > 0) { for (Token k in all[i].body) { if (k.kind == WordToken && [self isOwn:k.text]) { if ([self reaches:at.ownerType from:self.of]) { could = YES; } } } }
+            } else if (![Ways isNil:all[i]]) { could = YES; }
+        } else if ([p.typeName hasPrefix:@"growing "]) {
+            if ([[p.typeName substringFromIndex:8] isEqualToString:at.element]) {
+                UInteger before = self.program.mistakes.count; Worth *w = [self value:all[i] line:line];
+                if (![self failedSince:before]) { could = [Rows hasValues:w.type]; }
+            }
+        } else if (of.length > 0 && [self reaches:at.ownerType from:of]) {
+            could = YES; if (found) { could = ![self onlyReads:p.name of:of body:found.body]; }
+        }
+        if (could) {
+            [self unsupported:[String stringWithFormat:@"`%@` changes a `%@` in an array, and may change that array by its `%@` too: give the element a name, and put it back afterwards, or else", s.selector, t, p.name] line:line];
+            return;
+        }
+    }
+}
+/// The call of such a function for the message `e`, if it changes a struct in an array of an object. Else nil
+- (Expr *)change:(Expr *)e line:(UInteger)line
+{
+    if (self.elements.count == 0 || [e.selector hasPrefix:@"."] || [e.selector hasPrefix:@"#"]) { return nil; }
+    BOOL any = self.changing.failed; for (Four f in self.changing.found) { if ([f.b isEqualToString:e.selector]) { any = YES; } }
+    if (!any) { return nil; }
+    UInteger from = 0; Expr *to = nil;
+    if (e.kind == SendExpr) { to = e.parts[0]; from = 1; } else if ([e.name containsString:@".lastObject"] || [e.name containsString:@".firstObject"]) { to = [Ways variable:e.name]; }
+    if (!to) { return nil; }
+    HeldAt *at = [self heldAt:to line:line];
+    if ([self failed] || !at) { return nil; }
+    if (![self isChanging:e.selector of:at.type]) { return nil; }
+    Sig *s = [self declared:at.type selector:e.selector isMethod:YES];
+    if (!s) { return nil; }
+    if ([Things isAny:at.ownerType]) { [self unsupported:[String stringWithFormat:@"`%@`, which changes a `%@` in an array of an object that is only known by its protocol,", e.selector, at.type] line:line]; return nil; }
+    if (s.contracts.isTask || s.contracts.isCounted) { [self unsupported:[String stringWithFormat:@"`%@`, an `@async` method that changes a `%@` in an array of an object,", e.selector, at.type] line:line]; return nil; }
+    MutableArray<Expr *> *all = [MutableArray array]; for (UInteger i = from; i < e.parts.count; i++) { [all addObject:e.parts[i]]; }
+    [self check:s of:at.type given:all at:at line:line];
+    if ([self failed]) { return nil; }
+    String *first = [[String stringWithFormat:@"%@$%@$%@$%@$%@", at.ownerType, at.field, at.end, at.rest, [e.selector componentsSeparatedByString:@":"][0]] stringByReplacingOccurrencesOfString:@"." withString:@"$"];
+    String *selector = [String stringWithFormat:@"%@:%@%@", first, at.index ? @"at:" : @"", s.params.count > 0 ? e.selector : @""];
+    BOOL isThere = NO; for (Method *m in self.senders.methods) { if ([m.sig.selector isEqualToString:selector]) { isThere = YES; } }
+    if (!isThere) { [self sender:selector first:first at:at sends:s line:line]; }
+    Expr *new = [[Expr call:self.senders.name selector:selector] with:at.owner];
+    if (at.index) {
+        // a number of any type may be a subscript
+        if (at.index.kind == IntExpr) { [new.parts addObject:at.index]; } else { Expr *i = [Expr make:CastExpr of:at.index]; i.type = UInt64Number; [new.parts addObject:i]; }
+    }
+    [new.parts addObjectsFromArray:all];
+    return new;
+}
+- (void)sender:(String *)selector first:(String *)first at:(HeldAt *)at sends:(Sig *)s line:(UInteger)line
+{
+    Sig *d = [s copied]; d.selector = selector; d.first = first; d.isMethod = NO; d.isPrivate = NO; d.contracts = [Contracts none]; [d.params removeAllObjects];
+    Param *o = [Param of:(Type){.number = UInt64Number, .name = [@"* " stringByAppendingString:at.ownerType], .isPointer = YES}]; o.name = @"o$"; [d.params addObject:o];
+    if (at.index) { [d.params addObject:[Things word:@"i$"]]; }
+    for (Param *p in [s copied].params) { [d.params addObject:p]; }
+    String *list = at.field.length > 0 ? [@"o$." stringByAppendingString:at.field] : @"o$"; Expr *i = [Ways variable:@"i$"]; MutableArray<Expr *> *given = [MutableArray array];
+    if (!at.index) { i = [at.end isEqualToString:@"firstObject"] ? [Things number:0] : [Expr make:Sub of:[Ways variable:[list stringByAppendingString:@".count"]] and:[Things number:1]]; }
+    for (Param *p in s.params) { [given addObject:[Ways variable:p.name]]; }
+    Method *m = [Method with:d];
+    [m.body addObject:[Stmt make:RecordStmt type:at.element name:@"b$" of:[[Expr make:IndexExpr name:list] with:i] line:line]];
+    Expr *send = [Ways call:at.rest.length > 0 ? [@"b$." stringByAppendingString:at.rest] : @"b$" selector:s.selector with:given]; BOOL gives = s.gift != NothingGiven;
+    [m.body addObject:gives ? [Stmt make:RecordStmt type:@"#auto" name:@"r$" of:send line:line] : [Stmt doing:send line:line]];
+    [m.body addObject:[[[Stmt make:AssignStmt name:list line:line] with:i] with:[Ways variable:@"b$"]]];
+    if (gives) { [m.body addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Ways variable:@"r$"]]]; }
+    // it is as if it had been written: who calls it is told what it takes, and a version of it can be made
+    Method *was = [Method with:[d copied]]; [was.body addObjectsFromArray:m.body];
+    [self.senders.methods addObject:m]; [self.waiting addObject:m];
+    for (Named *n in self.written) { if ([n.name isEqualToString:self.senders.name]) { [n.methods addObject:was]; } }
+    for (Named *n in self.sigs) { if ([n.name isEqualToString:self.senders.name]) { [n.sigs addObject:[d copied]]; } }
+    for (Named *n in self.program.interfaces) { if ([n.name isEqualToString:self.senders.name]) { [n.sigs addObject:[d copied]]; } }
+    if ([self.drains has:[String stringWithFormat:@"%@ %@", at.type, s.selector]]) { [self.drains add:[String stringWithFormat:@"%@ %@", self.senders.name, selector] by:[String stringWithFormat:@"%@ %@", at.type, s.selector]]; }
+}
+/// These functions, and the versions of methods: each may ask for more of the others
+- (void)settleSent
+{
+    while (![self failed] && (self.waiting.count > 0 || self.versionsDone < self.wanted.count)) {
+        while (![self failed] && self.waiting.count > 0) { Method *m = self.waiting.lastObject; [self.waiting removeLastObject]; [self settle:m of:self.senders.name]; }
+        if (![self failed]) { [self versions:self.written]; }
+    }
+}
+
 /// A variable that is an object, or an array of one. Is it done with that?
 - (BOOL)declares:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
 {
@@ -2650,8 +2812,8 @@
 /// A version may need others.
 - (void)versions:(Array<Named *> *)written
 {
-    for (UInteger at = 0; at < self.wanted.count; at++) {
-        Wanting v = self.wanted[at]; Method *found = nil; Flat *p = self.program;
+    while (self.versionsDone < self.wanted.count) {
+        Wanting v = self.wanted[self.versionsDone]; self.versionsDone += 1; Method *found = nil; Flat *p = self.program;
         for (Named *n in written) { if ([n.name isEqualToString:v.of]) { for (Method *m in n.methods) { if (!found && m.sig.isMethod == v.isMethod && [m.sig.selector isEqualToString:v.selector]) { found = m; } } } }
         if (!found) { Named *in = [p interfaceNamed:v.of]; [self wrong:[String stringWithFormat:@"`%@` of `%@` gets the array of an object to change, and is not written here", v.selector, v.of] line:in ? in.line : 1]; return; }
         Method *one = [Method with:[found.sig copied]]; [one.body addObjectsFromArray:found.body]; Sig *s = one.sig; s.selector = [Heap own:v.selector which:v.which];
@@ -2686,11 +2848,17 @@
     MutableArray<Named *> *written = [MutableArray array]; [self keepSigs:written];
     [self findDrains];
     self.changing = [Changing early:p];
-    self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs];
+    if (self.elements.count > 0) { [p.interfaces addObject:[Named called:@"sent$" line:1]]; [self.sigs addObject:[Named called:@"sent$" line:1]]; [written addObject:[Named called:@"sent$" line:1]]; }
+    self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
     if (!self.isParallel) { [self.seeing look:written]; }
+    self.written = written; self.senders = [Named called:@"sent$" line:1]; self.waiting = [MutableArray array]; self.versionsDone = 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
-    [self versions:written];
+    [p.implementations addObject:self.senders]; [self settleSent];
     if ([self failed]) { return; }
+    if (self.senders.methods.count == 0) {
+        [p.implementations removeLastObject];
+        if (self.elements.count > 0) { for (UInteger i = p.interfaces.count; i > 0; i--) { if ([p.interfaces[i - 1].name isEqualToString:@"sent$"]) { [p.interfaces removeObjectAtIndex:i - 1]; break; } } }
+    }
     [self plainSigs];
     if ([self failed]) { return; }
     if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }

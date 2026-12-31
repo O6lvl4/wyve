@@ -15,8 +15,23 @@
 - (int)take;
 - (int)seen;
 - (void)twice;
+- (void)with:(Team *)t;
+- (void)drop:(Team *)t;
+- (void)peek:(Team *)t;
+- (void)each:(int (^)(int))f;
+- (String *)called:(String *)s;
+- (Ball)me;
+- (void)fill:(MutableArray<int> *)ns;
+@property String *name;
 @end
 @implementation Ball
+- (void)with:(Team *)t { self.hits += t.balls[1].hits + (int)t.balls.count; }
+- (void)drop:(Team *)t { self.hits += 1; [t.balls removeAllObjects]; }
+- (void)peek:(Team *)t { for (Ball b in t.balls) { self.hits += b.hits; } }
+- (void)each:(int (^)(int))f { self.hits = f(self.hits); }
+- (String *)called:(String *)s { String *was = self.name; self.name = s; return was; }
+- (Ball)me { self.hits += 1; return self; }
+- (void)fill:(MutableArray<int> *)ns { self.hits += 1; [ns addObject:self.hits]; }
 - (void)hit { self.hits += 1; }
 - (void)hitBy:(int)n { _hits += n; }
 - (int)take { self.hits -= 1; return self.hits; }
@@ -33,14 +48,31 @@
 @property (strong) Team *next;
 - (void)all;
 - (int)give:(UInteger)i;
+- (Team *)me;
+- (int)cut;
+@property int asked;
+@property (strong) MutableArray<int> *ns;
+@property (copy) Array<Ball> *still;
+@end
+@interface Util
++ (int)sum:(Array<Ball> *)xs with:(Team *)t;
++ (void)go:(MutableArray<Ball> *)bs;
++ (int)deep:(MutableArray<Ball> *)bs;
 @end
 @implementation Team
 - (void)all { for (UInteger i = 0; i < self.balls.count; i++) { [self.balls[i] hit]; } [_balls[0] hit]; }
+- (Team *)me { self.asked += 1; return self; }
+- (int)cut { [self.balls removeObjectAtIndex:0]; return 1; }
 - (int)give:(UInteger)i { return [self.balls[i] take]; }
+@end
+@implementation Util
++ (int)sum:(Array<Ball> *)xs with:(Team *)t { [t.balls[0] hitBy:100]; return xs[0].hits; }
++ (void)go:(MutableArray<Ball> *)bs { [bs[0] hit]; [bs.lastObject hit]; if ([bs[1] take] == 9) { [bs[1] hitBy:20]; } }
++ (int)deep:(MutableArray<Ball> *)bs { [Util go:bs]; return [bs[0] take]; }
 @end
 int main(void) {
     Team *t = [[Team alloc] init]; t.balls = [MutableArray array];
-    for (int i = 0; i < 3; i++) { Ball b = {.hits = 10 * i}; [t.balls addObject:b]; }
+    for (int i = 0; i < 3; i++) { Ball b = {.hits = 10 * i, .name = @"n"}; [t.balls addObject:b]; }
 == ends
     return 0;
 }
@@ -125,27 +157,26 @@ int main(void) {
     int k = 0; [t.balls[k++] hit]; [t.balls[k++] hit]; Log(@"%d", k); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
 error: `++` inside of an expression: give it a line of its own, so that it is plain what comes first
-  --> @/a.wyv:42
-== check 3 a.wyv
+  --> @/a.wyv:74
+== run 0 a.wyv
     [t.balls[[t.balls[1] take] - 8] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
-unsupported: `take` changes a `Ball` in an array of an object in the middle of something else: give what it returns a name first, in a line of its own
-  --> @/a.wyv:42
-== check 3 a.wyv
+0 10 20
+== run 0 a.wyv
     if ([t.balls[1] take] == 9) { Log(@"yes"); } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
-unsupported: `take` changes a `Ball` in an array of an object in the middle of something else: give what it returns a name first, in a line of its own
-  --> @/a.wyv:42
-== check 3 a.wyv
+yes
+0 9 20
+== run 0 a.wyv
     int g = [t.balls[1] take] + 1; Log(@"%d", g); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
-unsupported: `take` changes a `Ball` in an array of an object in the middle of something else: give what it returns a name first, in a line of its own
-  --> @/a.wyv:42
-== check 3 a.wyv
+10
+0 9 20
+== run 0 a.wyv
     Log(@"%d", [t.balls[1] take]); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
-unsupported: `take` changes a `Ball` in an array of an object in the middle of something else: give what it returns a name first, in a line of its own
-  --> @/a.wyv:42
+9
+0 9 20
 == run 0 a.wyv
     MutableArray<Team *> *ts = [MutableArray array]; [ts addObject:t]; [ts[0].balls[0] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
@@ -182,7 +213,7 @@ unsupported: `take` changes a `Ball` in an array of an object in the middle of s
     MutableArray<Ball> *v = t.balls; [v[0] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
 error: `v` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
-  --> @/a.wyv:42
+  --> @/a.wyv:74
 == run 0 a.wyv
     t.balls[0].hits += 1; t.balls[1].seam.n += 2; Log(@"%d", t.balls[1].seam.n); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
@@ -208,15 +239,159 @@ error: `v` would be a copy of an array of an object, and what is changed in it w
     for (UInteger i = 0; i < 2; [t.balls[i] hit], i++) { } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
 1 11 20
-== check 3 a.wyv
+== run 0 a.wyv
     BOOL y = YES; int g = y ? [t.balls[1] take] : 0; Log(@"%d", g); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
-unsupported: `take` changes a `Ball` in an array of an object in the middle of something else: give what it returns a name first, in a line of its own
-  --> @/a.wyv:42
+9
+0 9 20
 == run 0 a.wyv
     Ball c = t.balls[1]; [c hit]; t.balls[1] = c; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
 0 11 20
+== run 0 a.wyv
+    [t.balls[0] with:t]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+13 10 20
+== check 3 a.wyv
+    [t.balls[0] drop:t]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+unsupported: `drop:` changes a `Ball` in an array, and may change that array by its `t` too: give the element a name, and put it back afterwards, or else
+  --> @/a.wyv:74
+== run 0 a.wyv
+    [t.balls[0] peek:t]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+30 10 20
+== run 0 a.wyv
+    int k = 3; [t.balls[1] each:^int(int x) { return x * k; }]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0 30 20
+== run 0 a.wyv
+    [t.balls[1] each:^int(int x) { return x + t.balls[0].hits; }]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0 10 20
+== run 0 a.wyv
+    String *s = [t.balls[0] called:@"new"]; String *u = [t.balls[0] called:@"other"]; Log(@"%@ %@ %@", s, u, t.balls[0].name);
+-- gives
+n new other
+== run 0 a.wyv
+    Log(@"%@ %@", [t.balls[0] called:@"new"], [t.balls[0] called:@"other"]);
+-- gives
+n new
+== run 0 a.wyv
+    for (int i = 0; i < 4; i++) { [t.balls[1] called:[String stringWithFormat:@"%@%d", t.balls[1].name, i]]; } Log(@"%@", t.balls[1].name);
+-- gives
+n0123
+== run 0 a.wyv
+    for (int i = 0; i < 3; i++) { @autoreleasepool { [t.balls[1] called:[String stringWithFormat:@"%@%d", t.balls[1].name, i]]; } } Log(@"%@", t.balls[1].name);
+-- gives
+n012
+== run 0 a.wyv
+    Ball b = [t.balls[1] me]; Log(@"%d", b.hits); Log(@"%d", [t.balls[1] me].hits); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+11
+12
+0 12 20
+== run 0 a.wyv
+    [[t me].balls[1] hit]; int n = [[t me].balls[1] take]; Log(@"%d %d", n, t.asked); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+10 2
+0 10 20
+== run 0 a.wyv
+    if ([[t me].balls.lastObject take] == 19 && [[t me].balls[0] take] < 0) { Log(@"yes %d", t.asked); } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+yes 2
+-1 10 19
+== run 0 a.wyv
+    if (NO && [t.balls[0] take] == 1) { } if (YES || [t.balls[0] take] == 1) { } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0 10 20
+== run 0 a.wyv
+    while ([t.balls[2] take] > 15) { } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0 10 15
+== run 0 a.wyv
+    [t.balls[[t cut]] hitBy:5]; Log(@"%zu %d %d", t.balls.count, t.balls[0].hits, t.balls[1].hits);
+-- gives
+2 10 25
+== run 0 a.wyv
+    [t.balls[1] hitBy:[t cut]]; Log(@"%zu %d %d", t.balls.count, t.balls[0].hits, t.balls[1].hits);
+-- gives
+2 10 21
+== run 0 a.wyv
+    [Util go:t.balls]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+1 29 21
+== run 0 a.wyv
+    int n = [Util deep:t.balls]; Log(@"%d", n); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0
+0 29 21
+== run 0 a.wyv
+    MutableArray<Ball> *v = [t.balls mutableCopy]; [Util go:v]; Log(@"%d %d %d", v[0].hits, v[1].hits, v[2].hits); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+1 29 21
+0 10 20
+== run 0 a.wyv
+    Array<Ball> *v = t.balls; [t.balls[0] hit]; [t.balls[0] called:@"zz"]; Log(@"%d %@ %d", v[0].hits, v[0].name, t.balls[0].hits);
+-- gives
+0 n 1
+== run 0 a.wyv
+    Array<Ball> *v = t.balls; [t.balls.lastObject called:@"zz"]; Log(@"%@ %@", v[2].name, t.balls[2].name);
+-- gives
+n zz
+== run 0 a.wyv
+    Log(@"%d", [Util sum:t.balls with:t]); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0
+100 10 20
+== run 0 a.wyv
+    for (Ball b in t.balls) { [t.balls[1] called:@"q"]; Log(@"%@", b.name); } Log(@"%@", t.balls[1].name);
+-- gives
+n
+q
+n
+q
+== run 0 a.wyv
+    t.ns = [MutableArray array]; [t.balls[1] fill:t.ns]; [t.balls[1] fill:t.ns]; Log(@"%zu %d", t.ns.count, t.ns[1]); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+2 12
+0 12 20
+== check 1 a.wyv
+    t.still = t.balls; [t.still[0] hit]; Log(@"%d", t.still[0].hits);
+-- gives
+error: an `Array<Ball> *` does not change: `MutableArray<Ball> *` is one that does
+  --> @/a.wyv:74
+== check 1 a.wyv
+    Array<Ball> *v = [t.balls copy]; [v[0] hit]; Log(@"%d", v[0].hits);
+-- gives
+error: `v` is an `Array`, which does not change, and `hit` may write through `self.hits`: make it a `MutableArray<…>`
+  --> @/a.wyv:74
+== run 0 a.wyv
+    [[t balls][1] hit]; [[[t me] balls][1] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+0 12 20
+== run stops a.wyv
+    int i = -1; [t.balls[i] hit];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    Team *u = nil; [u.balls[0] hit]; Log(@"after");
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+    MutableDictionary<Team *> *d = [MutableDictionary dictionary]; d[@"a"] = t; [d[@"a"].balls[0] hit]; [[d objectForKey:@"a"].balls[0] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+2 10 20
+== run 0 a.wyv
+    MutableArray<Team *> *ts = [MutableArray array]; [ts addObject:t]; [ts.lastObject.balls[0] hit]; [[ts objectAtIndex:0].balls[0] hit]; [ts[0].balls.lastObject hit]; [[ts lastObject].balls[0] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+3 10 21
+== run 0 a.wyv
+    int n = [t.balls[1] take] + [t.balls[1] take] * [t.balls[0] take]; Log(@"%d", n); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
+-- gives
+1
+-1 8 20
 == run 0 a.wyv
     [t.balls[1] hitBy:(int)[@"abc" length]]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
@@ -234,17 +409,12 @@ unsupported: `take` changes a `Ball` in an array of an object in the middle of s
     MutableArray<Team *> *ts = [MutableArray array]; [ts addObject:t]; for (UInteger k = 0; k < ts.count; k++) { for (UInteger i = 0; i < 3; i++) { [ts[k].balls[i] hitBy:(int)i]; } } Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
 0 11 22
-== run 0 a.wyv
-    MutableArray<Team *> *ts = [MutableArray array]; [ts addObject:t]; int g = [ts[0].balls[1] take]; Log(@"%d", g); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
--- gives
-9
-0 9 20
 == run stops a.wyv
-    [t.balls[3] hit]; 
+    [t.balls[3] hit];
 -- gives
 wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
-    t.balls = [MutableArray array]; [t.balls.lastObject hit]; 
+    t.balls = [MutableArray array]; [t.balls.lastObject hit];
 -- gives
 wyvec: the program was stopped by one of its run-time checks
 == run 0 a.wyv
