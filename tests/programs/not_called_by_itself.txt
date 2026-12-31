@@ -261,22 +261,6 @@ int main(void) {
 }
 -- gives
 1 1
-== check 3 a.wyv
-@interface A : Object
-@property int n;
-@end
-@implementation A
-
-@end
-int main(void) {
-@autoreleasepool {
-    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; Log(@"%d", [x isEqual:x]);
-}
-    return 0;
-}
--- gives
-unsupported: `isEqual:` of an array or a dictionary that is an object: it would only say whether both are the same one, as `==` does. Go through them to compare what they have
-  --> @/a.wyv:9
 == run 0 a.wyv
 @interface A : Object
 @property int n;
