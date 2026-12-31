@@ -4065,7 +4065,8 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
         threads: k.threads, task: k.task, here: k.here, apart: None, lanes: in_lanes, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
-    if in_lanes {
+    // a copy with marks is for `wyvec why`, after the program itself was asked
+    if in_lanes && matches!(marks, Marks::None) {
         if let Err(why) = crate::lanes::lanes(&fun) {
             let mut m = mistake(line, String::from("the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for"));
             m.notes.push(why);

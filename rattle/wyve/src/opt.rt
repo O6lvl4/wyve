@@ -1280,17 +1280,22 @@ fn counted(s: &Code, answer: &mut Option<String>) -> Code {
     }
 }
 
+/// Eight rounds at once where the program asks for that. Whether it can be was seen before.
+fn in_lanes(f: &mut Fun, how: Asking) {
+    if f.lanes {
+        match crate::lanes::lanes(f) {
+            Ok(g) if !matches!(how, Asking::Plain | Asking::Pairs) || !crate::lanes::has_long_products(&g) => *f = g,
+            _ => {}
+        }
+    }
+}
+
 /// What is compiled.
 pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
-            // it was asked before whether that can be
-            if f.lanes {
-                if let Ok(g) = crate::lanes::lanes(f) {
-                    *f = g;
-                }
-            }
+            in_lanes(f, how);
             f.body = improved(f, how);
         }
     }
@@ -1327,6 +1332,7 @@ pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
             f.marked = true;
+            in_lanes(f, how);
             if f.accel.is_none() {
                 f.body = briefs(&rounds(Some(&*f), how, &first(&f.body, true), &Vec::new()));
             }

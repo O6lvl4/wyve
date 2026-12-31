@@ -5,6 +5,7 @@
 //! The answers are those of the loop as it is. What does not fit is only noted on the way: then none of the eight has done anything
 //! that is seen, and the loop as it is takes over from there and stops where it has to. It also does what is left in the end.
 
+use crate::tell::is_mark;
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
 use std::collections::HashSet;
@@ -12,10 +13,10 @@ use std::collections::HashSet;
 const WIDTH: u64 = 8;
 const ROOM: &str = ".v.room";
 const BAD: &str = ".v.bad";
-const ANY: &str = ".v.any";
+pub const ANY: &str = ".v.any";
 const ON: &str = ".v.on";
 const GO: &str = ".v.go";
-const AT: &str = ".v.k";
+pub const AT: &str = ".v.k";
 /// The number of the round
 const ROUND: &str = ".v.i";
 
@@ -45,6 +46,7 @@ fn no<T>(why: &str) -> E<T> {
 fn flat<'a>(c: &'a Code, out: &mut Vec<&'a Code>) {
     match c {
         Code::Skip => {}
+        c if is_mark(c) => {}
         Code::Seq(a, b) => {
             flat(a, out);
             flat(b, out);
@@ -143,6 +145,7 @@ impl Uses {
 /// Does it only set variables, and, if that is allowed, elements?
 fn plain(c: &Code, stores: bool) -> E<()> {
     match c {
+        c if is_mark(c) => Ok(()),
         Code::Skip | Code::Set(_, _, _) => Ok(()),
         Code::Store(_, _, _, _, _) if stores => Ok(()),
         Code::Store(_, _, _, _, _) => no("it stores into an array before the inner loop is done; do that after it"),
@@ -778,4 +781,18 @@ pub fn lanes(f: &Fun) -> Result<Fun, String> {
     out.body = body;
     out.bufs.extend(bufs);
     Ok(out)
+}
+
+/// Does a round of the eight work out products of two numbers with 64 bits? Arm and an x86 without AVX2 have none in
+/// vectors, and are faster one after the other.
+pub fn has_long_products(f: &Fun) -> bool {
+    let mut found = false;
+    f.body.each(&mut |c| if let Code::Set(_, x, v) = c {
+        found = found || x.starts_with(".v.") && is_long_product(v);
+    });
+    found
+}
+
+fn is_long_product(v: &Val) -> bool {
+    matches!(v, Val::Bin(Number::Int64 | Number::UInt64, Op::WrapMul, _, _)) || v.parts().into_iter().any(is_long_product)
 }
