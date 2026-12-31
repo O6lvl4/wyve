@@ -96,8 +96,9 @@ define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want, i1 %zero
   %alone = icmp eq i64 %least, 0
   %asks = select i1 %alone, i64 %up, i64 %most
 LONG  %size = add i64 %room, 32
-  %needs = add i64 %asks, 32
-  %bad = icmp ult i64 %needs, %asks
+  ; what there has to be, if there are not so many addresses
+  %needs = add i64 %up, 32
+  %bad = icmp ult i64 %needs, %up
   br i1 %bad, label %trap, label %get
 get:
   %c = call ptr @wyve_pool_get(i64 %size, i64 %needs)

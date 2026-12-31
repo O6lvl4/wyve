@@ -119,9 +119,9 @@ pub fn shown(t: Number) -> &'static str {
 fn longer(length: &str, room: &Val, narrow: bool) -> Code {
     let times = |n: u64| set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(n)), u64_of(8)));
     // a long one moves less often so. Memory that nothing was written to is only an address.
-    // From 262144 to 4194304 the next step is the last for most: each one is a copy if something else lies behind it.
+    // From 262144 to 4194304 the next step is the last for most, to 16 million: each one is a copy if something else lies behind it.
     let below = |k: u64| cmp(Number::UInt64, Op::Lt, room.clone(), u64_of(1 << k));
-    let long = if narrow { times(4) } else { branch(below(18), times(4), branch(below(22), times(16), times(4))) };
+    let long = if narrow { times(4) } else { branch(below(18), times(4), branch(below(22), set(length, u64_of(1 << 24)), times(4))) };
     let more = branch(below(16), times(2), long);
     seq(more, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
 }

@@ -133,9 +133,9 @@
     Code *four = [Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]];
     if (narrow) { [more.otherwise addObject:four]; }
     else {
-        // from 262144 to 4194304 the next step is the last for most: each one is a copy if something else lies behind it
+        // from 262144 to 4194304 the next step is the last for most, to 16 million: each one is a copy if something else lies behind it
         Code *isLess = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:262144]]]; Code *isLong = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:4194304]]];
-        [isLong.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:16]] and:[Val count:8]]]]; [isLong.otherwise addObject:four];
+        [isLong.body addObject:[Given size:length to:[Val count:16777216]]]; [isLong.otherwise addObject:four];
         [isLess.body addObject:four]; [isLess.otherwise addObject:isLong]; [more.otherwise addObject:isLess];
     }
     Code *all = [Code when:[Val compare:UInt64Number with:Less of:[Given size:length] and:[Given size:@".all"]]]; [all.body addObject:[Given size:length to:[Given size:@".all"]]];
