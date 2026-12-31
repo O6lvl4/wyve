@@ -1,0 +1,71 @@
+// What a loop over the array of an object takes of an element: only the properties that are asked for. And a name for such an array: no copy, where nobody can tell.
+
+@interface Tok : Struct
+@property String *text;
+@property String *note;
+@property int kind;
+@end
+@interface Box : Object
+@property (strong) MutableArray<Tok> *all;
+@property (strong) MutableArray<String *> *own;
+@property (strong) Box *next;
+- (void)put:(String *)text kind:(int)kind;
+@end
+@implementation Box
+- (instancetype)init { self.all = [MutableArray array]; self.own = [MutableArray array]; return self; }
+- (void)put:(String *)text kind:(int)kind { [self.all addObject:(Tok){.text = text, .note = [text uppercaseString], .kind = kind}]; [self.own addObject:text]; }
+@end
+@interface T
++ (int)named:(Box *)b;
++ (int)changed:(Box *)b;
++ (int)moved:(Box *)b;
++ (String *)last:(Box *)b;
++ (String *)joined:(Box *)b;
++ (int)twice:(Box *)b of:(String *)w;
++ (int)grown:(Box *)b;
++ (int)other:(Box *)b;
++ (int)nested:(Box *)b;
++ (int)self2:(Box *)b;
++ (int)kept:(Box *)b;
++ (int)set:(Box *)b;
++ (int)block:(Box *)b;
+@end
+@implementation T
++ (int)named:(Box *)b { Array<Tok> *ts = b.all; int n = 0; for (UInteger i = 0; i < ts.count; i++) { n += ts[i].kind + (int)ts[i].text.length; } return n; }
+/// The array is changed after it got a name
++ (int)changed:(Box *)b { Array<Tok> *ts = b.all; [b put:@"new" kind:7]; return (int)ts.count * 100 + (int)b.all.count; }
+/// The variable is another object then
++ (int)moved:(Box *)b { Array<Tok> *ts = b.all; Array<String *> *ws = b.own; b = b.next; return (int)ts.count * 100 + (int)b.all.count + (int)ws.count * 1000; }
++ (String *)last:(Box *)b { String *s = @""; for (Tok t in b.all) { if (t.kind > 1) { s = t.text; } } [b put:@"later" kind:0]; return s; }
++ (String *)joined:(Box *)b { MutableString *out = [MutableString string]; for (Tok t in b.all) { [out appendString:t.note]; [out appendFormat:@"%zu%@", t.text.length, [t.text uppercaseString]]; } return out; }
++ (int)twice:(Box *)b of:(String *)w { int n = 0; for (Tok t in b.all) { n += t.kind; if ([t.text isEqualToString:w] || [t.note hasPrefix:w]) { n += 100; } } return n; }
++ (int)grown:(Box *)b { int n = 0; for (Tok t in b.all) { n += t.kind; b.all[0].text = @"zero"; b.all[1].kind = 50; if ([t.text isEqualToString:@"zero"]) { n += 1000; } } return n; }
++ (int)other:(Box *)b { int n = 0; for (Tok t in b.all) { Box *c = b; c.all[0].kind = 9; n += t.kind; } return n; }
++ (int)nested:(Box *)b { int n = 0; for (Tok t in b.all) { for (Tok u in b.all) { if (t.kind < u.kind) { n += t.kind * (int)u.text.length; } } n += (int)t.note.length; } return n; }
++ (int)self2:(Box *)b { int n = 0; for (Tok t in b.all) { n += t.kind; } for (Tok t in b.all) { n += t.kind * 2; } return n; }
++ (int)kept:(Box *)b { Tok best = {.text = @"", .note = @"", .kind = 0}; for (Tok t in b.all) { if (t.kind >= best.kind) { best = t; } } return best.kind + (int)best.text.length; }
++ (int)set:(Box *)b { int n = 0; for (Tok t in b.all) { t.kind += 1; n += t.kind; } return n; }
++ (int)block:(Box *)b { int n = 0; for (Tok t in b.all) { int (^f)(int) = ^(int x) { return x + t.kind; }; n += f(1); } return n; }
+@end
+int main(void)
+{
+    for (int k = 0; k < 13; k++) {
+        Box *b = [[Box alloc] init]; [b put:@"one" kind:1]; [b put:@"three" kind:3]; [b put:@"" kind:2]; b.next = [[Box alloc] init]; [b.next put:@"far" kind:5];
+        switch (k) {
+            case 0: Log(@"%d", [T named:b]); break;
+            case 1: Log(@"%d", [T changed:b]); break;
+            case 2: Log(@"%d", [T moved:b]); break;
+            case 3: Log(@"<%@>", [T last:b]); break;
+            case 4: Log(@"%@", [T joined:b]); break;
+            case 5: Log(@"%d %d", [T twice:b of:@"one"], [T twice:b of:@"THR"]); break;
+            case 6: Log(@"%d", [T grown:b]); break;
+            case 7: Log(@"%d", [T other:b]); break;
+            case 8: Log(@"%d", [T nested:b]); break;
+            case 9: Log(@"%d", [T self2:b]); break;
+            case 10: Log(@"%d", [T kept:b]); break;
+            case 11: Log(@"%d", [T set:b]); break;
+            default: Log(@"%d", [T block:b]); break;
+        }
+    }
+    return 0;
+}

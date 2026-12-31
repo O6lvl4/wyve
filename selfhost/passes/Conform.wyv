@@ -7,7 +7,7 @@
 #import "../Flat.wyv"
 #import "../Join.wyv"
 #import "../Scope.wyv"
-#import "../Program.wyv"
+#import "../Walk.wyv"
 
 @interface Conform
 + (void)run:(Flat *)p;

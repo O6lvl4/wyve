@@ -6,6 +6,7 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Walk.wyv"
 #import "../Program.wyv"
 #import "../Scope.wyv"
 #import "../Statements.wyv"
@@ -1022,7 +1023,7 @@
             if (around.count > 0) {
                 Seen *many = [[Seen alloc] init];
                 for (String *x in around) { [many.names addObject:[x stringByAppendingString:@".count"]]; [many.values addObject:[Ways variable:[x stringByAppendingString:@".#"]]]; }
-                MutableArray<Stmt *> *put = [MutableArray array]; [Walk put:many into:made out:put]; m.body = put;
+                MutableArray<Stmt *> *put = [MutableArray array]; [many put:made out:put]; m.body = put;
             } else { m.body = made; }
         }
     }

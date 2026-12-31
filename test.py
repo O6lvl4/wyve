@@ -4261,7 +4261,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
@@ -7568,15 +7568,16 @@ tests["own pools"] = own_pools
 
 SCAN_OBJECTS = '0 none alone\n1 0 0\nann runs fast 3 | eve goes 6 | none\n3004010 5006000 4 7\n1ann,3ann,4reruns,5cy,\nbob runs 2 and cy runs 5 | alone\nann  ann  1; ann 8\nnobody none\ncycy runs 5 0\nnone\n'
 def scan_objects():
-    """A loop over the structs of an object makes only those whose strings are needed, and sees the same as before"""
+    """A loop over the structs of an object takes of each only the strings that are needed, and sees the same as before"""
     f = HERE / "tests/scan_objects.wyv"
     for how in ([], ["--quick"]):
         rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, SCAN_OBJECTS), (rc, out))
     with tempfile.TemporaryDirectory() as d:
         ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
-    for name, copies in (("has_what_", 0), ("linesOf_", 1), ("called_", 1), ("changed_", 1)):
+    for name in ("has_what_", "linesOf_", "called_", "changed_"):
         body = re.search(rf'^define [^\n]*@"?Facts_{name}"?\(.*?^}}', ir, re.S | re.M); expect(body, f"no Facts_{name}")
-        expect(("Fact_in_at_" in body.group(0)) == bool(copies), f"{name}: whole elements are {'not ' if copies else ''}taken")
+        # (`in:at:who:` sets a string)
+        expect("Fact_in_at_(" not in body.group(0), f"{name}: whole elements are taken")
 tests["scan objects"] = scan_objects
 
 def text_among():
@@ -7602,6 +7603,21 @@ def seen_arrays():
     # these change an array of an object, return the array, or go through it with a block or a pool
     for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
 tests["seen arrays"] = seen_arrays
+
+def parts_of_elements():
+    """A loop over the array of an object takes only what it asks for of an element, and a name for such an array is no copy where nobody can tell"""
+    f = HERE / "tests/parts_of_elements.wyv"; there = "14\n304\n3301\n<>\nONE3ONETHREE5THREE0\n106 106\n53\n6\n23\n18\n8\n9\n9\n"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, there), out)
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    calls = {n: re.findall(r"call [^@\n]*@Wyve\$List\$Tok_(\w+)\(", b) for n, b in re.findall(r"^define [^(\n]*@T_(\w+)_\((.*?)^}", ir, re.M | re.S)}
+    for name in ("named", "moved"): expect(not any(c.startswith("copied") for c in calls[name]), f"{name} gets a copy: {calls[name]}")
+    expect(any(c.startswith("copied") for c in calls["changed"]), f"changed gets no copy: {calls['changed']}")
+    # `in:at:` gives a whole element, with copies of all its strings
+    for name in ("joined", "twice_of"): expect("in_at_" not in calls.get(name, ["in_at_"]), f"{name} takes whole elements: {sorted(calls)} {calls.get(name)}")
+    expect("in_at_" in calls["kept"], f"kept needs whole elements: {calls['kept']}")
+tests["parts of elements"] = parts_of_elements
 
 def empty_methods():
     """A method that does nothing may be called as any other, also by what passes messages on."""

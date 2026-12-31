@@ -4,7 +4,7 @@
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
-#import "Program.wyv"
+#import "Walk.wyv"
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Kinds.wyv"
@@ -84,6 +84,8 @@
 - (BOOL)isNoisy:(Caller *)c;
 /// Is nothing changed where `e` is worked out, with these variables?
 - (BOOL)isQuiet:(Expr *)e env:(Array<Sees> *)env;
+/// The same for statements. Where nothing is `noisy`, nobody has looked: not in a program for several cores.
+- (BOOL)areQuiet:(Array<Stmt *> *)body env:(Array<Sees> *)env;
 - (Element *)element:(String *)of;
 - (BOOL)has:(String *)f in:(Element *)of;
 /// What the array that `p` is holds, if it has strings and does not change
@@ -284,6 +286,14 @@
 {
     [self.env removeAllObjects]; [self.env addObjectsFromArray:env]; [self.calls removeAllObjects];
     if ([self acts:e]) { return NO; }
+    for (String *s in self.calls) { if (self.noisy[s]) { return NO; } }
+    return YES;
+}
+- (BOOL)areQuiet:(Array<Stmt *> *)body env:(Array<Sees> *)env
+{
+    if (self.noisy.count == 0) { return NO; }
+    [self.env removeAllObjects]; [self.env addObjectsFromArray:env]; [self names:body]; [self.calls removeAllObjects];
+    if ([self allAct:body]) { return NO; }
     for (String *s in self.calls) { if (self.noisy[s]) { return NO; } }
     return YES;
 }

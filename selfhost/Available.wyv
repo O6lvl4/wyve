@@ -3,7 +3,7 @@
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
-#import "Program.wyv"
+#import "Walk.wyv"
 #import "Typed.wyv"
 #import "Looping.wyv"
 
