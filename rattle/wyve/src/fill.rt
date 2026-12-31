@@ -19,6 +19,10 @@ const BITS: [u32; 9] = [56, 48, 40, 32, 26, 24, 22, 20, 16];
 const TURN: &str = ".fill.turn";
 /// The same where a division in 32 bits is faster
 const NEAR: [u32; 4] = [26, 24, 22, 20];
+/// and from more rounds than that on. Measured on five x86 at 1 to 4096
+const SOME: u64 = 32;
+/// Fewer rounds than that, and one more, are taken as they are
+const FEW: u64 = 12;
 const TURNS: &str = ".fill.turns";
 /// Longer rounds are not worth it
 const MOST: usize = 8;
@@ -255,13 +259,17 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
             _ => return None,
         }
     }
-    let rests = match &**end {
-        Val::Lit(_, _) => true,
-        Val::Var(_, x) => !set.contains(x),
-        Val::Size(a, _) => !grown.contains(a),
-        _ => false,
-    };
-    if !rests {
+    // it is worked out before all of this, for the test, so that it does not stop here
+    fn rests(e: &Val, set: &[String], grown: &[String]) -> bool {
+        match e {
+            Val::Lit(_, _) => true,
+            Val::Var(_, x) => !set.contains(x),
+            Val::Size(a, _) => !grown.contains(a),
+            Val::Bin(T | L | WORD, Op::Add | Op::Sub | Op::Mul | Op::Wrap | Op::WrapSub | Op::WrapMul, a, b) => rests(a, set, grown) && rests(b, set, grown),
+            _ => false,
+        }
+    }
+    if !rests(end, &set, &grown) {
         return None;
     }
     let work = |bits: u32| {
@@ -287,17 +295,17 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
     // first with numbers so near to 0 that they are divided in 32 bits
     let short = if best.0.long == 0 { None } else { NEAR.into_iter().map(&work).find(|w| w.0.left <= best.0.left && w.0.long < best.0.long) };
     let step = |t: Number, x: &str| Code::Set(t, String::from(x), Val::Bin(t, Op::Wrap, Box::new(Val::Var(t, String::from(x))), Box::new(Val::Lit(t, 1))));
+    // in 64 bits, where the difference of two `int`s fits
+    let long = |e: &Val| Box::new(Val::Conv(T, L, Box::new(e.clone())));
+    let rounds = || match *t {
+        T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
+        t => as_word(t, Val::Bin(t, Op::WrapSub, end.clone(), at.clone())),
+    };
     let gated = |(f, mut round): (Filling, Vec<Code>)| {
         round.push(step(WORD, count));
         round.push(step(*t, i));
         let turn = all_then(round, set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))));
-        // in 64 bits, where the difference of two `int`s fits
-        let long = |e: &Val| Box::new(Val::Conv(T, L, Box::new(e.clone())));
-        let left = match *t {
-            T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
-            t => as_word(t, Val::Bin(t, Op::WrapSub, end.clone(), at.clone())),
-        };
-        let rounds = rooms.iter().fold(left, |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
+        let rounds = rooms.iter().fold(rounds(), |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
         let quick = all_then(vec![set_word(TURNS, rounds), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
         let some = rooms.iter().rev().fold(quick, |then, r| branch(cmp(WORD, Op::Lt, uv(count), r.clone()), then, Code::Skip));
         let mut out = Code::While(c.clone(), Box::new(seq(some, branch(c.clone(), b.clone(), Code::Skip))));
@@ -328,8 +336,11 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
         branch(c.clone(), out, Code::Skip)
     };
     let all = gated(best);
-    Some(match short {
-        Some(near) => seq(gated(near), all),
+    // to ask all this for some rounds takes longer than it saves
+    let long = |least: u64, then: Code| branch(cmp(WORD, Op::Lt, u64_of(least), rounds()), then, Code::Skip);
+    let quick = match short {
+        Some(near) => seq(long(SOME, gated(near)), all),
         None => all,
-    })
+    };
+    Some(long(FEW, quick))
 }
