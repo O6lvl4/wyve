@@ -147,7 +147,7 @@ jobs:
             compare: bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions funs out/dump && bin/wyvec exe selfhost/scripts/last.wyv -o checks && ./checks last out/dump && bin/wyvec exe selfhost/scripts/swept.wyv -o loops && ./loops swept out/dump
           - part: whole
             programs: wyvec joined loads modules exprs passes tokens packages
-            compare: python3 selfhost/compare.py tokens packages loads joined passes exprs modules out/dump 1 1500 && bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions - out/dump wyvec
+            compare: bin/wyvec exe selfhost/scripts/compare.wyv -o comparing && ./comparing . out/dump 1500 && bin/wyvec exe selfhost/scripts/funs.wyv -o functions && ./functions - out/dump wyvec
           - part: text
             programs: wyvec whole
             compare: bin/wyvec exe selfhost/scripts/whole.wyv -o compare && ./compare whole out/dump wyvec bin/wyvec

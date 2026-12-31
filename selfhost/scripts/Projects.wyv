@@ -1,0 +1,148 @@
+// A program of several files and packages made at random: files that import each other, packages beside it and fetched ones with a lock, right or nearly.
+
+#import "../Hash.wyv"
+#import "Shell.wyv"
+#import "Programs.wyv"
+#import "Shapes.wyv"
+#import "Broken.wyv"
+
+@interface Project : Object
+@property (strong) Chance *r;
+@property (strong) Shapes *shapes;
+@property (copy) String *folder;
+@property UInteger seed;
+@property UInteger made;
+/// The packages, and for each what is required and what is there of it, and whether it is fetched
+@property (strong) MutableArray<String *> *packages;
+@property (strong) MutableArray<String *> *asked;
+@property (strong) MutableArray<String *> *there;
+@property (strong) MutableArray<BOOL> *fetched;
+/// Mostly `x`, and else one of `others`
+- (String *)mostly:(String *)x or:(Array<String *> *)others;
+/// `count` of them at random, in any order
+- (Array<String *> *)some:(Array<String *> *)all count:(UInteger)count;
+- (void)put:(String *)path text:(String *)text;
+/// The folder at `path`, and those that it is in
++ (void)make:(String *)path;
+/// The file at `here`, which may import `others`, and packages of `needs`
+- (String *)file:(String *)here others:(Array<String *> *)others needs:(Array<String *> *)needs;
+/// What a package requires, `up` being the way from its folder to the one with all
+- (String *)requires:(String *)up;
+/// What `Package.lock` says of the files in `folder`: these, in order
+- (String *)hashOf:(Array<String *> *)names in:(String *)folder;
+/// Makes the package with the number `k`, and gives its line in the lock
+- (String *)package:(UInteger)k;
+- (void)write;
+/// Was one of the packages fetched? Then they are in `folder/store`.
+- (BOOL)isFetched;
+/// The one in `folder`, which is new. It begins with `folder/game/main.wyv`.
++ (Project *)made:(Shapes *)shapes seed:(UInteger)seed folder:(String *)folder;
+/// From the file `here` to the file `there`, both below the same folder
++ (String *)way:(String *)here to:(String *)there;
+@end
+@implementation Project
+- (String *)mostly:(String *)x or:(Array<String *> *)others { return [self.r in:95] ? x : [self.r pick:others]; }
+- (Array<String *> *)some:(Array<String *> *)all count:(UInteger)count
+{
+    MutableArray<String *> *left = [all mutableCopy]; MutableArray<String *> *out = [MutableArray array];
+    while (out.count < count && left.count > 0) { UInteger k = [self.r below:left.count]; [out addObject:left[k]]; [left removeObjectAtIndex:k]; }
+    return out;
+}
++ (void)make:(String *)path
+{
+    if (path.length < 2 || [File fileExistsAtPath:path]) { return; }
+    [Project make:[path stringByDeletingLastPathComponent]]; [File createDirectoryAtPath:path];
+}
+- (void)put:(String *)path text:(String *)text
+{
+    String *full = [String stringWithFormat:@"%@/%@", self.folder, path]; [Project make:[full stringByDeletingLastPathComponent]]; [text writeToFile:full];
+}
++ (String *)way:(String *)here to:(String *)there
+{
+    if ([here hasPrefix:@"sub/"]) { return [there hasPrefix:@"sub/"] ? [there substringFromIndex:4] : [@"../" stringByAppendingString:there]; }
+    return there;
+}
+- (String *)file:(String *)here others:(Array<String *> *)others needs:(Array<String *> *)needs
+{
+    MutableArray<String *> *out = [MutableArray array]; Chance *r = self.r; UInteger most = MIN(others.count, 2);
+    for (String *o in [self some:others count:[r below:most + 1]]) { [out addObject:[String stringWithFormat:@"#import \"%@\"", [Project way:here to:o]]]; }
+    if ([r in:12]) {
+        MutableArray<String *> *odd = [@[@"none.wyv", @"/etc/hosts.wyv", @"a.txt", @".wyv", @"A.wyv", @"Package.wyv", @"../out.wyv", @"sub", @"folder.wyv"] mutableCopy];
+        [odd addObject:[@"./" stringByAppendingString:[here lastPathComponent]]]; String *one = [String stringWithFormat:@"#import \"%@\"", [r pick:odd]];
+        if (out.count > 0 && [r in:15]) { one = out[0]; }
+        [out addObject:one];
+    }
+    for (String *n in [self some:needs count:[r below:needs.count + 1]]) {
+        String *names = @"";
+        if ([r in:25]) {
+            String *from = [self mostly:[r pick:@[@"Ball", @"Box"]] or:@[@"1", @""]]; String *as = [self mostly:@"as" or:@[@"is"]]; String *to = [self mostly:[r pick:@[@"Mine", @"Ball", @"Other"]] or:@[@""]];
+            names = [String stringWithFormat:@" (%@ %@ %@%@)", from, as, to, [r in:20] ? [r pick:@[@", World as W", @","]] : @""];
+        }
+        [out addObject:[String stringWithFormat:@"@import %@%@;", n, names]];
+    }
+    if ([r in:6]) { String *odd = [r pick:@[@"@import Nothing;", @"@import Game;", @"@import ;", @"@import Physics", @"@import Physics;"]]; [out addObject:odd]; }
+    self.made += 1; [out addObject:[self.shapes made:@"content" seed:self.seed * 64 + self.made]];
+    return [out componentsJoinedByString:@"\n"];
+}
+- (String *)requires:(String *)up
+{
+    MutableString *out = [MutableString string];
+    for (UInteger k = 0; k < self.packages.count; k++) {
+        String *n = self.packages[k];
+        if (![self.r in:93]) { continue; }
+        if (self.fetched[k]) { [out appendFormat:@"@requires %@ %@ from:@\"a.b/%@\"\n", n, self.asked[k], [n lowercaseString]]; }
+        else { [out appendFormat:@"@requires %@ at:@\"%@\"\n", n, [self mostly:[up stringByAppendingString:n] or:@[@"nowhere", @"."]]]; }
+    }
+    return [out copy];
+}
+- (String *)hashOf:(Array<String *> *)names in:(String *)folder
+{
+    MutableString *all = [MutableString string];
+    for (String *n in names) { [all appendFormat:@"%@  %@\n", [Hash of:[Programs read:[String stringWithFormat:@"%@/%@/%@", self.folder, folder, n]]], n]; }
+    return [Hash of:[all copy]];
+}
+- (String *)package:(UInteger)k
+{
+    Chance *r = self.r; String *n = self.packages[k]; String *low = [n lowercaseString]; BOOL isFetched = self.fetched[k];
+    String *folder = isFetched ? [String stringWithFormat:@"store/a.b/%@@%@", low, self.there[k]] : [@"game/" stringByAppendingString:n];
+    MutableArray<String *> *others = [MutableArray array]; if ([r in:97]) { [others addObject:@"x.wyv"]; if ([r in:50]) { [others addObject:@"y.wyv"]; } } MutableArray<String *> *needs = [MutableArray array]; BOOL all = [r in:15];
+    for (UInteger i = all ? 0 : k + 1; i < self.packages.count; i++) { [needs addObject:self.packages[i]]; }
+    [self put:[folder stringByAppendingString:@"/Package.wyv"]
+        text:[String stringWithFormat:@"@package %@\n%@%@", [self mostly:n or:@[@"Game", @"String", @"Other"]], [r in:80] ? [self requires:@"../"] : @"", [self mostly:@"@end\n" or:@[@""]]]];
+    for (String *o in others) {
+        MutableArray<String *> *rest = [MutableArray array]; for (String *x in others) { if (![x isEqualToString:o]) { [rest addObject:x]; } }
+        [self put:[String stringWithFormat:@"%@/%@", folder, o] text:[[self file:o others:rest needs:needs] stringByAppendingString:[r in:25] ? @"int main(void) { return 0; }\n" : @""]];
+    }
+    if (!isFetched) { return @""; }
+    MutableArray<String *> *names = [MutableArray array]; [names addObject:@"Package.wyv"];
+    if ([r in:30]) { [self put:[folder stringByAppendingString:@"/deep/note.txt"] text:@"x\n"]; [names addObject:@"deep/note.txt"]; }
+    for (String *o in others) { [names addObject:o]; }
+    String *hash = [r in:93] ? [self hashOf:names in:folder] : @"0000000000000000000000000000000000000000000000000000000000000000";
+    String *line = [r in:95] ? [String stringWithFormat:@"a.b/%@ %@ sha256:%@\n", low, self.there[k], hash] : @"";
+    // somebody has touched it since
+    if ([r in:3]) { [self put:[folder stringByAppendingString:@"/new.wyv"] text:@""]; }
+    return line;
+}
+- (BOOL)isFetched { for (BOOL b in self.fetched) { if (b) { return YES; } } return NO; }
+- (void)write
+{
+    Chance *r = self.r; Array<String *> *all = @[@"main.wyv", @"a.wyv", @"b.wyv", @"sub/c.wyv"]; UInteger files = 1 + [r below:4]; Array<UInteger> *counts = @[0, 0, 1, 2, 3, 3];
+    for (String *n in [self some:@[@"Physics", @"Sound", @"Waves"] count:counts[[r below:6]]]) {
+        [self.packages addObject:n]; [self.there addObject:[String stringWithFormat:@"1.%zu.0", [r below:4]]]; [self.asked addObject:[String stringWithFormat:@"1.%zu.0", [r below:3]]]; [self.fetched addObject:[r in:40]];
+    }
+    [self put:@"out.wyv" text:[self file:@"out.wyv" others:@[] needs:@[]]]; [self put:@"game/folder.wyv/none" text:@""]; MutableString *lock = [MutableString string];
+    for (UInteger k = 0; k < self.packages.count; k++) { [lock appendString:[self package:k]]; }
+    if (self.packages.count > 0 || [r in:30]) { [self put:@"game/Package.wyv" text:[String stringWithFormat:@"@package Game\n%@@end\n", [self requires:@""]]]; }
+    if (lock.length > 0 || [r in:10]) { [self put:@"game/Package.lock" text:[[lock copy] stringByAppendingString:[self mostly:@"" or:@[@"what\n"]]]]; }
+    if ([r in:5]) { [self put:@"game/sub/Package.wyv" text:@"@package Inner\n@end\n"]; }
+    for (UInteger i = 0; i < files; i++) {
+        MutableArray<String *> *others = [MutableArray array]; for (UInteger k = 0; k < files; k++) { if (k != i) { [others addObject:all[k]]; } }
+        [self put:[@"game/" stringByAppendingString:all[i]] text:[self file:all[i] others:others needs:self.packages]];
+    }
+}
++ (Project *)made:(Shapes *)shapes seed:(UInteger)seed folder:(String *)folder
+{
+    Project *p = [[Project alloc] init]; p.r = [Chance seed:seed]; p.shapes = shapes; p.seed = seed; p.folder = folder;
+    p.packages = [MutableArray array]; p.asked = [MutableArray array]; p.there = [MutableArray array]; p.fetched = [MutableArray array]; [p write]; return p;
+}
+@end
