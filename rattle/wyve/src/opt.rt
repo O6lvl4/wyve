@@ -4,6 +4,7 @@
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::bits::without_counting;
+use crate::carried::carried;
 use crate::freed::{known_loop, known_nest};
 use crate::halved::halved;
 use crate::signs::one_question;
@@ -1044,6 +1045,10 @@ fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
         Code::While(c, b) => {
             let whole = f;
             if let Some(all) = halved(c, b) {
+                return all;
+            }
+            // each round waits for the one before, so that several at once are of no use
+            if let Some(all) = carried(c, b) {
                 return all;
             }
             if let Some(n) = known_nest(c, b) {
