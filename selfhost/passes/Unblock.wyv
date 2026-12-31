@@ -20,8 +20,8 @@
 #import "../Constants.wyv"
 #import "../Templates.wyv"
 #import "../Orders.wyv"
+#import "../Devices.wyv"
 #import "Answered.wyv"
-#import "Driven.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -482,7 +482,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Flat *p = self.program;
     if (p.driven.count == 0) { return YES; }
-    Flat *apart = [[Flat alloc] init]; Driven *d = [[Driven alloc] init]; d.program = apart; d.devices = [MutableArray array]; d.held = [MutableArray array];
+    Flat *apart = [[Flat alloc] init]; Devices *d = [[Devices alloc] init]; d.program = apart; d.devices = [MutableArray array]; d.held = [MutableArray array];
     [d.devices addObjectsFromArray:p.driven]; MutableArray<Stmt *> *driven = [MutableArray array];
     [d statements:body scope:[[Scope alloc] init] out:driven]; [self take:apart];
     if ([self failed]) { return NO; }
