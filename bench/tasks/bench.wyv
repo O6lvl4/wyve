@@ -1,0 +1,513 @@
+// The five tasks of blood-bench in Wyve: https://github.com/javierbits/blood-bench. Sorting, the whole numbers, the table and the client do what the
+// ones in C do. JSON goes into nodes that lie side by side, and is written from them.
+
+@interface System : CLibrary
+@symbol("open") + (int)open:(String *)path flags:(int)flags;
+@symbol("lseek") + (Int64)file:(int)file to:(Int64)place from:(int)from;
+@symbol("read") @bounds(buffer: count) + (Int64)file:(int)file read:(Byte *)buffer count:(UInteger)count;
+@symbol("write") @bounds(bytes: count) + (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@symbol("close") + (int)close:(int)file;
+@symbol("socket") + (int)socket:(int)family type:(int)type protocol:(int)protocol;
+@symbol("setsockopt") @bounds(value: size) + (int)socket:(int)socket level:(int)level option:(int)option value:(const Byte *)value size:(UInteger)size;
+@symbol("connect") @bounds(address: size) + (int)socket:(int)socket connect:(const Byte *)address size:(UInteger)size;
+@symbol("send") @bounds(bytes: count) + (Int64)socket:(int)socket send:(const Byte *)bytes count:(UInteger)count flags:(int)flags;
+@symbol("recv") @bounds(bytes: count) + (Int64)socket:(int)socket receive:(Byte *)bytes count:(UInteger)count flags:(int)flags;
+@end
+
+typedef struct { UInt64 first; UInt64 last; UInteger length; UInteger name; Int64 count; Int64 sum; int least; int most; } Station;
+@interface Work
++ (UInt64)now;
+/// The lower 64 bits of a product, which `*` stops at. It is for the numbers to sort and for checksums, which are not timed.
++ (UInt64)low:(UInt64)a times:(UInt64)b;
+@bounds(b: n) + (UInt64)eight:(const Byte *)b count:(UInteger)n;
+/// Which of the eight bytes are `c`, all of it eight times: the highest bit of each that is
++ (UInt64)marks:(UInt64)w of:(UInt64)c;
+/// The number that eight digits are
++ (UInt64)digits:(UInt64)w;
+@bounds(b: n) + (UInt64)sumOf:(const Byte *)b count:(UInteger)n;
+@bounds(a: n) + (void)fill:(UInt64 *)a count:(UInteger)n;
+@bounds(from: n, to: n, count: many) + (void)pass:(const UInt64 *restrict)from into:(UInt64 *restrict)to count:(UInteger)n places:(UInt32 *restrict)count of:(UInteger)many shift:(UInteger)shift;
+@bounds(a: n, b: n) + (BOOL)same:(const Byte *)a as:(const Byte *)b count:(UInteger)n;
+@bounds(b: n, slots: many) + (void)scan:(const Byte *)b count:(UInteger)n into:(Station *)slots of:(UInteger)many;
+@end
+
+@implementation Work
++ (UInt64)now { return (UInt64)(ProcessInfo.systemUptime * 1e9); }
++ (UInt64)low:(UInt64)a times:(UInt64)b
+{
+    UInt64 low = (a & 4294967295) * (b & 4294967295);
+    UInt64 high = ((a >> 32) * (b & 4294967295) & 4294967295) + ((a & 4294967295) * (b >> 32) & 4294967295) + (low >> 32);
+    return high << 32 | (low & 4294967295);
+}
++ (UInt64)eight:(const Byte *)b count:(UInteger)n
+{
+    if (n < 8) { return 0; }
+    return (UInt64)b[0] | (UInt64)b[1] << 8 | (UInt64)b[2] << 16 | (UInt64)b[3] << 24 | (UInt64)b[4] << 32 | (UInt64)b[5] << 40 | (UInt64)b[6] << 48 | (UInt64)b[7] << 56;
+}
++ (UInt64)marks:(UInt64)w of:(UInt64)c
+{
+    UInt64 x = w ^ c;
+    return ((x & 0x7F7F7F7F7F7F7F7F) + 0x7F7F7F7F7F7F7F7F | x) & 0x8080808080808080 ^ 0x8080808080808080;
+}
++ (UInt64)digits:(UInt64)w
+{
+    UInt64 a = w & 0x0F0F0F0F0F0F0F0F, b = (a & 0x00FF00FF00FF00FF) * 10 + (a >> 8 & 0x00FF00FF00FF00FF), c = (b & 0x0000FFFF0000FFFF) * 100 + (b >> 16 & 0x0000FFFF0000FFFF);
+    return (c & 0xFFFFFFFF) * 10000 + (c >> 32);
+}
++ (UInt64)sumOf:(const Byte *)b count:(UInteger)n
+{
+    UInt64 sum = 0; UInteger i = 0;
+    while (i < n) {
+        UInt64 v = 0;
+        // eight digits at once
+        if (n - i >= 8) {
+            UInt64 w = [Work eight:b + i count:n - i], m = [Work marks:w of:0x0A0A0A0A0A0A0A0A];
+            if (m == 0) { v = [Work digits:w]; i += 8; }
+            else { UInteger k = (UInteger)(__builtin_ctzll(m) >> 3); if (k > 0) { v = [Work digits:w << (64 - 8 * k)]; } i += k; }
+        }
+        while (i < n && b[i] != '\n') { v = (v & 0xFFFFFFFFFFFFFFF) * 10 + (UInt64)(b[i] & 15); i += 1; }
+        sum = (sum & 0x7FFFFFFFFFFFFFFF) + (v & 0x7FFFFFFFFFFFFFFF); i += 1;
+    }
+    return sum;
+}
++ (void)fill:(UInt64 *)a count:(UInteger)n
+{
+    UInt64 x = 0x9E3779B97F4A7C15;
+    for (UInteger i = 0; i < n; i++) { x ^= x >> 12; x ^= x << 25; x ^= x >> 27; a[i] = [Work low:x times:0x2545F4914F6CDD1D]; }
+}
++ (void)pass:(const UInt64 *restrict)from into:(UInt64 *restrict)to count:(UInteger)n places:(UInt32 *restrict)count of:(UInteger)many shift:(UInteger)shift
+{
+    if (many != 65536) { return; }
+    for (UInteger d = 0; d < 65536; d++) { count[d] = 0; }
+    for (UInteger i = 0; i < n; i++) { count[from[i] >> shift & 65535] += 1; }
+    UInt32 sum = 0;
+    for (UInteger d = 0; d < 65536; d++) { UInt32 c = count[d]; count[d] = sum; sum += c; }
+    for (UInteger i = 0; i < n; i++) { UInt64 v = from[i]; UInteger d = (UInteger)(v >> shift & 65535); UInt32 at = count[d]; count[d] = at + 1; to[at] = v; }
+}
++ (BOOL)same:(const Byte *)a as:(const Byte *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } } return YES; }
++ (void)scan:(const Byte *)b count:(UInteger)n into:(Station *)slots of:(UInteger)many
+{
+    if (many != 1024) { return; }
+    UInteger i = 0, used = 0;
+    while (i < n) {
+        // the name goes to the next `;`. Its first and its next eight letters are one number each, with zeros behind the end.
+        UInteger name = i, length = 0; UInt64 first = 0, last = 0;
+        if (n - i >= 16) {
+            UInt64 w = [Work eight:b + i count:n - i], x = [Work eight:b + (i + 8) count:n - i - 8], m = [Work marks:w of:0x3B3B3B3B3B3B3B3B], o = [Work marks:x of:0x3B3B3B3B3B3B3B3B];
+            if ((m | o) != 0) {
+                // how long names are cannot be foreseen, so nothing jumps on that
+                BOOL few = m != 0; UInt64 mark = __builtin_unpredictable(few) ? m : o, below = ((mark ^ mark - 1) >> 8);
+                length = (UInteger)(__builtin_ctzll(mark) >> 3) + (__builtin_unpredictable(few) ? 0 : 8);
+                first = __builtin_unpredictable(few) ? w & below : w; last = __builtin_unpredictable(few) ? 0 : x & below;
+            } else { first = w; last = x; length = 16; while (i + length < n && b[i + length] != ';') { length += 1; } }
+        } else {
+            while (i + length < n && b[i + length] != ';') { UInt64 c = (UInt64)b[i + length]; if (length < 8) { first |= c << 8 * length; } else if (length < 16) { last |= c << 8 * (length - 8); } length += 1; }
+        }
+        i += length + 1;
+        int value = 0; BOOL minus = NO; UInt64 t = 0, dot = 0;
+        if (i > n) { break; }
+        if (n - i >= 8) { t = [Work eight:b + i count:n - i]; minus = (t & 255) == '-'; t = __builtin_unpredictable(minus) ? t >> 8 : t; dot = [Work marks:t of:0x2E2E2E2E2E2E2E2E]; }
+        int before = dot != 0 ? __builtin_ctzll(dot) >> 3 : 0;
+        if (before >= 1 && before <= 3 && (t >> (UInteger)(8 * (before + 2)) & 255) == 10) {
+            // up to three digits, the point, one digit and the end of the line
+            t = t << (UInteger)(8 * (3 - before));
+            value = (int)((t & 15) * 1000 + (t >> 8 & 15) * 100 + (t >> 16 & 15) * 10 + (t >> 32 & 15)); i += (UInteger)before + (__builtin_unpredictable(minus) ? 4 : 3);
+        } else {
+            if (minus) { i += 1; }
+            while (i < n && b[i] >= '0' && b[i] <= '9') { value = value * 10 + (int)b[i] - 48; i += 1; }
+            value *= 10;
+            if (i + 1 < n && b[i] == '.') { value += (int)b[i + 1] - 48; i += 2; }
+            while (i < n && b[i] != '\n') { i += 1; }
+            i += 1;
+        }
+        value = __builtin_unpredictable(minus) ? -value : value;
+        UInt64 h = ((first ^ last) & 4294967295 ^ 2654435761) * (first >> 32 ^ last >> 32 ^ (UInt64)length); h ^= h >> 32; h ^= h >> 15;
+        UInteger at = (UInteger)(h & 1023);
+        for (;;) {
+            if (slots[at].count == 0) { if (used == 1023) { return; } used += 1; slots[at] = (Station){first, last, length, name, 1, (Int64)value, value, value}; break; }
+            if (slots[at].first == first && slots[at].last == last && slots[at].length == length && (length <= 16 || [Work same:b + slots[at].name as:b + name count:length])) {
+                slots[at].count += 1; slots[at].sum += (Int64)value; if (value < slots[at].least) { slots[at].least = value; } if (value > slots[at].most) { slots[at].most = value; } break;
+            }
+            at = (at + 1) & 1023;
+        }
+    }
+}
+@end
+
+// JSON as nodes that lie side by side, each before what is in it. A text stays where it was read, which `at` and `size` say, and is checked then; one with
+// escapes is written as jq and yyjson write it. A whole number below 10^19 is in `at`. Any other number is kept as it was written, after a look at its form.
+// An array or object has in `size` how many nodes are right in it, keys too, and in `at` the node behind it.
+typedef enum : int { NullNode, FalseNode, TrueNode, WholeNode, NumberNode, TextNode, EscapedNode, ArrayNode, ObjectNode } Kind;
+typedef struct { Kind kind; UInt32 size; UInt64 at; } Node;
+
+@interface JSONText
+/// For up to 64 letters, a bit for each that means something in a text, cannot be there, or is no ASCII
+@bounds(b: n) @scan(require, near)
++ (UInt64)marks:(const Byte *)b count:(UInteger)n;
+@bounds(b: n) + (UInteger)blank:(const Byte *)b from:(UInteger)i count:(UInteger)n;
+/// Behind the `"` that ends the text which goes on at `i`, or more than `n`. `told` gets whether it has escapes.
+@bounds(b: n, told: one) + (UInteger)text:(const Byte *)b from:(UInteger)i count:(UInteger)n escapes:(int *)told size:(UInteger)one;
+/// Behind the number at `i`, or more than `n`
+@bounds(b: n) + (UInteger)number:(const Byte *)b from:(UInteger)i count:(UInteger)n;
+/// How many nodes there are, or 0 if `b` is no JSON
+@bounds(b: n, out: room) + (UInteger)read:(const Byte *restrict)b count:(UInteger)n into:(Node *restrict)out room:(UInteger)room;
+@bounds(from: n, to: n) + (void)copy:(const Byte *restrict)from to:(Byte *restrict)to count:(UInteger)n;
+/// The eight digits of a number, one in each byte, and those written
++ (UInt64)letters:(UInt64)v;
+@bounds(to: n) + (void)put:(UInt64)w to:(Byte *)to count:(UInteger)n;
+@bounds(to: room) + (UInteger)whole:(UInt64)v to:(Byte *)to at:(UInteger)at room:(UInteger)room;
+@bounds(b: n, to: room) + (UInteger)escaped:(const Byte *restrict)b from:(UInteger)i to:(UInteger)end count:(UInteger)n into:(Byte *restrict)to at:(UInteger)at room:(UInteger)room;
+/// How many bytes were written, or 0 if there is no room
+@bounds(nodes: many, b: n, to: room) + (UInteger)write:(const Node *restrict)nodes count:(UInteger)many of:(const Byte *restrict)b length:(UInteger)n into:(Byte *restrict)to room:(UInteger)room;
+@end
+
+@implementation JSONText
++ (UInt64)marks:(const Byte *)b count:(UInteger)n
+{
+    UInt64 m = 0;
+    for (UInteger i = 0; i < n; i++) { if (b[i] == '"' || b[i] == '\\' || b[i] < 32 || b[i] > 127) { m |= (UInt64)1 << i; } }
+    return m;
+}
++ (UInteger)blank:(const Byte *)b from:(UInteger)i count:(UInteger)n
+{
+    while (i < n && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t' || b[i] == '\r')) { i += 1; }
+    return i;
+}
++ (UInteger)text:(const Byte *)b from:(UInteger)i count:(UInteger)n escapes:(int *)told size:(UInteger)one
+{
+    int high = 0; if (one < 1) { return n + 1; }
+    while (i < n) {
+        Byte c = b[i];
+        if (c == '"') { return high != 0 ? n + 1 : i + 1; }
+        if (c < 32) { return n + 1; }
+        if (c == '\\') {
+            told[0] = 1; Byte e = i + 1 < n ? b[i + 1] : (Byte)0; i += 2;
+            BOOL isLow = NO;
+            if (e == 'u') {
+                if (n < 4 || i > n - 4) { return n + 1; }
+                int v = 0; for (UInteger j = 0; j < 4; j++) { int d = (int)b[i + j], l = d | 32; if (d >= '0' && d <= '9') { v = v * 16 + d - 48; } else if (l >= 'a' && l <= 'f') { v = v * 16 + l - 87; } else { return n + 1; } }
+                i += 4; isLow = v >= 0xDC00 && v < 0xE000; if (isLow != (high != 0)) { return n + 1; } high = v >= 0xD800 && v < 0xDC00 ? 1 : 0;
+            } else if (e != '"' && e != '\\' && e != '/' && e != 'b' && e != 'f' && e != 'n' && e != 'r' && e != 't') { return n + 1; }
+            if (e != 'u' && high != 0) { return n + 1; }
+            continue;
+        }
+        if (high != 0) { return n + 1; }
+        if (c < 128) { i += 1; continue; }
+        // a letter of more bytes, in its shortest form, and none that is half of another
+        int more = c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : 0;
+        if (more == 0 || (UInteger)more >= n - i) { return n + 1; }
+        Byte d = b[i + 1]; if ((c == 0xE0 && d < 0xA0) || (c == 0xED && d > 0x9F) || (c == 0xF0 && d < 0x90) || (c == 0xF4 && d > 0x8F)) { return n + 1; }
+        for (UInteger j = 1; j <= (UInteger)more; j++) { if (b[i + j] < 128 || b[i + j] > 191) { return n + 1; } }
+        i += (UInteger)more + 1;
+    }
+    return n + 1;
+}
++ (UInteger)number:(const Byte *)b from:(UInteger)i count:(UInteger)n
+{
+    if (i < n && b[i] == '-') { i += 1; }
+    UInteger first = i; while (i < n && b[i] >= '0' && b[i] <= '9') { i += 1; }
+    if (i == first || (i - first > 1 && b[first] == '0')) { return n + 1; }
+    if (i < n && b[i] == '.') { UInteger from = i + 1; i = from; while (i < n && b[i] >= '0' && b[i] <= '9') { i += 1; } if (i == from) { return n + 1; } }
+    if (i < n && (b[i] == 'e' || b[i] == 'E')) {
+        i += 1; if (i < n && (b[i] == '+' || b[i] == '-')) { i += 1; }
+        UInteger from = i; while (i < n && b[i] >= '0' && b[i] <= '9') { i += 1; } if (i == from) { return n + 1; }
+    }
+    return i;
+}
++ (UInteger)read:(const Byte *restrict)b count:(UInteger)n into:(Node *restrict)out room:(UInteger)room
+{
+    // `up` is the array or object that this is in, and one more; where that one is in waits in its `at`
+    UInteger i = [JSONText blank:b from:0 count:n], k = 0, up = 0, deep = 0, base = 0; UInt64 there = 0; BOOL key = NO, known = NO; UInt32 in = 0;
+    if (n > 2147483647) { return 0; }
+    for (;;) {
+        if (i >= n || k >= room) { return 0; }
+        Byte c = b[i];
+        if (c <= 32) { i = [JSONText blank:b from:i count:n]; if (i >= n) { return 0; } c = b[i]; }
+        in += 1;
+        if (c == '"') {
+            i += 1; UInteger start = i;
+            // the marks of 64 letters are found together, and those behind `i` are looked up there
+            UInt64 m = known && i - base < 64 ? there >> (i - base) : 0;
+            if (m == 0) {
+                if (known && i - base < 64) { base += 64; } else { base = i; }
+                known = YES;
+                for (;;) {
+                    if (base >= n) { return 0; }
+                    UInteger left = n - base; there = left >= 64 ? [JSONText marks:b + base count:64] : [JSONText marks:b + base count:left];
+                    if (there != 0) { break; } base += 64;
+                }
+                i = base + (UInteger)__builtin_ctzll(there);
+            } else { i += (UInteger)__builtin_ctzll(m); }
+            if (i >= n) { return 0; }
+            Kind kind = TextNode;
+            if (b[i] == '"') { i += 1; } else { int told[1] = {0}; i = [JSONText text:b from:i count:n escapes:told size:1]; if (i > n) { return 0; } if (told[0] != 0) { kind = EscapedNode; } }
+            out[k] = (Node){kind, (UInt32)(i - start - 1), (UInt64)start}; k += 1;
+            if (key) {
+                if (i < n && b[i] <= 32) { i = [JSONText blank:b from:i count:n]; }
+                if (i >= n || b[i] != ':') { return 0; }
+                i += 1; key = NO; continue;
+            }
+        } else if (key) { return 0; }
+        else if (c == '{' || c == '[') {
+            if (deep == 1000) { return 0; }
+            // how many there were so far in the one around it waits in its `size`
+            if (up > 0) { out[up - 1].size = in; }
+            out[k] = (Node){c == '{' ? ObjectNode : ArrayNode, 0, (UInt64)up}; k += 1; up = k; deep += 1; in = 0; i += 1;
+            if (i < n && b[i] <= 32) { i = [JSONText blank:b from:i count:n]; }
+            if (i >= n) { return 0; }
+            key = c == '{'; if (b[i] != (c == '{' ? '}' : ']')) { continue; }
+            key = NO;
+        } else if (c >= '1' && c <= '9' && n - i >= 8) {
+            UInt64 w = [Work eight:b + i count:n - i] ^ 0x3030303030303030, m = (((w & 0x7F7F7F7F7F7F7F7F) + 0x7676767676767676) | w) & 0x8080808080808080, v = 0; UInteger start = i;
+            if (m != 0) { UInteger d = (UInteger)(__builtin_ctzll(m) >> 3); if (d > 0) { v = [Work digits:w << (64 - 8 * d)]; } i += d; }
+            else { v = [Work digits:w]; i += 8; while (i < n && b[i] >= '0' && b[i] <= '9' && i - start < 19) { v = (v & 0x0FFFFFFFFFFFFFFF) * 10 + (UInt64)(b[i] & 15); i += 1; } }
+            Byte e = i < n ? b[i] : (Byte)0;
+            if (e == '.' || e == 'e' || e == 'E' || (e >= '0' && e <= '9') || i - start > 18) {
+                i = [JSONText number:b from:start count:n]; if (i > n) { return 0; } out[k] = (Node){NumberNode, (UInt32)(i - start), (UInt64)start};
+            } else { out[k] = (Node){WholeNode, 0, v}; }
+            k += 1;
+        } else if (c == '-' || (c >= '0' && c <= '9')) {
+            UInteger start = i; i = [JSONText number:b from:start count:n]; if (i > n) { return 0; }
+            out[k] = (Node){NumberNode, (UInt32)(i - start), (UInt64)start}; k += 1;
+        } else {
+            if (n - i < 4) { return 0; }
+            if (c == 't' && b[i + 1] == 'r' && b[i + 2] == 'u' && b[i + 3] == 'e') { out[k] = (Node){TrueNode, 0, 0}; i += 4; }
+            else if (c == 'n' && b[i + 1] == 'u' && b[i + 2] == 'l' && b[i + 3] == 'l') { out[k] = (Node){NullNode, 0, 0}; i += 4; }
+            else if (n - i >= 5 && c == 'f' && b[i + 1] == 'a' && b[i + 2] == 'l' && b[i + 3] == 's' && b[i + 4] == 'e') { out[k] = (Node){FalseNode, 0, 0}; i += 5; }
+            else { return 0; }
+            k += 1;
+        }
+        // what follows a value: another one, or the end of one or some of those it is in
+        for (;;) {
+            if (i < n && b[i] <= 32) { i = [JSONText blank:b from:i count:n]; }
+            if (up == 0) { return i == n ? k : 0; }
+            if (i >= n || up > k) { return 0; }
+            BOOL pairs = out[up - 1].kind == ObjectNode; Byte d = b[i]; i += 1;
+            if (d == ',') { key = pairs; break; }
+            if (d != (pairs ? '}' : ']')) { return 0; }
+            UInteger outer = (UInteger)out[up - 1].at; out[up - 1].size = in; out[up - 1].at = (UInt64)k; up = outer; deep -= 1;
+            if (up > k) { return 0; } if (up > 0) { in = out[up - 1].size; }
+        }
+    }
+    return 0;
+}
++ (void)copy:(const Byte *restrict)from to:(Byte *restrict)to count:(UInteger)n { for (UInteger i = 0; i < n; i++) { to[i] = from[i]; } }
++ (UInt64)letters:(UInt64)v
+{
+    if (v > 99999999) { return 0; }
+    // four and four digits, then two and two of each, then one and one, all side by side; the first one is the lowest byte
+    UInt64 high = v / 10000, a = high | (v - high * 10000) << 32;
+    UInt64 b = a * 5243 >> 19 & 0x0000007F0000007F, c = b | (a - b * 100) << 16;
+    UInt64 d = c * 103 >> 10 & 0x000F000F000F000F; return d | (c - d * 10) << 8;
+}
++ (void)put:(UInt64)w to:(Byte *)to count:(UInteger)n
+{
+    if (n < 8) { return; }
+    to[0] = (Byte)(w & 255); to[1] = (Byte)(w >> 8 & 255); to[2] = (Byte)(w >> 16 & 255); to[3] = (Byte)(w >> 24 & 255);
+    to[4] = (Byte)(w >> 32 & 255); to[5] = (Byte)(w >> 40 & 255); to[6] = (Byte)(w >> 48 & 255); to[7] = (Byte)(w >> 56 & 255);
+}
++ (UInteger)whole:(UInt64)v to:(Byte *)to at:(UInteger)at room:(UInteger)room
+{
+    if (room < 32 || at > room - 32) { return at; }
+    UInt64 rest[2] = {0}; int parts = 0;
+    while (v > 99999999 && parts < 2) { UInt64 q = v / 100000000; rest[parts] = v - q * 100000000; v = q; parts += 1; }
+    UInt64 w = [JSONText letters:v]; UInteger none = w == 0 ? 7 : (UInteger)(__builtin_ctzll(w) >> 3);
+    [JSONText put:(w | 0x3030303030303030) >> (8 * none) to:to + at count:room - at]; at += 8 - none;
+    while (parts > 0) { parts -= 1; [JSONText put:[JSONText letters:rest[parts]] | 0x3030303030303030 to:to + at count:room - at]; at += 8; }
+    return at;
+}
++ (UInteger)escaped:(const Byte *restrict)b from:(UInteger)i to:(UInteger)end count:(UInteger)n into:(Byte *restrict)to at:(UInteger)at room:(UInteger)room
+{
+    if (end > n) { return at; }
+    while (i < end) {
+        if (room < 8 || at > room - 8) { return at; }
+        Byte c = b[i]; i += 1;
+        if (c != '\\' || i >= end) { to[at] = c; at += 1; continue; }
+        c = b[i]; i += 1;
+        if (c == '/') { to[at] = '/'; at += 1; continue; }
+        if (c != 'u') { to[at] = '\\'; to[at + 1] = c; at += 2; continue; }
+        int v = 0;
+        for (int half = 0; half < 2; half++) {
+            int u = 0; if (end < 4 || i > end - 4) { return at; }
+            for (UInteger j = 0; j < 4; j++) { int d = (int)b[i + j]; u = u * 16 + (d <= '9' ? d - 48 : (d | 32) - 87); } i += 4;
+            if (half == 1) { v = 0x10000 + ((v - 0xD800) << 10) + (u - 0xDC00); break; }
+            v = u; if (u < 0xD800 || u > 0xDBFF) { break; } i += 2;
+        }
+        if (v == '"' || v == '\\') { to[at] = '\\'; to[at + 1] = (Byte)v; at += 2; }
+        else if (v < 32) {
+            Byte s = v == 8 ? 'b' : v == 9 ? 't' : v == 10 ? 'n' : v == 12 ? 'f' : v == 13 ? 'r' : (Byte)0; to[at] = '\\';
+            if (s != 0) { to[at + 1] = s; at += 2; } else { to[at + 1] = 'u'; to[at + 2] = '0'; to[at + 3] = '0'; to[at + 4] = v < 16 ? '0' : '1'; int low = v & 15; to[at + 5] = (Byte)(low < 10 ? 48 + low : 55 + low); at += 6; }
+        }
+        else if (v < 128) { to[at] = (Byte)v; at += 1; }
+        else if (v < 2048) { to[at] = (Byte)(192 | v >> 6); to[at + 1] = (Byte)(128 | (v & 63)); at += 2; }
+        else if (v < 65536) { to[at] = (Byte)(224 | v >> 12); to[at + 1] = (Byte)(128 | (v >> 6 & 63)); to[at + 2] = (Byte)(128 | (v & 63)); at += 3; }
+        else { to[at] = (Byte)(240 | (v >> 18 & 7)); to[at + 1] = (Byte)(128 | (v >> 12 & 63)); to[at + 2] = (Byte)(128 | (v >> 6 & 63)); to[at + 3] = (Byte)(128 | (v & 63)); at += 4; }
+    }
+    return at;
+}
++ (UInteger)write:(const Node *restrict)nodes count:(UInteger)many of:(const Byte *restrict)b length:(UInteger)n into:(Byte *restrict)to room:(UInteger)room
+{
+    // for each that is not at its end yet, how many nodes are still to come in it, twice, and one more in an object; there the even ones are keys
+    UInt32 open[1001] = {0}; UInteger deep = 0, at = 0; UInt32 left = 0;
+    if (room < 64) { return 0; }
+    for (UInteger k = 0; k < many; k++) {
+        Node x = nodes[k]; if (at > room - 64) { return 0; }
+        if (x.kind == TextNode || x.kind == EscapedNode || x.kind == NumberNode) {
+            UInteger size = (UInteger)x.size, from = (UInteger)x.at; if (from > n || size > n - from || size > room - 64 - at) { return 0; }
+            if (x.kind != NumberNode) { to[at] = '"'; at += 1; }
+            if (x.kind == EscapedNode) { at = [JSONText escaped:b from:from to:from + size count:n into:to at:at room:room]; if (at > room - 32) { return 0; } }
+            else if (size <= 32 && n - from >= 32) {
+                // more than the text, which the next one covers again
+                [JSONText copy:b + from to:to + at count:16]; if (size > 16) { [JSONText copy:b + (from + 16) to:to + (at + 16) count:16]; } at += size;
+            } else { [JSONText copy:b + from to:to + at count:size]; at += size; }
+            if (x.kind != NumberNode) { to[at] = '"'; at += 1; }
+        }
+        else if (x.kind == WholeNode) { at = [JSONText whole:x.at to:to at:at room:room]; if (at > room - 32) { return 0; } }
+        else if (x.kind == ArrayNode || x.kind == ObjectNode) {
+            BOOL pairs = x.kind == ObjectNode; to[at] = pairs ? '{' : '['; at += 1;
+            if (x.size > 0) { if (deep >= 1000 || x.size > 1000000000) { return 0; } open[deep] = left; deep += 1; left = x.size * 2 + (pairs ? 1 : 0); continue; }
+            to[at] = pairs ? '}' : ']'; at += 1;
+        }
+        else if (x.kind == TrueNode) { to[at] = 't'; to[at + 1] = 'r'; to[at + 2] = 'u'; to[at + 3] = 'e'; at += 4; }
+        else if (x.kind == FalseNode) { to[at] = 'f'; to[at + 1] = 'a'; to[at + 2] = 'l'; to[at + 3] = 's'; to[at + 4] = 'e'; at += 5; }
+        else { to[at] = 'n'; to[at + 1] = 'u'; to[at + 2] = 'l'; to[at + 3] = 'l'; at += 4; }
+        for (;;) {
+            if (deep == 0) { return k + 1 == many ? at : 0; }
+            if (left < 2) { return 0; } left -= 2;
+            if (left > 1) { to[at] = (left & 3) == 3 ? ':' : ','; at += 1; break; }
+            to[at] = (left & 1) != 0 ? '}' : ']'; at += 1; deep -= 1; left = open[deep]; if (at > room - 32) { return 0; }
+        }
+    }
+    return 0;
+}
+@end
+
+@interface Tasks
+/// Empty if it cannot be read
++ (MutableArray<Byte> *)read:(String *)path;
++ (int)numbers:(String *)path times:(int)times;
++ (int)sort:(UInteger)n times:(int)times;
++ (int)table:(String *)path times:(int)times;
++ (int)json:(String *)path times:(int)times;
+/// How long an answer is that begins at the first byte, headers and all; 0 if not all of the headers are there, and -1 if it does not say
+@bounds(b: room) + (Integer)answer:(const Byte *)b count:(UInteger)n room:(UInteger)room;
++ (int)ask:(int)port times:(int)times;
+@end
+@implementation Tasks
+/// Empty if it cannot be read
++ (MutableArray<Byte> *)read:(String *)path
+{
+    int f = [System open:path flags:0]; if (f < 0) { return [MutableArray array]; }
+    Int64 n = [System file:f to:0 from:2]; [System file:f to:0 from:0]; if (n < 0) { return [MutableArray array]; }
+    MutableArray<Byte> *out = [MutableArray arrayWithLength:(UInteger)n]; UInteger at = 0;
+    while (at < out.count) { Int64 k = [System file:f read:out + at count:out.count - at]; if (k <= 0) { break; } at += (UInteger)k; }
+    [System close:f]; return out;
+}
++ (int)numbers:(String *)path times:(int)times
+{
+    MutableArray<Byte> *b = [Tasks read:path]; if (b.count == 0) { return 1; }
+    UInt64 sum = [Work sumOf:b count:b.count]; sum = 0; UInt64 start = [Work now];
+    for (int i = 0; i < times; i++) { sum += [Work sumOf:b count:b.count]; }
+    Log(@"parse_int iters=%d ns=%llu sum=%llu", times, [Work now] - start, sum); return 0;
+}
++ (int)sort:(UInteger)n times:(int)times
+{
+    MutableArray<UInt64> *first = [MutableArray arrayWithLength:n]; MutableArray<UInt64> *work = [MutableArray arrayWithLength:n]; MutableArray<UInt64> *other = [MutableArray arrayWithLength:n];
+    MutableArray<UInt32> *places = [MutableArray arrayWithLength:65536];
+    [Work fill:first count:n]; UInt64 all = 0;
+    for (int t = 0; t < times; t++) {
+        for (UInteger i = 0; i < n; i++) { work[i] = first[i]; }
+        UInt64 start = [Work now];
+        [Work pass:work into:other count:n places:places of:65536 shift:0]; [Work pass:other into:work count:n places:places of:65536 shift:16];
+        [Work pass:work into:other count:n places:places of:65536 shift:32]; [Work pass:other into:work count:n places:places of:65536 shift:48];
+        all += [Work now] - start;
+    }
+    UInt64 h = 0xcbf29ce484222325;
+    for (UInt64 v in work) { for (UInteger k = 0; k < 64; k += 8) { h = [Work low:h ^ (v >> k & 255) times:0x100000001b3]; } }
+    Log(@"sort iters=%d ns=%llu hash=%llu", times, all, h); return 0;
+}
++ (int)table:(String *)path times:(int)times
+{
+    MutableArray<Byte> *b = [Tasks read:path]; if (b.count == 0) { return 1; }
+    MutableArray<Station> *slots = [MutableArray arrayWithLength:1024]; [Work scan:b count:b.count into:slots of:1024]; UInt64 all = 0;
+    for (int t = 0; t < times; t++) {
+        for (UInteger i = 0; i < slots.count; i++) { slots[i].count = 0; }
+        UInt64 start = [Work now]; [Work scan:b count:b.count into:slots of:1024]; all += [Work now] - start;
+    }
+    Int64 least = 0, most = 0, sum = 0, count = 0; int stations = 0;
+    for (Station s in slots) { if (s.count > 0) { stations += 1; least += (Int64)s.least; most += (Int64)s.most; sum += s.sum; count += s.count; } }
+    Log(@"csv iters=%d ns=%llu stations=%d sum_min=%lld sum_max=%lld sum_sum=%lld sum_count=%lld", times, all, stations, least, most, sum, count); return 0;
+}
++ (int)json:(String *)path times:(int)times
+{
+    MutableArray<Byte> *b = [Tasks read:path]; UInteger n = b.count; if (n == 0) { return 1; }
+    MutableArray<Node> *nodes = [MutableArray arrayWithLength:n / 2 + 1010]; MutableArray<Byte> *out = [MutableArray arrayWithLength:n * 2 + 1024]; UInt64 reading = 0, writing = 0; UInteger size = 0;
+    for (int t = -1; t < times; t++) {
+        UInt64 start = [Work now]; UInteger k = [JSONText read:b count:n into:nodes room:nodes.count]; UInt64 middle = [Work now];
+        if (k == 0) { Log(@"this is no JSON"); return 1; }
+        size = [JSONText write:nodes count:k of:b length:n into:out room:out.count]; UInt64 end = [Work now];
+        if (size == 0) { Log(@"it could not be written"); return 1; }
+        if (t >= 0) { reading += middle - start; writing += end - middle; }
+    }
+    if (times == 0) { [out removeObjectsInRange:MakeRange(size, out.count - size)]; [out addObject:10]; [System file:1 write:out count:out.count]; return 0; }
+    UInt64 h = 0xcbf29ce484222325; for (UInteger i = 0; i < size && i < out.count; i++) { h = [Work low:h ^ (UInt64)out[i] times:0x100000001b3]; }
+    Log(@"json iters=%d parse_ns=%llu write_ns=%llu out_len=%zu fnv=%llu", times, reading, writing, size, h); return 0;
+}
++ (Integer)answer:(const Byte *)b count:(UInteger)n room:(UInteger)room
+{
+    if (n > room) { return -1; }
+    UInteger end = 0; for (UInteger i = 0; i + 3 < n; i++) { if (b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10) { end = i + 4; break; } }
+    if (end == 0) { return 0; }
+    String *key = @"content-length:"; UInteger line = 0;
+    while (line < end) {
+        UInteger to = line; while (to + 1 < end && !(b[to] == 13 && b[to + 1] == 10)) { to += 1; }
+        if (to - line >= key.length) {
+            UInteger k = 0; while (k < key.length && (Byte)((int)b[line + k] | 32) == key[k]) { k += 1; }
+            if (k == key.length) {
+                UInteger q = line + k; Integer v = 0; while (q < to && (b[q] == ' ' || b[q] == 9)) { q += 1; }
+                while (q < to && b[q] >= '0' && b[q] <= '9' && v < 100000000) { v = v * 10 + (Integer)b[q] - 48; q += 1; }
+                return (Integer)end + v;
+            }
+        }
+        line = to + 2;
+    }
+    return -1;
+}
++ (int)ask:(int)port times:(int)times
+{
+    BOOL isMac = [File fileExistsAtPath:@"/System/Library/CoreServices/SystemVersion.plist"];
+    int s = [System socket:2 type:1 protocol:0]; if (s < 0) { return 1; }
+    Byte one[4] = {1, 0, 0, 0}; [System socket:s level:6 option:1 value:one size:4];
+    // the address: the family, the port with its high byte first, and 127.0.0.1. On a Mac the length stands in front.
+    Byte address[16] = {0}; if (isMac) { address[0] = 16; address[1] = 2; } else { address[0] = 2; }
+    address[2] = (Byte)(port >> 8 & 255); address[3] = (Byte)(port & 255); address[4] = 127; address[7] = 1;
+    if ([System socket:s connect:address size:16] != 0) { Log(@"no server on port %d", port); return 1; }
+    MutableArray<Byte> *asked = [MutableArray array]; String *request = @"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"; for (Byte c in request) { [asked addObject:c]; }
+    Byte got[4096] = {0}; UInteger have = 0; int ok = 0; UInt64 start = [Work now];
+    for (int t = 0; t < times; t++) {
+        UInteger sent = 0; while (sent < asked.count) { Int64 k = [System socket:s send:asked + sent count:asked.count - sent flags:isMac ? 0 : 0x4000]; if (k <= 0) { break; } sent += (UInteger)k; }
+        BOOL done = NO;
+        while (!done) {
+            Integer size = [Tasks answer:got count:have room:4096]; if (size < 0) { break; }
+            if (size > 0 && have >= (UInteger)size) { UInteger left = have - (UInteger)size; for (UInteger i = 0; i < left; i++) { got[i] = got[(UInteger)size + i]; } have = left; ok += 1; done = YES; break; }
+            if (have >= 4096) { break; }
+            Int64 k = [System socket:s receive:got + have count:4096 - have flags:0]; if (k <= 0) { break; } have += (UInteger)k;
+        }
+        if (!done) { break; }
+    }
+    Log(@"http n=%d ns=%llu ok=%d", times, [Work now] - start, ok); [System close:s]; return 0;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 4) { Log(@"bench: parse_int|json|sort|csv|http, a file, number or port, and how often"); return 2; }
+    String *what = given[1]; Result<Integer> *times = [given[3] parseInteger]; Result<Integer> *n = [given[2] parseInteger]; if (!times.ok) { return 2; }
+    if ([what isEqualToString:@"parse_int"]) { return [Tasks numbers:given[2] times:(int)times.value]; }
+    if ([what isEqualToString:@"csv"]) { return [Tasks table:given[2] times:(int)times.value]; }
+    if ([what isEqualToString:@"json"]) { return [Tasks json:given[2] times:(int)times.value]; }
+    if (!n.ok) { return 2; }
+    if ([what isEqualToString:@"sort"]) { return [Tasks sort:(UInteger)n.value times:(int)times.value]; }
+    if ([what isEqualToString:@"http"]) { return [Tasks ask:(int)n.value times:(int)times.value]; }
+    return 2;
+}

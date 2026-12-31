@@ -1,0 +1,93 @@
+# The five tasks of https://github.com/javierbits/blood-bench with Wyve beside the languages that are there: by hand, or by a push to `blood-bench`.
+name: tasks
+on:
+  workflow_dispatch:
+  push:
+    branches: [blood-bench]
+permissions:
+  contents: read
+jobs:
+  race:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, arch: arm64, rid: linux-arm64 }
+          - { os: ubuntu-24.04, arch: x86_64, rid: linux-x64 }
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      THEIRS: a14b226           # javierbits/blood-bench
+      BLOOD: 0.0.28
+      WYVE: 0.7.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: the bench, its inputs and the versions
+        run: |
+          git clone -q https://github.com/javierbits/blood-bench theirs; cd theirs; git checkout -q $THEIRS; mkdir -p data wyve
+          gcc -O2 gen/gen.c -o gen/gen; ./gen/gen ints 5000000 data/ints.txt; ./gen/gen json 30000 data/json.json; ./gen/gen csv 10000000 data/csv.csv
+          fetch() { curl -sSfL --retry 3 -o "$2" "$1/$2"; curl -sSfL --retry 3 -o sums "$1/$3"; grep " $2\$" sums | sha256sum -c -; tar -xf "$2"; }
+          mkdir ../tools; cd ../tools
+          fetch https://github.com/wyve-lang/wyve/releases/download/v$WYVE wyvec-linux-${{ matrix.arch }}.tar.xz SHA256SUMS
+          fetch https://github.com/anomalyco/blood/releases/download/v$BLOOD blood-$BLOOD-linux-${{ matrix.arch }}.tar.gz SHA256SUMS.txt
+          echo "WYVEC=$PWD/wyvec-linux-${{ matrix.arch }}/wyvec" >> "$GITHUB_ENV"; b=$(find $PWD -type f -name blood -perm -u+x | head -1)
+          mkdir -p ~/.blood/bin; ln -s "$b" ~/.blood/bin/blood
+          cp ../bench/tasks/bench.wyv ../theirs/wyve/
+      - name: versions
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)|L[123]'; clang --version | head -1; rustc --version; dotnet --version; ~/.blood/bin/blood --version; $WYVEC --version
+      - name: build
+        working-directory: theirs
+        run: |
+          clang -O3 -march=native -flto -pthread c/bench.c c/yyjson.c -o c/bench -lm
+          (cd rust && RUSTFLAGS="-C target-cpu=native" cargo build --release 2>&1 | tail -1)
+          (cd blood && ~/.blood/bin/blood build bench.main --release -o bench)
+          (cd csharp && dotnet publish -c Release -r ${{ matrix.rid }} --self-contained true -o out 2>&1 | tail -2)
+          [ ${{ matrix.arch }} != arm64 ] || clang -O2 asm/common.S asm/main.S asm/sort.S asm/csv.S asm/json.S asm/http.S -o asm/bench
+          $WYVEC exe wyve/bench.wyv --static -o wyve/bench
+          ls -l c/bench rust/target/release/bench blood/bench csharp/out/bench asm/bench wyve/bench 2>/dev/null | awk '{print $5, $9}'
+      - name: seven rounds
+        working-directory: theirs
+        run: |
+          python3 - <<'END'
+          p = "scripts/run.py"; t = open(p).read(); all = ["wyve", "blood", "rust", "c", "csharp"] + (["asm"] if "${{ matrix.arch }}" == "arm64" else [])
+          for a, b in [('LANGS = ["blood", "rust", "c", "csharp", "asm"]', f"LANGS = {all}"), ('        "blood": os.path', '        "wyve": os.path.join(ROOT, "wyve", "bench"),\n        "blood": os.path')]:
+              assert t.count(a) == 1; t = t.replace(a, b)
+          # who goes first changes from round to round
+          a = "                for lang in LANGS:\n                    d = run_once"; assert t.count(a) == 1; t = t.replace(a, "                for lang in LANGS[r % len(LANGS):] + LANGS[:r % len(LANGS)]:\n                    d = run_once")
+          open(p, "w").write(t)
+          END
+          python3 scripts/run.py --runs 7 --skip-http --out results/compute.json
+          python3 scripts/run.py --runs 7 --only http --pin-client 2 --pin-server 3 --out results/net.json
+      - name: from nothing to a program, five times each
+        working-directory: theirs
+        run: |
+          cat > built.py <<'END'
+          import os, shutil, subprocess, tempfile, time, statistics, json
+          H = os.path.expanduser; W = os.environ["WYVEC"]; R = dict(os.environ, RUSTFLAGS="-C target-cpu=native")
+          def run(c, cwd=".", env=None): t = time.perf_counter(); subprocess.run(c, cwd=cwd, env=env, check=True, capture_output=True); return time.perf_counter() - t
+          def blood():
+              d = tempfile.mkdtemp(); return run([H("~/.blood/bin/blood"), "build", "bench.main", "--release", "--db", d + "/db", "-o", d + "/bench"], "blood", dict(os.environ, XDG_CACHE_HOME=d + "/cache"))
+          def rust(): run(["cargo", "clean"], "rust"); return run(["cargo", "build", "--release"], "rust", R)
+          def csharp():
+              for d in ("obj", "bin", "out"): shutil.rmtree("csharp/" + d, ignore_errors=True)
+              return run(["dotnet", "publish", "-c", "Release", "-r", "${{ matrix.rid }}", "--self-contained", "true", "-o", "out"], "csharp")
+          ways = {"wyve": lambda: run([W, "exe", "wyve/bench.wyv", "-o", "/tmp/w"], env=dict(os.environ, WYVE_CACHE="")), "wyve, for a try (--quick)": lambda: run([W, "exe", "wyve/bench.wyv", "--quick", "-o", "/tmp/q"], env=dict(os.environ, WYVE_CACHE="")),
+                  "blood": blood, "rust": rust, "c": lambda: run(["clang", "-O3", "-march=native", "-flto", "-pthread", "c/bench.c", "c/yyjson.c", "-o", "/tmp/c", "-lm"]), "csharp": csharp}
+          if "${{ matrix.arch }}" == "arm64": ways["asm"] = lambda: run(["clang", "-O2"] + ["asm/%s.S" % x for x in "common main sort csv json http".split()] + ["-o", "/tmp/a"])
+          got = {k: [] for k in ways}
+          for _ in range(5):
+              for k, f in ways.items(): got[k].append(f())
+          for k, v in got.items(): print("built", k, "median %.2f s" % statistics.median(v), " ".join("%.2f" % x for x in v))
+          json.dump(got, open("results/built.json", "w"))
+          print("size of wyve without --static", os.path.getsize("/tmp/w"))
+          END
+          python3 built.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.arch }}
+          path: |
+            theirs/results/compute.json
+            theirs/results/net.json
+            theirs/results/built.json
