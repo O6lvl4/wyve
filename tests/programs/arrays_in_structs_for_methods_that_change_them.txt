@@ -1,0 +1,1310 @@
+# arrays in structs for methods that change them
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U add:6 to:p.xs]; Log(@"%zu %d", p.xs.count, p.xs[2]); return 0; }
+-- gives
+3 6
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U add:6 to:q.ps[0].xs]; Log(@"%zu %zu", q.ps[0].xs.count, p.xs.count); return 0; }
+-- gives
+3 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U add:6 to:v[0].ps[i].xs]; [U add:7 to:v[i].ps[0].xs]; Log(@"%zu %d", v[0].ps[0].xs.count, v[0].ps[0].xs[3]); return 0; }
+-- gives
+4 7
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U add:6 to:q.one.xs]; Log(@"%zu", q.one.xs.count); return 0; }
+-- gives
+3
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U add:6 to:d[@"a"].xs]; [U add:6 to:d[@"new"].xs]; Log(@"%zu %zu", d[@"a"].xs.count, d[@"new"].xs.count); return 0; }
+-- gives
+3 1
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; int x = [U pop:p.xs]; Log(@"%d %zu", x, p.xs.count); return 0; }
+-- gives
+2 1
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; Log(@"%d %d", [U pop:p.xs], [U pop:q.ps[0].xs]); Log(@"%zu", p.xs.count); return 0; }
+-- gives
+2 2
+1
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U down:3 to:p.xs]; Log(@"%zu %d", p.xs.count, p.xs[4]); return 0; }
+-- gives
+5 1
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U from:p.xs to:p.ys]; Log(@"%zu %zu %d", p.xs.count, p.ys.count, p.ys[0]); return 0; }
+-- gives
+0 2 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U from:v[0].ps[0].xs to:v[0].ps[0].ys]; Log(@"%zu %zu", v[0].ps[0].xs.count, v[0].ps[0].ys.count); return 0; }
+-- gives
+0 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; P r; [U from:p.xs to:r.xs]; Log(@"%zu %zu", p.xs.count, r.xs.count); return 0; }
+-- gives
+0 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U all:p.xs to:p.ys]; [U all:p.xs to:p.xs]; Log(@"%zu %zu", p.xs.count, p.ys.count); return 0; }
+-- gives
+4 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U order:p.xs]; Log(@"%d %d", p.xs[0], p.xs[1]); return 0; }
+-- gives
+2 4
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U order:v[0].ps[0].xs]; Log(@"%d %d", v[0].ps[0].xs[0], v[0].ps[0].xs[1]); return 0; }
+-- gives
+2 4
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [p twice:9]; Log(@"%zu %d %d", p.xs.count, p.xs[2], p.xs[3]); return 0; }
+-- gives
+4 9 10
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [p put:9 to:p.xs]; [p put:9 to:q.ps[0].xs]; Log(@"%zu %zu %d", p.xs.count, q.ps[0].xs.count, q.ps[0].xs[2]); return 0; }
+-- gives
+3 3 10
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [p put:9 to:q.one.xs]; Log(@"%zu", q.one.xs.count); return 0; }
+-- gives
+3
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U say:@"z" in:p.names]; [U say:@"y" in:p.names]; Log(@"%@ %@ %zu", p.names[0], p.names[1], p.names.count); return 0; }
+-- gives
+y y 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U say:@"z" in:v[0].ps[0].names]; Log(@"%@", v[0].ps[0].names[0]); return 0; }
+-- gives
+z
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U grow:q.ps with:p]; Log(@"%zu %d", q.ps.count, q.ps[0].n); return 0; }
+-- gives
+2 5
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U grow:v[0].ps with:p]; Log(@"%zu %d", v[0].ps.count, v[0].ps[0].n); return 0; }
+-- gives
+2 5
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U bump:p.xs]; [U bump:v[0].ps[0].xs]; Log(@"%d", p.xs[0]); return 0; }
+-- gives
+6,4,6,4,6
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; @autoreleasepool { [U add:6 to:p.xs]; [U add:7 to:v[0].ps[0].xs]; } Log(@"%d %d", p.xs[2], v[0].ps[0].xs[2]); return 0; }
+-- gives
+6 7
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U add:(int)p.xs.count to:p.xs]; Log(@"%d", p.xs[2]); return 0; }
+-- gives
+2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; MutableArray<int> *w = [MutableArray array]; [U add:6 to:w]; [U add:6 to:p.xs]; Log(@"%zu %zu", w.count, p.xs.count); return 0; }
+-- gives
+1 3
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; P c = p; [U add:6 to:c.xs]; Log(@"%zu %zu", c.xs.count, p.xs.count); return 0; }
+-- gives
+3 2
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; if ([U pop:p.xs] == 2) { Log(@"%zu", p.xs.count); } return 0; }
+-- gives
+1
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; p.xs = [p.xs copy]; [U from:p.xs to:q.one.ys]; [q.one put:3 to:p.xs]; Log(@"%zu %zu", p.xs.count, q.one.ys.count); return 0; }
+-- gives
+1 2
+== run 0 a.wyv
+@interface A : Struct
+@property MutableArray<int> *xs;
+@property int n;
+- (void)up;
+@end
+@implementation A
+- (void)up { self.n += 1; [self.xs addObject:self.n]; }
+@end
+@interface P : Struct
+@property A a;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+- (void)all;
+@end
+@implementation Q
+- (void)all { [self.ps[0].a up]; for (UInteger i = 0; i < self.ps.count; i++) { [self.ps[i].a up]; } }
+@end
+@interface U
++ (void)go:(MutableArray<Q> *)v;
++ (void)key:(MutableDictionary<Q> *)d;
+@end
+@implementation U
++ (void)go:(MutableArray<Q> *)v { [v[0].ps[0].a up]; [v[0] all]; }
++ (void)key:(MutableDictionary<Q> *)d { [d[@"a"].ps[0].a up]; }
+@end
+int main(void) { P p; Q q; [q.ps addObject:p]; [q all]; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; [U go:v]; MutableDictionary<Q> *d = [MutableDictionary dictionary]; d[@"a"] = q; [U key:d]; Log(@"%d %zu %d %zu %d", q.ps[0].a.n, v[0].ps[0].a.xs.count, v[0].ps[0].a.xs[4], d[@"a"].ps[0].a.xs.count, d[@"a"].ps[0].a.n); return 0; }
+-- gives
+2 5 5 3 3
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+int main(void) { P p; for (int i = 0; i < 1000000; i++) { [U add:i to:p.xs]; } Log(@"%zu", p.xs.count); return 0; }
+-- gives
+1000000

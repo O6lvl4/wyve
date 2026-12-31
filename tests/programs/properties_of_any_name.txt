@@ -1,0 +1,529 @@
+# properties of any name
+== run 0 a.wyv
+@interface In : Struct
+@property int amount;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int amount;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.amount; for (In i in m.ins) { n += i.amount; } n += m.one.amount; } for (String *k in self.by) { n += self.by[k].amount + self.by[k].one.amount; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].amount += k; self.mids[i].one.amount = k; self.mids[i].ins[0].amount -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.amount = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.amount, m.ns[@"x"], m.amount + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].amount, t.mids[1].ins[0].amount);
+    t.by[@"k"].amount = 7; t.by[@"k"].amount++; t.by[@"k"].one.amount = 2; t.by[@"k"].ins[0].amount += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].amount, t.by[@"k"].one.amount, t.by[@"k"].ins[0].amount, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].amount = 1; ms[0].ins[0].amount = 2; ms[1].one.amount += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.amount > y.amount ? OrderedAscending : x.amount < y.amount ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].amount, ms[1].amount, ms[1].ins[0].amount, ms.count);
+    int amount = 4; m.amount = amount; Mid c = {.amount = amount + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.amount, c.amount); }; f(m);
+    Log(@"%d %d %@ %d", m.amount, m.ins.firstObject.amount, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.amount : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int count;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int count;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.count; for (In i in m.ins) { n += i.count; } n += m.one.count; } for (String *k in self.by) { n += self.by[k].count + self.by[k].one.count; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].count += k; self.mids[i].one.count = k; self.mids[i].ins[0].count -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.count = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.count, m.ns[@"x"], m.count + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].count, t.mids[1].ins[0].count);
+    t.by[@"k"].count = 7; t.by[@"k"].count++; t.by[@"k"].one.count = 2; t.by[@"k"].ins[0].count += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].count, t.by[@"k"].one.count, t.by[@"k"].ins[0].count, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].count = 1; ms[0].ins[0].count = 2; ms[1].one.count += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.count > y.count ? OrderedAscending : x.count < y.count ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].count, ms[1].count, ms[1].ins[0].count, ms.count);
+    int count = 4; m.count = count; Mid c = {.count = count + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.count, c.count); }; f(m);
+    Log(@"%d %d %@ %d", m.count, m.ins.firstObject.count, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.count : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int length;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int length;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.length; for (In i in m.ins) { n += i.length; } n += m.one.length; } for (String *k in self.by) { n += self.by[k].length + self.by[k].one.length; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].length += k; self.mids[i].one.length = k; self.mids[i].ins[0].length -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.length = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.length, m.ns[@"x"], m.length + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].length, t.mids[1].ins[0].length);
+    t.by[@"k"].length = 7; t.by[@"k"].length++; t.by[@"k"].one.length = 2; t.by[@"k"].ins[0].length += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].length, t.by[@"k"].one.length, t.by[@"k"].ins[0].length, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].length = 1; ms[0].ins[0].length = 2; ms[1].one.length += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.length > y.length ? OrderedAscending : x.length < y.length ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].length, ms[1].length, ms[1].ins[0].length, ms.count);
+    int length = 4; m.length = length; Mid c = {.length = length + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.length, c.length); }; f(m);
+    Log(@"%d %d %@ %d", m.length, m.ins.firstObject.length, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.length : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int value;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int value;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.value; for (In i in m.ins) { n += i.value; } n += m.one.value; } for (String *k in self.by) { n += self.by[k].value + self.by[k].one.value; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].value += k; self.mids[i].one.value = k; self.mids[i].ins[0].value -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.value = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.value, m.ns[@"x"], m.value + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].value, t.mids[1].ins[0].value);
+    t.by[@"k"].value = 7; t.by[@"k"].value++; t.by[@"k"].one.value = 2; t.by[@"k"].ins[0].value += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].value, t.by[@"k"].one.value, t.by[@"k"].ins[0].value, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].value = 1; ms[0].ins[0].value = 2; ms[1].one.value += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.value > y.value ? OrderedAscending : x.value < y.value ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].value, ms[1].value, ms[1].ins[0].value, ms.count);
+    int value = 4; m.value = value; Mid c = {.value = value + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.value, c.value); }; f(m);
+    Log(@"%d %d %@ %d", m.value, m.ins.firstObject.value, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.value : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int items;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int items;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.items; for (In i in m.ins) { n += i.items; } n += m.one.items; } for (String *k in self.by) { n += self.by[k].items + self.by[k].one.items; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].items += k; self.mids[i].one.items = k; self.mids[i].ins[0].items -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.items = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.items, m.ns[@"x"], m.items + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].items, t.mids[1].ins[0].items);
+    t.by[@"k"].items = 7; t.by[@"k"].items++; t.by[@"k"].one.items = 2; t.by[@"k"].ins[0].items += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].items, t.by[@"k"].one.items, t.by[@"k"].ins[0].items, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].items = 1; ms[0].ins[0].items = 2; ms[1].one.items += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.items > y.items ? OrderedAscending : x.items < y.items ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].items, ms[1].items, ms[1].ins[0].items, ms.count);
+    int items = 4; m.items = items; Mid c = {.items = items + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.items, c.items); }; f(m);
+    Log(@"%d %d %@ %d", m.items, m.ins.firstObject.items, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.items : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int at;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int at;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.at; for (In i in m.ins) { n += i.at; } n += m.one.at; } for (String *k in self.by) { n += self.by[k].at + self.by[k].one.at; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].at += k; self.mids[i].one.at = k; self.mids[i].ins[0].at -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.at = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.at, m.ns[@"x"], m.at + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].at, t.mids[1].ins[0].at);
+    t.by[@"k"].at = 7; t.by[@"k"].at++; t.by[@"k"].one.at = 2; t.by[@"k"].ins[0].at += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].at, t.by[@"k"].one.at, t.by[@"k"].ins[0].at, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].at = 1; ms[0].ins[0].at = 2; ms[1].one.at += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.at > y.at ? OrderedAscending : x.at < y.at ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].at, ms[1].at, ms[1].ins[0].at, ms.count);
+    int at = 4; m.at = at; Mid c = {.at = at + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.at, c.at); }; f(m);
+    Log(@"%d %d %@ %d", m.at, m.ins.firstObject.at, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.at : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int bytes;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int bytes;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.bytes; for (In i in m.ins) { n += i.bytes; } n += m.one.bytes; } for (String *k in self.by) { n += self.by[k].bytes + self.by[k].one.bytes; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].bytes += k; self.mids[i].one.bytes = k; self.mids[i].ins[0].bytes -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.bytes = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.bytes, m.ns[@"x"], m.bytes + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].bytes, t.mids[1].ins[0].bytes);
+    t.by[@"k"].bytes = 7; t.by[@"k"].bytes++; t.by[@"k"].one.bytes = 2; t.by[@"k"].ins[0].bytes += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].bytes, t.by[@"k"].one.bytes, t.by[@"k"].ins[0].bytes, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].bytes = 1; ms[0].ins[0].bytes = 2; ms[1].one.bytes += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.bytes > y.bytes ? OrderedAscending : x.bytes < y.bytes ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].bytes, ms[1].bytes, ms[1].ins[0].bytes, ms.count);
+    int bytes = 4; m.bytes = bytes; Mid c = {.bytes = bytes + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.bytes, c.bytes); }; f(m);
+    Log(@"%d %d %@ %d", m.bytes, m.ins.firstObject.bytes, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.bytes : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int first;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int first;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.first; for (In i in m.ins) { n += i.first; } n += m.one.first; } for (String *k in self.by) { n += self.by[k].first + self.by[k].one.first; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].first += k; self.mids[i].one.first = k; self.mids[i].ins[0].first -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.first = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.first, m.ns[@"x"], m.first + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].first, t.mids[1].ins[0].first);
+    t.by[@"k"].first = 7; t.by[@"k"].first++; t.by[@"k"].one.first = 2; t.by[@"k"].ins[0].first += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].first, t.by[@"k"].one.first, t.by[@"k"].ins[0].first, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].first = 1; ms[0].ins[0].first = 2; ms[1].one.first += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.first > y.first ? OrderedAscending : x.first < y.first ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].first, ms[1].first, ms[1].ins[0].first, ms.count);
+    int first = 4; m.first = first; Mid c = {.first = first + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.first, c.first); }; f(m);
+    Log(@"%d %d %@ %d", m.first, m.ins.firstObject.first, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.first : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int last;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int last;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.last; for (In i in m.ins) { n += i.last; } n += m.one.last; } for (String *k in self.by) { n += self.by[k].last + self.by[k].one.last; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].last += k; self.mids[i].one.last = k; self.mids[i].ins[0].last -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.last = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.last, m.ns[@"x"], m.last + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].last, t.mids[1].ins[0].last);
+    t.by[@"k"].last = 7; t.by[@"k"].last++; t.by[@"k"].one.last = 2; t.by[@"k"].ins[0].last += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].last, t.by[@"k"].one.last, t.by[@"k"].ins[0].last, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].last = 1; ms[0].ins[0].last = 2; ms[1].one.last += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.last > y.last ? OrderedAscending : x.last < y.last ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].last, ms[1].last, ms[1].ins[0].last, ms.count);
+    int last = 4; m.last = last; Mid c = {.last = last + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.last, c.last); }; f(m);
+    Log(@"%d %d %@ %d", m.last, m.ins.firstObject.last, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.last : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int description;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int description;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.description; for (In i in m.ins) { n += i.description; } n += m.one.description; } for (String *k in self.by) { n += self.by[k].description + self.by[k].one.description; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].description += k; self.mids[i].one.description = k; self.mids[i].ins[0].description -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.description = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.description, m.ns[@"x"], m.description + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].description, t.mids[1].ins[0].description);
+    t.by[@"k"].description = 7; t.by[@"k"].description++; t.by[@"k"].one.description = 2; t.by[@"k"].ins[0].description += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].description, t.by[@"k"].one.description, t.by[@"k"].ins[0].description, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].description = 1; ms[0].ins[0].description = 2; ms[1].one.description += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.description > y.description ? OrderedAscending : x.description < y.description ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].description, ms[1].description, ms[1].ins[0].description, ms.count);
+    int description = 4; m.description = description; Mid c = {.description = description + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.description, c.description); }; f(m);
+    Log(@"%d %d %@ %d", m.description, m.ins.firstObject.description, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.description : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int error;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int error;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.error; for (In i in m.ins) { n += i.error; } n += m.one.error; } for (String *k in self.by) { n += self.by[k].error + self.by[k].one.error; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].error += k; self.mids[i].one.error = k; self.mids[i].ins[0].error -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.error = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.error, m.ns[@"x"], m.error + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].error, t.mids[1].ins[0].error);
+    t.by[@"k"].error = 7; t.by[@"k"].error++; t.by[@"k"].one.error = 2; t.by[@"k"].ins[0].error += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].error, t.by[@"k"].one.error, t.by[@"k"].ins[0].error, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].error = 1; ms[0].ins[0].error = 2; ms[1].one.error += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.error > y.error ? OrderedAscending : x.error < y.error ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].error, ms[1].error, ms[1].ins[0].error, ms.count);
+    int error = 4; m.error = error; Mid c = {.error = error + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.error, c.error); }; f(m);
+    Log(@"%d %d %@ %d", m.error, m.ins.firstObject.error, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.error : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int index;
+@property String *s;
+@end
+@interface Mid : Struct
+@property int index;
+@property MutableArray<In> *ins;
+@property MutableDictionary<String *, int> *ns;
+@property In one;
+@end
+@interface Top : Struct
+@property MutableArray<Mid> *mids;
+@property MutableDictionary<String *, Mid> *by;
+@property MutableArray<String *> *names;
+- (int)sum;
+- (void)bump:(int)k;
+@end
+@implementation Top
+- (int)sum { int n = 0; for (Mid m in self.mids) { n += m.index; for (In i in m.ins) { n += i.index; } n += m.one.index; } for (String *k in self.by) { n += self.by[k].index + self.by[k].one.index; } return n; }
+- (void)bump:(int)k { for (UInteger i = 0; i < self.mids.count; i++) { self.mids[i].index += k; self.mids[i].one.index = k; self.mids[i].ins[0].index -= k; } }
+@end
+int main(void) {
+    In a = {1, @"a"}; Mid m = [Mid new]; m.index = 10; m.one = a; [m.ins addObject:a]; m.ns[@"x"] = 5;
+    Top t = [Top new]; [t.mids addObject:m]; [t.mids addObject:m]; t.by[@"k"] = m; [t.names addObject:@"n"];
+    Log(@"%d %d %d %d", t.sum, m.index, m.ns[@"x"], m.index + m.ns[@"x"]);
+    [t bump:3]; Log(@"%d %d %d", [t sum], t.mids[1].index, t.mids[1].ins[0].index);
+    t.by[@"k"].index = 7; t.by[@"k"].index++; t.by[@"k"].one.index = 2; t.by[@"k"].ins[0].index += 4;
+    Log(@"%d %d %d %zu", t.by[@"k"].index, t.by[@"k"].one.index, t.by[@"k"].ins[0].index, t.by[@"k"].ins.count);
+    MutableArray<Mid> *ms = [t.mids mutableCopy]; ms[0].index = 1; ms[0].ins[0].index = 2; ms[1].one.index += 5;
+    [ms sortUsingComparator:^ComparisonResult(Mid x, Mid y) { return x.index > y.index ? OrderedAscending : x.index < y.index ? OrderedDescending : OrderedSame; }];
+    Log(@"%d %d %d %zu", ms[0].index, ms[1].index, ms[1].ins[0].index, ms.count);
+    int index = 4; m.index = index; Mid c = {.index = index + 1}; void (^f)(Mid) = ^(Mid q) { Log(@"%d %d", q.index, c.index); }; f(m);
+    Log(@"%d %d %@ %d", m.index, m.ins.firstObject.index, m.one.s, [t.names[0] length] > 0 ? t.mids.lastObject.index : 0);
+    return 0;
+}
+-- gives
+35 10 5 15
+39 13 -2
+8 2 5 1
+13 1 2 2
+4 5
+4 1 a 13
+== run 0 a.wyv
+@interface In : Struct
+@property int w;
+@property String *s;
+@end
+@interface Mid : Struct
+@property MutableArray<In> *ins;
+@property MutableArray<int> *ns;
+@end
+int main(void) { In a = {9, @"a"}; Mid m = [Mid new]; [m.ins addObject:a]; [m.ns addObject:9]; MutableArray<Mid> *ms = [MutableArray array]; [ms addObject:m]; ms[0].ins[0].w -= 2; ms[0].ins[0].w *= 3; ms[0].ins[0].w--; ms[0].ins[0].w |= 8; ms[0].ins[0].w <<= 1; ms[0].ns[0] -= 2; ms[0].ns[0] *= 3; ms[0].ns[0]--; Log(@"%d %d %d", ms[0].ins[0].w, ms[0].ns[0], m.ins[0].w); return 0; }
+-- gives
+56 20 9
