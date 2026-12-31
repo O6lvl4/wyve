@@ -58,7 +58,7 @@ To write one:
 4. Put programs that the pass changes into `aimed-name.txt`, and one for each mistake that it tells of.
 5. `wyvec exe selfhost/stage.wyv -o stage && wyvec exe selfhost/scripts/stages.wyv -o stages && ./stages stage dump 1 3000 name`
 
-Shared by several passes are [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv), [`Holds.wyv`](Holds.wyv) and [`Subscripts.wyv`](Subscripts.wyv).
+Shared by several passes are [`Walk.wyv`](Walk.wyv), [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv), [`Holds.wyv`](Holds.wyv) and [`Subscripts.wyv`](Subscripts.wyv).
 
 What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
 
@@ -98,7 +98,7 @@ have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a para
 
 ## The optimizer
 
-[`Rounds.wyv`](Rounds.wyv) looks at each loop and asks who takes it. [`Halves.wyv`](Halves.wyv), [`Freed.wyv`](Freed.wyv) and [`Smalls.wyv`](Smalls.wyv) take some, and the sweeps the rest: these write a loop over
+[`Rounds.wyv`](Rounds.wyv) looks at each loop and asks who takes it. [`Halves.wyv`](Halves.wyv), [`Carried.wyv`](Carried.wyv), [`Freed.wyv`](Freed.wyv) and [`Smalls.wyv`](Smalls.wyv) take some, and the sweeps the rest: these write a loop over
 arrays so that nothing in its rounds can stop the program, and LLVM can do several at once.
 
 - [`Sweep.wyv`](Sweep.wyv) has what is known of a loop, and makes a round of it that cannot stop.

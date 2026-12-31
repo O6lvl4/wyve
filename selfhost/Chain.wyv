@@ -5,7 +5,6 @@
 #import "Module.wyv"
 #import "Files.wyv"
 #import "Join.wyv"
-#import "Program.wyv"
 #import "Flat.wyv"
 #import "Copies.wyv"
 #import "Format.wyv"
@@ -121,6 +120,8 @@
 + (BOOL)row:(Array<String *> *)passes on:(Flat *)p;
 + (void)apart:(Flat *)p;
 + (void)allPassesOn:(Flat *)p;
+/// As far as is needed to know which methods no `@interface` has
++ (BOOL)declareOn:(Flat *)p;
 @end
 @implementation Chain
 /// NO as soon as something is wrong
@@ -142,6 +143,7 @@
         if ([Joiner isPrelude:n.name] || ([n.name isEqualToString:@"WYVProgram"] && !isMain)) { [p wrong:[String stringWithFormat:@"`%@` is the language's own", n.name] line:n.line]; return; }
     }
 }
++ (BOOL)declareOn:(Flat *)p { return [Chain row:@[@"answered", @"conform"] on:p]; }
 + (void)allPassesOn:(Flat *)p
 {
     [Chain apart:p];
