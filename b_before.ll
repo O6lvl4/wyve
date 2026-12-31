@@ -10310,11 +10310,7 @@ define i32 @O_hist2_into_floats_to_count_(ptr %xs, ptr %ys, ptr %fs, ptr %gs, i6
 .go23.1:
   %.p23.1 = getelementptr inbounds i32, ptr %xs, i64 %.r23.0
   %.r23.1 = load i32, ptr %.p23.1, align 4
-  %.w23.2 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r23.1, i32 1000)
-  %.o23.2 = extractvalue {i32, i1} %.w23.2, 1
-  br i1 %.o23.2, label %.trap, label %.go23.2
-.go23.2:
-  %.r23.2 = extractvalue {i32, i1} %.w23.2, 0
+  %.r23.2 = add i32 %.r23.1, 1000
   %.z23.3 = icmp eq i32 128, 0
   br i1 %.z23.3, label %.trap, label %.go23.3
 .go23.3:
@@ -10324,49 +10320,41 @@ define i32 @O_hist2_into_floats_to_count_(ptr %xs, ptr %ys, ptr %fs, ptr %gs, i6
   br i1 %.o23.3, label %.trap, label %.go23.3b
 .go23.3b:
   %.r23.3 = sdiv i32 %.r23.2, 128
-  %.o23.4 = icmp slt i32 %.r23.3, 0
-  br i1 %.o23.4, label %.trap, label %.go23.4
-.go23.4:
-  %.r23.4 = zext i32 %.r23.3 to i64
-  %.r23.5 = load i64, ptr %.s.i64.i
-  %.o23.6 = icmp uge i64 %.r23.5, %n
-  br i1 %.o23.6, label %.trap, label %.go23.6
-.go23.6:
-  %.p23.6 = getelementptr inbounds i32, ptr %xs, i64 %.r23.5
-  %.r23.6 = load i32, ptr %.p23.6, align 4
-  %.w23.7 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r23.6, i32 1000)
-  %.o23.7 = extractvalue {i32, i1} %.w23.7, 1
+  %.r23.4 = sext i32 %.r23.3 to i64
+  %.r23.5 = add i64 %.r23.4, 0
+  %.r23.6 = load i64, ptr %.s.i64.i
+  %.o23.7 = icmp uge i64 %.r23.6, %n
   br i1 %.o23.7, label %.trap, label %.go23.7
 .go23.7:
-  %.r23.7 = extractvalue {i32, i1} %.w23.7, 0
-  %.z23.8 = icmp eq i32 128, 0
-  br i1 %.z23.8, label %.trap, label %.go23.8
-.go23.8:
-  %.m23.8 = icmp eq i32 %.r23.7, -2147483648
-  %.n23.8 = icmp eq i32 128, -1
-  %.o23.8 = and i1 %.m23.8, %.n23.8
-  br i1 %.o23.8, label %.trap, label %.go23.8b
-.go23.8b:
-  %.r23.8 = sdiv i32 %.r23.7, 128
-  %.o23.9 = icmp slt i32 %.r23.8, 0
-  br i1 %.o23.9, label %.trap, label %.go23.9
+  %.p23.7 = getelementptr inbounds i32, ptr %xs, i64 %.r23.6
+  %.r23.7 = load i32, ptr %.p23.7, align 4
+  %.r23.8 = add i32 %.r23.7, 1000
+  %.z23.9 = icmp eq i32 128, 0
+  br i1 %.z23.9, label %.trap, label %.go23.9
 .go23.9:
-  %.r23.9 = zext i32 %.r23.8 to i64
-  %.o23.10 = icmp uge i64 %.r23.9, %n
-  br i1 %.o23.10, label %.trap, label %.go23.10
-.go23.10:
-  %.p23.10 = getelementptr inbounds i32, ptr %ys, i64 %.r23.9
-  %.r23.10 = load i32, ptr %.p23.10, align 4
-  %.w23.11 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r23.10, i32 1)
-  %.o23.11 = extractvalue {i32, i1} %.w23.11, 1
-  br i1 %.o23.11, label %.trap, label %.go23.11
-.go23.11:
-  %.r23.11 = extractvalue {i32, i1} %.w23.11, 0
-  %.o23.12 = icmp uge i64 %.r23.4, %n
+  %.m23.9 = icmp eq i32 %.r23.8, -2147483648
+  %.n23.9 = icmp eq i32 128, -1
+  %.o23.9 = and i1 %.m23.9, %.n23.9
+  br i1 %.o23.9, label %.trap, label %.go23.9b
+.go23.9b:
+  %.r23.9 = sdiv i32 %.r23.8, 128
+  %.r23.10 = sext i32 %.r23.9 to i64
+  %.r23.11 = add i64 %.r23.10, 0
+  %.o23.12 = icmp uge i64 %.r23.11, %n
   br i1 %.o23.12, label %.trap, label %.go23.12
 .go23.12:
-  %.p23.12 = getelementptr inbounds i32, ptr %ys, i64 %.r23.4
-  store i32 %.r23.11, ptr %.p23.12, align 4
+  %.p23.12 = getelementptr inbounds i32, ptr %ys, i64 %.r23.11
+  %.r23.12 = load i32, ptr %.p23.12, align 4
+  %.w23.13 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r23.12, i32 1)
+  %.o23.13 = extractvalue {i32, i1} %.w23.13, 1
+  br i1 %.o23.13, label %.trap, label %.go23.13
+.go23.13:
+  %.r23.13 = extractvalue {i32, i1} %.w23.13, 0
+  %.o23.14 = icmp uge i64 %.r23.5, %n
+  br i1 %.o23.14, label %.trap, label %.go23.14
+.go23.14:
+  %.p23.14 = getelementptr inbounds i32, ptr %ys, i64 %.r23.5
+  store i32 %.r23.13, ptr %.p23.14, align 4
   br label %.L24
 .L24:
   %.r24.0 = load i64, ptr %.s.i64.i

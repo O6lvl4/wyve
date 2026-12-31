@@ -2258,20 +2258,18 @@ define i32 @G_lookup_and_into_longs_to_reals_results_words_out_points_count_(ptr
   br i1 %.o22.4, label %.trap, label %.go22.4b
 .go22.4b:
   %.r22.4 = srem i32 %.r22.3, 64
-  %.o22.5 = icmp slt i32 %.r22.4, 0
-  br i1 %.o22.5, label %.trap, label %.go22.5
-.go22.5:
-  %.r22.5 = zext i32 %.r22.4 to i64
-  %.o22.6 = icmp uge i64 %.r22.5, %n
-  br i1 %.o22.6, label %.trap, label %.go22.6
-.go22.6:
-  %.p22.6 = getelementptr inbounds i64, ptr %ls, i64 %.r22.5
-  %.r22.6 = load i64, ptr %.p22.6, align 8
-  %.o22.7 = icmp uge i64 %.r22.0, %n
+  %.r22.5 = sext i32 %.r22.4 to i64
+  %.r22.6 = add i64 %.r22.5, 0
+  %.o22.7 = icmp uge i64 %.r22.6, %n
   br i1 %.o22.7, label %.trap, label %.go22.7
 .go22.7:
-  %.p22.7 = getelementptr inbounds i64, ptr %ms, i64 %.r22.0
-  store i64 %.r22.6, ptr %.p22.7, align 8
+  %.p22.7 = getelementptr inbounds i64, ptr %ls, i64 %.r22.6
+  %.r22.7 = load i64, ptr %.p22.7, align 8
+  %.o22.8 = icmp uge i64 %.r22.0, %n
+  br i1 %.o22.8, label %.trap, label %.go22.8
+.go22.8:
+  %.p22.8 = getelementptr inbounds i64, ptr %ms, i64 %.r22.0
+  store i64 %.r22.7, ptr %.p22.8, align 8
   br label %.L23
 .L23:
   %.r23.0 = load i64, ptr %.s.i64.i
