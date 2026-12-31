@@ -13,7 +13,6 @@
 #import "../Holds.wyv"
 #import "../Subscripts.wyv"
 #import "Called.wyv"
-#import "Nested.wyv"
 
 /// An argument that is such an array: which one, the variable that it is in, the path from there, and the subscripts
 @interface Lent : Object
@@ -307,7 +306,7 @@
             [Bodies rename:body.body from:0 by:^String *(String *x) { return [Ways name:x from:r to:there]; } loops:NO out:uses.body];
             [Bodies count:uses.body by:^String *(String *x) { return [Ways name:x from:r to:there]; } out:next.body];
         } else {
-            Nested *paths = [[Nested alloc] init]; paths.program = self.program; paths.scope = scope; Expr *way = [paths way:there with:ways];
+            Expr *way = [Holds way:there with:ways in:scope of:self.program];
             if (!way) { self.scope = was; return nil; }
             [Called instead:r way:way body:body.body in:self.program out:next.body];
         }
@@ -340,7 +339,7 @@
         [out addObject:[Ways place:x of:i line:line]]; [ways addObject:[Ways variable:x]];
     }
     String *x = [String stringWithFormat:@"%@.%@", l.head, l.path]; Expr *from = [Ways variable:x];
-    if (ways.count > 0) { Nested *paths = [[Nested alloc] init]; paths.program = self.program; paths.scope = scope; from = [paths way:x with:ways]; if (!from) { return nil; } }
+    if (ways.count > 0) { from = [Holds way:x with:ways in:scope of:self.program]; if (!from) { return nil; } }
     Expr *copy = from.kind == VarExpr ? [Expr call:from.name selector:@"mutableCopy"] : [Expr send:@"mutableCopy" to:from];
     [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:of] name:t of:copy line:line]];
     if (ways.count == 0) { return [Stmt set:x to:[Ways variable:t] line:line]; }
