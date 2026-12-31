@@ -1,5 +1,6 @@
 // The machine that the compiler runs on, and what it asks of the system: `system.rt` in the version in Rattle.
 
+#import "TextsInside.wyv"
 #import "Rounds.wyv"
 #import "Emitted.wyv"
 #import "Building.wyv"
@@ -25,6 +26,8 @@
 + (String *)setting:(String *)name;
 + (BOOL)isMac;
 + (BOOL)isX86;
+/// Is there a matrix unit? `WYVE_SME=0` or `1` overrides the answer.
++ (BOOL)hasUnit;
 /// The status that a command of the shell ends with, or 128 and the number of the signal that stopped it
 + (int)status:(String *)command;
 /// What a program is made for here, one piece for all of it
@@ -41,7 +44,7 @@
 + (String *)compiler;
 /// How hard clang is to work, and for what, up to the files. `quick`: for a program that is built again and again
 + (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram;
-/// The texts of the library, which the version in Rattle has inside: `WYVE_SOURCES`, or `sources` beside the program
+/// The folder with the texts of the library: `WYVE_SOURCES`, or none if the program has them inside, or `sources` beside it
 + (String *)sources;
 /// Without links, from the root on
 + (String *)realOf:(String *)path;
@@ -104,6 +107,12 @@
     }
     Result<String *> *said = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/err"]]; [Host tell:[String stringWithFormat:@"wyvec: %@ failed:\n%@\n", name, said.ok ? said.value : @""]];
 }
++ (BOOL)hasUnit
+{
+    String *said = [Host setting:@"WYVE_SME"]; if (said.length > 0) { return [said isEqualToString:@"1"]; }
+    if ([Host isMac]) { return [Shell run:@"[ \"$(sysctl -n hw.optional.arm.FEAT_SME2 2>/dev/null)\" = 1 ]"]; }
+    return [Shell run:@"grep -m1 '^Features' /proc/cpuinfo 2>/dev/null | grep -qw sme2"];
+}
 + (int)status:(String *)command
 {
     int s = [System run:command]; int signal = s & 127;
@@ -115,7 +124,7 @@
     Aim *t = [Aim named:isMac ? (isX86 ? @"mac-x86" : @"mac-arm") : isX86 ? @"linux-x86" : @"linux-arm"];
     // four side by side was measured on the Arm of Apple, one on x86
     t.scatter = isX86 ? OneScatter : FourScatter; t.isFull = YES;
-    t.isMasked = [[Host setting:@"WYVE_SCAN"] isEqualToString:@"masked"]; t.hasUnit = [[Host setting:@"WYVE_SME"] isEqualToString:@"1"];
+    t.isMasked = [[Host setting:@"WYVE_SCAN"] isEqualToString:@"masked"];
     Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; String *ask = [Host setting:@"WYVE_ASK"];
     for (UInteger i = 0; i < asked.count; i++) { if ([asked[i] isEqualToString:ask]) { t.how = how[i]; } }
     Array<String *> *ways = @[@"free", @"one", @"four"]; Array<Scatter> *scatter = @[FreeScatter, OneScatter, FourScatter]; String *way = [Host setting:@"WYVE_SCATTER"];
@@ -147,6 +156,7 @@
 + (String *)sources
 {
     String *said = [Host setting:@"WYVE_SOURCES"]; if (said.length > 0) { return said; }
+    if ([TextsInside hasTexts]) { return @""; }
     String *own = [Host ownPath]; UInteger end = own.length;
     while (end > 0 && own[end - 1] != '/') { end -= 1; }
     return [[own substringToIndex:end] stringByAppendingString:@"sources"];

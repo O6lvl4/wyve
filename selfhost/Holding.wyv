@@ -10,21 +10,23 @@
 @property (copy) String *folder;
 - (instancetype)init;
 /// With the driver for these, compiled; or `nil` after telling why not
-+ (Holding *)of:(Array<Emittable *> *)all patience:(UInteger)patience;
++ (Holding *)of:(Array<Emittable *> *)all patience:(UInteger)patience finished:(BOOL)isFinished;
 /// Each of the texts at each of the levels: `out` gets what they print, and what is returned is which levels failed, for each text
 - (MutableArray<String *> *)hold:(Array<String *> *)texts printed:(MutableArray<String *> *)out all:(BOOL)all;
 /// YES if all of it is as the program says
 - (BOOL)levels:(String *)ir;
 - (BOOL)others:(Array<String *> *)files;
 - (BOOL)cpu:(String *)name text:(String *)ir;
+/// A finished object, at `path`
+- (BOOL)object:(String *)path level:(String *)level;
 - (void)close;
 @end
 @implementation Holding
 - (instancetype)init { self.folder = @""; return self; }
 - (void)close { [Shell remove:self.folder]; }
-+ (Holding *)of:(Array<Emittable *> *)all patience:(UInteger)patience
++ (Holding *)of:(Array<Emittable *> *)all patience:(UInteger)patience finished:(BOOL)isFinished
 {
-    Holding *h = [[Holding alloc] init]; h.oracle = [Oracle of:all]; String *text = [h.oracle driver:patience sources:[Host sources]];
+    Holding *h = [[Holding alloc] init]; h.oracle = [Oracle of:all]; h.oracle.isFinished = isFinished; String *text = [h.oracle driver:patience sources:[Host sources]];
     if (h.oracle.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", h.oracle.why]]; return nil; }
     h.folder = [Shell folder]; String *file = [h.folder stringByAppendingString:@"/o.c"];
     if (![text writeToFile:file]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", file]]; [h close]; return nil; }
@@ -55,6 +57,13 @@
     MutableArray<String *> *out = [MutableArray array]; MutableArray<String *> *failed = [self hold:@[ir] printed:out all:YES]; Array<String *> *levels = @[@"-O0", @"-O2", @"-O3"];
     for (UInteger i = 0; i < 3; i++) { Print(@"%@", out[i]); Log(@"oracle %@: %@ (%@)", levels[i], [failed[0] containsString:levels[i]] ? @"FAILED" : @"bit-exact", [self.oracle tally]); }
     return failed[0].length == 0 && self.oracle.runs > 0;
+}
+- (BOOL)object:(String *)path level:(String *)level
+{
+    String *to = [self.folder stringByAppendingString:@"/whole"]; String *said = [to stringByAppendingString:@".out"];
+    if ([Host status:[String stringWithFormat:@"%@ -o %@ %@ %@ -lm", [Host compiler], [Shell quoted:to], [Shell quoted:[self.folder stringByAppendingString:@"/o.o"]], [Shell quoted:path]]] != 0) { [Host tell:@"wyvec: clang failed\n"]; return NO; }
+    BOOL ok = [Host status:[String stringWithFormat:@"%@ >%@", [Shell quoted:to], [Shell quoted:said]]] == 0; Result<String *> *out = [String stringWithContentsOfFile:said]; if (out.ok) { Print(@"%@", out.value); }
+    Log(@"oracle %@: %@ (%@)", level, ok ? @"bit-exact" : @"FAILED", [self.oracle tally]); return ok && self.oracle.runs > 0;
 }
 - (BOOL)others:(Array<String *> *)files
 {

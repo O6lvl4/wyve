@@ -164,6 +164,20 @@ jobs:
           wait $!
       - run: ${{ matrix.compare }}
 
+  # The compiler in Wyve compiles itself, and once more with the result: the two have to be the same
+  itself:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: tar -xzf bin.tar.gz
+      - run: bin/wyvec exe selfhost/scripts/itself.wyv -o itself && ./itself bin/wyvec
+
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
@@ -196,13 +210,13 @@ jobs:
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
-    needs: [rattle, part, race, bare, wasi, crate, selfhost]
+    needs: [rattle, part, race, bare, wasi, crate, selfhost, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }}" in
-            "success false success success success success success success") ;;
-            "success true skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
+            "success false success success success success success success success") ;;
+            "success true skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac

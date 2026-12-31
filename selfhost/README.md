@@ -136,3 +136,13 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
 With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. `--ir` uses all of it, and [`Opening.wyv`](Opening.wyv), which is `opened` in `parallel.rt`. `scripts/last.wyv` holds each against Rattle, `Rounds.wyv` against `improved` in `opt.rt`.
 
 The notes of a mistake are in one string, one below the other. Its code, `WVN050` and the like, is next to it. [`Said.wyv`](Said.wyv) makes the text of both, with the names as the program has them.
+
+## `wyvec` itself
+
+[`main.wyv`](main.wyv) is the program with its commands, in [`Commands.wyv`](Commands.wyv). `why`, `diff`, `evidence` and `--debug` are not there yet.
+
+    wyvec run selfhost/scripts/build.wyv --release -- <wyvec> <out>     builds it in one file, by any `wyvec` that can
+    wyvec run selfhost/scripts/itself.wyv --release -- <wyvec>          it compiles itself, and the result does so again: both have to be the same
+
+In the repository the program has none of the library's texts: [`TextsInside.wyv`](TextsInside.wyv) says so, and `WYVE_SOURCES` or a folder `sources` beside the
+program has to have them. `build.wyv` writes them into a copy of that file, so that the finished `wyvec` needs no folder.
