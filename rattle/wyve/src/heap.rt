@@ -24,7 +24,7 @@ use crate::results::RESULT;
 use crate::surface::starting_self;
 use crate::tree::*;
 use crate::walk::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// An interface on `Object`. A property that is an object is a `strong Node`, or a `weak Node`.
 #[derive(Clone, PartialEq, Debug)]
@@ -477,6 +477,8 @@ struct Method<'a> {
     heap: &'a Heap,
     /// Whose method with a `self` it is
     of: Option<String>,
+    /// Of its variables
+    types: Types,
     gives: &'a Gives,
     is_task: bool,
     /// Is it made for one of the types that an `id<Engine>` can be? Then it may ask for another
@@ -606,8 +608,44 @@ fn goes_out(body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Return(_, _) | Stmt::Leave(_, _)) || s.bodies().iter().any(|b| goes_out(b)))
 }
 
+/// The types of the variables of a method, with `self` among them. One that is declared with several types has none here.
+type Types = HashMap<String, String>;
+
+fn types_of(own: Option<&str>, d: &Sig, body: &[Stmt]) -> Types {
+    fn add(out: &mut Vec<(String, String)>, x: &str, t: &str) {
+        out.push((String::from(x), String::from(t.strip_prefix("* ").unwrap_or(t))));
+    }
+    fn declared(body: &[Stmt], out: &mut Vec<(String, String)>) {
+        for s in body.iter() {
+            match s {
+                Stmt::Record(t, x, _, _, _) | Stmt::Pointer(t, x, _, _) => add(out, x, t),
+                // a number or an array
+                Stmt::Declare(_, x, _, _) | Stmt::Records(_, x, _, _) | Stmt::Growing(_, x, _, _) | Stmt::Buffer(_, x, _, _) | Stmt::Loop(x, _, _, _, _, _) => add(out, x, ""),
+                _ => {}
+            }
+            for b in s.bodies() {
+                declared(b, out);
+            }
+        }
+    }
+    let mut all = Vec::new();
+    for p in d.params.iter() {
+        add(&mut all, &p.name, match &p.ty { Type::Record(t, _, _) => t, _ => "" });
+    }
+    declared(body, &mut all);
+    let mut out = Types::new();
+    for (x, t) in all.into_iter() {
+        let same = out.get(&x).map_or(true, |known| *known == t);
+        out.insert(x, if same { t } else { String::new() });
+    }
+    if let Some(t) = own {
+        out.insert(String::from("self"), String::from(t));
+    }
+    out
+}
+
 /// The methods in which a pool ends, or in one that they call: of which type, and the selector. Where the type is plain to see, as in
-/// `[Name go]` and in `self`, only its own method counts, else all with that selector.
+/// `[Name go]`, in `self` and for a variable, only its own method counts, else all with that selector.
 struct Drains {
     all: Vec<(String, String)>,
     /// What each of `all` calls to come to a pool, if it has none itself
@@ -636,7 +674,7 @@ impl Drains {
             let mut more = Vec::new();
             for i in impls.iter() {
                 for d in i.1.iter().filter(|d| !out.has(&i.0, &d.0.selector)) {
-                    if let Some(by) = out.least(&d.1, if d.0.method { Some(i.0.as_str()) } else { None }) {
+                    if let Some(by) = out.least(&d.1, &types_of(if d.0.method { Some(i.0.as_str()) } else { None }, &d.0, &d.1)) {
                         more.push((i.0.clone(), d.0.selector.clone(), by));
                     }
                 }
@@ -673,9 +711,9 @@ impl Drains {
     }
 
     /// `self.engine.power`: each name after the first may be a method
-    fn on_the_way(&self, own: Option<&str>, x: &str, out: &mut Vec<(String, String)>) {
+    fn on_the_way(&self, own: &Types, x: &str, out: &mut Vec<(String, String)>) {
         let mut names = x.split('.');
-        let mut of = names.next().and_then(|x| if x == "self" { own } else { None });
+        let mut of = names.next().and_then(|x| own.get(x)).map(|t| t.as_str());
         for f in names {
             self.sent(of, f, out);
             of = None;
@@ -683,7 +721,7 @@ impl Drains {
     }
 
     /// Those that `e` calls. `own` is the type of `self`.
-    fn called(&self, own: Option<&str>, e: &Expr, out: &mut Vec<(String, String)>) {
+    fn called(&self, own: &Types, e: &Expr, out: &mut Vec<(String, String)>) {
         if self.all.is_empty() {
             return;
         }
@@ -693,13 +731,13 @@ impl Drains {
             match e {
                 Expr::Var(x) | Expr::Index(x, _) => self.on_the_way(own, x, &mut out),
                 Expr::Call(x, s, _) => {
-                    self.sent(if x == "self" { own } else { Some(x.as_str()) }, s, &mut out);
+                    self.sent(Some(own.get(x).unwrap_or(x).as_str()), s, &mut out);
                     self.on_the_way(own, x, &mut out);
-                    self.on_the_way(None, s, &mut out);
+                    self.on_the_way(&Types::new(), s, &mut out);
                 }
                 Expr::Send(_, s, _) => {
                     self.sent(None, s, &mut out);
-                    self.on_the_way(None, s, &mut out);
+                    self.on_the_way(&Types::new(), s, &mut out);
                 }
                 _ => {}
             }
@@ -709,13 +747,13 @@ impl Drains {
     }
 
     /// The same of a statement, but not of what is in it. `engine.used = 1` may be a call as well.
-    fn called_by(&self, own: Option<&str>, s: &Stmt, out: &mut Vec<(String, String)>) {
+    fn called_by(&self, own: &Types, s: &Stmt, out: &mut Vec<(String, String)>) {
         if self.all.is_empty() {
             return;
         }
         if let Stmt::Set(x, _, _, _) = s {
             if let Some((before, f)) = x.rsplit_once('.') {
-                self.sent(if before == "self" { own } else { None }, &setter_of(f), out);
+                self.sent(own.get(before).map(|t| t.as_str()), &setter_of(f), out);
                 self.on_the_way(own, x, out);
             }
         }
@@ -724,7 +762,7 @@ impl Drains {
         }
     }
 
-    fn called_in(&self, own: Option<&str>, body: &[Stmt], out: &mut Vec<(String, String)>) {
+    fn called_in(&self, own: &Types, body: &[Stmt], out: &mut Vec<(String, String)>) {
         for s in body.iter() {
             self.called_by(own, s, out);
             for b in s.bodies() {
@@ -733,14 +771,14 @@ impl Drains {
         }
     }
 
-    fn least(&self, body: &[Stmt], own: Option<&str>) -> Option<(String, String)> {
+    fn least(&self, body: &[Stmt], own: &Types) -> Option<(String, String)> {
         let mut all = Vec::new();
         self.called_in(own, body, &mut all);
         all.into_iter().min()
     }
 
     /// ` (`count` of `Rounds` calls `listed:` of `Bitwise`)`: the way to the pool that `e` leads to
-    fn way(&self, own: Option<&str>, e: &Expr) -> String {
+    fn way(&self, own: &Types, e: &Expr) -> String {
         let mut all = Vec::new();
         self.called(own, e, &mut all);
         let mut at = all.into_iter().min();
@@ -968,7 +1006,7 @@ impl Heap {
     fn ends_one(&self, e: &Expr) -> bool {
         let mut all = Vec::new();
         if self.counts {
-            self.drains.called(None, e, &mut all);
+            self.drains.called(&Types::new(), e, &mut all);
         }
         !all.is_empty()
     }
@@ -1041,7 +1079,8 @@ impl Heap {
                 *b = starting_self(b);
             }
         }
-        let m = Method { heap: &heap, of, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here, is_version: d.selector.contains(crate::protocols::VERSION) };
+        let types = types_of(of.as_deref(), d, b);
+        let m = Method { heap: &heap, of, types, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here, is_version: d.selector.contains(crate::protocols::VERSION) };
         *b = m.body(&env, &Vec::new(), 0, 0, &[], b)?;
         *d = heap.plain(n, d)?;
         Ok(())
@@ -1790,13 +1829,13 @@ impl Method<'_> {
         if self.heap.is_parallel {
             return unsupported(line, String::from("an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This"));
         }
-        if self.heap.counts && (has_pool(&b) || self.heap.drains.unsure().least(&b, None).is_some()) {
+        if self.heap.counts && (has_pool(&b) || self.heap.drains.unsure().least(&b, &Types::new()).is_some()) {
             return unsupported(line, String::from("an `@autoreleasepool`, or the call of a method with one, in a block with objects"));
         }
         let mut inside: Env = ps.iter().map(|p| (p.1.clone(), self.heap.object(&p.0).filter(|_| p.0.starts_with("* ")).map(|t| String::from(t)))).collect();
         let ps: Vec<(String, String)> = ps.iter().map(|p| (String::from(&self.heap.numbers(&format!("^{}", p.0))[1..]), p.1.clone())).collect();
         inside.extend_from_slice(env);
-        let m = Method { heap: self.heap, of: self.of.clone(), gives, is_task: self.is_task, is_version: self.is_version };
+        let m = Method { heap: self.heap, of: self.of.clone(), types: self.of.iter().map(|t| (String::from("self"), t.clone())).collect(), gives, is_task: self.is_task, is_version: self.is_version };
         Ok(read_block(&ps, m.body(&inside, &Vec::new(), 0, 0, &[], &b)?, *l))
     }
 
@@ -2261,7 +2300,7 @@ impl Method<'_> {
             let s = &self.told(&env, s)?;
             let mut ending = Vec::new();
             if self.heap.counts {
-                self.heap.drains.called_by(self.of.as_deref(), s, &mut ending);
+                self.heap.drains.called_by(&self.types, s, &mut ending);
             }
             let ends = !ending.is_empty();
             let mut later = after.to_vec();
@@ -2462,7 +2501,7 @@ impl Method<'_> {
                 }
                 Stmt::While(c, a, b, _) => {
                     if !around.is_empty() {
-                        return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,", self.heap.drains.way(self.of.as_deref(), c)));
+                        return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,", self.heap.drains.way(&self.types, c)));
                     }
                     let c = self.asked(&env, c, l)?;
                     out.push(Stmt::While(c, self.body(&env, pools, pools.len(), depth + 1, &later, a)?, self.body(&env, pools, pools.len(), depth + 1, &later, b)?, l));
@@ -2470,7 +2509,7 @@ impl Method<'_> {
                 }
                 Stmt::Loop(i, lo, sub, hi, b, _) => {
                     if !around.is_empty() {
-                        return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it before the loop,", self.heap.drains.way(self.of.as_deref(), hi)));
+                        return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it before the loop,", self.heap.drains.way(&self.types, hi)));
                     }
                     let hi = self.plain(&env, hi, l)?;
                     let mut inner = env.clone();
