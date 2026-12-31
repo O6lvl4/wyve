@@ -1,0 +1,23 @@
+# loops that write few fields
+== begins
+typedef struct { float x; float y; int k; } P;
+@interface T
+@bounds(p: n)
++ (void)f:(P *)p count:(UInteger)n;
+@end
+@implementation T
+== build 0 a.wyv
++ (void)f:(P *)p count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i].x += p[i].y; } }
+@end
+-- gives
+1 = distinct !{!…, !…, 
+== build 0 a.wyv
++ (void)f:(P *)p count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i].x = 1.0f; p[i].y = 2.0f; p[i].k = 3; } }
+@end
+-- gives
+none = distinct !{!…, !…, 
+== build 0 a.wyv
++ (void)f:(P *)p count:(UInteger)n { for (UInteger i = 0; i < n; i++) { if (p[i].k == 0) { p[i].x = 1.0f; } } }
+@end
+-- gives
+none = distinct !{!…, !…, 

@@ -1,0 +1,18 @@
+# adding in loops
+== run 0 tests/adding.wyv
+-- gives
+all 100 594350
+two 100 35 100 203050 476733 5.5
+more 140 140 977000 778372
+some 19 464359
+in 66 3 0 233007
+asks 35 942960
+copies 40 44 640989
+self 100 147 147 278582
+again 100 594350
+pools 130 200534
+== build 0 tests/adding.wyv
+-- gives
+4 .room1_… = alloca
+2 .room2_… = alloca
+1 .room9_… = alloca

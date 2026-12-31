@@ -1,0 +1,13 @@
+# seeking
+== run stops tests/seeking.wyv
+-- gives
+489328 876313 123647 70
+231365 90 1
+199580 -1 1 0
+0 29 46 0
+39 -1 20
+0 0 1558
+wyvec: the program was stopped by one of its run-time checks
+== build 0 tests/seeking.wyv
+-- gives
+8 .found = alloca

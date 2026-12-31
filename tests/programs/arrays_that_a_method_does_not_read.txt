@@ -1,0 +1,26 @@
+# arrays that a method does not read
+== run 0 tests/unused_arrays.wyv
+-- gives
+3 7 4 -1 6
+17.5 17
+== build 0 tests/unused_arrays.wyv
+-- gives
+all define …@Three__first( | rooms_…int.
+none define …@Three__first(…rooms_…Byte.
+none define …@Three__first(…rooms_…double.
+all define …@Three__through_( | rooms_…int.
+none define …@Three__through_(…rooms_…Byte.
+none define …@Three__through_(…rooms_…double.
+none define …@Three__even_(…rooms_…int.
+all define …@Three__even_( | rooms_…Byte.
+none define …@Three__even_(…rooms_…double.
+none define …@Three__odd_(…rooms_…int.
+all define …@Three__odd_( | rooms_…Byte.
+none define …@Three__odd_(…rooms_…double.
+none define …@Three__none_(…rooms_…int.
+none define …@Three__none_(…rooms_…Byte.
+none define …@Three__none_(…rooms_…double.
+all define …@Three__all( | rooms_…int.
+all define …@Three__all( | rooms_…Byte.
+all define …@Three__all( | rooms_…double.
+1 define …@Three__none_(

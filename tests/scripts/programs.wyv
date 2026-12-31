@@ -7,6 +7,13 @@
 //     -- gives
 //     error: expected a value        all that is printed. `@/` is the folder of the program, and `stops` in place of the number is for a check that fails. What comes
 //                                    after a `…` at the end of a line goes by the machine
+//     == build 0 a.wyv               what is made of it for LLVM. After `-- gives` stands what has to be in it, a line for each
+//     in T_f_: 2 = add i64           two lines of the function `T_f_` have ` = add i64` in them. Also `none`, `1+` for one or more, and `1-3`. `…` is anything in a line.
+//                                    Without `in` it is of all, and `in T_f…:` is the first whose name begins so. After `on x86: ` or `elsewhere: ` it is only for that
+//     first icmp | ret               the first line with `icmp` stands before the first with `ret`, and there are both
+//     all define …near | inline      there are lines with `define …near`, and all of them have `inline`
+//
+// Before the number may stand what is set in the environment: `== run WYVE_ASK=small 0 a.wyv`.
 //
 //     wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec [1/6 | --write | part of a name of a text]
 //
@@ -42,6 +49,11 @@ const UInteger width = 6;
 /// Is `came` what `want` says?
 + (BOOL)is:(String *)came as:(String *)want;
 + (String *)head:(String *)head ending:(String *)end;
+/// The function with this name in what was made for LLVM, or `@""`
++ (String *)body:(String *)name of:(String *)ir;
++ (BOOL)is:(String *)line like:(Array<String *> *)pieces;
+/// The lines of `want` that are not so
++ (String *)missing:(String *)want in:(String *)ir x86:(BOOL)isX86;
 + (String *)ending:(String *)head;
 - (BOOL)lot:(UInteger)n;
 /// Writes text `n` anew
@@ -84,14 +96,62 @@ const UInteger width = 6;
     Array<String *> *words = [head componentsSeparatedByString:@" "]; MutableArray<String *> *new = [words mutableCopy]; new[words.count - 2] = end;
     return [new componentsJoinedByString:@" "];
 }
++ (String *)body:(String *)name of:(String *)ir
+{
+    BOOL begins = [name hasSuffix:@"…"]; String *mark = [String stringWithFormat:@"@%@%@", [Given without:@"…" in:name], begins ? @"" : @"("]; UInteger at = 0;
+    while (at < ir.length) {
+        UInteger found = [Programs find:mark in:ir from:at]; if (found >= ir.length) { return @""; }
+        // the line it is in
+        UInteger start = found; while (start > 0) { if (ir[start - 1] == '\n') { break; } start -= 1; }
+        if ([[ir substringWithRange:MakeRange(start, found - start)] hasPrefix:@"define "]) { return [ir substringWithRange:MakeRange(start, [Programs find:@"\n}" in:ir from:start] - start)]; }
+        at = found + 1;
+    }
+    return @"";
+}
++ (BOOL)is:(String *)line like:(Array<String *> *)pieces
+{
+    UInteger at = 0;
+    for (String *p in pieces) { UInteger found = [Programs find:p in:line from:at]; if (found + p.length > line.length) { return NO; } at = found + p.length; }
+    return YES;
+}
++ (String *)missing:(String *)want in:(String *)ir x86:(BOOL)isX86
+{
+    MutableString *out = [MutableString string];
+    for (String *whole in [[Given without:@"\n" in:want] componentsSeparatedByString:@"\n"]) {
+        String *line = whole;
+        if ([line hasPrefix:@"on x86: "]) { if (!isX86) { continue; } line = [line substringFromIndex:8]; }
+        else if ([line hasPrefix:@"elsewhere: "]) { if (isX86) { continue; } line = [line substringFromIndex:11]; }
+        String *text = ir;
+        if ([line hasPrefix:@"in "]) {
+            UInteger colon = [Programs find:@": " in:line from:0]; String *name = [line substringWithRange:MakeRange(3, colon - 3)]; text = [Given body:name of:ir]; line = [line substringFromIndex:colon + 2];
+            if (text.length == 0) { [out appendFormat:@"%@\n    there is no such function\n", whole]; continue; }
+        }
+        UInteger space = [Programs find:@" " in:line from:0]; String *many = [line substringToIndex:space]; Array<String *> *pieces = [[line substringFromIndex:space + 1] componentsSeparatedByString:@"…"];
+        if ([many isEqualToString:@"first"] || [many isEqualToString:@"all"]) {
+            UInteger bar = [Programs find:@" | " in:line from:0]; Array<String *> *a = [[line substringWithRange:MakeRange(space + 1, bar - space - 1)] componentsSeparatedByString:@"…"]; Array<String *> *b = [[line substringFromIndex:bar + 3] componentsSeparatedByString:@"…"];
+            BOOL hasA = NO; BOOL hasB = NO; BOOL ok = YES; BOOL isAll = [many isEqualToString:@"all"];
+            for (String *l in [text componentsSeparatedByString:@"\n"]) {
+                BOOL isA = [Given is:l like:a]; BOOL isB = [Given is:l like:b];
+                if (isAll && isA && !isB) { ok = NO; } if (!isAll && isB && !hasA) { ok = NO; } if (isA) { hasA = YES; } if (isB) { hasB = YES; }
+            }
+            if (!ok || !hasA || !hasB) { [out appendFormat:@"%@\n    that is not so\n", whole]; }
+            continue;
+        }
+        UInteger count = 0; for (String *l in [text componentsSeparatedByString:@"\n"]) { if ([Given is:l like:pieces]) { count += 1; } }
+        Array<String *> *two = [[Given without:@"+" in:many] componentsSeparatedByString:@"-"]; Integer least = [many isEqualToString:@"none"] ? 0 : two[0].integerValue; Integer most = [many hasSuffix:@"+"] ? 1000000000 : least; if (two.count > 1) { most = two[1].integerValue; }
+        if ((Integer)count < least || (Integer)count > most) { [out appendFormat:@"%@\n    there are %zu\n", whole, count]; }
+    }
+    return [out copy];
+}
 - (String *)comes:(Tried)t of:(String *)number
 {
     Array<String *> *words = [t.head componentsSeparatedByString:@" "]; String *name = words[words.count - 1]; String *place = [String stringWithFormat:@"%@/%@", self.folder, number]; String *file = name;
     if (![File createDirectoryAtPath:place]) { return @"nothing\nno folder"; }
     if (t.text.length > 0) { file = [String stringWithFormat:@"%@/%@", place, name]; if (![t.text writeToFile:file]) { return @"nothing\nit cannot be written"; } }
-    BOOL isRun = [words[0] isEqualToString:@"run"]; BOOL isQuick = words.count > 3; String *out = [place stringByAppendingString:@"/out.said"]; String *code = [place stringByAppendingString:@"/out.code"];
+    BOOL isRun = [words[0] isEqualToString:@"run"]; BOOL isQuick = NO; MutableString *set = [MutableString string];
+    for (UInteger i = 1; i + 2 < words.count; i++) { if ([words[i] isEqualToString:@"quick"]) { isQuick = YES; } else { [set appendFormat:@"%@ ", words[i]]; } } String *out = [place stringByAppendingString:@"/out.said"]; String *code = [place stringByAppendingString:@"/out.code"];
     // what was given back is written over, so that nothing can still look at it
-    [Shell run:[String stringWithFormat:@"MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165 %@ %@ %@ %@ > %@ 2>&1; echo $? > %@", [Shell program:self.wyvec], words[0], [Shell quoted:file],
+    [Shell run:[String stringWithFormat:@"MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165 %@%@ %@ %@ %@ > %@ 2>&1; echo $? > %@", [set copy], [Shell program:self.wyvec], words[0], [Shell quoted:file],
         isRun && !isQuick ? @"--release" : @"", [Shell quoted:out], [Shell quoted:code]]];
     // a check that fails ends a program with the signal for that, which has another number on x86 than on Arm
     String *end = [Given without:@"\n" in:[Programs read:code]]; if ([end isEqualToString:@"132"] || [end isEqualToString:@"133"]) { end = @"stops"; }
@@ -109,7 +169,11 @@ const UInteger width = 6;
             UInteger own = at; at += 1; if (own % of != part || own / of % lots != n) { continue; }
             @autoreleasepool {
                 String *came = [self comes:t of:[String stringWithFormat:@"p%zu", own]]; count += 1; String *want = [String stringWithFormat:@"%@\n%@", [Given ending:t.head], t.want];
-                if (![Given is:came as:want]) {
+                if ([t.head hasPrefix:@"build "]) {
+                    BOOL made = [came hasPrefix:@"0\n"]; String *not = made ? [Given missing:t.want in:came x86:[Shell run:@"[ \"$(uname -m)\" = x86_64 ]"]] : came;
+                    if (not.length > 0) { Log(@"%@: == %@\n%@-- is not so\n%@", name, t.head, t.text, not); ok = NO; }
+                }
+                else if (![Given is:came as:want]) {
                     Log(@"%@: == %@\n%@-- should give\n%@\n-- and gives\n%@", name, t.head, t.text, want, came); ok = NO;
                 }
             }
@@ -125,6 +189,7 @@ const UInteger width = 6;
     Array<String *> *parts = [[Given without:@"\n" in:was] componentsSeparatedByString:@"\n== "]; [new appendFormat:@"%@\n", parts[0]];
     for (UInteger i = 1; i < parts.count; i++) {
         if ([parts[i] hasPrefix:@"begins\n"] || [parts[i] hasPrefix:@"ends\n"]) { [new appendFormat:@"== %@\n", parts[i]]; continue; }
+        if ([all[at].head hasPrefix:@"build "]) { [new appendFormat:@"== %@\n", parts[i]]; at += 1; continue; }
         String *came = [self comes:all[at] of:[String stringWithFormat:@"w%zu_%zu", n, i]]; String *old = [String stringWithFormat:@"%@\n%@", [Given ending:all[at].head], all[at].want]; if ([Given is:came as:old]) { came = old; }
         Array<String *> *lines = [came componentsSeparatedByString:@"\n"]; String *end = lines[0];
         Array<String *> *two = [parts[i] componentsSeparatedByString:@"\n-- gives"]; String *own = [two[0] substringFromIndex:all[at].head.length]; String *said = [Given without:@"\n" in:[came substringFromIndex:end.length + 1]];

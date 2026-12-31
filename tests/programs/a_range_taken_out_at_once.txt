@@ -1,0 +1,64 @@
+# a range taken out at once
+== begins
+@interface P : Struct
+@property MutableArray<int> *xs;
+- (void)cut:(int)n;
+@end
+@implementation P
+- (void)cut:(int)n { [self.xs removeObjectsInRange:MakeRange((UInteger)n, self.xs.count - (UInteger)n)]; }
+@end
+int main(void) { @autoreleasepool {
+    P p = [P new]; for (int i = 0; i < 100000; i++) { [p.xs addObject:i]; }
+    [p.xs removeObjectsInRange:MakeRange(2, 3)]; Log(@"%zu %d %d %d", p.xs.count, p.xs[1], p.xs[2], p.xs[99996]);
+    [p cut:4]; [p.xs addObject:77]; Log(@"%zu %d %d", p.xs.count, p.xs[3], p.xs[4]); [p cut:0]; Log(@"%zu", p.xs.count);
+== run 0 a.wyv
+    
+} return 0; }
+-- gives
+99997 1 5 99999
+5 6 77
+0
+== run quick 0 a.wyv
+    
+} return 0; }
+-- gives
+99997 1 5 99999
+5 6 77
+0
+== run stops a.wyv
+    [p.xs removeObjectsInRange:MakeRange(0, 1)];
+} return 0; }
+-- gives
+99997 1 5 99999
+5 6 77
+0
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+    [p.xs removeObjectsInRange:MakeRange(0, 1)];
+} return 0; }
+-- gives
+99997 1 5 99999
+5 6 77
+0
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [p.xs addObject:1]; [p.xs removeObjectsInRange:MakeRange(1, 1)];
+} return 0; }
+-- gives
+99997 1 5 99999
+5 6 77
+0
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+    [p.xs addObject:1]; [p.xs removeObjectsInRange:MakeRange(1, 1)];
+} return 0; }
+-- gives
+99997 1 5 99999
+5 6 77
+0
+wyvec: the program was stopped by one of its run-time checks
+== build 0 a.wyv
+    
+} return 0; }
+-- gives
+1+ less_by
