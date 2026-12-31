@@ -86,7 +86,6 @@
 
 @interface Context (Loops)
 - (void)pool:(Stmt *)s into:(MutableArray<Code *> *)out;
-- (void)closing:(MutableArray<Code *> *)out;
 /// An `if` that needs no variable for what it asks, or a block. NO if it is another one.
 - (BOOL)simple:(Stmt *)s into:(MutableArray<Code *> *)out;
 - (void)loop:(Stmt *)s into:(MutableArray<Code *> *)out;
@@ -371,7 +370,6 @@
 @end
 
 @implementation Context (Loops)
-- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
 - (void)pool:(Stmt *)s into:(MutableArray<Code *> *)out
 {
     Extent e = [self mark]; MutableArray<Code *> *all = [MutableArray array]; Code *open = [Code make:OpenCode]; open.level = e.pools; [all addObject:open]; self.pools += 1;

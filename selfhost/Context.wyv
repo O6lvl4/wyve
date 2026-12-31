@@ -134,6 +134,10 @@
 - (instancetype)init;
 - (Extent)mark;
 - (void)back:(Extent)e;
+/// Is something wrong, or not written yet?
+- (BOOL)stops;
+/// Closes all pools that are open, as before a `return`
+- (void)closing:(MutableArray<Code *> *)out;
 
 - (void)wrong:(String *)why;
 - (void)wrong:(String *)why note:(String *)note;
@@ -335,6 +339,8 @@
     e.hasInto = self.hasInto; if (self.hasInto) { e.into = self.into[0]; }
     return e;
 }
+- (BOOL)stops { return self.later || [self failed]; }
+- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
 - (void)back:(Extent)e
 {
     // what was changed first, as that is by its place
