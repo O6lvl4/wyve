@@ -1,8 +1,6 @@
-// What is known at a place in a function while it is checked: the variables, arrays, structs and strings in reach, and of what type an
-// expression is. Does what `Ctx` in `elab.rt` does, up to `ty_of`.
+// What is known at a place in a function while it is checked, and of what type an expression is. What is in reach there is `seen`, a `Visible`. Does what `Ctx` in `elab.rt` does, up to `ty_of`.
 //
-// In Rattle each statement has a `Ctx` of its own, a copy of the one before it. Here there is one, where what is declared last stands last and
-// is found first: `mark` says how things are, and `back:` makes them so again. So where Rattle goes on with the outer one, there is a `back:`.
+// In Rattle each statement has a `Ctx` of its own, a copy of the one before it. Here there is one: `mark` says how things are, and `back:` makes them so again. So where Rattle goes on with the outer one, there is a `back:`.
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -12,6 +10,7 @@
 #import "Constants.wyv"
 #import "Written.wyv"
 #import "Typed.wyv"
+#import "Visible.wyv"
 
 /// Every method that can be called
 @interface Callees : Object
@@ -28,53 +27,9 @@
 + (String *)symbol:(String *)selector of:(String *)type method:(BOOL)isMethod;
 @end
 
-/// A variable, and whether it may be assigned
-@interface Local : Struct
-@property String *name;
-@property Number type;
-@property BOOL isFree;
-@end
-/// An array of numbers. `isAlone`: nothing else can lead to it.
-@interface Bound : Struct
-@property String *name;
-@property Number type;
-@property BOOL isConst;
-@property BOOL isAlone;
-@end
-/// A string: `length` bytes of the array `bytes`, from `start` on, which is `nil` for the start of the array
-@interface Stretch : Object
-@property (copy) String *name;
-@property (copy) String *bytes;
-@property (strong) Expr *start;
-@property (strong) Expr *length;
-+ (Stretch *)named:(String *)x in:(String *)bytes from:(Expr *)start length:(Expr *)n;
-@end
-/// An array that grows, what it holds, and how many pools were open
-@interface Growth : Struct
-@property String *name;
-@property String *type;
-@property UInteger level;
-@end
-/// How a `Local` or a `Bound` was before it was changed
-@interface Change : Struct
-@property BOOL isArray;
-@property UInteger at;
-@property BOOL one;
-@property BOOL other;
-@end
-/// How much was known
+/// What was in reach, and where the check was
 @interface Extent : Struct
-@property UInteger arrays;
-@property UInteger lengths;
-@property UInteger locals;
-@property UInteger records;
-@property UInteger values;
-@property UInteger strings;
-@property UInteger levels;
-@property UInteger growing;
-@property UInteger walked;
-@property UInteger fixed;
-@property UInteger changes;
+@property Sight seen;
 @property UInteger line;
 @property UInteger depth;
 @property UInteger pools;
@@ -92,26 +47,12 @@
 @property (strong) Shape *shape;
 /// The constants of the file
 @property (strong) MutableArray<String *> *constants;
-@property (strong) MutableArray<Bound> *arrays;
-/// The name of the length that each array is checked against
-@property (strong) MutableArray<NamePair> *lengths;
-@property (strong) MutableArray<Local> *locals;
-/// Arrays of structs, and variables that are one
-@property (strong) MutableArray<Fields *> *records;
-@property (strong) MutableArray<Fields *> *values;
-@property (strong) MutableArray<Stretch *> *strings;
+/// What is in reach here
+@property (strong) Visible *seen;
 /// The literals of the function, `first`, and the constants that hold them
 @property (strong) MutableArray<NamePair> *literals;
-/// The arrays that were bound along the way, and how many pools were open then
-@property (strong) MutableArray<Count> *levels;
-@property (strong) MutableArray<Growth> *growing;
 /// The variables that get another value somewhere
 @property (strong) MutableArray<String *> *resets;
-/// What the `for (… in …)`s around this walk through
-@property (strong) MutableArray<String *> *walked;
-/// The `const` variables
-@property (strong) MutableArray<String *> *fixed;
-@property (strong) MutableArray<Change> *changes;
 @property UInteger line;
 /// What the variables that hold pulled-out results are called
 @property (copy) String *temp;
@@ -134,6 +75,8 @@
 - (instancetype)init;
 - (Extent)mark;
 - (void)back:(Extent)e;
+/// The place alone, not what is in reach
+- (void)resume:(Extent)e;
 /// Is something wrong, or not written yet?
 - (BOOL)stops;
 /// Closes all pools that are open, as before a `return`
@@ -148,40 +91,21 @@
 /// Is there a mistake? Then what the functions here return means nothing.
 - (BOOL)failed;
 
-- (void)declare:(String *)x type:(Number)t free:(BOOL)free;
 /// The array `x` of `t`, in the pools that are open
 - (void)bind:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone;
-/// A struct in the variable `x`
-- (void)hold:(String *)x type:(String *)type fields:(Array<Typed> *)fields;
-/// Something else may lead to `x` now.
-- (void)lose:(String *)x;
-/// `x`, and what is in it, does not change any more.
-- (void)fix:(String *)x;
 /// Refuses a name that there is
 - (BOOL)isFresh:(String *)x;
 /// Refuses another length or another order for `x` while a `for (… in …)` walks through it, or through something it is a part of
 - (BOOL)isStill:(String *)x;
 
 /// Each of these has the index and 1, or 0
-- (UInteger)local:(String *)x;
-- (UInteger)array:(String *)x;
-/// `NoNumber` if there is no such variable
-- (Number)typeOfLocal:(String *)x;
-/// The name of the length that `x` is checked against, or `@""`
-- (String *)lengthOf:(String *)x;
-- (BOOL)isBound:(String *)x;
 - (BOOL)isParam:(String *)x;
 /// An array that this function made or got from a call, and that does not change
 - (BOOL)isOwnArray:(String *)x;
-/// `nil` if it is none
-- (Fields *)arrayOfStructs:(String *)x;
 - (Fields *)record:(String *)x;
 - (Fields *)valueNamed:(String *)x;
-- (Stretch *)string:(String *)x;
 /// The string that an expression stands for, if it is a name or a literal
 - (Stretch *)view:(Expr *)e;
-/// The growing array that `x` is, or is a field of, or `@""`
-- (String *)grown:(String *)x;
 /// `x`, or the array of its first field
 - (String *)firstOf:(String *)x;
 
@@ -261,14 +185,6 @@
 }
 @end
 
-@implementation Stretch
-+ (Stretch *)named:(String *)x in:(String *)bytes from:(Expr *)start length:(Expr *)n
-{
-    Stretch *s = [[Stretch alloc] init]; s.name = x; s.bytes = bytes; s.start = start; s.length = n;
-    return s;
-}
-@end
-
 @implementation Plainly
 + (String *)shown:(Number)t { return t == UInt64Number ? @"Wyve$UInteger" : t == WideNumber ? @"Wyve$UInt64" : [Numbers nameOf:t]; }
 + (BOOL)isFloat:(Number)t { return t == FloatNumber || t == DoubleNumber; }
@@ -323,41 +239,26 @@
 @implementation Context
 - (instancetype)init
 {
-    self.constants = [MutableArray array]; self.arrays = [MutableArray array]; self.lengths = [MutableArray array]; self.locals = [MutableArray array];
-    self.records = [MutableArray array]; self.values = [MutableArray array]; self.strings = [MutableArray array]; self.literals = [MutableArray array];
-    self.levels = [MutableArray array]; self.growing = [MutableArray array]; self.resets = [MutableArray array]; self.walked = [MutableArray array];
-    self.fixed = [MutableArray array]; self.changes = [MutableArray array]; self.into = [MutableArray array]; self.mistakes = [MutableArray array];
+    self.seen = [[Visible alloc] init];
+    self.constants = [MutableArray array];
+ self.literals = [MutableArray array];
+ self.resets = [MutableArray array];
+ self.into = [MutableArray array]; self.mistakes = [MutableArray array];
     self.temp = @".c"; self.jump = @""; self.base = @"";
     return self;
 }
 - (Extent)mark
 {
-    Extent e = [Extent new];
-    e.arrays = self.arrays.count; e.lengths = self.lengths.count; e.locals = self.locals.count; e.records = self.records.count; e.values = self.values.count;
-    e.strings = self.strings.count; e.levels = self.levels.count; e.growing = self.growing.count; e.walked = self.walked.count; e.fixed = self.fixed.count;
-    e.changes = self.changes.count; e.line = self.line; e.depth = self.depth; e.pools = self.pools; e.temp = self.temp; e.jump = self.jump; e.base = self.base;
+    Extent e = [Extent new]; e.seen = [self.seen mark];
+    e.line = self.line; e.depth = self.depth; e.pools = self.pools; e.temp = self.temp; e.jump = self.jump; e.base = self.base;
     e.hasInto = self.hasInto; if (self.hasInto) { e.into = self.into[0]; }
     return e;
 }
 - (BOOL)stops { return self.later || [self failed]; }
 - (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
-- (void)back:(Extent)e
+- (void)back:(Extent)e { [self.seen back:e.seen]; [self resume:e]; }
+- (void)resume:(Extent)e
 {
-    // what was changed first, as that is by its place
-    while (self.changes.count > e.changes) {
-        Change was = self.changes[self.changes.count - 1]; [self.changes removeLastObject];
-        if (was.isArray) { self.arrays[was.at].isConst = was.one; self.arrays[was.at].isAlone = was.other; } else { self.locals[was.at].isFree = was.one; }
-    }
-    while (self.arrays.count > e.arrays) { [self.arrays removeLastObject]; }
-    while (self.lengths.count > e.lengths) { [self.lengths removeLastObject]; }
-    while (self.locals.count > e.locals) { [self.locals removeLastObject]; }
-    while (self.records.count > e.records) { [self.records removeLastObject]; }
-    while (self.values.count > e.values) { [self.values removeLastObject]; }
-    while (self.strings.count > e.strings) { [self.strings removeLastObject]; }
-    while (self.levels.count > e.levels) { [self.levels removeLastObject]; }
-    while (self.growing.count > e.growing) { [self.growing removeLastObject]; }
-    while (self.walked.count > e.walked) { [self.walked removeLastObject]; }
-    while (self.fixed.count > e.fixed) { [self.fixed removeLastObject]; }
     self.line = e.line; self.depth = e.depth; self.pools = e.pools; self.temp = e.temp; self.jump = e.jump; self.base = e.base;
     self.hasInto = e.hasInto; [self.into removeAllObjects]; if (e.hasInto) { [self.into addObject:e.into]; }
 }
@@ -374,51 +275,19 @@
 - (void)cannot:(String *)why note:(String *)note { [self put:why note:note code:@"" yes:YES]; }
 - (BOOL)failed { return self.mistakes.count > 0; }
 
-- (void)declare:(String *)x type:(Number)t free:(BOOL)free { [self.locals addObject:(Local){.name = x, .type = t, .isFree = free}]; }
-- (void)bind:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone
-{
-    [self.arrays addObject:(Bound){.name = x, .type = t, .isConst = isConst, .isAlone = isAlone}];
-    [self.lengths addObject:(NamePair){.first = x, .second = [Code size:x]}];
-    [self declare:[x stringByAppendingString:@".length"] type:UInt64Number free:NO];
-    [self.levels addObject:(Count){.name = x, .count = self.pools}];
-}
-- (void)hold:(String *)x type:(String *)type fields:(Array<Typed> *)fields
-{
-    Fields *r = [[Fields alloc] init]; r.name = x; r.type = type; [r.all addObjectsFromArray:fields];
-    for (Typed t in fields) { [self declare:[r field:t.name] type:t.type free:YES]; }
-    [self.values addObject:r];
-}
-- (void)lose:(String *)x
-{
-    for (UInteger i = 0; i < self.arrays.count; i++) {
-        if (!self.arrays[i].isAlone || ![self.arrays[i].name isEqualToString:x]) { continue; }
-        [self.changes addObject:(Change){.isArray = YES, .at = i, .one = self.arrays[i].isConst, .other = YES}]; self.arrays[i].isAlone = NO;
-    }
-}
-- (void)fix:(String *)x
-{
-    for (UInteger i = 0; i < self.locals.count; i++) {
-        if (!self.locals[i].isFree || ![Ways is:self.locals[i].name in:x]) { continue; }
-        [self.changes addObject:(Change){.at = i, .one = YES}]; self.locals[i].isFree = NO;
-    }
-    for (UInteger i = 0; i < self.arrays.count; i++) {
-        if (self.arrays[i].isConst || ![Ways is:self.arrays[i].name in:x]) { continue; }
-        [self.changes addObject:(Change){.isArray = YES, .at = i, .one = NO, .other = self.arrays[i].isAlone}]; self.arrays[i].isConst = YES;
-    }
-    [self.fixed addObject:x];
-}
+- (void)bind:(String *)x type:(Number)t fixed:(BOOL)isConst alone:(BOOL)isAlone { [self.seen bind:x type:t fixed:isConst alone:isAlone level:self.pools]; }
 - (BOOL)isFresh:(String *)x
 {
-    BOOL taken = [self string:x] != nil || [self arrayOfStructs:x] != nil || [self local:x] > 0 || [self array:x] > 0 || [self isParam:x];
-    for (Fields *r in self.values) { if ([r.name isEqualToString:x]) { taken = YES; } }
+    BOOL taken = [self.seen string:x] != nil || [self.seen arrayOfStructs:x] != nil || [self.seen local:x] > 0 || [self.seen array:x] > 0 || [self isParam:x];
+    for (Fields *r in self.seen.values) { if ([r.name isEqualToString:x]) { taken = YES; } }
     for (String *k in self.constants) { if ([k isEqualToString:x]) { taken = YES; } }
     if (taken) { [self wrong:[String stringWithFormat:@"`%@` is already defined", x]]; }
     return !taken;
 }
 - (BOOL)isStill:(String *)x
 {
-    for (UInteger i = self.walked.count; i > 0; i--) {
-        String *w = self.walked[i - 1];
+    for (UInteger i = self.seen.walked.count; i > 0; i--) {
+        String *w = self.seen.walked[i - 1];
         if (![Ways is:w in:x] && ![Ways is:x in:w]) { continue; }
         String *said = [Plainly beforeDollar:w];
         [self wrong:[String stringWithFormat:@"`%@` cannot change while `for (… in %@)` goes through it", said, said] note:@"collect the changes, and make them after the loop"];
@@ -427,48 +296,27 @@
     return YES;
 }
 
-- (UInteger)local:(String *)x { for (UInteger i = self.locals.count; i > 0; i--) { if ([self.locals[i - 1].name isEqualToString:x]) { return i; } } return 0; }
-- (UInteger)array:(String *)x { for (UInteger i = self.arrays.count; i > 0; i--) { if ([self.arrays[i - 1].name isEqualToString:x]) { return i; } } return 0; }
-- (Number)typeOfLocal:(String *)x { UInteger k = [self local:x]; return k > 0 ? self.locals[k - 1].type : NoNumber; }
-- (String *)lengthOf:(String *)x
-{
-    for (UInteger i = self.lengths.count; i > 0; i--) { if ([self.lengths[i - 1].first isEqualToString:x]) { return self.lengths[i - 1].second; } }
-    return @"";
-}
-- (BOOL)isBound:(String *)x { for (Count c in self.levels) { if ([c.name isEqualToString:x]) { return YES; } } return NO; }
 - (BOOL)isParam:(String *)x { for (Param *p in self.sig.params) { if ([p.name isEqualToString:x]) { return YES; } } return NO; }
 - (BOOL)isOwnArray:(String *)x
 {
     BOOL isFixed = NO;
-    for (String *f in self.fixed) { if ([f isEqualToString:x]) { isFixed = YES; } }
+    for (String *f in self.seen.fixed) { if ([f isEqualToString:x]) { isFixed = YES; } }
     if (!isFixed || [self isParam:x]) { return NO; }
-    for (Bound b in self.arrays) { if ([Ways is:b.name in:x] && [self isBound:b.name]) { return YES; } }
+    for (Bound b in self.seen.arrays) { if ([Ways is:b.name in:x] && [self.seen isBound:b.name]) { return YES; } }
     return NO;
 }
-- (Fields *)arrayOfStructs:(String *)x { for (UInteger i = self.records.count; i > 0; i--) { if ([self.records[i - 1].name isEqualToString:x]) { return self.records[i - 1]; } } return nil; }
-- (Fields *)record:(String *)x { return [self among:self.records find:x]; }
-- (Fields *)valueNamed:(String *)x { return [self among:self.values find:x]; }
-- (Stretch *)string:(String *)x { for (UInteger i = self.strings.count; i > 0; i--) { if ([self.strings[i - 1].name isEqualToString:x]) { return self.strings[i - 1]; } } return nil; }
+- (Fields *)record:(String *)x { return [self among:self.seen.records find:x]; }
+- (Fields *)valueNamed:(String *)x { return [self among:self.seen.values find:x]; }
 - (Stretch *)view:(Expr *)e
 {
-    if (e.kind == VarExpr) { return [self string:e.name]; }
+    if (e.kind == VarExpr) { return [self.seen string:e.name]; }
     if (e.kind != TextExpr) { return nil; }
     for (NamePair l in self.literals) { if ([l.first isEqualToString:e.name]) { return [Stretch named:@"" in:l.second from:nil length:[Expr make:IntExpr number:e.name.length]]; } }
     return nil;
 }
-- (String *)grown:(String *)x
-{
-    for (UInteger i = self.growing.count; i > 0; i--) {
-        String *g = self.growing[i - 1].name;
-        if ([g isEqualToString:x]) { return g; }
-        if (![Ways is:x in:g]) { continue; }
-        for (Fields *r in self.records) { if ([r.name isEqualToString:g] && [r has:x]) { return g; } }
-    }
-    return @"";
-}
 - (String *)firstOf:(String *)x
 {
-    Fields *r = [self arrayOfStructs:x];
+    Fields *r = [self.seen arrayOfStructs:x];
     if (r == nil || r.all.count == 0) { return x; }
     return [r field:r.all[0].name];
 }
@@ -507,12 +355,12 @@
 }
 - (String *)typeNamed:(String *)x
 {
-    if ([self string:x]) { return @"Wyve$String"; }
+    if ([self.seen string:x]) { return @"Wyve$String"; }
     Fields *r = [self valueNamed:x];
     if (r == nil) { r = [self record:x]; }
     return r == nil ? x : r.type;
 }
-- (BOOL)isValue:(String *)x { return [self string:x] != nil || [self valueNamed:x] != nil || [self record:x] != nil; }
+- (BOOL)isValue:(String *)x { return [self.seen string:x] != nil || [self valueNamed:x] != nil || [self record:x] != nil; }
 
 - (BOOL)mayCall:(Sig *)s { return !s.isPrivate || s.line >> 32 == self.line >> 32; }
 - (UInteger)callee:(String *)selector of:(String *)type method:(BOOL)isMethod
@@ -580,7 +428,7 @@
 - (BOOL)makesText:(Expr *)e
 {
     if (e.kind == CallExpr) {
-        if ([Plainly givesText:e.selector] && ([e.name isEqualToString:@"Wyve$String"] || [self string:e.name] != nil)) { return YES; }
+        if ([Plainly givesText:e.selector] && ([e.name isEqualToString:@"Wyve$String"] || [self.seen string:e.name] != nil)) { return YES; }
         Sig *s = [self sig:e.selector named:e.name];
         return s != nil && s.gift == StringGiven;
     }
@@ -600,11 +448,11 @@
         case DoubleExpr: return DoubleNumber;
         case BoolExpr: case NotExpr: return BoolNumber;
         case FmaExpr: for (Expr *p in e.parts) { if ([self typeOf:p] == DoubleNumber) { return DoubleNumber; } } return FloatNumber;
-        case VarExpr: return [e.name hasSuffix:@".#"] ? UInt64Number : [self typeOfLocal:e.name];
+        case VarExpr: return [e.name hasSuffix:@".#"] ? UInt64Number : [self.seen typeOfLocal:e.name];
         case IndexExpr: {
-            if ([self string:e.name]) { return ByteNumber; }
-            UInteger k = [self array:e.name];
-            return k > 0 ? self.arrays[k - 1].type : NoNumber;
+            if ([self.seen string:e.name]) { return ByteNumber; }
+            UInteger k = [self.seen array:e.name];
+            return k > 0 ? self.seen.arrays[k - 1].type : NoNumber;
         }
         case NegExpr: return [self typeOf:e.parts[0]];
         case CastExpr: return e.type;
