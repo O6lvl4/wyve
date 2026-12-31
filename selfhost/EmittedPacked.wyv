@@ -6,6 +6,7 @@
 #import "Typed.wyv"
 #import "Sweep.wyv"
 #import "Worded.wyv"
+#import "Windows.wyv"
 
 /// Where a sum stands: the next round, what the numbers so far have in common, and the sum
 @interface SumSoFar : Object
@@ -587,6 +588,7 @@
 }
 + (String *)of:(String *)how arm:(BOOL)arm x86:(BOOL)x86
 {
+    if ([Windows widthOf:how] > 0) { return [Windows of:[Windows widthOf:how] arm:arm]; }
     if ([Worded fieldsIn:how] > 0) { return [PackedLines fields:how arm:arm]; }
     PackedLines *w = [[PackedLines alloc] init]; BOOL isFew = [how hasPrefix:@"few_"]; BOOL isSpan = [how hasPrefix:@"span_"]; BOOL isDot = [how isEqualToString:@"dot"]; String *words = [Worded ofGroup:how]; UInteger by = 1;
     if (words.length < how.length) { by = (UInteger)(how[2] - '0'); }
