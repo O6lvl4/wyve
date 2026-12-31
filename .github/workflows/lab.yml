@@ -14,4 +14,6 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
-          for x in "a v3" "c v3" "a native" "c native"; do set -- $x; m=$2; [ $m = v3 ] && m=x86-64-v3; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=$m -w -c -x ir $1.ll -o n.o; clang -O2 -w m.c n.o -o m && ./m $1-$2; done
+          b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f.ll -o n.o; clang -O2 -w m.c n.o -o $n; ./$n $n; }
+          b small-v3 small -march=x86-64-v3; b many-v3 many -march=x86-64-v3; b small-native small -march=native; b many-native many -march=native; b many-no512 many -march=native -mno-avx512f; b many-256 many -march=native -mprefer-vector-width=256; b small-256 small -march=native -mprefer-vector-width=256
+          for f in small-v3 many-native; do objdump -d --no-show-raw-insn $f | awk '/<W_all/{p=1} /^$/{p=0} p' | grep -nE 'div|cvt|ermq|insert|gather' | awk '{$2="";print "row '$f'",$0}' | head -28; done
