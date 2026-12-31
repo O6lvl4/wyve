@@ -10,9 +10,9 @@
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
+#import "../Instead.wyv"
 #import "../Holds.wyv"
 #import "../Subscripts.wyv"
-#import "Called.wyv"
 
 /// An argument that is such an array: which one, the variable that it is in, the path from there, and the subscripts
 @interface Lent : Object
@@ -308,7 +308,7 @@
         } else {
             Expr *way = [Holds way:there with:ways in:scope of:self.program];
             if (!way) { self.scope = was; return nil; }
-            [Called instead:r way:way body:body.body in:self.program out:next.body];
+            [[Instead in:self.program] write:body.body from:0 name:r way:way out:next.body];
         }
         body = next;
     }
