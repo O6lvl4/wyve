@@ -1,2 +1,2 @@
 // Why something could not be done.
-typedef enum : int { NotFound = 1, NotReadable = 2, NotANumber = 3 } Error;
+typedef enum : int { NotFound = 1, NotReadable = 2, NotANumber = 3, NotValid = 4, WrongType = 5, TooComplex = 6 } Error;

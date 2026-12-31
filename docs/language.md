@@ -1400,7 +1400,7 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `value` can only be read where `ok` was asked and was `YES`, or `error` was 0. Anywhere else it is an error when compiling. After
   the variable got another result it has to be asked again.
 - A result that nobody looks at is an error too.
-- `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
+- `error` is an `Error`: `NotFound`, `NotReadable`, `NotANumber`, `NotValid`, `WrongType` or `TooComplex`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
 It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
@@ -1566,6 +1566,37 @@ It has what an `NSDate` has: `dateWithTimeIntervalSince1970:`, `timeIntervalSinc
 `isEqualToDate:`, `earlierDate:`, `laterDate:` and so on. `description` is in UTC, and uses today's calendar also for days before it began in 1582, where
 Foundation does not. There are no other formats and no time zones yet. The clock of a date can be set back while a program runs: `ProcessInfo.systemUptime` only goes
 forward, and is better to measure how long something takes.
+
+`Data` is bytes that do not change, of a file or for one, with any byte in it. It is a value, too: `Data *d` and `Data d` are the same.
+
+```objc
+Result<Data *> *file = [Data dataWithContentsOfFile:@"a.png"];
+if (!file.ok) { return 1; }
+Data *d = file.value;                                  // copies nothing
+Log(@"%zu %d", d.length, (int)d.bytes[0]);             // past the end the program stops
+for (Byte b in d.bytes) { … }
+Data *head = [d subdataWithRange:MakeRange(0, 8)];
+
+MutableArray<Byte> *m = [MutableArray array];          // to change bytes, where Foundation has `NSMutableData`
+[m addObjectsFromArray:head.bytes];
+m[0] = 7;
+BOOL wrote = [[Data dataWithBytes:m length:m.count] writeToFile:@"b.bin"];
+```
+
+| | |
+|---|---|
+| `[Data data]`, `[Data dataWithBytes:bytes length:n]` | None, and a copy of those |
+| `[Data dataWithContentsOfFile:path]` | A `Result<Data *> *` with the whole file, `NotReadable`, or `TooComplex` for 256 MB and more |
+| `[d writeToFile:path]` | `NO` if not all of it could be written |
+| `[d isEqualToData:other]`, `[d subdataWithRange:range]` | |
+| `[text dataUsingEncoding:UTF8StringEncoding]` | The bytes of a string |
+| `[String stringWithData:d encoding:UTF8StringEncoding]` | A `Result<String *> *`, which is `NotValid` if that is no UTF-8 |
+| `[d base64EncodedString]`, `[Data dataWithBase64EncodedString:text]` | Base64, with `=` at the end. The second is a `Result<Data *> *`, and `NotValid` for any other character, also a line break |
+| `[d hexString]`, `[Data dataWithHexString:text]` | `00ff`, as above. Foundation does not have these |
+
+Two things are not as in Foundation. `d.bytes` is an `Array<Byte> *`, where it has a `const void *`: `d.bytes[i]` is what it is there after a cast to
+`const Byte *`, and the array has all that others have. And there is no `NSMutableData`: a `MutableArray<Byte> *` does all of that, and two names for one are
+the same array, as they are the same object there.
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
