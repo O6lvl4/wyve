@@ -17,7 +17,7 @@
 
 /// Dictionaries of strings. `$text` is a string that is a value of one, as a struct. `$given` is the struct in which a method that can make an array
 /// longer returns a string; it owns none, as it is only passed on.
-@interface Boxed : Object
+@interface Boxed
 + (void)run:(Flat *)p;
 /// Is it a dictionary of these, whatever its keys are?
 + (BOOL)isBoxes:(String *)type;
