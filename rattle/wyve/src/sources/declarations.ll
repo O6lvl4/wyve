@@ -244,6 +244,8 @@ declare ptr @realloc(ptr, i64)
 declare i32 @nanosleep(ptr, ptr)
 ;;;; @llvm.aarch64.neon.uaddlp.v2i64.v4i32
 declare <2 x i64> @llvm.aarch64.neon.uaddlp.v2i64.v4i32(<4 x i32>)
+;;;; @llvm.vector.reduce.or.v2i64
+declare i64 @llvm.vector.reduce.or.v2i64(<2 x i64>)
 ;;;; @llvm.vector.reduce.or.v8i32
 declare i32 @llvm.vector.reduce.or.v8i32(<8 x i32>)
 ;;;; @llvm.vector.reduce.add.v8i32

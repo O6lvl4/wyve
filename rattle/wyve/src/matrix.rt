@@ -5,6 +5,7 @@
 use crate::elab::factors;
 use crate::tree::*;
 use crate::typed::*;
+use crate::walk::lookup;
 
 fn uv(x: &str) -> Val {
     var(Number::UInt64, x)
@@ -251,16 +252,21 @@ pub struct Scan {
     pub any: bool,
 }
 
+/// The test of the elements at `i`, of `n`.
+fn question(i: &str, n: &str, t: &Test) -> Val {
+    let byte = Number::Byte;
+    let element = |a: &String| Val::Load(byte, a.clone(), String::from(n), Box::new(uv(i)));
+    let rhs = match &t.rhs {
+        Against::Array(b) => element(b),
+        Against::Var(x) => var(byte, x),
+        Against::Byte(v) => Val::Lit(byte, *v as u64),
+    };
+    cmp(byte, t.op, element(&t.arr), rhs)
+}
+
 impl Scan {
     fn asked(&self, t: &Test, then: Code) -> Code {
-        let byte = Number::Byte;
-        let element = |a: &String| Val::Load(byte, a.clone(), self.n.clone(), Box::new(uv(&self.i)));
-        let rhs = match &t.rhs {
-            Against::Array(b) => element(b),
-            Against::Var(x) => var(byte, x),
-            Against::Byte(v) => Val::Lit(byte, *v as u64),
-        };
-        branch(cmp(byte, t.op, element(&t.arr), rhs), then, Code::Skip)
+        branch(question(&self.i, &self.n, t), then, Code::Skip)
     }
 
     fn found(&self) -> Code {
@@ -283,12 +289,17 @@ impl Scan {
     }
 
     fn fits(&self, f: &Fun) -> bool {
+        self.fits_for(f, Number::UInt64)
+    }
+
+    /// `t`: what it returns
+    fn fits_for(&self, f: &Fun, t: Number) -> bool {
         let known = |a: &String| f.bounds.iter().any(|b| b.0 == *a && b.1 == self.n);
         let has = |t: &Test| known(&t.arr) && match &t.rhs {
             Against::Array(b) => known(b),
             _ => true,
         };
-        f.hands.is_empty() && f.gives.is_none() && f.ret == Some(Number::UInt64) && f.bufs.is_empty() && !self.tests.is_empty()
+        f.hands.is_empty() && f.gives.is_none() && f.ret == Some(t) && f.bufs.is_empty() && !self.tests.is_empty()
             && self.i != self.n && factors(&self.n).is_none() && self.n != "1" && self.tests.iter().all(|t| has(t))
     }
 }
@@ -332,20 +343,26 @@ fn scan_in(s: &Code) -> Option<Scan> {
 fn tests_in(s: &Code) -> Option<Vec<Test>> {
     let mut tests = Vec::new();
     let mut at = s;
-    while let Code::If(Val::Cmp(Number::Byte, op, a, r), b, none) = at {
+    while let Code::If(c, b, none) = at {
         if **none != Code::Skip {
             return None;
         }
-        let rhs = match &**r {
-            Val::Load(_, b, _, _) => Against::Array(b.clone()),
-            Val::Var(_, x) => Against::Var(x.clone()),
-            Val::Lit(_, v) => Against::Byte(*v as u8),
-            _ => return None,
-        };
-        tests.push(Test { arr: loaded(a)?, op: *op, rhs });
+        let Some(t) = test_of(c) else { break };
+        tests.push(t);
         at = b;
     }
     if matches!(at, Code::RetVal(_, _)) { Some(tests) } else { None }
+}
+
+fn test_of(c: &Val) -> Option<Test> {
+    let Val::Cmp(Number::Byte, op, a, r) = c else { return None };
+    let rhs = match &**r {
+        Val::Load(_, b, _, _) => Against::Array(b.clone()),
+        Val::Var(_, x) => Against::Var(x.clone()),
+        Val::Lit(_, v) => Against::Byte(*v as u8),
+        _ => return None,
+    };
+    Some(Test { arr: loaded(a)?, op: *op, rhs })
 }
 
 pub fn scan(f: &Fun) -> Option<Scan> {
@@ -355,8 +372,57 @@ pub fn scan(f: &Fun) -> Option<Scan> {
     scan_in(&f.body).filter(|u| u.is_body(&f.body) && u.fits(f))
 }
 
+/// `UInt64 m = 0; for i < n: if (tests) m |= (UInt64)1 << i;` and then `return m;`: a bit for each of the first 64 for which
+/// one of the tests holds. The loop stops the program if one behind them does.
+pub fn marks(f: &Fun) -> Option<Scan> {
+    if !matches!(f.accel, Some(Accel::Scan | Accel::Near | Accel::Order)) {
+        return None;
+    }
+    let (Code::Seq(first, rest), Some(t)) = (&f.body, f.ret) else { return None };
+    let (Code::Set(_, m, Val::Lit(_, 0)), Code::Seq(turns, last)) = (&**first, &**rest) else { return None };
+    let (i, n, round) = counted(turns)?;
+    let mark = |by: Val| Code::Set(t, m.clone(), Val::Bin(t, Op::BitOr, Box::new(var(t, m)), Box::new(Val::Bin(t, Op::Shl, Box::new(Val::Lit(t, 1)), Box::new(by)))));
+    // on a machine of 32 bits the place is widened for it
+    let marked = [mark(uv(&i)), mark(Val::Conv(Number::UInt64, t, Box::new(uv(&i))))];
+    let test = |c: &Val| test_of(c).filter(|t| question(&i, &n, t) == *c);
+    let tests = any_in(round, &marked, &test)?;
+    let is_apart = i != *m && n != *m && !f.params.iter().any(|p| p.name == *m || p.name == i);
+    let is_that = matches!(t, Number::UInt64 | Number::Wide) && **last == Code::RetVal(t, var(t, m)) && **turns == count(&i, &n, round.clone());
+    let u = Scan { i, n, tests, any: true };
+    if is_apart && is_that && u.fits_for(f, t) { Some(u) } else { None }
+}
+
+/// The tests of which one has to hold for `marked`, which is all that a round does. `a || b` is asked by way of a variable: it is `a`, and
+/// if that is not so, it is `b`.
+fn any_in(round: &Code, marked: &[Code], test: &dyn Fn(&Val) -> Option<Test>) -> Option<Vec<Test>> {
+    let mut held: Vec<(String, Vec<Test>)> = Vec::new();
+    let mut out = Vec::new();
+    for s in steps(round) {
+        match s {
+            Code::Set(Number::Bool, x, e) => {
+                let all = match e {
+                    Val::Var(_, y) => lookup(&held, y)?.clone(),
+                    e => vec![test(e)?],
+                };
+                held.retain(|h| h.0 != *x);
+                held.push((x.clone(), all));
+            }
+            Code::If(Val::Var(_, x), a, b) if **a == Code::Skip => match &**b {
+                Code::Set(Number::Bool, y, e) if x == y => held.iter_mut().find(|h| h.0 == *x)?.1.push(test(e)?),
+                _ => return None,
+            },
+            Code::If(c, a, b) if **b == Code::Skip && marked.contains(&**a) => match c {
+                Val::Var(_, x) => out.extend(lookup(&held, x)?.iter().cloned()),
+                c => out.push(test(c)?),
+            },
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
 pub fn is_scan(f: &Fun) -> bool {
-    scan(f).is_some()
+    scan(f).is_some() || marks(f).is_some()
 }
 
 /// Does the matrix unit have a program for it?

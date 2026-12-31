@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
+use crate::packed::{enough, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -33,6 +33,9 @@ const SWEEP: u64 = 1024;
 const SURE: u64 = 256;
 /// The first run of a longer one is so short: if some are below 0 it is likely that one of these is.
 const TRY: u64 = 64;
+/// The same for numbers with 64 bits, of which so few tell enough of the signs
+const LONG_SURE: u64 = 100;
+const LONG_TRY: u64 = 4;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
 /// Stores of up to so many have a way of their own on x86. With more, what LLVM does with the ones at the end hardly counts, and where
@@ -49,6 +52,8 @@ const LARGE: &str = ".large";
 const BIG: &str = ".big";
 const BIG_NOTE: &str = ".big.note";
 const BIG_FROM: &str = ".big.from";
+/// How large the factors are where products are added up: from -2^25 to 2^25, 1024 products come to no more than 2^60
+pub const BIG_FACTOR: &str = ".big.factor";
 /// The rounds of a loop that goes down, or up by more than one: which one it is, how many there are, and where `i` began
 const TURN: &str = ".turn";
 const TURNS: &str = ".turns";
@@ -852,6 +857,23 @@ impl<'a> Sweep<'a> {
                     self.ends.push(put(U, x, Val::Conv(WORD, U, Box::new(uv(&sum)))));
                 }
                 set_word(&sum, bin(Op::Wrap, uv(&sum), Val::Conv(U, WORD, Box::new(e))))
+            }
+            Code::Set(L, x, e) if self.big.as_ref() == Some(x) && factors_of(added(x, e)).is_some() => {
+                let (a, b) = factors_of(added(x, e))?;
+                self.factors = true;
+                let mut both = Vec::new();
+                for f in [a, b] {
+                    let f = self.calm(f)?;
+                    let f = self.named(L, f);
+                    let size = of(L, Op::Wrap, f.clone(), lit(L, 1 << 25));
+                    self.before.push(put(L, BIG_FACTOR, of(L, Op::BitOr, var(L, BIG_FACTOR), size)));
+                    // x86 multiplies the low halves with one instruction, and whole ones with several: that is asked for by
+                    // taking the low half with its sign, the same number if it is small
+                    let half = |f: Val| of(L, Op::Shr, of(L, Op::WrapMul, f, lit(L, 1 << 32)), lit(L, 32));
+                    both.push(if self.pairs { f } else { self.named(L, half(f)) });
+                }
+                let b = both.pop()?;
+                put(L, BIG, of(L, Op::Wrap, var(L, BIG), of(L, Op::WrapMul, both.pop()?, b)))
             }
             Code::Set(t @ (L | WORD), x, e) if self.big.as_ref() == Some(x) => {
                 let e = self.calm(added(x, e)?)?;
@@ -1720,18 +1742,51 @@ fn set_word(x: &str, e: Val) -> Code {
     put(WORD, x, e)
 }
 
-/// The rounds of a loop that adds up numbers with 64 bits, 1024 at a time. If all of these are from -2^51 to 2^51 their sum is from
-/// -2^61 to 2^61, and so is each on the way. If not, or if `s` is close to where it ends, the row is taken as it is.
+/// Two factors of 64 bits, neither of which is known.
+fn factors_of(e: Option<&Val>) -> Option<(&Val, &Val)> {
+    match e {
+        Some(Val::Bin(L, Op::Mul, a, b)) if !matches!(**a, Val::Lit(_, _)) && !matches!(**b, Val::Lit(_, _)) => Some((&**a, &**b)),
+        _ => None,
+    }
+}
+
+/// The sum of a row in 64 bits, with a note of how large its numbers are: if they are small, no order of them could overflow. If
+/// not, the row is taken once more, one after the other. A long one tries first whether none is below 0, as one step less tells that.
 fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
     let t = w.set[0].0;
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
-    let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SWEEP)));
-    let first = vec![set_word(END, end), set_word(BIG_FROM, uv(i)), put(t, BIG, lit(t, 0)), put(t, BIG_NOTE, lit(t, 0)), repeat(below(END), body.clone())];
+    let left = || bin(Op::WrapSub, uv(UNTIL), uv(i));
+    let end = bin(Op::Wrap, uv(i), bin(Op::Min, left(), uv(CAP)));
     let slowly = seq(set_word(i, uv(BIG_FROM)), repeat(below(END), b.clone()));
     let fine = put(t, s, of(t, Op::Wrap, var(t, s), var(t, BIG)));
     let near = if t == L { cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0)) } else { cmp(WORD, Op::Lt, uv(s), u64_of(1 << 63)) };
-    let small = cmp(t, Op::Eq, of(t, Op::BitAnd, var(t, BIG_NOTE), lit(t, !((1u64 << 52) - 1))), lit(t, 0));
-    repeat(below(UNTIL), all_then(first, branch(small, branch(near, fine, slowly.clone()), slowly)))
+    let (note, bits) = if w.factors { (BIG_FACTOR, Some(26)) } else { (BIG_NOTE, None) };
+    let small = |most: u32| cmp(t, Op::Eq, of(t, Op::BitAnd, var(t, note), lit(t, !((1u64 << bits.unwrap_or(most)) - 1))), lit(t, 0));
+    let first = |then: Code| all_then(vec![set_word(END, end.clone()), set_word(CAP, u64_of(SWEEP)), set_word(BIG_FROM, uv(i)), put(t, BIG, lit(t, 0)), put(t, note, lit(t, 0))], then);
+    let turns = |body: &Code, bits: u32, or: Code| seq(repeat(below(END), body.clone()), branch(small(bits), branch(near.clone(), fine.clone(), slowly.clone()), or));
+    let any = turns(body, 52, slowly.clone());
+    // on x86 it gained nothing for long rows, and cost a tenth or two for short ones
+    if t != L || w.factors || !w.pairs {
+        return seq(set_word(CAP, u64_of(SWEEP)), repeat(below(UNTIL), first(any)));
+    }
+    let is_long = cmp(WORD, Op::Ge, left(), u64_of(LONG_SURE));
+    let start = seq(set_word(KIND, u64_of(1)), branch(is_long, seq(set_word(KIND, u64_of(0)), set_word(CAP, u64_of(LONG_TRY))), Code::Skip));
+    let raised = turns(&without_room(body), 51, seq(set_word(i, uv(BIG_FROM)), set_word(KIND, u64_of(1))));
+    let turn = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), raised, any);
+    seq(set_word(CAP, u64_of(SWEEP)), seq(start, repeat(below(UNTIL), first(turn))))
+}
+
+/// The same with a note of the numbers as they are, where one below 0 looks like a large one.
+fn without_room(s: &Code) -> Code {
+    match s {
+        Code::Set(L, x, Val::Bin(L, Op::BitOr, a, e)) if x == BIG_NOTE => match &**e {
+            Val::Bin(L, Op::Wrap, e, _) => put(L, x, of(L, Op::BitOr, (**a).clone(), (**e).clone())),
+            _ => s.clone(),
+        },
+        Code::Seq(a, b) => seq(without_room(a), without_room(b)),
+        Code::If(c, a, b) => branch(c.clone(), without_room(a), without_room(b)),
+        s => s.clone(),
+    }
 }
 
 /// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are.
@@ -1910,6 +1965,11 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             words_of(f, w, a, out)?;
             out.math(*m)?;
         }
+        Val::Neg(T, a) => {
+            out.known(0);
+            words_of(f, w, a, out)?;
+            out.op(Op::Sub)?;
+        }
         Val::Bin(T, op, a, b) => {
             let mut steps = Vec::new();
             let x = steps_of(e, &mut steps);
@@ -1934,6 +1994,36 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             words_of(f, w, a, out)?;
             words_of(f, w, b, out)?;
             out.op(*op)?;
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// The words for `e`, a number of 64 bits or one without a sign, for which there are only sums and differences.
+fn other_words_of(f: &Fun, w: &mut Sweep, t: Number, e: &Val, out: &mut Words) -> Option<()> {
+    match e {
+        Val::Load(u, a, n, at) if *u == t => out.element(element_of(f, w, a, n, at)?),
+        Val::Lit(u, k) if *u == t => out.known_long(*k),
+        Val::Var(u, _) if *u == t && w.rests(e) => out.held(e),
+        Val::Neg(L, a) => {
+            out.known_long(0);
+            other_words_of(f, w, t, a, out)?;
+            out.op(Op::Sub)?;
+        }
+        Val::Bin(u, op @ (Op::Add | Op::Sub), a, b) if *u == t => {
+            other_words_of(f, w, t, a, out)?;
+            other_words_of(f, w, t, b, out)?;
+            out.op(*op)?;
+        }
+        // one way or the other round
+        Val::Bin(u, Op::Mul, a, b) if *u == t => {
+            let (x, k) = match (&**a, &**b) {
+                (x @ Val::Load(_, _, _, _), Val::Lit(_, k)) | (Val::Lit(_, k), x @ Val::Load(_, _, _, _)) if *k >= 2 && *k <= 5 => (x, *k as i32),
+                _ => return None,
+            };
+            other_words_of(f, w, t, x, out)?;
+            out.times(k);
         }
         _ => return None,
     }
@@ -2000,11 +2090,15 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
         _ => (None, one),
     };
     match one {
-        Code::Store(T, a, n, at, e) if w.totals.is_empty() => {
+        Code::Store(t, a, n, at, e) if w.totals.is_empty() && (*t == T || w.pairs && (*t == L || *t == U)) => {
             let to = element_of(f, w, a, n, at)?;
             let mut words = Words::new();
-            words_of(f, w, e, &mut words)?;
-            let how = words.text()?;
+            if *t == T {
+                words_of(f, w, e, &mut words)?;
+            } else {
+                other_words_of(f, w, *t, e, &mut words)?;
+            }
+            let how = named_for(*t, &words.text()?);
             if words.from.is_empty() {
                 return None;
             }
