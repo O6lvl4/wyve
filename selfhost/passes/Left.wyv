@@ -20,6 +20,7 @@
 + (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
 + (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
 + (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body;
++ (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line;
 + (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body;
 @end
 @implementation Left
@@ -73,6 +74,11 @@
     }
     return NO;
 }
+/// A small one is copied faster than it is asked about.
++ (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line
+{
+    Stmt *s = [Stmt when:[Expr make:GreaterEqual of:count and:[Expr make:IntExpr number:4096]] line:line]; [s.body addObject:[Stmt doing:e line:line]]; return s;
+}
 + (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body
 {
     MutableArray<Stmt *> *out = [MutableArray array];
@@ -81,9 +87,10 @@
         [new.body addObjectsFromArray:[Left statements:s.body]]; [new.other addObjectsFromArray:[Left statements:s.other]];
         String *x = [Left takenBy:s]; BOOL leaves = NO;
         if (x.length > 0) { leaves = [Left mayLeave:x at:i in:body]; }
-        if (leaves) { [out addObject:[Stmt doing:[Ways call:@"Wyve$Left" selector:@"leave:count:" with:@[[Ways variable:x], [Ways variable:[x stringByAppendingString:@".count"]]]] line:s.line]]; }
+        Expr *count = [Ways variable:[x stringByAppendingString:@".count"]];
+        if (leaves) { [out addObject:[Left large:count then:[Ways call:@"Wyve$Left" selector:@"leave:count:" with:@[[Ways variable:x], count]] line:s.line]]; }
         [out addObject:new];
-        if (leaves) { MutableArray<Expr *> *none = [MutableArray array]; [out addObject:[Stmt doing:[Ways call:@"Wyve$Left" selector:@"none" with:none] line:s.line]]; }
+        if (leaves) { MutableArray<Expr *> *none = [MutableArray array]; [out addObject:[Left large:count then:[Ways call:@"Wyve$Left" selector:@"none" with:none] line:s.line]]; }
     }
     return out;
 }

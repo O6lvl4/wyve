@@ -71,9 +71,8 @@ define weak_odr hidden void @Wyve$Left_copy_to_count_(ptr %from, ptr %to, i64 %n
   %same = icmp eq ptr %from, %to
   br i1 %same, label %done, label %copy
 copy:
-  call void @llvm.memmove.p0.p0.i64(ptr %to, ptr %from, i64 %n, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %n, i1 false)
   br label %done
 done:
   ret void
 }
-declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)

@@ -1,0 +1,56 @@
+# A Data of an array that nobody uses afterwards is not copied, and is one of its own all the same
+== run 0 a.wyv
+@interface K : Struct
+@property Data one;
+@property Data two;
+@end
+@interface T
++ (MutableArray<Byte> *)bytes:(UInteger)n from:(int)k;
++ (Data)give:(UInteger)n;
++ (UInteger)sum:(Data)d;
++ (UInteger)add:(Array<Byte> *)b;
++ (Data)keep:(MutableArray<Byte> *)b;
+@end
+@implementation T
++ (MutableArray<Byte> *)bytes:(UInteger)n from:(int)k { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; for (UInteger i = 0; i < n; i++) { b[i] = (Byte)((i * 7 + (UInteger)k) & 255); } return b; }
++ (Data)give:(UInteger)n { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i & 127); } Data d = [Data dataWithBytes:b length:n]; return d; }
++ (UInteger)sum:(Data)d { UInteger s = d.length; for (Byte x in d.bytes) { s = s * 31 + (UInteger)x; s = s & 1099511627775; } return s; }
++ (UInteger)add:(Array<Byte> *)b { UInteger s = 0; for (Byte x in b) { s += (UInteger)x; } return s; }
++ (Data)keep:(MutableArray<Byte> *)b { Data d = [Data dataWithBytes:b length:b.count]; b[0] = 255; return d; }
+@end
+int main(void)
+{
+    UInteger n = 5000;
+    MutableArray<Byte> *a = [MutableArray arrayWithLength:n]; a[3] = 9; Data da = [Data dataWithBytes:a length:n]; Log(@"left %zu", [T sum:da]);
+    MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[3] = 8; Data db = [Data dataWithBytes:b length:n]; Log(@"a second %zu %zu", [T sum:db], [T sum:da]);
+    MutableArray<Byte> *c = [MutableArray arrayWithLength:n]; Data dc = [Data dataWithBytes:c length:n]; c[5] = 77; Log(@"changed later %zu %d", [T sum:dc], (int)c[5]);
+    MutableArray<Byte> *r = [MutableArray arrayWithLength:n]; Data dr = [Data dataWithBytes:r length:n]; Log(@"read later %zu %zu", [T sum:dr], [T add:r]);
+    MutableArray<Byte> *s = [MutableArray arrayWithLength:n]; s[n - 1] = 5; Data ds = [Data dataWithBytes:s length:4097]; Log(@"a part %zu", [T sum:ds]);
+    MutableArray<Byte> *e = [MutableArray arrayWithLength:n]; int (^f)(int) = ^int(int x) { return (int)e[(UInteger)x]; }; e[1] = 4; Data de = [Data dataWithBytes:e length:n]; Log(@"a block %zu %d", [T sum:de], f(1));
+    MutableArray<Data> *all = [MutableArray array];
+    for (int i = 0; i < 6; i++) { MutableArray<Byte> *h = [MutableArray arrayWithLength:n + (UInteger)i]; h[(UInteger)i] = (Byte)(i + 1); Data dh = [Data dataWithBytes:h length:h.count]; [all addObject:dh]; String *t = [String stringWithFormat:@"%d", i]; if (t.length > 5) { return 1; } }
+    UInteger k = 0; for (Data x in all) { k = k * 3 + [T sum:x]; } Log(@"in a loop %zu", k);
+    MutableArray<Byte> *o = [MutableArray arrayWithLength:n]; for (int i = 0; i < 3; i++) { o[0] = (Byte)(i + 1); Data d1 = [Data dataWithBytes:o length:n]; [all addObject:d1]; } Log(@"made outside the loop %d %d %d", (int)all[6].bytes[0], (int)all[7].bytes[0], (int)all[8].bytes[0]);
+    Data out = [Data data]; @autoreleasepool { MutableArray<Byte> *q = [MutableArray arrayWithLength:n]; q[7] = 7; out = [Data dataWithBytes:q length:n]; } Log(@"out of a pool %zu", [T sum:out]);
+    Data w = [T give:n]; Data v = [T give:n + 1]; Log(@"given back %zu %zu %zu", [T sum:w], [T sum:v], [T sum:[T give:9]]);
+    MutableArray<Byte> *m = [T bytes:n from:2]; Data dm = [T keep:m]; Log(@"by a method %zu %d", [T sum:dm], (int)m[0]);
+    MutableArray<Byte> *u = [MutableArray array]; for (int i = 0; i < 9000; i++) { [u addObject:(Byte)(i & 63)]; } Data du = [Data dataWithBytes:u length:u.count]; Data dx = [du subdataWithRange:(Range){10, 5000}]; Log(@"grown %zu %zu", [T sum:du], [T sum:dx]);
+    K z = (K){.one = da, .two = db}; MutableArray<Byte> *y = [MutableArray arrayWithLength:n]; y[1] = 1; z.one = [Data dataWithBytes:y length:n]; Log(@"in a struct %zu %zu %zu", [T sum:z.one], [T sum:z.two], [T sum:da]);
+    MutableArray<Byte> *zero = [MutableArray arrayWithLength:n]; Log(@"zeros %zu; all again %zu %zu %zu %zu", [T add:zero], [T sum:da], [T sum:db], [T sum:dc], [T sum:du]);
+    return 0;
+}
+-- gives
+left 427500662545
+a second 987299956624 427500662545
+changed later 1067647798152 77
+read later 1067647798152 0
+a part 544183939103
+a block 943416916108 4
+in a loop 173969855114594
+made outside the loop 1 2 3
+out of a pool 958153259919
+given back 622983343436 344391097691 491465204379
+by a method 237245001188 255
+grown 39372154044 920869311052
+in a struct 761712170697 987299956624 427500662545
+zeros 0; all again 427500662545 987299956624 1067647798152 39372154044
