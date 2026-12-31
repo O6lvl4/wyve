@@ -2,6 +2,7 @@
 == run 0 a.wyv
 @interface Node : Object
 @property int key;
+@property (strong) Node *next;
 @property (weak) Node *seen;
 @end
 @implementation Node
@@ -29,9 +30,14 @@ int main(void)
         }
         there = 0; for (Node *w in all) { if (w.seen) { there++; } }
         Log(@"%d %zu %d", a.key, all.count, there < 50);
+        // the same one gets an owner and loses it in each turn: with a note for each time, this would take minutes
+        Node *p = [[Node alloc] init]; int s = 0;
+        for (int i = 0; i < 500000; i++) { @autoreleasepool { p.next = a; s += p.next.key % 7; p.next = nil; } }
+        Log(@"%d %d", s, a.key);
     }
     return 0;
 }
 -- gives
 999 999 1
 998 900 1
+2000000 998

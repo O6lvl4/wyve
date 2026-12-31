@@ -45,6 +45,8 @@
 @interface OpenPool : Object
 @property (copy) String *mark;
 @property (strong) MutableArray<Expr *> *kept;
+/// The mark from before the loop around it, or empty
+@property (copy) String *turns;
 @end
 @implementation OpenPool
 @end
@@ -326,7 +328,10 @@
 // statements
 - (BOOL)isGiven:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
 - (void)each:(String *)selector of:(Array<Expr *> *)all line:(UInteger)line out:(MutableArray<Stmt *> *)out;
-- (void)drain:(String *)mark keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+/// Is what is noted compared with what these variables have, and not counted meanwhile?
+- (BOOL)compares:(Array<Expr *> *)kept;
+/// `turns` is the mark from before the loop, or empty
+- (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
@@ -1565,13 +1570,14 @@
 }
 - (void)each:(String *)selector of:(Array<Expr *> *)all line:(UInteger)line out:(MutableArray<Stmt *> *)out { for (Expr *x in all) { [out addObject:[Stmt doing:[Things ask:selector with:@[x]] line:line]]; } }
 /// What was noted since the mark goes, but not what is in one of `kept`: on x86 that is compared, and else counted meanwhile.
-- (void)drain:(String *)mark keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out
+- (BOOL)compares:(Array<Expr *> *)kept { return self.program.x86 && kept.count > 0 && kept.count <= 4; }
+- (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
     Expr *at = [Ways variable:mark];
-    if (self.program.x86 && kept.count > 0 && kept.count <= 4) {
-        Expr *e = [Things ask:@"drain:but:and:and:and:" with:@[at]];
+    if ([self compares:kept]) {
+        Expr *e = [Things ask:@"drain:since:but:and:and:and:" with:@[at, [Ways variable:turns.length > 0 ? turns : mark]]];
         for (Expr *k in kept) { [e.parts addObject:k]; }
-        while (e.parts.count < 5) { [e.parts addObject:[Things number:0]]; }
+        while (e.parts.count < 6) { [e.parts addObject:[Things number:0]]; }
         [out addObject:[Stmt doing:e line:line]]; return;
     }
     [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:@"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
@@ -1777,8 +1783,9 @@
                 OpenPool *own = [[OpenPool alloc] init]; String *turns = self.turns; own.mark = [@".mark" stringByAppendingString:place]; own.kept = [MutableArray array]; [self seen:later into:own.kept];
                 MutableArray<OpenPool *> *open = [MutableArray array]; [open addObjectsFromArray:pools]; [open addObject:own];
                 MutableArray<Expr *> *nothing = [MutableArray array]; Expr *here = [Things ask:@"mark" with:nothing];
-                // where no variable sees an object, none stays
-                if (turns.length > 0 && own.kept.count > 0) {
+                own.turns = turns;
+                // where no variable sees an object, none stays, and what compares them asks by itself
+                if (turns.length > 0 && own.kept.count > 0 && ![self compares:own.kept]) {
                     String *now = [@".now" stringByAppendingString:place]; [new.body addObject:[Stmt declare:UInt64Number name:now of:here line:l]];
                     Expr *far = [Ways variable:[turns stringByReplacingOccurrencesOfString:@".mark" withString:@".far"]];
                     here = [Expr make:CondExpr of:[Expr make:Greater of:[Ways variable:now] and:far]]; [here.parts addObject:[Ways variable:turns]]; [here.parts addObject:[Ways variable:now]];
@@ -1786,13 +1793,13 @@
                 [new.body addObject:[Stmt declare:UInt64Number name:own.mark of:here line:l]];
                 self.turns = @"";
                 [self body:s.body pools:open from:from depth:depth + 1 after:later out:new.body]; self.turns = turns;
-                if (![Flow ends:s.body]) { [self drain:own.mark keep:own.kept line:s.body.count > 0 ? s.body[s.body.count - 1].line : l out:new.body]; }
+                if (![Flow ends:s.body]) { [self drain:own.mark since:turns keep:own.kept line:s.body.count > 0 ? s.body[s.body.count - 1].line : l out:new.body]; }
                 continue;
             }
-            case LeaveStmt: if (from < pools.count) { [self drain:pools[from].mark keep:pools[from].kept line:l out:out]; } break;
+            case LeaveStmt: if (from < pools.count) { [self drain:pools[from].mark since:pools[from].turns keep:pools[from].kept line:l out:out]; } break;
             case ReturnStmt:
                 if (s.exprs.count > 0) { [self returns:s name:[@".given" stringByAppendingString:place] pools:pools out:out]; continue; }
-                if (pools.count > 0) { MutableArray<Expr *> *nothing = [MutableArray array]; [self drain:pools[0].mark keep:nothing line:l out:out]; }
+                if (pools.count > 0) { MutableArray<Expr *> *nothing = [MutableArray array]; [self drain:pools[0].mark since:@"" keep:nothing line:l out:out]; }
                 break;
             default: break;
         }
@@ -1969,7 +1976,7 @@
     [out addObject:[Stmt declare:self.method.gift == NumberGiven ? self.method.number : UInt64Number name:given of:e line:l]];
     MutableArray<Expr *> *kept = [MutableArray array];
     if (object.length > 0) { [kept addObject:[Things address:[Ways variable:given] type:object]]; }
-    [self drain:pools[0].mark keep:kept line:l out:out];
+    [self drain:pools[0].mark since:@"" keep:kept line:l out:out];
     [out addObject:[[Stmt make:ReturnStmt name:@"" line:l] with:[Ways variable:given]]];
 }
 /// The objects that a block gets when it is made have a name of their own: `diesel$in$f` is what `diesel` was when `f` was made.
