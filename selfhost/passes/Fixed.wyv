@@ -8,7 +8,7 @@
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Holds.wyv"
-#import "Gridded.wyv"
+#import "../Subscripts.wyv"
 
 /// How many elements there are at the end of a path, 0 if that is no such array, and whether a subscript behind it is for an array on the way
 @interface End : Struct
