@@ -551,11 +551,11 @@
     if (!(a <= 1.0)) { return 0.0 / 0.0; }
     double z = (1.0 - a) * 0.5;
     double s = sqrt(z);
-    double r = [Wyve$Math arc:z];
-    if (x < 0.0) { return 0x1.921fb54442d18p1 - 2.0 * (s + (r * s - 0x1.1a62633145c07p-54)); }
-    double f = [Wyve$Bits toDouble:[Wyve$Bits ofDouble:s] & 0xFFFFFFFF00000000];
-    double c = s > 0.0 ? fma(-f, f, z) / (s + f) : 0.0;
-    return 2.0 * (f + fma(r, s, c));
+    double t = s + s;
+    // what twice the root is too small by, as in `asin`
+    double c = fma(-s, s, z) * [Wyve$Bits toDouble:0x7FDE6238502484BA - [Wyve$Bits ofDouble:s]];
+    double w = fma(t, [Wyve$Math arc:z], c);
+    return x < 0.0 ? 0x1.921fb54442d18p1 - (t + (w - 0x1.1a62633145c07p-53)) : t + w;
 }
 // Half of e^a and of s / e^a, for an `a` from 0 to 700, by one rest `d`: see `expd`. The powers of both come from the table, `v` and `u`, and
 // (v + u) cosh(d) + (v - u) sinh(d) is the sum, so nothing is divided

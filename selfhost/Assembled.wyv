@@ -507,6 +507,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
+    if ([self has:@"wyve_near_srem"] || [self has:@"wyve_near_urem"]) { [self add:[self source:@"near_rem.ll"]]; }
+    if ([self has:@"wyve_near_srem_short"] || [self has:@"wyve_near_urem_short"]) { [self add:[self source:@"near_rem_short.ll"]]; }
     if ([self has:@"wyve_loop_run"]) {
         // on a Mac the slower ones would be waited for
         if (self.isMac) { [self add:[self source:@"cores.ll"]]; }
@@ -535,7 +537,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; if ([how hasPrefix:@"tall"]) { [self add:[self source:[how stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]]]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
+        BOOL isSome = [how hasPrefix:@"tall_s"]; String *of = isSome ? @"tall_some" : how; String *t = [self source:[of stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]];
+        [self add:isSome ? [t stringByReplacingOccurrencesOfString:@"WHERE" withString:[how substringFromIndex:5]] : t]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
     if ([self has:@"wyve_few_sum"]) {
         // on Arm it tries first whether all numbers fit in 16 bits

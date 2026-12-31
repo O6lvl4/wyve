@@ -53,6 +53,11 @@
 /// The words after `by3_`, which stands before those for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
 /// which `x1` is the second number of each group
 + (String *)ofGroup:(String *)how;
+/// The words for the fields of structs that are all `int`s: `fields4_to0_x0_x2_add_to1_x1_x3_add` is `p.x += p.vx; p.y += p.vy;`, where a struct has four. How many it
+/// has, or 0 if it is not that
++ (UInteger)fieldsIn:(String *)how;
+/// Which of them are stored, and into `words` what each becomes
++ (MutableArray<UInteger> *)fieldsSet:(String *)how words:(MutableArray<String *> *)words;
 /// What the function is about
 + (Number)kindOf:(String *)how;
 @end
@@ -172,8 +177,22 @@
     for (String *w in [how componentsSeparatedByString:@"_"]) { for (String *x in @[@"add", @"sub", @"twice", @"abs", @"whole"]) { if ([w isEqualToString:x]) { steps += 1; } } }
     return steps;
 }
++ (UInteger)fieldsIn:(String *)how { return [how hasPrefix:@"fields"] ? (UInteger)(how[6] - '0') : 0; }
++ (MutableArray<UInteger> *)fieldsSet:(String *)how words:(MutableArray<String *> *)words
+{
+    MutableArray<UInteger> *set = [MutableArray array]; MutableArray<String *> *now = [MutableArray array];
+    if ([Worded fieldsIn:how] == 0) { return set; }
+    for (String *w in [[how substringFromIndex:8] componentsSeparatedByString:@"_"]) {
+        if (![w hasPrefix:@"to"]) { [now addObject:w]; continue; }
+        if (set.count > 0) { [words addObject:[now componentsJoinedByString:@"_"]]; [now removeAllObjects]; }
+        [set addObject:(UInteger)(w[2] - '0')];
+    }
+    [words addObject:[now componentsJoinedByString:@"_"]];
+    return set;
+}
 + (UInt64)enough:(String *)how
 {
+    if ([Worded fieldsIn:how] > 0) { return 64; }
     Number t = [Worded kindOf:how]; UInt64 steps = [Worded stepsIn:how]; BOOL whole = [how hasSuffix:@"whole"];
     if (t == Int64Number) { return steps == 1 && !whole ? 48 : 32; }
     if (t == UInt32Number) { return 192; }
