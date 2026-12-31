@@ -27,6 +27,8 @@
 @property Int64 marks;
 @property BOOL onArm;
 @property UInteger next;
+/// Which array each is, and how far on in it: see `nearIn:`
+@property (strong) MutableArray<UInt64> *near;
 /// How many are taken by one instruction
 @property UInteger each;
 /// The mark that is in use, as each of several waits only for itself
@@ -89,6 +91,8 @@
 /// The elements at `%i + k` of an array
 /// `i`: `%i0`, or another name of a place
 - (String *)loaded:(UInteger)x at:(String *)i;
+/// The vector number `k` of the array `x`, from `%i0` on or from another such name. `places` and `had` are what was read of arrays that are one
+- (String *)read:(UInteger)x from:(String *)i number:(UInteger)k places:(MutableArray<UInt64> *)places had:(MutableArray<String *> *)had;
 - (MutableArray<String *> *)elements:(UInteger)k;
 /// The first number of each of some groups from there on, the second of each, and so on
 - (MutableArray<String *> *)group:(String *)i by:(UInteger)by;
@@ -241,6 +245,14 @@
     String *at = [self set:[String stringWithFormat:@"getelementptr inbounds %@, ptr %%x%zu, i64 %@", [self element], x, i]];
     return [self set:[String stringWithFormat:@"load %@, ptr %@, align %zu", [self vector], at, [self size]]];
 }
+- (String *)read:(UInteger)x from:(String *)i number:(UInteger)k places:(MutableArray<UInt64> *)places had:(MutableArray<String *> *)had
+{
+    if (self.near.count == 0) { return [self loaded:x at:[String stringWithFormat:@"%%%@%zu", i, k]]; }
+    UInt64 of = self.near[2 * x]; UInt64 by = (UInt64)(k * self.each) + self.near[2 * x + 1]; UInt64 place = of * 4294967296 + by;
+    for (UInteger n = 0; n < places.count; n++) { if (places[n] == place) { return had[n]; } }
+    String *on = [self set:[String stringWithFormat:@"add i64 %%%@0, %llu", i, by]]; String *v = [self loaded:(UInteger)of at:on]; [places addObject:place]; [had addObject:v];
+    return v;
+}
 - (MutableArray<String *> *)elements:(UInteger)k
 {
     MutableArray<String *> *out = [MutableArray array];
@@ -249,10 +261,10 @@
 }
 - (MutableArray<String *> *)sixteen:(String *)i by:(UInteger)by with:(Array<String *> *)with
 {
-    MutableArray<String *> *gives = [MutableArray array];
+    MutableArray<String *> *gives = [MutableArray array]; MutableArray<UInt64> *places = [MutableArray array]; MutableArray<String *> *had = [MutableArray array];
     for (UInteger k = 0; k < 16 / self.each; k++) {
         String *at = [String stringWithFormat:@"%%%@%zu", i, k]; MutableArray<String *> *xs = [MutableArray array];
-        if (by > 1) { [xs addObjectsFromArray:[self group:at by:by]]; } else { for (UInteger x = 0; x < self.arrays; x++) { String *one = [self loaded:x at:at]; [xs addObject:one]; } }
+        if (by > 1) { [xs addObjectsFromArray:[self group:at by:by]]; } else { for (UInteger x = 0; x < self.arrays; x++) { String *one = [self read:x from:i number:k places:places had:had]; [xs addObject:one]; } }
         String *r = [self four:xs with:with]; [gives addObject:r];
     }
     return gives;
@@ -591,7 +603,8 @@
     if ([Windows widthOf:how] > 0) { return [Windows of:[Windows widthOf:how] arm:arm]; }
     if ([Worded fieldsIn:how] > 0) { return [PackedLines fields:how arm:arm]; }
     PackedLines *w = [[PackedLines alloc] init]; BOOL isFew = [how hasPrefix:@"few_"]; BOOL isSpan = [how hasPrefix:@"span_"]; BOOL isDot = [how isEqualToString:@"dot"]; String *words = [Worded ofGroup:how]; UInteger by = 1;
-    if (words.length < how.length) { by = (UInteger)(how[2] - '0'); }
+    if (words.length < how.length && ![how hasPrefix:@"near."]) { by = (UInteger)(how[2] - '0'); }
+    w.near = [Worded nearIn:how];
     w.type = [Worded kindOf:how]; w.onArm = arm && !isFew && !isSpan; w.each = w.type == Int64Number ? 2 : x86 && !isDot ? 8 : 4;
     if (isFew) { words = [how substringFromIndex:4]; } else if (isSpan) { words = [how substringFromIndex:5]; } else if ([words hasPrefix:@"long_"]) { words = [words substringFromIndex:5]; } else if ([words hasPrefix:@"unsigned_"]) { words = [words substringFromIndex:9]; }
     for (String *x in [words componentsSeparatedByString:@"_"]) { [w.words addObject:x]; }
