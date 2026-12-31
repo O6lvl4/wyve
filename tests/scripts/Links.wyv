@@ -1,0 +1,202 @@
+// Programs made at random with objects that own and see each other, along which they walk, and which they turn around.
+// What is owned has to be the same as in `Yard`. What is only seen may stay longer than there if a variable had it at the end of a pool, but is never gone earlier, and never another.
+
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Yard.wyv"
+
+@interface Links : Object
+@property (strong) Chance *r;
+/// 0: as it is. 1: the parameters are `id<Linked>`. 2: two types, and everything is an `id<Linked>`. 3: what sets a property is in a block
+@property UInteger way;
+@property Integer made;
+@property UInteger wrapped;
+@property (strong) Yard *yard;
+/// What a, b, c and d have, and `nil`
+@property (strong) MutableArray<Integer> *vars;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (Links *)seed:(UInteger)seed;
+- (Integer)key;
+- (Move *)move:(UInteger)deep;
+- (void)fill:(Move *)m deep:(UInteger)deep;
+/// Somewhere in `m`, a way out of a loop
+- (void)leave:(Move *)m;
+- (String *)name:(UInteger)v;
+- (String *)side:(UInteger)s;
+- (String *)make:(Integer)key;
+- (String *)kind;
+- (String *)inside:(String *)set;
+- (String *)say:(Move *)m;
+- (String *)body:(Move *)m;
+- (void)set:(UInteger)v to:(Integer)n;
+/// Runs it: 1 after a `break`, and 2 after a `continue`
+- (UInteger)run:(Move *)m;
+- (UInteger)runBody:(Move *)m;
+/// A pool ends
+- (void)ends;
+- (Integer)sum:(Integer)n deep:(Integer)deep;
+- (void)show:(UInteger)i;
+- (String *)types;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Links
+- (instancetype)init { self.yard = [[Yard alloc] init]; self.vars = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Links *)seed:(UInteger)seed { Links *l = [[Links alloc] init]; l.r = [Chance seed:seed]; l.way = seed % 4; return l; }
+- (Integer)key { self.made += 1; return self.made; }
+- (Move *)move:(UInteger)deep
+{
+    Move *m = [[Move alloc] init]; m.v = [self.r below:4]; m.w = [self.r below:4]; m.x = [self.r below:4]; m.side = [self.r below:2]; m.other = [self.r below:2];
+    UInteger k = [self.r below:12];
+    if (k <= 1) { m.kind = 0; m.n = [self key]; return m; }
+    if (k <= 5) { m.kind = k - 1; return m; }
+    if (k == 6) { m.kind = 5; m.n = [self key]; return m; }
+    if (k == 7) { m.kind = 6; m.n = [self key]; return m; }
+    if (k == 8) { m.kind = [self.r in:50] ? 7 : 8; return m; }
+    if (k == 9) { m.kind = 9; return m; }
+    if (deep < 2 && [self.r in:30]) { m.kind = 10; m.n = [self key]; m.pool = [self.r in:60]; [self fill:m deep:deep + 1]; [self leave:m]; return m; }
+    if (deep < 2 && [self.r in:60]) { m.kind = 11 + [self.r below:3]; m.n = [self key]; m.times = 1 + [self.r below:3]; [self fill:m deep:deep + 1]; return m; }
+    m.kind = 7; return m;
+}
+- (void)fill:(Move *)m deep:(UInteger)deep { UInteger many = 1 + [self.r below:3]; for (UInteger i = 0; i < many; i++) { Move *one = [self move:deep]; [m.body addObject:one]; } }
+- (void)leave:(Move *)m
+{
+    UInteger at = [self.r below:m.body.count + 1];
+    if (at < m.body.count && m.body[at].body.count > 0) { Move *in = m.body[at]; [self leave:in]; return; }
+    Move *l = [[Move alloc] init]; l.kind = 14; l.w = [self.r below:4]; l.x = [self.r in:50] ? 4 : [self.r below:4]; l.same = [self.r in:50]; l.out = [self.r in:50]; [m.body insertObject:l atIndex:at];
+}
+- (String *)name:(UInteger)v { Array<String *> *all = @[@"a", @"b", @"c", @"d", @"nil"]; return all[v]; }
+- (String *)side:(UInteger)s { return s == 0 ? @"left" : @"right"; }
+- (String *)make:(Integer)key { return [String stringWithFormat:@"[[%@ alloc] initWithKey:%ld]", self.way == 2 && key % 2 == 1 ? @"Twin" : @"Node", key]; }
+- (String *)kind { return self.way == 2 ? @"id<Linked> " : @"Node *"; }
+- (String *)inside:(String *)set
+{
+    if (self.way != 3) { return set; }
+    UInteger n = self.wrapped; self.wrapped += 1; if (n % 5 == 4) { return set; }
+    if (n % 2 == 1) { return [String stringWithFormat:@"[T run:^(int i) { %@ }];", set]; }
+    return [String stringWithFormat:@"void (^g%zu)(int) = ^(int i) { %@ }; g%zu(0);", n, set, n];
+}
+- (String *)body:(Move *)m { MutableString *out = [MutableString string]; for (Move *one in m.body) { [out appendFormat:@"%@\n", [self say:one]]; } return [out copy]; }
+- (String *)say:(Move *)m
+{
+    String *v = [self name:m.v]; String *w = [self name:m.w]; String *x = [self name:m.x]; String *side = [self side:m.side]; String *o = [self side:m.other]; String *back = [self side:1 - m.side]; String *type = [self kind];
+    switch (m.kind) {
+        case 0: return [String stringWithFormat:@"%@ = %@;", v, [self make:m.n]];
+        case 1: return [self inside:[String stringWithFormat:@"if (%@) { %@.%@ = %@; }", v, v, side, w]];
+        case 2: return [self inside:[String stringWithFormat:@"if (%@) { %@.seen = %@; }", v, v, w]];
+        case 3: return [String stringWithFormat:@"%@ = %@;", v, w];
+        case 4: return [String stringWithFormat:@"if (%@) { %@ = %@.%@; }", v, v, v, side];
+        case 5: return [String stringWithFormat:@"if (%@) { %@t%ld = %@; %@.%@ = t%ld; t%ld.%@ = %@; t%ld.seen = %@; }", v, type, m.n, [self make:m.n], v, side, m.n, m.n, o, w, m.n, x];
+        case 6: return [String stringWithFormat:@"if (%@) { %@r%ld = %@.%@; if (r%ld) { %@.%@ = r%ld.%@; r%ld.%@ = %@; %@ = r%ld; } }", v, type, m.n, v, side, m.n, v, side, m.n, back, m.n, back, v, v, m.n];
+        case 7: return [self inside:[String stringWithFormat:@"if (%@) { %@.%@ = nil; }", v, v, side]];
+        case 8: return [String stringWithFormat:@"%@ = nil;", v];
+        case 9: return [String stringWithFormat:@"%@ = [T pick:%@ or:%@];", v, w, x];
+        case 10: {
+            String *in = [self body:m]; if (m.pool) { in = [String stringWithFormat:@"@autoreleasepool {\n%@}\n", in]; }
+            return [String stringWithFormat:@"int n%ld = 0;\nfor (%@e%ld = %@; e%ld; e%ld = e%ld.%@) {\nn%ld++;\nif (n%ld == 4) { break; }\n%@}", m.n, type, m.n, v, m.n, m.n, m.n, side, m.n, m.n, in];
+        }
+        case 11: return [String stringWithFormat:@"@autoreleasepool {\n%@}", [self body:m]];
+        case 12: return [String stringWithFormat:@"for (int i%ld = 0; i%ld < %zu; i%ld++) {\n%@}", m.n, m.n, m.times, m.n, [self body:m]];
+        case 13: return [String stringWithFormat:@"if (%@ == %@) {\n%@}", w, x, [self body:m]];
+        default: return [String stringWithFormat:@"if (%@ %@ %@) { %@; }", w, m.same ? @"==" : @"!=", x, m.out ? @"break" : @"continue"];
+    }
+}
+- (void)set:(UInteger)v to:(Integer)n { [self.yard hold:n]; Integer old = self.vars[v]; self.vars[v] = n; [self.yard drop:old]; }
+- (void)ends { for (UInteger i = 0; i < 4; i++) { [self.yard keep:self.vars[i]]; } }
+- (UInteger)runBody:(Move *)m { for (Move *one in m.body) { UInteger how = [self run:one]; if (how > 0) { return how; } } return 0; }
+- (UInteger)run:(Move *)m
+{
+    Yard *y = self.yard; Integer v = self.vars[m.v]; Integer w = self.vars[m.w]; Integer x = self.vars[m.x];
+    switch (m.kind) {
+        case 0: [self set:m.v to:[y make:m.n places:2]]; return 0;
+        case 1: if (v > 0) { [y put:w in:v at:m.side]; } return 0;
+        case 2: if (v > 0) { [y let:v see:w]; } return 0;
+        case 3: [self set:m.v to:w]; return 0;
+        case 4: if (v > 0) { [self set:m.v to:[y at:v].has[m.side]]; } return 0;
+        case 5: { if (v == 0) { return 0; } Integer t = [y make:m.n places:2]; [y hold:t]; [y put:t in:v at:m.side]; [y put:w in:t at:m.other]; [y let:t see:x]; [y drop:t]; return 0; }
+        case 6: {
+            if (v == 0) { return 0; }
+            Integer t = [y at:v].has[m.side]; if (t == 0) { return 0; }
+            [y hold:t]; [y put:[y at:t].has[1 - m.side] in:v at:m.side]; [y put:v in:t at:1 - m.side]; [self set:m.v to:t]; [y drop:t]; return 0;
+        }
+        case 7: if (v > 0) { [y put:0 in:v at:m.side]; } return 0;
+        case 8: [self set:m.v to:0]; return 0;
+        case 9: {
+            Integer t = [y make:7 places:2]; [y hold:t]; [y put:w in:t at:0]; Integer back = t;
+            if (x > 0) { if ([y at:x].has[1] != w) { [y let:x see:t]; } if ([y at:x].key % 2 == 0) { back = [y at:x].has[1]; } }
+            [y keep:back]; [self ends]; [self set:m.v to:back]; [y drop:t]; return 0;
+        }
+        case 10: {
+            Integer e = v; [y hold:e]; UInteger rounds = 0;
+            while (e > 0) {
+                rounds += 1; if (rounds == 4) { break; }
+                [y keep:e]; UInteger how = [self runBody:m]; if (m.pool) { [self ends]; }
+                if (how == 1) { break; }
+                Integer next = [y at:e].has[m.side]; [y hold:next]; [y drop:e]; e = next;
+            }
+            [y drop:e]; return 0;
+        }
+        case 11: { UInteger how = [self runBody:m]; [self ends]; return how; }
+        case 12: for (UInteger i = 0; i < m.times; i++) { if ([self runBody:m] == 1) { break; } } return 0;
+        case 13: return w == x ? [self runBody:m] : 0;
+        default: return (w == x) == m.same ? (m.out ? 1 : 2) : 0;
+    }
+}
+- (Integer)sum:(Integer)n deep:(Integer)deep
+{
+    if (n == 0) { return 0; }
+    Cell *c = [self.yard at:n]; if (deep == 0) { return c.key; }
+    return (c.key * deep + 3 * [self sum:c.has[0] deep:deep - 1] + 5 * [self sum:c.has[1] deep:deep - 1]) % 100003;
+}
+- (void)show:(UInteger)i
+{
+    MutableString *line = [MutableString string]; [line appendFormat:@"%zu:", i]; for (UInteger v = 0; v < 4; v++) { [line appendFormat:@" %ld", [self sum:self.vars[v] deep:6]]; }
+    [line appendString:@" |"]; for (UInteger v = 0; v < 4; v++) { [line appendFormat:@" %@", [self.yard seen:self.vars[v] surely:YES]]; }
+    [self.wanted addObject:[line copy]];
+}
+- (String *)types
+{
+    MutableString *out = [MutableString string]; BOOL two = self.way == 2; String *type = [self kind];
+    if (self.way == 1) { [out appendString:@"@protocol Linked\n@property (readonly) int key;\n@property (strong) Node *right;\n@property (weak) Node *seen;\n- (int)sum:(int)deep;\n- (Node *)me;\n@end\n"]; }
+    if (two) { [out appendString:@"@protocol Linked\n@property int key;\n@property (strong) id<Linked> left;\n@property (strong) id<Linked> right;\n@property (weak) id<Linked> seen;\n- (int)sum:(int)deep;\n@end\n"]; }
+    for (UInteger i = 0; i < (two ? 2 : 1); i++) {
+        String *name = i == 0 ? @"Node" : @"Twin"; [out appendFormat:@"@interface %@ : Object%@\n", name, two || self.way == 1 ? @" <Linked>" : @""];
+        if (i == 1) { [out appendString:@"@property BOOL isTwin;\n"]; }
+        [out appendString:@"@property int key;\n"]; if (i == 1) { [out appendString:@"@property double more;\n"]; }
+        [out appendFormat:@"@property (nonatomic, strong) %@left;\n@property (nonatomic, strong) %@right;\n@property (nonatomic, weak) %@seen;\n", type, type, type];
+        [out appendString:@"- (instancetype)initWithKey:(int)key;\n- (int)sum:(int)deep;\n"]; if (self.way == 1) { [out appendString:@"- (Node *)me;\n"]; }
+        [out appendFormat:@"@end\n@implementation %@\n", name]; if (self.way == 1) { [out appendString:@"- (Node *)me { return self; }\n"]; }
+        [out appendString:@"- (instancetype)initWithKey:(int)key { self = [super init]; if (self) { _key = key; } return self; }\n"];
+        [out appendString:@"- (int)sum:(int)deep {\n    if (deep == 0) { return self.key; }\n    int all = self.key * deep;\n    if (self.left) { all += 3 * [self.left sum:deep - 1]; }\n"];
+        [out appendString:@"    if (self.right) { all += 5 * [self.right sum:deep - 1]; }\n    return all % 100003;\n}\n@end\n"];
+    }
+    return [out copy];
+}
+- (String *)program
+{
+    MutableString *steps = [MutableString string]; UInteger many = 4;
+    for (UInteger p = 0; p < many; p++) {
+        [self.vars removeAllObjects]; for (UInteger i = 0; i < 5; i++) { [self.vars addObject:0]; }
+        String *type = [self kind]; [self.wanted addObject:[String stringWithFormat:@"p%zu", p]];
+        [steps appendFormat:@"+ (void)p%zu\n{\n%@a; %@b = nil; %@c; %@d;\nLog(@\"p%zu\");\n", p, type, type, type, type, p]; UInteger pools = 4 + [self.r below:10];
+        for (UInteger i = 0; i < pools; i++) {
+            Move *all = [[Move alloc] init]; all.kind = 11; UInteger count = 1 + [self.r below:5]; for (UInteger k = 0; k < count; k++) { Move *one = [self move:0]; [all.body addObject:one]; }
+            [self run:all]; [self show:i]; [steps appendFormat:@"%@\n[T show:a and:b and:c and:d at:%zu];\n", [self say:all], i];
+        }
+        [steps appendString:@"}\n"];
+    }
+    String *given = self.way == 1 || self.way == 2 ? @"id<Linked>" : @"Node *"; String *back = self.way == 2 ? @"id<Linked>" : @"Node *"; MutableString *out = [MutableString string]; [out appendString:[self types]];
+    String *show = [String stringWithFormat:@"+ (void)show:(%@)a and:(%@)b and:(%@)c and:(%@)d at:(int)i", given, given, given, given]; String *pick = [String stringWithFormat:@"+ (%@)pick:(%@)a or:(%@)b", back, given, given];
+    [out appendFormat:@"@interface T\n%@;\n%@;\n", show, pick]; if (self.way == 3) { [out appendString:@"+ (void)run:(void (^)(int))body;\n"]; }
+    for (UInteger p = 0; p < many; p++) { [out appendFormat:@"+ (void)p%zu;\n", p]; }
+    [out appendString:@"@end\n@implementation T\n"];
+    if (self.way == 3) { [out appendString:@"+ (void)run:(void (^)(int))body { @autoreleasepool { Node *n = [[Node alloc] init]; n.key = 1; body(n.key); } }\n"]; }
+    [out appendFormat:@"%@\n{\n    @autoreleasepool {\n        int s[4]; int w[4];\n", show];
+    for (UInteger v = 0; v < 4; v++) { String *n = [self name:v]; [out appendFormat:@"        s[%zu] = 0; w[%zu] = 0; if (%@) { s[%zu] = [%@ sum:6]; if (%@.seen) { w[%zu] = %@.seen.key; } }\n", v, v, n, v, n, n, v, n]; }
+    [out appendString:@"        Log(@\"%d: %d %d %d %d | %d %d %d %d\", i, s[0], s[1], s[2], s[3], w[0], w[1], w[2], w[3]);\n    }\n}\n"]; String *a = self.way == 1 ? @"(a ? [a me] : nil)" : @"a";
+    [out appendFormat:@"%@\n{\n    @autoreleasepool {\n        %@n = %@;\n        n.left = %@;\n        if (b == nil) { return n; }\n        if (b.right != %@) { b.seen = n; }\n        return b.key %% 2 ? n : b.right;\n    }\n}\n", pick, [self kind], [self make:7], a, a];
+    [out appendString:steps]; [out appendString:@"@end\nint main(void)\n{\n    @autoreleasepool {\n"]; for (UInteger p = 0; p < many; p++) { [out appendFormat:@"        [T p%zu];\n", p]; }
+    [out appendString:@"    }\n    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end

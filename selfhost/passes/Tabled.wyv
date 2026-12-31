@@ -192,7 +192,11 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     Measured *m = [[Measured alloc] init]; m.program = p;
     for (Named *n in p.implementations) {
         for (Method *d in n.methods) {
-            m.structs = [MutableArray array]; [m find:d.body];
+            m.structs = [MutableArray array];
+            for (Param *q in d.sig.params) {
+                String *t = q.typeName; if (t.length > 0 && !q.isPointer && ![t hasPrefix:@"Wyve$"] && ![t hasPrefix:@"#"] && ![t containsString:@" "]) { [m.structs addObject:q.name]; }
+            }
+            [m find:d.body];
             MutableArray<Stmt *> *body = [MutableArray array]; [m statements:d.body out:body]; d.body = body;
         }
     }

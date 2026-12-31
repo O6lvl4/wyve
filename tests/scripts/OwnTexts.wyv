@@ -1,0 +1,181 @@
+// Programs made at random with strings as properties. What they print is the same whether each struct has its own, or a copy shares them: `(strong)` says the second.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface OwnTexts : Object
+@property (strong) Chance *r;
+@property UInteger names;
+@property (strong) MutableArray<String *> *lines;
+- (instancetype)init;
++ (OwnTexts *)seed:(UInteger)seed;
+- (String *)new;
+- (String *)person;
+- (String *)field;
+- (String *)literal;
+/// A string: of a struct, a part of one, what a method gives back, or a variable
+- (String *)text:(Array<String *> *)seen deep:(UInteger)deep;
+- (void)line:(String *)l;
+- (void)block:(UInteger)depth seen:(Array<String *> *)before;
++ (String *)head;
+- (String *)program;
+/// The same one, where copies share their strings
++ (String *)shared:(String *)program;
+@end
+@implementation OwnTexts
+- (instancetype)init { self.lines = [MutableArray array]; return self; }
++ (OwnTexts *)seed:(UInteger)seed { OwnTexts *o = [[OwnTexts alloc] init]; o.r = [Chance seed:seed]; return o; }
++ (String *)shared:(String *)program { return [program stringByReplacingOccurrencesOfString:@"@property String" withString:@"@property (strong) String"]; }
+- (String *)new { self.names += 1; return [String stringWithFormat:@"v%zu", self.names]; }
+- (String *)person { return [self.r pick:@[@"a", @"b", @"ps[0]", @"ps[1]", @"q.p"]]; }
+- (String *)field { return [self.r in:50] ? @"name" : @"more"; }
+- (String *)literal { MutableString *out = [MutableString string]; UInteger n = [self.r below:15]; for (UInteger i = 0; i < n; i++) { [out appendString:[self.r pick:@[@"a", @"b", @"c", @"d", @"e", @"f", @"g", @"h", @" "]]]; } return [String stringWithFormat:@"@\"%@\"", out]; }
+- (void)line:(String *)l { [self.lines addObject:l]; }
+- (String *)text:(Array<String *> *)seen deep:(UInteger)deep
+{
+    Chance *r = self.r; String *p = [self person]; UInteger k = [r below:deep < 2 ? 18 : 7];
+    if (k <= 2) { return [String stringWithFormat:@"%@.%@", p, [self field]]; }
+    if (k == 4 && seen.count > 0) { return seen[[r below:seen.count]]; }
+    if (k <= 4) { return [self literal]; }
+    if (k == 5) { return @"q.tag"; }
+    if (k == 6) { return [String stringWithFormat:@"[%@ title]", p]; }
+    if (k == 9) { return [String stringWithFormat:@"[T of:%@]", [r in:50] ? @"a" : @"b"]; }
+    if (k == 10) { return @"[T last:ps]"; }
+    if (k == 12) { return [String stringWithFormat:@"[%@ longer]", p]; }
+    if (k == 16) { return [String stringWithFormat:@"[%@.name substringToIndex:%@.name.length / 2]", p, p]; }
+    if (k == 17) { return [String stringWithFormat:@"[%@.more substringFromIndex:%@.more.length / 3]", p, p]; }
+    String *t = [self text:seen deep:deep + 1];
+    if (k == 7) { return [String stringWithFormat:@"[%@ stringByAppendingString:%@]", t, [self literal]]; }
+    if (k == 8) { return [String stringWithFormat:@"[T same:%@]", t]; }
+    if (k == 11) { return [String stringWithFormat:@"[T either:%@ or:%@ first:%@]", t, [self text:seen deep:deep + 1], [r in:50] ? @"YES" : @"NO"]; }
+    if (k == 13) { return [String stringWithFormat:@"[%@ renamed:%@]", p, t]; }
+    if (k == 14) { return [String stringWithFormat:@"[String stringWithFormat:@\"%%@.%%d\", %@, %zu]", t, [r below:100]]; }
+    return [String stringWithFormat:@"[%@ stringByTrimmingWhitespace]", t];
+}
+- (void)block:(UInteger)depth seen:(Array<String *> *)before
+{
+    Chance *r = self.r; MutableArray<String *> *seen = [before mutableCopy]; MutableArray<String *> *mine = [MutableArray array]; UInteger many = 3 + [r below:7];
+    for (UInteger s = 0; s < many; s++) {
+        UInteger k = [r below:30]; String *p = [self person]; String *o = [self person];
+        if (k <= 3) { String *x = [self new]; [self line:[String stringWithFormat:@"String *%@ = %@;", x, [self text:seen deep:0]]]; [seen addObject:x]; [mine addObject:x]; }
+        else if (k == 4 && mine.count > 0) { String *x = mine[[r below:mine.count]]; [self line:[String stringWithFormat:@"%@ = %@;", x, [self text:seen deep:0]]]; }
+        else if (k <= 8) { [self line:[String stringWithFormat:@"%@.%@ = %@;", p, [self field], [self text:seen deep:0]]]; }
+        else if (k == 9) { [self line:[String stringWithFormat:@"q.tag = %@;", [self text:seen deep:0]]]; }
+        else if (k == 10) { [self line:[String stringWithFormat:@"%@ = %@;", p, o]]; }
+        else if (k == 11) { String *x = [self new]; [self line:[String stringWithFormat:@"P %@ = %@; %@ = %@; %@ = %@;", x, p, p, o, o, x]]; }
+        else if (k == 12) { [self line:[String stringWithFormat:@"{ int t = [%@ rename:%@]; Log(@\"%%d\", t); }", p, [self text:seen deep:0]]]; }
+        else if (k == 13) { [self line:[String stringWithFormat:@"{ int t = [%@ among:ps with:%@]; Log(@\"%%d\", t); }", p, [self text:seen deep:0]]]; }
+        else if (k == 14) { [self line:[String stringWithFormat:@"[%@ swap];", p]]; }
+        else if (k == 15) { [self line:[String stringWithFormat:@"[T all:ps to:%@];", [self text:seen deep:0]]]; }
+        else if (k == 16) { [self line:[String stringWithFormat:@"%@ = [%@ with:%@];", p, o, [self text:seen deep:0]]]; }
+        else if (k == 17) { [self line:[String stringWithFormat:@"%@ = [T twice:%@];", p, [r in:50] ? @"a" : @"b"]]; }
+        else if (k == 18) { [self line:[String stringWithFormat:@"[ps addObject:%@];", p]]; }
+        else if (k == 19) { [self line:@"if (ps.count > 3) { [ps removeLastObject]; }"]; }
+        else if (k == 20) { [self line:[String stringWithFormat:@"[words addObject:%@]; d[%@.name] = %@.more; Log(@\"%%@ %%@\", words[words.count - 1], d[%@.name]);", [self text:seen deep:0], p, o, p]]; }
+        else if (k == 21) { [self line:@"[ps sortUsingComparator:^(P x, P y) { return [x.name compare:y.name]; }];"]; }
+        else if (k == 22) { [self line:[String stringWithFormat:@"[%@ loop:%zu];", p, [r below:6]]]; }
+        else if (k == 23) {
+            String *x = [self new]; UInteger how = [r below:3]; String *does = how == 0 ? @"" : how == 1 ? [p stringByAppendingString:@".name = s; "] : [String stringWithFormat:@"ps[0].more = %@.more; ", x];
+            [self line:[String stringWithFormat:@"for (P %@ in ps) { String *s = %@.name; %@Print(@\"<%%@ %%@>\", s, %@.more); } Log(@\"\");", x, x, does, x]];
+        }
+        else if (k == 25) { String *x = [self new]; [self line:[String stringWithFormat:@"{ P %@ = %@; [ps removeAllObjects]; [ps addObject:%@]; [ps addObject:%@]; }", x, p, [r pick:@[@"a", @"b", @"q.p"]], x]]; }
+        else if (k == 26) { [self line:[String stringWithFormat:@"%@ = (P){%@, %zu, %@};", p, [self text:seen deep:0], [r below:10], [self text:seen deep:0]]]; }
+        else if (k == 27) { [self line:[String stringWithFormat:@"if (ps.count > 2) { [ps removeLastObject]; } [ps addObject:(P){%@, 1, %@}];", [self text:seen deep:0], [self text:seen deep:0]]]; }
+        else if (k == 28) { [self line:[String stringWithFormat:@"[%@.xs addObject:%zu]; %@.xs = %@.xs;", p, [r below:10], o, p]]; }
+        else if (depth < 3) {
+            String *i = [self new]; UInteger how = [r below:4];
+            if (how == 0) { [self line:@"@autoreleasepool {"]; } else if (how == 1) { [self line:@"if (a.n < 1000) {"]; }
+            else { [self line:[String stringWithFormat:@"for (int %@ = 0; %@ < %zu; %@++) {%@", i, i, how == 2 ? 1 + [r below:4] : 3, i, how == 3 ? @" @autoreleasepool {" : @""]]; }
+            [self block:depth + 1 seen:seen]; [self line:how == 3 ? @"} }" : @"}"];
+        }
+        if ([r in:30]) {
+            String *x = [self person]; UInteger how = [r below:5]; String *t = how == 0 ? [x stringByAppendingString:@".name"] : how == 1 ? [x stringByAppendingString:@".more"] : how == 2 ? [String stringWithFormat:@"[%@ title]", x] : how == 3 ? [String stringWithFormat:@"[T same:%@.more]", x] : [String stringWithFormat:@"[%@.name substringToIndex:%@.name.length / 2]", x, x];
+            [self line:[String stringWithFormat:@"{ int t = [%@ %@:%@]; Log(@\"%%d\", t); }", x, [r in:50] ? @"over" : @"through", t]];
+        }
+        if ([r in:30]) {
+            String *x = [self person]; UInteger how = [r below:4]; String *t = how == 0 ? [x stringByAppendingString:@".name"] : how == 1 ? [String stringWithFormat:@"[%@.name substringFromIndex:%@.name.length / 2]", x, x] : how == 2 ? @"ps[1].name" : [String stringWithFormat:@"[%@.name stringByTrimmingWhitespace]", x];
+            [self line:[String stringWithFormat:@"Log(@\"%%@ %%@ %%@ %%zu\", %@, [%@ marked], %@.name, %@.name.length);", t, [r in:50] ? x : @"ps[1]", x, x]];
+        }
+        if ([r in:30]) {
+            String *x = [self person]; UInteger how = [r below:3]; String *t = how == 0 ? [String stringWithFormat:@"[T same:%@.name]", x] : how == 1 ? [String stringWithFormat:@"[%@ title]", x] : [String stringWithFormat:@"[T either:%@.name or:%@.more first:YES]", x, x];
+            [self line:[String stringWithFormat:@"Log(@\"%%@ %%@ %%@\", %@, [%@ marked], %@.name);", t, x, x]];
+        }
+        if ([r in:50]) {
+            String *one = [self text:seen deep:0]; String *two = [self text:seen deep:0]; String *three = seen.count > 0 ? seen[[r below:seen.count]] : [p stringByAppendingString:@".name"];
+            [self line:[String stringWithFormat:@"Log(@\"%%@|%%@|%%@|%%d|%%@\", %@, %@, %@, %@.n + (int)%@.xs.count, %@.more);", one, two, three, p, o, o]];
+        }
+        for (String *x in @[@"a", @"b", @"q.p"]) {
+            if ([r in:15]) { [self line:[String stringWithFormat:@"if (%@.name.length > 60) { %@.name = [%@.name substringFrom:5 length:20]; } if (%@.more.length > 60) { %@.more = [%@.more substringToIndex:9]; }", x, x, x, x, x, x]]; }
+        }
+    }
+    [self line:@"for (UInteger i = 0; i < ps.count; i++) { if (ps[i].name.length > 60) { ps[i].name = [ps[i].name substringToIndex:7]; } if (ps[i].more.length > 60) { ps[i].more = @\"cut\"; } }"];
+    for (UInteger i = seen.count > 4 ? seen.count - 4 : 0; i < seen.count; i++) { [self line:[String stringWithFormat:@"Log(@\"%%@\", %@);", seen[i]]]; }
+}
++ (String *)head
+{
+    MutableString *out = [MutableString string];
+    [out appendString:@"@interface P : Struct\n"];
+    [out appendString:@"@property String *name;\n"];
+    [out appendString:@"@property int n;\n"];
+    [out appendString:@"@property String *more;\n"];
+    [out appendString:@"@property MutableArray<int> *xs;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface Q : Struct\n"];
+    [out appendString:@"@property P p;\n"];
+    [out appendString:@"@property String *tag;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface P ()\n"];
+    [out appendString:@"- (String *)title;\n"];
+    [out appendString:@"- (String *)longer;\n"];
+    [out appendString:@"- (int)rename:(String *)s;\n"];
+    [out appendString:@"- (String *)renamed:(String *)s;\n"];
+    [out appendString:@"- (P)with:(String *)s;\n"];
+    [out appendString:@"- (int)among:(MutableArray<P> *)ps with:(String *)s;\n"];
+    [out appendString:@"- (void)swap;\n"];
+    [out appendString:@"- (int)over:(String *)s;\n"];
+    [out appendString:@"- (int)through:(String *)s;\n"];
+    [out appendString:@"- (String *)marked;\n"];
+    [out appendString:@"- (void)loop:(int)n;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface T\n"];
+    [out appendString:@"+ (String *)same:(String *)s;\n"];
+    [out appendString:@"+ (String *)of:(P)p;\n"];
+    [out appendString:@"+ (String *)last:(Array<P> *)ps;\n"];
+    [out appendString:@"+ (String *)either:(String *)a or:(String *)b first:(BOOL)first;\n"];
+    [out appendString:@"+ (void)all:(MutableArray<P> *)ps to:(String *)s;\n"];
+    [out appendString:@"+ (int)sum:(String *)s;\n"];
+    [out appendString:@"+ (P)twice:(P)p;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation P\n"];
+    [out appendString:@"- (String *)title { return self.name; }\n"];
+    [out appendString:@"- (String *)longer { return [self.name stringByAppendingString:self.more]; }\n"];
+    [out appendString:@"- (int)rename:(String *)s { self.name = @\"--------\"; self.more = s; self.name = s; return [T sum:s]; }\n"];
+    [out appendString:@"- (String *)renamed:(String *)s { String *old = self.name; self.name = s; self.n += 1; return old; }\n"];
+    [out appendString:@"- (P)with:(String *)s { P q = self; q.more = q.name; q.name = s; return q; }\n"];
+    [out appendString:@"- (int)among:(MutableArray<P> *)ps with:(String *)s { String *mine = self.name; ps[0].name = @\"among\"; ps[1].more = mine; self.more = s; return [T sum:mine] * 3 + [T sum:s]; }\n"];
+    [out appendString:@"- (int)over:(String *)s { self.name = @\"~~~~~~~~~~~~\"; self.more = @\"^^^^^^^^^^^^\"; return [T sum:s]; }\n"];
+    [out appendString:@"- (int)through:(String *)s { int k = [self over:s]; return k * 3 + [T sum:s]; }\n"];
+    [out appendString:@"- (String *)marked { self.name = @\"############\"; self.n += 1; return @\"!\"; }\n"];
+    [out appendString:@"- (void)swap { String *a = self.name; self.name = self.more; self.more = a; }\n"];
+    [out appendString:@"- (void)loop:(int)n { String *seen = @\"-\"; for (int i = 0; i < n; i++) { @autoreleasepool { self.name = [String stringWithFormat:@\"%@%d\", seen, i]; self.more = self.name; } if (i % 2 == 0) { seen = self.more; } self.more = @\"x\"; } self.more = seen; }\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation T\n"];
+    [out appendString:@"+ (String *)same:(String *)s { return s; }\n"];
+    [out appendString:@"+ (String *)of:(P)p { return p.name; }\n"];
+    [out appendString:@"+ (String *)last:(Array<P> *)ps { return ps[ps.count - 1].name; }\n"];
+    [out appendString:@"+ (String *)either:(String *)a or:(String *)b first:(BOOL)first { if (first) { return a; } return b; }\n"];
+    [out appendString:@"+ (void)all:(MutableArray<P> *)ps to:(String *)s { for (UInteger i = 0; i < ps.count; i++) { ps[i].name = s; ps[i].more = ps[0].name; } }\n"];
+    [out appendString:@"+ (int)sum:(String *)s { int k = 0; for (UInteger i = 0; i < s.length; i++) { k = k * 7 % 10007 + s[i]; } return k; }\n"];
+    [out appendString:@"+ (P)twice:(P)p { P q = p; q.name = [p.name stringByAppendingString:p.name]; if (q.name.length > 40) { q.name = [q.name substringFrom:3 length:9]; } return q; }\n"];
+    [out appendString:@"@end\n"];
+    return [out copy];
+}
+- (String *)program
+{
+    MutableArray<String *> *none = [MutableArray array]; [self block:0 seen:none]; MutableString *out = [MutableString string]; [out appendString:[OwnTexts head]];
+    [out appendString:@"int main(void)\n{\n    P a = [P new]; P b = [P new]; Q q = [Q new]; MutableArray<P> *ps = [MutableArray array]; a.name = @\"first\"; b.more = @\"second one\"; [ps addObject:a]; [ps addObject:b];\n"];
+    [out appendString:@"    MutableArray<String *> *words = [MutableArray array]; MutableDictionary<String *, String *> *d = [MutableDictionary dictionary];\n"];
+    for (String *l in self.lines) { [out appendFormat:@"    %@\n", l]; }
+    [out appendString:@"    for (P p in ps) { Log(@\"%@ %@ %d\", p.name, p.more, p.n); } Log(@\"%@ %@ %@ %@ %@\", a.name, a.more, b.name, q.p.name, q.tag); for (String *w in words) { Print(@\"%@,\", w); }\n"];
+    [out appendString:@"    Log(@\"%zu\", d.count);\n    Log(@\"that is all\");\n    return 0;\n}\n"]; return [out copy];
+}
+@end
