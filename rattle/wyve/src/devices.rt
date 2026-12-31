@@ -41,9 +41,10 @@ impl Place {
     }
 }
 
-/// How many bytes all that is shared has.
+/// How many bytes are enough for all that is shared, one after the other as `driven` puts them. `ds` is as it was read: a `UInteger`
+/// still has 64 bits here, also where it will have 32.
 pub fn shared_size(ds: &[Device]) -> u64 {
-    ds.iter().filter(|d| d.1.shared).map(|d| d.1.start + (d.1.size() + 7) / 8 * 8).max().unwrap_or(0)
+    ds.iter().filter(|d| d.1.shared).map(|d| (d.1.size() + 7) / 8 * 8).sum()
 }
 
 /// A method that an interrupt calls: the number of that, where the device is that sends it, and the method.

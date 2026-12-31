@@ -1468,6 +1468,10 @@ def cortex_m():
         for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
             rc, out = built(text, *how); expect(rc == 0, out); ir = (d / "t.ll").read_text()
             expect(ir.startswith(f'target triple = "{thumb}"\n') and "aarch64" not in ir and "daif" not in ir and "atomic i64" not in ir and not re.search(r"atomicrmw \w+ ptr \S+ i64", ir), "not for this processor")
+        # what is shared has room for all of it, and for each `Shared`: what comes after it in memory belongs to somebody else
+        room = lambda text: (built(text), int(re.search(r"@wyve_shared = internal global \[(\d+) x i8\]", (d / "t.ll").read_text())[1]))[1]
+        two = steps.replace("int main(void)", "@interface More : Shared\n@property (atomic) UInt64 a;\n@property (atomic) UInt64 b;\n@end\nint main(void)", 1).replace("return 0;\n}\n", "More *more = [More shared]; more.b += 1; return 0;\n}\n")
+        expect(room(clock) == 8 and room(steps) >= 20 and room(two) == room(steps) + 16, (room(clock), room(steps), room(two)))
         # a Cortex-M3 has the same steps, and a Cortex-M0 none that both reads and writes: LLVM would call a library for what is atomic
         for other in ("thumbv7m-none-eabi", "thumbv6m-none-eabi"):
             for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
@@ -1506,6 +1510,11 @@ def cortex_m():
             text = on(name, "stm32f103"); expect(text.count(port) == 2, text)
             got = boots(text.replace(port, "0x40011000"), how, "stm32f103", *m3, machine="netduino2"); expect(got == wanted, (name, got, wanted))
         got = boots(on("full", "stm32f103"), heap, "stm32f103", *m3, ram="8K", machine="stm32vldiscovery"); expect(got == (133, "filling\n"), got)
+        # memory for objects is taken in pieces that go by the largest one: 512 bytes where all are small, and 4 KB for one of 4,000
+        large = words.replace("@interface Node", "@interface Large : Object\n" + "".join(f"@property UInt64 p{i};\n" for i in range(500)) + "@end\n@implementation Large\n@end\n@interface Node", 1).replace(
+            "    int all = 0;\n", "    int all = 0;\n    Large *one = [[Large alloc] init]; Large *two = [[Large alloc] init]; one.p499 = 5; two.p0 = 6; all = (int)(one.p499 + two.p0 + one.p0 + two.p499) - 11;\n", 1)
+        for text, size in [(words, 512), (large, 4096)]:
+            got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="40K", machine="mps2-an386"); expect(got == (0, "4 words, `be` 2 times\n1225000 after 1000 turns\n") and f"i64 {size}, i64 {size - 16})" in (d / "t.ll").read_text(), (size, got))
         kept = memory.replace("        @autoreleasepool {", "        {"); all_of_it = "4 words, `be` 2 times\n20700 after 200 turns\n"
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
@@ -7532,6 +7541,12 @@ def seen_arrays():
     # these change an array of an object, return the array, or go through it with a block or a pool
     for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
 tests["seen arrays"] = seen_arrays
+
+def empty_methods():
+    """A method that does nothing may be called as any other, also by what passes messages on."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/empty_methods.wyv", *how); expect((rc, out) == (0, "0 4\n"), (rc, out))
+tests["empty methods"] = empty_methods
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
