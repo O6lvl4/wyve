@@ -1382,10 +1382,23 @@ pub fn in_lanes(f: &mut Fun, how: Asking) {
 
 /// What is compiled.
 pub fn best(p: &Prog, how: Asking) -> Prog {
+    made(p, how, matches!(how, Asking::Small | Asking::Plain | Asking::Under))
+}
+
+/// The same for a program without a system, or for WebAssembly: what is known there of the CPU says nothing of its vectors.
+pub fn best_alone(p: &Prog, how: Asking) -> Prog {
+    made(p, how, false)
+}
+
+/// `slow`: does the CPU make a `double` of a number of 64 bits only one at a time?
+fn made(p: &Prog, how: Asking, slow: bool) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
             in_lanes(f, how);
+            if slow && f.accel.is_none() {
+                f.body = crate::places::as_doubles(&f.body);
+            }
             f.body = improved(f, how);
         }
     }

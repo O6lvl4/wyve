@@ -19,6 +19,7 @@
 #import "OwnTexts.wyv"
 #import "Links.wyv"
 #import "Herds.wyv"
+#import "ByKey.wyv"
 #import "Turns.wyv"
 #import "Records.wyv"
 
@@ -53,7 +54,7 @@ const UInteger rare = 4;
 + (Steps *)of:(String *)kind seed:(UInteger)seed;
 @end
 @implementation Kinds
-+ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds", @"turns", @"turns with numbers", @"turns with strings", @"records"]; }
++ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds", @"values by key", @"turns", @"turns with numbers", @"turns with strings", @"records"]; }
 + (String *)run:(String *)text by:(String *)wyvec at:(String *)f
 {
     // the allocator writes over what is freed, so that a use of it shows
@@ -89,6 +90,7 @@ const UInteger rare = 4;
         Shadows *s = [kind isEqualToString:@"pairs"] ? [Shadows pairs:seed] : [Shadows seed:seed]; return [Sample text:[s program] prints:[s prints]];
     }
     if ([kind isEqualToString:@"own texts"]) { Sample *s = [Sample text:[[OwnTexts seed:seed] program] prints:@""]; s.twin = [OwnTexts shared:s.text]; return s; }
+    if ([kind isEqualToString:@"values by key"]) { ByKey *b = [ByKey seed:seed foundation:NO]; String *text = [b program]; return [Sample text:text prints:[b prints]]; }
     if ([kind isEqualToString:@"people"]) { People *p = [People seed:seed]; String *text = [p program]; return [Sample text:text prints:[p prints]]; }
     if ([kind isEqualToString:@"strings in objects"]) { KeptTexts *k = [KeptTexts seed:seed]; String *text = [k program]; return [Sample text:text prints:[k prints]]; }
     Steps *s = [Kinds of:kind seed:seed]; String *text = [s program:40]; return [Sample text:text prints:[s prints]];

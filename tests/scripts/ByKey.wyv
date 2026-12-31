@@ -1,0 +1,179 @@
+// Programs made at random with objects that have dictionaries of strings and of numbers. Two objects may have the same one, a loop goes on in what a property had when it
+// began, and what was taken out of a dictionary stays while that changes. `asfoundation.wyv` gives the same programs to clang, so what they should print is what Foundation
+// says, too.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// What one dictionary should have. One of numbers has them as texts, too
+@interface Store : Object
+@property (strong) MutableArray<String *> *keys;
+@property (strong) MutableArray<String *> *texts;
+- (instancetype)init;
+/// Where the key is, or how many there are
+- (UInteger)find:(String *)key;
+- (void)put:(String *)key text:(String *)text;
+- (void)drop:(String *)key;
+- (void)take:(Store *)other;
+- (Store *)another;
+/// The keys, or with `texts` also what they have, sorted, one beside the other
+- (String *)said:(BOOL)withTexts;
+@end
+@implementation Store
+- (instancetype)init { self.keys = [MutableArray array]; self.texts = [MutableArray array]; return self; }
+- (UInteger)find:(String *)key { for (UInteger i = 0; i < self.keys.count; i++) { if ([self.keys[i] isEqualToString:key]) { return i; } } return self.keys.count; }
+- (void)put:(String *)key text:(String *)text
+{
+    UInteger i = [self find:key]; if (i < self.keys.count) { self.texts[i] = text; return; }
+    [self.keys addObject:key]; [self.texts addObject:text];
+}
+- (void)drop:(String *)key { UInteger i = [self find:key]; if (i < self.keys.count) { [self.keys removeObjectAtIndex:i]; [self.texts removeObjectAtIndex:i]; } }
+- (void)take:(Store *)other { UInteger n = other.keys.count; for (UInteger i = 0; i < n; i++) { [self put:other.keys[i] text:other.texts[i]]; } }
+- (Store *)another { Store *s = [[Store alloc] init]; [s take:self]; return s; }
+- (String *)said:(BOOL)withTexts
+{
+    MutableArray<String *> *all = [MutableArray array];
+    for (UInteger i = 0; i < self.keys.count; i++) { String *k = self.keys[i]; String *t = self.texts[i]; [all addObject:withTexts ? [String stringWithFormat:@"%@=%@", k, t] : k]; }
+    [all sortUsingSelector:@selector(compare:)]; return [all componentsJoinedByString:@","];
+}
+@end
+
+@interface ByKey : Object
+@property (strong) Chance *r;
+/// Whether the program is for clang and Foundation, where a number in a dictionary is an object
+@property BOOL isFoundation;
+/// The dictionaries `s`, of strings, that the objects `b[0]` to `b[2]` have, and those of numbers, `n`. Two objects may have the same
+@property (strong) MutableArray<Store *> *texts;
+@property (strong) MutableArray<Store *> *numbers;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+@property UInteger names;
+- (instancetype)init;
++ (ByKey *)seed:(UInteger)seed foundation:(BOOL)isFoundation;
+- (String *)name;
+/// A key or a text, some of them long
+- (String *)key;
+- (String *)text;
+/// How a program writes it: as it is, or put together as it runs
+- (String *)written:(String *)s;
+- (void)line:(String *)l;
+/// One step with the strings, or the numbers, of an object
+- (void)textsOf:(UInteger)b;
+- (void)numbersOf:(UInteger)b;
+/// A loop through them, in which the object may get another dictionary
+- (void)loopOf:(UInteger)b;
+/// The object gets another dictionary
+- (void)wholeOf:(UInteger)b;
+- (void)showOf:(UInteger)b;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation ByKey
+- (instancetype)init { self.texts = [MutableArray array]; self.numbers = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (ByKey *)seed:(UInteger)seed foundation:(BOOL)isFoundation
+{
+    ByKey *b = [[ByKey alloc] init]; b.r = [Chance seed:seed]; b.isFoundation = isFoundation;
+    for (int i = 0; i < 3; i++) { [b.texts addObject:[[Store alloc] init]]; [b.numbers addObject:[[Store alloc] init]]; }
+    return b;
+}
+- (String *)name { self.names += 1; return [String stringWithFormat:@"v%zu", self.names]; }
+- (String *)key { return [self.r pick:@[@"a", @"b", @"c", @"d", @"key", @"another key", @"Content-Type", @"a key that is longer than thirty-two bytes", @"", @"z"]]; }
+- (String *)text { return [self.r pick:@[@"", @"x", @"yes", @"text/plain", @"some text of this length", @"one text that is longer than what fits into forty bytes", @"äöü", @"0"]]; }
+- (String *)written:(String *)s { return [self.r in:40] ? [String stringWithFormat:@"[@\"%@\" stringByAppendingString:@\"\"]", s] : [String stringWithFormat:@"@\"%@\"", s]; }
+- (void)line:(String *)l { [self.lines addObject:l]; }
+- (void)textsOf:(UInteger)b
+{
+    Store *s = self.texts[b]; String *k = [self key]; String *t = [self text]; UInteger at = [s find:k]; BOOL there = at < s.keys.count; String *has = there ? s.texts[at] : @"";
+    UInteger what = [self.r below:9]; String *of = [String stringWithFormat:@"b[%zu].s", b];
+    // what is not there is `nil` in Foundation, and an empty string here
+    if (!there && (what == 4 || what == 5 || what == 6 || what == 8)) { what = 0; }
+    switch (what) {
+        case 2: [self line:[String stringWithFormat:@"[%@ setObject:%@ forKey:%@];", of, [self written:t], [self written:k]]]; [s put:k text:t]; return;
+        case 3: [self line:[String stringWithFormat:@"[%@ removeObjectForKey:%@];", of, [self written:k]]]; [s drop:k]; return;
+        // what it has, and more
+        case 4: [self line:[String stringWithFormat:@"%@[@\"%@\"] = [%@[@\"%@\"] stringByAppendingString:@\"+%@\"];", of, k, of, k, t]]; [s put:k text:[String stringWithFormat:@"%@+%@", has, t]]; return;
+        // from one key to another, which may be the same one, or that of another object
+        case 5: { UInteger o = [self.r below:3]; String *to = [self key]; [self line:[String stringWithFormat:@"b[%zu].s[@\"%@\"] = %@[@\"%@\"];", o, to, of, k]]; [self.texts[o] put:to text:has]; return; }
+        // what was read stays, whatever happens to where it was
+        case 6: {
+            String *v = [self name]; BOOL drops = [self.r in:50]; String *then = drops ? [String stringWithFormat:@"[%@ removeObjectForKey:@\"%@\"];", of, k] : [String stringWithFormat:@"%@[@\"%@\"] = @\"%@\";", of, k, t];
+            [self line:[String stringWithFormat:@"String *%@ = %@[@\"%@\"]; %@ Log(@\"%%@\", %@);", v, of, k, then, v]]; [self.wanted addObject:has];
+            if (drops) { [s drop:k]; } else { [s put:k text:t]; }
+            return;
+        }
+        case 7: [self line:[String stringWithFormat:@"Log(@\"%%zu %%d\", (UInteger)%@.count, [%@.allKeys containsObject:@\"%@\"]);", of, of, k]]; [self.wanted addObject:[String stringWithFormat:@"%zu %d", s.keys.count, there ? 1 : 0]]; return;
+        case 8: [self line:[String stringWithFormat:@"Log(@\"%%@\", [%@ objectForKey:%@]);", of, [self written:k]]]; [self.wanted addObject:has]; return;
+        default: [self line:[String stringWithFormat:@"%@[%@] = %@;", of, [self written:k], [self written:t]]]; [s put:k text:t]; return;
+    }
+}
+- (void)numbersOf:(UInteger)b
+{
+    Store *s = self.numbers[b]; String *k = [self key]; int n = (int)[self.r below:2000] - 1000; UInteger at = [s find:k]; int has = at < s.keys.count ? (int)s.texts[at].integerValue : 0; String *of = [String stringWithFormat:@"b[%zu].n", b];
+    String *key = [self written:k]; BOOL f = self.isFoundation;
+    switch ([self.r below:5]) {
+        case 0: [self line:[String stringWithFormat:@"%@[%@] = %@;", of, key, f ? [String stringWithFormat:@"@(%d)", n] : [String stringWithFormat:@"%d", n]]]; [s put:k text:[String stringWithFormat:@"%d", n]]; return;
+        case 1: case 2:
+            if (f) { [self line:[String stringWithFormat:@"%@[@\"%@\"] = @([%@[@\"%@\"] intValue] + (%d));", of, k, of, k, n]]; } else { [self line:[String stringWithFormat:@"%@[%@] += %d;", of, key, n]]; }
+            [s put:k text:[String stringWithFormat:@"%d", has + n]]; return;
+        case 3: [self line:[String stringWithFormat:@"[%@ removeObjectForKey:%@];", of, key]]; [s drop:k]; return;
+        // 0 if it is not there
+        default: [self line:[String stringWithFormat:@"Log(@\"%%d\", %@%@[%@]%@);", f ? @"[" : @"", of, key, f ? @" intValue]" : @""]]; [self.wanted addObject:[String stringWithFormat:@"%d", has]]; return;
+    }
+}
+- (void)loopOf:(UInteger)b
+{
+    String *a = [self name]; Store *was = self.texts[b]; UInteger what = [self.r below:4]; String *then = @""; UInteger o = [self.r below:3]; String *kept = [was said:YES];
+    // what is taken in a round is of the key alone if the property has another dictionary by then
+    BOOL whole = what > 0; String *takes = whole ? @"k" : [String stringWithFormat:@"[String stringWithFormat:@\"%%@=%%@\", k, b[%zu].s[k]]", b];
+    if (whole) { kept = [was said:NO]; }
+    if (what == 1) { then = [String stringWithFormat:@" b[%zu].s = [MutableDictionary dictionary];", b]; }
+    if (what == 2) { then = [String stringWithFormat:@" b[%zu].s = b[%zu].s;", b, o]; }
+    if (what == 3) { then = [String stringWithFormat:@" b[%zu].s = [b[%zu].s mutableCopy]; b[%zu].s[@\"in the loop\"] = k;", b, b, b]; }
+    [self line:[String stringWithFormat:@"MutableArray<String *> *%@ = [MutableArray array]; for (String *k in b[%zu].s) { [%@ addObject:%@];%@ } [%@ sortUsingSelector:@selector(compare:)]; Log(@\"%%@\", [%@ componentsJoinedByString:@\",\"]);",
+        a, b, a, takes, then, a, a]];
+    [self.wanted addObject:kept];
+    if (was.keys.count == 0) { return; }
+    if (what == 1) { self.texts[b] = [[Store alloc] init]; }
+    if (what == 2) { self.texts[b] = self.texts[o]; }
+    // which key was the last one is not said by Foundation
+    if (what == 3) { self.texts[b] = [was another]; [self line:[String stringWithFormat:@"b[%zu].s[@\"in the loop\"] = @\"once\";", b]]; [self.texts[b] put:@"in the loop" text:@"once"]; }
+}
+- (void)wholeOf:(UInteger)b
+{
+    UInteger o = [self.r below:3]; String *k = [self key]; String *t = [self text]; String *v = [self name];
+    switch ([self.r below:6]) {
+        case 0: [self line:[String stringWithFormat:@"b[%zu].s = b[%zu].s; b[%zu].n = b[%zu].n;", b, o, b, o]]; self.texts[b] = self.texts[o]; self.numbers[b] = self.numbers[o]; return;
+        case 1: [self line:[String stringWithFormat:@"b[%zu].s = [b[%zu].s mutableCopy]; b[%zu].n = [b[%zu].n mutableCopy];", b, o, b, o]]; self.texts[b] = [self.texts[o] another]; self.numbers[b] = [self.numbers[o] another]; return;
+        case 2: {
+            [self line:[String stringWithFormat:@"b[%zu].s = [@{@\"%@\": %@, @\"twice\": @\"2\"} mutableCopy];", b, k, [self written:t]]];
+            Store *s = [[Store alloc] init]; [s put:k text:t]; [s put:@"twice" text:@"2"]; self.texts[b] = s; return;
+        }
+        // one that was a variable's: what a variable does after that is another thing here than in Objective-C, so it does nothing
+        case 3: {
+            [self line:[String stringWithFormat:@"MutableDictionary<String *, String *> *%@ = [b[%zu].s mutableCopy]; %@[@\"%@\"] = %@; [%@ removeObjectForKey:@\"b\"]; b[%zu].s = %@;", v, o, v, k, [self written:t], v, b, v]];
+            Store *s = [self.texts[o] another]; [s put:k text:t]; [s drop:@"b"]; self.texts[b] = s; return;
+        }
+        case 4: if (self.texts[b] != self.texts[o]) { [self line:[String stringWithFormat:@"[b[%zu].s addEntriesFromDictionary:b[%zu].s];", b, o]]; [self.texts[b] take:self.texts[o]]; } return;
+        default: [self line:[String stringWithFormat:@"[b[%zu].s removeAllObjects];", b]]; [self.texts[b].keys removeAllObjects]; [self.texts[b].texts removeAllObjects]; return;
+    }
+}
+- (void)showOf:(UInteger)b { [self line:[String stringWithFormat:@"[b[%zu] show];", b]]; [self.wanted addObject:[String stringWithFormat:@"%@|%@", [self.texts[b] said:YES], [self.numbers[b] said:YES]]]; }
+- (String *)program
+{
+    for (UInteger i = 0; i < 60; i++) {
+        UInteger b = [self.r below:3]; UInteger what = [self.r below:20]; BOOL pool = [self.r in:30]; if (pool) { [self line:@"@autoreleasepool {"]; }
+        if (what < 9) { [self textsOf:b]; } else if (what < 14) { [self numbersOf:b]; } else if (what < 16) { [self loopOf:b]; } else if (what < 19) { [self wholeOf:b]; } else { [self showOf:b]; }
+        if (pool) { [self line:@"}"]; }
+    }
+    for (UInteger b = 0; b < 3; b++) { [self showOf:b]; }
+    String *number = self.isFoundation ? @"NSNumber *" : @"int"; String *said = self.isFoundation ? @"[self.n[k] intValue]" : @"self.n[k]"; MutableString *out = [MutableString string];
+    [out appendFormat:@"@interface Box : Object\n@property (strong) MutableDictionary<String *, String *> *s;\n@property (strong) MutableDictionary<String *, %@> *n;\n- (instancetype)init;\n- (void)show;\n@end\n", number];
+    [out appendString:@"@implementation Box\n- (instancetype)init { self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; return self; }\n- (void)show\n{\n"];
+    [out appendString:@"    MutableArray<String *> *x = [MutableArray array]; for (String *k in self.s) { [x addObject:[String stringWithFormat:@\"%@=%@\", k, self.s[k]]]; } [x sortUsingSelector:@selector(compare:)];\n"];
+    [out appendFormat:@"    MutableArray<String *> *y = [MutableArray array]; for (String *k in self.n) { [y addObject:[String stringWithFormat:@\"%%@=%%d\", k, %@]]; } [y sortUsingSelector:@selector(compare:)];\n", said];
+    [out appendString:@"    Log(@\"%@|%@\", [x componentsJoinedByString:@\",\"], [y componentsJoinedByString:@\",\"]);\n}\n@end\nint main(void)\n{\n"];
+    [out appendString:@"    Array<Box *> *b = @[[[Box alloc] init], [[Box alloc] init], [[Box alloc] init]];\n"];
+    for (String *l in self.lines) { [out appendFormat:@"    %@\n", l]; }
+    [out appendString:@"    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { Array<String *> *all = self.wanted; return [[all componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"]; }
+@end

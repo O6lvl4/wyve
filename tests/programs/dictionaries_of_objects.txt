@@ -63,7 +63,7 @@ error: `Q` is no object: there is no `@interface Q : Object`
 == run 3 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; [d keysSortedByValueUsingSelector:@selector(compare:)]; return 0; }
 -- gives
-unsupported: `#keysSortedByValue` of a dictionary of objects
+unsupported: `#keysSortedByValue` of a dictionary that an object has
   --> @/a.wyv:10
 == run 1 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; d.count = 2; return 0; }

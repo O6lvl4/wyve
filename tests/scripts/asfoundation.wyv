@@ -1,0 +1,31 @@
+// Gives the programs of `ByKey.wyv` to clang, with the names of Foundation, and looks at whether they print what is expected of them: so that holds what Wyve does against
+// Foundation, though the two are not run side by side. It needs a Mac.
+//
+//     wyvec run tests/scripts/asfoundation.wyv -- [COUNT [SEED]]
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "ByKey.wyv"
+
+const String NAMES = @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define UInteger NSUInteger\n#define Log(...) printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String])\n";
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; UInteger count = given.count > 1 ? (UInteger)given[1].integerValue : 20; UInteger seed = given.count > 2 ? (UInteger)given[2].integerValue : 1;
+    if (![Shell run:@"[ \"$(uname)\" = Darwin ]"]) { Log(@"Foundation is not here: nothing was looked at"); return 0; }
+    String *place = [Shell folder]; if (place.length == 0) { Log(@"there is no place for the programs"); return 1; }
+    UInteger wrong = 0;
+    for (UInteger i = 0; i < count; i++) {
+        @autoreleasepool {
+            ByKey *b = [ByKey seed:seed + i foundation:YES]; String *text = [NAMES stringByAppendingString:[b program]]; String *f = [place stringByAppendingString:@"/a"];
+            // Foundation takes the names of what is `init` for its own
+            String *own = [text stringByReplacingOccurrencesOfString:@"- (instancetype)init { self.s" withString:@"- (instancetype)init { self = [super init]; self.s"];
+            BOOL there = [own writeToFile:[f stringByAppendingString:@".m"]]; String *q = [Shell quoted:f];
+            BOOL made = there && [Shell run:[String stringWithFormat:@"clang -fobjc-arc -w -O1 %@.m -framework Foundation -o %@ 2> %@.said && %@ > %@.said 2>&1", q, q, q, q, q]];
+            String *said = [Programs read:[f stringByAppendingString:@".said"]];
+            if (!made || ![said isEqualToString:[b prints]]) { wrong += 1; Log(@"seed %zu: %@", seed + i, [Programs difference:said and:[b prints]]); }
+        }
+    }
+    [Shell remove:place]; if (wrong == 0) { Log(@"%zu programs print with Foundation what is expected of them", count); }
+    return wrong == 0 ? 0 : 1;
+}
