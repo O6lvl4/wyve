@@ -75,6 +75,22 @@ error[WVN050]: `voice` is passed both as `input` and as `output`, and one is `re
 You do not choose. A definition that needs more than a kernel can express is a function,
 and one file can hold both.
 
+## What comes with it
+
+Strings, arrays, dictionaries and sets, files, `Result`s for what can fail, JSON, regular expressions, `Data` with Base64, and dates with their formats:
+none of it needs an `#import`, and a program has only what it uses. [The language](docs/language.md) has them all.
+
+```objc
+int main(void)
+{
+    Result<JSON *> *r = [JSON JSONWithString:@"{\"user\": {\"name\": \"Ann\", \"langs\": [\"objc\", \"wyve\"]}}"];
+    if (!r.ok) { return 1; }
+    Result<JSON *> *langs = [r.value valueForKeyPath:@"user.langs"];
+    if (langs.ok) { Log(@"%zu: %@", langs.value.count, [langs.value JSONString]); }   // 2: ["objc","wyve"]
+    return 0;
+}
+```
+
 ## Get it
 
 ```console

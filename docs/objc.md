@@ -25,9 +25,9 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 
 | In Wyve | Because |
 |---|---|
-| Structs have methods, and an object is a struct: `Ball b`, not `Ball *b`, also from `[[Ball alloc] init]` | It is a value. Nothing is retained, released or shared |
+| Two kinds of classes. `@interface Ball : Struct` is a value: `Ball b`, not `Ball *b`, also from `[[Ball alloc] init]`. `@interface Node : Object` is an object behind a pointer, `Node *n`, as in Objective-C | What needs no identity costs nothing: it is not retained, released or shared. What does, as in a tree, has it: see [Objects](language.md#objects) |
 | Arrays and dictionaries say what is in them, `Array<int> *`, and hold numbers and structs themselves | No boxes: `@1` in a literal is `1` |
-| No `nil` but for an `Object`, no `isKindOfClass:`, or `id` without a protocol | Any other name always leads to something, and its type is known |
+| Only an `Object` can be `nil`, or be asked `isKindOfClass:`, and there is no `id` without a protocol | Any other name always leads to something, and its type is known |
 | No inheritance. `respondsToSelector:` is for the methods of a protocol | Which method a call runs is known when compiling, or is one of a few |
 | `id<Player>` as a parameter can be a struct too, without a `*`; elsewhere it is an object | The method is there once for each type that is a `Player`, so that it costs nothing |
 | `forwardingTargetForSelector:` returns one property, and is for the methods of the protocols that a type keeps; no `forwardInvocation:` | Where a message goes is known when compiling |
@@ -35,11 +35,13 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | Overflow, a subscript out of range and division by zero stop the program | Objective-C goes on with a wrong number, or with other memory |
 | `int k = f;` with a `float f` is refused: write `(int)f` | In C the fraction is gone without a word. So is what does not fit; the cast stops the program then |
 | `int a;` is 0, and `String *s;` is empty | In C a local variable without a value holds anything |
-| `-1 < u` is `YES` for a `UInteger u` | C makes a very large number of the -1 first |
+| `i < u` is `YES` for an `int i` that is -1 and a `UInteger u`. A `-1` written beside `u` is refused, as no `UInteger` is one | C makes a very large number of the -1 first |
 | A category cannot replace a method that is there | Objective-C runs either of the two |
 | `[rows addObject:row]` copies the row. Then `rows[0]` is that copy, and a `MutableArray<int> *r = rows[0];` is the same as `rows[0]` | Whatever is put in an array is a copy: numbers, structs, strings and arrays. In Objective-C both would be the same array |
+| `node.values = mine;` copies an array of numbers, strings or structs, also into a `strong` property of an `Object`. After `[mine addObject:2];` the property does not have the 2; in Objective-C it does. **No error says so.** To change the one in the object, write `[node.values addObject:2]` | Such an array is a value. An array of objects is an object, so there both names lead to one array, as in Objective-C |
 | A variable keeps the block that it is given first, and no method returns one | Which block a call runs is known when compiling, so it costs nothing |
-| No `weak`, `atomic`, `retain`, `release`, `dealloc`, `__block`, `__weak` or `__strong` | Nothing is counted or becomes `nil`, a struct is not locked, and a block has copies. The message says what to write |
+| `weak` and `strong` are for the properties of an `Object`, and `__block` for the blocks that walk, as in `enumerateObjectsUsingBlock:`. No `atomic`, `retain`, `release`, `__weak` or `__strong` | A struct is not counted and never becomes `nil`, a variable is not counted either, and any other block has copies. The message says what to write |
+| `dealloc` is for [objects of C](language.md#objects-of-c), to close them. An `Object` has none yet: what is to be done at the end goes into a method of its own, which you call | What an object has goes with it, so there is mostly nothing to do |
 | A `Data` has its bytes as an `Array<Byte> *`, and there is no `MutableData` | An array can be read, cut and gone through, and a `MutableArray<Byte> *` be changed |
 | No properties of a class | They would be variables outside of methods |
 | `i++` is a statement, not a value | So that it is plain what comes first |
@@ -51,5 +53,10 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 
 ## Not there yet
 
-Arrays of arrays of arrays,
-and all of `int xs[2][3]`, or an array of arrays, in a block.
+- In an `Object`: a struct as a property, and dictionaries of anything but objects. Objects in a struct.
+- Sorting an array of objects, or searching it with a block.
+- To add to an array of arrays, take from it or sort a row of it in a block. Reading it there, and writing to an element, works.
+- Arrays more than three deep, and showing an array of arrays with `%@`.
+- A method that returns a `MutableString *`.
+
+[The language](language.md) says of each part what is missing.
