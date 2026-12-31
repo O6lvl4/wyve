@@ -686,9 +686,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     // it stops where a number is large, and `r` may be anywhere after that
     Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
     // where it did not ask for enough, the loop as it is does it
-    if (!first) { first = [Filling filled:c body:b]; }
-    if (!first) { return [self eachWay:c body:b known:known]; }
-    MutableArray<Code *> *out = [Asking one:first]; Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *then = [self eachWay:c body:b known:none];
+    MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b];
+    if (!out) { return [self eachWay:c body:b known:known]; }
+    Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *then = [self eachWay:c body:b known:none];
     if (then) { [out addObjectsFromArray:then]; } else { [out addObjectsFromArray:[self looked:c body:b known:none]]; }
     return out;
 }

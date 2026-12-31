@@ -507,6 +507,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
+    if ([self has:@"wyve_near_srem"] || [self has:@"wyve_near_urem"]) { [self add:[self source:@"near_rem.ll"]]; }
+    if ([self has:@"wyve_near_srem_short"] || [self has:@"wyve_near_urem_short"]) { [self add:[self source:@"near_rem_short.ll"]]; }
     if ([self has:@"wyve_loop_run"]) {
         // on a Mac the slower ones would be waited for
         if (self.isMac) { [self add:[self source:@"cores.ll"]]; }

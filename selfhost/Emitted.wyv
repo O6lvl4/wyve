@@ -411,6 +411,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 
 @interface Emitted (Lines)
 - (void)line:(String *)s;
+/// Is `a` a number that was just said to fit where it goes?
+- (BOOL)isHeld:(String *)a;
 /// Traps if `bad`, or goes on at a new label.
 - (void)guard:(String *)bad tag:(String *)tag;
 /// The next instruction of this block, as a part of the names that it makes
@@ -441,6 +443,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @end
 @implementation Emitted (Lines)
 - (void)line:(String *)s { [self.lines addObject:s]; }
+- (BOOL)isHeld:(String *)a
+{
+    String *start = [a stringByAppendingString:@" = select i1 true, "]; UInteger many = self.lines.count;
+    for (UInteger i = many; i > 0 && i + 12 > many; i--) { if ([self.lines[i - 1] hasPrefix:start]) { return YES; } }
+    return NO;
+}
 - (void)guard:(String *)bad tag:(String *)tag
 {
     [self line:[String stringWithFormat:@"br i1 %@, label %%.trap, label %%.go%@", bad, tag]];
@@ -630,6 +638,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"%%.n%@ = icmp eq %@ %@, -1", tag, ty, b]];
             [self line:[String stringWithFormat:@"%@ = and i1 %%.m%@, %%.n%@", bad, tag, tag]]; [self guard:bad tag:[tag stringByAppendingString:@"b"]];
         }
+        // it fits 32 bits: which way is the faster depends on the vectors, see `near_rem.ll`
+        if (op == Rem && t != IntNumber && [self isHeld:a]) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_near_%@rem(i64 %@, i64 %@)", d, sign, a, b]]; return; }
         [self line:[String stringWithFormat:@"%@ = %@%@ %@ %@, %@", d, sign, name, ty, a, b]];
         return;
     }
@@ -1443,6 +1453,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// `orderShort:` for a program that any x86 may run: with masked loads where there are some: see `at_start` in `emit.rt`
 + (String *)atStart:(String *)plain;
 + (String *)widths:(String *)text symbol:(String *)symbol;
+/// The same with what is known to fit 32 bits divided in 32 bits, which pays with vectors of 32 bytes
++ (String *)inShort:(String *)text;
+/// Does it divide such a number?
++ (BOOL)dividesNear:(String *)text;
 @end
 @implementation Copied
 + (String *)after:(String *)mark in:(String *)text
@@ -1490,6 +1504,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     return [s copy];
 }
 /// A function of a program that any x86 may run, with vectors of 16 bytes and of 32, and what asks for which: see `in_two_widths` in `emit.rt`
++ (String *)inShort:(String *)text { return [text stringByReplacingOccurrencesOfString:@"rem(i64 " withString:@"rem_short(i64 "]; }
++ (BOOL)dividesNear:(String *)text { return [text containsString:@"@wyve_near_"]; }
 + (String *)widths:(String *)text symbol:(String *)symbol
 {
     String *own = [@"@" stringByAppendingString:symbol]; String *all = [Copied after:@"\ndefine " in:text]; String *rest = [Copied after:[own stringByAppendingString:@"("] in:all];
@@ -1505,7 +1521,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (isVoid) { [s appendFormat:@"  tail call void %@.%@(%@)\n  ret void\n", own, way, params]; }
         else { [s appendFormat:@"  %%.%@ = tail call %@ %@.%@(%@)\n  ret %@ %%.%@\n", x, gives, own, way, params, bare, x]; }
     }
-    [s appendFormat:@"}\n\ndefine internal %@ %@.wide(%@) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" %@", gives, own, params, body];
+    [s appendFormat:@"}\n\ndefine internal %@ %@.wide(%@) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" %@", gives, own, params, [Copied inShort:body]];
     [s appendFormat:@"\ndefine internal %@ %@.plain(%@) nounwind %@", gives, own, params, body];
     return [s copy];
 }
@@ -1650,7 +1666,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
     if (![Spelled isTwice:f each:each]) {
         String *text = [self text:f tells:YES]; BOOL isAny = self.isX86 && !self.isMasked && !f.isMarked && f.accel == NoAccel && text.length > 0;
-        return isAny && [self asksMarks:f] ? [Copied widths:text symbol:f.symbol] : text;
+        BOOL isNear = [Copied dividesNear:text];
+        if (isNear && self.isX86 && self.isMasked) { return [Copied inShort:text]; }
+        return isAny && (isNear || [self asksMarks:f]) ? [Copied widths:text symbol:f.symbol] : text;
     }
     UInteger calls = 0; for (Code *c in each) { if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { calls += 1; } }
     // on x86, where a call costs more, the copy calls a copy, and that another, if there are not too many calls for that

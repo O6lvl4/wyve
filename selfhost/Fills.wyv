@@ -39,6 +39,8 @@
 @property (strong) MutableArray<Val *> *rooms;
 /// Steps that are still asked about in each round
 @property UInteger left;
+/// Divisions of 64 bits by a number that is known, of what is not known to fit 32 bits
+@property UInteger wide;
 @property (strong) MutableArray<Code *> *round;
 - (instancetype)init;
 - (SpanOf *)value:(Val *)e;
@@ -55,9 +57,17 @@
 - (BOOL)isStore:(Code *)c count:(String *)count;
 + (BOOL)is:(Code *)a sameStoreAs:(Code *)b;
 /// What may go before `while (c) b`, a loop that adds one element in each round: all rounds, if what it asks is so; or `nil`
-+ (Code *)filled:(Val *)c body:(Array<Code *> *)b;
++ (MutableArray<Code *> *)filled:(Val *)c body:(Array<Code *> *)b;
+/// Is it a division of 64 bits, for what is left, by a number that is known and fits 32 bits?
++ (BOOL)isLong:(Val *)e by:(NumberSpan *)k;
+/// Does it fit 32 bits?
++ (BOOL)isNear:(NumberSpan *)s;
 /// The round with as few questions as can be
 + (Filling *)best:(Filling *)f sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores;
+/// One round with numbers of up to `bits` bits
++ (Filling *)round:(Filling *)f bits:(UInt64)bits sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores;
+/// A round with fewer long divisions than `best`, and not more questions; or `nil`
++ (Filling *)near:(Filling *)best sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores;
 - (void)ask:(Val *)e type:(Number)t below:(BOOL)below above:(BOOL)above into:(MutableArray<Val *> *)out;
 - (Code *)whole:(Val *)c body:(Array<Code *> *)b count:(String *)count;
 @end
@@ -105,6 +115,9 @@
     }
     if (e.kind == BinVal && isWhole) {
         SpanOf *a = [self value:e.parts[0]]; SpanOf *b = [self value:e.parts[1]]; SpanOf *out = [Filling step:e of:a and:b]; Val *new = out.value;
+        if ([Filling isLong:e by:b.reach]) {
+            if ([Filling isNear:a.reach]) { Val *near = [Val make:MathVal type:t]; near.name = @"#held"; [near.parts addObject:a.value]; new.parts[0] = near; } else { self.wide += 1; }
+        }
         if (new.op == e.op && (e.op == Add || e.op == Sub || e.op == Mul)) { self.left += 1; }
         return out;
     }
@@ -183,7 +196,7 @@
     if (a.kind != StoreCode || b.kind != StoreCode || a.type != b.type) { return NO; }
     return [a.name isEqualToString:b.name] && [a.limit isEqualToString:b.limit] && [a.values[0] isSame:b.values[0]] && [a.values[1] isSame:b.values[1]];
 }
-+ (Code *)filled:(Val *)c body:(Array<Code *> *)b
++ (MutableArray<Code *> *)filled:(Val *)c body:(Array<Code *> *)b
 {
     if (c.kind != CmpVal || c.op != Less || (c.type != IntNumber && c.type != Int64Number && c.type != UInt64Number)) { return nil; }
     Val *at = c.parts[0]; Val *end = c.parts[1]; Number t = c.type; MutableArray<Code *> *parts = [Asking doing:b]; UInteger many = parts.count;
@@ -213,16 +226,31 @@
     if (end.kind == VarVal) { rests = ![f.set containsObject:end.name]; }
     if (end.kind == SizeVal) { rests = ![f.grown containsObject:end.name]; }
     if (!rests) { return nil; }
-    Filling *best = [Filling best:f sets:sets stores:stores]; return [best whole:c body:b count:count];
+    Filling *best = [Filling best:f sets:sets stores:stores]; Filling *near = best.wide == 0 ? nil : [Filling near:best sets:sets stores:stores]; MutableArray<Code *> *out = [MutableArray array];
+    // first with numbers so near to 0 that they are divided in 32 bits
+    if (near) { [out addObject:[near whole:c body:b count:count]]; }
+    [out addObject:[best whole:c body:b count:count]]; return out;
+}
++ (BOOL)isLong:(Val *)e by:(NumberSpan *)k { return e.op == Rem && e.type != IntNumber && k && k.low == k.high && k.low > 1 && k.low <= 2147483647; }
++ (BOOL)isNear:(NumberSpan *)s { return s && [s far] <= 2147483647; }
++ (Filling *)near:(Filling *)best sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores
+{
+    Array<UInt64> *all = @[26, 24, 22, 20];
+    for (UInt64 bits in all) { Filling *g = [Filling round:best bits:bits sets:sets stores:stores]; if (g.left <= best.left && g.wide < best.wide) { return g; } }
+    return nil;
+}
++ (Filling *)round:(Filling *)f bits:(UInt64)bits sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores
+{
+    Filling *g = [[Filling alloc] init]; g.i = f.i; g.set = f.set; g.grown = f.grown; g.rooms = f.rooms; g.bits = bits;
+    for (Code *s in sets) { SpanOf *a = [g value:s.values[0]]; [g.round addObject:[Code set:s.type name:s.name to:a.value]]; }
+    for (Code *s in stores) { SpanOf *a = [g value:s.values[1]]; [g.round addObject:[Code store:s.type into:s.name length:@"#within" at:s.values[0] value:a.value]]; }
+    return g;
 }
 + (Filling *)best:(Filling *)f sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores
 {
     Filling *best = nil; Array<UInt64> *all = @[56, 48, 40, 32, 26, 24, 22, 20, 16];
     for (UInt64 bits in all) {
-        Filling *g = [[Filling alloc] init]; g.i = f.i; g.set = f.set; g.grown = f.grown; g.rooms = f.rooms; g.bits = bits;
-        for (Code *s in sets) { SpanOf *a = [g value:s.values[0]]; [g.round addObject:[Code set:s.type name:s.name to:a.value]]; }
-        for (Code *s in stores) { SpanOf *a = [g value:s.values[1]]; [g.round addObject:[Code store:s.type into:s.name length:@"#within" at:s.values[0] value:a.value]]; }
-        BOOL isLess = YES;
+        Filling *g = [Filling round:f bits:bits sets:sets stores:stores]; BOOL isLess = YES;
         if (best) { isLess = g.left < best.left; }
         if (isLess) { best = g; }
     }
