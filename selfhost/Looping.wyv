@@ -43,6 +43,8 @@
 + (void)binds:(Array<Code *> *)each into:(MutableArray<Typed> *)out;
 /// Does it take memory that stays when it returns?
 + (BOOL)leavesMemory:(Array<Code *> *)body;
+/// Does it make an array longer that it was given, or may what it calls do so? That would have to move out of a pool each time
++ (BOOL)lengthensGiven:(Fun *)f;
 /// Have the arrays that are bound along the way names of their own, and one pool each?
 + (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each;
 /// Does no returned array lead into a buffer, which is freed on return, or into what the function may not hand back?
@@ -122,12 +124,12 @@
 {
     Verdict *c = [[Verdict alloc] init]; Sig *s = all.sigs[k]; Contracts *w = s.contracts;
     BOOL isOurs = ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && ![Joiner isPrelude:a.interface] && !w.isTask && !w.isHere && w.accel == NoAccel && !w.interrupts;
-    BOOL isKept = isOurs && ![a.interface hasPrefix:@"WYVProgram"] && all.shapes[k].grows.count == 0 && s.gift != StringGiven && s.gift != NumberArray && s.gift != HeldGift
+    BOOL isKept = isOurs && ![a.interface hasPrefix:@"WYVProgram"] && s.gift != StringGiven && s.gift != NumberArray && s.gift != HeldGift
         && w.symbol.length == 0 && !w.givesPlace;
     // the loops first with rounds that give back what they made. Where that does not fit, and where there is a mistake, without
     [c check:a of:k in:all constants:constants program:p pool:NO rounds:isOurs];
     if (!c.later && c.made == nil && isOurs) { [c check:a of:k in:all constants:constants program:p pool:NO rounds:NO]; }
-    if (c.later || c.made == nil || !isKept || ![Coded leavesMemory:c.made.body]) { return c; }
+    if (c.later || c.made == nil || !isKept || [Coded lengthensGiven:c.made] || ![Coded leavesMemory:c.made.body]) { return c; }
     Verdict *own = [[Verdict alloc] init]; [own check:a of:k in:all constants:constants program:p pool:YES rounds:isOurs];
     if (!own.later && own.made == nil) { [own check:a of:k in:all constants:constants program:p pool:YES rounds:NO]; }
     c.own = own.made; c.later = own.later;
@@ -176,6 +178,17 @@
         if (c.call.hasArray) { [out addObject:c.call.array[0]]; }
         for (Taken t in c.call.takes) { [out addObject:(Typed){.type = t.type, .name = t.name, .level = t.level}]; }
     }
+}
++ (BOOL)lengthensGiven:(Fun *)f
+{
+    if (f.hands.count == 0) { return NO; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableSet<String *> *given = [MutableSet set];
+    for (NamePair h in f.hands) { [given addObject:h.first]; }
+    for (Code *c in each) {
+        if (c.kind == GrowCode && [given containsObject:c.name]) { return YES; }
+        if (c.kind == CallCode) { for (Taken t in c.call.takes) { if ([given containsObject:t.name]) { return YES; } } }
+    }
+    return NO;
 }
 + (BOOL)leavesMemory:(Array<Code *> *)body
 {

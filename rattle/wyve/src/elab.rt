@@ -3797,12 +3797,11 @@ fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
     Err(vec![m])
 }
 
-/// May the method have a pool of its own? What it makes and gives back cannot be in that, and is refused there. An array that it can make
-/// longer would have to move out of the pool each time.
+/// May the method have a pool of its own? What it makes and gives back cannot be in that, and is refused there.
 fn may_keep_to_itself(iface: &str, s: &Sig) -> bool {
     let k = &s.contracts;
     let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !iface.starts_with("WYVProgram") && !crate::load::is_prelude(iface);
-    is_ours && s.flat.grows.is_empty() && !matches!(s.gives, Gives::String | Gives::Array(_) | Gives::Held(_, _))
+    is_ours && !matches!(s.gives, Gives::String | Gives::Array(_) | Gives::Held(_, _))
         && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none() && k.symbol.is_none() && !k.gives_place
 }
 
@@ -3811,6 +3810,18 @@ fn gives_by_rounds(iface: &str, s: &Sig) -> bool {
     let k = &s.contracts;
     let is_ours = !iface.starts_with("Wyve$") && !iface.contains("any$") && !crate::load::is_prelude(iface);
     is_ours && k.task.is_none() && !k.here && k.accel.is_none() && k.interrupt.is_none()
+}
+
+/// Does it make an array longer that it was given, or may what it calls do so? That would have to move out of a pool each time.
+fn lengthens_given(f: &Fun) -> bool {
+    let is_given = |x: &String| f.hands.iter().any(|h| h.0 == *x);
+    let mut found = false;
+    f.body.each(&mut |c| match c {
+        Code::Grow(_, _, x, _) => found = found || is_given(x),
+        Code::Call(c) => found = found || c.takes.iter().any(|t| is_given(&t.0.0)),
+        _ => {}
+    });
+    found
 }
 
 /// Does it take memory that stays when it returns, if what it calls does as `leaves` says?
@@ -3840,7 +3851,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         done => done,
     };
     let f = one(false)?;
-    let own = if may_keep_to_itself(iface, s) && leaves_memory(&f.body, &is_outermost) {
+    let own = if may_keep_to_itself(iface, s) && !lengthens_given(&f) && leaves_memory(&f.body, &is_outermost) {
         one(true).ok()
     } else {
         None
