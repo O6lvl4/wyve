@@ -1,70 +1,169 @@
 # Wyve next to Objective-C
 
-Wyve is written as Objective-C is. This page says where the two differ, and why, so that a difference is a
-decision and not an accident. To begin, there is [a first program](start.md). What is not here and does not work as in Objective-C is a mistake: please report it.
+Most of what you write in Objective-C works in Wyve as it is. This page is about the rest:
 
-## The same
+1. [New names](#new-names) for the same things
+2. [What changes without an error](#what-changes-without-an-error): **read this one first**
+3. [What stops the program](#what-stops-the-program) instead of going on
+4. [What the compiler refuses](#what-the-compiler-refuses), and what to write
+5. [What is not there yet](#not-there-yet)
+6. [What is the same](#the-same)
 
-Interfaces, categories, class extensions with properties of their own, `{ int _count; }` in an `@implementation`, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong`, `retain`,
-`assign`, `getter=` and `setter=`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
-`static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments and in variables, `int xs[2][3]`,
-`Array<Array<int> *> *`, `auto`, `__auto_type`, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
-subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self = [super init]`,
-`@synthesize`, `nonnull` and `nullable`, `a ?: b`, `a = b += 1`, `#import "…"`, `#pragma mark`.
+If something differs and is not on this page, it is a mistake: please report it.
+To begin with the language itself, there is [a first program](start.md).
 
-## Another name
+## New names
 
 | Objective-C | Wyve |
 |---|---|
-| `NSString *`, `NSArray *`, `NSUInteger`, `NSLog` | `String *`, `Array<int> *`, `UInteger`, `Log` |
+| `NSString *` | `String *` |
+| `NSArray<NSNumber *> *` | `Array<int> *`: numbers and structs go in as they are, and `@1` in a literal is `1` |
+| `NSUInteger` | `UInteger` |
+| `NSLog` | `Log` |
 | `typedef NS_ENUM(int, Color) { … };` | `typedef enum : int { … } Color;`, as in C23 |
-| `NS_ASSUME_NONNULL_BEGIN` | nothing: no name can be `nil` |
+| `NS_ASSUME_NONNULL_BEGIN` | nothing: only an `Object` can be `nil` |
 | `char`, `long`, `size_t` | `Byte`, `Int64`, `UInteger`: C's differ between machines |
 
-## Different on purpose
+## What changes without an error
 
-| In Wyve | Because |
+The same lines build in both languages, and give another result.
+
+| | Objective-C | Wyve |
+|---|---|---|
+| [An array given to a property](#arrays-are-copied), then changed | the property changes too | the property stays as it was |
+| [A `MutableString` given to a `strong` property](#strings-are-copied), then changed | the property changes too | the property stays as it was |
+| [`@"日本語".length`](#text-is-counted-in-bytes) | 3 | 9 |
+| [A `String *` that is missing](#a-missing-string-is-empty) | `nil`, shown as `(null)` | empty, shown as nothing |
+| `i < u` for an `int i` of -1 and an unsigned `u` of 1 | `NO`: C makes a very large number of the -1 | `YES` |
+| `int a;` in a method | anything | 0 |
+| `[s hasPrefix:@""]` | `NO` | `YES` |
+
+### Arrays are copied
+
+An array of numbers, strings or structs is a value. Giving it to a property copies it, also to a `strong` one.
+
+```objc
+node.values = mine;
+[mine addObject:2];          // node.values does not have the 2
+[node.values addObject:2];   // now it does
+```
+
+It is the same for an array in an array: `[rows addObject:row]` copies the row, and
+`MutableArray<int> *r = rows[0];` is the same as `rows[0]`.
+
+An array of objects is an object itself, so there both names lead to one array, as in Objective-C.
+
+### Strings are copied
+
+```objc
+MutableString *text = [MutableString stringWithString:@"a"];
+node.name = text;            // a strong property of the type String *
+[text appendString:@"b"];    // node.name is still "a"
+```
+
+A `String` never changes, whoever has it. So `strong` does here what `copy` does.
+
+### Text is counted in bytes
+
+Text is UTF-8, as in files and in other programs, and nothing is converted. `length`, ranges and indexes count bytes.
+
+- `[@"日本語" substringToIndex:1]` is a third of a letter. Ranges that `rangeOfString:` gives fit.
+- `compare:` goes by the bytes, so `é` comes after `z`.
+- `uppercaseString` changes the letters of ASCII only.
+
+### A missing string is empty
+
+A `String *` that was not set, or that is not in a dictionary, is empty and not `nil`. Ask for its length:
+
+```objc
+String *name = names[@"nobody"];
+if (name.length) { Log(@"%@", name); }
+```
+
+## What stops the program
+
+Objective-C goes on here, and the mistake shows up somewhere else. Wyve stops at the place.
+
+| What happens | In Objective-C |
 |---|---|
-| Two kinds of classes. `@interface Ball : Struct` is a value: `Ball b`, not `Ball *b`, also from `[[Ball alloc] init]`. `@interface Node : Object` is an object behind a pointer, `Node *n`, as in Objective-C | What needs no identity costs nothing: it is not retained, released or shared. What does, as in a tree, has it: see [Objects](language.md#objects) |
-| Arrays and dictionaries say what is in them, `Array<int> *`, and hold numbers and structs themselves | No boxes: `@1` in a literal is `1` |
-| Only an `Object` can be `nil`, or be asked `isKindOfClass:`, and there is no `id` without a protocol | Any other name always leads to something, and its type is known |
-| A message to `nil` stops the program, and so does reading a property of it. That is so for an array in an object as well, until `init` has made it | Objective-C goes on with 0, and the mistake shows up somewhere else |
-| No inheritance. `respondsToSelector:` is for the methods of a protocol | Which method a call runs is known when compiling, or is one of a few |
-| `id<Player>` as a parameter can be a struct too, without a `*`; elsewhere it is an object | The method is there once for each type that is a `Player`, so that it costs nothing |
-| `forwardingTargetForSelector:` returns one property, and is for the methods of the protocols that a type keeps; no `forwardInvocation:` | Where a message goes is known when compiling |
-| An `@optional` method is only called after `respondsToSelector:` | Objective-C finds out as the program runs |
-| Overflow, a subscript out of range and division by zero stop the program. So does overflow of `UInteger` and `UInt32`, and `[@"99999999999" intValue]` | Objective-C goes on with a wrong number, or with other memory. In C, numbers without a sign start again at 0 |
-| `int k = f;` with a `float f` is refused: write `(int)f` | In C the fraction is gone without a word. So is what does not fit; the cast stops the program then |
-| `int a;` is 0, and `String *s;` is empty | In C a local variable without a value holds anything |
-| `i < u` is `YES` for an `int i` that is -1 and a `UInteger u`. A `-1` written beside `u` is refused, as no `UInteger` is one | C makes a very large number of the -1 first |
-| A category cannot replace a method that is there | Objective-C runs either of the two |
-| `[rows addObject:row]` copies the row. Then `rows[0]` is that copy, and a `MutableArray<int> *r = rows[0];` is the same as `rows[0]` | Whatever is put in an array is a copy: numbers, structs, strings and arrays. In Objective-C both would be the same array |
-| `node.values = mine;` copies an array of numbers, strings or structs, also into a `strong` property of an `Object`. After `[mine addObject:2];` the property does not have the 2; in Objective-C it does. **No error says so.** To change the one in the object, write `[node.values addObject:2]` | Such an array is a value. An array of objects is an object, so there both names lead to one array, as in Objective-C |
-| A `strong` property of the type `String *` copies as `copy` does: after `n.name = text;` with a `MutableString *text`, what is appended to `text` is not in `n.name`. **No error says so** | A `String` never changes, whoever has it |
-| A variable keeps the block that it is given first, and no method returns one | Which block a call runs is known when compiling, so it costs nothing |
-| `weak` and `strong` are for the properties of an `Object`, and `__block` for the blocks that walk, as in `enumerateObjectsUsingBlock:`. No `atomic`, `retain`, `release`, `__weak` or `__strong` | A struct is not counted and never becomes `nil`, a variable is not counted either, and any other block has copies. The message says what to write |
-| `dealloc` is for [objects of C](language.md#objects-of-c), to close them. An `Object` has none yet: what is to be done at the end goes into a method of its own, which you call | What an object has goes with it, so there is mostly nothing to do |
-| A `Data` has its bytes as an `Array<Byte> *`, and there is no `MutableData` | An array can be read, cut and gone through, and a `MutableArray<Byte> *` be changed |
-| No properties of a class | They would be variables outside of methods |
-| `i++` is a statement, not a value | So that it is plain what comes first |
-| No `&x`, `*p`, `goto`, or `sizeof` but in `sizeof(xs) / sizeof(xs[0])` | A method returns what it makes, a struct if that is more than one value |
-| No `@try` | A method returns what went wrong. What must not happen stops the program |
-| No `#define`, `#if` | `const` names a number or a text, a method takes arguments, and all of a file is compiled on every machine |
-| No variables outside of methods but constants, and no functions outside of an `@implementation` but `main` | What a method does depends on what it is passed |
-| Text is UTF-8, and `length`, ranges and indexes count bytes: `@"日本語".length` is 9, and `[s substringToIndex:1]` of it is a third of a letter. Ranges that `rangeOfString:` gives fit. `compare:` goes by the bytes too, so `é` comes after `z`, and `uppercaseString` changes the letters of ASCII only | Files and other programs have it so, and nothing is converted. Objective-C counts in units of UTF-16, so there an emoji has 2 |
-| A `String *` that was not set, or that is not in a dictionary, is empty and not `nil`: ask `if (s.length)`. `%@` shows nothing for it, and no `(null)` | Only an `Object` can be `nil` |
-| Every string has the prefix `@""`, and contains it | Objective-C says `NO` |
+| A message to `nil`, or reading a property of it. That includes an array in an object that `init` has not made | goes on with 0 |
+| A number that overflows, also `UInteger` and `UInt32`, and `[@"99999999999" intValue]` | goes on with a wrong number |
+| A subscript out of range of a C array | reads other memory |
+| A division by zero | depends on the machine |
+| A cast such as `(int)f` when the number does not fit | anything |
+
+## What the compiler refuses
+
+Most errors say what to write.
+
+### Classes and objects
+
+| Not in Wyve | Instead, and why |
+|---|---|
+| One kind of class | Two kinds. `@interface Node : Object` is an object behind a pointer, `Node *n`, as in Objective-C. `@interface Ball : Struct` is a value, `Ball b`, also from `[[Ball alloc] init]`: it is not retained, released or shared, so it costs nothing. See [Objects](language.md#objects) |
+| Inheritance | Protocols and categories. Which method a call runs is known when compiling, or is one of a few |
+| `nil` or `isKindOfClass:` for anything but an `Object` | Any other name always leads to something, and its type is known |
+| `id` without a protocol | `id<Player>`. As a parameter it can be a struct too, without a `*`; elsewhere it is an object |
+| A category that replaces a method | Another name. Objective-C runs either of the two |
+| `respondsToSelector:` for any method | Only for the methods of a protocol. An `@optional` one is only called after asking |
+| `forwardInvocation:` | `forwardingTargetForSelector:`, which returns one property, for the methods of the protocols that a type keeps |
+| Properties of a class | They would be variables outside of methods |
+
+### Memory
+
+| Not in Wyve | Instead, and why |
+|---|---|
+| `[x retain]`, `[x release]`, `atomic`, `__weak`, `__strong` | `strong` and `weak`, for the properties of an `Object`. A struct and a variable are not counted |
+| `dealloc` in an `Object` | A method of your own, such as `close`, which you call. What an object has goes with it, so there is mostly nothing to do. [Objects of C](language.md#objects-of-c) do have a `dealloc`, to close them |
+| `MutableData` | A `Data` has its bytes as an `Array<Byte> *`, and a `MutableArray<Byte> *` can be changed |
+
+### Blocks
+
+| Not in Wyve | Instead, and why |
+|---|---|
+| Giving a variable another block, or returning one | A variable keeps its first block. So it is known which one a call runs, and the call costs nothing |
+| `__block` for any block | Only for blocks that walk, as in `enumerateObjectsUsingBlock:`. Any other block has copies |
+
+### From C
+
+| Not in Wyve | Instead, and why |
+|---|---|
+| `int k = f;` with a `float f` | `(int)f`. In C the fraction is gone without a word |
+| `-1` beside a `UInteger` | No `UInteger` is -1 |
+| `j = i++` | `i++;` in a line of its own, so that it is plain what comes first |
+| `&x`, `*p` | A method returns what it makes, a struct if that is more than one value |
+| `goto` | Loops, `break` and `return` |
+| `sizeof` | Only as `sizeof(xs) / sizeof(xs[0])` |
+| `#define`, `#if` | `const` for a number or a text, a method for what takes arguments. All of a file is compiled on every machine |
+| `@try` | A method returns what went wrong. What must not happen stops the program |
+| Variables outside of methods | Constants only. What a method does depends on what it is passed |
+| Functions outside of an `@implementation` | Methods. Only `main` stands alone |
 
 ## Not there yet
 
-- A getter or a setter of your own for a property of an `Object`, also one that makes the value when it is first asked for: write a method with another name, and make arrays in `init`. In a `Struct` a `readonly` property can be a method.
+[The language](language.md) says of each part what is missing.
+
+**In an `Object`**
+
+- A getter or a setter of your own, also one that makes the value when it is first asked for. Write a method with another name, and make arrays in `init`. In a `Struct` a `readonly` property can be a method.
+- A struct as a property, and dictionaries of anything but objects.
+- `+ f` and `- f` by the same name.
+
+**Elsewhere**
+
+- Objects in a struct.
 - A block as a property.
-- A `static` variable that changes, so also `+ (instancetype)shared` with one object for all: make it in `main` and pass it on.
-- `+ f` and `- f` by the same name in one `Object`.
-- In an `Object`: a struct as a property, and dictionaries of anything but objects. Objects in a struct.
+- A `static` variable that changes, so also `+ (instancetype)shared` with one object for all. Make it in `main` and pass it on.
 - Sorting an array of objects, or searching it with a block.
-- To add to an array of arrays, take from it or sort a row of it in a block. Reading it there, and writing to an element, works.
+- Adding to an array of arrays in a block, taking from it, or sorting a row of it. Reading it there, and writing to an element, works.
 - Arrays more than three deep, and showing an array of arrays with `%@`.
 - A method that returns a `MutableString *`.
 
-[The language](language.md) says of each part what is missing.
+## The same
+
+- **Classes**: interfaces, categories, class extensions with properties of their own, `{ int _count; }` in an `@implementation`, `self`, `@synthesize`, `instancetype`, `[[… alloc] init]`, `new`, `self = [super init]`
+- **Properties**: `nonatomic`, `readonly`, `copy`, `strong`, `retain`, `assign`, `getter=`, `setter=`, `_x`, getters and setters as calls or with a dot, `nonnull`, `nullable`
+- **Literals**: `@"…"`, `@[…]`, `@{…}`, subscripts, `mutableCopy`, `Array<Array<int> *> *`
+- **Structs and arrays of C**: `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, `int xs[2][3]`, enumerations
+- **Control**: `if`, `if (n)`, `for`, `for … in`, `while`, `while (1)`, `do`, `switch`, `? :`, `a ?: b`, `a = b += 1`
+- **The rest**: blocks as arguments and in variables, `const`, `static … const`, `auto`, `__auto_type`, `@autoreleasepool`, `#import "…"`, `#pragma mark`
