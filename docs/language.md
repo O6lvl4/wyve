@@ -1603,7 +1603,7 @@ the same array, as they are the same object there.
 ```objc
 Result<JSON *> *r = [JSON JSONWithString:text];
 if (!r.ok) {
-    JSONError e = [JSON errorInString:text];
+    JSONError *e = [JSON errorInString:text];
     Log(@"line %zu, column %zu: %@", e.line, e.column, e.reason);   // line 1, column 16: `,` or `}` is expected here
     return 1;
 }

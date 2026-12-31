@@ -415,7 +415,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @interface JSON : Object
 @property JSONType type;
 + (Result<JSON *> *)JSONWithString:(String *)text;
-+ (JSONError)errorInString:(String *)text;
++ (JSONError *)errorInString:(String *)text;
 + (JSON *)null;
 + (JSON *)array;
 + (JSON *)object;
