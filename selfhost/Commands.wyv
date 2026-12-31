@@ -229,7 +229,7 @@
 - (BOOL)list:(Loader *)files
 {
     MutableArray<String *> *all = [MutableArray array]; [all addObject:[(self.to.length > 0 ? self.to : self.path) stringByAppendingString:@":"]];
-    for (Source *f in files.files) { if (f.real.length > 0) { [all addObject:[Commands real:f.real]]; } }
+    for (Source *f in files.files) { if ([f.real hasPrefix:@"/"]) { [all addObject:[Commands real:f.real]]; } }
     for (UInteger i = 0; i < all.count; i++) {
         String *x = [all[i] stringByReplacingOccurrencesOfString:@"$" withString:@"$$"];
         all[i] = [[x stringByReplacingOccurrencesOfString:@"#" withString:@"\\#"] stringByReplacingOccurrencesOfString:@" " withString:@"\\ "];
@@ -390,7 +390,7 @@
 {
     String *out = self.to; String *name = [XcodeProject stem:out];
     if (![out hasSuffix:@".xcodeproj"]) { [Host tell:[String stringWithFormat:@"wyvec: the name of an Xcode project ends in `.xcodeproj`, unlike `%@`\n", out]]; return 1; }
-    if ([File fileExistsAtPath:out]) { [Host tell:[String stringWithFormat:@"wyvec: `%@` is there already, perhaps with changes of yours. Remove it first to have it made again\n", out]]; return 1; }
+    BOOL isThere = [File fileExistsAtPath:out];
     MutableArray<String *> *texts = [MutableArray array];
     for (String *n in @[@"xcode_language.h", @"xcode_scheme.xml", @"xcode_settings.xml", @"xcode_script.sh"]) {
         String *t = [SourceTexts named:n in:[Host sources]]; if (t.length == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@ cannot be read\n", n]]; return 1; } [texts addObject:t];
@@ -398,7 +398,17 @@
     if (![Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:out]]]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be made\n", out]]; return 1; }
     UInteger end = out.length; while (end > 0 && out[end - 1] != '/') { end -= 1; }
     String *folder = [Commands real:end == 0 ? @"." : [out substringToIndex:end]]; XcodeProject *p = [[XcodeProject alloc] init]; p.name = name; p.compiler = [Host ownPath]; p.hasSwift = ![self hasMain:r];
-    for (Source *f in files.files) { if (![f.shown isEqualToString:@"Package.wyv"] && ![f.shown hasSuffix:@"/Package.wyv"]) { [p.sources addObject:[Commands path:f.real from:folder]]; } }
+    // what comes with wyvec is no file on the disk
+    for (Source *f in files.files) { if ([f.real hasPrefix:@"/"] && ![f.shown isEqualToString:@"Package.wyv"] && ![f.shown hasSuffix:@"/Package.wyv"]) { [p.sources addObject:[Commands path:f.real from:folder]]; } }
+    if (isThere) {
+        // only the files in it change: the rest may be somebody's
+        String *path = [out stringByAppendingString:@"/project.pbxproj"]; Result<String *> *read = [String stringWithContentsOfFile:path]; String *was = read.ok ? read.value : @""; String *now = [p broughtUp:was];
+        if (now.length == 0) { [Host tell:[String stringWithFormat:@"wyvec: `%@` is there already, and not made by `wyvec xcode` for this file. Remove it first to have it made again\n", out]]; return 1; }
+        MutableArray<FileToWrite> *few = [MutableArray array]; [few addObject:(FileToWrite){.path = @"WyveLanguage.h", .text = texts[0]}]; [few addObject:(FileToWrite){.path = @"WyveEditor.m", .text = [p editorText]}];
+        BOOL isSame = [now isEqualToString:was]; if (!isSame) { [few addObject:(FileToWrite){.path = @"project.pbxproj", .text = now}]; }
+        if (![Commands write:few into:out]) { return 1; }
+        Log(@"%@: %@", out, isSame ? @"has all files already" : @"has the files that are imported now"); return 0;
+    }
     if (p.hasSwift) {
         String *swift = [String stringWithFormat:@"%@/%@/main.swift", folder, name]; MutableArray<String *> *hidden = [self hidden];
         if (![File fileExistsAtPath:swift]) {
