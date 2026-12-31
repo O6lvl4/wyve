@@ -14,19 +14,107 @@
 #import "Settled.wyv"
 #import "Stored.wyv"
 
+/// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method
+/// counts: what is done with one that no struct has may change as well.
+@interface Touched : Object
+/// The structs with such a field, also in a struct or an array in them, and what the arrays are of
+@property (strong) Places *types;
+/// The selectors of the methods that take or give one of these, or belong to one
+@property (strong) Places *selectors;
+@property BOOL isAll;
++ (Touched *)by:(Shapes *)shapes in:(Flat *)p;
+- (BOOL)hasType:(String *)t;
+- (void)learn:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
+- (BOOL)isIn:(Expr *)e;
+- (BOOL)isInAny:(Array<Stmt *> *)body;
+- (BOOL)sig:(Sig *)s of:(String *)iface;
+- (BOOL)method:(Method *)m of:(String *)iface;
+@end
+@implementation Touched
++ (Touched *)by:(Shapes *)shapes in:(Flat *)p
+{
+    Touched *t = [[Touched alloc] init]; Places *types = [[Places alloc] init]; t.types = types; t.selectors = [[Places alloc] init]; t.isAll = shapes.elem.length == 0;
+    if (t.isAll) { return t; }
+    for (Four f in shapes.texts) { [types add:f.a]; }
+    if (shapes.elem.length > 0) { [types add:shapes.elem]; }
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Four f in p.parts) { if ([types find:f.c] >= 0 && [types find:f.a] < 0) { [types add:f.a]; more = YES; } }
+        for (Four f in p.lists) {
+            if ([types find:f.a] >= 0) { continue; }
+            if ([types find:[f.c hasPrefix:@"+"] ? [f.c substringFromIndex:1] : f.c] >= 0) { [types add:f.a]; more = YES; }
+        }
+    }
+    return t;
+}
+/// `growing Token` and `Token`
+- (BOOL)hasType:(String *)t
+{
+    if (t.length == 0) { return NO; }
+    Places *types = self.types;
+    if ([types find:t] >= 0) { return YES; }
+    UInteger i = t.length;
+    while (i > 0 && t[i - 1] != ' ') { i -= 1; }
+    return i > 0 && [types find:[t substringFromIndex:i]] >= 0;
+}
+- (BOOL)sig:(Sig *)s of:(String *)iface
+{
+    if ([self hasType:iface] || [self hasType:s.of]) { return YES; }
+    for (Param *p in s.params) { if ([self hasType:p.typeName]) { return YES; } }
+    return NO;
+}
+- (void)learn:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown
+{
+    if (self.isAll) { return; }
+    Places *selectors = self.selectors;
+    for (Named *n in p.interfaces) {
+        for (Sig *s in n.sigs) {
+            if ([selectors find:s.selector] >= 0) { continue; }
+            BOOL isHot = [grown has:[Target of:n.name sig:s].key];
+            if (!isHot) { isHot = [self sig:[Texts boxed:s of:n.name shapes:shapes grown:grown] of:n.name]; }
+            if (isHot) { [selectors add:s.selector]; }
+        }
+    }
+}
+- (BOOL)isIn:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return YES; }
+    if (e.kind == CallExpr || e.kind == SendExpr) {
+        Places *selectors = self.selectors;
+        if ([selectors find:e.selector] >= 0) { return YES; }
+        if (e.kind == CallExpr) { if ([self hasType:e.name]) { return YES; } }
+    }
+    for (Expr *p in e.parts) { if ([self isIn:p]) { return YES; } }
+    return NO;
+}
+- (BOOL)isInAny:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if ([self hasType:s.type]) { return YES; }
+        for (Expr *e in s.exprs) { if ([self isIn:e]) { return YES; } }
+        if ([self isInAny:s.body] || [self isInAny:s.other]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)method:(Method *)m of:(String *)iface { return self.isAll || [self sig:m.sig of:iface] || [self isInAny:m.body]; }
+@end
+
 @interface Texts
 + (void)listed:(Flat *)p;
 + (void)texted:(Flat *)p;
-+ (void)unlisted:(Flat *)p;
++ (void)takeListsOut:(Flat *)p;
 + (BOOL)is:(String *)type field:(String *)f sharedIn:(Flat *)p;
 + (Flat *)copy:(Flat *)p;
 + (Sig *)boxed:(Sig *)s of:(String *)iface shapes:(Shapes *)shapes grown:(Grown *)grown;
 + (Selectors *)selectors:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
 + (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes;
 + (BOOL)keepsToItself:(Sig *)s of:(String *)iface;
-+ (void)without:(Shapes *)shapes in:(Flat *)p;
++ (void)takeOut:(Shapes *)shapes in:(Flat *)p;
 + (Expr *)joined:(Expr *)e;
 + (void)joined:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// The body of one method, without what is only there on the way
++ (void)joining:(Method *)m;
 @end
 @implementation Texts
 /// With the string that it gives in a struct, if the function can make an array longer
@@ -52,6 +140,7 @@
 + (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes
 {
     Grown *grown = [[Grown alloc] init]; Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown];
+    Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     // after the first round, only what calls a method of which something was found in the last one can find more
     Places *news = nil;
     while (YES) {
@@ -60,8 +149,9 @@
         for (String *k in grown.together) { [more.together addObject:k]; }
         for (Named *n in p.implementations) {
             for (Method *m in n.methods) {
-                BOOL looks = !news;
-                if (news) {
+                BOOL looks = NO;
+                if (!news) { looks = [touched method:m of:n.name]; }
+                else {
                     Places *all = news; looks = [all find:m.sig.selector] >= 0;
                     if (!looks) { looks = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == CallExpr || e.kind == SendExpr) { return [all find:e.selector] >= 0; } return NO; }]; }
                 }
@@ -99,7 +189,7 @@
     return YES;
 }
 /// The program without the strings, or the arrays, that `shapes` has
-+ (void)without:(Shapes *)shapes in:(Flat *)p
++ (void)takeOut:(Shapes *)shapes in:(Flat *)p
 {
     Grown *grown = [Texts growing:p shapes:shapes]; BOOL hasNew = NO;
     if (p.mistakes.count > 0) { return; }
@@ -115,14 +205,16 @@
     }
     if (hasNew) { grown = [Texts growing:p shapes:shapes]; if (p.mistakes.count > 0) { return; } }
     Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
+    Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
-            Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
-            Sig *sig = [t signature];
+            if (![touched method:m of:n.name]) { Method *same = [Method with:m.sig]; same.body = m.body; [bodies addObject:same]; continue; }
+            @autoreleasepool {
+                Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
+                Sig *sig = [t signature];
+                if (p.mistakes.count == 0) { Method *new = [Method with:sig]; [t function:m.body out:new.body]; if (shapes.elem.length > 0) { [Texts joining:new]; } [bodies addObject:new]; }
+            }
             if (p.mistakes.count > 0) { return; }
-            Method *new = [Method with:sig]; [t function:m.body out:new.body];
-            if (p.mistakes.count > 0) { return; }
-            [bodies addObject:new];
         }
     }
     for (Named *n in p.interfaces) {
@@ -155,6 +247,7 @@
         [Texts joined:s.body out:new.body]; [Texts joined:s.other out:new.other]; [out addObject:new];
     }
 }
++ (void)joining:(Method *)m { @autoreleasepool { MutableArray<Stmt *> *out = [MutableArray array]; [Texts joined:m.body out:out]; m.body = out; } }
 /// What is changed here is there twice
 + (Flat *)copy:(Flat *)p
 {
@@ -168,7 +261,7 @@
     }
     return q;
 }
-+ (void)unlisted:(Flat *)p
++ (void)takeListsOut:(Flat *)p
 {
     // an array of structs that have arrays before those: what is made for it here copies its elements, and that is then seen to like all other copies of
     // such structs
@@ -187,11 +280,13 @@
         [p.interfaces addObject:[Named called:name line:1]];
     }
     for (String *t in types) {
+        // the whole program is written anew for each of them: what was there before goes at once
+        @autoreleasepool {
         Shapes *shapes = [Shapes of:p]; MutableArray<Four> *texts = [MutableArray array];
         for (Four l in p.lists) { if ([l.c isEqualToString:t]) { [texts addObject:(Four){.a = l.a, .b = l.b}]; } }
-        shapes.texts = texts; shapes.changes = [t hasPrefix:@"+"]; shapes.elem = shapes.changes ? [t substringFromIndex:1] : t; [Texts without:shapes in:p];
+        shapes.texts = texts; shapes.changes = [t hasPrefix:@"+"]; shapes.elem = shapes.changes ? [t substringFromIndex:1] : t; [Texts takeOut:shapes in:p];
+        }
         if (p.mistakes.count > 0) { return; }
-        for (Named *n in p.implementations) { for (Method *m in n.methods) { MutableArray<Stmt *> *out = [MutableArray array]; [Texts joined:m.body out:out]; m.body = out; } }
     }
 }
 + (BOOL)is:(String *)type field:(String *)f sharedIn:(Flat *)p { for (Four s in p.shared) { if ([s.a isEqualToString:type] && [s.b isEqualToString:f]) { return YES; } } return NO; }
@@ -206,12 +301,12 @@
         [lists addObject:new];
     }
     if (any) {
-        Flat *q = [Texts copy:p]; [Texts unlisted:q];
+        Flat *q = [Texts copy:p]; [Texts takeListsOut:q];
         for (Four m in q.mistakes) { [p.mistakes addObject:m]; }
         if (p.mistakes.count > 0) { return; }
         p.lists = lists;
     }
-    [Texts unlisted:p];
+    [Texts takeListsOut:p];
 }
 /// Strings that each struct has for itself come first; the others are with a text that only gets longer, as are strings in arrays.
 + (void)texted:(Flat *)p
@@ -220,10 +315,10 @@
     MutableArray<Four> *owned = [MutableArray array]; MutableArray<Four> *others = [MutableArray array];
     for (Four f in p.texts) { if ([f.a isEqualToString:@"$given"] || [Texts is:f.a field:f.b sharedIn:p]) { [others addObject:f]; } else { [owned addObject:f]; } }
     if (owned.count > 0) {
-        Shapes *shapes = [Shapes of:p]; shapes.texts = owned; shapes.changes = YES; [Texts without:shapes in:p];
+        Shapes *shapes = [Shapes of:p]; shapes.texts = owned; shapes.changes = YES; [Texts takeOut:shapes in:p];
         if (p.mistakes.count > 0) { return; }
         p.texts = others; p.ownsStrings = YES;
     }
-    if (others.count > 0) { [Texts without:[Shapes of:p] in:p]; }
+    if (others.count > 0) { [Texts takeOut:[Shapes of:p] in:p]; }
 }
 @end

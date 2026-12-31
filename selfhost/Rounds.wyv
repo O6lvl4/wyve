@@ -1,0 +1,608 @@
+// The optimizer without its sweeps: a loop does eight rounds after one question whether its numbers are small, and none of them needs a check then. Does
+// what `bits.rt` does and what `opt.rt` does with a loop that nothing else there takes. As in `Facts.wyv` no statement is changed, and some are there more
+// than once in what comes out.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Facts.wyv"
+#import "Spans.wyv"
+
+/// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
+typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked;
+
+/// A sum that goes up: the variable, its type, and what is added
+@interface Summing : Object
+@property Number type;
+@property (copy) String *name;
+@property (strong) Val *value;
+@end
+@implementation Summing
+@end
+
+/// `while (x != 0) { x = x & (x - 1); s += 1; }` and its like count the bits of `x` that are 1. Every processor has an instruction for that.
+@interface Bitwise
++ (BOOL)is:(Val *)e type:(Number)t variable:(String *)x;
++ (BOOL)is:(Val *)e number:(UInt64)k;
+/// `x & (x - 1)`: one bit less
++ (BOOL)takesLowest:(Val *)e type:(Number)t of:(String *)x;
+/// `x >> 1`, or `x / 2`
++ (BOOL)halves:(Val *)e type:(Number)t of:(String *)x;
+/// The lowest bit of `x`, also in another type
++ (BOOL)isLowest:(Val *)e type:(Number)t of:(String *)x;
+/// `s = s + e`, or `nil`
++ (Summing *)added:(Code *)c;
+/// The statements without what does nothing
++ (MutableArray<Code *> *)listed:(Array<Code *> *)all;
+/// What the loop counts, in place of it; `nil` if it is another one
++ (MutableArray<Code *> *)count:(Code *)loop;
++ (MutableArray<Code *> *)run:(Array<Code *> *)all;
+@end
+
+@interface Rounds : Object
+@property Asked how;
+/// The numbers from 0 to 2^n
++ (Limits)under:(UInt64)n;
++ (Val *)make:(Number)t op:(Op)op of:(Val *)a and:(Val *)b;
++ (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b;
++ (void)note:(String *)x in:(MutableArray<String *> *)out;
+/// A product by a number with one or two bits as a shift: LLVM counts one as work that is better not done for nothing.
++ (Val *)cheap:(Val *)e;
++ (MutableArray<Code *> *)cheapAll:(Array<Code *> *)all;
+/// `b` without the checks that are idle with what is known, which is then what is known after it
++ (MutableArray<Code *> *)freed:(Array<Code *> *)b known:(Learnt *)known;
+/// `n` rounds of `while (c) b`, or fewer if it ends before
++ (MutableArray<Code *> *)turns:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
+/// 48 rounds. After every twelve it asks whether those in `l` are below 2^23 again.
++ (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known;
++ (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r;
+/// `k * x + d`: `x`, if there is a check to get rid of in it; empty for anything else
++ (String *)linear:(Val *)e checked:(BOOL)checked;
+/// What is worked out from what, where there is a check to get rid of, each once
++ (void)sums:(Array<Code *> *)all into:(MutableArray<String *> *)out;
++ (BOOL)hasSums:(Array<Code *> *)all;
+/// Only numbers in variables, and a branch with a check in it
++ (BOOL)isPlain:(Array<Code *> *)all;
++ (BOOL)hasForks:(Array<Code *> *)all;
+/// Is it a body where small numbers are worth asking for? `l` gets which.
++ (BOOL)isSmall:(Array<Code *> *)b into:(MutableArray<String *> *)l;
++ (Val *)orOf:(Array<String *> *)l;
+/// The body of a loop, with that asked first
++ (MutableArray<Code *> *)easy:(Array<Code *> *)b;
+/// How many checks there are to get rid of, and in which variables
++ (UInteger)checks:(Val *)e into:(MutableArray<String *> *)vars;
+/// `v = v * 10 + c - 48`: three checks, one after the other. One question about `v` does for all three.
++ (Code *)brief:(Code *)c;
++ (MutableArray<Code *> *)briefs:(Array<Code *> *)all;
+/// The variables that get a value by several checks in a row, and those that it is made of, each once
++ (void)withSign:(Array<Code *> *)all into:(MutableArray<String *> *)out;
+/// Are they all from -2^36 to 2^36?
++ (Val *)tame:(Array<String *> *)l;
+/// Are they all from 0 to 2^n, without that?
++ (Val *)under:(UInt64)n all:(Array<String *> *)l;
+/// What one of `l` is added to, each once
++ (void)totals:(Array<Code *> *)all of:(Array<String *> *)l into:(MutableArray<String *> *)out;
+/// Are there `n` left?
++ (Val *)left:(Val *)c atLeast:(UInteger)n;
+/// What is asked before eight rounds, and what the answer tells
+- (Val *)eight:(Array<String *> *)l;
+- (Limits)limits;
+/// Several rounds of `while (i < h) b` if they are small, or else one; `nil` if that is not for it
+- (Code *)calmly:(Val *)c body:(Array<Code *> *)b;
+/// For a loop with many rounds: when to take it, and its body
+- (Quicker *)longer:(Val *)c body:(Array<Code *> *)b;
+/// The most rounds in a row, from eight to 24, that need no check if they start from `known`
++ (MutableArray<Code *> *)free:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
+/// With no jump on what is not foreseen
++ (MutableArray<Code *> *)unforeseen:(Array<Code *> *)all;
+/// The variables that it sets, each once
++ (void)setIn:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
+/// The numbers of the type `t` that a check is about. How many checks stand in a row, at most?
++ (UInteger)ints:(Number)t in:(Array<Code *> *)all into:(MutableArray<String *> *)out;
+/// By how much `x` grows each time, if that is the same whatever the other variables are, and -1 if not
++ (Int64)climbs:(Array<Code *> *)all of:(String *)x;
++ (BOOL)waits:(Val *)e for:(Array<Code *> *)set;
+/// With what does not wait for the round before by names of its own, which `out` gets
++ (MutableArray<Code *> *)apart:(Array<Code *> *)all type:(Number)t set:(Array<Code *> *)set into:(MutableArray<Val *> *)out;
+/// With what its branches can calculate early calculated before them
++ (MutableArray<Code *> *)ahead:(Array<Code *> *)all type:(Number)t;
+/// `while (i < h) b`, if there are few rounds: as if its numbers stayed small, with a note of their size. If one did not, all starts again, as `slow`.
++ (Code *)late:(Val *)c body:(Array<Code *> *)b type:(Number)t slow:(Array<Code *> *)slow;
+- (MutableArray<Code *> *)all:(Array<Code *> *)all known:(Learnt *)known;
+- (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
+/// `if ([all has:x]) { n += 1; }` as `n += [all has:x] ? 1 : 0`, which LLVM does without a jump
++ (MutableArray<Code *> *)counted:(Array<Code *> *)all;
++ (BOOL)does:(Val *)e ask:(String *)answer;
+/// What a function's body becomes
++ (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how;
+@end
+
+@implementation Bitwise
++ (BOOL)is:(Val *)e type:(Number)t variable:(String *)x { return e.kind == VarVal && e.type == t && [e.name isEqualToString:x]; }
++ (BOOL)is:(Val *)e number:(UInt64)k { return e.kind == LitVal && e.bits == k; }
++ (BOOL)takesLowest:(Val *)e type:(Number)t of:(String *)x
+{
+    if (e.kind != BinVal || e.type != t || e.op != BitAnd) { return NO; }
+    for (UInteger i = 0; i < 2; i++) {
+        Val *less = e.parts[1 - i];
+        if (![Bitwise is:e.parts[i] type:t variable:x] || less.kind != BinVal || less.type != t || (less.op != Sub && less.op != WrapSub)) { continue; }
+        if ([Bitwise is:less.parts[0] type:t variable:x] && [Bitwise is:less.parts[1] number:1]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)halves:(Val *)e type:(Number)t of:(String *)x
+{
+    if (e.kind != BinVal || e.type != t) { return NO; }
+    if (![Bitwise is:e.parts[0] type:t variable:x]) { return NO; }
+    return (e.op == ShiftRight && [Bitwise is:e.parts[1] number:1]) || (e.op == Div && [Bitwise is:e.parts[1] number:2]);
+}
++ (BOOL)isLowest:(Val *)e type:(Number)t of:(String *)x
+{
+    if (e.type != t) { return NO; }
+    if (e.kind == ConvVal) { return [Bitwise isLowest:e.parts[0] type:t of:x]; }
+    if (e.kind != BinVal) { return NO; }
+    Val *a = e.parts[0]; Val *k = e.parts[1];
+    if (e.op == BitAnd) { return ([Bitwise is:a type:t variable:x] && [Bitwise is:k number:1]) || ([Bitwise is:k type:t variable:x] && [Bitwise is:a number:1]); }
+    return e.op == Rem && [Bitwise is:a type:t variable:x] && [Bitwise is:k number:2];
+}
++ (Summing *)added:(Code *)c
+{
+    if (c.kind != SetCode || (c.type != IntNumber && c.type != Int64Number && c.type != UInt32Number && c.type != UInt64Number)) { return nil; }
+    Val *v = c.values[0];
+    if (v.kind != BinVal || v.op != Add) { return nil; }
+    if (![Bitwise is:v.parts[0] type:c.type variable:c.name]) { return nil; }
+    Summing *a = [[Summing alloc] init]; a.type = c.type; a.name = c.name; a.value = v.parts[1]; return a;
+}
++ (MutableArray<Code *> *)listed:(Array<Code *> *)all { MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { if (c.kind != AssumeCode) { [out addObject:c]; } } return out; }
++ (MutableArray<Code *> *)count:(Code *)loop
+{
+    Val *c = loop.values[0]; Number t = c.type;
+    if (c.kind != CmpVal || (t != UInt32Number && t != UInt64Number) || (c.op != NotEqual && c.op != Greater)) { return nil; }
+    if (c.parts[0].kind != VarVal || ![Bitwise is:c.parts[1] number:0]) { return nil; }
+    String *x = c.parts[0].name; MutableArray<Code *> *all = [Bitwise listed:loop.body];
+    if (all.count != 2) { return nil; }
+    Code *one = all[0]; Code *two = all[1]; BOOL first = one.kind == SetCode && one.type == t && [one.name isEqualToString:x]; BOOL second = two.kind == SetCode && two.type == t && [two.name isEqualToString:x];
+    if (first == second) { return nil; }
+    Val *goes = first ? one.values[0] : two.values[0]; Code *other = first ? two : one; Summing *sum = nil;
+    if ([Bitwise takesLowest:goes type:t of:x]) {
+        // before or after makes no difference to a sum that does not look at `x`
+        sum = [Bitwise added:other]; if (sum == nil) { return nil; }
+        if (![Bitwise is:sum.value number:1]) { return nil; }
+    } else if (second && [Bitwise halves:goes type:t of:x]) {
+        if (other.kind == IfCode) {
+            Val *test = other.values[0]; MutableArray<Code *> *then = [Bitwise listed:other.body];
+            if (test.kind != CmpVal || other.otherwise.count > 0 || then.count != 1) { return nil; }
+            if (![Bitwise isLowest:test.parts[0] type:t of:x]) { return nil; }
+            if (!(test.op == Equal && [Bitwise is:test.parts[1] number:1]) && !(test.op == NotEqual && [Bitwise is:test.parts[1] number:0])) { return nil; }
+            sum = [Bitwise added:then[0]]; if (sum == nil) { return nil; }
+            if (![Bitwise is:sum.value number:1]) { return nil; }
+        } else {
+            sum = [Bitwise added:other]; if (sum == nil) { return nil; }
+            if (![Bitwise isLowest:sum.value type:t of:x]) { return nil; }
+        }
+    } else { return nil; }
+    if ([sum.name isEqualToString:x]) { return nil; }
+    // the mask says that it fits
+    Val *ones = [Val make:MathVal type:t]; ones.name = @"#ones"; [ones.parts addObject:[Val var:t name:x]]; ones = [Rounds make:t op:BitAnd of:ones and:[Val lit:t bits:127]];
+    if (sum.type != t) { ones = [Val from:t to:sum.type of:ones]; }
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Code set:sum.type name:sum.name to:[Rounds make:sum.type op:Add of:[Val var:sum.type name:sum.name] and:ones]]];
+    [out addObject:[Code set:t name:x to:[Val lit:t bits:0]]]; return out;
+}
++ (MutableArray<Code *> *)run:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [out addObject:[Rounds when:c.values[0] then:[Bitwise run:c.body] otherwise:[Bitwise run:c.otherwise]]]; continue; }
+        if (c.kind != WhileCode) { [out addObject:c]; continue; }
+        MutableArray<Code *> *counts = [Bitwise count:c];
+        if (counts != nil) { [out addObjectsFromArray:counts]; } else { [out addObject:[Facts repeat:c.values[0] body:[Bitwise run:c.body]]]; }
+    }
+    return out;
+}
+@end
+
+@implementation Rounds
++ (Limits)under:(UInt64)n { return [Spans from:[Edges of:0] to:[Edges of:((UInt64)1 << n) - 1]]; }
++ (Val *)make:(Number)t op:(Op)op of:(Val *)a and:(Val *)b { Val *v = [Val make:op of:a and:b]; v.type = t; return v; }
++ (Code *)when:(Val *)c then:(Array<Code *> *)a otherwise:(Array<Code *> *)b { Code *w = [Code when:c]; [w.body addObjectsFromArray:a]; [w.otherwise addObjectsFromArray:b]; return w; }
++ (void)note:(String *)x in:(MutableArray<String *> *)out { if (![out containsObject:x]) { [out addObject:x]; } }
++ (Val *)cheap:(Val *)e
+{
+    if (e.kind != BinVal) { return e; }
+    Val *a = [Rounds cheap:e.parts[0]]; Val *b = [Rounds cheap:e.parts[1]];
+    if (e.type == UInt64Number && e.op == WrapMul && ((a.kind == LitVal && b.kind == VarVal) || (a.kind == VarVal && b.kind == LitVal))) {
+        Val *x = a.kind == VarVal ? a : b; UInt64 k = a.kind == LitVal ? a.bits : b.bits;
+        if (k == 1) { return x; }
+        for (UInt64 s = 0; s < 8; s++) {
+            Val *up = [Val make:ShiftLeft of:x and:[Val count:s]];
+            if (k == (UInt64)1 << s) { return up; }
+            if (k == ((UInt64)1 << s) + 1) { return [Val make:WrapAdd of:up and:x]; }
+        }
+    }
+    return [Rounds make:e.type op:e.op of:a and:b];
+}
++ (MutableArray<Code *> *)cheapAll:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [out addObject:[Rounds when:c.values[0] then:[Rounds cheapAll:c.body] otherwise:[Rounds cheapAll:c.otherwise]]]; }
+        else if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Rounds cheap:c.values[0]]]]; }
+        else { [out addObject:c]; }
+    }
+    return out;
+}
++ (MutableArray<Code *> *)freed:(Array<Code *> *)b known:(Learnt *)known { MutableArray<Code *> *bare = [Spans bareAll:b known:known]; return [Rounds cheapAll:bare]; }
++ (MutableArray<Code *> *)turns:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known
+{
+    // the first round is on the outside, and what is known goes from each to the next
+    MutableArray<Code *> *out = [Rounds freed:b known:known];
+    if (n > 1) { [out addObject:[Rounds when:c then:[Rounds turns:n - 1 of:b while:c known:known] otherwise:@[]]]; }
+    return out;
+}
++ (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known { return [Rounds again:b while:c small:l known:known from:1]; }
++ (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r
+{
+    MutableArray<Code *> *out = [Rounds freed:b known:known];
+    if (r == 48) { return out; }
+    if (r % 12 == 0) { for (String *x in l) { [known put:x type:Int64Number in:[Rounds under:23]]; } }
+    MutableArray<Code *> *rest = [Rounds again:b while:c small:l known:known from:r + 1];
+    if (r % 12 == 0) { [out addObject:[Rounds when:c then:@[[Rounds when:[Rounds under:23 all:l] then:rest otherwise:@[]]] otherwise:@[]]]; } else { [out addObject:[Rounds when:c then:rest otherwise:@[]]]; }
+    return out;
+}
++ (String *)linear:(Val *)e checked:(BOOL)checked
+{
+    if (e.type != UInt64Number) { return @""; }
+    if (e.kind == VarVal) { return checked ? e.name : @""; }
+    if (e.kind != BinVal || (e.op != Add && e.op != Mul)) { return @""; }
+    Val *a = e.parts[0]; Val *k = e.parts[1];
+    if (k.kind == LitVal) {
+        if (e.op == Mul && k.bits == 0) { return @""; }
+        return [Rounds linear:a checked:checked || k.bits != (e.op == Mul ? 1 : 0)];
+    }
+    if (e.op == Mul && a.kind == LitVal && a.bits != 0 && k.kind == VarVal) { return checked || a.bits != 1 ? k.name : @""; }
+    return @"";
+}
++ (void)sums:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [Rounds sums:c.body into:out]; [Rounds sums:c.otherwise into:out]; }
+        if (c.kind == SetCode && c.type == UInt64Number) { String *x = [Rounds linear:c.values[0] checked:NO]; if (x.length > 0) { [Rounds note:x in:out]; } }
+    }
+}
++ (BOOL)hasSums:(Array<Code *> *)all { MutableArray<String *> *out = [MutableArray array]; [Rounds sums:all into:out]; return out.count > 0; }
++ (BOOL)isPlain:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == AssumeCode) { continue; }
+        if (c.kind == IfCode) { if (![Rounds isPlain:c.body] || ![Rounds isPlain:c.otherwise]) { return NO; } continue; }
+        if (c.kind != SetCode) { return NO; }
+        MutableSet<String *> *places = [MutableSet set]; [Facts places:c.values[0] into:places];
+        if (places.count > 0) { return NO; }
+    }
+    return YES;
+}
++ (BOOL)hasForks:(Array<Code *> *)all { for (Code *c in all) { if (c.kind == IfCode) { if ([Rounds hasSums:c.body] || [Rounds hasSums:c.otherwise]) { return YES; } } } return NO; }
++ (BOOL)isSmall:(Array<Code *> *)b into:(MutableArray<String *> *)l { [Rounds sums:b into:l]; return l.count <= 3 && [Rounds isPlain:b] && [Rounds hasForks:b]; }
++ (Val *)orOf:(Array<String *> *)l
+{
+    if (l.count == 0) { return [Val count:0]; }
+    Val *all = [Val var:UInt64Number name:l[l.count - 1]];
+    for (UInteger i = l.count - 1; i > 0; i--) { all = [Val make:BitOr of:[Val var:UInt64Number name:l[i - 1]] and:all]; }
+    return all;
+}
++ (MutableArray<Code *> *)easy:(Array<Code *> *)b
+{
+    MutableArray<String *> *l = [MutableArray array]; MutableArray<Code *> *out = [MutableArray array];
+    if ([Rounds isSmall:b into:l]) {
+        MutableArray<Code *> *quick = [Rounds freed:b known:[Learnt all:l type:UInt64Number in:[Rounds under:48]]];
+        if (![Rounds hasSums:quick]) { [out addObject:[Rounds when:[Val compare:UInt64Number with:Less of:[Rounds orOf:l] and:[Val count:(UInt64)1 << 48]] then:quick otherwise:b]]; return out; }
+    }
+    [out addObjectsFromArray:b]; return out;
+}
++ (UInteger)checks:(Val *)e into:(MutableArray<String *> *)vars
+{
+    if (e.type != Int64Number && e.type != IntNumber) { return 0; }
+    if (e.kind == VarVal) { [Rounds note:e.name in:vars]; return 0; }
+    if (e.kind != BinVal) { return 0; }
+    UInteger a = [Rounds checks:e.parts[0] into:vars]; UInteger b = [Rounds checks:e.parts[1] into:vars]; return a + b + 1;
+}
++ (Code *)brief:(Code *)c
+{
+    Number t = c.type; UInt64 most = t == IntNumber ? 27 : 48; Val *e = c.values[0]; MutableArray<String *> *vars = [MutableArray array]; UInteger n = [Rounds checks:e into:vars];
+    if (vars.count != 1 || n < 2) { return c; }
+    if ([Spans isClear:e]) { return c; }
+    Val *quick = [Spans bare:e known:[Learnt all:vars type:t in:[Rounds under:most]]];
+    if (![Spans isClear:quick]) { return c; }
+    Val *high = [Rounds make:t op:ShiftRight of:[Val var:t name:vars[0]] and:[Val lit:t bits:most]];
+    return [Rounds when:[Val compare:t with:Equal of:high and:[Val lit:t bits:0]] then:@[[Code set:t name:c.name to:quick]] otherwise:@[c]];
+}
++ (MutableArray<Code *> *)briefs:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [out addObject:[Rounds when:c.values[0] then:[Rounds briefs:c.body] otherwise:[Rounds briefs:c.otherwise]]]; }
+        else if (c.kind == WhileCode) { [out addObject:[Facts repeat:c.values[0] body:[Rounds briefs:c.body]]]; }
+        else if (c.kind == SetCode && (c.type == IntNumber || c.type == Int64Number)) { [out addObject:[Rounds brief:c]]; }
+        else { [out addObject:c]; }
+    }
+    return out;
+}
++ (void)withSign:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [Rounds withSign:c.body into:out]; [Rounds withSign:c.otherwise into:out]; }
+        if (c.kind != SetCode || c.type != Int64Number) { continue; }
+        MutableArray<String *> *vars = [MutableArray array]; [vars addObject:c.name]; UInteger n = [Rounds checks:c.values[0] into:vars];
+        if (n >= 2) { for (String *x in vars) { [Rounds note:x in:out]; } }
+    }
+}
++ (Val *)tame:(Array<String *> *)l
+{
+    Val *all = nil;
+    for (UInteger i = l.count; i > 0; i--) {
+        Val *lift = [Facts long:WrapAdd of:[Val var:Int64Number name:l[i - 1]] and:[Val lit:Int64Number bits:(UInt64)1 << 36]];
+        if (all == nil) { all = lift; } else { all = [Facts long:BitOr of:lift and:all]; }
+    }
+    if (all == nil) { all = [Val lit:Int64Number bits:0]; }
+    return [Val compare:Int64Number with:Equal of:[Facts long:ShiftRight of:all and:[Val lit:Int64Number bits:37]] and:[Val lit:Int64Number bits:0]];
+}
++ (Val *)under:(UInt64)n all:(Array<String *> *)l
+{
+    Val *all = nil;
+    for (UInteger i = l.count; i > 0; i--) { Val *x = [Val var:Int64Number name:l[i - 1]]; if (all == nil) { all = x; } else { all = [Facts long:BitOr of:x and:all]; } }
+    if (all == nil) { all = [Val lit:Int64Number bits:0]; }
+    return [Val compare:Int64Number with:Equal of:[Facts long:ShiftRight of:all and:[Val lit:Int64Number bits:n]] and:[Val lit:Int64Number bits:0]];
+}
++ (void)totals:(Array<Code *> *)all of:(Array<String *> *)l into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [Rounds totals:c.body of:l into:out]; [Rounds totals:c.otherwise of:l into:out]; }
+        if (c.kind != SetCode || c.type != Int64Number) { continue; }
+        Val *v = c.values[0];
+        if (v.kind != BinVal || v.op != Add) { continue; }
+        if (v.parts[0].kind != VarVal || v.parts[1].kind != VarVal) { continue; }
+        if ([v.parts[0].name isEqualToString:c.name] && [l containsObject:v.parts[1].name] && ![l containsObject:c.name]) { [Rounds note:c.name in:out]; }
+    }
+}
++ (Val *)left:(Val *)c atLeast:(UInteger)n
+{
+    return [Val compare:UInt64Number with:GreaterEqual of:[Val make:WrapSub of:[Val var:UInt64Number name:c.parts[1].name] and:[Val var:UInt64Number name:c.parts[0].name]] and:[Val count:n]];
+}
+- (Val *)eight:(Array<String *> *)l { return self.how == UnderAsked ? [Rounds under:31 all:l] : [Rounds tame:l]; }
+- (Limits)limits { return self.how == UnderAsked ? [Rounds under:31] : [Spans from:[Edges minus:(UInt64)1 << 36] to:[Edges of:((UInt64)1 << 36) - 1]]; }
+- (Code *)calmly:(Val *)c body:(Array<Code *> *)b
+{
+    if (![Facts isBelow:c]) { return nil; }
+    MutableArray<String *> *l = [MutableArray array]; [Rounds withSign:b into:l];
+    if (l.count == 0 || l.count > 3 || ![Spans isFlat:b]) { return nil; }
+    MutableArray<Code *> *turn = [Rounds turns:8 of:b while:c known:[Learnt all:l type:Int64Number in:[self limits]]];
+    if (![Spans isClear:turn on:l]) { return nil; }
+    return [Rounds when:[self eight:l] then:turn otherwise:b];
+}
+- (Quicker *)longer:(Val *)c body:(Array<Code *> *)b
+{
+    if (![Facts isBelow:c] || ![Spans isFlat:b]) { return nil; }
+    MutableArray<String *> *l = [MutableArray array]; [Rounds withSign:b into:l]; Number t = Int64Number; Quicker *q = [[Quicker alloc] init]; q.body = [MutableArray array];
+    // On an Apple CPU a list of 48 to 64 bytes took 1.1 times the time of the short way as a long one. On those of AMD and Intel it is the short way that takes longer.
+    BOOL isLate = self.how == SmallAsked || self.how == PairsAsked || self.how == PlainAsked; q.test = [Rounds left:c atLeast:isLate ? 80 : 48];
+    if (self.how == ManyAsked) {
+        MutableArray<String *> *m = [MutableArray array]; [Rounds totals:b of:l into:m]; Learnt *known = [Learnt all:l type:t in:[Rounds under:23]];
+        for (String *x in m) { [known put:x type:t in:[Rounds under:61]]; }
+        MutableArray<Code *> *many = [Rounds again:b while:c small:l known:known];
+        if ([Spans isClear:many on:l]) {
+            Code *last = [Rounds when:[Rounds under:23 all:l] then:[Rounds turns:12 of:b while:c known:[Learnt all:l type:t in:[Rounds under:23]]] otherwise:b];
+            Limits wide = [Spans from:[Edges minus:(UInt64)1 << 36] to:[Edges of:((UInt64)1 << 36) - 1]];
+            Code *large = [Rounds when:[Rounds tame:l] then:[Rounds turns:8 of:b while:c known:[Learnt all:l type:t in:wide]] otherwise:b];
+            Code *inside = [Rounds when:[Rounds under:23 all:l] then:@[[Rounds when:[Rounds under:61 all:m] then:many otherwise:b]] otherwise:@[large]];
+            [q.body addObject:[Rounds when:[Rounds left:c atLeast:48] then:@[inside] otherwise:@[last]]]; return q;
+        }
+    }
+    MutableArray<Code *> *turn = [Rounds turns:8 of:b while:c known:[Learnt all:l type:t in:[self limits]]];
+    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[[Rounds when:[self eight:l] then:turn otherwise:b]] otherwise:b]]; return q;
+}
++ (MutableArray<Code *> *)free:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
+{
+    MutableArray<String *> *l = [MutableArray array]; [Rounds withSign:b into:l]; MutableArray<String *> *all = [l mutableCopy]; [Rounds totals:b of:l into:all];
+    // most loops do not start from a number that is known
+    MutableArray<Code *> *first = [Rounds turns:8 of:b while:c known:[known another]];
+    if (![Spans isClear:first on:all]) { return nil; }
+    for (UInteger n = 24; n > 8; n--) { MutableArray<Code *> *more = [Rounds turns:n of:b while:c known:[known another]]; if ([Spans isClear:more on:all]) { return more; } }
+    return first;
+}
++ (MutableArray<Code *> *)unforeseen:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind != IfCode) { [out addObject:c]; continue; }
+        Val *v = [Val make:MathVal type:BoolNumber]; v.name = @"__builtin_unpredictable"; [v.parts addObject:c.values[0]];
+        [out addObject:[Rounds when:v then:[Rounds unforeseen:c.body] otherwise:[Rounds unforeseen:c.otherwise]]];
+    }
+    return out;
+}
++ (void)setIn:(Array<Code *> *)all into:(MutableArray<Code *> *)out
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [Rounds setIn:c.body into:out]; [Rounds setIn:c.otherwise into:out]; }
+        if (c.kind != SetCode) { continue; }
+        BOOL isThere = NO; for (Code *d in out) { if (d.type == c.type && [d.name isEqualToString:c.name]) { isThere = YES; } }
+        if (!isThere) { [out addObject:c]; }
+    }
+}
++ (UInteger)ints:(Number)t in:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    UInteger most = 0;
+    for (Code *c in all) {
+        UInteger n = 0;
+        if (c.kind == IfCode) { UInteger a = [Rounds ints:t in:c.body into:out]; UInteger b = [Rounds ints:t in:c.otherwise into:out]; n = MAX(a, b); }
+        if (c.kind == SetCode && c.type == t) { if (![Spans isClear:c.values[0]]) { n = [Rounds checks:c.values[0] into:out]; } }
+        most = MAX(most, n);
+    }
+    return most;
+}
++ (Int64)climbs:(Array<Code *> *)all of:(String *)x
+{
+    Int64 sum = 0;
+    for (Code *c in all) {
+        if (c.kind == IfCode) {
+            Int64 a = [Rounds climbs:c.body of:x];
+            if (a < 0) { return -1; }
+            Int64 b = [Rounds climbs:c.otherwise of:x];
+            if (a != b) { return -1; }
+            sum += a;
+        }
+        if (c.kind != SetCode || c.type != UInt64Number || ![c.name isEqualToString:x]) { continue; }
+        Val *v = c.values[0];
+        if (v.kind != BinVal || (v.op != Add && v.op != WrapAdd)) { return -1; }
+        if (![Facts is:v.parts[0] variable:x] || v.parts[1].kind != LitVal || v.parts[1].bits > 8) { return -1; }
+        sum += (Int64)v.parts[1].bits;
+    }
+    return sum;
+}
++ (BOOL)waits:(Val *)e for:(Array<Code *> *)set
+{
+    if (e.kind == LoadVal || e.kind == EightVal) { return YES; }
+    if (e.kind == VarVal) { for (Code *c in set) { if (c.type == e.type && [c.name isEqualToString:e.name]) { return YES; } } }
+    for (Val *a in e.parts) { if ([Rounds waits:a for:set]) { return YES; } }
+    return NO;
+}
++ (MutableArray<Code *> *)apart:(Array<Code *> *)all type:(Number)t set:(Array<Code *> *)set into:(MutableArray<Val *> *)out
+{
+    MutableArray<Code *> *new = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) {
+            MutableArray<Code *> *a = [Rounds apart:c.body type:t set:set into:out]; MutableArray<Code *> *b = [Rounds apart:c.otherwise type:t set:set into:out];
+            [new addObject:[Rounds when:c.values[0] then:a otherwise:b]]; continue;
+        }
+        Val *late = nil; Val *early = nil;
+        if (c.kind == SetCode && c.type == t) {
+            // `a + b - k` as `a + (b - k)`, if only `a` has to wait for the round before. All of it wraps, so it is the same.
+            Val *e = c.values[0];
+            if (e.kind == BinVal && e.type == t && (e.op == WrapAdd || e.op == WrapSub)) {
+                Val *p = e.parts[0]; Val *k = e.parts[1];
+                if (![Rounds waits:k for:set] && [Spans isClear:k]) {
+                    if (p.kind == BinVal && p.op == WrapAdd) {
+                        Val *b = p.parts[1];
+                        if ([Rounds waits:p.parts[0] for:set] && ![Rounds waits:b for:set] && [Spans isClear:b]) { late = p.parts[0]; early = [Rounds make:t op:e.op of:b and:k]; }
+                    }
+                    if (late == nil && e.op == WrapAdd && (k.kind == BinVal || k.kind == VarVal)) { if ([Rounds waits:p for:set]) { late = p; early = k; } }
+                }
+            }
+        }
+        if (late == nil) { [new addObject:c]; continue; }
+        String *name = [String stringWithFormat:@".ahead.%zu", out.count]; [out addObject:early];
+        [new addObject:[Code set:t name:c.name to:[Rounds make:t op:WrapAdd of:late and:[Val var:t name:name]]]];
+    }
+    return new;
+}
++ (MutableArray<Code *> *)ahead:(Array<Code *> *)all type:(Number)t
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind != IfCode) { [out addObject:c]; continue; }
+        MutableArray<Code *> *set = [MutableArray array]; MutableArray<Val *> *early = [MutableArray array]; [Rounds setIn:@[c] into:set];
+        MutableArray<Code *> *new = [Rounds apart:@[c] type:t set:set into:early];
+        for (UInteger i = 0; i < early.count; i++) {
+            Val *v = [Val make:MathVal type:t]; v.name = @"#ahead"; [v.parts addObject:early[i]]; [out addObject:[Code set:t name:[String stringWithFormat:@".ahead.%zu", i] to:v]];
+        }
+        [out addObjectsFromArray:new];
+    }
+    return out;
+}
++ (Code *)late:(Val *)c body:(Array<Code *> *)b type:(Number)t slow:(Array<Code *> *)slow
+{
+    // ten times as much fits
+    UInt64 bits = t == IntNumber ? 27 : 59; UInt64 one = (UInt64)1 << bits;
+    if (![Facts isBelow:c] || ![Spans isFlat:b]) { return nil; }
+    if ([Rounds climbs:b of:c.parts[0].name] != 1) { return nil; }
+    MutableArray<String *> *l = [MutableArray array]; UInteger n = [Rounds ints:t in:b into:l];
+    if (n < 2 || l.count > 3) { return nil; }
+    MutableArray<Code *> *quick = [Spans bareAll:b known:[Learnt all:l type:t in:[Spans from:[Edges minus:one] to:[Edges of:one - 1]]]]; MutableArray<String *> *none = [MutableArray array];
+    if ([Rounds ints:t in:quick into:none] > 0) { return nil; }
+    MutableArray<Code *> *all = [MutableArray array]; [Rounds setIn:b into:all];
+    // from -2^bits to 2^bits, this is from 0 to twice that, and of nothing else
+    Val *noted = [Val var:t name:@".late"];
+    for (String *x in l) { noted = [Rounds make:t op:BitOr of:noted and:[Rounds make:t op:WrapAdd of:[Val var:t name:x] and:[Val lit:t bits:one]]]; }
+    MutableArray<Code *> *few = [MutableArray array]; MutableArray<Code *> *back = [MutableArray array]; [few addObject:[Code set:t name:@".late" to:[Val lit:t bits:0]]];
+    for (Code *v in all) {
+        String *was = [@".was." stringByAppendingString:v.name];
+        [few addObject:[Code set:v.type name:was to:[Val var:v.type name:v.name]]]; [back addObject:[Code set:v.type name:v.name to:[Val var:v.type name:was]]];
+    }
+    MutableArray<Code *> *turn = [MutableArray array]; [turn addObject:[Code set:t name:@".late" to:noted]]; [turn addObjectsFromArray:[Rounds unforeseen:[Rounds ahead:quick type:t]]];
+    // four at a time, which makes up for the note. The rest is a loop of its own: with one end for both LLVM made a jump of the last `if` of the four.
+    MutableArray<Code *> *four = [MutableArray array]; for (UInteger i = 0; i < 4; i++) { [four addObjectsFromArray:turn]; }
+    [few addObject:[Facts repeat:c body:@[[Rounds when:[Rounds left:c atLeast:4] then:four otherwise:@[[Facts repeat:c body:turn]]]]]];
+    [back addObjectsFromArray:slow];
+    Val *large = [Val compare:t with:NotEqual of:[Rounds make:t op:ShiftRight of:[Val var:t name:@".late"] and:[Val lit:t bits:bits + 1]] and:[Val lit:t bits:0]];
+    [few addObject:[Rounds when:large then:back otherwise:@[]]];
+    return [Rounds when:[Rounds left:c atLeast:120] then:slow otherwise:few];
+}
+- (MutableArray<Code *> *)all:(Array<Code *> *)all known:(Learnt *)known
+{
+    MutableArray<Code *> *out = [MutableArray array]; Learnt *now = [known another];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [out addObject:[Rounds when:c.values[0] then:[self all:c.body known:now] otherwise:[self all:c.otherwise known:now]]]; }
+        else if (c.kind == WhileCode) { [out addObjectsFromArray:[self loop:c.values[0] body:c.body known:now]]; }
+        else { [out addObject:c]; }
+        [Spans bareAll:@[c] known:now];
+    }
+    return out;
+}
+- (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
+{
+    MutableArray<Code *> *out = [MutableArray array]; MutableArray<String *> *l = [MutableArray array];
+    if ([Rounds isSmall:b into:l]) {
+        MutableArray<Code *> *turn = [Rounds turns:8 of:b while:c known:[Learnt all:l type:UInt64Number in:[Rounds under:32]]];
+        if (![Rounds hasSums:turn]) {
+            [out addObject:[Facts repeat:c body:@[[Rounds when:[Val compare:UInt64Number with:Less of:[Rounds orOf:l] and:[Val count:4294967296]] then:turn otherwise:[Rounds easy:b]]]]]; return out;
+        }
+    }
+    Code *calm = [self calmly:c body:b];
+    if (calm == nil) {
+        MutableArray<Code *> *inside = [self all:b known:[[Learnt alloc] init]]; Code *whole = [Facts repeat:c body:[Rounds easy:inside]];
+        Code *late = [Rounds late:c body:b type:IntNumber slow:@[whole]];
+        if (late == nil) { [out addObject:whole]; } else { [out addObject:late]; }
+        return out;
+    }
+    MutableArray<Code *> *few = [MutableArray array]; MutableArray<Code *> *first = [Rounds free:c body:b known:known];
+    if (first != nil) { [few addObject:[Rounds when:c then:first otherwise:@[]]]; }
+    [few addObject:[Facts repeat:c body:@[calm]]];
+    Quicker *q = [self longer:c body:b];
+    if (q == nil) { [out addObjectsFromArray:few]; } else { [out addObject:[Rounds when:q.test then:@[[Facts repeat:c body:q.body]] otherwise:few]]; }
+    // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. On an M4 all of them got slower.
+    if (self.how != UnderAsked && self.how != ManyAsked) { return out; }
+    Code *late = [Rounds late:c body:b type:Int64Number slow:out];
+    if (late == nil) { return out; }
+    MutableArray<Code *> *one = [MutableArray array]; [one addObject:late]; return one;
+}
++ (BOOL)does:(Val *)e ask:(String *)answer
+{
+    if (answer.length == 0) { return NO; }
+    if (e.kind != CmpVal) { return [Facts is:e variable:answer]; }
+    Val *a = e.parts[0]; Val *b = e.parts[1]; return ([Facts is:a variable:answer] && b.kind == LitVal) || ([Facts is:b variable:answer] && a.kind == LitVal);
+}
++ (MutableArray<Code *> *)counted:(Array<Code *> *)all
+{
+    // `answer`: the variable that has just got what a call answers
+    MutableArray<Code *> *out = [MutableArray array]; String *answer = @"";
+    for (Code *c in all) {
+        String *now = answer; answer = @"";
+        if (c.kind == CallCode && c.call.hasResult) { answer = c.call.result[0].name; }
+        if (c.kind == SetCode && c.type == BoolNumber) { if ([Rounds does:c.values[0] ask:now]) { answer = c.name; } }
+        if (c.kind == WhileCode) { [out addObject:[Facts repeat:c.values[0] body:[Rounds counted:c.body]]]; continue; }
+        if (c.kind != IfCode) { [out addObject:c]; continue; }
+        Summing *a = nil;
+        if (c.body.count == 1 && c.otherwise.count == 0) { if ([Rounds does:c.values[0] ask:now]) { a = [Bitwise added:c.body[0]]; } }
+        if (a != nil) { if (a.value.kind != LitVal) { a = nil; } }
+        if (a == nil) { [out addObject:[Rounds when:c.values[0] then:[Rounds counted:c.body] otherwise:[Rounds counted:c.otherwise]]]; continue; }
+        [out addObject:[Rounds when:c.values[0] then:@[[Code set:a.type name:@".counts" to:a.value]] otherwise:@[[Code set:a.type name:@".counts" to:[Val lit:a.type bits:0]]]]];
+        [out addObject:[Code set:a.type name:a.name to:[Rounds make:a.type op:Add of:[Val var:a.type name:a.name] and:[Val var:a.type name:@".counts"]]]];
+    }
+    return out;
+}
++ (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how
+{
+    Rounds *r = [[Rounds alloc] init]; r.how = how; MutableArray<Code *> *told = [Facts of:body]; MutableArray<Code *> *brisk = [Bitwise run:told];
+    MutableArray<Code *> *all = [r all:brisk known:[[Learnt alloc] init]]; MutableArray<Code *> *brief = [Rounds briefs:all]; return [Rounds counted:brief];
+}
+@end

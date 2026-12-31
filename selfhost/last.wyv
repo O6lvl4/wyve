@@ -3,6 +3,7 @@
 // make of it.
 
 #import "Tree.wyv"
+#import "Written.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Typed.wyv"
@@ -12,12 +13,16 @@
 #import "Threads.wyv"
 #import "Wide.wyv"
 #import "Proved.wyv"
+#import "Facts.wyv"
+#import "Rounds.wyv"
 
 @interface Last
 + (Linked *)program:(Reading *)r;
 + (void)passing:(Linked *)p;
 + (void)alone:(Linked *)p;
 + (void)shared:(Linked *)p;
++ (void)facts:(Linked *)p;
++ (void)rounds:(Linked *)p how:(Asked)how;
 + (void)after:(Reading *)r;
 + (void)file:(Reading *)r;
 + (void)show:(Fun *)f symbol:(String *)symbol in:(Proved *)all;
@@ -74,6 +79,16 @@
         [Writer number:f.within.count]; for (Count w in f.within) { [Writer text:w.name]; [Writer number:w.count]; }
     }
 }
++ (void)facts:(Linked *)p
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) { [Writer text:d.symbol]; if (d.made) { [Writer codes:[Facts of:d.made.body]]; } }
+}
++ (void)rounds:(Linked *)p how:(Asked)how
+{
+    [Writer number:p.all.count];
+    for (Callable *d in p.all) { @autoreleasepool { [Writer text:d.symbol]; if (d.made) { [Writer codes:[Rounds of:d.made.body how:how]]; } } }
+}
 + (void)after:(Reading *)r
 {
     UInt64 times = [r number];
@@ -84,7 +99,8 @@
             r.at = from; p = [Last program:r]; [Writer text:@"== alone"]; [Alone run:p]; [Last alone:p];
             r.at = from; p = [Last program:r]; [Writer text:@"== threads"]; Flat *flat = [[Flat alloc] init]; [Threads run:p program:flat];
             if (flat.mistakes.count == 0) { [Last shared:p]; }
-            for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
+            for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
+            if (k == 0) { r.at = from; p = [Last program:r]; [Writer text:@"== facts"]; [Last facts:p]; UInteger how = [r number]; Array<Asked> *each = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; [Writer text:@"== rounds"]; [Last rounds:p how:each[how]]; }
         }
     }
     UInt64 wide = [r number];

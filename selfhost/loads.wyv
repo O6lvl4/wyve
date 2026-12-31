@@ -2,6 +2,7 @@
 // does: the two have to print the same.
 
 #import "Lexer.wyv"
+#import "Written.wyv"
 #import "Files.wyv"
 
 @interface Loads
@@ -33,7 +34,7 @@
     if ([all failed]) {
         UInteger k = all.whyLine >> 32; String *shown = path;
         if (k > 0 && k < all.files.count) { shown = all.files[k].shown; }
-        Log(@"%@:%zu wrong %@ | %@", shown, all.whyLine & 0xffffffff, all.why, all.note); return;
+        Log(@"%@:%zu wrong %@ | %@", shown, all.whyLine & 0xffffffff, all.why, [Written inLine:all.note]); return;
     }
     for (Package *p in all.packages) {
         Print(@"package %@ %@ %@ %@ %d of", p.name, p.unique, p.shown, p.real, p.fetched);

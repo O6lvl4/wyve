@@ -104,5 +104,11 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
 
     rattle/dump checked <file>…                   what comes of each function, or the mistakes
     wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
+    rattle/dump said <file>…                      only what is wrong, as `wyvec check` prints it
+    wyvec rattle/wyve/src/sources --said <file>…  the same, by `Said.wyv`
     wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
     python3 selfhost/funs.py funs dump wyvec      holds them against each other as well
+
+With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. The sweeps, `sweep.rt` and the files that it goes with, are not written in Wyve yet, and the text for LLVM does not use any of it. `last.py` holds each against Rattle, `Rounds.wyv` against `unswept`, which is `best` without the sweeps.
+
+The notes of a mistake are in one string, one below the other. Its code, `WVN050` and the like, is next to it. [`Said.wyv`](Said.wyv) makes the text of both, with the names as the program has them.

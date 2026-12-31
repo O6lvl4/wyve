@@ -134,10 +134,15 @@
 - (instancetype)init;
 - (Extent)mark;
 - (void)back:(Extent)e;
+/// Is something wrong, or not written yet?
+- (BOOL)stops;
+/// Closes all pools that are open, as before a `return`
+- (void)closing:(MutableArray<Code *> *)out;
 
 - (void)wrong:(String *)why;
 - (void)wrong:(String *)why note:(String *)note;
 - (void)wrong:(String *)why code:(String *)code;
+- (void)wrong:(String *)why note:(String *)note code:(String *)code;
 - (void)cannot:(String *)why;
 - (void)cannot:(String *)why note:(String *)note;
 /// Is there a mistake? Then what the functions here return means nothing.
@@ -334,6 +339,8 @@
     e.hasInto = self.hasInto; if (self.hasInto) { e.into = self.into[0]; }
     return e;
 }
+- (BOOL)stops { return self.later || [self failed]; }
+- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
 - (void)back:(Extent)e
 {
     // what was changed first, as that is by its place
@@ -361,6 +368,7 @@
 }
 - (void)wrong:(String *)why { [self put:why note:@"" code:@"" yes:NO]; }
 - (void)wrong:(String *)why note:(String *)note { [self put:why note:note code:@"" yes:NO]; }
+- (void)wrong:(String *)why note:(String *)note code:(String *)code { [self put:why note:note code:code yes:NO]; }
 - (void)wrong:(String *)why code:(String *)code { [self put:why note:@"" code:code yes:NO]; }
 - (void)cannot:(String *)why { [self put:why note:@"" code:@"" yes:YES]; }
 - (void)cannot:(String *)why note:(String *)note { [self put:why note:note code:@"" yes:YES]; }
@@ -534,7 +542,7 @@
     String *first = [selector substringToIndex:end]; MutableString *notes = [MutableString string];
     for (UInteger i = 0; i < self.callees.sigs.count; i++) {
         if (![self.callees.interfaces[i] isEqualToString:type] || ![self.callees.sigs[i].first isEqualToString:first]) { continue; }
-        [notes appendFormat:@"%@the labels of `%@` are `%@`", notes.length > 0 ? @" " : @"", first, self.callees.sigs[i].selector];
+        [notes appendFormat:@"%@the labels of `%@` are `%@`", notes.length > 0 ? @"\n" : @"", first, self.callees.sigs[i].selector];
     }
     [self wrong:[String stringWithFormat:@"no kernel or function `%@` in @interface %@", selector, type] note:[notes copy]];
     return 0;

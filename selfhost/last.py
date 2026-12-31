@@ -3,7 +3,8 @@ functions with one thing changed: a name for another one, a type, or something l
 it holds, do the fields of structs go to a call together, and is every access and every call allowed.
 
 And it holds what is done after the check, `Unused.wyv`, `Alone.wyv`, `Threads.wyv` and `Wide.wyv`, against their counterparts: `dump after` writes down each
-program, and three more with a few functions changed like that, and what each of these steps makes of it.
+program, and three more with a few functions changed like that, and what each of these steps makes of it. Of the program itself also what `Facts.wyv`, the first step
+of the optimizer, makes of each function, and `Rounds.wyv`, all of it but the sweeps.
 
     wyvec exe selfhost/last.wyv -o last        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/last.py last dump
@@ -57,6 +58,75 @@ def parallel(seed):
 int main(void) {{ return 0; }}
 """
 
+def loops(seed):
+    """A program with loops as the optimizer looks for them: counters that follow each other, sums of small numbers, `i * i`, numbers in a text, bits that are counted, and answers, each of them now and then not quite"""
+    r = random.Random(seed); often = lambda x, *more: x if r.random() < .8 else r.choice(more); counters = ["i", "k", "m", "n", "w"]
+    def at(): x = r.choice(counters); return often(x, f"{x} + 1", f"{x} - 1", f"{x} * 2", f"(UInteger)xs[{x}]")
+    def line(deep, i):
+        q = r.random(); k = r.choice(["k", "m"])
+        if q < .2: return f"xs[{at()}] = {often(f'xs[{at()}]', f'ys[{at()}] + 1', 'xs[k] + ys[m]')};"
+        if q < .4: return f"if (xs[{at()}] {r.choice(['>', '==', '<'])} {r.choice(['0', f'ys[{at()}]'])}) {{ {k} {often('+=', '-=')} {often('1', '2', 'w')}; {line(deep, i) if r.random() < .3 else ''} }}" + (f" else {{ {line(deep, i)} }}" if r.random() < .3 else "")
+        if q < .5: return f"{k} {often('+= 1', '-= 1', '+= 4294967296', '= 0', '= i', '= n', '= k', '= m')};"
+        if q < .58: return f"s += {often('(Int64)', '(Int64)ys[k] * (Int64)')}xs[{at()}];"
+        if q < .63: return f"UInteger v{r.randrange(9999999)} = {often(i, 'k', '0', 'm + 1')};"
+        if q < .67: return f"xs[{i}] = [T one:xs[{at()}]];"
+        if deep == 0: return f"xs[{i}] += 1;"
+        return loop(deep - 1)
+    def reads():
+        # a list of numbers in a text, one byte after the other
+        i = f"i{r.randrange(9999999)}"; v = r.choice(["t", "t", "t", "q"]); c = r.choice([f"xs[{i}]", f"bs[{i}]", "c"]); ten = often("10", "8", "100", "-3"); of = "Int64" if v == "t" else "int"
+        digit = often(f"{v} = {v} * {ten} + {f'({of})' if of == 'Int64' else ''}{c} - 48;", f"{v} = {v} * {ten} + ({of})({c} - 48);", f"{v} = ({v} + {c}) * 2 + {v};", f"{v} = {v} * {ten} + {v} - 1;", f"{v} = {v} + 1;")
+        ends = often(f"s += {v}; {v} = 0;", f"s += {v}; {v} = 0; k += 1;", f"{v} = 0;", f"s -= {v}; {v} = 5;", f"s = s + {v} * 2; {v} = 0;", f"s = s + {v} * 2 - 1; s = s + {v}; {v} = 0;")
+        body = often(f"if ({c} == 44) {{ {ends} }} else {{ {digit} }}", f"{digit}", f"if ({c} >= 48 && {c} <= 57) {{ {digit} }} else if ({c} == 45) {{ q = 1; }} else {{ {ends} }}", f"if ({c} == 44) {{ {ends} {digit} }}")
+        name = f"int c = {r.choice(['xs', 'bs'])}[{i}]; " if c == "c" else ""; more = r.choice(["", "", "", "xs[0] = 1; ", "q = q * 3 + 1 - q; "])
+        return f"{often(f'{v} = 0;', '', f'{v} = 7;')} for (UInteger {i} = {often('0', 'k')}; {i} {often('<', '<', '<=')} {often('n', 'w')}; {i} += {often('1', '1', '2')}) {{ {name}{body} {more}}}"
+    def bits():
+        x, sum = r.choice([("u", "k"), ("u", "s"), ("u", "q"), ("y", "q"), ("y", "s"), ("y", "k"), ("u", "u")]); up = f"{sum} += {often('1', '2')};"; odd = r.choice([f"{x} & 1", f"1 & {x}", f"{x} % 2"]); cast = "" if sum == x else {"k": "(UInteger)", "s": "(Int64)", "q": "(int)", "u": ""}[sum]
+        less = often(f"{x} = {x} & ({x} - 1);", f"{x} = ({x} - 1) & {x};", f"{x} &= {x} - 2;"); half = often(f"{x} = {x} >> 1;", f"{x} = {x} / 2;", f"{x} = {x} >> 2;")
+        body = r.choice([f"{less} {up}", f"{up} {less}", f"{sum} += {cast}({odd}); {half}", f"if (({odd}) == 1) {{ {up} }} {half}", f"if (({odd}) != 0) {{ {up} }} {half}", f"if (({odd}) != 0) {{ {up} }} else {{ t = 1; }} {half}", f"{half} {up}"])
+        return f"{x} = ({'UInteger' if x == 'u' else 'UInt32'})xs[k]; while ({x} {often('!= 0', '> 0', '!= 1')}) {{ {body} }}"
+    def answers():
+        i = f"i{r.randrange(9999999)}"; call = f"[T is:xs[{i}]]"; to = often("q += 1;", "k += 3;", "s += 2;", "m += 1; k += 1;", "q -= 1;", "xs[0] += 1;"); els = f" else {{ {r.choice(['q = 0;', 'k += 1;'])} }}" if r.random() < .15 else ""
+        ask = often(f"if ({call}) {{ {to} }}{els}", f"BOOL b = {call}; if (b) {{ {to} }}{els}", f"if (!{call}) {{ {to} }}", f"if ([T one:xs[{i}]] {r.choice(['==', '>'])} 3) {{ {to} }}", f"BOOL b = {call}; q = 2; if (b) {{ {to} }}", f"int a = [T one:xs[{i}]]; if (a > 2) {{ {to} }}")
+        return f"for (UInteger {i} = 0; {i} < n; {i}++) {{ {ask} }}"
+    def loop(deep):
+        if r.random() < .3: return r.choice([reads, reads, bits, answers])()
+        q = r.random(); i = f"i{r.randrange(9999999)}"; end = often("n", "w", "m", "10")
+        if q < .3:
+            byte = r.random() < .2; one = often(f"(Int64)xs[{i}]", f"(Int64)ys[{i}]", f"(Int64)(xs[{i}] + 1)", f"(Int64)bs[{i}]", f"ls[{i}]"); step = often(f"{i}++", f"{i} += 2")
+            if r.random() < .4: return f"for ({'Byte' if byte else 'int'} x{i} in {'bs' if byte else r.choice(['xs', 'ys'])}) {{ {often('s', 't')} {often('+=', '-=')} (Int64)x{i}; {line(0, 'k') if r.random() < .15 else ''} }}"
+            return f"for (UInteger {i} = {often('0', 'k', '1')}; {i} < {end}; {step}) {{ s += {one}; {line(0, i) if r.random() < .15 else ''} }}"
+        if q < .5:
+            end = r.choice([end, "m", "k"]); shift = lambda p: r.choice([f"{end} += 1;", "k = 7;", "m -= 1;"]) if end in "mk" and r.random() < p else ""
+            j = "j" + i; twice = often(f"{i} * {i}", f"{i} * 2", f"{i} * k"); extra = lambda p: line(0, i) if r.random() < p else ""
+            inner = f"while ({j} {often('<', '<=')} {often(end, 'w')}) {{ {often(f'xs[{j}] = 1;', extra(1))} {j} += {often(i, '1')}; {extra(.1)} }}"
+            named = f"UInteger h{i} = {twice}; UInteger {j} = {often(f'h{i}', '0')};" if r.random() < .3 else f"UInteger {j} = {twice};"
+            return f"for (UInteger {i} = 2; {i} < {end}; {i}++) {{ {extra(.1)} {shift(.15)} if (xs[{i}] == 0) {{ {extra(.2)} {shift(.15)} {named} {extra(.1)} {shift(.15)} {inner} {extra(.1)} }} {f'else {{ {extra(1)} }}' if r.random() < .2 else ''} {extra(.2)} }}"
+        if q < .6:
+            many = [f"a{x}{i}" for x in range(r.randint(3, 6))]; starts = " ".join(f"UInteger {x} = {often('0', '0', 'k')};" for x in many)
+            return f"{starts} for (UInteger {i} = 0; {i} < {end}; {i}++) {{ {' '.join(often(f'if (xs[{i}] > {x}) {{ xs[{a}] = ys[{i}]; {a}++; }}', f'xs[{a}] = 1; {a}++;', f'{a}++;') for x, a in enumerate(many))} }}"
+        start = " ".join(f"{x} = {often('0', '1', 'm', 'k')};" for x in ("k", "m") if r.random() < .4)
+        return f"{start} for (UInteger {i} = {often('0', 'k', '1')}; {i} {often('<', '<=', '!=')} {end}; {i} += {often('1', '2')}) {{ {' '.join(line(deep, i) for _ in range(r.randint(1, 4)))} }}"
+    body = " ".join(loop(2) for _ in range(r.randint(1, 3)))
+    return f"""@interface T
++ (int)one:(int)a;
++ (BOOL)is:(int)a;
+@bounds(ls: n)
++ (Int64)go:(MutableArray<int> *)xs and:(Array<int> *)ys bytes:(Array<Byte> *)bs longs:(const Int64 *)ls w:(UInteger)w count:(UInteger)n;
+@end
+@implementation T
++ (int)one:(int)a {{ return a + 1; }}
++ (BOOL)is:(int)a {{ return a > 3; }}
++ (Int64)go:(MutableArray<int> *)xs and:(Array<int> *)ys bytes:(Array<Byte> *)bs longs:(const Int64 *)ls w:(UInteger)w count:(UInteger)n
+{{
+    Int64 s = 0; Int64 t = 0; UInteger k = 0; UInteger m = 0; UInteger i = 0; int q = 0; UInteger u = 0; UInt32 y = 0;
+    {body}
+    return s + t + (Int64)(k + m + i + u) + (Int64)q + (Int64)y;
+}}
+@end
+int main(void) {{ return 0; }}
+"""
+
 def steps(n, files, d):
     """What is different after the check, and how many programs there are, with those where threads are refused"""
     folder = Path(d) / f"after{n}"; folder.mkdir(); programs = refused = 0
@@ -104,6 +174,8 @@ with tempfile.TemporaryDirectory() as d:
         some = [f for i, f in enumerate(files) if i % 6 == 0 or "Parallel" in f.read_text() or ": Object" in f.read_text() and i % 2 == 0]
         for i in range(1500):
             f = Path(d) / f"parallel{i}.wyv"; f.write_text(parallel(i)); some.append(f)
+        for i in range(1000):
+            f = Path(d) / f"loops{i}.wyv"; f.write_text(loops(i)); some.append(f)
         programs = refused = 0; parts = len(some) // EACH + 1
         for other, seen in pool.map(lambda n: steps(n, some[n::parts], d), range(parts)):
             if other: sys.exit(other)

@@ -154,6 +154,7 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
 @property (copy) String *why;
 @property UInteger whyLine;
 @property (copy) String *note;
+@property BOOL isMissing;
 - (instancetype)init;
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
 + (BOOL)isPrelude:(String *)name;
@@ -415,7 +416,7 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
     Parser p = [Parser new];
     for (Token t in ts) { [p.tokens addObject:t]; }
     [p moduleInto:self.module];
-    if (p.why.length > 0) { [self wrong:p.why line:p.whyLine note:p.note]; }
+    if (p.why.length > 0) { [self wrong:p.why line:p.whyLine note:p.note]; self.isMissing = p.isMissing; }
 }
 /// One module of all the files comes into `module`. Its constants are as written.
 - (void)parse
