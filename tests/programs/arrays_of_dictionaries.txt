@@ -1,0 +1,163 @@
+# arrays of dictionaries
+== begins
+@interface Q : Struct
+@property int k;
+@property String *s;
+@end
+@implementation Q
+@end
+@interface B : Struct
+@property int n;
+@property MutableArray<MutableDictionary<int> *> *v;
+@property Array<Dictionary<int> *> *w;
+@end
+@implementation B
+@end
+@interface U
++ (int)sum:(Array<Dictionary<int> *> *)v;
++ (int)one:(Dictionary<int> *)d;
++ (void)add:(MutableArray<MutableDictionary<int> *> *)v;
++ (Array<Dictionary<int> *> *)made;
+@end
+@implementation U
++ (int)sum:(Array<Dictionary<int> *> *)v { int t = 0; for (Dictionary<int> *r in v) { for (String *k in r) { t += r[k]; } } return t; }
++ (int)one:(Dictionary<int> *)d { int t = 0; for (String *k in d) { t += d[k]; } return t; }
++ (void)add:(MutableArray<MutableDictionary<int> *> *)v { [v addObject:@{@"a": 50}]; v[0][@"n"] = 7; }
++ (Array<Dictionary<int> *> *)made { MutableArray<Dictionary<int> *> *v = [MutableArray array]; [v addObject:@{@"z": 3}]; return v; }
+@end
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; Dictionary<int> *r = v[0]; v[0][@"a"] = 8; Log(@"%d %lu", r[@"a"], r.count); return 0; }
+-- gives
+1 1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Array<Dictionary<int> *> *w = @[@{@"a": 1}, @{@"a": 2, @"b": 5}]; Log(@"%lu %d %d", w.count, w[1][@"b"], [U sum:w]); return 0; }
+-- gives
+2 5 8
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; MutableDictionary<int> *r = v[0]; v[0][@"a"] = 8; Log(@"%d %lu", r[@"a"], r.count); return 0; }
+-- gives
+1 1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; [U add:v]; Log(@"%d %d", [U sum:v], [U one:v[1]]); return 0; }
+-- gives
+58 50
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; [v addObject:@{@"b": 2}]; [v removeObjectAtIndex:0]; Log(@"%lu %d", v.count, v[0][@"b"]); [v removeLastObject]; Log(@"%lu", v.count); return 0; }
+-- gives
+1 2
+0
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; MutableArray<MutableDictionary<int, int> *> *w = [MutableArray array]; [w addObject:@{5: 6}]; w[0][7] = 8; for (int k in w[0]) { Print(@"%d:%d ", k, w[0][k]); } Log(@""); return 0; }
+-- gives
+5:6 7:8 
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; if ([v[0] containsKey:@"a"] && ![v[0] containsKey:@"b"]) { Log(@"yes"); } return 0; }
+-- gives
+yes
+== run stops a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Log(@"%d", v[0][@"a"]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; d[@"a"] = 9; Log(@"%d %lu", v[0][@"a"], v.count); return 0; }
+-- gives
+1 1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; [v addObject:@{@"b": 2}]; for (Dictionary<int> *r in v) { for (String *k in r) { Print(@"%@%d ", k, r[k]); } Print(@"%lu ", r.count); } Log(@""); return 0; }
+-- gives
+a1 1 b2 1 
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; MutableDictionary<int> *r = v[0]; Log(@"%d %d", r[@"a"], [r containsKey:@"b"]); return 0; }
+-- gives
+1 0
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Array<Dictionary<int> *> *w = [U made]; Log(@"%d", w[0][@"z"]); return 0; }
+-- gives
+3
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; MutableDictionary<int> *x = [v[0] mutableCopy]; x[@"a"] = 5; Log(@"%d %d", v[0][@"a"], x[@"a"]); return 0; }
+-- gives
+1 5
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; MutableArray<MutableDictionary<MutableArray<int> *> *> *w = [MutableArray array]; MutableDictionary<MutableArray<int> *> *e = [MutableDictionary dictionary]; [e[@"a"] addObject:3]; [w addObject:e]; MutableDictionary<MutableArray<int> *> *r = w[0]; Log(@"%d %lu", r[@"a"][0], r[@"a"].count); return 0; }
+-- gives
+3 1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; for (int i = 0; i < 300; i++) { @autoreleasepool { MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"i"] = i; e[[String stringWithFormat:@"k%d", i % 7]] = 1; [v addObject:e]; } } int t = 0; for (Dictionary<int> *r in v) { t += r[@"i"] + r[@"k3"]; } Log(@"%d %lu", t, v.count); return 0; }
+-- gives
+44893 300
+== run 3 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; MutableDictionary<int> *r = v[0]; r[@"a"] = 2; return 0; }
+-- gives
+unsupported: another name for what is in `v` that then changes: write it out, or take a copy with `mutableCopy`
+  --> @/a.wyv:26
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:@{@"x": 2, @"y": 3}]; Log(@"%d %lu", v[0][@"y"], v[0].count); return 0; }
+-- gives
+3 2
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; [v addObject:@{@"b": 2}]; for (MutableDictionary<int> *r in v) { r[@"n"] = (int)r.count; r[@"n"] += 1; [r removeObjectForKey:@"a"]; } Log(@"%d %d %lu", v[0][@"n"], v[1][@"n"], v[0].count); return 0; }
+-- gives
+2 2 1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; Log(@"%d %d", v.lastObject[@"a"], v.firstObject[@"a"]); return 0; }
+-- gives
+1 1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; v[0] = @{@"r": 6}; Log(@"%d %lu", v[0][@"r"], v[0].count); [v replaceObjectAtIndex:0 withObject:d]; Log(@"%d", v[0][@"a"]); return 0; }
+-- gives
+6 1
+1
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Array<Dictionary<String *> *> *w = @[@{@"name": @"Ann", @"at": @"Oslo"}, @{@"name": @"Bo"}]; for (Dictionary<String *> *r in w) { Log(@"%@ %lu", r[@"name"], r[@"at"].length); } return 0; }
+-- gives
+Ann 4
+Bo 0
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; B b; [b.v addObject:d]; b.v[0][@"c"] = 3; b.w = @[@{@"x": 1}]; B c = b; c.v[0][@"c"] = 4; Log(@"%d %d %d %lu", b.v[0][@"c"], c.v[0][@"c"], b.w[0][@"x"], b.v.count); return 0; }
+-- gives
+3 4 1 1
+== run 1 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; w[0][@"a"] = 3; return 0; }
+-- gives
+error: what is in this array does not change: give the place another one, or make them `MutableDictionary` or `MutableArray`
+  --> @/a.wyv:26
+== run 3 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Log(@"%@", v); return 0; }
+-- gives
+unsupported: `%@` of an array of dictionaries: go through it, and show each
+  --> @/a.wyv:26
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:[MutableDictionary dictionary]]; v[0][@"q"] = 3; v[0][@"q"] += 1; Log(@"%d", v[0][@"q"]); return 0; }
+-- gives
+4
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; for (String *k in v[0]) { Log(@"%@", k); } for (String *k in v[0].allKeys) { Log(@"%@", k); } return 0; }
+-- gives
+a
+a
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; [v[0] setObject:4 forKey:@"m"]; Log(@"%d", [v[0] objectForKey:@"m"]); return 0; }
+-- gives
+4
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; [v addObject:v[0]]; v[1][@"a"] = 5; v[0] = v[1]; v[1][@"a"] = 6; Log(@"%d %d", v[0][@"a"], v[1][@"a"]); return 0; }
+-- gives
+5 6
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; MutableArray<MutableDictionary<Q> *> *w = [MutableArray array]; MutableDictionary<Q> *e = [MutableDictionary dictionary]; Q q; q.k = 4; q.s = @"x"; e[@"a"] = q; [w addObject:e]; w[0][@"a"].k += 1; Log(@"%d %@", w[0][@"a"].k, w[0][@"a"].s); return 0; }
+-- gives
+5 x
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; B b; [b.v addObject:d]; for (Dictionary<int> *r in b.v) { for (String *k in r) { Log(@"%@ %d", k, r[k]); } } return 0; }
+-- gives
+a 1
+== run 1 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; [w[0] removeAllObjects]; return 0; }
+-- gives
+error: what is in this array does not change: give the place another one, or make them `MutableDictionary` or `MutableArray`
+  --> @/a.wyv:26
+== run 0 a.wyv
+int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; [v addObject:d]; B b; [b.v addObject:v[0]]; v[0][@"a"] = 5; [v addObject:b.v[0]]; Log(@"%d %d", b.v[0][@"a"], v[1][@"a"]); return 0; }
+-- gives
+1 1

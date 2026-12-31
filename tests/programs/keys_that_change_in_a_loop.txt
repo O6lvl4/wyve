@@ -1,0 +1,13 @@
+# keys that change in a loop
+== run 0 tests/changing_keys.wyv
+-- gives
+a b c removed, 0 left
+a b c a! b! c! renamed
+3 rounds that add, 6 now
+a c 4
+a b c by a name, 3 keys
+a b c through another, 0 left
+3 rounds in rounds, 0 left
+a variable: 6 rounds, 0 left
+12 rounds, sum 192, 2 left
+1 rounds that ask

@@ -12,6 +12,9 @@ use crate::signs::one_question;
 use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
+use crate::table::tabled;
+use crate::windows::windowed;
+use crate::fill::filled;
 use crate::sweep::{written_out, alone, bounded, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
@@ -1036,6 +1039,22 @@ fn marks_others(s: &Code) -> bool {
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
 /// can be before `s`. Without a function no sweep is tried.
 fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
+    if let (Some(_), Asking::Pairs, Code::While(c, b)) = (f, how, s) {
+        // it stops where a number is large, and `r` may be anywhere after that
+        if let Some(first) = tabled(c, b).or_else(|| windowed(c, b)) {
+            return seq(first, each_way(f, how, s, &Vec::new()));
+        }
+    }
+    if let (Some(_), Code::While(c, b)) = (f, s) {
+        // where it did not ask for enough, the loop as it is does it
+        if let Some(first) = filled(c, b) {
+            return seq(first, each_way(f, how, s, &Vec::new()));
+        }
+    }
+    each_way(f, how, s, known)
+}
+
+fn each_way(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
     match s {
         Code::Seq(a, b) => {
             let mut then = known.clone();

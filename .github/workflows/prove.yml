@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:   # what a run on develop keeps is there for every pull request
     branches: [develop]
-    paths: &paths [rattle/wyve/**, rattle/prove.py, rattle/linux/get.sh, rattle/linux/prove.sh, .github/workflows/prove.yml]
+    paths: &paths [rattle/wyve/**, rattle/linux/proofs.sh, rattle/linux/get.sh, rattle/linux/prove.sh, .github/workflows/prove.yml]
   pull_request:
     paths: *paths
 
@@ -31,5 +31,5 @@ jobs:
             !~/proofs/source/.git
             !~/proofs/made/*.cache
             !~/proofs/made/wyve.*
-          key: proofs-${{ hashFiles('rattle/linux/get.sh', 'rattle/linux/prove.sh', 'rattle/prove.py') }}
+          key: proofs-${{ hashFiles('rattle/linux/get.sh', 'rattle/linux/prove.sh', 'rattle/linux/proofs.sh') }}
       - run: rattle/linux/prove.sh "$RUNNER_TEMP/rattle" ~/proofs

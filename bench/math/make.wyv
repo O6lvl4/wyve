@@ -1,0 +1,193 @@
+// The numbers in `Wyve$Math` (rattle/wyve/src/sources/math.wyv): the polynomials that are the closest to each function on its range, by the exchange method of Remez,
+// and the tables of `pow`. Prints them; nothing reads this when building.
+//
+//     wyvec run bench/math/make.wyv
+
+#import "../../tests/scripts/Exact.wyv"
+
+/// What a polynomial is to come close to
+typedef enum : int { AtanRest, LongLogRest, SineRest, CosineRest, ExpRest, LogRest, NearLogRest } Curve;
+/// What an error counts for: itself, z, z²/2, z/2, z², r²/eʳ + 2⁻²⁰
+typedef enum : int { PlainWeight, LineWeight, HalfSquareWeight, HalfWeight, SquareWeight, ExpWeight } Weight;
+
+/// A point, and how far off the polynomial is there
+typedef struct { Exact x; Exact off; } Spot;
+
+@interface Close : Object
+@property (strong) MutableArray<Exact> *all;
+/// The largest error, which is the only one here: an object cannot have a struct itself
+@property (strong) MutableArray<Exact> *errors;
+- (Exact)most;
+@end
+@implementation Close
+- (Exact)most { return self.errors[0]; }
+@end
+
+@interface Remez
++ (Exact)value:(Curve)c at:(Exact)z;
++ (Exact)weight:(Weight)w at:(Exact)z;
++ (Exact)of:(Array<Exact> *)all at:(Exact)x;
+/// Solves for the unknowns: `a` has `m` rows with `m` numbers and what they come to
++ (void)solve:(MutableArray<Exact> *)a count:(UInteger)m into:(MutableArray<Exact> *)out;
+/// The polynomial of degree `n` on [a, b] with the least largest error
++ (Close *)curve:(Curve)c weight:(Weight)w degree:(UInteger)n from:(Exact)a to:(Exact)b;
+/// The `i`th of `n` places from `a` to `b`, closer together at the ends
++ (Exact)place:(UInteger)i of:(UInteger)n from:(Exact)a to:(Exact)b pi:(Exact)pi;
+@end
+
+@interface Making
++ (String *)hexes:(Close *)c;
++ (double)bits:(Exact)e;
++ (Exact)of:(double)x times:(double)y;
+/// To a multiple of 2 to the -`bits`
++ (double)round:(Exact)v bits:(Int64)bits;
++ (void)longer;
++ (void)shorter;
++ (void)tables;
+@end
+
+@implementation Remez
++ (Exact)value:(Curve)c at:(Exact)z
+{
+    Exact one = [Exactly whole:1]; Exact two = [Exactly whole:2]; Exact three = [Exactly whole:3];
+    switch (c) {
+        case AtanRest: {
+            if (z.sign == 0 || z.e < -100) { return [Exactly negative:[Exactly of:one over:three]]; }
+            Exact s = [Exactly root:z]; return [Exactly of:[Exactly of:[Exactly of:[Exactly arcTangent:s] over:s] minus:one] over:z];
+        }
+        case LongLogRest: case LogRest: {
+            Exact s = [Exactly root:z]; Exact l = [Exactly logarithm:[Exactly of:[Exactly of:one plus:s] over:[Exactly of:one minus:s]]]; Exact r = [Exactly of:[Exactly of:[Exactly of:l over:s] minus:two] over:z];
+            return c == LogRest ? r : [Exactly of:[Exactly of:r minus:[Exactly of:two over:three]] over:z];
+        }
+        case SineRest: { Exact s = [Exactly root:z]; return [Exactly of:[Exactly of:[Exactly of:[Exactly sine:s] over:s] minus:one] over:z]; }
+        case CosineRest: return [Exactly of:[Exactly of:[Exactly of:[Exactly cosine:[Exactly root:z]] minus:one] plus:[Exactly scale:z by:-1]] over:[Exactly of:z times:z]];
+        case ExpRest: { if (z.sign == 0 || z.e < -66) { return [Exactly of:0.5]; } return [Exactly of:[Exactly of:[Exactly of:[Exactly exponential:z] minus:one] minus:z] over:[Exactly of:z times:z]]; }
+        case NearLogRest: {
+            if (z.sign == 0 || z.e < -40) { return [Exactly of:[Exactly of:one over:three] minus:[Exactly scale:z by:-2]]; }
+            Exact q = [Exactly of:z times:z]; return [Exactly of:[Exactly of:[Exactly of:[Exactly logarithm:[Exactly of:one plus:z]] minus:z] plus:[Exactly scale:q by:-1]] over:[Exactly of:q times:z]];
+        }
+    }
+}
++ (Exact)weight:(Weight)w at:(Exact)z
+{
+    switch (w) {
+        case PlainWeight: return [Exactly whole:1];
+        case LineWeight: return z;
+        case HalfSquareWeight: return [Exactly scale:[Exactly of:z times:z] by:-1];
+        case HalfWeight: return [Exactly scale:z by:-1];
+        case SquareWeight: return [Exactly of:z times:z];
+        case ExpWeight: return [Exactly of:[Exactly of:[Exactly of:z times:z] over:[Exactly exponential:z]] plus:[Exactly scale:[Exactly whole:1] by:-20]];
+    }
+}
++ (Exact)of:(Array<Exact> *)all at:(Exact)x { Exact v = [Exactly zero]; for (UInteger i = all.count; i > 0; i--) { v = [Exactly of:[Exactly of:v times:x] plus:all[i - 1]]; } return v; }
++ (void)solve:(MutableArray<Exact> *)a count:(UInteger)m into:(MutableArray<Exact> *)out
+{
+    UInteger w = m + 1;
+    for (UInteger k = 0; k < m; k++) {
+        UInteger best = k; for (UInteger i = k + 1; i < m; i++) { if ([Exactly is:[Exactly size:a[best * w + k]] below:[Exactly size:a[i * w + k]]]) { best = i; } }
+        if (best != k) { for (UInteger j = k; j < w; j++) { Exact t = a[k * w + j]; a[k * w + j] = a[best * w + j]; a[best * w + j] = t; } }
+        for (UInteger i = k + 1; i < m; i++) { Exact f = [Exactly of:a[i * w + k] over:a[k * w + k]]; for (UInteger j = k; j < w; j++) { a[i * w + j] = [Exactly of:a[i * w + j] minus:[Exactly of:f times:a[k * w + j]]]; } }
+    }
+    [out removeAllObjects]; for (UInteger i = 0; i < m; i++) { [out addObject:[Exactly zero]]; }
+    for (UInteger i = m; i > 0; i--) {
+        Exact v = a[(i - 1) * w + m]; for (UInteger j = i; j < m; j++) { v = [Exactly of:v minus:[Exactly of:a[(i - 1) * w + j] times:out[j]]]; }
+        out[i - 1] = [Exactly of:v over:a[(i - 1) * w + i - 1]];
+    }
+}
++ (Exact)place:(UInteger)i of:(UInteger)n from:(Exact)a to:(Exact)b pi:(Exact)pi
+{
+    // the cosine from 0 to pi by that of up to half of it
+    BOOL turns = i * 2 > n; UInteger k = turns ? n - i : i; Exact c = [Exactly cosine:[Exactly of:[Exactly of:pi times:[Exactly whole:(Int64)k]] overSmall:(UInt64)n]]; if (turns) { c = [Exactly negative:c]; } if (i * 2 == n) { c = [Exactly zero]; }
+    return [Exactly of:[Exactly scale:[Exactly of:a plus:b] by:-1] minus:[Exactly of:[Exactly scale:[Exactly of:b minus:a] by:-1] times:c]];
+}
++ (Close *)curve:(Curve)c weight:(Weight)w degree:(UInteger)n from:(Exact)a to:(Exact)b
+{
+    UInteger m = n + 2; Exact pi = [Exactly pi]; Exact one = [Exactly whole:1]; MutableArray<Exact> *xs = [MutableArray array]; for (UInteger i = 0; i < m; i++) { [xs addObject:[Remez place:i of:m - 1 from:a to:b pi:pi]]; }
+    // the places that are looked at stay the same
+    UInteger many = 40 * m; MutableArray<Exact> *grid = [MutableArray array]; MutableArray<Exact> *want = [MutableArray array]; MutableArray<Exact> *weights = [MutableArray array];
+    for (UInteger i = 0; i <= many; i++) { Exact x = [Remez place:i of:many from:a to:b pi:pi]; [grid addObject:x]; [want addObject:[Remez value:c at:x]]; [weights addObject:[Remez weight:w at:x]]; }
+    MutableArray<Exact> *found = [MutableArray array]; Close *close = [[Close alloc] init]; close.all = [MutableArray array]; close.errors = [MutableArray array]; [close.errors addObject:[Exactly zero]];
+    for (UInteger go = 0; go < 12; go++) {
+        MutableArray<Exact> *rows = [MutableArray array];
+        for (UInteger i = 0; i < m; i++) {
+            Exact p = one; for (UInteger j = 0; j <= n; j++) { [rows addObject:p]; p = [Exactly of:p times:xs[i]]; }
+            Exact e = [Exactly of:one over:[Remez weight:w at:xs[i]]]; [rows addObject:i % 2 == 0 ? e : [Exactly negative:e]]; [rows addObject:[Remez value:c at:xs[i]]];
+        }
+        [Remez solve:rows count:m into:found]; [found removeLastObject];
+        // the largest one of each stretch in which the polynomial is on the same side
+        MutableArray<Spot> *out = [MutableArray array]; Exact most = [Exactly zero];
+        for (UInteger i = 0; i <= many; i++) {
+            Exact off = [Exactly of:[Exactly of:[Remez of:found at:grid[i]] minus:want[i]] times:weights[i]]; Exact size = [Exactly size:off]; if ([Exactly is:most below:size]) { most = size; }
+            BOOL isSame = NO; if (out.count > 0) { isSame = (off.sign > 0) == (out[out.count - 1].off.sign > 0); }
+            Spot s; s.x = grid[i]; s.off = off;
+            if (!isSame) { [out addObject:s]; } else if ([Exactly is:[Exactly size:out[out.count - 1].off] below:size]) { out[out.count - 1] = s; }
+        }
+        close.errors[0] = most; [close.all removeAllObjects]; for (Exact x in found) { [close.all addObject:x]; }
+        while (out.count > m) { if ([Exactly is:[Exactly size:out[0].off] below:[Exactly size:out[out.count - 1].off]]) { [out removeObjectAtIndex:0]; } else { [out removeLastObject]; } }
+        if (out.count < m) { break; }
+        [xs removeAllObjects]; for (Spot s in out) { [xs addObject:s.x]; }
+    }
+    return close;
+}
+@end
+
+@implementation Making
++ (double)bits:(Exact)e { return [Exactly toDouble:[Exactly of:[Exactly logarithm:e] over:[Exactly logarithmOfTwo]]]; }
++ (Exact)of:(double)x times:(double)y { return [Exactly of:[Exactly of:x] times:[Exactly of:y]]; }
++ (double)round:(Exact)v bits:(Int64)bits { return [Exactly toDouble:[Exactly scale:[Exactly whole:[Exactly nearest:[Exactly scale:v by:bits]]] by:-bits]]; }
++ (String *)hexes:(Close *)c { MutableArray<String *> *out = [MutableArray array]; for (Exact x in c.all) { [out addObject:[Exactly hex:[Exactly toDouble:x]]]; } return [out componentsJoinedByString:@","]; }
++ (void)longer
+{
+    Exact one = [Exactly whole:1]; Exact more = [Exactly of:[Exactly whole:10001] over:[Exactly whole:10000]]; Exact two = [Exactly root:[Exactly whole:2]]; Exact m = [Exactly of:two minus:one]; m = [Exactly of:[Exactly of:m times:m] times:more];
+    Log(@"== double");
+    for (UInteger n = 10; n < 13; n++) { Close *c = [Remez curve:AtanRest weight:LineWeight degree:n from:[Exactly of:m overSmall:500] to:m]; Log(@"atan%zu err 2^%.1f\n  %@", n, [Making bits:[c most]], [Making hexes:c]); }
+    Log(@"== the longer logarithm of pow"); Exact x = [Exactly of:[Exactly of:[Exactly whole:3] minus:[Exactly scale:two by:1]] times:more]; x = [Exactly of:x times:x];
+    for (UInteger n = 6; n < 8; n++) { Close *c = [Remez curve:LongLogRest weight:HalfSquareWeight degree:n from:[Exactly of:x overSmall:500] to:x]; Log(@"log rest %zu err 2^%.1f\n  %@", n, [Making bits:[c most]], [Making hexes:c]); }
+    Exact third = [Exactly of:[Exactly whole:2] over:[Exactly whole:3]]; double high = [Exactly toDouble:third]; Log(@"2/3 %@ %@", [Exactly hex:high], [Exactly hex:[Exactly toDouble:[Exactly of:third minus:[Exactly of:high]]]]);
+}
++ (void)shorter
+{
+    Exact one = [Exactly whole:1]; Exact more = [Exactly of:[Exactly whole:10001] over:[Exactly whole:10000]]; Exact two = [Exactly root:[Exactly whole:2]]; Exact m = [Exactly of:two minus:one]; m = [Exactly of:[Exactly of:m times:m] times:more];
+    Exact q = [Exactly of:[Exactly scale:[Exactly pi] by:-2] times:more]; q = [Exactly of:q times:q]; Exact l = [Exactly of:[Exactly scale:[Exactly logarithmOfTwo] by:-1] times:more]; Exact x = [Exactly of:[Exactly of:[Exactly whole:3] minus:[Exactly scale:two by:1]] times:more]; x = [Exactly of:x times:x];
+    Log(@"== float");
+    for (UInteger n = 2; n < 4; n++) { Close *c = [Remez curve:SineRest weight:LineWeight degree:n from:[Exactly of:q overSmall:500] to:q]; Log(@"S=%@ # 2^%.1f", [Making hexes:c], [Making bits:[c most]]); }
+    for (UInteger n = 1; n < 4; n++) { Close *c = [Remez curve:CosineRest weight:SquareWeight degree:n from:[Exactly of:q overSmall:500] to:q]; Log(@"C=%@ # 2^%.1f", [Making hexes:c], [Making bits:[c most]]); }
+    for (UInteger n = 4; n < 6; n++) { Close *c = [Remez curve:ExpRest weight:PlainWeight degree:n from:[Exactly negative:l] to:l]; Log(@"X=%@ # 2^%.1f", [Making hexes:c], [Making bits:[c most]]); }
+    for (UInteger n = 2; n < 5; n++) { Close *c = [Remez curve:LogRest weight:HalfWeight degree:n from:[Exactly of:x overSmall:500] to:x]; Log(@"R=%@ # 2^%.1f", [Making hexes:c], [Making bits:[c most]]); }
+    for (UInteger n = 4; n < 7; n++) { Close *c = [Remez curve:AtanRest weight:LineWeight degree:n from:[Exactly of:m overSmall:500] to:m]; Log(@"A=%@ # 2^%.1f", [Making hexes:c], [Making bits:[c most]]); }
+}
++ (void)tables
+{
+    Exact one = [Exactly whole:1]; Exact two = [Exactly logarithmOfTwo]; Exact more = [Exactly of:[Exactly whole:1001] over:[Exactly whole:1000]]; UInt64 from = 0x3fe6955500000000; MutableArray<String *> *rows = [MutableArray array]; Exact worst = [Exactly zero];
+    Log(@"== the tables of pow");
+    for (UInt64 i = 0; i < 128; i++) {
+        double lo = [Bits toDouble:from + (i << 45)]; double hi = [Bits toDouble:from + ((i + 1) << 45) - 1]; double inv = 1.0;
+        if (fabs(lo - 1.0) >= 0.0085 || fabs(hi - 1.0) >= 0.0085) {
+            // few enough bits that x * inv - 1 has none to round
+            Exact v = [Exactly of:[Exactly whole:2] over:[Exactly of:[Exactly of:lo] plus:[Exactly of:hi]]]; inv = [Making round:v bits:[Exactly is:v below:one] ? 8 : 7];
+        }
+        Exact c = [Exactly negative:[Exactly logarithm:[Exactly of:inv]]]; double high = [Making round:c bits:42]; double low = [Exactly toDouble:[Exactly of:c minus:[Exactly of:high]]];
+        [rows addObject:[String stringWithFormat:@"{%@,%@,%@}", [Exactly hex:inv], [Exactly hex:high], [Exactly hex:low]]];
+        for (double x in @[lo, hi]) { Exact off = [Exactly size:[Exactly of:[Making of:x times:inv] minus:one]]; if ([Exactly is:worst below:off]) { worst = off; } }
+    }
+    double high = [Making round:two bits:42]; double low = [Exactly toDouble:[Exactly of:two minus:[Exactly of:high]]]; Log(@"/* |r| <= %.17g */", [Exactly toDouble:worst]);
+    Exact w = [Exactly of:worst times:more]; Close *c = [Remez curve:NearLogRest weight:PlainWeight degree:6 from:[Exactly negative:w] to:w];
+    Log(@"/* log rest: absolute r^3 * 2^%.1f */\nstatic const double LC[]={%@};\n#define LN2H %@\n#define LN2L %@", [Making bits:[c most]], [Making hexes:c], [Exactly hex:high], [Exactly hex:low]);
+    Log(@"static const double LT[128][3]={%@};", [rows componentsJoinedByString:@",\n"]);
+    w = [Exactly of:[Exactly scale:two by:-8] times:more]; c = [Remez curve:ExpRest weight:PlainWeight degree:3 from:[Exactly negative:w] to:w];
+    Log(@"/* exp rest r^2 * 2^%.1f */\nstatic const double EC[]={%@};", [Making bits:[c most]], [Making hexes:c]);
+    [rows removeAllObjects];
+    for (UInt64 i = 0; i < 128; i++) {
+        Exact v = [Exactly exponential:[Exactly scale:[Exactly of:two times:[Exactly whole:(Int64)i]] by:-7]]; double h = [Exactly toDouble:v]; double rest = [Exactly toDouble:[Exactly of:[Exactly of:v minus:[Exactly of:h]] over:v]];
+        [rows addObject:[String stringWithFormat:@"{0x%llx,0x%llx}", [Bits ofDouble:h] - (i << 45), [Bits ofDouble:rest]]];
+    }
+    Log(@"static const U ET[128][2]={%@};", [rows componentsJoinedByString:@",\n"]);
+    Exact part = [Exactly scale:two by:-7]; double first = [Exactly toDouble:part];
+    Log(@"#define LNH %@\n#define LNL %@\n#define INVL %@", [Exactly hex:first], [Exactly hex:[Exactly toDouble:[Exactly of:part minus:[Exactly of:first]]]], [Exactly hex:[Exactly toDouble:[Exactly of:one over:part]]]);
+    Log(@"== expf: e^r - 1 - r = r^2 * (these), off by a part of e^r"); Exact h = [Exactly of:[Exactly scale:two by:-1] times:[Exactly of:[Exactly whole:10002] over:[Exactly whole:10000]]];
+    c = [Remez curve:ExpRest weight:ExpWeight degree:4 from:[Exactly negative:h] to:h]; MutableArray<String *> *few = [MutableArray array]; for (Exact x in c.all) { [few addObject:[String stringWithFormat:@"%.9g", [Exactly toDouble:x]]]; }
+    Log(@"%@ 2^%.1f", [few componentsJoinedByString:@", "], [Making bits:[c most]]);
+}
+@end
+
+int main(void) { [Making longer]; [Making shorter]; [Making tables]; return 0; }

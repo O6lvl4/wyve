@@ -1,0 +1,36 @@
+# peak: goals
+== check 0 a.wyv
+// saxpy.wyv — y = a*x + y, the "hello world" of optimization contracts.
+//
+// The contract says: x and y do not alias, x is only read, y is read and
+// written, and the loop MUST vectorize at width 8. If it can't, that is a
+// compile error — not a silent scalar loop.
+
+@interface Saxpy
+
+@effect(reads(x, y), writes(y))
+@peak(5%)
+@vectorize(require, width: 8)
++ (void)saxpy:(float)a
+            x:(const float *restrict)x
+            y:(float *restrict)y
+        count:(UInteger)n;
+
+@end
+
+@implementation Saxpy
+
++ (void)saxpy:(float)a
+            x:(const float *restrict)x
+            y:(float *restrict)y
+        count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        y[i] = a * x[i] + y[i];
+    }
+}
+
+@end
+-- gives
+note: @peak of Saxpy_saxpy_x_y_count_ is not looked at here: only `wyvec peak` measures it
+ok: 1 kernel(s), contracts verified

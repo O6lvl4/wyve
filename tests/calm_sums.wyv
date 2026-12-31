@@ -1,0 +1,11 @@
+// Sums whose sums on the way come near to what is taken for too far, and beyond it: see calm_sums.c.
+@interface CalmSums
+@bounds(xs: n)
++ (int)ints:(const int *)xs count:(UInteger)n from:(int)from;
+@bounds(xs: n)
++ (Int64)longs:(const Int64 *)xs count:(UInteger)n from:(Int64)from;
+@end
+@implementation CalmSums
++ (int)ints:(const int *)xs count:(UInteger)n from:(int)from { int s = from; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
++ (Int64)longs:(const Int64 *)xs count:(UInteger)n from:(Int64)from { Int64 s = from; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
+@end

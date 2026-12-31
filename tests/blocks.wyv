@@ -1,4 +1,4 @@
-// Blocks, and structs by value. Tested by `blocks` in test.py.
+// Blocks, and structs by value.
 
 @interface Ball : Struct
 @property int kind;

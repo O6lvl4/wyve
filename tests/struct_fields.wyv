@@ -1,0 +1,50 @@
+// Fields of structs that are all `int`s, worked out for many structs at once: see struct_fields.c.
+@interface Two : Struct
+@property int x;
+@property int y;
+@end
+@interface Three : Struct
+@property int x;
+@property int y;
+@property int z;
+@end
+@interface Four : Struct
+@property int x;
+@property int y;
+@property int vx;
+@property int vy;
+@end
+
+@interface Fields
+@bounds(ps: n)
++ (void)half:(Two *)ps count:(UInteger)n;
+@bounds(ps: n)
++ (void)step:(Four *)ps count:(UInteger)n;
+/// With numbers that stay the same, and not in the order of the fields
+@bounds(ps: n)
++ (void)slow:(Four *)ps count:(UInteger)n by:(int)k most:(int)m;
+@bounds(ps: n)
++ (void)turn:(Three *)ps count:(UInteger)n plus:(int)k;
+/// The second one reads what the first has stored
+@bounds(ps: n)
++ (void)after:(Four *)ps count:(UInteger)n;
+/// Two are the same place
+@bounds(ps: n)
++ (void)swap:(Two *)ps count:(UInteger)n;
+/// One struct reads the next
+@bounds(ps: n)
++ (void)next:(Two *)ps count:(UInteger)n;
+@end
+
+@implementation Fields
++ (void)half:(Two *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].x / 2 + ps[i].y; } }
++ (void)step:(Four *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x += ps[i].vx; ps[i].y += ps[i].vy; } }
++ (void)slow:(Four *)ps count:(UInteger)n by:(int)k most:(int)m
+{
+    for (UInteger i = 0; i < n; i++) { ps[i].vy = ps[i].vy - k; ps[i].x = MIN(ps[i].x + ps[i].y, m); }
+}
++ (void)turn:(Three *)ps count:(UInteger)n plus:(int)k { for (UInteger i = 0; i < n; i++) { ps[i].z = ps[i].x - ps[i].y + k; } }
++ (void)after:(Four *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].vx += ps[i].vy; ps[i].x += ps[i].vx; } }
++ (void)swap:(Two *)ps count:(UInteger)n { for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].y + 1; ps[i].x = ps[i].x + ps[i].y; } }
++ (void)next:(Two *)ps count:(UInteger)n { for (UInteger i = 0; i + 1 < n; i++) { ps[i].x = ps[i + 1].x + ps[i].y; } }
+@end

@@ -122,6 +122,12 @@ pub struct Packed {
 }
 
 impl Packed {
+    /// The places that are written to.
+    pub fn written(&self) -> Vec<&Place> {
+        let fields = crate::packed::fields_set(&self.how).into_iter().filter_map(|k| self.from.get(k));
+        self.to.iter().chain(fields).collect()
+    }
+
     pub fn places(&self) -> Vec<&Place> {
         self.to.iter().chain(self.from.iter()).collect()
     }

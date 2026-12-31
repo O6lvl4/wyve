@@ -1,4 +1,4 @@
-// The arguments of the program as an array, and what is in the folders that they name. Tested by `folders` in test.py.
+// The arguments of the program as an array, and what is in the folders that they name.
 int main(void)
 {
     @autoreleasepool {

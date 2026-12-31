@@ -1,6 +1,6 @@
 //! `wyvec evidence`: the IR, the object, and what is known of them.
 //!
-//! What `prove.py` proves of the check of a kernel ends where the kernel is lowered, so nothing here is called proven: what
+//! What `proofs.sh` proves of the check of a kernel ends where the kernel is lowered, so nothing here is called proven: what
 //! ought to be a theorem is `open`.
 
 use wyve::flow::{blocks_of, Instr};
@@ -188,7 +188,7 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     out
 }
 
-/// What `experiment/tv/tv.py` found out about this very object and IR, by kernel, if its `validation.json` is there. One
+/// What `experiment/tv/tv.wyv` found out about this very object and IR, by kernel, if its `validation.json` is there. One
 /// about other files says nothing about these.
 fn validation(out: &str, ir: &str, obj: &str) -> S<Option<Json>> {
     let f = format!("{out}/validation.json");

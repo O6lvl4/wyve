@@ -491,8 +491,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
     }
 }
-- (void)take:(String *)text in:(Section *)q
+- (void)take:(String *)given in:(Section *)q
 {
+    String *text = given; String *plain = @"= call ptr @calloc(i64 %.m";
+    // the room of an array may be a large one
+    if ([self isLinux] && [text containsString:plain]) { text = [text stringByReplacingOccurrencesOfString:plain withString:@"= call ptr @wyve_room(i64 %.m"]; }
     [self note:text];
     // what was printed before a trap has to come out
     [self.sheet put:q.prints ? [text stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"] : text];
@@ -558,6 +561,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
+    if ([self has:@"wyve_near_srem"] || [self has:@"wyve_near_urem"]) { [self add:[self source:@"near_rem.ll"]]; }
+    if ([self has:@"wyve_near_srem_short"] || [self has:@"wyve_near_urem_short"]) { [self add:[self source:@"near_rem_short.ll"]]; }
     if ([self has:@"wyve_loop_run"]) {
         // on a Mac the slower ones would be waited for
         if (self.isMac) { [self add:[self source:@"cores.ll"]]; }
@@ -568,6 +573,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"Wyve$Heap_"]) {
         // nobody has to ask whether an object is there: nothing is ever at the first addresses, so the machine stops the program
         BOOL asksFirst = self.isBare || self.isWasm; BOOL says = q.prints && !asksFirst; String *t = [self source:@"heap.ll"];
+        String *large = [self isLinux] ? @"  %large = icmp uge i64 %bytes, 4194304\n  br i1 %large, label %ask, label %put\nask:\n  call void @wyve_large(ptr %new, i64 %bytes)\n  br label %put\nput:\n" : @"";
+        t = [t stringByReplacingOccurrencesOfString:@"  ; on Linux there is more to say of a large one\n" withString:large];
         if (asksFirst) {
             // there is nobody to give memory back to
             UInteger from = [Around find:@"; back\n" in:t from:0]; UInteger to = [Around find:@"; so far\n" in:t from:from]; t = [String stringWithFormat:@"%@%@", [t substringToIndex:from], [t substringFromIndex:to + 9]];
@@ -592,7 +599,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; if ([how hasPrefix:@"tall"]) { [self add:[self source:[how stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]]]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
+        BOOL isSome = [how hasPrefix:@"tall_s"]; String *of = isSome ? @"tall_some" : how; String *t = [self source:[of stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]];
+        [self add:isSome ? [t stringByReplacingOccurrencesOfString:@"WHERE" withString:[how substringFromIndex:5]] : t]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
     if ([self has:@"wyve_few_sum"]) {
         // on Arm it tries first whether all numbers fit in 16 bits
@@ -623,6 +632,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 - (void)ends:(Section *)q
 {
+    if ([self isLinux]) {
+        if ([self has:@"wyve_room"]) { [self add:[self source:@"room.ll"]]; }
+        if ([self has:@"wyve_large"]) { [self add:[self source:@"large.ll"]]; }
+    }
     if (q.prints) {
         // what was printed before a trap has to come out
         BOOL traps = [self has:@"llvm.trap"];

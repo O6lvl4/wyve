@@ -6,10 +6,10 @@ against the IR that `wyvec` gave it.
 
 ```console
 $ docker build -t wyve-tv experiment/tv               # once, some minutes
-$ python3 experiment/tv/tv.py examples/saxpy.wyv
-$ python3 experiment/tv/tv.py tests/airborne.wyv --n 1,17,67 --broken
-$ python3 experiment/tv/tv.py experiment/tv/arith.wyv --exact 1,3
-$ wyvec evidence tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
+$ wyvec run experiment/tv/tv.wyv -- examples/saxpy.wyv
+$ wyvec run experiment/tv/tv.wyv -- tests/airborne.wyv --n 1,17,67 --broken
+$ wyvec run experiment/tv/tv.wyv -- experiment/tv/arith.wyv --exact 1,3
+$ wyvec evidence tests/airborne.wyv -o out && wyvec run experiment/tv/tv.wyv -- out
 ```
 
 The last form checks the very `kernels.o` that `evidence` describes, after comparing its hash, and
@@ -52,7 +52,7 @@ started late. Each has to be refused at one length at least.
 - **`@noalias` is assumed**, by giving each pointer an array of its own. Alive2 does not take
   `noalias` on parameters.
 - Trusted are Alive2, Z3, arm-tv's reading of the instructions, two small LLVM passes that tidy up
-  what arm-tv produces (`sroa`, `dce`), and `tv.py`, which edits the text of all three programs.
+  what arm-tv produces (`sroa`, `dce`), and `tv.wyv`, which edits the text of all three programs.
   The disassembler is not: what it reads is assembled again, and must give the same bytes.
 
 So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a status of its own.

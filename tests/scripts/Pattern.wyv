@@ -1,0 +1,49 @@
+// The regular expressions of the library for scripts, whose patterns are written out in them: a mistake in one, and one that finds no end, stops the script and
+// says so. There is no `Result` to look at.
+
+@interface Pattern : Object
+@property (strong) RegularExpression *made;
+/// `^` and `$` are the ends of a line
++ (Pattern *)literal:(String *)pattern;
+/// `.` is also a new line
++ (Pattern *)literal:(String *)pattern across:(BOOL)across;
+/// The pattern that is just this text
++ (String *)escaped:(String *)text;
+/// `nil` if there is none
+- (RegularExpressionMatch *)firstMatchInString:(String *)text;
+- (MutableArray<RegularExpressionMatch *> *)matchesInString:(String *)text;
+- (String *)stringByReplacingMatchesInString:(String *)text withTemplate:(String *)templ;
+- (String *)replacementStringForResult:(RegularExpressionMatch *)m template:(String *)templ;
+- (void)stop:(String *)why;
+@end
+@implementation Pattern
++ (Pattern *)literal:(String *)pattern { return [Pattern literal:pattern across:NO]; }
++ (Pattern *)literal:(String *)pattern across:(BOOL)across
+{
+    int options = across ? (RegularExpressionAnchorsMatchLines | RegularExpressionDotMatchesLineSeparators) : RegularExpressionAnchorsMatchLines;
+    Pattern *p = [[Pattern alloc] init]; Result<RegularExpression *> *r = [RegularExpression regularExpressionWithPattern:pattern options:options];
+    if (!r.ok) { Log(@"%@\n    %@", pattern, [RegularExpression mistakeInPattern:pattern]); exit(3); return p; }
+    p.made = r.value; return p;
+}
++ (String *)escaped:(String *)text { return [RegularExpression escapedPatternForString:text]; }
+- (void)stop:(String *)why { Log(@"%@\n    %@", self.made.pattern, why); exit(3); }
+- (String *)replacementStringForResult:(RegularExpressionMatch *)m template:(String *)templ { return [self.made replacementStringForResult:m template:templ]; }
+- (RegularExpressionMatch *)firstMatchInString:(String *)text
+{
+    Result<RegularExpressionMatch *> *r = [self.made firstMatchInString:text]; if (r.ok) { return r.value; }
+    if (r.error != NotFound) { [self stop:@"it goes back too often to come to an end"]; }
+    return nil;
+}
+- (MutableArray<RegularExpressionMatch *> *)matchesInString:(String *)text
+{
+    MutableArray<RegularExpressionMatch *> *out = [MutableArray array]; Result<RegularExpressionMatches *> *r = [self.made matchesInString:text];
+    if (!r.ok) { [self stop:@"it goes back too often to come to an end"]; return out; }
+    for (RegularExpressionMatch *m in r.value.matches) { [out addObject:m]; }
+    return out;
+}
+- (String *)stringByReplacingMatchesInString:(String *)text withTemplate:(String *)templ
+{
+    Result<String *> *r = [self.made stringByReplacingMatchesInString:text withTemplate:templ]; if (!r.ok) { [self stop:@"it goes back too often to come to an end"]; return @""; }
+    return r.value;
+}
+@end

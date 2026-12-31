@@ -1,0 +1,36 @@
+# `for (String *k in [self.d allKeys])` is the same as `in self.d.allKeys`, also where the loop changes the dictionary. The compiler in Rattle refuses it.
+== run 0 a.wyv
+@interface Item : Object
+@property int n;
+@end
+@implementation Item
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Item *> *d;
+@property (strong) MutableArray<String *> *names;
+- (MutableArray<String *> *)all;
+@end
+@implementation Box
+- (MutableArray<String *> *)all { return self.names; }
+- (int)changing {
+    int s = 0;
+    for (String *k in [self.d allKeys]) { [self.d removeObjectForKey:k]; s += (int)k.length; }
+    return s * 100 + (int)self.d.count;
+}
+@end
+int main() {
+    Box *b = [Box new];
+    b.d = [MutableDictionary new]; b.names = [MutableArray new];
+    for (int i = 0; i < 4; i++) { Item *t = [Item new]; t.n = i * i; b.d[[String stringWithFormat:@"key %d", i]] = t; [b.names addObject:[String stringWithFormat:@"n%d", i]]; }
+    int t = 0;
+    for (String *k in [b.d allKeys]) { for (String *j in [b.d allKeys]) { t += b.d[k].n * b.d[j].n; } }
+    for (Item *i in [b.d allValues]) { t += i.n; }
+    for (String *n in [b all]) { t += (int)n.length; }
+    Log(@"%d", t);
+    for (String *n in [b.names mutableCopy]) { [b.names addObject:n]; }
+    Log(@"%d %zu", [b changing], b.names.count);
+    return 0;
+}
+-- gives
+218
+2000 8

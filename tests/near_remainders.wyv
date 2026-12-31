@@ -1,0 +1,82 @@
+// Loops that put what is left of a division into an array. Where the number fits 32 bits it may be divided there: see near_remainders.c.
+@interface Near
++ (UInt64)signed:(Int64)n from:(Int64)first plus:(Int64)k;
++ (UInt64)back:(Int64)n from:(Int64)first plus:(Int64)k;
++ (UInt64)unsigned:(UInt64)n from:(UInt64)first plus:(UInt64)k;
++ (UInt64)most:(Int64)n from:(Int64)first plus:(Int64)k;
++ (UInt64)more:(Int64)n from:(Int64)first plus:(Int64)k;
++ (UInt64)twice:(Int64)n from:(Int64)first plus:(Int64)k;
++ (UInt64)narrow:(int)n from:(int)first plus:(int)k;
+@bounds(xs: n)
++ (UInt64)read:(const Int64 *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (UInt64)ints:(const int *)xs count:(UInteger)n;
+@end
+
+@implementation Near
++ (UInt64)signed:(Int64)n from:(Int64)first plus:(Int64)k
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (Int64 i = first; i < n; i++) { [v addObject:(i * 17 + k) % 997]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
++ (UInt64)back:(Int64)n from:(Int64)first plus:(Int64)k
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (Int64 i = first; i < first + (n - first); i++) { [v addObject:(k - i * 3) % 1000003]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
++ (UInt64)unsigned:(UInt64)n from:(UInt64)first plus:(UInt64)k
+{
+    MutableArray<UInt64> *v = [MutableArray array];
+    for (UInt64 i = first; i < n; i++) { [v addObject:(i * 5 + k) % 641]; }
+    UInt64 s = v.count; for (UInt64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
++ (UInt64)most:(Int64)n from:(Int64)first plus:(Int64)k
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (Int64 i = first; i < n; i++) { [v addObject:(i * 31 + k) % 2147483647]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
++ (UInt64)more:(Int64)n from:(Int64)first plus:(Int64)k
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (Int64 i = first; i < n; i++) { [v addObject:(i * 31 + k) % 2147483648]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
++ (UInt64)twice:(Int64)n from:(Int64)first plus:(Int64)k
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (Int64 i = first; i < n; i++) { [v addObject:((i * 9 + k) % 8191) * 40000 % 509]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
++ (UInt64)narrow:(int)n from:(int)first plus:(int)k
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (int i = first; i < n; i++) { [v addObject:((Int64)i * 100 + k) % 997]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
+// what is read may be anything, and is divided in 64 bits
++ (UInt64)read:(const Int64 *)xs count:(UInteger)n
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (UInteger i = 0; i < n; i++) { [v addObject:xs[i] % 997]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
+// an `int` fits whatever it is, but not times 3
++ (UInt64)ints:(const int *)xs count:(UInteger)n
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (UInteger i = 0; i < n; i++) { [v addObject:(Int64)xs[i] % 997 + (Int64)xs[i] * 3 % 1009]; }
+    UInt64 s = v.count; for (Int64 x in v) { s = (s * 31 + (UInt64)(x + 2147483648)) % 1000003; }
+    return s;
+}
+@end

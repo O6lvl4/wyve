@@ -28,7 +28,7 @@
 + (String *)read:(String *)path;
 /// The programs in tests, examples and bench
 + (void)files:(MutableArray<String *> *)out;
-/// The small ones that test.py makes: those have what is rare, and the mistakes. Also `altered` more, each one of them with a word less, twice, or another one in its
+/// The small ones that the tests once made: those have what is rare, and the mistakes. Also `altered` more, each one of them with a word less, twice, or another one in its
 /// place. They are written to `folder`. How many there are, or 0 if that cannot be done
 + (UInteger)small:(MutableArray<String *> *)out folder:(String *)folder altered:(UInteger)altered seed:(UInteger)seed;
 /// The words of a program, with the spaces between them; a text and a comment is one
@@ -58,6 +58,8 @@
 + (String *)trimmed:(String *)text { UInteger end = text.length; while (end > 0 && text[end - 1] == '\n') { end -= 1; } return [text substringToIndex:end]; }
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)at
 {
+    // nothing is found at once: a piece after the last `…` of a line
+    if (mark.length == 0) { return at; }
     Byte first = mark[0];
     for (UInteger i = at; i + mark.length <= text.length; i++) {
         if (text[i] != first) { continue; }

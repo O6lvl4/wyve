@@ -1,0 +1,30 @@
+# memory of objects
+== exe 40MB 0 a.wyv
+@interface Link : Object
+@property int value;
+@property (strong) Link *next;
+@end
+@implementation Link
+@end
+int main(void)
+{
+    Link *first = [[Link alloc] init];
+    Link *last = first;
+    Link *head = [[Link alloc] init];
+    head.next = first;
+    Int64 sum = 0;
+    for (int i = 1; i <= 5000000; i++) {
+        @autoreleasepool {
+            Link *l = [[Link alloc] init];
+            l.value = i;
+            last.next = l;
+            last = l;
+            head.next = head.next.next;
+            sum += (Int64)head.next.value;
+        }
+    }
+    Log(@"%lld", sum);
+    return 0;
+}
+-- gives
+12500002500000

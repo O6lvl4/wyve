@@ -1,0 +1,164 @@
+# structs with arrays in arrays as properties, uses
+== begins
+@interface E : Struct
+@property int k;
+@property String *s;
+@property MutableArray<int> *xs;
+- (void)hit:(int)n;
+- (int)sum;
+@end
+@implementation E
+- (void)hit:(int)n { [self.xs addObject:n]; self.k = self.k + n; self.s = [self.s stringByAppendingString:@"!"]; }
+- (int)sum { int t = 0; for (int x in self.xs) { t = t + x; } return t; }
+@end
+@interface P : Struct
+@property int z;
+@property MutableArray<E> *es;
+@property MutableDictionary<String *, E> *d;
+- (void)add:(E)e;
+- (void)grow;
+@end
+@implementation P
+- (void)add:(E)e { [self.es addObject:e]; }
+- (void)grow { [self.es addObject:[U make:9]]; self.es[0].s = @"g"; [self.es[0].xs addObject:5]; }
+@end
+@interface U
++ (E)make:(int)k;
++ (P)full;
+@end
+@implementation U
++ (E)make:(int)k { E e; e.k = k; e.s = [String stringWithFormat:@"n%d", k]; for (int i = 0; i < k; i++) { [e.xs addObject:i]; } return e; }
++ (P)full { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } return p; }
+@end
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } Log(@"%@ %d %d", p.es[1].s, p.es[2].xs[2], (int)p.es[2].xs.count); return 0; }
+-- gives
+n2 2 3
+== run 0 a.wyv
+int main(void) { E e = [U make:2]; P p; [p.es addObject:e]; [p.es addObject:e]; p.es[0].s = @"a"; [p.es[0].xs addObject:4]; Log(@"%@ %@ %d", p.es[1].s, e.s, (int)p.es[1].xs.count); return 0; }
+-- gives
+n2 n2 2
+== run 0 a.wyv
+int main(void) { P p; for (int i = 0; i < 40; i++) { [p.es addObject:[U make:i % 5]]; } p.es[3].s = @"three"; int t = 0; for (E e in p.es) { t = t + (int)e.xs.count; } Log(@"%d %@ %@", t, p.es[3].s, p.es[8].s); return 0; }
+-- gives
+80 three n3
+== run 0 a.wyv
+int main(void) { P p = [U full]; P q = [U full]; q.es[0].s = @"q"; Log(@"%@ %@", p.es[0].s, q.es[0].s); return 0; }
+-- gives
+n1 q
+== run 0 a.wyv
+int main(void) { MutableArray<E> *v = [MutableArray array]; [v addObject:[U make:2]]; P p; p.es = v; v[0].s = @"v"; v[0].xs[1] = 7; Log(@"%@ %d", p.es[0].s, p.es[0].xs[1]); return 0; }
+-- gives
+n2 1
+== run 0 a.wyv
+int main(void) { P p; for (int i = 0; i < 30; i++) { p.d[[String stringWithFormat:@"%d", i % 7]] = [U make:i % 4]; } [p.d removeObjectForKey:@"3"]; E e = p.d[@"2"]; e.s = @"mine"; Log(@"%d %@ %@", (int)p.d.count, p.d[@"2"].s, e.s); return 0; }
+-- gives
+6 n3 mine
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } @autoreleasepool { [p.es addObject:[U make:6]]; } Log(@"%@ %d", p.es[3].s, p.es[3].xs[5]); return 0; }
+-- gives
+n6 5
+== run 0 a.wyv
+int main(void) { for (int k = 0; k < 2; k++) { @autoreleasepool { P q; [q.es addObject:[U make:3]]; Log(@"%@", q.es[0].s); } } return 0; }
+-- gives
+n3
+n3
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } P q = p; q.es[0].s = @"changed"; [q.es[0].xs addObject:7]; q.es[1].xs[0] = 5; Log(@"%@ %d %d %@ %d", p.es[0].s, (int)p.es[0].xs.count, p.es[1].xs[0], q.es[0].s, (int)q.es[0].xs.count); return 0; }
+-- gives
+n1 1 0 changed 2
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } p.es[0] = p.es[2]; p.es[2].s = @"z"; p.es[2].xs[0] = 8; Log(@"%@ %d", p.es[0].s, p.es[0].xs[0]); return 0; }
+-- gives
+n3 0
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } for (E e in p.es) { Log(@"%@ %d", e.s, [e sum]); } return 0; }
+-- gives
+n1 0
+n2 1
+n3 3
+== run 0 a.wyv
+int main(void) { P p; E e = [U make:2]; [p add:e]; e.s = @"later"; e.xs[0] = 9; Log(@"%@ %d", p.es[0].s, p.es[0].xs[0]); return 0; }
+-- gives
+n2 0
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:p]; [ps[0].es addObject:[U make:7]]; ps[0].es[0] = [U make:8]; Log(@"%d %d %@", (int)ps[0].es.count, (int)ps[1].es.count, ps[1].es[0].s); return 0; }
+-- gives
+4 3 n1
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } @autoreleasepool { [p.es addObject:[U make:6]]; p.es[0].s = [String stringWithFormat:@"%d-%d", 1, 2]; [p.es[0].xs addObject:8]; } @autoreleasepool { P q; q.z = 1; for (int i = 0; i < 9; i++) { [q.es addObject:[U make:3]]; } } Log(@"%@ %d %@", p.es[0].s, p.es[0].xs[1], p.es[3].s); return 0; }
+-- gives
+1-2 8 n6
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } @autoreleasepool { p.es[0].s = [String stringWithFormat:@"%d-%d", 1, 2]; } Log(@"%@", p.es[0].s); return 0; }
+-- gives
+1-2
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } @autoreleasepool { MutableArray<E> *v = [MutableArray array]; [v addObject:p.es[0]]; Log(@"%@", v[0].s); } return 0; }
+-- gives
+n1
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } P q = p; p.es[0].s = @"changed"; [p.es[0].xs addObject:7]; Log(@"%@ %d", q.es[0].s, (int)q.es[0].xs.count); return 0; }
+-- gives
+n1 1
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } [p.es removeObjectAtIndex:0]; [p.es addObject:[U make:5]]; p.es[2].s = @"new"; Log(@"%@ %@ %@ %d", p.es[0].s, p.es[1].s, p.es[2].s, p.es[2].xs[4]); return 0; }
+-- gives
+n2 n3 new 4
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } [p.es[1] hit:4]; Log(@"%@ %d %d %d", p.es[1].s, p.es[1].k, [p.es[1] sum], [p.es[2] sum]); return 0; }
+-- gives
+n2! 6 5 3
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } P q = p; [p grow]; Log(@"%d %@ %d", (int)p.es.count, p.es[3].s, p.es[3].xs[8]); Log(@"%@ %@", p.es[0].s, q.es[0].s); return 0; }
+-- gives
+4 n9 8
+g n1
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Log(@"%@ %d", ps[0].es[2].s, ps[0].es[2].k); return 0; }
+-- gives
+n3 3
+== run stops a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } Log(@"%d", p.es[3].xs[0]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } @autoreleasepool { [p.es[0].xs addObject:8]; } Log(@"%d", p.es[0].xs[1]); return 0; }
+-- gives
+8
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } @autoreleasepool { [p.es[0].xs addObject:8]; } @autoreleasepool { P q; [q.es addObject:[U make:3]]; } Log(@"%d %@", p.es[0].xs[1], p.es[0].s); return 0; }
+-- gives
+8 n1
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } E e = p.es[1]; e.s = @"mine"; [e.xs addObject:3]; Log(@"%@ %d %@", p.es[1].s, (int)p.es[1].xs.count, e.s); return 0; }
+-- gives
+n2 2 mine
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } [p.es insertObject:[U make:6] atIndex:1]; p.es[1].s = @"in"; [p.es[1].xs addObject:1]; Log(@"%@ %@ %@ %d %d", p.es[0].s, p.es[1].s, p.es[2].s, (int)p.es[1].xs.count, (int)p.es[2].xs.count); return 0; }
+-- gives
+n1 in n2 7 2
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } P q; q.es = p.es; q.es[0].s = @"q"; p.es = @[[U make:4]]; Log(@"%d %@ %d %@", (int)p.es.count, p.es[0].s, (int)q.es.count, q.es[0].s); return 0; }
+-- gives
+1 n4 3 q
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } MutableArray<E> *v = [p.es mutableCopy]; v[0].s = @"v"; [v[0].xs addObject:3]; Log(@"%@ %d", p.es[0].s, (int)p.es[0].xs.count); return 0; }
+-- gives
+n1 1
+== run 0 a.wyv
+int main(void) { P p; p.d[@"a"] = [U make:2]; p.d[@"b"] = [U make:3]; P q = p; q.d[@"a"] = [U make:5]; Log(@"%@ %@ %d", p.d[@"a"].s, q.d[@"a"].s, (int)q.d[@"a"].xs.count); return 0; }
+-- gives
+n2 n5 5
+== run stops a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } Log(@"%d", p.es[0].xs[1]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { @autoreleasepool { P q; q.z = 1; for (int i = 0; i < 9; i++) { [q.es addObject:[U make:3]]; } Log(@"%@", q.es[8].s); } return 0; }
+-- gives
+n3
+== run 0 a.wyv
+int main(void) { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } E e = p.es[0]; [p.es insertObject:e atIndex:0]; @autoreleasepool { [p.es insertObject:p.es[2] atIndex:0]; } p.es[0].s = @"a"; Log(@"%@ %@ %@ %@", p.es[0].s, p.es[1].s, p.es[2].s, p.es[3].s); return 0; }
+-- gives
+a n1 n1 n2
