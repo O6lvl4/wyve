@@ -249,11 +249,13 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
 all of them, or a `default`: one that is forgotten is an error. If each `return`s and nothing comes after the `switch`, that is a `return` on every path, and a
-number that has no name stops the program. An enumeration of the library, such as `JSONType`, still needs a `default` for that. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+number that has no name stops the program. So it is with those of the library, such as `JSONType`. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
 enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
+
+A hash calculates with numbers that start again at 0 when they are too large, as those without a sign do in C. For 32 bits write that with 64: `h = (UInt32)(((UInt64)(h ^ c) * 16777619) & 0xffffffff);`.
 
 ## Arrays and buffers
 
@@ -562,7 +564,7 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-A method that changes it can also return a number, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
+A method that changes it can also return something, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
 behind a `&&`. An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
 
 Or arrays, which puts things into groups:
