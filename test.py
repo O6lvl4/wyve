@@ -5517,6 +5517,9 @@ def static_programs():
         if sys.platform == "darwin": expect(rc == 1 and "`--static` is for Linux" in out and not a.exists(), out); return
         expect((rc, out) == (0, ""), out); rc, out = run(WYVEC, "exe", HERE / "tests/dates.wyv", "-o", b); expect(rc == 0, out)
         expect(run(a) == run(b), run(a)); expect(b"ld-linux" in b.read_bytes() and b"ld-linux" not in a.read_bytes()[:4096], "it asks for a library")
+        if shutil.which("nm"):   # nothing goes through the tables for exceptions before `main`
+            at = [l.split()[0] for l in subprocess.run(["nm", str(a)], capture_output=True, text=True).stdout.splitlines() if l.endswith(" __register_frame_info")]
+            expect(at and all(int(x, 16) == 0 for x in at), at)
         rc, out = run(WYVEC, "exe", HERE / "tests/waits.wyv", "--quick", "--static", "-o", a); expect((rc, out) == (0, ""), out)
         rc, out = run(a); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
 tests["static programs"] = static_programs
