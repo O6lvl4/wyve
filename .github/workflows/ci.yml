@@ -64,6 +64,11 @@ jobs:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 test.py quick ${{ matrix.part }}
+      # the tests that are in Wyve
+      - if: matrix.part == '1/6'
+        run: |
+          build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
+          build/wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec
 
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
   steps:

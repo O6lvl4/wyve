@@ -17,6 +17,9 @@
 + (void)sets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 /// The same from a statement on
 + (void)sets:(Array<Stmt *> *)body from:(UInteger)from into:(MutableArray<String *> *)out;
+/// In how many pools is what is in `s`? A `PoolStmt` with the flag is the round of a loop (`RoundTexts.wyv`): each has another level, as there may be a pool for
+/// one and none for the next, and what has one name is in one pool. It is larger than that of all around it.
++ (UInteger)level:(UInteger)level in:(Stmt *)s;
 @end
 
 @implementation Walk
@@ -89,5 +92,10 @@
         if (s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; }
         [Walk sets:s.body from:0 into:out]; [Walk sets:s.other from:0 into:out];
     }
+}
++ (UInteger)level:(UInteger)level in:(Stmt *)s
+{
+    if (s.kind != PoolStmt) { return level; }
+    return s.flag ? (UInteger)s.low * 1024 + level % 1024 : level + 1;
 }
 @end
