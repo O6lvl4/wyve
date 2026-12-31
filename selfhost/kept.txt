@@ -13769,9 +13769,8 @@ error: `b` is `const`
   --> @/a.wyv:36
 //////// aimed-mine.txt 40 0
 3 2 5
-//////// aimed-mutated.txt 0 1
-error: give this array a name first: `Array<int> *xs = @[…];`
-  --> @/a.wyv:6
+//////// aimed-mutated.txt 0 0
+2
 //////// aimed-mutated.txt 1 0
 3
 2
