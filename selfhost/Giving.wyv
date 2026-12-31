@@ -406,7 +406,7 @@
     if (s.exprs.count != 1 || (s.kind != RecordStmt && s.kind != SetStmt && s.kind != ReturnStmt)) { return NO; }
     Expr *e = s.exprs[0]; Stmt *new = [Stmt make:s.kind name:s.name line:s.line]; new.type = s.type; new.flag = s.flag;
     if ([self isStruct:e]) {
-        [out addObject:[Stmt declare:UInt64Number name:x of:e.parts[0] line:s.line]]; [new.exprs addObject:[Given index:e.name at:[Ways variable:x]]]; [out addObject:new];
+        [out addObject:[Stmt declare:UInt64Number name:x of:[self place:e.parts[0]] line:s.line]]; [new.exprs addObject:[Given index:e.name at:[Ways variable:x]]]; [out addObject:new];
         return YES;
     }
     if (s.kind != RecordStmt || ![s.type isEqualToString:@"Wyve$String"] || e.kind != CallExpr || e.parts.count != 2) { return NO; }
