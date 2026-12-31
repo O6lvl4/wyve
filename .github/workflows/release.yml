@@ -95,7 +95,14 @@ jobs:
         with:
           name: wyvec-${{ matrix.os == 'ubuntu-24.04' && 'linux-x86_64' || 'linux-arm64' }}
       - run: tar -xJf wyvec-*.tar.xz && mkdir -p build && cp wyvec-*/wyvec build/wyvec && build/wyvec --version
-      - run: python3 test.py quick ${{ matrix.part }}
+      - run: python3 test.py ${{ matrix.part }}
+      - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
+      - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
+      - if: startsWith(matrix.part, '1/')
+        run: |
+          build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
+          build/wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec
+          build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec
 
   draft:
     needs: [build, tests]

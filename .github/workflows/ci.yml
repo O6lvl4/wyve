@@ -66,7 +66,7 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: python3 test.py quick ${{ matrix.part }}
+      - run: python3 test.py ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec ${{ matrix.part }}
       - run: build/wyvec exe tests/scripts/oracle.wyv -o oracle && ./oracle build/wyvec ${{ matrix.part }}
       # the tests that are in Wyve
@@ -214,7 +214,7 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: python3 test.py catches
+      - run: build/wyvec exe tests/scripts/broken.wyv -o broken && ./broken build/wyvec
 
   # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
   # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,

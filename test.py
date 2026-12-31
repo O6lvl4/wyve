@@ -37,211 +37,17 @@ def expect(cond, detail=""):
 
 
 # Wrong IR the oracle has to catch: (what, from, to)
-SABOTAGE = [
-  ("operation", "fmul", "fadd"),
-  ("operand", "fadd float %.v1, %.v2", "fadd float %.v1, %.v1"),
-  ("first iteration", "[ 0, %.entry ]", "[ 1, %.entry ]"),
-  ("one iteration too many", "icmp ult", "icmp ule"),
-  ("wrong element", "float, ptr %y, i64 %.i0\n  store", "float, ptr %y, i64 0\n  store"),
-  # spelled out, as not every CPU has an instruction to fuse them into
-  ("fused rounding", re.compile(r"  (%\.v\d+) = fmul float (\S+), (\S+)\n((?:.*\n)*?)  (%\.v\d+) = fadd float \1, (\S+)"),
-   r"\4  \5 = call float @llvm.fma.f32(float \2, float \3, float \6)"),
-]
-FN_SABOTAGE = [
-  ("no index check", re.compile(r"icmp uge i64 %\.r\d+\.0, %n"), "icmp uge i64 0, 1"),
-  ("index check off by one", re.compile(r"icmp uge i64 (%\.r\d+\.0), %n"), r"icmp ugt i64 \1, %n"),
-  ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
-  ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
-  ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
-  # the part that looks at sixteen together
-  ("a find among sixteen forgotten", "store i32 1, ptr %.s.i32..found", "store i32 0, ptr %.s.i32..found"),
-  ("back to the wrong one of sixteen", re.compile(r"(sub i64 %\.r\d+\.0), 16\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 8\n\2"),
-  ("reads past the end", re.compile(r"(= sub i64 %\S+), 16\n(  store i64 \S+, ptr \S*\.\.last\n)"), r"\1, 0\n\2"),
-]
-ARITH_SABOTAGE = [
-  ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
-  ("unsigned division", "sdiv i32", "udiv i32"),
-  ("no zero check", "icmp eq i32 %.r0.1, 0", "icmp eq i32 1, 0"),
-  ("signed gcd", "urem i64", "srem i64"),
-]
-CALL_SABOTAGE = [
-  ("no length check on a call", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1"),
-  ("wrong callee", "call i32 @R_isEven_(", "call i32 @R_isOdd_("),
-  ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
-  ("arguments swapped", re.compile(r"(call void @R_quicksort_count_from_to_\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
-   r"\1, i64 \3, i64 \2)"),
-]
-SLICE_SABOTAGE = [
-  ("slice start not checked", re.compile(r"icmp ugt i64 (%\.r\S+), %n\n"), "icmp ugt i64 0, 1\n", "slices"),
-  ("slice end not checked", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1", "slices"),
-  ("slice start ignored", re.compile(r"(%\.a\S+ = getelementptr inbounds float, ptr %x, i64) %\S+"), r"\1 0", "slices"),
-  ("product too large wraps", re.compile(r"(%\.k\S+ = select i1) \S+, i64 -1"), r"\1 false, i64 -1", "slices"),
-  ("fma rounds twice", re.compile(r"(%\S+) = call float @llvm\.fma\.f32\(float (\S+), float (\S+), float (\S+)\)"),
-   r"\1.m = fmul float \2, \3\n  \1 = fadd float \1.m, \4", "matrix"),
-  ("rows out of order", "float %a1, float %.v6", "float %a2, float %.v6", "matrix"),
-]
-EVERYDAY_SABOTAGE = [
-  ("shift: sign lost", "= ashr i32", "= lshr i32"),
-  ("shift: not checked", re.compile(r"icmp uge i32 (\S+), 32\n"), "icmp uge i32 0, 32\n"),
-  ("bits: or for xor", "= xor i64", "= or i64"),
-  ("cast: negative index", re.compile(r"icmp slt i32 (\S+), 0\n  br i1 (\S+), label %\.trap"), r"icmp slt i32 0, 0\n  br i1 \2, label %.trap"),
-  ("cast: too large for int", re.compile(r"icmp ugt i64 \S+, 2147483647"), "icmp ugt i64 0, 2147483647"),
-  ("cast: float too large", re.compile(r"(%\.o\S+) = xor i1 (%\.in\S+), true"), r"\1 = xor i1 true, true"),
-  ("cast: size taken as signed", "uitofp i64", "sitofp i64"),
-]
-TYPES_SABOTAGE = [
-  ("types: element too narrow", "getelementptr inbounds i64, ptr %xs", "getelementptr inbounds i32, ptr %xs"),
-  ("types: byte with a sign", "icmp uge i8", "icmp sge i8"),
-  ("types: byte sign-extended", "zext i8", "sext i8"),
-  ("types: 64 bits not checked", re.compile(r"(%\.o\S+) = icmp ne i64 (%\.x\S+), \S+"), r"\1 = icmp ne i64 \2, \2"),
-  ("types: double too large", re.compile(r"olt double (\S+), 9223372036854775808\.0"), r"olt double \1, 0x7E37E43C8800759C"),
-  ("types: rounds through float", re.compile(r"(%\.r\S+) = sitofp i64 (\S+) to double"), r"\1.f = sitofp i64 \2 to float\n  \1 = fpext float \1.f to double"),
-  ("types: buffer too small", "i64 8)", "i64 1)"),
-]
-STRUCT_SABOTAGE = [
-  ("struct: other field", re.compile(r"(ptr %balls, i64 %\.r\d+\.0, i32) 1"), r"\1 0"),
-  ("struct: packed", "{ i8, double, i8, i8, i32, i64, float }", "<{ i8, double, i8, i8, i32, i64, float }>"),
-  ("struct: buffer too small", re.compile(r"(@calloc\(i64 \S+ i64) 12\)"), r"\1 1)"),
-  ("struct: slice by floats", re.compile(r"(%\.a2\.0 = getelementptr inbounds) \{ float, float, i32 \}(.*), i32 0"), r"\1 float\2"),
-]
-METHOD_SABOTAGE = [
-  ("method: not copied back", re.compile(r"(load float, ptr %\.p\S+, align 4\n  store float) (\S+), (ptr %\.s\.float\.b\.x\n)"), r"\1 0.0, \3"),
-  ("method: other struct", re.compile(r"(%\.a\d+\.0 = getelementptr inbounds \{ float, float, i32 \}, ptr %balls, i64) %\S+,"), r"\1 0,"),
-  ("method: stack not cleared", re.compile(r"store (\[1 x \{ i64, i32 \}\]) zeroinitializer, ptr (%\S+)"), r"store \1 [{ i64, i32 } { i64 7, i32 7 }], ptr \2") ,
-]
-COLUMN_SABOTAGE = [
-  ("columns: other field", "ptr %balls.vx, i64", "ptr %balls.vy, i64"),
-  ("columns: fields swapped in a call", re.compile(r"call void @Sky_drift_count_by_\(ptr (\S+), ptr (\S+),"), r"call void @Sky_drift_count_by_(ptr \2, ptr \1,"),
-]
-STRING_SABOTAGE = [
-  ("string: other text", "\\E6\\B3\\A2", "\\E6\\B3\\A3"),
-  ("string: part starts elsewhere", re.compile(r"(call i32 @Wyve\$String__intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
-  ("string: end of a part not checked", re.compile(r"(%\.o\S+ = icmp ult i64 \S+), \S+"), r"\1, 0"),
-]
 # Judged by `scan.c`, which tries every length and place.
-SCAN_SABOTAGE = [
-  ("scan: past the end", re.compile(r"(%\.e2\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
-  ("scan: past the end, short", "%.some = icmp uge i64 %n, 8", "%.some = icmp uge i64 %n, 7"),
-  ("scan: past the end, four", "%.four = icmp uge i64 %n, 4", "%.four = icmp uge i64 %n, 3"),
-  ("scan: past the end, two at once", re.compile(r"(%\.f0\.fits = icmp ugt i64 \S+), 32"), r"\1, 24"),
-  ("scan: too many without a loop", "%.one = icmp ule i64 %n, 32", "%.one = icmp ule i64 %n, 40"),
-  ("scan: before the start", "%.long = icmp uge i64 %n, 16", "%.long = icmp uge i64 %n, 9"),
-  ("scan: last ones not seen", "br label %.a1\n", "br label %.none\n"),
-  ("scan: some skipped", re.compile(r"(%\.f0\.k2 = add i64 \S+), 32"), r"\1, 33"),
-  ("scan: first look skips some", re.compile(r"(%\.e0\.k2 = add i64 \S+), 16"), r"\1, 17"),
-  ("scan: signed", "icmp ult <16 x i8>", "icmp slt <16 x i8>"),
-  ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
-  ("scan: all of them for any", re.compile(r"(\.h2 =) or (<16 x i1>)"), r"\1 and \2"),
-  ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
-  ("join: too little memory", re.compile(r"@wyve_pool_alloc_raw\(i64 %\.y\S+\)\n"), "@wyve_pool_alloc_raw(i64 1)\n"),
-]
-import platform
-X86 = platform.machine() in ("x86_64", "AMD64")
-SCAN_SABOTAGE += [
-  ("scan: found one late", re.compile(r"(%\S+\.zeros) = (call i64 @llvm.cttz.i64\(i64 %\S+, i1 true\))"), r"\1.z = \2\n  \1 = xor i64 \1.z, 1"),
-  ("same: goes on too far on", "%.i2 = add i64 %.i, 128", "%.i2 = add i64 %.i, 136", "compare"),
-  ("same: starts too late", "%.from = sub i64 128, %.past", "%.from = sub i64 160, %.past", "compare"),
-  ("same: stops too soon", "%.again = icmp ult i64 %.i2, %.tail", "%.again = icmp ult i64 %.i2, 256", "compare"),
-  ("same: the last one not seen", "%.tail = sub i64 %n, 128", "%.tail = sub i64 %n, 129", "compare"),
-] if X86 else [  # one bit for each, or four
-  ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
-  ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
-  ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
-  ("scan: handed over too early", "%.until = select i1 %.far, i64 288", "%.until = select i1 %.far, i64 256", "compare"),
-  ("scan: the rest misplaced", "%.over.r = add i64 %.over.r0, 256", "%.over.r = add i64 %.over.r0, 224", "compare"),
-]
 # For CPUs that are not this one, but it holds everywhere: see `Near`.
-MASKED_SABOTAGE = [
-  ("scan: masked loads for too many", "%.usual = icmp ule i64 %n, 32", "%.usual = icmp ule i64 %n, 40"),
-  ("scan: masked, one too many", re.compile(r"(%\.g0\.not = shl i64) -1"), r"\1 -2"),
-  ("scan: masked, one not seen", re.compile(r"%\.g0\.low = trunc i64 (\S+) to i32"), r"%.g0.fewer = lshr i64 \1, 1\n  %.g0.low = trunc i64 %.g0.fewer to i32"),
-  ("scan: masked, all loaded", re.compile(r"(@llvm.masked.load.v32i8.p0\(ptr \S+, i32 1, <32 x i1>) %\.g0\.k"), r"\1 splat (i1 true)"),
-  ("order: a gap between the halves", "%.upto = icmp ule i64 %n, 128", "%.upto = icmp ule i64 %n, 130", "compare"),
-  ("order: the later half first", "%.p.soon = icmp ne", "%.p.soon = icmp eq", "compare"),
-  ("order: the last 128 begin too soon", "%.t.k = sub i64 %n, 128", "%.t.k = sub i64 %n, 129", "compare"),
-  ("order: the first 128 misplaced", "%.q.base = select i1 %.q.soon, i64 0, i64 64", "%.q.base = select i1 %.q.soon, i64 0, i64 32", "compare"),
-  ("order: goes on too late", "%.l0.end = add i64 128, 0", "%.l0.end = add i64 128, 32", "compare"),
-]
-OUTPUT_SABOTAGE = [
-  ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
-  ("print: elsewhere", "@write(i32 1,", "@write(i32 2,"),
-  ("print: digits lost", re.compile(r"udiv i64 (\S+), 100\n"), r"udiv i64 \1, 1000\n"),
-]
-FLAG_SABOTAGE = [
-  ("bool: stored as -1", re.compile(r"zext i1 (\S+) to i8"), r"sext i1 \1 to i8"),
-  ("bool: read inverted", re.compile(r"icmp ne i8 (%\.y\S+), 0"), r"icmp eq i8 \1, 0"),
-]
-GROW_SABOTAGE = [
-    ("growing: what was there lost", re.compile(r"(wyve_pool_stretch\(ptr %\.f\S+, i64) %\.g\S+,"), r"\1 0,"),
-    ("growing: less memory than said", re.compile(r"(wyve_pool_stretch\(ptr %\.f\S+, i64 %\.g\S+, i64) %\.y\S+,"), r"\1 16,"),
-    ("growing: a length made up", re.compile(r"store i64 %\.n(\S+), ptr %\.len\."), r"store i64 99999, ptr %.len."),
-]
-POOL_SABOTAGE = [
-  ("pool: too little allocated", re.compile(r"call ptr @wyve_pool_alloc\(i64 (%\S+)\)"), r"call ptr @wyve_pool_alloc(i64 16)"),
-  ("pool: length of a result lost", re.compile(r"store i64 %\.vn(\S+), ptr %\.len\."), r"store i64 99, ptr %.len."),
-  ("pool: part returned from its start", re.compile(r"(%\.at\S+ = getelementptr inbounds i8, ptr \S+ i64) \S+"), r"\1 0"),
-  ("pool: closed too early", re.compile(r"(  %\.d(\S+) = call \{ptr, ptr\} @wyve_pool_open\(\)\n  store \{ptr, ptr\} %\.d\S+, ptr %\.mark\.0\n)((?:.*\n)*?)(  store ptr %\.d(\S+), ptr %\.ptr\.xs\n)"),
-    r"\1\3\4  %.early\5 = load {ptr, ptr}, ptr %.mark.0\n  call void @wyve_pool_close({ptr, ptr} %.early\5)\n"),
-]
-FAST_SABOTAGE = [
-  ("opt: always the sum without a check", re.compile(r"(%\.r\S+) = icmp eq i64 (\S+), 0\n  br i1 \1"), r"\1 = icmp eq i64 \2, 0\n  br i1 true"),
-  ("opt: something false assumed", re.compile(r"icmp ule i64 (%\.a\S+), (%\.b\S+)"), r"icmp ult i64 \1, \1"),
-]
-SME_SABOTAGE = [
-  ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
-  ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
-  ("sme: writes past the columns", "i64 %columns)\n", "i64 99)\n"),
-  ("sme: old block not loaded", re.compile(r"call void @llvm\.aarch64\.sme\.ld1w\.horiz\(.*, i32 0, .*\n"), "\n"),
-  ("sme: guard ignored", re.compile(r"br i1 %\.t\d+, label %\.sme"), "br i1 true, label %.sme"),
-  ("sme: columns stored as rows", "call void @llvm.aarch64.sme.st1w.vert(", "call void @llvm.aarch64.sme.st1w.horiz("),
-  ("sme: last columns left out", re.compile(r"udiv i64 \S+,"), "udiv i64 %k,"),
-  ("sme: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %depth"), r"\1\2, 1"),
-]
 # the same program for a CPU without a matrix unit
-VECTOR_SABOTAGE = [
-    ("product on vectors: a row twice", "<16 x i32> <" + ", ".join(["i32 1"] * 16) + ">", "<16 x i32> <" + ", ".join(["i32 0"] * 16) + ">"),
-    ("product on vectors: rows not zeroed", "store <16 x float> zeroinitializer, ptr %.za2, align 64", ""),
-    ("product on vectors: whole where it is not", ("= and i1 true, ", re.compile(r"= and i1 (%\S+), ")), ("= or i1 true, ", r"= or i1 \1, ")),
-    ("product on vectors: a lane too many", re.compile(r"icmp ult <16 x i64> (<[^>]*>), (%\S+)"), r"icmp ule <16 x i64> \1, \2"),
-    ("product on vectors: a lane too few", re.compile(r"icmp ult <4 x i64> <i64 0,"), "icmp ult <4 x i64> <i64 1,"),
-    ("product on vectors: turned the wrong way", re.compile(r"(= extractelement <4 x float> %\S+, i64) 3"), r"\1 2"),
-    ("product on vectors: two roundings", re.compile(r"(%\S+) = call <16 x float> @llvm.fma.v16f32\(<16 x float> (\S+), <16 x float> (\S+), <16 x float> (\S+)\)"), r"\1.m = fmul <16 x float> \2, \3\n  \1 = fadd <16 x float> \1.m, \4"),
-]
-def vector_catches(what, a, b):
-    source, env = HERE / "tests/product.wyv", {"WYVE_SME": "0"}
-    with tempfile.TemporaryDirectory() as d:
-        rc, ir = run(WYVEC, "build", source, env=env); f = Path(d) / "b.ll"; f.write_text(broken(ir, a, b))
-        _, out = run(WYVEC, "oracle", source, "--ir", f, env=env)
-        expect("FAILED" in out, f"not caught:\n{out[-1500:]}")
 
-PRODUCT_SABOTAGE = [
-    ("product: wrong tile", "sme.mopa.nxv4f32(i32 1,", "sme.mopa.nxv4f32(i32 0,"),
-    ("product: tiles not zeroed", "  call void @llvm.aarch64.sme.zero(i32 255)\n", ""),
-    ("product: columns stored as rows", "call void @llvm.aarch64.sme.st1w.vert(", "call void @llvm.aarch64.sme.st1w.horiz("),
-    ("product: writes past the columns", re.compile(r"(call <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64\(i64 \S+, i64) %n\)"), r"\1 -1)"),
-    ("product: too little room", re.compile(r"wyve_pool_alloc_raw\(i64 %\.t\d+\)"), "wyve_pool_alloc_raw(i64 64)"),
-    ("product: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %k"), r"\1\2, 1"),
-]
 # in the parts that only a wide matrix reaches
-WIDE_SABOTAGE = [
-    ("product: a thread's rows are the wrong ones", re.compile(r"mul i64 (%\.t), (%\.t\d+)\n"), r"mul i64 0, \2\n"),
-    ("product: rows left out between threads", re.compile(r"(store i64 )(%\.t\d+)(, ptr %\.t\d+\n  call void @wyve_team_run)"), r"\g<1>64\3"),
-    ("product: third tile wrong", "sme.mopa.nxv4f32(i32 2,", "sme.mopa.nxv4f32(i32 1,"),
-    ("product: fourth tile not zeroed", "sme.zero(i32 255)", "sme.zero(i32 119)"),
-]
 
 
 def starts_at_once():
     size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB")
 
 
-def scan_catches(what, a, b, name="scan", env={}):
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        rc, ir = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0, ir)
-        (d / "w.ll").write_text(broken(ir, a, b))
-        rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
-        rc, out = run(d / "d"); expect(rc != 0, "not caught")
 
 def imports():
     """Programs of several files and packages: what is wrong, and in which file and line that is."""
@@ -643,48 +449,8 @@ def on_a_terminal():
             expect(p.poll() is None, "it ended")
         finally:
             p.kill(); p.wait(); os.close(ours); os.close(theirs)
-DIRTY = """
-define ptr @dirty(i64 %n) {
-  %b = mul i64 %n, 4
-  %p = call ptr @malloc(i64 %b)
-  call void @llvm.memset.p0.i64(ptr %p, i8 -91, i64 %b, i1 false)
-  ret ptr %p
-}
-declare ptr @malloc(i64)
-declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
-"""
-def broken(ir, a, b):
-    for x, y in zip(*[v if isinstance(v, tuple) else (v,) for v in (a, b)]):
-        new = x.sub(y, ir) if isinstance(x, re.Pattern) else ir.replace(x, y)
-        expect(new != ir, f"pattern {x!r} no longer in the IR")
-        ir = new
-    fma = "declare float @llvm.fma.f32(float, float, float)"
-    return ir + (DIRTY if "@dirty" in ir else "") + (f"\n{fma}\n" if "@llvm.fma.f32" in ir and fma not in ir else "")
 
 # What a source means is worked out once, for all the ways its IR gets broken.
-SABOTAGES, VERDICTS, LOCKS = {}, {}, {}
-def judge(source):
-    with LOCKS[source]:
-        if source not in VERDICTS:
-            verdicts, files = {}, {}
-            _, ir = run(WYVEC, "build", source)
-            with tempfile.TemporaryDirectory() as d:
-                for i, (what, a, b) in enumerate(SABOTAGES[source]):
-                    try:
-                        f = Path(d) / f"{i}.ll"; f.write_text(broken(ir, a, b)); files[what] = f
-                    except AssertionError as e: verdicts[what] = str(e)
-                _, out = run(WYVEC, "oracle", source, "--ir", *files.values(), env={"WYVE_OWN": "1"})
-                for what, f in files.items():
-                    verdicts[what] = None if f"oracle {f}: FAILED" in out else f"not caught:\n{out[-1500:]}"
-            VERDICTS[source] = verdicts
-        return VERDICTS[source]
-def sabotage(what, a, b, source=EX / "saxpy.wyv"):
-    SABOTAGES.setdefault(source, []).append((what, a, b))
-    LOCKS.setdefault(source, threading.Lock())
-    def test():
-        why = judge(source)[what]
-        expect(why is None, why)
-    return test
 
 def evidence(airborne):
     text = (HERE / "tests/airborne.wyv").read_text()
@@ -883,18 +649,6 @@ def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0
 tests = {"evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats,
          "peak: saxpy": peak, "output: on a terminal": on_a_terminal}
-for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
-for s in FN_SABOTAGE:
-    # An unchecked index is invisible unless the loop overruns; make it overrun.
-    f = HERE / ("tests/overrun.wyv" if "index" in s[0] else "tests/find.wyv")
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, f)
-for s in ARITH_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/functions.wyv")
-for s in CALL_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/calls.wyv")
-for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
-          ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
 
 
 tests["starts at once"] = starts_at_once
@@ -997,45 +751,11 @@ def handed_maps(k):
 tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["names"] = names; tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 
 
-for s in VECTOR_SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: vector_catches(*s)
-if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
-    for s in SME_SABOTAGE:
-        tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/matrix.wyv")
-    for s in WIDE_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s, name="product")
-    for s in PRODUCT_SABOTAGE:
-        tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/product.wyv")
-else: print("no matrix unit here: its code is not tested")
-for s in EVERYDAY_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/everyday.wyv")
-for s in TYPES_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/types.wyv")
-for s in STRUCT_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/structs.wyv")
-for s in METHOD_SABOTAGE[:2]:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
-for s in COLUMN_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
 for k in range(CHANCE_PARTS):
     tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
 
-for s in STRING_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 tests |= {"headers agree": headers_agree, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "imports": imports, "packages from elsewhere": fetched}
-for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
-    for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
-for s in OUTPUT_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
-for s in FLAG_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/flags.wyv")
-for s in POOL_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/pools.wyv")
-for s in GROW_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/growing.wyv")
-for s in FAST_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/fast.wyv")
-for s in SLICE_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 
 
 def quick_builds():
@@ -1283,23 +1003,13 @@ tests["wasi"] = wasi
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # Put a new test next to those that it is about, and not right above this line, where two pull requests would meet.
-# `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
-# purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
-# only those.
+# `test.py 1/2` and `test.py 2/2` do half of them each.
 words_given = sys.argv[1:]
-catches = lambda n: n.startswith(("oracle catches", "C catches"))
-if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
 if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
-SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "oracle: strings.wyv": 26, "headers agree": 40, "oracle: nested.wyv": 26,
-        "in pieces: sorting.wyv": 26, "small numbers with a sign": 29, "oracle: blocks.wyv": 23, "formats": 43, "data": 21, "oracle: product.wyv": 20,
-        "oracle: literals.wyv": 19, "packages": 32, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15,
-        "oracle: matrix.wyv without a matrix unit": 14, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, 
-        "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "@available": 40, "said otherwise": 34,
-        "clang reads the syntax": 26, "oracle: maps.wyv": 25, "debugger": 18, "oracle: library.wyv": 20, "oracle: walked.wyv": 15, "oracle: matrix.wyv": 12, "files, input, arguments": 12}
+SECONDS = {"headers agree": 40, "formats": 43, "packages": 32, "evidence: airborne": 18, "widening": 13, "evidence: validated": 20, "clang reads the syntax": 26, "debugger": 18}
 for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("number keys as properties", 15), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
     SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
 SECONDS |= {"quick builds": 140, "one name for two kinds, all pairs": 100}
@@ -1307,11 +1017,8 @@ SECONDS |= {f"one name for several kinds, by chance {k}": 55 for k in range(4)}
 tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
 for asked_part in [a for a in words_given if "/" in a]:
     part, of = map(int, asked_part.split("/"))
-    # those that break one source stay together, as they share its expectations
-    caught = [n for n in tests if n.startswith("oracle catches")]
     parts = [[] for _ in range(of)]; sums = [0] * of
-    for group in [caught] + [[n] for n in tests if n not in caught]:
-        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
+    for n in tests: k = sums.index(min(sums)); parts[k].append(n); sums[k] += SECONDS.get(n, 1.5)
     tests = {n: tests[n] for n in tests if n in parts[part - 1]}
 divided = set(tests)
 
