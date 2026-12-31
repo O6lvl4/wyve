@@ -13,4 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          for m in x86-64 x86-64-v3 native; do clang -O3 -march=$m -w calm.c -o calm; ./calm | sed "s/^/row $m /"; done
+          for m in x86-64 x86-64-v3 native; do
+            for v in before after; do sed "s/@C_ints_count_/@${v%%[a-z]*}${v:0:1}_ints/g; s/@C_longs_count_/@${v:0:1}_longs/g" $v.ll > $v.$m.ll; clang -O3 -march=$m -w -c $v.$m.ll -o $v.o; objcopy --keep-global-symbol=${v:0:1}_ints --keep-global-symbol=${v:0:1}_longs $v.o; done
+            clang -O3 -march=$m -w -DNAME -c sums.c -o c.o; clang -O2 -w sums.c before.o after.o c.o -lm -o sums; ./sums | sed "s/^/row $m /"
+          done
