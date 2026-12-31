@@ -1,10 +1,12 @@
 @interface Wyve$Keyed
 + (Wyve$UInt64)count:(Wyve$UInt64)d;
++ (Wyve$UInt64)gone:(Wyve$UInt64)d;
++ (void)settle:(Wyve$UInt64)d;
 + (Wyve$UInt64)in:(Wyve$UInt64)d find:(Wyve$String *)key;
 + (Wyve$UInt64)in:(Wyve$UInt64)d get:(Wyve$String *)key;
 + (Wyve$UInt64)in:(Wyve$UInt64)d find:(Wyve$String *)key hash:(Wyve$UInt64)hash;
 + (void)in:(Wyve$UInt64)slots note:(Wyve$UInt64)v;
-+ (void)in:(Wyve$UInt64)d room:(Wyve$UInt64)room without:(Wyve$UInt64)gone;
++ (void)in:(Wyve$UInt64)d room:(Wyve$UInt64)room;
 + (Wyve$UInt64)in:(Wyve$UInt64)d put:(Wyve$String *)key value:(Wyve$UInt64)e;
 + (void)in:(Wyve$UInt64)d remove:(Wyve$String *)key;
 + (void)removeAll:(Wyve$UInt64)d;
@@ -16,10 +18,49 @@
 
 @implementation Wyve$Keyed
 
+// A key that is taken out leaves its place, with no value in it, so that the keys behind it keep their numbers. How many such places there are is
+// where a list has how much room it has: the slots never grow. Before anybody goes through the keys by their numbers, `settle:` closes the gaps.
 + (Wyve$UInt64)count:(Wyve$UInt64)d
 {
     Wyve$UInt64 keys = [Wyve$Heap readUInt64:d offset:8];
-    return keys == 0 ? 0 : [Wyve$Heap readUInt64:keys offset:16];
+    return keys == 0 ? 0 : [Wyve$Heap readUInt64:keys offset:16] - [Wyve$Keyed gone:d];
+}
+
++ (Wyve$UInt64)gone:(Wyve$UInt64)d
+{
+    Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
+    return slots == 0 ? 0 : [Wyve$Heap readUInt64:slots offset:24];
+}
+
++ (void)settle:(Wyve$UInt64)d
+{
+    if ([Wyve$Keyed gone:d] == 0) { return; }
+    Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
+    Wyve$UInt64 list = [Wyve$Heap readUInt64:d offset:8];
+    Wyve$UInt64 other = [Wyve$Heap readUInt64:d offset:16];
+    Wyve$UInt64 many = [Wyve$Heap readUInt64:list offset:16];
+    Wyve$UInt64 keys = [Wyve$Heap readUInt64:list offset:8];
+    Wyve$UInt64 values = [Wyve$Heap readUInt64:other offset:8];
+    Wyve$UInt64 to = 0;
+    for (Wyve$UInt64 i = 0; i < many; i++) {
+        Wyve$UInt64 e = [Wyve$Heap readUInt64:values offset:i * 8];
+        if (e == 0) { continue; }
+        if (to < i) {
+            // both are only moved: nobody gets or loses anything
+            [Wyve$Heap writeUInt64:e at:values offset:to * 8];
+            [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:keys offset:i * 16] at:keys offset:to * 16];
+            [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:keys offset:i * 16 + 8] at:keys offset:to * 16 + 8];
+        }
+        to += 1;
+    }
+    [Wyve$Heap writeUInt64:to at:list offset:16];
+    [Wyve$Heap writeUInt64:to at:other offset:16];
+    // the numbers are others now
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:slots offset:8];
+    Wyve$UInt64 room = [Wyve$Heap readUInt64:slots offset:16];
+    for (Wyve$UInt64 i = 0; i < room; i++) { [Wyve$Heap writeUInt64:0 at:all offset:i * 8]; }
+    for (Wyve$UInt64 i = 0; i < to; i++) { [Wyve$Keyed in:slots note:([Wyve$Table hash:[Wyve$List$Wyve_String in:list at:i]] & 4294967295) << 32 | i + 1]; }
+    [Wyve$Heap writeUInt64:0 at:slots offset:24];
 }
 
 // a place has the lower half of what the key hashes to above the number, so that a table is made again without the keys
@@ -60,14 +101,14 @@
     [Wyve$Heap writeUInt64:v at:all offset:i * 8];
 }
 
-// the places again, for `room` of them, and without the key `gone` if that is not 0
-+ (void)in:(Wyve$UInt64)d room:(Wyve$UInt64)room without:(Wyve$UInt64)gone
+// the slots again, `room` of them
++ (void)in:(Wyve$UInt64)d room:(Wyve$UInt64)room
 {
     Wyve$UInt64 new = [Wyve$Heap make:3 size:32 strong:65536];
     // that is room for four of the size
     [Wyve$Heap grow:new size:room * 2];
     [Wyve$Heap writeUInt64:room at:new offset:16];
-    [Wyve$Heap writeUInt64:room at:new offset:24];
+    [Wyve$Heap writeUInt64:0 at:new offset:24];
     Wyve$UInt64 fresh = [Wyve$Heap readUInt64:new offset:8];
     for (Wyve$UInt64 i = 0; i < room; i++) { [Wyve$Heap writeUInt64:0 at:fresh offset:i * 8]; }
     Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
@@ -76,9 +117,7 @@
         Wyve$UInt64 all = [Wyve$Heap readUInt64:slots offset:8];
         for (Wyve$UInt64 i = 0; i < has; i++) {
             Wyve$UInt64 v = [Wyve$Heap readUInt64:all offset:i * 8];
-            Wyve$UInt64 k = v & 4294967295;
-            if (v == 0 || k == gone) { continue; }
-            [Wyve$Keyed in:new note:gone != 0 && k > gone ? v - 1 : v];
+            if (v != 0) { [Wyve$Keyed in:new note:v]; }
         }
     }
     [Wyve$Heap OWN:new at:d offset:24];
@@ -93,11 +132,15 @@
     if ([Wyve$Heap readUInt64:d offset:24] == 0) {
         [Wyve$Heap OWN:[Wyve$Heap make:1 size:48 strong:4294836224] at:d offset:8];
         [Wyve$Heap OWN:[Wyve$Heap make:2 size:32 strong:4294901760] at:d offset:16];
-        [Wyve$Keyed in:d room:8 without:0];
+        [Wyve$Keyed in:d room:8];
     }
-    Wyve$UInt64 count = [Wyve$Keyed count:d];
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:8] offset:16];
     Wyve$UInt64 room = [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:24] offset:16];
-    if ((count + 1) * 4 > room * 3) { [Wyve$Keyed in:d room:room * 2 without:0]; }
+    if ((count + 1) * 4 > room * 3) {
+        [Wyve$Keyed settle:d];
+        count = [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:8] offset:16];
+        if ((count + 1) * 4 > room * 3) { [Wyve$Keyed in:d room:room * 2]; }
+    }
     [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] add:key];
     [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] add:e];
     [Wyve$Keyed in:[Wyve$Heap readUInt64:d offset:24] note:hash << 32 | count + 1];
@@ -106,11 +149,31 @@
 
 + (void)in:(Wyve$UInt64)d remove:(Wyve$String *)key
 {
-    Wyve$UInt64 k = [Wyve$Keyed in:d find:key];
+    Wyve$UInt64 hash = [Wyve$Table hash:key] & 4294967295;
+    Wyve$UInt64 k = [Wyve$Keyed in:d find:key hash:hash];
     if (k == 0) { return; }
-    [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] removeAt:k - 1];
-    [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] removeAt:k - 1];
-    [Wyve$Keyed in:d room:[Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:24] offset:16] without:k];
+    Wyve$UInt64 slots = [Wyve$Heap readUInt64:d offset:24];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:slots offset:8];
+    Wyve$UInt64 last = [Wyve$Heap readUInt64:slots offset:16] - 1;
+    Wyve$UInt64 hole = hash & last;
+    while ([Wyve$Heap readUInt64:all offset:hole * 8] != (hash << 32 | k)) { hole = (hole + 1) & last; }
+    // what comes after the hole moves into it, unless a search for it begins after the hole
+    Wyve$UInt64 at = (hole + 1) & last;
+    Wyve$UInt64 v = [Wyve$Heap readUInt64:all offset:at * 8];
+    while (v != 0) {
+        if (((at + last + 1 - ((v >> 32) & last)) & last) >= ((at + last + 1 - hole) & last)) {
+            [Wyve$Heap writeUInt64:v at:all offset:hole * 8];
+            hole = at;
+        }
+        at = (at + 1) & last;
+        v = [Wyve$Heap readUInt64:all offset:at * 8];
+    }
+    [Wyve$Heap writeUInt64:0 at:all offset:hole * 8];
+    Wyve$UInt64 gone = [Wyve$Heap readUInt64:slots offset:24] + 1;
+    [Wyve$Heap writeUInt64:gone at:slots offset:24];
+    [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] at:k - 1 put:@""];
+    [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] leave:k - 1];
+    if (gone * 2 > [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:d offset:8] offset:16]) { [Wyve$Keyed settle:d]; }
 }
 
 + (void)removeAll:(Wyve$UInt64)d
@@ -119,13 +182,14 @@
     [Wyve$List$Wyve_String removeAll:[Wyve$Heap readUInt64:d offset:8]];
     [Wyve$List removeAll:[Wyve$Heap readUInt64:d offset:16]];
     [Wyve$Heap OWN:0 at:d offset:24];
-    [Wyve$Keyed in:d room:8 without:0];
+    [Wyve$Keyed in:d room:8];
 }
 
-+ (Wyve$String *)in:(Wyve$UInt64)d at:(Wyve$UInt64)i { return [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] at:i]; }
++ (Wyve$String *)in:(Wyve$UInt64)d at:(Wyve$UInt64)i { [Wyve$Keyed settle:d]; return [Wyve$List$Wyve_String in:[Wyve$Heap readUInt64:d offset:8] at:i]; }
 
 + (Wyve$UInt64)in:(Wyve$UInt64)d addAll:(Wyve$UInt64)other
 {
+    [Wyve$Keyed settle:other];
     Wyve$UInt64 count = [Wyve$Keyed count:other];
     for (Wyve$UInt64 i = 0; i < count; i++) { [Wyve$Keyed in:d put:[Wyve$Keyed in:other at:i] value:[Wyve$List in:[Wyve$Heap readUInt64:other offset:16] at:i]]; }
     return d;
@@ -134,12 +198,14 @@
 + (Wyve$UInt64)in:(Wyve$UInt64)d keys:(Wyve$UInt64)list
 {
     if ([Wyve$Keyed count:d] == 0) { return list; }
+    [Wyve$Keyed settle:d];
     return [Wyve$List$Wyve_String in:list addAll:[Wyve$Heap readUInt64:d offset:8]];
 }
 
 + (Wyve$UInt64)in:(Wyve$UInt64)d values:(Wyve$UInt64)list
 {
     if ([Wyve$Keyed count:d] == 0) { return list; }
+    [Wyve$Keyed settle:d];
     return [Wyve$List in:list addAll:[Wyve$Heap readUInt64:d offset:16]];
 }
 

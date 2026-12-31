@@ -1,0 +1,22 @@
+// Loops whose jumps may be foreseen or not: on x86 the clock decides which way they go on. See by_the_clock.c.
+@interface Clock
+@bounds(p: n)
++ (Int64)sum:(const Byte *)p count:(UInteger)n;
+@bounds(p: n)
++ (Int64)apart:(const Byte *)p count:(UInteger)n;
+@end
+
+@implementation Clock
++ (Int64)sum:(const Byte *)p count:(UInteger)n
+{
+    Int64 s = 0; Int64 v = 0;
+    for (UInteger i = 0; i < n; i++) { Byte c = p[i]; if (c >= '0' && c <= '9') { v = v * 10 + (Int64)(c - '0'); } else { s += v; v = 0; } }
+    return s + v;
+}
++ (Int64)apart:(const Byte *)p count:(UInteger)n
+{
+    Int64 s = 0; Int64 v = 0;
+    for (UInteger i = 0; i < n; i++) { Byte c = p[i]; if (c == '-') { s -= v; v = 0; } else { if (c >= '0' && c <= '9') { v = v * 10 + (Int64)(c - '0'); } else { s += v; v = 0; } } }
+    return s + v;
+}
+@end

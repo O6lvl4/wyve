@@ -99,6 +99,54 @@ $ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO
 0
 0 wrong, enough of both
 3
+== divisions that are shifts
+$ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO/tests/floor_shifts"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+0 wrong, enough of both
+3
+0 wrong, enough of both
+3
+== mac: divisions that are shifts in vectors
+$ # the functions of x86 divide as before
+> WYVE_CACHE=0 WYVE_ASK=pairs wyvec build "$REPO/tests/floor_shifts.wyv" -o a.ll; grep -cE 'ashr <4 x i32>.*(<i32 1,|<i32 2,|<i32 3,|<i32 30,)' a.ll
+32
+== eight rounds at once
+$ # nine kinds of loops, each as it is and eight at once: eight on every machine, and that with a product of 64 bits only where vectors have one
+> export WYVE_CACHE=0; for how in small pairs plain; do export WYVE_ASK=$how; f="$REPO/tests/eight_at_once.wyv"; wyvec run "$f"; wyvec build "$f" -o a.ll; grep -cF '"llvm.loop.vectorize.width", i32 8' a.ll; done
+0 wrong, 1160988 rounds
+9
+0 wrong, 1160988 rounds
+8
+0 wrong, 1160988 rounds
+8
+== whether eight rounds go at once
+>> a.wyv
+@interface T
+@vectorize(require, width: 8)
++ (Int64)steps:(Int64)to;
+@vectorize(require, width: 8)
++ (double)halves:(Int64)to;
+@end
+@implementation T
++ (Int64)steps:(Int64)to
+{
+    Int64 total = 0;
+    for (Int64 i = 1; i < to; i++) { Int64 n = i; Int64 s = 0; while (n != 1) { if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } s += 1; } total += s; }
+    return total;
+}
++ (double)halves:(Int64)to
+{
+    double total = 0.0;
+    for (Int64 i = 1; i < to; i++) { double x = (double)i; while (x > 1.0) { x = x * 0.5; } total += x; }
+    return total;
+}
+@end
+$ # a CPU without products of 64 bits in vectors takes the first one after the other
+> for how in plain small; do WYVE_ASK=$how wyvec talk a.wyv | sed 's/at once, .*/at once/; s/faster here: .*/faster here/'; done
+T_steps_: @vectorize(require) goes one round after the other, which is faster here
+T_halves_: @vectorize(require) goes eight rounds at once
+T_steps_: @vectorize(require) goes eight rounds at once
+T_halves_: @vectorize(require) goes eight rounds at once
 == near remainders
 $ export WYVE_CACHE=0; for how in plain; do export WYVE_ASK=$how; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
@@ -137,11 +185,14 @@ plain: no
 }
 @end
 $ export WYVE_CACHE=0; f="$REPO/tests/filled_arrays.wyv"; wyvec build "$f" -o a.ll; n=7; grep -qF '.wide(' a.ll && n=8; [ $(grep -oF '%.s.i64..fill.turns = alloca' a.ll | wc -l) = $n ] || echo "not $n loops"; grep -qF '@wyve_pool_alloc_raw(' a.ll || echo "all memory is cleared"
-> # in memory that was used before: a method that reads behind the last element finds zeros there
-> wyvec run "$REPO/tests/room_behind.wyv" | xargs
+> # a method that would read behind the last element stops, also where there is room in memory that was used before
+> for way in none some more own; do wyvec run "$REPO/tests/room_behind.wyv" -- $way 2>/dev/null || echo "$way: stopped"; done
 > # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
 > for last in 'v[0]' '[K last:v]'; do sed "s/LAST/$last/" k.wyv > l.wyv; wyvec build l.wyv -o a.ll; grep -oF 'call ptr @wyve_pool_alloc_raw(' a.ll | wc -l | tr -d ' '; done
-77 0 77 1 77 17 77 1128 77 0 77 1 77 17 77 1128 77 0 77 1 77 17 77 1128
+none: stopped
+some: stopped
+more: stopped
+77 1128
 1
 0
 == fields of structs
@@ -484,6 +535,21 @@ $ for f in structs methods; do sed -E 's/^(@interface [A-Za-z0-9_]+ : Struct|typ
 > \1/' "$REPO/tests/$f.wyv" > $f.wyv; grep -q @layout $f.wyv || echo "none in $f"; WYVE_OWN=1 wyvec oracle $f.wyv > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
 3
 3
+== linux: the CPU that is said decides
+>> a.wyv
+@interface T
++ (int)a:(String *)a b:(String *)b;
+@end
+@implementation T
++ (int)a:(String *)a b:(String *)b { return (int)[a compare:b]; }
+@end
+$ # for any x86, for all of one level, and for this one, which has instructions to load only some bytes or has not
+> if [ $(uname -m) != x86_64 ]; then echo "for any and for v3: not the same"; echo "for any and for this: not the same"; echo "as it has"; exit 0; fi; export WYVE_CACHE=0 WYVE_ASK= WYVE_SCAN=; f="$REPO/tests/more_sums.wyv"
+> WYVE_CPU= wyvec build "$f" -o any.ll; WYVE_CPU=x86-64-v3 wyvec build "$f" -o v3.ll; WYVE_CPU=native wyvec build "$f" -o own.ll; cmp -s any.ll v3.ll || echo "for any and for v3: not the same"; cmp -s any.ll own.ll || echo "for any and for this: not the same"
+> how=masked; for x in avx512bw avx512vl bmi2; do grep -m1 '^flags' /proc/cpuinfo | grep -qw $x || how=steps; done; WYVE_CPU=native wyvec build a.wyv -o a.ll; WYVE_CPU=native WYVE_SCAN=$how wyvec build a.wyv -o b.ll; cmp a.ll b.ll && echo "as it has"
+for any and for v3: not the same
+for any and for this: not the same
+as it has
 == products without a matrix unit
 $ for f in matrix product; do WYVE_SME=0 wyvec oracle "$REPO/tests/$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
 3
@@ -502,3 +568,21 @@ int main(void)
 }
 $ export WYVE_CPU=native WYVE_CACHE=0; WYVE_GATHER=no wyvec run a.wyv > no; WYVE_GATHER=yes wyvec run a.wyv > yes; cmp no yes; wc -l < no | tr -d ' '
 128
+== loops that go by the clock
+$ export WYVE_CACHE=0; for how in under many pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/by_the_clock"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @llvm.readcyclecounter' a.ll && echo "$how: by the clock" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+under: by the clock
+0 wrong, enough of both
+3
+many: by the clock
+0 wrong, enough of both
+3
+pairs: no
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3

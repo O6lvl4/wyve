@@ -12444,14 +12444,18 @@ ro and 3
 //////// aimed-heap.txt 3 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
-//////// aimed-heap.txt 4 139
+//////// aimed-heap.txt 4 stops
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 5 1
 error: only `=` sets a property of what a message gives back, not `+=`: give that a name first
   --> @/a.wyv:72
 //////// aimed-heap.txt 6 3
 unsupported: `+=` where the array or the subscript is what a call gives
   --> @/a.wyv:72
-//////// aimed-heap.txt 7 139
+//////// aimed-heap.txt 7 stops
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 8 1
 error: `side` of `Sq` is a number, and has no properties
   --> @/a.wyv:72
@@ -12556,7 +12560,8 @@ wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 46 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
-//////// aimed-heap.txt 47 0
+//////// aimed-heap.txt 47 stops
+wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 48 1
 error: this is no `Sq`
   --> @/a.wyv:72
@@ -12852,8 +12857,12 @@ unsupported: a call of a method with an `@autoreleasepool` beside an object with
 //////// aimed-heap.txt 157 3
 unsupported: a call of a method with an `@autoreleasepool` beside an object without a name: give both a name first, as this
   --> @/a.wyv:75
-//////// aimed-heap.txt 158 139
-//////// aimed-heap.txt 159 139
+//////// aimed-heap.txt 158 stops
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+//////// aimed-heap.txt 159 stops
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 160 0
 0
 //////// aimed-heap.txt 161 3
@@ -12925,7 +12934,9 @@ error: `Sq` declares no `+ make:`
 0
 //////// aimed-heap.txt 187 0
  
-//////// aimed-heap.txt 188 139
+//////// aimed-heap.txt 188 stops
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 189 3
 unsupported: a call of a method with an `@autoreleasepool` beside an object without a name: give both a name first, as this
   --> @/a.wyv:75

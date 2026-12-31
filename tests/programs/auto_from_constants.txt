@@ -1,0 +1,38 @@
+# `auto` has the type of the constant that it begins with, and of both sides of `c ? a : b`
+== begins
+const UInt64 RUNS = 8;
+const Int64 BIG = 5000000000;
+const float HALF = 0.5f;
+const UInt32 U = 3000000000;
+const Byte B = 200;
+int main(void) { BOOL c = YES; UInt64 z = 5;
+== ends
+return 0; }
+== run 0 a.wyv
+    auto w = RUNS; w = w << 40; Log(@"%llu", w);
+-- gives
+8796093022208
+== run 0 a.wyv
+    auto w = c ? RUNS : 0; w = w << 40; Log(@"%llu", w);
+-- gives
+8796093022208
+== run 0 a.wyv
+    auto w = RUNS + 1; Log(@"%llu", w << 40);
+-- gives
+9895604649984
+== run 0 a.wyv
+    auto w = c ? z : 0; auto v = c ? 1.5 : 2; auto u = c ? 1 : 2; Log(@"%llu %.1f %d", w, v, u);
+-- gives
+5 1.5 1
+== run 0 a.wyv
+    auto w = BIG; auto u = U; auto b = B; auto h = HALF; u += 1; Log(@"%lld %u %d %.1f", w, u, (int)b, h);
+-- gives
+5000000000 3000000001 200 0.5
+== run 0 a.wyv
+    void (^f)(int) = ^(int i) { auto w = RUNS; Log(@"%llu", w << 40); }; f(1);
+-- gives
+8796093022208
+== run 0 a.wyv
+    for (UInt64 i = 0; i < RUNS; i++) { auto k = RUNS - i; if (k == 1) { Log(@"%llu", k << 40); } }
+-- gives
+1099511627776

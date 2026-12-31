@@ -94,6 +94,7 @@ int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [Mu
 == run stops 4.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs addObject:nil]; return 0; }
 -- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
 wyvec: the program was stopped by one of its run-time checks
 == run stops 5.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; MutableArray<N *> *none; Log(@"%d", (int)none.count); return 0; }
