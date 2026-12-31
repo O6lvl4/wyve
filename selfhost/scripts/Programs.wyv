@@ -35,6 +35,8 @@
 + (void)words:(String *)text into:(MutableArray<String *> *)out;
 + (BOOL)isInWord:(Byte)c;
 + (String *)altered:(String *)text by:(Chance *)r;
+/// The headings that stand before the first difference
++ (String *)place:(String *)a and:(String *)b;
 /// The first line in which they differ, with what is around it
 + (String *)difference:(String *)a and:(String *)b;
 + (String *)lines:(Array<String *> *)all around:(UInteger)at;
@@ -129,6 +131,16 @@
     MutableString *s = [MutableString string]; UInteger from = at > 3 ? at - 3 : 0;
     for (UInteger i = from; i < at + 3 && i < all.count; i++) { [s appendFormat:@"\n    %@", all[i]]; }
     return [s copy];
+}
++ (String *)place:(String *)a and:(String *)b
+{
+    Array<String *> *x = [a componentsSeparatedByString:@"\n"]; Array<String *> *y = [b componentsSeparatedByString:@"\n"]; UInteger at = 0; String *loop = @""; String *way = @"";
+    while (at < x.count && at < y.count) {
+        if (![x[at] isEqualToString:y[at]]) { break; }
+        if ([y[at] hasPrefix:@"== "]) { loop = y[at]; way = @""; } else if ([y[at] hasPrefix:@"-- "]) { way = y[at]; }
+        at += 1;
+    }
+    return [String stringWithFormat:@"%@ %@", loop, way];
 }
 + (String *)difference:(String *)a and:(String *)b
 {
