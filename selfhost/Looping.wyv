@@ -419,7 +419,7 @@
         for (UInteger k = 0; k < w.length; k++) { if (w[k] == '.') { to = k; } }
         [self.seen walk:[w substringToIndex:to]];
     }
-    MutableArray<Code *> *step = [MutableArray array];
+    MutableArray<Code *> *step = [MutableArray array]; if ([self isMarked]) { [step addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
     [step addObject:[Code set:UInt64Number name:i to:[Val make:Add of:[Val var:UInt64Number name:i] and:[Val count:1]]]];
     Expr *left = s.sub == 0 ? [Ways variable:i] : [Looks binary:Add of:i and:s.sub];
     [self rounds:[Expr make:Less of:left and:s.exprs[0]] body:s.body step:step into:out]; [self back:e];

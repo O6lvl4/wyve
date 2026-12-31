@@ -117,7 +117,7 @@ The notes of a mistake are in one string, one below the other. Its code, `WVN050
 
 ## `wyvec` itself
 
-[`main.wyv`](main.wyv) is the program with its commands, in [`Commands.wyv`](Commands.wyv). `why`, `diff`, `evidence` and `--debug` are not there yet.
+[`main.wyv`](main.wyv) is the program with its commands, in [`Commands.wyv`](Commands.wyv). `why` and `diff` are not there yet.
 
     wyvec run selfhost/scripts/build.wyv --release -- <wyvec> <out>     builds it in one file, by any `wyvec` that can
     wyvec run selfhost/scripts/itself.wyv --release -- <wyvec>          it compiles itself, and the result does so again: both have to be the same
