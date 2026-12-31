@@ -128,6 +128,8 @@ typedef enum { NumberForm, TextForm, ListForm, MapForm, StructForm } FormKind;
 }
 - (void)removeAt:(UInteger)i
 {
+    // where the keys are numbers, the last one goes to its place
+    UInteger last = self.items.count - 1; if (self.form.key.length > 0) { if (i < last) { self.items[i] = self.items[last]; self.keys[i] = self.keys[last]; } [self.items removeLastObject]; [self.keys removeLastObject]; return; }
     MutableArray<Thing *> *new = [MutableArray array]; MutableArray<String *> *keys = [MutableArray array];
     for (UInteger k = 0; k < self.items.count; k++) { if (k != i) { [new addObject:self.items[k]]; if (k < self.keys.count) { [keys addObject:self.keys[k]]; } } }
     self.items = new; self.keys = keys;
