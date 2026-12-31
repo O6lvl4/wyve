@@ -14,4 +14,4 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f -o n.o && clang -O2 -w m.c n.o -lm -o $n; }
-          for x in "a v3" "c v3" "d v3" "a native" "b native" "c native" "d native"; do set -- $x; m=$2; [ $m = v3 ] && m=x86-64-v3; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=$m -w -c -x ir $1.ll -o n.o; clang -O2 -w m.c n.o -o m && ./m $1-$2; done
+          for m in x86-64 x86-64-v3 native; do echo "row == $m"; for f in before after; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=$m -w -c -x ir t.$f.ll -o $f.o; objcopy -w -G '*_'$f $f.o; done; clang -O2 -w m.c before.o after.o -lm -o m && ./m | tail -8; done
