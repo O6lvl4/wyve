@@ -15,7 +15,7 @@ use crate::fixed;
 use crate::maps;
 use crate::nested;
 use crate::results;
-use crate::sources::{LIBRARY, LIBRARY_MORE, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
+use crate::sources::{library_text, LIBRARY, LIBRARY_MORE, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
 use crate::conform::renamed_all;
 use crate::tree::*;
 use crate::walk::*;
@@ -938,9 +938,10 @@ impl Files {
                 }
             }
             // a file of the library comes as a whole, with the results of methods that nobody here calls
-            for (_, text, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
+            for (name, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
                 let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
-                if is_used && text.contains("Result<") {
+                let text = if is_used { library_text(name) } else { "" };
+                if text.contains("Result<") {
                     let ts = own_tokens(text, 1)?;
                     objects_in(&ts, &mut objects);
                     results::spelled(ts, &mut found)?;
@@ -1045,7 +1046,7 @@ impl Files {
         let results = self.with_results(&own)?;
         let mut k = 0;
         while k < self.files.len() {
-            for (name, text, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
+            for (name, words) in LIBRARY.iter().chain(LIBRARY_MORE.iter()) {
                 let shown = format!("{LIBRARY_FOLDER}{name}");
                 let is_used = self.files[k].tokens.iter().any(|t| match &t.kind {
                     Kind::Word(w) => words.contains(&w.as_str()) && !own.contains(w),
@@ -1057,9 +1058,9 @@ impl Files {
                 let j = match self.files.iter().position(|f| f.real == shown) {
                     Some(j) => j,
                     None => {
-                        let j = self.files.len();
+                        let (j, text) = (self.files.len(), library_text(name));
                         self.files.push(Source {
-                            shown: shown.clone(), real: shown, text: String::from(*text), package: None,
+                            shown: shown.clone(), real: shown, text: String::from(text), package: None,
                             sees: results.into_iter().collect(), packages: Vec::new(),
                             tokens: results::spelled(own_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
                         });

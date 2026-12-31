@@ -1524,6 +1524,38 @@ A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppending
 All of these are written in Wyve ([`library/`](../rattle/wyve/src/sources/library/)). A program has them without an `#import`, and
 one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
 
+## Regular expressions
+
+```objc
+Result<RegularExpression *> *made = [RegularExpression regularExpressionWithPattern:@"(\\w+) = (\\d+)"];
+if (!made.ok) { Log(@"%@", [RegularExpression mistakeInPattern:@"(\\w+) = (\\d+)"]); return 1; }
+RegularExpression *pair = made.value;
+
+Result<RegularExpressionMatches *> *all = [pair matchesInString:@"a = 1, 東京 = 23"];
+if (all.ok) { for (RegularExpressionMatch *m in all.value.matches) { Log(@"%@", [m substringAtIndex:1]); } }   // a, 東京
+Result<String *> *turned = [pair stringByReplacingMatchesInString:@"a = 1" withTemplate:@"$2 = $1"];
+if (turned.ok) { Log(@"%@", turned.value); }   // 1 = a
+```
+
+It is `NSRegularExpression` with a few differences: nothing takes `options:0 range:…`, a match is a `RegularExpressionMatch`, and where there may be nothing,
+there is a [`Result`](#results).
+
+- `firstMatchInString:` gives the first match, or `NotFound`. `matchesInString:` gives all, and `count` says how many; `numberOfMatchesInString:` only counts.
+- In a match, group 0 is all of it. `[m substringAtIndex:1]` is the text of group 1, or `@""` if it has no part in the match; `[m rangeAtIndex:1]` is
+  `NotFound` then. `[m range]` is that of group 0. Ranges are in bytes, as everywhere in `String`.
+- In a template, `$1` is group 1, `$0` the match, and `\\$` a `$`. `escapedPatternForString:` makes the pattern that is just a text.
+- `options:` takes `RegularExpressionCaseInsensitive`, `RegularExpressionDotMatchesLineSeparators` and `RegularExpressionAnchorsMatchLines`, joined by `|`.
+- A pattern that is none is `NotValid`, and `mistakeInPattern:` says why in a sentence.
+- A pattern like `(a+)+b` tries more and more ways the longer the text is. After about ten million steps, and more for a long text, it is given up with
+  `TooComplex`. That is an error, and not the answer that there is no match.
+
+What a pattern can have: `.`, `[a-z]`, `[^a-z]`, `\d \w \s` and `\D \W \S`, `^ $ \A \z \Z \b \B`, `* + ? {2} {2,} {2,3}`, each with `?` behind it for as little as
+possible, `(…)`, `(?:…)`, `a|b`, `\1`, `(?=…) (?!…) (?<=…) (?<!…)`, and `\n \r \t \f \x41 \u3042 \x{1F600}`. A letter of UTF-8 is one letter. What it does not have
+is a mistake in the pattern: `\p{…}`, names for groups, `(?i)`, `a++`, and sets in sets.
+
+`\d` is `0` to `9`, and not the digits of other scripts. `\w` is a letter, a digit or `_`, where all of other scripts counts as letters but for signs, emoji and
+punctuation. Upper and lower case are known for Latin with accents up to `ÿ`, Greek and Cyrillic.
+
 ## Files, input and arguments
 
 ```objc

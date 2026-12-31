@@ -368,6 +368,32 @@ __attribute__((objc_root_class)) @interface Struct
 + (String *)argumentAtIndex:(UInteger)index;
 @property(class, readonly) double systemUptime;
 @end
+typedef enum : int { RegularExpressionCaseInsensitive = 1, RegularExpressionDotMatchesLineSeparators = 8, RegularExpressionAnchorsMatchLines = 16 } RegularExpressionOptions;
+@interface RegularExpressionMatch : Object
+@property(copy) String *string;
+@property UInteger numberOfRanges;
+- (Range)range;
+- (Result<Range> *)rangeAtIndex:(UInteger)i;
+- (String *)substringAtIndex:(UInteger)i;
+@end
+@interface RegularExpressionMatches : Object
+@property(strong) MutableArray<RegularExpressionMatch *> *matches;
+@property UInteger count;
+@end
+@interface RegularExpression : Object
+@property(copy) String *pattern;
+@property int options;
+@property UInteger numberOfCaptureGroups;
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern;
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern options:(int)options;
++ (String *)mistakeInPattern:(String *)pattern;
++ (String *)escapedPatternForString:(String *)text;
+- (Result<RegularExpressionMatch *> *)firstMatchInString:(String *)string;
+- (Result<RegularExpressionMatches *> *)matchesInString:(String *)string;
+- (Result<UInteger> *)numberOfMatchesInString:(String *)string;
+- (Result<String *> *)stringByReplacingMatchesInString:(String *)string withTemplate:(String *)templ;
+- (String *)replacementStringForResult:(RegularExpressionMatch *)match template:(String *)templ;
+@end
 typedef double TimeInterval;
 @interface Date : Struct
 @property(readonly) TimeInterval timeIntervalSinceReferenceDate;
