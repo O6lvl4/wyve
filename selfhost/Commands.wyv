@@ -1,0 +1,165 @@
+// What `wyvec` does with a file: `main.rt` in the version in Rattle.
+
+#import "Assembled.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Overall.wyv"
+#import "Kernels.wyv"
+#import "Typed.wyv"
+#import "Building.wyv"
+#import "Emitted.wyv"
+#import "Machines.wyv"
+#import "Compiler.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+@interface Commands : Object
+@property (copy) String *name;
+@property (copy) String *path;
+/// Where what is made goes, or an empty text
+@property (copy) String *to;
+/// Is it for a program that is built again and again?
+@property BOOL isQuick;
+@property (strong) MutableArray<String *> *given;
+- (instancetype)init;
++ (String *)usage;
+/// With all that `main` was given; what it returns is the status of the program.
++ (int)startWith:(Array<String *> *)all;
+/// NO if this is not how it is used
+- (BOOL)takeAll:(Array<String *> *)all;
+- (int)carryOut;
+- (int)tellChecked:(Judged *)r;
+- (BOOL)hasMain:(Judged *)r;
+/// The libraries of C that `@link` asks for, for the linker
+- (String *)librariesOf:(Judged *)r;
+- (void)noteGoals:(Judged *)r;
+/// The text for LLVM, or an empty one after telling why there is none
+- (String *)textOf:(Judged *)r isProgram:(BOOL)isProgram;
+/// Has clang make a program or a library of it. The status
+- (int)make:(Judged *)r at:(String *)place isProgram:(BOOL)isProgram;
+- (int)runProgram:(Judged *)r;
+@end
+@implementation Commands
+- (instancetype)init { self.name = @""; self.path = @""; self.to = @""; self.given = [MutableArray array]; return self; }
++ (String *)usage
+{
+    return @"usage: wyvec check|build <file.wyv> [-o out.ll]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe|lib <file.wyv> [--quick] -o <out>\n";
+}
++ (int)startWith:(Array<String *> *)all
+{
+    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.5.1"); return 0; } }
+    Commands *c = [[Commands alloc] init];
+    if (![c takeAll:all]) { [Host tell:[Commands usage]]; return 2; }
+    return [c carryOut];
+}
+- (BOOL)takeAll:(Array<String *> *)all
+{
+    if (all.count < 3) { return NO; }
+    self.name = all[1]; UInteger k = 2; BOOL isRun = [self.name isEqualToString:@"run"]; BOOL isMade = [@[@"exe", @"lib"] containsObject:self.name];
+    if (![@[@"check", @"build", @"run", @"exe", @"lib"] containsObject:self.name]) { return NO; }
+    self.isQuick = isRun; UInteger n = all.count;
+    while (k < n) {
+        String *x = all[k]; k += 1;
+        if (isRun && [x isEqualToString:@"--"]) { while (k < n) { [self.given addObject:all[k]]; k += 1; } }
+        else if (isRun && [x isEqualToString:@"--release"]) { self.isQuick = NO; }
+        else if (isMade && [x isEqualToString:@"--quick"]) { self.isQuick = YES; }
+        else if ([x isEqualToString:@"-o"] && !isRun && ![self.name isEqualToString:@"check"]) { if (k == n) { return NO; } self.to = all[k]; k += 1; }
+        else if (self.path.length == 0 && ![x hasPrefix:@"--"]) { self.path = x; }
+        else { return NO; }
+    }
+    return self.path.length > 0 && (!isMade || self.to.length > 0);
+}
+- (int)carryOut
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES;
+    Judged *r = [c reachAll];
+    if (!r) { return c.isUnsupported ? 3 : 1; }
+    Array<Four> *wrong = r.checked.program.mistakes;
+    if (wrong.count > 0) { [c tell:wrong]; return c.isUnsupported ? 3 : 1; }
+    if (![self.name isEqualToString:@"run"]) { [self noteGoals:r]; }
+    if ([self.name isEqualToString:@"check"]) { return [self tellChecked:r]; }
+    if ([self.name isEqualToString:@"build"]) {
+        String *text = [self textOf:r isProgram:NO]; if (text.length == 0) { return 1; }
+        if (self.to.length == 0) { Print(@"%@", text); return 0; }
+        if (![text writeToFile:self.to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
+        return 0;
+    }
+    if ([self.name isEqualToString:@"lib"]) { return [self make:r at:self.to isProgram:NO]; }
+    BOOL isRun = [self.name isEqualToString:@"run"];
+    if (![self hasMain:r]) {
+        [Host tell:isRun ? @"wyvec: there is no `int main(void)` to run; use `oracle`, or link the object\n" : @"wyvec: a program needs `int main(void) { … }`\n"]; return 1;
+    }
+    if (isRun) { return [self runProgram:r]; }
+    return [self make:r at:self.to isProgram:YES];
+}
+- (BOOL)hasMain:(Judged *)r { for (Definition *d in r.checked.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { return YES; } } return NO; }
+- (int)tellChecked:(Judged *)r
+{
+    UInteger kernels = 0; UInteger functions = 0;
+    for (Emittable *d in r.made.all) { if (d.kernel) { kernels += 1; } else if (d.made) { functions += 1; } }
+    Print(@"ok: %zu kernel(s), contracts verified", kernels);
+    if (functions > 0) { Print(@"; %zu function(s), checked as they run", functions); }
+    Print(@"\n"); MutableArray<String *> *tested = [MutableArray array];
+    for (Questioner *q in [Machines questioners:r.checked.program]) {
+        BOOL isTested = NO; for (Query *a in q.queries) { if (a.isTested) { isTested = YES; } }
+        if (isTested) { [tested addObject:[String stringWithFormat:@"`%@`", q.sig.selector]]; }
+    }
+    if (tested.count > 0) { Log(@"note: %@ may differ with the CPU, which is not proven: `wyvec oracle` compares", [tested componentsJoinedByString:@", "]); }
+    return 0;
+}
+- (void)noteGoals:(Judged *)r
+{
+    MutableArray<String *> *goals = [MutableArray array];
+    for (Definition *d in r.checked.all) { 
+        BOOL has = NO; if (d.made) { has = d.made.peak > 0 || d.made.peakSize > 0; } else if (d.kernel) { has = d.kernel.sig.contracts.peak > 0 || d.kernel.sig.contracts.peakSize > 0; }
+        if (has) { [goals addObject:d.symbol]; }
+    }
+    if (goals.count > 0) { [Host tell:[String stringWithFormat:@"note: @peak of %@ is not looked at here: only `wyvec peak` measures it\n", [goals componentsJoinedByString:@", "]]]; }
+}
+- (String *)librariesOf:(Judged *)r
+{
+    MutableArray<String *> *out = [MutableArray array]; Flat *p = r.checked.program;
+    MutableArray<Named *> *all = [MutableArray array]; [all addObjectsFromArray:p.interfaces]; [all addObjectsFromArray:p.extensions];
+    for (Named *n in all) {
+        for (Sig *s in n.sigs) { String *name = s.contracts.link; if (name.length > 0 && ![out containsObject:name]) { [out addObject:name]; } }
+    }
+    MutableString *flags = [MutableString string]; for (String *name in out) { [flags appendString:@" "]; [flags appendString:[Shell quoted:[@"-l" stringByAppendingString:name]]]; }
+    return [flags copy];
+}
+- (String *)textOf:(Judged *)r isProgram:(BOOL)isProgram
+{
+    Building *b = r.made; Aim *t = [Host aim]; t.isProgram = isProgram;
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
+    if (self.isQuick) { [b improveOnce]; } else { [b improve:t.how]; }
+    MutableArray<String *> *all = [MutableArray array]; [b pieces:t sources:[Host sources] file:self.path into:all];
+    if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
+    return all[0];
+}
+- (int)make:(Judged *)r at:(String *)place isProgram:(BOOL)isProgram
+{
+    String *links = [self librariesOf:r]; String *text = [self textOf:r isProgram:isProgram]; if (text.length == 0) { return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the files on the way\n"]; return 1; }
+    String *file = [folder stringByAppendingString:@"/0.ll"]; int code = 1;
+    if ([text writeToFile:file]) {
+        BOOL isObject = !isProgram && [place hasSuffix:@".o"];
+        String *command = [String stringWithFormat:@"%@%@ -o %@ %@%@%@", [Host clang:self.isQuick isProgram:isProgram], isObject ? @" -c" : isProgram ? @"" : @" -shared", [Shell quoted:place], [Shell quoted:file],
+                                                   isObject ? @"" : @" -lm", isObject ? @"" : links];
+        code = [Host status:command] == 0 ? 0 : 1;
+        if (code != 0) { [Host tell:@"wyvec: clang failed\n"]; }
+    } else { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", file]]; }
+    [Shell remove:folder]; return code;
+}
+- (int)runProgram:(Judged *)r
+{
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the program\n"]; return 1; }
+    String *exe = [folder stringByAppendingString:@"/p"]; int code = [self make:r at:exe isProgram:YES];
+    if (code == 0) {
+        MutableString *command = [MutableString string]; [command appendString:[Shell quoted:exe]];
+        for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
+        code = [Host status:[command copy]];
+        // an illegal instruction, or a trap
+        if (code == 132 || code == 133) { [Host tell:@"wyvec: the program was stopped by one of its run-time checks\n"]; }
+    }
+    [Shell remove:folder]; return code;
+}
+@end

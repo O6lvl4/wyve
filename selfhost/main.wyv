@@ -1,0 +1,5 @@
+// `wyvec`, the compiler for Wyve, in Wyve
+
+#import "Commands.wyv"
+
+int main(void) { return [Commands startWith:ProcessInfo.arguments]; }

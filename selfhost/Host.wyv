@@ -1,0 +1,82 @@
+// The machine that the compiler runs on, and what it asks of the system: `system.rt` in the version in Rattle.
+
+#import "Rounds.wyv"
+#import "Emitted.wyv"
+#import "Building.wyv"
+#import "scripts/Shell.wyv"
+
+@interface HostCalls : CLibrary
+@symbol("write")
++ (Integer)file:(int)file write:(String *)text count:(UInteger)count;
+/// C takes only the first, which has room for five or six texts.
+@symbol("uname")
+@bounds(bytes: count)
++ (int)about:(Byte *)bytes count:(UInteger)count;
+@end
+
+@interface Host
+/// To standard error, where what is wrong goes
++ (void)tell:(String *)text;
+/// A setting of the environment, or an empty text
++ (String *)setting:(String *)name;
++ (BOOL)isMac;
++ (BOOL)isX86;
+/// The status that a command of the shell ends with, or 128 and the number of the signal that stopped it
++ (int)status:(String *)command;
+/// What a program is made for here, one piece for all of it
++ (Aim *)aim;
+/// `clang` with how hard it is to work, up to the files. `quick`: for a program that is built again and again
++ (String *)clang:(BOOL)quick isProgram:(BOOL)isProgram;
+/// The texts of the library, which the version in Rattle has inside: `WYVE_SOURCES`, or `sources` beside the program
++ (String *)sources;
+@end
+@implementation Host
++ (void)tell:(String *)text { [HostCalls file:2 write:text count:text.length]; }
++ (String *)setting:(String *)name { Result<String *> *v = [Environment valueForName:name]; if (v.ok) { return v.value; } return @""; }
++ (BOOL)isMac { return [File fileExistsAtPath:@"/System/Library/CoreServices/SystemVersion.plist"]; }
++ (BOOL)isX86
+{
+    Byte about[4096]; for (UInteger i = 0; i < 4096; i++) { about[i] = 0; }
+    if ([HostCalls about:about count:4096] < 0) { return NO; }
+    // the last of five texts, each with the same room, is the kind of the machine
+    UInteger at = [Host isMac] ? 1024 : 260; String *kind = @"x86_64";
+    for (UInteger i = 0; i < kind.length; i++) { if (at + i >= 4096) { return NO; } if (about[at + i] != kind[i]) { return NO; } }
+    return YES;
+}
++ (int)status:(String *)command
+{
+    int s = [System run:command]; int signal = s & 127;
+    return signal != 0 ? 128 + signal : (s >> 8) & 255;
+}
++ (Aim *)aim
+{
+    BOOL isX86 = [Host isX86]; BOOL isMac = [Host isMac];
+    Aim *t = [Aim named:isMac ? (isX86 ? @"mac-x86" : @"mac-arm") : isX86 ? @"linux-x86" : @"linux-arm"];
+    t.isMasked = [[Host setting:@"WYVE_SCAN"] isEqualToString:@"masked"]; t.hasUnit = [[Host setting:@"WYVE_SME"] isEqualToString:@"1"];
+    Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; String *ask = [Host setting:@"WYVE_ASK"];
+    for (UInteger i = 0; i < asked.count; i++) { if ([asked[i] isEqualToString:ask]) { t.how = how[i]; } }
+    Array<String *> *ways = @[@"free", @"one", @"four"]; Array<Scatter> *scatter = @[FreeScatter, OneScatter, FourScatter]; String *way = [Host setting:@"WYVE_SCATTER"];
+    for (UInteger i = 0; i < ways.count; i++) { if ([ways[i] isEqualToString:way]) { t.scatter = scatter[i]; } }
+    return t;
+}
++ (String *)clang:(BOOL)quick isProgram:(BOOL)isProgram
+{
+    String *path = [Host setting:@"WYVE_CLANG"]; MutableString *out = [MutableString string]; BOOL isX86 = [Host isX86];
+    [out appendString:[Shell quoted:path.length > 0 ? path : @"clang"]];
+    // `-O3` also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of `-O2`
+    [out appendString:quick ? @" -O1" : @" -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700"]; [out appendString:@" -Wno-override-module"];
+    String *cpu = [Host setting:@"WYVE_CPU"];
+    if (cpu.length > 0) { [out appendString:isX86 ? @" -march=" : @" -mcpu="]; [out appendString:[Shell quoted:cpu]]; }
+    if (isX86 && [[Host setting:@"WYVE_GATHER"] isEqualToString:@"no"]) { [out appendString:@" -mno-gather"]; }
+    // on Linux a shared library has to be made of code that can lie anywhere
+    if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
+    return [out copy];
+}
++ (String *)sources
+{
+    String *said = [Host setting:@"WYVE_SOURCES"]; if (said.length > 0) { return said; }
+    String *own = [ProcessInfo argumentAtIndex:0]; UInteger end = own.length;
+    while (end > 0 && own[end - 1] != '/') { end -= 1; }
+    return [[own substringToIndex:end] stringByAppendingString:@"sources"];
+}
+@end
