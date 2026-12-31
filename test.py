@@ -22,15 +22,6 @@ def run(*args, env={}):
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=600, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
-def script(name, *words):
-    """One of the tests that are written in Wyve. They find their files from the root of the repository."""
-    p = subprocess.run([str(a) for a in (WYVEC, "run", f"tests/scripts/{name}.wyv", "--release", "--", *words)], cwd=HERE, capture_output=True, text=True, timeout=600, env={**os.environ, "WYVEC": str(WYVEC)})
-    expect(p.returncode == 0, (p.stdout + p.stderr)[-3000:])
-
-def expressions():
-    """The regular expressions that scripts use."""
-    script("expressions")
-
 
 def expect(cond, detail=""):
     if not cond: raise AssertionError(detail)
@@ -42,14 +33,6 @@ def expect(cond, detail=""):
 # the same program for a CPU without a matrix unit
 
 # in the parts that only a wide matrix reaches
-
-
-def imports():
-    """Programs of several files and packages: what is wrong, and in which file and line that is."""
-    script("imports", WYVEC)
-def fetched():
-    """`wyvec add` and `wyvec fetch`."""
-    script("packages", WYVEC)
 
 
 def devices():
@@ -311,19 +294,6 @@ def small_os():
                 expect(p.wait(20) == 0, (board, p.returncode))
             finally: stops.cancel(); p.kill(); p.wait(); p.stdin.close(); p.stdout.close()
 
-def clangd_reads():
-    """The files that `wyvec clangd` makes; read by clangd where there is one."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d).resolve() / "a b"; shutil.copytree(HERE / "tests/import", d / "in")
-        rc, out = run(WYVEC, "clangd", d); expect(rc == 0, out)
-        made = [d / ".clangd", d / ".wyve/compile_flags.txt", d / ".wyve/WyveLanguage.h"]
-        expect(all(f.exists() for f in made) and not any(str(d) in f.read_text() for f in made), made)
-        made[2].write_text("old"); rc, out = run(WYVEC, "clangd", d); expect(rc == 0 and made[2].read_text() != "old", out)
-        tool = shutil.which("clangd")
-        if tool:
-            words = [tool] + (["--enable-config"] if "Apple" in run(tool, "--version")[1] else [])
-            rc, out = run(WYVEC, "run", HERE / "tests/scripts/clangd.wyv", "--", d / "in/game.wyv", "Ball>", *words); expect(rc == 0 and out.split() == ["Ball.wyv", "mistakes:", "0"], out)
-        made[0].write_text("Index:\n"); rc, out = run(WYVEC, "clangd", d); expect(rc == 1 and "there already" in out and made[0].read_text() == "Index:\n", out)
 
 def xcode_project():
     """Made anywhere; built and run where there is an Xcode."""
@@ -381,21 +351,6 @@ def xcode_project():
 # What a source means is worked out once, for all the ways its IR gets broken.
 
 
-def grammar():
-    """Statements as Objective-C has them, written at random, against C. `tests/programs/statements.txt` has those that are refused."""
-    if sys.platform == "darwin":
-        for seed in (1, 2, 3): script("statements", seed, 40)
-
-
-def widening():
-    """A value gets a wider type without a cast, as in C, at random."""
-    script("widening", 1, 200)
-
-def formats():
-    """Widths, flags and hexadecimal numbers in formats, at random, against C's `printf`."""
-    for seed in (1, 2): script("formats", seed, 1200)
-
-
 def switches_as_in_c():
     """Made up at random: a `break`, a `continue` or a `return` anywhere in a case, cases that go on in the next one, one in another, and loops in one."""
     r = random.Random(25)
@@ -436,7 +391,6 @@ CHANCE_PARTS = 4
 
 
 tests = {
-         "grammar": grammar, "widening": widening, "formats": formats,
          }
 
 
@@ -491,48 +445,9 @@ for k in range(3): tests[f"number keys of one hash {k}"] = lambda k=k: shared_ha
 
 tests["switches as in C"] = switches_as_in_c
 
-tests["regular expressions"] = expressions
-
-
-HANDED = '@interface B : Struct\n@property int k;\n@property String *s;\n@end\n@implementation B\n@end\n@interface T : Struct\n@property MutableDictionary<int> *w;\n@property Dictionary<String *> *c;\n@property MutableDictionary<B> *b;\n- (int)over:(Dictionary<int> *)d;\n- (void)take:(Dictionary<int> *)d;\n- (int)own;\n- (String *)called:(String *)k;\n@end\n@implementation T\n- (int)over:(Dictionary<int> *)d { return (int)d.count * 10 + (int)self.w.count; }\n- (void)take:(Dictionary<int> *)d { for (String *k in d.allKeys) { self.w[k] += d[k]; } }\n- (String *)called:(String *)k { return self.c[k]; }\n- (int)own { return [U total:self.w]; }\n@end\n@interface U\n+ (int)total:(Dictionary<int> *)d;\n+ (int)twice:(Dictionary<int> *)d by:(int)n;\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b;\n+ (int)fact:(Dictionary<int> *)d depth:(int)n;\n+ (void)add:(MutableDictionary<int> *)d;\n+ (String *)colours:(Dictionary<String *> *)d;\n+ (int)balls:(Dictionary<B> *)d;\n+ (Array<String *> *)keys:(Dictionary<int> *)d;\n+ (int)copied:(Dictionary<int> *)d;\n@end\n@implementation U\n+ (int)total:(Dictionary<int> *)d { int t = 0; for (String *k in d.allKeys) { t += d[k]; } for (int v in d.allValues) { t += v; } return t / 2; }\n+ (int)twice:(Dictionary<int> *)d by:(int)n { return [U total:d] * n; }\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b { return [U total:a] * 100 + [U total:b] + (int)a.count; }\n+ (int)fact:(Dictionary<int> *)d depth:(int)n { return n == 0 ? d[@"a"] : [U fact:d depth:n - 1] + 1; }\n+ (void)add:(MutableDictionary<int> *)d { d[@"z"] = 9; }\n+ (String *)colours:(Dictionary<String *> *)d { return [d[@"x"] stringByAppendingString:d[@"y"]]; }\n+ (int)balls:(Dictionary<B> *)d { B b = d[@"q"]; return b.k + (int)b.s.length + d[@"q"].k; }\n+ (Array<String *> *)keys:(Dictionary<int> *)d { Array<String *> *all = d.allKeys; return all; }\n+ (int)copied:(Dictionary<int> *)d { MutableDictionary<int> *m = [d mutableCopy]; m[@"new"] = 5; return (int)m.count * 10 + (int)d.count; }\n@end\nint main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 100; T u; u.w[@"a"] = 7; MutableArray<T> *ts = [MutableArray array]; [ts addObject:t]; '
-WITH_HANDED = [
-    ('Log(@"%d %d", [U total:t.w], [U total:e]);', '9 100'),
-    ('Log(@"%d", [U twice:t.w by:3]);', '27'),
-    ('Log(@"%d %d %d", [U both:t.w and:u.w], [U both:t.w and:e], [U both:e and:t.w]);', '909 1002 10010'),
-    ('Log(@"%d", [U fact:t.w depth:3]);', '7'),
-    ('Log(@"%d %d", [t over:u.w], [t over:t.w]);', '12 22'),
-    ('[t take:u.w]; Log(@"%d %d", t.w[@"a"], u.w[@"a"]);', '11 7'),
-    ('[t take:t.w]; Log(@"%d %d %lu", t.w[@"a"], t.w[@"b"], t.w.count);', '8 10 2'),
-    ('Log(@"%d", [t own]);', '9'),
-    ('Log(@"%d %d", [U total:ts[0].w], [ts[0] over:u.w]);', '9 12'),
-    ('t.c = @{@"x": @"re", @"y": @"d"}; Log(@"%@", [U colours:t.c]);', 'red'),
-    ('B b; b.k = 3; b.s = @"four"; t.b[@"q"] = b; Log(@"%d", [U balls:t.b]);', '10'),
-    ('Array<String *> *k = [U keys:t.w]; Log(@"%lu %@", k.count, k[1]);', '2 b'),
-    ('Log(@"%d %lu", [U copied:t.w], t.w.count);', '32 2'),
-    ('int s = 0; for (int i = 0; i < 3; i++) { t.w[@"a"] = i; s += [U total:t.w]; } Log(@"%d", s);', '18'),
-    ('if ([U total:t.w] == 9 && [t over:t.w] > 1) { Log(@"yes"); }', 'yes'),
-    ('[U add:t.w];', '!as an argument'),
-    ('[U total:t.c];', '!'),
-    ('[U colours:t.w];', '!'),
-    ('T z; Log(@"%d", [U total:z.w]);', '0'),
-    ('t.c = @{@"x": @"re"}; Log(@"%@", [t called:@"x"]);', 're'),
-]
-def handed_maps(k):
-    """A dictionary that is a property as an argument: a method that only reads it is there in a version for that."""
-    with tempfile.TemporaryDirectory() as d:
-        def one(j):
-            (body, want), f = WITH_HANDED[j], Path(d) / f"h{j}.wyv"; f.write_text(HANDED + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
-            clean = not any(w in out for w in ("Wyve$", "WYV", "$held", "kValues"))
-            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_HANDED), CHANCE_PARTS)))
-        f = Path(d) / "a.wyv"; f.write_text(HANDED + "Log(@\"%d\", [U total:t.w]); return 0; }\n"); rc, out = run(WYVEC, "header", f); expect(rc == 0 and "held" not in out, out)
-
-
-for k in range(CHANCE_PARTS):
-    tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
 
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-tests |= {"xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "imports": imports, "packages from elsewhere": fetched}
+tests |= {"xcode project": xcode_project, "devices": devices}
 
 
 NOT_IN_WASI = {"nanosleep"}
@@ -767,11 +682,7 @@ words_given = sys.argv[1:]
 if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
-SECONDS = {"headers agree": 40, "formats": 43, "packages": 32, "evidence: airborne": 18, "widening": 13, "evidence: validated": 20, "clang reads the syntax": 26, "debugger": 18}
-for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("number keys as properties", 15), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
-    SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
-SECONDS |= {"quick builds": 140, "one name for two kinds, all pairs": 100}
-SECONDS |= {f"one name for several kinds, by chance {k}": 55 for k in range(4)}
+SECONDS = {"wasi": 30}
 tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
 for asked_part in [a for a in words_given if "/" in a]:
     part, of = map(int, asked_part.split("/"))

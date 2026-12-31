@@ -106,3 +106,52 @@ there and back
 + (int)a:(String *)a b:(String *)b { return (int)[a compare:b]; }
 @end
 $ [ $(uname -m) = x86_64 ] || exit 0; export WYVE_CPU=; wyvec build s.wyv -o a.ll; grep -qF 'orderShort_.masked(' a.ll && grep -q '@__cpu_model = external' a.ll || echo "it does not look"; wyvec build s.wyv --bare -o b.ll; grep -q __cpu_model b.ll && echo "it looks without a system"; wyvec oracle s.wyv > said || cat said
+== the versions of a method for a dictionary that is a property are not in the header
+>> a.wyv
+@interface B : Struct
+@property int k;
+@property String *s;
+@end
+@implementation B
+@end
+@interface T : Struct
+@property MutableDictionary<int> *w;
+@property Dictionary<String *> *c;
+@property MutableDictionary<B> *b;
+- (int)over:(Dictionary<int> *)d;
+- (void)take:(Dictionary<int> *)d;
+- (int)own;
+- (String *)called:(String *)k;
+@end
+@implementation T
+- (int)over:(Dictionary<int> *)d { return (int)d.count * 10 + (int)self.w.count; }
+- (void)take:(Dictionary<int> *)d { for (String *k in d.allKeys) { self.w[k] += d[k]; } }
+- (String *)called:(String *)k { return self.c[k]; }
+- (int)own { return [U total:self.w]; }
+@end
+@interface U
++ (int)total:(Dictionary<int> *)d;
++ (int)twice:(Dictionary<int> *)d by:(int)n;
++ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b;
++ (int)fact:(Dictionary<int> *)d depth:(int)n;
++ (void)add:(MutableDictionary<int> *)d;
++ (String *)colours:(Dictionary<String *> *)d;
++ (int)balls:(Dictionary<B> *)d;
++ (Array<String *> *)keys:(Dictionary<int> *)d;
++ (int)copied:(Dictionary<int> *)d;
+@end
+@implementation U
++ (int)total:(Dictionary<int> *)d { int t = 0; for (String *k in d.allKeys) { t += d[k]; } for (int v in d.allValues) { t += v; } return t / 2; }
++ (int)twice:(Dictionary<int> *)d by:(int)n { return [U total:d] * n; }
++ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b { return [U total:a] * 100 + [U total:b] + (int)a.count; }
++ (int)fact:(Dictionary<int> *)d depth:(int)n { return n == 0 ? d[@"a"] : [U fact:d depth:n - 1] + 1; }
++ (void)add:(MutableDictionary<int> *)d { d[@"z"] = 9; }
++ (String *)colours:(Dictionary<String *> *)d { return [d[@"x"] stringByAppendingString:d[@"y"]]; }
++ (int)balls:(Dictionary<B> *)d { B b = d[@"q"]; return b.k + (int)b.s.length + d[@"q"].k; }
++ (Array<String *> *)keys:(Dictionary<int> *)d { Array<String *> *all = d.allKeys; return all; }
++ (int)copied:(Dictionary<int> *)d { MutableDictionary<int> *m = [d mutableCopy]; m[@"new"] = 5; return (int)m.count * 10 + (int)d.count; }
+@end
+int main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 100; T u; u.w[@"a"] = 7; MutableArray<T> *ts = [MutableArray array]; [ts addObject:t]; Log(@"%d", [U total:t.w]); return 0; }
+$ wyvec header a.wyv > h; [ -s h ] || echo "no header"; grep -c held h
+0
+? 1
