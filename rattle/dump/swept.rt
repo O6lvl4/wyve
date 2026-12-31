@@ -125,24 +125,20 @@ pub fn written(folder: &str, at: usize, path: &str) {
         use wyve::opt::Asking::*;
         for how in [1, 2, n % 5] {
             number(how as u64, &mut before);
-            let done = wyve::opt::best(&vec![(f.symbol.clone(), Def::Fun(given.clone()))], [Small, Pairs, Plain, Under, Many][how]);
-            for (_, d) in done.iter() {
-                if let Def::Fun(g) = d {
-                    text(&format!("== loop {} of {}", how, f.symbol), &mut after);
-                    text("-- best", &mut after);
-                    code(&g.body, &mut after);
-                    // the functions that it calls for many rounds at once
-                    let mut names: Vec<String> = Vec::new();
-                    g.body.each(&mut |s| if let Code::Packed(p) = s {
-                        if !names.contains(&p.how) {
-                            names.push(p.how.clone());
-                        }
-                    });
-                    for how_named in names.iter() {
-                        text("-- packed", &mut after);
-                        after.push(wyve::packed::function(how_named, how == 1, how == 2));
-                    }
+            let best = wyve::opt::improved(given, [Small, Pairs, Plain, Under, Many][how]);
+            text(&format!("== loop {} of {}", how, f.symbol), &mut after);
+            text("-- best", &mut after);
+            code(&best, &mut after);
+            // the functions that it calls for many rounds at once
+            let mut names: Vec<String> = Vec::new();
+            best.each(&mut |s| if let Code::Packed(p) = s {
+                if !names.contains(&p.how) {
+                    names.push(p.how.clone());
                 }
+            });
+            for how_named in names.iter() {
+                text("-- packed", &mut after);
+                after.push(wyve::packed::function(how_named, how == 1, how == 2));
             }
         }
     }

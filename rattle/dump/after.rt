@@ -54,11 +54,11 @@ fn shared(p: &Prog, out: &mut Out) {
 }
 
 /// What a step of the optimizer makes of each function
-fn facts(p: &Prog, out: &mut Out, of: &dyn Fn(&Code) -> Code) {
+fn facts(p: &Prog, out: &mut Out, of: &dyn Fn(&Fun) -> Code) {
     all(p, out, &|(name, d), o| {
         text(name, o);
         if let Def::Fun(f) = d {
-            code(&of(&f.body), o);
+            code(&of(f), o);
         }
     });
 }
@@ -108,12 +108,12 @@ pub fn written(folder: &str, at: usize, path: &str) {
         // changed ones tell nothing more about it
         if k == 0 {
             text("== facts", &mut after);
-            facts(&q, &mut after, &|s| wyve::opt::told_facts(s));
+            facts(&q, &mut after, &|f| wyve::opt::told_facts(&f.body));
             use wyve::opt::Asking::*;
             let how = at % 5;
             number(how as u64, &mut before);
             text("== rounds", &mut after);
-            facts(&q, &mut after, &|s| wyve::opt::unswept(s, [Small, Pairs, Plain, Under, Many][how]));
+            facts(&q, &mut after, &|f| wyve::opt::improved(f, [Small, Pairs, Plain, Under, Many][how]));
         }
     }
     // a few functions with the type that only a machine with 32 bits has

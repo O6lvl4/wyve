@@ -140,8 +140,8 @@ def loops(seed):
     def largest():
         # where the largest number is, or the least
         n = r.randrange(9999999); i, b, p = f"i{n}", f"b{n}", f"p{n}"; a = r.choice(["xs", "ys", "ls"]); of = "Int64" if a == "ls" else "int"; op = r.choice("><")
-        here = often(f"{a}[{i}]", f"{a}[{i} + 1]", "xs[k]"); to = r.choice(["UInteger", "UInteger", "int"]); at = f"(int){i}" if to == "int" else i; name = r.random() < .3; e = f"v{n}" if name else here
-        first = f"{of} v{n} = {here};" if name else ""; there = f"{a}[{p}]" if to != "int" else f"{a}[(UInteger){p}]"; rest = r.random() < .5
+        here = often(f"{a}[{i}]", f"{a}[{i} + 1]", "xs[k]"); to = r.choice(["UInteger", "UInteger", "int"]); at = f"(int){i}" if to == "int" else i; name = r.random() < .3; e = often(f"v{n}", here) if name else here
+        first = f"{of} v{n} = {often(here, f'{a}[k]')};" if name else ""; there = f"{a}[{p}]" if to != "int" else f"{a}[(UInteger){p}]"; rest = r.random() < .5
         ask = f"{e} {op} {b if rest else there}" if r.random() < .6 else f"{b if rest else there} {op} {e}"
         then = f"{b} = {often(e, '0')}; {p} = {often(at, '0')};" if rest else f"{p} = {often(at, '1')};"
         return f"{f'{of} {b} = {a}[0];' if rest else ''} {to} {p} = 0; for (UInteger {i} = {often('0', '1', 'k')}; {i} < {often('n', 'm')}; {i}++) {{ {first} if ({ask}) {{ {then} {'k += 1;' if r.random() < .08 else ''} }} }} s += (Int64){p}{f' + (Int64){b}' if rest else ''};"
