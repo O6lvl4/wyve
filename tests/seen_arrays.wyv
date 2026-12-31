@@ -1,0 +1,91 @@
+// The array of an object as an argument for an `Array<…> *`: the method has a copy, as far as anybody can tell. None is made where the
+// method, with all that it calls, changes no array of an object.
+
+@interface Tok : Struct
+@property String *text;
+@property String *note;
+@property int kind;
+@end
+
+@interface Box : Object
+@property (strong) MutableArray<Tok> *all;
+@property (strong) MutableArray<String *> *own;
+@property (strong) Box *next;
+@property (copy) String *last;
+- (void)put:(String *)text kind:(int)kind;
+- (int)clear;
+- (int)kinds;
+- (BOOL)uses:(String *)w;
+- (String *)joined:(Array<String *> *)words with:(String *)s;
+@end
+
+@interface T
++ (int)kinds:(Array<Tok> *)ts;
++ (BOOL)has:(String *)w in:(Array<Tok> *)ts;
++ (UInteger)find:(String *)w in:(Array<String *> *)ws from:(UInteger)i;
++ (String *)longest:(Array<Tok> *)ts;
++ (int)twice:(Array<Tok> *)ts of:(String *)w;
++ (int)pairs:(Array<Tok> *)ts;
++ (int)clear:(Box *)b seeing:(Array<Tok> *)ts;
++ (int)cut:(Box *)b seeing:(Array<Tok> *)ts;
++ (int)through:(Box *)b seeing:(Array<Tok> *)ts;
++ (int)move:(Array<Tok> *)ts to:(MutableArray<Tok> *)out;
++ (int)count:(Array<Tok> *)ts and:(int)n;
++ (Array<Tok> *)same:(Array<Tok> *)ts;
++ (int)sum:(Array<Tok> *)ts by:(int (^)(int))f;
++ (int)pooled:(Array<Tok> *)ts;
+@end
+
+@implementation Box
+- (instancetype)init { self.all = [MutableArray array]; self.own = [MutableArray array]; self.last = @""; return self; }
+- (void)put:(String *)text kind:(int)kind { [self.all addObject:(Tok){.text = text, .note = [text uppercaseString], .kind = kind}]; [self.own addObject:text]; }
+- (int)clear { [self.all removeAllObjects]; return 5; }
+- (int)kinds { return [T kinds:self.all]; }
+- (BOOL)uses:(String *)w { return [self.own containsObject:w]; }
+- (String *)joined:(Array<String *> *)words with:(String *)s { MutableString *out = [MutableString string]; for (String *w in words) { [out appendString:w]; [out appendString:s]; } return out; }
+@end
+
+@implementation T
++ (int)kinds:(Array<Tok> *)ts { int n = 0; for (Tok t in ts) { n += t.kind; } return n + (int)ts.count; }
++ (BOOL)has:(String *)w in:(Array<Tok> *)ts { for (Tok t in ts) { if ([t.text isEqualToString:w]) { return YES; } } return NO; }
++ (UInteger)find:(String *)w in:(Array<String *> *)ws from:(UInteger)i { return i == ws.count ? 99 : [ws[i] isEqualToString:w] ? i : [T find:w in:ws from:i + 1]; }
++ (String *)longest:(Array<Tok> *)ts
+{
+    UInteger best = 0;
+    for (UInteger i = 1; i < ts.count; i++) { if (ts[i].text.length > ts[best].text.length) { best = i; } }
+    return ts.count == 0 ? @"nothing" : ts[best].note;
+}
++ (int)twice:(Array<Tok> *)ts of:(String *)w { return [T has:w in:ts] ? 2 * [T kinds:ts] : [T count:ts and:7]; }
++ (int)pairs:(Array<Tok> *)ts { int n = 0; for (Tok a in ts) { for (Tok b in ts) { if ([a.text isEqualToString:b.text]) { n += a.kind * b.kind; } } } return n; }
+/// The array is changed while it is seen here
++ (int)clear:(Box *)b seeing:(Array<Tok> *)ts { int n = [b clear]; return n * 1000 + [T kinds:ts]; }
++ (int)cut:(Box *)b seeing:(Array<Tok> *)ts { b.all = [MutableArray array]; b.next = nil; return [T kinds:ts]; }
++ (int)through:(Box *)b seeing:(Array<Tok> *)ts { return [T clear:b seeing:ts] + [T kinds:ts]; }
++ (int)move:(Array<Tok> *)ts to:(MutableArray<Tok> *)out { for (Tok t in ts) { [out addObject:t]; } return (int)out.count; }
++ (int)count:(Array<Tok> *)ts and:(int)n { return n + (int)ts.count; }
++ (Array<Tok> *)same:(Array<Tok> *)ts { return ts; }
++ (int)sum:(Array<Tok> *)ts by:(int (^)(int))f { int n = 0; for (Tok t in ts) { n += f(t.kind); } return n; }
++ (int)pooled:(Array<Tok> *)ts { int n = 0; for (Tok t in ts) { @autoreleasepool { Box *b = [[Box alloc] init]; [b put:t.text kind:t.kind]; n += [b kinds]; } } return n; }
+@end
+
+int main(void)
+{
+    Box *b = [[Box alloc] init];
+    Log(@"%d %d %@ %zu", [T kinds:b.all], [T has:@"a" in:b.all], [T longest:b.all], [T find:@"a" in:b.own from:0]);
+    [b put:@"one" kind:1]; [b put:@"three" kind:3]; [b put:@"two" kind:2]; [b put:@"one" kind:4]; [b put:@"" kind:10];
+    Log(@"%d %d %d %d", [T kinds:b.all], [T has:@"two" in:b.all], [T has:@"four" in:b.all], [T has:@"" in:b.all]);
+    Log(@"%zu %zu %d %d", [T find:@"two" in:b.own from:0], [T find:@"five" in:b.own from:0], [b uses:@"three"], [b uses:@"thre"]);
+    Log(@"%@ %d %d %d", [T longest:b.all], [T twice:b.all of:@"one"], [T twice:b.all of:@"1"], [T pairs:b.all]);
+    Log(@"%@", [b joined:b.own with:@"/"]);
+    Log(@"%d %zu", [T move:b.all to:b.all], b.all.count);
+    MutableArray<Tok> *flat = [MutableArray array]; Log(@"%d %zu", [T move:b.all to:flat], flat.count);
+    Array<Tok> *same = [T same:b.all]; Log(@"%zu %@", same.count, same[1].text);
+    int k = 3; Log(@"%d %d", [T sum:b.all by:^(int x) { return x * k; }], [T pooled:b.all]);
+    // what is worked out beside it changes it
+    Log(@"%d %zu", [T count:b.all and:[b clear]], b.all.count);
+    [b put:@"x" kind:20]; Log(@"%d %zu", [T clear:b seeing:b.all], b.all.count);
+    [b put:@"y" kind:30]; Log(@"%d %zu", [T through:b seeing:b.all], b.all.count);
+    [b put:@"z" kind:40]; b.next = [[Box alloc] init]; [b.next put:@"far" kind:50];
+    Log(@"%d", [T cut:b seeing:b.next.all]); Log(@"%d", [T cut:b seeing:b.all]);
+    return 0;
+}

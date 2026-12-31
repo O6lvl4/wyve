@@ -29,7 +29,7 @@
 @end
 
 @interface Unused
-+ (void)run:(Linked *)p;
++ (void)leaveOut:(Linked *)p;
 /// The arrays that may be left out of what `f` gets
 + (void)groups:(Fun *)f into:(MutableArray<RoomGroup *> *)out;
 /// The names in these that are of such arrays. What is only handed on in a call does not count.
@@ -93,7 +93,7 @@
     for (Fits k in c.checks) { if (to) { if ([to.gone of:k.name] > 0) { continue; } } [Unused add:k.within to:out]; }
 }
 + (void)renew:(Asker *)a { a.gone = [[NameTable alloc] init]; for (RoomGroup *g in a.groups) { for (String *x in g.names) { [a.gone set:x to:1]; } } }
-+ (void)run:(Linked *)p
++ (void)leaveOut:(Linked *)p
 {
     if (![p find:@"WYVProgram_main"]) { return; }
     // all of it could go, until somebody is found who asks for it

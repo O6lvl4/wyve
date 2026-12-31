@@ -1598,6 +1598,20 @@ def optimized():
     # said in the branch that needs it, and not ahead of the test that leads there
     before = body("squeeze").partition("call void @llvm.assume")[0]
     expect(re.search(r" = icmp \w+ i32 ", before), "squeeze: told before it is needed")
+def from_the_end():
+    """`n - 1 - i` is one question to the machine, whether `i` is below `n`, and stops where one of the two is below 0, also with more in a row."""
+    ways = {"n - 1 - i": lambda n, i: [n - 1, n - 1 - i], "n - 1 - 1 - i": lambda n, i: [n - 1, n - 2, n - 2 - i], "n - 1 - 1 - 1 - i": lambda n, i: [n - 1, n - 2, n - 3, n - 3 - i],
+            "n - 1 - (i - 1)": lambda n, i: [n - 1, i - 1, n - i], "n - 1 - (n - 1 - i)": lambda n, i: [n - 1, n - 1 - i, i], "n - i - 1 - i": lambda n, i: [n - i, n - i - 1, n - i - 1 - i]}
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "t.wyv"; cases = "".join(f"case {k}: r = {e}; break; " for k, e in enumerate(ways))
+        f.write_text("int main(int argc, const char *argv[]) { UInteger k = argv[1].length, n = argv[2].length, i = argv[3].length, r = 0; switch ((int)k) { %s default: break; } Log(@\"%%zu\", r); return 0; }" % cases)
+        rc, out = run(WYVEC, "exe", f, "-o", d / "p"); expect(rc == 0, out)
+        for k, (e, of) in enumerate(ways.items()):
+            for n in range(5):
+                for i in range(4):
+                    steps = of(n, i); rc, out = run(d / "p", "x" * k, "x" * n, "x" * i)
+                    expect((rc == 0 and out == f"{steps[-1]}\n") if min(steps) >= 0 else rc not in (0, 1), f"{e} with n = {n} and i = {i}: {rc} {out}")
+
 def program():
     """A whole program: its output, its exit code, and what it says when a check stops it."""
     with tempfile.TemporaryDirectory() as d:
@@ -4040,7 +4054,7 @@ INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementa
 for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'value: changes', 'value: changed by method', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
-tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
+tests = {"saxpy runs": saxpy_run, "counted from the end": from_the_end, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "asked before it is read": asked_first, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "whole arrays of structs": adding_many, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
@@ -7469,6 +7483,19 @@ def text_among():
         body = re.search(rf'^define [^\n]*@{name}\(.*?^}}', ir, re.S | re.M); expect(body, f"no {name}")
         expect("literal$" not in body.group(0) and "wyve_pool" not in body.group(0), f"{name} makes an array, or a copy")
 tests["text among"] = text_among
+
+def seen_arrays():
+    """The array of an object as an argument is a copy as far as anybody can tell, and none is made where nobody can"""
+    f = HERE / "tests/seen_arrays.wyv"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", f, *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, '0 0 nothing 99\n25 1 0 1\n2 99 1 0\nTHREE 50 12 138\none/three/two/one//\n10 10\n10 10\n10 three\n120 50\n15 0\n5021 0\n5062 0\n51\n0\n'), (rc, out))
+    with tempfile.TemporaryDirectory() as d:
+        ll = Path(d) / "a.ll"; rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out); ir = ll.read_text()
+    made = set(re.findall(r"^define [^(\n]*@T_(\w+)\$own", ir, re.M))
+    for name in ("kinds", "has_in", "find_in_from", "longest", "twice_of", "pairs", "count_and"): expect(name in made, f"{name} gets a copy: {sorted(made)}")
+    # these change an array of an object, return the array, or go through it with a block or a pool
+    for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
+tests["seen arrays"] = seen_arrays
 
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
