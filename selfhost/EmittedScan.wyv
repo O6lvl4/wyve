@@ -45,6 +45,14 @@ typedef enum { SkimLook, EachLook, OnceLook, OverLook, LinedLook, MaskedLook, La
 @property (strong) MutableArray<String *> *lines;
 /// The scan that `f` is, which `Matrix` has seen
 + (Scanned *)of:(Fun *)f by:(Emitted *)e;
+/// The one that makes a number of what passes, a bit for each
++ (Scanned *)marksOf:(Fun *)f by:(Emitted *)e;
+/// Adds the test that `q` is.
+- (void)add:(Val *)q;
+/// Adds the tests of which one holds if the variable `x` does before the step `to` of `round`.
+- (void)addHeld:(String *)x in:(Array<Code *> *)round before:(UInteger)to;
+/// Before the loop of it: if there are 64, that is one comparison.
+- (Array<String *> *)allAtOnce;
 /// Where two arrays differ, as in the prelude
 + (Scanned *)differenceBy:(Emitted *)e;
 - (void)onLike:(Emitted *)e;
@@ -466,11 +474,41 @@ typedef enum { SkimLook, EachLook, OnceLook, OverLook, LinedLook, MaskedLook, La
     for (Code *first in c.inside) {
         Code *at = first;
         while (at.kind == IfCode) {
-            Val *q = at.values[0]; Val *r = q.parts[1]; ScanTest *t = [[ScanTest alloc] init]; t.array = q.parts[0].name; t.op = q.op; t.kind = r.kind; t.other = r.name; t.byte = r.bits & 255;
-            [s.tests addObject:t]; at = at.body[0];
+            [s add:at.values[0]]; at = at.body[0];
         }
     }
     return s;
+}
+- (void)add:(Val *)q
+{
+    Val *r = q.parts[1]; ScanTest *t = [[ScanTest alloc] init]; t.array = q.parts[0].name; t.op = q.op; t.kind = r.kind; t.other = r.name; t.byte = r.bits & 255; [self.tests addObject:t];
+}
+- (void)addHeld:(String *)x in:(Array<Code *> *)round before:(UInteger)to
+{
+    UInteger from = 0;
+    for (UInteger k = 0; k < to; k++) { if (round[k].kind == SetCode && [round[k].name isEqualToString:x]) { from = k; } }
+    Val *first = round[from].values[0];
+    if (first.kind == VarVal) { [self addHeld:first.name in:round before:from]; } else { [self add:first]; }
+    for (UInteger k = from + 1; k < to; k++) {
+        Code *s = round[k];
+        if (s.kind == IfCode && s.body.count == 0 && [s.values[0].name isEqualToString:x]) { [self add:s.otherwise[0].values[0]]; }
+    }
+}
++ (Scanned *)marksOf:(Fun *)f by:(Emitted *)e
+{
+    Counting *c = [Counting in:f.body at:1]; Scanned *s = [[Scanned alloc] init]; [s onLike:e]; s.n = c.end; s.isAny = YES;
+    for (UInteger k = 0; k < c.inside.count; k++) {
+        Code *at = c.inside[k];
+        if (at.kind != IfCode || at.body.count == 0) { continue; }
+        Val *q = at.values[0];
+        if (q.kind == VarVal) { [s addHeld:q.name in:c.inside before:k]; } else { [s add:q]; }
+    }
+    return s;
+}
+- (Array<String *> *)allAtOnce
+{
+    [self line:[String stringWithFormat:@"%%.all = icmp eq i64 %%%@, 64", self.n]]; [self line:@"br i1 %.all, label %.at.once, label %.one.by.one"]; [self line:@".at.once:"];
+    [self vector:@".x" at:@"0" width:64]; [self line:@"%.x.marks = bitcast <64 x i1> %.x.hit to i64"]; [self line:@"ret i64 %.x.marks"]; [self line:@".one.by.one:"]; return [self.lines copy];
 }
 + (Scanned *)differenceBy:(Emitted *)e
 {
