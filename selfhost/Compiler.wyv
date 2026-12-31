@@ -84,15 +84,23 @@
         if (self.isCommand) { [Host tell:text]; } else { Print(@"%@", text); }
     }
 }
-- (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
+- (Overall *)check:(Flat *)p all:(BOOL)all 
+{
+    p.readsAll = all; @autoreleasepool { [Available settle:p]; [Chain allPassesOn:p]; }
+    Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:p]; }
+    return o;
+}
 - (Flat *)readProgram
 {
-    Loader *files = self.files; files.sources = self.sources; files.narrow = self.isNarrow; [files load:self.path];
+    Loader *files = self.files; files.sources = self.sources; files.narrow = self.isNarrow;
+    // what each step makes on the way goes with it: that is hundreds of megabytes for a large program
+    @autoreleasepool { [files load:self.path]; }
     if (files.bySystem) { if (self.isCommand) { [Host tell:[String stringWithFormat:@"%@wyvec: %@\n", self.isLikeClang ? @"error: " : @"", files.why]]; } else { Log(@"system %@", files.why); } return nil; }
     if ([files failed]) { [self wrong:files.why line:files.whyLine note:files.note missing:files.isMissing]; return nil; }
     Whole *w = [[Whole alloc] init]; w.files = files;
-    if (![w join]) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
-    Flat *p = [Parsed from:w sources:self.sources];
+    BOOL isJoined = NO; @autoreleasepool { isJoined = [w join]; }
+    if (!isJoined) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
+    Flat *p = nil; @autoreleasepool { p = [Parsed from:w sources:self.sources]; }
     if (self.isCommand) { 
         p.narrow = self.isNarrow; p.x86 = !self.isNarrow && [Host isX86]; p.masked = !self.isNarrow && [Host aim].isMasked; [p.here removeAllObjects];
         if (!self.isNarrow) { [p.here addObjectsFromArray:[Host ownFeatures]]; }
@@ -110,7 +118,7 @@
 - (Judged *)reach:(Flat *)p
 {
     Judged *r = [[Judged alloc] init]; r.checked = [self checkTwice:p];
-    if (![r failed]) { r.made = [Building finished:r.checked]; }
+    if (![r failed]) { @autoreleasepool { r.made = [Building finished:r.checked]; } }
     return r;
 }
 - (Judged *)reachOn:(Array<String *> *)has
@@ -161,7 +169,7 @@
     }
     if (!b) { return NO; }
     if (b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
-    if (t.isImproved) { [b improve:t.how]; }
+    if (t.isImproved) { @autoreleasepool { [b improve:t.how]; } }
     Pieces *all = [b pieces:t sources:self.sources file:isTest ? @"program.wyv" : self.path];
     for (UInteger i = 0; i < all.all.count; i++) {
         @autoreleasepool {
