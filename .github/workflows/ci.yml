@@ -2,6 +2,7 @@ name: ci
 on:
   push:
     branches: [main, develop]
+  # into develop: only what holds the two compilers against each other. The rest runs on develop, once for all that has come in since
   pull_request:
   workflow_dispatch:   # with `catches`, too
 
