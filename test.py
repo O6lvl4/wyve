@@ -1449,6 +1449,9 @@ def bare_heap():
         for text, says in [(clock.replace(up, up + " MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;"), "`clockDidFire` is called by an interrupt and takes memory:"),
                            (deep + clock.replace(up, up + " ticks.count += [Deep of:3];"), "`clockDidFire` is called by an interrupt and takes memory by way of `below:`")]:
             rc, out = built(text, "--heap"); expect(rc == REFUSED and says in out, out)
+        # what the program names with `@symbol` is for the linker to find, in assembly or in C that goes with it
+        own = '@interface Own : CLibrary\n@symbol("own_stack")\n+ (UInt64)stack;\n@end\nint main(void) { return (int)([Own stack] % 7); }\n'
+        rc, out = built(own); expect(rc == 0 and "declare i64 @own_stack()" in (d / "t.ll").read_text(), out)
         # what is `@interruptible` is looked at in the same way, by itself and through others, on a struct, an object and a class
         def stops(how, body, more=""): return more + "@interface T\n@interruptible\n" + how + ";\n@end\n@implementation T\n" + how + " { " + body + " }\n@end\nint main(void) { return 0; }\n"
         makes = '@interface M\n+ (UInteger)of:(UInteger)n;\n@end\n@implementation M\n+ (UInteger)of:(UInteger)n { String *s = [String stringWithFormat:@"%zu", n]; return s.length; }\n@end\n'
