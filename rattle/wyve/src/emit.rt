@@ -1469,13 +1469,14 @@ fn has_long_product(b: &Block) -> bool {
 }
 
 /// What LLVM is told of a loop over the eight of `lanes`: a round of theirs is one step of vectors, and anything else is written out.
+/// LLVM writes out a short round before it looks for vectors unless it is told not to, and then found none in some.
 fn lanes_told(inside: &[Block]) -> Option<&'static str> {
     let sets = |x: &str| inside.iter().any(|b| b.code.iter().any(|i| matches!(i, Instr::Set(_, y, _) if y == x)));
     if !sets(crate::lanes::AT) {
         return None;
     }
     Some(if sets(crate::lanes::ANY) {
-        "!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}"
+        "!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}, !{!\"llvm.loop.unroll.disable\"}"
     } else {
         "!{!\"llvm.loop.unroll.full\"}"
     })

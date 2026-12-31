@@ -1595,7 +1595,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger i = from[k]; i <= to[k]; i++) { is = is || self.blocks[i].isOfLanes; isRound = isRound || self.blocks[i].isRoundOfLanes; }
     if (!is) { return NO; }
     for (UInteger m = 0; m < from.count; m++) { if (m != k && from[m] >= from[k] && to[m] <= to[k]) { return NO; } }
-    String *how = isRound ? @"!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}" : @"!{!\"llvm.loop.unroll.full\"}";
+    String *how = isRound ? @"!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}, !{!\"llvm.loop.unroll.disable\"}" : @"!{!\"llvm.loop.unroll.full\"}";
     [self.marks addObject:[String stringWithFormat:@"distinct !{!%zu, %@}", self.first + k, how]]; [self end:to[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]]; return YES;
 }
 - (void)tell
