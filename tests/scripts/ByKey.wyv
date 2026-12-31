@@ -100,7 +100,7 @@
             if (drops) { [s drop:k]; } else { [s put:k text:t]; }
             return;
         }
-        case 7: [self line:[String stringWithFormat:@"Log(@\"%%zu %%d\", (UInteger)%@.count, (int)[%@.allKeys containsObject:@\"%@\"]);", of, of, k]]; [self.wanted addObject:[String stringWithFormat:@"%zu %d", s.keys.count, there ? 1 : 0]]; return;
+        case 7: [self line:[String stringWithFormat:@"Log(@\"%%zu %%d\", (UInteger)%@.count, [%@.allKeys containsObject:@\"%@\"]);", of, of, k]]; [self.wanted addObject:[String stringWithFormat:@"%zu %d", s.keys.count, there ? 1 : 0]]; return;
         case 8: [self line:[String stringWithFormat:@"Log(@\"%%@\", [%@ objectForKey:%@]);", of, [self written:k]]]; [self.wanted addObject:has]; return;
         default: [self line:[String stringWithFormat:@"%@[%@] = %@;", of, [self written:k], [self written:t]]]; [s put:k text:t]; return;
     }

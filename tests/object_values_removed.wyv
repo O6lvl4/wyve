@@ -1,0 +1,38 @@
+@interface Box : Object
+@property (strong) MutableDictionary<String *, int> *n;
+@property (strong) MutableDictionary<String *, String *> *s;
+@property (strong) MutableDictionary<String *, BOOL> *b;
+@property (strong) MutableDictionary<String *, double> *d;
+- (instancetype)init;
+@end
+@implementation Box
+- (instancetype)init { self.n = [MutableDictionary dictionary]; self.s = [MutableDictionary dictionary]; self.b = [MutableDictionary dictionary]; self.d = [MutableDictionary dictionary]; return self; }
+@end
+int main(void)
+{
+    // the same in arrays, where a key that goes takes its place with it
+    Box *x = [[Box alloc] init]; MutableArray<String *> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInteger r = 7; int wrong = 0;
+    for (int step = 0; step < 20000; step++) {
+        @autoreleasepool {
+            r = (r * 1103515245 + 12345) & 2147483647; String *k = [String stringWithFormat:@"key %zu", (r >> 8) % 300]; int v = (int)((r >> 4) % 3); UInteger at = keys.count;
+            for (UInteger i = 0; i < keys.count; i++) { if ([keys[i] isEqualToString:k]) { at = i; } }
+            if ((r >> 20) % 5 < 2) {
+                [x.n removeObjectForKey:k]; [x.s removeObjectForKey:k]; [x.b removeObjectForKey:k]; [x.d removeObjectForKey:k];
+                if (at < keys.count) { [keys removeObjectAtIndex:at]; [values removeObjectAtIndex:at]; }
+            } else {
+                x.n[k] = v; x.s[k] = v == 0 ? @"" : [String stringWithFormat:@"%d", v]; x.b[k] = v == 1; x.d[k] = v;
+                if (at < keys.count) { values[at] = v; } else { [keys addObject:k]; [values addObject:v]; }
+            }
+            if (x.n.count != keys.count || x.s.count != keys.count || x.b.count != keys.count || x.d.count != keys.count) { wrong += 1; }
+            if (step % 97 == 0) {
+                UInteger i = 0; Dictionary<String *, int> *seen = x.n;
+                for (String *q in x.n) { if (![q isEqualToString:keys[i]] || x.n[q] != values[i] || seen[q] != values[i]) { wrong += 1; } i += 1; }
+                i = 0; for (String *q in x.s) { if (![q isEqualToString:keys[i]] || x.s[q].integerValue != values[i] || (values[i] == 0 && x.s[q].length != 0)) { wrong += 1; } i += 1; }
+                Array<BOOL> *flags = x.b.allValues; Array<double> *all = x.d.allValues; Array<String *> *texts = x.s.allValues;
+                for (UInteger j = 0; j < keys.count; j++) { if (flags[j] != (values[j] == 1) || all[j] != values[j] || texts[j].integerValue != values[j]) { wrong += 1; } }
+            }
+        }
+    }
+    Log(@"%d wrong, %zu left", wrong, keys.count);
+    return 0;
+}

@@ -20,6 +20,8 @@
 /// A call on its way out of the function at hand, as `sent:want:` puts it together
 @interface Outgoing : Object
 @property (strong) Target *target;
+/// What it is given, as it was written
+@property (strong) MutableArray<Expr *> *args;
 /// The parameters of the callee that are with a text
 @property (strong) MutableArray<Owner *> *owners;
 /// A text of the callee, and which of ours that is
@@ -41,7 +43,7 @@
 @implementation Outgoing
 + (Outgoing *)to:(Target *)t owners:(MutableArray<Owner *> *)owners want:(String *)want
 {
-    Outgoing *c = [[Outgoing alloc] init]; c.target = t; c.owners = owners; c.want = want; c.with = @""; c.homes = [MutableArray array];
+    Outgoing *c = [[Outgoing alloc] init]; c.target = t; c.owners = owners; c.want = want; c.with = @""; c.homes = [MutableArray array]; c.args = [MutableArray array];
     return c;
 }
 - (MutableArray<String *> *)textsFor:(String *)x
@@ -167,7 +169,8 @@
 - (Expr *)put:(Expr *)was want:(String *)want;
 - (Expr *)intoText:(Expr *)v want:(String *)want;
 - (Expr *)over:(Expr *)v old:(Expr *)old;
-- (Expr *)passed:(Expr *)was as:(String *)x of:(Target *)t;
+- (Expr *)passed:(Expr *)was as:(String *)x of:(Target *)t with:(Array<Expr *> *)args;
+- (Expr *)asked:(String *)x of:(Target *)t with:(Array<Expr *> *)args own:(String *)own;
 - (NamePair)through:(Expr *)e;
 - (Expr *)sent:(Expr *)e want:(String *)want;
 - (Expr *)unknown:(Expr *)e with:(Array<Expr *> *)args want:(String *)want;
@@ -1002,8 +1005,30 @@
     if ([v.name isEqualToString:@"Wyve$Names"] && [v.selector isEqualToString:@"put:into:"]) { return [Parts call:v.name selector:@"set:over:into:" with:all]; }
     return v;
 }
+/// What `@bounds` asks for of the pointer `x`, from the arguments: `n`, or `rows * columns`. `nil` if that is as many as `own` has, or if nothing is said
+- (Expr *)asked:(String *)x of:(Target *)t with:(Array<Expr *> *)args own:(String *)own
+{
+    // the library asks for no more than there is
+    if ([t.iface hasPrefix:@"Wyve$"] || [t.iface hasPrefix:@"WYV"]) { return nil; }
+    Sig *s = t.sig; String *n = @"";
+    for (Named *i in self.program.interfaces) { if ([i.name isEqualToString:t.iface]) { for (Sig *o in i.sigs) { if (o.isMethod == s.isMethod && [o.selector isEqualToString:s.selector]) { s = o; } } } }
+    for (NamePair b in s.contracts.bounds) { if ([b.first isEqualToString:x]) { n = b.second; } }
+    if (n.length == 0) { return nil; }
+    Expr *all = nil;
+    for (String *w in [[n stringByReplacingOccurrencesOfString:@" " withString:@""] componentsSeparatedByString:@"*"]) {
+        Expr *one = nil;
+        for (UInteger i = 0; i < args.count && i < s.params.count; i++) { if ([s.params[i].name isEqualToString:w]) { one = args[i]; } }
+        if (!one) { return nil; }
+        if ([Bodies any:one is:^BOOL(Expr *e) { return e.kind == SendExpr || e.kind == BlockExpr || (e.kind == CallExpr && ![e.name hasPrefix:@"^"] && ![e.name hasPrefix:@"#"]); }]) {
+            [self refuse:[String stringWithFormat:@"give what `%@` gets a name first: it says how long the array for `%@` has to be, and is asked twice", w, x]]; return nil;
+        }
+        all = all ? [Expr make:Mul of:all and:one] : one;
+    }
+    if (all.kind == VarExpr) { if ([all.name isEqualToString:[own stringByAppendingString:@".count"]] || [all.name isEqualToString:[own stringByAppendingString:@".length"]]) { return nil; } }
+    return all;
+}
 /// The array `a` for the parameter `x` of `t`, if that takes only a pointer: how many there are comes as a number, if at all. Or `nil`
-- (Expr *)passed:(Expr *)was as:(String *)x of:(Target *)t
+- (Expr *)passed:(Expr *)was as:(String *)x of:(Target *)t with:(Array<Expr *> *)args
 {
     // `self.bytes + n`: the array from its element `n` on
     Expr *a = was; Expr *n = nil;
@@ -1020,7 +1045,10 @@
         if (part.kind == BinaryExpr && part.op == WrapAdd) {
             Expr *start = part.parts[0]; Expr *many = part.parts[1];
             // `many - (many - n)` is `n`, and stops where the array has fewer
-            if (n) { Expr *k = [self expression:n]; start = [Expr make:Add of:start and:[Expr make:Sub of:many and:[Expr make:Sub of:many and:k]]]; }
+            Expr *room = [self asked:x of:t with:args own:n ? @"" : a.kind == VarExpr ? a.name : @""];
+            if ([self failed]) { return was; }
+            if (n) { Expr *k = [self expression:n]; Expr *left = [Expr make:Sub of:many and:k]; start = [Expr make:Add of:start and:[Expr make:Sub of:many and:left]]; many = left; }
+            if (room) { start = [Expr make:Add of:start and:[Expr make:Mul of:[Parts number:0] and:[Expr make:Sub of:many and:[self expression:room]]]]; }
             return [Expr make:Add of:all.parts[0] and:start];
         }
     }
@@ -1061,6 +1089,7 @@
     if (!t) { return [self unknown:e with:args want:want]; }
     if (args.count != t.sig.params.count) { return e; }
     MutableArray<Owner *> *owners = [self parametersOf:t]; Outgoing *c = [Outgoing to:t owners:owners want:want]; MutableArray<Expr *> *out = [MutableArray array];
+    [c.args addObjectsFromArray:args];
     if (t.this) { if (![self give:t.this as:@"self" of:c out:out]) { return e; } }
     for (UInteger i = 0; i < args.count; i++) { if (![self give:args[i] as:t.sig.params[i].name of:c out:out]) { return e; } }
     if ([self failed]) { return e; }
@@ -1081,7 +1110,7 @@
 /// `a` for the parameter `x`, and which text it is with. NO if that cannot be
 - (BOOL)give:(Expr *)a as:(String *)x of:(Outgoing *)c out:(MutableArray<Expr *> *)out
 {
-    Target *t = c.target; Expr *part = [self passed:a as:x of:t];
+    Target *t = c.target; Expr *part = [self passed:a as:x of:t with:c.args];
     if ([self failed]) { return NO; }
     if (part) { [out addObject:part]; return YES; }
     Owner *d = nil;

@@ -218,6 +218,11 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     String *name = [self.name stringByReplacingOccurrencesOfString:@"$" withString:@"_"]; BOOL isText = [self hasTexts]; BOOL isBool = [self.name isEqualToString:@"BOOL"];
     String *of = isText ? @"Wyve$String *" : self.name; String *whose = [@"Wyve$Keyed$" stringByAppendingString:name]; String *values = [@"Wyve$List$" stringByAppendingString:name];
     String *all = [text stringByReplacingOccurrencesOfString:@"Wyve$Keyed" withString:whose];
+    // a value is moved as it is, and one whose key goes has nothing to give back but a string
+    String *moves = isText ? @"[Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 16] at:values offset:to * 16]; [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 16 + 8] at:values offset:to * 16 + 8];"
+        : @"[Wyve$List in:other at:to put:[Wyve$List in:other at:i]];";
+    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 8] at:values offset:to * 8];" withString:moves];
+    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] leave:k - 1];" withString:isText ? @"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:@\"\"];" : @""];
     all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List " withString:[String stringWithFormat:@"[%@ ", values]];
     all = [all stringByReplacingOccurrencesOfString:@"    [Wyve$Heap there:e & 72057594037927935];\n" withString:@""];
     all = [all stringByReplacingOccurrencesOfString:@"value:(Wyve$UInt64)e" withString:[String stringWithFormat:@"value:(%@)e", of]];
@@ -228,7 +233,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)d from:(Wyve$Dictionary<%@> *)xs", of]];
     [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:xs[k]]; } return d;", whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$MutableDictionary<%@> *)copied:(Wyve$UInt64)d", of]];
-    [does addObject:[String stringWithFormat:@"Wyve$MutableDictionary<%@> *made = [Wyve$MutableDictionary dictionary]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { made[[%@ in:d at:i]] = [%@ in:[Wyve$Heap readUInt64:d offset:16] at:i]; } return made;", of, whose, whose, values]];
+    [does addObject:[String stringWithFormat:@"Wyve$MutableDictionary<%@> *made = [Wyve$MutableDictionary dictionary]; [%@ settle:d]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { made[[%@ in:d at:i]] = [%@ in:[Wyve$Heap readUInt64:d offset:16] at:i]; } return made;", of, whose, whose, whose, values]];
     if (!isText && !isBool) {
         [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d add:(%@)e to:(Wyve$String *)key", of]];
         [does addObject:[String stringWithFormat:@"%@ old = [%@ in:d get:key]; old += e; [%@ in:d put:key value:old];", of, whose, whose]];
