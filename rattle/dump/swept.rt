@@ -94,6 +94,21 @@ pub fn written(folder: &str, at: usize, path: &str) {
                 }
                 None => made("-- known", None, &mut after),
             }
+            for arm in [false, true] {
+                made("-- nested", wyve::nest::nested(c, b, arm), &mut after);
+            }
+            match wyve::nest::flat(c, b) {
+                Some(u) => {
+                    text("-- flat", &mut after);
+                    u.fits.iter().for_each(|e| value(e, &mut after));
+                    code(&u.first, &mut after);
+                    value(&u.test, &mut after);
+                    code(&u.body, &mut after);
+                    code(&u.last, &mut after);
+                }
+                None => made("-- flat", None, &mut after),
+            }
+            made("-- placed", wyve::most::placed(f, c, b, &|| Code::While(c.clone(), Box::new(b.clone()))), &mut after);
             text("-- up to", &mut after);
             match up_to(c, b) {
                 Some(u) => {

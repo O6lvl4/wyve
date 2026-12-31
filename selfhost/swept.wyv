@@ -10,6 +10,8 @@
 #import "Bounding.wyv"
 #import "Freed.wyv"
 #import "Smalls.wyv"
+#import "Nests.wyv"
+#import "Placed.wyv"
 
 @interface Shown
 + (void)made:(String *)name code:(Array<Code *> *)all;
@@ -58,6 +60,11 @@
     Anew *a = [Sweeping alone:c body:w.body];
     if (a) { [Writer text:@"-- alone"]; [Shown values:a.fits]; [Writer codes:a.first]; [Writer codes:a.body]; [Writer codes:a.last]; } else { [Shown none:@"-- alone"]; }
     [Shown small:c body:w.body];
+    for (BOOL isArm in @[NO, YES]) { Code *r = [Nests nested:c body:w.body isArm:isArm]; if (r) { [Shown made:@"-- nested" code:@[r]]; } else { [Shown none:@"-- nested"]; } }
+    Anew *l = [Nests flat:c body:w.body];
+    if (l) { [Writer text:@"-- flat"]; [Shown values:l.fits]; [Writer codes:l.first]; [Writer value:l.test]; [Writer codes:l.body]; [Writer codes:l.last]; } else { [Shown none:@"-- flat"]; }
+    Code *m = [Placed in:f while:c body:w.body];
+    if (m) { [m.otherwise addObject:[Swept repeat:c body:w.body]]; [Shown made:@"-- placed" code:@[[Asking when:c then:@[m]]]]; } else { [Shown none:@"-- placed"]; }
     UpTo *t = [Sweeping upTo:c body:w.body];
     if (!t) { [Shown none:@"-- up to"]; return; }
     [Writer text:@"-- up to"]; [Writer value:t.least]; if (t.from) { [Writer value:t.from]; }
