@@ -1265,8 +1265,9 @@ impl Program {
     pub fn measured(mut self) -> Program {
         let names: Vec<String> = self.ifaces.iter().map(|i| i.0.clone()).collect();
         for (_, defs, _) in self.impls.iter_mut() {
-            for (_, b) in defs.iter_mut() {
+            for (d, b) in defs.iter_mut() {
                 let mut not = names.clone();
+                not.extend(d.params.iter().filter(|p| matches!(&p.ty, Type::Record(t, false, _) if !t.starts_with("Wyve$") && !t.starts_with('#') && !t.contains(' '))).map(|p| p.name.clone()));
                 of_struct(b, &mut not);
                 *b = lengths_in(&not, b);
             }
