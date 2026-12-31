@@ -6,6 +6,7 @@ use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know
 use crate::bits::without_counting;
 use crate::freed::{known_loop, known_nest};
 use crate::halved::halved;
+use crate::signs::one_question;
 use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
@@ -1263,6 +1264,14 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
         }
     }
     crate::parallel::opened(&mut out);
+    // the last, as what is known to be within by now has no question that could stand for the others
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            if f.accel.is_none() {
+                f.body = one_question(&f.body);
+            }
+        }
+    }
     out
 }
 
