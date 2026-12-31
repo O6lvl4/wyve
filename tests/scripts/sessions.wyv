@@ -84,7 +84,8 @@ const UInteger together = 4;
 {
     String *to = [self.folder stringByAppendingString:@".said"]; String *file = [self.folder stringByAppendingString:@".sh"];
     // both may be said by the way from here
-    BOOL there = [[String stringWithFormat:@"export REPO=\"$PWD\"\ncase %@ in /*) W=%@;; *) W=\"$PWD\"/%@;; esac\nexport MallocScribble=1 MallocPreScribble=1 MALLOC_PERTURB_=165\nwyvec() { \"$W\" \"$@\"; }\ncd %@\n%@\n", [Shell quoted:self.wyvec], [Shell quoted:self.wyvec], [Shell quoted:self.wyvec], [Shell quoted:self.folder], command] writeToFile:file];
+    // no MALLOC_PERTURB_ for Linux: it writes to all memory that is asked for, and some of these ask for much more than they use
+    BOOL there = [[String stringWithFormat:@"export REPO=\"$PWD\"\ncase %@ in /*) W=%@;; *) W=\"$PWD\"/%@;; esac\nexport MallocScribble=1 MallocPreScribble=1\nwyvec() { \"$W\" \"$@\"; }\ncd %@\n%@\n", [Shell quoted:self.wyvec], [Shell quoted:self.wyvec], [Shell quoted:self.wyvec], [Shell quoted:self.folder], command] writeToFile:file];
     int status = there ? [System run:[String stringWithFormat:@"bash %@ > %@ 2>&1 < /dev/null", [Shell quoted:file], [Shell quoted:to]]] : 256;
     int code = (status & 127) != 0 ? 128 + (status & 127) : (status >> 8) & 255; String *said = [Programs read:to];
     MutableArray<String *> *lines = [said componentsSeparatedByString:@"\n"]; if (lines[lines.count - 1].length == 0) { [lines removeLastObject]; }
