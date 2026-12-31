@@ -16,7 +16,7 @@ if sys.platform == "linux":
 
 def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
-    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
+    if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args[:3], "--release", *args[3:])
     if args[:2] == (WYVEC, "run"): args = [a for a in args if a != "--quick"]
     # far more than any takes alone: on the machines of CI up to sixteen run at the same time on four cores
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=600, env={**os.environ, **env})
