@@ -1,7 +1,7 @@
 // The keys of a dictionary of objects are those from when the loop began, whatever happens to the dictionary in it.
 @interface Item : Object
 @property int v;
-@property (strong) MutableDictionary<String *, Item *> *in;
+@property (strong) MutableDictionary<String *, Item *> *inner;
 @end
 @implementation Item
 @end
@@ -76,19 +76,19 @@ int main(void)
     for (int i = 0; i < 6; i++) { d[[String stringWithFormat:@"k%d", i]] = [[Item alloc] init]; }
     for (String *k in d.allKeys) { n += 1; [d removeObjectForKey:k]; }
     Log(@"a variable: %d rounds, %zu left", n, d.count);
-    Item *root = [[Item alloc] init]; root.in = [MutableDictionary dictionary]; int sum = 0; n = 0;
+    Item *root = [[Item alloc] init]; root.inner = [MutableDictionary dictionary]; int sum = 0; n = 0;
     for (int i = 0; i < 4; i++) {
-        Item *a = [[Item alloc] init]; a.in = [MutableDictionary dictionary]; root.in[[String stringWithFormat:@"p%d", i]] = a;
-        for (int j = 0; j < 3; j++) { Item *x = [[Item alloc] init]; x.v = 10 * i + j; a.in[[String stringWithFormat:@"c%d", j]] = x; }
+        Item *a = [[Item alloc] init]; a.inner = [MutableDictionary dictionary]; root.inner[[String stringWithFormat:@"p%d", i]] = a;
+        for (int j = 0; j < 3; j++) { Item *x = [[Item alloc] init]; x.v = 10 * i + j; a.inner[[String stringWithFormat:@"c%d", j]] = x; }
     }
-    for (String *p in root.in.allKeys) {
-        Item *a = root.in[p];
-        for (String *c in a.in.allKeys) { sum += a.in[c].v; n += 1; if (n % 2 == 0) { continue; } [a.in removeObjectForKey:c]; }
-        if (a.in.count == 1) { [root.in removeObjectForKey:p]; }
+    for (String *p in root.inner.allKeys) {
+        Item *a = root.inner[p];
+        for (String *c in a.inner.allKeys) { sum += a.inner[c].v; n += 1; if (n % 2 == 0) { continue; } [a.inner removeObjectForKey:c]; }
+        if (a.inner.count == 1) { [root.inner removeObjectForKey:p]; }
     }
-    Log(@"%d rounds, sum %d, %zu left", n, sum, root.in.count);
+    Log(@"%d rounds, sum %d, %zu left", n, sum, root.inner.count);
     // a loop that asks for itself asks each time
-    n = 0; for (int i = 0; i < (int)root.in.allKeys.count; i++) { n += 1; if (i == 0) { [root.in removeObjectForKey:root.in.allKeys[0]]; } }
+    n = 0; for (int i = 0; i < (int)root.inner.allKeys.count; i++) { n += 1; if (i == 0) { [root.inner removeObjectForKey:root.inner.allKeys[0]]; } }
     Log(@"%d rounds that ask", n);
     return 0;
 }
