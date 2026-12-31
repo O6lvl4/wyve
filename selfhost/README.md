@@ -96,6 +96,23 @@ wrong in it, so `dump proved` changes one thing in some of its functions, and [`
 After that a program is one [`Linked`](Linked.wyv), all that has a symbol. [`Unused.wyv`](Unused.wyv) leaves out what is passed and never read, [`Alone.wyv`](Alone.wyv) finds the arrays that
 have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. `last.py` compares these, too.
 
+## The optimizer
+
+[`Rounds.wyv`](Rounds.wyv) looks at each loop and asks who takes it. [`Halves.wyv`](Halves.wyv), [`Freed.wyv`](Freed.wyv) and [`Smalls.wyv`](Smalls.wyv) take some, and the sweeps the rest: these write a loop over
+arrays so that nothing in its rounds can stop the program, and LLVM can do several at once.
+
+- [`Sweep.wyv`](Sweep.wyv) has what is known of a loop, and makes a round of it that cannot stop.
+- [`Sweeping.wyv`](Sweeping.wyv) has the loops: what is asked before one, and how sums, searches, and loops that go down or by two are written.
+- [`Bounding.wyv`](Bounding.wyv) is for places that are asked about once, as the largest they can be is known.
+- [`Packing.wyv`](Packing.wyv) takes sixteen rounds at a time by a function whose name says what it does, as `wyve_packed_x0_x1_add`. [`Worded.wyv`](Worded.wyv) finds the words, and
+  [`EmittedPacked.wyv`](EmittedPacked.wyv) and [`EmittedPlaces.wyv`](EmittedPlaces.wyv) write the functions.
+
+[`scripts/swept.wyv`](scripts/swept.wyv) holds each of these ways against `sweep.rt`, loop by loop, on the programs of the repository and on some made at random by [`Rows.wyv`](scripts/Rows.wyv):
+
+    wyvec exe selfhost/swept.wyv -o swept
+    wyvec exe selfhost/scripts/swept.wyv -o compare
+    ./compare swept dump 4000
+
 ## The whole way
 
 [`wyvec.wyv`](wyvec.wyv) goes from the files to the checked functions, and needs nothing from Rattle but the texts of the library in `rattle/wyve/src/sources`. [`Parsed.wyv`](Parsed.wyv) makes the

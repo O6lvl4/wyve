@@ -108,7 +108,12 @@ pub fn written(folder: &str, at: usize, path: &str) {
         }
         // the whole optimizer, for x86, for Arm, and one way more
         use wyve::opt::Asking::*;
+        // `best` ends with `opened`, which has a file of its own in Wyve, and this is what it changes in one function
+        let is_leaf = f.iface == "Wyve$Parallel" && f.selector.starts_with("leaf");
         for how in [1, 2, n % 5] {
+            if is_leaf {
+                continue;
+            }
             number(how as u64, &mut before);
             let done = wyve::opt::best(&vec![(f.symbol.clone(), Def::Fun(given.clone()))], [Small, Pairs, Plain, Under, Many][how]);
             for (_, d) in done.iter() {

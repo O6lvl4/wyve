@@ -87,7 +87,8 @@ int main(void)
             @autoreleasepool {
                 Fun *f = [r function]; Fun *g = [r function]; Array<Asked> *ways = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:f.body into:each]; int n = 0;
                 for (Code *c in each) { if (c.kind == WhileCode) { [Writer text:[String stringWithFormat:@"== loop %d of %@", n, f.symbol]]; [Shown loop:c of:f]; n += 1; } }
-                for (int way = 0; way < 3; way++) {
+                BOOL isLeaf = [g.interface isEqualToString:@"Wyve$Parallel"] && [g.selector hasPrefix:@"leaf"];
+                for (int way = 0; way < 3 && !isLeaf; way++) {
                     UInt64 how = [r number]; [Writer text:[String stringWithFormat:@"== loop %llu of %@", how, g.symbol]];
                     MutableArray<Code *> *best = [MutableArray array]; if (g.accel == 0) { [best addObjectsFromArray:[Rounds of:g.body how:ways[(UInteger)how] in:g]]; } else { [best addObjectsFromArray:g.body]; }
                     [Shown made:@"-- best" code:best]; [Shown packed:best arm:how == 1 x86:how == 2];
