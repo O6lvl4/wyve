@@ -1,0 +1,80 @@
+// Expressions and statements gone through and copied, with other names in them, and which names they use. Many files stand on this.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+
+/// Walks over statements
+@interface Walk
++ (String *)head:(String *)x;
++ (Stmt *)copy:(Stmt *)s;
++ (Expr *)rename:(String *)was to:(String *)name in:(Expr *)e;
++ (void)rename:(String *)was to:(String *)name in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (String *)rename:(String *)was to:(String *)name of:(String *)x;
++ (void)uses:(Expr *)e into:(MutableArray<String *> *)out;
++ (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (void)declares:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
+@end
+
+@implementation Walk
+/// `balls` of `balls.at.x`
++ (String *)head:(String *)x
+{
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] == '.') { return [x substringToIndex:i]; } }
+    return x;
+}
+/// Without what is in it
++ (Stmt *)copy:(Stmt *)s
+{
+    Stmt *new = [Stmt make:s.kind name:s.name line:s.line];
+    new.type = s.type; new.number = s.number; new.flag = s.flag; new.low = s.low; new.sub = s.sub;
+    if (s.kind == LogStmt) { [new.pieces addObjectsFromArray:s.pieces]; }
+    return new;
+}
++ (String *)rename:(String *)was to:(String *)name of:(String *)x { return [[Walk head:x] isEqualToString:was] ? [name stringByAppendingString:[x substringFromIndex:was.length]] : x; }
++ (Expr *)rename:(String *)was to:(String *)name in:(Expr *)e
+{
+    Expr *new = [Expr make:e.kind number:e.number];
+    new.name = e.name; new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { new.name = [Walk rename:was to:name of:e.name]; }
+    if (e.kind == BlockExpr) { for (BlockParam p in e.params) { [new.params addObject:p]; } for (Token t in e.body) { [new.body addObject:t]; } }
+    for (Expr *p in e.parts) { Expr *made = [Walk rename:was to:name in:p]; [new.parts addObject:made]; }
+    return new;
+}
+/// The same with a variable by another name
++ (void)rename:(String *)was to:(String *)name in:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        if (s.kind == AssignStmt || s.kind == SetStmt) { new.name = [Walk rename:was to:name of:s.name]; }
+        for (Expr *e in s.exprs) { Expr *made = [Walk rename:was to:name in:e]; [new.exprs addObject:made]; }
+        [Walk rename:was to:name in:s.body out:new.body]; [Walk rename:was to:name in:s.other out:new.other];
+        [out addObject:new];
+    }
+}
+/// Every name in it that may be a variable
++ (void)uses:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == VarExpr || e.kind == IndexExpr) { [out addObject:[Walk head:e.name]]; }
+    if (e.kind == CallExpr) { if ([e.name hasPrefix:@"^"]) { [out addObject:[e.name substringFromIndex:1]]; } else { [out addObject:[Walk head:e.name]]; } }
+    if (e.kind == BlockExpr) { for (Token t in e.body) { if (t.kind == WordToken) { [out addObject:t.text]; } } }
+    for (Expr *p in e.parts) { [Walk uses:p into:out]; }
+}
++ (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == AssignStmt || s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; }
+        for (Expr *e in s.exprs) { [Walk uses:e into:out]; }
+        [Walk usesAll:s.body into:out]; [Walk usesAll:s.other into:out];
+    }
+}
++ (void)declares:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        switch (s.kind) {
+            case DeclareStmt: case RecordStmt: case RecordsStmt: case BufferStmt: case GrowingStmt: case PointerStmt: case LoopStmt: [out addObject:s.name]; break;
+            default: break;
+        }
+        [Walk declares:s.body into:out]; [Walk declares:s.other into:out];
+    }
+}
+@end

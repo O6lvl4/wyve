@@ -1,7 +1,6 @@
 // The way to a value: `ps[i].xs[j]` is the name `ps.xs` and the subscripts `i` and `j`. What several passes do with it.
 
 #import "Tree.wyv"
-#import "Program.wyv"
 
 /// `name`, and the subscripts from the left
 @interface Way : Object
