@@ -1,0 +1,206 @@
+// Programs made at random with a dictionary of objects in an object, and with arrays of strings and of structs with strings in one. What nobody has any more is gone at the end of a pool.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// A dictionary: its keys in the order in which they came, and the number of the object that each has
+@interface Keep : Object
+@property (strong) MutableArray<String *> *keys;
+@property (strong) MutableArray<Integer> *values;
+- (instancetype)init;
+- (Keep *)twin;
+- (UInteger)find:(String *)key;
+- (void)set:(String *)key to:(Integer)n;
+- (void)drop:(String *)key;
+- (BOOL)has:(Integer)n;
+@end
+@implementation Keep
+- (instancetype)init { self.keys = [MutableArray array]; self.values = [MutableArray array]; return self; }
+- (Keep *)twin { Keep *k = [[Keep alloc] init]; for (UInteger i = 0; i < self.keys.count; i++) { [k.keys addObject:self.keys[i]]; [k.values addObject:self.values[i]]; } return k; }
+- (UInteger)find:(String *)key { for (UInteger i = 0; i < self.keys.count; i++) { if ([self.keys[i] isEqualToString:key]) { return i + 1; } } return 0; }
+- (void)set:(String *)key to:(Integer)n { UInteger at = [self find:key]; if (at > 0) { self.values[at - 1] = n; return; } [self.keys addObject:key]; [self.values addObject:n]; }
+- (void)drop:(String *)key { UInteger at = [self find:key]; if (at == 0) { return; } [self.keys removeObjectAtIndex:at - 1]; [self.values removeObjectAtIndex:at - 1]; }
+- (BOOL)has:(Integer)n { for (Integer v in self.values) { if (v == n) { return YES; } } return NO; }
+@end
+
+@interface KeptObjects : Object
+@property (strong) Chance *r;
+@property (strong) Keep *d;
+@property (strong) Keep *other;
+/// What the `weak` property sees, or 0
+@property Integer seen;
+@property Integer made;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (KeptObjects *)seed:(UInteger)seed;
+- (String *)word;
+- (void)show;
+- (void)step;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation KeptObjects
+- (instancetype)init { self.d = [[Keep alloc] init]; self.other = [[Keep alloc] init]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (KeptObjects *)seed:(UInteger)seed { KeptObjects *k = [[KeptObjects alloc] init]; k.r = [Chance seed:seed]; return k; }
+- (String *)word
+{
+    if (self.d.keys.count > 0 && [self.r in:50]) { return self.d.keys[[self.r below:self.d.keys.count]]; }
+    String *w = [self.r pick:@[@"", @"a", @"b", @"key", @"longer than a register is", @"longer than a register was"]]; return [String stringWithFormat:@"%@%zu", w, [self.r below:[self.r in:50] ? 3 : 40]];
+}
+- (void)show
+{
+    Integer there = [self.d has:self.seen] || [self.other has:self.seen] ? self.seen : 0; MutableString *all = [MutableString string]; [all appendFormat:@"%zu %ld:", self.d.keys.count, there];
+    for (UInteger i = 0; i < self.d.keys.count; i++) { [all appendFormat:@"%@=%ld,", self.d.keys[i], self.d.values[i]]; }
+    [self.wanted addObject:[all copy]]; [self.lines addObject:@"[T show:b];"];
+}
+- (void)step
+{
+    String *w = [self word]; UInteger at = [self.d find:w]; Keep *d = self.d;
+    switch ([self.r below:14]) {
+        case 0: case 1: case 2: case 3: case 4: self.made += 1; [self.lines addObject:[String stringWithFormat:@"b.d[@\"%@\"] = [T make:%ld];", w, self.made]]; [d set:w to:self.made]; return;
+        case 5: case 6: [self.lines addObject:[String stringWithFormat:@"[b.d removeObjectForKey:@\"%@\"];", w]]; [d drop:w]; return;
+        case 7: [self.lines addObject:[String stringWithFormat:@"Log(@\"%%d\", b.d[@\"%@\"] ? b.d[@\"%@\"].key : -1);", w, w]]; [self.wanted addObject:at > 0 ? [String stringWithFormat:@"%ld", d.values[at - 1]] : @"-1"]; return;
+        case 8: [self.lines addObject:@"c.d = [b.d mutableCopy];"]; self.other = [d twin]; return;
+        case 9: { [self.lines addObject:@"[b.d addEntriesFromDictionary:c.d];"]; Keep *o = self.other; for (UInteger i = 0; i < o.keys.count; i++) { [d set:o.keys[i] to:o.values[i]]; } return; }
+        case 10: if (at > 0) { [self.lines addObject:[String stringWithFormat:@"b.seen = b.d[@\"%@\"];", w]]; self.seen = d.values[at - 1]; } return;
+        case 11: if ([self.r in:20]) { [self.lines addObject:@"[b.d removeAllObjects];"]; self.d = [[Keep alloc] init]; } return;
+        case 12: { [self.lines addObject:@"{ auto x = b.d; b.d = c.d; c.d = x; }"]; Keep *o = self.other; self.other = d; self.d = o; return; }
+        default: [self show]; return;
+    }
+}
+- (String *)program
+{
+    for (UInteger i = 0; i < 200; i++) { [self step]; } [self show]; MutableString *out = [MutableString string];
+    [out appendString:@"@protocol Item\n"];
+    [out appendString:@"@property int key;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface One : Object <Item>\n"];
+    [out appendString:@"@property int key;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation One\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface Two : Object <Item>\n"];
+    [out appendString:@"@property (copy) String *name;\n"];
+    [out appendString:@"@property int key;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation Two\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface Box : Object\n"];
+    [out appendString:@"@property (strong) MutableDictionary<String *, id<Item>> *d;\n"];
+    [out appendString:@"@property (weak) id<Item> seen;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation Box\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface T\n"];
+    [out appendString:@"+ (id<Item>)make:(int)key;\n"];
+    [out appendString:@"+ (void)show:(Box *)b;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation T\n"];
+    [out appendString:@"+ (id<Item>)make:(int)key { if (key % 2) { Two *t = [[Two alloc] init]; t.key = key; t.name = @\"two\"; return t; } One *o = [[One alloc] init]; o.key = key; return o; }\n"];
+    [out appendString:@"+ (void)show:(Box *)b { Print(@\"%d %d:\", (int)b.d.count, b.seen ? b.seen.key : 0); for (String *k in b.d) { Print(@\"%@=%d,\", k, b.d[k].key); } Log(@\"\"); }\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"int main(void) { @autoreleasepool { Box *b = [[Box alloc] init]; Box *c = [[Box alloc] init]; b.d = [MutableDictionary dictionary]; c.d = [MutableDictionary dictionary];\n"];
+    for (String *l in self.lines) { [out appendFormat:@"@autoreleasepool { %@ }\n", l]; }
+    [out appendString:@"} return 0; }\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end
+
+/// A struct with two strings
+@interface Quad : Object
+@property Integer k;
+@property (copy) String *a;
+@property BOOL f;
+@property (copy) String *b;
+- (Quad *)twin;
+@end
+@implementation Quad
+- (instancetype)init { self.a = @""; self.b = @""; return self; }
+- (Quad *)twin { Quad *q = [[Quad alloc] init]; q.k = self.k; q.a = self.a; q.f = self.f; q.b = self.b; return q; }
+@end
+
+@interface KeptTexts : Object
+@property (strong) Chance *r;
+@property (strong) MutableArray<Quad *> *ps;
+@property (strong) MutableArray<String *> *ss;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (KeptTexts *)seed:(UInteger)seed;
+- (String *)word;
+- (void)show;
+- (void)step;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation KeptTexts
+- (instancetype)init { self.ps = [MutableArray array]; self.ss = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (KeptTexts *)seed:(UInteger)seed { KeptTexts *k = [[KeptTexts alloc] init]; k.r = [Chance seed:seed]; return k; }
+- (String *)word
+{
+    UInteger how = [self.r below:5]; UInteger n = how == 0 ? 0 : how == 1 ? 1 : how == 2 ? 3 : how == 3 ? 20 : 60; MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < n; i++) { [out appendString:[self.r pick:@[@"a", @"b", @"c", @"d", @"e", @"f", @"g", @"h"]]]; }
+    return [out copy];
+}
+- (void)show
+{
+    MutableString *all = [MutableString string]; [all appendFormat:@"%zu %zu:", self.ps.count, self.ss.count];
+    for (Quad *p in self.ps) { [all appendFormat:@"%ld%@%d%@,", p.k, p.a, p.f, p.b]; }
+    for (UInteger i = 0; i < self.ss.count; i++) { [all appendFormat:@"%@;", self.ss[i]]; }
+    [self.wanted addObject:[all copy]]; [self.lines addObject:@"[T show:n];"];
+}
+- (void)step
+{
+    UInteger what = [self.r below:14]; String *w = [self word]; Quad *q = [[Quad alloc] init]; q.k = (Integer)[self.r below:100]; q.a = w; q.f = [self.r in:50]; q.b = [self word]; String *lit = [String stringWithFormat:@"(P){%ld, @\"%@\", %@, @\"%@\"}", q.k, q.a, q.f ? @"YES" : @"NO", q.b];
+    if (what < 2 || self.ps.count == 0 || self.ss.count == 0) { [self.lines addObject:[String stringWithFormat:@"[n.ps addObject:%@]; [n.ss addObject:@\"%@\"];", lit, w]]; [self.ps addObject:q]; [self.ss addObject:w]; return; }
+    UInteger i = [self.r below:self.ps.count]; UInteger j = [self.r below:self.ss.count]; String *s = self.ss[j];
+    switch (what) {
+        case 2: [self.lines addObject:[String stringWithFormat:@"[n.ps insertObject:%@ atIndex:%zu];", lit, i]]; [self.ps insertObject:q atIndex:i]; return;
+        case 3: [self.lines addObject:[String stringWithFormat:@"[n.ps removeObjectAtIndex:%zu];", i]]; [self.ps removeObjectAtIndex:i]; return;
+        case 4: [self.lines addObject:[String stringWithFormat:@"n.ps[%zu].b = @\"%@\";", i, w]]; self.ps[i].b = w; return;
+        case 5: { [self.lines addObject:[String stringWithFormat:@"n.ps[%zu] = n.ps[0];", i]]; Quad *first = [self.ps[0] twin]; self.ps[i] = first; return; }
+        case 6: { [self.lines addObject:[String stringWithFormat:@"[n.ps addObject:n.ps[%zu]];", i]]; Quad *one = [self.ps[i] twin]; [self.ps addObject:one]; return; }
+        case 7: [self.lines addObject:[String stringWithFormat:@"[n.ss insertObject:n.ss[%zu] atIndex:0];", j]]; [self.ss insertObject:s atIndex:0]; return;
+        case 8: {
+            [self.lines addObject:[String stringWithFormat:@"[n.ss removeObject:@\"%@\"];", s]]; MutableArray<String *> *left = [MutableArray array];
+            for (UInteger k = 0; k < self.ss.count; k++) { if (![self.ss[k] isEqualToString:s]) { [left addObject:self.ss[k]]; } }
+            self.ss = left; return;
+        }
+        case 9: [self.lines addObject:[String stringWithFormat:@"n.ss[%zu] = [n.ss[%zu] stringByAppendingString:n.ps[%zu].a];", j, j, i]]; self.ss[j] = [s stringByAppendingString:self.ps[i].a]; return;
+        case 10: [self.lines addObject:@"[n.ss removeLastObject];"]; [self.ss removeLastObject]; return;
+        case 11: [self.lines addObject:@"{ N *m = [T twin:n]; [m.ps removeAllObjects]; [m.ss addObject:@\"zz\"]; }"]; return;
+        case 12: [self.lines addObject:@"n.ps = [n.ps mutableCopy];"]; return;
+        default: [self show]; return;
+    }
+}
+- (String *)program
+{
+    for (UInteger i = 0; i < 200; i++) { [self step]; } [self show]; MutableString *out = [MutableString string];
+    [out appendString:@"@interface P : Struct\n"];
+    [out appendString:@"@property int k;\n"];
+    [out appendString:@"@property String *a;\n"];
+    [out appendString:@"@property BOOL f;\n"];
+    [out appendString:@"@property String *b;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation P\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface N : Object\n"];
+    [out appendString:@"@property (strong) MutableArray<P> *ps;\n"];
+    [out appendString:@"@property (strong) MutableArray<String *> *ss;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation N\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface T\n"];
+    [out appendString:@"+ (void)show:(N *)n;\n"];
+    [out appendString:@"+ (N *)twin:(N *)n;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation T\n"];
+    [out appendString:@"+ (void)show:(N *)n { Print(@\"%d %d:\", (int)n.ps.count, (int)n.ss.count); for (P p in n.ps) { Print(@\"%d%@%d%@,\", p.k, p.a, p.f, p.b); } for (String *s in n.ss) { Print(@\"%@;\", s); } Log(@\"\"); }\n"];
+    [out appendString:@"+ (N *)twin:(N *)n { N *m = [[N alloc] init]; @autoreleasepool { m.ps = [n.ps mutableCopy]; m.ss = [n.ss mutableCopy]; } return m; }\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"int main(void) { @autoreleasepool { N *n = [[N alloc] init]; n.ps = [MutableArray array]; n.ss = [MutableArray array];\n"];
+    for (String *l in self.lines) { [out appendFormat:@"%@\n", l]; }
+    [out appendString:@"} return 0; }\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end

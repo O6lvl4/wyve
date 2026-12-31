@@ -1,0 +1,195 @@
+// Programs made at random with methods where one name stands for variables of different types, in blocks and pools beside and inside each other.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+typedef enum { IntShadow, DoubleShadow, TextShadow, StructShadow, ArrayShadow, GrowingShadow, MutableTextShadow, KeyedShadow, ByteShadow } ShadowKind;
+
+/// A variable, and what is in it
+@interface Shadow : Object
+@property (copy) String *name;
+@property ShadowKind kind;
+/// Of a `double` what is before `.25`
+@property Integer number;
+@property (copy) String *text;
+@property (strong) MutableArray<Integer> *items;
+/// In how many pools it was declared
+@property UInteger level;
+- (instancetype)init;
++ (Shadow *)called:(String *)name kind:(ShadowKind)kind;
+- (void)take:(Shadow *)other;
+@end
+@implementation Shadow
+- (instancetype)init { self.name = @""; self.text = @""; self.items = [MutableArray array]; return self; }
++ (Shadow *)called:(String *)name kind:(ShadowKind)kind { Shadow *s = [[Shadow alloc] init]; s.name = name; s.kind = kind; return s; }
+- (void)take:(Shadow *)other { self.number = other.number; self.text = other.text; MutableArray<Integer> *new = [MutableArray array]; for (UInteger i = 0; i < other.items.count; i++) { [new addObject:other.items[i]]; } self.items = new; }
+@end
+
+/// One method, with what it prints
+@interface Shading : Object
+@property (strong) Chance *r;
+/// `self.found`, `self.bytes` and `self.names`
+@property (strong) MutableArray<Shadow *> *found;
+@property (strong) MutableArray<Integer> *bytes;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+@property UInteger loops;
+@property UInteger level;
+- (instancetype)init;
++ (Shading *)by:(Chance *)r;
+- (void)line:(String *)l;
+- (void)show:(Shadow *)x;
+- (Shadow *)make:(String *)x kind:(ShadowKind)k;
+- (void)change:(Shadow *)x;
+- (void)scope:(UInteger)depth seen:(Array<Shadow *> *)before;
+/// The struct `C1` with this method, and the statements that make one and call it
+- (String *)declared:(UInteger)i;
+- (String *)called:(UInteger)i;
+@end
+@implementation Shading
+- (instancetype)init { self.found = [MutableArray array]; self.bytes = [MutableArray array]; self.names = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Shading *)by:(Chance *)r
+{
+    Shading *s = [[Shading alloc] init]; s.r = r;
+    for (UInteger i = 0; i < 3; i++) {
+        Shadow *f = [Shadow called:@"" kind:StructShadow]; f.number = (Integer)[r below:100]; f.text = [String stringWithFormat:@"f%zu", i]; UInteger many = 1 + [r below:3]; for (UInteger k = 0; k < many; k++) { [f.items addObject:(Integer)[r below:50]]; }
+        [s.found addObject:f]; [s.names addObject:[String stringWithFormat:@"q%zu%zu", i, [r below:9]]];
+    }
+    for (UInteger i = 0; i < 4; i++) { [s.bytes addObject:(Integer)[r below:256]]; }
+    return s;
+}
+- (void)line:(String *)l { [self.lines addObject:l]; }
+- (void)show:(Shadow *)x
+{
+    String *n = x.name;
+    switch (x.kind) {
+        case IntShadow: case ByteShadow: [self line:[String stringWithFormat:@"Log(@\"%%d\", (int)%@);", n]]; [self.wanted addObject:[String stringWithFormat:@"%ld", x.number]]; return;
+        case DoubleShadow: [self line:[String stringWithFormat:@"Log(@\"%%.2f\", %@);", n]]; [self.wanted addObject:[String stringWithFormat:@"%ld.25", x.number]]; return;
+        case TextShadow: case MutableTextShadow: [self line:[String stringWithFormat:@"Log(@\"%%@ %%zu\", %@, %@.length);", n, n]]; [self.wanted addObject:[String stringWithFormat:@"%@ %zu", x.text, x.text.length]]; return;
+        case StructShadow: [self line:[String stringWithFormat:@"Log(@\"%%d %%@ %%d %%zu\", %@.k, %@.n, %@.xs[0], %@.xs.count);", n, n, n, n]]; [self.wanted addObject:[String stringWithFormat:@"%ld %@ %ld %zu", x.number, x.text, x.items[0], x.items.count]]; return;
+        case ArrayShadow: case GrowingShadow: {
+            MutableString *all = [MutableString string]; for (UInteger i = 0; i < x.items.count; i++) { [all appendFormat:@"%@%ld", i == 0 ? @"" : @",", x.items[i]]; }
+            [self line:[String stringWithFormat:@"Log(@\"%%@ %%zu\", [%@ componentsJoinedByString:@\",\"], %@.count);", n, n]]; [self.wanted addObject:[String stringWithFormat:@"%@ %zu", [all copy], x.items.count]]; return;
+        }
+        case KeyedShadow: [self line:[String stringWithFormat:@"Log(@\"%%d %%zu\", %@[@\"a\"], %@.count);", n, n]]; [self.wanted addObject:[String stringWithFormat:@"%ld 1", x.number]]; return;
+    }
+}
+- (Shadow *)make:(String *)x kind:(ShadowKind)k
+{
+    Chance *r = self.r; UInteger i = [r below:3]; UInteger j = [r below:4]; Integer n = 1 + (Integer)[r below:59]; UInteger how = [r below:3]; Shadow *s = [Shadow called:x kind:k]; s.level = self.level; s.number = n; Shadow *f = self.found[i];
+    switch (k) {
+        case IntShadow:
+            if (how == 0) { [self line:[String stringWithFormat:@"int %@ = %ld;", x, n]]; }
+            else if (how == 1) { [self line:[String stringWithFormat:@"int %@ = self.found[%zu].k;", x, i]]; s.number = f.number; }
+            else { [self line:[String stringWithFormat:@"int %@ = %ld; %@ += (int)self.bytes[%zu];", x, n, x, j]]; s.number = n + self.bytes[j]; }
+            break;
+        case ByteShadow: [self line:[String stringWithFormat:@"Byte %@ = self.bytes[%zu];", x, j]]; s.number = self.bytes[j]; break;
+        case DoubleShadow: [self line:[String stringWithFormat:@"double %@ = %ld.25;", x, n]]; break;
+        case TextShadow:
+            if (how == 0) { [self line:[String stringWithFormat:@"String *%@ = self.names[%zu];", x, i]]; s.text = self.names[i]; }
+            else if (how == 1) { [self line:[String stringWithFormat:@"String *%@ = self.found[%zu].n;", x, i]]; s.text = f.text; }
+            else { [self line:[String stringWithFormat:@"String *%@ = [String stringWithFormat:@\"s%%d\", %ld];", x, n]]; s.text = [String stringWithFormat:@"s%ld", n]; }
+            break;
+        case StructShadow: [self line:[String stringWithFormat:@"V %@ = self.found[%zu];", x, i]]; [s take:f]; break;
+        case ArrayShadow: [self line:[String stringWithFormat:@"Array<int> *%@ = @[@%ld, @%ld];", x, n, n + 1]]; [s.items addObject:n]; [s.items addObject:n + 1]; break;
+        case GrowingShadow:
+            if (how == 0) { [self line:[String stringWithFormat:@"MutableArray<int> *%@ = [MutableArray array]; [%@ addObject:%ld];", x, x, n]]; [s.items addObject:n]; }
+            else { [self line:[String stringWithFormat:@"MutableArray<int> *%@ = [self.found[%zu].xs mutableCopy];", x, i]]; [s take:f]; }
+            break;
+        case MutableTextShadow: [self line:[String stringWithFormat:@"MutableString *%@ = [MutableString stringWithString:@\"m\"]; [%@ appendFormat:@\"%%d\", %ld];", x, x, n]]; s.text = [String stringWithFormat:@"m%ld", n]; break;
+        case KeyedShadow: [self line:[String stringWithFormat:@"MutableDictionary<String *, int> *%@ = [MutableDictionary dictionary]; %@[@\"a\"] = %ld;", x, x, n]]; break;
+    }
+    return s;
+}
+- (void)change:(Shadow *)x
+{
+    Chance *r = self.r; Integer n = 1 + (Integer)[r below:39]; UInteger i = [r below:3]; UInteger j = [r below:4]; String *v = x.name; UInteger how = [r below:x.kind == IntShadow ? 3 : 4];
+    switch (x.kind) {
+        case IntShadow:
+            if (how == 0) { [self line:[String stringWithFormat:@"%@ += (int)self.bytes[%zu];", v, j]]; x.number += self.bytes[j]; }
+            else if (how == 1 && x.number < 100000000) { [self line:[String stringWithFormat:@"%@ = %@ * 2 + self.found[%zu].k;", v, v, i]]; x.number = x.number * 2 + self.found[i].number; }
+            else { [self line:[String stringWithFormat:@"%@ = %ld;", v, n]]; x.number = n; }
+            return;
+        case DoubleShadow: [self line:[String stringWithFormat:@"%@ = %@ + %ld;", v, v, n]]; x.number += n; return;
+        case ByteShadow: [self line:[String stringWithFormat:@"%@ = self.bytes[%zu];", v, j]]; x.number = self.bytes[j]; return;
+        case TextShadow: [self line:[String stringWithFormat:@"%@ = self.names[%zu];", v, i]]; x.text = self.names[i]; return;
+        case StructShadow:
+            if (how == 0) { [self line:[String stringWithFormat:@"%@.k = %ld;", v, n]]; x.number = n; }
+            else if (how == 1) { [self line:[String stringWithFormat:@"[%@.xs addObject:%ld];", v, n]]; [x.items addObject:n]; }
+            else if (how == 2) { [self line:[String stringWithFormat:@"%@.n = self.names[%zu];", v, i]]; x.text = self.names[i]; }
+            else { [self line:[String stringWithFormat:@"%@ = self.found[%zu];", v, i]]; [x take:self.found[i]]; }
+            return;
+        case GrowingShadow: [self line:[String stringWithFormat:@"[%@ addObject:%ld]; %@[0] = %ld;", v, n, v, n + 1]]; [x.items addObject:n]; x.items[0] = n + 1; return;
+        case MutableTextShadow: [self line:[String stringWithFormat:@"[%@ appendString:@\"z\"];", v]]; x.text = [x.text stringByAppendingString:@"z"]; return;
+        case KeyedShadow: [self line:[String stringWithFormat:@"%@[@\"a\"] += %ld;", v, n]]; x.number += n; return;
+        case ArrayShadow: return;
+    }
+}
+- (void)scope:(UInteger)depth seen:(Array<Shadow *> *)before
+{
+    Chance *r = self.r; MutableArray<Shadow *> *seen = [before mutableCopy]; MutableArray<Shadow *> *own = [MutableArray array]; UInteger many = depth > 0 ? 3 + [r below:5] : 8;
+    for (UInteger s = 0; s < many; s++) {
+        UInteger c = depth > 0 ? [r below:100] : 90; MutableArray<String *> *free = [MutableArray array];
+        for (String *n in @[@"x", @"y", @"z"]) { BOOL there = NO; for (Shadow *v in seen) { if ([v.name isEqualToString:n]) { there = YES; } } if (!there) { [free addObject:n]; } }
+        if (c < 40 && free.count > 0) { Shadow *new = [self make:free[[r below:free.count]] kind:(ShadowKind)[r below:9]]; [seen addObject:new]; [own addObject:new]; }
+        else if (c < 65 && seen.count > 0) {
+            // a string or a struct from a pool outside is only read
+            Shadow *v = seen[[r below:seen.count]]; BOOL isFixed = v.kind == TextShadow || v.kind == StructShadow || v.kind == MutableTextShadow; if (v.level == self.level || !isFixed) { [self change:v]; }
+        }
+        else if (c < 80 && seen.count > 0) { [self show:seen[[r below:seen.count]]]; }
+        else if (depth < 3) {
+            UInteger how = [r below:4]; self.loops += 1; UInteger n = self.loops;
+            [self line:how == 0 ? @"{" : how == 1 ? @"@autoreleasepool {" : how == 2 ? @"if (self.found.count == 3) {" : [String stringWithFormat:@"for (int once%zu = 0; once%zu < 1; once%zu++) {", n, n, n]];
+            if (how == 1) { self.level += 1; } [self scope:depth + 1 seen:seen]; if (how == 1) { self.level -= 1; } [self line:@"}"];
+        }
+    }
+    for (Shadow *v in own) { [self show:v]; }
+}
+- (String *)declared:(UInteger)i
+{
+    MutableString *out = [MutableString string];
+    [out appendFormat:@"@interface C%zu : Struct\n@property MutableArray<V> *found;\n@property MutableArray<Byte> *bytes;\n@property MutableArray<String *> *names;\n- (void)go;\n@end\n@implementation C%zu\n- (void)go\n{\n", i, i];
+    for (String *l in self.lines) { [out appendFormat:@"%@\n", l]; }
+    [out appendString:@"}\n@end\n"]; return [out copy];
+}
+- (String *)called:(UInteger)i
+{
+    MutableString *out = [MutableString string]; [out appendFormat:@"{ Log(@\"#%zu\"); C%zu c = [C%zu new]; ", i, i, i];
+    for (Shadow *f in self.found) { [out appendFormat:@"{ V v = [V new]; v.k = %ld; v.n = @\"%@\"; ", f.number, f.text]; for (UInteger k = 0; k < f.items.count; k++) { [out appendFormat:@"[v.xs addObject:%ld]; ", f.items[k]]; } [out appendString:@"[c.found addObject:v]; } "]; }
+    for (UInteger k = 0; k < self.bytes.count; k++) { [out appendFormat:@"[c.bytes addObject:%ld]; ", self.bytes[k]]; }
+    for (UInteger k = 0; k < self.names.count; k++) { [out appendFormat:@"[c.names addObject:@\"%@\"]; ", self.names[k]]; }
+    [out appendString:@"[c go]; }\n"]; return [out copy];
+}
+@end
+
+@interface Shadows : Object
+@property (strong) MutableArray<Shading *> *all;
+- (instancetype)init;
++ (Shadows *)seed:(UInteger)seed;
+/// Each type of variable after one of them, by the same name, in blocks or in pools: 18 seeds have all pairs.
++ (Shadows *)pairs:(UInteger)seed;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Shadows
+- (instancetype)init { self.all = [MutableArray array]; return self; }
++ (Shadows *)seed:(UInteger)seed { Shadows *s = [[Shadows alloc] init]; Chance *r = [Chance seed:seed]; for (UInteger i = 0; i < 6; i++) { Shading *one = [Shading by:r]; [one scope:0 seen:@[]]; [s.all addObject:one]; } return s; }
++ (Shadows *)pairs:(UInteger)seed
+{
+    Shadows *s = [[Shadows alloc] init]; Chance *r = [Chance seed:seed]; ShadowKind first = (ShadowKind)(seed % 9); String *how = seed / 9 % 2 == 0 ? @"{" : @"@autoreleasepool {";
+    for (UInteger i = 0; i < 9; i++) {
+        Shading *one = [Shading by:r]; ShadowKind second = (ShadowKind)i;
+        [one line:how]; Shadow *a = [one make:@"x" kind:first]; [one change:a]; [one show:a]; [one line:@"}"];
+        [one line:how]; Shadow *b = [one make:@"x" kind:second]; [one change:b]; [one show:b]; [one line:@"}"]; [s.all addObject:one];
+    }
+    return s;
+}
+- (String *)program
+{
+    MutableString *out = [MutableString string]; [out appendString:@"@interface V : Struct\n@property int k;\n@property String *n;\n@property MutableArray<int> *xs;\n@end\n@implementation V\n@end\n"];
+    for (UInteger i = 0; i < self.all.count; i++) { [out appendString:[self.all[i] declared:i]]; }
+    [out appendString:@"int main(void) { @autoreleasepool {\n"]; for (UInteger i = 0; i < self.all.count; i++) { [out appendString:[self.all[i] called:i]]; }
+    [out appendString:@"} return 0; }\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (UInteger i = 0; i < self.all.count; i++) { [out appendFormat:@"#%zu\n", i]; Shading *one = self.all[i]; for (String *l in one.wanted) { [out appendFormat:@"%@\n", l]; } } return [out copy]; }
+@end
