@@ -8,6 +8,7 @@
 #import "Ways.wyv"
 #import "Constants.wyv"
 #import "Typed.wyv"
+#import "Visible.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
 #import "Calls.wyv"
@@ -136,9 +137,9 @@
     if (k.aligns.count > 0) { [self cannot:@"@align is for kernels so far, and this uses more than a kernel may"]; return nil; }
     // these are for the statements that are not here yet
     self.narrow = self.program.narrow && ![Bare isPrelude:a.interface] && ![a.interface hasPrefix:@"Wyve$"] && ![a.interface containsString:@"any$"] && k.accel == NoAccel;
-    for (NamePair b in k.bounds) { [self.lengths addObject:(NamePair){.first = b.first, .second = b.second}]; }
+    for (NamePair b in k.bounds) { [self.seen limit:b.first by:b.second]; }
     for (Param *p in self.sig.params) {
-        if (p.isPointer) { [self.arrays addObject:(Bound){.name = p.name, .type = p.number, .isConst = p.isConst, .isAlone = p.noalias}]; continue; }
+        if (p.isPointer) { [self.seen addArray:p.name type:p.number fixed:p.isConst alone:p.noalias]; continue; }
         if (p.number == NoNumber) { continue; }
         // a parameter is a variable like any other, but for a length, which the checks go by
         BOOL isLength = NO;
@@ -146,14 +147,14 @@
             UInteger star = [Plainly star:b.second];
             if ([b.second isEqualToString:p.name] || (star > 0 && ([[b.second substringToIndex:star] isEqualToString:p.name] || [[b.second substringFromIndex:star + 1] isEqualToString:p.name]))) { isLength = YES; }
         }
-        [self declare:p.name type:p.number free:!isLength && ![p.name containsString:@"."]];
+        [self.seen declare:p.name type:p.number free:!isLength && ![p.name containsString:@"."]];
     }
     for (Fields *r in shape.structs) {
         BOOL isValue = NO;
         for (String *v in shape.values) { if ([v isEqualToString:r.name]) { isValue = YES; } }
-        if (isValue) { [self.values addObject:r]; } else { [self.records addObject:r]; }
+        if (isValue) { [self.seen addValue:r]; } else { [self.seen addRecord:r]; }
     }
-    for (String *x in shape.strings) { [self.strings addObject:[Stretch named:x in:[x stringByAppendingString:@".bytes"] from:nil length:[Ways variable:[x stringByAppendingString:@".length"]]]]; }
+    for (String *x in shape.strings) { [self.seen addString:x in:[x stringByAppendingString:@".bytes"] from:nil length:[Ways variable:[x stringByAppendingString:@".length"]]]; }
     Fun *f = [[Fun alloc] init]; MutableArray<Stmt *> *whole = [MutableArray array]; [self tables:a.body function:f out:whole];
     if ([self failed]) { return nil; }
     UInteger at = [self buffers:whole function:f]; MutableArray<Stmt *> *body = [MutableArray array];
@@ -165,19 +166,19 @@
         Buffer *b = [[Buffer alloc] init]; b.name = [String stringWithFormat:@".text%zu", i]; b.type = ByteNumber; b.count = [Val count:texts[i].length];
         String *t = texts[i]; for (UInteger j = 0; j < t.length; j++) { [b.bytes addObject:t[j]]; }
         [f.buffers addObject:b]; [self.literals addObject:(NamePair){.first = t, .second = b.name}];
-        [self.arrays addObject:(Bound){.name = b.name, .type = ByteNumber, .isConst = YES}]; [self.lengths addObject:(NamePair){.first = b.name, .second = [Code size:b.name]}];
+        [self.seen addSized:b.name type:ByteNumber fixed:YES alone:NO];
     }
     // somewhere to put a struct from a variable, for the types that turn out to need it
-    UInteger ones = self.records.count;
+    UInteger ones = self.seen.records.count;
     for (Named *s in self.program.structs) {
         Fields *r = [[Fields alloc] init]; r.name = [@".one." stringByAppendingString:s.name]; r.type = s.name; [r.all addObjectsFromArray:[self fieldsOf:s.name]];
         for (Typed t in r.all) {
             String *x = [r field:t.name];
-            [self.arrays addObject:(Bound){.name = x, .type = t.type, .isAlone = YES}]; [self.lengths addObject:(NamePair){.first = x, .second = [Code size:x]}];
+            [self.seen addSized:x type:t.type fixed:NO alone:YES];
         }
-        [self.records addObject:r];
+        [self.seen addRecord:r];
     }
-    UInteger known = self.records.count; MutableArray<Code *> *first = [MutableArray array]; [self growing:first hands:f.hands];
+    UInteger known = self.seen.records.count; MutableArray<Code *> *first = [MutableArray array]; [self growing:first hands:f.hands];
     if ([self failed]) { return nil; }
     [Looks resets:body into:self.resets]; MutableArray<Code *> *made = [MutableArray array]; Extent before = [self mark];
     if (a.hasPool) { [made addObject:[Code make:OpenCode]]; self.pools = 1; }
@@ -190,9 +191,9 @@
     } else { [f.body addObjectsFromArray:made]; }
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableSet<String *> *passed = [MutableSet set];
     for (Code *c in each) { if (c.kind == CallCode) { for (Argument *p in c.call.args) { if (p.isPointer) { [passed addObject:p.name]; } } } }
-    for (UInteger i = self.records.count; i > known; i--) { [f.records addObject:self.records[i - 1]]; }
+    for (UInteger i = self.seen.records.count; i > known; i--) { [f.records addObject:self.seen.records[i - 1]]; }
     for (UInteger i = 0; i < known; i++) {
-        Fields *r = self.records[i]; BOOL isPassed = i < ones;
+        Fields *r = self.seen.records[i]; BOOL isPassed = i < ones;
         if (!isPassed) { for (Typed t in r.all) { if ([passed containsObject:[r field:t.name]]) { isPassed = YES; } } }
         if (!isPassed) { continue; }
         [f.records addObject:r];
@@ -291,7 +292,7 @@
         case DeclareStmt: {
             if (![self isFresh:s.name]) { return; }
             [self put:[Fit fit:s.exprs[0] to:s.number] as:s.number in:s.name into:out];
-            [self declare:s.name type:s.number free:YES];
+            [self.seen declare:s.name type:s.number free:YES];
             return;
         }
         case SetStmt: [self set:s into:out]; return;
@@ -338,13 +339,13 @@
 - (void)set:(Stmt *)s into:(MutableArray<Code *> *)out
 {
     String *x = s.name; String *head = [Walk head:x];
-    for (String *f in self.fixed) { if ([f isEqualToString:head]) { [self wrong:[String stringWithFormat:@"`%@` is `const`", head]]; return; } }
-    if ([self string:x] != nil) { [self setText:s into:out]; return; }
+    for (String *f in self.seen.fixed) { if ([f isEqualToString:head]) { [self wrong:[String stringWithFormat:@"`%@` is `const`", head]]; return; } }
+    if ([self.seen string:x] != nil) { [self setText:s into:out]; return; }
     Fields *r = [self valueNamed:x];
     if (r != nil) { [self setStruct:s of:r into:out]; return; }
-    UInteger k = [self local:x];
+    UInteger k = [self.seen local:x];
     if (k == 0) { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; return; }
-    Local v = self.locals[k - 1];
+    Local v = self.seen.locals[k - 1];
     if (!v.isFree) {
         if ([self isParam:x]) { [self wrong:[String stringWithFormat:@"`%@` is a length in @bounds, so it cannot change: use a variable of your own", x]]; return; }
         [self wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", x] code:@"WVN072"];
@@ -379,7 +380,7 @@
             String *a = [r field:f.name]; [self bind:a type:f.type fixed:NO alone:YES];
             Code *c = [Code make:AllocCode]; c.level = self.pools; c.type = f.type; c.name = a; [c.values addObject:[Given size:length]]; [out addObject:c];
         }
-        [self.records addObject:r]; [self declare:length type:UInt64Number free:NO];
+        [self.seen addRecord:r]; [self.seen declare:length type:UInt64Number free:NO];
         return;
     }
     if (e.kind == CallExpr && e.parts.count == 2 && [e.selector isEqualToString:@"join:and:"] && e.parts[0].kind == VarExpr && e.parts[1].kind == VarExpr) {
@@ -415,7 +416,7 @@
             [self settle:[Fit fit:es[i] to:all[i].type] as:all[i].type in:[String stringWithFormat:@"%@.%@", x, all[i].name] into:out];
             if ([self stops]) { return; }
         }
-        [self back:m]; [self hold:x type:s.type fields:all];
+        [self back:m]; [self.seen hold:x type:s.type fields:all];
         return;
     }
     MutableArray<Top> *tops = [self written:s.type];
@@ -431,7 +432,7 @@
         }
         [self back:m];
     }
-    [self hold:x type:s.type fields:all];
+    [self.seen hold:x type:s.type fields:all];
 }
 - (void)record:(Stmt *)s into:(MutableArray<Code *> *)out
 {
@@ -457,9 +458,9 @@
     if ([type isEqualToString:@"#slot"]) {
         // what an array of numbers that grows has where the next one goes, or 0 if there is no room
         if (e.kind != VarExpr) { [self wrong:@"the name of an array is needed here"]; return; }
-        String *g = [self grown:e.name];
+        String *g = [self.seen grown:e.name];
         if (g.length == 0) { [self wrong:[String stringWithFormat:@"`%@` does not grow", e.name]]; return; }
-        Val *count = [Given size:[g stringByAppendingString:@".count"]]; [self declare:s.name type:UInt64Number free:NO];
+        Val *count = [Given size:[g stringByAppendingString:@".count"]]; [self.seen declare:s.name type:UInt64Number free:NO];
         Code *c = [Code when:[Val compare:UInt64Number with:Less of:count and:[self room:e.name]]];
         [c.body addObject:[Given size:s.name to:[Val load:UInt64Number from:e.name length:[Code size:e.name] at:count]]]; [c.otherwise addObject:[Given size:s.name to:[Val count:0]]];
         [out addObject:c];
@@ -469,24 +470,24 @@
 }
 - (void)grow:(Stmt *)s into:(MutableArray<Code *> *)out
 {
-    if ([s.type isEqualToString:@"fixed"]) { [self fix:s.name]; return; }
+    if ([s.type isEqualToString:@"fixed"]) { [self.seen fix:s.name]; return; }
     Expr *room = s.exprs[0]; BOOL isFull = room.kind == CallExpr && room.parts.count == 1 && [room.name isEqualToString:@"#zeros"];
     if (isFull) { room = room.parts[0]; }
     String *x = s.name; Expr *made = [Expr call:s.type selector:@"alloc:"]; [made.parts addObject:room]; [self name:x array:made of:s.type into:out];
     if ([self stops]) { return; }
     String *count = [x stringByAppendingString:@".count"]; Val *many = [Val count:0];
     if (isFull) { many = [Given size:[x stringByAppendingString:@".length"]]; }
-    [self.growing addObject:(Growth){.name = x, .type = s.type, .level = self.pools}]; [self declare:count type:UInt64Number free:NO]; [out addObject:[Given size:count to:many]];
+    [self.seen addGrowing:x type:s.type level:self.pools]; [self.seen declare:count type:UInt64Number free:NO]; [out addObject:[Given size:count to:many]];
 }
 - (void)called:(Stmt *)s into:(MutableArray<Code *> *)out
 {
     Expr *e = s.exprs[0]; Extent m = [self mark];
     if (e.kind == CallExpr) {
-        for (UInteger i = self.growing.count; i > 0; i--) {
-            Growth g = self.growing[i - 1];
+        for (UInteger i = self.seen.growing.count; i > 0; i--) {
+            Growth g = self.seen.growing[i - 1];
             if ([g.name isEqualToString:e.name]) { [self called:e growing:g into:out]; [self back:m]; return; }
         }
-        if (e.parts.count == 0 && [e.selector isEqualToString:@"sort"] && [self array:e.name] > 0) { [self sort:e into:out]; return; }
+        if (e.parts.count == 0 && [e.selector isEqualToString:@"sort"] && [self.seen array:e.name] > 0) { [self sort:e into:out]; return; }
     }
     Expr *call = [self before:e into:out];
     if ([self stops]) { return; }
@@ -518,7 +519,7 @@
 {
     String *x = g.name; String *count = [x stringByAppendingString:@".count"]; String *length = [x stringByAppendingString:@".length"]; Val *room = [self room:x];
     // the elements' parts: the array, and a variable for the new value
-    MutableArray<Typed> *arrays = [MutableArray array]; MutableArray<String *> *values = [MutableArray array]; Fields *q = [self arrayOfStructs:x];
+    MutableArray<Typed> *arrays = [MutableArray array]; MutableArray<String *> *values = [MutableArray array]; Fields *q = [self.seen arrayOfStructs:x];
     if (q != nil) {
         Extent m = [self mark]; MutableArray<Expr *> *es = [self fields:g.type of:e into:out];
         if ([self stops]) { return; }
@@ -575,19 +576,19 @@
     }
     MutableArray<Expr *> *off = [MutableArray array]; String *x = [Given pointer:e offset:off];
     if (x.length == 0) { [self wrong:@"an array is needed here: its name, that plus an offset, or `[Wyve$MutableArray<…> arrayWithLength:n]`"]; return; }
-    UInteger k = [self array:x];
+    UInteger k = [self.seen array:x];
     if (k == 0) { [self wrong:[String stringWithFormat:@"`%@` is not an array", x]]; return; }
-    Bound a = self.arrays[k - 1];
+    Bound a = self.seen.arrays[k - 1];
     if (a.type != t) { [self wrong:[String stringWithFormat:@"`%@` does not hold %@", x, [Plainly shown:t]]]; return; }
     // one of its own has no other name once this returns
     if (a.isConst && ![self isOwnArray:x]) { [self wrong:[String stringWithFormat:@"`%@` is `const`, and what is returned may be written to", x]]; return; }
-    for (Fields *r in self.records) { if ([r has:x]) { [self cannot:@"returning a field of an array of structs"]; return; } }
+    for (Fields *r in self.seen.records) { if ([r has:x]) { [self cannot:@"returning a field of an array of structs"]; return; } }
     if (![self lives:x]) { return; }
-    String *n = [self lengthOf:x];
+    String *n = [self.seen lengthOf:x];
     if (n.length == 0) { [self wrong:[String stringWithFormat:@"returning `%@` needs its length: add @bounds(%@: <length parameter>)", x, x]]; return; }
     if ([Plainly star:n] > 0) { [self cannot:@"returning an array whose length is a product"]; return; }
     String *whole = n;
-    if ([self grown:x].length > 0) { whole = [x stringByAppendingString:@".count"]; } else if ([self isBound:x]) { whole = [x stringByAppendingString:@".length"]; }
+    if ([self.seen grown:x].length > 0) { whole = [x stringByAppendingString:@".count"]; } else if ([self.seen isBound:x]) { whole = [x stringByAppendingString:@".length"]; }
     if (off.count == 0) { [off addObject:[Given number:0]]; }
     if ([Fit hasCall:off[0]]) { [self cannot:@"a call in the offset: put its result in a variable first"]; return; }
     [out addObject:[Given size:@".ret.off" to:[self value:off[0] as:UInt64Number]]];
