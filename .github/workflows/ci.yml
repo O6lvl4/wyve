@@ -121,6 +121,7 @@ jobs:
           name: wyve-bin
       - uses: actions/setup-node@v4
         with:
+          # not 22: on x86 that one itself stops, half of the time, in a program that takes much memory (tests/sorting_many.wyv)
           node-version: 24
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: |

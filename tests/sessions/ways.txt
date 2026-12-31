@@ -110,6 +110,43 @@ $ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO
 $ # the functions of x86 divide as before
 > WYVE_CACHE=0 WYVE_ASK=pairs wyvec build "$REPO/tests/floor_shifts.wyv" -o a.ll; grep -cE 'ashr <4 x i32>.*(<i32 1,|<i32 2,|<i32 3,|<i32 30,)' a.ll
 32
+== eight rounds at once
+$ # nine kinds of loops, each as it is and eight at once: eight on every machine, and that with a product of 64 bits only where vectors have one
+> export WYVE_CACHE=0; for how in small pairs plain; do export WYVE_ASK=$how; f="$REPO/tests/eight_at_once.wyv"; wyvec run "$f"; wyvec build "$f" -o a.ll; grep -cF '"llvm.loop.vectorize.width", i32 8' a.ll; done
+0 wrong, 1160988 rounds
+9
+0 wrong, 1160988 rounds
+8
+0 wrong, 1160988 rounds
+8
+== whether eight rounds go at once
+>> a.wyv
+@interface T
+@vectorize(require, width: 8)
++ (Int64)steps:(Int64)to;
+@vectorize(require, width: 8)
++ (double)halves:(Int64)to;
+@end
+@implementation T
++ (Int64)steps:(Int64)to
+{
+    Int64 total = 0;
+    for (Int64 i = 1; i < to; i++) { Int64 n = i; Int64 s = 0; while (n != 1) { if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } s += 1; } total += s; }
+    return total;
+}
++ (double)halves:(Int64)to
+{
+    double total = 0.0;
+    for (Int64 i = 1; i < to; i++) { double x = (double)i; while (x > 1.0) { x = x * 0.5; } total += x; }
+    return total;
+}
+@end
+$ # a CPU without products of 64 bits in vectors takes the first one after the other
+> for how in plain small; do WYVE_ASK=$how wyvec talk a.wyv | sed 's/at once, .*/at once/; s/faster here: .*/faster here/'; done
+T_steps_: @vectorize(require) goes one round after the other, which is faster here
+T_halves_: @vectorize(require) goes eight rounds at once
+T_steps_: @vectorize(require) goes eight rounds at once
+T_halves_: @vectorize(require) goes eight rounds at once
 == near remainders
 $ export WYVE_CACHE=0; for how in plain; do export WYVE_ASK=$how; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done

@@ -213,6 +213,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property (strong) MutableArray<String *> *written;
 @property UInt64 weight;
 @property (strong) MutableArray<Count> *within;
+/// Whether eight rounds of its loop go at once: see `AtOnce`
+@property BOOL inLanes;
 /// Which of the arrays it can grow have no other name anywhere
 @property (strong) MutableArray<String *> *alone;
 @property (strong) MutableArray<Fields *> *records;
@@ -398,7 +400,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 {
     Fun *g = [[Fun alloc] init]; g.interface = self.interface; g.selector = self.selector; g.symbol = self.symbol; g.gives = self.gives; g.givesArray = self.givesArray; g.hasEffect = self.hasEffect;
     g.accel = self.accel; g.threads = self.threads; g.isTask = self.isTask; g.task = self.task; g.isHere = self.isHere; g.isApart = self.isApart; g.weight = self.weight; g.line = self.line;
-    g.peak = self.peak; g.peakSize = self.peakSize; g.peakLine = self.peakLine; g.isMarked = self.isMarked;
+    g.peak = self.peak; g.peakSize = self.peakSize; g.peakLine = self.peakLine; g.isMarked = self.isMarked; g.inLanes = self.inLanes;
     [g.params addObjectsFromArray:self.params]; [g.hands addObjectsFromArray:self.hands]; [g.also addObjectsFromArray:self.also]; [g.reads addObjectsFromArray:self.reads];
     [g.writes addObjectsFromArray:self.writes]; [g.bounds addObjectsFromArray:self.bounds]; [g.buffers addObjectsFromArray:self.buffers]; [g.body addObjectsFromArray:self.body];
     [g.written addObjectsFromArray:self.written]; [g.within addObjectsFromArray:self.within]; [g.alone addObjectsFromArray:self.alone]; [g.records addObjectsFromArray:self.records];
@@ -531,7 +533,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     [self codes:f.body]; f.accel = [self number]; f.threads = [self number]; f.isTask = [self yes]; if (f.isTask) { f.task = [self number]; }
     f.isHere = [self yes]; f.isApart = [self yes]; if (f.isApart) { [self names:f.written]; f.weight = [self number]; }
     count = [self number]; for (UInt64 i = 0; i < count; i++) { Count w = [Count new]; w.name = [self word]; w.count = [self number]; [f.within addObject:w]; }
-    [self names:f.alone]; count = [self number];
+    f.inLanes = [self yes]; [self names:f.alone]; count = [self number];
     for (UInt64 i = 0; i < count; i++) { Fields *r = [self fields]; [f.records addObject:r]; }
     f.line = [self number]; f.peak = [self number]; f.peakSize = [self number]; f.peakLine = [self number]; f.isMarked = [self yes];
     return f;
@@ -628,7 +630,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     [Writer codes:f.body]; [Writer number:f.accel]; [Writer number:f.threads]; [Writer yes:f.isTask]; if (f.isTask) { [Writer number:f.task]; }
     [Writer yes:f.isHere]; [Writer yes:f.isApart]; if (f.isApart) { [Writer names:f.written]; [Writer number:f.weight]; }
     [Writer number:f.within.count]; for (Count w in f.within) { [Writer text:w.name]; [Writer number:w.count]; }
-    [Writer names:f.alone]; [Writer number:f.records.count];
+    [Writer yes:f.inLanes]; [Writer names:f.alone]; [Writer number:f.records.count];
     for (Fields *r in f.records) { [Writer fields:r]; }
     [Writer number:f.line]; [Writer number:f.peak]; [Writer number:f.peakSize]; [Writer number:f.peakLine]; [Writer yes:f.isMarked];
 }

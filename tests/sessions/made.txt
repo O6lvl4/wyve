@@ -37,7 +37,7 @@ $ for way in four one free; do WYVE_SCATTER=$way wyvec build "$REPO/bench/blood/
 four: interleave.count", i32 4
 one: interleave.count", i32 1
 == every way out of a function frees each of its buffers
-$ wyvec build "$REPO/tests/buffers.wyv" -o a.ll; awk '/^define /{ split("", own); n = 0; run = 0 } / = call ptr @calloc/{ own[$1] = 1; n++ } /^  call void @free\(ptr /{ x = $NF; sub(/\)$/, "", x); if (x in own) run++; else print "not its own: " $0; next } /^  ret /{ if (n) { if (run != n) print run " of " n " are freed before " $0; seen += run } } { run = 0 } END { print (seen > 5) ? "all" : "too few to say" }' a.ll
+$ wyvec build "$REPO/tests/buffers.wyv" -o a.ll; awk '/^define /{ split("", own); n = 0; run = 0 } / = call ptr @(calloc|wyve_room)\(i64 %\./{ own[$1] = 1; n++ } /^  call void @free\(ptr /{ x = $NF; sub(/\)$/, "", x); if (x in own) run++; else print "not its own: " $0; next } /^  ret /{ if (n) { if (run != n) print run " of " n " are freed before " $0; seen += run } } { run = 0 } END { print (seen > 5) ? "all" : "too few to say" }' a.ll
 all
 == a `noalias` that nobody promised shows
 $ wyvec build "$REPO/tests/overlap.wyv" -o a.ll; grep -o 'ptr nocapture' a.ll | wc -l | tr -d ' '; sed 's/ptr nocapture/ptr noalias nocapture/g' a.ll > bad.ll; wyvec oracle "$REPO/tests/overlap.wyv" --ir bad.ll > said; echo $?; grep -q overlapping said && echo "it says where"

@@ -1824,6 +1824,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
+| `@vectorize(require, width: 8)` | function | Eight rounds go through an inner loop at once, though each leaves it when it is done: see [below](#rounds-that-end-at-different-times) |
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
 | `@interruptible` | both | It may be stopped anywhere, so it takes no memory, by itself or through others. For programs [without a system](#without-a-system) |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
@@ -1952,5 +1953,40 @@ measure before and after.
   comes between that and its use, it must not have been read from an array.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 
-Anything more makes it a function. Asking for `@vectorize`, `@limit` or `@profile` there is
-an error.
+Anything more makes it a function. Asking for `@limit` or `@profile` there is an error, and so is
+`@vectorize`, but for the form below.
+
+## Rounds that end at different times
+
+```objc
+@vectorize(require, width: 8)
++ (Int64)row:(Int64)size at:(double)ci;
+
+for (Int64 x = 0; x < size; x++) {
+    double cr = (double)x * 0.01 - 1.5; double zr = 0.0; double zi = 0.0; Int64 it = 0;
+    while (it < 200) {
+        double a = zr * zr; double b = zi * zi;
+        if (a + b > 4.0) { break; }
+        zi = 2.0 * zr * zi + ci; zr = a - b + cr; it += 1;
+    }
+    total += it;
+}
+```
+
+Each round of the outer loop takes another number of rounds of the inner one, so LLVM leaves such a loop as it is. With
+`@vectorize(require, width: 8)` eight of them go through the inner loop together until the last is done. The answers are the
+same to the last bit, every check stays, and where one fails the program stops as it would without this.
+
+- Ask for it where the inner loop goes round many times and works with `float` or `double`. On x86 with AVX2 fifty rounds took a
+  fifth to two thirds of the time. On Arm, and on x86 without AVX2, fifty may still take longer than before, and five hundred took
+  three to eight tenths. With ten or fewer it is often slower, up to three times, as a processor already works on several such
+  rounds side by side. Where one of eight goes on for far longer than the rest, it took up to five times as long. So measure it.
+- Whole numbers with 64 bits that are multiplied in the inner loop go one after the other on Arm, and on an x86 without AVX2,
+  where that is faster. So does everything in WebAssembly and on small processors, which have no vectors here. With
+  `WYVE_CPU=x86-64-v3` or `native` they go eight at once: counting the steps of `n * 3 + 1` took 0.80 to 0.87 of the time, and
+  from 0.64 to 1.05 with `native`. `wyvec talk` says which it is.
+- The outer loop counts up by one. A round of it takes nothing from the one before, but for what is added up after the inner loop.
+- In the inner loop there are variables, `if` and `break`, but no arrays, no calls but `sqrt`, `fabs`, `floor`, `ceil` and `trunc`, and
+  whole numbers are multiplied, divided and shifted only by known ones. Read an array before it, and store after it, into one
+  that is `restrict`.
+- What does not fit this is an error that says why.

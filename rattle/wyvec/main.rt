@@ -376,6 +376,20 @@ fn talk(dir: &Folder, prog: &Prog, ir: &str) -> S<bool> {
     for (_, d) in prog.iter() {
         let k = match d {
             Def::Kernel(k) => k,
+            Def::Fun(f) if f.lanes => {
+                let mut g = f.clone();
+                wyve::opt::in_lanes(&mut g, machine().asking);
+                let want = wyve::lanes::many(&g);
+                if want == 0 {
+                    println!("{}: @vectorize(require) goes one round after the other, which is faster here: without AVX2, vectors have no products of 64 bits. For x86, WYVE_CPU says which CPU it is for", f.symbol);
+                    continue;
+                }
+                let done = record.split("--- !").filter(|d| d.starts_with("Passed") && field(d, "Name").as_deref() == Some("Vectorized")
+                    && field(d, "Function").as_deref() == Some(f.symbol.as_str()) && field(d, "VectorizationFactor").as_deref() == Some("8")).count();
+                // on x86 it may write out the eight and then join them again, of which the record says nothing
+                println!("{}: @vectorize(require) goes eight rounds at once{}", f.symbol, if done >= want { ", each a step of LLVM's vectors" } else { ", written out by LLVM" });
+                continue;
+            }
             _ => continue,
         };
         let (width, interleave) = match &k.vectorize {
@@ -561,7 +575,8 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
             let heap = cmd == "bare-heap";
             let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, thumb, riscv, asking: if thumb || riscv { wyve::opt::Asking::Plain } else { wyve::opt::Asking::Small }, ..machine_for(false) };
             let plain = if thumb || riscv { emit::Machine { scatter: emit::Scatter::Free, mac: false, ..plain } } else { plain };
-            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
+            let own = if thumb || riscv { best(&wyve::lanes::without(&prog), plain.asking) } else { best(&prog, plain.asking) };
+            let q = emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
             text = bare::with_own_shared(&text, wyve::devices::shared_size(&module.devices));
