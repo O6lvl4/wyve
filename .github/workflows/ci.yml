@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 20
     outputs:
       passed: ${{ steps.passed.outputs.passed }}
+      less: ${{ steps.passed.outputs.less }}
+      whole: ${{ steps.passed.outputs.whole }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,8 +36,8 @@ jobs:
         run: .github/passed.sh >> "$GITHUB_OUTPUT"
       - run: |
           rattle/linux/get.sh "$RUNNER_TEMP/rattle"
-          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec
-          mkdir bin; cp out/wyvec bin/
+          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec dump
+          mkdir bin; cp out/wyvec out/dump bin/
           for t in arm64-macos aarch64-linux; do rattle/linux/cross.sh "$RUNNER_TEMP/rattle" $t bin/wyvec-$t; done
           bin/wyvec --version; tar -czf bin.tar.gz bin; sha256sum bin/*
       - uses: actions/upload-artifact@v4
@@ -49,7 +51,7 @@ jobs:
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +75,7 @@ jobs:
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
   steps:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -86,7 +88,7 @@ jobs:
   # Programs without an operating system, started in QEMU.
   bare:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -104,7 +106,7 @@ jobs:
   # Each program in WebAssembly, where an address has 32 bits.
   wasi:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -124,7 +126,7 @@ jobs:
   # The same compiler, built by rustc: it has to say what the one built by Rattle says.
   crate:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -176,10 +178,8 @@ jobs:
         with:
           name: rattle-bin
       - run: |
-          tar -xzf bin.tar.gz
-          (rattle/linux/get.sh "$RUNNER_TEMP/rattle"; rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out dump) &
+          tar -xzf bin.tar.gz; mkdir out; cp bin/dump out/
           printf '%s\n' ${{ matrix.programs }} | xargs -P 4 -I{} bin/wyvec exe selfhost/{}.wyv -o {}
-          wait $!
       - run: ${{ matrix.compare }}
 
   # The compiler in Wyve compiles itself, and once more with the result: the two have to be the same
@@ -217,7 +217,7 @@ jobs:
   # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
   race:
     needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
     runs-on: ubuntu-26.04 # clang 20 or later, the versions that speed is measured with
     steps:
       - uses: actions/checkout@v4
@@ -227,15 +227,18 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; python3 bench/race/race.py --report
 
-  # One name for all of them. The name is an old one: passed.py looks for it.
+  # One name for all of them. The name is an old one: passed.sh looks for it. It has another one where some were left out, and the branch
+  # that this goes into has not passed them either: then they still have to run on develop.
   lean-core:
+    name: ${{ needs.rattle.outputs.whole == 'false' && 'lean-core, in part' || 'lean-core' }}
     needs: [rattle, part, steps, race, bare, wasi, crate, selfhost, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
-            "success false success success success success success success success success") ;;
-            "success true skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.selfhost.result }} ${{ needs.itself.result }}" in
+            "success false false success success success success success success success success") ;;
+            "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only what holds the two compilers against each other." ;;
+            "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
