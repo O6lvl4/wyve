@@ -13,6 +13,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          sed -i 's/^int main(int/int unused_main(int/' m.c
-          for m in x86-64 x86-64-v3; do for v in before now; do clang -O3 -march=$m -w -c $v.ll -o $v.o; objcopy --redefine-sym main=other_main $v.o; clang -O2 m.c $v.o -lm -o $v; done
-          for k in 1 2; do for v in before now; do echo "row == $m $v $k, ns for 1 4 16 64 512 4096"; ./$v; done; done; done
+          for m in x86-64 x86-64-v3 native; do echo "row == $m"; clang -O3 -march=$m -ffp-contract=off -w g.c -lm -o g && ./g; done
