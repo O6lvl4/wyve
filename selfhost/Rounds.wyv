@@ -10,6 +10,7 @@
 #import "Spans.wyv"
 #import "Halves.wyv"
 #import "Freed.wyv"
+#import "Smalls.wyv"
 #import "Sweep.wyv"
 #import "Looped.wyv"
 #import "Worded.wyv"
@@ -126,6 +127,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 - (MutableArray<Code *> *)anew:(Anew *)n while:(Val *)c body:(Array<Code *> *)b;
 /// Up to the end and with it
 - (MutableArray<Code *> *)upTo:(UpTo *)u while:(Val *)c body:(Array<Code *> *)b;
+/// A number and those beside it: the loop does not have to be there three times
+- (MutableArray<Code *> *)single:(Val *)c body:(Array<Code *> *)b;
 /// The sweeps
 - (MutableArray<Code *> *)swept:(Val *)c body:(Array<Code *> *)b;
 /// A loop that adds up a few numbers in each round and stores them, if it is one for which the processor marks what does not fit, instead of `quick` if there are enough
@@ -581,7 +584,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     MutableArray<Code *> *free = [MutableArray array]; Freed *n = [Freed nest:c body:b into:free];
     if (n == nil) { return nil; }
     Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *quick = [self all:free known:none];
-    if (self.f) { [self mark:free while:c into:quick]; }
+    if (self.f) {
+        SmallLoops *s = [Smalls of:n loop:free[0] isArm:self.how == PairsAsked];
+        if (s) { Code *w = [Rounds when:[Asking is:@".small" number:1] then:s.calm otherwise:quick]; [quick removeAllObjects]; [quick addObjectsFromArray:s.first]; [quick addObject:w]; }
+        [self mark:free while:c into:quick];
+    }
     for (UInteger k = n.asks.count; k > 0; k--) { Code *w = [Rounds when:n.asks[k - 1] then:quick otherwise:@[]]; [quick removeAllObjects]; [quick addObject:w]; }
     // it is over then, if all that was so
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Rounds when:c then:quick otherwise:@[]]]; [out addObjectsFromArray:[self looked:c body:b known:none]]; return out;
@@ -654,7 +661,27 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (a) { a.test = c; MutableArray<Code *> *all = [self anew:a while:c body:b]; if (all) { return all; } }
     UpTo *t = [Sweeping upTo:c body:b];
     if (t) { return [self upTo:t while:c body:b]; }
-    return [self swept:c body:b];
+    MutableArray<Code *> *single = [self single:c body:b];
+    return single ? single : [self swept:c body:b];
+}
+- (MutableArray<Code *> *)single:(Val *)c body:(Array<Code *> *)b
+{
+    MutableArray<Code *> *free = [MutableArray array]; Freed *n = [Freed single:c body:b into:free];
+    if (!n) { return nil; }
+    SmallLoops *s = [Smalls of:n loop:free[0] isArm:self.how == PairsAsked];
+    if (!s) { return nil; }
+    MutableArray<Code *> *quick = [MutableArray array]; [quick addObjectsFromArray:s.first]; [quick addObject:[Asking when:[Asking is:@".small" number:1] then:s.calm]];
+    for (UInteger k = n.asks.count; k > 0; k--) { Code *w = [Asking when:n.asks[k - 1] then:quick]; [Asking only:w in:quick]; }
+    MutableArray<Code *> *slow = [Sweeping swept:self.f while:c body:b signs:self.how == PlainAsked pairs:self.how == PairsAsked];
+    if (slow && c.kind == CmpVal && c.type == UInt64Number && c.op == Less) {
+        // long numbers need no look at them where the processor marks what does not fit, if there are enough for that
+        BOOL marks = NO; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:slow into:each];
+        for (Code *x in each) { if (x.kind == PackedCode) { String *how = [Worded ofGroup:x.of]; if ([how hasPrefix:@"long_"] || [how hasPrefix:@"unsigned_"]) { marks = YES; } } }
+        if (marks) { Code *w = [Asking when:[Asking is:[Val make:WrapSub of:c.parts[1] and:c.parts[0]] below:[Val count:128]] then:quick]; [Asking only:w in:quick]; }
+    }
+    MutableArray<Code *> *out = [Asking one:[Asking when:c then:quick]];
+    if (slow) { [out addObjectsFromArray:slow]; } else { Learnt *none = [[Learnt alloc] init]; [out addObjectsFromArray:[self looked:c body:b known:none]]; }
+    return out;
 }
 - (MutableArray<Code *> *)looked:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
