@@ -1,0 +1,225 @@
+# isEqualToArray:, isEqual: and indexOfObject: of arrays of objects, as Foundation does, with an isEqual: of the type and without
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@property int i;
+@property (strong) MutableArray<A *> *all;
+@property (strong) MutableArray<int> *said;
+@property int how;
++ (A *)with:(int)i as:(int)n;
+@end
+@implementation A
++ (A *)with:(int)i as:(int)n { A *a = [[A alloc] init]; a.i = i; a.n = n; a.said = [MutableArray array]; return a; }
+@end
+@interface A (Same)
+- (BOOL)isEqual:(A *)o;
+@end
+@implementation A (Same)
+- (BOOL)isEqual:(A *)o
+{
+    [self.said addObject:self.i * 100 + o.i];
+    if (self.how == 1) { @autoreleasepool { A *t = [A with:77 as:o.n]; self.all = [MutableArray array]; [self.all addObject:t]; } }
+    if (self.how == 2) { @autoreleasepool { [self.all removeLastObject]; } }
+    if (self.how == 3) { @autoreleasepool { if (self.all.count < 9) { [self.all addObject:[A with:50 + (int)self.all.count as:0]]; } } }
+    return self.n == o.n;
+}
+@end
+@interface T : Struct
+@property int k;
++ (void)show:(MutableArray<A *> *)xs of:(A *)o;
++ (MutableArray<A *> *)four;
+@end
+@implementation T
++ (void)show:(MutableArray<A *> *)xs of:(A *)o { MutableString *s = [MutableString string]; for (A *x in xs) { [s appendFormat:@"%d ", x.i]; } [s appendString:@"| "]; for (int q in o.said) { [s appendFormat:@"%d ", q]; } Log(@"%@", s); }
++ (MutableArray<A *> *)four { MutableArray<A *> *xs = [MutableArray array]; [xs addObject:[A with:1 as:5]]; [xs addObject:[A with:2 as:7]]; [xs addObject:[A with:3 as:7]]; [xs addObject:[A with:4 as:5]]; return xs; }
+@end
+int main(void) {
+@autoreleasepool {
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; Log(@"%d %d", [xs isEqualToArray:[xs copy]], [xs isEqual:xs]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; Log(@"%d", [xs isEqualToArray:ys]); [T show:xs of:xs[0]]; [T show:xs of:xs[3]]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; ys[1].n = 0; Log(@"%d", [xs isEqual:ys]); [T show:ys of:xs[1]]; [T show:ys of:xs[2]]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; [ys removeLastObject]; Log(@"%d", [xs isEqualToArray:ys]); [T show:ys of:xs[0]]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = nil; Log(@"%d", [xs isEqualToArray:ys]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; xs[1].how = 1; xs[1].all = xs; Log(@"%d %zu", [xs isEqualToArray:ys], xs[1].all.count); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *a = [MutableArray array]; MutableArray<A *> *b = [MutableArray array]; Log(@"%d", [a isEqualToArray:b]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[0]; q.all = [xs mutableCopy]; Log(@"%d", [q.all isEqualToArray:xs]); [q.all removeObjectAtIndex:0]; Log(@"%d", [xs isEqual:q.all]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; if ([xs isEqualToArray:[T four]]) { Log(@"yes"); } }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; Array<A *> *l = @[xs[0], xs[1]]; Array<A *> *m = @[xs[3], xs[2]]; Log(@"%d %d", [l isEqualToArray:m], [m isEqualToArray:l]); }
+}
+    return 0;
+}
+-- gives
+1 1
+1
+1 2 3 4 | 101 
+1 2 3 4 | 404 
+0
+1 2 3 4 | 202 
+1 2 3 4 | 
+0
+1 2 3 | 
+0
+1 1
+1
+1
+0
+yes
+1 1
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@property int i;
+@property (strong) MutableArray<A *> *all;
+@property (strong) MutableArray<int> *said;
+@property int how;
++ (A *)with:(int)i as:(int)n;
+@end
+@implementation A
++ (A *)with:(int)i as:(int)n { A *a = [[A alloc] init]; a.i = i; a.n = n; a.said = [MutableArray array]; return a; }
+@end
+@interface T : Struct
+@property int k;
++ (void)show:(MutableArray<A *> *)xs of:(A *)o;
++ (MutableArray<A *> *)four;
+@end
+@implementation T
++ (void)show:(MutableArray<A *> *)xs of:(A *)o { MutableString *s = [MutableString string]; for (A *x in xs) { [s appendFormat:@"%d ", x.i]; } [s appendString:@"| "]; for (int q in o.said) { [s appendFormat:@"%d ", q]; } Log(@"%@", s); }
++ (MutableArray<A *> *)four { MutableArray<A *> *xs = [MutableArray array]; [xs addObject:[A with:1 as:5]]; [xs addObject:[A with:2 as:7]]; [xs addObject:[A with:3 as:7]]; [xs addObject:[A with:4 as:5]]; return xs; }
+@end
+int main(void) {
+@autoreleasepool {
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; Log(@"%d %d", [xs isEqualToArray:[xs copy]], [xs isEqual:xs]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; Log(@"%d", [xs isEqualToArray:ys]); [T show:xs of:xs[0]]; [T show:xs of:xs[3]]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; ys[1].n = 0; Log(@"%d", [xs isEqual:ys]); [T show:ys of:xs[1]]; [T show:ys of:xs[2]]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; [ys removeLastObject]; Log(@"%d", [xs isEqualToArray:ys]); [T show:ys of:xs[0]]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = nil; Log(@"%d", [xs isEqualToArray:ys]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *ys = [T four]; xs[1].how = 1; xs[1].all = xs; Log(@"%d %zu", [xs isEqualToArray:ys], xs[1].all.count); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; MutableArray<A *> *a = [MutableArray array]; MutableArray<A *> *b = [MutableArray array]; Log(@"%d", [a isEqualToArray:b]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[0]; q.all = [xs mutableCopy]; Log(@"%d", [q.all isEqualToArray:xs]); [q.all removeObjectAtIndex:0]; Log(@"%d", [xs isEqual:q.all]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; if ([xs isEqualToArray:[T four]]) { Log(@"yes"); } }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; Array<A *> *l = @[xs[0], xs[1]]; Array<A *> *m = @[xs[3], xs[2]]; Log(@"%d %d", [l isEqualToArray:m], [m isEqualToArray:l]); }
+}
+    return 0;
+}
+-- gives
+1 1
+0
+1 2 3 4 | 
+1 2 3 4 | 
+0
+1 2 3 4 | 
+1 2 3 4 | 
+0
+1 2 3 | 
+0
+0 4
+1
+1
+0
+0 0
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@property int i;
+@property (strong) MutableArray<A *> *all;
+@property (strong) MutableArray<int> *said;
+@property int how;
++ (A *)with:(int)i as:(int)n;
+@end
+@implementation A
++ (A *)with:(int)i as:(int)n { A *a = [[A alloc] init]; a.i = i; a.n = n; a.said = [MutableArray array]; return a; }
+@end
+@interface A (Same)
+- (BOOL)isEqual:(A *)o;
+@end
+@implementation A (Same)
+- (BOOL)isEqual:(A *)o
+{
+    [self.said addObject:self.i * 100 + o.i];
+    if (self.how == 1) { @autoreleasepool { A *t = [A with:77 as:o.n]; self.all = [MutableArray array]; [self.all addObject:t]; } }
+    if (self.how == 2) { @autoreleasepool { [self.all removeLastObject]; } }
+    if (self.how == 3) { @autoreleasepool { if (self.all.count < 9) { [self.all addObject:[A with:50 + (int)self.all.count as:0]]; } } }
+    return self.n == o.n;
+}
+@end
+@interface T : Struct
+@property int k;
++ (void)show:(MutableArray<A *> *)xs of:(A *)o;
++ (MutableArray<A *> *)four;
+@end
+@implementation T
++ (void)show:(MutableArray<A *> *)xs of:(A *)o { MutableString *s = [MutableString string]; for (A *x in xs) { [s appendFormat:@"%d ", x.i]; } [s appendString:@"| "]; for (int q in o.said) { [s appendFormat:@"%d ", q]; } Log(@"%@", s); }
++ (MutableArray<A *> *)four { MutableArray<A *> *xs = [MutableArray array]; [xs addObject:[A with:1 as:5]]; [xs addObject:[A with:2 as:7]]; [xs addObject:[A with:3 as:7]]; [xs addObject:[A with:4 as:5]]; return xs; }
+@end
+int main(void) {
+@autoreleasepool {
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = [A with:9 as:7]; Result<UInteger> *r = [xs indexOfObject:q]; Log(@"%d", r.ok ? (int)r.value : -1); [T show:xs of:q]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[2]; Log(@"%zu", [[xs indexOfObject:q] valueOr:77]); [T show:xs of:q]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = [A with:9 as:0]; Log(@"%zu", [[xs indexOfObject:q] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = nil; Log(@"%zu", [[xs indexOfObject:q] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = [A with:9 as:5]; q.how = 1; q.all = xs; Log(@"%zu %zu", [[xs indexOfObject:q] valueOr:77], q.all.count); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; Log(@"%zu", [[xs indexOfObject:xs[3]] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[1]; q.all = xs; Log(@"%zu", [[q.all indexOfObject:q] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[1]; for (int i = 0; i < 3; i++) { if ([[xs indexOfObject:q] valueOr:77] != 77) { @autoreleasepool { [xs removeObjectAtIndex:0]; } Log(@"%d %zu", i, xs.count); } } }
+}
+    return 0;
+}
+-- gives
+1
+1 2 3 4 | 901 902 
+1
+1 2 3 4 | 301 302 
+77
+77
+0 1
+0
+1
+0 3
+1 2
+2 1
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@property int i;
+@property (strong) MutableArray<A *> *all;
+@property (strong) MutableArray<int> *said;
+@property int how;
++ (A *)with:(int)i as:(int)n;
+@end
+@implementation A
++ (A *)with:(int)i as:(int)n { A *a = [[A alloc] init]; a.i = i; a.n = n; a.said = [MutableArray array]; return a; }
+@end
+@interface T : Struct
+@property int k;
++ (void)show:(MutableArray<A *> *)xs of:(A *)o;
++ (MutableArray<A *> *)four;
+@end
+@implementation T
++ (void)show:(MutableArray<A *> *)xs of:(A *)o { MutableString *s = [MutableString string]; for (A *x in xs) { [s appendFormat:@"%d ", x.i]; } [s appendString:@"| "]; for (int q in o.said) { [s appendFormat:@"%d ", q]; } Log(@"%@", s); }
++ (MutableArray<A *> *)four { MutableArray<A *> *xs = [MutableArray array]; [xs addObject:[A with:1 as:5]]; [xs addObject:[A with:2 as:7]]; [xs addObject:[A with:3 as:7]]; [xs addObject:[A with:4 as:5]]; return xs; }
+@end
+int main(void) {
+@autoreleasepool {
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = [A with:9 as:7]; Result<UInteger> *r = [xs indexOfObject:q]; Log(@"%d", r.ok ? (int)r.value : -1); [T show:xs of:q]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[2]; Log(@"%zu", [[xs indexOfObject:q] valueOr:77]); [T show:xs of:q]; }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = [A with:9 as:0]; Log(@"%zu", [[xs indexOfObject:q] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = nil; Log(@"%zu", [[xs indexOfObject:q] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = [A with:9 as:5]; q.how = 1; q.all = xs; Log(@"%zu %zu", [[xs indexOfObject:q] valueOr:77], q.all.count); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; Log(@"%zu", [[xs indexOfObject:xs[3]] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[1]; q.all = xs; Log(@"%zu", [[q.all indexOfObject:q] valueOr:77]); }
+    @autoreleasepool { MutableArray<A *> *xs = [T four]; A *q = xs[1]; for (int i = 0; i < 3; i++) { if ([[xs indexOfObject:q] valueOr:77] != 77) { @autoreleasepool { [xs removeObjectAtIndex:0]; } Log(@"%d %zu", i, xs.count); } } }
+}
+    return 0;
+}
+-- gives
+-1
+1 2 3 4 | 
+2
+1 2 3 4 | 
+77
+77
+77 4
+3
+1
+0 3
+1 2

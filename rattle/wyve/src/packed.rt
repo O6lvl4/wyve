@@ -124,8 +124,26 @@ pub fn in_groups(by: u64, how: &str) -> String {
     format!("by{by}_{how}")
 }
 
+/// Before the words where some of the arrays are one, a few places from each other: `near.0.0.0.1.0.2_x0_x1_sub_x2_add` says that `x1` is `x0` from
+/// the next place on, and `x2` from the one after that. So what one vector reads for `x2` is there already for `x0` of the next. LLVM would not see that: to it, what leaves a mark
+/// may change memory as well.
+pub fn in_one(near: &[(usize, u64)], how: &str) -> String {
+    let all: String = near.iter().map(|(of, by)| format!(".{of}.{by}")).collect();
+    format!("near{all}_{how}")
+}
+
+/// Which array each is, and how far on in it. Empty: each is an array of its own.
+pub fn near_in(how: &str) -> Vec<(usize, u64)> {
+    let Some((all, _)) = how.strip_prefix("near.").and_then(|x| x.split_once('_')) else { return Vec::new() };
+    let numbers: Vec<u64> = all.split('.').map(|x| x.parse().unwrap_or(0)).collect();
+    numbers.chunks(2).map(|x| (x[0] as usize, x[1])).collect()
+}
+
 /// How many are in a group, 1 if there are none, and the words after that.
 pub fn groups_of(how: &str) -> (usize, &str) {
+    if how.starts_with("near.") {
+        return (1, how.split_once('_').map_or(how, |x| x.1));
+    }
     for by in 2..=4usize {
         if let Some(words) = how.strip_prefix(&format!("by{by}_")) {
             return (by, words);
@@ -672,6 +690,8 @@ struct Lines {
     /// The marks of Arm that matter: of what does not fit when it is added, or as a whole number
     marks: u64,
     arm: bool,
+    /// Which array each is, and how far on in it: see `in_one`
+    near: Vec<(usize, u64)>,
     n: usize,
     /// How many are taken by one instruction
     each: usize,
@@ -854,6 +874,19 @@ impl Lines {
         self.set(&format!("load {v}, ptr {at}, align {}", self.size()))
     }
 
+    /// The vector number `k` of the array `x`, from `%i0` on or from another such name. `had` is what was read of arrays that are one.
+    fn read(&mut self, x: usize, i: &str, k: usize, had: &mut Vec<((usize, u64), String)>) -> String {
+        let Some((of, by)) = self.near.get(x).copied() else { return self.loaded_at(&format!("%x{x}"), &format!("%{i}{k}")) };
+        let place = (of, (k * self.each) as u64 + by);
+        if let Some(v) = had.iter().find(|h| h.0 == place) {
+            return v.1.clone();
+        }
+        let on = self.set(&format!("add i64 %{i}0, {}", place.1));
+        let v = self.loaded_at(&format!("%x{of}"), &on);
+        had.push((place, v.clone()));
+        v
+    }
+
     /// The first number of each of some groups from `%i + k` on, the second of each, and so on: `ld3` and its like do that at once.
     fn group(&mut self, x: &str, i: &str, by: usize) -> Vec<String> {
         let (ty, all) = (self.ty(), vector(self.each * by, self.ty()));
@@ -913,7 +946,7 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
     let arm = arm && few.is_none() && span.is_none();
-    let mut w = Lines { out: String::new(), of: kind_of(how), marks: if how.split('_').any(|w| w == WHOLE) { 134217729 } else { 134217728 }, arm, n: 0, mark: 0, span: None, each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
+    let mut w = Lines { out: String::new(), of: kind_of(how), marks: if how.split('_').any(|w| w == WHOLE) { 134217729 } else { 134217728 }, arm, n: 0, mark: 0, span: None, near: near_in(how), each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
     let words: Vec<&str> = few.or(span).or(of_others(how)).unwrap_or(groups_of(how).1).split('_').collect();
     let by = groups_of(how).0;
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
@@ -960,7 +993,7 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
 /// Sixteen structs at a time: all numbers of each field together, as `ld4` gives them, and all fields are written as they were or as they become.
 /// If something does not fit it has to stop, as what it was worked out from is written over.
 fn field_rounds(how: &str, many: usize, all: &[(usize, String)], arm: bool) -> String {
-    let mut w = Lines { out: String::new(), of: T, marks: 134217728, arm, n: 0, mark: 0, span: None, each: 4 };
+    let mut w = Lines { out: String::new(), of: T, marks: 134217728, arm, n: 0, mark: 0, span: None, near: near_in(how), each: 4 };
     let held = all.iter().flat_map(|(_, s)| s.split('_')).filter_map(|w| w.strip_prefix('c').and_then(|k| k.parse::<usize>().ok())).max().map_or(0, |k| k + 1);
     let xs: String = (0..many).map(|k| format!("ptr %x{k}, ")).collect();
     let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
@@ -1041,9 +1074,10 @@ fn structs_stored(w: &mut Lines, all: &[Vec<String>], i: &str) {
 /// What becomes of sixteen elements, from `%i0` on or from another such name. All are read before one is written, as they may be the same.
 fn sixteen(w: &mut Lines, words: &[&str], arrays: usize, by: usize, i: &str, with: &[String]) -> Vec<String> {
     let mut gives = Vec::new();
+    let mut had = Vec::new();
     for k in 0..16 / w.each {
         let at = format!("%{i}{k}");
-        let xs: Vec<String> = if by > 1 { w.group("%x0", &at, by) } else { (0..arrays).map(|x| w.loaded_at(&format!("%x{x}"), &at)).collect() };
+        let xs: Vec<String> = if by > 1 { w.group("%x0", &at, by) } else { (0..arrays).map(|x| w.read(x, i, k, &mut had)).collect() };
         gives.push(four(w, words, &xs, with));
     }
     gives
