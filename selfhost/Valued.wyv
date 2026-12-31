@@ -55,6 +55,21 @@
 @property String *inside;
 @end
 
+@interface Given
++ (Code *)size:(String *)x to:(Val *)v;
++ (Val *)size:(String *)x;
++ (Expr *)number:(UInt64)n;
++ (Expr *)index:(String *)a at:(Expr *)i;
+/// The name in `a + i`, or `@""`, and what is added in `off`, if there is something
++ (String *)pointer:(Expr *)e offset:(MutableArray<Expr *> *)off;
+/// The type in the names of the prelude's functions that there are one of for each type
++ (String *)word:(Number)t;
++ (String *)library:(String *)type;
+/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. Memory that was in use before is cleared, so
+/// more than that costs time for a short one.
++ (void)longer:(String *)length room:(Val *)room into:(MutableArray<Code *> *)out;
+@end
+
 @interface Context (Values)
 /// The name of the length that the array `x` of `t` is checked against, once its use is allowed
 - (String *)use:(String *)x as:(Number)t write:(BOOL)write;
@@ -82,6 +97,41 @@
 - (Expr *)fitted:(Expr *)e;
 - (MutableArray<Top> *)written:(String *)type;
 - (Expr *)fit:(Expr *)e from:(UInteger)from for:(Sig *)s of:(Shape *)shape;
+@end
+
+@implementation Given
++ (Code *)size:(String *)x to:(Val *)v { return [Code set:UInt64Number name:x to:v]; }
++ (Val *)size:(String *)x { return [Val var:UInt64Number name:x]; }
++ (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
++ (Expr *)index:(String *)a at:(Expr *)i { Expr *e = [Expr make:IndexExpr of:i]; e.name = a; return e; }
++ (String *)pointer:(Expr *)e offset:(MutableArray<Expr *> *)off
+{
+    if (e.kind == VarExpr) { return e.name; }
+    if (e.kind != BinaryExpr || e.op != Add) { return @""; }
+    String *x = [Given pointer:e.parts[0] offset:off];
+    if (x.length == 0) { return x; }
+    Expr *more = e.parts[1];
+    if (off.count > 0) { more = [Expr make:Add of:off[0] and:more]; [off removeAllObjects]; }
+    [off addObject:more];
+    return x;
+}
++ (String *)word:(Number)t
+{
+    switch (t) {
+        case IntNumber: return @"int"; case Int64Number: return @"int64"; case UInt64Number: case WideNumber: return @"uint64"; case UInt32Number: return @"uint32";
+        case FloatNumber: return @"float"; case DoubleNumber: return @"double"; case ByteNumber: return @"byte"; case BoolNumber: case NoNumber: return @"bool";
+    }
+}
++ (String *)library:(String *)type { return [type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : type; }
++ (void)longer:(String *)length room:(Val *)room into:(MutableArray<Code *> *)out
+{
+    // a long one moves less often so. Memory that nothing was written to is only an address.
+    Code *more = [Code when:[Val compare:UInt64Number with:Less of:room and:[Val count:65536]]];
+    [more.body addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:2]] and:[Val count:8]]]];
+    [more.otherwise addObject:[Given size:length to:[Val make:Add of:[Val make:Mul of:room and:[Val count:4]] and:[Val count:8]]]];
+    Code *all = [Code when:[Val compare:UInt64Number with:Less of:[Given size:length] and:[Given size:@".all"]]]; [all.body addObject:[Given size:length to:[Given size:@".all"]]];
+    [out addObject:more]; [out addObject:all];
+}
 @end
 
 @implementation Fit

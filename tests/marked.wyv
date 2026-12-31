@@ -28,6 +28,34 @@
 + (void)shortNeg:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
 @bounds(xs: n, ys: n, out: n)
 + (void)shortBeside:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longColumns:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longAfter:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)longWindow:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainColumns:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortColumns:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortMany:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortWindow:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortWide:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortAfter:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortDown:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortDownfrom:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortUp:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainUp:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)plainDown:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k;
 @end
 
 @implementation Marked
@@ -86,5 +114,61 @@
 + (void)shortBeside:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
 {
     for (UInteger i = 1; i + 1 < n; i++) { out[i] = xs[i - 1] - 2 * xs[i] + xs[i + 1]; }
+}
++ (void)longColumns:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    UInteger w = n / 8; for (UInteger c = 0; c < w; c++) { Int64 s = 0; for (UInteger r = 0; r < 8; r++) { s += xs[r * w + c]; } out[c] = s; }
+}
++ (void)longAfter:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    UInteger w = n / 4; Int64 s = 0; for (UInteger c = 0; c < w; c++) { s = 0; for (UInteger r = 0; r < 4; r++) { s += xs[r * w + c]; } out[c] = s; } if (n > 0) { out[n - 1] = s; }
+}
++ (void)longWindow:(const Int64 *)xs with:(const Int64 *)ys into:(Int64 *)out count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i + 3 <= n; i++) { Int64 s = 0; for (UInteger r = 0; r < 3; r++) { s += xs[i + r]; } out[i] = s; }
+}
++ (void)plainColumns:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    UInteger w = n / 4; for (UInteger c = 0; c < w; c++) { UInt32 s = 0; for (UInteger r = 0; r < 4; r++) { s += xs[r * w + c]; } out[c] = s; }
+}
++ (void)shortColumns:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    UInteger w = n / 4; for (UInteger c = 0; c < w; c++) { int s = 0; for (UInteger r = 0; r < 4; r++) { s += xs[r * w + c]; } out[c] = s; }
+}
++ (void)shortMany:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    UInteger w = n / 16; for (UInteger c = 0; c < w; c++) { int s = 0; for (UInteger r = 0; r < 16; r++) { s += xs[r * w + c]; } out[c] = s; }
+}
++ (void)shortWindow:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    for (UInteger i = 0; i + 3 <= n; i++) { int s = 0; for (UInteger r = 0; r < 3; r++) { s += xs[i + r]; } out[i] = s; }
+}
++ (void)shortWide:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    for (UInteger i = 0; i + 8 <= n; i++) { int s = 0; for (UInteger r = 0; r < 8; r++) { s += xs[i + r]; } out[i] = s; }
+}
++ (void)shortAfter:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    UInteger w = n / 8; int s = 0; for (UInteger c = 0; c < w; c++) { s = 0; for (UInteger r = 0; r < 8; r++) { s += xs[r * w + c]; } out[c] = s; } if (n > 0) { out[n - 1] = s; }
+}
++ (void)shortDown:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    if (n > 0) { int s = k; for (UInteger i = n; i > 0; i--) { s += xs[i - 1]; } out[0] = s; }
+}
++ (void)shortDownfrom:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    if (n > 0) { int s = k; UInteger i = n; while (i > 0) { i -= 1; s += xs[i]; } out[0] = s; }
+}
++ (void)shortUp:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    if (n > 0) { int s = k; for (UInteger i = 0; i < n; i++) { s += xs[i]; } out[0] = s; }
+}
++ (void)plainUp:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    if (n > 0) { UInt32 s = k; for (UInteger i = 0; i < n; i++) { s += xs[i]; } out[0] = s; }
+}
++ (void)plainDown:(const UInt32 *)xs with:(const UInt32 *)ys into:(UInt32 *)out count:(UInteger)n by:(UInt32)k
+{
+    if (n > 0) { UInt32 s = k; for (UInteger i = n; i > 0; i--) { s += xs[i - 1]; } out[0] = s; }
 }
 @end

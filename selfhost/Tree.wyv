@@ -105,12 +105,14 @@ typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven,
 @property Op op;
 @property Number type;
 @property (strong) MutableArray<Expr *> *parts;
+// Only a block has these three: there are millions of other expressions, and an empty array is an object, too
 @property (strong) MutableArray<BlockParam> *params;
 /// Statements that a pass puts in front of the body of a block, which is read later: a token `@#said` there has the number of a
 /// `PoolStmt` with them
 @property (strong) MutableArray<Stmt *> *said;
 @property (strong) MutableArray<Token> *body;
 @property UInteger line;
+- (void)beBlock;
 + (Expr *)make:(ExprKind)kind number:(UInt64)number;
 + (Expr *)make:(ExprKind)kind name:(String *)name;
 + (Expr *)make:(ExprKind)kind of:(Expr *)a;
@@ -130,11 +132,11 @@ typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven,
 @implementation Expr
 - (instancetype)init
 {
-    self.name = @""; self.selector = @""; self.parts = [MutableArray array]; self.params = [MutableArray array]; self.body = [MutableArray array];
-    self.said = [MutableArray array];
+    self.name = @""; self.selector = @""; self.parts = [MutableArray array];
     return self;
 }
-+ (Expr *)make:(ExprKind)kind number:(UInt64)number { Expr *e = [[Expr alloc] init]; e.kind = kind; e.number = number; return e; }
+- (void)beBlock { self.kind = BlockExpr; self.params = [MutableArray array]; self.body = [MutableArray array]; self.said = [MutableArray array]; }
++ (Expr *)make:(ExprKind)kind number:(UInt64)number { Expr *e = [[Expr alloc] init]; if (kind == BlockExpr) { [e beBlock]; } e.kind = kind; e.number = number; return e; }
 + (Expr *)make:(ExprKind)kind name:(String *)name { Expr *e = [[Expr alloc] init]; e.kind = kind; e.name = name; return e; }
 + (Expr *)make:(ExprKind)kind of:(Expr *)a { Expr *e = [[Expr alloc] init]; e.kind = kind; [e.parts addObject:a]; return e; }
 + (Expr *)make:(Op)op of:(Expr *)a and:(Expr *)b
@@ -150,9 +152,11 @@ typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven,
 - (BOOL)isSame:(Expr *)other
 {
     if (self.kind != other.kind || self.number != other.number || self.op != other.op || self.type != other.type || self.line != other.line) { return NO; }
-    if (self.parts.count != other.parts.count || self.params.count != other.params.count || self.body.count != other.body.count) { return NO; }
+    if (self.parts.count != other.parts.count) { return NO; }
     if (![self.name isEqualToString:other.name] || ![self.selector isEqualToString:other.selector]) { return NO; }
     for (UInteger i = 0; i < self.parts.count; i++) { if (![self.parts[i] isSame:other.parts[i]]) { return NO; } }
+    if (self.kind != BlockExpr) { return YES; }
+    if (self.params.count != other.params.count || self.body.count != other.body.count) { return NO; }
     for (UInteger i = 0; i < self.params.count; i++) {
         BlockParam a = self.params[i]; BlockParam b = other.params[i];
         if (![a.type isEqualToString:b.type] || ![a.name isEqualToString:b.name]) { return NO; }
@@ -213,7 +217,7 @@ typedef enum { LogStmt, AssignStmt, SetStmt, DeclareStmt, IfStmt, WhileStmt, Ret
 @property (strong) MutableArray<Expr *> *exprs;
 @property (strong) MutableArray<Stmt *> *body;
 @property (strong) MutableArray<Stmt *> *other;
-/// For each of `exprs` of a `LogStmt`: `d`, `f2`, or `x` for a text
+/// For each of `exprs` of a `LogStmt`: `d`, `f2`, or `x` for a text. No other statement has this.
 @property (strong) MutableArray<String *> *pieces;
 @property UInteger line;
 + (Stmt *)make:(StmtKind)kind name:(String *)name line:(UInteger)line;
@@ -228,10 +232,10 @@ typedef enum { LogStmt, AssignStmt, SetStmt, DeclareStmt, IfStmt, WhileStmt, Ret
 @implementation Stmt
 - (instancetype)init
 {
-    self.name = @""; self.type = @""; self.exprs = [MutableArray array]; self.body = [MutableArray array]; self.other = [MutableArray array]; self.pieces = [MutableArray array];
+    self.name = @""; self.type = @""; self.exprs = [MutableArray array]; self.body = [MutableArray array]; self.other = [MutableArray array];
     return self;
 }
-+ (Stmt *)make:(StmtKind)kind name:(String *)name line:(UInteger)line { Stmt *s = [[Stmt alloc] init]; s.kind = kind; s.name = name; s.line = line; return s; }
++ (Stmt *)make:(StmtKind)kind name:(String *)name line:(UInteger)line { Stmt *s = [[Stmt alloc] init]; s.kind = kind; s.name = name; s.line = line; if (kind == LogStmt) { s.pieces = [MutableArray array]; } return s; }
 + (Stmt *)make:(StmtKind)kind type:(String *)type name:(String *)name of:(Expr *)e line:(UInteger)line
 {
     Stmt *s = [Stmt make:kind name:name line:line]; s.type = type; [s.exprs addObject:e];
