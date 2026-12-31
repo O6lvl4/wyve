@@ -1977,8 +1977,10 @@ Each round of the outer loop takes another number of rounds of the inner one, so
 `@vectorize(require, width: 8)` eight of them go through the inner loop together until the last is done. The answers are the
 same to the last bit, every check stays, and where one fails the program stops as it would without this.
 
-- It is worth it where the inner loop is long and works with `double` or `float`. With few rounds, or where one of eight takes
-  far longer than the others, it may be slower: measure it.
+- Ask for it where the inner loop goes round fifty times or more and works with `float` or `double`: then it took a fifth to two
+  thirds of the time on most processors, and with `double` on Arm or without AVX2 sometimes more than before up to a hundred
+  rounds. With ten or fewer it is often slower, up to three times, as a processor already works on several such rounds side by
+  side. Where one of eight goes on for far longer than the rest, it took two to five times as long. So measure it.
 - Whole numbers with 64 bits that are multiplied in the inner loop go one after the other on Arm, and on an x86 without AVX2,
   where that is faster.
 - The outer loop counts up by one. A round of it takes nothing from the one before, but for what is added up after the inner loop.
