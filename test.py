@@ -7504,6 +7504,12 @@ def seen_arrays():
     for name in ("clear_seeing", "cut_seeing", "through_seeing", "same", "sum_by", "pooled"): expect(name not in made, f"{name} gets no copy")
 tests["seen arrays"] = seen_arrays
 
+def empty_methods():
+    """A method that does nothing may be called as any other, also by what passes messages on."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/empty_methods.wyv", *how); expect((rc, out) == (0, "0 4\n"), (rc, out))
+tests["empty methods"] = empty_methods
+
 def own_pools_structs():
     """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
     t = 0

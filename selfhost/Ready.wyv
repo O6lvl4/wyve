@@ -372,6 +372,8 @@
 - (BOOL)needsFunction:(Sig *)s body:(Array<Stmt *> *)body
 {
     Passing *f = s.passed;
+    // what does nothing may still be called, with anything
+    if (body.count == 0 && !s.contracts.vectorizes) { return YES; }
     if (s.gift != NothingGiven || [s.selector containsString:@"$"]) { return YES; }
     MutableArray<String *> *used = [MutableArray array]; [Ready arraysIn:body into:used]; MutableSet<String *> *fields = [MutableSet set];
     if (f) {
