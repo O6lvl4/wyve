@@ -100,14 +100,16 @@ $ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO
 0 wrong, enough of both
 3
 == divisions that are shifts
-$ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO/tests/floor_shifts"; wyvec build "$f.wyv" -o a.ll; grep -cE 'ashr <4 x i32>.*(<i32 1,|<i32 2,|<i32 3,|<i32 30,)' a.ll
+$ export WYVE_CACHE=0; for how in pairs small; do export WYVE_ASK=$how; f="$REPO/tests/floor_shifts"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+0 wrong, enough of both
+3
+0 wrong, enough of both
+3
+== mac: divisions that are shifts in vectors
+$ # the functions of x86 divide as before
+> WYVE_CACHE=0 WYVE_ASK=pairs wyvec build "$REPO/tests/floor_shifts.wyv" -o a.ll; grep -cE 'ashr <4 x i32>.*(<i32 1,|<i32 2,|<i32 3,|<i32 30,)' a.ll
 32
-0 wrong, enough of both
-3
-0
-0 wrong, enough of both
-3
 == near remainders
 $ export WYVE_CACHE=0; for how in plain; do export WYVE_ASK=$how; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
