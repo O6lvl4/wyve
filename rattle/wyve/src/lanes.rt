@@ -31,9 +31,9 @@ struct Shape<'a> {
     op: Op,
     end: &'a Val,
     before: Vec<&'a Code>,
-    /// Whether there is another round of the inner loop, and what it does
+    /// Whether there is another round of the inner loop, and what it does. A variable is set before it and in each round
     test: &'a Val,
-    /// The variable that is 1 once the inner loop is left by `break`
+    /// If `test` is what is asked, the variable that is 1 once the inner loop is left by `break`
     left: Option<&'a str>,
     round: Vec<&'a Code>,
     after: Vec<&'a Code>,
@@ -253,6 +253,11 @@ fn all_fine(c: &Code) -> E<()> {
     }
 }
 
+/// The variable that says whether the inner loop goes on, if there is one: with a `break`, or an `&&`.
+fn goes_by(test: &Val) -> Option<&String> {
+    if let Val::Var(Number::Bool, x) = test { Some(x) } else { None }
+}
+
 /// `if (left == 1) { on = false; } else { on = test; }`, the end of a round that `break` can leave.
 fn closing<'a>(c: &'a Code, on: &str) -> Option<(&'a str, &'a Val)> {
     match c {
@@ -293,17 +298,13 @@ fn shape<'a>(f: &Fun, c: &'a Code, others: &Names) -> E<Shape<'a>> {
     };
     let mut round = parts(inner);
     let mut left = None;
-    // a loop with `break` keeps in a variable whether it goes on
-    if let Val::Var(Number::Bool, on) = test {
-        let end = round.last().and_then(|c| closing(c, on));
-        match (before.last(), end) {
-            (Some(Code::Set(_, x, first)), Some((l, again))) if x == on && first == again => {
-                test = first;
-                left = Some(l);
-                before.pop();
-                round.pop();
-            }
-            _ => return no("the inner loop has to be a `while`, or a `for`, that asks the same before each round"),
+    // where one thing is asked before each round, that goes to the start of it: what holds there says of most that it fits
+    if let (Some(on), Some(Code::Set(_, x, first)), Some(c)) = (goes_by(test), before.last(), round.last()) {
+        if let Some((l, again)) = closing(c, on).filter(|e| x == on && e.1 == first) {
+            test = again;
+            left = Some(l);
+            before.pop();
+            round.pop();
         }
     }
     before.iter().try_for_each(|c| plain(c, false))?;
@@ -312,9 +313,10 @@ fn shape<'a>(f: &Fun, c: &'a Code, others: &Names) -> E<Shape<'a>> {
     fine(test)?;
     // what goes from one round of the outer loop to the next can only do so after the inner one
     let (a, z) = (Uses::of(&before), Uses::of(&after));
-    let mut b = Uses::default();
-    b.value(test);
-    round.iter().for_each(|c| b.code(c));
+    let b = in_round(test, &round);
+    if goes_by(test).is_some_and(|x| !a.sure.contains(x) || !b.sure.contains(x)) {
+        return no("the inner loop has to ask anew before each round whether it goes on");
+    }
     let is_set = |x: &str| x == i || a.sets(x) || b.sets(x) || z.sets(x);
     if a.sets(i) || b.sets(i) || z.sets(i) {
         return no("a round changes the number that counts the rounds");
@@ -354,6 +356,16 @@ fn shape<'a>(f: &Fun, c: &'a Code, others: &Names) -> E<Shape<'a>> {
         }
     }
     Ok(Shape { i, t, op, end, before, test, left, round, after })
+}
+
+/// What a round of the inner loop does with variables, with what is asked before it.
+fn in_round(test: &Val, round: &[&Code]) -> Uses {
+    let mut out = Uses::default();
+    if goes_by(test).is_none() {
+        out.value(test);
+    }
+    round.iter().for_each(|c| out.code(c));
+    out
 }
 
 /// The arrays that are read, and those that are stored into.
@@ -601,9 +613,7 @@ fn joined(s: &Shape, c: &Code, others: &Names) -> (Code, Vec<Buf>) {
         u
     };
     let (a, z) = (refs(&before), refs(&after));
-    let mut b = Uses::default();
-    b.value(&test);
-    round.iter().for_each(|c| b.code(c));
+    let b = in_round(&test, &round.iter().collect::<Vec<&Code>>());
     let is_used_after = |x: &String| z.first.contains(x) || others.contains(x);
     let mut known = a.set.clone();
     known.push((s.t, String::from(ROUND)));
@@ -618,24 +628,29 @@ fn joined(s: &Shape, c: &Code, others: &Names) -> (Code, Vec<Buf>) {
     // before the inner loop
     let mut first = before;
     first.extend(held.iter().map(|x| put(x.0, &x.1)));
-    first.push(Code::Set(mask, String::from(ON), one.clone()));
+    let goes = |x: &String| Val::Conv(Number::Bool, mask, boxed(Val::Var(Number::Bool, x.clone())));
+    first.push(Code::Set(mask, String::from(ON), goes_by(&test).map_or(one.clone(), |x| goes(x))));
     first.push(put(mask, ON));
     first.push(next.clone());
     // a round of it
     let mut lane = Lane { out: inner.iter().map(|x| get(x.0, &x.1)).collect(), count: 0, mask, kept: &kept };
     lane.out.push(get(mask, ON));
-    let goes = lane.value(&test, &var(mask, ON));
-    let goes = lane.yes(goes);
-    lane.out.push(Code::Set(mask, String::from(GO), Val::Bin(mask, Op::BitAnd, boxed(var(mask, ON)), boxed(goes))));
-    let go = var(mask, GO);
-    round.iter().for_each(|c| lane.code(c, &None, &go));
-    let stays = match s.left {
-        None => go,
-        Some(l) => {
-            let stays = lane.yes(cmp(Number::Int, Op::Ne, var(Number::Int, l), Val::Lit(Number::Int, 1)));
-            lane.both(&go, stays)
+    let asked = match goes_by(&test) {
+        Some(_) => var(mask, ON),
+        None => {
+            let yes = lane.value(&test, &var(mask, ON));
+            let yes = lane.yes(yes);
+            lane.both(&var(mask, ON), yes)
         }
     };
+    lane.out.push(Code::Set(mask, String::from(GO), asked));
+    let go = var(mask, GO);
+    round.iter().for_each(|c| lane.code(c, &None, &go));
+    let still = match s.left {
+        Some(l) => Some(Val::Conv(Number::Bool, mask, boxed(cmp(Number::Int, Op::Ne, var(Number::Int, l), Val::Lit(Number::Int, 1))))),
+        None => goes_by(&test).map(|x| goes(x)),
+    };
+    let stays = still.map_or(go.clone(), |v| Val::Bin(mask, Op::BitAnd, boxed(go.clone()), boxed(v)));
     lane.out.push(Code::Set(mask, String::from(ON), stays));
     lane.out.extend(inner.iter().filter(|x| b.sets(&x.1)).map(|x| put(x.0, &x.1)));
     lane.out.push(put(mask, ON));
