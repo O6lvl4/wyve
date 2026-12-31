@@ -491,7 +491,7 @@
     if (self.texts.count > 0) { Array<String *> *texts = self.texts; ok = [h others:texts]; }
     else {
         Array<Questioner *> *askers = self.askers;
-        if (askers.count > 0) { MutableArray<String *> *here = [Host has]; ok = [self holdEach:askers here:here]; }
+        if (askers.count > 0) { MutableArray<String *> *here = [Host ownFeatures]; ok = [self holdEach:askers here:here]; }
         String *ir = [self buildText:r]; if (ir.length == 0) { [h close]; return 1; }
         BOOL same = [h levels:ir]; ok = ok && same;
     }

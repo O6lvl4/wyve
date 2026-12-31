@@ -40,7 +40,7 @@ const IN: &str = "$in$";
 const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
-/// How many types there can be: the number of one is a byte. `heap.ll` has room for 256 sizes of objects, and those of one size share a place.
+/// How many types there can be where an `id<Engine>` has the number of one, which is a byte. `heap.ll` has room for 256 sizes of objects, and those of one size share a place.
 const KINDS: usize = 255;
 /// Where the number of the type is in an `id<Engine>`
 const ABOVE: u64 = 56;
@@ -2954,7 +2954,8 @@ impl Program {
                 }
             }
         }
-        if kinds.len() > KINDS {
+        // nobody asks for a number where no `id<…>` is
+        if kinds.len() > KINDS && !self.anys.is_empty() {
             return unsupported(self.heap[KINDS].line, format!("more than {KINDS} types of objects"));
         }
         self.by_methods(&mut kinds);

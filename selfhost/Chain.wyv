@@ -106,7 +106,7 @@
     if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
     if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
-    if ([pass isEqualToString:@"with_prelude"]) { [Prelude run:p]; return YES; }
+    if ([pass isEqualToString:@"with_prelude"]) { [Prelude joinTo:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }

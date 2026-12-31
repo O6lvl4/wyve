@@ -597,6 +597,8 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
             a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; a.from = [self array:c.of]; a.fromSize = [self size:c.limit]; a.with = [self array:c.with]; a.withSize = [self size:c.other];
             [self.now.bound addObject:a.slot]; break;
         case GrowCode: a.slot = [self array:c.name]; a.size = [self size:[Code size:c.name]]; a.amount = [self variable:c.amount type:UInt64Number]; [self.now.bound addObject:a.slot]; break;
+        // the optimizer makes these, and what is run here is what it gets
+        case PackedCode: break;
         case AssumeCode: a.slot = [self variable:c.name type:UInt64Number]; a.from = [self variable:c.of type:UInt64Number]; break;
         case OpenCode: case CloseCode:
             a.first = self.handed.count; a.count = c.kept.count;
@@ -708,6 +710,8 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
     if (c.wrong) { return 0; }
     switch (n.kind) {
         case VarVal: return self.values[self.valueBase + n.slot];
+        // these come from the optimizer, too
+        case RunVal: case ApartVal: return [c trap];
         case LitVal: return n.bits;
         case BinVal: { UInt64 a = [self value:n.a]; UInt64 b = [self value:n.b]; return c.wrong ? 0 : [c arith:n.op type:n.type of:a and:b]; }
         case NegVal: {
@@ -769,6 +773,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
     while (k != 0) {
         Act a = self.tables.acts[k]; k = a.next; UInteger open = self.pools.count - self.poolBase;
         switch (a.kind) {
+            case PackedCode: [c trap]; return YES;
             case SetCode: { UInt64 v = [self value:a.a]; if (c.wrong) { return YES; } self.values[self.valueBase + a.slot] = v; break; }
             case StoreCode: {
                 UInt64 i = [self value:a.a]; UInt64 v = [self value:a.b]; if (c.wrong) { return YES; }

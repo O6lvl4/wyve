@@ -95,7 +95,7 @@
     Flat *p = [Parsed from:w sources:self.sources];
     if (self.isCommand) { 
         p.narrow = self.isNarrow; p.x86 = !self.isNarrow && [Host isX86]; p.masked = !self.isNarrow && [Host aim].isMasked; [p.here removeAllObjects];
-        if (!self.isNarrow) { [p.here addObjectsFromArray:[Host has]]; }
+        if (!self.isNarrow) { [p.here addObjectsFromArray:[Host ownFeatures]]; }
     }
     return p;
 }
