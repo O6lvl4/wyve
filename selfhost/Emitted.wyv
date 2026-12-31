@@ -969,7 +969,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             Val *a = e.parts[0]; Val *k = e.parts[1]; return a.kind == VarVal && [a.name isEqualToString:count] && k.kind == LitVal && k.bits == 1;
         }
         case StoreCode: { Val *at = c.values[0]; return !is || (at.kind == VarVal && [at.name isEqualToString:count]); }
-        case PackedCode: { if (!c.gives) { return YES; } Val *to = c.values[0]; return ![names containsObject:to.name]; }
+        case PackedCode: { if ([Worded fieldsIn:c.of] > 0) { return ![names containsObject:c.values[0].name]; } if (!c.gives) { return YES; } Val *to = c.values[0]; return ![names containsObject:to.name]; }
         case PartCode: case BytesCode: return !is;
         case NameCode: return !is && !isOf;
         case JoinCode: return !is && !isOf && ![names containsObject:c.with];
