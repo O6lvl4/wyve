@@ -106,7 +106,8 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t thumbv7em-none-eabihf -t thumbv7m-none-eabi -t thumbv6m-none-eabi; rustup default 1.100.0
           cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
       - run: python3 test.py boots
-      - run: build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec "qemu: "
+      - run: |
+          build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec "qemu: "
 
   # Each program in WebAssembly, where an address has 32 bits.
   wasi:
