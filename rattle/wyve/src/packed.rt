@@ -43,9 +43,14 @@ fn steps_in(how: &str) -> u64 {
     how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs" | WHOLE) || w.starts_with('l') && w[1..].parse::<u32>().is_ok()).count() as u64
 }
 
-/// The same where a round adds up several numbers: the more of them, the sooner it is worth it.
+/// The same where a round adds up several numbers: the more of them, the sooner it is worth it. With few, to look once at how large
+/// all numbers are is quicker for a short one.
 pub fn enough_of_sums(how: &str) -> u64 {
-    (224 / steps_in(how).max(1)).max(32).min(enough(how))
+    match steps_in(how) {
+        0..=2 => 96,
+        3 => 48,
+        _ => 32,
+    }
 }
 /// As many products are tried first
 pub const FIRST: u64 = 256;
