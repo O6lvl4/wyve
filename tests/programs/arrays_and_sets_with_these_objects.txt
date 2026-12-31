@@ -1,0 +1,46 @@
+# arrays and sets with these objects
+== ends
+    return 0;
+}
+== run quick 0 tests/with_objects.wyv
+-- gives
+2 4 c 3 7
+3 40 1 4 2 n
+30 50 3
+1 2 1 0
+7 1
+== run 0 tests/with_objects.wyv
+-- gives
+2 4 c 3 7
+3 40 1 4 2 n
+30 50 3
+1 2 1 0
+7 1
+== check 1 a.wyv
+int main(void)
+{
+    Array<int> *a = [Array arrayWithObjects:1, 2];
+-- gives
+error: `arrayWithObjects:` takes what is in it and then `nil`: `[Array arrayWithObjects:a, b, nil]`
+  --> @/a.wyv:3
+== check 1 a.wyv
+int main(void)
+{
+    Array<int> *b = [Array arrayWithObject:1]; MutableArray<int> *a = [MutableArray arrayWithObjectx:3];
+-- gives
+error: expected `[MutableArray<int> array]` or `arrayWithCapacity:n`
+  --> @/a.wyv:3
+== check 1 a.wyv
+int main(void)
+{
+    Set<int> *a = [Set setWithObjects:1];
+-- gives
+error: `setWithObjects:` takes what is in it and then `nil`: `[Set setWithObjects:a, b, nil]`
+  --> @/a.wyv:3
+== check 1 a.wyv
+int main(void)
+{
+    Array<int> *a = [Array arrayWithObject:@"x"];
+-- gives
+error: a string cannot be used here
+  --> @/a.wyv:3

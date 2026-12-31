@@ -84,15 +84,25 @@
         if (self.isCommand) { [Host tell:text]; } else { Print(@"%@", text); }
     }
 }
-- (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
+- (Overall *)check:(Flat *)p all:(BOOL)all 
+{
+    p.readsAll = all; @autoreleasepool { [Available settle:p]; [Chain allPassesOn:p]; }
+    Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:p]; }
+    return o;
+}
 - (Flat *)readProgram
 {
-    Loader *files = self.files; files.sources = self.sources; files.narrow = self.isNarrow; [files load:self.path];
+    Loader *files = self.files; files.sources = self.sources; files.narrow = self.isNarrow;
+    // what each step makes on the way goes with it: that is hundreds of megabytes for a large program
+    @autoreleasepool { [files load:self.path]; }
     if (files.bySystem) { if (self.isCommand) { [Host tell:[String stringWithFormat:@"%@wyvec: %@\n", self.isLikeClang ? @"error: " : @"", files.why]]; } else { Log(@"system %@", files.why); } return nil; }
     if ([files failed]) { [self wrong:files.why line:files.whyLine note:files.note missing:files.isMissing]; return nil; }
     Whole *w = [[Whole alloc] init]; w.files = files;
-    if (![w join]) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
-    Flat *p = [Parsed from:w sources:self.sources];
+    BOOL isJoined = NO; @autoreleasepool { isJoined = [w join]; }
+    if (!isJoined) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return nil; }
+    Flat *p = nil; @autoreleasepool { p = [Parsed from:w sources:self.sources]; }
+    // they are read: a message needs only the texts of the files
+    for (Source *f in files.files) { f.tokens = [MutableArray array]; }
     if (self.isCommand) { 
         p.narrow = self.isNarrow; p.x86 = !self.isNarrow && [Host isX86]; p.masked = !self.isNarrow && [Host aim].isMasked; [p.here removeAllObjects];
         if (!self.isNarrow) { [p.here addObjectsFromArray:[Host ownFeatures]]; }
@@ -102,14 +112,17 @@
 - (Overall *)readAndCheck { Flat *p = [self readProgram]; if (!p) { return nil; } return [self checkTwice:p]; }
 - (Overall *)checkTwice:(Flat *)p
 {
-    Flat *again = [Copies program:p bodies:YES]; Overall *o = [self check:p all:NO];
-    if ([o failed]) { o = [self check:again all:YES]; }
-    return o;
+    // what the CPU has is gone from `p` once its questions are answered
+    MutableArray<String *> *here = [p.here mutableCopy];
+    Overall *o = [self check:p all:NO]; if (![o failed]) { return o; }
+    // most programs have no mistake: so it is read once more, and not kept a second time for that. What the first look says may be wrong, as it has not all of the library.
+    Compiler *second = [[Compiler alloc] init]; second.path = self.path; second.sources = self.sources; second.isNarrow = self.isNarrow; second.isCommand = self.isCommand; Flat *again = [second readProgram]; if (!again) { return o; }
+    [again.here removeAllObjects]; [again.here addObjectsFromArray:here]; again.narrow = p.narrow; again.x86 = p.x86; again.masked = p.masked; again.isMarked = p.isMarked; again.isNamed = p.isNamed; return [self check:again all:YES];
 }
 - (Judged *)reach:(Flat *)p
 {
     Judged *r = [[Judged alloc] init]; r.checked = [self checkTwice:p];
-    if (![r failed]) { r.made = [Building finished:r.checked]; }
+    if (![r failed]) { @autoreleasepool { r.made = [Building finished:r.checked]; } }
     return r;
 }
 - (Judged *)reachOn:(Array<String *> *)has
@@ -160,10 +173,15 @@
     }
     if (!b) { return NO; }
     if (b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
-    if (t.isImproved) { [b improve:t.how]; }
-    MutableArray<String *> *all = [MutableArray array]; [b pieces:t sources:self.sources file:isTest ? @"program.wyv" : self.path into:all];
-    if (!isTest && b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
-    for (UInteger i = 0; i < all.count; i++) { if (isTest) { Log(@"== piece %zu", i); } Print(@"%@", all[i]); }
+    if (t.isImproved) { @autoreleasepool { [b improve:t.how]; } }
+    Pieces *all = [b pieces:t sources:self.sources file:isTest ? @"program.wyv" : self.path];
+    for (UInteger i = 0; i < all.all.count; i++) {
+        @autoreleasepool {
+            all.why = @""; String *piece = [all text:i];
+            if (all.why.length > 0) { if (!isTest) { Log(@"not written in Wyve yet: %@", all.why); return NO; } piece = [String stringWithFormat:@"later: %@\n", all.why]; }
+            if (isTest) { Log(@"== piece %zu", i); } Print(@"%@", piece);
+        }
+    }
     return YES;
 }
 - (void)printChecked

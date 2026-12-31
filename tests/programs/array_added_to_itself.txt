@@ -1,0 +1,57 @@
+# an array of structs that is added to itself: each of its elements once more. The compiler in Rattle makes a loop here that never ends.
+== begins
+@interface P : Struct
+@property int x;
+@property String *s;
+@property MutableArray<int> *ns;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+- (void)twice;
+@end
+@implementation Q
+- (void)twice { [self.ps addObjectsFromArray:self.ps]; }
+@end
+@interface T
++ (void)twice:(MutableArray<P> *)a;
+@end
+@implementation T
++ (void)twice:(MutableArray<P> *)a { [a addObjectsFromArray:a]; }
+@end
+int main(void) {
+    MutableArray<P> *a = [MutableArray array];
+    for (int i = 0; i < 3; i++) { P p = {.x = i, .s = [String stringWithFormat:@"s%d", i]}; [p.ns addObject:i]; [a addObject:p]; }
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    [a addObjectsFromArray:a]; for (P p in a) { Log(@"%d %@ %d", p.x, p.s, p.ns[0]); }
+-- gives
+0 s0 0
+1 s1 1
+2 s2 2
+0 s0 0
+1 s1 1
+2 s2 2
+== run 0 a.wyv
+    [a addObjectsFromArray:a]; [a addObjectsFromArray:a]; for (int i = 0; i < 9; i++) { [a addObjectsFromArray:a]; } Log(@"%zu %@ %@", a.count, a[6143].s, a[4000].s);
+-- gives
+6144 s2 s1
+== run 0 a.wyv
+    [T twice:a]; [T twice:a]; Log(@"%zu %@", a.count, a[10].s);
+-- gives
+12 s1
+== run 0 a.wyv
+    Q q; [q.ps addObjectsFromArray:a]; [q twice]; [q.ps addObjectsFromArray:q.ps]; Log(@"%zu %@ %d", q.ps.count, q.ps[11].s, q.ps[10].ns[0]);
+-- gives
+12 s2 1
+== run 0 a.wyv
+    a[0].s = @"new"; [a addObjectsFromArray:a]; a[3].s = @"last"; Log(@"%@ %@", a[0].s, a[3].s);
+-- gives
+new last
+== run 0 a.wyv
+    MutableArray<P> *b = [MutableArray array]; [b addObjectsFromArray:b]; [b addObjectsFromArray:a]; [b addObjectsFromArray:b]; Log(@"%zu %@", b.count, b[5].s);
+-- gives
+6 s2

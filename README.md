@@ -12,7 +12,7 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The compiler is [written in Wyve](selfhost/README.md) and builds itself. A second one, in [Rattle](rattle/README.md), is held against it, and a part of that one is proven:
+The compiler is [written in Wyve](selfhost/README.md) and builds itself. The first one, in [Rattle](rattle/README.md), was held against it up to 0.8.1, and a part of that one is proven:
 [what is, and what is not](#what-is-proven-and-what-is-not).
 
 ```objc
@@ -74,6 +74,22 @@ error[WVN050]: `voice` is passed both as `input` and as `output`, and one is `re
 
 You do not choose. A definition that needs more than a kernel can express is a function,
 and one file can hold both.
+
+## What comes with it
+
+Strings, arrays, dictionaries and sets, files, `Result`s for what can fail, JSON, regular expressions, `Data` with Base64, and dates with their formats:
+none of it needs an `#import`, and a program has only what it uses. [The language](docs/language.md) has them all.
+
+```objc
+int main(void)
+{
+    Result<JSON *> *r = [JSON JSONWithString:@"{\"user\": {\"name\": \"Ann\", \"langs\": [\"objc\", \"wyve\"]}}"];
+    if (!r.ok) { return 1; }
+    Result<JSON *> *langs = [r.value valueForKeyPath:@"user.langs"];
+    if (langs.ok) { Log(@"%zu: %@", langs.value.count, [langs.value JSONString]); }   // 2: ["objc","wyve"]
+    return 0;
+}
+```
 
 ## Get it
 
@@ -151,7 +167,8 @@ Proven of the compiler in Rattle, about the meaning of the source and for all in
   about Rattle's intermediate representation, and does not cover the part that calls C.
 
 Not proven, but tested: everything about functions, among it that they never leave live memory; the
-lowering of kernels and functions; the optimizer; and that the compiler in Wyve does what the one in Rattle does.
+lowering of kernels and functions; the optimizer; and that the compiler in Wyve does what the one in Rattle does,
+which was compared up to 0.8.1.
 
 Trusted: Rattle, the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
 from other languages keeping the contracts. `wyvec oracle` compares the machine code with the

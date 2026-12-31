@@ -59,6 +59,41 @@
 }
 @end
 
+/// `if (xs[i] > k) { s += xs[i]; }` of long numbers
+@interface Chosen : Object
+/// What is set
+@property (strong) Code *set;
+/// The name of the function that adds these up
+@property (copy) String *how;
+@property (strong) Val *than;
++ (Chosen *)in:(Sweep *)w from:(Array<Code *> *)all;
+@end
+@implementation Chosen
+- (instancetype)init { self.how = @""; return self; }
++ (Chosen *)in:(Sweep *)w from:(Array<Code *> *)all
+{
+    MutableArray<Code *> *parts = [Asking doing:all];
+    if (parts.count != 1) { return nil; }
+    Code *c = parts[0];
+    if (c.kind != IfCode) { return nil; }
+    if ([Asking doing:c.otherwise].count > 0) { return nil; }
+    Code *one = [Packing only:c.body]; Val *test = c.values[0];
+    if (!one) { return nil; }
+    if (one.kind != SetCode || one.type != Int64Number || test.kind != CmpVal || test.type != Int64Number) { return nil; }
+    Val *x = [Swept addedTo:one.name by:one.values[0]];
+    if (!x) { return nil; }
+    BOOL isFirst = [test.parts[0] isSame:x]; Val *k = isFirst ? test.parts[1] : test.parts[0]; Op op = test.op;
+    if (!isFirst) { if (![test.parts[1] isSame:x]) { return nil; } }
+    if (x.kind != LoadVal || x.type != Int64Number || (k.kind != LitVal && k.kind != VarVal) || ![w rests:k]) { return nil; }
+    // of equal ones nobody needs the sum
+    if (op != Greater && op != GreaterEqual && op != Less && op != LessEqual) { return nil; }
+    BOOL above = op == Greater || op == GreaterEqual; BOOL orSame = op == GreaterEqual || op == LessEqual;
+    if (!isFirst) { above = !above; }
+    Chosen *out = [[Chosen alloc] init]; out.set = one; out.than = k; out.how = above ? (orSame ? @"tall_sge" : @"tall_sgt") : (orSame ? @"tall_sle" : @"tall_slt");
+    return out;
+}
+@end
+
 /// A loop that looks for the first element of which something is true, as it is read from what the user wrote
 @interface Seek : Object
 @property (strong) Until *until;
@@ -135,6 +170,9 @@
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be
 + (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs;
 + (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs most:(Int64)most;
+/// `for (x in v) { s += x; }`, where the element has a name that is read in one statement and nowhere else: the round with the element itself there, so that it
+/// reads as `s += v[i]`; or `nil`. `last` gives the name its last value, for after the loop
++ (MutableArray<Code *> *)withoutName:(Val *)c body:(Array<Code *> *)b last:(Code *)last;
 /// Which variables only have something added, so that the order does not matter: `totals`, and of these `longs`
 + (void)find:(Sweep *)w totalsIn:(Array<Code *> *)all brought:(Array<String *> *)from;
 /// The sums in 64 bits. NO if one is used for something else as well
@@ -158,12 +196,16 @@
 /// The sum of a row in 64 bits, with a note of how large its numbers are
 + (MutableArray<Code *> *)rows:(Sweep *)w body:(Array<Code *> *)body as:(Array<Code *> *)b;
 /// What `w.big` sums. `only`: the one thing that a round does, if there is one
-+ (MutableArray<Code *> *)big:(Sweep *)w of:(Code *)only body:(Array<Code *> *)body as:(Array<Code *> *)b near:(BOOL)isNear for:(Fun *)f;
++ (MutableArray<Code *> *)big:(Sweep *)w of:(Code *)only all:(Array<Code *> *)all body:(Array<Code *> *)body as:(Array<Code *> *)b near:(BOOL)isNear for:(Fun *)f;
 /// The sum `s` of a run of long numbers in one step, or of the products of two, if they are small, and else as `rows` does it. `from`: the first of each.
-+ (MutableArray<Code *> *)atOnce:(Array<Val *> *)from into:(String *)s of:(String *)i or:(Array<Code *> *)rows;
++ (MutableArray<Code *> *)atOnce:(Array<Val *> *)from some:(Chosen *)some pairs:(BOOL)pairs into:(String *)s of:(String *)i or:(Array<Code *> *)rows;
 + (Val *)isSmall:(Val *)x limit:(UInt64)limit;
 /// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are
 + (MutableArray<Code *> *)parts:(Sweep *)w from:(Array<String *> *)from body:(Array<Code *> *)body as:(Array<Code *> *)b most:(UInt64)most;
+/// Is it from 0 to 255 whatever is read? `names`: those that are
++ (BOOL)isTiny:(Val *)e names:(Array<String *> *)names;
+/// Are only such numbers added up? Then there is nothing to look at after some rounds but the sums, and that seldom: 2^22 bytes come to less than 2^30
++ (BOOL)addsBytes:(Sweep *)w in:(Array<Code *> *)body;
 /// A row of rounds as `b`, and what is done if a note says that something was larger: back, and on with the way `k`
 + (MutableArray<Code *> *)turns:(Array<Code *> *)b of:(Sweep *)w bits:(UInt64)bits factor:(UInt64)factor back:(Array<Code *> *)back next:(UInt64)k;
 /// `s += a[at]` for `i` up to `.until`, a run at a time
@@ -633,7 +675,42 @@
     [out addObject:[Asking word:i to:[Val make:Add of:[Swept word:i] and:[Val count:1]]]];
     return [Sweeping swept:f while:c body:out signs:signs pairs:pairs most:45];
 }
-+ (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs { return [Sweeping swept:f while:c body:b signs:signs pairs:pairs most:12]; }
++ (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
+{
+    Code *last = [Code make:SetCode]; MutableArray<Code *> *round = [Sweeping withoutName:c body:b last:last];
+    if (round) {
+        MutableArray<Code *> *all = [Sweeping swept:f while:c body:round signs:signs pairs:pairs most:12];
+        if (all) { [all addObject:last]; return [Asking one:[Asking when:c then:all]]; }
+    }
+    return [Sweeping swept:f while:c body:b signs:signs pairs:pairs most:12];
+}
++ (MutableArray<Code *> *)withoutName:(Val *)c body:(Array<Code *> *)b last:(Code *)last
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    MutableArray<Code *> *all = [Swept withoutStep:b of:u.i];
+    if (!all) { return nil; }
+    MutableArray<Code *> *parts = [Asking doing:all];
+    if (parts.count != 2) { return nil; }
+    Code *first = parts[0]; Code *one = parts[1]; Code *set = one; Val *test = nil; String *i = u.i;
+    if (first.kind != SetCode) { return nil; }
+    Val *load = first.values[0]; String *x = first.name;
+    if (load.kind != LoadVal) { return nil; }
+    if (one.kind == IfCode) {
+        if ([Asking doing:one.otherwise].count > 0) { return nil; }
+        Code *in = [Packing only:one.body]; if (!in) { return nil; }
+        set = in; test = one.values[0];
+    }
+    if (set.kind != SetCode) { return nil; }
+    String *s = set.name; BOOL isRead = [Swept does:set.values[0] read:x];
+    if (test && !isRead) { isRead = [Swept does:test read:x]; }
+    if ([x isEqualToString:i] || [s isEqualToString:x] || [s isEqualToString:i] || [Swept does:load read:x] || [Swept does:load read:s] || !isRead) { return nil; }
+    MutableArray<NewName *> *names = [MutableArray array]; [names addObject:[NewName of:x is:load]]; Val *at = [Swept word:i]; Val *by = [Val count:1];
+    MutableArray<Code *> *round = [Renamed in:@[one] names:names]; [round addObject:[Asking word:i to:[Val make:Add of:at and:by]]];
+    MutableArray<NewName *> *back = [MutableArray array]; [back addObject:[NewName of:i is:[Val make:WrapSub of:at and:by]]];
+    last.type = first.type; last.name = x; [last.values addObject:[Renamed of:load names:back]];
+    return round;
+}
 + (BOOL)isSum:(String *)x type:(Number)t in:(Array<Code *> *)all from:(Array<String *> *)from
 {
     MutableArray<Code *> *each = [MutableArray array]; [Swept sets:all into:each];
@@ -746,7 +823,7 @@
     Val *plain = only && w.plain.count == 1 && pairs && isNear && set.count == 1 ? [Sweeping plainIn:w of:only for:f] : nil;
     if (plain) {
         [quick addObjectsFromArray:[Sweeping plain:plain into:w.plain[0] of:w as:b]];
-    } else if (isBig) { [quick addObjectsFromArray:[Sweeping big:w of:only body:body as:b near:isNear && set.count == 1 for:f]]; }
+    } else if (isBig) { [quick addObjectsFromArray:[Sweeping big:w of:only all:all body:body as:b near:isNear && set.count == 1 for:f]]; }
     else if (w.totals.count == 0) {
         [quick addObjectsFromArray:[Sweeping noted:w body:body]];
     } else if (run) { [quick addObjectsFromArray:[Sweeping runs:w.totals[0] of:i sum:run as:b]]; }
@@ -765,35 +842,38 @@
     [out addObject:[Swept when:[Asking is:@".fine" number:1] then:quick otherwise:@[[Swept repeat:c body:b]]]];
     return out;
 }
-+ (MutableArray<Code *> *)big:(Sweep *)w of:(Code *)only body:(Array<Code *> *)body as:(Array<Code *> *)b near:(BOOL)isNear for:(Fun *)f
++ (MutableArray<Code *> *)big:(Sweep *)w of:(Code *)only all:(Array<Code *> *)all body:(Array<Code *> *)body as:(Array<Code *> *)b near:(BOOL)isNear for:(Fun *)f
 {
     // `s += xs[i]` and nothing else: all at once, if they are small. The first and the last tell whether that is likely
-    MutableArray<Code *> *rows = [Sweeping rows:w body:body as:b]; if (!only || !w.pairs || !isNear) { return rows; }
-    Val *e = [Swept addedTo:only.name by:only.values[0]]; if (!e) { return rows; }
+    MutableArray<Code *> *rows = [Sweeping rows:w body:body as:b]; if (!isNear) { return rows; }
+    // or of those of them that compare so with a number
+    Chosen *some = only ? nil : [Chosen in:w from:all]; Code *one = some ? some.set : only; if (!one || (some && !w.pairs)) { return rows; }
+    Val *e = [Swept addedTo:one.name by:one.values[0]]; if (!e) { return rows; }
     // the same for the products of two
-    MutableArray<Val *> *from = [MutableArray array]; Array<Val *> *of = e.kind == BinVal && e.type == Int64Number && e.op == Mul ? @[e.parts[0], e.parts[1]] : @[e];
+    MutableArray<Val *> *from = [MutableArray array]; Array<Val *> *of = w.pairs && e.kind == BinVal && e.type == Int64Number && e.op == Mul ? @[e.parts[0], e.parts[1]] : @[e];
     for (Val *x in of) {
         if (x.kind != LoadVal || x.type != Int64Number) { return rows; }
         if ([Packing isField:x.name of:f]) { return rows; }
         Val *to = [w place:x.name length:@"#within" at:x.parts[0]]; if (!to) { return rows; }
         [from addObject:[Val load:Int64Number from:x.name length:@"#within" at:to]];
     }
-    return [Sweeping atOnce:from into:only.name of:w.i or:rows];
+    return [Sweeping atOnce:from some:some pairs:w.pairs into:one.name of:w.i or:rows];
 }
 + (Val *)isSmall:(Val *)x limit:(UInt64)limit
 {
     Val *bits = [Val make:BitsVal type:Int64Number]; bits.to = UInt64Number; [bits.parts addObject:x];
     return [Asking is:[Val make:WrapAdd of:bits and:[Val count:limit]] below:[Val count:limit * 2]];
 }
-+ (MutableArray<Code *> *)atOnce:(Array<Val *> *)from into:(String *)s of:(String *)i or:(Array<Code *> *)rows
++ (MutableArray<Code *> *)atOnce:(Array<Val *> *)from some:(Chosen *)some pairs:(BOOL)pairs into:(String *)s of:(String *)i or:(Array<Code *> *)rows
 {
     Number t = Int64Number; Val *sum = [Val var:t name:s]; Val *row = [Swept word:@".row"]; Val *run = [Swept word:@".run"]; Val *end = [Swept word:@".until"]; Val *most = [Swept number:t is:4611686018427387904];
     Val *near = [Val compare:t with:GreaterEqual of:[Swept make:t op:WrapAdd of:sum and:most] and:[Swept number:t is:0]];
     Val *more = [Swept make:t op:WrapSub of:[Val from:UInt64Number to:t of:run] and:most];
     Array<Code *> *done = @[[Code set:t name:s to:[Swept make:t op:WrapAdd of:sum and:more]], [Asking word:i to:end]];
-    BOOL isOne = from.count == 1; UInt64 limit = isOne ? 4294967296 : 67108864;
-    MutableArray<Code *> *one = [@[[Packing code:isOne ? @"tall" : @"tall_dot" to:nil from:from with:@[] count:row], [Asking when:[Asking is:run below:[Val count:9223372036854775808]] then:done]] mutableCopy];
-    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^32
+    BOOL isOne = from.count == 1; UInt64 limit = !pairs ? 72057594037927936 : isOne ? 2147483648 : 67108864;
+    String *how = !pairs ? @"tall_calm" : isOne ? @"tall" : @"tall_dot"; MutableArray<Val *> *with = [MutableArray array]; if (some) { how = some.how; [with addObject:some.than]; }
+    MutableArray<Code *> *one = [@[[Packing code:how to:nil from:from with:with count:row], [Asking when:[Asking is:run below:[Val count:9223372036854775808]] then:done]] mutableCopy];
+    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^31
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".row" to:[Asking left:i]]];
     for (UInteger k = from.count; k > 0; k--) {
         Val *x = from[k - 1]; Val *last = [Val load:t from:x.name length:@"#within" at:[Val make:WrapAdd of:x.parts[0] and:[Val make:WrapSub of:row and:[Val count:1]]]];
@@ -925,10 +1005,42 @@
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept repeat:[Asking is:[Swept word:w.i] below:[Swept word:@".end"]] body:b]]; [out addObjectsFromArray:ask];
     return out;
 }
++ (BOOL)isTiny:(Val *)e names:(Array<String *> *)names
+{
+    if (e.kind == ConvVal) { return e.type == ByteNumber; }
+    if (e.type != IntNumber) { return NO; }
+    if (e.kind == LitVal) { return e.bits < 256; }
+    if (e.kind == VarVal) { return [names containsObject:e.name]; }
+    return e.kind == BinVal && e.op == BitAnd && ([Sweeping isTiny:e.parts[0] names:names] || [Sweeping isTiny:e.parts[1] names:names]);
+}
++ (BOOL)addsBytes:(Sweep *)w in:(Array<Code *> *)body
+{
+    if (w.longs.count > 0 || w.products || w.factors) { return NO; }
+    MutableArray<Code *> *each = [MutableArray array]; [Swept sets:body into:each]; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *others = [MutableArray array];
+    for (Code *c in each) {
+        if (c.type != IntNumber) { continue; }
+        // one of the program may be from before, where it is set only in some rounds
+        if ([c.name hasPrefix:@".swept."] && [Sweeping isTiny:c.values[0] names:names]) { [names addObject:c.name]; } else { [others addObject:c.name]; }
+    }
+    MutableArray<String *> *tiny = [MutableArray array]; for (String *x in names) { if (![others containsObject:x]) { [tiny addObject:x]; } }
+    for (Code *c in each) {
+        if (c.type != IntNumber) { continue; }
+        Val *e = c.values[0];
+        if ([w.totals containsObject:c.name]) {
+            Val *more = [Swept addedTo:c.name by:e]; if (!more) { return NO; }
+            if (![Sweeping isTiny:more names:tiny]) { return NO; }
+        } else if ([c.name isEqualToString:@".large"]) {
+            if (e.kind != BinVal || e.type != IntNumber || e.op != BitOr) { return NO; }
+            if (![Sweeping isTiny:e.parts[1] names:tiny]) { return NO; }
+        }
+    }
+    return YES;
+}
 + (MutableArray<Code *> *)parts:(Sweep *)w from:(Array<String *> *)from body:(Array<Code *> *)body as:(Array<Code *> *)b most:(UInt64)most
 {
+    BOOL isTiny = [Sweeping addsBytes:w in:body]; UInt64 cap = (isTiny ? 4194304 : 1024) / most;
     String *wasI = [@".was." stringByAppendingString:w.i]; Val *i = [Swept word:w.i]; MutableArray<Code *> *first = [MutableArray array]; MutableArray<Code *> *back = [MutableArray array];
-    [first addObject:[Asking word:@".end" to:[Val make:WrapAdd of:i and:[Val make:Least of:[Asking left:w.i] and:[Swept word:@".cap"]]]]]; [first addObject:[Asking word:@".cap" is:1024 / most]]; [first addObject:[Asking word:wasI to:i]];
+    [first addObject:[Asking word:@".end" to:[Val make:WrapAdd of:i and:[Val make:Least of:[Asking left:w.i] and:[Swept word:@".cap"]]]]]; [first addObject:[Asking word:@".cap" is:cap]]; [first addObject:[Asking word:wasI to:i]];
     [first addObject:[Asking whole:@".large" is:0]]; [first addObject:[Asking whole:@".large.factor" is:0]]; [first addObject:[Asking whole:@".large.product" is:0]]; [back addObject:[Asking word:w.i to:[Swept word:wasI]]];
     for (Code *s in w.set) {
         if (![from containsObject:s.name]) { continue; }
@@ -960,8 +1072,8 @@
     for (Route *r in w.ways) { if (r.beside.kind == FarBeside || r.beside.kind == LooseBeside) { isFar = YES; } }
     if (w.pairs || isFar) { [sure addObject:[Asking word:@".kind" is:1]]; }
     // what it was at last is where the next row begins, and so 0 in the first one
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".cap" is:1024 / most]];
-    [out addObject:[Asking when:isNone then:@[[Swept when:[Asking is:[Asking left:w.i] atLeast:[Val count:256]] then:@[[Asking word:@".cap" is:64]] otherwise:sure]]]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".cap" is:cap]];
+    if (!isTiny) { [out addObject:[Asking when:isNone then:@[[Swept when:[Asking is:[Asking left:w.i] atLeast:[Val count:256]] then:@[[Asking word:@".cap" is:64]] otherwise:sure]]]]; }
     [out addObject:[Swept repeat:[Asking is:i below:[Swept word:@".until"]] body:first]];
     return out;
 }

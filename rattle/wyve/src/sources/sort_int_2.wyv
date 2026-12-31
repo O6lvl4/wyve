@@ -731,6 +731,35 @@
         counts[d] = at + 1;
     }
 }
+// Eleven bits at a time, for many: three rounds and not four or five for up to 32 bits, and only as many as their range needs
++ (void)intWide:(int *)xs count:(Wyve$UInteger)n from:(Wyve$Int64)low bits:(Wyve$Int64)bits
+{
+    int other[n];
+    BOOL there = YES;
+    for (Wyve$Int64 shift = 0; shift < bits; shift += 11) {
+        Wyve$UInteger counts[2048];
+        if (there) { [Wyve$Sort intTally:xs count:n by:shift low:low counts:counts size:2048]; } else { [Wyve$Sort intTally:other count:n by:shift low:low counts:counts size:2048]; }
+        Wyve$UInteger sum = 0;
+        for (Wyve$UInteger i = 0; i < 2048; i += 1) { Wyve$UInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [Wyve$Sort intEleven:xs to:other count:n by:shift low:low counts:counts size:2048]; } else { [Wyve$Sort intEleven:other to:xs count:n by:shift low:low counts:counts size:2048]; }
+        there = !there;
+    }
+    if (!there) { [Wyve$Sort intMove:other to:xs count:n]; }
+}
++ (void)intTally:(const int *)from count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m
+{
+    for (Wyve$UInteger i = 0; i < n; i++) { counts[(Wyve$UInteger)(((Wyve$Int64)from[i] - low) >> shift & 2047)] += 1; }
+}
++ (void)intEleven:(const int *)from to:(int *)to count:(Wyve$UInteger)n by:(Wyve$Int64)shift low:(Wyve$Int64)low counts:(Wyve$UInteger *)counts size:(Wyve$UInteger)m
+{
+    for (Wyve$UInteger i = 0; i < n; i++) {
+        int x = from[i];
+        Wyve$UInteger d = (Wyve$UInteger)(((Wyve$Int64)x - low) >> shift & 2047);
+        Wyve$UInteger at = counts[d];
+        to[at] = x;
+        counts[d] = at + 1;
+    }
+}
 // by where each lies between the least and the greatest, into 256 boxes in order
 + (void)intBoxes:(int *)xs count:(Wyve$UInteger)n
 {
@@ -742,6 +771,8 @@
         shift -= 1;
         if (shift >= 8 && (high >> (shift - 7)) - (low >> (shift - 7)) < 256) { shift -= 7; }
     }
+    // not where they are more than a cache holds: so many places at once are slow to write to then
+    if (shift != 0 && n >= 16384 && n <= 2097152 && (Wyve$Int64)high - (Wyve$Int64)low < 4194304) { [Wyve$Sort intWide:xs count:n from:(Wyve$Int64)low bits:22]; return; }
     if (shift != 0 && n >= 300) { [Wyve$Sort intDigits:xs count:n]; return; }
     [Wyve$Sort intFill:xs count:n by:shift low:low >> shift high:high >> shift];
 }

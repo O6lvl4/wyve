@@ -1,0 +1,311 @@
+# what Objective-C calls by itself, and Wyve does not, is refused
+== check 1 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
++ (void)initialize { Log(@"x"); }
+@end
+int main(void) {
+@autoreleasepool {
+    Log(@"m");
+}
+    return 0;
+}
+-- gives
+error: `+ (void)initialize` of `A` would never be called: nothing runs by itself before a type is used. Give it another name, and call it where the program begins
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
++ (void)load { Log(@"x"); }
+@end
+int main(void) {
+@autoreleasepool {
+    Log(@"m");
+}
+    return 0;
+}
+-- gives
+error: `+ (void)load` of `A` would never be called: nothing runs by itself before a type is used. Give it another name, and call it where the program begins
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface S : Struct
+@property int a;
+@end
+@implementation S
++ (void)load { }
+@end
+int main(void) {
+@autoreleasepool {
+    Log(@"m");
+}
+    return 0;
+}
+-- gives
+error: `+ (void)load` of `S` would never be called: nothing runs by itself before a type is used. Give it another name, and call it where the program begins
+  --> @/a.wyv:5
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
++ (void)load:(int)x { Log(@"%d", x); }
+- (void)load { Log(@"mine"); }
+@end
+int main(void) {
+@autoreleasepool {
+    [A load:2]; [[[A alloc] init] load];
+}
+    return 0;
+}
+-- gives
+2
+mine
+== check 1 a.wyv
+@interface S : Struct
+@property int a;
+@end
+@implementation S
+- (void)dealloc { }
+@end
+int main(void) {
+@autoreleasepool {
+    Log(@"m");
+}
+    return 0;
+}
+-- gives
+error: `dealloc` of `S` would never be called: a struct is a value, and nothing runs when it goes. Give it a method as `- (void)close;`, and call that when you are done with it
+  --> @/a.wyv:5
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; Log(@"%d", [a isEqual:b]);
+}
+    return 0;
+}
+-- gives
+1
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; Log(@"%d", [x containsObject:b]);
+}
+    return 0;
+}
+-- gives
+1
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; [x removeObject:b]; Log(@"%zu", x.count);
+}
+    return 0;
+}
+-- gives
+0
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; Log(@"%d %d", [x containsObject:b], [x containsObject:a]); [x removeObject:a]; Log(@"%zu", x.count);
+}
+    return 0;
+}
+-- gives
+0 1
+0
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+int main(void) {
+@autoreleasepool {
+    MutableDictionary<String *, A *> *d = [MutableDictionary dictionary]; A *a = [[A alloc] init]; d[@"a"] = a; Log(@"%d", [d.allValues containsObject:a]);
+}
+    return 0;
+}
+-- gives
+1
+== run 0 a.wyv
+@protocol Shape
+- (int)size;
+@end
+@interface A : Object <Shape>
+@property int n;
+@end
+@implementation A
+- (int)size { return 1; }
+
+@end
+@interface B : Object <Shape>
+@end
+@implementation B
+- (int)size { return 2; }
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<id<Shape>> *x = [MutableArray array]; [x addObject:a]; Log(@"%d %d", [x containsObject:b], [x[0] isEqual:a]);
+}
+    return 0;
+}
+-- gives
+0 1
+== check 3 a.wyv
+@protocol Shape
+- (int)size;
+@end
+@interface A : Object <Shape>
+@property int n;
+@end
+@implementation A
+- (int)size { return 1; }
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+@interface B : Object <Shape>
+@end
+@implementation B
+- (int)size { return 2; }
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<id<Shape>> *x = [MutableArray array]; [x addObject:a]; Log(@"%d", [x containsObject:b]);
+}
+    return 0;
+}
+-- gives
+unsupported: `containsObject:` where `A` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object
+  --> @/a.wyv:18
+== check 3 a.wyv
+@protocol Shape
+- (int)size;
+@end
+@interface A : Object <Shape>
+@property int n;
+@end
+@implementation A
+- (int)size { return 1; }
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+@interface B : Object <Shape>
+@end
+@implementation B
+- (int)size { return 2; }
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<id<Shape>> *x = [MutableArray array]; [x addObject:a]; Log(@"%d", [x[0] isEqual:b]);
+}
+    return 0;
+}
+-- gives
+unsupported: `isEqual:` where only a protocol is known, and `A` has its own: declare it in the protocol
+  --> @/a.wyv:18
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+int main(void) {
+@autoreleasepool {
+    Array<String *> *s = @[@"a", @"b"]; Array<int> *n = @[1, 2]; MutableSet<String *> *u = [MutableSet set]; [u addObject:@"q"]; Log(@"%d %d %d %d", [s containsObject:@"b"], [n containsObject:2], [u containsObject:@"q"], [s isEqual:s]); MutableArray<String *> *t = [s mutableCopy]; [t removeObject:@"a"]; Log(@"%zu", t.count);
+}
+    return 0;
+}
+-- gives
+1 1 1 1
+1
+== run 0 a.wyv
+@interface Q : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ns;
+@end
+@implementation Q
+@end
+int main(void) {
+@autoreleasepool {
+    Q *q = [[Q alloc] init]; q.xs = [MutableArray array]; q.ns = [MutableArray array]; [q.xs addObject:1]; [q.ns addObject:@"s"]; Log(@"%d %d", [q.xs containsObject:1], [q.ns containsObject:@"s"]);
+}
+    return 0;
+}
+-- gives
+1 1
+== run 0 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+
+@end
+int main(void) {
+@autoreleasepool {
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; MutableArray<A *> *y = x; Log(@"%d", x == y);
+}
+    return 0;
+}
+-- gives
+1
+== check 3 a.wyv
+@interface Q : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ns;
+@end
+@implementation Q
+@end
+int main(void) {
+@autoreleasepool {
+    Q *q = [[Q alloc] init]; q.xs = [MutableArray array]; q.ns = [MutableArray array]; [q.xs addObject:1]; Q *p = [[Q alloc] init]; p.xs = [q.xs mutableCopy]; p.ns = [MutableArray array];
+    Log(@"%d", [q.xs isEqual:p.xs]); Log(@"%d", [q.ns isEqual:p.ns]);
+}
+    return 0;
+}
+-- gives
+unsupported: `isEqual:` of an array or a dictionary that is an object: it would only say whether both are the same one, as `==` does. Go through them to compare what they have
+  --> @/a.wyv:10
+== check 3 a.wyv
+@interface A : Object
+@property int n;
+@end
+@implementation A
+- (BOOL)isEqual:(A *)o { return self.n == o.n; }
+@end
+int main(void) {
+@autoreleasepool {
+    MutableDictionary<String *, A *> *d = [MutableDictionary dictionary]; Log(@"%d", [d isEqual:d]);
+}
+    return 0;
+}
+-- gives
+unsupported: `isEqual:` of an array or a dictionary that is an object: it would only say whether both are the same one, as `==` does. Go through them to compare what they have
+  --> @/a.wyv:9

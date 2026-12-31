@@ -1,6 +1,6 @@
 # The race: Wyve may not lose
 
-    python3 bench/race/race.py
+    build/wyvec run bench/race/speed.wyv
 
 Runs every case in C, without any check, in C++, in safe Rust, in Blood and in Wyve, in turns on the
 same memory. It ends with an error if Wyve is more than 5% slower than one of them in each of three
@@ -30,7 +30,8 @@ is an error, and the times are there to read. The Linux list in
 them less is lost.
 
 The functions of numbers (`numbers.wyv`) run in two ways: `of 4096 numbers` fills an array, where Wyve goes on
-vectors, and `one after another` waits for each result before the next. C and Rust ask the system's library, whose last
+vectors, and `one after another` waits for each result before the next, of 131072 numbers: 4096 again and again
+are learned by the processor, and then the branches in the system's functions cost nothing. C and Rust ask the system's library, whose last
 places are its own, so results are compared to four digits; `tests/library.c` holds Wyve's to the exact ones.
 
 `fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small
@@ -44,13 +45,13 @@ work around a bug in LLVM ([release notes](https://ziglang.org/download/0.17.0/r
 Wyve took at most 1.01 times as long as either in any case that counts. For 0.15.2 on a new macOS: `std.mem.find` is `std.mem.indexOf` there, and it wants
 `-target aarch64-macos.15.0`.
 
-`balls.py` draws a ball for each language, as quick as it was measured.
+`balls.wyv` draws a ball for each language, as quick as it was measured.
 
 ## Did a change make it faster?
 
-    RATTLE=/path/to/rattle python3 bench/race/versus.py develop my-branch
+    RATTLE=/path/to/rattle build/wyvec run bench/race/versus.wyv -- develop my-branch
 
-This builds both and races them against each other in turns. Two runs of `race.py` do not tell,
+This builds both and races them against each other in turns. Two runs of `speed.wyv` do not tell,
 unless they are on the same quiet machine. For Linux, start the workflow `versus`, which does it
 on four machines:
 

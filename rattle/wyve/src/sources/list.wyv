@@ -3,6 +3,7 @@
 + (Wyve$UInt64)in:(Wyve$UInt64)list at:(Wyve$UInt64)i;
 + (Wyve$UInt64)last:(Wyve$UInt64)list;
 + (Wyve$UInt64)first:(Wyve$UInt64)list;
++ (Wyve$UInt64)in:(Wyve$UInt64)list room:(Wyve$UInt64)n;
 + (Wyve$UInt64)in:(Wyve$UInt64)list add:(Wyve$UInt64)e;
 + (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(Wyve$UInt64)e;
 + (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(Wyve$UInt64)e;
@@ -10,6 +11,7 @@
 + (void)removeLast:(Wyve$UInt64)list;
 + (void)removeAll:(Wyve$UInt64)list;
 + (BOOL)in:(Wyve$UInt64)list has:(Wyve$UInt64)e;
++ (BOOL)in:(Wyve$UInt64)list same:(Wyve$UInt64)other;
 + (void)in:(Wyve$UInt64)list remove:(Wyve$UInt64)e;
 + (Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other;
 @end
@@ -31,6 +33,14 @@
 }
 
 + (Wyve$UInt64)first:(Wyve$UInt64)list { return [Wyve$Heap readUInt64:list offset:16] == 0 ? 0 : [Wyve$List in:list at:0]; }
+
+// room for `n` in a new one, up to a limit as it is only said; `grow:size:` makes it for four of a size, so that is of a fourth of them
++ (Wyve$UInt64)in:(Wyve$UInt64)list room:(Wyve$UInt64)n
+{
+    Wyve$UInt64 k = ((n > 134217728 ? 134217728 : n) + 3) / 4;
+    if (k > 1) { [Wyve$Heap grow:list size:k * 8]; [Wyve$Heap writeUInt64:k * 4 at:list offset:24]; }
+    return list;
+}
 
 + (Wyve$UInt64)in:(Wyve$UInt64)list add:(Wyve$UInt64)e
 {
@@ -96,6 +106,15 @@
     Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
     for (Wyve$UInt64 i = 0; i < count; i++) { if ([Wyve$List in:list at:i] == e) { return YES; } }
     return NO;
+}
+
++ (BOOL)in:(Wyve$UInt64)list same:(Wyve$UInt64)other
+{
+    if (other == 0) { return NO; }
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    if ([Wyve$Heap readUInt64:other offset:16] != count) { return NO; }
+    for (Wyve$UInt64 i = 0; i < count; i++) { if ([Wyve$List in:list at:i] != [Wyve$List in:other at:i]) { return NO; } }
+    return YES;
 }
 
 + (void)in:(Wyve$UInt64)list remove:(Wyve$UInt64)e

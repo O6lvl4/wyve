@@ -1,4 +1,4 @@
-// Structs with `strong` strings whose methods change the array that they are in. Tested by `strong strings, together` in test.py.
+// Structs with `strong` strings whose methods change the array that they are in.
 @interface P : Struct
 @property (strong) String *s;
 - (void)f:(MutableArray<P> *)ps;

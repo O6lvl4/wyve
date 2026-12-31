@@ -265,6 +265,9 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     String *grows = [String stringWithFormat:@"if (n == [Wyve$Heap readUInt64:list offset:24]) { [Wyve$Heap grow:list size:%llu]; %@ } %@", self.size, said, all];
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)list add:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"Wyve$UInt64 n = %@; %@ %@ %@ [Wyve$Heap writeUInt64:n + 1 at:list offset:16]; return list;", count, grows, [self texts:@"n" new:YES], [self writing:@"n"]]];
+    // room for `n` in a new one, up to a limit as it is only said; `grow:size:` makes it for four of a size, so that is of a fourth of them
+    [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)list room:(Wyve$UInt64)n"];
+    [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = ((n > 134217728 ? 134217728 : n) + 3) / 4; if (k * %llu > 8) { [Wyve$Heap grow:list size:k * %llu]; [Wyve$Heap writeUInt64:k * 4 at:list offset:24]; %@ } return list;", self.size, self.size, said]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"%@ %@", there, [self writing:@"i"]]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(%@)e", of]];
@@ -291,9 +294,11 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other"];
     [does addObject:[String stringWithFormat:@"Wyve$UInt64 n = [Wyve$Heap readUInt64:other offset:16]; for (Wyve$UInt64 i = 0; i < n; i++) { [%@ in:list add:[%@ in:other at:i]]; } return list;", whose, whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)list from:(Wyve$Array<%@> *)xs", of]];
-    [does addObject:[String stringWithFormat:@"for (Wyve$UInt64 i = 0; i < xs.count; i++) { [%@ in:list add:xs[i]]; } return list;", whose]];
+    // where there is room for all, nothing is asked for each
+    String *once = hasTexts ? @"" : [String stringWithFormat:@"if ([Wyve$Heap readUInt64:list offset:24] >= xs.count) { %@ for (Wyve$UInt64 i = 0; i < xs.count; i++) { %@ e = xs[i]; %@ } [Wyve$Heap writeUInt64:xs.count at:list offset:16]; return list; }", all, of, [self writing:@"i"]];
+    [does addObject:[String stringWithFormat:@"[%@ in:list room:xs.count]; %@ for (Wyve$UInt64 i = 0; i < xs.count; i++) { [%@ in:list add:xs[i]]; } return list;", whose, once, whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$MutableArray<%@> *)copied:(Wyve$UInt64)list", of]];
-    [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *made = [Wyve$MutableArray array]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:list at:i]]; } return made;", of, count, whose]];
+    [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *made = [Wyve$MutableArray arrayWithCapacity:%@]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:list at:i]]; } return made;", of, count, count, whose]];
     if (isOne) {
         String *start = hasTexts ? @"[Wyve$Objects at:[Wyve$Heap readUInt64:list offset:8] offset:" : [String stringWithFormat:@"[%@ in:list at:", whose]; String *end = hasTexts ? [String stringWithFormat:@" * %llu isString:e]", self.size] : @"] == e";
         [heads addObject:[String stringWithFormat:@"(BOOL)in:(Wyve$UInt64)list has:(%@)e", of]];

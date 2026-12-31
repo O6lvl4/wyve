@@ -1,4 +1,4 @@
-// Objects are given to one another at random, and what is weak has to be empty just when it would be with ARC: test.py does the
+// Objects are given to one another at random, and what is weak has to be empty just when it would be with ARC: Links.wyv does the
 // same with numbers of owners.
 
 @interface Item : Object

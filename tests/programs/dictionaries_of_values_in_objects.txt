@@ -93,21 +93,35 @@ a text of some length, 7 a text of some length, 99 b text of some length, 0 199
 == check 1 a.wyv
     MutableDictionary<String *, int> *m = b.n; m[@"a"] = 1;
 -- gives
+error: `m` would be a copy of a dictionary of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
+  --> @/a.wyv:28
 == check 3 a.wyv
     [T changes:b.n];
 -- gives
+unsupported: giving a `MutableDictionary<String *, int> *` that an object has to a method that can change it
+  --> @/a.wyv:28
 == check 1 a.wyv
     b.s[@"a"] += @"b";
 -- gives
+error: a string has no `+=`: `[s stringByAppendingString:t]` makes one of two
+  --> @/a.wyv:28
 == check 1 a.wyv
     b.d[@"a"] = 1.0;
 -- gives
+error: an `Dictionary<String *, double> *` does not change: `MutableDictionary<String *, double> *` is one that does
+  --> @/a.wyv:28
 == check 1 a.wyv
     b.n[@"a"] = @"text";
 -- gives
+error: a string cannot be used here
+  --> @/a.wyv:28
 == check 1 a.wyv
     b.n = b.s;
 -- gives
+error: this is a `MutableDictionary<String *, String> *`, and not a `MutableDictionary<String *, int> *`
+  --> @/a.wyv:28
 == check 1 a.wyv
     b.n = [MutableArray array];
 -- gives
+error: this is no `MutableDictionary<String *, int> *`
+  --> @/a.wyv:28

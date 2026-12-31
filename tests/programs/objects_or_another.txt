@@ -1,0 +1,47 @@
+# `[[n find:3] valueOr:other]`: the object in a result that a method of an object gives, or another one
+== run 0 O.wyv
+@interface N : Object
+@property int k;
+@property (strong) N *next;
+- (Result<N *> *)find:(int)k;
++ (Result<N *> *)from:(N *)n find:(int)k;
+- (N *)me;
+@end
+@implementation N
+- (Result<N *> *)find:(int)k { for (N *n = self; n; n = n.next) { if (n.k == k) { return [Result value:n]; } } return [Result error:NotFound]; }
++ (Result<N *> *)from:(N *)n find:(int)k { return [n find:k]; }
+- (N *)me { return self; }
+@end
+@interface S : Struct
+@property int k;
+- (Result<int> *)find:(int)k;
+@end
+@implementation S
+- (Result<int> *)find:(int)k { if (k == self.k) { return [Result value:k * 2]; } return [Result error:NotFound]; }
+@end
+int main(void)
+{
+    N *a = nil; for (int i = 0; i < 5; i++) { N *n = [[N alloc] init]; n.k = i; n.next = a; a = n; } N *o = [[N alloc] init]; o.k = 9;
+    // the type of what has the method says what is in the result, also where another type has one of the same name
+    N *q = [[a find:2] valueOr:o]; Log(@"%d %d", q.k, [[a find:7] valueOr:o].k);
+    Log(@"%d", [[[[a find:3] valueOr:o] find:1] valueOr:o].k);
+    Log(@"%d %d", [[[a me] find:2] valueOr:o].k, [[a.next find:4] valueOr:o].k);
+    Log(@"%d", [[N from:a find:0] valueOr:o].k);
+    MutableArray<N *> *all = [MutableArray array]; [all addObject:a]; Log(@"%d", [[all[0] find:1] valueOr:[[N alloc] init]].k);
+    S s; s.k = 4; Log(@"%d %d", [[s find:4] valueOr:-1], [[s find:5] valueOr:-1]);
+    N *none = [[a find:70] valueOr:nil]; Log(@"%d", none == nil);
+    Result<JSON *> *r = [JSON JSONWithString:@"{\"c\": {\"G\": 2}}"]; if (!r.ok) { return 1; }
+    Log(@"%zd", [[[[r.value valueForKeyPath:@"c"] valueOr:[JSON null]] integerForKey:@"G"] valueOr:-1]);
+    Log(@"%zd", [[[[r.value valueForKeyPath:@"d"] valueOr:[JSON null]] integerForKey:@"G"] valueOr:-1]);
+    return 0;
+}
+-- gives
+2 9
+1
+2 9
+0
+1
+8 -1
+1
+2
+-1

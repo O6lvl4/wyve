@@ -9,6 +9,8 @@
 #import "Worded.wyv"
 
 @interface Packing : Object
+/// The array of structs of which the fields may be taken, and nothing else: see `structs:`
+@property (strong) Fields *structs;
 @property (strong) Fun *f;
 @property (strong) Sweep *w;
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves `i` on. The rounds that are left do
@@ -36,17 +38,36 @@
 - (BOOL)sumWords:(Val *)e into:(Worded *)out;
 /// For the one of the two that a comparison is of: what is there needs no check, so that it is what the program compares
 - (BOOL)compared:(Val *)e into:(Worded *)out;
-- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded;
+/// Does nothing in `all` ask what these names hold, except in the loops that count with `i`?
++ (BOOL)isQuiet:(Array<Code *> *)all but:(String *)i names:(Array<String *> *)names;
+/// How many loops in it count with `i`
++ (UInteger)loops:(Array<Code *> *)all by:(String *)i;
++ (void)names:(Array<Code *> *)all into:(MutableArray<String *> *)out;
+/// `spare`: how many rounds are left over at least
+- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded spare:(UInt64)spare;
 /// Does all that is read or written come one after the other?
 - (BOOL)isNear;
 /// Is it `i`, or that and one more thing?
 - (BOOL)isNext:(Val *)at;
 /// Are these the numbers of a group, each group after the one before? Then the words for that, and `from` is where the first group begins. Empty: they are not
 - (String *)grouped:(String *)how from:(MutableArray<Val *> *)from;
+/// For each of these places the one with the least subscript in the same array that is always as far away, and how far that is, as `nearIn:` reads it. Empty: there are
+/// no two of one array
+- (String *)near:(Array<Val *> *)from;
+/// What stands beside `i` in this place, without the number that is added to it: `nil` if that is nothing, and the place itself if it is of another kind. `far` gets the number
+- (Val *)base:(Val *)at far:(MutableArray<Int64> *)far;
 - (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some;
+/// Rows of a long run of `int`s, as long as neither the sum so far nor one on the way is far from 0. The loop after it does the rest
++ (MutableArray<Code *> *)calm:(Val *)from into:(String *)s of:(String *)i;
+/// Is it from -2^bits to 2^bits?
++ (Val *)is:(Val *)x near:(UInt64)bits;
 /// Rows of up to `most`. If the first ones are not small, it is likely that others are not either: then these are all that was for nothing
 - (MutableArray<Code *> *)rows:(String *)how from:(Array<Val *> *)from with:(Array<Val *> *)with to:(Val *)to first:(UInt64)first most:(UInt64)most sum:(Code *)sum isLong:(BOOL)isLong;
 + (Code *)code:(String *)how to:(Val *)to from:(Array<Val *> *)from with:(Array<Val *> *)with count:(Val *)count;
+/// `ps[i].x += ps[i].vx; ps[i].y += ps[i].vy;`, if all fields are `int`s: many structs at a time, for which only Arm has a mark; or `nil`
+- (MutableArray<Code *> *)structs:(Array<Code *> *)all;
+/// Which one it is
++ (UInteger)field:(String *)x of:(Fields *)r;
 /// Is there room in the 64 bits of `s` for one row more?
 + (Val *)hasRoom:(String *)s;
 @end
@@ -107,7 +128,7 @@
 - (Val *)element:(Val *)load { return [self element:load.name length:load.limit at:load.parts[0] type:load.type]; }
 - (Val *)element:(String *)a length:(String *)n at:(Val *)at type:(Number)t
 {
-    if ([Packing isField:a of:self.f]) { return nil; }
+    if (self.structs) { if (![self.structs has:a]) { return nil; } } else { if ([Packing isField:a of:self.f]) { return nil; } }
     Val *to = [self.w place:a length:n at:at];
     return to ? [Val load:t from:a length:@"#within" at:to] : nil;
 }
@@ -201,10 +222,57 @@
     [c.values addObjectsFromArray:from]; c.level = c.values.count; [c.values addObjectsFromArray:with]; [c.values addObject:count];
     return c;
 }
+- (MutableArray<Code *> *)structs:(Array<Code *> *)all
+{
+    Fields *r = self.structs; Sweep *w = self.w; UInteger many = r.all.count;
+    if (!w.pairs || w.totals.count > 0 || many < 2 || many > 4 || r.hasLayout) { return nil; }
+    for (Typed x in r.all) { if (x.type != IntNumber) { return nil; } }
+    Val *place = nil; MutableArray<UInteger> *set = [MutableArray array]; MutableArray<String *> *each = [MutableArray array]; MutableArray<Val *> *with = [MutableArray array];
+    for (Code *s in all) {
+        if (s.kind != StoreCode || s.type != IntNumber) { return nil; }
+        Val *to = [self element:s.name length:s.limit at:s.values[0] type:IntNumber];
+        if (!to) { return nil; }
+        UInteger k = [Packing field:s.name of:r]; Val *at = to.parts[0];
+        if (place) { if (![place isSame:at]) { return nil; } } else { place = at; }
+        if ([set containsObject:k]) { return nil; }
+        Worded *words = [[Worded alloc] init];
+        if (![self words:s.values[1] into:words]) { return nil; }
+        String *how = [words text]; MutableArray<UInteger> *order = [MutableArray array];
+        if (how.length == 0) { return nil; }
+        // the next one would read what was stored
+        for (Val *x in words.from) { UInteger n = [Packing field:x.name of:r]; if (![x.parts[0] isSame:at] || [set containsObject:n]) { return nil; } [order addObject:n]; }
+        // the numbers that stay the same are counted over all of them
+        MutableArray<String *> *named = [MutableArray array]; [named addObject:[String stringWithFormat:@"to%zu", k]];
+        for (String *x in [how componentsSeparatedByString:@"_"]) {
+            BOOL isNumbered = x.length > 1 && x[1] >= '0' && x[1] <= '9'; UInteger n = isNumbered ? (UInteger)(x[1] - '0') : 0;
+            if (isNumbered && x[0] == 'x') { [named addObject:[String stringWithFormat:@"x%zu", order[n]]]; } else if (isNumbered && x[0] == 'c') { [named addObject:[String stringWithFormat:@"c%zu", n + with.count]]; } else { [named addObject:x]; }
+        }
+        [set addObject:k]; [each addObject:[named componentsJoinedByString:@"_"]]; [with addObjectsFromArray:words.with];
+    }
+    if (with.count > 4 || !place) { return nil; }
+    String *how = [String stringWithFormat:@"fields%zu_%@", many, [each componentsJoinedByString:@"_"]]; String *i = w.i; MutableArray<Val *> *from = [MutableArray array];
+    for (Typed x in r.all) { [from addObject:[Val load:IntNumber from:[r field:x.name] length:@"#within" at:place]]; }
+    Val *left = [Asking left:i]; Val *row = [Swept word:@".row"]; Val *run = [Swept word:@".run"]; Code *on = [Asking word:i to:[Val make:WrapAdd of:[Swept word:i] and:row]];
+    Code *stop = [Code set:IntNumber name:@".note" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]];
+    Code *many16 = [Packing code:how to:nil from:from with:with count:row]; Code *then = [Swept when:[Asking is:run below:[Val count:1]] then:@[on] otherwise:@[stop]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking when:[Asking is:left atLeast:[Val count:[Worded enough:how]]] then:@[[Asking word:@".row" to:left], many16, then]]];
+    return out;
+}
++ (UInteger)field:(String *)x of:(Fields *)r { for (UInteger k = 0; k < r.all.count; k++) { if ([[r field:r.all[k].name] isEqualToString:x]) { return k; } } return r.all.count; }
 + (MutableArray<Code *> *)rounds:(Fun *)f sweep:(Sweep *)w body:(Array<Code *> *)body
 {
-    Packing *p = [[Packing alloc] init]; p.f = f; p.w = w; Code *one = [Packing only:body]; Val *some = nil; BOOL folded = NO;
-    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    Packing *p = [[Packing alloc] init]; p.f = f; p.w = w;
+    MutableArray<Code *> *stores = [Asking doing:body];
+    if (stores.count > 0) {
+        Code *first = stores[0];
+        if (first.kind == StoreCode && [Packing isField:first.name of:f]) {
+            for (Fields *r in f.records) { if (!r.isColumns && !p.structs) { if ([r has:first.name]) { p.structs = r; } } }
+            return [p structs:stores];
+        }
+    }
+    Code *one = [Packing only:body]; Val *some = nil; BOOL folded = NO;
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are:
+    // not if nothing after the loop asks for them
     if (!one) { if (!w.pairs) { return nil; } one = [Packing atTheEnd:body]; folded = YES; }
     if (!one) { return nil; }
     // where not all is one after the other, that is for what is stored one after the other and read in groups
@@ -216,7 +284,10 @@
     }
     // `if (c) { s += e; }`
     if (one.kind == IfCode) { if ([Asking doing:one.otherwise].count == 0) { Code *in = [Packing only:one.body]; if (in) { if (in.kind == SetCode && in.type == IntNumber) { some = one.values[0]; one = in; } } } }
-    if (one.kind == StoreCode) { return [p stored:one folded:folded]; }
+    if (one.kind == StoreCode) {
+        MutableArray<String *> *names = [MutableArray array]; [Packing names:body into:names]; BOOL toTheEnd = [Packing loops:f.body by:w.i] == 1 && [Packing isQuiet:f.body but:w.i names:names];
+        return [p stored:one folded:folded spare:folded && !toTheEnd ? 1 : 0];
+    }
     if (one.kind == SetCode) { return [p summed:one where:some]; }
     return nil;
 }
@@ -227,9 +298,50 @@
     Val *k = at.parts[1];
     return [Swept is:at.parts[0] word:self.w.i] && (k.kind == VarVal || k.kind == LitVal);
 }
+- (Val *)base:(Val *)at far:(MutableArray<Int64> *)far
+{
+    UInt64 most = 1048576;
+    if ([Swept is:at word:self.w.i]) { [far addObject:0]; return nil; }
+    if (at.kind != BinVal || at.type != UInt64Number) { [far addObject:0]; return at; }
+    Val *a = at.parts[0]; Val *b = at.parts[1];
+    if (at.op == WrapSub && [Swept is:a word:self.w.i] && b.kind == LitVal && b.type == UInt64Number && b.bits < most) { [far addObject:-(Int64)b.bits]; return nil; }
+    if (at.op != WrapAdd || ![Swept is:b word:self.w.i]) { [far addObject:0]; return at; }
+    for (UInteger k = 0; k < self.w.beside.count; k++) {
+        if (![Swept is:a word:[Swept beside:k]]) { continue; }
+        Val *e = self.w.beside[k];
+        if (e.kind == LitVal && e.type == UInt64Number && e.bits < most) { [far addObject:(Int64)e.bits]; return nil; }
+        if (e.kind == BinVal && e.type == UInt64Number && (e.op == Add || e.op == WrapAdd || e.op == Sub || e.op == WrapSub)) {
+            Val *n = e.parts[1];
+            if (n.kind == LitVal && n.type == UInt64Number && n.bits < most) { [far addObject:e.op == Add || e.op == WrapAdd ? (Int64)n.bits : -(Int64)n.bits]; return e.parts[0]; }
+        }
+        [far addObject:0]; return e;
+    }
+    [far addObject:0]; return at;
+}
+- (String *)near:(Array<Val *> *)from
+{
+    MutableArray<Int64> *far = [MutableArray array]; MutableArray<UInteger> *same = [MutableArray array]; MutableArray<Val *> *bases = [MutableArray array]; MutableArray<BOOL> *isPlain = [MutableArray array];
+    for (UInteger n = 0; n < from.count; n++) {
+        Val *b = [self base:from[n].parts[0] far:far]; BOOL plain = !b; Val *base = from[n].parts[0];
+        if (b) { base = b; }
+        [bases addObject:base]; [isPlain addObject:plain];
+        // the first one of those that belong together
+        UInteger k = 0;
+        while (k < n) { if ([from[k].name isEqualToString:from[n].name] && isPlain[k] == plain && (plain || [bases[k] isSame:base])) { break; } k += 1; }
+        [same addObject:k < n ? same[k] : n];
+    }
+    MutableString *s = [MutableString stringWithString:@"near"]; BOOL any = NO;
+    for (UInteger n = 0; n < from.count; n++) {
+        UInteger least = same[n];
+        for (UInteger k = 0; k < from.count; k++) { if (same[k] == same[n] && far[k] < far[least]) { least = k; } }
+        if (far[n] > far[least]) { any = YES; }
+        [s appendFormat:@".%zu.%lld", least, far[n] - far[least]];
+    }
+    [s appendString:@"_"]; return any ? [s copy] : @"";
+}
 - (String *)grouped:(String *)how from:(MutableArray<Val *> *)from
 {
-    if ([self isNear]) { return how; }
+    if ([self isNear]) { return self.w.pairs ? [[self near:from] stringByAppendingString:how] : how; }
     MutableArray<UInt64> *each = [MutableArray array]; UInt64 by = 0; UInt64 least = UINT64_MAX; UInteger first = 0; Array<Val *> *beside = self.w.beside;
     for (UInteger n = 0; n < from.count; n++) {
         Val *p = from[n]; Val *at = p.parts[0];
@@ -256,7 +368,31 @@
     [from removeAllObjects]; [from addObject:begin];
     return [String stringWithFormat:@"by%llu_%@", by, [words componentsJoinedByString:@"_"]];
 }
-- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded
++ (BOOL)isQuiet:(Array<Code *> *)all but:(String *)i names:(Array<String *> *)names
+{
+    for (Code *c in all) {
+        if (c.kind == WhileCode) { if ([Swept does:c.values[0] read:i]) { continue; } }
+        if (c.kind == AssumeCode) { if ([names containsObject:c.name] || [names containsObject:c.of]) { return NO; } continue; }
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode && c.kind != WhileCode && c.kind != RetCode && c.kind != GiveCode) { return NO; }
+        for (Val *v in c.values) { for (String *x in names) { if ([Swept does:v read:x]) { return NO; } } }
+        if (![Packing isQuiet:c.body but:i names:names] || ![Packing isQuiet:c.otherwise but:i names:names]) { return NO; }
+    }
+    return YES;
+}
++ (UInteger)loops:(Array<Code *> *)all by:(String *)i
+{
+    UInteger n = 0;
+    for (Code *c in all) {
+        if (c.kind == WhileCode) { if ([Swept does:c.values[0] read:i]) { n += 1; continue; } }
+        n += [Packing loops:c.body by:i]; n += [Packing loops:c.otherwise by:i];
+    }
+    return n;
+}
++ (void)names:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) { if (c.kind == SetCode) { [out addObject:c.name]; } [Packing names:c.body into:out]; [Packing names:c.otherwise into:out]; }
+}
+- (MutableArray<Code *> *)stored:(Code *)one folded:(BOOL)folded spare:(UInt64)spare
 {
     Number t = one.type; BOOL pairs = self.w.pairs; String *i = self.w.i;
     if (self.w.totals.count > 0 || (t != IntNumber && !(pairs && (t == Int64Number || t == UInt32Number)))) { return nil; }
@@ -273,7 +409,7 @@
     Code *stop = [Code set:IntNumber name:@".note" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]];
     Code *then = [Swept when:[Asking is:run below:[Val count:1]] then:@[on] otherwise:@[[Asking when:[Asking is:run below:[Val count:2]] then:@[stop]]]]; MutableArray<Code *> *out = [MutableArray array];
     if (pairs) {
-        Val *most = folded ? [Val make:WrapSub of:left and:[Val count:1]] : left; Val *enough = [Val count:folded ? [Worded enoughOfSums:how] : [Worded enough:how]];
+        Val *most = spare > 0 ? [Val make:WrapSub of:left and:[Val count:spare]] : left; Val *enough = [Val count:folded ? [Worded enoughOfSums:how] : [Worded enough:how]];
         Code *many = [Packing code:how to:to from:from with:words.with count:row];
         [out addObject:[Asking when:[Asking is:left atLeast:enough] then:@[[Asking word:@".row" to:most], many, then]]];
         return out;
@@ -298,6 +434,24 @@
     // so that a row on it still fits
     if (isLong) { [each addObject:[Swept when:[Packing hasRoom:sum.name] then:turn otherwise:@[end]]]; } else { [each addObjectsFromArray:turn]; }
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".packed" to:to]]; [out addObject:[Asking word:@".cap" is:first]]; [out addObject:[Swept repeat:[Asking is:i below:packed] body:each]];
+    return out;
+}
++ (Val *)is:(Val *)x near:(UInt64)bits
+{
+    Val *up = [Swept int:WrapAdd of:x and:[Swept number:IntNumber is:(UInt64)1 << bits]]; Val *mask = [Swept number:IntNumber is:4294967296 - ((UInt64)2 << bits)];
+    return [Val compare:IntNumber with:Equal of:[Swept int:BitAnd of:up and:mask] and:[Swept number:IntNumber is:0]];
+}
++ (MutableArray<Code *> *)calm:(Val *)from into:(String *)s of:(String *)i
+{
+    Number l = Int64Number; Val *run = [Swept word:@".run"]; Val *row = [Swept word:@".row"]; Val *at = [Swept word:i]; Val *end = [Swept word:@".until"]; Code *stop = [Asking word:@".calm" is:0];
+    Val *more = [Val from:l to:IntNumber of:[Swept make:l op:WrapSub of:[Val from:UInt64Number to:l of:run] and:[Swept number:l is:2147483648]]];
+    MutableArray<Code *> *on = [MutableArray array]; [on addObject:[Code set:IntNumber name:s to:[Swept int:WrapAdd of:[Swept whole:s] and:more]]]; [on addObject:[Asking word:i to:[Val make:WrapAdd of:at and:row]]];
+    MutableArray<Code *> *turn = [MutableArray array]; [turn addObject:[Asking word:@".row" to:[Val make:Least of:[Val make:WrapSub of:end and:at] and:[Swept word:@".cap"]]]]; [turn addObject:[Asking word:@".cap" is:4096]];
+    [turn addObject:[Packing code:@"calm" to:nil from:@[from] with:@[] count:row]]; [turn addObject:[Swept when:[Asking is:run below:[Val count:4294967296]] then:on otherwise:@[stop]]];
+    Code *near = [Swept when:[Packing is:[Swept whole:s] near:29] then:turn otherwise:@[stop]]; Code *each = [Swept when:[Asking is:at below:end] then:@[near] otherwise:@[stop]];
+    // a large one at the beginning tells that others are likely
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".cap" is:1024]]; [out addObject:[Swept when:[Packing is:from near:18] then:@[[Asking word:@".calm" is:1]] otherwise:@[stop]]];
+    [out addObject:[Swept repeat:[Val compare:UInt64Number with:NotEqual of:[Swept word:@".calm"] and:[Val count:0]] body:@[each]]];
     return out;
 }
 - (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some
@@ -345,8 +499,11 @@
     if (!self.w.pairs) {
         // Longer sums of `int`s are quicker by their parts, for which LLVM takes the widest vectors: 1,000 numbers took up to 2.9 times as long in rows. In 64 bits the
         // rows took a quarter to an eighth of the time
+        // `s += xs[i]` and nothing else goes by the sums on the way
+        BOOL isPlain = !isLong && !some && e.kind == LoadVal && e.type == IntNumber;
         if (isLong) { [many addObjectsFromArray:[self rows:how from:words.from with:words.with to:[Swept word:@".until"] first:256 most:1024 sum:add isLong:YES]]; }
-        [out addObject:[Swept when:[Val compare:UInt64Number with:Greater of:left and:[Val count:256]] then:many otherwise:once]];
+        else if (isPlain) { [many addObjectsFromArray:[Packing calm:words.from[0] into:s of:self.w.i]]; }
+        [out addObject:[Swept when:[Asking is:left atMost:[Val count:256]] then:once otherwise:many]];
         return out;
     }
     // On Arm a long one is taken by the mark, or by its parts

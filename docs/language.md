@@ -249,11 +249,13 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
 all of them, or a `default`: one that is forgotten is an error. If each `return`s and nothing comes after the `switch`, that is a `return` on every path, and a
-number that has no name stops the program. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+number that has no name stops the program. So it is with those of the library, such as `JSONType`. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
 enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
+
+A hash calculates with numbers that start again at 0 when they are too large, as those without a sign do in C. For 32 bits write that with 64: `h = (UInt32)(((UInt64)(h ^ c) * 16777619) & 0xffffffff);`.
 
 ## Arrays and buffers
 
@@ -524,7 +526,7 @@ have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` 
 promises no order.
 
 `MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`. When something is taken out of one of these, the last one goes to its
-place. There are none of structs, and none in a struct.
+place. There are none of structs.
 
 ## Dictionaries
 
@@ -562,7 +564,7 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-A method that changes it can also return a number, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
+A method that changes it can also return something, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
 behind a `&&`. An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
 
 Or arrays, which puts things into groups:
@@ -601,8 +603,7 @@ seen[year] += 1;
 for (int year in seen) { Log(@"%d: %d", year, seen[year]); }
 ```
 
-Taking a key out of one of these is as fast with a million keys as with ten: the last key goes to its place, so the order changes. One
-cannot be in a struct yet.
+Taking a key out of one of these is as fast with a million keys as with ten: the last key goes to its place, so the order changes.
 
 Keys that are strings are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
@@ -870,7 +871,7 @@ Team other = team;                             // has players of its own
 
 A struct cannot have an array of its own kind.
 
-An array of arrays can be a property as well, two deep:
+An array of arrays can be a property as well, two or three deep:
 
 ```objc
 @property MutableArray<MutableArray<int> *> *rows;
@@ -1116,7 +1117,7 @@ Database *db;
 if ([SQLite open:@"notes.db" into:&db] != 0) { Log(@"%@", [db message]); return 1; }
 ```
 
-- `dealloc` says how one is closed, and is needed. It is called by itself where the scope of the variable ends, on every way out:
+- `dealloc` says how one is closed, and is needed. An `Object` cannot have one, as it would never be called: give it a method as `- (void)close;`, and call that. It is called by itself where the scope of the variable ends, on every way out:
   `return`, `break` and `continue` too. The last one opened is closed first. A program that is stopped by a check closes nothing.
 - C gives one through a `Database **`, which takes `&db`, or by returning a `Database *`. A variable that is filled again closes
   what it had.
@@ -1181,14 +1182,26 @@ for (Node *n in node.children) { sum += n.key; }
 It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
 as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
 `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
-`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. `containsObject:`, `removeObject:`, `indexOfObject:` and `isEqualToArray:` ask the `isEqual:` of the type, if it has its own, and else look for the same object. `[a isEqual:b]` of two arrays compares what is in them. In an array of `id<Shape>` that is refused if a type in it has its own: go through the array and ask each one. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
 to search with a block, is not there yet.
 
 Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A loop goes through the one that was there when it began, also if the property gets another one meanwhile. A variable of such a type is an array of its own as
-everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. One that takes a pointer, `(int *)a`, gets a copy that is put back into the array when it returns; `wyvec` refuses that where the method could get at the array by another way in the meantime. (Of strings, or of structs with strings, none is made where the method changes no array of an object, with all that it calls: nobody could tell.)
 One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
-would change a copy unnoticed is an error.
+would change such a copy unnoticed is an error.
+
+**An array of numbers, strings or structs that is given to a property is copied**, also where that is `strong`. In Objective-C both would be one array, and here no error says so:
+
+```objc
+MutableArray<int> *mine = [MutableArray array];
+[mine addObject:1];
+lexer.lines = mine;                 // a copy
+[mine addObject:2];                 // lexer.lines.count is 1, and 2 in Objective-C
+[lexer.lines addObject:2];          // this changes the one that the object has
+```
+
+From one property to another, `b.lines = a.lines;`, it is one array for both, and so is an array of objects everywhere.
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
 There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
@@ -1197,7 +1210,7 @@ There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKe
 So can dictionaries of strings and of numbers be properties, `@property (strong) MutableDictionary<String *, String *> *headers;`. What there is no key for is `0` or an empty
 string, as in every such dictionary, and `request.headers[name] = value`, `counter.seen[word] += 1` and `for (String *key in request.headers)` are about the one that the object has.
 As with arrays of numbers, a variable is not that one: `request.headers = d;` copies what `d` has, and what is done with `d` after that is not in the object, unlike in Objective-C.
-`[request.headers mutableCopy]` and `Dictionary<String *, String *> *h = request.headers;` are copies the other way round, and a method that takes a `Dictionary` gets one, too. To
+`[request.headers mutableCopy]` and `Dictionary<String *, String *> *h = request.headers;` are copies the other way round, and a method that takes a `Dictionary` gets one, too. `MutableDictionary<String *, String *> *h = request.headers;` is an error: it would be a copy that nobody asked for. To
 give it to a method that takes a `MutableDictionary` is an error, as that would change a copy.
 
 Not yet: dictionaries of structs and of arrays in an object, sets in an object, whole numbers as the keys of a dictionary that an object has, structs in an object, objects in a struct, and in an `@async` method.
@@ -1817,6 +1830,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
+| `@vectorize(require, width: 8)` | function | Eight rounds go through an inner loop at once, though each leaves it when it is done: see [below](#rounds-that-end-at-different-times) |
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
 | `@interruptible` | both | It may be stopped anywhere, so it takes no memory, by itself or through others. For programs [without a system](#without-a-system) |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
@@ -1945,5 +1959,38 @@ measure before and after.
   comes between that and its use, it must not have been read from an array.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 
-Anything more makes it a function. Asking for `@vectorize`, `@limit` or `@profile` there is
-an error.
+Anything more makes it a function. Asking for `@limit` or `@profile` there is an error, and so is
+`@vectorize`, but for the form below.
+
+## Rounds that end at different times
+
+```objc
+@vectorize(require, width: 8)
++ (Int64)row:(Int64)size at:(double)ci;
+
+for (Int64 x = 0; x < size; x++) {
+    double cr = (double)x * 0.01 - 1.5; double zr = 0.0; double zi = 0.0; Int64 it = 0;
+    while (it < 200) {
+        double a = zr * zr; double b = zi * zi;
+        if (a + b > 4.0) { break; }
+        zi = 2.0 * zr * zi + ci; zr = a - b + cr; it += 1;
+    }
+    total += it;
+}
+```
+
+Each round of the outer loop takes another number of rounds of the inner one, so LLVM leaves such a loop as it is. With
+`@vectorize(require, width: 8)` eight of them go through the inner loop together until the last is done. The answers are the
+same to the last bit, every check stays, and where one fails the program stops as it would without this.
+
+- Ask for it where the inner loop goes round many times and works with `float` or `double`. On x86 with AVX2 fifty rounds took a
+  fifth to two thirds of the time. On Arm, and on x86 without AVX2, fifty may still take longer than before, and five hundred took
+  three to eight tenths. With ten or fewer it is often slower, up to three times, as a processor already works on several such
+  rounds side by side. Where one of eight goes on for far longer than the rest, it took up to five times as long. So measure it.
+- Whole numbers with 64 bits that are multiplied in the inner loop go one after the other on Arm, and on an x86 without AVX2,
+  where that is faster. So does everything in WebAssembly and on small processors, which have no vectors here.
+- The outer loop counts up by one. A round of it takes nothing from the one before, but for what is added up after the inner loop.
+- In the inner loop there are variables, `if` and `break`, but no arrays, no calls but `sqrt`, `fabs`, `floor`, `ceil` and `trunc`, and
+  whole numbers are multiplied, divided and shifted only by known ones. Read an array before it, and store after it, into one
+  that is `restrict`.
+- What does not fit this is an error that says why.

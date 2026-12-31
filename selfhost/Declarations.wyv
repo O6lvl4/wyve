@@ -500,7 +500,7 @@
         [self skip:1];
         String *of = [self holds:YES];
         if ([of containsString:@", "]) { [self unsupported:@"a dictionary with numbers for keys in an `Object`" line:line]; }
-        else if ([of hasPrefix:@"["]) { [self unsupported:@"a dictionary of arrays in an `Object`" line:line]; }
+        else if ([of hasPrefix:@"["] || ([of hasPrefix:@"Wyve$"] && [of containsString:@"_"])) { [self unsupported:@"a dictionary of arrays in an `Object`" line:line]; }
         else if (![of isEqualToString:@"Wyve$String"] && [Numbers named:of] == NoNumber) { [self unsupported:@"a dictionary of structs in an `Object`" line:line]; }
         f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Dictionary"] ? @"keyw$" : @"keyv$", of];
     } else {

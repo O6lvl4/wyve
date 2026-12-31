@@ -27,8 +27,5 @@ names none, no two do. It also ends, and never panics.
 | Broken on purpose, in four ways | Each refused |
 | Against `wyvec` 0.1.0 on 5,000 random calls, 3,533 of them distinct | The same answer each time, down to which two arguments |
 
-```console
-$ python3 prove.py RATTLE-CHECKOUT                      # after its `rattle-macos self-test`
-$ python3 compare.py cases 5000 > cases.txt             # then run the program of driver/main.rt on them
-$ python3 compare.py against WYVEC cases.txt answers.txt
-```
+The two scripts that did this, `prove.py` and `compare.py`, wrote programs in the Wyve of that day, which has other names now. They are in
+the history: `git show fd7af6ff:experiment/rattle/prove.py`.

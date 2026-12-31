@@ -255,6 +255,15 @@ fn picks_number(e: &Expr) -> bool {
 /// The one method of a string that is not in its @interface
 const PART: &str = "substringFrom:length:";
 
+/// Is it made of written numbers and choices between them, so that no part of it has a type of its own?
+fn is_bare(e: &Expr) -> bool {
+    match e {
+        Expr::Cond(_, a, b) => is_bare(a) && is_bare(b),
+        Expr::Binary(op, a, b) => !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or) && is_bare(a) && is_bare(b),
+        e => only_numbers(e),
+    }
+}
+
 /// In a `? :` of plain numbers these are of the type that is needed.
 fn fit(e: &Expr, t: Number) -> Expr {
     if is_float(t) || t == Number::Bool {
@@ -269,6 +278,8 @@ fn fit(e: &Expr, t: Number) -> Expr {
     match e {
         Expr::Cond(c, a, b) => Expr::Cond(c.clone(), arm(a), arm(b)),
         Expr::Binary(op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) => eb(*op, fit(a, t), fit(b, t)),
+        // one side with a type of its own says what the other is, see `fitted`
+        Expr::Binary(op, a, b) if matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr) && is_bare(a) && is_bare(b) => eb(*op, fit(a, t), fit(b, t)),
         e => e.clone(),
     }
 }
@@ -3881,7 +3892,8 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
 fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks, has_pool: bool, by_rounds: bool) -> E<Fun> {
     let k = &s.contracts;
     let structs = all.structs;
-    if k.vectorize.is_some() || k.airborne || !k.limits.is_empty() {
+    let in_lanes = k.vectorize == Some((Some(8), None)) && k.accel.is_none() && !k.airborne && k.limits.is_empty();
+    if k.vectorize.is_some() && !in_lanes || k.airborne || !k.limits.is_empty() {
         let mut m: Mistake = mistake(line, String::from("@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"));
         m.unsupported = true;
         if s.flat.shape.iter().any(|p| p.1.as_ref().map_or(false, |r| !all.columnar.contains(&r.ty))) {
@@ -4051,7 +4063,7 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
     let fun = Fun {
         iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
-        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
+        threads: k.threads, task: k.task, here: k.here, apart: None, lanes: in_lanes, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
     // these are freed where it returns, and it may be stopped before that
     let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.has(&b.name)).map_or(1, |r| r.fields.len() as u64);
@@ -4066,6 +4078,14 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
     }
     if !fun.returns_ok() {
         return Err(vec![mistake(line, String::from("a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"))]);
+    }
+    // a copy with marks is for `wyvec why`, after the program itself was asked
+    if in_lanes && matches!(marks, Marks::None) {
+        if let Err(why) = crate::lanes::lanes(&fun) {
+            let mut m = mistake(line, String::from("the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for"));
+            m.notes.push(why);
+            return Err(vec![m]);
+        }
     }
     let product = matrix::product(&fun);
     if fun.accel.is_some() && !matrix::is_sme(&fun) && !matrix::is_scan(&fun) {

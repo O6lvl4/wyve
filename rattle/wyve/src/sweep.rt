@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
+use crate::packed::{CALM, TALL_CALM, fields_name, enough, enough_of_sums, is_known_division, named_for, sum_marks, tall_some, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -132,6 +132,8 @@ struct Sweep<'a> {
     /// What the notes start with, and what is asked of them at the end
     starts: Vec<Code>,
     ends: Vec<Code>,
+    /// The array of structs of which the fields may be taken: see `struct_rounds`
+    structs: Option<String>,
 }
 
 fn uv(x: &str) -> Val {
@@ -1474,9 +1476,58 @@ pub fn turned(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
     Some(seq(branch(c.clone(), small(uv(i), small(end.clone(), quick)), Code::Skip), repeat(c.clone(), b.clone())))
 }
 
+/// `for (x in v) { s += x; }`, where the element has a name that is read in one statement and nowhere else: the round with the element itself
+/// there, so that it reads as `s += v[i]`, and what gives the name its last value, for after the loop.
+fn without_name(c: &Val, b: &Code) -> Option<(Code, Code)> {
+    let (i, _, _) = until(c)?;
+    let all = without_step(b, i)?;
+    let mut parts = Vec::new();
+    listed(&all, &mut parts);
+    let [Code::Set(t, x, load), one] = parts.as_slice() else { return None };
+    let Val::Load(_, _, _, at) = load else { return None };
+    let of = of_some(one);
+    let (test, set) = match of {
+        Some((c, s)) => (Some(c), s),
+        None => (None, *one),
+    };
+    let Code::Set(_, s, e) = set else { return None };
+    if x == i || s == x || s == i || reads(load, x) || reads(at, s) || !(reads(e, x) || test.map_or(false, |c| reads(c, x))) {
+        return None;
+    }
+    let round = joined(counted(one, &[(x.clone(), load.clone())]), set_word(i, bin(Op::Add, uv(i), u64_of(1))));
+    let last = renamed(load, &[(i.clone(), bin(Op::WrapSub, uv(i), u64_of(1)))]);
+    Some((round, put(*t, x, last)))
+}
+
 /// `while (c) b` as a loop that asks nothing in its rounds, and next to it as it is, for when that cannot be.
 pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
+    if let Some((round, last)) = without_name(c, b) {
+        if let Some(all) = swept_with(f, c, &round, signs, pairs, 12) {
+            return Some(branch(c.clone(), seq(all, last), Code::Skip));
+        }
+    }
     swept_with(f, c, b, signs, pairs, 12)
+}
+
+/// `if (xs[i] > k) { s += xs[i]; }` of long numbers: the sum, what is set, the name of the function that adds these up, and `k`.
+fn chosen<'a>(w: &Sweep, body: &'a Code) -> Option<(&'a String, &'a Val, String, Val)> {
+    let mut all = Vec::new();
+    listed(body, &mut all);
+    let [one] = all.as_slice() else { return None };
+    let (Val::Cmp(L, op, a, b), Code::Set(L, s, e)) = of_some(one)? else { return None };
+    let x = added(s, e)?;
+    let other = |op: &Op| match op {
+        Op::Gt => Op::Lt,
+        Op::Ge => Op::Le,
+        Op::Lt => Op::Gt,
+        Op::Le => Op::Ge,
+        op => *op,
+    };
+    let (op, k) = if **a == *x { (*op, b) } else if **b == *x { (other(op), a) } else { return None };
+    if !matches!(x, Val::Load(L, _, _, _)) || !matches!(&**k, Val::Lit(_, _) | Val::Var(_, _)) || !w.rests(k) {
+        return None;
+    }
+    Some((s, e, tall_some(op)?, (**k).clone()))
 }
 
 /// Known numbers of `UInteger`s put together, so that a place reads as one that is written by hand.
@@ -1648,7 +1699,7 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
         i, set, totals, longs, plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, spans: Vec::new(), raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
-        factors: false, starts: Vec::new(), ends: Vec::new(),
+        factors: false, starts: Vec::new(), ends: Vec::new(), structs: None,
     };
     if !w.rests(h) || most > 4 {
         return None;
@@ -1738,9 +1789,15 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         let rows = in_rows(&w, i, x, &body, b);
         // `s += xs[i]` and nothing else: all at once, if they are small. The first and the last tell whether that is likely
         // The same for the products of two
-        let of: Vec<&Val> = match only_set(&all) {
-            Some((y, e)) if pairs && is_near && x == y && w.set.len() == 1 => match added(x, e) {
-                Some(Val::Bin(L, Op::Mul, a, b)) => vec![&**a, &**b],
+        // or of those of them that compare so with a number
+        let chosen = chosen(&w, &all);
+        let one = match &chosen {
+            Some((x, e, _, _)) => Some((*x, *e)),
+            None => only_set(&all),
+        };
+        let of: Vec<&Val> = match one {
+            Some((y, e)) if (pairs || chosen.is_none()) && is_near && x == y && w.set.len() == 1 => match added(x, e) {
+                Some(Val::Bin(L, Op::Mul, a, b)) if pairs => vec![&**a, &**b],
                 Some(e) => vec![e],
                 None => Vec::new(),
             },
@@ -1759,7 +1816,7 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         if from.is_empty() || from.len() < of.len() {
             rows
         } else {
-            all_at_once(i, x, &from, rows)
+            all_at_once(i, x, &from, chosen.map(|c| (c.2, c.3)), pairs, rows)
         }
     } else if w.totals.is_empty() {
         let too_much = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
@@ -1848,17 +1905,20 @@ fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
 const TALL_FROM: u64 = 48;
 
 /// The sum `s` of a run of long numbers in one step, or of the products of two, if they are small, and else as `rows` does it. `from`: the
-/// arrays, and where the run begins in each.
-fn all_at_once(i: &str, s: &str, from: &[(String, Val)], rows: Code) -> Code {
-    let limit: u64 = if from.len() == 1 { 1 << 32 } else { 1 << 26 };
+/// arrays, and where the run begins in each. `some`: only those that compare so with a number.
+fn all_at_once(i: &str, s: &str, from: &[(String, Val)], some: Option<(String, Val)>, pairs: bool, rows: Code) -> Code {
+    let limit: u64 = if !pairs { 1 << 56 } else if from.len() == 1 { 1 << 31 } else { 1 << 26 };
     let is_small = |a: &str, at: Val| {
         let e = Val::Load(L, String::from(a), String::from(WITHIN), Box::new(at));
         cmp(WORD, Op::Lt, bin(Op::Wrap, Val::Bits(L, WORD, Box::new(e)), u64_of(limit)), u64_of(2 * limit))
     };
     let near = cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0));
-    let how = if from.len() == 1 { TALL } else { TALL_DOT };
+    let (how, with) = match some {
+        Some((how, k)) => (how, vec![k]),
+        None => (String::from(if !pairs { TALL_CALM } else if from.len() == 1 { TALL } else { TALL_DOT }), Vec::new()),
+    };
     let each = from.iter().map(|(a, at)| (a.clone(), String::from(WITHIN), at.clone())).collect();
-    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: each, with: Vec::new(), count: uv(ROW), how: String::from(how) });
+    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: each, with, count: uv(ROW), how });
     let more = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 62));
     let done = seq(put(L, s, of(L, Op::Wrap, var(L, s), more)), set_word(i, uv(UNTIL)));
     let mut one = seq(sum, branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 63)), done, Code::Skip));
@@ -1866,7 +1926,7 @@ fn all_at_once(i: &str, s: &str, from: &[(String, Val)], rows: Code) -> Code {
         let last = bin(Op::Wrap, at.clone(), bin(Op::WrapSub, uv(ROW), u64_of(1)));
         one = branch(is_small(a, at.clone()), branch(is_small(a, last), one, Code::Skip), Code::Skip);
     }
-    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^32
+    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^31
     let few = cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(ROW), u64_of(TALL_FROM)), u64_of(1 << 29));
     let one = branch(few, branch(near, one, Code::Skip), Code::Skip);
     seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(one, branch(cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), rows, Code::Skip)))
@@ -1885,12 +1945,48 @@ fn without_room(s: &Code) -> Code {
     }
 }
 
+/// So many bytes come to less than 2^30.
+const BYTES: u64 = 1 << 22;
+
+/// Is it from 0 to 255 whatever is read? `names`: those that are.
+fn is_tiny(e: &Val, names: &[String]) -> bool {
+    match e {
+        Val::Conv(Number::Byte, _, _) => true,
+        Val::Lit(T, k) => *k < 256,
+        Val::Var(T, x) => names.contains(x),
+        Val::Bin(T, Op::BitAnd, a, b) => is_tiny(a, names) || is_tiny(b, names),
+        _ => false,
+    }
+}
+
+/// Are only such numbers added up? Then there is nothing to look at after some rounds but the sums, and that seldom.
+fn adds_bytes(w: &Sweep, body: &Code) -> bool {
+    let mut names: Vec<String> = Vec::new();
+    let mut others: Vec<String> = Vec::new();
+    body.each(&mut |s| if let Code::Set(T, x, e) = s {
+        // one of the program may be from before, where it is set only in some rounds
+        if x.starts_with(".swept.") && is_tiny(e, &names) { names.push(x.clone()) } else { others.push(x.clone()) }
+    });
+    names.retain(|x| !others.contains(x));
+    let mut tiny = w.longs.is_empty() && !w.products && !w.factors;
+    body.each(&mut |s| if let Code::Set(T, x, e) = s {
+        if w.totals.contains(x) {
+            tiny = tiny && added(x, e).map_or(false, |e| is_tiny(e, &names));
+        } else if x == LARGE {
+            tiny = tiny && matches!(e, Val::Bin(T, Op::BitOr, _, e) if is_tiny(e, &names));
+        }
+    });
+    tiny
+}
+
 /// The rounds of a loop with sums, some at a time. `body` is what they are if the numbers are small, and `b` what they are.
 fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u64) -> Code {
     let was = |x: &str| format!(".was.{x}");
+    let tiny = adds_bytes(w, body);
+    let cap = || set_word(CAP, u64_of(if tiny { BYTES } else { SWEEP } / most));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
     let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
-    let mut first = vec![set_word(END, end), set_word(CAP, u64_of(SWEEP / most)), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0)), put(T, LARGE_PRODUCT, lit(T, 0))];
+    let mut first = vec![set_word(END, end), cap(), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0)), put(T, LARGE_PRODUCT, lit(T, 0))];
     let mut back = set_word(i, uv(&was(i)));
     for (t, x) in w.set.iter().filter(|v| from.contains(&v.1)) {
         first.push(put(*t, &was(x), var(*t, x)));
@@ -1940,8 +2036,8 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     // Elsewhere `packed` takes short ones, but only of what lies next to each other
     let is_far = w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _) | Beside::Loose));
     let sure = if w.pairs || is_far { next(1) } else { Code::Skip };
-    let try_few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip);
-    seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
+    let try_few = if tiny { Code::Skip } else { branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip) };
+    seq(cap(), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
 }
 
 /// `if (a > ys[i]) { ys[i] = a; }`: a store, and nothing else, to a place that the test has read.
@@ -2044,9 +2140,11 @@ fn in_runs(s: &str, i: &str, what: &What, b: &Code) -> Code {
 
 /// The array, and where in it a store or a load is, if its elements lie next to each other.
 fn element_of(f: &Fun, w: &mut Sweep, a: &str, n: &str, at: &Val) -> Option<Place> {
-    // the fields of an array of structs do not
-    if home_in(f, a).is_some() {
-        return None;
+    // the fields of an array of structs do not, but for `struct_rounds`, which takes only those of one array
+    match (home_in(f, a), &w.structs) {
+        (Some(h), Some(base)) if h.0.base == *base => {}
+        (None, None) => {}
+        _ => return None,
     }
     Some((String::from(a), String::from(WITHIN), w.place(a, n, at)?))
 }
@@ -2212,6 +2310,41 @@ fn grouped(w: &Sweep, from: &[Place]) -> Option<Option<(u64, Vec<usize>, Place)>
     Some(Some((by, order, first)))
 }
 
+/// For each of these places the one with the least subscript in the same array that is always as far away, and how far that is. `None`: there are no two of one array.
+fn near_each_other(w: &Sweep, from: &[Place]) -> Option<Vec<(usize, u64)>> {
+    fn apart(e: &Val) -> (Option<&Val>, i64) {
+        match e {
+            Val::Lit(WORD, k) if *k < 1 << 20 => (None, *k as i64),
+            Val::Bin(WORD, op @ (Op::Add | Op::Wrap | Op::Sub | Op::WrapSub), a, k) => match **k {
+                Val::Lit(WORD, k) if k < 1 << 20 => (Some(&**a), if matches!(op, Op::Add | Op::Wrap) { k as i64 } else { -(k as i64) }),
+                _ => (Some(e), 0),
+            },
+            _ => (Some(e), 0),
+        }
+    }
+    let mut all: Vec<(&String, Option<&Val>, i64)> = Vec::new();
+    for (a, _, at) in from.iter() {
+        let (base, by) = match at {
+            e if is_var(e, w.i) => (None, 0),
+            Val::Bin(WORD, Op::WrapSub, i, k) if is_var(i, w.i) => match **k {
+                Val::Lit(WORD, k) if k < 1 << 20 => (None, -(k as i64)),
+                _ => (Some(at), 0),
+            },
+            Val::Bin(WORD, Op::Wrap, b, i) if is_var(i, w.i) => match (0..w.beside.len()).find(|k| **b == uv(&beside_name(*k))) {
+                Some(k) => apart(&w.beside[k]),
+                None => (Some(at), 0),
+            },
+            _ => (Some(at), 0),
+        };
+        all.push((a, base, by));
+    }
+    let near: Vec<(usize, u64)> = all.iter().map(|x| {
+        let own = all.iter().enumerate().filter(|y| y.1 .0 == x.0 && y.1 .1 == x.1);
+        own.min_by_key(|y| (y.1 .2, y.0)).map_or((0, 0), |y| (y.0, (x.2 - y.1 .2) as u64))
+    }).collect();
+    if near.iter().any(|x| x.1 > 0) { Some(near) } else { None }
+}
+
 /// The words with the number of each element by its place in the group.
 fn in_order(how: &str, order: &[usize]) -> String {
     let named = |w: &str| match w.strip_prefix('x').and_then(|k| k.parse::<usize>().ok()) {
@@ -2292,14 +2425,122 @@ fn elements_in(e: &Val) -> usize {
     }
 }
 
+/// Does nothing in `s` ask what these names hold, except in the loops that count with `i`? How many of those there are goes into `loops`.
+fn is_quiet(s: &Code, i: &str, names: &[String], loops: &mut usize) -> bool {
+    let free = |e: &Val| !names.iter().any(|x| reads(e, x));
+    match s {
+        Code::Skip | Code::Ret => true,
+        Code::Set(_, _, e) | Code::RetVal(_, e) => free(e),
+        Code::Store(_, _, _, at, e) => free(at) && free(e),
+        Code::Seq(a, b) => is_quiet(a, i, names, loops) && is_quiet(b, i, names, loops),
+        Code::If(c, a, b) => free(c) && is_quiet(a, i, names, loops) && is_quiet(b, i, names, loops),
+        Code::While(c, _) if reads(c, i) => {
+            *loops += 1;
+            true
+        }
+        Code::While(c, b) => free(c) && is_quiet(b, i, names, loops),
+        Code::Assume(a, b) => !names.contains(a) && !names.contains(b),
+        _ => false,
+    }
+}
+
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
 /// `i` on. The rounds that are left do the rest.
+/// Rows of a long run of `int`s, as long as neither the sum so far nor one on the way is far from 0. The loop after it does the rest.
+fn calm_rows(i: &str, s: &str, from: Place) -> Code {
+    const GOES: &str = ".calm";
+    let below = |a: Val, b: Val| cmp(WORD, Op::Lt, a, b);
+    let near = |x: Val, bits: u64| cmp(T, Op::Eq, int(Op::BitAnd, int(Op::Wrap, x, lit(T, 1 << bits)), lit(T, (u32::MAX << (bits + 1)) as u64)), lit(T, 0));
+    let first = Val::Load(T, from.0.clone(), from.1.clone(), Box::new(from.2.clone()));
+    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: vec![from], with: Vec::new(), count: uv(ROW), how: String::from(CALM) });
+    let more = Val::Conv(L, T, Box::new(of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 31))));
+    let on = seq(put(T, s, int(Op::Wrap, var(T, s), more)), set_word(i, bin(Op::Wrap, uv(i), uv(ROW))));
+    let stop = || set_word(GOES, u64_of(0));
+    let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
+    let turn = seq(row, seq(set_word(CAP, u64_of(4096)), seq(sum, branch(below(uv(RUN), u64_of(1 << 32)), on, stop()))));
+    let turn = branch(below(uv(i), uv(UNTIL)), branch(near(var(T, s), 29), turn, stop()), stop());
+    // a large one at the beginning tells that others are likely
+    let start = branch(near(first, 18), set_word(GOES, u64_of(1)), stop());
+    seq(set_word(CAP, u64_of(SWEEP)), seq(start, repeat(cmp(WORD, Op::Ne, uv(GOES), u64_of(0)), turn)))
+}
+
+/// `ps[i].x += ps[i].vx; ps[i].y += ps[i].vy;`, if all fields are `int`s: many structs at a time, for which only Arm has a mark.
+fn struct_rounds(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
+    let mut all = Vec::new();
+    listed(body, &mut all);
+    let Code::Store(T, a, _, _, _) = all.first()? else { return None };
+    let r = home_in(f, a)?.0;
+    let many = r.fields.len();
+    if !w.pairs || !w.totals.is_empty() || many < 2 || many > 4 || r.layout.is_some() || r.fields.iter().any(|x| x.1 != T) {
+        return None;
+    }
+    let mut place = None;
+    let mut set: Vec<(usize, String)> = Vec::new();
+    let mut with: Vec<Val> = Vec::new();
+    for s in all.iter() {
+        let Code::Store(T, a, n, at, e) = s else { return None };
+        let (o, k) = home_in(f, a)?;
+        let at = element_of(f, w, a, n, at)?.2;
+        if o.base != r.base || *place.get_or_insert(at.clone()) != at || set.iter().any(|x| x.0 == k) {
+            return None;
+        }
+        let mut words = Words::new();
+        words_of(f, w, e, &mut words)?;
+        let how = words.text()?;
+        let mut order = Vec::new();
+        for x in words.from.iter() {
+            let k = home_in(f, &x.0)?.1;
+            // the next one would read what was stored
+            if x.2 != at || set.iter().any(|s| s.0 == k) {
+                return None;
+            }
+            order.push(k);
+        }
+        // the numbers that stay the same are counted over all of them
+        let first = with.len();
+        let named = |x: &str| match x.strip_prefix('c').and_then(|k| k.parse::<usize>().ok()) {
+            Some(k) => format!("c{}", k + first),
+            None => String::from(x),
+        };
+        set.push((k, in_order(&how, &order).split('_').map(|x| named(x)).collect::<Vec<String>>().join("_")));
+        with.extend(words.with);
+    }
+    if with.len() > 4 {
+        return None;
+    }
+    let at = place?;
+    let how = fields_name(many, &set);
+    let i = String::from(w.i);
+    let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
+    let enough = cmp(WORD, Op::Ge, left.clone(), u64_of(enough(&how)));
+    let from = r.fields.iter().map(|x| (r.field(&x.0), String::from(WITHIN), at.clone())).collect();
+    let said = Packed { said: String::from(RUN), to: None, from, with, count: uv(ROW), how };
+    let stop = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
+    let done = branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1)), set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW))), stop);
+    Some(branch(enough, seq(set_word(ROW, left), seq(Code::Packed(said), done)), Code::Skip))
+}
+
 fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
+    let mut first = Vec::new();
+    listed(body, &mut first);
+    if let Some(Code::Store(_, a, _, _, _)) = first.first() {
+        if let Some(h) = home_in(f, a) {
+            w.structs = Some(h.0.base.clone());
+            let all = struct_rounds(f, w, body);
+            w.structs = None;
+            return all;
+        }
+    }
     let i = String::from(w.i);
     let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
-    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are:
+    // not if nothing after the loop asks for them
     let folded = if w.pairs && only_one(body).is_none() { Some(at_the_end(body)?) } else { None };
+    let mut names = Vec::new();
+    each_set(body, &mut |_, x, _| names.push(x.clone()));
+    let mut loops = 0;
+    let to_the_end = is_quiet(&f.body, &i, &names, &mut loops) && loops == 1;
     let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(if folded.is_some() { enough_of_sums(how) } else { enough(how) })), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     let one = match &folded {
@@ -2336,7 +2577,10 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             }
             let (how, from_all) = match grouped(w, &words.from)? {
                 Some((by, order, from)) => (crate::packed::in_groups(by, &in_order(&how, &order)), vec![from]),
-                None => (how, words.from),
+                None => match near_each_other(w, &words.from) {
+                    Some(near) if w.pairs => (crate::packed::in_one(&near, &how), words.from),
+                    _ => (how, words.from),
+                },
             };
             let name = if w.pairs { how.clone() } else { format!("{}{how}", BRIEF) };
             let said = Packed { said: String::from(RUN), to: Some(to), from: from_all, with: words.with, count: uv(ROW), how: name };
@@ -2346,7 +2590,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
             let many = seq(Code::Packed(said), then);
             if w.pairs {
-                let most = if folded.is_some() { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
+                let most = if folded.is_some() && !to_the_end { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
                 return Some(from(&how, seq(set_word(ROW, most), many)));
             }
             // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
@@ -2402,6 +2646,8 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
                     }
                 }
             }
+            // `s += xs[i]` and nothing else
+            let both_plain = if !long && some.is_none() && added(s, e).map_or(false, |e| is_load(e)) { words.from.first().cloned() } else { None };
             let how = words.sum_text(long)?;
             let said = Packed { said: String::from(RUN), to: None, from: words.from, with: words.with, count: uv(ROW), how };
             let (more, not) = sum_marks(long);
@@ -2426,8 +2672,12 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             if !w.pairs {
                 // Longer sums of `int`s are quicker by their parts, for which LLVM takes the widest vectors: 1,000 numbers took up to 2.9
                 // times as long in rows. In 64 bits the rows took a quarter to an eighth of the time
-                let many = if long { rows(said, uv(UNTIL), FIRST, most) } else { Code::Skip };
-                return Some(branch(cmp(WORD, Op::Gt, left.clone(), u64_of(FIRST)), many, once));
+                let many = match (long, both_plain) {
+                    (true, _) => rows(said, uv(UNTIL), FIRST, most),
+                    (_, Some(from)) => calm_rows(&i, s, from),
+                    _ => Code::Skip,
+                };
+                return Some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(FIRST)), once, many));
             }
             // On Arm a long one is taken by the mark, or by its parts
             let many = match both {
@@ -2632,7 +2882,7 @@ pub fn bounded(c: &Val, b: &Code, signs: bool, pairs: bool, rest: &dyn Fn(&Val, 
     }
     let mut w = Sweep {
         i, set, totals: Vec::new(), longs: Vec::new(), plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, spans: Vec::new(), raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
-        factors: false, starts: Vec::new(), ends: Vec::new(),
+        factors: false, starts: Vec::new(), ends: Vec::new(), structs: None,
     };
     if !w.rests(h) {
         return None;
@@ -2784,7 +3034,7 @@ pub fn sought(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Co
     });
     let mut w = Sweep {
         i, set, totals: Vec::new(), longs: Vec::new(), plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, spans: Vec::new(), raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
-        factors: false, starts: Vec::new(), ends: Vec::new(),
+        factors: false, starts: Vec::new(), ends: Vec::new(), structs: None,
     };
     if !w.rests(h) {
         return None;

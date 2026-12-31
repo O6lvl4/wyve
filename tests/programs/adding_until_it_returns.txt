@@ -1,0 +1,17 @@
+# adding until it returns
+== run 0 tests/adding_until.wyv
+-- gives
+-1 785055 785055
+-1 868009 100
+111651 111651
+0
+303 722182
+1304
+2322 968398 275 23
+0 974881
+51 of 50
+none 151
+== build 0 tests/adding_until.wyv
+-- gives
+5 .room1_… = alloca
+2 .room2_… = alloca

@@ -1,0 +1,102 @@
+# exp
+== run 0 tests/exp.wyv
+-- gives
+1.0000 2.7183 0.0821
+== run 0 examples/sigmoid.wyv
+-- gives
+Sigmoid_f_y_count_: @vectorize(require) honored by LLVM: width 8, interleave 1
+Sigmoid_f_y_count_: y[0..3] = 0.5 0.622459 0.731059 0.817574  checksum = 1022.35
+== check 0 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { float e = x[i]; float d = e * e; y[i] = d + e; } }
+@end
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 0 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { float e = 2.0f; y[i] = x[i]; y[i] += e; } }
+@end
+-- gives
+ok: 1 kernel(s), contracts verified
+== check 3 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { float e = x[i]; y[i] = 1.0f; y[i] = e; } }
+@end
+-- gives
+unsupported: @vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may
+  --> @/a.wyv:6
+== check 3 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { float e = x[i]; e = 1.0f; y[i] = e; } }
+@end
+-- gives
+unsupported: @vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may
+  --> @/a.wyv:6
+== check 1 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = exp(x[i], 1.0f); } }
+@end
+-- gives
+error: `exp` takes one number, not 2
+  --> @/a.wyv:6
+== check 3 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = tanh(x[i]); } }
+@end
+-- gives
+unsupported: @vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may
+  --> @/a.wyv:6
+== check 3 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = cosh(x[i]); } }
+@end
+-- gives
+unsupported: @vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may
+  --> @/a.wyv:6
+== check 1 a.wyv
+@interface T
+@vectorize(require)
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+@implementation T
++ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = lgamma(x[i]); } }
+@end
+-- gives
+error: `lgamma` is not a block, and there are no functions but in an @interface: `[Name lgamma:…]`
+  --> @/a.wyv:6
+== check 0 a.wyv
+int main(void) { double (^f)(double) = ^(double x) { return sin(x) * 2.0; }; Log(@"%.3f %.3f", f(1.0), [Math exp:1.0f]); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 15 function(s), checked as they run
+== check 0 a.wyv
+int main(void) { double d = exp(1.0); Log(@"%.4f %.3f", d, pow(2, 0.5)); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 21 function(s), checked as they run

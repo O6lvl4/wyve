@@ -904,7 +904,19 @@
         if (f.kind != StructEnd) { [out addObject:[self expression:e]]; continue; }
         Expr *new = [self made:e want:want]; String *h = self.where;
         if (![h isEqualToString:want] || [self isKept:e]) {
-            if ([self hasText:f.name]) { [self cannot:[String stringWithFormat:@"the `%@` in this has its characters elsewhere: put it in a variable first, and give that its strings", f.name] note:@""]; }
+            if ([self hasText:f.name]) {
+                // one that is somewhere is taken apart, so that each string is put into the text by itself
+                BOOL isPlace = e.kind == VarExpr || (e.kind == IndexExpr && [Parts isPlain:e.parts[0]]);
+                if (!isPlace) { [self cannot:[String stringWithFormat:@"the `%@` in this has its characters elsewhere: put it in a variable first, and give that its strings", f.name] note:@""]; }
+                else {
+                    MutableArray<Expr *> *parts = [MutableArray array];
+                    for (String *g in [self written:f.name]) {
+                        String *name = [String stringWithFormat:@"%@.%@", e.name, g];
+                        [parts addObject:e.kind == VarExpr ? [Expr make:VarExpr name:name] : [Parts index:name at:e.parts[0]]];
+                    }
+                    new = [Parts call:f.name selector:@"#make" with:[self fieldsOf:f.name from:parts want:want]];
+                }
+            }
         }
         [out addObject:new];
     }
@@ -1493,7 +1505,13 @@
                 if (!same) { same = ![self hasText:d.of]; }
                 if (same) { [out addObject:s]; return YES; }
                 MutableArray<Stmt *> *body = [MutableArray array]; [self adding:x type:d.of of:[Parts index:from.name at:[Ways variable:@".j"]] home:home line:l out:body];
-                [out addObject:[Parts loop:@".j" to:[Ways variable:[from.name stringByAppendingString:@".#"]] body:body line:l]];
+                Expr *count = [Ways variable:[from.name stringByAppendingString:@".#"]];
+                // an array that is added to itself: only what was in it before
+                BOOL toItself = [from.name isEqualToString:x];
+                Stmt *loop = [Parts loop:@".j" to:toItself ? [Ways variable:@".were"] : count body:body line:l];
+                if (!toItself) { [out addObject:loop]; return YES; }
+                Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:l]; [all.body addObject:[Stmt declare:UInt64Number name:@".were" of:count line:l]]; [all.body addObject:loop];
+                [out addObject:all];
                 return YES;
             }
             [out addObject:[Stmt doing:[[Expr call:x selector:e.selector] with:[self expression:from]] line:l]];

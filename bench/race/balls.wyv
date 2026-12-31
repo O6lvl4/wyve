@@ -1,0 +1,121 @@
+// A ball for each language, as quick as it was measured:
+//
+//     wyvec run bench/race/balls.wyv -- RACE [RACE …] OUT.gif
+//
+// RACE is what the program of the race prints. With two of them, made with two versions of Zig, the faster one counts. C and C++ are one, and there the faster one
+// counts, too. Two of the six tasks are draws. ffmpeg draws all of it; the fonts are those of a Mac.
+
+#import "../Measured.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Task : Struct
+@property String *name;
+@property String *title;
+@property String *how;
+@end
+
+/// One picture, twice as large as it will be, so that a ball can stand between two pixels
+@interface Picture : Object
+@property (copy) String *folder;
+@property (strong) MutableArray<String *> *graph;
+@property UInteger parts;
++ (Array<Task> *)tasks;
+/// Seconds for each task
++ (double)seconds;
+/// The words are a file of their own: the graph has signs that mean something else there
+- (BOOL)write:(String *)text size:(UInteger)size bold:(BOOL)bold color:(String *)color x:(String *)x y:(String *)y task:(UInteger)k;
+/// A round spot, `x` and `y` for its upper left corner
+- (void)spot:(UInteger)size color:(String *)color x:(String *)x y:(String *)y when:(String *)when;
+- (void)line:(UInteger)y;
+/// During the task
++ (String *)during:(UInteger)k;
++ (String *)told:(double)us;
+@end
+@implementation Picture
++ (Array<Task> *)tasks
+{
+    return @[(Task){.name = @"find text in 1 MB", .title = @"Find 10 characters in 1 MB of text", .how = @"each language's own library"},
+        (Task){.name = @"order, 4-32 bytes, mixed", .title = @"Put pairs of short strings in order", .how = @"each language's own library"},
+        (Task){.name = @"pow of 4096 numbers", .title = @"pow(x, y) of 4096 numbers", .how = @"each language's own library"},
+        (Task){.name = @"sum a 1 MB list, mixed", .title = @"Sum the numbers in 1 MB of text", .how = @"the same loop in each"},
+        (Task){.name = @"quicksort 20000 ints", .title = @"Quicksort 20,000 ints", .how = @"the same code in each: a draw"},
+        (Task){.name = @"hash 1 MB", .title = @"Hash 1 MB", .how = @"the same loop in each: a draw"}];
+}
++ (double)seconds { return 3.6; }
++ (String *)during:(UInteger)k { return [String stringWithFormat:@"gte(t,%.3f)*lt(t,%.3f)", (double)k * [Picture seconds] - 0.001, (double)(k + 1) * [Picture seconds] - 0.001]; }
++ (String *)told:(double)us { return us >= 1000.0 ? [String stringWithFormat:@"%.2f ms", us / 1000.0] : us >= 100.0 ? [String stringWithFormat:@"%.0f µs", us] : [String stringWithFormat:@"%.1f µs", us]; }
+- (BOOL)write:(String *)text size:(UInteger)size bold:(BOOL)bold color:(String *)color x:(String *)x y:(String *)y task:(UInteger)k
+{
+    String *name = [String stringWithFormat:@"text%zu", self.parts]; if (![text writeToFile:[String stringWithFormat:@"%@/%@", self.folder, name]]) { return NO; }
+    String *font = bold ? @"/System/Library/Fonts/Supplemental/Arial Bold.ttf" : @"/System/Library/Fonts/Supplemental/Arial.ttf";
+    [self.graph addObject:[String stringWithFormat:@"[p%zu]drawtext=expansion=none:fontfile='%@':textfile=%@:fontsize=%zu:fontcolor=%@:x='%@':y='%@':enable='%@'[p%zu];\n", self.parts, font, name, size * 2, color, x, y, [Picture during:k], self.parts + 1]];
+    self.parts += 1; return YES;
+}
+- (void)spot:(UInteger)size color:(String *)color x:(String *)x y:(String *)y when:(String *)when
+{
+    double half = (double)size / 2.0;
+    [self.graph addObject:[String stringWithFormat:@"color=%@:s=%zux%zu:r=20,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(%.1f-hypot(X-%.1f,Y-%.1f),0,1)'[s%zu];\n", color, size, size, half, half - 0.5, half - 0.5, self.parts]];
+    [self.graph addObject:[String stringWithFormat:@"[p%zu][s%zu]overlay=eval=frame:shortest=1:x='%@':y='%@':enable='%@'[p%zu];\n", self.parts, self.parts, x, y, when, self.parts + 1]]; self.parts += 1;
+}
+- (void)line:(UInteger)y { [self.graph addObject:[String stringWithFormat:@"[p%zu]drawbox=x=300:y=%zu:w=1280:h=6:color=0x2c2c31:t=fill[p%zu];\n", self.parts, y * 2 - 3, self.parts + 1]]; self.parts += 1; }
+@end
+
+@interface Balls
+/// The time of a column of what the race prints, from 0 on: C, Wyve, C++, Rust, Blood, Zig. The least of all files, or 0
++ (double)time:(UInteger)column of:(String *)task in:(Array<String *> *)races;
++ (BOOL)draw:(Array<String *> *)races to:(String *)out in:(String *)folder;
+@end
+@implementation Balls
++ (double)time:(UInteger)column of:(String *)task in:(Array<String *> *)races
+{
+    double best = 0.0;
+    for (String *r in races) {
+        for (String *l in [r componentsSeparatedByString:@"\n"]) {
+            Array<String *> *f = [l componentsSeparatedByString:@"\t"]; if (f.count < 7) { continue; }
+            if (![f[0] isEqualToString:task] || [f[column + 1] isEqualToString:@"-"]) { continue; }
+            double t = [f[column + 1] doubleValue]; if (best == 0.0 || t < best) { best = t; }
+        }
+    }
+    return best;
+}
++ (BOOL)draw:(Array<String *> *)races to:(String *)out in:(String *)folder
+{
+    Picture *p = [[Picture alloc] init]; p.folder = folder; p.graph = [MutableArray array]; Array<Task> *tasks = [Picture tasks]; double seconds = [Picture seconds] * (double)tasks.count;
+    Array<String *> *names = @[@"Wyve", @"C / C++", @"Rust", @"Zig"]; Array<String *> *colors = @[@"0xffb000", @"0x6aa5ff", @"0xe0704a", @"0x7fd07f"]; String *ink = @"0xe8e6e3"; String *dim = @"0x8f8b86";
+    [p.graph addObject:[String stringWithFormat:@"color=0x17171a:s=1920x1080:r=20:d=%.3f,format=rgb24[p0];\n", seconds]];
+    for (UInteger i = 0; i < names.count; i++) { [p line:170 + i * 78]; }
+    for (UInteger i = 0; i < tasks.count; i++) { [p spot:16 color:@"0x2c2c31" x:[String stringWithFormat:@"%zu", 1840 - (tasks.count - i) * 36] y:@"100" when:@"1"]; }
+    [p spot:16 color:ink x:[String stringWithFormat:@"%zu+36*floor(t/%.3f+0.001)", 1840 - tasks.count * 36, [Picture seconds]] y:@"100" when:@"1"];
+    for (UInteger k = 0; k < tasks.count; k++) {
+        Task task = tasks[k]; double c = [Balls time:0 of:task.name in:races]; double cpp = [Balls time:2 of:task.name in:races]; if (cpp > 0.0) { c = fmin(c, cpp); }
+        Array<double> *times = @[[Balls time:1 of:task.name in:races], c, [Balls time:3 of:task.name in:races], [Balls time:5 of:task.name in:races]];
+        double fastest = times[0]; for (double t in times) { if (t == 0.0) { Log(@"%@: one of the four languages has no time", task.name); return NO; } fastest = fmin(fastest, t); }
+        if (![p write:task.title size:30 bold:YES color:ink x:@"80" y:@"68" task:k] || ![p write:task.how size:18 bold:NO color:dim x:@"80" y:@"152" task:k]) { return NO; }
+        MutableString *said = [task.name mutableCopy];
+        for (UInteger i = 0; i < names.count; i++) {
+            String *y = [String stringWithFormat:@"%zu-th/2", (170 + i * 78) * 2];
+            if (![p write:names[i] size:22 bold:YES color:colors[i] x:@"80" y:y task:k] || ![p write:[Picture told:times[i]] size:22 bold:YES color:ink x:@"1840-tw" y:y task:k]) { return NO; }
+            // the fastest takes 0.55 seconds to cross; `far` goes from 0 to 2 and starts again, and beyond 1 the ball comes back
+            String *far = [String stringWithFormat:@"mod((t-%.3f)/%.6f,2)", (double)k * [Picture seconds], 0.55 * times[i] / fastest];
+            [p spot:56 color:colors[i] x:[String stringWithFormat:@"300+1224*(1-abs(1-%@))", far] y:[String stringWithFormat:@"%zu", (170 + i * 78) * 2 - 28] when:[Picture during:k]];
+            [said appendFormat:@"  %@ %.2f", names[i], times[i] / times[0]];
+        }
+        if (![p write:@"Apple M4 Pro, median of 25 runs. Zig: the faster of 0.15.2 and 0.17.1, ReleaseFast. C -O3, Rust opt-level 3." size:14 bold:NO color:dim x:@"80" y:@"1012-th/2" task:k]) { return NO; }
+        Log(@"%@", [said copy]);
+    }
+    [p.graph addObject:[String stringWithFormat:@"[p%zu]scale=960:540:flags=lanczos,split[a][b];\n[a]palettegen=max_colors=64:stats_mode=full[q];\n[b][q]paletteuse=dither=none:diff_mode=rectangle[out]\n", p.parts]];
+    MutableString *graph = [MutableString string]; for (String *l in p.graph) { [graph appendString:l]; }
+    if (![[graph copy] writeToFile:[folder stringByAppendingString:@"/graph"]]) { return NO; }
+    // the texts are found from the folder
+    return [Measured must:[String stringWithFormat:@"(cd %@ && ffmpeg -y -loglevel error -filter_complex_script graph -map '[out]' ball.gif) && mv %@/ball.gif %@", [Shell quoted:folder], [Shell quoted:folder], [Shell quoted:out]] in:folder];
+}
+@end
+
+int main(void)
+{
+    UInteger n = [ProcessInfo argumentCount]; if (n < 3) { Log(@"usage: wyvec run bench/race/balls.wyv -- RACE [RACE …] OUT.gif"); return 2; }
+    MutableArray<String *> *races = [MutableArray array];
+    for (UInteger i = 1; i + 1 < n; i++) { Result<String *> *r = [String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:i]]; if (!r.ok) { Log(@"%@ cannot be read", [ProcessInfo argumentAtIndex:i]); return 1; } [races addObject:r.value]; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    BOOL ok = [Balls draw:races to:[ProcessInfo argumentAtIndex:n - 1] in:folder]; [Shell remove:folder]; return ok ? 0 : 1;
+}

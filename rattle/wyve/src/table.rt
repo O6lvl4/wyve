@@ -1,0 +1,139 @@
+//! The sums of the rows of a table, on Arm: `for (r …) { int s = 0; for (c …) { s += xs[r * w + c]; } out[r] = s; }`.
+//!
+//! Whether all numbers fit in 16 bits is told by a mark in the processor. To read that takes as long as to add up 100 numbers, so that each
+//! row for itself took twice as long as in Rust. So one function takes up to 16 rows, and reads it once: see `table.ll`.
+
+use crate::parallel::WITHIN;
+use crate::sweep::{added, listed, reads, until, without_step};
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+const WORD: Number = Number::UInt64;
+const T: Number = Number::Int;
+/// The word for it. It gets how long a row is, and how far it is from one to the next
+pub const TABLE: &str = "table";
+/// How many rows at once: if one number is large, these are for nothing
+const ROWS: u64 = 16;
+/// How long a row may be: the function takes no less than 8, and of so many that fit in 16 bits the sum fits
+const LEAST: u64 = 8;
+const MOST: u64 = 4096;
+/// Fewer numbers than that are not worth it
+const ENOUGH: u64 = 256;
+/// Names that no program can write
+const GOES: &str = ".table.goes";
+const MANY: &str = ".table.many";
+const SAID: &str = ".table.said";
+const AT: &str = ".table.at";
+
+/// What the function does: the sum of each row, or nothing if a number does not fit in 16 bits.
+pub fn sums(rows: &[Vec<i32>]) -> Option<Vec<i32>> {
+    let fits = rows.iter().all(|r| r.iter().all(|x| *x as i16 as i32 == *x));
+    if fits { Some(rows.iter().map(|r| r.iter().sum()).collect()) } else { None }
+}
+
+fn uv(x: &str) -> Val {
+    Val::Var(WORD, String::from(x))
+}
+
+fn bin(op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(WORD, op, Box::new(a), Box::new(b))
+}
+
+fn set_word(x: &str, e: Val) -> Code {
+    Code::Set(WORD, String::from(x), e)
+}
+
+fn is_var(e: &Val, x: &str) -> bool {
+    matches!(e, Val::Var(WORD, y) if y == x)
+}
+
+/// `r * w + c` in any order: the `w`.
+fn step_of<'a>(at: &'a Val, r: &str, c: &str) -> Option<&'a Val> {
+    let Val::Bin(WORD, Op::Add | Op::Wrap, a, b) = at else { return None };
+    let row = if is_var(b, c) { a } else if is_var(a, c) { b } else { return None };
+    let Val::Bin(WORD, Op::Mul | Op::WrapMul, a, b) = &**row else { return None };
+    if is_var(a, r) { Some(&**b) } else if is_var(b, r) { Some(&**a) } else { None }
+}
+
+/// Does `e` ask for nothing but the sum and what stays the same? Then it can be worked out later, from the sum that was stored.
+pub fn is_of_sum(e: &Val, s: &str, r: &str, c: &str) -> bool {
+    match e {
+        Val::Var(_, x) => x == s || x != r && x != c,
+        Val::Lit(_, _) => true,
+        Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => is_of_sum(a, s, r, c) && is_of_sum(b, s, r, c),
+        Val::Conv(_, _, a) | Val::Neg(_, a) | Val::Math(_, _, a) => is_of_sum(a, s, r, c),
+        _ => false,
+    }
+}
+
+/// What may go before `while (c) b`, a loop over the rows of a table: it takes them as long as their numbers are small, and moves on. The
+/// loop as it is does the rest.
+pub fn tabled(c: &Val, b: &Code) -> Option<Code> {
+    let (row, 0, rows) = until(c)? else { return None };
+    let all = without_step(b, row)?;
+    let mut parts = Vec::new();
+    listed(&all, &mut parts);
+    let [first, second, Code::While(q, inner), Code::Store(T, out, m, to, e)] = parts.as_slice() else { return None };
+    let (each, 0, wide) = until(q)? else { return None };
+    // both start with 0, in any order
+    let sum = match (first, second) {
+        (Code::Set(T, s, zero), Code::Set(WORD, x, none)) | (Code::Set(WORD, x, none), Code::Set(T, s, zero)) if x == each && *zero == Val::Lit(T, 0) && *none == u64_of(0) => s,
+        _ => return None,
+    };
+    let Code::Set(T, s, plus) = without_step(inner, each)? else { return None };
+    let Some(Val::Load(T, a, n, at)) = added(&s, &plus) else { return None };
+    let step = step_of(at, row, each)?;
+    // it was tried before, when all was asked for
+    if n == WITHIN || m == WITHIN {
+        return None;
+    }
+    let rests = |e: &Val| match e {
+        Val::Var(WORD, x) => x != row && x != each,
+        Val::Lit(WORD, _) => true,
+        _ => false,
+    };
+    if s != *sum || row == each || !is_var(to, row) || !rests(rows) || !rests(wide) || !rests(step) || !reads(e, sum) || !is_of_sum(e, sum, row, each) {
+        return None;
+    }
+    let one = || u64_of(1);
+    let below = |a: Val, b: Val| cmp(WORD, Op::Lt, a, b);
+    let less = |a: Val, b: Val| bin(Op::WrapSub, a, b);
+    let as_int = |e: &Val| Val::Conv(WORD, T, Box::new(e.clone()));
+    let stored = |at: Val| Val::Load(T, out.clone(), String::from(WITHIN), Box::new(at));
+    let said = Packed {
+        said: String::from(SAID),
+        to: Some((out.clone(), String::from(WITHIN), uv(row))),
+        from: vec![(a.clone(), String::from(WITHIN), bin(Op::WrapMul, uv(row), step.clone()))],
+        with: vec![as_int(wide), as_int(step)],
+        count: uv(MANY),
+        how: String::from(TABLE),
+    };
+    let after = bin(Op::Wrap, uv(row), uv(MANY));
+    // what is not the sum itself is worked out from it, and from the first row on, as it may stop the program
+    let mut then = Vec::new();
+    if !matches!(e, Val::Var(T, x) if x == sum) {
+        let round = seq(Code::Set(T, sum.clone(), stored(uv(AT))), seq(Code::Store(T, out.clone(), String::from(WITHIN), uv(AT), e.clone()), set_word(AT, bin(Op::Wrap, uv(AT), one()))));
+        then.push(set_word(AT, uv(row)));
+        then.push(Code::While(below(uv(AT), after.clone()), Box::new(round)));
+    } else {
+        then.push(Code::Set(T, sum.clone(), stored(less(after.clone(), one()))));
+    }
+    then.push(set_word(each, wide.clone()));
+    let done = all_then(then, set_word(row, after));
+    let turn = seq(Code::Packed(said), branch(cmp(WORD, Op::Eq, uv(SAID), u64_of(0)), done, set_word(GOES, u64_of(0))));
+    let turn = seq(set_word(MANY, bin(Op::Min, less(rows.clone(), uv(row)), u64_of(ROWS))), turn);
+    let goes = Val::Bin(Number::Bool, Op::And, Box::new(cmp(WORD, Op::Ne, uv(GOES), u64_of(0))), Box::new(c.clone()));
+    let quick = seq(set_word(GOES, one()), Code::While(goes, Box::new(turn)));
+    // the last place of the last row. None of these is so large that this goes round
+    let last = bin(Op::Wrap, bin(Op::WrapMul, less(rows.clone(), one()), step.clone()), less(wide.clone(), one()));
+    let asks = vec![
+        below(uv(row), rows.clone()),
+        below(less(wide.clone(), u64_of(LEAST)), u64_of(MOST)),
+        below(rows.clone(), u64_of(1 << 24)),
+        below(step.clone(), u64_of(1 << 24)),
+        cmp(WORD, Op::Ge, bin(Op::WrapMul, less(rows.clone(), uv(row)), wide.clone()), u64_of(ENOUGH)),
+        below(last, Val::Size(a.clone(), n.clone())),
+        below(less(rows.clone(), one()), Val::Size(out.clone(), m.clone())),
+    ];
+    Some(asks.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip)))
+}
