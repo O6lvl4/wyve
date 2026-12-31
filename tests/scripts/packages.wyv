@@ -1,0 +1,206 @@
+// `wyvec add` and `wyvec fetch`: packages behind addresses, which git is told to look for in a folder here, and a program that asks for them. The
+// user's own settings of git, and packages, are left alone.
+//
+//     wyvec run tests/scripts/packages.wyv -- WYVEC
+
+#import "../../selfhost/Hash.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+const String *AlphaAddress = @"example.test/x/alpha";
+const String *BetaAddress = @"example.test/x/beta";
+const String *GammaAddress = @"example.test/x/gamma";
+
+/// The texts of small packages
+@interface Texts
+/// `Package.wyv`, with lines of what it asks for
++ (String *)package:(String *)name;
++ (String *)package:(String *)name needs:(String *)other version:(String *)v from:(String *)address;
+/// A file with one type whose method `value` returns `value`. `before` is at the top of it, and `also` in the method.
++ (String *)unit:(String *)name value:(String *)value;
++ (String *)unit:(String *)name value:(String *)value before:(String *)before also:(String *)also;
+@end
+@implementation Texts
++ (String *)package:(String *)name { return [String stringWithFormat:@"@package %@\n@end\n", name]; }
++ (String *)package:(String *)name needs:(String *)other version:(String *)v from:(String *)address { return [String stringWithFormat:@"@package %@\n@requires %@ %@ from:@\"%@\"\n@end\n", name, other, v, address]; }
++ (String *)unit:(String *)name value:(String *)value { return [Texts unit:name value:value before:@"" also:@""]; }
++ (String *)unit:(String *)name value:(String *)value before:(String *)before also:(String *)also
+{
+    return [String stringWithFormat:@"%@@interface %@\n+ (int)value;\n@end\n@implementation %@\n+ (int)value { %@return %@; }\n@end\n", before, name, name, also, value];
+}
+@end
+
+/// A place with packages, a store, and a program
+@interface Market : Object
+@property (copy) String *place;
+/// The same as a word for the shell
+@property (copy) String *at;
+@property (copy) String *wyvec;
+/// What stands before each command
+@property (copy) String *settings;
+/// What the last command said, and how it ended
+@property (copy) String *said;
+@property int status;
+@property int wrong;
+@property int checked;
+@property int odd;
++ (Market *)with:(String *)wyvec;
+- (void)expect:(BOOL)so that:(String *)what;
+- (String *)path:(String *)name;
+- (String *)read:(String *)name;
+/// `name` is a path in the place, and its folders are made
+- (void)write:(String *)text to:(String *)name;
+- (void)git:(String *)words in:(String *)address;
+/// One more version with these files, besides those that are there
+- (void)publish:(String *)address version:(String *)v names:(Array<String *> *)names texts:(Array<String *> *)texts;
+- (void)tag:(String *)address as:(String *)v;
+/// Runs `wyvec` in the folder of the program. Did it end with `status`?
+- (BOOL)run:(String *)words status:(int)status;
+- (void)run:(String *)words status:(int)status says:(String *)text;
+- (void)main:(String *)imports value:(String *)value;
+/// It says no, and nothing here is another than before
+- (void)refuse:(String *)words says:(String *)text;
+/// A package of its own that is not in order
+- (void)odd:(String *)text names:(Array<String *> *)names texts:(Array<String *> *)texts also:(String *)command;
+- (BOOL)end;
+- (void)brings;
+- (void)tells;
+- (void)watches;
+@end
+@implementation Market
++ (Market *)with:(String *)wyvec
+{
+    Market *m = [[Market alloc] init]; m.place = [Shell folder]; m.at = [Shell quoted:m.place]; m.wyvec = wyvec; m.said = @"";
+    MutableString *s = [MutableString string]; [s appendFormat:@"HOME=%@ WYVE_PACKAGES=%@/store GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null ", m.at, m.at];
+    [s appendString:@"GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.test "];
+    [s appendFormat:@"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file://%@/repos/.insteadOf GIT_CONFIG_VALUE_0=https:// ", m.at]; m.settings = [s copy];
+    [m write:[Texts package:@"Game"] to:@"game/Package.wyv"]; [m write:@"int main(void) { return 0; }\n" to:@"game/main.wyv"]; return m;
+}
+- (void)expect:(BOOL)so that:(String *)what { self.checked += 1; if (!so) { self.wrong += 1; Log(@"not so: %@ (it ended with %d)\n%@", what, self.status, self.said); } }
+- (String *)path:(String *)name { return [String stringWithFormat:@"%@/%@", self.place, name]; }
+- (String *)read:(String *)name { Result<String *> *r = [String stringWithContentsOfFile:[self path:name]]; return r.ok ? r.value : @""; }
+- (void)write:(String *)text to:(String *)name
+{
+    String *path = [Shell quoted:[self path:name]]; BOOL made = [Shell run:[String stringWithFormat:@"mkdir -p \"$(dirname %@)\"", path]];
+    if (!made || ![text writeToFile:[self path:name]]) { [self expect:NO that:[@"a file can be written: " stringByAppendingString:name]]; }
+}
+- (void)git:(String *)words in:(String *)address
+{
+    if (![Shell run:[String stringWithFormat:@"%@git -C %@/repos/%@ %@ >/dev/null 2>%@/err", self.settings, self.at, address, words, self.at]]) { self.said = [self read:@"err"]; [self expect:NO that:[@"git can " stringByAppendingString:words]]; }
+}
+- (void)tag:(String *)address as:(String *)v { [self git:[@"tag -f " stringByAppendingString:v] in:address]; }
+- (void)publish:(String *)address version:(String *)v names:(Array<String *> *)names texts:(Array<String *> *)texts
+{
+    if (![Shell run:[String stringWithFormat:@"test -d %@/repos/%@/.git", self.at, address]]) { [Shell run:[String stringWithFormat:@"mkdir -p %@/repos/%@", self.at, address]]; [self git:@"init -q" in:address]; }
+    for (UInteger i = 0; i < names.count; i++) { [self write:texts[i] to:[String stringWithFormat:@"repos/%@/%@", address, names[i]]]; }
+    [self git:@"add -A" in:address]; [self git:@"commit -q --allow-empty -m x" in:address]; [self tag:address as:v];
+}
+- (BOOL)run:(String *)words status:(int)status
+{
+    int s = [System run:[String stringWithFormat:@"cd %@/game && %@%@ %@ >%@/out 2>&1 </dev/null", self.at, self.settings, [Shell quoted:self.wyvec], words, self.at]];
+    self.status = (s & 127) != 0 ? -1 : (s >> 8) & 255; self.said = [self read:@"out"]; return self.status == status;
+}
+- (void)run:(String *)words status:(int)status says:(String *)text { BOOL is = [self run:words status:status]; [self expect:is && [self.said containsString:text] that:[String stringWithFormat:@"`%@` ends with %d and says `%@`", words, status, text]]; }
+- (void)main:(String *)imports value:(String *)value { [self write:[String stringWithFormat:@"%@int main(void) { return %@; }\n", imports, value] to:@"game/main.wyv"]; }
+- (void)refuse:(String *)words says:(String *)text
+{
+    String *lock = [self read:@"game/Package.lock"]; String *package = [self read:@"game/Package.wyv"]; [self run:words status:1 says:text];
+    [self expect:[lock isEqualToString:[self read:@"game/Package.lock"]] && [package isEqualToString:[self read:@"game/Package.wyv"]] that:[@"nothing changes with " stringByAppendingString:words]];
+    [self expect:[Shell run:[String stringWithFormat:@"test ! -d %@/store || test -z \"$(find %@/store -name '.*')\"", self.at, self.at]] that:[@"nothing is left half done of " stringByAppendingString:words]];
+}
+- (void)odd:(String *)text names:(Array<String *> *)names texts:(Array<String *> *)texts also:(String *)command
+{
+    self.odd += 1; String *address = [String stringWithFormat:@"example.test/y/p%d", self.odd]; [Shell run:[String stringWithFormat:@"mkdir -p %@/repos/%@", self.at, address]]; [self git:@"init -q" in:address];
+    if (command.length > 0) { [self expect:[Shell run:[String stringWithFormat:@"cd %@/repos/%@ && %@", self.at, address, command]] that:command]; }
+    [self publish:address version:@"v1.0.0" names:names texts:texts]; [self refuse:[@"add " stringByAppendingString:address] says:text];
+}
+- (BOOL)end { [Shell remove:self.place]; return self.wrong == 0; }
+
+/// Versions, what others need, the lock and the store
+- (void)brings
+{
+    String *a = AlphaAddress; String *b = BetaAddress; String *c = GammaAddress; String *alpha = [Texts package:@"Alpha"]; String *nine = [Texts unit:@"Alpha" value:@"9"]; String *ten = [Texts unit:@"Alpha" value:@"10"];
+    [self publish:a version:@"v1.9.0" names:@[@"Package.wyv", @"a.wyv", @"README", @"run.sh"] texts:@[alpha, nine, @"hello", @"#!/bin/sh"]]; [self publish:a version:@"v1.10.0" names:@[@"a.wyv"] texts:@[ten]];
+    for (String *t in @[@"v1.11.0-beta", @"1.12.0", @"v1.13", @"latest"]) { [self tag:a as:t]; }
+    [self run:[@"add " stringByAppendingString:a] status:0 says:@"Alpha 1.10.0"]; [self expect:[self.said containsString:@"only computes"] that:@"it only computes"];
+    [self expect:[[self read:@"game/Package.wyv"] containsString:[String stringWithFormat:@"@requires Alpha 1.10.0 from:@\"%@\"", a]] that:@"Package.wyv asks for it"];
+    MutableArray<String *> *got = [MutableArray array]; String *none = @"nothing"; [Shell below:[self path:@"store"] end:@"" without:@[none] into:got]; String *kept = [String stringWithFormat:@"%@@1.10.0", a];
+    [self expect:got.count == 2 that:@"only its files in Wyve are in the store"];
+    // the hash is one that others can work out
+    String *first = [Hash of:[self read:[String stringWithFormat:@"store/%@/Package.wyv", kept]]]; String *second = [Hash of:[self read:[String stringWithFormat:@"store/%@/a.wyv", kept]]];
+    String *whole = [Hash of:[String stringWithFormat:@"%@  Package.wyv\n%@  a.wyv\n", first, second]];
+    [self expect:[[self read:@"game/Package.lock"] containsString:[String stringWithFormat:@"%@ 1.10.0 sha256:%@\n", a, whole]] that:@"the lock has the hash of the hashes"];
+    [self main:@"@import Alpha;\n" value:@"[Alpha value]"]; [self run:@"run main.wyv" status:10 says:@""];
+    // an older version on request, and the lock follows
+    [self run:[String stringWithFormat:@"add https://%@.git v1.9.0", a] status:0 says:@""]; [self run:@"run main.wyv" status:9 says:@""];
+    [self expect:[Programs count:@"@requires" in:[self read:@"game/Package.wyv"]] == 1 && ![[self read:@"game/Package.lock"] containsString:@"1.10.0"] that:@"the older version took the place of the other"];
+    // what others need comes along, in the highest version that somebody asks for
+    String *beta = [Texts package:@"Beta" needs:@"Alpha" version:@"1.10.0" from:a]; String *double_ = [Texts unit:@"Beta" value:@"[Alpha value] * 2" before:@"@import Alpha;\n" also:@""];
+    [self publish:b version:@"v0.1.0" names:@[@"Package.wyv", @"b.wyv"] texts:@[beta, double_]]; [self run:[@"add " stringByAppendingString:b] status:0 says:[String stringWithFormat:@"with %@ 1.10.0", a]];
+    [self main:@"@import Alpha;\n@import Beta;\n" value:@"[Alpha value] + [Beta value]"]; [self run:@"run main.wyv" status:30 says:@""];
+    // another major version is another package
+    String *fifty = [Texts unit:@"Alpha" value:@"50"]; [self publish:a version:@"v2.0.0" names:@[@"a.wyv"] texts:@[fifty]];
+    String *gamma = [Texts package:@"Gamma" needs:@"Alpha" version:@"2.0.0" from:a]; String *same = [Texts unit:@"Gamma" value:@"[Alpha value]" before:@"@import Alpha;\n" also:@"Log(@\"c\"); "];
+    [self publish:c version:@"v1.0.0" names:@[@"Package.wyv", @"c.wyv"] texts:@[gamma, same]]; [self run:[@"add " stringByAppendingString:c] status:0 says:@"it can print, and"];
+    [self main:@"@import Alpha;\n@import Gamma;\n" value:@"[Alpha value] + [Gamma value]"]; [self run:@"run main.wyv" status:60 says:@"c\n"]; [self expect:self.said.length == 2 that:@"it prints only that"];
+    // nothing is asked of the network again, and an empty store fills from the lock alone
+    [Shell run:[String stringWithFormat:@"mv %@/repos %@/gone", self.at, self.at]]; [self run:@"fetch" status:0 says:@""]; [self expect:![self.said containsString:@"fetching"] that:@"it fetches nothing again"]; [self run:@"run main.wyv" status:60 says:@""];
+    [Shell remove:[self path:@"store"]]; [self run:@"check main.wyv" status:1 says:@"`wyvec fetch`"];
+    [Shell run:[String stringWithFormat:@"mv %@/gone %@/repos", self.at, self.at]]; String *lock = [self read:@"game/Package.lock"]; [self run:@"fetch" status:0 says:@""];
+    [self expect:[lock isEqualToString:[self read:@"game/Package.lock"]] that:@"the lock stays as it is"]; [self run:@"run main.wyv" status:60 says:@""];
+}
+/// What a package can do is read from its code, and what a new version can do besides is said.
+- (void)tells
+{
+    String *a = AlphaAddress; String *add = [@"add " stringByAppendingString:a]; String *alpha = [Texts package:@"Alpha"]; String *one = [Texts unit:@"Alpha" value:@"1"]; [self publish:a version:@"v1.0.0" names:@[@"Package.wyv", @"a.wyv"] texts:@[alpha, one]];
+    [self run:add status:0 says:@"it only computes"]; [self expect:![self.said containsString:@"NEW"] that:@"nothing is new in the first"];
+    String *files = [Texts unit:@"Alpha" value:@"1" before:@"" also:@"String *s = [[String stringWithContentsOfFile:@\"x\"] valueOr:@\"\"]; if ([s writeToFile:@\"y\"]) { return 2; } "]; [self publish:a version:@"v1.1.0" names:@[@"a.wyv"] texts:@[files]];
+    [self run:add status:0 says:@"it can read files, write files, and do nothing else"]; [self expect:[self.said containsString:@"NEW: 1.0.0 could not write files"] that:@"that it writes is new"];
+    String *input = [Texts unit:@"Alpha" value:@"1" before:@"" also:@"String *s = [Input readLine]; if (s.length > [ProcessInfo argumentCount]) { return 2; } "]; [self publish:a version:@"v1.2.0" names:@[@"a.wyv"] texts:@[input]];
+    [self run:add status:0 says:@"it can read standard input, see the program's arguments, and"];
+}
+/// What is not as it was, or could do harm, is refused, and nothing here changes.
+- (void)watches
+{
+    String *a = AlphaAddress; String *add = [@"add " stringByAppendingString:a]; String *alpha = [Texts package:@"Alpha"]; String *one = [Texts unit:@"Alpha" value:@"1"]; String *two = [Texts unit:@"Alpha" value:@"2"]; String *three = [Texts unit:@"Alpha" value:@"3"];
+    [self publish:a version:@"v1.0.0" names:@[@"Package.wyv", @"a.wyv"] texts:@[alpha, one]]; [self run:add status:0 says:@""]; [self main:@"@import Alpha;\n" value:@"[Alpha value]"];
+    // a file changed on this machine, or added
+    String *stored = [String stringWithFormat:@"store/%@@1.0.0/", a]; [self write:two to:[stored stringByAppendingString:@"a.wyv"]]; [self refuse:@"check main.wyv" says:@"is not what `Package.lock` says"]; [self refuse:@"fetch" says:@"is not what it was"];
+    [self write:one to:[stored stringByAppendingString:@"a.wyv"]]; [self write:@"" to:[stored stringByAppendingString:@"more.wyv"]]; [self refuse:@"check main.wyv" says:@"is not what `Package.lock` says"]; [Shell remove:[self path:stored]];
+    // the tag moved
+    [self publish:a version:@"v1.0.0" names:@[@"a.wyv"] texts:@[three]]; [self refuse:@"fetch" says:@"is not what it was"]; [self refuse:add says:@"is not what it was"];
+    [self publish:a version:@"v1.0.0" names:@[@"Package.wyv", @"a.wyv"] texts:@[alpha, one]]; [self run:@"fetch" status:0 says:@""];
+    // addresses that are none
+    for (String *bad in @[@"alpha", @"../x/alpha", @"-uexample.test/x", @"example.test/../x", @"ext::sh -c x/y", @"example.test/x;y", @"localhost/x", @"file:///tmp/x", @"example.test//x"]) { [self refuse:[@"add " stringByAppendingString:[Shell quoted:bad]] says:@"is not an address"]; }
+    [self refuse:[add stringByAppendingString:@" 1.0"] says:@"is not a version"]; [self refuse:[add stringByAppendingString:@" 7.0.0"] says:@"git fetch failed"]; [self refuse:@"add example.test/x/none" says:@"git ls-remote failed"];
+    // packages that are not in order
+    String *p = [Texts package:@"P"]; String *unit = [Texts unit:@"P" value:@"1"]; String *broken = [Texts unit:@"P" value:@"x"]; Array<String *> *both = @[@"Package.wyv", @"p.wyv"]; Array<String *> *good = @[p, unit];
+    [self odd:@"it has no `Package.wyv`" names:@[@"p.wyv"] texts:@[unit] also:@""]; [self odd:@"starts with `@package`" names:both texts:@[@"hello", unit] also:@""]; [self odd:@"has no `.wyv` files" names:@[@"Package.wyv"] texts:@[p] also:@""];
+    [self odd:@"p.wyv:5" names:both texts:@[p, broken] also:@""]; [self odd:@"not an ordinary file" names:both texts:good also:@"ln -s /etc/passwd link.wyv"];
+    [self odd:@"a name that is not allowed" names:both texts:good also:@"mkdir .hidden && : >.hidden/x.wyv"]; [self odd:@"a name that is not allowed" names:both texts:good also:@": >a:b.wyv"]; [self odd:@"cannot be read" names:both texts:good also:@"printf '\\377\\376' >q.wyv"];
+    [self odd:@"only its author has" names:both texts:@[@"@package P\n@requires Q at:@\"../q\"\n@end\n", unit] also:@""]; [self odd:@"says that it is example.test/z/other" names:both texts:@[@"@package P from:@\"example.test/z/other\"\n@end\n", unit] also:@""];
+    [self odd:@"already has another `Alpha`" names:@[@"Package.wyv", @"a.wyv"] texts:@[alpha, one] also:@""];
+    // hooks and filters of a repository have no say
+    String *hooked = @"example.test/x/hooks"; [self publish:hooked version:@"v1.0.0" names:@[@"Package.wyv", @"p.wyv", @".gitattributes", @".gitconfig"] texts:@[p, unit, @"*.wyv filter=bad\n", @"[filter \"bad\"]\nsmudge = touch PWNED\n"]];
+    for (String *h in @[@"post-checkout", @"post-merge", @"pre-receive", @"upload-pack"]) {
+        String *file = [String stringWithFormat:@"repos/%@/.git/hooks/%@", hooked, h]; [self write:[String stringWithFormat:@"#!/bin/sh\ntouch %@/PWNED\n", self.at] to:file]; [Shell run:[@"chmod 755 " stringByAppendingString:[Shell quoted:[self path:file]]]];
+    }
+    [self run:[@"add " stringByAppendingString:hooked] status:0 says:@""]; [self expect:[Shell run:[String stringWithFormat:@"test -z \"$(find %@ -name PWNED)\"", self.at]] that:@"nothing of the repository ran"];
+    // a new version that can do more says so
+    String *loud = [Texts unit:@"Alpha" value:@"1" before:@"" also:@"Log(@\"hi\"); "]; [self publish:a version:@"v1.1.0" names:@[@"a.wyv"] texts:@[loud]]; [self run:add status:0 says:@"NEW: 1.0.0 could not print"];
+    // a lock that somebody wrote
+    [self write:@"example.test/x/alpha 1.1.0 sha256:../../x\n" to:@"game/Package.lock"]; [self run:@"check main.wyv" status:1 says:@"line 1 of Package.lock"];
+}
+@end
+
+int main(void)
+{
+    if ([ProcessInfo argumentCount] < 2) { Log(@"usage: wyvec run tests/scripts/packages.wyv -- WYVEC"); return 2; }
+    String *wyvec = [ProcessInfo argumentAtIndex:1]; int checked = 0; BOOL ok = YES;
+    for (int i = 0; i < 3; i++) {
+        Market *m = [Market with:wyvec]; if (m.place.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+        if (i == 0) { [m brings]; } else if (i == 1) { [m tells]; } else { [m watches]; }
+        checked += m.checked; if (![m end]) { ok = NO; }
+    }
+    if (ok) { Log(@"%d things are as they should be", checked); } return ok ? 0 : 1;
+}
