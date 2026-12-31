@@ -1,0 +1,188 @@
+// Holds the first parts of the compiler against the one in Rattle, from the tokens to the module that all files make: both print what they make of a text, and it has to be the same.
+//
+//     wyvec exe selfhost/tokens.wyv -o bin/tokens        the same for packages, loads, joined, passes, exprs and modules, and rattle/dump, built as rattle/wyvec is
+//     wyvec exe selfhost/scripts/compare.wyv -o compare && ./compare bin dump [COUNT [SEED]]
+//
+// It takes the programs of the repository, the library, and COUNT texts of each kind made at random from SEED on, 1500 if nothing is said. It is run from the root of the repository.
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+#import "Shapes.wyv"
+#import "Broken.wyv"
+#import "Projects.wyv"
+
+/// Files that go to a program at once
+const UInteger each = 300;
+
+/// One comparison: what is given to which part of the compiler
+@interface Run : Object
+@property (copy) String *what;
+/// The program here, and what `dump` calls it
+@property (copy) String *part;
+@property (copy) String *options;
+/// The rule that makes a text, or `@""` for the programs, `library`, `broken`, `altered`, `mixed`, `project` or `fetched`
+@property (copy) String *texts;
+@property UInteger count;
++ (Run *)of:(String *)what part:(String *)part options:(String *)options texts:(String *)texts count:(UInteger)count;
+@end
+@implementation Run
++ (Run *)of:(String *)what part:(String *)part options:(String *)options texts:(String *)texts count:(UInteger)count
+{
+    Run *r = [[Run alloc] init]; r.what = what; r.part = part; r.options = options; r.texts = texts; r.count = count; return r;
+}
+@end
+
+/// A part of a run
+@interface Lot : Struct
+@property UInteger run;
+@property UInteger from;
+@property UInteger to;
+@end
+
+@interface Comparing : Object
+@property (copy) String *programs;
+@property (copy) String *dump;
+@property (copy) String *folder;
+@property UInteger many;
+@property UInteger seed;
+@property (strong) MutableArray<String *> *files;
+@property (strong) MutableArray<String *> *library;
+@property (strong) MutableArray<Run *> *runs;
+@property (strong) MutableArray<Lot> *lots;
+@property (strong) Broken *broken;
+/// The programs, and the short ones of them: the first mistake ends a comparison, so in a long one most would not be looked at
+@property (strong) MutableArray<String *> *texts;
+@property (strong) MutableArray<String *> *small;
+/// What there is to do, the same each time
+- (void)plan;
+- (void)readTexts;
+- (String *)text:(Run *)run at:(UInteger)i;
+/// The files of a lot, made in `here` if they are not there yet
+- (Array<String *> *)filesOf:(Lot)lot in:(String *)here;
+/// Runs both, and gives what is different, or `@""`. `before` goes in front of the commands. Adds the lines to `sums`, and what is wrong in the texts to `wrong`.
+- (String *)same:(Run *)run files:(Array<String *> *)files in:(String *)here before:(String *)before lines:(MutableArray<UInteger> *)lines wrong:(MutableArray<String *> *)wrong;
+- (void)lot:(UInteger)n;
+- (void)told;
+/// Without what is between backquotes
++ (String *)kindOf:(String *)mistake;
+@end
+@implementation Comparing
+- (void)plan
+{
+    MutableArray<Run *> *all = [MutableArray array]; self.runs = all; self.files = [MutableArray array]; self.library = [MutableArray array]; self.lots = [MutableArray array]; UInteger n = self.many;
+    [Programs files:self.files]; [Shell below:@"rattle/wyve/src/sources" end:@".wyv" without:@[] into:self.library]; UInteger p = self.files.count;
+    [all addObject:[Run of:@"programs" part:@"tokens" options:@"" texts:@"" count:p]]; [all addObject:[Run of:@"programs, with the names" part:@"tokens" options:@"--names" texts:@"" count:p]];
+    [all addObject:[Run of:@"programs, for 32 bits" part:@"tokens" options:@"--names --narrow --own Object --own Set" texts:@"" count:p]]; [all addObject:[Run of:@"what comes before the parser" part:@"passes" options:@"" texts:@"" count:p]];
+    [all addObject:[Run of:@"with all that they import" part:@"loads" options:@"" texts:@"" count:p]]; [all addObject:[Run of:@"the same for 32 bits" part:@"loads" options:@"--narrow" texts:@"" count:p / 9]];
+    [all addObject:[Run of:@"one module of all that" part:@"joined" options:@"" texts:@"" count:p]]; [all addObject:[Run of:@"as packages, and their hashes" part:@"packages" options:@"" texts:@"" count:p]];
+    [all addObject:[Run of:@"an expression, a type and a statement from each token" part:@"exprs" options:@"" texts:@"" count:p]]; [all addObject:[Run of:@"whole programs" part:@"modules" options:@"" texts:@"" count:p]];
+    [all addObject:[Run of:@"the library" part:@"tokens" options:@"--inside" texts:@"library" count:self.library.count]];
+    [all addObject:[Run of:@"variables given another array" part:@"tokens" options:@"--names" texts:@"giving" count:n]]; [all addObject:[Run of:@"the same from each token of these" part:@"exprs" options:@"" texts:@"giving" count:n]];
+    [all addObject:[Run of:@"what is written about packages" part:@"packages" options:@"" texts:@"package" count:n * 4]]; [all addObject:[Run of:@"files that import each other" part:@"loads" options:@"" texts:@"project" count:n]];
+    [all addObject:[Run of:@"one module of these" part:@"joined" options:@"" texts:@"project" count:n]]; [all addObject:[Run of:@"packages that were fetched" part:@"joined" options:@"" texts:@"fetched" count:n / 4]];
+    [all addObject:[Run of:@"expressions and types, from each token" part:@"exprs" options:@"" texts:@"expressions" count:n]]; [all addObject:[Run of:@"statements, from each token" part:@"exprs" options:@"" texts:@"statements" count:n]];
+    [all addObject:[Run of:@"the same from each token of broken texts" part:@"exprs" options:@"" texts:@"broken" count:n]]; [all addObject:[Run of:@"made for what comes before the parser" part:@"passes" options:@"" texts:@"earlier" count:n * 3]];
+    [all addObject:[Run of:@"what properties hold" part:@"passes" options:@"" texts:@"holding" count:n * 3]]; [all addObject:[Run of:@"broken texts, before the parser" part:@"passes" options:@"" texts:@"broken" count:n]];
+    [all addObject:[Run of:@"words for types, and objects in arrays" part:@"joined" options:@"" texts:@"several_types" count:n]]; [all addObject:[Run of:@"constants, enumerations and constant arrays" part:@"joined" options:@"" texts:@"mixed" count:n]];
+    [all addObject:[Run of:@"one module of programs with a word changed" part:@"joined" options:@"" texts:@"altered" count:n / 2]]; [all addObject:[Run of:@"declarations" part:@"modules" options:@"" texts:@"declarations" count:n * 4]];
+    [all addObject:[Run of:@"programs with a word changed" part:@"modules" options:@"" texts:@"altered" count:n]]; [all addObject:[Run of:@"broken texts" part:@"tokens" options:@"" texts:@"broken" count:n]];
+    [all addObject:[Run of:@"broken texts, with the names" part:@"tokens" options:@"--names" texts:@"broken" count:n]]; [all addObject:[Run of:@"broken texts of the library" part:@"tokens" options:@"--inside" texts:@"broken" count:n]];
+    for (UInteger k = 0; k < all.count; k++) { for (UInteger i = 0; i < all[k].count; i += each) { [self.lots addObject:(Lot){.run = k, .from = i, .to = MIN(i + each, all[k].count)}]; } }
+}
+- (void)readTexts
+{
+    self.texts = [MutableArray array]; self.small = [MutableArray array];
+    for (String *f in self.files) { String *t = [Programs read:f]; if (t.length == 0) { continue; } [self.texts addObject:t]; if (t.length < 6000) { [self.small addObject:t]; } }
+}
+- (String *)text:(Run *)run at:(UInteger)i
+{
+    UInteger seed = self.seed * 1000000 + i;
+    if ([run.texts isEqualToString:@"broken"]) { return [self.broken broken:self.texts seed:seed]; }
+    if ([run.texts isEqualToString:@"altered"]) { Chance *r = [Chance seed:seed]; return [Programs altered:[r pick:self.small] by:r]; }
+    return [self.broken.shapes made:[run.texts isEqualToString:@"mixed"] ? (i % 3 == 0 ? @"cases" : @"worked_out") : run.texts seed:seed];
+}
+- (Array<String *> *)filesOf:(Lot)lot in:(String *)here
+{
+    Run *run = self.runs[lot.run]; MutableArray<String *> *out = [MutableArray array]; BOOL isThere = run.texts.length == 0; BOOL isProject = [run.texts isEqualToString:@"project"]; BOOL isFetched = [run.texts isEqualToString:@"fetched"];
+    if ([run.texts isEqualToString:@"broken"] || [run.texts isEqualToString:@"altered"]) { [self readTexts]; }
+    for (UInteger i = lot.from; i < lot.to; i++) {
+        @autoreleasepool {
+            if (isThere) { [out addObject:self.files[run.count < self.files.count ? i * 9 : i]]; }
+            else if ([run.texts isEqualToString:@"library"]) { [out addObject:self.library[i]]; }
+            else if (isProject || isFetched) {
+                String *folder = [String stringWithFormat:@"%@/p%zu", here, i]; Project *p = [Project made:self.broken.shapes seed:self.seed * 1000000 + i folder:folder];
+                if ([p isFetched] == isFetched) { [out addObject:[folder stringByAppendingString:@"/game/main.wyv"]]; }
+            } else { String *path = [String stringWithFormat:@"%@/%zu.wyv", here, i]; [[self text:run at:i] writeToFile:path]; [out addObject:path]; }
+        }
+    }
+    return out;
+}
+- (String *)same:(Run *)run files:(Array<String *> *)files in:(String *)here before:(String *)before lines:(MutableArray<UInteger> *)lines wrong:(MutableArray<String *> *)wrong
+{
+    MutableString *names = [MutableString string]; for (String *f in files) { [names appendFormat:@" %@", [Shell quoted:f]]; }
+    BOOL needsSources = [run.part isEqualToString:@"passes"] || [run.part isEqualToString:@"loads"] || [run.part isEqualToString:@"joined"]; String *mine = [here stringByAppendingString:@"/mine"]; String *right = [here stringByAppendingString:@"/right"];
+    String *own = [String stringWithFormat:@"%@%@%@ %@%@ > %@ 2> %@.said", before, [Shell program:[String stringWithFormat:@"%@/%@", self.programs, run.part]], needsSources ? @" rattle/wyve/src/sources" : @"", run.options, [names copy], [Shell quoted:mine], [Shell quoted:mine]];
+    BOOL ended = [Shell run:own]; [Shell run:[String stringWithFormat:@"%@%@ %@ %@%@ > %@ 2> /dev/null", before, [Shell program:self.dump], run.part, run.options, [names copy], [Shell quoted:right]]];
+    String *a = [Programs read:mine]; String *b = [Programs read:right];
+    if (!ended) { return [String stringWithFormat:@"%@: the one in Wyve stopped: %@", run.what, [Programs read:[mine stringByAppendingString:@".said"]]]; }
+    if (a.length == 0) { return [run.what stringByAppendingString:@": nothing was said"]; }
+    if (![a isEqualToString:b]) {
+        String *place = [Programs place:a and:b]; String *text = @""; Array<String *> *words = [place componentsSeparatedByString:@" "];
+        // a made one is gone afterwards, so it is shown
+        if (words.count > 1) { if ([words[1] hasPrefix:here]) { text = [Programs read:words[1]]; } }
+        return [String stringWithFormat:@"%@: %@, %@\n%@", run.what, place, [Programs difference:a and:b], text];
+    }
+    for (String *l in [a componentsSeparatedByString:@"\n"]) {
+        lines[0] += 1; if (![l containsString:@" wrong "]) { continue; }
+        UInteger at = [Programs find:@" wrong " in:l from:0]; lines[1] += 1; String *kind = [Comparing kindOf:[l substringFromIndex:at + 7]]; if (![wrong containsObject:kind]) { [wrong addObject:kind]; }
+    }
+    return @"";
+}
++ (String *)kindOf:(String *)mistake
+{
+    Array<String *> *parts = [mistake componentsSeparatedByString:@"`"]; MutableString *out = [MutableString string];
+    for (UInteger k = 0; k < parts.count; k += 2) { [out appendFormat:@"%@`", parts[k]]; }
+    return [out copy];
+}
+- (void)lot:(UInteger)n
+{
+    Lot lot = self.lots[n]; Run *run = self.runs[lot.run]; String *base = [String stringWithFormat:@"%@/lot%zu", self.folder, n]; [File createDirectoryAtPath:base];
+    self.broken = [[Broken alloc] init]; Array<String *> *files = [self filesOf:lot in:base]; MutableArray<UInteger> *lines = [@[0, 0] mutableCopy]; MutableArray<String *> *wrong = [MutableArray array]; String *why = @"";
+    if ([run.texts isEqualToString:@"fetched"]) {
+        // fetched packages have one place for all, so there is a run for each
+        for (String *f in files) {
+            if (why.length > 0) { break; }
+            String *store = [[[f stringByDeletingLastPathComponent] stringByDeletingLastPathComponent] stringByAppendingString:@"/store"];
+            why = [self same:run files:@[f] in:base before:[String stringWithFormat:@"WYVE_PACKAGES=%@ ", [Shell quoted:store]] lines:lines wrong:wrong];
+        }
+    } else { why = [self same:run files:files in:base before:[run.texts isEqualToString:@"project"] ? @"WYVE_PACKAGES=/nowhere " : @"" lines:lines wrong:wrong]; }
+    if (why.length > 0) { [why writeToFile:[base stringByAppendingString:@".wrong"]]; return; }
+    [Shell remove:base]; [[String stringWithFormat:@"%zu\n%zu\n%zu\n%@", files.count, lines[0], lines[1], [wrong componentsJoinedByString:@"\n"]] writeToFile:[base stringByAppendingString:@".count"]];
+}
+- (void)told
+{
+    for (UInteger k = 0; k < self.runs.count; k++) {
+        UInteger files = 0; UInteger lines = 0; UInteger mistakes = 0; MutableSet<String *> *kinds = [MutableSet set];
+        for (UInteger n = 0; n < self.lots.count; n++) {
+            if (self.lots[n].run != k) { continue; }
+            Array<String *> *said = [[Programs read:[String stringWithFormat:@"%@/lot%zu.count", self.folder, n]] componentsSeparatedByString:@"\n"]; if (said.count < 3) { continue; }
+            files += (UInteger)said[0].integerValue; lines += (UInteger)said[1].integerValue; mistakes += (UInteger)said[2].integerValue;
+            for (UInteger i = 3; i < said.count; i++) { if (said[i].length > 0) { [kinds addObject:said[i]]; } }
+        }
+        Log(@"%@: %zu files, %zu lines, the same; %zu with a mistake, of %zu kinds", self.runs[k].what, files, lines, mistakes, kinds.count);
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; Comparing *c = [[Comparing alloc] init];
+    if (given.count < 3) { Log(@"usage: compare FOLDER dump [COUNT [SEED]]"); return 2; }
+    c.programs = given[1]; c.dump = given[2]; BOOL isLot = given.count == 8;
+    c.many = given.count > 3 ? (UInteger)given[3].integerValue : 1500; c.seed = given.count > 4 ? (UInteger)given[4].integerValue : 1; [c plan];
+    if (isLot) { c.folder = given[5]; [c lot:(UInteger)given[7].integerValue]; return 0; }
+    if (c.files.count == 0) { Log(@"no programs: this is run from the root of the repository"); return 1; }
+    c.folder = [Shell folder]; String *arguments = [String stringWithFormat:@"%@ %@ %zu %zu %@ ", [Shell quoted:c.programs], [Shell quoted:c.dump], c.many, c.seed, [Shell quoted:c.folder]];
+    BOOL ok = [Programs all:@"lot" count:c.lots.count given:arguments folder:c.folder]; if (ok) { [c told]; }
+    [Shell remove:c.folder]; return ok ? 0 : 1;
+}
