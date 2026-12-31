@@ -238,7 +238,7 @@ pub fn methods_of_values(t: &Element) -> String {
     one(&format!("(Wyve$MutableArray<{of}> *)copied:(Wyve$UInt64)list"), &format!(
         "Wyve$MutableArray<{of}> *made = [Wyve$MutableArray array]; Wyve$UInt64 n = {count}; for (Wyve$UInt64 i = 0; i < n; i++) {{ [made addObject:[{whose} in:list at:i]]; }} return made;"));
     if is_one {
-        let same = if has_texts { format!("[[{whose} in:list at:PLACE] isEqualToString:e]") } else { format!("[{whose} in:list at:PLACE] == e") };
+        let same = if has_texts { format!("[Wyve$Objects at:[Wyve$Heap readUInt64:list offset:8] offset:{} isString:e]", at("PLACE")) } else { format!("[{whose} in:list at:PLACE] == e") };
         one(&format!("(BOOL)in:(Wyve$UInt64)list has:({of})e"), &format!("Wyve$UInt64 n = {count}; for (Wyve$UInt64 i = 0; i < n; i++) {{ if ({}) {{ return YES; }} }} return NO;", same.replace("PLACE", "i")));
         one(&format!("(void)in:(Wyve$UInt64)list remove:({of})e"), &format!("Wyve$UInt64 k = {count}; while (k > 0) {{ k -= 1; if ({}) {{ [{whose} in:list removeAt:k]; }} }}", same.replace("PLACE", "k")));
     } else {
