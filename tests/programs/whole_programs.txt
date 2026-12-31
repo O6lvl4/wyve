@@ -640,3 +640,7 @@ asked 28807 times, 0 wrong
 100003
 1600000
 3100000
+== run 0 tests/base64_many.wyv
+-- gives
+0 of 700 lengths are wrong
+0 of 51200 texts are taken for what they are not
