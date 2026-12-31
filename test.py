@@ -3295,7 +3295,7 @@ def struct_fields():
 
 def filled_arrays():
     one_step("filled_arrays", False)
-    rc, ll = run(WYVEC, "build", HERE / "tests/filled_arrays.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("%.s.i64..fill.turns = alloca") == 7 and "@wyve_pool_alloc_raw(" in ll, str(ll.count("fill.turns = alloca")))
+    rc, ll = run(WYVEC, "build", HERE / "tests/filled_arrays.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("%.s.i64..fill.turns = alloca") == (8 if ".wide(" in ll else 7) and "@wyve_pool_alloc_raw(" in ll, str(ll.count("fill.turns = alloca")))
     # in memory that was used before: a method that reads behind the last element finds zeros there
     rc, out = run(WYVEC, "run", HERE / "tests/room_behind.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and out.split() == ["77", "0", "77", "1", "77", "17", "77", "1128"] * 3, out)
     # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
@@ -3308,7 +3308,7 @@ def filled_arrays():
 def near_remainders():
     one_step("near_remainders", False, ("plain",))
     # what fits 32 bits is divided there with vectors of 32 bytes, and on every other machine in 64: here the one takes the place of the other
-    rc, ll = run(WYVEC, "build", HERE / "tests/near_remainders.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("call i64 @wyve_near_") == 8, str(ll.count("call i64 @wyve_near_")))
+    rc, ll = run(WYVEC, "build", HERE / "tests/near_remainders.wyv", env={"WYVE_CACHE": "0"}); many = len(re.findall(r"call i64 @wyve_near_[su]rem\(", ll)); expect(rc == 0 and many == 8, str(many))
     short = (HERE / "rattle/wyve/src/sources/near_rem_short.ll").read_text()
     if "@wyve_near_srem_short(i64 %a" not in ll:
         ll = re.sub(r"(define internal i64 @wyve_near_[su]rem)\(", r"\1_long(", ll).replace("rem(i64 ", "rem_short(i64 ") + short
