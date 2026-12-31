@@ -263,7 +263,8 @@
         for (Sig *s in n.sigs) { String *name = s.contracts.link; if (name.length > 0 && ![out containsObject:name]) { [out addObject:name]; } }
     }
     MutableString *flags = [MutableString string]; for (String *name in out) { [flags appendString:@" "]; [flags appendString:[Shell quoted:[@"-l" stringByAppendingString:name]]]; }
-    if (self.isWhole) { [flags appendString:@" -static"]; }
+    // a static program would go through all tables for exceptions before `main`. They are found without that, if a library throws
+    if (self.isWhole) { [flags appendString:@" -static -Wl,--defsym=__register_frame_info=0 -Wl,--defsym=__deregister_frame_info=0 -Wl,--eh-frame-hdr"]; }
     return [flags copy];
 }
 - (BOOL)textsOf:(Judged *)r isProgram:(BOOL)isProgram into:(MutableArray<String *> *)out

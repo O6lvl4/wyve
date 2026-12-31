@@ -538,6 +538,11 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
     let mut links = links_of(&module);
     if whole_libc {
         links.push(String::from("-static"));
+        // a static program would go through all tables for exceptions before `main`. They are found without that, if a library throws
+        for f in ["__register_frame_info", "__deregister_frame_info"] {
+            links.push(format!("-Wl,--defsym={f}=0"));
+        }
+        links.push(String::from("-Wl,--eh-frame-hdr"));
     }
     match (cmd, opt) {
         ("check", _) => {
