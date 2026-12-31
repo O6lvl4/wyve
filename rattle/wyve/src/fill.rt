@@ -21,7 +21,9 @@ const TURNS: &str = ".fill.turns";
 /// Longer rounds are not worth it
 const MOST: usize = 8;
 
-type Span = (i128, i128);
+/// The least and the most that a number can be. What may be further from 0 than `FAR` is `None`, so that two can be added
+type Span = Option<(i64, i64)>;
+const FAR: i64 = 1 << 61;
 
 struct Filling<'a> {
     i: &'a str,
@@ -38,51 +40,52 @@ struct Filling<'a> {
     left: usize,
 }
 
-fn reach(t: Number) -> Option<Span> {
-    Some(match t {
-        T => (i32::MIN as i128, i32::MAX as i128),
-        L => (i64::MIN as i128, i64::MAX as i128),
-        WORD => (0, u64::MAX as i128),
-        Number::UInt32 => (0, u32::MAX as i128),
-        Number::Byte => (0, 255),
-        _ => return None,
-    })
+/// What a number of this type can be.
+fn reach(t: Number) -> Span {
+    match t {
+        T => Some((i32::MIN as i64, i32::MAX as i64)),
+        Number::UInt32 => Some((0, u32::MAX as i64)),
+        Number::Byte => Some((0, 255)),
+        _ => None,
+    }
 }
 
-fn number(t: Number, k: u64) -> i128 {
-    match t {
-        T => k as u32 as i32 as i128,
-        L => k as i64 as i128,
-        _ => k as i128,
-    }
+fn near(low: i64, high: i64) -> Span {
+    if low < -FAR || high > FAR { None } else { Some((low, high)) }
+}
+
+fn number(t: Number, k: u64) -> Span {
+    let k = match t {
+        T => k as u32 as i32 as i64,
+        WORD if k > FAR as u64 => return None,
+        L | WORD | Number::UInt32 | Number::Byte => k as i64,
+        _ => return None,
+    };
+    near(k, k)
 }
 
 impl<'a> Filling<'a> {
-    fn is_asked(&self, x: &str, s: Span) -> Span {
-        let most = 1i128 << self.bits;
-        if x == self.i || !self.set.iter().any(|y| y == x) { (s.0.max(-most), s.1.min(most)) } else { s }
-    }
-
     /// `e` with no question where none is needed, and what it can be.
-    fn value(&mut self, e: &Val) -> (Val, Option<Span>) {
+    fn value(&mut self, e: &Val) -> (Val, Span) {
         match e {
-            Val::Lit(t, k) => (e.clone(), reach(*t).map(|_| (number(*t, *k), number(*t, *k)))),
+            Val::Lit(t, k) => (e.clone(), number(*t, *k)),
             Val::Var(t @ (T | L | WORD), x) => {
-                let all = reach(*t).unwrap_or((0, 0));
-                let s = self.is_asked(x, all);
-                if s != all && x != self.i && !self.asks.contains(e) {
+                if x != self.i && self.set.contains(x) {
+                    return (e.clone(), reach(*t));
+                }
+                if *t == T && self.bits > 31 {
+                    return (e.clone(), reach(T));
+                }
+                if x != self.i && !self.asks.contains(e) {
                     self.asks.push(e.clone());
                 }
-                (e.clone(), Some(s))
+                let most = 1i64 << self.bits;
+                (e.clone(), Some((if *t == WORD { 0 } else { -most }, most)))
             }
             Val::Bin(t @ (T | L | WORD), op, a, b) => {
-                let all = reach(*t);
                 let (a, x) = self.value(a);
                 let (b, y) = self.value(b);
-                let (free, s) = match (x, y) {
-                    (Some(x), Some(y)) => worked(*t, *op, x, y),
-                    _ => (*op, all),
-                };
+                let (free, s) = worked(*t, *op, x, y);
                 if free == *op && matches!(op, Op::Add | Op::Sub | Op::Mul) {
                     self.left += 1;
                 }
@@ -90,10 +93,12 @@ impl<'a> Filling<'a> {
             }
             Val::Conv(from, to, a) => {
                 let (a, s) = self.value(a);
-                let all = reach(*to);
-                let s = match (s, all) {
+                // it stops if the number does not fit, so that what comes out does
+                let s = match (s, reach(*to)) {
                     (Some(s), Some(t)) => Some((s.0.max(t.0).min(t.1), s.1.min(t.1).max(t.0))),
-                    _ => all,
+                    (Some(s), None) if *to == WORD => Some((s.0.max(0), s.1.max(0))),
+                    (Some(s), None) if *to == L => Some(s),
+                    (_, t) => t,
                 };
                 (Val::Conv(*from, *to, Box::new(a)), s)
             }
@@ -120,37 +125,47 @@ impl<'a> Filling<'a> {
     }
 }
 
+/// How far from 0 it can be.
+fn far(s: (i64, i64)) -> i64 {
+    (-s.0).max(s.1).max(0)
+}
+
 /// The step without a question if what it gives always fits, and what that can be.
-fn worked(t: Number, op: Op, x: Span, y: Span) -> (Op, Option<Span>) {
-    let Some(all) = reach(t) else { return (op, None) };
-    let fits = |s: Span| s.0 >= all.0 && s.1 <= all.1;
-    let known = if y.0 == y.1 { Some(y.0) } else { None };
-    let (free, s) = match op {
-        Op::Add | Op::Wrap => (Op::Wrap, (x.0 + y.0, x.1 + y.1)),
-        Op::Sub | Op::WrapSub => (Op::WrapSub, (x.0 - y.1, x.1 - y.0)),
+fn worked(t: Number, op: Op, x: Span, y: Span) -> (Op, Span) {
+    let any = (op, reach(t));
+    let known = y.filter(|y| y.0 == y.1).map(|y| y.0);
+    match (op, known) {
+        (Op::Rem, Some(k)) if k > 0 => {
+            let (low, high) = x.unwrap_or((if t == WORD { 0 } else { -k }, k));
+            return (op, Some(((1 - k).max(low.min(0)), (k - 1).min(high.max(0)))));
+        }
+        (Op::BitAnd, Some(k)) if k >= 0 => return (op, Some((0, k))),
+        _ => {}
+    }
+    let (Some(x), Some(y)) = (x, y) else { return any };
+    let (free, low, high) = match op {
+        Op::Add | Op::Wrap => (Op::Wrap, x.0 + y.0, x.1 + y.1),
+        Op::Sub | Op::WrapSub => (Op::WrapSub, x.0 - y.1, x.1 - y.0),
         Op::Mul | Op::WrapMul => {
-            // no more than 128 bits, as each has 65 at most
-            let ends = [x.0.checked_mul(y.0), x.0.checked_mul(y.1), x.1.checked_mul(y.0), x.1.checked_mul(y.1)];
-            let Some(ends) = ends.into_iter().collect::<Option<Vec<i128>>>() else { return (op, Some(all)) };
-            (Op::WrapMul, (*ends.iter().min().unwrap_or(&0), *ends.iter().max().unwrap_or(&0)))
+            if far(y) > 0 && far(x) > FAR / far(y) {
+                return any;
+            }
+            let ends = [x.0 * y.0, x.0 * y.1, x.1 * y.0, x.1 * y.1];
+            (Op::WrapMul, ends[0].min(ends[1]).min(ends[2]).min(ends[3]), ends[0].max(ends[1]).max(ends[2]).max(ends[3]))
         }
         Op::Min => return (op, Some((x.0.min(y.0), x.1.min(y.1)))),
         Op::Max => return (op, Some((x.0.max(y.0), x.1.max(y.1)))),
-        Op::Div => return (op, Some(match known {
-            Some(k) if k > 0 => (x.0 / k, x.1 / k),
-            _ => all,
-        })),
-        Op::Rem => return (op, Some(match known {
-            Some(k) if k > 0 => ((-(k - 1)).max(x.0.min(0)), (k - 1).min(x.1.max(0))),
-            _ => all,
-        })),
-        Op::BitAnd => return (op, Some(match known {
-            Some(k) if k >= 0 => (0, k),
-            _ => all,
-        })),
-        _ => return (op, Some(all)),
+        Op::Div => return match known {
+            Some(k) if k > 0 => (op, Some((x.0 / k, x.1 / k))),
+            _ => any,
+        },
+        _ => return any,
     };
-    if fits(s) { (free, Some(s)) } else { (op, Some(all)) }
+    let fits = match reach(t) {
+        Some(all) => low >= all.0 && high <= all.1,
+        None => t != WORD || low >= 0,
+    };
+    if fits { (free, near(low, high)) } else { any }
 }
 
 fn uv(x: &str) -> Val {
@@ -190,7 +205,9 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
     // `if (there is no room) { more; v[count] = e; } else { v[count] = e; }`
     let (fork, rest) = rest.split_last()?;
     let Code::If(Val::Cmp(WORD, Op::Ge, full, size), grow, no) = fork else { return None };
-    let Val::Size(_, n) = &**size else { return None };
+    if !matches!(&**size, Val::Size(_, _)) {
+        return None;
+    }
     let (mut grows, mut other) = (Vec::new(), Vec::new());
     listed(grow, &mut grows);
     listed(no, &mut other);
@@ -215,9 +232,15 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
             _ => return None,
         }
     }
+    // the fields of a struct have a length each, which is the same
+    let mut rooms = vec![(**size).clone()];
     for s in other.iter() {
         match s {
-            Code::Store(_, a, m, at, _) if m == n && grown.contains(a) && matches!(at, Val::Var(_, x) if x == count) => {}
+            Code::Store(_, a, m, at, _) if grown.contains(a) && matches!(at, Val::Var(_, x) if x == count) => {
+                if !rooms.iter().any(|r| matches!(r, Val::Size(_, n) if n == m)) {
+                    rooms.push(Val::Size(a.clone(), m.clone()));
+                }
+            }
             _ => return None,
         }
     }
@@ -260,9 +283,9 @@ pub fn filled(c: &Val, b: &Code) -> Option<Code> {
         T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
         t => as_word(*t, Val::Bin(*t, Op::WrapSub, end.clone(), at.clone())),
     };
-    let free = bin(Op::WrapSub, (**size).clone(), uv(count));
-    let quick = all_then(vec![set_word(TURNS, bin(Op::Min, left, free)), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
-    let some = branch(cmp(WORD, Op::Lt, uv(count), (**size).clone()), quick, Code::Skip);
+    let rounds = rooms.iter().fold(left, |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
+    let quick = all_then(vec![set_word(TURNS, rounds), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
+    let some = rooms.iter().rev().fold(quick, |then, r| branch(cmp(WORD, Op::Lt, uv(count), r.clone()), then, Code::Skip));
     let mut out = Code::While(c.clone(), Box::new(seq(some, branch(c.clone(), b.clone(), Code::Skip))));
     // from -2^bits to 2^bits, for as much of that as the type has
     let mut asks: Vec<Val> = f.sizes.iter().map(|s| cmp(WORD, Op::Le, as_word(*t, f.end.clone()), s.clone())).collect();

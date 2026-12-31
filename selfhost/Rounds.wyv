@@ -19,6 +19,7 @@
 #import "Bounding.wyv"
 #import "Nests.wyv"
 #import "RowSums.wyv"
+#import "Fills.wyv"
 #import "Placed.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
@@ -681,9 +682,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 }
 - (MutableArray<Code *> *)taken:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
-    if (!self.f || self.how != PairsAsked) { return [self eachWay:c body:b known:known]; }
+    if (!self.f) { return [self eachWay:c body:b known:known]; }
     // it stops where a number is large, and `r` may be anywhere after that
-    Code *first = [RowSums tabled:c body:b];
+    Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
+    // where it did not ask for enough, the loop as it is does it
+    if (!first) { first = [Filling filled:c body:b]; }
     if (!first) { return [self eachWay:c body:b known:known]; }
     MutableArray<Code *> *out = [Asking one:first]; Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *then = [self eachWay:c body:b known:none];
     if (then) { [out addObjectsFromArray:then]; } else { [out addObjectsFromArray:[self looked:c body:b known:none]]; }

@@ -750,6 +750,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @end
 
 @interface Emitted (Statements)
+/// Is `x` an array with room for elements that are still to come, as `[MutableArray arrayWithCapacity:n]`? Then nothing reads what is behind its last element, and
+/// its memory does not have to be zero
++ (BOOL)does:(Array<Code *> *)all start:(String *)x empty:(String *)count;
 /// The blocks of these, from the label `s` on, and what comes after them at the label `e`
 - (void)put:(Array<Code *> *)all from:(UInteger)s to:(UInteger)e;
 - (void)one:(Code *)c from:(UInteger)s to:(UInteger)e;
@@ -923,6 +926,21 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @end
 
 @implementation Emitted (Statements)
++ (BOOL)does:(Array<Code *> *)all start:(String *)x empty:(String *)count
+{
+    BOOL isThere = NO;
+    for (Code *c in all) {
+        if (isThere) {
+            if (c.kind == AllocCode || c.kind == AssumeCode) { continue; }
+            if (c.kind != SetCode || c.type != UInt64Number || ![c.name isEqualToString:count]) { return NO; }
+            Val *e = c.values[0]; return e.kind == LitVal && e.bits == 0;
+        }
+        if (c.kind == AllocCode) { isThere = [c.name isEqualToString:x]; }
+        if (c.kind == IfCode) { if ([Emitted does:c.body start:x empty:count]) { return YES; } if ([Emitted does:c.otherwise start:x empty:count]) { return YES; } }
+        if (c.kind == WhileCode) { if ([Emitted does:c.body start:x empty:count]) { return YES; } }
+    }
+    return NO;
+}
 - (void)begin:(UInteger)label
 {
     [self ended]; self.label = label; self.count = 0; self.registers = 0; [self line:[String stringWithFormat:@".L%zu:", label]];
@@ -1021,8 +1039,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag];
             [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:n and:[String stringWithFormat:@"%zu", [self elementBytes:c.name type:c.type]] tag:[tag stringByAppendingString:@"y"]];
-            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc(i64 %%.y%@)", tag, tag]];
-            [self keep:[self.homes base:c.name] start:[@"%.d" stringByAppendingString:tag] length:n];
+            String *base = [self.homes base:c.name]; BOOL isEmpty = [Emitted does:self.f.body start:c.name empty:[base stringByAppendingString:@".count"]];
+            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc%@(i64 %%.y%@)", tag, isEmpty ? @"_raw" : @"", tag]];
+            [self keep:base start:[@"%.d" stringByAppendingString:tag] length:n];
             break;
         }
         case BytesCode: [self note:@""]; [self keep:c.name start:[String stringWithFormat:@"@%@%@", self.f.symbol, [self literal:c.name bytes:c.bytes]] length:[String stringWithFormat:@"%zu", c.bytes.count]]; break;

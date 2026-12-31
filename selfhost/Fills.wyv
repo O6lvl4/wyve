@@ -1,0 +1,259 @@
+// A loop that puts one more element into an array in each round: `for (i …) { [v addObject:(i * 17 + 3) % 997]; }`. Does what `fill.rt` does, where it is told why.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+
+/// The least and the most that a number can be. `nil`: it may be further from 0 than 2^61
+@interface NumberSpan : Object
+@property Int64 low;
+@property Int64 high;
++ (NumberSpan *)from:(Int64)low to:(Int64)high;
+/// Or `nil`, if that is too far
++ (NumberSpan *)near:(Int64)low to:(Int64)high;
+/// What a number of this type can be
++ (NumberSpan *)of:(Number)t;
++ (NumberSpan *)of:(Number)t bits:(UInt64)k;
+/// How far from 0 it can be
+- (Int64)far;
+@end
+
+/// What `e` is without a question where none is needed, and what it can be
+@interface SpanOf : Object
+@property (strong) Val *value;
+@property (strong) NumberSpan *reach;
++ (SpanOf *)of:(Val *)e reach:(NumberSpan *)r;
+@end
+
+@interface Filling : Object
+@property (copy) String *i;
+@property (strong) MutableArray<String *> *set;
+/// The arrays that grow
+@property (strong) MutableArray<String *> *grown;
+@property UInt64 bits;
+/// The numbers that are asked about, and the arrays of which there has to be one for each round
+@property (strong) MutableArray<Val *> *asks;
+@property (strong) MutableArray<Val *> *sizes;
+/// How long the arrays are that grow: the fields of a struct have a length each, which is the same
+@property (strong) MutableArray<Val *> *rooms;
+/// Steps that are still asked about in each round
+@property UInteger left;
+@property (strong) MutableArray<Code *> *round;
+- (instancetype)init;
+- (SpanOf *)value:(Val *)e;
+- (SpanOf *)load:(Val *)e;
+/// The step without a question if what it gives always fits, and what that can be
++ (SpanOf *)step:(Val *)e of:(SpanOf *)a and:(SpanOf *)b;
++ (void)note:(Val *)e in:(MutableArray<Val *> *)all;
+/// `x = x + 1`
++ (BOOL)is:(Code *)c upOf:(String *)x type:(Number)t;
++ (Code *)up:(String *)x type:(Number)t;
+/// `e` of a number that is not below 0, or the same bits
++ (Val *)word:(Val *)e type:(Number)t;
+/// Is one of the arrays stored to, at `count`?
+- (BOOL)isStore:(Code *)c count:(String *)count;
++ (BOOL)is:(Code *)a sameStoreAs:(Code *)b;
+/// What may go before `while (c) b`, a loop that adds one element in each round: all rounds, if what it asks is so; or `nil`
++ (Code *)filled:(Val *)c body:(Array<Code *> *)b;
+/// The round with as few questions as can be
++ (Filling *)best:(Filling *)f sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores;
+- (void)ask:(Val *)e type:(Number)t below:(BOOL)below above:(BOOL)above into:(MutableArray<Val *> *)out;
+- (Code *)whole:(Val *)c body:(Array<Code *> *)b count:(String *)count;
+@end
+
+@implementation NumberSpan
++ (NumberSpan *)from:(Int64)low to:(Int64)high { NumberSpan *r = [[NumberSpan alloc] init]; r.low = low; r.high = high; return r; }
++ (NumberSpan *)near:(Int64)low to:(Int64)high { Int64 most = 2305843009213693952; return low < -most || high > most ? nil : [NumberSpan from:low to:high]; }
++ (NumberSpan *)of:(Number)t
+{
+    if (t == IntNumber) { return [NumberSpan from:-2147483648 to:2147483647]; }
+    if (t == UInt32Number) { return [NumberSpan from:0 to:4294967295]; }
+    return t == ByteNumber ? [NumberSpan from:0 to:255] : nil;
+}
++ (NumberSpan *)of:(Number)t bits:(UInt64)k
+{
+    if (t == IntNumber) { Int64 n = [Swept intOf:k]; return [NumberSpan near:n to:n]; }
+    if (t == UInt64Number && k > 2305843009213693952) { return nil; }
+    if (t != Int64Number && t != UInt64Number && t != UInt32Number && t != ByteNumber) { return nil; }
+    Int64 n = [Swept wideIntOf:k]; return [NumberSpan near:n to:n];
+}
+- (Int64)far { return MAX(MAX(-self.low, self.high), 0); }
+@end
+
+@implementation SpanOf
++ (SpanOf *)of:(Val *)e reach:(NumberSpan *)r { SpanOf *a = [[SpanOf alloc] init]; a.value = e; a.reach = r; return a; }
+@end
+
+@implementation Filling
+- (instancetype)init
+{
+    self.i = @""; self.set = [MutableArray array]; self.grown = [MutableArray array]; self.asks = [MutableArray array]; self.sizes = [MutableArray array]; self.round = [MutableArray array]; self.rooms = [MutableArray array];
+    return self;
+}
++ (void)note:(Val *)e in:(MutableArray<Val *> *)all { for (Val *x in all) { if ([x isSame:e]) { return; } } [all addObject:e]; }
+- (SpanOf *)value:(Val *)e
+{
+    Number t = e.type; BOOL isWhole = t == IntNumber || t == Int64Number || t == UInt64Number;
+    if (e.kind == LitVal) { return [SpanOf of:e reach:[NumberSpan of:t bits:e.bits]]; }
+    if (e.kind == VarVal && isWhole) {
+        BOOL isTurn = [e.name isEqualToString:self.i];
+        if (!isTurn && [self.set containsObject:e.name]) { return [SpanOf of:e reach:[NumberSpan of:t]]; }
+        if (t == IntNumber && self.bits > 31) { return [SpanOf of:e reach:[NumberSpan of:t]]; }
+        if (!isTurn) { [Filling note:e in:self.asks]; }
+        Int64 most = (Int64)((UInt64)1 << self.bits); return [SpanOf of:e reach:[NumberSpan from:t == UInt64Number ? 0 : -most to:most]];
+    }
+    if (e.kind == BinVal && isWhole) {
+        SpanOf *a = [self value:e.parts[0]]; SpanOf *b = [self value:e.parts[1]]; SpanOf *out = [Filling step:e of:a and:b]; Val *new = out.value;
+        if (new.op == e.op && (e.op == Add || e.op == Sub || e.op == Mul)) { self.left += 1; }
+        return out;
+    }
+    if (e.kind == ConvVal) {
+        SpanOf *a = [self value:e.parts[0]]; NumberSpan *all = [NumberSpan of:e.to]; NumberSpan *s = a.reach; NumberSpan *out = all;
+        // it stops if the number does not fit, so that what comes out does
+        if (s && all) { out = [NumberSpan from:MIN(MAX(s.low, all.low), all.high) to:MAX(MIN(s.high, all.high), all.low)]; }
+        else if (s && e.to == UInt64Number) { out = [NumberSpan from:MAX(s.low, 0) to:MAX(s.high, 0)]; }
+        else if (s && e.to == Int64Number) { out = s; }
+        return [SpanOf of:[Val from:t to:e.to of:a.value] reach:out];
+    }
+    return e.kind == LoadVal ? [self load:e] : [SpanOf of:e reach:nil];
+}
+- (SpanOf *)load:(Val *)e
+{
+    Val *at = e.parts[0]; Val *count = nil; Two *room = [Loop belowCount:at]; BOOL rests = YES;
+    if (room) { count = room.first; at = room.second; }
+    if (count) { rests = count.kind == VarVal && ![self.set containsObject:count.name]; }
+    BOOL isNext = [Swept is:at word:self.i] && ![self.grown containsObject:e.name];
+    if ([e.limit isEqualToString:@"#within"] || !isNext || !rests) { self.left += 1; return [SpanOf of:e reach:[NumberSpan of:e.type]]; }
+    [Filling note:[Val size:e.name length:e.limit] in:self.sizes];
+    if (count) { [Filling note:count in:self.sizes]; }
+    return [SpanOf of:[Val load:e.type from:e.name length:@"#within" at:at] reach:[NumberSpan of:e.type]];
+}
++ (SpanOf *)step:(Val *)e of:(SpanOf *)a and:(SpanOf *)b
+{
+    Number t = e.type; Op op = e.op; NumberSpan *x = a.reach; NumberSpan *y = b.reach; NumberSpan *all = [NumberSpan of:t]; Val *same = [Swept make:t op:op of:a.value and:b.value]; SpanOf *any = [SpanOf of:same reach:all];
+    BOOL isKnown = NO; Int64 k = 0;
+    if (y) { isKnown = y.low == y.high; k = y.low; }
+    if (op == Rem && isKnown && k > 0) {
+        Int64 low = t == UInt64Number ? 0 : -k; Int64 high = k;
+        if (x) { low = x.low; high = x.high; }
+        any.reach = [NumberSpan from:MAX(1 - k, MIN(low, 0)) to:MIN(k - 1, MAX(high, 0))]; return any;
+    }
+    if (op == BitAnd && isKnown && k >= 0) { any.reach = [NumberSpan from:0 to:k]; return any; }
+    if (!x || !y) { return any; }
+    if (op == Least) { any.reach = [NumberSpan from:MIN(x.low, y.low) to:MIN(x.high, y.high)]; return any; }
+    if (op == Most) { any.reach = [NumberSpan from:MAX(x.low, y.low) to:MAX(x.high, y.high)]; return any; }
+    if (op == Div) { if (isKnown && k > 0) { any.reach = [NumberSpan from:x.low / k to:x.high / k]; } return any; }
+    Int64 low = 0; Int64 high = 0; Op free = op;
+    if (op == Add || op == WrapAdd) { free = WrapAdd; low = x.low + y.low; high = x.high + y.high; }
+    else if (op == Sub || op == WrapSub) { free = WrapSub; low = x.low - y.high; high = x.high - y.low; }
+    else if (op == Mul || op == WrapMul) {
+        if ([y far] > 0) { if ([x far] > 2305843009213693952 / [y far]) { return any; } }
+        Int64 p = x.low * y.low; Int64 q = x.low * y.high; Int64 r = x.high * y.low; Int64 s = x.high * y.high;
+        free = WrapMul; low = MIN(MIN(p, q), MIN(r, s)); high = MAX(MAX(p, q), MAX(r, s));
+    } else { return any; }
+    BOOL fits = t != UInt64Number || low >= 0;
+    if (all) { fits = low >= all.low && high <= all.high; }
+    if (!fits) { return any; }
+    same.op = free; return [SpanOf of:same reach:[NumberSpan near:low to:high]];
+}
++ (BOOL)is:(Code *)c upOf:(String *)x type:(Number)t
+{
+    if (c.kind != SetCode || c.type != t || ![c.name isEqualToString:x]) { return NO; }
+    Val *e = c.values[0];
+    if (e.kind != BinVal || e.type != t || (e.op != Add && e.op != WrapAdd)) { return NO; }
+    Val *a = e.parts[0]; Val *k = e.parts[1];
+    return a.kind == VarVal && [a.name isEqualToString:x] && k.kind == LitVal && k.bits == 1;
+}
++ (Code *)up:(String *)x type:(Number)t { return [Code set:t name:x to:[Swept make:t op:WrapAdd of:[Val var:t name:x] and:[Val lit:t bits:1]]]; }
++ (Val *)word:(Val *)e type:(Number)t
+{
+    if (t == UInt64Number) { return e; }
+    Val *bits = [Val make:BitsVal type:Int64Number]; bits.to = UInt64Number; [bits.parts addObject:t == IntNumber ? [Val from:IntNumber to:Int64Number of:e] : e]; return bits;
+}
+- (BOOL)isStore:(Code *)c count:(String *)count
+{
+    if (c.kind != StoreCode) { return NO; }
+    if (![self.grown containsObject:c.name] || ![Swept is:c.values[0] word:count]) { return NO; }
+    for (Val *r in self.rooms) { if ([r.limit isEqualToString:c.limit]) { return YES; } }
+    [self.rooms addObject:[Val size:c.name length:c.limit]]; return YES;
+}
++ (BOOL)is:(Code *)a sameStoreAs:(Code *)b
+{
+    if (a.kind != StoreCode || b.kind != StoreCode || a.type != b.type) { return NO; }
+    return [a.name isEqualToString:b.name] && [a.limit isEqualToString:b.limit] && [a.values[0] isSame:b.values[0]] && [a.values[1] isSame:b.values[1]];
+}
++ (Code *)filled:(Val *)c body:(Array<Code *> *)b
+{
+    if (c.kind != CmpVal || c.op != Less || (c.type != IntNumber && c.type != Int64Number && c.type != UInt64Number)) { return nil; }
+    Val *at = c.parts[0]; Val *end = c.parts[1]; Number t = c.type; MutableArray<Code *> *parts = [Asking doing:b]; UInteger many = parts.count;
+    if (at.kind != VarVal || many < 3 || many > 11) { return nil; }
+    Code *more = parts[many - 2]; Code *fork = parts[many - 3]; String *i = at.name; String *count = more.name;
+    if (![Filling is:parts[many - 1] upOf:i type:t] || ![Filling is:more upOf:count type:UInt64Number] || fork.kind != IfCode) { return nil; }
+    // `if (there is no room) { more; v[count] = e; } else { v[count] = e; }`
+    Val *test = fork.values[0];
+    if (test.kind != CmpVal || test.type != UInt64Number || test.op != GreaterEqual) { return nil; }
+    Val *room = test.parts[1]; MutableArray<Code *> *grows = [Asking doing:fork.body]; MutableArray<Code *> *stores = [Asking doing:fork.otherwise];
+    if (room.kind != SizeVal || ![Swept is:test.parts[0] word:count] || stores.count == 0 || grows.count < stores.count) { return nil; }
+    UInteger first = grows.count - stores.count; Filling *f = [[Filling alloc] init]; f.i = i; [f.set addObject:i]; [f.set addObject:count];
+    for (UInteger k = 0; k < stores.count; k++) { if (![Filling is:grows[first + k] sameStoreAs:stores[k]]) { return nil; } }
+    for (UInteger k = 0; k < first; k++) {
+        Code *g = grows[k];
+        if (g.kind == GrowCode) { [f.grown addObject:g.name]; } else { if (g.kind != SetCode || g.type != UInt64Number) { return nil; } }
+    }
+    MutableArray<Code *> *sets = [MutableArray array];
+    for (UInteger k = 0; k + 3 < many; k++) {
+        Code *s = parts[k];
+        if (s.kind != SetCode || [s.name isEqualToString:i] || [s.name isEqualToString:count]) { return nil; }
+        [f.set addObject:s.name]; [sets addObject:s];
+    }
+    [f.rooms addObject:room];
+    for (Code *s in stores) { if (![f isStore:s count:count]) { return nil; } }
+    BOOL rests = end.kind == LitVal;
+    if (end.kind == VarVal) { rests = ![f.set containsObject:end.name]; }
+    if (end.kind == SizeVal) { rests = ![f.grown containsObject:end.name]; }
+    if (!rests) { return nil; }
+    Filling *best = [Filling best:f sets:sets stores:stores]; return [best whole:c body:b count:count];
+}
++ (Filling *)best:(Filling *)f sets:(Array<Code *> *)sets stores:(Array<Code *> *)stores
+{
+    Filling *best = nil; Array<UInt64> *all = @[56, 48, 40, 32, 26, 24, 22, 20, 16];
+    for (UInt64 bits in all) {
+        Filling *g = [[Filling alloc] init]; g.i = f.i; g.set = f.set; g.grown = f.grown; g.rooms = f.rooms; g.bits = bits;
+        for (Code *s in sets) { SpanOf *a = [g value:s.values[0]]; [g.round addObject:[Code set:s.type name:s.name to:a.value]]; }
+        for (Code *s in stores) { SpanOf *a = [g value:s.values[1]]; [g.round addObject:[Code store:s.type into:s.name length:@"#within" at:s.values[0] value:a.value]]; }
+        BOOL isLess = YES;
+        if (best) { isLess = g.left < best.left; }
+        if (isLess) { best = g; }
+    }
+    return best;
+}
+- (void)ask:(Val *)e type:(Number)t below:(BOOL)below above:(BOOL)above into:(MutableArray<Val *> *)out
+{
+    if (t == IntNumber && self.bits > 31) { return; }
+    UInt64 high = (UInt64)1 << self.bits;
+    if (below && t != UInt64Number) { [out addObject:[Val compare:t with:GreaterEqual of:e and:[Val lit:t bits:t == IntNumber ? 4294967296 - high : [Swept wideBitsOf:-(Int64)high]]]]; }
+    if (above) { [out addObject:[Val compare:t with:LessEqual of:e and:[Val lit:t bits:high]]]; }
+}
+- (Code *)whole:(Val *)c body:(Array<Code *> *)b count:(String *)count
+{
+    Number t = c.type; Val *at = c.parts[0]; Val *end = c.parts[1]; String *turn = @".fill.turn"; String *turns = @".fill.turns"; MutableArray<Code *> *round = self.round;
+    [round addObject:[Filling up:count type:UInt64Number]]; [round addObject:[Filling up:self.i type:t]]; [round addObject:[Asking word:turn to:[Val make:WrapAdd of:[Swept word:turn] and:[Val count:1]]]];
+    // in 64 bits, where the difference of two `int`s fits
+    Number l = Int64Number; Val *left = nil;
+    if (t == IntNumber) { left = [Filling word:[Swept make:l op:WrapSub of:[Val from:t to:l of:end] and:[Val from:t to:l of:at]] type:l]; } else { left = [Filling word:[Swept make:t op:WrapSub of:end and:at] type:t]; }
+    Val *now = [Swept word:count];
+    for (Val *r in self.rooms) { left = [Val make:Least of:left and:[Val make:WrapSub of:r and:now]]; }
+    MutableArray<Code *> *quick = [MutableArray array]; [quick addObject:[Asking word:turns to:left]]; [quick addObject:[Asking word:turn is:0]];
+    [quick addObject:[Swept repeat:[Asking is:[Swept word:turn] below:[Swept word:turns]] body:round]];
+    for (UInteger k = self.rooms.count; k > 0; k--) { Code *q = [Asking when:[Asking is:now below:self.rooms[k - 1]] then:quick]; [Asking only:q in:quick]; }
+    MutableArray<Code *> *each = [MutableArray array]; [each addObject:quick[0]]; [each addObject:[Asking when:c then:b]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept repeat:c body:each]];
+    MutableArray<Val *> *asks = [MutableArray array];
+    for (Val *s in self.sizes) { [asks addObject:[Asking is:[Filling word:end type:t] atMost:s]]; }
+    [self ask:at type:t below:YES above:NO into:asks]; [self ask:end type:t below:NO above:YES into:asks];
+    for (Val *e in self.asks) { [self ask:e type:e.type below:YES above:YES into:asks]; }
+    for (UInteger k = asks.count; k > 0; k--) { Code *q = [Asking when:asks[k - 1] then:out]; [Asking only:q in:out]; }
+    return [Asking when:c then:out];
+}
+@end
