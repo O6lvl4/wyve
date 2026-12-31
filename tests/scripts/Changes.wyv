@@ -71,6 +71,8 @@
 - (Given *)new:(Form *)f deep:(UInteger)deep;
 /// A number or a string for `@[…]`, where nothing can be that comes from rows of rows
 - (Given *)inList:(Form *)f;
+/// How many `[…]` there are
++ (UInteger)depthOf:(String *)text;
 /// Strings in arrays, as they are written
 + (Given *)literal:(Form *)f chance:(Chance *)r;
 - (void)say:(String *)format of:(String *)arguments wanted:(String *)text;
@@ -158,7 +160,12 @@
 }
 - (Given *)number
 {
-    if ([self.r in:30]) { Spot *s = [self spotOf:nil kind:NumberForm changes:NO]; if (s) { return [Given by:s.text thing:s.thing]; } }
+    if ([self.r in:30]) { 
+        Spot *s = [self spotOf:nil kind:NumberForm changes:NO];
+        if (s && [Steps depthOf:s.text] < 3) { return [Given by:s.text thing:s.thing]; }
+        // from far down it goes into a variable first
+        if (s) { self.made += 1; String *x = [String stringWithFormat:@"n%zu", self.made]; [self line:[String stringWithFormat:@"int %@ = %@;", x, s.text]]; return [Given by:x thing:s.thing]; }
+    }
     UInteger n = [self.r below:50]; return [Given by:[String stringWithFormat:@"%zu", n] thing:[Thing number:(Int64)n]];
 }
 - (Given *)text
@@ -175,10 +182,11 @@
     for (UInteger i = 0; i < n; i++) { Given *g = [Steps literal:f.of chance:r]; [all appendFormat:@"%@%@", i == 0 ? @"" : @", ", g.text]; [t.items addObject:g.thing]; }
     return [Given by:[String stringWithFormat:@"@[%@]", [all copy]] thing:t];
 }
++ (UInteger)depthOf:(String *)text { UInteger n = 0; for (UInteger i = 0; i < text.length; i++) { if (text[i] == '[') { n += 1; } } return n; }
 - (Given *)inList:(Form *)f
 {
     if (f.kind == TextForm) { return [Steps literal:f chance:self.r]; }
-    Given *g = [self number]; if (![g.text containsString:@"]["]) { return g; }
+    Given *g = [self number]; if ([Steps depthOf:g.text] < 2) { return g; }
     UInteger n = [self.r below:50]; return [Given by:[String stringWithFormat:@"%zu", n] thing:[Thing number:(Int64)n]];
 }
 - (Given *)new:(Form *)f deep:(UInteger)deep
@@ -212,7 +220,7 @@
 {
     if (f.kind == NumberForm) { return [self number]; }
     if (f.kind == TextForm) { return [self text]; }
-    if (!f.isLiteral && [self.r in:50]) { Spot *s = [self spotOf:f kind:f.kind changes:NO]; if (s) { return [Given by:s.text thing:s.thing]; } }
+    if (!f.isLiteral && [self.r in:50]) { Spot *s = [self spotOf:f kind:f.kind changes:NO]; if (s && !(f.kind == ListForm && [s.text containsString:@"."] && [s.text containsString:@"]["])) { return [Given by:s.text thing:s.thing]; } }
     return [self new:f deep:0];
 }
 - (void)line:(String *)l { [self.lines addObject:l]; }
@@ -266,8 +274,9 @@
     if (what == 10 && isPlain) { Given *g = [self given:of]; UInteger at = [t find:g.thing]; [self say:@"%d %zu" of:[String stringWithFormat:@"[%@ containsObject:%@], [[%@ indexOfObject:%@] valueOr:99]", s.text, g.text, s.text, g.text] wanted:at > 0 ? [String stringWithFormat:@"1 %zu", at - 1] : @"0 99"]; return; }
     if (what == 11 && isPlain && !s.isKeyed) { [self line:[String stringWithFormat:@"[%@ sort];", s.text]]; [t sort]; return; }
     if (what == 20 && isPlain && !s.isKeyed) {
-        MutableString *all = [MutableString string]; UInteger many = 1 + [r below:3];
-        for (UInteger k = 0; k < many; k++) { Given *g = [self inList:of]; [all appendFormat:@"%@%@", k == 0 ? @"" : @", ", g.text]; [t.items addObject:g.thing]; }
+        MutableString *all = [MutableString string]; UInteger many = 1 + [r below:3]; MutableArray<Thing *> *new = [MutableArray array];
+        for (UInteger k = 0; k < many; k++) { Given *g = [self inList:of]; [all appendFormat:@"%@%@", k == 0 ? @"" : @", ", g.text]; [new addObject:g.thing]; }
+        for (Thing *x in new) { [t.items addObject:x]; }
         // a name for them is needed where the other ones are far down
         self.made += 1; String *x = [String stringWithFormat:@"m%zu", self.made]; [self line:[String stringWithFormat:@"%@ = @[%@]; [%@ addObjectsFromArray:%@];", [t.form declared:NO name:x], [all copy], s.text, x]]; return;
     }
@@ -339,7 +348,10 @@
         MutableArray<Spot *> *all = [MutableArray array]; [self spots:copy into:all]; Spot *one = all[[self.r below:all.count]]; if (one.isRead) { continue; }
         if (one.thing.form.kind == ListForm) { [self stepOfList:one]; } else if (one.thing.form.kind == MapForm) { [self stepOfMap:one]; }
     }
-    MutableString *out = [MutableString string]; [Steps telling:f of:x deep:0 into:out]; [Steps telling:f of:s.text deep:0 into:out]; [out appendString:@"Log(@\"\");"]; [self line:[out copy]];
+    MutableString *out = [MutableString string]; [Steps telling:f of:x deep:0 into:out];
+    // one that is in an array gets a name, so that both come from the same place
+    String *was = s.text; if ([was containsString:@"["]) { was = [String stringWithFormat:@"o%@", x]; [self line:[String stringWithFormat:@"%@ %@ = %@;", f.name, was, s.text]]; }
+    [Steps telling:f of:was deep:0 into:out]; [out appendString:@"Log(@\"\");"]; [self line:[out copy]];
     [self.wanted addObject:[Steps shown:copy.thing and:t]];
 }
 - (void)step
@@ -348,7 +360,10 @@
     // what holds something is more often changed than a number or a string
     for (Spot *s in all) { if (s.isRead) { continue; } BOOL isPlain = s.thing.form.kind == NumberForm || s.thing.form.kind == TextForm; [fit addObject:s]; if (!isPlain) { [fit addObject:s]; [fit addObject:s]; } }
     if (fit.count == 0) { return; }
-    Spot *s = fit[[self.r below:fit.count]]; Thing *t = s.thing; BOOL hasPool = [self.r in:20]; UInteger from = self.lines.count;
+    Spot *s = fit[[self.r below:fit.count]];
+    // most places are far down, and what a variable has is done in another way
+    if ([self.r in:35]) { Spot *v = self.variables[[self.r below:self.variables.count]]; FormKind k = v.thing.form.kind; if (!self.isInside || k == ListForm || k == MapForm) { s = v; } }
+    Thing *t = s.thing; BOOL hasPool = [self.r in:20]; UInteger from = self.lines.count;
     switch (t.form.kind) {
         case NumberForm: {
             UInteger how = [self.r below:4]; Given *g = [self number];
