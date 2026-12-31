@@ -55,6 +55,8 @@
 + (UInteger)nowhere;
 /// Where `part` is in `text`, or its length
 + (UInteger)find:(String *)part in:(String *)text;
+/// Is it one of the numbered notes, `!7 = …`?
++ (BOOL)isNote:(String *)line;
 /// Without spaces at its start
 + (String *)trim:(String *)line;
 @end
@@ -93,6 +95,7 @@
 /// The fields of the structs in an array; what is returned is the size of one
 - (UInt64)leaves:(Fields *)r into:(MutableArray<Leaf> *)out;
 - (UInteger)recordType:(Fields *)r;
+- (void)addShapesOf:(Fun *)f;
 - (Fields *)shapeOf:(String *)type;
 /// Adds a place, unless there is one by that name
 - (void)hold:(String *)place path:(String *)path type:(UInteger)type bits:(UInt64)bits behind:(BOOL)behind many:(BOOL)many of:(UInteger)of bounds:(Array<NamePair> *)bounds;
@@ -100,6 +103,8 @@
 - (BOOL)isOfString:(String *)path;
 /// The variables of a function, by the places that its text makes for them, and more text to make some for its arrays
 - (void)holdFunction:(Fun *)f lines:(Array<String *> *)lines;
+- (Array<String *> *)stringsOf:(Fun *)f lines:(Array<String *> *)lines;
+- (void)holdPointer:(Param *)p of:(Fun *)f;
 - (void)holdLine:(String *)line of:(Fun *)f each:(Array<Code *> *)each;
 /// Those of a kernel, which has no places for any: some are made for its parameters, and for the counter of each loop.
 - (void)holdKernel:(Kernel *)k;
@@ -109,6 +114,38 @@
 - (UInteger)variable:(String *)name type:(UInteger)type scope:(UInteger)scope file:(UInteger)file line:(UInteger)line;
 - (void)say:(String *)place name:(String *)name type:(UInteger)type how:(String *)how scope:(UInteger)scope file:(UInteger)file line:(UInteger)line;
 - (BOOL)isWhole:(String *)name;
+@end
+
+/// The text of one function on its way to `out`, where each instruction has its line. So many lines are before it.
+@interface Traced : Object
+@property (strong) Book *book;
+@property (strong) MutableArray<String *> *out;
+@property UInteger before;
+@property (strong) NameTable *begins;
+@property (copy) String *symbol;
+@property UInteger scope;
+/// Is it no kernel?
+@property BOOL isMade;
+/// What a function sets, and its strings, which it frees at the end
+@property (strong) MutableArray<Code *> *each;
+@property (strong) MutableArray<String *> *strings;
+/// The blocks of a kernel, and what is left of the one at hand: the lines of its assignments, and that of the rest
+@property (strong) MutableArray<BlockLines *> *blocks;
+@property (strong) MutableArray<UInteger> *puts;
+@property UInteger rest;
+/// The line at hand, or 0, and that of the function
+@property UInteger now;
+@property UInteger first;
+/// The notes of the lines with a check that may fail, from the first on
+@property (strong) MutableArray<UInteger> *traps;
+/// Has what the book has ahead been put in?
+@property BOOL isIn;
+- (instancetype)init;
+- (void)line:(String *)l;
+- (void)label:(String *)l;
+/// `t` is `l` without spaces at its start
+- (void)instruction:(String *)l as:(String *)t;
+- (void)ahead;
 @end
 
 @interface Debugging
@@ -139,6 +176,10 @@
 + (String *)copier;
 /// The module `ir`, made of `all`, with what a debugger needs. `files` are the paths of the files.
 + (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts files:(Array<String *> *)files;
++ (Array<UInteger> *)files:(Array<String *> *)files into:(Book *)book;
++ (BOOL)isOwn:(Emittable *)d;
++ (BOOL)copies:(Array<String *> *)lines;
++ (void)copierFor:(Array<String *> *)lines into:(MutableArray<String *> *)out;
 /// One function: its lines `body`, on the way to `out`
 + (void)lines:(Array<String *> *)body of:(Emittable *)d symbol:(String *)symbol scope:(UInteger)scope begins:(NameTable *)begins book:(Book *)book into:(MutableArray<String *> *)out;
 @end
@@ -152,6 +193,7 @@
 @end
 
 @implementation StartLines
++ (BOOL)isNote:(String *)line { return line.length > 1 && line[0] == '!' && line[1] >= '0' && line[1] <= '9'; }
 + (String *)trim:(String *)line { UInteger i = 0; while (i < line.length && line[i] == ' ') { i += 1; } return [line substringFromIndex:i]; }
 + (UInteger)find:(String *)part in:(String *)text { Result<Range> *r = [text rangeOfString:part]; return r.ok ? r.value.location : text.length; }
 + (String *)symbolIn:(String *)line
@@ -264,6 +306,7 @@
     return r.hasLayout ? r.size * 8 : [Debugging up:end to:most];
 }
 - (UInteger)recordType:(Fields *)r { MutableArray<Leaf> *leaves = [MutableArray array]; UInt64 size = [self leaves:r into:leaves]; return [self structure:[Debugging plain:r.type] size:size of:leaves]; }
+- (void)addShapesOf:(Fun *)f { for (Fields *r in f.records) { if (!r.isColumns) { [self.shapes addObject:r]; } } }
 - (Fields *)shapeOf:(String *)type { for (UInteger i = self.shapes.count; i > 0; i--) { if ([self.shapes[i - 1].type isEqualToString:type]) { return self.shapes[i - 1]; } } return nil; }
 - (BOOL)isOfString:(String *)path
 {
@@ -281,9 +324,10 @@
     if (many && ![path containsString:@"."]) { h.isMany = YES; h.of = of; [Debugging counts:path bounds:bounds into:h.counts]; }
     [self.held addObject:h];
 }
-- (void)holdFunction:(Fun *)f lines:(Array<String *> *)lines
+/// Finds the strings of a function, and what the marks say that its variables are. What is returned are those that it is passed.
+- (Array<String *> *)stringsOf:(Fun *)f lines:(Array<String *> *)lines
 {
-    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each]; MutableArray<String *> *passed = [MutableArray array];
+    MutableArray<String *> *passed = [MutableArray array];
     for (String *l in lines) {
         String *t = [StartLines trim:l]; 
         if ([t hasPrefix:@"; @:"]) { String *n = [t substringFromIndex:4]; UInteger k = [StartLines find:@" " in:n]; if (k < n.length) { [self.types addObject:(NamePair){.first = [n substringToIndex:k], .second = [n substringFromIndex:k + 1]}]; } }
@@ -295,23 +339,29 @@
         String *x = [p.name substringToIndex:p.name.length - 6]; if ([x containsString:@"."]) { continue; }
         [passed addObject:x]; if (![self.strings containsObject:x]) { [self.strings addObject:x]; }
     }
-    Array<NamePair> *bounds = f.bounds; Array<Code *> *none = @[]; Array<String *> *strings = self.strings;
+    return passed;
+}
+/// A pointer that the function is passed: to an array, or to the first field of a struct, with which all the others come
+- (void)holdPointer:(Param *)p of:(Fun *)f
+{
+    Fields *r = nil; for (Fields *q in f.records) { if (!r && !q.isColumns && [q has:p.name]) { r = q; } }
+    // all fields of a struct come with the first
+    if (r) { if (r.all.count == 0) { return; } if (![[r field:r.all[0].name] isEqualToString:p.name]) { return; } }
+    String *x = r ? r.name : p.name; if ([x hasPrefix:@"."] || [self isOfString:x]) { return; }
+    String *place = [@"%.held." stringByAppendingString:x]; [self.ahead addObject:[String stringWithFormat:@"  %@ = alloca ptr\n  store ptr %%%@, ptr %@", place, x, place]];
+    UInteger t = r ? [self recordType:r] : [self element:x of:p.number];
+    if (r && [x isEqualToString:@"self"]) { MutableArray<Leaf> *leaves = [MutableArray array]; UInt64 size = [self leaves:r into:leaves]; [self hold:place path:x type:t bits:size behind:YES many:NO of:0 bounds:f.bounds]; }
+    else { [self hold:place path:x type:[self pointer:t] bits:64 behind:NO many:YES of:t bounds:f.bounds]; }
+}
+- (void)holdFunction:(Fun *)f lines:(Array<String *> *)lines
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each]; Array<String *> *passed = [self stringsOf:f lines:lines]; Array<Code *> *none = @[]; Array<String *> *strings = self.strings;
     for (String *x in strings) {
         String *place = [@"%.held." stringByAppendingString:x]; [self.ahead addObject:[String stringWithFormat:@"  %@ = alloca ptr\n  store ptr null, ptr %@", place, place]];
         if ([passed containsObject:x]) { String *l = [Debugging led:[String stringWithFormat:@"%@ %@.bytes -", x, x] number:0 each:none]; if (l.length > 0) { [self.ahead addObject:l]; } }
-        UInteger t = [self element:@".bytes" of:ByteNumber]; [self hold:place path:x type:[self pointer:t] bits:64 behind:NO many:YES of:t bounds:bounds];
+        UInteger t = [self element:@".bytes" of:ByteNumber]; [self hold:place path:x type:[self pointer:t] bits:64 behind:NO many:YES of:t bounds:f.bounds];
     }
-    for (Param *p in f.params) {
-        if (!p.isPointer) { continue; }
-        Fields *r = nil; for (Fields *q in f.records) { if (!r && !q.isColumns && [q has:p.name]) { r = q; } }
-        // all fields of a struct come with the first
-        if (r) { if (r.all.count == 0) { continue; } if (![[r field:r.all[0].name] isEqualToString:p.name]) { continue; } }
-        String *x = r ? r.name : p.name; if ([x hasPrefix:@"."] || [self isOfString:x]) { continue; }
-        String *place = [@"%.held." stringByAppendingString:x]; [self.ahead addObject:[String stringWithFormat:@"  %@ = alloca ptr\n  store ptr %%%@, ptr %@", place, x, place]];
-        UInteger t = r ? [self recordType:r] : [self element:x of:p.number];
-        if (r && [x isEqualToString:@"self"]) { MutableArray<Leaf> *leaves = [MutableArray array]; UInt64 size = [self leaves:r into:leaves]; [self hold:place path:x type:t bits:size behind:YES many:NO of:0 bounds:bounds]; }
-        else { [self hold:place path:x type:[self pointer:t] bits:64 behind:NO many:YES of:t bounds:bounds]; }
-    }
+    for (Param *p in f.params) { if (p.isPointer) { [self holdPointer:p of:f]; } }
     for (String *l in lines) { [self holdLine:l of:f each:each]; }
 }
 - (void)holdLine:(String *)line of:(Fun *)f each:(Array<Code *> *)each
@@ -391,6 +441,52 @@
     for (Leaf p in parts) { BOOL has = NO; UInt64 a = 0; for (Leaf l in known) { if (!has && l.bits == p.bits && [l.path isEqualToString:p.path]) { has = YES; a = l.at; } } [at addObject:a]; if (!has) { fits = NO; } }
     if (fits) { for (UInteger i = 0; i < parts.count; i++) { parts[i].at = at[i]; } size = whole; } else { is = [self structure:[Debugging plain:of] size:size of:parts]; }
     for (UInteger i = 0; i < parts.count; i++) { [self say:places[i] name:name type:is how:parts[i].bits == size ? @"" : [String stringWithFormat:@"DW_OP_LLVM_fragment, %llu, %llu", parts[i].at, parts[i].bits] scope:scope file:file line:line]; }
+}
+@end
+
+@implementation Traced
+- (instancetype)init
+{
+    self.symbol = @""; self.out = [MutableArray array]; self.each = [MutableArray array]; self.strings = [MutableArray array]; self.blocks = [MutableArray array]; self.puts = [MutableArray array]; self.traps = [MutableArray array];
+    return self;
+}
+- (void)ahead { if (!self.isIn) { [self.out addObjectsFromArray:self.book.ahead]; self.isIn = YES; } }
+- (void)line:(String *)l
+{
+    String *t = [StartLines trim:l];
+    if ([t hasPrefix:@"; @="]) { String *m = [Debugging led:[t substringFromIndex:4] number:self.before + self.out.count each:self.each]; if (m.length > 0) { [self.out addObject:m]; } return; }
+    if ([t hasPrefix:@"; @"]) { Result<Integer> *n = [[t substringFromIndex:3] parseInteger]; if (n.ok) { self.now = (UInteger)n.value; } return; }
+    if (t.length == 0 || [t hasPrefix:@";"]) { return; }
+    if ([l hasSuffix:@":"]) { [self label:l]; return; }
+    if ([t hasPrefix:@"br "]) { [self ahead]; }
+    else if ([t hasPrefix:@"ret "]) { for (String *x in self.strings) { UInteger n = self.before + self.out.count; [self.out addObject:[String stringWithFormat:@"  %%.gone%zu = load ptr, ptr %%.held.%@\n  call void @free(ptr %%.gone%zu)", n, x, n]]; } }
+    [self instruction:l as:t];
+    if (self.isMade) { return; }
+    if ([t hasPrefix:@"store "] && self.puts.count > 0) { [self.puts removeObjectAtIndex:0]; self.now = self.puts.count > 0 ? self.puts[0] : self.rest; }
+    UInteger phi = [StartLines find:@" = phi i64 " in:t]; if (phi < t.length) { String *i = [t substringToIndex:phi]; [self.out addObject:[String stringWithFormat:@"  store i64 %@, ptr %%.held.%@", i, [i substringFromIndex:3]]]; }
+}
+- (void)label:(String *)l
+{
+    String *b = [l substringToIndex:l.length - 1]; BlockLines *own = nil; for (BlockLines *x in self.blocks) { if (!own && [x.name isEqualToString:b]) { own = x; } }
+    if (own) {
+        [self.puts removeAllObjects]; [self.puts addObjectsFromArray:own.puts]; self.rest = own.line; self.now = self.puts.count > 0 ? self.puts[0] : self.rest; own.name = @""; [self.out addObject:l];
+        // before the first instruction, as a kernel may have but one block
+        if ([b isEqualToString:@".entry"]) { [self ahead]; }
+        return;
+    }
+    if ([b hasPrefix:@".L"]) { self.now = [self.begins of:[self.symbol stringByAppendingString:b]]; } else if ([b isEqualToString:@".trap"]) { self.now = 0; }
+    [self.out addObject:l];
+}
+- (void)instruction:(String *)l as:(String *)t
+{
+    UInteger now = self.now;
+    if (now == 0 && ![t containsString:@"call "]) { [self.out addObject:l]; return; }
+    UInteger n = [self.book add:[String stringWithFormat:@"!DILocation(line: %zu, scope: !%zu)", (now > 0 ? now : self.first) & 0xffffffff, self.scope]];
+    // a check that fails stops on its own line
+    if (now == 0 || ![t hasPrefix:@"br i1 "] || ![t containsString:@"label %.trap,"]) { [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", l, n]]; return; }
+    UInteger k = 0; while (k < self.traps.count && self.traps[k] < n) { k += 1; }
+    BOOL isNew = YES; if (k < self.traps.count) { isNew = self.traps[k] != n; } if (isNew) { [self.traps insertObject:n atIndex:k]; }
+    [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", [l stringByReplacingOccurrencesOfString:@"label %.trap," withString:[String stringWithFormat:@"label %%.trap.%zu,", n]], n]];
 }
 @end
 
@@ -475,63 +571,49 @@
 }
 + (void)lines:(Array<String *> *)body of:(Emittable *)d symbol:(String *)symbol scope:(UInteger)scope begins:(NameTable *)begins book:(Book *)book into:(MutableArray<String *> *)out
 {
-    MutableArray<Code *> *each = [MutableArray array]; MutableArray<BlockLines *> *blocks = [MutableArray array]; MutableArray<String *> *strings = [MutableArray array];
-    if (d.made) { [Spelled each:d.made.body into:each]; for (String *x in book.strings) { [strings addObject:x]; } } else { [Debugging blocksOf:d.kernel into:blocks]; }
-    MutableArray<UInteger> *puts = [MutableArray array]; UInteger rest = d.made ? d.made.line : d.kernel.line; UInteger now = 0; UInteger first = rest;
+    Traced *q = [[Traced alloc] init]; q.book = book; q.before = out.count; q.begins = begins; q.symbol = symbol; q.scope = scope; q.isMade = d.made != nil;
+    if (d.made) { [Spelled each:d.made.body into:q.each]; [q.strings addObjectsFromArray:book.strings]; } else { [Debugging blocksOf:d.kernel into:q.blocks]; }
+    q.first = d.made ? d.made.line : d.kernel.line; q.rest = q.first;
     String *trap = @"  call void @llvm.trap()"; for (UInteger i = 0; i + 1 < body.count; i++) { if ([body[i] isEqualToString:@".trap:"]) { trap = body[i + 1]; break; } }
-    MutableArray<UInteger> *traps = [MutableArray array]; BOOL isAhead = YES;
-    for (String *l in body) {
-        String *t = [StartLines trim:l];
-        if ([t hasPrefix:@"; @="]) { String *m = [Debugging led:[t substringFromIndex:4] number:out.count each:each]; if (m.length > 0) { [out addObject:m]; } continue; }
-        if ([t hasPrefix:@"; @"]) { Result<Integer> *n = [[t substringFromIndex:3] parseInteger]; if (n.ok) { now = (UInteger)n.value; } continue; }
-        if (t.length == 0 || [t hasPrefix:@";"]) { continue; }
-        if ([l hasSuffix:@":"]) {
-            String *b = [l substringToIndex:l.length - 1]; BlockLines *own = nil; for (BlockLines *x in blocks) { if (!own && [x.name isEqualToString:b]) { own = x; } }
-            if (own) {
-                [puts removeAllObjects]; [puts addObjectsFromArray:own.puts]; rest = own.line; now = puts.count > 0 ? puts[0] : rest; own.name = @""; [out addObject:l];
-                // before the first instruction, as a kernel may have but one block
-                if ([b isEqualToString:@".entry"] && isAhead) { [out addObjectsFromArray:book.ahead]; isAhead = NO; }
-                continue;
-            }
-            if ([b hasPrefix:@".L"]) { now = [begins of:[symbol stringByAppendingString:b]]; } else if ([b isEqualToString:@".trap"]) { now = 0; }
-            [out addObject:l]; continue;
-        }
-        if ([t hasPrefix:@"br "] && isAhead) { [out addObjectsFromArray:book.ahead]; isAhead = NO; }
-        else if ([t hasPrefix:@"ret "]) { for (String *x in strings) { UInteger n = out.count; [out addObject:[String stringWithFormat:@"  %%.gone%zu = load ptr, ptr %%.held.%@\n  call void @free(ptr %%.gone%zu)", n, x, n]]; } }
-        if (now > 0 || [t containsString:@"call "]) {
-            UInteger n = [book add:[String stringWithFormat:@"!DILocation(line: %zu, scope: !%zu)", (now > 0 ? now : first) & 0xffffffff, scope]];
-            // a check that fails stops on its own line
-            if (now > 0 && [t hasPrefix:@"br i1 "] && [t containsString:@"label %.trap,"]) {
-                UInteger k = 0; while (k < traps.count && traps[k] < n) { k += 1; }
-                BOOL isNew = YES; if (k < traps.count) { isNew = traps[k] != n; } if (isNew) { [traps insertObject:n atIndex:k]; }
-                [out addObject:[String stringWithFormat:@"%@, !dbg !%zu", [l stringByReplacingOccurrencesOfString:@"label %.trap," withString:[String stringWithFormat:@"label %%.trap.%zu,", n]], n]];
-            } else { [out addObject:[String stringWithFormat:@"%@, !dbg !%zu", l, n]]; }
-        } else { [out addObject:l]; }
-        if (d.made) { continue; }
-        if ([t hasPrefix:@"store "] && puts.count > 0) { [puts removeObjectAtIndex:0]; now = puts.count > 0 ? puts[0] : rest; }
-        UInteger phi = [StartLines find:@" = phi i64 " in:t]; if (phi < t.length) { String *i = [t substringToIndex:phi]; [out addObject:[String stringWithFormat:@"  store i64 %@, ptr %%.held.%@", i, [i substringFromIndex:3]]]; }
-    }
-    for (UInteger n in traps) { [out addObject:[String stringWithFormat:@".trap.%zu:\n%@, !dbg !%zu\n  unreachable, !dbg !%zu", n, trap, n, n]]; }
+    for (String *l in body) { [q line:l]; }
+    [out addObjectsFromArray:q.out];
+    for (UInteger n in q.traps) { [out addObject:[String stringWithFormat:@".trap.%zu:\n%@, !dbg !%zu\n  unreachable, !dbg !%zu", n, trap, n, n]]; }
 }
-+ (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts files:(Array<String *> *)files
+/// A note for each file; what is returned are their numbers
++ (Array<UInteger> *)files:(Array<String *> *)files into:(Book *)book
 {
-    Book *book = [[Book alloc] init]; [book.parts addObjectsFromArray:parts]; NameTable *places = [[NameTable alloc] init];
-    for (UInteger i = 0; i < all.count; i++) { [places set:all[i].symbol to:i + 1]; if (all[i].made) { for (Fields *r in all[i].made.records) { if (!r.isColumns) { [book.shapes addObject:r]; } } } }
-    // so that the debugger finds the way back from any function, the prelude's too
-    Array<String *> *lines = [[ir stringByReplacingOccurrencesOfString:@") nounwind" withString:@") nounwind uwtable \"frame-pointer\"=\"all\""] componentsSeparatedByString:@"\n"];
-    for (String *l in lines) { if (l.length > 1 && l[0] == '!') { if (l[1] >= '0' && l[1] <= '9') { book.first += 1; } } }
     MutableArray<UInteger> *at = [MutableArray array];
     for (String *f in files) {
         UInteger slash = f.length; for (UInteger i = 0; i < f.length; i++) { if (f[i] == '/') { slash = i; } }
         String *name = slash < f.length ? [f substringFromIndex:slash + 1] : f; String *folder = slash == f.length ? @"." : slash == 0 ? @"/" : [f substringToIndex:slash];
         UInteger n = [book add:[String stringWithFormat:@"!DIFile(filename: \"%@\", directory: \"%@\")", [Debugging quoted:name], [Debugging quoted:folder]]]; [at addObject:n];
     }
+    return at;
+}
+/// The prelude is not the user's, and what is written for a matrix unit or for vectors has no lines
++ (BOOL)isOwn:(Emittable *)d { return d.made ? d.made.accel == 0 && ![Bare isPrelude:d.made.interface] : d.kernel != nil; }
+/// Is a string copied, to be shown, by what `copier` writes?
++ (BOOL)copies:(Array<String *> *)lines { for (String *l in lines) { if ([l containsString:@"@wyve_held("]) { return YES; } } return NO; }
+/// The functions that `copier` needs, unless the text has them, and that one
++ (void)copierFor:(Array<String *> *)lines into:(MutableArray<String *> *)out
+{
+    BOOL hasRoom = NO; BOOL hasFree = NO; for (String *l in lines) { if ([l hasPrefix:@"declare "]) { if ([l containsString:@"@realloc("]) { hasRoom = YES; } if ([l containsString:@"@free("]) { hasFree = YES; } } }
+    if (!hasRoom) { [out addObject:@"declare ptr @realloc(ptr, i64)"]; } if (!hasFree) { [out addObject:@"declare void @free(ptr)"]; }
+    [out addObject:[Debugging copier]];
+}
++ (String *)linesIn:(String *)ir all:(Array<Emittable *> *)all parts:(Array<Four> *)parts files:(Array<String *> *)files
+{
+    Book *book = [[Book alloc] init]; [book.parts addObjectsFromArray:parts]; NameTable *places = [[NameTable alloc] init];
+    for (UInteger i = 0; i < all.count; i++) { [places set:all[i].symbol to:i + 1]; if (all[i].made) { [book addShapesOf:all[i].made]; } }
+    // so that the debugger finds the way back from any function, the prelude's too
+    Array<String *> *lines = [[ir stringByReplacingOccurrencesOfString:@") nounwind" withString:@") nounwind uwtable \"frame-pointer\"=\"all\""] componentsSeparatedByString:@"\n"];
+    for (String *l in lines) { if ([StartLines isNote:l]) { book.first += 1; } }
+    Array<UInteger> *at = [Debugging files:files into:book];
     UInteger unit = [book add:[String stringWithFormat:@"distinct !DICompileUnit(language: DW_LANG_C99, file: !%zu, producer: \"wyvec\", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)", at[0]]];
     UInteger none = [book add:@"!{null}"]; UInteger kind = [book add:[String stringWithFormat:@"!DISubroutineType(types: !%zu)", none]]; NameTable *begins = [StartLines of:lines]; MutableArray<String *> *out = [MutableArray array]; UInteger i = 0;
     while (i < lines.count) {
         String *l = lines[i]; i += 1; String *symbol = [l hasPrefix:@"define "] ? [StartLines symbolIn:l] : @""; UInteger k = symbol.length > 0 ? [places of:symbol] : 0; Emittable *d = nil; if (k > 0) { d = all[k - 1]; }
-        // the prelude is not the user's, and what is written for a matrix unit or for vectors has no lines
-        BOOL isOwn = NO; if (d) { if (d.made) { isOwn = d.made.accel == 0 && ![Bare isPrelude:d.made.interface]; } else { isOwn = d.kernel != nil; } }
+        BOOL isOwn = d ? [Debugging isOwn:d] : NO;
         if (!isOwn) { String *t = [StartLines trim:l]; if (![t hasPrefix:@"; @"] && ![t hasPrefix:@"; ?"]) { [out addObject:l]; } continue; }
         MutableArray<String *> *body = [MutableArray array]; while (i < lines.count) { if ([lines[i] isEqualToString:@"}"]) { break; } [body addObject:lines[i]]; i += 1; }
         UInteger line = d.made ? d.made.line : d.kernel.line; UInteger own = line & 0xffffffff; UInteger file = line >> 32 < at.count ? at[line >> 32] : at[0];
@@ -543,12 +625,8 @@
         if (d.made) { [book holdFunction:d.made lines:body]; } else { [book holdKernel:d.kernel]; }
         [book declare:scope file:file line:own]; [Debugging lines:body of:d symbol:symbol scope:scope begins:begins book:book into:out];
     }
-    UInteger version = [book add:@"!{i32 7, !\"Dwarf Version\", i32 4}"]; UInteger info = [book add:@"!{i32 2, !\"Debug Info Version\", i32 3}"]; BOOL copies = NO; for (String *l in out) { if ([l containsString:@"@wyve_held("]) { copies = YES; } }
-    if (copies) {
-        BOOL hasRoom = NO; BOOL hasFree = NO; for (String *l in lines) { if ([l hasPrefix:@"declare "]) { if ([l containsString:@"@realloc("]) { hasRoom = YES; } if ([l containsString:@"@free("]) { hasFree = YES; } } }
-        if (!hasRoom) { [out addObject:@"declare ptr @realloc(ptr, i64)"]; } if (!hasFree) { [out addObject:@"declare void @free(ptr)"]; }
-        [out addObject:[Debugging copier]];
-    }
+    UInteger version = [book add:@"!{i32 7, !\"Dwarf Version\", i32 4}"]; UInteger info = [book add:@"!{i32 2, !\"Debug Info Version\", i32 3}"];
+    if ([Debugging copies:out]) { [Debugging copierFor:lines into:out]; }
     [out addObject:@"declare void @llvm.dbg.declare(metadata, metadata, metadata)"]; [out addObject:[String stringWithFormat:@"!llvm.dbg.cu = !{!%zu}\n!llvm.module.flags = !{!%zu, !%zu}", unit, version, info]];
     for (UInteger n = 0; n < book.notes.count; n++) { [out addObject:[String stringWithFormat:@"!%zu = %@", book.first + n, book.notes[n]]]; }
     return [[out componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"];

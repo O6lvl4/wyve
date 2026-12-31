@@ -761,15 +761,19 @@ impl Lines {
 
     /// The four elements at `%i + k` of an array.
     fn loaded(&mut self, x: &str, k: usize) -> String {
-        let at = self.set(&format!("getelementptr inbounds {}, ptr {x}, i64 %i{k}", self.ty()));
+        self.loaded_at(x, &format!("%i{k}"))
+    }
+
+    fn loaded_at(&mut self, x: &str, i: &str) -> String {
+        let at = self.set(&format!("getelementptr inbounds {}, ptr {x}, i64 {i}", self.ty()));
         let v = self.v();
         self.set(&format!("load {v}, ptr {at}, align {}", self.size()))
     }
 
     /// The first number of each of some groups from `%i + k` on, the second of each, and so on: `ld3` and its like do that at once.
-    fn group(&mut self, x: &str, k: usize, by: usize) -> Vec<String> {
+    fn group(&mut self, x: &str, i: &str, by: usize) -> Vec<String> {
         let (ty, all) = (self.ty(), vector(self.each * by, self.ty()));
-        let from = self.set(&format!("mul i64 %i{k}, {by}"));
+        let from = self.set(&format!("mul i64 {i}, {by}"));
         let at = self.set(&format!("getelementptr inbounds {ty}, ptr {x}, i64 {from}"));
         let v = self.set(&format!("load {all}, ptr {at}, align {}", self.size()));
         (0..by).map(|n| {
@@ -854,6 +858,25 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     w.out
 }
 
+/// What becomes of sixteen elements, from `%i0` on or from another such name. All are read before one is written, as they may be the same.
+fn sixteen(w: &mut Lines, words: &[&str], arrays: usize, by: usize, i: &str, with: &[String]) -> Vec<String> {
+    let mut gives = Vec::new();
+    for k in 0..16 / w.each {
+        let at = format!("%{i}{k}");
+        let xs: Vec<String> = if by > 1 { w.group("%x0", &at, by) } else { (0..arrays).map(|x| w.loaded_at(&format!("%x{x}"), &at)).collect() };
+        gives.push(four(w, words, &xs, with));
+    }
+    gives
+}
+
+/// Writes them from there on.
+fn stored(w: &mut Lines, gives: &[String], i: &str) {
+    for (k, r) in gives.iter().enumerate() {
+        let at = w.set(&format!("getelementptr inbounds {}, ptr %o, i64 %{i}{k}", w.ty()));
+        w.line(&format!("store {} {r}, ptr {at}, align {}", w.v(), w.size()));
+    }
+}
+
 fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize, by: usize) {
     let (v, each) = (w.v(), w.each);
     w.line(&format!("%bytes = mul i64 %n, {}", w.size()));
@@ -882,28 +905,31 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize, by: usize) 
         let one = w.set(&format!("insertelement {v} poison, {} %c{k}, i64 0", w.ty()));
         with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, <{each} x i32> zeroinitializer")));
     }
-    w.line(&format!("br i1 {same}, label %over, label %loop"));
+    w.line(&format!("br i1 {same}, label %over, label %first"));
     w.label("over");
-    w.begin("loop");
+    w.begin("first");
+    // The last sixteen are worked out before anything is written, and written after all others. So nothing is left over if there are not
+    // some times sixteen: a few are done twice then
+    w.label("first");
+    w.line("%e0 = sub i64 %n, 16");
+    for k in 1..16 / each {
+        w.line(&format!("%e{k} = add nuw i64 %e0, {}", each * k));
+    }
+    let last = sixteen(w, words, arrays, by, "e", &with);
+    w.line("%some = icmp ne i64 %e0, 0");
+    w.line("br i1 %some, label %loop, label %rest");
     w.label("loop");
-    w.line(&format!("%i0 = phi i64 [ 0, %fine ], [ 0, %over ], {}[ %next, %loop ]", if w.arm { "[ 0, %clear ], " } else { "" }));
+    w.line("%i0 = phi i64 [ 0, %first ], [ %next, %loop ]");
     for k in 1..16 / each {
         w.line(&format!("%i{k} = add nuw i64 %i0, {}", each * k));
     }
-    // all are read before one is written, as they may be the same
-    let mut gives = Vec::new();
-    for k in 0..16 / each {
-        let xs: Vec<String> = if by > 1 { w.group("%x0", k, by) } else { (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect() };
-        gives.push(four(w, words, &xs, &with));
-    }
-    for (k, r) in gives.iter().enumerate() {
-        let at = w.set(&format!("getelementptr inbounds {}, ptr %o, i64 %i{k}", w.ty()));
-        w.line(&format!("store {v} {r}, ptr {at}, align {}", w.size()));
-    }
+    let gives = sixteen(w, words, arrays, by, "i", &with);
+    stored(w, &gives, "i");
     w.line("%next = add nuw i64 %i0, 16");
-    w.line("%more = icmp ult i64 %next, %n");
-    w.line("br i1 %more, label %loop, label %done");
-    w.label("done");
+    w.line("%more = icmp ult i64 %next, %e0");
+    w.line("br i1 %more, label %loop, label %rest");
+    w.label("rest");
+    stored(w, &last, "e");
     let odd = w.end();
     w.line(&format!("br i1 {odd}, label %odd, label %fits"));
     w.label("fits");

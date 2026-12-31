@@ -15,6 +15,7 @@
 #import "Rounds.wyv"
 #import "Opening.wyv"
 #import "Signs.wyv"
+#import "AloneRounds.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
 
@@ -144,7 +145,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [Signs of:f.body]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
     }
     [self weighAgain:before];
 }

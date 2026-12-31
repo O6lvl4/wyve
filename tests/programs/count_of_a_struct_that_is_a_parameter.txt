@@ -1,0 +1,69 @@
+# methods named count and length of a struct that is a parameter
+== run 0 a.wyv
+@interface Header : Struct
+@property UInt64 place;
+- (UInt64)count;
+- (UInt64)length;
+- (UInt64)size;
+- (BOOL)hasPrefix:(int)x;
+@end
+@implementation Header
+- (UInt64)count { return self.place + 1; }
+- (UInt64)length { return self.place + 2; }
+- (UInt64)size { return self.place + 3; }
+- (BOOL)hasPrefix:(int)x { return x > 3; }
+@end
+@interface T
++ (UInt64)of:(Header)other;
++ (UInt64)dot:(Header)other;
++ (UInt64)long:(Header)other;
+@end
+@implementation T
++ (UInt64)of:(Header)other { return [other count]; }
++ (UInt64)dot:(Header)other { return other.count; }
++ (UInt64)long:(Header)other { return [other length] + other.length; }
+@end
+int main(void)
+{
+    Header h = {.place = 4};
+    Log(@"%llu %llu %llu %llu %llu", [T of:h], [T dot:h], [T long:h], [h count], h.length);
+    Array<Header> *all = @[h, h]; Log(@"%zu %llu", all.count, [all[1] count]);
+    return 0;
+}
+-- gives
+5 5 12 5 6
+2 5
+== run 0 b.wyv
+@interface Header : Struct
+@property UInt64 place;
+- (UInt64)count;
+- (UInt64)length;
+- (UInt64)size;
+- (BOOL)hasPrefix:(int)x;
+@end
+@implementation Header
+- (UInt64)count { return self.place + 1; }
+- (UInt64)length { return self.place + 2; }
+- (UInt64)size { return self.place + 3; }
+- (BOOL)hasPrefix:(int)x { return x > 3; }
+@end
+@interface T
++ (UInt64)f:(Header)other;
+@end
+@implementation T
++ (UInt64)f:(Header)other { UInt64 s = 0; UInt64 (^g)(Header) = ^UInt64(Header x) { return [x count] + x.count; }; for (UInt64 i = 0; i < [other count]; i++) { s += i; } return s * 100 + g(other); }
+@end
+int main(void) { Header h = {.place = 4}; Log(@"%llu", [T f:h]); return 0; }
+-- gives
+1010
+== check 1 c.wyv
+@interface T
++ (int)f:(int *)xs;
+@end
+@implementation T
++ (int)f:(int *)xs { return (int)xs.count; }
+@end
+int main(void) { return 0; }
+-- gives
+error: `xs.count` is not defined
+  --> @/c.wyv:5

@@ -59,6 +59,27 @@
 }
 @end
 
+/// A loop that looks for the first element of which something is true, as it is read from what the user wrote
+@interface Seek : Object
+@property (strong) Until *until;
+/// With `break` whether it goes on, and whether it was left, are in these variables; both are empty without
+@property (copy) String *go;
+@property (copy) String *jump;
+/// What asks, what is done in a round before that, and after it
+@property (strong) Code *fork;
+@property (strong) MutableArray<Code *> *first;
+@property (strong) MutableArray<Code *> *after;
+/// nil if the loop is none
++ (Seek *)in:(Val *)c body:(Array<Code *> *)b;
+/// Reads the end of a round, with a `break` in the loop and without, and takes from `find` what belongs to that
+- (BOOL)leaves:(Code *)last from:(MutableArray<Code *> *)find;
+- (BOOL)counts:(Code *)last while:(Val *)c;
+/// Divides a round at the first `if`
+- (BOOL)divide:(Array<Code *> *)find;
+- (BOOL)isSimple;
+/// Does it set what the loop goes by?
+- (BOOL)steers:(Code *)s;
+@end
 @interface Sweeping
 /// These and all that is in them
 + (void)every:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
@@ -96,6 +117,16 @@
 /// Is there a place in `e` that goes on by one as `x` does, and not as `i` does?
 + (BOOL)goes:(Val *)e along:(String *)x not:(String *)i;
 + (BOOL)is:(Val *)at along:(String *)x not:(String *)i;
++ (BOOL)does:(Array<Code *> *)all goAlong:(String *)x not:(String *)i;
++ (BOOL)isOneLess:(Code *)s;
++ (Val *)lowest:(Val *)c of:(String *)i;
++ (BOOL)isSumAlone:(Code *)s in:(Array<Code *> *)all from:(Array<String *> *)from;
++ (UInteger)most:(Array<String *> *)totals in:(Array<Code *> *)all;
++ (BOOL)isBig:(Code *)s in:(Array<Code *> *)all from:(Array<String *> *)from;
++ (BOOL)isForked:(Array<Code *> *)all;
++ (BOOL)isNear:(Sweep *)w;
++ (BOOL)isWithin:(Sweep *)w;
++ (BOOL)isGrouped:(Sweep *)w;
 /// Is there a place that is the sum of two variables, as `xs[i + k]`? Then a round reads nearly what the one before it did
 + (BOOL)hasWindow:(Array<Code *> *)all;
 + (BOOL)isWindow:(Val *)e;
@@ -145,6 +176,76 @@
 /// Does it surely end the loop: with a `return`, or as `break` sets `jump` to 1?
 + (BOOL)isEnd:(Array<Code *> *)all jump:(String *)jump;
 @end
+@implementation Seek
++ (Seek *)in:(Val *)c body:(Array<Code *> *)b
+{
+    MutableArray<Code *> *find = [Asking doing:b];
+    if (find.count == 0) { return nil; }
+    Seek *q = [[Seek alloc] init]; q.go = @""; q.jump = @""; q.first = [MutableArray array]; q.after = [MutableArray array];
+    Code *last = find[find.count - 1]; [find removeLastObject];
+    // with `break` the condition is in a variable, and is asked at the end of each round
+    if (c.kind == VarVal && c.type == BoolNumber) { q.go = c.name; if (![q leaves:last from:find]) { return nil; } }
+    else if (![q counts:last while:c]) { return nil; }
+    if (![q divide:find]) { return nil; }
+    return [q isSimple] ? q : nil;
+}
+- (BOOL)leaves:(Code *)last from:(MutableArray<Code *> *)find
+{
+    if (last.kind != IfCode || find.count == 0) { return NO; }
+    Val *asked = last.values[0]; MutableArray<Code *> *step = [Asking doing:last.otherwise];
+    if (asked.kind != CmpVal || asked.parts[0].kind != VarVal || step.count != 2) { return NO; }
+    self.jump = asked.parts[0].name;
+    if (![Sweeping is:asked whole:self.jump equal:1] || step[0].kind != SetCode || step[0].type != UInt64Number || step[1].kind != SetCode || step[1].type != BoolNumber) { return NO; }
+    Until *u = [Until of:step[1].values[0]];
+    if (!u) { return NO; }
+    if (![step[1].name isEqualToString:self.go] || ![step[0].name isEqualToString:u.i] || ![Sweeping isNext:step[0].values[0] of:u.i]) { return NO; }
+    Code *none = find[0]; [find removeObjectAtIndex:0];
+    if (none.kind != SetCode || none.type != IntNumber || ![none.name isEqualToString:self.jump]) { return NO; }
+    Val *zero = none.values[0];
+    if (zero.kind != LitVal || zero.type != IntNumber || zero.bits != 0) { return NO; }
+    self.until = u;
+    return YES;
+}
+- (BOOL)counts:(Code *)last while:(Val *)c
+{
+    Until *u = [Until of:c];
+    if (!u) { return NO; }
+    if (last.kind != SetCode || last.type != UInt64Number || ![last.name isEqualToString:u.i]) { return NO; }
+    if (![Sweeping isNext:last.values[0] of:u.i]) { return NO; }
+    self.until = u;
+    return YES;
+}
+- (BOOL)divide:(Array<Code *> *)find
+{
+    UInteger at = 0;
+    while (at < find.count && find[at].kind != IfCode) { at += 1; }
+    if (at == find.count) { return NO; }
+    self.fork = find[at];
+    for (UInteger k = 0; k < at; k++) { [self.first addObject:find[k]]; }
+    for (UInteger k = at + 1; k < find.count; k++) { [self.after addObject:find[k]]; }
+    return YES;
+}
+- (BOOL)isSimple
+{
+    // what follows a `break` asks whether there was one
+    if (self.go.length > 0 && self.after.count > 0) {
+        Code *s = self.after[0];
+        if (self.after.count != 1 || s.kind != IfCode || s.otherwise.count > 0) { return NO; }
+        if (![Sweeping is:s.values[0] whole:self.jump equal:0]) { return NO; }
+        [self.after removeAllObjects]; [self.after addObjectsFromArray:s.body];
+    }
+    if ([Swept simple:self.after] < 0 || [Swept simple:self.after] > 8) { return NO; }
+    MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:self.after into:each];
+    for (Code *s in each) {
+        if (s.kind == StoreCode) { return NO; }
+        if (s.kind == SetCode && [self steers:s]) { return NO; }
+    }
+    if (self.fork.otherwise.count > 0 || ![Sweeping isEnd:self.fork.body jump:self.jump] || self.first.count > 4) { return NO; }
+    return YES;
+}
+- (BOOL)steers:(Code *)s { return [s.name isEqualToString:self.until.i] || (self.go.length > 0 && ([s.name isEqualToString:self.jump] || [s.name isEqualToString:self.go])); }
+@end
+
 @implementation Sweeping
 + (void)every:(Array<Code *> *)all into:(MutableArray<Code *> *)out
 {
@@ -388,16 +489,28 @@
     u.end = after;
     return u;
 }
+/// Is it `i--`?
++ (BOOL)isOneLess:(Code *)s
+{
+    if (s.kind != SetCode || s.type != UInt64Number) { return NO; }
+    Val *e = s.values[0];
+    return e.kind == BinVal && e.type == UInt64Number && (e.op == Sub || e.op == WrapSub) && [Swept is:e.parts[0] word:s.name] && [Swept is:e.parts[1] number:1];
+}
+/// Where a loop ends that goes on while `i` is above that; nil if `c` does not ask so
++ (Val *)lowest:(Val *)c of:(String *)i
+{
+    if (c.kind != CmpVal || c.type != UInt64Number) { return nil; }
+    if (c.op == Greater && [Swept is:c.parts[0] word:i]) { return c.parts[1]; }
+    if (c.op == Less && [Swept is:c.parts[1] word:i]) { return c.parts[0]; }
+    if (c.op == NotEqual && [Swept is:c.parts[0] word:i] && [Swept is:c.parts[1] number:0]) { return c.parts[1]; }
+    return nil;
+}
 + (MutableArray<Code *> *)turned:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
 {
-    MutableArray<Code *> *all = [Asking doing:b]; BOOL isFirst = NO;
+    MutableArray<Code *> *all = [Asking doing:b];
     if (all.count == 0) { return nil; }
     // `while (i > 0) { i--; … }`: `i` is one less in each round then
-    Code *head = all[0];
-    if (head.kind == SetCode && head.type == UInt64Number) {
-        Val *e = head.values[0];
-        if (e.kind == BinVal && e.type == UInt64Number && (e.op == Sub || e.op == WrapSub)) { isFirst = [Swept is:e.parts[0] word:head.name] && [Swept is:e.parts[1] number:1]; }
-    }
+    Code *head = all[0]; BOOL isFirst = [Sweeping isOneLess:head];
     Code *step = isFirst ? head : all[all.count - 1]; MutableArray<Code *> *rest = [MutableArray array];
     for (UInteger k = isFirst ? 1 : 0; k < all.count - (isFirst ? 0 : 1); k++) { [rest addObject:all[k]]; }
     if (step.kind != SetCode || step.type != UInt64Number) { return nil; }
@@ -411,10 +524,7 @@
     // how many rounds, what `i` is in each, and after them
     Val *began = [Swept word:@".began"]; Val *turn = [Swept word:@".turn"]; Val *turns = [Swept word:@".turns"]; Val *many = nil; Val *now = nil; Val *last = nil; Val *end = nil;
     if ((e.op == Sub || e.op == WrapSub) && by.bits == 1) {
-        if (c.kind != CmpVal || c.type != UInt64Number) { return nil; }
-        if (c.op == Greater && [Swept is:c.parts[0] word:i]) { end = c.parts[1]; }
-        else if (c.op == Less && [Swept is:c.parts[1] word:i]) { end = c.parts[0]; }
-        else if (c.op == NotEqual && [Swept is:c.parts[0] word:i] && [Swept is:c.parts[1] number:0]) { end = c.parts[1]; }
+        end = [Sweeping lowest:c of:i];
         if (!end) { return nil; }
         many = [Val make:WrapSub of:[Swept word:i] and:end]; now = [Val make:WrapSub of:began and:turn]; last = [Val make:WrapSub of:began and:turns];
     } else if ((e.op == Add || e.op == WrapAdd) && by.bits >= 2 && by.bits <= 65536) {
@@ -474,6 +584,16 @@
     }
     return NO;
 }
+/// Does it read or write what lies next to each other, by `x`?
++ (BOOL)does:(Array<Code *> *)all goAlong:(String *)x not:(String *)i
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:all into:each];
+    for (Code *s in each) {
+        if (s.kind == StoreCode) { if ([Sweeping is:s.values[0] along:x not:i] || [Sweeping goes:s.values[1] along:x not:i]) { return YES; } }
+        else if (s.kind == SetCode || s.kind == IfCode) { if ([Sweeping goes:s.values[0] along:x not:i]) { return YES; } }
+    }
+    return NO;
+}
 + (MutableArray<Code *> *)writtenOut:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
 {
     Until *u = [Until of:c];
@@ -504,13 +624,7 @@
     if (to - from > 16) { return nil; }
     if ((UInt64)count * (to - from) + (UInt64)many > 40) { return nil; }
     // what lies next to each other is faster as it is
-    if (to - from > 4) {
-        MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:round into:each];
-        for (Code *s in each) {
-            if (s.kind == StoreCode) { if ([Sweeping is:s.values[0] along:k not:i] || [Sweeping goes:s.values[1] along:k not:i]) { return nil; } }
-            else if (s.kind == SetCode || s.kind == IfCode) { if ([Sweeping goes:s.values[0] along:k not:i]) { return nil; } }
-        }
-    }
+    if (to - from > 4 && [Sweeping does:round goAlong:k not:i]) { return nil; }
     MutableArray<Code *> *out = [MutableArray array];
     for (UInteger n = 0; n < at; n++) { [out addObject:parts[n]]; }
     for (UInt64 n = from; n < to; n++) { [out addObjectsFromArray:[Renamed foldedIn:[Renamed in:round names:@[[NewName of:k is:[Val count:n]]]]]]; }
@@ -554,6 +668,42 @@
     r.other = all[1].name; r.otherAt = all[1].parts[0];
     return r;
 }
+/// Is what `s` sets a sum, and added to once in a round?
++ (BOOL)isSumAlone:(Code *)s in:(Array<Code *> *)all from:(Array<String *> *)from { return [Sweeping isSum:s.name type:s.type in:all from:from] && [Swept times:all of:s.name] == 1; }
+/// How often a round adds to the sum that it adds to most; 1 if there are none
++ (UInteger)most:(Array<String *> *)totals in:(Array<Code *> *)all
+{
+    UInteger most = totals.count == 0 ? 1 : 0;
+    for (String *x in totals) { UInteger n = [Swept times:all of:x]; most = MAX(most, n); }
+    return most;
+}
+/// Is `s` a sum in 64 bits that the rounds do nothing else with, and store nothing? A row that is taken again would read what it has stored.
++ (BOOL)isBig:(Code *)s in:(Array<Code *> *)all from:(Array<String *> *)from
+{
+    MutableArray<Code *> *in = [MutableArray array]; [Sweeping every:all into:in];
+    for (Code *x in in) { if (x.kind == StoreCode) { return NO; } }
+    if (s.type != Int64Number && s.type != UInt64Number) { return NO; }
+    return [Sweeping isSumAlone:s in:all from:from];
+}
++ (BOOL)isForked:(Array<Code *> *)all { for (Code *x in all) { if (x.kind == IfCode) { return YES; } } return NO; }
+/// Does each round go on where the one before it was, in all arrays?
++ (BOOL)isNear:(Sweep *)w
+{
+    for (Route *r in w.ways) { if (r.beside.kind == FarBeside || r.beside.kind == LooseBeside) { return NO; } }
+    return YES;
+}
+/// Is it known of all places that they are there?
++ (BOOL)isWithin:(Sweep *)w
+{
+    for (Route *r in w.ways) { if (![r.limit isEqualToString:@"#within"]) { return NO; } }
+    return YES;
+}
+/// Does an array lie in groups of two to four, one for each round?
++ (BOOL)isGrouped:(Sweep *)w
+{
+    for (Route *r in w.ways) { Beside *way = r.beside; if (way.kind == FarBeside && !way.isDown && way.by >= 2 && way.by <= 4) { return YES; } }
+    return NO;
+}
 + (MutableArray<Code *> *)swept:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs most:(Int64)limit
 {
     Until *u = [Until of:c];
@@ -569,39 +719,28 @@
     MutableArray<String *> *from = [MutableArray array]; MutableArray<String *> *known = [MutableArray array]; [Swept brought:all known:known set:names into:from];
     Sweep *w = [Sweeping sweep:i set:set signs:signs pairs:pairs]; w.raised = [Swept raised:still];
     [Sweeping find:w totalsIn:all brought:from];
-    UInteger most = w.totals.count == 0 ? 1 : 0;
-    for (String *x in w.totals) { UInteger n = [Swept times:all of:x]; most = MAX(most, n); }
+    UInteger most = [Sweeping most:w.totals in:all];
     if (![w rests:h] || most > 4) { return nil; }
     // sums in 64 bits, which are used for nothing else
     MutableArray<Code *> *longs = [MutableArray array];
     if (![Sweeping find:w longSumsIn:all into:longs]) { return nil; }
-    for (Code *s in set) { if (s.type == UInt32Number) { if ([Sweeping isSum:s.name type:UInt32Number in:all from:from] && [Swept times:all of:s.name] == 1) { [w.plain addObject:s.name]; } } }
-    if (set.count == 1 && w.totals.count == 0 && longs.count == 0) {
-        // a row that is taken again would read what it has stored
-        Code *s = set[0]; BOOL stores = NO; MutableArray<Code *> *in = [MutableArray array]; [Sweeping every:all into:in];
-        for (Code *x in in) { if (x.kind == StoreCode) { stores = YES; } }
-        if (!stores && (s.type == Int64Number || s.type == UInt64Number)) { if ([Sweeping isSum:s.name type:s.type in:all from:from] && [Swept times:all of:s.name] == 1) { w.big = s.name; } }
-    }
+    for (Code *s in set) { if (s.type == UInt32Number && [Sweeping isSumAlone:s in:all from:from]) { [w.plain addObject:s.name]; } }
+    if (set.count == 1 && w.totals.count == 0 && longs.count == 0) { if ([Sweeping isBig:set[0] in:all from:from]) { w.big = set[0].name; } }
     MutableArray<Code *> *body = [w body:all brought:from];
     if (!body) { return nil; }
     BOOL isBig = w.big.length > 0;
     if (isBig && (w.notes > 0 || w.ends.count > 0)) { return nil; }
     // what lies next to each other comes one after the other only in a loop that goes up by one
-    BOOL isNear = YES; BOOL allWithin = YES; BOOL forks = NO;
-    for (Code *x in all) { if (x.kind == IfCode) { forks = YES; } }
-    for (Route *r in w.ways) { if (r.beside.kind == FarBeside || r.beside.kind == LooseBeside) { isNear = NO; } if (![r.limit isEqualToString:@"#within"]) { allWithin = NO; } }
+    BOOL isNear = [Sweeping isNear:w];
     // `s += xs[i]` and nothing else
     Code *only = [Sweeping onlySet:all]; Ran *run = only && w.totals.count == 1 && pairs ? [Sweeping runIn:w of:only body:body near:isNear for:f] : nil;
     BOOL inSteps = run ? YES : NO; BOOL asks = w.note || w.wide || w.ends.count > 0 || w.totals.count > 0 || longs.count > 0 || isBig;
     // where all are known to be within, LLVM has nothing left to learn about places
-    if (!asks && allWithin) { return nil; }
-    if (w.ways.count == 0 || !(asks || forks || w.beside.count > 0 || h.kind != VarVal || u.less > 0)) { return nil; }
+    if (!asks && [Sweeping isWithin:w]) { return nil; }
+    if (w.ways.count == 0 || !(asks || [Sweeping isForked:all] || w.beside.count > 0 || h.kind != VarVal || u.less > 0)) { return nil; }
     // on Arm there is an instruction for the sums of `run`
-    MutableArray<Code *> *many = [MutableArray array]; BOOL hasMany = NO;
-    BOOL inGroups = NO;
-    for (Route *r in w.ways) { Beside *way = r.beside; if (pairs && way.kind == FarBeside && !way.isDown && way.by >= 2 && way.by <= 4) { inGroups = YES; } }
-    if (longs.count == 0 && !inSteps && (isNear || inGroups)) { MutableArray<Code *> *more = [Packing rounds:f sweep:w body:all]; if (more) { [many addObjectsFromArray:more]; hasMany = YES; } }
-    BOOL isDot = hasMany && w.totals.count > 0; Val *at = [Swept word:i]; [body addObject:[Asking word:i to:[Val make:WrapAdd of:at and:[Val count:1]]]];
+    MutableArray<Code *> *many = longs.count == 0 && !inSteps && (isNear || (pairs && [Sweeping isGrouped:w])) ? [Packing rounds:f sweep:w body:all] : nil;
+    BOOL isDot = many && w.totals.count > 0; Val *at = [Swept word:i]; [body addObject:[Asking word:i to:[Val make:WrapAdd of:at and:[Val count:1]]]];
     Val *below = [Asking is:at below:[Swept word:@".until"]]; MutableArray<Code *> *quick = [MutableArray array];
     // `s += us[i]` of numbers without a sign and nothing else: these only grow, so it is enough to ask at the end
     Val *plain = only && w.plain.count == 1 && pairs && isNear && set.count == 1 ? [Sweeping plainIn:w of:only for:f] : nil;
@@ -613,7 +752,7 @@
     } else if (run) { [quick addObjectsFromArray:[Sweeping runs:w.totals[0] of:i sum:run as:b]]; }
     else { [quick addObjectsFromArray:[Sweeping parts:w from:from body:body as:b most:most]]; }
     // with nothing left there is no largest number either, of which the end of the rest asks
-    if (hasMany) { Code *rest = [Asking when:below then:quick]; [quick removeAllObjects]; [quick addObjectsFromArray:many]; [quick addObject:rest]; }
+    if (many) { Code *rest = [Asking when:below then:quick]; [quick removeAllObjects]; [quick addObjectsFromArray:many]; [quick addObject:rest]; }
     MutableArray<Code *> *asked = [Sweeping within:w then:@[[Asking word:@".fine" is:1]]];
     if (longs.count > 0 || w.plain.count > 0) {
         [Sweeping ask:w longs:longs in:asked];
@@ -881,56 +1020,15 @@
 }
 + (MutableArray<Code *> *)sought:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
 {
-    MutableArray<Code *> *find = [Asking doing:b]; String *go = @""; String *jump = @""; Until *u = nil;
-    if (find.count == 0) { return nil; }
-    Code *last = find[find.count - 1]; [find removeLastObject];
-    // with `break` the condition is in a variable, and is asked at the end of each round
-    if (c.kind == VarVal && c.type == BoolNumber) {
-        go = c.name;
-        if (last.kind != IfCode || find.count == 0) { return nil; }
-        Val *q = last.values[0]; MutableArray<Code *> *step = [Asking doing:last.otherwise];
-        if (q.kind != CmpVal || q.parts[0].kind != VarVal || step.count != 2) { return nil; }
-        jump = q.parts[0].name;
-        if (![Sweeping is:q whole:jump equal:1] || step[0].kind != SetCode || step[0].type != UInt64Number || step[1].kind != SetCode || step[1].type != BoolNumber) { return nil; }
-        u = [Until of:step[1].values[0]];
-        if (!u) { return nil; }
-        if (![step[1].name isEqualToString:go] || ![step[0].name isEqualToString:u.i] || ![Sweeping isNext:step[0].values[0] of:u.i]) { return nil; }
-        Code *none = find[0]; [find removeObjectAtIndex:0];
-        if (none.kind != SetCode || none.type != IntNumber || ![none.name isEqualToString:jump]) { return nil; }
-        Val *zero = none.values[0];
-        if (zero.kind != LitVal || zero.type != IntNumber || zero.bits != 0) { return nil; }
-    } else {
-        u = [Until of:c];
-        if (!u) { return nil; }
-        if (last.kind != SetCode || last.type != UInt64Number || ![last.name isEqualToString:u.i]) { return nil; }
-        if (![Sweeping isNext:last.values[0] of:u.i]) { return nil; }
-    }
-    String *i = u.i; UInteger at = 0; BOOL jumps = go.length > 0;
-    while (at < find.count && find[at].kind != IfCode) { at += 1; }
-    if (at == find.count) { return nil; }
-    Code *fork = find[at]; Val *ends = fork.values[0]; MutableArray<Code *> *first = [MutableArray array]; MutableArray<Code *> *after = [MutableArray array];
-    for (UInteger k = 0; k < at; k++) { [first addObject:find[k]]; }
-    for (UInteger k = at + 1; k < find.count; k++) { [after addObject:find[k]]; }
-    // what follows a `break` asks whether there was one
-    if (jumps && after.count > 0) {
-        Code *s = after[0];
-        if (after.count != 1 || s.kind != IfCode || s.otherwise.count > 0) { return nil; }
-        if (![Sweeping is:s.values[0] whole:jump equal:0]) { return nil; }
-        [after removeAllObjects]; [after addObjectsFromArray:s.body];
-    }
-    if ([Swept simple:after] < 0 || [Swept simple:after] > 8) { return nil; }
-    MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:after into:each];
-    for (Code *s in each) {
-        if (s.kind == StoreCode) { return nil; }
-        if (s.kind == SetCode && ([s.name isEqualToString:i] || (jumps && ([s.name isEqualToString:jump] || [s.name isEqualToString:go])))) { return nil; }
-    }
-    if (fork.otherwise.count > 0 || ![Sweeping isEnd:fork.body jump:jump] || first.count > 4) { return nil; }
+    Seek *q = [Seek in:c body:b];
+    if (!q) { return nil; }
+    Until *u = q.until; String *i = u.i; String *go = q.go; String *jump = q.jump; BOOL jumps = go.length > 0; Val *ends = q.fork.values[0]; Array<Code *> *first = q.first; Array<Code *> *after = q.after;
     Sweep *w = [Sweeping sweep:i set:[Sweeping set:b but:i] signs:signs pairs:pairs];
     if (![w rests:u.end]) { return nil; }
     // what a round names first, by what it is
     MutableArray<NewName *> *names = [MutableArray array];
     for (Code *s in first) {
-        if (s.kind != SetCode || [s.name isEqualToString:i] || (jumps && ([s.name isEqualToString:jump] || [s.name isEqualToString:go]))) { return nil; }
+        if (s.kind != SetCode || [q steers:s]) { return nil; }
         Val *now = [Renamed of:s.values[0] names:names]; [Renamed set:s.name to:now in:names];
     }
     MutableArray<String *> *moves = [MutableArray array]; MutableArray<Val *> *still = [MutableArray array];
@@ -966,7 +1064,7 @@
         // `break` is a jump of its own here: with all in variables each round waits for what the one before it found. In the loop itself that stays, as in a short array it is no
         // jump that the processor foresees
         MutableArray<Code *> *round = [MutableArray array]; [round addObject:[Asking whole:jump is:0]]; [round addObjectsFromArray:first];
-        MutableArray<Code *> *then = [fork.body mutableCopy]; [then addObject:[Code set:BoolNumber name:go to:[Val truth:NO]]];
+        MutableArray<Code *> *then = [q.fork.body mutableCopy]; [then addObject:[Code set:BoolNumber name:go to:[Val truth:NO]]];
         MutableArray<Code *> *or = [after mutableCopy]; [or addObject:[Asking word:i to:[Val make:WrapAdd of:now and:[Val count:1]]]]; [or addObject:[Code set:BoolNumber name:go to:close]];
         Val *here = [Val make:MathVal type:BoolNumber]; here.name = @"#seldom"; [here.parts addObject:ends]; [round addObject:[Swept when:here then:then otherwise:or]];
         // it goes on if it was not found, as there are more
