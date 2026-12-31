@@ -1,15 +1,17 @@
 // From one stack to another, on a Cortex-M0 or M3. `main` has the stack it always had, and each worker one of its own. `main` asks for the
 // exception PendSV to let a worker go on, and an interrupt asks for it to come back to `main`, whatever the worker is doing.
 //
-// Who goes on is not decided here but in `workers.wyv`: `[Turns next]` and `[Turns back]`.
+// Who goes on is not decided here but in `turns.wyv`: `[Turns next]` and `[Turns back]`. And when something goes wrong in a worker, only that one is
+// left where it is, and `[Turns failedAt:]` is told.
 .syntax unified
 .thumb
 
 .set WORKERS, 2
 .set ROOM, 1024                 // bytes for the stack of each
+.set CLOSED, 64                 // the lowest of them are nobody's
 
 .section .stacks, "aw", %nobits
-.balign 8
+.balign CLOSED
 stacks:
 .space WORKERS * ROOM
 
@@ -47,7 +49,28 @@ from_main:
     lsrs r0, r0, #8
     beq goes_on
 
-    // afresh: as if it had been interrupted just before the first instruction of `[Workers run:number]`
+    // the lowest bytes of each stack are closed, so that one which needs more fails and does not write over the next. A Cortex-M0 has
+    // no unit that guards memory, and says so here
+    ldr r0, =0xE000ED90
+    ldr r1, [r0]
+    lsrs r1, r1, #8
+    uxtb r1, r1
+    cmp r1, #0
+    beq afresh
+    str r4, [r0, #8]            // which region: one for each worker
+    ldr r1, =stacks - ROOM
+    ldr r2, =ROOM
+    muls r2, r4, r2
+    adds r1, r1, r2
+    str r1, [r0, #12]
+    ldr r1, =0x1000000B         // no access for anybody, 64 bytes, and on
+    str r1, [r0, #16]
+    movs r1, #5                 // the unit is on, and all other memory is as before
+    str r1, [r0, #4]
+    dsb
+    isb
+afresh:
+    // as if it had been interrupted just before the first instruction of `[Workers run:number]`
     ldr r1, =stacks
     ldr r2, =ROOM
     muls r2, r4, r2
@@ -106,6 +129,35 @@ to_main:
     mov r10, r2
     mov r11, r3
     pop {r4-r7, pc}
+
+// A check that failed, or a worker that has used up its stack. In `main` or in an interrupt it stops everything, as without this file.
+.thumb_func
+.global failed
+failed:
+    mov r0, lr
+    movs r1, #4
+    tst r0, r1
+    bne in_worker
+    ldr r0, =stopped
+    bx r0
+in_worker:
+    cpsie i                     // it may have been where interrupts wait
+    movs r0, #0                 // where it was, or 0 if it has used up its stack
+    mrs r1, psp
+    ldr r2, =current
+    ldr r2, [r2]
+    ldr r3, =ROOM
+    muls r2, r3, r2
+    ldr r3, =stacks - ROOM + CLOSED
+    adds r2, r2, r3
+    cmp r1, r2
+    blo tell
+    ldr r0, [r1, #24]
+tell:
+    bl Turns_failedAt_
+    b to_main
+
+.ltorg
 
 // The work is done, and the kernel does not let this one go on again.
 .thumb_func
