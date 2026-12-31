@@ -3,8 +3,8 @@
 #include <string.h>
 #include <time.h>
 typedef uint64_t U; typedef double D; static D x[4096],y[4096],w[4096];
-#define V(n) void n##_before(const D*,D*,U); void n##_after(const D*,D*,U); __attribute__((noinline)) static void n##_c(const D*restrict x,D*restrict y,U n)
-#define F(n) D n##_before(const D*,U); D n##_after(const D*,U); __attribute__((noinline)) static D n##_c(const D*x,U n)
+#define V(k) void k##_before(const D*,D*,U); void k##_after(const D*,D*,U); __attribute__((noinline)) static void k##_c(const D*restrict x,D*restrict y,U n)
+#define F(k) D k##_before(const D*,U); D k##_after(const D*,U); __attribute__((noinline)) static D k##_c(const D*x,U n)
 F(dot){D s=0;for(U i=0;i<n;i++)s+=x[i]*(D)i;return s;}
 F(chain){D s=0;for(U i=0;i<n;i++)s+=x[i]*(D)i;return s;}
 F(row){D s=0;for(U j=0;j<n;j++)s+=x[j]/((3.0+(D)j)*(3.0+(D)j+1.0)*0.5+4.0);return s;}
