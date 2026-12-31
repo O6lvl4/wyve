@@ -1134,21 +1134,21 @@
         return;
     }
     [self expect:@"["];
-    BOOL twice = [self took:@"["]; Token m = [self next]; BOOL made = [m isWord:@"Wyve$MutableDictionary"];
+    BOOL twice = [self took:@"["]; Token m = [self next]; BOOL made = [m isWord:@"Wyve$MutableDictionary"]; Expr *many = [Flow number:0];
     if (made && [self is:@"<"]) { made = [[self holds:YES] isEqualToString:type]; }
     if (made) {
         String *how = [self name:@"`dictionary`"];
         if (twice && [how isEqualToString:@"alloc"]) { [self expect:@"]"]; made = [[self name:@"`init`"] isEqualToString:@"init"]; }
         else {
-            // it grows as it has to: how many there will be is no more than a hint, which is worked out for nothing
+            // it grows as it has to: how many there will be is no more than a hint
             BOOL sized = [how isEqualToString:@"dictionaryWithCapacity"];
-            if (!twice && sized) { [self expect:@":"]; [self expression]; }
+            if (!twice && sized) { [self expect:@":"]; many = [self expression]; }
             made = !twice && (sized || [how isEqualToString:@"dictionary"] || [how isEqualToString:@"new"]);
         }
     }
     if (!made) { [self wrong:[String stringWithFormat:@"`%@` needs `[Wyve$MutableDictionary<%@> dictionary]`", x, type] line:m.line]; }
     [self expect:@"]"]; [self expect:@";"];
-    [out addObject:[Stmt make:GrowingStmt type:of name:x of:[Flow number:0] line:line]];
+    [out addObject:[Stmt make:GrowingStmt type:of name:x of:many line:line]];
 }
 - (void)fixedDictionary:(UInteger)line into:(MutableArray<Stmt *> *)out
 {

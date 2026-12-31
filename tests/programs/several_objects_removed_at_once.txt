@@ -1,0 +1,73 @@
+# `[xs removeObjectsInArray:ys]` of arrays of objects: the same ones go, or those that the `isEqual:` of the type says are equal. The compiler in Rattle refuses it.
+== begins
+@interface A : Object
+@property int n;
+@end
+@implementation A
+@end
+@interface Card : Object
+@property int n;
+@property int i;
+@end
+@implementation Card
+- (BOOL)isEqual:(Card *)o { Print(@"%d?%d ", self.i, o.i); return self.n == o.n; }
+@end
+@interface Hand : Object
+@property (strong) MutableArray<Card *> *cards;
+@end
+@implementation Hand
+@end
+@protocol Shape
+@property int n;
+@end
+@interface Dot : Object <Shape>
+@property int n;
+@end
+@implementation Dot
+@end
+@interface T
++ (MutableArray<A *> *)to:(int)n;
++ (Card *)card:(int)i n:(int)n;
++ (void)show:(Array<A *> *)xs;
++ (void)cards:(Array<Card *> *)xs;
+@end
+@implementation T
++ (MutableArray<A *> *)to:(int)n { MutableArray<A *> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { A *a = [A new]; a.n = i; [xs addObject:a]; } return xs; }
++ (Card *)card:(int)i n:(int)n { Card *c = [Card new]; c.i = i; c.n = n; return c; }
++ (void)show:(Array<A *> *)xs { for (A *a in xs) { Print(@"%d ", a.n); } Log(@"of %zu", xs.count); }
++ (void)cards:(Array<Card *> *)xs { Print(@"| "); for (Card *a in xs) { Print(@"%d ", a.i); } Log(@"of %zu", xs.count); }
+@end
+int main() {
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    MutableArray<A *> *xs = [T to:6]; MutableArray<A *> *ys = [MutableArray array]; [ys addObject:xs[4]]; [ys addObject:xs[1]]; [xs addObject:xs[1]];
+    [xs removeObjectsInArray:ys]; [T show:xs]; [xs removeObjectsInArray:[T to:6]]; [T show:xs]; [xs removeObjectsInArray:@[xs[0], xs[3]]]; [T show:xs];
+    [xs removeObjectsInArray:[xs copy]]; [T show:xs]; [xs removeObjectsInArray:ys]; [T show:xs]; [ys removeObjectsInArray:ys]; [T show:ys];
+-- gives
+0 2 3 5 of 4
+0 2 3 5 of 4
+2 3 of 2
+of 0
+of 0
+of 0
+== run 0 a.wyv
+    Hand *h = [Hand new]; h.cards = [MutableArray array]; for (int i = 0; i < 5; i++) { [h.cards addObject:[T card:i n:i % 3]]; }
+    [h.cards removeObjectsInArray:@[[T card:9 n:1]]]; [T cards:h.cards];
+    [h.cards removeObjectsInArray:@[h.cards[0]]]; [T cards:h.cards];
+    [h.cards removeObjectsInArray:h.cards]; [T cards:h.cards];
+-- gives
+4?9 3?9 2?9 1?9 0?9 | 0 2 3 of 3
+3?0 2?0 | 2 of 1
+| of 0
+== run 0 a.wyv
+    MutableArray<id<Shape>> *all = [MutableArray array]; for (int i = 0; i < 4; i++) { Dot *d = [Dot new]; d.n = i; [all addObject:d]; }
+    [all removeObjectsInArray:@[all[2], all[0]]]; for (id<Shape> s in all) { Print(@"%d ", s.n); } Log(@"");
+-- gives
+1 3 
+== check 1 a.wyv
+    Array<A *> *xs = [T to:2]; [xs removeObjectsInArray:xs];
+-- gives
+error: an `Array<A *> *` does not change: `MutableArray<A *> *` is one that does
+  --> @/a.wyv:39

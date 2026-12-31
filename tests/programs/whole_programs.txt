@@ -609,6 +609,17 @@ example.org 80 7 none
 -- gives
 1 1; 1 0 | 89 55; 55 34
 0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50
+== run 0 tests/dictionary_removals.wyv
+-- gives
+16000 steps, up to 159 keys, 0 wrong
+== run 0 tests/dictionary_capacity.wyv
+-- gives
+25597 keys are left
+0 wrong
+== run 0 tests/dictionary_numbers.wyv
+-- gives
+asked 28807 times, 0 wrong
+4 2 4
 == run 0 tests/sorting_kinds.wyv
 -- gives
 16383: 0 are at another place

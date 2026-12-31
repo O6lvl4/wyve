@@ -1,0 +1,70 @@
+// Keys go from dictionaries and sets in variables, and the others are asked for by their number, in order, in a loop, by a method and in a copy, each
+// right after that and at other times. Two plain arrays say what is right.
+@interface Pair : Struct
+@property Integer a;
+@property String *name;
+@end
+@implementation Pair
+@end
+@interface Ask
++ (Integer)sum:(Dictionary<String *, Integer> *)d;
++ (void)drop:(String *)key from:(MutableDictionary<String *, Integer> *)d;
++ (UInteger)find:(String *)key in:(Array<String *> *)keys;
+@end
+@implementation Ask
++ (Integer)sum:(Dictionary<String *, Integer> *)d { Integer s = 0; UInteger i = 0; for (String *k in d) { i += 1; s += (Integer)i * d[k] + (Integer)k.length; } return s; }
++ (void)drop:(String *)key from:(MutableDictionary<String *, Integer> *)d { [d removeObjectForKey:key]; }
++ (UInteger)find:(String *)key in:(Array<String *> *)keys { for (UInteger i = 0; i < keys.count; i++) { if ([keys[i] isEqualToString:key]) { return i; } } return keys.count; }
+@end
+int main(void)
+{
+    UInteger wrong = 0; UInteger asked = 0; Int64 st = 11;
+    for (int round = 0; round < 60; round++) { @autoreleasepool {
+        MutableArray<String *> *keys = [MutableArray array]; MutableArray<Integer> *values = [MutableArray array];
+        MutableDictionary<String *, Integer> *d = [MutableDictionary dictionary]; MutableDictionary<String *, Pair> *pairs = [MutableDictionary dictionary];
+        MutableDictionary<String *, String *> *names = [MutableDictionary dictionary];
+        Int64 range = round % 3 == 0 ? 5 : round % 3 == 1 ? 50 : 400;
+        for (int step = 0; step < 500; step++) {
+            st = (st * 1103515245 + 12345) & 2147483647; Int64 what = (st >> 8) % 100; Int64 n = (st >> 12) % range;
+            String *key = n == 0 ? @"" : [String stringWithFormat:@"key%lld", n]; UInteger at = [Ask find:key in:keys];
+            if (what < 45) {
+                if (at == keys.count) { [keys addObject:key]; [values addObject:(Integer)step]; } else { values[at] = (Integer)step; }
+                d[key] = (Integer)step; Pair p = [Pair new]; p.a = (Integer)step; p.name = key; pairs[key] = p; names[key] = [String stringWithFormat:@"%d", step];
+            } else if (what < 70) {
+                if (at < keys.count) { [keys removeObjectAtIndex:at]; [values removeObjectAtIndex:at]; }
+                [d removeObjectForKey:key]; [pairs removeObjectForKey:key]; [names removeObjectForKey:key];
+            } else if (what < 80 && keys.count > 0) {
+                // the oldest goes
+                String *first = [[d keyAtIndex:0] copy]; if (![first isEqualToString:keys[0]] || ![[pairs keyAtIndex:0] isEqualToString:first]) { wrong += 1; }
+                [d removeObjectForKey:first]; [pairs removeObjectForKey:first]; [names removeObjectForKey:first]; [keys removeObjectAtIndex:0]; [values removeObjectAtIndex:0];
+            } else if (what < 86 && keys.count > 0) {
+                // the last one goes
+                UInteger last = keys.count - 1; String *newest = [[d keyAtIndex:last] copy]; if (![newest isEqualToString:keys[last]]) { wrong += 1; }
+                [d removeObjectForKey:newest]; [pairs removeObjectForKey:newest]; [names removeObjectForKey:newest]; [keys removeLastObject]; [values removeLastObject];
+            } else if (what < 88 && at < keys.count) {
+                // a method takes it away
+                [Ask drop:key from:d]; [pairs removeObjectForKey:key]; [names removeObjectForKey:key]; [keys removeObjectAtIndex:at]; [values removeObjectAtIndex:at];
+            } else if (what == 88) {
+                while (d.count > 3) { String *k = [[d keyAtIndex:1] copy]; [d removeObjectForKey:k]; [pairs removeObjectForKey:k]; [names removeObjectForKey:k]; [keys removeObjectAtIndex:1]; [values removeObjectAtIndex:1]; }
+            }
+            if (d.count != keys.count || pairs.count != keys.count || names.count != keys.count) { wrong += 1; continue; }
+            if (keys.count == 0) { continue; }
+            UInteger i = (UInteger)((st >> 4) % (Int64)keys.count); asked += 1;
+            if (![[d keyAtIndex:i] isEqualToString:keys[i]] || [d valueAtIndex:i] != values[i] || [pairs valueAtIndex:i].a != values[i] || ![[pairs valueAtIndex:i].name isEqualToString:keys[i]]) { wrong += 1; }
+            if (what % 9 == 0) {
+                Integer s = 0; for (UInteger j = 0; j < keys.count; j++) { s += (Integer)(j + 1) * values[j] + (Integer)keys[j].length; }
+                if ([Ask sum:d] != s) { wrong += 1; }
+            }
+            if (what % 11 == 0) {
+                Array<UInteger> *order = [d indexesSortedByValue]; Integer before = -1; if (order.count != keys.count) { wrong += 1; }
+                for (UInteger o in order) { Integer v = [d valueAtIndex:o]; if (v < before || v != values[o]) { wrong += 1; } before = v; }
+            }
+            if (what % 13 == 0) { UInteger j = 0; for (String *k in names) { if (![k isEqualToString:keys[j]] || ![names[k] isEqualToString:[String stringWithFormat:@"%d", (int)values[j]]]) { wrong += 1; } j += 1; } }
+        }
+    } }
+    Log(@"asked %zu times, %zu wrong", asked, wrong);
+    // the numbers are those of the keys that are left
+    MutableDictionary<String *, Integer> *few = [MutableDictionary dictionary]; for (int i = 0; i < 5; i++) { few[[String stringWithFormat:@"%d", i]] = (Integer)i; }
+    [few removeObjectForKey:@"1"]; Log(@"%zu %@ %@", few.count, [few keyAtIndex:1], [few keyAtIndex:3]);
+    return 0;
+}

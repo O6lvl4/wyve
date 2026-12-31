@@ -1,5 +1,5 @@
-// An array that is made without zeros, where nobody can see it: what is behind the last element
-// must still be 0 for a method that gets the array with a length of its own.
+// A method that gets an array with a length of its own never sees what is behind the last element: it stops there, also where the array has room for
+// more, in memory that was used before. `room_behind none`, `some` and `more` ask for that. `own` does not, and works.
 
 @interface Behind
 @bounds(a: n)
@@ -51,7 +51,7 @@
     return [Behind sum:v count:v.count + 1];
 }
 
-// nobody else gets this one, and it needs no zeros
+// nobody else gets this one
 + (int)own:(int)k
 {
     MutableArray<int> *v = [MutableArray arrayWithCapacity:(UInteger)k];
@@ -64,15 +64,11 @@
 
 int main(void)
 {
-    for (int r = 0; r < 3; r++) {
-        for (int way = 0; way < 4; way++) {
-            int was = 0;
-            @autoreleasepool { was = [Behind used]; }
-            @autoreleasepool {
-                int now = way == 0 ? [Behind none:16] : way == 1 ? [Behind some:16] : way == 2 ? [Behind more:16] : [Behind own:16];
-                Log(@"%d %d", was, now);
-            }
-        }
+    Array<String *> *given = ProcessInfo.arguments; String *way = given.count > 1 ? given[1] : @"own"; int was = 0;
+    @autoreleasepool { was = [Behind used]; }
+    @autoreleasepool {
+        int now = [way isEqualToString:@"none"] ? [Behind none:16] : [way isEqualToString:@"some"] ? [Behind some:16] : [way isEqualToString:@"more"] ? [Behind more:16] : [Behind own:16];
+        Log(@"%d %d", was, now);
     }
     return 0;
 }
