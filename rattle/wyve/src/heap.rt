@@ -3043,6 +3043,9 @@ impl Program {
             if k.size > 4096 {
                 return unsupported(c.line, format!("more than 4096 bytes in an object: `{}` has {}", c.name, k.size));
             }
+            if let Some(d) = self.impls.iter().filter(|i| i.0 == c.name).flat_map(|i| i.1.iter()).find(|d| d.0.method && d.0.selector == "dealloc") {
+                return wrong(d.0.line, format!("`dealloc` of `{}` would never be called: give it a method as `- (void)close;`, and call that when you are done with it. Only an object of C, a `CObject`, has a `dealloc`", c.name));
+            }
             for p in k.places.iter() {
                 let set = setter_of(&p.name);
                 let own = self.impls.iter().filter(|i| i.0 == c.name).flat_map(|i| i.1.iter()).find(|d| d.0.method && (d.0.selector == p.name || d.0.selector == set));
