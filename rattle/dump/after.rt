@@ -1,10 +1,10 @@
-//! `dump after <folder> <file>…`: what is done with a program once its functions are checked, for `Unused.wyv`, `Alone.wyv`, `Threads.wyv` and
-//! `Wide.wyv` to be held against. `<n>.after.before` has the program, and the same some more times with a few of its functions changed at
+//! `dump after <folder> <file>…`: what is done with a program once its functions are checked, for `Unused.wyv`, `Alone.wyv`, `Threads.wyv`,
+//! `Wide.wyv` and `Facts.wyv` to be held against. `<n>.after.before` has the program, and the same some more times with a few of its functions changed at
 //! random, as `dump proved` does. `<n>.after.after` has for each of these what every one of the steps makes of it, only that which the step can change.
 
 use crate::proved::{changed, definitions, widened, Dice};
 use crate::stages::*;
-use crate::typed::fun;
+use crate::typed::{code, fun};
 use std::fs;
 use wyve::load::Files;
 use wyve::parallel::shared_out;
@@ -53,6 +53,16 @@ fn shared(p: &Prog, out: &mut Out) {
     });
 }
 
+/// What the first step of the optimizer makes of each function
+fn facts(p: &Prog, out: &mut Out) {
+    all(p, out, &|(name, d), o| {
+        text(name, o);
+        if let Def::Fun(f) = d {
+            code(&wyve::opt::told_facts(&f.body), o);
+        }
+    });
+}
+
 pub fn written(folder: &str, at: usize, path: &str) {
     let mut files = Files::none();
     if files.load(path).is_err() {
@@ -94,6 +104,11 @@ pub fn written(folder: &str, at: usize, path: &str) {
         match shared_out(q.clone()) {
             Ok(q) => shared(&q, &mut after),
             Err(ms) => after.push(mistakes(&ms).trim_end_matches('\n').to_string()),
+        }
+        // changed ones tell nothing more about it
+        if k == 0 {
+            text("== facts", &mut after);
+            facts(&q, &mut after);
         }
     }
     // a few functions with the type that only a machine with 32 bits has

@@ -61,10 +61,10 @@ fn below_of(c: &Val) -> Option<(&String, &String)> {
     None
 }
 
-/// `x + k` or `x - k`: by how much it differs from `x`.
+/// `x + k` or `x - k`: by how much it differs from `x`, if that is not so much that nobody counts with it.
 fn step(x: &str, e: &Val) -> Option<i128> {
     if let Val::Bin(_, op, a, k) = e {
-        if let (true, Val::Lit(_, k)) = (is_var(a, x), &**k) {
+        if let (true, Val::Lit(_, k @ 0..=0xffff_ffff)) = (is_var(a, x), &**k) {
             return match op {
                 Op::Add => Some(*k as i128),
                 Op::Sub => Some(-(*k as i128)),
