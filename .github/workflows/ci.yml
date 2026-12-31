@@ -119,7 +119,8 @@ jobs:
           name: rattle-bin
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # not 22: on x86 that one itself stops, half of the time, in a program that takes much memory (tests/sorting_many.wyv)
+          node-version: 24
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: |
           rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -t wasm32-wasip1; rustup default 1.100.0
@@ -139,7 +140,7 @@ jobs:
           name: rattle-bin
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: |
           rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -c clippy -c rustfmt -t wasm32-wasip1 -t aarch64-unknown-linux-musl
