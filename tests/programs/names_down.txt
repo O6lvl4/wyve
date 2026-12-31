@@ -1,0 +1,110 @@
+# names down
+== begins
+@interface Q : Struct
+@property MutableArray<MutableArray<String *> *> *rows;
+@property MutableArray<String *> *names;
+@property Array<String *> *kept;
+@end
+@implementation Q
+@end
+@interface W : Struct
+@property MutableArray<Q> *qs;
+@end
+@implementation W
+@end
+@interface T
++ (void)all:(Array<String *> *)xs;
+@end
+@implementation T
++ (void)all:(Array<String *> *)xs { Log(@"%@", [xs componentsJoinedByString:@"+"]); }
+@end
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Log(@"%@ %zu %@", v[0].qs[0].names[1], v[0].qs[0].names.count, v[0].qs[i].names.lastObject); return 0; }
+-- gives
+m 2 m
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].rows addObject:@[@"e"]]; Log(@"%zu %@", v[0].qs[0].rows.count, v[0].qs[0].rows[1][0]); return 0; }
+-- gives
+2 e
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; v[0].qs[0].names = @[@"x", @"y", @"z"]; [T all:v[0].qs[0].names]; return 0; }
+-- gives
+x+y+z
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Log(@"%d %@ %zu", [v[0].qs[0].names containsObject:@"m"], [v[0].qs[0].names componentsJoinedByString:@"-"], v[0].qs[0].names[1].length); return 0; }
+-- gives
+1 n-m 1
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Q c = v[0].qs[0]; [c.names addObject:@"o"]; Log(@"%zu %zu", c.names.count, v[0].qs[0].names.count); return 0; }
+-- gives
+3 2
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; String *s = v[0].qs[0].rows[0][1]; v[0].qs[0].rows[0][1] = @"q"; Log(@"%@", s); return 0; }
+-- gives
+b
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].names addObject:@"o"]; v[0].qs[i].names[0] = @"zz"; [T all:v[0].qs[0].names]; return 0; }
+-- gives
+zz+m+o
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; for (String *s in v[0].qs[0].rows[0]) { Print(@"%@,", s); } Log(@""); return 0; }
+-- gives
+a,b,
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; v[0].qs[0].rows[0] = @[@"x"]; [T all:v[0].qs[0].rows[0]]; return 0; }
+-- gives
+x
+== run 1 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; v[0].qs[0].kept[0] = @"z"; return 0; }
+-- gives
+error: this array does not change; make the property a `MutableArray<String *>`
+  --> @/a.wyv:19
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; v[0].qs[0].names = q.names; [v[0].qs[0].names addObject:@"r"]; Log(@"%zu %zu", v[0].qs[0].names.count, q.names.count); return 0; }
+-- gives
+3 2
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Log(@"%@ %@", v[0].qs[0].rows.lastObject[0], v[0].qs[0].rows[0].lastObject); return 0; }
+-- gives
+a b
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].names removeObjectAtIndex:0]; [v[0].qs[0].names insertObject:@"p" atIndex:i]; [T all:v[0].qs[0].names]; return 0; }
+-- gives
+p+m
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; for (Array<String *> *r in v[0].qs[0].rows) { for (String *s in r) { Print(@"%@,", s); } } Log(@""); return 0; }
+-- gives
+a,b,
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [d[@"x"].qs[0].names addObject:@"o"]; d[@"x"].qs[0].names[0] = @"zz"; [T all:d[@"x"].qs[0].names]; return 0; }
+-- gives
+zz+m+o
+== run 1 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].kept addObject:@"z"]; return 0; }
+-- gives
+error: this array does not change; make the property a `MutableArray<String *>`
+  --> @/a.wyv:19
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; if ([v[0].qs[0].names[0] isEqualToString:@"n"]) { Log(@"%@", [v[0].qs[0].names[0] uppercaseString]); } return 0; }
+-- gives
+N
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].rows[0] addObject:@"c"]; v[0].qs[0].rows[0][1] = @"dd"; [T all:v[0].qs[0].rows[0]]; return 0; }
+-- gives
+a+dd+c
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; for (String *s in v[0].qs[0].names) { Print(@"%@,", s); } Log(@""); return 0; }
+-- gives
+n,m,
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Array<String *> *r = v[0].qs[0].names; [v[0].qs[0].names removeAllObjects]; Log(@"%zu %zu", r.count, v[0].qs[0].names.count); return 0; }
+-- gives
+2 0
+== run stops a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Log(@"%@", v[0].qs[0].names[9]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].names removeObject:@"n"]; [v[0].qs[0].names removeLastObject]; Log(@"%zu", v[0].qs[0].names.count); return 0; }
+-- gives
+0

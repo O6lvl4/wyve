@@ -1,0 +1,80 @@
+# wider types
+== run 0 tests/widening.wyv
+-- gives
+3.00000000000000000 0.00000000000000000 3.50000000000000000 1.10000002384185791 1.21000003814697266 1.000000 -2.000000
+14 5000000007 7
+11.00000023841857910 1 0 1
+14.00000000000000000 5000000007 0.400000 2.000000
+3 198 99.000000 1
+1.000000 2.000000 9
+3 4 9
+3.000000 0.33333333333333331 5.000000 0.000000 3.000000 20000000000
+1.000000 4.500000
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; float g = a; return 0; }
+-- gives
+error: `a` is int, but float is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; float g = d; return 0; }
+-- gives
+error: `d` is double, but float is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; int g = l; return 0; }
+-- gives
+error: `l` is Int64, but int is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; int g = u; return 0; }
+-- gives
+error: `u` is UInteger, but int is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; u = u + a; return 0; }
+-- gives
+error: `a` is int, but UInteger is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; if (u > -1) a = 1; return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; int g = 1.5; return 0; }
+-- gives
+error: this expression is not int
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; a += 1.5; return 0; }
+-- gives
+error: this expression is not int
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; double g = b; return 0; }
+-- gives
+error: `b` is BOOL, but double is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; double g = l; return 0; }
+-- gives
+error: `l` is Int64, but double is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; float g = 16777217; return 0; }
+-- gives
+error: no `float` is exactly 16777217
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; Byte g = c + 1; return 0; }
+-- gives
+error: Byte has no arithmetic: this is an `int`, and `(Byte)(…)` around it makes a byte of it
+  --> @/a.wyv:1
+== run stops a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; xs[a - 9] = 1; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int a = 7; UInteger u = 3; double d = 2.5; Int64 l = 9; int xs[4]; BOOL b = YES; Byte c = 65; Log(@"%d", xs[a]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

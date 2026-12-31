@@ -1,0 +1,122 @@
+# UInt32
+== run 0 tests/uint32.wyv
+-- gives
+4000000000 4000000000 4000000000 ee6b2800 4000000000 4000000000 4000000000.0 4000000000.0
+3999999997 1333333333 1 250000000 0 4000000001
+1610612736 0 221
+1110 01
+3999999999 9
+4000000000 3
+3 3 4000000000 200
+4294967295 4294967295
+4000000003 4f9f2cab
+0 2 5 7 4000000000 4294967295 1382494551.5
+4294967295 1 2
+4000000000 1 b
+4000000000 3999999999 4000000000 4000000004
+3000000001
+4000000000 2
+4000000003
+3999999999
+three
+yes
+4000000000 ee6b2800|  4000000000|3   |
+0
+big seven many 102
+2 1 0
+== run 0 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 g = 7; UInt32 x = ~a; Log(@"%u %u %u %u %u %u", x, ~z, ~a & g, (a & g) ^ (~a & g), g + (~a & 255), ~(a | g)); x = ~x; Log(@"%u", x); return 0; }
+-- gives
+294967295 4294967295 7 7 262 294967288
+4000000000
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a + a; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = z - 1; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a * 2; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a / z; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a % z; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a >> 32; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)i; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)w; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; int x = (int)a; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; Byte x = (Byte)a; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)s; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)-1.0; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = -1; return 0; }
+-- gives
+error: `-1` does not fit `UInt32`, which is never below 0
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = 4294967296; return 0; }
+-- gives
+error: `4294967296` does not fit `UInt32`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = i; return 0; }
+-- gives
+error: `i` is int, but UInt32 is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; int x = a; return 0; }
+-- gives
+error: `a` is UInt32, but int is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = w; return 0; }
+-- gives
+error: `w` is Int64, but UInt32 is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; float x = a; return 0; }
+-- gives
+error: `a` is UInt32, but float is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = abs(a); return 0; }
+-- gives
+error: a `UInt32` is never below 0, so it needs no `abs`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a + i; return 0; }
+-- gives
+error: `i` is int, but UInt32 is needed here
+  --> @/a.wyv:1
+== run 0 a.wyv
+int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = c; x += 1; UInt64 y = x; Int64 v = x; double u = x; return 0; }
+-- gives

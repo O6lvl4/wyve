@@ -1,4 +1,4 @@
-// Files, standard input and the program's arguments. Tested by `files` in test.py.
+// Files, standard input and the program's arguments.
 
 @interface Text
 + (UInteger)lines:(String *)text;

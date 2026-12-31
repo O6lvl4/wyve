@@ -193,14 +193,34 @@ pub const POOL_LONG: &str = include_str!("sources/pool_long.ll");
 pub const POOL_SHORT: &str = include_str!("sources/pool_short.ll");
 /// Where it begins on Linux
 pub const POOL_WHOLE: &str = include_str!("sources/pool_whole.ll");
+pub const NEAR_REM: &str = include_str!("sources/near_rem.ll");
+pub const NEAR_REM_SHORT: &str = include_str!("sources/near_rem_short.ll");
 pub const POOL_RAW: &str = include_str!("sources/pool_raw.ll");
 pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
 pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");
 pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
+/// The sums of the rows of a table, with the mark of Arm or without
+pub fn table(arm: bool) -> &'static str {
+    if arm { include_str!("sources/table.ll") } else { include_str!("sources/table_plain.ll") }
+}
 /// The sum of a run of long numbers, with the mark of Arm or without
 pub fn tall(arm: bool) -> &'static str {
     if arm { include_str!("sources/tall.ll") } else { include_str!("sources/tall_plain.ll") }
+}
+/// The same for those that compare so with a number, in the words of LLVM: `sgt`
+pub fn tall_some(arm: bool, how: &str) -> String {
+    let t = if arm { include_str!("sources/tall_some.ll") } else { include_str!("sources/tall_some_plain.ll") };
+    t.replace("WHERE", how)
+}
+/// The sum of a run whose sums on the way are looked at, if there are vectors
+pub fn calm(vectors: bool, long: bool) -> &'static str {
+    match (vectors, long) {
+        (true, false) => include_str!("sources/calm.ll"),
+        (true, true) => include_str!("sources/tall_calm.ll"),
+        (false, false) => include_str!("sources/calm_none.ll"),
+        (false, true) => include_str!("sources/tall_calm_none.ll"),
+    }
 }
 /// The same for products
 pub fn tall_dot(arm: bool) -> &'static str {

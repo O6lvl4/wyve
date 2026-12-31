@@ -1,4 +1,4 @@
-// Pairs of methods: `new…` in a form of Objective-C, and `plain…` in what it stands for. `forms_cost` in test.py wants the
+// Pairs of methods: `new…` in a form of Objective-C, and `plain…` in what it stands for. a session of `tests/sessions/read_by_clang.txt` wants the
 // first to be no worse than the second once LLVM is through with it.
 @interface Ball : Struct
 @property (nonatomic) int x;

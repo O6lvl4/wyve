@@ -1,0 +1,37 @@
+# arrays of strings in braces
+== run quick 0 tests/braces.wyv
+-- gives
+a 3 b
+a a 1 2
+2 1
+2 1
+x s 2
+v 4 0
+w 1
+k9 1
+x
+x
+x
+x
+x s
+2
+2
+3 z
+== run 0 tests/braces.wyv
+-- gives
+a 3 b
+a a 1 2
+2 1
+2 1
+x s 2
+v 4 0
+w 1
+k9 1
+x
+x
+x
+x
+x s
+2
+2
+3 z

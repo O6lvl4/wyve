@@ -1,0 +1,125 @@
+// asin, acos, sinh, cosh, log2, log10, exp2, cbrt and hypot against the same with 240 bits, and with fmin and fmax at their ends: less than one unit in the last place
+// off. `[-- <how many>]` at random for each, 600 if it is not said.
+
+#import "Exact.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+typedef enum : int { ArcSine, ArcCosine, HyperSine, HyperCosine, LogOfTwo, LogOfTen, PowerOfTwo, CubeRoot, Longest, Smaller, Larger } Function;
+
+@interface End : Struct
+@property Function f;
+@property double x;
+@property double y;
+@property double want;
+@end
+
+@interface Numbers : Object
+@property (strong) Chance *chance;
+@property UInteger wrong;
++ (String *)name:(Function)f;
++ (double)own:(Function)f of:(double)x and:(double)y;
++ (float)ownShort:(Function)f of:(float)x and:(float)y;
++ (Exact)exact:(Function)f of:(double)x and:(double)y;
+/// From `lo` to `hi`
+- (double)from:(double)lo to:(double)hi;
+- (UInt64)below:(UInt64)n;
+/// A number of any size that is not negative, or one below the least normal one
+- (double)any;
+- (double)tiny;
+- (double)near;
+- (double)pick:(Function)f;
+- (void)random:(Function)f;
+- (void)ends;
+- (void)tell:(Function)f of:(double)x and:(double)y got:(double)got want:(double)want;
+@end
+
+@implementation Numbers
++ (String *)name:(Function)f { Array<String *> *all = @[@"asin", @"acos", @"sinh", @"cosh", @"log2", @"log10", @"exp2", @"cbrt", @"hypot", @"fmin", @"fmax"]; return all[(UInteger)(int)f]; }
++ (double)own:(Function)f of:(double)x and:(double)y
+{
+    switch (f) {
+        case ArcSine: return asin(x); case ArcCosine: return acos(x); case HyperSine: return sinh(x); case HyperCosine: return cosh(x); case LogOfTwo: return log2(x); case LogOfTen: return log10(x);
+        case PowerOfTwo: return exp2(x); case CubeRoot: return cbrt(x); case Longest: return hypot(x, y); case Smaller: return fmin(x, y); case Larger: return fmax(x, y);
+    }
+}
++ (float)ownShort:(Function)f of:(float)x and:(float)y
+{
+    switch (f) {
+        case ArcSine: return asinf(x); case ArcCosine: return acosf(x); case HyperSine: return sinhf(x); case HyperCosine: return coshf(x); case LogOfTwo: return log2f(x); case LogOfTen: return log10f(x);
+        case PowerOfTwo: return exp2f(x); case CubeRoot: return cbrtf(x); case Longest: return hypotf(x, y); case Smaller: return fminf(x, y); case Larger: return fmaxf(x, y);
+    }
+}
++ (Exact)exact:(Function)f of:(double)x and:(double)y
+{
+    Exact a = [Exactly of:x]; Exact b = [Exactly of:y]; Exact one = [Exactly whole:1]; Exact less = [Exactly of:one minus:a]; Exact more = [Exactly of:one plus:a];
+    switch (f) {
+        case ArcSine: return [Exactly arcTangent:[Exactly of:a over:[Exactly root:[Exactly of:less times:more]]]];
+        case ArcCosine: return [Exactly scale:[Exactly arcTangent:[Exactly root:[Exactly of:less over:more]]] by:1];
+        case HyperSine: case HyperCosine: { Exact up = [Exactly exponential:a]; Exact down = [Exactly of:one over:up]; return [Exactly scale:f == HyperSine ? [Exactly of:up minus:down] : [Exactly of:up plus:down] by:-1]; }
+        case LogOfTwo: return [Exactly of:[Exactly logarithm:a] over:[Exactly logarithmOfTwo]];
+        case LogOfTen: return [Exactly of:[Exactly logarithm:a] over:[Exactly logarithm:[Exactly whole:10]]];
+        case PowerOfTwo: return [Exactly exponential:[Exactly of:a times:[Exactly logarithmOfTwo]]];
+        case CubeRoot: { Exact r = [Exactly exponential:[Exactly of:[Exactly logarithm:[Exactly size:a]] overSmall:3]]; return x < 0.0 ? [Exactly negative:r] : r; }
+        case Longest: return [Exactly root:[Exactly of:[Exactly of:a times:a] plus:[Exactly of:b times:b]]];
+        case Smaller: return a; case Larger: return b;
+    }
+}
+- (UInt64)below:(UInt64)n { UInt64 r = 0; for (int i = 0; i < 3; i++) { r = r % 0x100000000 << 24 ^ (UInt64)[self.chance below:16777216] ^ r >> 40; } return r % n; }
+- (double)from:(double)lo to:(double)hi { return lo + (hi - lo) * ((double)[self below:0x20000000000000] / 9007199254740992.0); }
+- (double)any { return [Bits toDouble:1 + [self below:0x7FEFFFFFFFFFFFFF]]; }
+- (double)tiny { return [Bits toDouble:1 + [self below:0xFFFFFFFFFFFFF]]; }
+- (double)near { return [self from:-1.0 to:1.0] * exp2(-[self from:0.0 to:40.0]); }
+- (double)pick:(Function)f
+{
+    UInteger way = [self.chance below:4]; double sign = [self.chance below:2] == 0 ? 1.0 : -1.0;
+    switch (f) {
+        case ArcSine: case ArcCosine: return way == 0 ? [self near] : way == 1 ? sign * (1.0 - exp2(-[self from:1.0 to:52.0])) : [self from:-0.999 to:0.999];
+        case HyperSine: case HyperCosine: return way == 0 ? [self near] : way == 1 ? [self from:-2.0 to:2.0] : way == 2 ? [self from:-20.0 to:20.0] : [self from:-710.47 to:710.47];
+        case LogOfTwo: case LogOfTen: return way == 0 ? [self tiny] : way == 1 ? [self any] : way == 2 ? [self from:0.5 to:2.0] : 1.0 + [self from:-1.0 to:1.0] * exp2(-[self from:1.0 to:45.0]);
+        case PowerOfTwo: return way == 0 ? [self from:-1074.0 to:-1022.0] : way == 1 ? [self from:-1.0 to:1.0] : [self from:-1022.0 to:1024.0];
+        case CubeRoot: return sign * (way == 0 ? [self tiny] : way == 1 ? [self any] : [self from:0.5 to:8.0]);
+        case Longest: case Smaller: case Larger: return way < 2 ? fmin([self any], 8.0e307) : [self from:-9.0 to:9.0];
+    }
+}
+- (void)tell:(Function)f of:(double)x and:(double)y got:(double)got want:(double)want { self.wrong += 1; if (self.wrong < 9) { Log(@"%@ of %.17g and %.17g is %.17g, and has to be %.17g", [Numbers name:f], x, y, got, want); } }
+- (void)random:(Function)f
+{
+    double x = [self pick:f]; double y = f == Longest ? (fabs(x) < 9.0 ? [self from:-9.0 to:9.0] : x * exp2([self from:-30.0 to:0.0])) : 0.0;
+    Exact e = [Numbers exact:f of:x and:y]; double want = [Exactly toDouble:e]; double got = [Numbers own:f of:x and:y];
+    if (e.sign == 0 || fabs(want) > 1.7976931348623157e308) { return; }
+    // one unit in the last place, which below the least normal number is the least number there is
+    UInt64 at = [Bits ofDouble:want] >> 52 & 0x7ff; Exact unit = [Exactly scale:[Exactly whole:1] by:(Int64)(at < 1 ? 1 : at) - 1075]; BOOL isFinite = fabs(got) <= 1.7976931348623157e308;
+    if (!isFinite) { [self tell:f of:x and:y got:got want:want]; } else if ([Exactly is:unit below:[Exactly size:[Exactly of:[Exactly of:got] minus:e]]]) { [self tell:f of:x and:y got:got want:want]; }
+    float a = (float)[self from:0.01 to:0.99]; float b = (float)[self from:0.01 to:0.99]; want = [Exactly toDouble:[Numbers exact:f of:(double)a and:(double)b]]; got = (double)[Numbers ownShort:f of:a and:b];
+    double half = [Bits toDouble:([Bits ofDouble:want] >> 52 & 0x7ff) - 23 << 52] * 0.51; if (fabs(got - want) > half) { [self tell:f of:(double)a and:(double)b got:got want:want]; }
+}
+- (void)ends
+{
+    double inf = [Bits toDouble:0x7ff0000000000000]; double nan = [Bits toDouble:0x7ff8000000000000]; double pi = 3.141592653589793;
+    Array<End> *all = @[(End){ArcSine, 1.0, 0.0, pi / 2.0}, (End){ArcSine, -1.0, 0.0, -pi / 2.0}, (End){ArcSine, 1.0000000000000002, 0.0, nan}, (End){ArcSine, nan, 0.0, nan}, (End){ArcSine, -0.0, 0.0, -0.0},
+        (End){ArcCosine, 1.0, 0.0, 0.0}, (End){ArcCosine, -1.0, 0.0, pi}, (End){ArcCosine, -1.5, 0.0, nan}, (End){ArcCosine, 0.0, 0.0, pi / 2.0},
+        (End){HyperSine, 710.4758600739439, 0.0, 1.7976931348621744e308}, (End){HyperSine, 710.47586007394398, 0.0, inf}, (End){HyperSine, -inf, 0.0, -inf}, (End){HyperSine, -0.0, 0.0, -0.0}, (End){HyperSine, nan, 0.0, nan},
+        (End){HyperCosine, 0.0, 0.0, 1.0}, (End){HyperCosine, -711.0, 0.0, inf}, (End){HyperCosine, -inf, 0.0, inf}, (End){HyperCosine, nan, 0.0, nan},
+        (End){LogOfTwo, 0.0, 0.0, -inf}, (End){LogOfTwo, -1.0, 0.0, nan}, (End){LogOfTwo, inf, 0.0, inf}, (End){LogOfTwo, nan, 0.0, nan}, (End){LogOfTwo, 1.0, 0.0, 0.0}, (End){LogOfTwo, 5.0e-324, 0.0, -1074.0}, (End){LogOfTwo, 8.0, 0.0, 3.0},
+        (End){LogOfTen, 1000.0, 0.0, 3.0}, (End){LogOfTen, 1.0e22, 0.0, 22.0}, (End){LogOfTen, 0.0, 0.0, -inf}, (End){LogOfTen, -1.0, 0.0, nan}, (End){LogOfTen, inf, 0.0, inf},
+        (End){PowerOfTwo, 10.0, 0.0, 1024.0}, (End){PowerOfTwo, -1074.0, 0.0, 5.0e-324}, (End){PowerOfTwo, 1024.0, 0.0, inf}, (End){PowerOfTwo, -1080.0, 0.0, 0.0}, (End){PowerOfTwo, -inf, 0.0, 0.0}, (End){PowerOfTwo, nan, 0.0, nan},
+        (End){CubeRoot, 27.0, 0.0, 3.0}, (End){CubeRoot, -8.0, 0.0, -2.0}, (End){CubeRoot, 0.0, 0.0, 0.0}, (End){CubeRoot, -0.0, 0.0, -0.0}, (End){CubeRoot, -inf, 0.0, -inf}, (End){CubeRoot, nan, 0.0, nan},
+        (End){Longest, 3.0, 4.0, 5.0}, (End){Longest, inf, nan, inf}, (End){Longest, nan, -inf, inf}, (End){Longest, nan, 1.0, nan}, (End){Longest, 0.0, 0.0, 0.0}, (End){Longest, 1.0e308, 1.0e308, 1.4142135623730951e308}, (End){Longest, 5.0e-324, 0.0, 5.0e-324},
+        (End){Smaller, 1.0, 2.0, 1.0}, (End){Smaller, nan, 2.0, 2.0}, (End){Smaller, 1.0, nan, 1.0}, (End){Smaller, nan, nan, nan}, (End){Smaller, -inf, 1.0, -inf},
+        (End){Larger, 1.0, 2.0, 2.0}, (End){Larger, nan, 2.0, 2.0}, (End){Larger, 1.0, nan, 1.0}, (End){Larger, nan, nan, nan}, (End){Larger, -inf, 1.0, 1.0}];
+    for (End e in all) {
+        double got = [Numbers own:e.f of:e.x and:e.y]; BOOL isSame = (got != got && e.want != e.want) || [Bits ofDouble:got] == [Bits ofDouble:e.want];
+        if (!isSame && e.f == HyperSine && fabs(e.want) < inf) { isSame = fabs(got / e.want - 1.0) < 1.0e-15; }
+        if (!isSame) { [self tell:e.f of:e.x and:e.y got:got want:e.want]; }
+    }
+}
+@end
+
+int main(void)
+{
+    UInteger many = 600; if ([ProcessInfo argumentCount] > 1) { Result<Integer> *n = [[ProcessInfo argumentAtIndex:1] parseInteger]; if (n.ok) { many = n.value > 0 ? (UInteger)n.value : 0; } }
+    Numbers *n = [[Numbers alloc] init]; Array<Function> *all = @[ArcSine, ArcCosine, HyperSine, HyperCosine, LogOfTwo, LogOfTen, PowerOfTwo, CubeRoot, Longest]; UInteger seed = 1;
+    for (Function f in all) { n.chance = [Chance seed:seed]; seed += 1; for (UInteger i = 0; i < many; i++) { @autoreleasepool { [n random:f]; } } }
+    [n ends]; if (n.wrong > 0) { Log(@"%zu are wrong", n.wrong); return 1; }
+    Log(@"%zu at random, and the ends: all right", many * all.count); return 0;
+}

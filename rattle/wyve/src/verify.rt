@@ -96,7 +96,7 @@ impl Used {
                     self.reads.push((x.0.clone(), x.1.clone()));
                     self.touches.push((x.0.clone(), crate::packed::kind_of(&p.how)));
                 }
-                if let Some(x) = &p.to {
+                for x in p.written() {
                     self.writes.push((x.0.clone(), x.1.clone()));
                 }
             }

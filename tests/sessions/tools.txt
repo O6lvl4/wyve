@@ -1,0 +1,108 @@
+# Whole programs and tools: a debugger, a terminal, `--quick`, `peak`, and the tests that are scripts of their own
+== numbers that are written out are read to the nearest one, against `strtod` and `strtof`; also `sort`, and `csvsum` on a table made at random
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/reading.wyv --release -- 7 60000) > said 2>&1 || cat said
+== the functions of numbers are less than one unit in the last place off
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/numbers.wyv --release -- ) > said 2>&1 || cat said
+== what is in Foundation, line by line: what is missing here must not work by now
+$ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/foundation.wyv --release -- ) > said 2>&1 || cat said
+== the script that moves older sources over to names with nothing before them
+>> a.wyv
+WYV_ASSUME_NONNULL_BEGIN
+typedef WYV_ENUM(int, Color) { Red, Green };
+int main(void) { WYVByte q = '"'; WYVString *s = @"WYVString \" WYVByte"; WYVLog(@"%@ %d %d", s, (int)q, Green); return 0; }
+>> b.wyv
+@interface File
+@end
+int main(void) { BOOL b = [WYVFile isReadableFileAtPath:@"a"]; return 0; }
+$ wyvec run "$REPO/tools/drop_prefix.wyv" -- a.wyv > said || cat said; wyvec run a.wyv; cp b.wyv c.wyv; wyvec run "$REPO/tools/drop_prefix.wyv" -- b.wyv > said; echo $?; grep -c 'called File' said; cmp b.wyv c.wyv
+WYVString " WYVByte 34 1
+1
+1
+== `peak`: the counts are exact, and the speeds only have to make sense on any machine
+$ wyvec peak "$REPO/examples/saxpy.wyv" > said || cat said; grep -c '2 loads, 1 stores, 2 float operations per vector' said; awk '/ceiling for the mix/{ c = $5 } /  now,/{ n = $4 } END { if (!(n > 0 && n < c * 1.15)) print n " of " c }' said; wyvec peak "$REPO/tests/mixed.wyv" | grep skipped > /dev/null && echo "some are skipped"
+1
+some are skipped
+== on a terminal nothing waits: what was printed shows while the program still runs
+>> t.wyv
+int main(void) { Print(@"now"); UInteger i = 1; while (i != 0) { i = (i * 7 + 1) & 0xffff | 1; } return 0; }
+$ wyvec exe t.wyv -o p; if [ $(uname) = Darwin ]; then script -q /dev/null "$PWD/p" > shown < /dev/null & else script -qfc "$PWD/p" /dev/null > shown < /dev/null & fi; n=0; while [ $n -lt 300 ] && ! grep -q now shown; do sleep 0.1; n=$((n + 1)); done; grep -o now shown; pgrep -x -f "$PWD/p" > /dev/null && echo "it still runs"; pkill -x -f "$PWD/p"; wait; echo
+now
+it still runs
+
+== `--debug`: the same results, and nothing changed without it
+$ cp "$REPO/tests/debugged.wyv" .; wyvec exe debugged.wyv --debug -o p; { ./p; } 2> /dev/null; [ $? != 0 ] && echo stops; wyvec build debugged.wyv --program -o d.ll; grep -cE '!dbg|DILocation' d.ll
+4.5 11 4.0
+yvwyvewyve
+stops
+0
+? 1
+$ for f in examples/life examples/route examples/account examples/csvsum tests/variables tests/written; do wyvec exe "$REPO/$f.wyv" --debug -o q; wyvec exe "$REPO/$f.wyv" -o r; ./q > a 2>&1; x=$?; ./r > b 2>&1; [ $x = $? ] || echo "$f ends otherwise"; cmp a b; done
+> for f in saxpy align stencil matmul transpose; do wyvec build "$REPO/examples/$f.wyv" --program --debug -o k.ll; clang -O0 -Wno-override-module -c k.ll -o k.o; done
+== `--debug`: programs that wait
+$ for f in waits waits_deep waits_texts; do wyvec exe "$REPO/tests/$f.wyv" --debug -o q && wyvec exe "$REPO/tests/$f.wyv" -o r; ./q > a; ./r > b; cmp a b; done
+== mac: objects in LLDB
+>> team.wyv
+@interface Ball : Object
+@property int hits;
+@property (copy) String *name;
+@end
+@implementation Ball
+@end
+@interface Team : Object
+@property (strong) MutableArray<Ball *> *balls;
+@property double score;
+@end
+@implementation Team
+- (int)total
+{
+    int sum = 0;
+    for (Ball *b in self.balls) { sum += b.hits; }
+    return sum;
+}
+- (void)add:(int)hits { Ball *b = [[Ball alloc] init]; b.hits = hits; b.name = @"red"; [self.balls addObject:b]; }
+@end
+int main(void)
+{
+    Team *team = [[Team alloc] init]; team.balls = [MutableArray array]; team.score = 2.5;
+    for (int i = 0; i < 3; i++) { [team add:i + 5]; }
+    int n = [team total];
+    Log(@"%d", n);
+    return 0;
+}
+$ xcrun -f lldb > /dev/null 2>&1 || { echo "no lldb"; exit; }; wyvec exe team.wyv --debug -o p; printf '%s\n' "b team.wyv:18" "b team.wyv:15" "b team.wyv:25" run "p hits" "breakpoint disable 1" c "p self->score" "breakpoint disable 2" c "p team->balls->count" "p *team->balls->elements[1]" "frame variable n" "frame variable" quit > asks
+> xcrun lldb -b -s asks p > out 2> /dev/null; grep -A3 '^(lldb) [pf]' out | grep -vE '^\(lldb\)|^--|disabled' | sed 's/0x[0-9a-f]*/0x/'; grep -oE '`-\[Team [a-z:]+\]' out | sort -u
+(int) 5
+(double) 2.5
+(unsigned long) 3
+(Ball) {
+  name = (length = 3, characters = "red")
+  hits = 6
+(int) n = 18
+(Team *) team = 0x
+(unsigned long) i = 3
+(int) n = 18
+`-[Team add:]
+`-[Team total]
+== mac: lines and variables in LLDB
+$ xcrun -f lldb > /dev/null 2>&1 || { echo "no lldb"; exit; }; cp "$REPO/tests/debugged.wyv" .; wyvec exe debugged.wyv --debug -o p; printf '%s\n' "b debugged.wyv:10" "b debugged.wyv:22" "b debugged.wyv:29" "b debugged.wyv:47" "b debugged.wyv:50" run "p self.x" "p d" c c "p x[i]" "frame variable x" "breakpoint disable 2" c c "p total" "p i" "breakpoint disable 3" c "frame variable b xs whole part" "breakpoint disable 4" c "p part" c bt up "p k" "frame variable xs" quit > asks
+> xcrun lldb -b -s asks p > out 2> /dev/null; grep -A1 '^(lldb) p ' out | sed -nE 's/^\([^l].*\) (.*)$/\1/p'; for w in '(float[]) x = ([0] = 0, [1] = 2, [2] = 0)' '(Ball) b = (x = 4.5, hits = 1)' '(int[]) xs = ([0] = 7)' '(char[]) whole = "wyve"' '(char[]) part = "yv"'; do grep -qF "$w" out || echo "not shown: $w"; done; grep -oE 'frame #1: .*' out | grep -oE '\+\[Work pick:from:\] at debugged.wyv:31' | head -1; grep -oE 'frame #2: .*' out | grep -oE 'main at debugged.wyv:52' | head -1
+4.5
+1.5
+2
+0
+1
+"yvwyvewyve"
+5
++[Work pick:from:] at debugged.wyv:31
+main at debugged.wyv:52
+== what `run` makes, and `exe --quick`, prints what the fast one does and stops where it does
+$ here=$PWD; cd "$REPO"; grep -l 'int main(void)' tests/*.wyv examples/*.wyv > "$here/all"; [ $(wc -l < "$here/all") -gt 50 ] || echo "too few"; mkdir "$here/w"; one() { f=$1; n=$(echo $f | tr / _); (cd "$here/w"; mkdir $n.a $n.b; cd $n.a; "$W" run "$REPO/$f" --release > ../$n.1 2>&1 < /dev/null; echo $? >> ../$n.1; cd ../$n.b; "$W" run "$REPO/$f" > ../$n.2 2>&1 < /dev/null; echo $? >> ../$n.2; cd ..; cmp $n.1 $n.2 || echo "$f"; rm -rf $n.a $n.b); }
+> i=0; for f in $(cat "$here/all"); do one $f & i=$((i + 1)); [ $((i % 4)) = 0 ] && wait; done; wait
+>> a.wyv
+int main(void) { MutableArray<int> *xs = [MutableArray array]; [xs addObject:1]; int i = (int)xs.count + 2; Log(@"%d", xs[i]); return 0; }
+$ for how in --quick ""; do wyvec exe a.wyv $how -o e; { ./e; } 2> /dev/null; [ $? != 0 ] && echo stops; done; wyvec run a.wyv > said 2>&1; [ $? -gt 128 ] && grep -c 'run-time checks' said; wyvec check a.wyv --release > said 2>&1; echo $?; grep -c usage said
+stops
+stops
+1
+2
+1

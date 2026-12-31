@@ -1,0 +1,346 @@
+//! A loop that puts one more element into an array in each round: `for (i …) { [v addObject:(i * 17 + 3) % 997]; }`.
+//!
+//! Each round asks whether there is room, and each step whether its result fits. To leave out only one of the two wins nothing: LLVM takes
+//! several rounds at once if there is no question left. So here as many rounds go one after the other as there is room for, and what `i` and
+//! the numbers that stay the same can be is asked once, before all. A step whose result is known to fit from that is not asked about again,
+//! and one that may not fit stops the program where it did. When the room is used up, one round is done as it is written, and gets more.
+
+use crate::parallel::WITHIN;
+use crate::sweep::{below_count, listed};
+use crate::tree::{MathOp, Number, Op};
+use crate::typed::*;
+
+const WORD: Number = Number::UInt64;
+const T: Number = Number::Int;
+const L: Number = Number::Int64;
+/// How many bits what is asked about may have, the most first
+const BITS: [u32; 9] = [56, 48, 40, 32, 26, 24, 22, 20, 16];
+/// Names that no program can write
+const TURN: &str = ".fill.turn";
+/// The same where a division in 32 bits is faster
+const NEAR: [u32; 4] = [26, 24, 22, 20];
+/// and from more rounds than that on. Measured on five x86 at 1 to 4096
+const SOME: u64 = 32;
+/// Fewer rounds than that, and one more, are taken as they are
+const FEW: u64 = 12;
+const TURNS: &str = ".fill.turns";
+/// Longer rounds are not worth it
+const MOST: usize = 8;
+
+/// The least and the most that a number can be. What may be further from 0 than `FAR` is `None`, so that two can be added
+type Span = Option<(i64, i64)>;
+const FAR: i64 = 1 << 61;
+
+struct Filling<'a> {
+    i: &'a str,
+    /// The end of the loop
+    end: &'a Val,
+    set: Vec<String>,
+    /// The arrays that grow
+    grown: Vec<String>,
+    bits: u32,
+    /// The numbers that are asked about, and the arrays of which there has to be one for each round
+    asks: Vec<Val>,
+    sizes: Vec<Val>,
+    /// Steps that are still asked about in each round
+    left: usize,
+    /// Divisions of 64 bits by a number that is known, of what is not known to fit 32 bits
+    long: usize,
+}
+
+/// What a number of this type can be.
+fn reach(t: Number) -> Span {
+    match t {
+        T => Some((i32::MIN as i64, i32::MAX as i64)),
+        Number::UInt32 => Some((0, u32::MAX as i64)),
+        Number::Byte => Some((0, 255)),
+        _ => None,
+    }
+}
+
+fn near(low: i64, high: i64) -> Span {
+    if low < -FAR || high > FAR { None } else { Some((low, high)) }
+}
+
+fn number(t: Number, k: u64) -> Span {
+    let k = match t {
+        T => k as u32 as i32 as i64,
+        WORD if k > FAR as u64 => return None,
+        L | WORD | Number::UInt32 | Number::Byte => k as i64,
+        _ => return None,
+    };
+    near(k, k)
+}
+
+impl<'a> Filling<'a> {
+    /// `e` with no question where none is needed, and what it can be.
+    fn value(&mut self, e: &Val) -> (Val, Span) {
+        match e {
+            Val::Lit(t, k) => (e.clone(), number(*t, *k)),
+            Val::Var(t @ (T | L | WORD), x) => {
+                if x != self.i && self.set.contains(x) {
+                    return (e.clone(), reach(*t));
+                }
+                if *t == T && self.bits > 31 {
+                    return (e.clone(), reach(T));
+                }
+                if x != self.i && !self.asks.contains(e) {
+                    self.asks.push(e.clone());
+                }
+                let most = 1i64 << self.bits;
+                (e.clone(), Some((if *t == WORD { 0 } else { -most }, most)))
+            }
+            Val::Bin(t @ (T | L | WORD), op, a, b) => {
+                let (a, x) = self.value(a);
+                let (b, y) = self.value(b);
+                let (free, s) = worked(*t, *op, x, y);
+                if *op == Op::Rem && *t != T && matches!(y, Some((k, m)) if k == m && 1 < k && k <= i32::MAX as i64) {
+                    if x.map_or(false, |x| far(x) <= i32::MAX as i64) {
+                        let a = Val::Math(*t, MathOp::Held, Box::new(a));
+                        return (Val::Bin(*t, free, Box::new(a), Box::new(b)), s);
+                    }
+                    self.long += 1;
+                }
+                if free == *op && matches!(op, Op::Add | Op::Sub | Op::Mul) {
+                    self.left += 1;
+                }
+                (Val::Bin(*t, free, Box::new(a), Box::new(b)), s)
+            }
+            Val::Conv(from, to, a) => {
+                let (a, s) = self.value(a);
+                // it stops if the number does not fit, so that what comes out does
+                let s = match (s, reach(*to)) {
+                    (Some(s), Some(t)) => Some((s.0.max(t.0).min(t.1), s.1.min(t.1).max(t.0))),
+                    (Some(s), None) if *to == WORD => Some((s.0.max(0), s.1.max(0))),
+                    (Some(s), None) if *to == L => Some(s),
+                    (_, t) => t,
+                };
+                (Val::Conv(*from, *to, Box::new(a)), s)
+            }
+            Val::Load(t, a, n, at) => {
+                let (count, place) = match below_count(at) {
+                    Some((n, at)) => (Some(n.clone()), at),
+                    None => (None, &**at),
+                };
+                let is_next = matches!(place, Val::Var(WORD, x) if x == self.i) && !self.grown.contains(a);
+                let rests = count.iter().all(|c| matches!(c, Val::Var(_, x) if !self.set.contains(x)));
+                if n == WITHIN || !is_next || !rests {
+                    self.left += 1;
+                    return (e.clone(), reach(*t));
+                }
+                for s in [Some(Val::Size(a.clone(), n.clone())), count].into_iter().flatten() {
+                    if !self.sizes.contains(&s) {
+                        self.sizes.push(s);
+                    }
+                }
+                (Val::Load(*t, a.clone(), String::from(WITHIN), Box::new(place.clone())), reach(*t))
+            }
+            e => (e.clone(), None),
+        }
+    }
+}
+
+/// How far from 0 it can be.
+fn far(s: (i64, i64)) -> i64 {
+    (-s.0).max(s.1).max(0)
+}
+
+/// The step without a question if what it gives always fits, and what that can be.
+fn worked(t: Number, op: Op, x: Span, y: Span) -> (Op, Span) {
+    let any = (op, reach(t));
+    let known = y.filter(|y| y.0 == y.1).map(|y| y.0);
+    match (op, known) {
+        (Op::Rem, Some(k)) if k > 0 => {
+            let (low, high) = x.unwrap_or((if t == WORD { 0 } else { -k }, k));
+            return (op, Some(((1 - k).max(low.min(0)), (k - 1).min(high.max(0)))));
+        }
+        (Op::BitAnd, Some(k)) if k >= 0 => return (op, Some((0, k))),
+        _ => {}
+    }
+    let (Some(x), Some(y)) = (x, y) else { return any };
+    let (free, low, high) = match op {
+        Op::Add | Op::Wrap => (Op::Wrap, x.0 + y.0, x.1 + y.1),
+        Op::Sub | Op::WrapSub => (Op::WrapSub, x.0 - y.1, x.1 - y.0),
+        Op::Mul | Op::WrapMul => {
+            if far(y) > 0 && far(x) > FAR / far(y) {
+                return any;
+            }
+            let ends = [x.0 * y.0, x.0 * y.1, x.1 * y.0, x.1 * y.1];
+            (Op::WrapMul, ends[0].min(ends[1]).min(ends[2]).min(ends[3]), ends[0].max(ends[1]).max(ends[2]).max(ends[3]))
+        }
+        Op::Min => return (op, Some((x.0.min(y.0), x.1.min(y.1)))),
+        Op::Max => return (op, Some((x.0.max(y.0), x.1.max(y.1)))),
+        Op::Div => return match known {
+            Some(k) if k > 0 => (op, Some((x.0 / k, x.1 / k))),
+            _ => any,
+        },
+        _ => return any,
+    };
+    let fits = match reach(t) {
+        Some(all) => low >= all.0 && high <= all.1,
+        None => t != WORD || low >= 0,
+    };
+    if fits { (free, near(low, high)) } else { any }
+}
+
+fn uv(x: &str) -> Val {
+    Val::Var(WORD, String::from(x))
+}
+
+fn bin(op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(WORD, op, Box::new(a), Box::new(b))
+}
+
+fn set_word(x: &str, e: Val) -> Code {
+    Code::Set(WORD, String::from(x), e)
+}
+
+/// `e` of a number that is not below 0, or the same bits.
+fn as_word(t: Number, e: Val) -> Val {
+    match t {
+        T => Val::Bits(L, WORD, Box::new(Val::Conv(T, L, Box::new(e)))),
+        L => Val::Bits(L, WORD, Box::new(e)),
+        _ => e,
+    }
+}
+
+/// What may go before `while (c) b`, a loop that adds one element in each round: all rounds, if what it asks is so.
+pub fn filled(c: &Val, b: &Code) -> Option<Code> {
+    let Val::Cmp(t @ (T | L | WORD), Op::Lt, at, end) = c else { return None };
+    let Val::Var(_, i) = &**at else { return None };
+    let mut parts = Vec::new();
+    listed(b, &mut parts);
+    let up = |s: &Code, x: &str, t: Number| matches!(s, Code::Set(u, y, Val::Bin(v, Op::Add | Op::Wrap, a, k)) if *u == t && *v == t && y == x && matches!(&**a, Val::Var(_, z) if z == x) && matches!(&**k, Val::Lit(_, 1)));
+    let (last, rest) = parts.split_last()?;
+    let (more, rest) = rest.split_last()?;
+    let Code::Set(WORD, count, _) = more else { return None };
+    if !up(last, i, *t) || !up(more, count, WORD) || rest.len() > MOST {
+        return None;
+    }
+    // `if (there is no room) { more; v[count] = e; } else { v[count] = e; }`
+    let (fork, rest) = rest.split_last()?;
+    let Code::If(Val::Cmp(WORD, Op::Ge, full, size), grow, no) = fork else { return None };
+    if !matches!(&**size, Val::Size(_, _)) {
+        return None;
+    }
+    let (mut grows, mut other) = (Vec::new(), Vec::new());
+    listed(grow, &mut grows);
+    listed(no, &mut other);
+    let mut grown = Vec::new();
+    if other.is_empty() || !grows.ends_with(&other) {
+        return None;
+    }
+    for s in grows[..grows.len() - other.len()].iter() {
+        match s {
+            Code::Set(WORD, _, _) => {}
+            Code::Grow(_, _, x, _) => grown.push(x.clone()),
+            _ => return None,
+        }
+    }
+    if !matches!(&**full, Val::Var(_, x) if x == count) || grown.is_empty() {
+        return None;
+    }
+    let mut set = vec![i.clone(), count.clone()];
+    for s in rest.iter() {
+        match s {
+            Code::Set(_, x, _) if x != i && x != count => set.push(x.clone()),
+            _ => return None,
+        }
+    }
+    // the fields of a struct have a length each, which is the same
+    let mut rooms = vec![(**size).clone()];
+    for s in other.iter() {
+        match s {
+            Code::Store(_, a, m, at, _) if grown.contains(a) && matches!(at, Val::Var(_, x) if x == count) => {
+                if !rooms.iter().any(|r| matches!(r, Val::Size(_, n) if n == m)) {
+                    rooms.push(Val::Size(a.clone(), m.clone()));
+                }
+            }
+            _ => return None,
+        }
+    }
+    // it is worked out before all of this, for the test, so that it does not stop here
+    fn rests(e: &Val, set: &[String], grown: &[String]) -> bool {
+        match e {
+            Val::Lit(_, _) => true,
+            Val::Var(_, x) => !set.contains(x),
+            Val::Size(a, _) => !grown.contains(a),
+            Val::Bin(T | L | WORD, Op::Add | Op::Sub | Op::Mul | Op::Wrap | Op::WrapSub | Op::WrapMul, a, b) => rests(a, set, grown) && rests(b, set, grown),
+            _ => false,
+        }
+    }
+    if !rests(end, &set, &grown) {
+        return None;
+    }
+    let work = |bits: u32| {
+        let mut f = Filling { i, end, set: set.clone(), grown: grown.clone(), bits, asks: Vec::new(), sizes: Vec::new(), left: 0, long: 0 };
+        let mut round = Vec::new();
+        for s in rest.iter().chain(other.iter()) {
+            match s {
+                Code::Set(t, x, e) => round.push(Code::Set(*t, x.clone(), f.value(e).0)),
+                Code::Store(t, a, _, at, e) => round.push(Code::Store(*t, a.clone(), String::from(WITHIN), at.clone(), f.value(e).0)),
+                _ => {}
+            }
+        }
+        (f, round)
+    };
+    let mut best: Option<(Filling, Vec<Code>)> = None;
+    for bits in BITS {
+        let now = work(bits);
+        if best.as_ref().map_or(true, |b| now.0.left < b.0.left) {
+            best = Some(now);
+        }
+    }
+    let best = best?;
+    // first with numbers so near to 0 that they are divided in 32 bits
+    let short = if best.0.long == 0 { None } else { NEAR.into_iter().map(&work).find(|w| w.0.left <= best.0.left && w.0.long < best.0.long) };
+    let step = |t: Number, x: &str| Code::Set(t, String::from(x), Val::Bin(t, Op::Wrap, Box::new(Val::Var(t, String::from(x))), Box::new(Val::Lit(t, 1))));
+    // in 64 bits, where the difference of two `int`s fits
+    let long = |e: &Val| Box::new(Val::Conv(T, L, Box::new(e.clone())));
+    let rounds = || match *t {
+        T => as_word(L, Val::Bin(L, Op::WrapSub, long(end), long(at))),
+        t => as_word(t, Val::Bin(t, Op::WrapSub, end.clone(), at.clone())),
+    };
+    let gated = |(f, mut round): (Filling, Vec<Code>)| {
+        round.push(step(WORD, count));
+        round.push(step(*t, i));
+        let turn = all_then(round, set_word(TURN, bin(Op::Wrap, uv(TURN), u64_of(1))));
+        let rounds = rooms.iter().fold(rounds(), |all, r| bin(Op::Min, all, bin(Op::WrapSub, r.clone(), uv(count))));
+        let quick = all_then(vec![set_word(TURNS, rounds), set_word(TURN, u64_of(0))], Code::While(cmp(WORD, Op::Lt, uv(TURN), uv(TURNS)), Box::new(turn)));
+        let some = rooms.iter().rev().fold(quick, |then, r| branch(cmp(WORD, Op::Lt, uv(count), r.clone()), then, Code::Skip));
+        let mut out = Code::While(c.clone(), Box::new(seq(some, branch(c.clone(), b.clone(), Code::Skip))));
+        // from -2^bits to 2^bits, for as much of that as the type has
+        let mut asks: Vec<Val> = f.sizes.iter().map(|s| cmp(WORD, Op::Le, as_word(*t, f.end.clone()), s.clone())).collect();
+        let (low, high) = (-(1i64 << f.bits), 1i64 << f.bits);
+        let mut within = |t: Number, e: &Val, below: bool, above: bool| {
+            if t == T && f.bits > 31 {
+                return;
+            }
+            if below && t != WORD {
+                asks.push(cmp(t, Op::Ge, e.clone(), Val::Lit(t, if t == T { low as i32 as u32 as u64 } else { low as u64 })));
+            }
+            if above {
+                asks.push(cmp(t, Op::Le, e.clone(), Val::Lit(t, high as u64)));
+            }
+        };
+        within(*t, at, true, false);
+        within(*t, end, false, true);
+        for e in f.asks.iter() {
+            if let Val::Var(t, _) = e {
+                within(*t, e, true, true);
+            }
+        }
+        for e in asks.into_iter().rev() {
+            out = branch(e, out, Code::Skip);
+        }
+        branch(c.clone(), out, Code::Skip)
+    };
+    let all = gated(best);
+    // to ask all this for some rounds takes longer than it saves
+    let long = |least: u64, then: Code| branch(cmp(WORD, Op::Lt, u64_of(least), rounds()), then, Code::Skip);
+    let quick = match short {
+        Some(near) => seq(long(SOME, gated(near)), all),
+        None => all,
+    };
+    Some(long(FEW, quick))
+}

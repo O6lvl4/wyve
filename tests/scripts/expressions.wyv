@@ -1,0 +1,48 @@
+// What RegularExpression finds and puts in its place. The results are those of Python's `re`, with which it was compared on tens of thousands of random patterns.
+
+#import "RegularExpression.wyv"
+
+@interface Case : Struct
+@property String *pattern;
+@property String *text;
+@property String *put;
+@property String *gives;
+@end
+
+int main(void)
+{
+    UInteger wrong = 0; Array<Case> *all = @[
+        (Case){@"(\\w+) = (\\d+)", @"a = 1, bc = 23", @"$2 is $1", @"1 is a, 23 is bc"},
+        (Case){@"^\\s*st[pr]\\t(?!d).*\\n", @"\tstr\tx0\n\tstp\td1\n", @"-", @"-\tstp\td1\n"},
+        (Case){@"a*", @"baac", @"<$0>", @"<>b<aa><>c<>"},
+        (Case){@"a*?", @"baa", @".", @".b....."},
+        (Case){@"(a|ab)(c|bcd)(d*)", @"abcd", @"[$1|$2|$3]", @"[a|bcd|]"},
+        (Case){@"(?<![\\w.])\\d+(?![\\w.])", @"x1 2 .3 4. 56", @"#", @"x1 # .3 4. #"},
+        (Case){@"(?<=b)c|^b", @"bcbc", @"X", @"XXbX"},
+        (Case){@"\\b\\w", @"one two", @"_", @"_ne _wo"},
+        (Case){@"(x)?(y)", @"xyy", @"<$1,$2>", @"<x,y><,y>"},
+        (Case){@"(\\w)\\1", @"aabbcd", @"$1", @"abcd"},
+        (Case){@"[^\\s,]+", @"a, b,c", @"($0)", @"(a), (b),(c)"},
+        (Case){@"[]a-]+", @"x]a-y", @".", @"x.y"},
+        (Case){@"(?:ab){2,3}", @"ababababab", @".", @".."},
+        (Case){@"a{2}", @"aaaaa", @"b", @"bba"},
+        (Case){@"a{1,2}?b", @"aab", @".", @"."},
+        (Case){@"x|", @"ax", @"<$0>", @"<>a<x><>"},
+        (Case){@"$", @"a\nb", @"!", @"a!\nb!"},
+        (Case){@"(?=(\\w+))a", @"ab", @"[$1]", @"[ab]b"},
+        (Case){@"(a+)(?!b)", @"aab aa", @"<$1>", @"<a>ab <aa>"},
+        (Case){@"\\$(\\d)", @"$5", @"\\$$1", @"$5"},
+        (Case){@"[\\w.]+@\\w+", @"me.you@here ok", @"mail", @"mail ok"},
+        (Case){@"\\B.", @"abc", @"-", @"a--"},
+        (Case){@"(?!(b))\\w", @"ab", @"<$1>", @"<>b"},
+        (Case){@".", @"a\nb", @"x", @"x\nx"}];
+    for (Case c in all) {
+        RegularExpression *e = [RegularExpression literal:c.pattern]; String *got = [e stringByReplacingMatchesInString:c.text withTemplate:c.put];
+        if (![got isEqualToString:c.gives]) { Log(@"%@ in %@ gives %@, and has to give %@", c.pattern, c.text, got, c.gives); wrong += 1; }
+    }
+    // `^` and `$` without lines, a `.` across them, and what is no pattern
+    RegularExpression *whole = [RegularExpression literal:@"^.*$" options:DotMatchesLineSeparators]; if ([whole numberOfMatchesInString:@"a\nb"] != 1) { Log(@"^ and $ are the ends of the text without AnchorsMatchLines"); wrong += 1; }
+    for (String *p in @[@"(a", @"a)", @"[a", @"(?#a)"]) { Result<RegularExpression *> *r = [RegularExpression regularExpressionWithPattern:p options:NoOptions]; if (r.ok) { Log(@"%@ is taken", p); wrong += 1; } }
+    RegularExpressionMatch *m = [[RegularExpression literal:@"(x)?(y)"] firstMatchInString:@"-y"]; Result<Range> *none = [m rangeAtIndex:1]; Result<Range> *there = [m rangeAtIndex:2]; if (none.ok || !there.ok) { Log(@"a group without a part has no range"); wrong += 1; }
+    if (wrong > 0) { return 1; } Log(@"%zu expressions: all right", all.count); return 0;
+}
