@@ -2076,6 +2076,56 @@ fn only_one(s: &Code) -> Option<&Code> {
     if all.len() == 1 { all.pop() } else { None }
 }
 
+/// What a round stores at its end, if it is one number, with what it is worked out from on the way put in. Nothing else that a
+/// round does may stop.
+fn at_the_end(body: &Code) -> Option<Code> {
+    let mut parts = Vec::new();
+    listed(body, &mut parts);
+    let Some(Code::Store(t, a, n, at, e)) = parts.pop() else { return None };
+    // what each is by now, and whether it is part of what comes after it
+    let mut now: Vec<(String, Val)> = Vec::new();
+    let mut open: Vec<String> = Vec::new();
+    let used = |e: &Val, open: &mut Vec<String>| open.retain(|x| !reads(e, x));
+    for s in parts.iter() {
+        let Code::Set(u, x, e) = s else { return None };
+        used(e, &mut open);
+        // another number for one that nothing has read
+        if open.contains(x) {
+            return None;
+        }
+        let e = match renamed(e, &now) {
+            // a sum begins with 0
+            Val::Bin(v, Op::Add, a, b) if *a == Val::Lit(v, 0) && v == *u => *b,
+            e => e,
+        };
+        if elements_in(&e) > 32 {
+            return None;
+        }
+        if !matches!(e, Val::Lit(_, _)) {
+            open.push(x.clone());
+        }
+        now.retain(|n| n.0 != *x);
+        now.push((x.clone(), e));
+    }
+    used(at, &mut open);
+    used(e, &mut open);
+    if !open.is_empty() || now.is_empty() {
+        return None;
+    }
+    let e = renamed(e, &now);
+    if elements_in(&e) > 32 { None } else { Some(Code::Store(*t, a.clone(), n.clone(), renamed(at, &now), e)) }
+}
+
+/// How many numbers and names there are in it.
+fn elements_in(e: &Val) -> usize {
+    match e {
+        Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => elements_in(a) + elements_in(b),
+        Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) => elements_in(a),
+        Val::Fma(_, a, b, c) => elements_in(a) + elements_in(b) + elements_in(c),
+        _ => 1,
+    }
+}
+
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
 /// `i` on. The rounds that are left do the rest.
 fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
@@ -2084,7 +2134,12 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
     let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(how))), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
-    let one = only_one(body)?;
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    let folded = if w.pairs && only_one(body).is_none() { Some(at_the_end(body)?) } else { None };
+    let one = match &folded {
+        Some(s) => s,
+        None => only_one(body)?,
+    };
     let (some, one) = match of_some(one) {
         Some((c, s)) if matches!(s, Code::Set(T, _, _)) => (Some(c), s),
         _ => (None, one),
@@ -2098,7 +2153,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             } else {
                 other_words_of(f, w, *t, e, &mut words)?;
             }
-            let how = named_for(*t, &words.text()?);
+            let how = named_for(*t, &if folded.is_some() { words.long_text()? } else { words.text()? });
             if words.from.is_empty() {
                 return None;
             }
@@ -2110,7 +2165,8 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
             let many = seq(Code::Packed(said), then);
             if w.pairs {
-                return Some(from(&how, seq(set_word(ROW, sixteens(left.clone())), many)));
+                let most = if folded.is_some() { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
+                return Some(from(&how, seq(set_word(ROW, sixteens(most)), many)));
             }
             // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
             let some = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(SOME)), then, Code::Skip);

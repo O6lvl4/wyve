@@ -382,6 +382,11 @@ impl Words {
         if self.asks && self.all.len() <= 24 && self.from.len() <= 4 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
     }
 
+    /// The same for what was added up on the way, which may be of more elements.
+    pub fn long_text(&self) -> Option<String> {
+        if self.asks && self.all.len() <= 48 && self.from.len() <= 16 && self.with.len() <= 4 { Some(self.all.join("_")) } else { None }
+    }
+
     fn word(&mut self, w: &str) {
         self.all.push(String::from(w));
     }
@@ -573,6 +578,14 @@ impl Lines {
         }
         let v = self.v();
         let r = self.set(&format!("{} {v} {a}, {b}", if minus { "sub" } else { "add" }));
+        if self.of == Number::UInt32 {
+            // without a sign it went round if more is taken away than there is, or if the sum is less than what it is of
+            let (less, more) = if minus { (a, b) } else { (r.as_str(), a) };
+            let odd = self.set(&format!("icmp ult {v} {less}, {more}"));
+            let odd = self.set(&format!("sext <{} x i1> {odd} to {v}", self.each));
+            self.mark(&odd);
+            return r;
+        }
         let p = self.set(&format!("xor {v} {a}, {}", if minus { b } else { r.as_str() }));
         let q = self.set(&format!("xor {v} {}, {r}", if minus { a } else { b }));
         let odd = self.set(&format!("and {v} {p}, {q}"));
@@ -641,8 +654,9 @@ impl Lines {
             let odd = self.set(&format!("sext <{} x i1> {odd} to {v}", self.each));
             all = self.set(&format!("or {v} {all}, {odd}"));
         }
-        let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v{}i32({v} {all})", self.each));
-        self.set(&format!("icmp slt i32 {one}, 0"))
+        let ty = self.ty();
+        let one = self.set(&format!("call {ty} @llvm.vector.reduce.or.v{}{ty}({v} {all})", self.each));
+        self.set(&format!("icmp slt {ty} {one}, 0"))
     }
 
     /// The four elements at `%i + k` of an array.
