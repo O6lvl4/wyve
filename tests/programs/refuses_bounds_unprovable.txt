@@ -1,0 +1,6 @@
+# refuses bounds-unprovable
+== check 1 examples/invalid/bounds-unprovable.wyv
+-- gives
+error[WVN070]: cannot prove `x[i + 1]` is within @bounds(x: n)
+  --> @/bounds-unprovable.wyv:31
+note: provable: `x[i + c]` in a loop `i + s < n` with 0 <= start + c and c <= s

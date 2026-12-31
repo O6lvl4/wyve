@@ -1,0 +1,5 @@
+# refuses div-by-zero
+== check 1 examples/invalid/div-by-zero.wyv
+-- gives
+error[WVN071]: division by a literal zero
+  --> @/div-by-zero.wyv:27

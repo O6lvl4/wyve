@@ -1277,6 +1277,33 @@ impl Method<'_> {
         })
     }
 
+    /// `all[i].xs[j]`, which is `all.xs` and both subscripts: the last array on the way, what is left of the way behind it, and its subscript.
+    fn last_in(&self, env: &Env, list: Typed, rest: &str, i: &Expr, e: &Expr, line: u64) -> E<(Typed, String, Expr)> {
+        let all = match i {
+            Expr::Call(how, _, all) if how == "#inside" => all.as_slice(),
+            i => std::slice::from_ref(i),
+        };
+        let (mut list, mut rest) = (list, rest);
+        for (k, at) in all.iter().enumerate() {
+            if k + 1 == all.len() {
+                if k > 0 {
+                    self.apart(&[at, e], &[list.clone(), (int(0), None)], line)?;
+                }
+                return Ok((list, String::from(rest), at.clone()));
+            }
+            list = self.element(env, list, at, line)?;
+            while !list.1.as_ref().is_some_and(|t| held_in(t).is_some()) {
+                if rest.is_empty() || list.1.is_none() {
+                    return wrong(line, String::from("there is one `[…]` too many here"));
+                }
+                let (name, more) = rest.split_once('.').unwrap_or((rest, ""));
+                list = self.sent(env, e, list, &format!(".{name}"), &[], line)?;
+                rest = more;
+            }
+        }
+        wrong(line, String::from("there is no `[…]` here"))
+    }
+
     /// `car.wheels[i].tyre`, which is `car.wheels.tyre` and `i`: the array, what it holds, and the rest of the way.
     fn array_in<'b>(&self, env: &Env, x: &'b str, line: u64) -> E<Option<(Typed, &'b str)>> {
         let mut end = 0;
@@ -2344,6 +2371,8 @@ impl Method<'_> {
                 }
                 Stmt::Assign(x, i, add, e, _) => {
                     if let Some((list, rest)) = self.array_in(&env, x, l)? {
+                        let (list, rest, i) = self.last_in(&env, list, rest, i, e, l)?;
+                        let (rest, i) = (rest.as_str(), &i);
                         let ty = list.1.clone().unwrap_or(String::new());
                         let of = String::from(held_in(&ty).unwrap_or(""));
                         let e = if rest.is_empty() {

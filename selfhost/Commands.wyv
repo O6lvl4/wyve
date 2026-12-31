@@ -133,7 +133,7 @@
 }
 + (int)startWith:(Array<String *> *)all
 {
-    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.5.1"); return 0; } }
+    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.6.0"); return 0; } }
     if (all.count == 2) { if ([all[1] isEqualToString:@"fetch"]) { return [Shelf fetch]; } }
     if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"add"]) { return [Shelf add:all[2] version:all.count == 4 ? all[3] : @""]; } }
     if (all.count == 2 || all.count == 3) { if ([all[1] isEqualToString:@"clangd"]) { return [Commands clangd:all.count == 3 ? all[2] : @"."]; } }

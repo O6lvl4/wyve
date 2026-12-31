@@ -1,0 +1,292 @@
+# programs carried over
+== begins
+typedef struct { int k; String *n; } K;
+@interface A : Struct
+@property int k;
+@property MutableArray<double> *ds;
+- (double)sum;
+- (double)mean;
+@end
+@implementation A
+- (double)sum { double s = 0; for (UInteger i = 0; i < _ds.count; i++) { s += [_ds[i] doubleValue] + self.ds[i].intValue; } return s; }
+- (double)mean { return self.sum / (double)self.ds.count; }
+- (String *)description { return [String stringWithFormat:@"<%d>", self.k]; }
+@end
+== run 0 tests/carried/ends.wyv
+-- gives
+<3 n3> <3 n3> <1 n1> <1 n1>
+6 6 6 6
+3 n3 n1 2
+<3 n3> <2 n2> <2 n2>
+<1 n1> 0
+<2 n2> 1
+1 <2 n2>
+0
+== run 0 tests/carried/calculator.wyv
+-- gives
+1 + 2 * 3 = 7
+(1 + 2) * 3 = 9
+10 / 4 - 1 = 1.5
+-(2 + 3) * 2.5 = -12.5
+2 * (3 -> error at 6
+7 7 -> error at 2
+== run 0 tests/carried/category.wyv
+-- gives
+racecar: 1
+hello: 0
+: 1
+noon: 1
+ababab 3
+(0, 0) (3, 4) 5.00 0
+(0, 0) (3, 4)
+4.0
+== run 0 tests/carried/bank.wyv
+-- gives
+0
+Ann: 70.25 (in 100.50, out 30.25)
+Bob: 12.00 (refused 1.00, in 12.00)
+82.25 no
+== run 0 tests/carried/events.wyv
+-- gives
+start
+tick
+tick
+stop
+stopped after 2, last 1.0
+2
+== run 0 tests/carried/ini.wyv
+-- gives
+5 1
+user.admin -> "yes"
+user.name -> "Ann"
+window.height -> "480"
+window.title -> "Hello = World"
+window.width -> "640"
+307200 1 none
+== run 0 tests/carried/grades.wyv
+-- gives
+skipped ""
+skipped "broken"
+1. Cho   99.0 
+2. Ann   84.0 *
+3. Bob   60.0 
+Best: Cho (100/98)
+== run 0 tests/carried/inventory.wyv
+-- gives
+Tool: 2
+  Hammer x3 37.50
+  Saw x1 20.00
+Food: 1
+  Apple x40 10.00
+Toy: 1
+  Robot x2 99.98
+Robot 99.98
+Hammer 37.50
+Saw 20.00
+Apple 10.00
+Total 167.48
+== run 0 tests/carried/life.wyv
+-- gives
+0
+.*........
+..*.......
+***.......
+..........
+..........
+..........
+1
+..........
+*.*.......
+.**.......
+.*........
+..........
+..........
+2
+..........
+..*.......
+*.*.......
+.**.......
+..........
+..........
+== run 0 tests/carried/linked.wyv
+-- gives
+<0: >
+<12: 5 -> 10 -> 3 -> 8 -> 1 -> 6 -> 11 -> 4 -> 9 -> 2 -> 7 -> 0>
+5 10
+<10: 0 -> 7 -> 2 -> 9 -> 4 -> 11 -> 6 -> 1 -> 8 -> 3>
+<10: 0 -> 1 -> 2 -> 3 -> 4 -> 6 -> 7 -> 8 -> 9 -> 11>
+<0: > 0
+== run 0 tests/carried/lru.wyv
+-- gives
+0: (last 0)
+1: 1=1 (last 1)
+2: 2=4 1=1 (last 1)
+3: 3=9 2=4 1=1 (last 1)
+3: 4=16 3=9 2=4 (last 2)
+3: 5=25 4=16 3=9 (last 3)
+9 -1
+3: 3=9 5=25 4=16 (last 4)
+3: 9=8 4=7 3=9 (last 3)
+1428
+3: 0=0 4=7 3=1997 (last 3)
+== run 0 tests/carried/matrix.wyv
+-- gives
+ 468.0 576.0 684.0
+1062.01305.01548.0
+1656.02034.02412.0
+
+4185
+== run 0 tests/carried/queue.wyv
+-- gives
+ 1 print running 2
+ 2 index running 2
+ 3 print done
+ 4 mail running 1
+ 5 scan running 1
+ 6 index done
+ 7 backup running 3
+ 8 mail done
+ 9 scan done
+10 backup done
+== run 0 tests/carried/report.wyv
+-- gives
+the   4 ####
+and   2 ##
+cat   2 ##
+a     1 #
+bird  1 #
+dog   1 #
+fish  1 #
+7 words, 12 in all
+== run 0 tests/carried/searchtree.wyv
+-- gives
+8: 0 3 4 7 10 11 14 17 20 21 24 27 30 31 34 37 40 41 44 47 48 51 54 57 58 61 64 67 68 71 74 78 81 84 85 88 91 94 95 98
+7: 3 4 7 14 17 24 27 34 37 44 47 48 54 57 58 64 67 68 74 78 84 85 88 94 95 98
+98 5 1
+== run 0 tests/carried/shapes.wyv
+-- gives
+circle 12.566
+rect 12.000
+square 25.000
+28.27 4
+== run 0 tests/carried/showobj.wyv
+-- gives
+a1 b2
+a1 -> b2 -> c3 | c3 | 2
+m7 say b2 -> c3 [a1 -> b2 -> c3]
+c3|c3| 6 b2 -> c3
+last c3
+<a1 -> b2 -> c3><b2 -> c3><c3>
+a1
+b2 -> c3 b2 -> c3
+== run 0 tests/carried/sieve.wyv
+-- gives
+2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59
+  2  1  4  1
+  1  2  3  4
+  6  3  6  9
+6 is perfect
+28 is perfect
+496 is perfect
+8 f0f0 10
+2432902008176640000
+== run 0 tests/carried/words.wyv
+-- gives
+the    3
+brown  1
+dog    1
+end    1
+fox    1
+jumps  1
+lazy   1
+over   1
+quick  1
+brown BROWN
+dne eht god yzal eht revo spmuj xof nworb kciuq eht
+16 3 jumps over the lazy dog the end
+a quick brown fox jumps over a lazy dog a end
+YES
+== run 0 0.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block int s = 0; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { if (x == 1) { return; } s += x * (int)(i + 1); }]; Log(@"%d", s); } return 0; }
+-- gives
+9
+== run 0 3.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block int s = 0; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { [xs enumerateObjectsUsingBlock:^(int y, UInteger j, BOOL *end) { if (y == x) { *end = YES; return; } s += y ^ x; }]; }]; Log(@"%d", s); } return 0; }
+-- gives
+6
+== run 1 5.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block int s = 0; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { for (int k = 0; k < x; k++) { if (k == 1) { return; } s++; } }]; } return 0; }
+-- gives
+error: `return` in a loop, in a block that uses `s`, which is `__block`: leave the loop with `break` first
+  --> @/5.wyv:13
+== run 1 6.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block int s = 0; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { s += x; }]; int (^f)(int) = ^(int x) { return x + s; }; } return 0; }
+-- gives
+error: only the blocks of `enumerateObjectsUsingBlock:` and the like can use `s`, which is `__block`: any other gets a copy, and cannot change what is outside
+  --> @/6.wyv:13
+== run 0 2.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block int s = 0; [@"a\nbb\nccc" enumerateLinesUsingBlock:^(String *l, BOOL *stop) { s += (int)l.length; if (s == 3) { *stop = YES; return; } }]; Log(@"%d", s); } return 0; }
+-- gives
+3
+== run 0 1.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block int s = 0; [d enumerateKeysAndObjectsUsingBlock:^(String *k, int v, BOOL *stop) { s += v; *stop = [k isEqualToString:@"a"]; }]; Log(@"%d", s); } return 0; }
+-- gives
+3
+== run 0 4.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; __block String *most = @""; for (int r = 0; r < 2; r++) { [d enumerateKeysAndObjectsUsingBlock:^(String *k, int v, BOOL *stop) { if (v > 3) { most = k; } }]; } Log(@"%@", most); } return 0; }
+-- gives
+b
+== run 0 7.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; Log(@"%d %g %d %lld", xs.firstObject.intValue, [xs[1] doubleValue], [[xs firstObject] boolValue], [d[@"a"] longLongValue]); } return 0; }
+-- gives
+3 1 1 3
+== run 0 8.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; int (^f)(int) = ^(int x) { return [xs[0] intValue] + x.intValue; }; Log(@"%d %d", f(1), [@"12" intValue]); } return 0; }
+-- gives
+4 12
+== run 1 12.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; int c[4]; Log(@"%zu", sizeof(c) / 4); } return 0; }
+-- gives
+error: there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`. How many there are in `int xs[4]` is `sizeof(xs) / sizeof(xs[0])`
+  --> @/12.wyv:13
+== run 0 9.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; int c[] = {3, 4, 5}, m[3][4]; int s = 0; for (int i = 0; i < sizeof(c) / sizeof(c[0]); i++) { s += c[i]; } Log(@"%d %zu %zu %zd", s, sizeof(c) / sizeof(*c), sizeof(m) / sizeof(m[0]), (Integer)-5); } return 0; }
+-- gives
+12 3 3 -5
+== run 0 10.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; int c[] = {3, 4, 5}, m[3][4] = {{0}}; int (^f)(int) = ^(int i) { return (int)(sizeof(c) / sizeof(c[0])) * 10 + (int)(sizeof(m) / sizeof(m[0])) + m[i][1]; }; Log(@"%d", f(1)); } return 0; }
+-- gives
+33
+== run 1 15.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; Array<Number *> *q = @[@1]; } return 0; }
+-- gives
+error: there is no `Number`: a number needs no object here, so write its type, as in `Array<int> *`, `Dictionary<String *, double> *` or `(int)n`
+  --> @/15.wyv:13
+== run 0 11.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; String *s = [String stringWithFormat:@"%5@|%-5@|", [@"xy" uppercaseString], [@"abc" substringToIndex:1]]; Log(@"%@", s); } return 0; }
+-- gives
+   XY|a    |
+== run 0 13.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; Array<K> *ks = @[(K){3, @"7"}]; Log(@"%d %d %d", [ks[0].k intValue], [ks[0].n intValue], ks[0].n.intValue); } return 0; }
+-- gives
+3 7 7
+== run 0 14.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; int s = 0; for (Number *n in xs) s += [n intValue]; Number *b = @2.5; Log(@"%d %g", s, b.doubleValue); } return 0; }
+-- gives
+6 2.5
+== run 0 16.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; A a = [A new]; a.k = 4; [a.ds addObject:@2.5]; Array<A> *all = @[a]; Log(@"%@ %@ %@ %g %g", a, [a description], all, [a sum], [a mean]); } return 0; }
+-- gives
+<4> <4> (
+    "<4>"
+) 4.5 4.5
+== run 0 17.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; for (String *k in d) { Log(@"%@: %@", k, d[k]); } Number *n = xs[0]; Log(@"%@ %@ %@ %5@", n, @2.5, @YES, xs[1]); } return 0; }
+-- gives
+a: 3
+b: 4
+3 2.5 1     1
+== run 0 18.wyv
+int main(void) { @autoreleasepool { Array<int> *xs = @[@3, @1, @2]; Dictionary<String *, int> *d = @{@"a": @3, @"b": @4}; Array<double> *ds = @[@0.1, @2, @1e20]; Array<BOOL> *bs = @[@YES, @NO]; Log(@"%@ %@ %@ %@", [xs componentsJoinedByString:@", "], [ds componentsJoinedByString:@"/"], [bs componentsJoinedByString:@""], [@[@1, @2] componentsJoinedByString:@"-"]); } return 0; }
+-- gives
+3, 1, 2 0.1/2/1e+20 10 1-2

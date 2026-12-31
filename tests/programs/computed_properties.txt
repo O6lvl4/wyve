@@ -1,0 +1,103 @@
+# computed properties
+== begins
+@interface S : Struct
+== run 0 3.wyv
+@property int k;
+@property (readonly) int id2;
+@end
+@implementation S
+- (instancetype)init { self = [super init]; _id2 = 5; return self; }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3; S t = [[S alloc] init]; Log(@"%d", t.id2); } return 0; }
+-- gives
+5
+== run 0 2.wyv
+@property int k;
+@property (readonly) BOOL empty; - (void)up;
+@end
+@implementation S
+- (BOOL)empty { return _k == 0; } - (void)up { if (!self.empty) { _k++; } }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3; [s up]; Array<S> *l = @[s]; int (^f)(int) = ^(int x) { return s.empty ? x : 2; }; Log(@"%d %d %d %d", s.k, s.empty, l[0].empty, f(1)); } return 0; }
+-- gives
+4 0 0 2
+== run 1 5.wyv
+@property int k;
+@property int n;
+@end
+@implementation S
+- (int)n { return 7; }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3;  } return 0; }
+-- gives
+error: `n` is a property that is stored, and a method as well. With `@property (readonly)` there is only the method, and `x.n` calls it
+  --> @/5.wyv:6
+== run 1 6.wyv
+@property int k;
+@property int n;
+@end
+@implementation S
+- (void)setN:(int)n { _n = n * 2; }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3;  } return 0; }
+-- gives
+error: `x.n = …` and `[x setN:…]` store the property, and would not call this: give the method another name
+  --> @/6.wyv:6
+== run 0 1.wyv
+@property int k;
+@property (readonly) String *name; @property (readonly) Array<int> *all;
+@end
+@implementation S
+- (String *)name { return [String stringWithFormat:@"n%d", _k]; } - (Array<int> *)all { return @[@1, @(self.k)]; }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3; Log(@"%@ %zu %d", s.name, s.all.count, s.all[1]); } return 0; }
+-- gives
+n3 2 3
+== run 0 0.wyv
+@property int k;
+@property (readonly) double half;
+@end
+@implementation S
+- (double)half { return self.k / 2.0; }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3; Log(@"%g %g", s.half, [s half]); } return 0; }
+-- gives
+1.5 1.5
+== run 0 4.wyv
+@property int k;
+@property int n; @property (readonly) int m;
+@end
+@implementation S
+- (int)n { return self.n; } - (int)m { return _m; }
+@end
+int main(void) { @autoreleasepool { S s = [S new]; s.k = 3; s.n = 4; Log(@"%d %d %d", s.n, [s n], s.m); } return 0; }
+-- gives
+4 4 0
+== run 0 own.wyv
+@property (readonly) int m;
+- (void)up;
+@end
+@interface S ()
+@property (readwrite) int m;
+@end
+@implementation S
+- (void)up { self.m += 2; }
+@end
+int main(void) { S s = [S new]; [s up]; Log(@"%d", s.m); return 0; }
+-- gives
+2
+== check 1 own.wyv
+@property (readonly) int m;
+- (void)up;
+@end
+@interface S ()
+@property (readwrite) int m;
+@end
+@implementation S
+- (void)up { self.m += 2; }
+- (int)m { return 7; }
+@end
+int main(void) { return 0; }
+-- gives
+error: `m` is a property that is stored, and a method as well. With `@property (readonly)` there is only the method, and `x.m` calls it
+  --> @/own.wyv:10

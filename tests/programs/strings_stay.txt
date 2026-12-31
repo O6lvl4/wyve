@@ -1,0 +1,13 @@
+# strings stay
+== run 0 tests/staying.wyv
+-- gives
+zebra zebra ple [,apple,mango,zebra,é]
+é zebra [,apple,mango,XX,zebra] 5
+apple ########
+q [########,zz]
+[] 0
+27 39 15
+first 2 0 4 3 second
+k6=47 k0=49 k1=51 k2=23 k3=24 k4=25 k5=26 7
+AB BC zzC
+4 [b] [] []

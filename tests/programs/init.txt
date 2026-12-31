@@ -1,0 +1,103 @@
+# init
+== begins
+@interface Ball : Struct
+@property int x;
++ (int)one;
+@end
+@implementation Ball
++ (int)one { return 1; }
+== run 0 tests/init.wyv
+-- gives
+7 7 3 5 d none e
+0 0 9 7 6
+<3><0><5>8 0.5 1 6
+200.0 200 200 2 10 8 8 stst 2 3 3
+== run 1 a.wyv
+
+@end
+int main(void) { Ball *b = [[Ball alloc] init]; return 0; }
+-- gives
+error: `b` is the `Ball` itself, and not where one is: write `Ball b = …`
+  --> @/a.wyv:9
+== run 1 a.wyv
+
+@end
+int main(void) { Ball b = [Ball alloc]; return 0; }
+-- gives
+error: `[Ball alloc]` goes with an `init`: `[[Ball alloc] init]`
+  --> @/a.wyv:9
+== run 1 a.wyv
+
+@end
+int main(void) { Ball b = [[Ball alloc] moved]; return 0; }
+-- gives
+error: after `[Ball alloc]` comes an `init`
+  --> @/a.wyv:9
+== run 1 a.wyv
+- (instancetype)initWithX:(int)x { return nil; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: there is no `nil`: a `Ball` is always there
+  --> @/a.wyv:7
+== run 1 a.wyv
+- (instancetype)initWithX:(int)x { self = [super initWithX:x]; return self; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: there is no inheritance, so all that `super` has is `init`
+  --> @/a.wyv:7
+== run 1 a.wyv
+@synthesize x = y;
+@end
+int main(void) {  return 0; }
+-- gives
+error: the methods of `Ball` know `x` as `_x`, and by no other name
+  --> @/a.wyv:7
+== run 1 a.wyv
+@synthesize y;
+@end
+int main(void) {  return 0; }
+-- gives
+error: `Ball` has no property `y`
+  --> @/a.wyv:7
+== run 1 a.wyv
+
+@end
+int main(void) { int a; if (a = 3) { } return 0; }
+-- gives
+error: `=` gives a variable a value; `==` compares
+  --> @/a.wyv:9
+== run 1 a.wyv
+
+@end
+int main(void) { String *s; s = s ?: @""; return 0; }
+-- gives
+error: `s` is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
+  --> @/a.wyv:9
+== run 1 a.wyv
+
+@end
+int main(void) { int a, xs[2][2]; a = xs[[Ball one]][0] = 3; return 0; }
+-- gives
+error: this subscript would be worked out twice: put it in a variable first
+  --> @/a.wyv:9
+== run 1 a.wyv
+
+@end
+int main(void) { int a = 3 = 4; return 0; }
+-- gives
+error: only a variable, a field or an element can be given a value
+  --> @/a.wyv:9
+== run 1 a.wyv
+
+@end
+int main(void) { Ball b = [[Ball alloc] initWithY:3]; return 0; }
+-- gives
+error: no kernel or function `initWithY:` in @interface Ball
+  --> @/a.wyv:9
+== run 5 a.wyv
+- (instancetype)init { _x = 4; return self; }
+@end
+int main(void) { Ball b = [Ball new], c = [[Ball alloc] init]; if (b.x + c.x == 8) return 5; return 0; }
+-- gives

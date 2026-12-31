@@ -1,0 +1,69 @@
+# an array from one of its places on
+== begins
+@interface K
+@bounds(b: n)
++ (int)sum:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (void)fill:(Byte *)b count:(UInteger)n;
+@end
+@implementation K
++ (int)sum:(const Byte *)b count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s = s * 10 + (int)b[i]; } return s; }
++ (void)fill:(Byte *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i] = 'x'; } }
+@end
+@interface P : Struct
+@property MutableArray<Byte> *bytes;
+- (int)from:(UInteger)at;
+- (int)more:(UInteger)at;
+@end
+@implementation P
+== ends
+} return 0; }
+== run 0 a.wyv
+- (int)from:(UInteger)at { return [K sum:self.bytes + at count:3]; }
+- (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }
+@end
+int main(void) { @autoreleasepool {
+    P o = [P new], p = [P new];
+    for (int i = 0; i < 8; i++) { [o.bytes addObject:0]; [p.bytes addObject:(Byte)i]; }
+    Log(@"%d %d %d", [p from:0], [p from:3], [p from:5]); Log(@"%d %d", [p more:3], [p more:7]);
+    
+-- gives
+12 345 567
+345 799
+== run stops a.wyv
+- (int)from:(UInteger)at { return [K sum:self.bytes + at count:3]; }
+- (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }
+@end
+int main(void) { @autoreleasepool {
+    P o = [P new], p = [P new];
+    for (int i = 0; i < 8; i++) { [o.bytes addObject:0]; [p.bytes addObject:(Byte)i]; }
+    Log(@"%d %d %d", [p from:0], [p from:3], [p from:5]); Log(@"%d %d", [p more:3], [p more:7]);
+    Log(@"%d", [p from:11]);
+-- gives
+12 345 567
+345 799
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+- (int)from:(UInteger)at { [K fill:self.bytes + at count:3]; return 0; }
+- (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }
+@end
+int main(void) { @autoreleasepool {
+    P o = [P new], p = [P new];
+    for (int i = 0; i < 8; i++) { [o.bytes addObject:0]; [p.bytes addObject:(Byte)i]; }
+    Log(@"%d %d %d", [p from:0], [p from:3], [p from:5]); Log(@"%d %d", [p more:3], [p more:7]);
+    
+-- gives
+error: this is an `Array`, which does not change, and `fill:count:` may write through `b`
+  --> @/a.wyv:17
+== check 1 a.wyv
+- (int)from:(UInteger)at { [self.bytes addObject:9]; [K fill:self.bytes + at count:3]; return 0; }
+- (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }
+@end
+int main(void) { @autoreleasepool {
+    P o = [P new], p = [P new];
+    for (int i = 0; i < 8; i++) { [o.bytes addObject:0]; [p.bytes addObject:(Byte)i]; }
+    Log(@"%d %d %d", [p from:0], [p from:3], [p from:5]); Log(@"%d %d", [p more:3], [p more:7]);
+    
+-- gives
+error: this is an `Array`, which does not change, and `fill:count:` may write through `b`
+  --> @/a.wyv:17

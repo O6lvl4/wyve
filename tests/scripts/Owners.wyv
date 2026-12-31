@@ -1,0 +1,177 @@
+// Programs made at random with arrays as properties: each struct has arrays of its own, whatever it was copied from, and also while a method that was sent to it changes others.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// What a `P` of the program has
+@interface Own : Object
+@property (strong) MutableArray<Integer> *xs;
+@property (strong) MutableArray<Integer> *ys;
+@property (strong) MutableArray<Integer> *is;
+@property Integer n;
+- (instancetype)init;
+- (Own *)twin;
++ (Integer)sum:(Array<Integer> *)all;
++ (MutableArray<Integer> *)copy:(Array<Integer> *)all;
+@end
+@implementation Own
+- (instancetype)init { self.xs = [MutableArray array]; self.ys = [MutableArray array]; self.is = [MutableArray array]; return self; }
++ (MutableArray<Integer> *)copy:(Array<Integer> *)all { MutableArray<Integer> *new = [MutableArray array]; for (Integer x in all) { [new addObject:x]; } return new; }
++ (Integer)sum:(Array<Integer> *)all { Integer s = 0; for (Integer x in all) { s += x; } return s; }
+- (Own *)twin { Own *o = [[Own alloc] init]; o.xs = [Own copy:self.xs]; o.ys = [Own copy:self.ys]; o.is = [Own copy:self.is]; o.n = self.n; return o; }
+@end
+
+@interface Owners : Object
+@property (strong) Chance *r;
+/// `a`, `b`, `q.p`, and then those in `ps`
+@property (strong) MutableArray<Own *> *all;
+/// `q.zs`
+@property (strong) MutableArray<Integer> *zs;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (Owners *)seed:(UInteger)seed;
++ (String *)name:(UInteger)i;
+- (void)line:(String *)l;
+- (void)want:(Integer)n;
+- (void)show;
+- (void)step;
++ (String *)head;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Owners
+- (instancetype)init { self.all = [MutableArray array]; self.zs = [MutableArray array]; self.lines = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Owners *)seed:(UInteger)seed { Owners *o = [[Owners alloc] init]; o.r = [Chance seed:seed]; for (UInteger i = 0; i < 5; i++) { [o.all addObject:[[Own alloc] init]]; } return o; }
++ (String *)name:(UInteger)i { return i == 0 ? @"a" : i == 1 ? @"b" : i == 2 ? @"q.p" : [String stringWithFormat:@"ps[%zu]", i - 3]; }
+- (void)line:(String *)l { [self.lines addObject:l]; }
+- (void)want:(Integer)n { [self.wanted addObject:[String stringWithFormat:@"%ld", n]]; }
+- (void)show
+{
+    UInteger i = [self.r below:5]; String *k = [Owners name:i]; Own *v = self.all[i];
+    [self line:[String stringWithFormat:@"Log(@\"%%zu %%d %%d %%d %%d\", %@.xs.count, [T sum:%@.xs], [T sum:%@.ys], %@.n, [T kinds:%@]);", k, k, k, k, k]];
+    [self.wanted addObject:[String stringWithFormat:@"%zu %ld %ld %ld %ld", v.xs.count, [Own sum:v.xs], [Own sum:v.ys], v.n, [Own sum:v.is]]];
+}
+- (void)step
+{
+    UInteger i = [self.r below:5]; UInteger j = [self.r below:5]; String *k = [Owners name:i]; String *l = [Owners name:j]; Own *v = self.all[i]; Own *w = self.all[j]; Integer x = (Integer)[self.r below:10]; UInteger last = v.xs.count;
+    MutableArray<Own *> *all = self.all;
+    switch ([self.r below:35]) {
+        case 0: case 1: [self line:[String stringWithFormat:@"[%@.xs addObject:%ld];", k, x]]; [v.xs addObject:x]; return;
+        case 2: [self line:[String stringWithFormat:@"%@ = %@;", k, l]]; all[i] = [w twin]; return;
+        case 3: [self line:[String stringWithFormat:@"if (%@.xs.count > 0) { %@.xs[%@.xs.count - 1] = %ld; }", k, k, k, x]]; if (last > 0) { v.xs[last - 1] = x; } return;
+        case 4: [self line:[String stringWithFormat:@"if (%@.xs.count > 0) { [%@.xs removeLastObject]; }", k, k]]; if (last > 0) { [v.xs removeLastObject]; } return;
+        case 5: [self line:[String stringWithFormat:@"%@.xs = %@.xs;", k, l]]; v.xs = [Own copy:w.xs]; return;
+        case 6: [self line:[String stringWithFormat:@"%@.ys = %@.xs;", k, l]]; v.ys = [Own copy:w.xs]; return;
+        case 7: [self line:[String stringWithFormat:@"%@.xs = %@.ys;", k, l]]; v.xs = [Own copy:w.ys]; return;
+        case 8: [self line:[String stringWithFormat:@"[%@ add:%ld];", k, x]]; [v.xs addObject:x]; v.n += 1; return;
+        case 9: [self line:[String stringWithFormat:@"[%@ other];", k]]; for (UInteger m = 0; m < last; m++) { v.xs[m] += 1; } v.ys = [Own copy:v.xs]; return;
+        case 10:
+            // also of itself, where `both:` sees what was there before
+            [self line:[String stringWithFormat:@"{ int t = [%@ both:%@]; Log(@\"%%d\", t); }", k, l]]; [self want:(Integer)w.xs.count * 1000 + [Own sum:w.xs]]; [v.xs addObject:7]; v.xs[0] = 5; return;
+        case 11: { [self line:[String stringWithFormat:@"%@ = [%@ with:%ld];", k, l, x]]; Own *new = [w twin]; [new.xs addObject:x]; all[i] = new; return; }
+        case 12: [self line:[String stringWithFormat:@"%@ = [T same:%@];", k, l]]; all[i] = [w twin]; return;
+        case 13: [self line:[String stringWithFormat:@"[T all:ps add:%ld];", x]]; for (UInteger m = 3; m < all.count; m++) { [all[m].xs addObject:x]; } return;
+        case 14: [self line:[String stringWithFormat:@"[ps addObject:%@];", l]]; [all addObject:[w twin]]; return;
+        case 15: if (all.count > 5) { [self line:@"[ps removeLastObject];"]; [all removeLastObject]; } return;
+        case 16:
+            [self line:[String stringWithFormat:@"for (P p in ps) { int s = [T sum:p.xs]; [q.zs addObject:s]; %@%@}", x < 3 ? @"[p.xs addObject:1]; " : @"", x > 7 ? @"ps[0].xs = p.xs; " : @""]];
+            for (UInteger m = 3; m < all.count; m++) { [self.zs addObject:[Own sum:all[m].xs]]; if (x > 7) { all[3].xs = [Own copy:all[m].xs]; } }
+            return;
+        case 17: { [self line:[String stringWithFormat:@"for (int x in %@.xs) { [%@.xs addObject:x]; }", k, l]]; MutableArray<Integer> *old = [Own copy:v.xs]; for (Integer y in old) { [w.xs addObject:y]; } return; }
+        case 18: {
+            Own *before = [v twin]; [self.wanted addObject:[String stringWithFormat:@"%ld %ld", [Own sum:v.xs], [Own sum:w.xs]]]; [w.xs addObject:x]; all[i] = before;
+            [self line:[String stringWithFormat:@"{ P t = %@; Array<int> *old = %@.xs; [%@.xs addObject:%ld]; %@.n += 1; Log(@\"%%d %%d\", [T sum:t.xs], [T sum:old]); %@ = t; }", k, l, l, x, k, k]]; return;
+        }
+        case 19: {
+            UInteger m = 3 + [self.r below:2]; Own *p = all[m]; Integer s = 0; [self line:[String stringWithFormat:@"{ int t = [%@ counted:ps]; Log(@\"%%d\", t); }", [Owners name:m]]];
+            for (UInteger c = 0; c < p.ys.count; c++) { s += p.ys[c]; if (c == 0) { all[3].ys = [MutableArray array]; [all[3].ys addObject:1]; [all[3].ys addObject:2]; } }
+            [self want:s]; return;
+        }
+        case 20: {
+            UInteger m = 3 + [self.r below:2]; Own *p = all[m]; if (p.xs.count == 0 || all[3].xs.count == 0) { return; }
+            [self line:[String stringWithFormat:@"{ int t = [%@ among:ps]; Log(@\"%%d\", t); }", [Owners name:m]]]; MutableArray<Integer> *old = [Own copy:p.xs];
+            for (Integer y in old) { all[3].xs[0] = 9; [all[4].xs addObject:y]; }
+            [self want:[Own sum:old] * 101 + p.xs[0]]; return;
+        }
+        case 21: case 22: [self line:[String stringWithFormat:@"{ I i = {%ld, 1.0}; [%@.is addObject:i]; }", x, k]]; [v.is addObject:x]; return;
+        case 23: if (v.is.count > 0) { [self line:[String stringWithFormat:@"%@.is[0].k += %ld;", k, x]]; v.is[0] += x; } return;
+        case 24: if (v.is.count > 0) { [self line:[String stringWithFormat:@"[%@.is removeLastObject]; { I i = {%ld, 2.0}; [%@.is addObject:i]; }", k, x, k]]; v.is[v.is.count - 1] = x; } return;
+        case 25: [self line:[String stringWithFormat:@"%@.xs = @[%ld, 1, 2];", k, x]]; v.xs = [MutableArray array]; [v.xs addObject:x]; [v.xs addObject:1]; [v.xs addObject:2]; return;
+        case 26: [self line:[String stringWithFormat:@"%@.xs = @[];", k]]; v.xs = [MutableArray array]; return;
+        case 27: { [self line:[String stringWithFormat:@"{ P t = %@; %@ = %@; %@ = t; [%@.xs addObject:%ld]; }", k, k, l, l, k, x]]; Own *one = [v twin]; Own *two = [w twin]; all[i] = two; all[j] = one; [all[i].xs addObject:x]; return; }
+        case 28: case 29:
+            [self line:[String stringWithFormat:@"{ int t = [%@ take:%@.xs x:%ld]; Log(@\"%%d\", t); }", k, l, x]]; [self want:[Own sum:w.xs]]; if (last > 0) { v.xs[0] = x; } [v.xs addObject:x]; return;
+        case 30: {
+            [self line:[String stringWithFormat:@"{ int t = [%@ give:%@.xs to:ps]; Log(@\"%%d\", t); }", k, l]]; MutableArray<Integer> *old = [Own copy:w.xs]; [self want:[Own sum:old]];
+            v.xs = [MutableArray array]; [v.xs addObject:3]; [v.xs addObject:1]; all[3].xs = old; all[4].xs = [MutableArray array]; return;
+        }
+        case 31: [self line:[String stringWithFormat:@"{ Array<int> *old = %@.xs; %@.xs = %@.xs; %@.xs = %@.ys; %@.xs = old; }", k, k, l, k, l, k]]; return;
+        case 32: case 33: {
+            if (j > 2) { return; }
+            [self line:[String stringWithFormat:@"{ MutableArray<int> *m = [%@.xs mutableCopy]; [m addObject:%ld]; %@.xs = m; m[0] = 0; }", l, x, k]]; MutableArray<Integer> *new = [Own copy:w.xs]; [new addObject:x]; v.xs = new; return;
+        }
+        default: [self line:@"{ Q r = q; [r.zs addObject:1]; [r.p.xs addObject:1]; }"]; return;
+    }
+}
++ (String *)head
+{
+    MutableString *out = [MutableString string];
+    [out appendString:@"typedef struct { int k; double d; } I;\n"];
+    [out appendString:@"@interface P : Struct\n"];
+    [out appendString:@"@property MutableArray<int> *xs;\n"];
+    [out appendString:@"@property Array<int> *ys;\n"];
+    [out appendString:@"@property int n;\n"];
+    [out appendString:@"@property MutableArray<I> *is;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface Q : Struct\n"];
+    [out appendString:@"@property P p;\n"];
+    [out appendString:@"@property MutableArray<int> *zs;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface P ()\n"];
+    [out appendString:@"- (void)add:(int)x;\n"];
+    [out appendString:@"- (void)other;\n"];
+    [out appendString:@"- (int)both:(P)o;\n"];
+    [out appendString:@"- (P)with:(int)x;\n"];
+    [out appendString:@"- (int)among:(MutableArray<P> *)ps;\n"];
+    [out appendString:@"- (int)counted:(MutableArray<P> *)ps;\n"];
+    [out appendString:@"- (int)take:(Array<int> *)l x:(int)x;\n"];
+    [out appendString:@"- (int)give:(Array<int> *)l to:(MutableArray<P> *)ps;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@interface T\n"];
+    [out appendString:@"+ (P)same:(P)p;\n"];
+    [out appendString:@"+ (void)all:(MutableArray<P> *)ps add:(int)x;\n"];
+    [out appendString:@"+ (int)sum:(Array<int> *)xs;\n"];
+    [out appendString:@"+ (int)kinds:(P)p;\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation P\n"];
+    [out appendString:@"- (void)add:(int)x { [self.xs addObject:x]; self.n += 1; }\n"];
+    [out appendString:@"- (void)other { MutableArray<int> *m = self.xs; for (UInteger i = 0; i < m.count; i++) { m[i] += 1; } self.ys = self.xs; }\n"];
+    [out appendString:@"- (int)both:(P)o { [self.xs addObject:7]; self.xs[0] = 5; return (int)o.xs.count * 1000 + [T sum:o.xs]; }\n"];
+    [out appendString:@"- (P)with:(int)x { P p = self; [p.xs addObject:x]; return p; }\n"];
+    [out appendString:@"- (int)among:(MutableArray<P> *)ps { P old = self; int s = 0; for (int x in self.xs) { ps[0].xs[0] = 9; [ps[1].xs addObject:x]; s += x; } return s * 100 + [T sum:old.xs] + self.xs[0]; }\n"];
+    [out appendString:@"- (int)counted:(MutableArray<P> *)ps { int s = 0; for (UInteger i = 0; i < self.ys.count; i++) { s += self.ys[i]; if (i == 0) { ps[0].ys = @[1, 2]; } } return s; }\n"];
+    [out appendString:@"- (int)take:(Array<int> *)l x:(int)x { if (self.xs.count > 0) { self.xs[0] = x; } [self.xs addObject:x]; return [T sum:l]; }\n"];
+    [out appendString:@"- (int)give:(Array<int> *)l to:(MutableArray<P> *)ps { self.xs = @[3, 1]; ps[0].xs = l; [ps[1].xs removeAllObjects]; return [T sum:l]; }\n"];
+    [out appendString:@"@end\n"];
+    [out appendString:@"@implementation T\n"];
+    [out appendString:@"+ (P)same:(P)p { return p; }\n"];
+    [out appendString:@"+ (void)all:(MutableArray<P> *)ps add:(int)x { for (UInteger i = 0; i < ps.count; i++) { [ps[i].xs addObject:x]; } }\n"];
+    [out appendString:@"+ (int)kinds:(P)p { int s = 0; for (I i in p.is) { s += i.k; } return s; }\n"];
+    [out appendString:@"+ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }\n"];
+    [out appendString:@"@end\n"];
+    return [out copy];
+}
+- (String *)program
+{
+    MutableString *out = [MutableString string]; [out appendString:[Owners head]]; UInteger many = 12 + [self.r below:24];
+    for (UInteger i = 0; i < many; i++) { [self step]; if ([self.r in:50]) { [self show]; } }
+    for (UInteger i = 0; i < 4; i++) { [self show]; }
+    [self line:@"Log(@\"%zu %d\", q.zs.count, [T sum:q.zs]);"]; [self.wanted addObject:[String stringWithFormat:@"%zu %ld", self.zs.count, [Own sum:self.zs]]];
+    [out appendString:@"int main(void)\n{\n    P a = [P new]; P b = [P new]; Q q = [Q new]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; [ps addObject:b];\n"];
+    for (String *l in self.lines) { [out appendFormat:@"    %@\n", l]; }
+    [out appendString:@"    return 0;\n}\n"];
+    // an array that all copies of a struct have together, and one for each, come to the same
+    return [self.r in:33] ? [[out copy] stringByReplacingOccurrencesOfString:@"@property Array<int> *ys" withString:@"@property (strong) Array<int> *ys"] : [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end

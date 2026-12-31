@@ -1,0 +1,102 @@
+# results with objects
+== begins
+@interface Node : Object
+@property int key;
+@property (strong) Node *left;
+@property (weak) Node *up;
+@end
+@implementation Node
+@end
+@interface Other : Object
+@property int k;
+@end
+@implementation Other
+@end
+@interface U
++ (Result<Node *> *)make:(int)k;
++ (Result<Node *> *)churn:(int)k;
++ (Result<Node *> *)pool:(int)k;
++ (int)drain:(int)k;
++ (int)two:(Result<Node *> *)r and:(int)k;
+@end
+@implementation U
++ (Result<Node *> *)make:(int)k { if (k < 0) { return [Result error:NotFound]; } Node *n = [[Node alloc] init]; n.key = k; return [Result value:n]; }
++ (Result<Node *> *)churn:(int)k { int s = [U drain:k]; return [U make:s]; }
++ (Result<Node *> *)pool:(int)k { return [U make:k]; }
++ (int)drain:(int)k { int s = 0; @autoreleasepool { for (int i = 0; i < 50; i++) { Node *n = [[Node alloc] init]; n.key = 1000 + i; s += n.key > 0 ? 0 : 1; } } return s + k; }
++ (int)two:(Result<Node *> *)r and:(int)k { int d = [U drain:k]; return r.ok ? r.value.key + d : d; }
+@end
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 tests/result_objects.wyv
+-- gives
+7 3 4
+top 3
+0 1 3
+50 8
+1
+6 -1
+50 9
+1
+7 1 99
+7 6
+8
+0 1
+0
+1
+7
+9 6
+499500 999
+5
+4
+6
+== check 1 a.wyv
+    Result<Node *> *r = [U make:4]; Log(@"%d", r.value.key);
+-- gives
+error: `r` may have no value here
+  --> @/a.wyv:29
+note: ask first: `if (!r.ok) { return; }`, or `if (r.ok) { … }`, or take `[r valueOr:…]`
+== check 1 a.wyv
+    Result<Node *> *r = [U make:4]; if (r.ok) { r = [U make:5]; Log(@"%d", r.value.key); }
+-- gives
+error: `r` may have no value here
+  --> @/a.wyv:29
+note: ask first: `if (!r.ok) { return; }`, or `if (r.ok) { … }`, or take `[r valueOr:…]`
+== check 1 a.wyv
+    Result<Node *> *r = [U make:4]; if (r.ok) { Other *o = r.value; Log(@"%d", o.k); }
+-- gives
+error: this is a `Node`, and not a `Other`
+  --> @/a.wyv:29
+== check 1 a.wyv
+    Node *n = [[U make:4] valueOr:[[Other alloc] init]]; Log(@"%d", n.key);
+-- gives
+error: this is a `Other`, and not a `Node`
+  --> @/a.wyv:29
+== check 1 a.wyv
+    [U make:4];
+-- gives
+error: this gives a result that nobody looks at: it may be an error
+  --> @/a.wyv:29
+== check 1 a.wyv
+    Result<Node *> *r = [U make:4]; if (r.ok) { r.value = nil; }
+-- gives
+error: a result does not change: give `r` another one
+  --> @/a.wyv:29
+== check 1 a.wyv
+    Result<Node *> *r = [U make:4]; if (r.ok) { Log(@"%d", r.value.nothing); }
+-- gives
+error: `Node` has no property `nothing`
+  --> @/a.wyv:29
+== check 3 a.wyv
+    Log(@"%d", [U two:[U make:5] and:[U drain:2]]);
+-- gives
+unsupported: a call of a method with an `@autoreleasepool` beside a result without a name: give both a name first, as this
+  --> @/a.wyv:29
+== check 1 a.wyv
+    Result<Node *> *r = [Result value:3]; if (r.ok) { Log(@"x"); }
+-- gives
+error: this is no `Node`
+  --> @/a.wyv:29

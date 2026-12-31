@@ -1,0 +1,21 @@
+# one result alone
+== run 0 0.wyv
+int main(void) { @autoreleasepool { String *s = @"abc"; Result<Range> *r = [s rangeOfString:@"b"]; if (r.ok) { Log(@"%zu", r.value.location); } } return 0; }
+-- gives
+1
+== run 0 3.wyv
+int main(void) { @autoreleasepool { String *s = @"abc"; Log(@"%@", [[String stringWithContentsOfFile:@"/none"] valueOr:@"-"]); } return 0; }
+-- gives
+-
+== run 0 1.wyv
+int main(void) { @autoreleasepool { String *s = @"abc"; Log(@"%d", [s parseInteger].ok); } return 0; }
+-- gives
+0
+== run 0 2.wyv
+int main(void) { @autoreleasepool { String *s = @"abc"; Log(@"%.1f", [[s parseDouble] valueOr:2.5]); } return 0; }
+-- gives
+2.5
+== run 0 4.wyv
+int main(void) { @autoreleasepool { String *s = @"abc"; Log(@"%@", [[Environment valueForName:@"NO SUCH NAME"] valueOr:@"-"]); } return 0; }
+-- gives
+-

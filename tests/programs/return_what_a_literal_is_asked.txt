@@ -1,0 +1,20 @@
+# return what a literal is asked
+== begins
+@interface T
++ (BOOL)has:(String *)n;
++ (MutableArray<int> *)made;
+@end
+@implementation T
+== ends
++ (MutableArray<int> *)made { return [@[4, 5] mutableCopy]; }
+@end
+int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); return 0; }
+== run 0 a.wyv
++ (BOOL)has:(String *)n { return [@[@"a", @"b"] containsObject:n]; }
+-- gives
+1 0 2
+== check 1 a.wyv
++ (BOOL)has:(String *)n { return [@[@"a", @"b"] mutableCopy]; }
+-- gives
+error: this function does not return an array
+  --> @/a.wyv:6

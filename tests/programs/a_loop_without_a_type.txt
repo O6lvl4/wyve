@@ -1,0 +1,11 @@
+# a loop without a type
+== check 1 a.wyv
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array];
+    for (* *x in xs) { }
+    return 0;
+}
+-- gives
+error: expected a variable, found `*`
+  --> @/a.wyv:4

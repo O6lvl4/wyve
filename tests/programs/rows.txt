@@ -1,0 +1,136 @@
+# rows
+== begins
+@interface T
+@bounds(p: n) + (int)raw:(const int *)p n:(UInteger)n;
+@bounds(p: n) + (void)put:(int *)p n:(UInteger)n;
+@end
+@implementation T
++ (int)raw:(const int *)p n:(UInteger)n { return p[0]; }
++ (void)put:(int *)p n:(UInteger)n { p[0] = 1; }
+@end
+== run 0 tests/rows.wyv
+-- gives
+2:7,8, 3:1,8,9, 2:7,8, 0: 2:3,4, 3:0,1,2, 6 58058
+5 8 4 8
+7 8 100 198 4
+3 6 5 100
+a|bc|d|x|yz|bc 2 xyz abcd
+4 6 p q 7
+3.0 101 9
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = rows[1][0]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = rows[0][n + 1]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = rows[n - 2][0]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [rows addObject:xs]; n = rows[0][2]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; Array<int> *row = rows[0]; n = row[n + 1]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; rows[1] = xs; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [rows removeAllObjects]; n = rows[0][0]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; rows[0][0] = 3; return 0; }
+-- gives
+error: a row of `rows` does not change: put a new one in its place, `rows[i] = …`, or make it a `MutableArray<MutableArray<int> *> *`
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = rows[0]; return 0; }
+-- gives
+error: a row of `rows` cannot be used like this: a row has `row[j]` and `row.count`, can be gone through with `for`, added to another array, and passed where a `Array<…> *` is taken
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = rows; return 0; }
+-- gives
+error: `rows` cannot be used like this: an array of arrays has `rows[i]`, `rows[i][j]`, `rows.count`, `addObject:`, `removeLastObject` and `removeAllObjects`
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [rows addObject:3]; return 0; }
+-- gives
+error: a row is an array: its name, a row of another, `@[…]`, or a call that returns one
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [rows addObject:rows[0][0]]; return 0; }
+-- gives
+error: this is an element, and a row is an array: `@[…]` around it makes one
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [rows addObject:@[1.5]]; return 0; }
+-- gives
+error: this expression is not int
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [rows sort]; return 0; }
+-- gives
+error: an array of arrays has `rows[i]`, `rows[i][j]`, `rows.count`, `addObject:`, `removeLastObject` and `removeAllObjects`; there is no `sort`
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = rows[0][0][0]; return 0; }
+-- gives
+error: `rows` takes two subscripts at most
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; for (Array<int> *row in rows) { [rows addObject:row]; } return 0; }
+-- gives
+error: `rows` cannot change while `for (… in rows)` goes through it
+  --> @/a.wyv:9
+note: collect the changes, and make them after the loop
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; Array<Array<int> *> *r = @[@[1]]; [r addObject:xs]; return 0; }
+-- gives
+error: `r` does not change; make it a `MutableArray<…>`
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; Array<double> *row = rows[0]; return 0; }
+-- gives
+error: `row` is to hold `double`, and this row holds `int`
+  --> @/a.wyv:9
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; int (^f)(int) = ^(int i) { return rows[0][i]; }; n = f(2); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 3 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; int (^f)(int) = ^(int i) { [rows addObject:@[1]]; return i; }; return 0; }
+-- gives
+unsupported: to add to, take from or sort `rows`, an array of arrays or a row of one, in a block: an array of its own can take what the block finds. This
+  --> @/a.wyv:9
+== run 3 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; int (^f)(int) = ^(int i) { rows[0] = @[1]; return i; }; return 0; }
+-- gives
+unsupported: to add to, take from or sort `rows`, an array of arrays or a row of one, in a block: an array of its own can take what the block finds. This
+  --> @/a.wyv:9
+== run 3 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; Array<Array<Array<Array<int> *> *> *> *m = @[]; return 0; }
+-- gives
+unsupported: arrays more than three deep: put a struct with an array in between
+  --> @/a.wyv:9
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = [T f:@[1, 2]]; return 0; }
+-- gives
+error: give this array a name first: `Array<int> *xs = @[…];`
+  --> @/a.wyv:9
+== run stops a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; n = [T raw:rows[0] n:3]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+int main(void) { int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; [T put:rows[0] n:2]; return 0; }
+-- gives
+error: `p` of `put:n:` takes no row of an array of arrays, as it could change it: make it a `Array<…> *`, or a `const` pointer with its length in `@bounds`
+  --> @/a.wyv:9

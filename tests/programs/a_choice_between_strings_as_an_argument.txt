@@ -1,0 +1,10 @@
+# a choice between strings as an argument
+== run 0 tests/chosen_strings.wyv
+-- gives
+2 1
+same word!
+4 4
+== run 0 a.wyv
+int main(void) { BOOL d = YES; MutableArray<String *> *q = [MutableArray array]; [q addObject:d ? @"a" : @"b"]; Log(@"%@", [String stringWithFormat:@"%@%@%d", d ? q[0] : @"x", d ? @"c" : @"d", 4]); return 0; }
+-- gives
+ac4

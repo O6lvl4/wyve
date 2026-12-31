@@ -1,0 +1,25 @@
+# several names at once
+== run 0 n0.wyv
+int main(void) { MutableSet<int> *a = [MutableSet set], *b = [MutableSet set]; [b addObject:1]; [a addObject:1]; Log(@"%lu", a.count + b.count); return 0; }
+-- gives
+2
+== run 0 n2.wyv
+int main(void) { MutableDictionary<String *, int> *a = [MutableDictionary dictionary], *b = [MutableDictionary dictionary], *c = [a mutableCopy]; b[@"k"] = 1; c[@"k"] = 2; a[@"j"] = (int)c.count; Log(@"%lu", a.count + b.count); return 0; }
+-- gives
+2
+== run 0 n1.wyv
+int main(void) { Set<int> *a = [Set setWithArray:@[@1, @4]], *b = [Set setWithArray:@[@2]]; Log(@"%lu", a.count + b.count); return 0; }
+-- gives
+3
+== run 0 n3.wyv
+int main(void) { Dictionary<String *, int> *a = @{@"k": @1, @"l": @2}, *b = @{@"k": @2}; Log(@"%lu", a.count + b.count); return 0; }
+-- gives
+3
+== run 0 n4.wyv
+int main(void) { MutableDictionary<String *, MutableArray<int> *> *a = [MutableDictionary dictionary], *b = [MutableDictionary dictionary]; [a[@"k"] addObject:4]; Log(@"%lu", a.count + b.count); return 0; }
+-- gives
+1
+== run 0 n5.wyv
+int main(void) { MutableString *a = [MutableString stringWithFormat:@"%d, %d", 1, 2], *b = [MutableString string]; [b appendString:@"q"]; Log(@"%lu", a.length + b.length); return 0; }
+-- gives
+5

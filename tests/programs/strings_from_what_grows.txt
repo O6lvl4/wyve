@@ -1,0 +1,54 @@
+# strings from what grows
+== begins
+@interface T
++ (String *)f:(MutableArray<int> *)xs;
+@end
+@implementation T
+== run 0 tests/handing.wyv
+-- gives
+one b? none 3
+new onenew? 7 1
+5 n
+onenew?
+20 added [] 20
+first,z,ond/
+x 1 of 1x 2 of 2 2 x
+x y! y! w!
+first x first 1
+q 1 of 3
+... 8
+== check 1 a.wyv
++ (String *)f:(MutableArray<int> *)xs { return 1; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; [T f:xs];  return 0; }
+-- gives
+error: a string is needed here
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (String *)f:(MutableArray<int> *)xs { return; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; [T f:xs];  return 0; }
+-- gives
+error: this function returns a string
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (String *)f:(MutableArray<int> *)xs { [xs addObject:1]; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; [T f:xs];  return 0; }
+-- gives
+error: not every path returns a value
+  --> @/a.wyv:5
+== check 1 a.wyv
++ (String *)f:(MutableArray<int> *)xs { return @"a"; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; [T f:xs]; int k = [T f:xs]; return 0; }
+-- gives
+error: `.c2` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+  --> @/a.wyv:7
+== check 1 a.wyv
++ (String *)f:(MutableArray<int> *)xs { return @"a"; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray<int> array]; [T f:xs]; if ([T f:xs]) return 1; return 0; }
+-- gives
+error: `.c2` is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
+  --> @/a.wyv:7

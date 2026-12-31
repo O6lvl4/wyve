@@ -1,0 +1,120 @@
+# arrays of structs in structs as arguments
+== begins
+@interface Q : Struct
+@property int k;
+@property String *s;
+@property MutableArray<int> *xs;
+@property MutableDictionary<int> *d;
+@end
+@implementation Q
+@end
+@interface P : Struct
+@property int k;
+@property double w;
+@end
+@implementation P
+@end
+@interface B : Struct
+@property int id;
+@property MutableArray<Q> *v;
+@property MutableArray<P> *p;
+@property Array<P> *fixed;
+@property MutableArray<Dictionary<int> *> *w;
+- (int)own;
+- (int)both:(Array<Q> *)other;
+@end
+@interface U
++ (int)f:(Array<Q> *)v;
++ (int)two:(Array<P> *)a and:(Array<P> *)b;
++ (String *)names:(Array<Q> *)v;
++ (Q)last:(Array<Q> *)v;
++ (int)deep:(Array<Q> *)v at:(int)i;
++ (int)sum:(Array<Dictionary<int> *> *)v;
++ (void)grow:(MutableArray<P> *)v;
+@end
+@implementation B
+- (int)own { return [U f:self.v] + [U two:self.p and:self.p]; }
+- (int)both:(Array<Q> *)other { return [U f:self.v] * 100 + [U f:other]; }
+@end
+@implementation U
++ (int)f:(Array<Q> *)v { int t = 0; for (Q q in v) { t += q.k; for (int x in q.xs) { t += x; } t += q.d[@"a"]; } return t * 10 + (int)v.count; }
++ (int)two:(Array<P> *)a and:(Array<P> *)b { int t = 0; for (P p in a) { t += p.k; } for (P p in b) { t += p.k * 10; } return t; }
++ (String *)names:(Array<Q> *)v { MutableString *s = [MutableString string]; for (Q q in v) { [s appendString:q.s]; } return s; }
++ (Q)last:(Array<Q> *)v { return v.lastObject; }
++ (int)deep:(Array<Q> *)v at:(int)i { return i == 0 ? v[0].k : [U deep:v at:i - 1] + v[i].k; }
++ (int)sum:(Array<Dictionary<int> *> *)v { int t = 0; for (Dictionary<int> *d in v) { t += d[@"a"]; } return t; }
++ (void)grow:(MutableArray<P> *)v { P p; p.k = 9; [v addObject:p]; }
+@end
+== run 0 g1.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Log(@"%@", [U names:b.v]); return 0; }
+-- gives
+xyy
+== run 0 g3.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; MutableArray<P> *o = [MutableArray array]; [o addObject:p]; Log(@"%d %d", [U two:o and:b.p], [U two:b.p and:o]); return 0; }
+-- gives
+53 35
+== run 0 g2.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Log(@"%d", [U two:b.p and:b.p]); return 0; }
+-- gives
+55
+== run 0 g0.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Log(@"%d", [U f:b.v]); return 0; }
+-- gives
+312
+== run 0 g4.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Array<Q> *xs = b.v; Log(@"%d %lu", [U f:xs], xs.count); return 0; }
+-- gives
+312 2
+== run 0 g5.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Log(@"%d %d", [b own], [b both:b.v]); return 0; }
+-- gives
+367 31512
+== run 0 g6.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; [bs addObject:b]; Log(@"%d", [U f:bs[1].v]); return 0; }
+-- gives
+312
+== run 0 g7.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; MutableDictionary<B> *d = [MutableDictionary dictionary]; d[@"a"] = b; Log(@"%d %d", [U f:d[@"a"].v], [U f:d[@"zz"].v]); return 0; }
+-- gives
+312 0
+== run 0 g8.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Q l = [U last:b.v]; [l.xs addObject:1]; Log(@"%@ %lu %lu", l.s, l.xs.count, b.v[1].xs.count); return 0; }
+-- gives
+yy 2 1
+== run 0 g9.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; B e; Log(@"%d", [U f:e.v]); return 0; }
+-- gives
+0
+== run 0 g10.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Log(@"%d", [U deep:b.v at:1]); return 0; }
+-- gives
+7
+== run 0 g11.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; int t = 0; for (int i = 0; i < 3; i++) { [b.p addObject:p]; t += [U two:b.p and:b.p]; } Log(@"%d", t); return 0; }
+-- gives
+363
+== run 0 g12.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; [b.w addObject:@{@"a": 1}]; Log(@"%d", [U sum:b.w]); return 0; }
+-- gives
+7
+== run 0 g13.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; b.fixed = b.p; Log(@"%d", [U two:b.fixed and:b.p]); return 0; }
+-- gives
+55
+== run 1 g17.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; Log(@"%d", [U f:b.p]); return 0; }
+-- gives
+error: this array holds `P`, but `v` expects `Q`
+  --> @/g17.wyv:46
+== run 0 g14.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; @autoreleasepool { Log(@"%d", [U f:b.v]); } return 0; }
+-- gives
+312
+== run 0 g15.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; B c = b; [c.v removeLastObject]; Log(@"%d %d", [U f:b.v], [U f:c.v]); return 0; }
+-- gives
+312 151
+== run 0 g16.wyv
+int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; UInteger n = b.p.count; [U grow:b.p]; Log(@"%lu", b.p.count - n); return 0; }
+-- gives
+1

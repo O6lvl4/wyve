@@ -1,0 +1,66 @@
+# asked
+== run 0 tests/asked.wyv
+-- gives
+0 0.0 0 [t] 0 0 [] 0
+01110
+2 yes
+<0><3>three
+even
+3 2 1 3
+110001 001101|110001 001101|010110 010110|110001 001101|
+110001 001101|110001 001101|001101 110001|
+110001 001101|110001 001101|110001 001101|
+<-1>6 1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; const int a; return 0; }
+-- gives
+error: `a` is `const`, and needs a value: nothing can give it one later
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; const int a = 1, b; return 0; }
+-- gives
+error: `b` is `const`, and needs a value: nothing can give it one later
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; MutableArray<int> *a; return 0; }
+-- gives
+error: `a` needs an array: `= [MutableArray array]`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; int a b; return 0; }
+-- gives
+error: expected `=`, `,` or `;` after `a`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; String *s; if (s) { } return 0; }
+-- gives
+error: `s` is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; BOOL b = i; return 0; }
+-- gives
+error: `i` is int, but BOOL is needed here
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; if (u == -1) { } return 0; }
+-- gives
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; if (gone) { } return 0; }
+-- gives
+error: `gone` is not defined
+  --> @/a.wyv:1
+== run 1 a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; u = i + u; return 0; }
+-- gives
+error: `i` is int, but UInteger is needed here
+  --> @/a.wyv:1
+== run stops a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; if (i < u / (u - 1)) { } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int i = -1; UInteger u = 1; MutableArray<int> *xs = [MutableArray array]; [xs addObject:4]; if (u / (u - 1) > i) { } return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

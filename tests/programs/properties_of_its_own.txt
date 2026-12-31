@@ -1,0 +1,312 @@
+# properties of its own
+== begins
+typedef struct { int a; int b; } Pair;
+@interface A : Struct
+@property (readonly) int x;
+@property (readonly) Pair p;
+@property (readonly, copy) String *s;
+@property int y;
+- (void)go;
+@end
+@implementation A
+== run 0 tests/owned.wyv
+-- gives
+1 0 -20 b c 120 988 8
+-5 -15 120 1 302
+-20
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.x = 2; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.x += 2; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.x++; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.p.a = 2; return 0; }
+-- gives
+error: `p` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_p`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.p = p0; return 0; }
+-- gives
+error: `p` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_p`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.s = @"t"; return 0; }
+-- gives
+error: `s` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_s`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n { as[0].x = 1; }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4};  return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:18
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; if (a.y > 1) { while (a.y > 2) { a.x = 2; a.y = 0; } } return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go { self.x = 2; }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4};  return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:10
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; MutableArray<A> *b = [MutableArray<A> array]; [b addObject:a]; b[0].x = 1; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; MutableDictionary<A> *d = [MutableDictionary<A> dictionary]; d[@"a"] = a; d[@"a"].x = 1; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; A b[2]; b[1].x = 1; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; for (int i = 0; i < 2; i++) { A c = a; c.x = 1; } return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; Array<int> *k = @[1]; [T each:k do:^(int x) { Pair p1 = {2, 3}; A c = {1, p1, @"s", 4}; c.x = x; }]; return 0; }
+-- gives
+error: `x` of `A` is `readonly`
+  --> @/a.wyv:20
+note: a method of `A` changes it as `_x`
+== check 0 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; a.y = 2; A b = a; b = a; { Pair q = a.p; q.a = 1; } return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 11 function(s), checked as they run
+== check 0 a.wyv
+- (void)go { _x = 2; _p.a = 1; _s = @"q"; _y = _x + self.y; _x++; }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4};  return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 10 function(s), checked as they run
+== check 1 a.wyv
+- (void)go { _z = 2; }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4};  return 0; }
+-- gives
+error: `_z` is not defined
+  --> @/a.wyv:10
+== check 1 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; _x = 2; return 0; }
+-- gives
+error: `_x` is not defined
+  --> @/a.wyv:20
+== check 0 a.wyv
+- (void)go {  }
+@end
+@interface T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f;
++ (void)on:(A *)as count:(UInteger)n;
+@end
+@implementation T
++ (void)each:(Array<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }
++ (void)on:(A *)as count:(UInteger)n {  }
+@end
+int main(void) { Pair p0 = {2, 3}; A a = {1, p0, @"s", 4}; int y = a.x; Log(@"%d %d %@", a.x, a.p.a, a.s); return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 11 function(s), checked as they run

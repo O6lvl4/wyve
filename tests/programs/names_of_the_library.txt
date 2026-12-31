@@ -1,0 +1,45 @@
+# names of the library
+== run 0 a.wyv
+@interface Arguments : Object
+@property int n;
+@end
+@implementation Arguments
+@end
+@interface Folders : Object
+@property int n;
+@end
+@implementation Folders
+@end
+@interface Sets : Object
+@property int n;
+@end
+@implementation Sets
+@end
+@interface MutableStrings : Object
+@property int n;
+@end
+@implementation MutableStrings
+@end
+@interface Uptime : Object
+@property int n;
+@end
+@implementation Uptime
+@end
+@interface Random : Object
+@property int n;
+@end
+@implementation Random
+@end
+int main(int argc, const char *argv[])
+{
+    @autoreleasepool {
+        int n = 0; Arguments *a0 = [[Arguments alloc] init]; a0.n = 0; n += a0.n; Folders *a1 = [[Folders alloc] init]; a1.n = 1; n += a1.n; Sets *a2 = [[Sets alloc] init]; a2.n = 2; n += a2.n; MutableStrings *a3 = [[MutableStrings alloc] init]; a3.n = 3; n += a3.n; Uptime *a4 = [[Uptime alloc] init]; a4.n = 4; n += a4.n; Random *a5 = [[Random alloc] init]; a5.n = 5; n += a5.n; 
+        Array<String *> *all = ProcessInfo.arguments; Result<Array<String *> *> *in = [File contentsOfDirectoryAtPath:@"/nowhere/at/all"];
+        MutableString *s = [@"ab" mutableCopy]; [s insertString:@"x" atIndex:1]; Set<String *> *one = [Set setWithArray:@[@"a", @"b"]]; Set<String *> *two = [Set setWithArray:@[@"b", @"a"]];
+        BOOL later = ProcessInfo.systemUptime > 0; BOOL small = arc4random_uniform(3) < 3;
+        Log(@"%d %zu %d %d %@ %d %d %d", n, all.count, argc, in.ok, s, [one isEqualToSet:two], later, small);
+    }
+    return 0;
+}
+-- gives
+15 1 1 0 axb 1 1 1
