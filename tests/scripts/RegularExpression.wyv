@@ -1,0 +1,323 @@
+// Regular expressions, for scripts until they are in the library: built like `NSRegularExpression` and `NSTextCheckingResult`, as one would make them today. There is no
+// `options:0 range:…` on each message, and no `NSNotFound`: a group that has no part in a match has no range.
+//
+//     RegularExpression *pair = [RegularExpression literal:@"(\\w+) = (\\d+)"];
+//     for (RegularExpressionMatch *m in [pair matchesInString:text]) { Log(@"%@", [m substringAtIndex:1]); }
+//     String *turned = [pair stringByReplacingMatchesInString:text withTemplate:@"$2 = $1"];
+//
+// In a pattern: `[^x]`, `\d \w \s \b \A`, `* + ? {2,3}` with `?` behind it for as little as possible, `(…)`, `(?:…)`, `a|b`, `\1`, and what has to stand or not to stand
+// behind or before: `(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`.
+
+typedef enum : int { NoOptions = 0, DotMatchesLineSeparators = 8, AnchorsMatchLines = 16 } RegularExpressionOptions;
+
+/// One match. The range at 0 is all of it, and the others are those of the groups
+@interface RegularExpressionMatch : Object
+@property (copy) String *string;
+/// Where each begins and ends, or -1
+@property (strong) MutableArray<Integer> *ends;
+- (UInteger)numberOfRanges;
+- (Range)range;
+- (Result<Range> *)rangeAtIndex:(UInteger)i;
+/// `@""` for a group that has no part in it
+- (String *)substringAtIndex:(UInteger)i;
+@end
+
+typedef enum : int { Sequence, Choice, Repeated, Grouped, Looked, Letter, OneOf, AnyLetter, LineStart, LineEnd, TextStart, WordEdge, NoWordEdge, Again } PatternKind;
+
+/// A part of the pattern
+@interface PatternPart : Object
+@property PatternKind kind;
+@property (strong) MutableArray<PatternPart *> *parts;
+/// The letter, the set, the number of the group, or how often at least
+@property UInteger value;
+@property UInteger most;
+/// As little as possible, or: may not be there
+@property BOOL isOther;
+@property BOOL isBehind;
++ (PatternPart *)kind:(PatternKind)k value:(UInteger)v;
+/// How many letters it takes, for what is looked at behind
+- (UInteger)width;
+@end
+
+typedef enum : int { TakeLetter, TakeOneOf, TakeAny, AtLineStart, AtLineEnd, AtTextStart, AtWordEdge, AtNoWordEdge, TakeAgain, Fork, Jump, Keep, Look, Done } StepKind;
+
+/// One step of the program that looks for it. `Fork` tries `a` first and then `b`.
+@interface PatternStep : Struct
+@property StepKind kind;
+@property UInteger a;
+@property UInteger b;
+@property BOOL isOther;
+@property BOOL isBehind;
+@end
+
+/// What to go back to: another way at `at`, or what a mark was before
+@interface PatternWay : Struct
+@property BOOL isMark;
+@property UInteger step;
+@property Integer at;
+@end
+
+@interface RegularExpression : Object
+@property (copy) String *pattern;
+@property RegularExpressionOptions options;
+@property UInteger numberOfCaptureGroups;
+/// `NotFound` for a pattern that is none
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern options:(RegularExpressionOptions)options;
+/// For one that is written out in a script: `^` and `$` are the ends of a line, and a mistake in it is told
++ (RegularExpression *)literal:(String *)pattern;
++ (RegularExpression *)literal:(String *)pattern options:(RegularExpressionOptions)options;
+/// `nil` if there is none
+- (RegularExpressionMatch *)firstMatchInString:(String *)string;
+- (MutableArray<RegularExpressionMatch *> *)matchesInString:(String *)string;
+- (UInteger)numberOfMatchesInString:(String *)string;
+/// `$1` in the template is what group 1 has, `$0` all of the match, and `\\$` a `$`
+- (String *)stringByReplacingMatchesInString:(String *)string withTemplate:(String *)templ;
+- (String *)replacementStringForResult:(RegularExpressionMatch *)m template:(String *)templ;
+/// The pattern that is just this text
++ (String *)escapedPatternForString:(String *)text;
+// what it is made of
+@property (strong) MutableArray<UInt64> *sets;
+@property (strong) MutableArray<PatternStep> *steps;
+@property (strong) MutableArray<Integer> *marks;
+@property (strong) MutableArray<PatternWay> *ways;
+/// The text that is looked through, and how far the pattern is read
+@property (copy) String *subject;
+@property UInteger at;
+/// Nothing is not enough
+@property BOOL mustTake;
+@property (copy) String *wrong;
+- (instancetype)initWithPattern:(String *)pattern options:(RegularExpressionOptions)options;
+/// The first place in `subject` from `place` on
+- (RegularExpressionMatch *)matchFrom:(UInteger)place;
+/// … behind `m`. Behind one that takes nothing, there may be another at the same place that does
+- (RegularExpressionMatch *)matchAfter:(RegularExpressionMatch *)m;
+- (PatternPart *)choices;
+- (PatternPart *)sequence;
+- (PatternPart *)one;
+- (PatternPart *)escaped;
+- (PatternPart *)set;
+/// Adds a letter, or what `\d` and its like stand for, to a set
+- (void)letter:(Byte)c to:(UInteger)set;
+- (BOOL)class:(Byte)c to:(UInteger)set;
+- (BOOL)isIn:(UInteger)set letter:(Byte)c;
+- (UInteger)newSet;
+- (UInteger)number;
+- (void)write:(PatternPart *)p;
+- (void)step:(StepKind)k with:(UInteger)a;
+/// From this step on at this place; where it ends, or -1
+- (Integer)run:(UInteger)step at:(UInteger)place;
++ (BOOL)isWord:(Byte)c;
+@end
+
+@implementation PatternPart
++ (PatternPart *)kind:(PatternKind)k value:(UInteger)v { PatternPart *p = [[PatternPart alloc] init]; p.kind = k; p.value = v; p.parts = [MutableArray array]; return p; }
+- (UInteger)width
+{
+    switch (self.kind) {
+        case Letter: case OneOf: case AnyLetter: return 1;
+        case Choice: return [self.parts[0] width];
+        case Repeated: return [self.parts[0] width] * self.value;
+        case Sequence: case Grouped: { UInteger n = 0; for (PatternPart *p in self.parts) { n += [p width]; } return n; }
+        default: return 0;
+    }
+}
+@end
+
+@implementation RegularExpressionMatch
+- (UInteger)numberOfRanges { return self.ends.count / 2; }
+- (Range)range { return MakeRange((UInteger)self.ends[0], (UInteger)(self.ends[1] - self.ends[0])); }
+- (Result<Range> *)rangeAtIndex:(UInteger)i { Integer from = self.ends[i * 2]; if (from < 0) { return [Result error:NotFound]; } return [Result value:MakeRange((UInteger)from, (UInteger)(self.ends[i * 2 + 1] - from))]; }
+- (String *)substringAtIndex:(UInteger)i { Integer from = self.ends[i * 2]; if (from < 0) { return @""; } Integer to = self.ends[i * 2 + 1]; return [self.string substringFrom:(UInteger)from length:(UInteger)(to - from)]; }
+@end
+
+@implementation RegularExpression
++ (Result<RegularExpression *> *)regularExpressionWithPattern:(String *)pattern options:(RegularExpressionOptions)options
+{
+    RegularExpression *r = [[RegularExpression alloc] initWithPattern:pattern options:options]; if (r.wrong.length > 0) { return [Result error:NotFound]; } return [Result value:r];
+}
++ (RegularExpression *)literal:(String *)pattern { return [RegularExpression literal:pattern options:AnchorsMatchLines]; }
++ (RegularExpression *)literal:(String *)pattern options:(RegularExpressionOptions)options { RegularExpression *r = [[RegularExpression alloc] initWithPattern:pattern options:options]; if (r.wrong.length > 0) { Log(@"the pattern %@: %@", pattern, r.wrong); } return r; }
+- (instancetype)initWithPattern:(String *)pattern options:(RegularExpressionOptions)options
+{
+    self.pattern = pattern; self.options = options; self.subject = @""; self.wrong = @""; self.sets = [MutableArray array]; self.steps = [MutableArray array]; self.marks = [MutableArray array]; self.ways = [MutableArray array];
+    PatternPart *all = [self choices]; if (self.at < pattern.length) { self.wrong = @"a `)` without its `(`"; }
+    [self write:all]; [self step:Done with:0]; for (UInteger i = 0; i < 2 * self.numberOfCaptureGroups + 2; i++) { [self.marks addObject:-1]; }
+    return self;
+}
++ (BOOL)isWord:(Byte)c { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 128; }
++ (String *)escapedPatternForString:(String *)text { MutableString *s = [MutableString string]; for (Byte c in text) { if (![RegularExpression isWord:c] && c != ' ') { [s appendString:@"\\"]; } [s appendFormat:@"%c", c]; } return [s copy]; }
+- (UInteger)newSet { for (int i = 0; i < 4; i++) { [self.sets addObject:0]; } return self.sets.count / 4 - 1; }
+- (void)letter:(Byte)c to:(UInteger)set { self.sets[set * 4 + (UInteger)(c / 64)] |= (UInt64)1 << (UInt64)(c % 64); }
+- (BOOL)isIn:(UInteger)set letter:(Byte)c { return (self.sets[set * 4 + (UInteger)(c / 64)] >> (UInt64)(c % 64) & 1) == 1; }
+- (BOOL)class:(Byte)c to:(UInteger)set
+{
+    Byte small = c >= 'A' && c <= 'Z' ? (Byte)(c + 32) : c; if (small != 'd' && small != 'w' && small != 's') { return NO; }
+    for (int i = 0; i < 256; i++) {
+        Byte b = (Byte)i; BOOL isIt = small == 'd' ? b >= '0' && b <= '9' : small == 'w' ? [RegularExpression isWord:b] : b == ' ' || (b >= 9 && b <= 13);
+        if (isIt == (small == c)) { [self letter:b to:set]; }
+    }
+    return YES;
+}
+- (PatternPart *)choices
+{
+    PatternPart *first = [self sequence]; if (self.at >= self.pattern.length || self.pattern[self.at] != '|') { return first; }
+    PatternPart *all = [PatternPart kind:Choice value:0]; [all.parts addObject:first];
+    while (self.at < self.pattern.length && self.pattern[self.at] == '|') { self.at += 1; PatternPart *next = [self sequence]; [all.parts addObject:next]; }
+    return all;
+}
+- (UInteger)number { UInteger n = 0; while (self.at < self.pattern.length && self.pattern[self.at] >= '0' && self.pattern[self.at] <= '9') { n = n * 10 + (UInteger)(self.pattern[self.at] - '0'); self.at += 1; } return n; }
+- (PatternPart *)sequence
+{
+    PatternPart *all = [PatternPart kind:Sequence value:0]; String *t = self.pattern; UInteger endless = 1000000;
+    while (self.at < t.length && t[self.at] != '|' && t[self.at] != ')') {
+        PatternPart *p = [self one];
+        while (self.at < t.length) {
+            Byte c = t[self.at]; UInteger low = c == '+' ? 1 : 0; UInteger most = c == '?' ? 1 : endless; BOOL counts = c == '{' && self.at + 1 < t.length && t[self.at + 1] >= '0' && t[self.at + 1] <= '9';
+            if (c != '*' && c != '+' && c != '?' && !counts) { break; }
+            self.at += 1;
+            if (counts) { low = [self number]; most = low; if (self.at < t.length && t[self.at] == ',') { self.at += 1; most = self.at < t.length && t[self.at] == '}' ? endless : [self number]; } self.at += 1; }
+            PatternPart *r = [PatternPart kind:Repeated value:low]; r.most = most; [r.parts addObject:p]; if (self.at < t.length && t[self.at] == '?') { r.isOther = YES; self.at += 1; } p = r;
+        }
+        [all.parts addObject:p];
+    }
+    return all;
+}
+- (PatternPart *)one
+{
+    String *t = self.pattern; Byte c = t[self.at]; self.at += 1;
+    if (c == '.') { return [PatternPart kind:AnyLetter value:0]; } if (c == '^') { return [PatternPart kind:LineStart value:0]; } if (c == '$') { return [PatternPart kind:LineEnd value:0]; }
+    if (c == '\\') { return [self escaped]; } if (c == '[') { return [self set]; } if (c != '(') { return [PatternPart kind:Letter value:(UInteger)c]; }
+    PatternPart *p = [PatternPart kind:Sequence value:0];
+    if (self.at + 1 < t.length && t[self.at] == '?') {
+        Byte k = t[self.at + 1]; self.at += 2;
+        if (k == '<') { k = t[self.at]; self.at += 1; p.isBehind = YES; }
+        if (k == '=' || k == '!') { p.kind = Looked; p.isOther = k == '!'; } else if (k != ':') { self.wrong = @"what is behind `(?` is not known here"; }
+    } else { self.numberOfCaptureGroups += 1; p.kind = Grouped; p.value = self.numberOfCaptureGroups; }
+    PatternPart *inside = [self choices]; [p.parts addObject:inside]; if (self.at >= t.length || t[self.at] != ')') { self.wrong = @"a `(` without its `)`"; } self.at += 1; return p;
+}
+- (PatternPart *)escaped
+{
+    Byte c = self.at < self.pattern.length ? self.pattern[self.at] : 0; self.at += 1;
+    if (c == 'A') { return [PatternPart kind:TextStart value:0]; } if (c == 'b') { return [PatternPart kind:WordEdge value:0]; } if (c == 'B') { return [PatternPart kind:NoWordEdge value:0]; }
+    if (c >= '1' && c <= '9') { return [PatternPart kind:Again value:(UInteger)(c - '0')]; }
+    if (c == 'n') { return [PatternPart kind:Letter value:10]; } if (c == 't') { return [PatternPart kind:Letter value:9]; } if (c == 'r') { return [PatternPart kind:Letter value:13]; }
+    if (c != 'd' && c != 'D' && c != 'w' && c != 'W' && c != 's' && c != 'S') { return [PatternPart kind:Letter value:(UInteger)c]; }
+    UInteger set = [self newSet]; [self class:c to:set]; return [PatternPart kind:OneOf value:set];
+}
+- (PatternPart *)set
+{
+    String *t = self.pattern; UInteger set = [self newSet]; BOOL isOther = self.at < t.length && t[self.at] == '^'; if (isOther) { self.at += 1; } BOOL isFirst = YES;
+    while (self.at < t.length && (isFirst || t[self.at] != ']')) {
+        isFirst = NO; Byte c = t[self.at]; self.at += 1;
+        if (c == '\\') { c = t[self.at]; self.at += 1; if ([self class:c to:set]) { continue; } if (c == 'n') { c = 10; } if (c == 't') { c = 9; } }
+        Byte last = c; if (self.at + 1 < t.length && t[self.at] == '-' && t[self.at + 1] != ']') { last = t[self.at + 1]; self.at += 2; }
+        for (int i = (int)c; i <= (int)last; i++) { [self letter:(Byte)i to:set]; }
+    }
+    if (self.at >= t.length) { self.wrong = @"a `[` without its `]`"; } self.at += 1; if (isOther) { for (UInteger i = 0; i < 4; i++) { self.sets[set * 4 + i] ^= 0xffffffffffffffff; } }
+    return [PatternPart kind:OneOf value:set];
+}
+- (void)step:(StepKind)k with:(UInteger)a { [self.steps addObject:(PatternStep){.kind = k, .a = a}]; }
+- (void)write:(PatternPart *)p
+{
+    switch (p.kind) {
+        case Letter: [self step:TakeLetter with:p.value]; break; case OneOf: [self step:TakeOneOf with:p.value]; break; case AnyLetter: [self step:TakeAny with:0]; break;
+        case LineStart: [self step:AtLineStart with:0]; break; case LineEnd: [self step:AtLineEnd with:0]; break; case TextStart: [self step:AtTextStart with:0]; break; case WordEdge: [self step:AtWordEdge with:0]; break; case NoWordEdge: [self step:AtNoWordEdge with:0]; break;
+        case Again: [self step:TakeAgain with:p.value]; break;
+        case Sequence: for (PatternPart *x in p.parts) { [self write:x]; } break;
+        case Grouped: [self step:Keep with:p.value * 2]; for (PatternPart *x in p.parts) { [self write:x]; } [self step:Keep with:p.value * 2 + 1]; break;
+        case Looked: {
+            // `b` is where it goes on
+            UInteger at = self.steps.count; [self step:Look with:p.isBehind ? [p.parts[0] width] : 0]; for (PatternPart *x in p.parts) { [self write:x]; } [self step:Done with:0];
+            self.steps[at].b = self.steps.count; self.steps[at].isOther = p.isOther; self.steps[at].isBehind = p.isBehind; break;
+        }
+        case Choice: {
+            MutableArray<UInteger> *ends = [MutableArray array]; UInteger n = p.parts.count;
+            for (UInteger i = 0; i < n; i++) {
+                if (i + 1 == n) { [self write:p.parts[i]]; break; }
+                UInteger at = self.steps.count; [self step:Fork with:at + 1]; [self write:p.parts[i]]; [ends addObject:self.steps.count]; [self step:Jump with:0]; self.steps[at].b = self.steps.count;
+            }
+            for (UInteger e in ends) { self.steps[e].a = self.steps.count; }
+            break;
+        }
+        case Repeated: {
+            PatternPart *x = p.parts[0]; for (UInteger i = 0; i < p.value; i++) { [self write:x]; } BOOL ends = p.most < 1000000; UInteger more = ends ? p.most - p.value : 1;
+            for (UInteger i = 0; i < more; i++) {
+                UInteger at = self.steps.count; [self step:Fork with:at + 1]; [self write:x]; if (!ends) { [self step:Jump with:at]; } UInteger after = self.steps.count;
+                self.steps[at].b = after; if (p.isOther) { self.steps[at].a = after; self.steps[at].b = at + 1; }
+            }
+            break;
+        }
+    }
+}
+- (Integer)run:(UInteger)step at:(UInteger)place
+{
+    String *s = self.subject; UInteger base = self.ways.count; UInteger pc = step; UInteger at = place; BOOL hasDots = (self.options & DotMatchesLineSeparators) != 0; BOOL hasLines = (self.options & AnchorsMatchLines) != 0;
+    while (YES) {
+        PatternStep now = self.steps[pc]; BOOL ok = NO;
+        switch (now.kind) {
+            case Done: {
+                if (self.mustTake && step == 0 && at == place) { break; }
+                // there is no way back into it, but what the marks were before has to be known
+                UInteger kept = base; for (UInteger i = base; i < self.ways.count; i++) { if (self.ways[i].isMark) { PatternWay w = self.ways[i]; self.ways[kept] = w; kept += 1; } }
+                while (self.ways.count > (step == 0 ? base : kept)) { [self.ways removeLastObject]; } return (Integer)at;
+            }
+            case TakeLetter: ok = at < s.length && (UInteger)s[at] == now.a; at += 1; pc += 1; break;
+            case TakeOneOf: ok = at < s.length && [self isIn:now.a letter:s[at]]; at += 1; pc += 1; break;
+            case TakeAny: ok = at < s.length && (hasDots || s[at] != '\n'); at += 1; pc += 1; break;
+            case AtLineStart: ok = at == 0 || (hasLines && s[at - 1] == '\n'); pc += 1; break; case AtTextStart: ok = at == 0; pc += 1; break;
+            case AtLineEnd: ok = at == s.length || (s[at] == '\n' && (hasLines || at + 1 == s.length)); pc += 1; break;
+            case AtWordEdge: case AtNoWordEdge: { BOOL before = at > 0 && [RegularExpression isWord:s[at - 1]]; BOOL after = at < s.length && [RegularExpression isWord:s[at]]; ok = (before != after) == (now.kind == AtWordEdge); pc += 1; break; }
+            case TakeAgain: {
+                Integer from = self.marks[now.a * 2]; Integer to = self.marks[now.a * 2 + 1]; ok = from >= 0 && to >= from; UInteger n = ok ? (UInteger)(to - from) : 0; if (at + n > s.length) { ok = NO; }
+                for (UInteger i = 0; i < n && ok; i++) { ok = s[(UInteger)from + i] == s[at + i]; } at += n; pc += 1; break;
+            }
+            case Fork: [self.ways addObject:(PatternWay){.step = now.b, .at = (Integer)at}]; pc = now.a; ok = YES; break;
+            case Jump: pc = now.a; ok = YES; break;
+            case Keep: [self.ways addObject:(PatternWay){.isMark = YES, .step = now.a, .at = self.marks[now.a]}]; self.marks[now.a] = (Integer)at; pc += 1; ok = YES; break;
+            case Look: { BOOL isThere = NO; if (!now.isBehind) { isThere = [self run:pc + 1 at:at] >= 0; } else if (at >= now.a) { isThere = [self run:pc + 1 at:at - now.a] >= 0; } ok = isThere != now.isOther; pc = now.b; break; }
+        }
+        if (ok) { continue; }
+        // back to the last place where there was another way
+        BOOL goesOn = NO;
+        while (self.ways.count > base && !goesOn) { PatternWay w = self.ways[self.ways.count - 1]; [self.ways removeLastObject]; if (w.isMark) { self.marks[w.step] = w.at; } else { pc = w.step; at = (UInteger)w.at; goesOn = YES; } }
+        if (!goesOn) { return -1; }
+    }
+}
+- (RegularExpressionMatch *)matchFrom:(UInteger)place
+{
+    String *s = self.subject; PatternStep first = self.steps[0]; BOOL isAtStart = first.kind == AtTextStart || (first.kind == AtLineStart && (self.options & AnchorsMatchLines) == 0);
+    for (UInteger i = place; i <= s.length; i++) {
+        if (first.kind == TakeLetter && (i == s.length || (UInteger)s[i] != first.a)) { continue; }
+        if (first.kind == AtLineStart && i > 0 && s[i - 1] != '\n') { continue; }
+        if (isAtStart && i > 0) { break; }
+        for (UInteger k = 0; k < self.marks.count; k++) { self.marks[k] = -1; }
+        Integer end = [self run:0 at:i]; self.mustTake = NO; if (end < 0) { continue; }
+        RegularExpressionMatch *m = [[RegularExpressionMatch alloc] init]; m.string = s; m.ends = [MutableArray array]; [m.ends addObject:(Integer)i]; [m.ends addObject:end]; for (UInteger k = 2; k < self.marks.count; k++) { [m.ends addObject:self.marks[k]]; }
+        return m;
+    }
+    self.mustTake = NO; return nil;
+}
+- (RegularExpressionMatch *)matchAfter:(RegularExpressionMatch *)m { self.mustTake = m.ends[0] == m.ends[1]; return [self matchFrom:(UInteger)m.ends[1]]; }
+- (RegularExpressionMatch *)firstMatchInString:(String *)string { self.subject = string; return [self matchFrom:0]; }
+- (MutableArray<RegularExpressionMatch *> *)matchesInString:(String *)string
+{
+    MutableArray<RegularExpressionMatch *> *all = [MutableArray array]; RegularExpressionMatch *m = [self firstMatchInString:string]; while (m) { [all addObject:m]; m = [self matchAfter:m]; } return all;
+}
+- (UInteger)numberOfMatchesInString:(String *)string { UInteger n = 0; RegularExpressionMatch *m = [self firstMatchInString:string]; while (m) { n += 1; m = [self matchAfter:m]; } return n; }
+- (String *)replacementStringForResult:(RegularExpressionMatch *)m template:(String *)t
+{
+    MutableString *s = [MutableString string]; UInteger i = 0;
+    while (i < t.length) {
+        Byte c = t[i]; Byte next = i + 1 < t.length ? t[i + 1] : 0;
+        if (c == '$' && next >= '0' && next <= '9') { UInteger k = (UInteger)(next - '0'); if (k < [m numberOfRanges]) { [s appendString:[m substringAtIndex:k]]; } i += 2; }
+        else if (c == '\\' && next != 0) { [s appendFormat:@"%c", next]; i += 2; } else { [s appendFormat:@"%c", c]; i += 1; }
+    }
+    return [s copy];
+}
+- (String *)stringByReplacingMatchesInString:(String *)string withTemplate:(String *)templ
+{
+    MutableString *out = [MutableString string]; UInteger from = 0;
+    for (RegularExpressionMatch *m in [self matchesInString:string]) { Range r = [m range]; [out appendString:[string substringFrom:from length:r.location - from]]; [out appendString:[self replacementStringForResult:m template:templ]]; from = r.location + r.length; }
+    [out appendString:[string substringFromIndex:from]]; return [out copy];
+}
+@end

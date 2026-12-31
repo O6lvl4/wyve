@@ -36,7 +36,7 @@
 /// `hasUnit`: is it for the matrix unit? `poolless`: does no function of the program have a pool?
 + (void)function:(Fun *)f hasUnit:(BOOL)hasUnit poolless:(BOOL)poolless into:(Claims *)out;
 + (void)accel:(Fun *)f hasUnit:(BOOL)hasUnit into:(Claims *)out;
-/// What `experiment/tv/tv.py` found out about this very object, of the kernel `symbol`
+/// What `experiment/tv/tv.wyv` found out about this very object, of the kernel `symbol`
 + (void)validated:(Json *)found symbol:(String *)symbol into:(Claims *)out;
 @end
 

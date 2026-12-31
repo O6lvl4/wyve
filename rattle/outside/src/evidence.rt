@@ -188,7 +188,7 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     out
 }
 
-/// What `experiment/tv/tv.py` found out about this very object and IR, by kernel, if its `validation.json` is there. One
+/// What `experiment/tv/tv.wyv` found out about this very object and IR, by kernel, if its `validation.json` is there. One
 /// about other files says nothing about these.
 fn validation(out: &str, ir: &str, obj: &str) -> S<Option<Json>> {
     let f = format!("{out}/validation.json");
