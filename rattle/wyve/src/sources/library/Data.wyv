@@ -55,9 +55,8 @@ enum { UTF8StringEncoding = 4 };
 
 + (Data)Wyve$of:(String *)text
 {
-    MutableArray<Byte> *all = [MutableArray arrayWithCapacity:text.length];
-    [all addObjectsFromArray:text];
-    return (Data){.bytes = all, .length = all.count};
+    // these are copied into the new one, and nowhere else: what comes from `stringWithBytes:length:` is no copy here, see `Flattened.wyv`
+    return (Data){.bytes = text.bytes, .length = text.length};
 }
 
 - (String *)Wyve$held { return [String stringWithBytes:self.bytes length:self.length]; }
