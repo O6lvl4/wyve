@@ -43,9 +43,12 @@
 - (String *)sumText:(BOOL)isLong;
 /// Does all on the way stay within 2^22 if what is loaded is from `-most` to `most`?
 - (BOOL)reaches:(Int64)most;
-/// From how many rounds on it is worth it. To add is quick without the mark as well
+/// How many steps these words ask about
++ (UInt64)stepsIn:(String *)how;
+/// From how many rounds on it is worth it. To ask the processor takes as long whatever was done, and to ask each time as long as it takes for that: so what is quick by
+/// itself, and what is done four at a time, has to be more. Measured on an M4 at 32 to 256
 + (UInt64)enough:(String *)how;
-/// The same where a round adds up several numbers: the more of them, the sooner it is worth it
+/// The same where a round adds up several numbers: the more of them, the sooner it is worth it. With few, to look once at how large all numbers are is quicker for a short one
 + (UInt64)enoughOfSums:(String *)how;
 /// The words after `by3_`, which stands before those for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
 /// which `x1` is the second number of each group
@@ -162,16 +165,25 @@
     if ([how isEqualToString:@"most_float"] || [how isEqualToString:@"least_float"]) { return FloatNumber; }
     return IntNumber;
 }
++ (UInt64)stepsIn:(String *)how
+{
+    UInt64 steps = 0;
+    for (String *w in [how componentsSeparatedByString:@"_"]) { for (String *x in @[@"add", @"sub", @"twice", @"abs", @"whole"]) { if ([w isEqualToString:x]) { steps += 1; } } }
+    return steps;
+}
 + (UInt64)enough:(String *)how
 {
-    Number t = [Worded kindOf:how];
-    return t == Int64Number ? 128 : t == UInt32Number ? 256 : [how isEqualToString:@"x0_x1_add"] || [how isEqualToString:@"x0_x1_sub"] ? 128 : 80;
+    Number t = [Worded kindOf:how]; UInt64 steps = [Worded stepsIn:how]; BOOL whole = [how hasSuffix:@"whole"];
+    if (t == Int64Number) { return steps == 1 && !whole ? 48 : 32; }
+    if (t == UInt32Number) { return 192; }
+    if (whole) { return 56; }
+    // that takes two instructions with a question for each, and one without
+    if ([how isEqualToString:@"x0_abs"]) { return 512; }
+    return steps < 2 ? 128 : steps == 2 ? 48 : 80;
 }
 + (UInt64)enoughOfSums:(String *)how
 {
-    UInt64 steps = 0;
-    for (String *w in [how componentsSeparatedByString:@"_"]) { if ([w isEqualToString:@"add"] || [w isEqualToString:@"sub"] || [w isEqualToString:@"twice"] || [w isEqualToString:@"abs"]) { steps += 1; } }
-    UInt64 most = [Worded enough:how]; UInt64 some = 224 / MAX(steps, 1);
-    return MIN(MAX(some, 32), most);
+    UInt64 steps = [Worded stepsIn:how];
+    return steps < 3 ? 96 : steps == 3 ? 48 : 32;
 }
 @end

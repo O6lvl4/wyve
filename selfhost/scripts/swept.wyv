@@ -4,11 +4,12 @@
 //     wyvec exe selfhost/swept.wyv -o swept        and rattle/dump, built as rattle/wyvec is
 //     wyvec exe selfhost/scripts/swept.wyv -o compare && ./compare swept dump [COUNT [SEED]]
 //
-// It takes the programs of the repository, and COUNT made at random from SEED on, 4000 if nothing is said. It is run from the root of the repository.
+// It takes the programs of the repository, and COUNT made at random from SEED on, 4000 if nothing is said, with a quarter as many of another kind. It is run from the root of the repository.
 
 #import "Shell.wyv"
 #import "Programs.wyv"
 #import "Rows.wyv"
+#import "Loops.wyv"
 
 const UInteger each = 50;
 
@@ -21,8 +22,6 @@ const UInteger each = 50;
 - (BOOL)list:(UInteger)count seed:(UInteger)seed;
 /// What is different in lot `n`, as the file `n.wrong`; and in `n.count` the programs, the loops, and the functions for many rounds
 - (void)lot:(UInteger)n of:(UInteger)lots;
-/// The headings that stand before the first difference
-+ (String *)place:(String *)a and:(String *)b;
 @end
 @implementation Held
 - (Array<String *> *)files { return [[Programs read:[self.folder stringByAppendingString:@"/files"]] componentsSeparatedByString:@"\n"]; }
@@ -32,17 +31,12 @@ const UInteger each = 50;
     for (UInteger i = 0; i < count; i++) {
         @autoreleasepool { String *path = [String stringWithFormat:@"%@/rows%zu.wyv", self.folder, seed + i]; if (![[Rows made:seed + i] writeToFile:path]) { return NO; } [files addObject:path]; }
     }
-    return [[files componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/files"]];
-}
-+ (String *)place:(String *)a and:(String *)b
-{
-    Array<String *> *x = [a componentsSeparatedByString:@"\n"]; Array<String *> *y = [b componentsSeparatedByString:@"\n"]; UInteger at = 0; String *loop = @""; String *way = @"";
-    while (at < x.count && at < y.count) {
-        if (![x[at] isEqualToString:y[at]]) { break; }
-        if ([y[at] hasPrefix:@"== "]) { loop = y[at]; way = @""; } else if ([y[at] hasPrefix:@"-- "]) { way = y[at]; }
-        at += 1;
+    // and those for the rest of the optimizer
+    Loops *l = [[Loops alloc] init];
+    for (UInteger i = 0; i < count / 4; i++) {
+        @autoreleasepool { String *path = [String stringWithFormat:@"%@/loops%zu.wyv", self.folder, seed + i]; if (![[l made:seed + i] writeToFile:path]) { return NO; } [files addObject:path]; }
     }
-    return [String stringWithFormat:@"%@ %@", loop, way];
+    return [[files componentsJoinedByString:@"\n"] writeToFile:[self.folder stringByAppendingString:@"/files"]];
 }
 - (void)lot:(UInteger)n of:(UInteger)lots
 {
@@ -58,7 +52,7 @@ const UInteger each = 50;
             String *mine = [Programs trimmed:[Programs read:[path stringByAppendingString:@".made"]]]; String *right = [Programs trimmed:[Programs read:[path stringByAppendingString:@".after"]]];
             if (!ended || ![mine isEqualToString:right]) {
                 String *text = [files[i] hasPrefix:self.folder] ? [Programs read:files[i]] : @"";
-                [[String stringWithFormat:@"%@, %@, %@\n%@", files[i], [Held place:mine and:right], [Programs difference:mine and:right], text] writeToFile:[base stringByAppendingString:@".wrong"]]; return;
+                [[String stringWithFormat:@"%@, %@, %@\n%@", files[i], [Programs place:mine and:right], [Programs difference:mine and:right], text] writeToFile:[base stringByAppendingString:@".wrong"]]; return;
             }
             programs += 1; loops += [Programs count:@"-- unsigned" in:right]; packed += [Programs count:@"-- packed" in:right];
         }

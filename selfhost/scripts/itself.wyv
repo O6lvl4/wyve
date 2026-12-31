@@ -1,0 +1,19 @@
+// The compiler in Wyve has to come out the same when it has compiled itself: `wyvec run selfhost/scripts/itself.wyv --release -- WYVEC`, in the folder of
+// the repository. `WYVEC` builds the first one, the first the second, and the second the third. The first may differ, as another compiler has made it. The
+// second and the third are made of the same sources by compilers that do the same, so they have to be the same byte for byte.
+
+#import "Shell.wyv"
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 2) { Log(@"itself.wyv: WYVEC"); return 2; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the programs"); return 1; }
+    String *by = [Shell program:given[1]]; BOOL ok = YES;
+    for (int i = 1; i <= 3; i++) {
+        String *out = [Shell quoted:[String stringWithFormat:@"%@/wyvec%d", folder, i]];
+        if (ok) { ok = [Shell run:[String stringWithFormat:@"%@ run selfhost/scripts/build.wyv --release -- %@ %@", by, by, out]]; Log(@"%d: %@", i, ok ? @"built" : @"not built"); }
+        by = out;
+    }
+    if (ok) { ok = [Shell run:[String stringWithFormat:@"cmp %@/wyvec2 %@/wyvec3", [Shell quoted:folder], [Shell quoted:folder]]]; Log(@"%@", ok ? @"the second and the third are the same" : @"the second and the third differ"); }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}

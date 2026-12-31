@@ -1,0 +1,50 @@
+// Builds `wyvec` in Wyve, with the texts of the library inside: `wyvec run selfhost/scripts/build.wyv --release -- WYVEC OUT`, in the folder of the
+// repository. `WYVEC` is any one that can compile the sources, as that of the last release.
+
+#import "Shell.wyv"
+
+@interface Builder
++ (String *)literal:(String *)text;
+/// Every file below `folder`, as a path in it
++ (void)below:(String *)folder path:(String *)path into:(MutableArray<String *> *)out;
+/// The file that takes the place of `selfhost/TextsInside.wyv`, or an empty text
++ (String *)kept:(String *)folder;
+@end
+@implementation Builder
++ (String *)literal:(String *)text
+{
+    String *s = [[text stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"] stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    return [[s stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"] stringByReplacingOccurrencesOfString:@"\t" withString:@"\\t"];
+}
++ (void)below:(String *)folder path:(String *)path into:(MutableArray<String *> *)out
+{
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:folder]; if (!names.ok) { return; }
+    for (String *n in names.value) {
+        if ([n hasPrefix:@"."]) { continue; }
+        String *full = [String stringWithFormat:@"%@/%@", folder, n]; String *here = [path stringByAppendingString:n]; Result<Array<String *> *> *inner = [File contentsOfDirectoryAtPath:full];
+        if (inner.ok) { [Builder below:full path:[here stringByAppendingString:@"/"] into:out]; } else { [out addObject:here]; }
+    }
+}
++ (String *)kept:(String *)folder
+{
+    MutableArray<String *> *names = [MutableArray array]; [Builder below:folder path:@"" into:names]; [names sortUsingSelector:@selector(compare:)]; if (names.count == 0) { return @""; }
+    MutableString *s = [MutableString string]; [s appendString:@"@interface TextsInside\n+ (BOOL)hasTexts;\n+ (String *)text:(String *)name;\n@end\n@implementation TextsInside\n+ (BOOL)hasTexts { return YES; }\n+ (String *)text:(String *)name\n{\n"];
+    for (String *n in names) {
+        Result<String *> *text = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", folder, n]]; if (!text.ok) { return @""; }
+        if (text.value.length == 0) { Log(@"%@ is empty, which the compiler would take for missing", n); return @""; }
+        [s appendString:@"    if ([name isEqualToString:@\""]; [s appendString:n]; [s appendString:@"\"]) { return @\""]; [s appendString:[Builder literal:text.value]]; [s appendString:@"\"; }\n"];
+    }
+    [s appendString:@"    return @\"\";\n}\n@end\n"]; return [s copy];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 3) { Log(@"build.wyv: WYVEC OUT"); return 2; }
+    String *text = [Builder kept:@"rattle/wyve/src/sources"]; if (text.length == 0) { Log(@"the texts of the library cannot be read: this is to be run in the folder of the repository"); return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the sources"); return 1; }
+    BOOL ok = [Shell run:[@"cp -R selfhost " stringByAppendingString:[Shell quoted:folder]]]; if (ok) { ok = [text writeToFile:[folder stringByAppendingString:@"/selfhost/TextsInside.wyv"]]; }
+    if (ok) { ok = [Shell run:[String stringWithFormat:@"%@ exe %@ -o %@", [Shell program:given[1]], [Shell quoted:[folder stringByAppendingString:@"/selfhost/main.wyv"]], [Shell quoted:given[2]]]]; }
+    [Shell remove:folder]; if (!ok) { Log(@"it could not be built"); }
+    return ok ? 0 : 1;
+}
