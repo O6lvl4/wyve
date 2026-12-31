@@ -679,9 +679,13 @@ fn system_needs(prog: &Prog, text: &str, heap: bool) -> Vec<String> {
         out.push(String::from("starts threads"));
     }
     if out.is_empty() {
+        // what the program names with `@symbol` is there for the linker to find: assembly, or C that goes with it
+        let named = |n: &str| prog.iter().any(|d| matches!(&d.1, Def::C(f) if f.name == n));
         for l in text.lines().filter(|l| l.starts_with("declare ") && !l.contains("@llvm.")) {
             let name = l.split('@').nth(1).and_then(|n| n.split('(').next()).unwrap_or("");
-            out.push(format!("calls `{name}` of C's library"));
+            if !named(name) {
+                out.push(format!("calls `{name}` of C's library"));
+            }
         }
     }
     out

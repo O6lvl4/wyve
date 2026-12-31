@@ -4,6 +4,7 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Ways.wyv"
 
 @interface Computed
 + (void)run:(Flat *)p;
@@ -24,7 +25,7 @@
 }
 + (void)field:(String *)f of:(String *)n in:(Flat *)p gone:(MutableArray<Four> *)gone sigs:(MutableArray<Sig *> *)sigs
 {
-    String *set = [String stringWithFormat:@"set%@%@:", [[f substringToIndex:1] uppercaseString], [f substringFromIndex:1]];
+    String *set = [Ways setterOf:f];
     // the first method with the name of the property, and the first that would set it
     Method *getter = nil; Sig *setter = nil;
     for (Named *i in p.implementations) {

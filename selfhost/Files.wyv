@@ -1,6 +1,7 @@
 // The files of a program: what it imports, the packages it has, and what it uses of the library, each read once. Does what `Files` in `load.rt`
 // does up to `read`. How they become one module comes later.
 
+#import "SourceTexts.wyv"
 #import "Lexer.wyv"
 #import "Names.wyv"
 #import "Tree.wyv"
@@ -135,6 +136,8 @@
 - (UInteger)wrong:(String *)why line:(UInteger)line note:(String *)note;
 - (UInteger)system:(String *)path;
 - (String *)textOf:(String *)path;
+/// One of the compiler's own
+- (String *)ownText:(String *)name;
 - (String *)realOf:(String *)path;
 - (void)namesIn:(String *)folder into:(MutableArray<String *> *)out;
 + (BOOL)isFolder:(String *)path;
@@ -189,6 +192,7 @@
     if (![Manifest isText:r.value]) { [self system:path]; return @""; }
     return r.value;
 }
+- (String *)ownText:(String *)name { String *t = [SourceTexts named:name in:self.sources]; if (t.length == 0) { [self system:name]; } return t; }
 - (String *)realOf:(String *)path
 {
     Byte *room = [MutableArray<Byte> arrayWithLength:4096]; String *real = [CPaths real:path into:room count:4096];
@@ -523,7 +527,7 @@
                 if ([known containsObject:name]) { continue; }
                 if (![self does:f use:name]) { continue; }
                 [known addObject:name];
-                String *text = [self textOf:[self.sources stringByAppendingFormat:@"/library/%@", name]];
+                String *text = [self ownText:[@"library/" stringByAppendingString:name]];
                 if ([self failed]) { return 0; }
                 if (![text containsString:@"Result<"]) { continue; }
                 Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
@@ -549,8 +553,8 @@
         }
     }
     HeldTexts texts = [HeldTexts new];
-    texts.map = [self textOf:[Path join:self.sources with:@"map.wyv"]]; texts.mapNumbers = [self textOf:[Path join:self.sources with:@"map_numbers.wyv"]];
-    texts.mapText = [self textOf:[Path join:self.sources with:@"map_text.wyv"]]; texts.texts = [self textOf:[Path join:self.sources with:@"texts.wyv"]];
+    texts.map = [self ownText:@"map.wyv"]; texts.mapNumbers = [self ownText:@"map_numbers.wyv"];
+    texts.mapText = [self ownText:@"map_text.wyv"]; texts.texts = [self ownText:@"texts.wyv"];
     String *made = [Resulter source:r.found objects:objects]; String *held = [h source:texts]; String *fixed = [Holder fixedSource:h.fixed];
     Source *f = [[Source alloc] init]; f.shown = @"<wyvec>/Results.wyv"; f.real = @"<wyvec>/Results.wyv"; f.text = [String stringWithFormat:@"%@%@%@", made, held, fixed];
     for (UInteger k = 0; k < count; k++) { [f.sees addObject:k]; }
@@ -585,7 +589,7 @@
             UInteger j = 0;
             while (j < self.files.count && ![self.files[j].real isEqualToString:shown]) { j += 1; }
             if (j == self.files.count) {
-                Source *more = [[Source alloc] init]; more.shown = shown; more.real = shown; more.text = [self textOf:[self.sources stringByAppendingFormat:@"/library/%@", name]];
+                Source *more = [[Source alloc] init]; more.shown = shown; more.real = shown; more.text = [self ownText:[@"library/" stringByAppendingString:name]];
                 if (results > 0) { [more.sees addObject:results - 1]; }
                 Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Loader firstLine:j]; lexer.inside = YES;
                 if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }

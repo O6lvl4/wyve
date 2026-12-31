@@ -61,6 +61,12 @@
 @bounds(xs: n, ys: n, out: n)
 + (void)shortSpread:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
 @bounds(xs: n, ys: n, out: n)
++ (void)shortWhereup:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortWheredown:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
++ (void)shortWhereless:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
+@bounds(xs: n, ys: n, out: n)
 + (void)shortBounds:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
 @bounds(xs: n, ys: n, out: n)
 + (void)shortRows:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k;
@@ -207,6 +213,18 @@
 + (void)shortSpread:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
 {
     UInteger w = n / 3; for (UInteger i = 0; i < w; i++) { out[i * 2 + 1] = xs[i * 3] - xs[i * 3 + 1] + xs[i * 3 + 2]; }
+}
++ (void)shortWhereup:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    int left = 0; int was = 0; for (UInteger i = 1; i < n; i++) { int x = xs[i]; int v = 0; if (ys[i] % 3 != 1) { v = was + 1200; } else { v = x > left ? x : left; } was = x; out[i] = v; left = v; }
+}
++ (void)shortWheredown:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    int left = 0; int was = 0; for (UInteger i = 1; i < n; i++) { int x = xs[i]; int v = 0; if (ys[i] % 3 != 1) { v = was - 1200; } else { v = x > left ? x : left; } was = x; out[i] = v; left = v; }
+}
++ (void)shortWhereless:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
+{
+    int left = 0; int was = 0; for (UInteger i = 1; i < n; i++) { int x = xs[i]; int v = 0; if (ys[i] % 3 != 1) { v = was + (0 - 1200); } else { v = x > left ? x : left; } was = x; out[i] = v; left = v; }
 }
 + (void)shortBounds:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n by:(int)k
 {
