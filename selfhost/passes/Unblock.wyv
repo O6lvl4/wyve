@@ -20,8 +20,8 @@
 #import "../Constants.wyv"
 #import "../Templates.wyv"
 #import "../Orders.wyv"
+#import "../Answers.wyv"
 #import "../Devices.wyv"
-#import "Answered.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -118,7 +118,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// The `auto` variables whose type is only known later
 @property (strong) MutableArray<String *> *unknown;
 /// What the blocks ask of protocols and of devices
-@property (strong) Answered *answers;
+@property (strong) Answers *answers;
 + (void)run:(Flat *)p;
 + (BOOL)isBlockType:(String *)t;
 + (void)types:(String *)t into:(MutableArray<String *> *)out;
@@ -461,8 +461,8 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Flat *p = self.program;
     if (!p.answers) { return YES; }
-    if (!self.answers) { self.answers = [Answered from:p.answers]; }
-    Answered *a = self.answers; Reach *reach = [[Reach alloc] init]; reach.all = [MutableArray array]; UInteger many = env.all.count;
+    if (!self.answers) { self.answers = [Answers from:p.answers]; }
+    Answers *a = self.answers; Reach *reach = [[Reach alloc] init]; reach.all = [MutableArray array]; UInteger many = env.all.count;
     for (UInteger i = many; i > 0; i--) {
         InReach *k = env.all[i - 1]; String *seen = @"";
         if (k.kind == ValueKept && k.typeName.length > 0) { seen = [a seenAs:k.typeName pointer:k.isPointer]; }
