@@ -20,10 +20,11 @@
 #import "Links.wyv"
 #import "Herds.wyv"
 #import "Turns.wyv"
+#import "Records.wyv"
 
 /// Into how many lots the programs of a kind go
 const UInteger parts = 4;
-const UInteger rare = 3;
+const UInteger rare = 4;
 
 /// A program, and what it should print
 @interface Sample : Object
@@ -52,7 +53,7 @@ const UInteger rare = 3;
 + (Steps *)of:(String *)kind seed:(UInteger)seed;
 @end
 @implementation Kinds
-+ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds", @"turns", @"turns with numbers", @"turns with strings"]; }
++ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds", @"turns", @"turns with numbers", @"turns with strings", @"records"]; }
 + (String *)run:(String *)text by:(String *)wyvec at:(String *)f
 {
     // the allocator writes over what is freed, so that a use of it shows
@@ -76,6 +77,7 @@ const UInteger rare = 3;
 {
     if ([kind isEqualToString:@"links"]) { Links *l = [Links seed:seed]; Sample *s = [Sample text:[l program] prints:@""]; s.prints = [l prints]; s.loose = YES; return s; }
     if ([kind isEqualToString:@"herds"]) { Herd *h = [Herd seed:seed]; Sample *s = [Sample text:[h program] prints:@""]; s.prints = [h prints]; s.loose = YES; return s; }
+    if ([kind isEqualToString:@"records"]) { Records *t = [Records seed:seed]; String *text = [t program]; return [Sample text:text prints:[t prints]]; }
     if ([kind hasPrefix:@"turns"]) { Turns *t = [Turns seed:seed form:[kind hasSuffix:@"numbers"] ? OfNumbers : [kind hasSuffix:@"strings"] ? OfTexts : OfNodes]; String *text = [t program]; return [Sample text:text prints:[t prints]]; }
     if ([kind isEqualToString:@"owners"]) { Owners *o = [Owners seed:seed]; String *text = [o program]; return [Sample text:text prints:[o prints]]; }
     if ([kind isEqualToString:@"reuse"]) { Reuse *u = [Reuse seed:seed]; String *text = [u program]; return [Sample text:text prints:[u prints]]; }

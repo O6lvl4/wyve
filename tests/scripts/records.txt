@@ -1,0 +1,53 @@
+@interface Book : Object
+@property (strong) MutableArray<Date> *dates;
+@property (strong) MutableArray<String *> *names;
+- (instancetype)init;
+@end
+@implementation Book
+- (instancetype)init { self.dates = [MutableArray array]; self.names = [MutableArray array]; return self; }
+@end
+@interface T
++ (DateFormatter)as:(String *)format zone:(Integer)zone;
++ (String *)text:(Date)d as:(String *)format zone:(Integer)zone;
++ (Date)date:(String *)text as:(String *)format zone:(Integer)zone;
++ (String *)whole:(Book *)b;
++ (void)read:(String *)text into:(Book *)b;
++ (RegularExpression *)days;
++ (void)find:(String *)text;
++ (void)turn:(String *)text;
++ (void)bytes:(String *)name of:(Book *)b;
++ (void)end:(Book *)b by:(Dictionary<String *, Date> *)by;
+@end
+@implementation T
++ (DateFormatter)as:(String *)format zone:(Integer)zone { DateFormatter f = [DateFormatter new]; f.dateFormat = format; f.timeZone = [TimeZone timeZoneForSecondsFromGMT:zone]; return f; }
++ (String *)text:(Date)d as:(String *)format zone:(Integer)zone { DateFormatter f = [T as:format zone:zone]; return [f stringFromDate:d]; }
++ (Date)date:(String *)text as:(String *)format zone:(Integer)zone
+{
+    DateFormatter f = [T as:format zone:zone]; Result<Date> *r = [f dateFromString:text]; if (!r.ok) { Print(@"(%@ is no date)", text); return [Date dateWithTimeIntervalSince1970:0]; } return r.value;
+}
++ (String *)whole:(Book *)b
+{
+    JSON *o = [JSON object]; [o setInteger:(Integer)b.dates.count forKey:@"count"]; JSON *all = [JSON array];
+    for (UInteger i = 0; i < b.dates.count; i++) { JSON *one = [JSON object]; [one setString:[T text:b.dates[i] as:@"yyyy-MM-dd'T'HH:mm:ss" zone:0] forKey:@"at"]; [one setString:b.names[i] forKey:@"name"]; [all addValue:one]; }
+    [o setValue:all forKey:@"all"]; return [o JSONString];
+}
++ (void)read:(String *)text into:(Book *)b
+{
+    Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { Print(@"(no JSON)"); return; }
+    Result<JSON *> *all = [r.value valueForKey:@"all"]; if (!all.ok) { Print(@"(nothing in it)"); return; }
+    MutableArray<Date> *dates = [MutableArray array]; b.names = [MutableArray array];
+    for (JSON *one in all.value.allValues) { [dates addObject:[T date:[[one stringForKey:@"at"] valueOr:@""] as:@"yyyy-MM-dd'T'HH:mm:ss" zone:0]]; [b.names addObject:[[one stringForKey:@"name"] valueOr:@"(no name)"]]; }
+    b.dates = dates;
+}
++ (RegularExpression *)days { Result<RegularExpression *> *r = [RegularExpression regularExpressionWithPattern:@"(\\d{4})-(\\d\\d)-(\\d\\d)"]; return r.ok ? r.value : nil; }
++ (void)find:(String *)text { Result<UInteger> *n = [[T days] numberOfMatchesInString:text]; Print(@"%zu|", [n valueOr:999]); }
++ (void)turn:(String *)text { Result<String *> *s = [[T days] stringByReplacingMatchesInString:text withTemplate:@"$3.$2.$1"]; Print(@"%@|", [s valueOr:@"(no text)"]); }
++ (void)bytes:(String *)name of:(Book *)b
+{
+    Data d = [[name stringByAppendingString:[T whole:b]] dataUsingEncoding:UTF8StringEncoding]; String *s = [d base64EncodedString]; Print(@"%zu %@|", d.length, s);
+    Result<Data> *back = [Data dataWithBase64EncodedString:s]; if (!back.ok) { Print(@"(no Base64)"); return; }
+    Data rest = [back.value subdataWithRange:MakeRange(name.length, back.value.length - name.length)]; Result<String *> *text = [String stringWithData:rest encoding:UTF8StringEncoding];
+    if (!text.ok) { Print(@"(no text)"); return; } [T read:text.value into:b];
+}
++ (void)end:(Book *)b by:(Dictionary<String *, Date> *)by { Print(@"%@", [T whole:b]); for (String *k in by) { Print(@"|%@=%lld", k, (Int64)[by[k] timeIntervalSince1970]); } Log(@""); }
+@end
