@@ -491,6 +491,18 @@
     if (switches) {
         MutableArray<String *> *names = [MutableArray array]; MutableArray<UInteger> *ends = [MutableArray array];
         for (Source *f in self.files) { [Scan enumNames:f.tokens into:names ends:ends]; }
+        // and those of the library that are used here: the files of it are not there yet
+        for (String *name in [Library files]) {
+            BOOL isUsed = NO;
+            for (Source *f in self.files) { if (!isUsed && [self does:f use:name]) { isUsed = YES; } }
+            if (!isUsed) { continue; }
+            String *text = [self ownText:[@"library/" stringByAppendingString:name]];
+            if ([self failed]) { return; }
+            if (![text containsString:@"typedef enum"]) { continue; }
+            Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
+            if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
+            [Scan enumNames:lexer.tokens into:names ends:ends];
+        }
         for (Source *f in self.files) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withEnds:f.tokens names:names ends:ends into:out]; [f take:out]; } }
     }
     // there is one of each of these in Objective-C, and here their methods belong to the interface
