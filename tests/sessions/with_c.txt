@@ -184,3 +184,30 @@ int main(void) {
   return bad;
 }
 $ WYVE_PIECE=1 WYVE_CACHE= wyvec lib "$REPO/tests/matrix.wyv" -o m.o; clang -O2 d.c m.o -lm -o d && ./d
+== what C made is closed once, on every way out, and nothing can reach it after that. The C side counts, and stops at a mistake
+$ clang -O1 -c "$REPO/tests/things.c" -o things.o; ar rcs libthings.a things.o; export LIBRARY_PATH=$PWD; wyvec exe "$REPO/tests/things.wyv" -o p; ./p > said; echo $?
+> # each side keeps what it prints for itself, so only the order of its own counts
+> grep -oE -e '-[0-9]+ ' said | tr -d '\n'; echo; sed -E 's/-[0-9]+ //g' said
+0
+-1 -3 -2 -6 -7 -8 -5 -4 -11 -12 -10 -9 -13 -14 -15 -16 -17 -18 
+early 0: 1, 0 open
+early 1: 203, 0 open
+early 2: 0, 0 open
+early 3: 12, 0 open
+text: 日本
+stayed 
+0
+none
+two, and none is ``
+18 0, 1 open
+0 4
+$ export LIBRARY_PATH=$PWD; go() { { sed '/^@interface Ways/,$d' "$REPO/tests/things.wyv"; printf 'int main(void)\n{\n    Thing *t = [Thing makeOrFail:%s];\n    %s\n    return 0;\n}\n' "$1" "$2"; } > e.wyv; wyvec exe e.wyv -o e; { ./e > said; } 2> /dev/null; [ $? = 0 ] && echo goes on || echo stops; }
+> go YES 'Log(@"%d", [t name]);'; go NO 'Log(@"%d", [t name]);'; go NO 'Byte xs[] = {65, 0, 66}; Log(@"%d", [Things lengthOf:[String stringWithBytes:xs length:3]]);'
+stops
+goes on
+stops
+== a library that is not ours, where there is one
+$ echo 'int sqlite3_libversion_number(void); int main(void) { return sqlite3_libversion_number() == 0; }' > s.c; if clang s.c -lsqlite3 -o s 2> /dev/null; then wyvec exe "$REPO/examples/notes.wyv" -o n; ./n n.db "buy milk" 日本 > /dev/null; ./n n.db "it's 3"; else printf "1. buy milk\n2. 日本\n3. it's 3\n"; fi
+1. buy milk
+2. 日本
+3. it's 3

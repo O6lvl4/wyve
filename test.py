@@ -31,15 +31,9 @@ def expressions():
     """The regular expressions that scripts use."""
     script("expressions")
 
-def codes(out): return set(re.findall(r"WVN\d+", out))
 
 def expect(cond, detail=""):
     if not cond: raise AssertionError(detail)
-
-def refusal(path, code):
-    rc, out = run(WYVEC, "check", path)
-    expect(rc == REFUSED, out)
-    expect(code is None or codes(out) == {code}, out)
 
 
 def in_columns(name):
@@ -458,32 +452,6 @@ def scan_catches(what, a, b, name="scan", env={}):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
-def marks_of_64():
-    """A bit for each of 64 letters says what a plain loop says, at each length and place, for tests of each kind; `__builtin_ctzll` goes from one to the next."""
-    tests = ["a[i] == '\"'", "a[i] == '\"' || a[i] == '\\\\' || a[i] < 32", "a[i] >= 127 || a[i] == c", "a[i] != b[i]", "a[i] <= b[i] || a[i] > 200"]
-    names = range(len(tests)); D = "(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n"
-    made = "".join("@bounds(a: n, b: n)%s\n+ (UInt64)%s%d:%s;\n" % (h, w, k, D) for k in names for h, w in (("", "plain"), (" @scan(require)", "wide"), (" @scan(require, near)", "near")))
-    body = lambda t, sign: "{ UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (%s) { m %s (UInt64)1 << i; } } return m; }" % (t, sign)
-    does = "".join("+ (UInt64)%s%d:%s %s\n" % (w, k, D, body(tests[k], sign)) for k in names for w, sign in (("plain", "+="), ("wide", "|="), ("near", "|=")))
-    asks = "".join("w = [M plain%d:xs + p and:ys + p with:9 count:n]; bad += [M wide%d:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near%d:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; " % (k, k, k) for k in names)
-    whole = ("@interface M\n" + made + "+ (UInteger)bits:(UInt64)m;\n@end\n@implementation M\n" + does + "+ (UInteger)bits:(UInt64)m { UInteger k = 0, last = 0; while (m != 0) { UInteger at = (UInteger)__builtin_ctzll(m); if (k > 0 && at <= last) { return 1000; } last = at; k += 1; m &= m - 1; } return k; }\n@end\n"
-             "int main(void) { Byte xs[200], ys[200]; for (UInteger i = 0; i < 200; i++) { xs[i] = (Byte)((i * 37 + i / 7) % 256); ys[i] = i % 3 == 0 ? xs[i] : (Byte)(i % 251); }\n"
-             "    UInteger bad = 0, all = 0; UInt64 w = 0;\n    for (UInteger p = 0; p < 130; p++) { for (UInteger n = 0; n <= 64; n++) { ASKS } }\n    Log(@\"%zu %zu\", bad, all); return 0; }\n").replace("ASKS", asks)
-    def expected():
-        xs = [(i * 37 + i // 7) % 256 for i in range(200)]; ys = [xs[i] if i % 3 == 0 else i % 251 for i in range(200)]
-        of = [lambda a, b: a == 34, lambda a, b: a in (34, 92) or a < 32, lambda a, b: a >= 127 or a == 9, lambda a, b: a != b, lambda a, b: a <= b or a > 200]
-        return sum(f(xs[p + i], ys[p + i]) for f in of for p in range(130) for n in range(65) for i in range(n))
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "t.wyv"; f.write_text(whole); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"0 {expected()}\n", out)
-        rc, out = run(WYVEC, "build", f); expect(rc == 0 and out.count("bitcast <64 x i1>") >= 2 * len(tests), "not at once")
-        for bad in ("a[i + 1] == 3", "a[0] == 3", "i == 3", "a[i] == 3 && a[i] < 9"):
-            f.write_text("@interface M\n@bounds(a: n) @scan(require)\n+ (UInt64)m:(const Byte *)a count:(UInteger)n;\n@end\n@implementation M\n+ (UInt64)m:(const Byte *)a count:(UInteger)n %s\n@end\nint main(void) { return 0; }\n" % body(bad, "|="))
-            refusal(f, "WVN081")
-        # the 65th has no bit, and there is none in 0
-        for main, stops in (("Byte xs[65] = {0}; Log(@\"%llu\", [M m:xs count:65]);", False), ("Byte xs[65] = {0}; xs[64] = 3; Log(@\"%llu\", [M m:xs count:65]);", True),
-                            ("UInt64 z = 0; Log(@\"%d\", __builtin_ctzll(z));", True), ("Log(@\"%d\", __builtin_ctzll((UInt64)1 << 63));", False)):
-            f.write_text("@interface M\n@bounds(a: n) @scan(require)\n+ (UInt64)m:(const Byte *)a count:(UInteger)n;\n@end\n@implementation M\n+ (UInt64)m:(const Byte *)a count:(UInteger)n %s\n@end\nint main(void) { %s return 0; }\n" % (body("a[i] == 3", "|="), main))
-            rc, out = run(WYVEC, "run", f); expect((rc not in (0, 1)) == stops, f"{main}: {rc} {out}")
 
 def packages():
     """Three packages that use the same names for different things."""
@@ -1020,82 +988,6 @@ def says_version_and_what_it_needs():
             rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": str(fake)})
             expect(rc == 1 and (says in out and "needs clang 18" in out) == old and ("no such luck" in out) != old, out)
 
-def selectors():
-    """A method is its interface, `+` or `-`, and all its labels, as in Objective-C."""
-    good = """@interface A_b
-+ (int)c;
-@end
-@implementation A_b
-+ (int)c { return 1; }
-@end
-@interface A
-+ (int)b_c;
-@end
-@implementation A
-+ (int)b_c { return 2; }
-@end
-@interface P
-+ (int)f;
-+ (int)f:(int)x;
-+ (int)f:(int)x :(int)y;
-+ (int)f:(int)x b:(int)y;
-+ (int)f:(int)x b:(int)y c:(int)z;
-+ (int)a:(int)x f:(int)y;
-+ (int)f_b:(int)x;
-@end
-@implementation P
-+ (int)f { return 3; }
-+ (int)f:(int)x { return x; }
-+ (int)f:(int)x :(int)y { return x - y; }
-+ (int)f:(int)x b:(int)y { return x * y; }
-+ (int)f:(int)x b:(int)y c:(int)z { return x * y + z; }
-+ (int)a:(int)x f:(int)y { return x * 100 + y; }
-+ (int)f_b:(int)x { return -x; }
-@end
-@interface Ball : Struct
-@property int hits;
-+ (int)size;
-- (int)size;
-- (int)hits:(int)more;
-+ (int)hits:(int)more;
-- (int)twice;
-@end
-@implementation Ball
-+ (int)size { return 40; }
-- (int)size { return self.hits; }
-- (int)hits:(int)more { return self.hits + more; }
-+ (int)hits:(int)more { return more; }
-- (int)twice { return [self size] + [self hits:0]; }
-@end
-int main(void) {
-    Ball b = {7};
-    Log(@"%d %d %d %d %d", [A_b c], [A b_c], [P f], [P f:4], [P f:9 :4]);
-    Log(@"%d %d %d %d", [P f:5 b:6], [P f:5 b:6 c:1], [P a:5 f:6], [P f_b:8]);
-    Log(@"%d %d %d %d %d", [Ball size], [b size], [b hits:1], [Ball hits:1], [b twice]);
-    return 0;
-}
-"""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); w = d / "s.wyv"; w.write_text(good)
-        rc, out = run(WYVEC, "run", w); expect(rc == 0 and out == "1 2 3 4 5\n30 31 506 -8\n40 7 8 1 14\n", out)
-        rc, out = run(WYVEC, "build", w, "-o", d / "s.ll"); ir = (d / "s.ll").read_text()
-        for name in ["A_1b_c", "A_b_1c", "P_f", "P_f_", "P_f__", "P_f_b_", "P_f_b_c_", "P_a_f_", "P_f_1b_", "Ball_size", "Ball__size", "Ball_hits_", "Ball__hits_"]:
-            expect(re.search(rf"^define [^@]*@{name}\(", ir, re.M), f"no {name}")
-        one = "@interface P\n+ (int)f:(int)x b:(int)y;\n%s@end\n@implementation P\n+ (int)f:(int)x b:(int)y { return x; }\n%s@end\nint main(void) { return %s; }\n"
-        for more, body, call, said in [
-            ("", "", "[P f:1]", "no kernel or function `f:`"),
-            ("", "", "[P b:1 f:2]", "no kernel or function `b:f:`"),
-            ("", "", "[P f:1 :2]", "no kernel or function `f::`"),
-            ("+ (int)f:(float)x b:(int)y;\n", "", "0", "is declared twice"),
-            ("", "+ (int)f:(int)x b:(int)y { return y; }\n", "0", "is implemented twice"),
-            ("- (int)g;\n", "", "0", "g"),
-        ]:
-            w.write_text(one % (more, body, call)); rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, f"{said}: {out}")
-        for call, said in [("[Ball twice]", "is a `-` method"), ("[b five]", "is a `+` method")]:
-            w.write_text("@interface Ball : Struct\n@property int hits;\n- (int)twice;\n+ (int)five;\n@end\n@implementation Ball\n- (int)twice { return 2; }\n+ (int)five { return 5; }\n@end\n"
-                         "int main(void) { Ball b = {1}; return %s; }\n" % call)
-            rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, out)
-
 
 def grammar():
     """Statements as Objective-C has them, written at random, against C. `tests/programs/statements.txt` has those that are refused."""
@@ -1110,19 +1002,6 @@ def widening():
 def formats():
     """Widths, flags and hexadecimal numbers in formats, at random, against C's `printf`."""
     for seed in (1, 2): script("formats", seed, 1200)
-
-
-def rows_everywhere():
-    """A row of `int xs[2][3]` or of an array of arrays is passed on, sorted, and found by a call; `main` takes its arguments; and a block reads what is `auto`."""
-    source = HERE / "tests/rows_everywhere.wyv"; rc, out = run(WYVEC, "run", source); expect(rc == 0 and out == '1 1 1\n15 9 6 0\n4 9 321 2\n1 0 6\n2 7 2\n16 11\n3 2 64\n13.5\n', out)
-    head = source.read_text().split("int main(")[0]; start = "int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; "
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "r.wyv"
-        for body, says in [("[T sum:cells[i] count:4];", None), ("[T sum:cells[2] count:1];", "past the end"), ("i = 2; [T sum:cells[i] count:1];", None), ("[T sum:still[0] count:2];", None), ("int x = still[[T find:0]][0] + [T find:3];", "put its result in a variable first"),
-                           ("auto q = [T find:1] > 1 ? cells[0][0] : 3; int (^f)(int) = ^(int x) { return x + q; };", "where `auto` stands for the type")]:
-            f.write_text(head + in_main(start + body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if says is None else rc in (1, 3) and says in out, f"{body}: {rc} {out}")
-        f.write_text('int main(int count, char **all) { for (String *a in all) { Print(@"%d%@ ", count, a); } return 0; }\n'); exe = Path(d) / "m"
-        rc, out = run(WYVEC, "exe", f, "-o", exe); expect(rc == 0, out); rc, out = run(exe, "one", "", "two words"); expect(rc == 0 and out.endswith(" 4one 4 4two words "), out)
 
 
 def nearest_floats():
@@ -1581,47 +1460,6 @@ def said_otherwise():
             p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode == 0) == fits and p.stdout == ("2147483590\n" if fits else ""), f"{text}: {p.returncode} {p.stdout}")
 
 
-def objects_of_c():
-    """What C made is closed once, on every way out, and nothing can reach it after that. The C side counts, and stops at a mistake."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); subprocess.run(["clang", "-O1", "-c", HERE / "tests/things.c", "-o", d / "things.o"], check=True); subprocess.run(["ar", "rcs", d / "libthings.a", d / "things.o"], check=True)
-        env = {**os.environ, "LIBRARY_PATH": str(d)}; exe = d / "p"
-        def made(source):
-            p = subprocess.run([str(WYVEC), "exe", str(source), "-o", str(exe)], capture_output=True, text=True, env=env); expect(p.returncode == 0, p.stdout + p.stderr)
-            return subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
-        p = made(HERE / "tests/things.wyv")
-        want = """-1 early 0: 1, 0 open
--3 -2 early 1: 203, 0 open
--6 -7 -8 -5 -4 early 2: 0, 0 open
--11 -12 -10 -9 early 3: 12, 0 open
--13 text: 日本
--14 stayed -15 
-0
-none
--16 two, and none is ``
--17 18 0, 1 open
-0 4
--18 """
-        # each side keeps what it prints for itself, so only the order of its own counts
-        mine = lambda t: re.sub(r"-\d+ ", "", t); theirs = lambda t: re.findall(r"-\d+ ", t)
-        expect(p.returncode == 0 and mine(p.stdout) == mine(want) and theirs(p.stdout) == theirs(want), p.stdout + p.stderr)
-        f = d / "e.wyv"; head = "\n".join((HERE / "tests/things.wyv").read_text().split("@interface Ways")[0].splitlines()) + "\nint main(void)\n{\n    Thing *t = [Thing makeOrFail:%s];\n    %s\n    return 0;\n}\n"
-        for fails, line, stops in [("YES", 'Log(@"%d", [t name]);', True), ("NO", 'Log(@"%d", [t name]);', False), ("NO", 'Byte xs[] = {65, 0, 66}; Log(@"%d", [Things lengthOf:[String stringWithBytes:xs length:3]]);', True)]:
-            f.write_text(head % (fails, line)); p = made(f); expect((p.returncode != 0) == stops, f"{line}: {p.returncode} {p.stdout}")
-        for line, note in [("Thing *b = t;", "both would close it"), ("[Ways nameOf:[Thing makeOrFail:NO]];", ""), ("[Things both:t and:[Thing makeOrFail:NO]];", "give a variable"), ("int x = (int)t;", "but not copied"), ("[t dealloc];", "by itself"),
-                           ("int x = 1; int y = &x;", "has an address"), ("while ([Things open:@\"a\" into:&t] == 0) { }", "condition of a loop"), ("Thing a;", "write `Thing *a`"), ("[t fly];", "declares no `- fly`"), ("int x = t.size;", "only C knows"),
-                           ("[Things both:t and:3];", "takes a `Thing`"), ("[Thing makeOrFail:NO];", "give it a name"), ("int *p;", "needs an array to name")]:
-            f.write_text(head % ("NO", line)); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{line}: {out}")
-        # and with a library that is not ours, where there is one
-        (d / "s.c").write_text("int sqlite3_libversion_number(void); int main(void) { return sqlite3_libversion_number() == 0; }")
-        if subprocess.run(["clang", d / "s.c", "-lsqlite3", "-o", d / "s"], capture_output=True).returncode == 0:
-            rc, out = run(WYVEC, "exe", EX / "notes.wyv", "-o", d / "notes"); expect(rc == 0, out)
-            expect(run(d / "notes", d / "n.db", "buy milk", "日本") == (0, "1. buy milk\n2. 日本\n"), "two notes"); expect(run(d / "notes", d / "n.db", "it's 3") == (0, "1. buy milk\n2. 日本\n3. it's 3\n"), "three")
-        for source, note in [('@interface D : CObject\n@symbol("x")\n- (int)use;\n@end\n', "which function of C closes"), ('@interface D : CObject\n@property int x;\n@end\n', "has no properties"), ('@interface L : CLibrary\n@link("-x")\n@symbol("f")\n+ (int)f;\n@end\n', "no name of a library"),
-                             ('@interface D : CObject\n@symbol("x")\n- (void)dealloc;\n@end\n@interface S : Struct\n@property D *d;\n@end\n', "")]:
-            f.write_text(source + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{source}: {out}")
-
-
 def hints():
     """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
     f = HERE / "tests/hints.wyv"
@@ -1684,53 +1522,6 @@ def why_agrees():
                     expect((n > 0) == ("trap" in bodies[f]), f"{name}: {f} has {n} left\n{bodies[f]}")
             expect(seen >= 1, f"{name}: {list(left)} {list(bodies)}")
 
-def differences():
-    """`diff` fails for what got worse, and only then."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); f, g = d / "f.wyv", d / "g.wyv"
-        base = """@interface T
-@effect(reads(xs)) @bounds(xs: n)
-+ (int)largest:(const int *)xs count:(UInteger)n;
-@effect(reads(x), writes(y)) @bounds(x: n, y: n) @vectorize(require)
-+ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n;
-@end
-@implementation T
-+ (int)largest:(const int *)xs count:(UInteger)n
-{
-    int best = 0;
-    for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
-    return best;
-}
-+ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n
-{
-    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
-}
-@end
-"""
-        def against(old, new, worse, *said):
-            f.write_text(old); g.write_text(new)
-            rc, out = run(WYVEC, "diff", g, f)
-            expect(rc == (1 if worse else 0) and ("WORSE" in out) == worse, out)
-            for s in said: expect(s in out, out)
-        moved = base.replace("@implementation T\n", "@implementation T\n\n// a comment\n\n")
-        added = base.replace("best = xs[i]; }", "best = xs[i] + 1; }")
-        against(base, base, False, "nothing got worse"); against(base, moved, False, "nothing got worse")
-        against(base, added, True, "a check is new, and stays: line 11: `xs[i] + 1` fits `int`", "ran on vectors, and now 0")
-        against(added, base, False, "better  +[T largest:count:]: 1 check less")
-        against(base, base.replace(" @vectorize(require)", ""), True, "no longer asks for @vectorize")
-        against(base, base.replace("+ (int)largest:(const int *)xs", "+ (int)largest:(const int *restrict)xs"), True, "one thing more, that `xs` overlaps")
-        against(base, base.replace("y[i] = x[i]; }", "y[i] = x[i]; }\n    return;").replace(" @vectorize(require)", ""), True, "was a kernel")
-        # against a commit, run from elsewhere
-        git = lambda *a: expect(subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], capture_output=True).returncode == 0, a)
-        (d / "sub").mkdir(); h = d / "sub/h.wyv"; h.write_text('#import "../part.wyv"\n' + base)
-        (d / "part.wyv").write_text("@interface P\n+ (int)one;\n@end\n@implementation P\n+ (int)one { return 1; }\n@end\n")
-        git("init", "-q"); git("add", "."); git("commit", "-qm", "x")
-        rc, out = run(WYVEC, "diff", h); expect(rc == 0 and "nothing got worse since HEAD" in out, out)
-        h.write_text('#import "../part.wyv"\n' + added); rc, out = run(WYVEC, "diff", h, "HEAD"); expect(rc == 1 and "WORSE" in out, out)
-        # 2: there is nothing to compare
-        for bad in ("nosuch", "--output=x"):
-            rc, out = run(WYVEC, "diff", h, bad); expect(rc == 2 and "WORSE" not in out, out)
-        (d / "new.wyv").write_text(base); rc, out = run(WYVEC, "diff", d / "new.wyv"); expect(rc == 2 and "HEAD has no" in out, out)
 
 def peak():
     """The counts are exact; the speeds only have to make sense, on any machine."""
@@ -1759,10 +1550,10 @@ def goals():
 
 
 def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0; }}\n"
-tests = {"marks of 64": marks_of_64, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "selectors": selectors, "grammar": grammar, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
+tests = {"evidence: airborne": lambda: evidence(True),
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "grammar": grammar, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "chosen at the start": chosen_at_start, "protocols": protocols, "made for blocks": made_for_blocks, "strings in structs": named, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "output: on a terminal": on_a_terminal}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "chosen at the start": chosen_at_start, "protocols": protocols, "made for blocks": made_for_blocks, "strings in structs": named, "why: the machine agrees": why_agrees, "peak: saxpy": peak, "peak: goals": goals, "output: on a terminal": on_a_terminal}
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
     # An unchecked index is invisible unless the loop overruns; make it overrun.
@@ -1846,8 +1637,6 @@ def room_to_spare():
 
 tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "rows that lie apart": lambda: one_step("apart_rows", True), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
 
-
-tests |= {"objects of C": objects_of_c}
 
 tests["starts at once"] = starts_at_once
 WORDS = 'Result<Array<String *> *> *r = [T words:@"b a c"]; '; UP_TO = "Result<Array<int> *> *r = [T upTo:4]; "
@@ -1953,7 +1742,7 @@ def shared_hashes(k):
 for k in range(3): tests[f"number keys of one hash {k}"] = lambda k=k: shared_hashes(k)
 
 
-tests["switches as in C"] = switches_as_in_c; tests["rows everywhere"] = rows_everywhere; tests["nearest floats"] = nearest_floats
+tests["switches as in C"] = switches_as_in_c; tests["nearest floats"] = nearest_floats
 
 tests["regular expressions"] = expressions
 

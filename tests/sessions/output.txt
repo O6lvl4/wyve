@@ -85,3 +85,8 @@ $ wyvec exe "$REPO/tests/waits.wyv" --quick --static -o a; ./a | cmp - "$REPO/te
 == mac: there is no `--static` here
 $ wyvec exe "$REPO/tests/dates.wyv" --static -o a 2>&1 | grep -c '`--static` is for Linux'; ls
 1
+== a program gets its arguments
+>> m.wyv
+int main(int count, char **all) { for (String *a in all) { Print(@"%d%@ ", count, a); } return 0; }
+$ wyvec exe m.wyv -o m; ./m one "" "two words"; echo
+4./m 4one 4 4two words 

@@ -1,0 +1,61 @@
+# rows everywhere
+== begins
+// Rows where any array can stand, the arguments of `main`, and `auto` in blocks. Tested by `rows everywhere` in test.py.
+@interface P : Struct
+@property int k;
+@property MutableArray<int> *xs;
+- (int)via;
+@end
+@interface T
++ (int)find:(int)x;
++ (int)sum:(Array<int> *)xs;
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(UInteger)n;
++ (int)rows:(Array<Array<int> *> *)rows;
+@end
+@implementation P
+- (int)via { auto twice = self.k * 2; auto one = [T find:1]; auto n = self.xs.count; int (^f)(int) = ^(int x) { return x * twice + one + (int)n; }; return f(10); }
+@end
+@implementation T
++ (int)find:(int)x { return x + 1; }
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
++ (int)sum:(const int *)xs count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
++ (int)rows:(Array<Array<int> *> *)rows { int first = rows[[T find:0]][0]; return [T sum:rows[1]] + first; }
+@end
+== run 0 tests/rows_everywhere.wyv
+-- gives
+1 1 1
+15 9 6 0
+4 9 321 2
+1 0 6
+2 7 2
+16 11
+3 2 64
+13.5
+== run stops a.wyv
+int main(void) { int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; [T sum:cells[i] count:4]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+int main(void) { int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; [T sum:cells[2] count:1]; return 0; }
+-- gives
+error: `[2]` is past the end: there are 2
+  --> @/a.wyv:23
+== run stops a.wyv
+int main(void) { int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; i = 2; [T sum:cells[i] count:1]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; [T sum:still[0] count:2]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 3 a.wyv
+int main(void) { int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; int x = still[[T find:0]][0] + [T find:3]; return 0; }
+-- gives
+unsupported: a call in the subscript of an array of arrays: put its result in a variable first
+  --> @/a.wyv:23
+== run 3 a.wyv
+int main(void) { int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; auto q = [T find:1] > 1 ? cells[0][0] : 3; int (^f)(int) = ^(int x) { return x + q; }; return 0; }
+-- gives
+unsupported: `q` in a block, where `auto` stands for the type: write that instead. This
+  --> @/a.wyv:23
