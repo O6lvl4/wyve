@@ -1,0 +1,116 @@
+// QEMU's `mps2-an385` (Cortex-M3), for an operating system: a console that is read by interrupts, and a clock of milliseconds.
+
+/// What the interrupts tell the kernel.
+@interface Events : Shared
+@property (atomic) UInt32 now;              // milliseconds since the start
+@property (nonatomic) UInt64 keys;          // up to eight that were typed and not read yet, the first one lowest
+@property (nonatomic) UInt32 waiting;       // how many of those
+@end
+
+/// Which interrupts the processor takes.
+@interface Interrupts : Device
+@property UInt32 enabled;
+@end
+
+/// A CMSDK UART.
+@interface UART : Device
+@property UInt32 data;
+@property (readonly) UInt32 state;
+@property UInt32 control;
+@property UInt32 clear;
+@property UInt32 divider;
+
+@interrupt(0, at: 0x40004000)
+- (void)keyDidArrive;
+@end
+
+@implementation UART
+
+- (void)keyDidArrive
+{
+    self.clear = 2;
+    UInt32 key = self.data & 0xFF;
+    Events *events = [Events shared];
+    if (events.waiting < 8) {
+        events.keys |= (UInt64)key << (8 * events.waiting);
+        events.waiting += 1;
+    }
+}
+
+@end
+
+/// A CMSDK timer: 25 million steps in a second.
+@interface Timer : Device
+@property UInt32 control;
+@property UInt32 left;
+@property UInt32 from;
+@property UInt32 clear;
+
+@interrupt(8, at: 0x40000000)
+- (void)timerDidFire;
+@end
+
+@implementation Timer
+
+- (void)timerDidFire
+{
+    self.clear = 1;
+    Events *events = [Events shared];
+    events.now += 1;
+}
+
+@end
+
+@interface Console
++ (void)open;
++ (void)print:(String *)text;
+/// The next key that was typed, or -1.
++ (int)key;
++ (UInt32)now;
+@end
+
+@implementation Console
+
++ (void)open
+{
+    UART *uart = [UART at:0x40004000];
+    uart.divider = 16;
+    uart.control = 1 | 2 | 8;       // sending, receiving, and an interrupt for each key
+    Timer *timer = [Timer at:0x40000000];
+    timer.from = 25000;
+    timer.left = 25000;
+    timer.control = 9;
+    Interrupts *interrupts = [Interrupts at:0xE000E100];
+    interrupts.enabled = 1 | 1 << 8;
+}
+
++ (void)print:(String *)text
+{
+    UART *uart = [UART at:0x40004000];
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((uart.state & 1) != 0) { }
+        uart.data = text[i];
+    }
+}
+
++ (int)key
+{
+    Events *events = [Events shared];
+    int key = -1;
+    @synchronized (events) {
+        if (events.waiting > 0) {
+            key = (int)(events.keys & 0xFF);
+            events.keys = events.keys >> 8;
+            events.waiting -= 1;
+        }
+    }
+    return key;
+}
+
++ (UInt32)now
+{
+    Events *events = [Events shared];
+    return events.now;
+}
+
+@end

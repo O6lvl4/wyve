@@ -1,0 +1,51 @@
+// Programs to start from the shell.
+#import "board.wyv"
+#import "kernel.wyv"
+
+/// Says something each second, five times.
+@interface Beat : Object <Program>
+@property int left;
+@end
+
+@implementation Beat
+
+- (String *)name { return @"beat"; }
+
+- (int)step
+{
+    if (self.left == 0) { return DONE; }
+    [Console print:[String stringWithFormat:@"beat %d\n", self.left]];
+    self.left -= 1;
+    return 1000;
+}
+
+@end
+
+/// Counts prime numbers, for long. It looks at a few numbers in each step, so the others get their turn.
+@interface Primes : Object <Program>
+@property UInt32 at;
+@property UInt32 found;
+@property UInt32 end;
+@end
+
+@implementation Primes
+
+- (String *)name { return @"primes"; }
+
+- (int)step
+{
+    for (int i = 0; i < 50; i++) {
+        if (self.at > self.end) {
+            [Console print:[String stringWithFormat:@"%u primes up to %u\n", self.found, self.end]];
+            return DONE;
+        }
+        UInt32 n = self.at;
+        BOOL isPrime = n > 1;
+        for (UInt32 d = 2; d * d <= n; d++) { if (n % d == 0) { isPrime = NO; break; } }
+        if (isPrime) { self.found += 1; }
+        self.at += 1;
+    }
+    return AT_ONCE;
+}
+
+@end
