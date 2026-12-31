@@ -1,0 +1,100 @@
+# regular expressions
+== run 0 a.wyv
+@interface T
++ (void)look:(String *)p in:(String *)t;
++ (String *)turn:(String *)t with:(String *)p to:(String *)templ options:(int)options;
+@end
+@implementation T
++ (void)look:(String *)p in:(String *)t
+{
+    Result<RegularExpression *> *made = [RegularExpression regularExpressionWithPattern:p]; if (!made.ok) { Log(@"%@ is %@", [RegularExpression mistakeInPattern:p], made.error == NotValid ? @"not valid" : @"?"); return; }
+    RegularExpression *r = made.value; Result<UInteger> *n = [r numberOfMatchesInString:t]; if (n.ok) { Log(@"%zu", n.value); } else { Log(@"%@", n.error == TooComplex ? @"too complex" : @"?"); }
+}
++ (String *)turn:(String *)t with:(String *)p to:(String *)templ options:(int)options
+{
+    Result<RegularExpression *> *made = [RegularExpression regularExpressionWithPattern:p options:options]; if (!made.ok) { return @"no pattern"; }
+    Result<String *> *s = [made.value stringByReplacingMatchesInString:t withTemplate:templ]; if (!s.ok) { return @"too complex"; } return s.value;
+}
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Result<RegularExpression *> *made = [RegularExpression regularExpressionWithPattern:@"(\\w+) = (\\d+)(;)?"]; if (!made.ok) { return 1; }
+        RegularExpression *pair = made.value; String *text = @"a = 1, 東京 = 23; x=4";
+        Result<RegularExpressionMatches *> *all = [pair matchesInString:text]; if (!all.ok) { return 1; }
+        Log(@"%zu %zu", all.value.count, pair.numberOfCaptureGroups);
+        for (RegularExpressionMatch *m in all.value.matches) {
+            Result<Range> *last = [m rangeAtIndex:3]; Range r = [m range];
+            Log(@"%@ %@ %zu-%zu %d %@ %zu", [m substringAtIndex:1], [m substringAtIndex:2], r.location, r.location + r.length, last.ok, [m substringAtIndex:3], m.numberOfRanges);
+        }
+        Result<RegularExpressionMatch *> *one = [pair firstMatchInString:@"nothing"]; Log(@"%d", one.error == NotFound); one = [pair firstMatchInString:@"b = 7"]; if (one.ok) { Log(@"%@", [pair replacementStringForResult:one.value template:@"[$2$9]"]); }
+        // options, and templates
+        Log(@"%@", [T turn:@"Élan ÉLAN élan" with:@"élan" to:@"x" options:RegularExpressionCaseInsensitive]);
+        Log(@"%@", [T turn:@"a\nb" with:@"a.b" to:@"x" options:RegularExpressionDotMatchesLineSeparators]);
+        Log(@"%@", [T turn:@"one\ntwo" with:@"^(\\w)(.*)$" to:@"$2$1" options:RegularExpressionAnchorsMatchLines | RegularExpressionCaseInsensitive]);
+        Log(@"%@", [T turn:@"abcdefghijk" with:@"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)" to:@"$11$10$12\\$1$x$" options:0]);
+        Log(@"%@", [T turn:@"日本😀" with:@"." to:@"<$0>" options:0]); Log(@"%@", [T turn:@"abc" with:@"x*" to:@"-" options:0]);
+        // text that is a pattern
+        String *plain = [RegularExpression escapedPatternForString:@"a.b*(東)[1]\\"]; Log(@"%@", plain); [T look:plain in:@"xa.b*(東)[1]\\x"];
+        // what goes back too often is an error, and what may be empty ends
+        MutableString *a = [MutableString string]; for (int i = 0; i < 40; i++) { [a appendString:@"a"]; }
+        for (String *p in @[@"(a+)+b", @"(a|a)*b", @"(a*)*b", @"(?:a?){40}a{40}", @"(a*)*", @"(?:(?:a*)*)*", @"(?=(a+)+b)a", @"(a+)\\1"]) { [T look:p in:[a copy]]; }
+        MutableString *deep = [MutableString string]; for (int i = 0; i < 100000; i++) { [deep appendString:@"("]; } [T look:[deep copy] in:@"a"];
+        // a long text is none that is too complex
+        MutableString *big = [MutableString string]; for (int i = 0; i < 20000; i++) { [big appendFormat:@"%d: 東京, a@b.jp\n", i]; } String *t = [big copy];
+        for (String *p in @[@"\\d+", @"[\\w.]+@[\\w.]+", @"jp$", @"(?:.|\\n)*", @"^x", @"\\s東"]) { [T look:p in:t]; }
+        for (String *p in @[@"(", @")", @"[a", @"[]", @"a**", @"*a", @"a{2", @"a{3,2}", @"\\p{L}", @"\\q", @"\\", @"(?<n>a)", @"(?i)a", @"\\2(a)", @"[z-a]", @"((a{1000}){1000})", @"[a&&b]", @"[[:alpha:]]", @"\\x{110000}", @"a++", @"(?"]) { [T look:p in:@"a"]; }
+    }
+    return 0;
+}
+-- gives
+2 3
+a 1 0-5 0  4
+東京 23 7-19 1 ; 4
+1
+[7]
+x x x
+x
+neo
+wot
+kja2$1$x$
+<日><本><😀>
+-a-b-c-
+a\.b\*\(東\)\[1\]\\
+1
+too complex
+too complex
+too complex
+too complex
+2
+2
+too complex
+1
+the groups are nested too deeply is not valid
+20000
+20000
+1
+2
+0
+20000
+a `(` without its `)` is not valid
+a `)` without its `(` is not valid
+a `[` without its `]` is not valid
+nothing is in the `[…]`: write `\]` for the letter is not valid
+two repetitions behind each other: write `(?:…)` around the first is not valid
+there is nothing before a `*`, `+` or `?` that it could repeat is not valid
+behind a `{` there are one or two numbers, as in `{2,3}`: write `\{` for the letter is not valid
+in `{2,3}` the second number is not the smaller one is not valid
+`\p{…}` is not known yet is not valid
+`\q` is not known is not valid
+the pattern ends too early is not valid
+groups have no names here, only numbers is not valid
+behind `(?` there is `:`, `=`, `!`, `<=` or `<!`, and options are given with the pattern is not valid
+there is no group with the number behind the `\` is not valid
+a range in a `[…]` goes from the smaller letter to the larger one is not valid
+what is repeated is too much is not valid
+`&&` and `--` in a `[…]` are not known: write a `\` before the letter is not valid
+a `[` in a `[…]`: write `\[` for the letter is not valid
+the number of a letter is written `\x41`, `\u3042` or `\x{1F600}` is not valid
+two repetitions behind each other: write `(?:…)` around the first is not valid
+the pattern ends too early is not valid

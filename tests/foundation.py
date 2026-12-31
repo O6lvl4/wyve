@@ -119,7 +119,7 @@ MISSING = [
     ('Data', 'MutableData: bytes', 'MutableData *m = [MutableData data]; [m appendBytes:"ab" length:2]; Log(@"%zu", m.length);', '2', '', 'MutableArray<Byte>'),
     ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', '', 'after 0.5'),
     ('JSON', 'JSONSerialization', 'Data *x = [@"[1]" dataUsingEncoding:UTF8StringEncoding]; Array *y = [JSONSerialization JSONObjectWithData:x options:0 error:nil]; Log(@"%zu", y.count);', '1', '', 'after 0.5'),
-    ('Regex', 'RegularExpression', 'RegularExpression *r = [RegularExpression regularExpressionWithPattern:@"a+" options:0 error:nil]; Log(@"%zu", [r numberOfMatchesInString:@"aa b a" options:0 range:MakeRange(0, 6)]);', '2', '', 'after 0.5'),
+    ('Regex', 'RegularExpression', 'Result<RegularExpression *> *r = [RegularExpression regularExpressionWithPattern:@"a+"]; if (r.ok) { Result<UInteger> *n = [r.value numberOfMatchesInString:@"aa b a"]; if (n.ok) { Log(@"%zu", n.value); } }', '2', ''),
     ('Struct', 'isEqual: of structs', 'Ball b = {1, 2}, c = b; Log(@"%d", [b isEqual:c]);', '1', '@interface Ball : Struct\n@property int x;\n@property double y;\n@end\n', 'compare the fields'),
     ('Struct', 'optional: a value that may be nil', 'String *q = nil; if (!q) { Log(@"none"); }', 'none', '', 'a Result'),
     ('Struct', 'NSError-like: method(error:)', 'Error *err = nil; if (![T go:&err]) { Log(@"%@", err.localizedDescription); }', 'bad', '@interface T\n+ (BOOL)go:(Error **)e;\n@end\n@implementation T\n+ (BOOL)go:(Error **)e { *e = [Error errorWithDomain:@"d" code:1 userInfo:nil]; return NO; }\n@end\n', 'a Result'),

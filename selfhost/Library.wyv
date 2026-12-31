@@ -15,7 +15,7 @@
 @implementation Library
 + (Array<String *> *)files
 {
-    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv"];
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
@@ -42,6 +42,7 @@
     if ([name isEqualToString:@"Numbers.wyv"]) { return [@[@"longLongValue", @"integerValue", @"floatValue", @"boolValue"] containsObject:word]; }
     if ([name isEqualToString:@"Parse.wyv"]) { return [@[@"parseInteger", @"parseDouble"] containsObject:word]; }
     if ([name isEqualToString:@"Paths.wyv"]) { return [@[@"lastPathComponent", @"pathExtension", @"stringByAppendingPathComponent", @"stringByDeletingPathExtension", @"stringByDeletingLastPathComponent"] containsObject:word]; }
+    if ([name isEqualToString:@"RegularExpressions.wyv"]) { return [@[@"RegularExpression", @"RegularExpressionMatch", @"RegularExpressionMatches", @"RegularExpressionOptions"] containsObject:word]; }
     return NO;
 }
 + (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own
