@@ -200,8 +200,11 @@ jobs:
       - run: tar -xzf bin.tar.gz
       - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
       - run: bin/wyvec exe selfhost/scripts/itself.wyv -o itself && ./itself bin/wyvec made
+      # in kilobytes: its own source is the largest program there is, and takes 1.9 GB on a Mac
+      - run: /usr/bin/time -f %M -o memory ./made build selfhost/main.wyv -o x.ll; read -r most < memory; echo "$most kB"; test -s x.ll && test "$most" -lt 2000000
       # the job `wasi` runs the compiler in Rattle, so what the one in Wyve says of a `UInt64` with 32-bit addresses is looked at here
       - run: ./made run tests/numbers_of_64_bits.wyv && ./made check tests/numbers_of_64_bits.wyv --target wasm32-wasip1
+      - run: ./made exe selfhost/scripts/updating.wyv -o updating && ./updating $PWD/made
       # and what the one in Rattle, which stays as it is, gets wrong: the texts of `selfhost/made`
       - run: ./made exe tests/scripts/programs.wyv -o programs && cd selfhost/made && ../../programs $PWD/../../made
 

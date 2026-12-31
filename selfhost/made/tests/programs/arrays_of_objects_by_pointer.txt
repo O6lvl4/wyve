@@ -1,0 +1,250 @@
+# arrays of objects that are given to a method that writes into them through a pointer: what it writes is in the array of the object afterwards. This is what the compiler in Wyve does; the one in Rattle gives a copy.
+== begins
+@interface P : Struct
+@property int x;
+@end
+@implementation P
+@end
+@interface Fill
+@bounds(a: n)
++ (void)set:(int *)a count:(UInteger)n;
+@bounds(a: n)
++ (int)sum:(int *)a count:(UInteger)n;
+@bounds(a: n)
++ (int)reads:(const int *)a count:(UInteger)n;
+@bounds(a: n)
++ (P)first:(P *)a count:(UInteger)n;
+@bounds(a: n)
++ (void)halve:(float *)a count:(UInteger)n;
+@bounds(a: n)
++ (void)twice:(double *)a count:(UInteger)n;
+@bounds(a: n)
++ (void)bytes:(Byte *)a count:(UInteger)n;
+@bounds(a: n)
++ (void)wide:(Int64 *)a count:(UInteger)n;
+@bounds(a: n, b: n)
++ (void)add:(int *)a to:(int *)b count:(UInteger)n;
+@bounds(a: n, b: n)
++ (void)from:(const int *)a to:(int *)b count:(UInteger)n;
+@bounds(a: n, b: n)
++ (void)shift:(const int *)a to:(int *)b count:(UInteger)n;
+@bounds(a: n, b: n, c: n)
++ (void)mul:(const int *)a by:(const int *)b into:(int *)c count:(UInteger)n;
+@bounds(a: n)
++ (void)set:(int *)a count:(UInteger)n and:(MutableArray<int> *)more;
+@bounds(a: n)
++ (String *)text:(int *)a count:(UInteger)n;
+@end
+@implementation Fill
++ (void)set:(int *)a count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = 7; } }
++ (int)sum:(int *)a count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; a[i] = 0; } return s; }
++ (int)reads:(const int *)a count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; } return s; }
++ (P)first:(P *)a count:(UInteger)n { a[0].x = 9; return a[0]; }
++ (void)halve:(float *)a count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = a[i] / 2.0f; } }
++ (void)twice:(double *)a count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = a[i] * 2.0; } }
++ (void)bytes:(Byte *)a count:(UInteger)n { a[0] = 255; }
++ (void)wide:(Int64 *)a count:(UInteger)n { a[0] = 4294967296; }
++ (void)add:(int *)a to:(int *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i] += a[i]; a[i] = 0; } }
++ (void)from:(const int *)a to:(int *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i] = a[i] + 1; } }
++ (void)shift:(const int *)a to:(int *)b count:(UInteger)n { for (UInteger i = 1; i < n; i++) { b[i] = a[i - 1]; } }
++ (void)mul:(const int *)a by:(const int *)b into:(int *)c count:(UInteger)n { for (UInteger i = 0; i < n; i++) { c[i] = a[i] * b[i]; } }
++ (void)set:(int *)a count:(UInteger)n and:(MutableArray<int> *)more { a[0] = 1; [more addObject:1]; }
++ (String *)text:(int *)a count:(UInteger)n { a[0] = 1; return @"x"; }
+@end
+@interface Q : Struct
+@property int n;
+@bounds(a: k)
+- (void)pass:(int *)a count:(UInteger)k;
+@bounds(a: k)
+- (void)put:(int *)a count:(UInteger)k;
+@end
+@implementation Q
+- (void)put:(int *)a count:(UInteger)k { for (UInteger i = 0; i < k; i++) { a[i] = 5; } self.n += 1; }
+- (void)pass:(int *)a count:(UInteger)k { [self put:a count:k]; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<int> *zs;
+@property (strong) MutableArray<P> *ps;
+@property (strong) MutableArray<float> *fs;
+@property (strong) MutableArray<double> *ds;
+@property (strong) MutableArray<Byte> *bs;
+@property (strong) MutableArray<Int64> *ws;
+@property (strong) Box *next;
+- (void)inside;
+- (void)under;
+@bounds(a: k)
+- (void)put:(int *)a count:(UInteger)k;
+@bounds(a: k)
+- (void)touch:(int *)a count:(UInteger)k;
+@end
+@implementation Box
+- (void)inside { [Fill set:self.xs count:self.xs.count]; }
+- (void)under { [Fill set:_xs count:_xs.count]; }
+- (void)put:(int *)a count:(UInteger)k { for (UInteger i = 0; i < k; i++) { a[i] = 4; } }
+- (void)touch:(int *)a count:(UInteger)k { a[0] = 4; [self.xs addObject:3]; }
+@end
+int main(void) {
+    Box *b = [[Box alloc] init]; b.next = [[Box alloc] init];
+    b.xs = [MutableArray array]; [b.xs addObject:1]; [b.xs addObject:2]; b.next.xs = [MutableArray array]; [b.next.xs addObject:3]; [b.next.xs addObject:4];
+    b.zs = [MutableArray array]; [b.zs addObject:0]; [b.zs addObject:0]; b.ps = [MutableArray array]; [b.ps addObject:(P){5}]; [b.ps addObject:(P){6}];
+    b.fs = [MutableArray array]; [b.fs addObject:1.0f]; [b.fs addObject:2.0f]; b.ds = [MutableArray array]; [b.ds addObject:1.5]; b.bs = [MutableArray array]; [b.bs addObject:1]; b.ws = [MutableArray array]; [b.ws addObject:1];
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    [Fill set:b.xs count:b.xs.count]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+7 7
+== run 0 a.wyv
+    [b inside]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+7 7
+== run 0 a.wyv
+    [b under]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+7 7
+== run 0 a.wyv
+    [Fill set:b.next.xs count:1]; Log(@"%d %d", b.next.xs[0], b.xs[0]);
+-- gives
+7 1
+== run 0 a.wyv
+    [Fill set:b.xs count:1]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+7 2
+== run 0 a.wyv
+    int r = [Fill sum:b.xs count:2]; Log(@"%d %d", r, b.xs[1]);
+-- gives
+3 0
+== run 0 a.wyv
+    if ([Fill sum:b.xs count:2] == 3 && [Fill sum:b.xs count:2] == 0) { Log(@"%d", b.xs[1]); }
+-- gives
+0
+== run 0 a.wyv
+    Log(@"%d", [Fill sum:b.xs count:2] + 1); Log(@"%d", b.xs[0]);
+-- gives
+4
+0
+== run 0 a.wyv
+    P p = [Fill first:b.ps count:1]; Log(@"%d %d %d", p.x, b.ps[0].x, b.ps[1].x);
+-- gives
+9 9 6
+== run 0 a.wyv
+    [Fill halve:b.fs count:2]; Log(@"%.2f %.2f", b.fs[0], b.fs[1]);
+-- gives
+0.50 1.00
+== run 0 a.wyv
+    [Fill twice:b.ds count:1]; Log(@"%.2f", b.ds[0]);
+-- gives
+3.00
+== run 0 a.wyv
+    [Fill bytes:b.bs count:1]; Log(@"%d", (int)b.bs[0]);
+-- gives
+255
+== run 0 a.wyv
+    [Fill wide:b.ws count:1]; Log(@"%lld", b.ws[0]);
+-- gives
+4294967296
+== run 0 a.wyv
+    [Fill add:b.xs to:b.next.xs count:2]; Log(@"%d %d %d", b.xs[0], b.next.xs[0], b.next.xs[1]);
+-- gives
+0 4 6
+== run 0 a.wyv
+    [Fill add:b.xs to:b.xs count:2]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+0 0
+== run 0 a.wyv
+    b.next.xs = b.xs; [Fill add:b.xs to:b.next.xs count:2]; Log(@"%d %d", b.xs[0], b.next.xs[1]);
+-- gives
+0 0
+== run 0 a.wyv
+    [Fill from:b.xs to:b.next.xs count:2]; Log(@"%d %d", b.next.xs[0], b.next.xs[1]);
+-- gives
+2 3
+== run 0 a.wyv
+    [Fill from:b.xs to:b.xs count:2]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+2 3
+== run 0 a.wyv
+    [Fill shift:b.xs to:b.xs count:2]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+1 1
+== run 0 a.wyv
+    [Fill mul:b.xs by:b.next.xs into:b.zs count:2]; Log(@"%d %d", b.zs[0], b.zs[1]);
+-- gives
+3 8
+== run 0 a.wyv
+    [Fill mul:b.xs by:b.xs into:b.xs count:2]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+1 4
+== run 0 a.wyv
+    Log(@"%d", [Fill reads:b.xs count:2]);
+-- gives
+3
+== run 0 a.wyv
+    Q q; [q put:b.xs count:2]; Log(@"%d %d", b.xs[0], q.n);
+-- gives
+5 1
+== run 0 a.wyv
+    MutableArray<Q> *qs = [MutableArray array]; Q q; [qs addObject:q]; [qs[0] put:b.xs count:2]; Log(@"%d %d", b.xs[0], qs[0].n);
+-- gives
+5 1
+== run 0 a.wyv
+    [[Q new] put:b.xs count:2]; Log(@"%d", b.xs[1]);
+-- gives
+5
+== run 0 a.wyv
+    [b put:b.next.xs count:2]; Log(@"%d %d", b.next.xs[0], b.xs[0]);
+-- gives
+4 1
+== run 0 a.wyv
+    [b.next put:b.xs count:2]; Log(@"%d", b.xs[1]);
+-- gives
+4
+== run 0 a.wyv
+    MutableArray<int> *v = [MutableArray array]; [v addObject:3]; [Fill add:v to:b.xs count:1]; Log(@"%d %d", v[0], b.xs[0]);
+-- gives
+0 4
+== run 0 a.wyv
+    [Fill set:[b.xs mutableCopy] count:2]; Log(@"%d", b.xs[0]);
+-- gives
+1
+== run 0 a.wyv
+    void (^f)(int) = ^(int i) { [Fill set:b.xs count:1]; }; f(1); Log(@"%d", b.xs[0]);
+-- gives
+7
+== run 0 a.wyv
+    for (int i = 0; i < 3; i++) { [Fill add:b.xs to:b.next.xs count:2]; b.xs[0] = 1; } Log(@"%d %d", b.next.xs[0], b.next.xs[1]);
+-- gives
+6 6
+== run 0 a.wyv
+    MutableArray<int> *v = [MutableArray array]; [v addObject:3]; [Fill from:v to:b.xs count:1]; [Fill mul:b.xs by:v into:b.zs count:1]; Log(@"%d %d", b.xs[0], b.zs[0]);
+-- gives
+4 12
+== run 0 a.wyv
+    [Fill set:b.xs count:(UInteger)[Fill sum:b.xs count:1]]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+7 2
+== run 0 a.wyv
+    [Fill add:(1 < 2 ? b.xs : b.zs) to:b.next.xs count:2]; Log(@"%d %d", b.xs[0], b.next.xs[1]);
+-- gives
+0 6
+== run 0 a.wyv
+    Q q; [q pass:b.xs count:2]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+5 5
+== check 3 a.wyv
+    [b touch:b.xs count:2]; Log(@"%d %d", b.xs[0], b.xs[1]);
+-- gives
+unsupported: `touch:count:` gets the array of an object as a pointer to write into, and may use arrays of objects itself, or call what does. This
+  --> @/a.wyv:83
+== check 3 a.wyv
+    [Fill set:b.xs count:1 and:b.next.xs]; Log(@"%d", b.xs[0]);
+-- gives
+unsupported: giving arrays of objects to a method that writes into one through a pointer, and may make the other longer,
+  --> @/a.wyv:90
+== check 3 a.wyv
+    Log(@"%@", [Fill text:b.xs count:2]);
+-- gives
+unsupported: giving the array of an object to a method that writes into it through a pointer, and returns neither a number nor a struct,
+  --> @/a.wyv:90

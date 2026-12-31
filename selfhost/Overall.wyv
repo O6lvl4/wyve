@@ -142,7 +142,8 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
         if (n.methods.count == 0 && !self.ready.interfaces[n.name]) { [p wrong:[String stringWithFormat:@"@implementation %@ has no @interface", n.name] line:n.line note:@"" code:@"WVN001"]; return; }
         for (Method *m in n.methods) {
             Definition *d = nil;
-            @autoreleasepool { d = [self define:m of:n]; }
+            // what it says is not looked at again, and is more than what is made of it
+            @autoreleasepool { d = [self define:m of:n]; [m.body removeAllObjects]; }
             if (d == nil) { return; }
             if ([self.places of:d.symbol] > 0) {
                 [p wrong:[String stringWithFormat:@"`%@ %@` of %@ is implemented twice", m.sig.isMethod ? @"-" : @"+", m.sig.selector, n.name] line:m.sig.line];
@@ -173,7 +174,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
             Method *m = methods[at]; UInteger late = [lates of:[Ready symbol:whose[at].name method:m.sig.isMethod selector:m.sig.selector]];
             if (late > 0) { m = [Method with:m.sig]; [self.ready late:p.later[late - 1] into:m.body]; if ([self failed]) { return; } }
             Definition *d = nil;
-            @autoreleasepool { d = [self define:m of:whose[at]]; }
+            @autoreleasepool { d = [self define:m of:whose[at]]; [m.body removeAllObjects]; }
             if (d == nil) { return; }
             [done addObject:d]; made[at] = done.count + 1; [d calls:todo];
         }

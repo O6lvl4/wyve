@@ -3277,9 +3277,9 @@ tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
 tests["parallel loops"] = parallel_loops
 tests["work that waits"] = waits
-def one_step(name, runs):
+def one_step(name, runs, ways=("pairs", "small", "plain")):
     # where the machine has the instruction, it is what is taken; on x86 it is only tested
-    for how in ("pairs", "small", "plain"):
+    for how in ways:
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); env = {"WYVE_ASK": how, "WYVE_CACHE": "0"}
             rc, ll = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0 and ("call i64 @wyve_few_" in ll) == (runs and how == "pairs"), ll[:2000])
@@ -3287,6 +3287,48 @@ def one_step(name, runs):
             subprocess.run(["clang", "-O1", "-w", HERE / f"tests/{name}.c", d / "s.o", "-lm", "-o", d / "s"], check=True)
             p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
         rc, out = run(WYVEC, "oracle", HERE / f"tests/{name}.wyv", env={"WYVE_ASK": how, "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
+
+def struct_fields():
+    one_step("struct_fields", False)
+    rc, ll = run(WYVEC, "build", HERE / "tests/struct_fields.wyv", env={"WYVE_ASK": "pairs", "WYVE_CACHE": "0"})
+    expect(rc == 0 and sorted(re.findall(r"call i64 @wyve_packed_(fields\w+)", ll)) == ["fields2_to0_x0_k2_div_x1_add", "fields3_to2_x0_x1_sub_c0_add", "fields4_to0_x0_x2_add_to1_x1_x3_add", "fields4_to3_x3_c0_sub_to0_x0_x1_add_c1_min"], str(re.findall(r"wyve_packed_fields\w+", ll)))
+
+def filled_arrays():
+    one_step("filled_arrays", False)
+    rc, ll = run(WYVEC, "build", HERE / "tests/filled_arrays.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("%.s.i64..fill.turns = alloca") == (8 if ".wide(" in ll else 7) and "@wyve_pool_alloc_raw(" in ll, str(ll.count("fill.turns = alloca")))
+    # in memory that was used before: a method that reads behind the last element finds zeros there
+    rc, out = run(WYVEC, "run", HERE / "tests/room_behind.wyv", env={"WYVE_CACHE": "0"}); expect(rc == 0 and out.split() == ["77", "0", "77", "1", "77", "17", "77", "1128"] * 3, out)
+    # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
+    kept = "@interface K\n+ (UInteger)f:(int)n;\n+ (int)last:(Array<int> *)v;\n@end\n@implementation K\n+ (int)last:(Array<int> *)v { return v[v.count - 1]; }\n+ (UInteger)f:(int)n\n{\n    MutableArray<int> *v = [MutableArray arrayWithCapacity:9];\n    for (int i = 0; i < n; i++) { [v addObject:i]; }\n    return v.count + (UInteger)LAST;\n}\n@end\n"
+    for last, raw in (("v[0]", 1), ("[K last:v]", 0)):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "k.wyv"; f.write_text(kept.replace("LAST", last))
+            rc, ll = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("call ptr @wyve_pool_alloc_raw(") == raw, ll[-1500:])
+
+def near_remainders():
+    one_step("near_remainders", False, ("plain",))
+    # what fits 32 bits is divided there with vectors of 32 bytes, and on every other machine in 64: here the one takes the place of the other
+    rc, ll = run(WYVEC, "build", HERE / "tests/near_remainders.wyv", env={"WYVE_CACHE": "0"}); many = len(re.findall(r"call i64 @wyve_near_[su]rem\(", ll)); expect(rc == 0 and many == 8, str(many))
+    short = (HERE / "rattle/wyve/src/sources/near_rem_short.ll").read_text()
+    if "@wyve_near_srem_short(i64 %a" not in ll:
+        ll = re.sub(r"(define internal i64 @wyve_near_[su]rem)\(", r"\1_long(", ll).replace("rem(i64 ", "rem_short(i64 ") + short
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); (d / "s.ll").write_text(ll)
+            subprocess.run(["clang", "-O1", "-w", HERE / "tests/near_remainders.c", "-x", "ir", d / "s.ll", "-o", d / "s"], check=True)
+            p = subprocess.run([d / "s"], capture_output=True, text=True, timeout=120); expect(p.stdout == "0 wrong, enough of both\n", p.stdout + p.stderr)
+
+def named_elements():
+    one_step("named_elements", True)
+    rc, ll = run(WYVEC, "build", HERE / "tests/named_elements.wyv", env={"WYVE_ASK": "pairs", "WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("call i64 @wyve_packed_tall(") == 3 and "call i64 @wyve_packed_tall_sgt(" in ll, ll[:2000])
+
+def long_sums():
+    one_step("long_sums", False)
+    rc, ll = run(WYVEC, "build", HERE / "tests/long_sums.wyv", env={"WYVE_ASK": "pairs", "WYVE_CACHE": "0"}); expect(rc == 0 and all(f"call i64 @wyve_packed_tall{x}(" in ll for x in ("", "_sgt", "_sge", "_slt", "_sle")), ll[:2000])
+
+def table_rows():
+    one_step("table_rows", True)
+    for how in ("pairs", "small"):
+        rc, ll = run(WYVEC, "build", HERE / "tests/table_rows.wyv", env={"WYVE_ASK": how, "WYVE_CACHE": "0"}); expect(rc == 0 and ll.count("call i64 @wyve_packed_table(") == (3 if how == "pairs" else 0), ll[:2000])
 
 def room_to_spare():
     """An array that grows has room behind its last element. A loop that asks once before all rounds has to ask for the elements, not for the room."""
@@ -3338,7 +3380,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "rows that lie apart": lambda: one_step("apart_rows", True), "sums of bytes": lambda: one_step("byte_sums", False), "sums of small numbers": lambda: one_step("narrow_sums", True), "sums of columns": lambda: one_step("many_rows", False), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "rows that lie apart": lambda: one_step("apart_rows", True), "sums of bytes": lambda: one_step("byte_sums", False), "sums of small numbers": lambda: one_step("narrow_sums", True), "rows of a table": table_rows, "long numbers in one go": long_sums, "elements with a name": named_elements, "near remainders": near_remainders, "arrays that are filled": filled_arrays, "fields of structs": struct_fields, "sums on the way": lambda: one_step("calm_sums", True), "sums of columns": lambda: one_step("many_rows", False), "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", True), "loops by other steps": lambda: one_step("other_steps", True), "side by side": lambda: one_step("side_by_side", True), "halving": lambda: one_step("halving", False), "numbers with a point as whole ones": lambda: one_step("cut_floats", False), "what always fits": lambda: one_step("known_ranges", False), "long numbers, sized once": lambda: one_step("sized_long", False), "sums of long numbers": lambda: one_step("long_rows", False), "what the last rounds stored": lambda: one_step("carried", False), "places by numbers with a sign": lambda: one_step("signed_places", False), "steps that are marked": lambda: one_step("marked", True), "loops in loops, sized once": lambda: one_step("sized_once", True), "stores where a test says so": lambda: one_step("kept_stores", False), "loops in loops, asked once": lambda: one_step("known_nests", False), "short loops in loops": lambda: one_step("written_out", True), "numbers that follow the place": lambda: one_step("following", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False)}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
