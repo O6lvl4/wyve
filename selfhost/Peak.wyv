@@ -1,0 +1,284 @@
+// `wyvec peak`: how fast could it be on this machine, and how fast is it? The ceiling is measured, not looked up: a loop with the kernel's own mix of
+// vector instructions, but nothing that depends on anything, run from the first-level cache. `peak.rt` in the version in Rattle.
+
+#import "SourceTexts.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Flat.wyv"
+#import "Kernels.wyv"
+#import "Emitted.wyv"
+#import "Products.wyv"
+#import "Assembled.wyv"
+#import "Oracle.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+/// What one round needs, in vector instructions for each vector of elements. `adds` has subtractions and negations as well.
+@interface Mix : Struct
+@property UInteger loads;
+@property UInteger stores;
+@property UInteger adds;
+@property UInteger muls;
+@property UInteger divs;
+@property UInteger fmas;
+- (UInteger)floats;
+- (UInteger)unroll;
+/// How many vector instructions each run of the loop has
+- (double)size;
+@end
+
+/// Something to be measured: a kernel that is one loop, or a product on the matrix unit
+@interface MeasuredWork : Object
+@property (strong) Kernel *kernel;
+@property (strong) Fun *whole;
+@property (copy) String *symbol;
+@property UInteger count;
+/// The number of its mix
+@property UInteger mix;
+@property UInt64 goal;
+@property UInteger line;
+- (instancetype)init;
+@end
+
+@interface Peak : Object
+@property (strong) MutableArray<MeasuredWork *> *all;
+@property (strong) MutableArray<Mix> *mixes;
+/// What was measured, in the order that the program says it
+@property (strong) MutableArray<double> *numbers;
+@property (strong) MutableArray<Four> *missed;
+@property BOOL isArm;
+@property (copy) String *arch;
+@property BOOL hasUnit;
+- (instancetype)init;
+/// Is there arithmetic that cannot be moved out of the loop? `m` counts it; what is returned is whether the value changes from one round to the next.
+- (BOOL)work:(Term *)e mix:(UInteger)m;
+- (void)count:(Turn *)t mix:(UInteger)m;
+- (MutableArray<String *> *)assembly:(Mix)m;
+- (String *)loop:(UInteger)k;
++ (String *)given:(Array<Param *> *)params one:(UInteger)one count:(UInteger)count;
+- (String *)program:(String *)sources;
+- (BOOL)find:(Array<Emittable *> *)all;
+- (BOOL)measure:(String *)exe in:(String *)folder first:(BOOL)isFirst;
+- (double)reached:(UInteger)i;
+- (BOOL)allMet;
+- (double)rate:(UInteger)k;
+- (double)table:(Mix)m in:(String *)folder;
+- (void)tell:(String *)folder;
+- (void)miss:(MeasuredWork *)x why:(String *)why;
+/// The status: 0 if something was measured and every goal is met. What is missed is in `missed`.
+- (int)run:(Array<Emittable *> *)all text:(String *)ir;
+@end
+
+@implementation Mix
+- (UInteger)floats { return self.adds + self.muls + self.divs + self.fmas; }
+- (UInteger)unroll { UInteger n = self.loads + self.stores + self.adds + self.muls + self.divs + self.fmas; UInteger k = 240 / (n > 0 ? n : 1); return k > 0 ? k : 1; }
+- (double)size { UInteger n = self.loads + self.stores + self.adds + self.muls + self.divs + self.fmas; UInteger k = 240 / (n > 0 ? n : 1); return (double)((k > 0 ? k : 1) * n); }
+@end
+@implementation MeasuredWork
+- (instancetype)init { self.symbol = @""; return self; }
+@end
+
+@implementation Peak
+- (instancetype)init { self.all = [MutableArray array]; self.mixes = [MutableArray array]; self.numbers = [MutableArray array]; self.missed = [MutableArray array]; self.arch = @""; return self; }
+- (BOOL)work:(Term *)e mix:(UInteger)m
+{
+    if (e.kind == LitTerm || e.kind == VarTerm) { return NO; }
+    if (e.kind == LoadTerm) { return e.moves; }
+    BOOL varies = NO; for (Term *p in e.parts) { BOOL own = [self work:p mix:m]; varies = varies || own; }
+    if (!varies) { return NO; }
+    switch (e.kind) {
+        case BinTerm: if (e.op == Mul) { self.mixes[m].muls += 1; } else if (e.op == Div) { self.mixes[m].divs += 1; } else { self.mixes[m].adds += 1; } break;
+        case NegTerm: self.mixes[m].adds += 1; break;
+        // 8 that are fused, and about as many that are not
+        case ExpTerm: self.mixes[m].fmas += 8; self.mixes[m].adds += 8; self.mixes[m].muls += 2; break;
+        case FmaTerm: self.mixes[m].fmas += 1; break;
+        default: break;
+    }
+    return YES;
+}
+/// Each element is loaded once, not at all if the body has just written it, and written once.
+- (void)count:(Turn *)t mix:(UInteger)m
+{
+    MutableArray<String *> *known = [MutableArray array]; MutableArray<String *> *written = [MutableArray array];
+    for (Put *p in t.puts) {
+        MutableArray<Term *> *loads = [MutableArray array]; [p.value loads:loads];
+        for (Term *l in loads) {
+            String *key = [String stringWithFormat:@"%@ %d %d %llu", l.name, l.moves ? 1 : 0, l.minus ? 1 : 0, l.size];
+            if (l.moves && ![known containsObject:key]) { [known addObject:key]; self.mixes[m].loads += 1; }
+        }
+        [self work:p.value mix:m]; String *to = [String stringWithFormat:@"%@ %d %d %llu", p.name, p.moves ? 1 : 0, p.minus ? 1 : 0, p.size];
+        if (p.moves && ![written containsObject:to]) { [written addObject:to]; self.mixes[m].stores += 1; }
+        [known addObject:to];
+    }
+}
+/// For so many vectors' worth. Results go to registers nobody reads, and operands come from registers nobody writes.
+- (MutableArray<String *> *)assembly:(Mix)m
+{
+    MutableArray<String *> *out = [MutableArray array]; UInteger d = 0; UInteger la = 0; UInteger sa = 0; UInteger registers = self.isArm ? 16 : 8; Array<String *> *ops = @[@"mul", @"add", @"div", @"mla"]; Array<UInteger> *many = @[m.muls, m.adds, m.divs, m.fmas];
+    UInteger rounds = [m unroll];
+    for (UInteger r = 0; r < rounds; r++) {
+        for (UInteger i = 0; i < m.loads; i++) { [out addObject:self.isArm ? [String stringWithFormat:@"ldr q%zu, [%%[a], #%zu]", d, 16 * la] : [String stringWithFormat:@"vmovups %zu(%%[a]), %%%%ymm%zu", 32 * la, d]]; d = (d + 1) % registers; la = (la + 1) % 128; }
+        for (UInteger o = 0; o < 4; o++) {
+            for (UInteger i = 0; i < many[o]; i++) {
+                if (self.isArm) { [out addObject:[String stringWithFormat:@"f%@ v%zu.4s, v%zu.4s, v%zu.4s", ops[o], d, 16 + d % 8, 24 + d % 8]]; }
+                else { [out addObject:[String stringWithFormat:@"v%@ps %%%%ymm%zu, %%%%ymm%zu, %%%%ymm%zu", o == 3 ? @"fmadd231" : ops[o], 8 + d % 4, 12 + d % 4, d]]; }
+                d = (d + 1) % registers;
+            }
+        }
+        for (UInteger i = 0; i < m.stores; i++) { [out addObject:self.isArm ? [String stringWithFormat:@"str q%zu, [%%[b], #%zu]", 16 + sa % 16, 16 * sa] : [String stringWithFormat:@"vmovups %%%%ymm%zu, %zu(%%[b])", 8 + sa % 8, 32 * sa]]; sa = (sa + 1) % 128; }
+    }
+    return out;
+}
+/// A C function running so many rounds of the mix
+- (String *)loop:(UInteger)k
+{
+    MutableString *s = [MutableString string]; [s appendFormat:@"static void mix%zu(uint64_t rounds) {\n  __asm__ volatile(\"1:\\n\"\n", k];
+    MutableArray<String *> *lines = [self assembly:self.mixes[k]]; for (String *l in lines) { [s appendFormat:@"    \"%@\\n\"\n", l]; }
+    [s appendString:self.isArm ? @"    \"subs %[n], %[n], #1\\nb.ne 1b\\n\"\n" : @"    \"dec %[n]\\njnz 1b\\n\"\n"]; MutableArray<String *> *clobbers = [MutableArray array];
+    for (int i = 0; i < (self.isArm ? 32 : 16); i++) { [clobbers addObject:[String stringWithFormat:@"\"%@%d\"", self.isArm ? @"v" : @"xmm", i]]; }
+    [s appendFormat:@"    : [n] \"+r\"(rounds) : [a] \"r\"(pa), [b] \"r\"(pb) : \"cc\", \"memory\", %@);\n}\n", [clobbers componentsJoinedByString:@", "]]; return [s copy];
+}
+/// What a call is given: arrays apart from each other in the arena, each with so many elements
++ (String *)given:(Array<Param *> *)params one:(UInteger)one count:(UInteger)count
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (UInteger i = 0; i < params.count; i++) {
+        Param *p = params[i];
+        if (p.isPointer) { [out addObject:[String stringWithFormat:@"(void*)(arena + %zu + 64)", (i + 1) * (one + 80)]]; }
+        else { [out addObject:p.number == FloatNumber ? @"1.0000001f" : p.number == UInt64Number ? [String stringWithFormat:@"%zu", count] : @"1"]; }
+    }
+    return [out componentsJoinedByString:@", "];
+}
+- (BOOL)find:(Array<Emittable *> *)all
+{
+    for (int k = 0; k < 3; k++) { [self.mixes addObject:[Mix new]]; }
+    self.mixes[0].loads = 1; self.mixes[1].stores = 1; self.mixes[2].adds = 1; MutableArray<MeasuredWork *> *wholes = [MutableArray array];
+    for (Emittable *d in all) {
+        if (d.kernel) {
+            Kernel *k = d.kernel; BOOL fits = k.turns.count == 1; if (fits) { Turn *t = k.turns[0]; fits = t.isLoop && t.limit.length > 0; }
+            if (!fits) { Log(@"%@: skipped, `peak` measures kernels that are one loop over a parameter", d.symbol); continue; }
+            Contracts *c = k.sig.contracts; UInteger arrays = 0; for (Param *p in k.sig.params) { if (p.isPointer) { arrays += 1; } }
+            UInteger cap = 16384 / (arrays > 0 ? arrays : 1); for (Count l in c.limits) { if (l.count < cap) { cap = (UInteger)l.count; } }
+            UInteger n = c.peakSize > 0 ? (UInteger)c.peakSize : cap / 64 * 64; if (n == 0) { continue; }
+            MeasuredWork *x = [[MeasuredWork alloc] init]; x.kernel = k; x.symbol = d.symbol; x.count = n; x.goal = c.peak; x.line = c.peakLine; [self.mixes addObject:[Mix new]]; x.mix = self.mixes.count - 1; [self count:k.turns[0] mix:x.mix]; [self.all addObject:x];
+        } else if (d.made) {
+            Fun *f = d.made; if (f.accel != (UInt64)(int)ProductAccel) { continue; }
+            MeasuredWork *x = [[MeasuredWork alloc] init]; x.whole = f; x.symbol = d.symbol; x.count = f.peakSize > 0 ? (UInteger)f.peakSize : 1000; x.goal = f.peak; x.line = f.peakLine;
+            if (self.hasUnit) { [wholes addObject:x]; }
+            else if (f.peak > 0) { [self.missed addObject:(Four){.a = [String stringWithFormat:@"`%@` is to reach %llu%% of the matrix unit's peak, and this machine has no such unit", d.symbol, f.peak], .b = @"", .c = @"WVN090", .d = @"", .line = f.peakLine}]; }
+            else { Log(@"%@: skipped, there is no matrix unit here", d.symbol); }
+        }
+    }
+    if (self.all.count == 0) { [self.mixes removeAllObjects]; }
+    for (MeasuredWork *x in wholes) { [self.all addObject:x]; }
+    return self.all.count > 0;
+}
+- (String *)program:(String *)sources
+{
+    MutableString *s = [MutableString string]; BOOL hasWhole = NO; UInteger room = 262144; for (MeasuredWork *x in self.all) { if (x.whole) { hasWhole = YES; } }
+    String *start = [SourceTexts named:@"peak.c" in:sources]; String *unit = [SourceTexts named:@"peak_unit.c" in:sources];
+    [s appendString:start]; if (hasWhole) { [s appendString:unit]; }
+    MutableArray<String *> *calls = [MutableArray array];
+    for (MeasuredWork *x in self.all) {
+        Array<Param *> *params = x.kernel ? x.kernel.sig.params : x.whole.params; UInteger one = x.kernel ? x.count : x.count * x.count; UInteger need = (params.count + 1) * (one + 80) + 64; if (need > room) { room = need; }
+        [calls addObject:[String stringWithFormat:@"%@(%@)", x.symbol, [Peak given:params one:one count:x.count]]];
+        Emittable *d = x.kernel ? [Emittable kernel:x.kernel symbol:x.symbol] : [Emittable function:x.whole symbol:x.symbol]; [s appendString:[Oracle prototype:d]];
+    }
+    for (UInteger k = 0; k < self.mixes.count; k++) { [s appendString:[self loop:k]]; }
+    [s appendString:@"int main(void) {\n  settle(); calibrate();\n  pa = aligned_alloc(16384, 16384); pb = aligned_alloc(16384, 16384);\n"];
+    [s appendFormat:@"  float* arena = aligned_alloc(16384, %zu);\n  if (!pa || !pb || !arena) return 1;\n  for (int i = 0; i < 4096; i++) pa[i] = pb[i] = 1.0f;\n", (room * 4 + 16383) / 16384 * 16384];
+    [s appendFormat:@"  for (long i = 0; i < %zu; i++) arena[i] = 1.0f + (float)(i %% 7) * 0.01f;\n", room];
+    for (UInteger k = 0; k < self.mixes.count; k++) { [s appendFormat:@"  BEST(m%zu, mix%zu(r), r); printf(\"%%.6f\\n\", m%zu);\n", k, k, k]; }
+    BOOL isUnit = NO;
+    for (UInteger i = 0; i < self.all.count; i++) {
+        if (self.all[i].whole && !isUnit) { isUnit = YES; [s appendString:@"  uint64_t w = unit_lanes();\n  BESTNS(u, unit(r), r); printf(\"%.6f\\n\", u / (64.0 * w * w));\n"]; }
+        [s appendFormat:@"  %@(k%zu, for (uint64_t j = 0; j < r; j++) %@, r); printf(\"%%.6f\\n\", k%zu);\n", self.all[i].whole ? @"BESTNS" : @"BEST", i, calls[i], i];
+    }
+    [s appendString:@"  return 0;\n}\n"]; return [s copy];
+}
+- (BOOL)measure:(String *)exe in:(String *)folder first:(BOOL)isFirst
+{
+    String *said = [Host output:[Shell quoted:exe] in:folder]; MutableArray<double> *numbers = [MutableArray array]; UInteger expected = self.mixes.count + self.all.count; BOOL hasWhole = NO; for (MeasuredWork *x in self.all) { if (x.whole) { hasWhole = YES; } }
+    if (hasWhole) { expected += 1; }
+    for (String *l in [said componentsSeparatedByString:@"\n"]) { Result<double> *n = [l parseDouble]; if (n.ok) { [numbers addObject:n.value]; } }
+    if (numbers.count != expected) { [Host tell:[String stringWithFormat:@"wyvec: unexpected output from the measuring program:\n%@\n", said]]; return NO; }
+    if (isFirst) { for (double n in numbers) { [self.numbers addObject:n]; } return YES; }
+    // other work on the machine only ever makes a time longer: keep the shortest of a few
+    for (UInteger i = 0; i < expected; i++) { if (numbers[i] < self.numbers[i]) { self.numbers[i] = numbers[i]; } }
+    return YES;
+}
+/// How much of its ceiling something reaches
+- (double)reached:(UInteger)i
+{
+    MeasuredWork *x = self.all[i]; UInteger loops = 0; for (MeasuredWork *y in self.all) { if (y.kernel) { loops += 1; } }
+    if (x.kernel) { Mix m = self.mixes[x.mix]; double most = (double)([m unroll] * (self.isArm ? 4 : 8)) / self.numbers[x.mix]; return (double)x.count / self.numbers[self.mixes.count + i] / most; }
+    double n = (double)x.count; double unit = self.numbers[self.mixes.count + loops]; double threads = x.whole.threads > 1 ? (double)x.whole.threads : 1.0;
+    return n * n * n * unit / self.numbers[self.mixes.count + i + 1] / threads;
+}
+- (BOOL)allMet { for (UInteger i = 0; i < self.all.count; i++) { if (self.all[i].goal > 0 && [self reached:i] * 100.0 < (double)self.all[i].goal) { return NO; } } return YES; }
+/// Vector instructions of the mix in each cycle
+- (double)rate:(UInteger)k { Mix m = self.mixes[k]; return [m size] / self.numbers[k]; }
+/// What LLVM's own table for this CPU says that the mix costs, in cycles, if `llvm-mca` is at hand; or 0
+- (double)table:(Mix)m in:(String *)folder
+{
+    // in the measuring program these are C's operands; here, plain registers
+    String *text = [[self assembly:m] componentsJoinedByString:@"\n"]; text = [[text stringByReplacingOccurrencesOfString:@"%[a]" withString:self.isArm ? @"x0" : @"%rdi"] stringByReplacingOccurrencesOfString:@"%[b]" withString:self.isArm ? @"x1" : @"%rsi"];
+    String *file = [folder stringByAppendingString:@"/mix.s"]; if (![[[text stringByReplacingOccurrencesOfString:@"%%" withString:@"%"] stringByAppendingString:@"\n"] writeToFile:file]) { return 0.0; }
+    String *own = [Host setting:@"WYVE_MCA"]; String *said = [Host output:[String stringWithFormat:@"%@ -mcpu=native %@", [Shell quoted:own.length > 0 ? own : @"llvm-mca"], [Shell quoted:file]] in:folder];
+    for (String *l in [said componentsSeparatedByString:@"\n"]) {
+        if (![l hasPrefix:@"Block RThroughput:"]) { continue; }
+        Result<double> *n = [[[l substringFromIndex:18] stringByReplacingOccurrencesOfString:@" " withString:@""] parseDouble]; if (n.ok) { return n.value; }
+    }
+    return 0.0;
+}
+- (void)miss:(MeasuredWork *)x why:(String *)why
+{
+    UInteger i = 0; while (i < self.all.count) { if ([self.all[i].symbol isEqualToString:x.symbol]) { break; } i += 1; }
+    double r = [self reached:i] * 100.0; if (x.goal == 0 || r >= (double)x.goal) { return; }
+    [self.missed addObject:(Four){.a = [String stringWithFormat:@"`%@` reaches %.1f%% of the ceiling on this machine, and @peak asks for %llu%%", x.symbol, r, x.goal], .b = why, .c = @"WVN090", .d = @"", .line = x.line}];
+}
+- (void)tell:(String *)folder
+{
+    double lanes = self.isArm ? 4.0 : 8.0; UInteger loops = 0; for (MeasuredWork *x in self.all) { if (x.kernel) { loops += 1; } }
+    if (loops > 0) { Log(@"%@, vectors of %d floats, measured per cycle: %.2f loads, %.2f stores, %.2f float operations", self.arch, self.isArm ? 4 : 8, [self rate:0], [self rate:1], [self rate:2]); }
+    for (UInteger i = 0; i < self.all.count; i++) {
+        MeasuredWork *x = self.all[i];
+        if (x.kernel) {
+            Mix m = self.mixes[x.mix]; UInteger sums = m.adds + m.muls + m.fmas; double least = m.loads == 0 ? 1e9 : [self rate:0] / (double)m.loads * lanes; String *which = @"loads";
+            double other = m.stores == 0 ? 1e9 : [self rate:1] / (double)m.stores * lanes; if (other < least) { least = other; which = @"stores"; }
+            other = sums == 0 ? 1e9 : [self rate:2] / (double)sums * lanes; if (other < least) { least = other; which = @"arithmetic"; }
+            double most = (double)[m unroll] * lanes / self.numbers[x.mix]; double now = (double)x.count / self.numbers[self.mixes.count + i];
+            Log(@"%@: %zu loads, %zu stores, %zu float operations per vector", x.symbol, m.loads, m.stores, [m floats]); Log(@"  tightest single limit   %.2f elements per cycle (%@)", least, which); Log(@"  ceiling for the mix     %.2f elements per cycle", most);
+            double cycles = [self table:m in:folder]; if (cycles > 0.0) { Log(@"  LLVM's table expects    %.2f elements per cycle", (double)[m unroll] * lanes / cycles); }
+            Log(@"  now, %zu elements     %.2f elements per cycle, %.0f%% of the ceiling", x.count, now, now / most * 100.0);
+            MutableString *why = [MutableString string]; [why appendFormat:@"%.2f elements per cycle, where its %zu loads, %zu stores and %zu float operations per vector allow %.2f", now, m.loads, m.stores, [m floats], most];
+            if (!x.kernel.sig.contracts.vectorizes) { [why appendString:@"\nnothing makes sure that LLVM vectorizes it: see @vectorize(require)"]; }
+            UInteger arrays = 0; for (Param *p in x.kernel.sig.params) { if (p.isPointer) { arrays += 1; } }
+            if (x.count * arrays > 32768) { [why appendFormat:@"\n%zu elements in each of %zu arrays do not fit the first-level cache, for which the ceiling is", x.count, arrays]; }
+            [self miss:x why:[why copy]]; continue;
+        }
+        double threads = (double)x.whole.threads; double most = 2.0 / self.numbers[self.mixes.count + loops] * threads; double n = (double)x.count; double now = 2.0 * n * n * n / self.numbers[self.mixes.count + i + 1]; BOOL isMany = x.whole.threads > 1;
+        Log(@"%@: a product of %zu by %zu on the matrix unit%@", x.symbol, x.count, x.count, isMany ? [String stringWithFormat:@", with %llu threads", x.whole.threads] : @"");
+        Log(@"  ceiling                 %.0f GFLOPS%@", most, isMany ? @", if there is a unit for each thread" : @""); Log(@"  now                     %.0f GFLOPS, %.0f%% of the ceiling", now, now / most * 100.0);
+        MutableString *why = [MutableString string]; [why appendFormat:@"%.0f GFLOPS, where the unit's multiply-add instruction alone allows %.0f", now, most];
+        if (x.count < 256) { [why appendString:@"\na small product spends much of its time on copies"]; }
+        if (isMany) { [why appendString:@"\nthe ceiling takes for granted that the machine has a matrix unit for each thread"]; }
+        [self miss:x why:[why copy]];
+    }
+}
+- (int)run:(Array<Emittable *> *)all text:(String *)ir
+{
+    String *folder = [Shell folder]; self.arch = [[Host output:[[Host compiler] stringByAppendingString:@" -dumpmachine"] in:folder] stringByReplacingOccurrencesOfString:@"\n" withString:@""];
+    self.isArm = [self.arch hasPrefix:@"arm64"] || [self.arch hasPrefix:@"aarch64"];
+    if (!self.isArm && ![self.arch hasPrefix:@"x86_64"]) { [Host tell:[String stringWithFormat:@"wyvec: peak knows arm64 and x86_64, not %@\n", self.arch]]; [Shell remove:folder]; return 1; }
+    if (![self find:all]) { [Shell remove:folder]; return 1; }
+    String *at = [Shell quoted:folder]; BOOL ok = [[self program:[Host sources]] writeToFile:[folder stringByAppendingString:@"/p.c"]]; if (ok) { ok = [ir writeToFile:[folder stringByAppendingString:@"/k.ll"]]; }
+    if (ok) { ok = [Host compile:[String stringWithFormat:@"-O2 -c -Wno-override-module -o %@/k.o %@/k.ll", at, at] in:folder]; }
+    if (ok) { ok = [Host compile:[String stringWithFormat:@"-O1 -w -o %@/p %@/p.c %@/k.o -lm%@", at, at, at, self.isArm ? @"" : @" -mavx2 -mfma"] in:folder]; }
+    String *exe = [folder stringByAppendingString:@"/p"]; if (ok) { ok = [self measure:exe in:folder first:YES]; }
+    for (int i = 0; i < 3 && ok; i++) { if (![self allMet]) { ok = [self measure:exe in:folder first:NO]; } }
+    if (ok) { [self tell:folder]; }
+    [Shell remove:folder]; return ok && self.missed.count == 0 ? 0 : 1;
+}
+@end

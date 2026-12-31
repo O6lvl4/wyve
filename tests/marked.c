@@ -158,7 +158,7 @@ int main(void)
         int k = r % KINDS, size = all[k].size;
         uint64_t top = size == 8 ? INT64_MAX : all[k].sign ? INT32_MAX : UINT32_MAX;
         // around where the mark is used first, and around whole turns
-        size_t n = any() % 3 ? 100 + any() % 220 : any() % 900;
+        size_t n = any() % 3 ? 20 + any() % 260 : any() % 900;
         for (size_t i = 0; i < ROOM; i++) {
             uint64_t v = any() % 1000;
             // of numbers without a sign the first are larger, so that a difference may fit
