@@ -1,0 +1,70 @@
+// Sums in 64 bits, whose numbers are looked at a row at a time: see long_rows.c.
+@interface Rows
+@bounds(xs: n, ys: n)
++ (Int64)sum:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)from:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)dot:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)dotFrom:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)square:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)apart:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)some:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@bounds(xs: n, ys: n)
++ (Int64)fewer:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start;
+@end
+
+@implementation Rows
++ (Int64)sum:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
++ (Int64)from:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
++ (Int64)dot:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i]; }
+    return s;
+}
++ (Int64)dotFrom:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i]; }
+    return s;
+}
++ (Int64)square:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = 0;
+    for (UInteger i = 0; i < n; i++) { s += xs[i] * xs[i]; }
+    return s;
+}
++ (Int64)apart:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = 0;
+    for (UInteger i = 0; i < n; i++) { s += (xs[i] - 1) * (ys[i] + 1); }
+    return s;
+}
++ (Int64)some:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = 0;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] > ys[i]) { s += xs[i]; } }
+    return s;
+}
++ (Int64)fewer:(const Int64 *)xs with:(const Int64 *)ys count:(UInteger)n start:(Int64)start
+{
+    Int64 s = 0;
+    for (UInteger i = 0; i < n; i++) { s += ys[i] - xs[i]; }
+    return s;
+}
+@end

@@ -493,8 +493,11 @@ impl<'a> Frame<'a> {
             return Ok(said);
         }
         let mut with = Vec::new();
+        let mut wide = Vec::new();
         for e in p.with.iter() {
-            with.push(self.eval(m, e)? as u32 as i32);
+            let k = self.eval(m, e)?;
+            wide.push(k);
+            with.push(k as u32 as i32);
         }
         // where each array begins. All of its places are asked about
         let mut all: Vec<Vec<Loc>> = Vec::new();
@@ -535,10 +538,16 @@ impl<'a> Frame<'a> {
         for j in 0..n as usize {
             let mut xs = Vec::new();
             for x in all.iter() {
-                xs.push(m.get(x[j])? as u32 as i32);
+                xs.push(m.get(x[j])?);
             }
-            match packed::worked(&p.how, &xs, &with) {
-                Some(r) => m.set(to[j], r as u32 as u64)?,
+            let r = if packed::of_others(&p.how).is_some() {
+                packed::worked_of_others(&p.how, &xs, &wide)
+            } else {
+                let xs: Vec<i32> = xs.iter().map(|x| *x as u32 as i32).collect();
+                packed::worked(&p.how, &xs, &with).map(|r| r as u32 as u64)
+            };
+            match r {
+                Some(r) => m.set(to[j], r)?,
                 None => fits = false,
             }
         }
