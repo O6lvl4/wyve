@@ -89,7 +89,7 @@ type Env = Vec<(String, Option<String>)>;
 type Typed = (Expr, Option<String>);
 
 /// A pool that is open: the variable with its mark, and the objects that were seen before it.
-type Pools = Vec<(String, Vec<Expr>)>;
+type Pools = Vec<(String, Vec<Expr>, String)>;
 
 struct Heap {
     kinds: Vec<Kind>,
@@ -125,6 +125,16 @@ struct Heap {
 fn for_own(selector: &str, which: &[usize]) -> String {
     let all: Vec<String> = which.iter().map(|i| i.to_string()).collect();
     format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
+}
+
+/// What a type that says by itself what is equal is asked for arrays of it: `[o containsObject:all]` is `[all containsObject:o]`, and so for
+/// the other. The names are the same, so whatever is made of a call by its name holds of these. As in Foundation, the one that is looked
+/// for gets the message, and the same one is not asked.
+fn equal_ones(of: &str) -> String {
+    format!("@interface {of} : Wyve$Object\n- (BOOL)containsObject:(kept${of} *)all;\n- (void)removeObject:(list${of} *)all;\n@end\n@implementation {of}\n\
+        - (BOOL)containsObject:(kept${of} *)all\n{{\nif (self == nil) {{ return NO; }}\nfor ({of} *x in all) {{ if (x == self || [self isEqual:x]) {{ return YES; }} }}\nreturn NO;\n}}\n\
+        - (void)removeObject:(list${of} *)all\n{{\nif (self == nil) {{ return; }}\nfor (Wyve$UInteger i = all.count; i > 0; i--) {{\nif (i > all.count) {{ continue; }}\n{of} *x = all[i - 1];\n\
+        if ((x == self || [self isEqual:x]) && i <= all.count) {{ [all removeObjectAtIndex:i - 1]; }}\n}}\n}}\n@end\n")
 }
 
 /// What is in the pools of `body`, without these
@@ -867,6 +877,14 @@ fn seen(env: &Env, later: &[String]) -> Vec<Expr> {
     out
 }
 
+/// So many objects that variables had may stay in a loop
+const MANY: u64 = 16;
+
+/// The variable that says how many notes are too many since `mark`
+fn far_from(mark: &str) -> String {
+    mark.replace(".mark", ".far")
+}
+
 fn named(x: &str) -> String {
     String::from(if x == "self" { SELF } else { x })
 }
@@ -875,14 +893,22 @@ fn each(selector: &str, all: &[Expr], line: u64) -> Vec<Stmt> {
     all.iter().map(|x| Stmt::Do(ask(selector, vec![x.clone()]), line)).collect()
 }
 
+/// Is what is noted compared with what these variables have, and not counted meanwhile?
+fn is_compared(x86: bool, kept: &[Expr]) -> bool {
+    x86 && !kept.is_empty() && kept.len() <= 4
+}
+
 /// What was noted since the mark goes, but not what is in one of `kept`: on x86 that is compared, and else counted meanwhile.
-fn drained(x86: bool, mark: &str, kept: &[Expr], line: u64) -> Vec<Stmt> {
+/// `turns` is the mark from before the loop, or "": see `before_turns`.
+fn drained(x86: bool, mark: &str, turns: &str, kept: &[Expr], line: u64) -> Vec<Stmt> {
+    let of_loop = if turns.is_empty() { mark } else { turns };
+    let since = Expr::Var(String::from(of_loop));
     let mark = Expr::Var(String::from(mark));
-    if x86 && !kept.is_empty() && kept.len() <= 4 {
-        let mut all = vec![mark];
+    if is_compared(x86, kept) {
+        let mut all = vec![mark, since];
         all.extend_from_slice(kept);
-        all.resize(5, int(0));
-        return vec![Stmt::Do(ask("drain:but:and:and:and:", all), line)];
+        all.resize(6, int(0));
+        return vec![Stmt::Do(ask("drain:since:but:and:and:and:", all), line)];
     }
     let mut out = each("hold:", kept, line);
     out.push(Stmt::Do(ask("drain:", vec![mark]), line));
@@ -1098,7 +1124,7 @@ impl Heap {
         }
         let types = types_of(of.as_deref(), d, b);
         let m = Method { heap: &heap, of, types, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here, is_version: d.selector.contains(crate::protocols::VERSION) };
-        *b = m.body(&env, &Vec::new(), 0, 0, &[], b)?;
+        *b = m.body(&env, &Vec::new(), 0, 0, "", &[], b)?;
         *d = heap.plain(n, d)?;
         Ok(())
     }
@@ -1483,6 +1509,12 @@ impl Method<'_> {
             ("removeObjectAtIndex:", 1) => ("in:removeAt:", vec![at(0)?], None),
             ("insertObject:atIndex:", 2) => ("in:at:insert:", vec![at(1)?, had(one(0)?)], None),
             ("replaceObjectAtIndex:withObject:", 2) => ("in:at:put:", vec![at(0)?, had(one(1)?)], None),
+            // `equal_ones`: the one that is looked for is asked. `nil` is in no array
+            ("containsObject:" | "removeObject:", 1) if self.own_equal(&of).is_some() && self.heap.sigs.named(selector).iter().any(|m| *m.0 == of) => {
+                let one = one(0)?;
+                self.apart(&[&all[0], &Expr::Int(0)], &[(one.clone(), Some(of.clone())), to.clone()], line)?;
+                return Ok(Some((Expr::Call(of.clone(), String::from(selector), vec![one, list]), None)));
+            }
             ("containsObject:" | "removeObject:", 1) if self.own_equal(&of).is_some() => {
                 let own = self.own_equal(&of).unwrap_or(String::new());
                 return unsupported(line, format!("`{selector}` where `{own}` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object"));
@@ -1895,7 +1927,7 @@ impl Method<'_> {
         let ps: Vec<(String, String)> = ps.iter().map(|p| (String::from(&self.heap.numbers(&format!("^{}", p.0))[1..]), p.1.clone())).collect();
         inside.extend_from_slice(env);
         let m = Method { heap: self.heap, of: self.of.clone(), types: self.of.iter().map(|t| (String::from("self"), t.clone())).collect(), gives, is_task: self.is_task, is_version: self.is_version };
-        Ok(read_block(&ps, m.body(&inside, &Vec::new(), 0, 0, &[], &b)?, *l))
+        Ok(read_block(&ps, m.body(&inside, &Vec::new(), 0, 0, "", &[], &b)?, *l))
     }
 
     fn value(&self, env: &Env, e: &Expr, line: u64) -> E<Typed> {
@@ -2345,9 +2377,23 @@ impl Method<'_> {
         Ok(Some(out))
     }
 
+    /// The mark that is taken before a loop with pools, or "" if there are none. What a variable has at the end of a pool is noted before
+    /// the mark of the next one, and would stay until the pool around ends. So a pool that finds more than `MANY` such notes since the loop
+    /// began takes the mark of the loop instead of its own, and looks at them again. To do that each time takes twice as long.
+    fn before_turns(&self, turns: &str, bodies: &[&Vec<Stmt>], place: (usize, usize), line: u64, out: &mut Vec<Stmt>) -> String {
+        if !turns.is_empty() || !self.heap.counts || !bodies.iter().any(|b| has_pool(b)) {
+            return String::from(turns);
+        }
+        let mark = format!(".mark{}_{}", place.0, place.1);
+        out.push(Stmt::Declare(Number::UInt64, mark.clone(), ask("mark", Vec::new()), line));
+        out.push(Stmt::Declare(Number::UInt64, far_from(&mark), Expr::Binary(Op::Wrap, Box::new(Expr::Var(mark.clone())), Box::new(int(MANY))), line));
+        mark
+    }
+
     /// `from`: which of `pools` are in the innermost loop
+    /// `turns`: the mark that is taken before the loop around it, for the pools that are in no other pool of that
     /// `after`: the names that are used after this, or in another round of a loop around it
-    fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
+    fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, turns: &str, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
         let made = self.asked_there(env, body)?;
         let body = made.as_deref().unwrap_or(body);
         let apart = self.taken_apart(env, body)?;
@@ -2555,7 +2601,7 @@ impl Method<'_> {
                         out.append(&mut each("release:", &around, l));
                         c = Expr::Var(kept);
                     }
-                    out.push(Stmt::If(c, self.body(&env, pools, from, depth + 1, &later, a)?, self.body(&env, pools, from, depth + 1, &later, b)?, l));
+                    out.push(Stmt::If(c, self.body(&env, pools, from, depth + 1, turns, &later, a)?, self.body(&env, pools, from, depth + 1, turns, &later, b)?, l));
                     continue;
                 }
                 Stmt::While(c, a, b, _) => {
@@ -2563,7 +2609,8 @@ impl Method<'_> {
                         return unsupported(l, format!("a method with an `@autoreleasepool`{} in the condition of a loop, where objects are seen: call it in the loop, and leave with `break`,", self.heap.drains.way(&self.types, c)));
                     }
                     let c = self.asked(&env, c, l)?;
-                    out.push(Stmt::While(c, self.body(&env, pools, pools.len(), depth + 1, &later, a)?, self.body(&env, pools, pools.len(), depth + 1, &later, b)?, l));
+                    let turns = self.before_turns(turns, &[a, b], (depth, k), l, &mut out);
+                    out.push(Stmt::While(c, self.body(&env, pools, pools.len(), depth + 1, &turns, &later, a)?, self.body(&env, pools, pools.len(), depth + 1, &turns, &later, b)?, l));
                     continue;
                 }
                 Stmt::Loop(i, lo, sub, hi, b, _) => {
@@ -2618,38 +2665,49 @@ impl Method<'_> {
                                 *s = s.with(&|e| asked_of(e, &whole, &into), &|b| b.to_vec());
                             }
                         }
-                        out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, &b)?, l));
+                        let turns = self.before_turns(turns, &[&b], (depth, k), l, &mut out);
+                        out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &turns, &later, &b)?, l));
                         continue;
                     }
                     let hi = self.plain(&env, hi, l)?;
                     let mut inner = env.clone();
                     inner.insert(0, (i.clone(), None));
-                    out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &later, b)?, l));
+                    let turns = self.before_turns(turns, &[b], (depth, k), l, &mut out);
+                    out.push(Stmt::Loop(i.clone(), *lo, *sub, hi, self.body(&inner, pools, pools.len(), depth + 1, &turns, &later, b)?, l));
                     continue;
                 }
                 // nothing can go in it
                 Stmt::Pool(b, _) if !self.heap.counts => {
-                    out.push(Stmt::Pool(self.body(&env, pools, from, depth + 1, &later, b)?, l));
+                    out.push(Stmt::Pool(self.body(&env, pools, from, depth + 1, turns, &later, b)?, l));
                     continue;
                 }
                 Stmt::Pool(b, _) => {
                     let mark = format!(".mark{depth}_{k}");
                     let kept = seen(&env, &later);
                     let mut open = pools.clone();
-                    open.push((mark.clone(), kept.clone()));
-                    let mut all = vec![Stmt::Declare(Number::UInt64, mark.clone(), ask("mark", Vec::new()), l)];
-                    all.append(&mut self.body(&env, &open, from, depth + 1, &later, b)?);
+                    open.push((mark.clone(), kept.clone(), String::from(turns)));
+                    let mut all = Vec::new();
+                    let mut from_here = ask("mark", Vec::new());
+                    // where no variable sees an object, none stays, and what compares them asks by itself
+                    if !turns.is_empty() && !kept.is_empty() && !is_compared(self.heap.x86, &kept) {
+                        let now = format!(".now{depth}_{k}");
+                        all.push(Stmt::Declare(Number::UInt64, now.clone(), from_here, l));
+                        let is_far = Expr::Binary(Op::Gt, Box::new(Expr::Var(now.clone())), Box::new(Expr::Var(far_from(turns))));
+                        from_here = Expr::Cond(Box::new(is_far), Box::new(Expr::Var(String::from(turns))), Box::new(Expr::Var(now)));
+                    }
+                    all.push(Stmt::Declare(Number::UInt64, mark.clone(), from_here, l));
+                    all.append(&mut self.body(&env, &open, from, depth + 1, "", &later, b)?);
                     if !b.last().map_or(false, |s| ends_there(s)) {
-                        all.append(&mut drained(self.heap.x86, &mark, &kept, b.last().map_or(l, |s| s.line())));
+                        all.append(&mut drained(self.heap.x86, &mark, turns, &kept, b.last().map_or(l, |s| s.line())));
                     }
                     out.push(Stmt::Pool(all, l));
                     continue;
                 }
-                Stmt::Leave(_, _) => if let Some((mark, kept)) = pools.get(from) {
-                    out.append(&mut drained(self.heap.x86, mark, kept, l));
+                Stmt::Leave(_, _) => if let Some((mark, kept, turns)) = pools.get(from) {
+                    out.append(&mut drained(self.heap.x86, mark, turns, kept, l));
                 },
-                Stmt::Return(None, _) => if let Some((mark, _)) = pools.first() {
-                    out.append(&mut drained(self.heap.x86, mark, &[], l));
+                Stmt::Return(None, _) => if let Some((mark, _, _)) = pools.first() {
+                    out.append(&mut drained(self.heap.x86, mark, "", &[], l));
                 },
                 Stmt::Return(Some(e), _) => {
                     let object = self.heap.given(self.gives);
@@ -2679,7 +2737,7 @@ impl Method<'_> {
                         Some(t) => vec![address(Expr::Var(given.clone()), t)],
                         None => Vec::new(),
                     };
-                    out.append(&mut drained(self.heap.x86, mark, &kept, l));
+                    out.append(&mut drained(self.heap.x86, mark, "", &kept, l));
                     out.push(Stmt::Return(Some(Expr::Var(given)), l));
                     continue;
                 }
@@ -3092,8 +3150,37 @@ impl Program {
         Ok(())
     }
 
+    /// With `equal_ones` for each type of object that has its own `isEqual:`.
+    fn with_equal_ones(&mut self) -> E<()> {
+        let types: Vec<String> = self.heap.iter().map(|c| c.name.clone()).filter(|c| {
+            let own = |s: &str| self.impls.iter().any(|i| i.0 == *c && i.1.iter().any(|d| d.0.method && d.0.selector == s));
+            own("isEqual:") && !own("containsObject:") && !own("removeObject:")
+        }).collect();
+        for of in types.iter() {
+            let made = crate::blocks::parsed(&equal_ones(of))?;
+            for (n, sigs, _) in made.ifaces.into_iter() {
+                if let Some(i) = self.ifaces.iter_mut().find(|i| i.0 == n) {
+                    i.1.extend(sigs);
+                }
+            }
+            for (n, defs, _) in made.impls.into_iter() {
+                if let Some(i) = self.impls.iter_mut().find(|i| i.0 == n) {
+                    i.1.extend(defs);
+                }
+            }
+            for start in [CHANGING, KEPT] {
+                let t = format!("{start}{of}");
+                if !self.rows.iter().any(|r| r.0 == t) {
+                    self.rows.push((t, 1));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// With numbers for the objects.
     pub fn without_heap(mut self) -> E<Program> {
+        self.with_equal_ones()?;
         // the first ones have a number that fits
         if self.heap.len() > KINDS {
             let keeps = self.keeps.clone();

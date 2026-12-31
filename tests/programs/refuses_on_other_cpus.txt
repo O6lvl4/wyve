@@ -1,0 +1,19 @@
+# A mistake that is only there on some CPUs is said, too, with one of them
+== begins
+@interface A : Object
+@end
+@implementation A
+== ends
+@end
+int main(void) { Log(@"%d", [A f:3]); return 0; }
+== check 1 a.wyv
++ (int)f:(int)x { if (@available(znver4)) { return y; } return x; }
+-- gives
+error: `y` is not defined
+  --> @/a.wyv:4
+note: this is so where the CPU is znver4
+== check 1 b.wyv
++ (int)f:(int)x { if (@available(bmi2)) { return x; } else { return y; } }
+-- gives
+error: `y` is not defined
+  --> @/b.wyv:4

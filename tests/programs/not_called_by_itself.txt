@@ -95,7 +95,7 @@ int main(void) {
 }
 -- gives
 1
-== check 3 a.wyv
+== run 0 a.wyv
 @interface A : Object
 @property int n;
 @end
@@ -109,9 +109,8 @@ int main(void) {
     return 0;
 }
 -- gives
-unsupported: `containsObject:` where `A` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object
-  --> @/a.wyv:9
-== check 3 a.wyv
+1
+== run 0 a.wyv
 @interface A : Object
 @property int n;
 @end
@@ -120,13 +119,12 @@ unsupported: `containsObject:` where `A` has its own `isEqual:`: it would only f
 @end
 int main(void) {
 @autoreleasepool {
-    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; [x removeObject:b];
+    A *a = [[A alloc] init]; a.n = 1; A *b = [[A alloc] init]; b.n = 1; MutableArray<A *> *x = [MutableArray array]; [x addObject:a]; [x removeObject:b]; Log(@"%zu", x.count);
 }
     return 0;
 }
 -- gives
-unsupported: `removeObject:` where `A` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object
-  --> @/a.wyv:9
+0
 == run 0 a.wyv
 @interface A : Object
 @property int n;
@@ -143,7 +141,7 @@ int main(void) {
 -- gives
 0 1
 0
-== check 3 a.wyv
+== run 0 a.wyv
 @interface A : Object
 @property int n;
 @end
@@ -157,8 +155,7 @@ int main(void) {
     return 0;
 }
 -- gives
-unsupported: `containsObject:` where `A` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object
-  --> @/a.wyv:9
+1
 == run 0 a.wyv
 @protocol Shape
 - (int)size;

@@ -362,6 +362,48 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 @end
 
+@interface SheetCalls : CLibrary
+@symbol("creat")
++ (int)create:(String *)path mode:(UInt32)mode;
+@symbol("write")
++ (Integer)file:(int)file write:(String *)text count:(UInteger)count;
+@symbol("close")
++ (int)close:(int)file;
+@end
+
+/// Where the text for LLVM goes, part by part: a file, or `parts` if there is none
+@interface Sheet : Object
+@property BOOL isX86;
+@property (strong) MutableArray<String *> *parts;
+/// The number that the system has for the file, or 0
+@property int file;
+@property BOOL failed;
+/// For x86, what came since the last function began: what is said of its width comes behind its name
+@property (copy) String *waiting;
+/// NO if it cannot be written
+- (BOOL)open:(String *)path;
+- (void)put:(String *)text;
+/// NO if something could not be written
+- (BOOL)close;
+- (void)write:(String *)text;
+@end
+@implementation Sheet
+- (BOOL)open:(String *)path { self.file = [SheetCalls create:path mode:420]; if (self.file < 0) { self.file = 0; self.failed = YES; return NO; } return YES; }
+- (void)write:(String *)text
+{
+    if (self.file == 0) { [self.parts addObject:text]; return; }
+    UInteger at = 0; while (at < text.length && !self.failed) { String *rest = at == 0 ? text : [text substringFromIndex:at]; Integer n = [SheetCalls file:self.file write:rest count:rest.length]; if (n <= 0) { self.failed = YES; } else { at += (UInteger)n; } }
+}
+- (void)put:(String *)text
+{
+    if (!self.isX86) { [self write:text]; return; }
+    String *all = [self.waiting stringByAppendingString:text]; UInteger at = 0; UInteger next = [Around find:@"\ndefine " in:all from:0]; if (next == 0) { next = [Around find:@"\ndefine " in:all from:1]; }
+    while (next < all.length) { [self write:[Around anyWidth:[all substringFrom:at length:next - at]]]; at = next; next = [Around find:@"\ndefine " in:all from:at + 1]; }
+    self.waiting = [all substringFromIndex:at];
+}
+- (BOOL)close { if (self.waiting.length > 0) { [self write:[Around anyWidth:self.waiting]]; self.waiting = @""; } if (self.file > 0) { if ([SheetCalls close:self.file] != 0) { self.failed = YES; } self.file = 0; } return !self.failed; }
+@end
+
 /// A text of the language's own for WebAssembly: how a file is to be opened is said by other numbers there, and there is no `dup`, with which the
 /// number that the system has for a file is taken out of what `fopen` gives; so a file to append to is opened by its number. A path of no letters is the
 /// folder that the program is in to WASI, and nothing elsewhere: nothing it is.
@@ -393,7 +435,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (BOOL)isLinux;
 /// Every `@name` in the texts, 0 for one that is taken out again
 @property (strong) NameTable *names;
-@property (strong) MutableArray<String *> *texts;
+@property (strong) Sheet *sheet;
 @property (strong) MutableArray<String *> *more;
 @property (strong) MutableArray<String *> *marks;
 /// Something that is not written in Wyve yet, or that cannot be read
@@ -402,11 +444,15 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// The text of a definition. `whole` is for the one place where it is defined, and not for a copy that is only there to be put in place.
 - (String *)definition:(Emittable *)d whole:(BOOL)whole;
 - (String *)section:(Section *)q file:(String *)file;
+/// … into parts that follow each other: all of it at once is several times as much
+- (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet;
 - (void)definitions:(Section *)q;
 - (void)language:(Section *)q;
 - (void)system:(Section *)q;
 - (void)ends:(Section *)q;
 - (void)note:(String *)text;
+/// Writes the text of a function
+- (void)take:(String *)text in:(Section *)q;
 - (void)add:(String *)text;
 - (BOOL)has:(String *)name;
 - (BOOL)hasAny:(String *)start;
@@ -445,6 +491,12 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
     }
 }
+- (void)take:(String *)text in:(Section *)q
+{
+    [self note:text];
+    // what was printed before a trap has to come out
+    [self.sheet put:q.prints ? [text stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"] : text];
+}
 - (void)add:(String *)text { [self note:text]; [self.more addObject:text]; }
 - (BOOL)has:(String *)name { return [self.names of:name] > 0; }
 - (BOOL)hasAny:(String *)start { for (String *x in self.names.names) { if ([x hasPrefix:start] && [self has:x]) { return YES; } } return NO; }
@@ -471,22 +523,21 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 - (void)definitions:(Section *)q
 {
-    // only the text of each stays, and not the lines that it was made of
+    // each is written as soon as it is there: all of them at once are much
     for (Emittable *d in q.own) { @autoreleasepool {
         String *t = [self definition:d whole:YES]; BOOL isHidden = [d isMade] || (q.isInside && [d isOwn] && ![d.symbol isEqualToString:@"WYVProgram_main"]);
         // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
         if (isHidden && [q.reached of:d.symbol] == 0) { t = [Around inside:t symbol:d.symbol]; }
         // once it is in place wherever it is called, nobody needs the function itself
-        [self.texts addObject:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t];
+        [self take:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t in:q];
     } }
     // only its own functions are written for the matrix unit
     BOOL hasUnit = self.emitted.hasUnit; self.emitted.hasUnit = NO;
-    for (Emittable *d in q.copied) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self.texts addObject:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "]]; } }
+    for (Emittable *d in q.copied) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self take:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "] in:q]; } }
     UInteger known = self.marks.count;
-    for (Emittable *d in q.declared) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self.texts addObject:[Around declaration:t]]; } }
+    for (Emittable *d in q.declared) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self take:[Around declaration:t] in:q]; } }
     while (self.marks.count > known) { [self.marks removeLastObject]; }
     self.emitted.hasUnit = hasUnit;
-    for (String *t in self.texts) { [self note:t]; }
 }
 - (void)language:(Section *)q
 {
@@ -517,6 +568,14 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"Wyve$Heap_"]) {
         // nobody has to ask whether an object is there: nothing is ever at the first addresses, so the machine stops the program
         BOOL asksFirst = self.isBare || self.isWasm; BOOL says = q.prints && !asksFirst; String *t = [self source:@"heap.ll"];
+        if (asksFirst) {
+            // there is nobody to give memory back to
+            UInteger from = [Around find:@"; back\n" in:t from:0]; UInteger to = [Around find:@"; so far\n" in:t from:from]; t = [String stringWithFormat:@"%@%@", [t substringToIndex:from], [t substringFromIndex:to + 9]];
+            t = [[t stringByReplacingOccurrencesOfString:@"  call void @wyve_heap_rest(ptr %h)\n" withString:@""] stringByReplacingOccurrencesOfString:@"  call void @wyve_heap_wake(ptr %t, i64 %size)\n" withString:@""];
+        } else {
+            // a Mac counts it as given back only this way, and has to be told before it is used again
+            t = [[t stringByReplacingOccurrencesOfString:@"GIVEBACK" withString:self.isMac ? @"7" : @"4"] stringByReplacingOccurrencesOfString:@"TAKEBACK" withString:self.isMac ? @"8" : @"0"];
+        }
         if (!asksFirst) { t = [t stringByReplacingOccurrencesOfString:@" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n"
             withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"]; }
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
@@ -567,7 +626,6 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (q.prints) {
         // what was printed before a trap has to come out
         BOOL traps = [self has:@"llvm.trap"];
-        for (UInteger i = 0; i < self.texts.count; i++) { self.texts[i] = [self.texts[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"]; }
         for (UInteger i = 0; i < self.more.count; i++) { self.more[i] = [self.more[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"]; }
         if (q.hasMain || [self has:@"Wyve$Output_print_"] || [self has:@"wyve_out_flush"]) { [self add:[self source:@"print.ll"]]; }
         else { [self.names set:@"llvm.trap" to:0]; if (traps) { [self.more addObject:@"\ndeclare void @wyve_stop() nounwind cold noreturn\n"]; } }
@@ -592,16 +650,20 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (NamePair k in known) { if ([self has:[k.first substringFromIndex:1]]) { [used addObject:k.second]; } }
     if (used.count > 0) { [self.more addObject:[String stringWithFormat:@"\n%@\n", [used componentsJoinedByString:@"\n"]]]; }
 }
-- (String *)section:(Section *)q file:(String *)file
+- (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet
 {
     self.emitted.isLoose = !self.emitted.isX86 && (!self.isMac || self.isBare) && !self.isWasm && !self.isThumb && !self.isRiscV;
-    self.why = @""; self.names = [[NameTable alloc] init]; self.texts = [MutableArray array]; self.more = [MutableArray array]; self.marks = [MutableArray array];
-    [self definitions:q]; [self language:q]; [self system:q]; [self ends:q]; MutableString *s = [MutableString string];
-    [s appendFormat:@"; generated by wyvec\n; source: %@\n", [[file stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
-    for (String *t in self.texts) { [s appendString:t]; }
-    for (String *t in self.more) { [s appendString:t]; }
-    if (self.marks.count > 0) { [s appendString:@"\n"]; }
-    for (UInteger i = 0; i < self.marks.count; i++) { [s appendFormat:@"!%zu = %@\n", i, self.marks[i]]; }
-    return self.emitted.isX86 ? [Around anyWidth:s] : [s copy];
+    self.why = @""; self.names = [[NameTable alloc] init]; self.sheet = sheet; sheet.isX86 = self.emitted.isX86; self.more = [MutableArray array]; self.marks = [MutableArray array];
+    [sheet put:[String stringWithFormat:@"; generated by wyvec\n; source: %@\n", [[file stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]]];
+    [self definitions:q]; [self language:q]; [self system:q]; [self ends:q];
+    for (UInteger i = 0; i < self.more.count; i++) { @autoreleasepool { [sheet put:self.more[i]]; } }
+    if (self.marks.count > 0) { [sheet put:@"\n"]; }
+    for (UInteger i = 0; i < self.marks.count; i++) { @autoreleasepool { [sheet put:[String stringWithFormat:@"!%zu = %@\n", i, self.marks[i]]]; } }
+}
+- (String *)section:(Section *)q file:(String *)file
+{
+    Sheet *all = [[Sheet alloc] init]; all.parts = [MutableArray array]; [self section:q file:file to:all]; [all close]; MutableString *s = [MutableString string];
+    for (UInteger i = 0; i < all.parts.count; i++) { [s appendString:all.parts[i]]; all.parts[i] = @""; }
+    return [s copy];
 }
 @end
