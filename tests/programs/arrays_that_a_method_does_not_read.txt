@@ -24,3 +24,36 @@ all define …@Three__all( | rooms_…int.
 all define …@Three__all( | rooms_…Byte.
 all define …@Three__all( | rooms_…double.
 1 define …@Three__none_(
+== header 0 a.wyv
+@interface T : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<Byte> *zs;
+- (int)f;
+@end
+@implementation T
+- (int)f { return self.xs[0]; }
+@end
+-- gives
+1 int T__f(const T* self, const int* _rooms_int_self, size_t _rooms_int_self_count, const unsigned char* _rooms_Wyve_Byte_self, size_t _rooms_Wyve_Byte_self_count);
+== header 0 a.wyv
+@interface T : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<Byte> *zs;
+- (int)f;
+@end
+@implementation T
+- (int)f { return (int)self.zs[0]; }
+@end
+-- gives
+1 int T__f(const T* self, const int* _rooms_int_self, size_t _rooms_int_self_count, const unsigned char* _rooms_Wyve_Byte_self, size_t _rooms_Wyve_Byte_self_count);
+== header 0 a.wyv
+@interface T : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<Byte> *zs;
+- (int)f;
+@end
+@implementation T
+- (int)f { return 1; }
+@end
+-- gives
+1 int T__f(const T* self, const int* _rooms_int_self, size_t _rooms_int_self_count, const unsigned char* _rooms_Wyve_Byte_self, size_t _rooms_Wyve_Byte_self_count);
