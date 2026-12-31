@@ -1,0 +1,40 @@
+# up to four arrays of objects for one method that writes through pointers, whichever of them are the same
+== begins
+@interface F
+@bounds(a: n, b: n, c: n, d: n, e: n)
++ (void)a:(int *)a b:(int *)b c:(int *)c d:(int *)d e:(int *)e count:(UInteger)n;
+@bounds(a: n, b: n, c: n, d: n)
++ (void)a:(int *)a b:(int *)b c:(int *)c d:(int *)d count:(UInteger)n;
+@end
+@implementation F
++ (void)a:(int *)a b:(int *)b c:(int *)c d:(int *)d e:(int *)e count:(UInteger)n { a[0] = 1; }
++ (void)a:(int *)a b:(int *)b c:(int *)c d:(int *)d count:(UInteger)n { a[0] += 1; b[0] += 2; c[0] += 3; d[0] += 4; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<int> *ys;
+@end
+@implementation Box
+@end
+int main(void) {
+    Box *p = [[Box alloc] init]; p.xs = [MutableArray array]; [p.xs addObject:0]; p.ys = [MutableArray array]; [p.ys addObject:0];
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    [F a:p.xs b:p.ys c:p.xs d:p.ys count:1]; Log(@"%d %d", p.xs[0], p.ys[0]);
+-- gives
+4 6
+== run 0 a.wyv
+    [F a:p.xs b:p.xs c:p.xs d:p.xs count:1]; Log(@"%d %d", p.xs[0], p.ys[0]);
+-- gives
+10 0
+== run 0 a.wyv
+    p.ys = p.xs; [F a:p.xs b:p.ys c:p.xs d:p.ys count:1]; Log(@"%d %d", p.xs[0], p.ys[0]);
+-- gives
+10 10
+== check 3 a.wyv
+    [F a:p.xs b:p.ys c:p.xs d:p.ys e:p.xs count:1];
+-- gives
+unsupported: giving more than four arrays of objects to a method that writes into them through pointers
+  --> @/a.wyv:19

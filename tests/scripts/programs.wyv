@@ -17,9 +17,9 @@
 //
 // Before the number may stand what is set in the environment, `== run WYVE_ASK=small 0 a.wyv`, and after a colon what comes after the file, `== why :partition 0 a.wyv`.
 //
-//     wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec [1/6 | --write | part of a name of a text]
+//     wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec [1/6 | part of a name of a text | --write[=part of a name]]
 //
-// `1/6`: the first of six parts. `--write`: writes what comes of them now into the texts, to look at it in the diff. It is run from the root of the repository.
+// `1/6`: the first of six parts. `--write`: writes what comes of them now into the texts, all or those with that in the name, to look at it in the diff. It is run from the root of the repository.
 
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
@@ -90,8 +90,8 @@ const UInteger width = 6;
 - (void)names:(MutableArray<String *> *)out
 {
     Result<Array<String *> *> *r = [File contentsOfDirectoryAtPath:[Given texts]]; if (!r.ok) { return; }
-    BOOL isPart = self.what.length > 0 && ![self.what hasPrefix:@"--"] && ![self.what containsString:@"/"];
-    for (String *x in r.value) { if ([x hasSuffix:@".txt"] && (!isPart || [x containsString:self.what])) { [out addObject:x]; } }
+    String *part = [self.what hasPrefix:@"--write="] ? [self.what substringFromIndex:8] : [self.what hasPrefix:@"--"] || [self.what containsString:@"/"] ? @"" : self.what;
+    for (String *x in r.value) { if ([x hasSuffix:@".txt"] && (part.length == 0 || [x containsString:part])) { [out addObject:x]; } }
 }
 + (String *)without:(String *)end in:(String *)s { return [s hasSuffix:end] ? [s substringToIndex:s.length - end.length] : s; }
 + (void)read:(String *)all into:(MutableArray<Tried> *)out
@@ -241,8 +241,8 @@ int main(void)
         int s = [System run:[@"exec " stringByAppendingString:[Shell program:given[2]]]]; BOOL ok = [[String stringWithFormat:@"%zu", [Most bytes]] writeToFile:[given[2] stringByAppendingString:@".most"]];
         return !ok ? 99 : (s & 127) != 0 ? 128 + (s & 127) : (s >> 8) & 255;
     }
-    if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: programs wyvec [1/6 | --write | part of a name]"); return 2; }
-    g.wyvec = given[1]; g.what = given.count > 2 ? given[2] : @""; BOOL writes = [g.what isEqualToString:@"--write"];
+    if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: programs wyvec [1/6 | part of a name | --write[=part of a name]]"); return 2; }
+    g.wyvec = given[1]; g.what = given.count > 2 ? given[2] : @""; BOOL writes = [g.what hasPrefix:@"--write"];
     if (given.count == 5) { g.folder = given[3]; UInteger n = (UInteger)given[4].integerValue; if (writes) { [g write:n]; return 0; } return [g lot:n] ? 0 : 1; }
     MutableArray<String *> *names = [MutableArray array]; [g names:names]; if (names.count == 0) { Log(@"no programs: this is run from the root of the repository"); return 1; }
     g.folder = [Shell folder]; BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:g.wyvec], [Shell quoted:g.what], [Shell quoted:g.folder]] count:writes ? names.count : lots width:width];

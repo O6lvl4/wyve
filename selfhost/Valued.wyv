@@ -36,6 +36,7 @@
 + (Expr *)all:(Expr *)e as:(Number)t;
 /// A `? :` that gives one of some written numbers, so it has no type of its own
 + (BOOL)picksNumber:(Expr *)e;
++ (BOOL)isBare:(Expr *)e;
 + (Expr *)cast:(Expr *)e to:(Number)t;
 /// In a `? :` of plain numbers these are of the type that is needed.
 + (Expr *)fit:(Expr *)e to:(Number)t;
@@ -170,10 +171,20 @@
     for (UInteger i = 1; i < 3; i++) { if (![Fit isNumbers:e.parts[i]] && ![Fit picksNumber:e.parts[i]]) { return NO; } }
     return YES;
 }
+/// Is it made of written numbers and choices between them, so that no part of it has a type of its own?
++ (BOOL)isBare:(Expr *)e
+{
+    if (e.kind == CondExpr) { return [Fit isBare:e.parts[1]] && [Fit isBare:e.parts[2]]; }
+    if (e.kind == BinaryExpr) { BOOL tests = e.op == Less || e.op == LessEqual || e.op == Greater || e.op == GreaterEqual || e.op == Equal || e.op == NotEqual || e.op == And || e.op == Or; return !tests && [Fit isBare:e.parts[0]] && [Fit isBare:e.parts[1]]; }
+    return [Fit isNumbers:e];
+}
 + (Expr *)fit:(Expr *)e to:(Number)t
 {
     if ([Plainly isFloat:t] || t == BoolNumber) { return e; }
     if (e.kind == BinaryExpr && [Fit isSum:e.op]) { return [Expr make:e.op of:[Fit fit:e.parts[0] to:t] and:[Fit fit:e.parts[1] to:t]]; }
+    // one side with a type of its own says what the other is, see `fitted:`
+    BOOL isBits = e.kind == BinaryExpr && (e.op == Rem || e.op == BitAnd || e.op == BitOr || e.op == BitXor || e.op == ShiftLeft || e.op == ShiftRight);
+    if (isBits) { if ([Fit isBare:e.parts[0]] && [Fit isBare:e.parts[1]]) { return [Expr make:e.op of:[Fit fit:e.parts[0] to:t] and:[Fit fit:e.parts[1] to:t]]; } }
     if (e.kind != CondExpr) { return e; }
     MutableArray<Expr *> *parts = [MutableArray array]; [parts addObject:e.parts[0]];
     for (UInteger i = 1; i < 3; i++) { Expr *a = e.parts[i]; Expr *new = [Fit isNumbers:a] ? [Fit all:a as:t] : [Fit fit:a to:t]; [parts addObject:new]; }
