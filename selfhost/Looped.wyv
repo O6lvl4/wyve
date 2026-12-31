@@ -1,0 +1,150 @@
+// What `Sweeping`, `Packing` and `Bounding` have in common: short ways to write what is asked and set, how far a loop goes, and other names for variables.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Spans.wyv"
+#import "Facts.wyv"
+#import "Rounds.wyv"
+#import "Sweep.wyv"
+
+/// Short ways to write what is asked and set here, all of `UInt64`s if nothing else is said
+@interface Asking
++ (Code *)word:(String *)x to:(Val *)e;
++ (Code *)word:(String *)x is:(UInt64)k;
++ (Code *)whole:(String *)x is:(UInt64)k;
++ (Val *)is:(Val *)a below:(Val *)b;
++ (Val *)is:(Val *)a atMost:(Val *)b;
++ (Val *)is:(Val *)a atLeast:(Val *)b;
++ (Val *)is:(String *)x number:(UInt64)k;
++ (Code *)when:(Val *)c then:(Array<Code *> *)a;
++ (MutableArray<Code *> *)one:(Code *)c;
+/// The statements that do something
++ (MutableArray<Code *> *)listed:(Array<Code *> *)all;
+/// `all` is then nothing else but this
++ (void)only:(Code *)c in:(MutableArray<Code *> *)all;
+/// How many rounds are left
++ (Val *)left:(String *)i;
+@end
+@implementation Asking
++ (Code *)word:(String *)x to:(Val *)e { return [Code set:UInt64Number name:x to:e]; }
++ (Code *)word:(String *)x is:(UInt64)k { return [Code set:UInt64Number name:x to:[Val count:k]]; }
++ (Code *)whole:(String *)x is:(UInt64)k { return [Code set:IntNumber name:x to:[Swept number:IntNumber is:k]]; }
++ (Val *)is:(Val *)a below:(Val *)b { return [Val compare:UInt64Number with:Less of:a and:b]; }
++ (Val *)is:(Val *)a atMost:(Val *)b { return [Val compare:UInt64Number with:LessEqual of:a and:b]; }
++ (Val *)is:(Val *)a atLeast:(Val *)b { return [Val compare:UInt64Number with:GreaterEqual of:a and:b]; }
++ (Val *)is:(String *)x number:(UInt64)k { return [Val compare:UInt64Number with:Equal of:[Swept word:x] and:[Val count:k]]; }
++ (Code *)when:(Val *)c then:(Array<Code *> *)a { return [Swept when:c then:a otherwise:@[]]; }
++ (MutableArray<Code *> *)one:(Code *)c { MutableArray<Code *> *out = [MutableArray array]; [out addObject:c]; return out; }
++ (void)only:(Code *)c in:(MutableArray<Code *> *)all { [all removeAllObjects]; [all addObject:c]; }
++ (MutableArray<Code *> *)listed:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) { if (c.kind != AssumeCode) { [out addObject:c]; } }
+    return out;
+}
++ (Val *)left:(String *)i { return [Val make:WrapSub of:[Swept word:@".until"] and:[Swept word:i]]; }
+@end
+
+/// `while (i + less < end)`
+@interface Until : Object
+@property (copy) String *i;
+@property UInt64 less;
+@property (strong) Val *end;
++ (Until *)of:(Val *)c;
+@end
+@implementation Until
+- (instancetype)init { self.i = @""; return self; }
++ (Until *)of:(Val *)c
+{
+    if (c.kind != CmpVal || c.type != UInt64Number || c.op != Less) { return nil; }
+    Val *a = c.parts[0]; Until *u = [[Until alloc] init]; u.end = c.parts[1];
+    if (a.type != UInt64Number) { return nil; }
+    if (a.kind == VarVal) { u.i = a.name; return u; }
+    if (a.kind != BinVal || (a.op != Add && a.op != WrapAdd)) { return nil; }
+    Val *x = a.parts[0]; Val *k = a.parts[1];
+    if (x.kind != VarVal || x.type != UInt64Number || ![Loop isKnown:k]) { return nil; }
+    u.i = x.name; u.less = k.bits;
+    return u;
+}
+@end
+
+/// What a variable is called, or is, from here on
+@interface NewName : Object
+@property (copy) String *name;
+@property (strong) Val *value;
++ (NewName *)of:(String *)x is:(Val *)v;
+@end
+@implementation NewName
++ (NewName *)of:(String *)x is:(Val *)v { NewName *n = [[NewName alloc] init]; n.name = x; n.value = v; return n; }
+@end
+
+@interface Renamed
++ (Val *)of:(Val *)e names:(Array<NewName *> *)names;
+/// Only of assignments and branches
++ (MutableArray<Code *> *)in:(Array<Code *> *)all names:(Array<NewName *> *)names;
+/// `e` instead of what the name was
++ (void)set:(String *)x to:(Val *)e in:(MutableArray<NewName *> *)names;
+/// Known numbers of `UInteger`s put together, so that a place reads as one that is written by hand
++ (Val *)folded:(Val *)e;
++ (Val *)foldedParts:(Val *)e;
++ (MutableArray<Code *> *)foldedIn:(Array<Code *> *)all;
+@end
+@implementation Renamed
++ (Val *)of:(Val *)e names:(Array<NewName *> *)names
+{
+    if (e.kind == VarVal) { for (NewName *n in names) { if ([n.name isEqualToString:e.name]) { return n.value; } } return e; }
+    if (e.kind == LitVal || e.kind == SizeVal) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[Renamed of:p names:names]]; }
+    return new;
+}
++ (MutableArray<Code *> *)in:(Array<Code *> *)all names:(Array<NewName *> *)names
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Renamed of:c.values[0] names:names]]]; }
+        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[Renamed of:c.values[0] names:names] value:[Renamed of:c.values[1] names:names]]]; }
+        else if (c.kind == IfCode) { [out addObject:[Swept when:[Renamed of:c.values[0] names:names] then:[Renamed in:c.body names:names] otherwise:[Renamed in:c.otherwise names:names]]]; }
+    }
+    return out;
+}
++ (void)set:(String *)x to:(Val *)e in:(MutableArray<NewName *> *)names
+{
+    for (UInteger k = 0; k < names.count; k++) { if ([names[k].name isEqualToString:x]) { [names removeObjectAtIndex:k]; break; } }
+    [names addObject:[NewName of:x is:e]];
+}
++ (Val *)folded:(Val *)e
+{
+    if (e.kind != BinVal || e.type != UInt64Number) { return e; }
+    Val *a = [Renamed folded:e.parts[0]]; Val *b = [Renamed folded:e.parts[1]];
+    BOOL times = e.op == Mul || e.op == WrapMul; BOOL plus = e.op == Add || e.op == WrapAdd;
+    if (times && ([Swept is:a number:0] || [Swept is:b number:0])) { return [Val count:0]; }
+    if ((times && [Swept is:a number:1]) || (plus && [Swept is:a number:0])) { return b; }
+    if ((times && [Swept is:b number:1]) || (plus && [Swept is:b number:0])) { return a; }
+    if (a.kind == LitVal && b.kind == LitVal && a.type == UInt64Number && b.type == UInt64Number) {
+        if (times && a.bits < (UInt64)1 << 31 && b.bits < (UInt64)1 << 31) { return [Val count:a.bits * b.bits]; }
+        if (plus && a.bits < (UInt64)1 << 62 && b.bits < (UInt64)1 << 62) { return [Val count:a.bits + b.bits]; }
+    }
+    return [Val make:e.op of:a and:b];
+}
++ (Val *)foldedParts:(Val *)e
+{
+    if (e.kind == BinVal && e.type == UInt64Number) { return [Renamed folded:e]; }
+    if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal && e.kind != LoadVal) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[Renamed foldedParts:p]]; }
+    return new;
+}
++ (MutableArray<Code *> *)foldedIn:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Renamed foldedParts:c.values[0]]]]; }
+        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[Renamed foldedParts:c.values[0]] value:[Renamed foldedParts:c.values[1]]]]; }
+        else if (c.kind == IfCode) { [out addObject:[Swept when:[Renamed foldedParts:c.values[0]] then:[Renamed foldedIn:c.body] otherwise:[Renamed foldedIn:c.otherwise]]]; }
+        else { [out addObject:c]; }
+    }
+    return out;
+}
+@end

@@ -8,6 +8,7 @@
 #import "Facts.wyv"
 #import "Rounds.wyv"
 #import "Sweep.wyv"
+#import "Looped.wyv"
 #import "Sweeping.wyv"
 
 /// A variable that goes up by no more than `most` in a round
@@ -94,7 +95,7 @@
             // before the last round it has gone up in all others
             Val *rounds = [Swept word:@".rounds"];
             if (!c.isLate) { rounds = [Val make:WrapSub of:rounds and:[Val count:1]]; }
-            [self ask:[Put is:at below:[Val count:(UInt64)1 << 62]]]; [self ask:[Put is:[Val make:WrapAdd of:at and:[Val make:WrapMul of:rounds and:[Val count:c.most]]] below:size]];
+            [self ask:[Asking is:at below:[Val count:(UInt64)1 << 62]]]; [self ask:[Asking is:[Val make:WrapAdd of:at and:[Val make:WrapMul of:rounds and:[Val count:c.most]]] below:size]];
             return [There at:at known:YES];
         }
     }
@@ -103,7 +104,7 @@
     for (Code *s in self.w.set) { if ([Swept does:at read:s.name]) { goes = YES; } }
     if (!goes && at.kind != LoadVal) { return [There at:at known:NO]; }
     Learnt *none = [[Learnt alloc] init]; Limits r = [Spans of:at known:none]; Val *v = [self value:at];
-    if (!r.least.isMinus && !r.least.isHuge && !r.most.isMinus && !r.most.isHuge && r.most.size < 65536 && v.kind != LitVal) { [self ask:[Put is:[Val count:r.most.size] below:size]]; return [There at:v known:YES]; }
+    if (!r.least.isMinus && !r.least.isHuge && !r.most.isMinus && !r.most.isHuge && r.most.size < 65536 && v.kind != LitVal) { [self ask:[Asking is:[Val count:r.most.size] below:size]]; return [There at:v known:YES]; }
     return [There at:v known:NO];
 }
 - (Val *)value:(Val *)e
@@ -115,7 +116,7 @@
             if (a.by > 0) {
                 // a number that follows `i`: the last one is the largest. The mask changes nothing then, and tells LLVM that it fits
                 UInt64 most = e.to == IntNumber ? 2147483647 : e.to == UInt32Number ? 4294967295 : 4611686018427387903;
-                [self ask:[Put is:[Swept word:@".until"] atMost:[Val count:(most - a.more) / a.by]]];
+                [self ask:[Asking is:[Swept word:@".until"] atMost:[Val count:(most - a.more) / a.by]]];
                 return [Val from:UInt64Number to:e.to of:[Val make:And of:a.value and:[Val count:most]]];
             }
         }
@@ -190,17 +191,17 @@
     if (![n.w rests:u.end]) { return nil; }
     [n.round addObjectsFromArray:[n body:all]];
     if (n.asks.count == 0 || n.w.before.count > 0) { return nil; }
-    [n.round addObject:[Put word:u.i to:[Val make:WrapAdd of:[Swept word:u.i] and:[Val count:1]]]];
+    [n.round addObject:[Asking word:u.i to:[Val make:WrapAdd of:[Swept word:u.i] and:[Val count:1]]]];
     return n;
 }
 - (MutableArray<Code *> *)before
 {
-    MutableArray<Code *> *fine = [MutableArray array]; [fine addObject:[Put word:@".fine" is:1]];
-    for (Val *e in self.asks) { Code *one = [Put when:e then:fine]; [Put only:one in:fine]; }
-    MutableArray<Code *> *first = [MutableArray array]; [Sweeping besides:self.w into:first]; [first addObject:[Put word:@".rounds" to:[Put left:self.w.i]]];
-    [first addObject:[Put when:[Put is:[Swept word:@".until"] below:[Val count:(UInt64)1 << 40]] then:[Sweeping within:self.w then:fine]]];
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Put word:@".fine" is:0]]; [out addObject:[Put word:@".until" to:self.end]];
-    [out addObject:[Put when:[Put is:[Swept word:self.w.i] below:[Swept word:@".until"]] then:first]];
+    MutableArray<Code *> *fine = [MutableArray array]; [fine addObject:[Asking word:@".fine" is:1]];
+    for (Val *e in self.asks) { Code *one = [Asking when:e then:fine]; [Asking only:one in:fine]; }
+    MutableArray<Code *> *first = [MutableArray array]; [Sweeping besides:self.w into:first]; [first addObject:[Asking word:@".rounds" to:[Asking left:self.w.i]]];
+    [first addObject:[Asking when:[Asking is:[Swept word:@".until"] below:[Val count:(UInt64)1 << 40]] then:[Sweeping within:self.w then:fine]]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".fine" is:0]]; [out addObject:[Asking word:@".until" to:self.end]];
+    [out addObject:[Asking when:[Asking is:[Swept word:self.w.i] below:[Swept word:@".until"]] then:first]];
     return out;
 }
 @end

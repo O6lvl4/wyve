@@ -1,0 +1,172 @@
+// What one round does, as words: `x0` is the element of the first array, `c0` the first number that stays, `k5` a known one, and `add` takes the last two and gives
+// what they come to. The function that does it for many rounds has these words for its name. Does what `Words` in `packed.rt` does, where more is told.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+
+@interface Worded : Object
+@property (strong) MutableArray<String *> *all;
+/// The known number of each word, or 0
+@property (strong) MutableArray<UInt64> *known;
+/// The first element of each array, loaded
+@property (strong) MutableArray<Val *> *from;
+/// What stays the same
+@property (strong) MutableArray<Val *> *with;
+/// Is there something that may not fit?
+@property BOOL asks;
+- (instancetype)init;
+- (void)word:(String *)w;
+- (void)ask:(String *)w;
+- (void)element:(Val *)load;
+/// An `int`, and one of 64 bits
+- (void)known:(UInt64)k;
+- (void)knownLong:(UInt64)k;
+- (void)held:(Val *)e;
+/// Two to five times the element that was the last word, by adding: if one of these does not fit, no larger one does
+- (void)times:(int)k;
+/// Steps by known numbers, all of which fit from `lo` to `hi`
+- (BOOL)steps:(Array<Tread *> *)steps from:(Int64)lo to:(Int64)hi;
+/// These say NO if there is no word for it
+- (BOOL)op:(Op)op;
+/// Of numbers that are known to be small, so nothing has to be asked
+- (BOOL)plain:(Op)op;
+/// The last number where the comparison of the two before it holds, and 0 elsewhere
+- (BOOL)onlyWhere:(Op)op;
+- (String *)joined;
+/// Empty: there is nothing to ask, so that LLVM does as well with the loop as it is, or it would be too much
+- (String *)text;
+/// The same for what was added up on the way, which may be of more elements
+- (String *)longText;
+/// The words as those of a sum of up to 256 numbers, or of products in 64 bits; empty if it would be too much
+- (String *)sumText:(BOOL)isLong;
+/// Does all on the way stay within 2^22 if what is loaded is from `-most` to `most`?
+- (BOOL)reaches:(Int64)most;
+/// From how many rounds on it is worth it. To add is quick without the mark as well
++ (UInt64)enough:(String *)how;
+/// The same where a round adds up several numbers: the more of them, the sooner it is worth it
++ (UInt64)enoughOfSums:(String *)how;
+/// What the function is about
++ (Number)kindOf:(String *)how;
+@end
+@implementation Worded
+- (instancetype)init { self.all = [MutableArray array]; self.known = [MutableArray array]; self.from = [MutableArray array]; self.with = [MutableArray array]; return self; }
+- (void)word:(String *)w { [self.all addObject:w]; [self.known addObject:0]; }
+- (void)ask:(String *)w { self.asks = YES; [self word:w]; }
+- (void)element:(Val *)load
+{
+    UInteger k = 0;
+    while (k < self.from.count) { if ([self.from[k] isSame:load]) { break; } k += 1; }
+    if (k == self.from.count) { [self.from addObject:load]; }
+    [self word:[String stringWithFormat:@"x%zu", k]];
+}
+- (void)known:(UInt64)k { [self knownLong:k % 4294967296]; }
+- (void)knownLong:(UInt64)k { [self.all addObject:[String stringWithFormat:@"k%llu", k]]; [self.known addObject:k]; }
+- (void)held:(Val *)e
+{
+    UInteger k = 0;
+    while (k < self.with.count) { if ([self.with[k] isSame:e]) { break; } k += 1; }
+    if (k == self.with.count) { [self.with addObject:e]; }
+    [self word:[String stringWithFormat:@"c%zu", k]];
+}
+- (void)times:(int)k
+{
+    String *x = self.all[self.all.count - 1];
+    for (int n = 0; n < k / 2; n++) { [self ask:@"twice"]; }
+    if (k % 2 == 1) { [self word:x]; [self ask:@"add"]; }
+}
+- (BOOL)steps:(Array<Tread *> *)steps from:(Int64)lo to:(Int64)hi
+{
+    // to ask for it would have to add what is no `int`
+    if (lo == 2147483647 || hi == -2147483648) { return NO; }
+    if (lo > -2147483648) { [self ask:[String stringWithFormat:@"l%llu", [Swept bitsOf:lo]]]; }
+    if (hi < 2147483647) { [self ask:[String stringWithFormat:@"h%llu", [Swept bitsOf:hi]]]; }
+    for (Tread *t in steps) {
+        if (t.isFirst && t.op == WrapSub) {
+            // `k - x` is `(-1 - x) + (k + 1)`, all of it going round
+            [self known:4294967295]; [self word:@"xor"]; [self known:[Swept bitsOf:(Int64)t.by] + 1]; [self word:@"wadd"]; continue;
+        }
+        [self known:[Swept bitsOf:(Int64)t.by]]; [self word:t.op == WrapAdd ? @"wadd" : t.op == WrapSub ? @"wsub" : @"wmul"];
+    }
+    return YES;
+}
+- (BOOL)op:(Op)op
+{
+    if (op == Add) { [self ask:@"add"]; return YES; }
+    if (op == Sub) { [self ask:@"sub"]; return YES; }
+    String *w = op == WrapAdd ? @"wadd" : op == WrapSub ? @"wsub" : op == WrapMul ? @"wmul" : op == BitAnd ? @"and" : op == BitOr ? @"or" : op == BitXor ? @"xor" : op == Least ? @"min" : op == Most ? @"max" : op == Div ? @"div" : op == Rem ? @"rem" : @"";
+    if (w.length == 0) { return NO; }
+    [self word:w];
+    return YES;
+}
+- (BOOL)plain:(Op)op
+{
+    String *w = op == Add || op == WrapAdd ? @"wadd" : op == Sub || op == WrapSub ? @"wsub" : op == Mul || op == WrapMul ? @"wmul" : op == Least ? @"min" : op == Most ? @"max" : @"";
+    if (w.length == 0) { return NO; }
+    [self word:w];
+    return YES;
+}
+- (BOOL)onlyWhere:(Op)op
+{
+    String *w = op == Greater ? @"qgt" : op == GreaterEqual ? @"qge" : op == Equal ? @"qeq" : op == NotEqual ? @"qne" : @"";
+    if (w.length == 0) { return NO; }
+    [self word:w]; [self word:@"wand"];
+    return YES;
+}
+- (String *)joined { MutableArray<String *> *all = [self.all mutableCopy]; return [all componentsJoinedByString:@"_"]; }
+- (String *)text { return self.asks && self.all.count <= 24 && self.from.count <= 4 && self.with.count <= 4 ? [self joined] : @""; }
+- (String *)longText { return self.asks && self.all.count <= 48 && self.from.count <= 16 && self.with.count <= 4 ? [self joined] : @""; }
+- (String *)sumText:(BOOL)isLong
+{
+    if (self.all.count > 24 || self.from.count == 0 || self.from.count > 4 || self.with.count > 5) { return @""; }
+    String *words = [self joined];
+    // 1024 products of numbers below 2^25 come to at most 2^60
+    if (isLong) { return [@"long25_" stringByAppendingString:words]; }
+    for (int bits in @[22, 20, 18, 16, 14, 12, 11, 10, 8]) { if ([self reaches:(Int64)1 << bits]) { return [String stringWithFormat:@"sum%d_%@", bits, words]; } }
+    return @"";
+}
+- (BOOL)reaches:(Int64)most
+{
+    MutableArray<Int64> *all = [MutableArray array];
+    for (UInteger n = 0; n < self.all.count; n++) {
+        String *w = self.all[n]; Int64 r = 0; Byte c = w[0]; BOOL counts = w[1] >= '0' && w[1] <= '9';
+        if ((c == 'x' || c == 'c') && counts) { r = most; }
+        else if (c == 'k') { Int64 k = [Swept intOf:self.known[n]]; r = k < 0 ? -k : k; }
+        else if ([w isEqualToString:@"wabs"]) { r = all.count > 0 ? all[all.count - 1] : 0; if (all.count > 0) { [all removeLastObject]; } }
+        else {
+            Int64 b = 0; Int64 a = 0;
+            if (all.count > 0) { b = all[all.count - 1]; [all removeLastObject]; }
+            if (all.count > 0) { a = all[all.count - 1]; [all removeLastObject]; }
+            if ([w isEqualToString:@"wmul"]) { r = MAX(a * b, MAX(a, b)); }
+            else if ([w isEqualToString:@"min"] || [w isEqualToString:@"max"] || [w isEqualToString:@"wand"]) { r = MAX(a, b); }
+            else { r = c == 'q' ? 1 : a + b; }
+        }
+        // nothing on the way gets smaller again
+        if (r > 4194304) { return NO; }
+        [all addObject:r];
+    }
+    return YES;
+}
++ (Number)kindOf:(String *)how
+{
+    if ([how hasPrefix:@"long_"]) { return Int64Number; }
+    if ([how hasPrefix:@"unsigned_"]) { return UInt32Number; }
+    for (String *x in @[@"most_long", @"least_long", @"sizes_long", @"sizes_beside_long"]) { if ([how isEqualToString:x]) { return Int64Number; } }
+    if ([how isEqualToString:@"most_double"] || [how isEqualToString:@"least_double"]) { return DoubleNumber; }
+    if ([how isEqualToString:@"most_float"] || [how isEqualToString:@"least_float"]) { return FloatNumber; }
+    return IntNumber;
+}
++ (UInt64)enough:(String *)how
+{
+    Number t = [Worded kindOf:how];
+    return t == Int64Number ? 128 : t == UInt32Number ? 256 : [how isEqualToString:@"x0_x1_add"] || [how isEqualToString:@"x0_x1_sub"] ? 128 : 80;
+}
++ (UInt64)enoughOfSums:(String *)how
+{
+    UInt64 steps = 0;
+    for (String *w in [how componentsSeparatedByString:@"_"]) { if ([w isEqualToString:@"add"] || [w isEqualToString:@"sub"] || [w isEqualToString:@"twice"] || [w isEqualToString:@"abs"]) { steps += 1; } }
+    UInt64 most = [Worded enough:how]; UInt64 some = 224 / MAX(steps, 1);
+    return MIN(MAX(some, 32), most);
+}
+@end

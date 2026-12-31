@@ -233,8 +233,20 @@ fn one(c: &Code, out: &mut Out) {
             number(*k as u64, out);
             kept(xs, out);
         }
-        // only the optimizer makes this
-        Code::Packed(_) => text("later", out),
+        // only the optimizer makes this. The places are written as what is loaded from them
+        Code::Packed(p) => {
+            line(out, &["packed", &p.said, &p.how]);
+            yes(p.to.is_some(), out);
+            let places = p.places();
+            number(places.len() as u64, out);
+            number(p.values().len() as u64, out);
+            for x in places {
+                line(out, &["load", wyve::packed::kind_of(&p.how).name(), &x.0, &x.1]);
+                val(&x.2, out);
+            }
+            p.with.iter().for_each(|e| val(e, out));
+            val(&p.count, out);
+        }
         Code::Skip | Code::Seq(_, _) => {}
     }
 }

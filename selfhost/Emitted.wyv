@@ -13,6 +13,7 @@
 #import "Functions.wyv"
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
+#import "Worded.wyv"
 
 /// A field of an array of structs
 @interface FieldHome : Object
@@ -559,6 +560,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
         [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
     }
+    if (v.kind == ApartVal) { return [self apart:v]; }
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
@@ -587,8 +589,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
         case EightVal: [self eight:v at:a hash:b to:d tag:tag]; break;
-        // not written yet, and nothing calls `Sweeping` yet: LLVM refuses this
-        case RunVal: case ApartVal: [self line:@"a run of numbers cannot be written yet"]; break;
+        case RunVal:
+            [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
+            [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_sum(ptr %%.p%@, i64 %@, i32 %llu)", d, tag, b, v.bits]]; break;
+        case ApartVal: break;
     }
     return d;
 }
@@ -739,6 +743,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)grow:(Code *)c;
 - (void)open:(Code *)c;
 - (void)close:(Code *)c;
+/// The call of a function that does many rounds
+- (void)packed:(Code *)c;
+/// How far so many numbers are from 0, or from those of a second array, added up
+- (String *)apart:(Val *)v;
 - (void)part:(Code *)c;
 - (void)hand:(Code *)c;
 /// Frees the buffers that are not on the stack.
@@ -1013,6 +1021,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         }
         case OpenCode: [self open:c]; break;
         case CloseCode: [self close:c]; break;
+        case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
 }
@@ -1044,6 +1053,28 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_open()", tag]];
     [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
+}
+- (String *)apart:(Val *)v
+{
+    BOOL hasOther = v.parts.count > 2; Val *other = v.parts[1]; String *a = [self value:v.parts[0]]; String *b = @"";
+    if (hasOther) { b = [self value:other.parts[0]]; }
+    String *m = [self value:v.parts[v.parts.count - 1]]; String *d = [self result]; String *tag = [self tag]; [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
+    if (!hasOther) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_from_0(ptr %%.p%@, i64 %@)", d, tag, m]]; return d; }
+    String *second = [tag stringByAppendingString:@".b"]; [self index:IntNumber of:other.name length:other.limit at:b tag:second];
+    [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_apart(ptr %%.p%@, ptr %%.p%@, i64 %@)", d, tag, second, m]];
+    return d;
+}
+- (void)packed:(Code *)c
+{
+    MutableArray<String *> *all = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; Number t = [Worded kindOf:c.of];
+    for (UInteger k = 0; k < c.values.count; k++) { Val *v = c.values[k]; String *x = [self value:k < c.level ? v.parts[0] : v]; [all addObject:x]; }
+    String *tag = [self tag];
+    for (UInteger k = 0; k < c.level; k++) {
+        Val *v = c.values[k]; String *at = [String stringWithFormat:@"%@.%zu", tag, k]; [self index:t of:v.name length:v.limit at:all[k] tag:at]; [args addObject:[@"ptr %.p" stringByAppendingString:at]];
+    }
+    for (UInteger k = c.level; k < all.count; k++) { [args addObject:[String stringWithFormat:@"%@ %@", k + 1 == all.count ? @"i64" : [Spelled type:t], all[k]]]; }
+    [self line:[String stringWithFormat:@"%%.y%@ = call i64 @wyve_packed_%@(%@)", tag, c.of, [args componentsJoinedByString:@", "]]];
+    [self line:[String stringWithFormat:@"store i64 %%.y%@, ptr %@", tag, [Spelled word:c.name]]];
 }
 - (void)close:(Code *)c
 {
@@ -1229,7 +1260,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
                 self.placed[k.symbol] = p;
                 break;
             }
-            case SetCode: case StoreCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case PartCode: case HandCode: case AssumeCode: case OpenCode: case CloseCode: break;
+            case SetCode: case StoreCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case PartCode: case HandCode: case AssumeCode: case OpenCode: case CloseCode: case PackedCode: break;
         }
     }
     for (Param *p in f.params) { if (p.isPointer) { [self holds:p.name type:p.number]; } }

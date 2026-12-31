@@ -274,6 +274,8 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
             [self cannot:makes ? @"making a string or an array" : @"`@autoreleasepool`"];
             return;
         }
+        // the optimizer makes it, which comes after this
+        case PackedCode: return;
         case NameCode: [self cannot:@"another name for an array"]; return;
         case GiveCode: [self reads:c.values[0] known:known]; return;
         case PartCode: [self cannot:@"returning something"]; return;
@@ -345,6 +347,7 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
             case AllocCode: n += 5; continue;
             case CallCode: for (Argument *a in c.call.args) { n += [Threads weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
             case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
+            case PackedCode: n += 60; break;
         }
         for (Val *v in c.values) { n += [Threads weight:v]; }
     }

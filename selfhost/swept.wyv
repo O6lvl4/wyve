@@ -6,7 +6,7 @@
 #import "Typed.wyv"
 #import "Rounds.wyv"
 #import "Sweep.wyv"
-#import "Sweeping.wyv"
+#import "Looped.wyv" #import "Sweeping.wyv"
 #import "Bounding.wyv"
 
 @interface Shown
@@ -32,8 +32,8 @@
     if (s) { [Shown made:@"-- sought" code:s]; } else { [Shown none:@"-- sought"]; }
     Bounding *n = [Bounding loop:c body:b signs:signs pairs:pairs];
     if (!n) { [Shown none:@"-- bounded"]; return; }
-    MutableArray<Code *> *all = [n before]; Code *quick = [Swept repeat:[Put is:[Swept word:n.w.i] below:[Swept word:@".until"]] body:n.round];
-    [all addObject:[Swept when:[Put is:@".fine" number:1] then:@[quick] otherwise:@[[Swept repeat:c body:b]]]]; [Shown made:@"-- bounded" code:all];
+    MutableArray<Code *> *all = [n before]; Code *quick = [Swept repeat:[Asking is:[Swept word:n.w.i] below:[Swept word:@".until"]] body:n.round];
+    [all addObject:[Swept when:[Asking is:@".fine" number:1] then:@[quick] otherwise:@[[Swept repeat:c body:b]]]]; [Shown made:@"-- bounded" code:all];
 }
 + (void)loop:(Code *)w of:(Fun *)f
 {
