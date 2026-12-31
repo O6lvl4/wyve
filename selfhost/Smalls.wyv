@@ -72,6 +72,9 @@
 - (void)demand:(Number)t size:(Largest *)s;
 /// The same without a question, and how large it can be. All within it is no larger. `nil`: something else could stop.
 - (Sized *)calm:(Val *)e;
+- (Sized *)calmBinary:(Val *)e;
+- (Sized *)calmMath:(Val *)e;
+- (Sized *)calmFrom:(Val *)e;
 /// `calm:`, where it is asked whether all of it fits
 - (Val *)calmWhole:(Val *)e;
 /// `more`: by how much this adds to each of `sums`
@@ -186,70 +189,81 @@
             if (at == nil) { return nil; }
             return [Sized of:[Val load:t from:e.name length:e.limit at:at] size:n ? n.size : nil];
         }
-        case BinVal: {
-            Val *k = e.parts[1];
-            if (hasSign && (e.op == Div || e.op == Rem) && k.kind == LitVal) {
-                BOOL isMinusOne = t == IntNumber ? (k.bits & 0xffffffff) == 0xffffffff : k.bits == ~(UInt64)0;
-                if (k.bits != 0 && !isMinusOne) {
-                    Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
-                    if (a.size != nil) { [self demand:t size:a.size]; }
-                    return [Sized of:[Rounds make:t op:e.op of:a.value and:k] size:a.size];
-                }
-            }
-            if (hasSign && (e.op == Add || e.op == Sub || e.op == Mul || e.op == Most || e.op == Least)) {
-                Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
-                Sized *b = [self calm:e.parts[1]]; if (b == nil) { return nil; }
-                BOOL isKnown = a.size != nil && b.size != nil; Largest *size = nil;
-                if (e.op == Most || e.op == Least) { if (isKnown) { size = [Largest larger:a.size or:b.size]; } return [Sized of:[Rounds make:t op:e.op of:a.value and:b.value] size:size]; }
-                if (!isKnown) { return nil; }
-                if (e.op == Mul) { size = [Largest product:a.size and:b.size]; } else { size = [Largest sum:a.size and:b.size]; }
-                if (size == nil) { return nil; }
-                self.saved += 1; return [Sized of:[Rounds make:t op:(e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul) of:a.value and:b.value] size:size];
-            }
-            BOOL isCalm = t == FloatNumber || t == DoubleNumber || t == BoolNumber || e.op == WrapAdd || e.op == WrapSub || e.op == WrapMul || e.op == BitAnd || e.op == BitOr || e.op == BitXor || e.op == Least || e.op == Most;
-            if (!isCalm) { return nil; }
-            Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
-            Val *b = [self calmWhole:k]; if (b == nil) { return nil; }
-            return [Sized of:[Rounds make:t op:e.op of:a and:b] size:nil];
-        }
+        case BinVal: return [self calmBinary:e];
         case CmpVal: {
             Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
             Val *b = [self calmWhole:e.parts[1]]; if (b == nil) { return nil; }
             return [Sized of:[Val compare:t with:e.op of:a and:b] size:nil];
         }
-        case MathVal: {
-            if (hasSign && [e.name isEqualToString:@"abs"]) {
-                Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
-                if (a.size == nil) { return nil; }
-                self.saved += 1; Val *less = [Rounds make:t op:WrapSub of:[Val lit:t bits:0] and:a.value]; return [Sized of:[Rounds make:t op:Most of:a.value and:less] size:a.size];
-            }
-            if (t != FloatNumber && t != DoubleNumber) { return nil; }
-            Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
-            Val *new = [Val make:MathVal type:t]; new.name = e.name; [new.parts addObject:a]; return [Sized of:new size:nil];
-        }
+        case MathVal: return [self calmMath:e];
         case NegVal: {
             if (t != FloatNumber && t != DoubleNumber) { return nil; }
             Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
             Val *new = [Val make:NegVal type:t]; [new.parts addObject:a]; return [Sized of:new size:nil];
         }
-        case ConvVal: {
-            Val *of = e.parts[0]; Number to = e.to;
-            if (t == IntNumber && to == Int64Number) {
-                Sized *a = [self calm:of]; if (a == nil) { return nil; }
-                if (a.size != nil) { [self demand:IntNumber size:a.size]; }
-                // of one that is not known it is enough that it is an `int`
-                Largest *size = a.size; if (size == nil) { size = [Largest of:[Val count:2147483648] bits:32]; }
-                return [Sized of:[Val from:t to:to of:a.value] size:size];
-            }
-            // `Freed` has asked about it where there is a mask
-            if (t == UInt64Number && to == IntNumber && of.kind == BinVal && of.type == UInt64Number && of.op == BitAnd) { return [Sized of:e size:nil]; }
-            BOOL toPoint = to == FloatNumber || to == DoubleNumber; BOOL isByte = t == ByteNumber && [Smalls hasSign:to];
-            if (!isByte && !(toPoint && (t == ByteNumber || hasSign)) && !(t == FloatNumber && to == DoubleNumber)) { return nil; }
-            Val *a = [self calmWhole:of]; if (a == nil) { return nil; }
-            return [Sized of:[Val from:t to:to of:a] size:isByte ? [Largest of:[Val count:255] bits:8] : nil];
-        }
+        case ConvVal: return [self calmFrom:e];
         case FmaVal: case BitsVal: case EightVal: case RunVal: case ApartVal: return nil;
     }
+}
+/// Of two that are worked out together: with a sign, what comes out has to fit, which `demand:size:` sees to
+- (Sized *)calmBinary:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    Val *k = e.parts[1];
+    if (hasSign && (e.op == Div || e.op == Rem) && k.kind == LitVal) {
+        BOOL isMinusOne = t == IntNumber ? (k.bits & 0xffffffff) == 0xffffffff : k.bits == ~(UInt64)0;
+        if (k.bits != 0 && !isMinusOne) {
+            Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
+            if (a.size != nil) { [self demand:t size:a.size]; }
+            return [Sized of:[Rounds make:t op:e.op of:a.value and:k] size:a.size];
+        }
+    }
+    if (hasSign && (e.op == Add || e.op == Sub || e.op == Mul || e.op == Most || e.op == Least)) {
+        Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
+        Sized *b = [self calm:e.parts[1]]; if (b == nil) { return nil; }
+        BOOL isKnown = a.size != nil && b.size != nil; Largest *size = nil;
+        if (e.op == Most || e.op == Least) { if (isKnown) { size = [Largest larger:a.size or:b.size]; } return [Sized of:[Rounds make:t op:e.op of:a.value and:b.value] size:size]; }
+        if (!isKnown) { return nil; }
+        if (e.op == Mul) { size = [Largest product:a.size and:b.size]; } else { size = [Largest sum:a.size and:b.size]; }
+        if (size == nil) { return nil; }
+        self.saved += 1; return [Sized of:[Rounds make:t op:(e.op == Add ? WrapAdd : e.op == Sub ? WrapSub : WrapMul) of:a.value and:b.value] size:size];
+    }
+    BOOL isCalm = t == FloatNumber || t == DoubleNumber || t == BoolNumber || e.op == WrapAdd || e.op == WrapSub || e.op == WrapMul || e.op == BitAnd || e.op == BitOr || e.op == BitXor || e.op == Least || e.op == Most;
+    if (!isCalm) { return nil; }
+    Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
+    Val *b = [self calmWhole:k]; if (b == nil) { return nil; }
+    return [Sized of:[Rounds make:t op:e.op of:a and:b] size:nil];
+}
+- (Sized *)calmMath:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    if (hasSign && [e.name isEqualToString:@"abs"]) {
+        Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
+        if (a.size == nil) { return nil; }
+        self.saved += 1; Val *less = [Rounds make:t op:WrapSub of:[Val lit:t bits:0] and:a.value]; return [Sized of:[Rounds make:t op:Most of:a.value and:less] size:a.size];
+    }
+    if (t != FloatNumber && t != DoubleNumber) { return nil; }
+    Val *a = [self calmWhole:e.parts[0]]; if (a == nil) { return nil; }
+    Val *new = [Val make:MathVal type:t]; new.name = e.name; [new.parts addObject:a]; return [Sized of:new size:nil];
+}
+/// Of one type from another
+- (Sized *)calmFrom:(Val *)e
+{
+    Number t = e.type; BOOL hasSign = [Smalls hasSign:t];
+    Val *of = e.parts[0]; Number to = e.to;
+    if (t == IntNumber && to == Int64Number) {
+        Sized *a = [self calm:of]; if (a == nil) { return nil; }
+        if (a.size != nil) { [self demand:IntNumber size:a.size]; }
+        // of one that is not known it is enough that it is an `int`
+        Largest *size = a.size; if (size == nil) { size = [Largest of:[Val count:2147483648] bits:32]; }
+        return [Sized of:[Val from:t to:to of:a.value] size:size];
+    }
+    // `Freed` has asked about it where there is a mask
+    if (t == UInt64Number && to == IntNumber && of.kind == BinVal && of.type == UInt64Number && of.op == BitAnd) { return [Sized of:e size:nil]; }
+    BOOL toPoint = to == FloatNumber || to == DoubleNumber; BOOL isByte = t == ByteNumber && [Smalls hasSign:to];
+    if (!isByte && !(toPoint && (t == ByteNumber || hasSign)) && !(t == FloatNumber && to == DoubleNumber)) { return nil; }
+    Val *a = [self calmWhole:of]; if (a == nil) { return nil; }
+    return [Sized of:[Val from:t to:to of:a] size:isByte ? [Largest of:[Val count:255] bits:8] : nil];
 }
 - (Code *)calmLoop:(Code *)c more:(MutableArray<NamedSize *> *)more
 {
