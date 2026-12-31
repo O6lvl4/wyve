@@ -1,0 +1,7 @@
+import subprocess,time
+for p in ('vec_sum','sum_proved','churn'):
+    w=('c','before','after','c_any','before_any','after_any'); b=dict.fromkeys(w,9e9); o=set()
+    for _ in range(7):
+        for v in w:
+            t=time.perf_counter(); r=subprocess.run([f'./{p}_{v}'],capture_output=True,text=True); b[v]=min(b[v],time.perf_counter()-t); o.add(r.stdout.strip() if not r.returncode else f'exit {r.returncode}')
+    print('row',p,*(f'{v} {b[v]*1e3:.0f}' for v in w),'same' if len(o)==1 else f'WRONG {o}',flush=True)
