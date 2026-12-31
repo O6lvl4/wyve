@@ -196,6 +196,11 @@ fn whole_lit(t: Number, n: i128) -> Val {
     Val::Lit(t, if width_of(t) == 32 { n as u32 as u64 } else { n as u64 })
 }
 
+/// `i` of a `for (int i …)`, which is counted without a sign and always fits. Only such a one is let through, and then has the other name.
+fn is_counted(v: &Val) -> bool {
+    matches!(v, Val::Conv(Number::UInt64, Number::Int, x) if matches!(&**x, Val::Var(_, x) if x.starts_with(".at.") || x == ROUND))
+}
+
 /// Can each of eight do it, where one that is done must not stop the program?
 fn fine(v: &Val) -> E<()> {
     match v {
@@ -230,6 +235,7 @@ fn fine(v: &Val) -> E<()> {
             fine(a)?;
             fine(b)
         }
+        v if is_counted(v) => Ok(()),
         Val::Conv(s, t, a) => {
             let fits = matches!(t, Number::Double) || matches!((s, t), (_, Number::Float) | (Number::Int | Number::UInt32 | Number::Byte | Number::Bool, Number::Int64))
                 || matches!((s, t), (Number::Bool | Number::Byte, _) | (Number::UInt32, Number::UInt64));
@@ -478,6 +484,8 @@ impl<'a> Lane<'a> {
             Val::Fma(t, a, b, c) => Val::Fma(*t, boxed(self.value(a, on)), boxed(self.value(b, on)), boxed(self.value(c, on))),
             Val::Neg(t, a) => Val::Neg(*t, boxed(self.value(a, on))),
             Val::Math(t, m, a) => Val::Math(*t, *m, boxed(self.value(a, on))),
+            // the count of one that is done is worth nothing, and must not stop the program
+            Val::Conv(s, t, a) if is_counted(v) => Val::Conv(*s, *t, boxed(Val::Bin(*s, Op::BitAnd, a.clone(), boxed(Val::Lit(*s, i32::MAX as u64))))),
             Val::Conv(s, t, a) => Val::Conv(*s, *t, boxed(self.value(a, on))),
             Val::Bits(s, t, a) => Val::Bits(*s, *t, boxed(self.value(a, on))),
             v => v.clone(),

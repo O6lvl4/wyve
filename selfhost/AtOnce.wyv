@@ -80,6 +80,8 @@
 + (String *)plain:(Array<Code *> *)all stores:(BOOL)stores;
 + (BOOL)isWhole:(Number)t;
 + (BOOL)isLong:(Number)t;
+/// `i` of a `for (int i …)`, which is counted without a sign and always fits. Only such a one is let through, and then has the other name
++ (BOOL)isCounted:(Val *)v;
 /// Why eight cannot do it at once, or an empty text
 + (String *)fine:(Val *)v;
 + (String *)allFine:(Array<Code *> *)all;
@@ -159,6 +161,8 @@
 - (Val *)value:(Val *)v on:(Val *)on
 {
     if (v.kind == VarVal || v.kind == LitVal) { return v; }
+    // the count of one that is done is worth nothing, and must not stop the program
+    if ([AtOnce isCounted:v]) { return [AtOnce convert:[Swept make:UInt64Number op:BitAnd of:v.parts[0] and:[Val lit:UInt64Number bits:2147483647]] from:UInt64Number to:IntNumber]; }
     Val *new = [Swept bare:v];
     for (Val *p in v.parts) { Val *q = [self value:p on:on]; [new.parts addObject:q]; }
     if (v.kind != BinVal || ![AtOnce isWhole:v.type] || (v.op != Add && v.op != Sub && v.op != Mul)) { return new; }
@@ -264,8 +268,10 @@
 + (BOOL)isWhole:(Number)t { return t == IntNumber || t == Int64Number || t == UInt64Number || t == UInt32Number; }
 + (BOOL)isLong:(Number)t { return t == Int64Number || t == UInt64Number || t == DoubleNumber; }
 + (BOOL)isKnown:(Val *)v { return v.kind == LitVal; }
++ (BOOL)isCounted:(Val *)v { return v.kind == ConvVal && v.type == UInt64Number && v.to == IntNumber && v.parts[0].kind == VarVal && ([v.parts[0].name hasPrefix:@".at."] || [v.parts[0].name isEqualToString:@".v.i"]); }
 + (String *)fine:(Val *)v
 {
+    if ([AtOnce isCounted:v]) { return @""; }
     for (Val *p in v.parts) { if (v.kind == LoadVal) { break; } String *why = [AtOnce fine:p]; if (why.length > 0) { return why; } }
     switch (v.kind) {
         case VarVal: case LitVal: case FmaVal: case CmpVal: case BitsVal: return @"";

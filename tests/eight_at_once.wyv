@@ -18,6 +18,8 @@
 + (UInteger)last:(UInteger)n;
 @vectorize(require, width: 8)
 + (Int64)top:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)inner:(int)n;
 @end
 @implementation Eight
 + (Int64)points:(Int64)size at:(double)ci
@@ -103,6 +105,16 @@
     }
     return total;
 }
++ (Int64)inner:(int)n
+{
+    Int64 total = 0;
+    for (int i = 0; i < n; i++) {
+        int v = 1; double x = 0.0;
+        for (int j = 0; j < i % 17; j++) { v = (v * 5 + i - j) % 1009; if (v > 900) { break; } x += 0.5 * (double)j; }
+        total += (Int64)v + (Int64)x;
+    }
+    return total;
+}
 @end
 
 @interface One
@@ -116,6 +128,7 @@
 + (int)grows:(int)n times:(int)times;
 + (UInteger)last:(UInteger)n;
 + (Int64)top:(Int64)from;
++ (Int64)inner:(int)n;
 @end
 @implementation One
 + (Int64)points:(Int64)size at:(double)ci
@@ -201,6 +214,16 @@
     }
     return total;
 }
++ (Int64)inner:(int)n
+{
+    Int64 total = 0;
+    for (int i = 0; i < n; i++) {
+        int v = 1; double x = 0.0;
+        for (int j = 0; j < i % 17; j++) { v = (v * 5 + i - j) % 1009; if (v > 900) { break; } x += 0.5 * (double)j; }
+        total += (Int64)v + (Int64)x;
+    }
+    return total;
+}
 @end
 
 int main(void)
@@ -216,6 +239,7 @@ int main(void)
             if ([Eight grows:n times:y] != [One grows:n times:y]) { wrong += 1; }
         }
         if ([Eight last:(UInteger)n] != [One last:(UInteger)n]) { wrong += 1; }
+        if ([Eight inner:n * 4] != [One inner:n * 4]) { wrong += 1; }
         Int64 from = 9223372036854775807 - (Int64)n;
         if ([Eight top:from] != [One top:from]) { wrong += 1; }
         MutableArray<double> *xs = [MutableArray array]; MutableArray<float> *fs = [MutableArray array];
