@@ -1,4 +1,4 @@
-// Parts of arrays, and whether two are the same. Tested by `parts of arrays` in test.py.
+// Parts of arrays, and whether two are the same.
 @interface P : Struct
 @property int k;
 @property Array<int> *xs;

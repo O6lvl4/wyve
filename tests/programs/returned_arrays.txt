@@ -1,0 +1,18 @@
+# returned arrays
+== run 0 tests/giving.wyv
+-- gives
+6 a,bb,ccc
+3 x1 x2 x3
+ccc 3 bb
+2 1:2
+4 of 2
+== header 0 tests/giving.wyv
+-- gives
+1+ `Words longer:in:` is not here: C has no form for what it returns
+none into
+== why 0 tests/giving.wyv
+-- gives
+1+ +[Words longer:in:]
+none __into:
+none given$
+none `.in.

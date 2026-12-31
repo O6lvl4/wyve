@@ -1,0 +1,47 @@
+# longer where it is
+== run 0 tests/stretching.wyv
+-- gives
+abc 203 90 120
+== build 0 tests/stretching.wyv
+-- gives
+in G_more_: 1+ call …@wyve_pool_stretch(…, i1 false)
+in G_more_: none call …@wyve_pool_stretch(…, i1 true)
+== run 0 a.wyv
+@interface G
++ (void)more:(MutableString *)t;
++ (void)deeper:(MutableString *)t;
+@end
+@implementation G
++ (void)more:(MutableString *)t { for (int i = 0; i < 200; i++) [t appendString:@"x"]; [t replaceCharactersInRange:MakeRange(0, 1) withString:@"Z"]; }
++ (void)deeper:(MutableString *)t { [G more:t]; }
+@end
+int main(void) {
+    MutableString *t = [MutableString string]; [t appendString:@"abc"];
+    [G deeper:t];
+    MutableString *u = [MutableString string]; [u appendString:@"abc"];
+    [G deeper:u];
+    Log(@"%d %d %d", (int)t.length, (int)[u characterAtIndex:0], (int)[u characterAtIndex:3]);
+    return 0;
+}
+-- gives
+203 90 120
+== build 0 a.wyv
+@interface G
++ (void)more:(MutableString *)t;
++ (void)deeper:(MutableString *)t;
+@end
+@implementation G
++ (void)more:(MutableString *)t { for (int i = 0; i < 200; i++) [t appendString:@"x"]; [t replaceCharactersInRange:MakeRange(0, 1) withString:@"Z"]; }
++ (void)deeper:(MutableString *)t { [G more:t]; }
+@end
+int main(void) {
+    MutableString *t = [MutableString string]; [t appendString:@"abc"];
+    [G deeper:t];
+    MutableString *u = [MutableString string]; [u appendString:@"abc"];
+    [G deeper:u];
+    Log(@"%d %d %d", (int)t.length, (int)[u characterAtIndex:0], (int)[u characterAtIndex:3]);
+    return 0;
+}
+-- gives
+in G_more_: 1+ call …@wyve_pool_stretch(…, i1 true)
+in G_more_: none call …@wyve_pool_stretch(…, i1 false)

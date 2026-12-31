@@ -1,0 +1,43 @@
+# either returns
+== run 0 a.wyv
+@interface G
+@bounds(xs: n)
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@bounds(xs: n)
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@end
+@implementation G
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i { if (i >= n || xs[i] == 0) { return -1; } return xs[i]; }
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i { if (n < 2 || i > n - 2) { return 0; } return xs[i] + xs[i + 1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:5]; [xs addObject:0]; [xs addObject:7];
+    Log(@"%d %d %d %d", [G at:xs count:xs.count from:0], [G at:xs count:xs.count from:1], [G at:xs count:xs.count from:2], [G at:xs count:xs.count from:3]);
+    Log(@"%d %d %d %d", [G two:xs count:xs.count from:0], [G two:xs count:xs.count from:1], [G two:xs count:xs.count from:2], [G two:xs count:1 from:0]);
+    return 0;
+}
+-- gives
+5 -1 7 -1
+5 7 0 0
+== build WYVE_CACHE=0 0 a.wyv
+@interface G
+@bounds(xs: n)
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@bounds(xs: n)
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i;
+@end
+@implementation G
++ (int)at:(const int *)xs count:(UInteger)n from:(UInteger)i { if (i >= n || xs[i] == 0) { return -1; } return xs[i]; }
++ (int)two:(const int *)xs count:(UInteger)n from:(UInteger)i { if (n < 2 || i > n - 2) { return 0; } return xs[i] + xs[i + 1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:5]; [xs addObject:0]; [xs addObject:7];
+    Log(@"%d %d %d %d", [G at:xs count:xs.count from:0], [G at:xs count:xs.count from:1], [G at:xs count:xs.count from:2], [G at:xs count:xs.count from:3]);
+    Log(@"%d %d %d %d", [G two:xs count:xs.count from:0], [G two:xs count:xs.count from:1], [G two:xs count:xs.count from:2], [G two:xs count:1 from:0]);
+    return 0;
+}
+-- gives
+in G_at_count_…: none alloca i1
+in G_two_count_…: none alloca i1

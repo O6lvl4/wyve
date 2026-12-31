@@ -1,0 +1,43 @@
+# `wyvec evidence`: what is known of the files that it makes, and only of those
+== with a profile and without
+>> f.sh
+sum() { { shasum -a 256 "$1" 2> /dev/null || sha256sum "$1"; } | cut -c1-64; }
+flat() { tr -d '\n' < $1 | sed 's/  *//g'; }
+$ . ./f.sh; for how in airborne plain; do cp "$REPO/tests/airborne.wyv" k.wyv; [ $how = plain ] && sed 's/@profile(airborne)//' "$REPO/tests/airborne.wyv" > k.wyv; mkdir -p $how; echo stale > $how/evidence.json; wyvec evidence k.wyv -o $how > said || cat said
+> flat $how/evidence.json > e; for f in source:k.wyv ir:$how/kernels.ll object:$how/kernels.o "wyvec:$W"; do grep -qF "\"${f%%:*}\":{\"file\":" e && grep -oE "\"${f%%:*}\":\{[^}]*" e | grep -q "\"sha256\":\"$(sum "${f#*:}")\"" || echo "$how: another ${f%%:*}"; done
+> sed -nE 's/.*"totals":\{([^}]*)\}.*/\1/p' e | tr ',' '\n' | tr -d '"' | while IFS=: read -r st n; do m=$(grep -oF "\"status\":\"$st\"" e | wc -l | tr -d ' '); [ "$n" = "$m" ] || echo "$how: $n are $st, and there are $m"; done
+> # what is not shown has to be said
+> grep -q '"claim":"LLVMpreserves[^"]*","status":"open"' e || echo "$how: it does not say what is open"; done; grep -c 'kernels.o calls no outside code' airborne/evidence.json
+1
+== a compiler that fails leaves no evidence behind, not even old evidence
+$ mkdir out; echo stale > out/evidence.json; WYVE_CLANG=false wyvec evidence "$REPO/examples/saxpy.wyv" -o out > said 2>&1; echo $?; ls out | grep evidence
+1
+? 1
+== validation.json counts only for the very files that it is about, and a refusal is a failure
+>> f.sh
+sum() { { shasum -a 256 "$1" 2> /dev/null || sha256sum "$1"; } | cut -c1-64; }
+# how it ends, and how many claims are validated and failed. go KERNEL EXACT [IR [OBJECT]]
+go() {
+    [ -n "$1" ] && printf '{"ir": {"sha256": "%s"}, "object": {"sha256": "%s"}, "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": %s, "exact-obj": %s}}}' "${3:-$(sum d/kernels.ll)}" "${4:-$(sum d/kernels.o)}" "$1" "$2" > d/validation.json
+    wyvec evidence "$REPO/examples/saxpy.wyv" -o d > said 2>&1; code=$?; tr -d '\n' < d/evidence.json | sed 's/  */ /g' > e
+    echo "$code: $(sed -nE 's/.*"validated": ([0-9]+).*/\1/p' e) validated, $(sed -nE 's/.*"failed": ([0-9]+).*/\1/p' e) failed"
+}
+$ mkdir d; . ./f.sh; go; go '{"correct": [0, 33], "undecided": [67]}' '{}'; grep -oE '"claim": "[^"]*lengths 0, 33,[^"]*rounding is not[^"]*", "status": "[a-z]*"' e | sed 's/.*status/status/'; grep -oE '"claim": "[^"]*lengths 67,[^"]*", "status": "[a-z]*"' e | sed 's/.*status/status/'; grep -oE '"claim": "LLVM preserves[^"]*", "status": "[a-z]*"' e | sed 's/.*status/status/'
+> go '{"correct": [0], "refused": [33]}' '{}'; go '{"correct": [0]}' '{"correct": [1], "undecided": [3]}'; grep -cE 'lengths 1,[^"]*rounding and all' e; go '{"correct": [0]}' '{"refused": [1]}'
+0: 0 validated, 0 failed
+0: 1 validated, 0 failed
+status": "validated"
+status": "open"
+status": "open"
+1: 1 validated, 1 failed
+0: 2 validated, 0 failed
+1
+1: 1 validated, 1 failed
+$ . ./f.sh; z=$(printf '%064d' 0); wyvec evidence "$REPO/examples/saxpy.wyv" -o d > said 2>&1; go '{"correct": [0]}' '{}' $z; grep -c 'other files' said; go '{"correct": [0]}' '{}' "" $z; grep -c 'other files' said; echo '{' > d/validation.json; wyvec evidence "$REPO/examples/saxpy.wyv" -o d > said 2>&1; echo $?; grep -c 'cannot read' said; ls d | grep evidence
+0: 0 validated, 0 failed
+1
+0: 0 validated, 0 failed
+1
+1
+1
+? 1

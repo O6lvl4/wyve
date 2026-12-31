@@ -1,0 +1,226 @@
+# selectors
+== run 0 a.wyv
+@interface A_b
++ (int)c;
+@end
+@implementation A_b
++ (int)c { return 1; }
+@end
+@interface A
++ (int)b_c;
+@end
+@implementation A
++ (int)b_c { return 2; }
+@end
+@interface P
++ (int)f;
++ (int)f:(int)x;
++ (int)f:(int)x :(int)y;
++ (int)f:(int)x b:(int)y;
++ (int)f:(int)x b:(int)y c:(int)z;
++ (int)a:(int)x f:(int)y;
++ (int)f_b:(int)x;
+@end
+@implementation P
++ (int)f { return 3; }
++ (int)f:(int)x { return x; }
++ (int)f:(int)x :(int)y { return x - y; }
++ (int)f:(int)x b:(int)y { return x * y; }
++ (int)f:(int)x b:(int)y c:(int)z { return x * y + z; }
++ (int)a:(int)x f:(int)y { return x * 100 + y; }
++ (int)f_b:(int)x { return -x; }
+@end
+@interface Ball : Struct
+@property int hits;
++ (int)size;
+- (int)size;
+- (int)hits:(int)more;
++ (int)hits:(int)more;
+- (int)twice;
+@end
+@implementation Ball
++ (int)size { return 40; }
+- (int)size { return self.hits; }
+- (int)hits:(int)more { return self.hits + more; }
++ (int)hits:(int)more { return more; }
+- (int)twice { return [self size] + [self hits:0]; }
+@end
+int main(void) {
+    Ball b = {7};
+    Log(@"%d %d %d %d %d", [A_b c], [A b_c], [P f], [P f:4], [P f:9 :4]);
+    Log(@"%d %d %d %d", [P f:5 b:6], [P f:5 b:6 c:1], [P a:5 f:6], [P f_b:8]);
+    Log(@"%d %d %d %d %d", [Ball size], [b size], [b hits:1], [Ball hits:1], [b twice]);
+    return 0;
+}
+-- gives
+1 2 3 4 5
+30 31 506 -8
+40 7 8 1 14
+== build 0 a.wyv
+@interface A_b
++ (int)c;
+@end
+@implementation A_b
++ (int)c { return 1; }
+@end
+@interface A
++ (int)b_c;
+@end
+@implementation A
++ (int)b_c { return 2; }
+@end
+@interface P
++ (int)f;
++ (int)f:(int)x;
++ (int)f:(int)x :(int)y;
++ (int)f:(int)x b:(int)y;
++ (int)f:(int)x b:(int)y c:(int)z;
++ (int)a:(int)x f:(int)y;
++ (int)f_b:(int)x;
+@end
+@implementation P
++ (int)f { return 3; }
++ (int)f:(int)x { return x; }
++ (int)f:(int)x :(int)y { return x - y; }
++ (int)f:(int)x b:(int)y { return x * y; }
++ (int)f:(int)x b:(int)y c:(int)z { return x * y + z; }
++ (int)a:(int)x f:(int)y { return x * 100 + y; }
++ (int)f_b:(int)x { return -x; }
+@end
+@interface Ball : Struct
+@property int hits;
++ (int)size;
+- (int)size;
+- (int)hits:(int)more;
++ (int)hits:(int)more;
+- (int)twice;
+@end
+@implementation Ball
++ (int)size { return 40; }
+- (int)size { return self.hits; }
+- (int)hits:(int)more { return self.hits + more; }
++ (int)hits:(int)more { return more; }
+- (int)twice { return [self size] + [self hits:0]; }
+@end
+int main(void) {
+    Ball b = {7};
+    Log(@"%d %d %d %d %d", [A_b c], [A b_c], [P f], [P f:4], [P f:9 :4]);
+    Log(@"%d %d %d %d", [P f:5 b:6], [P f:5 b:6 c:1], [P a:5 f:6], [P f_b:8]);
+    Log(@"%d %d %d %d %d", [Ball size], [b size], [b hits:1], [Ball hits:1], [b twice]);
+    return 0;
+}
+-- gives
+1 define …@A_1b_c(
+1 define …@A_b_1c(
+1 define …@P_f(
+1 define …@P_f_(
+1 define …@P_f__(
+1 define …@P_f_b_(
+1 define …@P_f_b_c_(
+1 define …@P_a_f_(
+1 define …@P_f_1b_(
+1 define …@Ball_size(
+1 define …@Ball__size(
+1 define …@Ball_hits_(
+1 define …@Ball__hits_(
+== check 1 a.wyv
+@interface P
++ (int)f:(int)x b:(int)y;
+@end
+@implementation P
++ (int)f:(int)x b:(int)y { return x; }
+@end
+int main(void) { return [P f:1]; }
+-- gives
+error: no kernel or function `f:` in @interface P
+  --> @/a.wyv:7
+note: the labels of `f` are `f:b:`
+== check 1 a.wyv
+@interface P
++ (int)f:(int)x b:(int)y;
+@end
+@implementation P
++ (int)f:(int)x b:(int)y { return x; }
+@end
+int main(void) { return [P b:1 f:2]; }
+-- gives
+error: no kernel or function `b:f:` in @interface P
+  --> @/a.wyv:7
+== check 1 a.wyv
+@interface P
++ (int)f:(int)x b:(int)y;
+@end
+@implementation P
++ (int)f:(int)x b:(int)y { return x; }
+@end
+int main(void) { return [P f:1 :2]; }
+-- gives
+error: no kernel or function `f::` in @interface P
+  --> @/a.wyv:7
+note: the labels of `f` are `f:b:`
+== check 1 a.wyv
+@interface P
++ (int)f:(int)x b:(int)y;
++ (int)f:(float)x b:(int)y;
+@end
+@implementation P
++ (int)f:(int)x b:(int)y { return x; }
+@end
+int main(void) { return 0; }
+-- gives
+error: `+ f:b:` is declared twice in @interface P
+  --> @/a.wyv:3
+note: the first is at line 2
+note: types are not part of a method's name: another method needs other labels
+== check 1 a.wyv
+@interface P
++ (int)f:(int)x b:(int)y;
+@end
+@implementation P
++ (int)f:(int)x b:(int)y { return x; }
++ (int)f:(int)x b:(int)y { return y; }
+@end
+int main(void) { return 0; }
+-- gives
+error: `+ f:b:` of P is implemented twice
+  --> @/a.wyv:6
+== check 1 a.wyv
+@interface P
++ (int)f:(int)x b:(int)y;
+- (int)g;
+@end
+@implementation P
++ (int)f:(int)x b:(int)y { return x; }
+@end
+int main(void) { return 0; }
+-- gives
+error: a `-` method belongs to a struct: `@interface P : Struct`, or use `+`
+  --> @/a.wyv:3
+== check 1 a.wyv
+@interface Ball : Struct
+@property int hits;
+- (int)twice;
++ (int)five;
+@end
+@implementation Ball
+- (int)twice { return 2; }
++ (int)five { return 5; }
+@end
+int main(void) { Ball b = {1}; return [Ball twice]; }
+-- gives
+error: `twice` is a `-` method: it needs a `Ball` in front, not the type
+  --> @/a.wyv:10
+== check 1 a.wyv
+@interface Ball : Struct
+@property int hits;
+- (int)twice;
++ (int)five;
+@end
+@implementation Ball
+- (int)twice { return 2; }
++ (int)five { return 5; }
+@end
+int main(void) { Ball b = {1}; return [b five]; }
+-- gives
+error: `five` is a `+` method: it is called on the type, `[Ball …]`
+  --> @/a.wyv:10

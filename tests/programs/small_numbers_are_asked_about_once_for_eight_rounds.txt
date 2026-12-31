@@ -1,0 +1,9 @@
+# small numbers are asked about once for eight rounds
+== build 0 bench/blood/work.wyv
+-- gives
+in Work_collatzBelow_: 1 4294967296
+in Work_collatzBelow_: 9 shl i64
+in Work_collatzBelow_: 1 umul.with.overflow
+in Work_sumOf_: 2 68719476736
+in Work_sumOf_: 36  mul i64
+in Work_sumOf_: 3 smul.with.overflow

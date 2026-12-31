@@ -1,0 +1,103 @@
+# number keys as properties
+== begins
+@interface B : Struct
+@property int k;
+@property String *s;
+@property MutableArray<int> *xs;
+@end
+@implementation B
+@end
+@interface P : Struct
+@property MutableDictionary<int, int> *i;
+@property MutableDictionary<Integer, String *> *s;
+@property MutableDictionary<UInteger, B> *b;
+@property Dictionary<int, double> *f;
+@property MutableDictionary<Byte, BOOL> *y;
+- (void)count:(int)k;
+- (int)sum;
+@end
+@implementation P
+- (void)count:(int)k { self.i[k] += 1; }
+- (int)sum { int t = 0; for (int k in self.i.allKeys) { t += k * self.i[k]; } return t; }
+@end
+@interface U
++ (int)total:(Dictionary<int, int> *)d;
+@end
+@implementation U
++ (int)total:(Dictionary<int, int> *)d { int t = 0; for (int v in d.allValues) { t += v; } return t + d[3]; }
+@end
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.i[3] = 4; p.i[-7] = 5; p.i[3] += 2; Log(@"%d %d %d %lu", p.i[3], p.i[-7], p.i[9], p.i.count); return 0; }
+-- gives
+6 5 0 2
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; B b; b.k = 2; b.s = @"q"; [b.xs addObject:8]; p.b[70] = b; P q = p; q.b[70].s = @"n"; Log(@"%d %@ %d %@", p.b[70].k, p.b[70].s, p.b[71].k, q.b[70].s); return 0; }
+-- gives
+2 q 0 n
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; for (int k = 0; k < 9; k++) { [p count:k % 3]; } Log(@"%d %d", p.i[2], [p sum]); return 0; }
+-- gives
+3 9
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.i[5] = 6; Array<int> *k = p.i.allKeys; Log(@"%d %d %d", k[0], [p.i keyAtIndex:0], [p.i valueAtIndex:0]); [p.i removeAllObjects]; p.i[2] = 1; Log(@"%lu %d %d", p.i.count, p.i[5], p.i[2]); return 0; }
+-- gives
+5 5 6
+1 0 1
+== run 1 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.i[@"a"] = 1; return 0; }
+-- gives
+error: a string cannot be used here
+  --> @/a.wyv:27
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; for (int k = 0; k < 500; k++) { p.i[k * 7] = k; } for (int k = 0; k < 500; k += 2) { [p.i removeObjectForKey:k * 7]; } int t = 0; for (int k = 0; k < 3500; k++) { if ([p.i containsKey:k]) { t += p.i[k]; } } Log(@"%lu %d", p.i.count, t); return 0; }
+-- gives
+250 62500
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; B b; b.k = 2; b.s = @"q"; [b.xs addObject:8]; p.b[70] = b; b.s = @"z"; p.b[70].k = 5; B c = p.b[70]; Log(@"%d %@ %d %d", c.k, c.s, c.xs[0], p.b[71].k); return 0; }
+-- gives
+5 q 8 0
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.i[3] = 4; p.i[1] = 1; Log(@"%d", [U total:p.i]); return 0; }
+-- gives
+9
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; for (int j = 0; j < 100000; j++) { @autoreleasepool { p.s[j % 50] = [String stringWithFormat:@"v%d", j]; if (j % 3 == 0) { [p.s removeObjectForKey:j % 50]; } } } Log(@"%lu %@", p.s.count, p.s[48]); return 0; }
+-- gives
+33 v99998
+== run 1 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.f[1] = 2; return 0; }
+-- gives
+error: this dictionary does not change; make the property a `MutableDictionary`
+  --> @/a.wyv:27
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.i[1] = 1; P q = p; q.i[1] = 2; q.i[5] = 3; Log(@"%d %lu %d %lu", p.i[1], p.i.count, q.i[1], q.i.count); return 0; }
+-- gives
+1 1 2 2
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.f = @{1: 0.5, 2: 1.5}; Log(@"%.1f %.1f %lu", p.f[1], p.f[2], p.f.count); return 0; }
+-- gives
+0.5 1.5 2
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; MutableDictionary<int, int> *d = [MutableDictionary dictionary]; d[3] = 8; p.i = d; d[3] = 9; MutableDictionary<int, int> *e = [p.i mutableCopy]; e[4] = 1; Log(@"%d %lu %lu %d", p.i[3], p.i.count, e.count, e[3]); return 0; }
+-- gives
+8 1 2 8
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; for (int k in p.i) { Print(@"%d", k); } p.i[4] = 2; for (int k in p.i) { Log(@"%d", k); } return 0; }
+-- gives
+4
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.s[-1] = @"minus"; p.s[9000000000] = @"big"; Log(@"%@ %@ [%@] %lu", p.s[-1], p.s[9000000000], p.s[2], p.s[-1].length); return 0; }
+-- gives
+minus big [] 5
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.y['a'] = YES; Log(@"%d %d", p.y['a'], p.y['b']); return 0; }
+-- gives
+1 0
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; ps[0].i[5] = 6; ps[0].i[5] += 1; Log(@"%d %lu %lu", ps[0].i[5], ps[0].i.count, p.i.count); return 0; }
+-- gives
+7 1 0
+== run 0 a.wyv
+int main(void) { P p; MutableArray<P> *ps = [MutableArray array]; p.i[4] = 2; p.i[6] = 3; for (int k in p.i) { p.i[k] = 0; Print(@"%d,", k); } Log(@"%d", [p sum]); return 0; }
+-- gives
+4,6,0

@@ -1,0 +1,84 @@
+// Expressions that mix types, by wyvec and by C: a value gets a wider type without a cast, and has to come out as in C.
+//
+//     wyvec run tests/scripts/widening.wyv [-- SEED COUNT]
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// A number that is written out without a point fits every type of whole numbers, and `Unmet` is where two types do not meet
+typedef enum : int { ByteWide, IntWide, LongWide, FloatWide, DoubleWide, Written, Unmet } Wide;
+
+@interface Value : Struct
+@property String *text;
+@property Wide type;
+@end
+
+@interface Mixed
+/// The type that two values meet in
++ (Wide)of:(Wide)a and:(Wide)b;
++ (Value)leaf:(Chance *)r;
++ (Value)value:(UInteger)depth by:(Chance *)r;
++ (Wide)target:(Wide)t by:(Chance *)r;
+@end
+@implementation Mixed
++ (Wide)of:(Wide)a and:(Wide)b
+{
+    if (a == Written) { return b == Written || b != ByteWide ? b : IntWide; } if (b == Written) { return a == ByteWide ? IntWide : a; }
+    BOOL floats = a == FloatWide || b == FloatWide; BOOL doubles = a == DoubleWide || b == DoubleWide; BOOL longs = a == LongWide || b == LongWide; BOOL ints = a == IntWide || b == IntWide;
+    if ((floats && (ints || longs)) || (doubles && longs)) { return Unmet; }
+    return doubles ? DoubleWide : floats ? FloatWide : longs ? LongWide : IntWide;
+}
++ (Value)leaf:(Chance *)r
+{
+    UInteger k = [r below:6];
+    if (k < 3) { Array<Wide> *types = @[ByteWide, ByteWide, IntWide, IntWide, LongWide, FloatWide, FloatWide, DoubleWide]; UInteger i = [r below:8]; Array<String *> *names = @[@"c", @"k", @"a", @"b", @"l", @"f", @"g", @"d"]; return (Value){.text = names[i], .type = types[i]}; }
+    if (k == 3) { return (Value){.text = [String stringWithFormat:@"%zu", 1 + [r below:8]], .type = Written}; }
+    if (k == 4) { return (Value){.text = [r pick:@[@"0.5", @"2.25", @"1.1"]], .type = DoubleWide}; }
+    return (Value){.text = [r pick:@[@"0.5f", @"3.1f"]], .type = FloatWide};
+}
++ (Value)value:(UInteger)depth by:(Chance *)r
+{
+    if (depth == 0 || [r in:20]) { return [Mixed leaf:r]; }
+    while (YES) {
+        Value x = [Mixed value:depth - 1 by:r]; Value y = [Mixed value:depth - 1 by:r]; Wide u = [Mixed of:x.type and:y.type]; if (u == Unmet) { continue; }
+        BOOL real = u == FloatWide || u == DoubleWide; Array<String *> *signs = @[@"+", @"-", @"*", @"/", @"%"]; String *op = signs[[r below:real ? 4 : 5]];
+        // no division by zero, and no product that is too large
+        if ([op isEqualToString:@"/"] || [op isEqualToString:@"%"]) {
+            if (!real) { y.text = [String stringWithFormat:@"%zu", 1 + [r below:8]]; y.type = Written; } else if ([r below:2] == 0) { y.text = @"0.5"; y.type = DoubleWide; } else { y.text = @"3"; y.type = Written; }
+            u = [Mixed of:x.type and:y.type]; if (u == Unmet) { continue; }
+        }
+        if ([op isEqualToString:@"*"] && !real) {
+            x.text = [String stringWithFormat:@"(%@) %% 50", x.text]; if (x.type == ByteWide) { x.type = IntWide; } u = [Mixed of:x.type and:y.type]; y.text = [String stringWithFormat:@"(%@) %% 50", y.text];
+        }
+        return (Value){.text = [String stringWithFormat:@"(%@ %@ %@)", x.text, op, y.text], .type = u};
+    }
+}
++ (Wide)target:(Wide)t by:(Chance *)r
+{
+    UInteger k = [r below:4];
+    switch (t) {
+        case Written: case IntWide: return k == 1 ? LongWide : k == 2 ? DoubleWide : IntWide;
+        case ByteWide: return k == 0 ? IntWide : k == 1 ? LongWide : k == 2 ? FloatWide : DoubleWide;
+        case LongWide: return LongWide;
+        case FloatWide: return k < 2 ? FloatWide : DoubleWide;
+        default: return DoubleWide;
+    }
+}
+@end
+
+int main(void)
+{
+    UInteger seed = [Dice asked:1 or:1]; UInteger count = [Dice asked:2 or:200]; Chance *r = [Chance seed:seed]; MutableString *own = [MutableString string]; MutableString *other = [MutableString string]; MutableArray<String *> *made = [MutableArray array];
+    String *rest = @" c = 200, k = 7; int a = -13, b = 41; %@ l = 5000000011; float f = 1.1f, g = -7.3f; double d = 0.1;\n";
+    [own appendFormat:@"int main(void) {\nByte%@", [rest stringByReplacingOccurrencesOfString:@"%@" withString:@"Int64"]];
+    // each operation in its own type, not fused with the next
+    [other appendFormat:@"#include <stdio.h>\n#pragma STDC FP_CONTRACT OFF\nint main(void) {\nunsigned char%@", [rest stringByReplacingOccurrencesOfString:@"%@" withString:@"long long"]];
+    for (UInteger i = 0; i < count; i++) {
+        Value v = [Mixed value:1 + [r below:3] by:r]; Wide to = [Mixed target:v.type by:r]; String *type = to == IntWide ? @"int" : to == LongWide ? @"Int64" : to == FloatWide ? @"float" : @"double";
+        String *shown = to == IntWide ? @"%d" : to == LongWide ? @"%lld" : @"%.12f"; [own appendFormat:@"    { %@ v = %@; Log(@\"%@\", v); }\n", type, v.text, shown];
+        [other appendFormat:@"    { %@ v = %@; printf(\"%@\\n\", v); }\n", to == LongWide ? @"long long" : type, v.text, shown]; [made addObject:[String stringWithFormat:@"%@ v = %@", type, v.text]];
+    }
+    [own appendString:@"    return 0;\n}\n"]; [other appendString:@"    return 0;\n}\n"];
+    Integer n = [Rival hold:[own copy] against:[other copy] file:@"a.c" how:@"cc -w -ffp-contract=off -o OUT IN" made:made]; if (n < 0) { return 2; }
+    Log(@"%zu expressions, %zd differ", count, n); return n > 0 ? 1 : 0;
+}

@@ -1,0 +1,10 @@
+# literals
+== run 0 tests/literals.wyv
+-- gives
+Tokyo Osaka 京都 3
+Tokyo,a,b 3
+tea=2.50 rice=3.25 milk=2.00 3
+3180 30 3 2 0 0
+2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 12 5 28
+2 3 0
+47 3

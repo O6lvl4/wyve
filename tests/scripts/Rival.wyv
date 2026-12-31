@@ -1,0 +1,58 @@
+// One program by wyvec and by another compiler, and whether both print the same; and what random programs need
+
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Dice
+/// Below `n`, which may be any number up to 2⁶⁴ - 1
++ (UInt64)wide:(Chance *)r below:(UInt64)n;
++ (double)real:(Chance *)r from:(double)low to:(double)high;
+/// The number behind `--`, at `at`, or `other`
++ (UInteger)asked:(UInteger)at or:(UInteger)other;
+@end
+@implementation Dice
++ (UInt64)wide:(Chance *)r below:(UInt64)n { UInt64 x = 0; for (int i = 0; i < 4; i++) { x = (x & 0xffffffffff) << 24 ^ x >> 40 ^ (UInt64)[r below:16777216]; } return x % n; }
++ (double)real:(Chance *)r from:(double)low to:(double)high { return low + (high - low) * ((double)[Dice wide:r below:0x20000000000000] / 9007199254740992.0); }
++ (UInteger)asked:(UInteger)at or:(UInteger)other
+{
+    if (at >= [ProcessInfo argumentCount]) { return other; }
+    Result<Integer> *n = [[ProcessInfo argumentAtIndex:at] parseInteger]; if (!n.ok) { return other; } return n.value < 0 ? other : (UInteger)n.value;
+}
+@end
+
+@interface Rival
+/// The compiler that is tested: WYVEC, or the one in build/
++ (String *)wyvec;
+/// Runs a command, and tells what it said if it fails
++ (BOOL)must:(String *)command in:(String *)folder;
+/// Compiles `own` with wyvec, and `other` as `file` with `how`, which has `IN` and `OUT` in it, runs both, and tells up to eight lines that are not the same, each with
+/// what made it, as far as `made` says so. How many differ, or -1 if there is nothing to compare
++ (Integer)hold:(String *)own against:(String *)other file:(String *)file how:(String *)how made:(Array<String *> *)made;
+@end
+@implementation Rival
++ (String *)wyvec { Result<String *> *v = [Environment valueForName:@"WYVEC"]; String *path = @"build/wyvec"; if (v.ok) { if (v.value.length > 0) { path = v.value; } } return [Shell program:path]; }
++ (BOOL)must:(String *)command in:(String *)folder
+{
+    String *said = [folder stringByAppendingString:@"/said"]; if ([Shell run:[String stringWithFormat:@"{ %@; } >%@ 2>&1", command, [Shell quoted:said]]]) { return YES; }
+    String *text = [Programs read:said]; Log(@"failed: %@\n%@", command, text.length > 3000 ? [text substringToIndex:3000] : text); return NO;
+}
++ (Integer)hold:(String *)own against:(String *)other file:(String *)file how:(String *)how made:(Array<String *> *)made
+{
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return -1; }
+    String *at = [Shell quoted:folder]; String *in = [String stringWithFormat:@"%@/%@", folder, file]; Integer differ = -1;
+    BOOL ok = [own writeToFile:[folder stringByAppendingString:@"/a.wyv"]] && [other writeToFile:in];
+    if (ok) { ok = [Rival must:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/own", [Rival wyvec], at, at] in:folder]; }
+    if (ok) { ok = [Rival must:[[how stringByReplacingOccurrencesOfString:@"IN" withString:[Shell quoted:in]] stringByReplacingOccurrencesOfString:@"OUT" withString:[at stringByAppendingString:@"/other"]] in:folder]; }
+    if (ok) {
+        for (String *x in @[@"own", @"other"]) { [Shell run:[String stringWithFormat:@"%@/%@ >%@/%@.out 2>/dev/null; echo \"status $?\" >>%@/%@.out", at, x, at, x, at, x]]; }
+        String *left = [Programs read:[folder stringByAppendingString:@"/own.out"]]; String *right = [Programs read:[folder stringByAppendingString:@"/other.out"]];
+        Array<String *> *a = [left componentsSeparatedByString:@"\n"]; Array<String *> *b = [right componentsSeparatedByString:@"\n"]; UInteger wrong = 0; UInteger most = a.count > b.count ? a.count : b.count;
+        for (UInteger i = 0; i < most; i++) {
+            String *x = i < a.count ? a[i] : @"(end)"; String *y = i < b.count ? b[i] : @"(end)"; if ([x isEqualToString:y]) { continue; }
+            wrong += 1; if (wrong <= 8) { Log(@"wyvec %@\nother %@\n%@", x, y, i < made.count ? made[i] : @""); }
+        }
+        differ = (Integer)wrong;
+    }
+    [Shell remove:folder]; return differ;
+}
+@end

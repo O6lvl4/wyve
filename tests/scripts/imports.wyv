@@ -1,0 +1,77 @@
+// Programs of several files and packages, which `wyvec` has to take, or to refuse and say where: `tests/imports.txt` has them one after the other. Before each
+// stands what is to come of it,
+//
+//     == ok: a name                           `check` takes it
+//     == ends 12: a name                      `run` ends with that
+//     == refused main.wyv:1: words            `check` says these words, and this place
+//
+// and then its files, each after a line `>> path`; `>> folder/` is one that has to be there. The first file is the one that is compiled.
+//
+//     wyvec run tests/scripts/imports.wyv -- WYVEC [part of a name]
+
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Several : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+@property UInteger looked;
+@property UInteger wrong;
+- (void)put:(String *)text at:(String *)path;
+/// Lays out the files of one, and gives the path of the first
+- (String *)lay:(Array<String *> *)lines;
+/// `lines`: what stands before it, without the `== `, and then its files
+- (void)look:(Array<String *> *)lines;
+- (void)not:(String *)what said:(String *)out lines:(Array<String *> *)lines;
+@end
+@implementation Several
+- (void)put:(String *)text at:(String *)path
+{
+    String *to = [Shell quoted:[String stringWithFormat:@"%@/%@", self.folder, path]]; BOOL made = [Shell run:[String stringWithFormat:@"mkdir -p \"$(dirname %@)\"", to]];
+    if (!made || ![text writeToFile:[String stringWithFormat:@"%@/%@", self.folder, path]]) { self.wrong += 1; Log(@"%@ cannot be written", path); }
+}
+- (String *)lay:(Array<String *> *)lines
+{
+    String *first = @""; String *path = @""; MutableString *text = [MutableString string];
+    for (UInteger i = 1; i <= lines.count; i++) {
+        BOOL ends = i == lines.count; BOOL begins = NO; if (!ends) { begins = [lines[i] hasPrefix:@">> "]; }
+        if (!ends && !begins) { [text appendString:lines[i]]; [text appendString:@"\n"]; continue; }
+        if (path.length > 0) { [self put:[text copy] at:path]; } [text setString:@""]; path = @"";
+        if (ends) { break; }
+        String *name = [lines[i] substringFromIndex:3]; if ([name hasSuffix:@"/"]) { [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:[String stringWithFormat:@"%@/%@", self.folder, name]]]]; continue; }
+        path = name; if (first.length == 0) { first = name; }
+    }
+    return first;
+}
+- (void)not:(String *)what said:(String *)out lines:(Array<String *> *)lines { self.wrong += 1; Log(@"not so: %@\n%@\n%@", what, out, [lines componentsJoinedByString:@"\n"]); }
+- (void)look:(Array<String *> *)lines
+{
+    self.looked += 1; [Shell remove:self.folder]; String *first = [self lay:lines]; String *head = lines[0]; UInteger colon = [Programs find:@": " in:head from:0]; String *want = [head substringToIndex:colon]; String *rest = [head substringFromIndex:colon + 2];
+    BOOL runs = [want hasPrefix:@"ends "]; String *to = [self.folder stringByAppendingString:@"/said"];
+    int s = [System run:[String stringWithFormat:@"%@ %@ %@ >%@ 2>&1 </dev/null", [Shell quoted:self.wyvec], runs ? @"run" : @"check", [Shell quoted:[String stringWithFormat:@"%@/%@", self.folder, first]], [Shell quoted:to]]];
+    int ended = (s & 127) != 0 ? -1 : (s >> 8) & 255; String *out = [Programs read:to];
+    if (runs) { Result<Integer> *number = [[want substringFromIndex:5] parseInteger]; if (!number.ok) { [self not:@"it is not said how it ends" said:out lines:lines]; return; } if ((Integer)ended != number.value) { [self not:[String stringWithFormat:@"it ends with %d", ended] said:out lines:lines]; } return; }
+    if ([want isEqualToString:@"ok"]) { if (ended != 0) { [self not:head said:out lines:lines]; } return; }
+    if (![want hasPrefix:@"refused "]) { [self not:@"nobody knows what is to come of it" said:out lines:lines]; return; }
+    if (ended != 1 && ended != 3) { [self not:[String stringWithFormat:@"it ends with %d", ended] said:out lines:lines]; return; }
+    if (![out containsString:rest]) { [self not:@"it does not say so" said:out lines:lines]; }
+    if (![out containsString:[want substringFromIndex:8]]) { [self not:@"it is not said of that place" said:out lines:lines]; }
+    // names as the compiler has them for itself
+    if ([out containsString:@"⟦"] || ([out containsString:@"$"] && ![rest containsString:@"$"])) { [self not:@"it says a name that is not of the program" said:out lines:lines]; }
+}
+@end
+
+int main(void)
+{
+    if ([ProcessInfo argumentCount] < 2) { Log(@"usage: wyvec run tests/scripts/imports.wyv -- WYVEC [part of a name]"); return 2; }
+    Several *all = [[Several alloc] init]; all.wyvec = [ProcessInfo argumentAtIndex:1]; String *part = [ProcessInfo argumentCount] > 2 ? [ProcessInfo argumentAtIndex:2] : @"";
+    String *place = [Shell folder]; if (place.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    all.folder = [place stringByAppendingString:@"/p"]; MutableArray<String *> *lines = [MutableArray array]; String *text = [Programs read:@"tests/imports.txt"];
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        if ([l hasPrefix:@"== "]) { if (lines.count > 0) { if (part.length == 0 || [lines[0] containsString:part]) { [all look:lines]; } } [lines removeAllObjects]; [lines addObject:[l substringFromIndex:3]]; continue; }
+        if (lines.count > 0) { [lines addObject:l]; }
+    }
+    if (lines.count > 0) { [lines removeLastObject]; if (part.length == 0 || [lines[0] containsString:part]) { [all look:lines]; } }
+    [Shell remove:place]; if (all.looked == 0) { Log(@"there is none like that"); return 1; }
+    if (all.wrong == 0) { Log(@"%zu programs of several files are as they should be", all.looked); } return all.wrong == 0 ? 0 : 1;
+}
