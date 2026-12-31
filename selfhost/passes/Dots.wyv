@@ -58,8 +58,6 @@
 /// What the variables hold: a type, with `[]` before it for an array, and `{}` for a dictionary, of which nothing is known here
 @property (strong) Scope *scope;
 + (void)run:(Flat *)p;
-/// Of the strings' own methods, those that return a string
-+ (BOOL)givesText:(String *)selector;
 + (String *)holding:(String *)type many:(BOOL)many;
 - (Sig *)sig:(String *)type method:(BOOL)method selector:(String *)selector;
 - (BOOL)has:(String *)type field:(String *)f;
@@ -77,12 +75,6 @@
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 @end
 @implementation Dots
-+ (BOOL)givesText:(String *)selector
-{
-    Array<String *> *all = @[@"stringBy", @"stringWith", @"substring", @"uppercaseString", @"lowercaseString"];
-    for (String *s in all) { if ([selector hasPrefix:s]) { return YES; } }
-    return NO;
-}
 + (String *)holding:(String *)type many:(BOOL)many
 {
     if ([type containsString:@"dictionary"]) { return @"{}"; }
@@ -128,7 +120,7 @@
         if (s.gift == StructGiven) { [r is:s.of]; }
         return;
     }
-    if ([type isEqualToString:@"Wyve$String"] && [Dots givesText:selector]) { [r is:@"Wyve$String"]; }
+    if ([type isEqualToString:@"Wyve$String"] && [Ways givesText:selector]) { [r is:@"Wyve$String"]; }
 }
 /// Goes on from `r` by these names.
 - (void)along:(Read *)r names:(Array<String *> *)names from:(UInteger)from
@@ -184,10 +176,7 @@
         t = [self.program partOf:t field:f];
         if (t.length == 0) { return nil; }
         if (![t hasPrefix:@"["]) { continue; }
-        UInteger from = 1; UInteger to = t.length;
-        while (from < to && t[from] == '+') { from += 1; }
-        while (to > from && t[to - 1] == ']') { to -= 1; }
-        String *of = [t substringFrom:from length:to - from];
+        String *of = [Ways held:t];
         Named *known = [self.program structNamed:of];
         if (!known) { return nil; }
         [r is:of]; [self along:r names:names from:k + 1];

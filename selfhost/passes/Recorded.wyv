@@ -10,7 +10,6 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Alike.wyv"
-#import "Grouped.wyv"
 
 /// Of `v.lastObject.count`: where the dictionaries are, what comes after, and which one it is
 @interface RecordEnd : Object
@@ -176,7 +175,7 @@
     if (!g) { return nil; }
     // this comes here twice
     if ([Ways is:g.rest in:@"row$items"]) { return nil; }
-    g.path = [Grouped items:g.path];
+    g.path = [GroupPath items:g.path];
     return g;
 }
 - (RecordEnd *)end:(String *)x
@@ -286,7 +285,7 @@
     if (e.kind == VarExpr && [Recorded isRecord:[self.scope held:e.name]]) { return e; }
     String *x = [self next:@"entry$"];
     Stmt *new = [Stmt make:RecordStmt name:x line:line]; new.type = held; new.flag = YES; [first addObject:new];
-    [first addObject:[Stmt set:[Grouped items:x] to:[self expression:[Recorded uncopied:e]] line:line]];
+    [first addObject:[Stmt set:[GroupPath items:x] to:[self expression:[Recorded uncopied:e]] line:line]];
     return [Ways variable:x];
 }
 /// Is it `cube[i][j]`, one of the rows of an array of arrays of arrays, which do not change?
@@ -474,7 +473,7 @@
     if (ways == p.before + 1) { [new.exprs addObject:[self made:p.held of:e line:s.line first:first]]; }
     else {
         if ([Recorded isKept:p.held] || ([Recorded isOfKept:p.held] && ways > p.before + 2)) { [self kept:s.line]; return YES; }
-        new.name = [Grouped items:s.name]; [new.exprs addObject:[self expression:e]];
+        new.name = [GroupPath items:s.name]; [new.exprs addObject:[self expression:e]];
     }
     [first addObject:new]; [self together:first line:s.line out:out];
     return YES;
@@ -517,7 +516,7 @@
                     Stmt *t = body[j]; BOOL isSaid = t.kind == GrowingStmt && [t.name isEqualToString:r] && ([t.type isEqualToString:@"frozen"] || [t.type isEqualToString:@"fixed"]);
                     if (!isSaid) { [rest addObject:t]; }
                 }
-                String *there = [Grouped items:one];
+                String *there = [GroupPath items:one];
                 [Bodies rename:rest from:0 by:^String *(String *x) { return [Ways name:x from:r to:there]; } loops:NO out:renamed];
                 [Bodies count:renamed by:^String *(String *x) { return [Ways name:x from:r to:there]; } out:counted];
                 [self statements:counted out:out];

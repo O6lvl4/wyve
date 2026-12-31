@@ -78,6 +78,13 @@
 - (UInt64)total:(String *)n;
 /// One call in a child process
 - (void)functionCase:(UInteger)k number:(UInt64)number shared:(BOOL)shared;
+- (void)findDims:(Fun *)f;
++ (MutableArray<PointerInC *> *)arraysOf:(Fun *)f shared:(BOOL)shared;
+- (Runner *)given:(Fun *)f arrays:(Array<PointerInC *> *)all length:(UInt64)len;
++ (PointerInC *)arrayFor:(String *)x in:(Array<PointerInC *> *)all;
++ (void)write:(PointerInC *)q of:(Memory *)m length:(UInt64)len into:(MutableString *)s;
++ (MutableArray<String *> *)arguments:(Fun *)f of:(Runner *)r arrays:(Array<PointerInC *> *)all;
+- (String *)edged:(Fun *)f texts:(Array<String *> *)texts arrays:(Array<PointerInC *> *)all before:(UInteger)before;
 - (String *)bodyFor:(Fun *)f name:(String *)name call:(String *)call given:(Runner *)r homes:(Array<PointerInC *> *)homes length:(UInt64)len;
 /// The same module, with what is hidden in it to be seen again: each function is called by itself.
 + (String *)opened:(String *)ir;
@@ -272,17 +279,53 @@
 }
 - (void)functionCase:(UInteger)k number:(UInt64)number shared:(BOOL)shared
 {
-    Fun *f = self.all[k].made; [self.dims removeAllObjects]; self.number = number; self.isSquare = NO; String *symbol = self.all[k].symbol;
+    Fun *f = self.all[k].made; self.number = number; String *symbol = self.all[k].symbol; [self findDims:f];
+    UInt64 most = 0; for (NamePair b in f.bounds) { UInt64 n = [self total:b.second]; if (n > most) { most = n; } }
+    UInt64 len = most + 32 + f.params.count; MutableArray<PointerInC *> *all = [Oracle arraysOf:f shared:shared]; Runner *r = [self given:f arrays:all length:len];
+    // one C array per place, of structs where the pointer is to structs
+    MutableArray<PointerInC *> *homes = [MutableArray array]; MutableString *s = [MutableString string]; [s appendString:@"  {\n"];
+    for (PointerInC *q in all) { BOOL isKnown = NO; for (PointerInC *h in homes) { if (h.array == q.array) { isKnown = YES; } } if (!isKnown) { [homes addObject:q]; } }
+    for (PointerInC *q in homes) { [Oracle write:q of:r.memory length:len into:s]; }
+    MutableArray<String *> *texts = [Oracle arguments:f of:r arrays:all]; MutableArray<String *> *edges = [MutableArray array];
+    // the same call with arrays of just the length that `@bounds` gives, where one step further stops the program
+    BOOL hasEdges = NO; for (NamePair b in f.bounds) { if ([Oracle arrayFor:b.first in:all]) { hasEdges = YES; } }
+    if (hasEdges && !shared) { for (UInteger before = 0; before < 2; before++) { [edges addObject:[String stringWithFormat:@"%@(%@);", symbol, [self edged:f texts:texts arrays:all before:before]]]; } }
+    String *call = [String stringWithFormat:@"%@(%@)", symbol, [texts componentsJoinedByString:@", "]]; String *name = [String stringWithFormat:@"%@ case %llu%@", symbol, number, shared ? @" overlapping" : @""];
+    [r call:k deep:300 count:f.params.count]; if (r.isLate && !r.cells.wrong) { self.unfinished += 1; return; }
+    BOOL traps = r.cells.wrong; String *hush = self.prints ? @"hush(); " : @""; int code = traps ? 42 : 0;
+    // the model does not say what was printed before a trap
+    String *body = traps ? [String stringWithFormat:@"%@%@;", hush, call] : [self bodyFor:f name:name call:call given:r homes:homes length:len];
+    [s appendFormat:@"    fflush(stdout); pid_t pid = fork();\n    if (!pid) { int bad = 0; catch(); %@ fflush(stdout); _exit(bad != 0); }\n    bad += verdict(\"%@\", pid, %d);\n", body, name, code];
+    if (edges.count > 0) {
+        // one that traps is over with the first call
+        String *calls = traps ? edges[(UInteger)(number % 2)] : [edges componentsJoinedByString:@" "];
+        [s appendFormat:@"    fflush(stdout); pid = fork();\n    if (!pid) { catch(); %@%@ _exit(0); }\n    bad += verdict(\"%@, with nothing beside the arrays\", pid, %d);\n", hush, calls, name, code];
+    }
+    [s appendString:@"  }\n"]; [self.cases addObject:[s copy]]; self.runs += 1; if (traps) { self.traps += 1; }
+}
+/// The names in the bounds of `f`, which say how long its arrays are
+- (void)findDims:(Fun *)f
+{
+    [self.dims removeAllObjects]; self.isSquare = NO;
     for (NamePair b in f.bounds) {
         NamePair two = [Ready factors:b.second]; if (two.second.length == 0) { if (![self.dims containsObject:b.second]) { [self.dims addObject:b.second]; } continue; }
         self.isSquare = YES; if (![self.dims containsObject:two.first]) { [self.dims addObject:two.first]; } if (![self.dims containsObject:two.second]) { [self.dims addObject:two.second]; }
     }
-    UInt64 most = 0; for (NamePair b in f.bounds) { UInt64 n = [self total:b.second]; if (n > most) { most = n; } }
-    UInt64 len = most + 32 + f.params.count; MutableArray<PointerInC *> *all = [PointerInC of:f]; Int64 free = 0;
+}
+/// The arrays that `f` takes, and where each is: with `shared` they overlap where they may
++ (MutableArray<PointerInC *> *)arraysOf:(Fun *)f shared:(BOOL)shared
+{
+    MutableArray<PointerInC *> *all = [PointerInC of:f]; Int64 free = 0;
     for (UInteger i = 0; i < all.count; i++) {
         PointerInC *q = all[i]; if (shared && !q.isAlone) { q.array = 0; q.at = 16 + free; } else { q.array = i + 1; q.at = 16; }
         if (!q.isAlone) { free += 1; }
     }
+    return all;
+}
+/// All that `f` is passed, and what is in the arrays
+- (Runner *)given:(Fun *)f arrays:(Array<PointerInC *> *)all length:(UInt64)len
+{
+    UInt64 number = self.number;
     Runner *r = [[Runner alloc] init]; r.tables = self.tables; Memory *m = r.memory; for (UInteger i = 0; i < (all.count + 1) * 32 + 1; i++) { [m.blocks addObject:[Chunk new]]; }
     for (UInteger i = 0; i < f.params.count; i++) {
         Param *p = f.params[i]; UInt64 seed = (UInt64)i + 1 + number * 31;
@@ -296,50 +339,50 @@
         if (!m.blocks[l.block].isThere) { [m fill:l.block length:len]; for (UInt64 j = 0; j < len; j++) { [m put:[Samples cell:p.number seed:((UInt64)l.block + 1) * 100003 + number * 7919 + j] at:(MemoryPlace){.block = l.block, .at = (Int64)j}]; } }
         [r.passed addObject:(PassedOn){.isPointer = YES, .spot = l}];
     }
-    // one C array per place, of structs where the pointer is to structs
-    MutableArray<PointerInC *> *homes = [MutableArray array]; MutableString *s = [MutableString string]; [s appendString:@"  {\n"];
-    for (PointerInC *q in all) { BOOL isKnown = NO; for (PointerInC *h in homes) { if (h.array == q.array) { isKnown = YES; } } if (!isKnown) { [homes addObject:q]; } }
-    for (PointerInC *q in homes) {
-        [s appendFormat:@"    static __attribute__((aligned(16))) %@ b%zu[] = {", [q structure], q.array];
-        for (UInt64 i = 0; i < len; i++) {
-            [s appendString:i > 0 ? @",{" : @"{"];
-            for (UInteger j = 0; j < q.fields.count; j++) { MemoryPlace l = (MemoryPlace){.block = q.array * 32 + j + 1, .at = (Int64)i}; [s appendFormat:@"%@.f%zu=%lluull", j > 0 ? @"," : @"", j, [m has:l] ? [m at:l] : 0]; }
-            [s appendString:@"}"];
-        }
-        [s appendString:@"};\n"];
+    return r;
+}
+/// The one that begins with the parameter `x`, or `nil`: the fields of a struct after the first are no arguments in C
++ (PointerInC *)arrayFor:(String *)x in:(Array<PointerInC *> *)all
+{
+    for (PointerInC *q in all) { if ([q.fields[0].name isEqualToString:x]) { return q; } }
+    return nil;
+}
+/// The array in C, with what is in it
++ (void)write:(PointerInC *)q of:(Memory *)m length:(UInt64)len into:(MutableString *)s
+{
+    [s appendFormat:@"    static __attribute__((aligned(16))) %@ b%zu[] = {", [q structure], q.array];
+    for (UInt64 i = 0; i < len; i++) {
+        [s appendString:i > 0 ? @",{" : @"{"];
+        for (UInteger j = 0; j < q.fields.count; j++) { MemoryPlace l = (MemoryPlace){.block = q.array * 32 + j + 1, .at = (Int64)i}; [s appendFormat:@"%@.f%zu=%lluull", j > 0 ? @"," : @"", j, [m has:l] ? [m at:l] : 0]; }
+        [s appendString:@"}"];
     }
-    MutableArray<String *> *texts = [MutableArray array]; MutableArray<UInteger> *spots = [MutableArray array]; MutableArray<UInteger> *which = [MutableArray array];
+    [s appendString:@"};\n"];
+}
+/// The arguments as C has them
++ (MutableArray<String *> *)arguments:(Fun *)f of:(Runner *)r arrays:(Array<PointerInC *> *)all
+{
+    MutableArray<String *> *texts = [MutableArray array];
     for (UInteger i = 0; i < f.params.count; i++) {
         PassedOn v = r.passed[i];
-        if (v.isPointer) {
-            for (UInteger j = 0; j < all.count; j++) { if ([all[j].fields[0].name isEqualToString:f.params[i].name]) { [spots addObject:texts.count]; [which addObject:j]; [texts addObject:[String stringWithFormat:@"(void*)(b%zu + %lld)", all[j].array, all[j].at]]; break; } }
-        }
+        if (v.isPointer) { PointerInC *q = [Oracle arrayFor:f.params[i].name in:all]; if (q) { [texts addObject:[String stringWithFormat:@"(void*)(b%zu + %lld)", q.array, q.at]]; } }
         else if (v.type == FloatNumber) { [texts addObject:[String stringWithFormat:@"bits(%lluu)", v.value]]; }
         else if (v.type == DoubleNumber) { [texts addObject:[String stringWithFormat:@"dbits(%lluull)", v.value]]; }
         else { [texts addObject:[String stringWithFormat:@"(%@)%lluull", [HeaderText nameOf:v.type], v.value]]; }
     }
-    BOOL hasEdges = NO; MutableArray<String *> *edges = [MutableArray array];
-    // the same call with arrays of just the length that `@bounds` gives, where one step further stops the program
-    for (UInteger before = 0; before < 2 && !shared; before++) {
-        MutableArray<String *> *own = [texts mutableCopy];
-        for (UInteger j = 0; j < spots.count; j++) {
-            PointerInC *q = all[which[j]];
-            for (NamePair b in f.bounds) { if ([b.first isEqualToString:q.fields[0].name]) { hasEdges = YES; own[spots[j]] = [String stringWithFormat:@"edge(b%zu + %lld, %llu * sizeof *b%zu, %zu)", q.array, q.at, [self total:b.second], q.array, before]; break; } }
-        }
-        [edges addObject:[String stringWithFormat:@"%@(%@);", symbol, [own componentsJoinedByString:@", "]]];
+    return texts;
+}
+/// The same with each array that has a bound at the edge of what may be touched, `before` it or after it
+- (String *)edged:(Fun *)f texts:(Array<String *> *)texts arrays:(Array<PointerInC *> *)all before:(UInteger)before
+{
+    MutableArray<String *> *own = [MutableArray array];
+    for (Param *p in f.params) {
+        PointerInC *q = p.isPointer ? [Oracle arrayFor:p.name in:all] : nil;
+        if (p.isPointer && !q) { continue; }
+        String *text = texts[own.count];
+        if (q) { for (NamePair b in f.bounds) { if ([b.first isEqualToString:p.name]) { text = [String stringWithFormat:@"edge(b%zu + %lld, %llu * sizeof *b%zu, %zu)", q.array, q.at, [self total:b.second], q.array, before]; break; } } }
+        [own addObject:text];
     }
-    String *call = [String stringWithFormat:@"%@(%@)", symbol, [texts componentsJoinedByString:@", "]]; String *name = [String stringWithFormat:@"%@ case %llu%@", symbol, number, shared ? @" overlapping" : @""];
-    [r call:k deep:300 count:f.params.count]; if (r.isLate && !r.cells.wrong) { self.unfinished += 1; return; }
-    BOOL traps = r.cells.wrong; String *hush = self.prints ? @"hush(); " : @""; int code = traps ? 42 : 0;
-    // the model does not say what was printed before a trap
-    String *body = traps ? [String stringWithFormat:@"%@%@;", hush, call] : [self bodyFor:f name:name call:call given:r homes:homes length:len];
-    [s appendFormat:@"    fflush(stdout); pid_t pid = fork();\n    if (!pid) { int bad = 0; catch(); %@ fflush(stdout); _exit(bad != 0); }\n    bad += verdict(\"%@\", pid, %d);\n", body, name, code];
-    if (hasEdges) {
-        // one that traps is over with the first call
-        String *calls = traps ? edges[(UInteger)(number % 2)] : [String stringWithFormat:@"%@ %@", edges[0], edges[1]];
-        [s appendFormat:@"    fflush(stdout); pid = fork();\n    if (!pid) { catch(); %@%@ _exit(0); }\n    bad += verdict(\"%@, with nothing beside the arrays\", pid, %d);\n", hush, calls, name, code];
-    }
-    [s appendString:@"  }\n"]; [self.cases addObject:[s copy]]; self.runs += 1; if (traps) { self.traps += 1; }
+    return [own componentsJoinedByString:@", "];
 }
 - (String *)bodyFor:(Fun *)f name:(String *)name call:(String *)call given:(Runner *)r homes:(Array<PointerInC *> *)homes length:(UInt64)len
 {

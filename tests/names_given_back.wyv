@@ -1,0 +1,21 @@
+static String *const names[] = {@"one", @"two", @"three"};
+@interface T
++ (String *)at:(int)n;
++ (String *)copyAt:(int)n;
++ (String *)held:(int)n;
++ (String *)either:(int)n with:(String *)other;
++ (String *)through:(int)n;
+@end
+@implementation T
++ (String *)at:(int)n { return names[n]; }
++ (String *)copyAt:(int)n { return [names[n] copy]; }
++ (String *)held:(int)n { String *s = names[n]; return s; }
++ (String *)either:(int)n with:(String *)other { return n < 3 ? names[n] : other; }
++ (String *)through:(int)n { return [T at:n]; }
+@end
+int main(void)
+{
+    for (int i = 0; i < 3; i++) { Log(@"%@ %@ %@ %@ %@", [T at:i], [T copyAt:i], [T held:i], [T either:i with:@"x"], [T through:i]); }
+    Log(@"%@", [T either:7 with:@"other"]);
+    return 0;
+}

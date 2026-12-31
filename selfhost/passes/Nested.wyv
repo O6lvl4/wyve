@@ -39,13 +39,10 @@
 @property UInteger count;
 + (void)run:(Flat *)p;
 + (BOOL)isRow:(String *)type;
-/// `Ball` of `[+Ball]`
-+ (String *)held:(String *)type;
 + (BOOL)isNew:(Expr *)e;
 - (BOOL)isMany:(String *)x;
 - (RowPath *)split:(String *)x;
 - (RowPath *)whole:(Expr *)e;
-- (Expr *)way:(String *)x with:(Array<Expr *> *)ways;
 - (Expr *)expression:(Expr *)e line:(UInteger)line;
 - (Expr *)places:(Expr *)e line:(UInteger)line;
 - (Expr *)made:(String *)row of:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
@@ -60,13 +57,6 @@
 @end
 @implementation Nested
 + (BOOL)isRow:(String *)type { return [type hasPrefix:@"Wyve$Row_"] || [type hasPrefix:@"Wyve$KeptRow_"]; }
-+ (String *)held:(String *)type
-{
-    UInteger from = 1; UInteger to = type.length;
-    while (from < to && type[from] == '+') { from += 1; }
-    while (to > from && type[to - 1] == ']') { to -= 1; }
-    return [type substringFrom:from length:to - from];
-}
 /// `[MutableArray array]`
 + (BOOL)isNew:(Expr *)e
 {
@@ -86,7 +76,7 @@
         if (type.length == 0) { return nil; }
         path = [String stringWithFormat:@"%@.%@", path, parts[k]];
         if (![type hasPrefix:@"["]) { continue; }
-        String *of = [Nested held:type];
+        String *of = [Ways held:type];
         if ([Nested isRow:of]) {
             f.path = path; f.row = of; f.changes = [type hasPrefix:@"[+"]; f.rest = path.length < x.length ? [x substringFromIndex:path.length + 1] : @"";
             return f;
@@ -108,30 +98,6 @@
     RowPath *f = [self split:w.name];
     if (!f) { return nil; }
     return f.rest.length == 0 && f.many && f.before == w.subscripts.count ? f : nil;
-}
-/// `ps[i].leaves[j].rows` for `ps.leaves.rows` with these subscripts, or nil if each does not have its place
-- (Expr *)way:(String *)x with:(Array<Expr *> *)ways
-{
-    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope; UInteger used = 0;
-    if (![scope knows:parts[0]]) { return nil; }
-    String *type = [scope held:parts[0]]; Expr *e = [Ways variable:parts[0]]; BOOL isKeyed = [type hasPrefix:@"dictionary "];
-    if (isKeyed || [type hasPrefix:@"[]"]) {
-        type = isKeyed ? [Holds valueIn:[type substringFromIndex:11]] : [type substringFromIndex:2];
-        if (ways.count == 0) { return nil; }
-        e = [[Expr make:IndexExpr name:parts[0]] with:ways[0]]; used = 1;
-    }
-    for (UInteger k = 1; k < parts.count; k++) {
-        if ([type hasPrefix:@"["]) {
-            type = [Nested held:type];
-            if (used == ways.count) { return nil; }
-            if (e.kind == VarExpr) { e = [[Expr make:IndexExpr name:e.name] with:ways[used]]; } else { e = [[Expr send:@"#character:" to:e] with:ways[used]]; }
-            used += 1;
-        }
-        type = [self.program partOf:type field:parts[k]];
-        if (type.length == 0) { return nil; }
-        e = [Ways field:parts[k] of:e];
-    }
-    return used == ways.count ? e : nil;
 }
 - (Expr *)expression:(Expr *)e line:(UInteger)line
 {
@@ -270,7 +236,7 @@
             return YES;
         }
         // `ps[i].leaves[j].rows = …`
-        Expr *way = [self way:x with:i.parts];
+        Expr *way = [Holds way:x with:i.parts in:self.scope of:self.program];
         if (!way || f.rest.length > 0 || i.parts.count != f.before) { [self.program unsupported:@"this, so many arrays down: put the element in a variable first, and then back" line:line]; return YES; }
         Expr *to = [self places:way line:line];
         if (isSame && to.kind == SendExpr) {

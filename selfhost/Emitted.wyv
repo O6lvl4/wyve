@@ -6,10 +6,12 @@
 // In Rattle a block is a list of instructions first, and then text. Here the text is written at once: `value:` writes what works a value out, and
 // gives back what it is called.
 
+#import "Telling.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "Looping.wyv"
 #import "Functions.wyv"
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
@@ -113,6 +115,8 @@
 typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 
 @interface Emitted : Object
+/// No notes for `wyvec why` now
+@property BOOL isQuiet;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
 @property BOOL isX86;
@@ -159,6 +163,18 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// Its text, or `@""` if there is something in it that is not written in Wyve yet
 - (String *)function:(Fun *)f;
 - (String *)text:(Fun *)f tells:(BOOL)tells;
+/// The constants of the function, and its first line
+- (void)head:(Fun *)f params:(Array<String *> *)params onUnit:(BOOL)onUnit into:(MutableString *)s;
+/// The arrays that can grow, each as three words that the caller has
+- (void)findHands;
+/// A place on the stack for each variable, buffer and name of an array
+- (void)placeLocals:(Fun *)f;
+/// The same for what is kept when a pool closes, and for what calls give back
+- (void)placePools;
+/// Asks whether a product of matrices goes another way
+- (void)guard:(Tiled *)tiled of:(Fun *)f given:(String *)given onUnit:(BOOL)onUnit;
+/// The lengths that are products of two, worked out once
+- (void)multiplySizes:(Fun *)f;
 /// The same, where it is defined and not only repeated to be put in place, with `marks` that are numbered from `first` on
 - (String *)definition:(Fun *)f marks:(UInteger)first;
 - (BOOL)asksMarks:(Fun *)f;
@@ -202,8 +218,6 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// Is it at most one statement, after which it goes on?
 + (BOOL)goesOn:(Array<Code *> *)all;
 + (UInteger)pools:(Array<Code *> *)each;
-+ (UInteger)weight:(Val *)v;
-+ (UInteger)weightOf:(Array<Code *> *)each;
 + (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each;
 + (void)places:(Fun *)f homes:(Homes *)h into:(MutableArray<ArrayPlace> *)out;
 + (UInteger)part:(String *)x of:(Array<ArrayPlace> *)places;
@@ -319,34 +333,6 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
 }
 + (UInteger)pools:(Array<Code *> *)each { UInteger most = 0; for (Code *c in each) { if (c.kind == OpenCode) { most = MAX(most, c.level + 1); } } return most; }
-+ (UInteger)weight:(Val *)v
-{
-    UInteger n = 1;
-    switch (v.kind) {
-        case BinVal: case CmpVal: n = 3; break;
-        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
-        case LoadVal: n = 5; break;
-        case EightVal: n = 12; break;
-        case RunVal: n = 40; break;
-        // the second array counts as what is loaded
-        case ApartVal: n = v.parts.count > 2 ? 35 : 40; break;
-        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
-    }
-    for (Val *p in v.parts) { n += [Spelled weight:p]; }
-    return n;
-}
-/// About how much there is to compile
-+ (UInteger)weightOf:(Array<Code *> *)each
-{
-    UInteger n = 0;
-    for (Code *c in each) {
-        if (c.kind == PackedCode) { n += 60; continue; }
-        for (Val *v in c.values) { if (c.kind != AllocCode) { n += [Spelled weight:v]; } }
-        n += c.kind == IfCode || c.kind == WhileCode ? 3 : c.kind == SetCode || c.kind == GiveCode ? 1 : 5;
-        if (c.kind == CallCode) { for (Argument *a in c.call.args) { n += [Spelled weight:a.value] + 2; } n += 4 * c.call.checks.count; }
-    }
-    return n;
-}
 /// Does it get a copy of itself to call? Small ones do that call themselves.
 + (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each
 {
@@ -355,7 +341,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (c.kind == BytesCode || c.kind == OpenCode) { return NO; }
         if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { again = YES; }
     }
-    return again && f.buffers.count == 0 && f.accel == 0 && !f.isTask && !f.isMarked && [Spelled weightOf:each] <= 80;
+    return again && f.buffers.count == 0 && f.accel == 0 && !f.isTask && !f.isMarked && [Coded weightOf:each] <= 80;
 }
 /// The arrays that `f` gets by their places. From three on that it can grow, a function gets for each only the place where the caller keeps it:
 /// three values in and three back for each are more than there are registers.
@@ -567,8 +553,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *a = @""; String *b = @""; String *c = @"";
     if ([Emitted isFromEnd:v]) {
         // `n - 1 - i`: that neither is below 0 is one question, whether `i` is below `n`
-        Val *last = v.parts[0]; a = [self value:last.parts[0]]; String *k = [self result]; c = [self tag];
-        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]];
+        Val *last = v.parts[0]; a = [self value:last.parts[0]]; [self noteOf:last]; String *k = [self result]; c = [self tag];
+        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]]; [self noteOf:v];
         String *left = [self result]; String *where = [self tag];
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
         [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
@@ -577,7 +563,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
-    String *d = [self result]; String *tag = [self tag]; Number t = v.type; String *ty = [Spelled type:t];
+    [self noteOf:v]; String *d = [self result]; String *tag = [self tag]; Number t = v.type; String *ty = [Spelled type:t];
     switch (v.kind) {
         case VarVal: [self line:[String stringWithFormat:@"%@ = load %@, ptr %@", d, ty, [Spelled slot:t name:v.name]]]; break;
         case LitVal: break;
@@ -773,6 +759,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// How far so many numbers are from 0, or from those of a second array, added up
 - (String *)apart:(Val *)v;
 - (void)part:(Code *)c;
+- (void)note:(String *)what;
+- (void)noteOf:(Val *)v;
+- (void)noteRoom:(String *)x;
 - (void)hand:(Code *)c;
 /// Frees the buffers that are not on the stack.
 - (void)frees;
@@ -865,6 +854,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     UInteger l = self.label; MutableArray<String *> *given = [MutableArray array];
     for (Argument *a in c.args) { String *v = [self value:a.value]; [given addObject:v]; }
+    if (self.f.isMarked) { [self note:c.checks.count == 0 ? @"" : [String stringWithFormat:@"`%@` gets as much of each array as it asks for", [c.symbol stringByReplacingOccurrencesOfString:@"$" withString:@"."]]]; }
     [self checks:c given:given];
     MutableArray<Taken> *backs = [MutableArray array]; for (Taken t in c.takes) { if ([self.homes isFirst:t.name]) { [backs addObject:t]; } }
     MutableArray<String *> *texts = [MutableArray array];
@@ -985,9 +975,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     [self begin:s]; [self ask:c];
     switch (c.kind) {
-        case SetCode: { String *v = [self value:c.values[0]]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
+        case SetCode: { String *v = [self value:c.values[0]]; [self note:@""]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
         case StoreCode: {
-            String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
+            String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; if (self.f.isMarked) { [self note:[Telling isThere:c.name at:c.values[0]]]; } String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
             if (c.type == BoolNumber) {
                 [self line:[String stringWithFormat:@"%%.y%@ = zext i1 %@ to i8", tag, v]];
                 [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1", tag, tag]];
@@ -1011,10 +1001,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case HandCode: [self hand:c]; return;
         case CallCode: [self call:c.call next:e]; return;
         case NameCode:
+            [self note:@""];
             if ([self.homes isFirst:c.name]) { NamePair p = [self fetch:c.of length:c.limit tag:[self tag]]; [self keep:[self.homes base:c.name] start:p.first length:p.second]; }
             break;
         case AllocCode: {
-            String *n = [self value:c.values[0]];
+            String *n = [self value:c.values[0]]; [self noteRoom:c.name];
             // the fields of an array of structs come from one allocation, made for the first
             if (![self.homes isFirst:c.name]) { break; }
             String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
@@ -1024,8 +1015,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self keep:[self.homes base:c.name] start:[@"%.d" stringByAppendingString:tag] length:n];
             break;
         }
-        case BytesCode: [self keep:c.name start:[String stringWithFormat:@"@%@%@", self.f.symbol, [self literal:c.name bytes:c.bytes]] length:[String stringWithFormat:@"%zu", c.bytes.count]]; break;
+        case BytesCode: [self note:@""]; [self keep:c.name start:[String stringWithFormat:@"@%@%@", self.f.symbol, [self literal:c.name bytes:c.bytes]] length:[String stringWithFormat:@"%zu", c.bytes.count]]; break;
         case JoinCode: {
+            [self noteRoom:c.name];
             String *tag = [self tag]; String *n = [Spelled length:c.limit]; String *m = [Spelled length:c.other]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%%.y%@ = add i64 %@, %@", tag, n, m]];
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.y%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
@@ -1036,8 +1028,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self keep:c.name start:[@"%.d" stringByAppendingString:tag] length:[@"%.y" stringByAppendingString:tag]];
             break;
         }
-        case GrowCode: if ([self.homes isFirst:c.name]) { [self grow:c]; } break;
+        case GrowCode: [self noteRoom:c.name]; if ([self.homes isFirst:c.name]) { [self grow:c]; } break;
         case AssumeCode: {
+            if ([c.name hasPrefix:@"@"]) { [self line:[@"; " stringByAppendingString:c.name]]; break; }
+            [self note:@""];
             String *tag = [self tag];
             [self line:[String stringWithFormat:@"%%.a%@ = load i64, ptr %@", tag, [Spelled word:c.name]]];
             [self line:[String stringWithFormat:@"%%.b%@ = load i64, ptr %@", tag, [Spelled word:c.of]]];
@@ -1045,8 +1039,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
         }
-        case OpenCode: [self open:c]; break;
-        case CloseCode: [self close:c]; break;
+        case OpenCode: [self note:@""]; [self open:c]; break;
+        case CloseCode: [self note:@""]; [self close:c]; break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1084,7 +1078,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     BOOL hasOther = v.parts.count > 2; Val *other = v.parts[1]; String *a = [self value:v.parts[0]]; String *b = @"";
     if (hasOther) { b = [self value:other.parts[0]]; }
-    String *m = [self value:v.parts[v.parts.count - 1]]; String *d = [self result]; String *tag = [self tag]; [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
+    String *m = [self value:v.parts[v.parts.count - 1]]; [self note:@""]; String *d = [self result]; String *tag = [self tag]; [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
     if (!hasOther) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_from_0(ptr %%.p%@, i64 %@)", d, tag, m]]; return d; }
     String *second = [tag stringByAppendingString:@".b"]; [self index:IntNumber of:other.name length:other.limit at:b tag:second];
     [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_apart(ptr %%.p%@, ptr %%.p%@, i64 %@)", d, tag, second, m]];
@@ -1131,8 +1125,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (Typed b in self.binds) { String *x = [self.homes base:b.name]; if (b.level > c.level && ![gone containsObject:x]) { [gone addObject:x]; } }
     for (String *x in gone) { [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]]; }
 }
+/// What an instruction checks stands above it, for `wyvec why`.
+- (void)note:(String *)what { if (self.f.isMarked && !self.isQuiet) { [self line:[@"; ?" stringByAppendingString:what]]; } }
+- (void)noteOf:(Val *)v { if (self.f.isMarked) { [self note:[Telling asks:v]]; } }
+- (void)noteRoom:(String *)x { if (self.f.isMarked) { [self note:[String stringWithFormat:@"there is memory for `%@`", [Telling name:x]]]; } }
 - (void)part:(Code *)c
 {
+    if (self.f.isMarked) { [self note:[String stringWithFormat:@"what is returned lies within `%@`", [Telling name:c.name]]]; }
     UInteger l = self.label; NamePair p = [self fetch:c.name length:c.limit tag:[String stringWithFormat:@"%zu.r", l]];
     [self line:[String stringWithFormat:@"%%.off%zu = load i64, ptr %@", l, [Spelled word:c.of]]];
     [self line:[String stringWithFormat:@"%%.n%zu = load i64, ptr %@", l, [Spelled word:c.amount]]];
@@ -1209,7 +1208,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [self line:[String stringWithFormat:@"store [%zu x %@] zeroinitializer, ptr %@", fixed, h ? [Spelled record:h.record] : [Spelled stored:b.type], name]];
         return;
     }
-    self.label = l; self.count = 0; self.registers = 0; String *n = [self value:b.count]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", size, n]];
+    if (self.f.isMarked) { [self line:[String stringWithFormat:@"; @%zu", self.f.line]]; [self noteRoom:b.name]; self.isQuiet = YES; }
+    self.label = l; self.count = 0; self.registers = 0; String *n = [self value:b.count]; self.isQuiet = NO; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", size, n]];
     [self line:[String stringWithFormat:@"%%.b%zu = icmp uge i64 %@, 4611686018427387904", l, size]]; [self guard:[String stringWithFormat:@"%%.b%zu", l] tag:[String stringWithFormat:@"b%zu", l]];
     // one element more, so that an empty buffer still has an address
     [self line:[String stringWithFormat:@"%%.m%zu = add i64 %@, 1", l, size]];
@@ -1566,7 +1566,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if ([self startsTwice:f]) { String *plain = [self text:f tells:NO]; return [Copied atStart:plain]; }
     MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
     if (![Spelled isTwice:f each:each]) {
-        String *text = [self text:f tells:YES]; BOOL isAny = self.isX86 && !self.isMasked && f.accel == NoAccel && text.length > 0;
+        String *text = [self text:f tells:YES]; BOOL isAny = self.isX86 && !self.isMasked && !f.isMarked && f.accel == NoAccel && text.length > 0;
         return isAny && [self asksMarks:f] ? [Copied widths:text symbol:f.symbol] : text;
     }
     UInteger calls = 0; for (Code *c in each) { if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { calls += 1; } }
@@ -1577,13 +1577,53 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)text:(Fun *)f tells:(BOOL)tells
 {
     self.marks = [MutableArray array];
-    // what `wyvec why` tells
-    if (f.isMarked) { return @""; }
     Tiled *tiled = f.accel == 3 || (self.hasUnit && f.accel > 0 && f.accel < 3) ? [Tiled of:f] : nil; BOOL onUnit = tiled && self.hasUnit; String *list = @""; String *given = @"";
     [self look:f]; MutableArray<String *> *params = [MutableArray array]; UInteger hands = 0;
     for (Param *p in f.params) { if ([Spelled part:[self.homes base:p.name] of:self.places] == 0) { String *x = [self parameter:p]; if (x.length > 0) { [params addObject:x]; } } }
     for (NamePair h in f.hands) { if ([self.homes isFirst:h.first]) { [params addObject:[String stringWithFormat:@"ptr noalias %%.hand.%zu", hands]]; hands += 1; } }
     MutableString *s = [MutableString string]; [s appendFormat:@"\n; function %@ [%@]\n", f.interface, f.selector];
+    [self head:f params:params onUnit:onUnit into:s];
+    if (f.isTask) { String *b = [Waiting begins:f]; [s appendString:b]; }
+    String *load = [Spelled wholeLoad:f.symbol]; if (load.length > 0) { [s appendString:load]; return [s copy]; }
+    if (self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderOfFew_"]) { String *few = [Copied few]; [s appendString:few]; return [s copy]; }
+    [self findHands]; [self placeLocals:f]; [self placePools];
+    if (tiled) {
+        MutableArray<String *> *all = [MutableArray array]; for (Param *p in f.params) { [all addObject:[String stringWithFormat:@"%@ %%%@", [Spelled isValue:p] ? [Spelled passed:p.number] : @"ptr", p.name]]; }
+        given = [all componentsJoinedByString:@", "]; list = [params componentsJoinedByString:@", "]; [self guard:tiled of:f given:given onUnit:onUnit];
+    }
+    if (!self.isAlone && f.accel > 3 && [Matrix isMarks:f]) { Scanned *u = [Scanned marksOf:f by:self]; Array<String *> *once = [u allAtOnce]; for (String *l in once) { [self line:l]; } }
+    // up to here it is where things are, and from here on what is done
+    UInteger start = self.lines.count; [self multiplySizes:f];
+    UInteger top = 2 + [Spelled labels:f.body];
+    for (UInteger i = 0; i < f.buffers.count; i++) { [self buffer:f.buffers[i] label:top + i]; }
+    [self jump:0]; [self begin:1];
+    // where it falls off the end
+    if (f.gives == NoNumber && f.givesArray == NoNumber && f.hands.count == 0) { [self frees]; [self line:@"ret void"]; } else { [self line:@"br label %.trap"]; }
+    self.labels = 2; [self put:f.body from:0 to:1]; [self ended]; if (tells) { [self tell]; }
+    for (UInteger i = 0; i < self.blocks.count; i++) { String *w = self.blocks[i].said; if (w.length > 0) { [self end:i with:w]; } }
+    // on vectors, with the marks that the loop would have
+    if (f.accel > 3 && [Matrix isScan:f] && ![Matrix isMarks:f]) {
+        Scanned *u = [Scanned of:f by:self]; String *body = [u text]; String *rest = [u rest]; [s appendString:body]; [s appendString:@"}\n"]; [s appendString:rest]; return [s copy];
+    }
+    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
+        Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
+    }
+    UInteger plain = f.isTask ? start : self.lines.count;
+    for (UInteger i = 0; i < plain; i++) { String *l = self.lines[i]; if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+    if (f.isTask) {
+        MutableArray<String *> *body = [MutableArray array]; for (UInteger i = start; i < self.lines.count; i++) { [body addObject:self.lines[i]]; }
+        String *task = [Waiting task:f lines:body writer:self]; if (task.length == 0) { return @""; }
+        [s appendString:task];
+    }
+    [s appendString:@".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"];
+    if (tiled) {
+        if (f.accel == 3) { String *few = [Tiles smallText:tiled params:list]; [s appendString:few]; }
+        String *more = onUnit ? [Tiles unitText:tiled params:list given:given] : [Tiles text:tiled params:list]; [s appendString:more];
+    }
+    return [s copy];
+}
+- (void)head:(Fun *)f params:(Array<String *> *)params onUnit:(BOOL)onUnit into:(MutableString *)s
+{
     for (Buffer *b in f.buffers) { if (b.bytes.count > 0) { String *c = [self constant:b.name bytes:b.bytes size:[Spelled bytes:b.type]]; [s appendString:c]; } }
     for (LiteralBytes *l in self.literals) { String *c = [self constant:[self literal:l.name bytes:l.bytes] bytes:l.bytes size:1]; [s appendString:c]; }
     String *gives = f.givesArray != NoNumber ? @"{ptr, i64}" : [Spelled returned:f.gives];
@@ -1597,9 +1637,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         onUnit ? @"\"target-features\"=\"+sme\" " : isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         self.isX86 ? @"align 64 " : @""];
-    if (f.isTask) { String *b = [Waiting begins:f]; [s appendString:b]; }
-    String *load = [Spelled wholeLoad:f.symbol]; if (load.length > 0) { [s appendString:load]; return [s copy]; }
-    if (self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderOfFew_"]) { String *few = [Copied few]; [s appendString:few]; return [s copy]; }
+}
+- (void)findHands
+{
     for (ArrayPlace p in self.places) {
         [self line:[String stringWithFormat:@"%%.in.%@ = load ptr, ptr %%.hand.%zu", p.name, p.at]];
         [self line:[String stringWithFormat:@"%%.room.%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 1", p.name, p.at]];
@@ -1607,6 +1647,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [self line:[String stringWithFormat:@"%%.had.%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 2", p.name, p.at]];
         [self line:[String stringWithFormat:@"%%.had.%@ = load i64, ptr %%.had.%@.p", p.name, p.name]];
     }
+}
+- (void)placeLocals:(Fun *)f
+{
     for (Buffer *b in f.buffers) {
         UInt64 n = [self.homes isFirst:b.name] ? [self onStack:b] : 0; FieldHome *h = self.homes.all[b.name];
         if (n > 0) { [self line:[String stringWithFormat:@"%%%@ = alloca [%zu x %@], align 16", [self.homes base:b.name], n, h ? [Spelled record:h.record] : [Spelled stored:b.type]]]; }
@@ -1636,6 +1679,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [bound addObject:x]; [self line:[String stringWithFormat:@"%%.ptr.%@ = alloca ptr", x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]];
         [self line:[String stringWithFormat:@"%%.len.%@ = alloca i64", x]]; [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]];
     }
+}
+- (void)placePools
+{
     UInteger pools = [Spelled pools:self.each];
     for (UInteger k = 0; k < pools; k++) {
         [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
@@ -1647,46 +1693,20 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInteger most = 0;
     for (Code *c in self.each) { if (c.kind == CallCode) { UInteger n = 0; for (Taken t in c.call.takes) { if ([self.homes isFirst:t.name]) { n += 1; } } most = MAX(most, n); } }
     for (UInteger j = 0; j < most; j++) { [self line:[String stringWithFormat:@"%%.back.%zu = alloca {ptr, i64, i64}", j]]; }
-    if (tiled) {
-        MutableArray<String *> *all = [MutableArray array]; for (Param *p in f.params) { [all addObject:[String stringWithFormat:@"%@ %%%@", [Spelled isValue:p] ? [Spelled passed:p.number] : @"ptr", p.name]]; }
-        given = [all componentsJoinedByString:@", "]; list = [params componentsJoinedByString:@", "]; MutableString *first = [MutableString string];
-        if (f.accel == 3) { String *few = [Tiles smallGuard:tiled given:given onUnit:onUnit]; [first appendString:few]; }
-        String *which = onUnit ? [Tiles unitGuard:tiled given:given] : [Tiles guard:tiled given:given]; [first appendString:which];
-        for (String *l in [first componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
-    }
-    if (!self.isAlone && f.accel > 3 && [Matrix isMarks:f]) { Scanned *u = [Scanned marksOf:f by:self]; Array<String *> *once = [u allAtOnce]; for (String *l in once) { [self line:l]; } }
-    // up to here it is where things are, and from here on what is done
-    UInteger start = self.lines.count; MutableSet<String *> *sizes = [MutableSet set];
+}
+- (void)guard:(Tiled *)tiled of:(Fun *)f given:(String *)given onUnit:(BOOL)onUnit
+{
+    MutableString *first = [MutableString string];
+    if (f.accel == 3) { String *few = [Tiles smallGuard:tiled given:given onUnit:onUnit]; [first appendString:few]; }
+    String *which = onUnit ? [Tiles unitGuard:tiled given:given] : [Tiles guard:tiled given:given]; [first appendString:which];
+    for (String *l in [first componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
+}
+- (void)multiplySizes:(Fun *)f
+{
+    MutableSet<String *> *sizes = [MutableSet set];
     for (NamePair b in f.bounds) {
         UInteger star = [Spelled product:b.second]; if (star == 0 || [sizes containsObject:b.second]) { continue; }
         [sizes addObject:b.second]; [self product:[Spelled length:b.second] of:[@"%" stringByAppendingString:[b.second substringToIndex:star]] and:[@"%" stringByAppendingString:[b.second substringFromIndex:star + 1]]];
     }
-    UInteger top = 2 + [Spelled labels:f.body];
-    for (UInteger i = 0; i < f.buffers.count; i++) { [self buffer:f.buffers[i] label:top + i]; }
-    [self jump:0]; [self begin:1];
-    // where it falls off the end
-    if (f.gives == NoNumber && f.givesArray == NoNumber && f.hands.count == 0) { [self frees]; [self line:@"ret void"]; } else { [self line:@"br label %.trap"]; }
-    self.labels = 2; [self put:f.body from:0 to:1]; [self ended]; if (tells) { [self tell]; }
-    for (UInteger i = 0; i < self.blocks.count; i++) { String *w = self.blocks[i].said; if (w.length > 0) { [self end:i with:w]; } }
-    // on vectors, with the marks that the loop would have
-    if (f.accel > 3 && [Matrix isScan:f] && ![Matrix isMarks:f]) {
-        Scanned *u = [Scanned of:f by:self]; String *body = [u text]; String *rest = [u rest]; [s appendString:body]; [s appendString:@"}\n"]; [s appendString:rest]; return [s copy];
-    }
-    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
-        Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
-    }
-    UInteger plain = f.isTask ? start : self.lines.count;
-    for (UInteger i = 0; i < plain; i++) { String *l = self.lines[i]; if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
-    if (f.isTask) {
-        MutableArray<String *> *body = [MutableArray array]; for (UInteger i = start; i < self.lines.count; i++) { [body addObject:self.lines[i]]; }
-        String *task = [Waiting task:f lines:body writer:self]; if (task.length == 0) { return @""; }
-        [s appendString:task];
-    }
-    [s appendString:@".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"];
-    if (tiled) {
-        if (f.accel == 3) { String *few = [Tiles smallText:tiled params:list]; [s appendString:few]; }
-        String *more = onUnit ? [Tiles unitText:tiled params:list given:given] : [Tiles text:tiled params:list]; [s appendString:more];
-    }
-    return [s copy];
 }
 @end

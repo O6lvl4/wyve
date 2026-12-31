@@ -14,7 +14,6 @@
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Changing.wyv"
-#import "passes/Conform.wyv"
 
 /// An array that is declared below the top of a method, and how often its name is used where it is known
 @interface Below : Object
@@ -424,7 +423,7 @@
         Stmt *t = s.body[k]; MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
         for (UInteger i = k + 1; i < s.body.count; i++) { [rest addObject:s.body[i]]; }
         if (t.kind == DeclareStmt && t.number == FloatNumber) {
-            [Conform sets:rest into:names];
+            [Walk sets:rest into:names];
             if ([names containsObject:t.name] || known[t.name]) { return s; }
             Expr *v = [Ready put:known in:t.exprs[0]]; known[t.name] = v;
             MutableArray<String *> *read = [MutableArray array]; [Ready arraysOf:v into:read];
@@ -505,7 +504,7 @@
     UInteger at = 0; MutableArray<Stmt *> *all = [MutableArray array]; MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<String *> *here = [MutableArray array];
     while (at < body.count) { Stmt *s = body[at]; if (s.kind != BufferStmt && s.kind != RecordsStmt) { break; } [all addObject:s]; [here addObject:s.name]; at += 1; }
     for (UInteger i = at; i < body.count; i++) { [rest addObject:body[i]]; }
-    MutableArray<String *> *set = [MutableArray array]; [Conform sets:rest into:set];
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:rest into:set];
     self.steady = [MutableArray array]; self.found = [MutableArray array]; self.body = [body mutableCopy];
     for (String *x in constants.names) { [self.steady addObject:x]; }
     for (Param *q in self.sig.params) { String *x = [Walk head:q.name]; if (![set containsObject:x]) { [self.steady addObject:x]; } }

@@ -8,6 +8,22 @@
 #import "Ways.wyv"
 #import "Held.wyv"
 
+/// A path to a dictionary of arrays, what comes after it, and the struct that has an array
+@interface GroupPath : Object
+@property (copy) String *path;
+@property (copy) String *rest;
+@property (copy) String *held;
+- (instancetype)init;
+- (BOOL)isWhole;
+/// Where the arrays of the dictionary at `path` are
++ (String *)items:(String *)path;
+@end
+@implementation GroupPath
+- (instancetype)init { self.path = @""; self.rest = @""; self.held = @""; return self; }
+- (BOOL)isWhole { return self.rest.length == 0; }
++ (String *)items:(String *)path { return [path stringByAppendingString:@".row$items"]; }
+@end
+
 @interface Holds
 /// The last word of `growing Ball`
 + (String *)structIn:(String *)type;
@@ -24,6 +40,8 @@
 + (String *)typed:(String *)f in:(String *)type of:(Flat *)p;
 /// Puts what is in `e`, a `dictionary` or an `array` of `of`, into `x`.
 + (Stmt *)fill:(String *)x with:(Expr *)e kind:(String *)kind of:(String *)of line:(UInteger)line;
+/// `ps[i].leaves[j].rows` for `ps.leaves.rows` with these subscripts, or nil if each does not have its place
++ (Expr *)way:(String *)x with:(Array<Expr *> *)ways in:(Scope *)scope of:(Flat *)p;
 @end
 @implementation Holds
 + (String *)structIn:(String *)type
@@ -128,5 +146,28 @@
     else { [all.body addObject:[Stmt doing:[[Expr call:x selector:@"addObjectsFromArray:"] with:[Ways variable:from]] line:line]]; return all; }
     [loop.exprs addObject:[Ways variable:many]]; [all.body addObject:loop];
     return all;
+}
++ (Expr *)way:(String *)x with:(Array<Expr *> *)ways in:(Scope *)scope of:(Flat *)p
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; UInteger used = 0;
+    if (![scope knows:parts[0]]) { return nil; }
+    String *type = [scope held:parts[0]]; Expr *e = [Ways variable:parts[0]]; BOOL isKeyed = [type hasPrefix:@"dictionary "];
+    if (isKeyed || [type hasPrefix:@"[]"]) {
+        type = isKeyed ? [Holds valueIn:[type substringFromIndex:11]] : [type substringFromIndex:2];
+        if (ways.count == 0) { return nil; }
+        e = [[Expr make:IndexExpr name:parts[0]] with:ways[0]]; used = 1;
+    }
+    for (UInteger k = 1; k < parts.count; k++) {
+        if ([type hasPrefix:@"["]) {
+            type = [Ways held:type];
+            if (used == ways.count) { return nil; }
+            if (e.kind == VarExpr) { e = [[Expr make:IndexExpr name:e.name] with:ways[used]]; } else { e = [[Expr send:@"#character:" to:e] with:ways[used]]; }
+            used += 1;
+        }
+        type = [p partOf:type field:parts[k]];
+        if (type.length == 0) { return nil; }
+        e = [Ways field:parts[k] of:e];
+    }
+    return used == ways.count ? e : nil;
 }
 @end

@@ -141,15 +141,24 @@ pub const NAMES: &str = include_str!("sources/names.wyv");
 pub const POOL: &str = include_str!("sources/pool.ll");
 /// What `POOL` does with a large piece of memory on Linux
 pub const POOL_LARGE: &str = include_str!("sources/pool_large.ll");
-/// How much it takes there
+/// How much it takes: with a system, where addresses cost nothing, and without
 pub const POOL_LONG: &str = include_str!("sources/pool_long.ll");
-/// Where it begins there
+pub const POOL_SHORT: &str = include_str!("sources/pool_short.ll");
+/// Where it begins on Linux
 pub const POOL_WHOLE: &str = include_str!("sources/pool_whole.ll");
 pub const POOL_RAW: &str = include_str!("sources/pool_raw.ll");
 pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
 pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");
 pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
+/// The sum of a run of long numbers, with the mark of Arm or without
+pub fn tall(arm: bool) -> &'static str {
+    if arm { include_str!("sources/tall.ll") } else { include_str!("sources/tall_plain.ll") }
+}
+/// The same for products
+pub fn tall_dot(arm: bool) -> &'static str {
+    if arm { include_str!("sources/tall_dot.ll") } else { include_str!("sources/tall_dot_plain.ll") }
+}
 /// `few_sum` for how far numbers are from those at `y`, or from 0.
 pub fn few_apart(x86: bool, name: &str, two: bool) -> String {
     let other = |l: &str| l.replace("%p", "%yp").replace("ptr %x", "ptr %y").replace("%v", "%u");
@@ -271,11 +280,11 @@ fn list(text: &'static str) -> Vec<(&'static str, &'static str)> {
 
 /// What the system is asked with, by the symbol.
 /// `bare`: there is no system, and one processor. What is shared is then between a program and its interrupts, and else between
-/// threads. `thumb`: it is a Cortex-M.
-pub fn system(prints: bool, bare: bool, thumb: bool) -> Vec<(&'static str, &'static str)> {
+/// threads. `thumb`: it is a Cortex-M. `riscv`: a RISC-V.
+pub fn system(prints: bool, bare: bool, thumb: bool, riscv: bool) -> Vec<(&'static str, &'static str)> {
     let mut all = list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") });
     all.extend(list(include_str!("sources/device.ll")));
-    let own = if thumb { list(include_str!("sources/shared_thumb.ll")) } else if bare { Vec::new() } else { list(include_str!("sources/shared_threads.ll")) };
+    let own = if thumb { list(include_str!("sources/shared_thumb.ll")) } else if riscv { list(include_str!("sources/shared_riscv.ll")) } else if bare { Vec::new() } else { list(include_str!("sources/shared_threads.ll")) };
     let ends = "Wyve$Memory_release_";
     all.extend(list(include_str!("sources/shared.ll")).into_iter().filter(|s| (bare || s.0 != ends) && !own.iter().any(|o| o.0 == s.0)));
     all.extend(own);

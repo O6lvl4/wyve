@@ -60,7 +60,7 @@ pub fn written(folder: &str, n: usize, path: &str) {
     let how = [Asking::Small, Asking::Pairs, Asking::Plain, Asking::Under, Asking::Many][n % 5];
     let p = if n % 7 < 5 { wyve::opt::best(&p, how) } else { p };
     let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
-    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: n % 5 < 2, bare: false, wasm: false, thumb: false };
+    let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: n % 5 < 2, bare: false, wasm: false, thumb: false, riscv: false };
     let (full, many) = ([1_000_000, 400, 3000][n % 7 % 3], [1, 4, 2][n % 11 % 3]);
     let main = n % 13 != 0 && p.iter().any(|d| d.0 == "WYVProgram_main");
     let mut before = Vec::new();

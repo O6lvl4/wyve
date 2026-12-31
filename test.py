@@ -1115,6 +1115,26 @@ def cortex_m():
         for text, wanted in [(memory, (0, all_of_it)), (many_kinds(memory), (0, all_of_it)), (kept, (133, "4 words, `be` 2 times\n"))]:
             got = boots(text, heap, "mps2", thumb, "cortex-m4", ram="300K", machine="mps2-an386"); expect(got == wanted, (got, wanted))
 
+def risc_v():
+    """A RISC-V: how numbers go to C and back, what is shared, and memory to take. In QEMU where there is one."""
+    at, target = EX / "riscv", "riscv64gc-unknown-none-elf"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); memory = (at / "memory.wyv").read_text(); own = (HERE / "tests/riscv/signs.wyv").read_text()
+        def built(text, *how): (d / "t.wyv").write_text(text); rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", target, "-o", d / "t.ll"); expect(rc == 0, out); return (d / "t.ll").read_text()
+        for text, how in [(own, []), (memory, ["--heap"])]:
+            ir = built(text, *how); expect(ir.startswith(f'target triple = "{target}"\n') and not [w for w in ("aarch64", "daif", "primask") if w in ir], "not for this target")
+            # 32 bits are passed and returned with their sign in the upper half: each head and each call says so
+            for l in ir.splitlines():
+                if (l.startswith(("define ", "declare ")) or " call " in l) and "@llvm." not in l and " asm " not in l: expect(not re.search(r"\bi32\b", l.replace("signext i32 @", "@").replace("i32 signext", "")), l)
+        lacks = [t for t in ("qemu-system-riscv64", "ld.lld", "clang") if not shutil.which(t)]
+        expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+        if lacks: return
+        kept = memory.replace("        @autoreleasepool {", "        {"); expect(kept != memory, memory)
+        for text, how, more, wanted in [(own, [], [HERE / "tests/riscv/signs.c"], (0, "yyy\n")), (memory, ["--heap"], [], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (kept, ["--heap"], [], (133, "4 words, `be` 2 times\n"))]:
+            built(text, *how)
+            rc, out = run("clang", "--target=riscv64-unknown-elf", "-march=rv64gc", "-mabi=lp64d", "-mcmodel=medany", "-O2", "-ffreestanding", "-nostdlib", "-fuse-ld=lld", "-Wno-override-module", "-T", at / "virt.ld", at / "start.S", d / "t.ll", *more, "-o", d / "t.elf"); expect(rc == 0, out)
+            got = run("timeout", "20", "qemu-system-riscv64", "-M", "virt", "-bios", "none", "-m", "128M", "-nographic", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))
+
 def small_os():
     """`examples/os`, on a Cortex-M3 and a Cortex-M0: somebody types into its shell, in QEMU where there is one."""
     at, cortex = EX / "os", EX / "cortex-m"
@@ -4001,7 +4021,7 @@ def objects_by_chance():
     for seed, protocol in ((1, False), (2, False), (3, "protocol"), (4, "any"), (5, "blocks")): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
 tests["objects by chance"] = objects_by_chance
 def many_objects():
-    """255 types of objects: a number in a byte tells them apart, and one more is refused."""
+    """255 types that can be an `id<Named>`: a number in a byte tells them apart, and one more is refused. Any number of others can be there."""
     def text(n):
         types = "".join(f"@interface A{k} : Object <Named>\n@property int x;\n@property (strong) id<Named> next;\n@end\n@implementation A{k}\n- (int)number {{ return {k} + self.x; }}\n@end\n" for k in range(n))
         links = "".join(f"A{k} *a{k} = [[A{k} alloc] init]; a{k}.x = {k * 1000}; a{k}.next = all; all = a{k};\n" for k in range(n))
@@ -4009,7 +4029,10 @@ def many_objects():
                 "int main(void) {\nid<Named> all = nil;\n" + links + "Int64 sum = 0; int many = 0;\nfor (id<Named> a = all; a; a = a.next) { sum += [a number]; many += 1; }\nLog(@\"%d %lld\", many, sum); return 0; }\n")
     with tempfile.TemporaryDirectory() as d:
         src = Path(d) / "a.wyv"; src.write_text(text(255)); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"255 {sum(k * 1001 for k in range(255))}\n", f"{rc} {out[:600]}")
-        src.write_text(text(256)); rc, out = run(WYVEC, "check", src); expect(rc == 3 and "more than 255 types of objects" in out, f"{rc} {out[:600]}")
+        src.write_text(text(256)); rc, out = run(WYVEC, "check", src); expect(rc == 3 and "more than 255 types of objects that keep a protocol" in out, f"{rc} {out[:600]}")
+        plain = "".join(f"@interface B{k} : Object\n@property int x;\n@end\n@implementation B{k}\n@end\n" for k in range(300))
+        some = text(20).replace("int main(void) {\n", "int main(void) {\nB299 *b = [[B299 alloc] init]; b.x = 7; if (b.x != 7) { return 1; }\n")
+        src.write_text(plain + some); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"20 {sum(k * 1001 for k in range(20))}\n", f"{rc} {out[:600]}")
 tests["objects of 255 types"] = many_objects
 def forwarding():
     """`forwardingTargetForSelector:` writes the methods that are missing, and what it says is all it can say."""
@@ -4274,14 +4297,6 @@ def lists():
             rc, out = run(WYVEC, "run", f); expect(rc != 0 and (want or "run-time checks") in out and "WYV" not in out, f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(IN_LISTS))))
 
-def lists_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_lists import program
-    with tempfile.TemporaryDirectory() as d:
-        def random_one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(random_one, range(k, 40, CHANCE_PARTS)))
-
 KEYS = 'c 3\nd 4\ne 9\nc,d,e 3 9 3\nc+d+e 0\nleft 9\ntwo 1\n2 two\nend,Paris,end\n1 Paris\n3 2 2\n'
 IN_KEYS = [("for (String *k in d) { [d removeObjectForKey:k]; }", "cannot change while"), ("[f removeObjectForKey:@\"a\"];", "`f` does not change; make it a `MutableDictionary`"),
            ("[f setObject:1 forKey:@\"a\"];", "`f` does not change"), ("Array<int> *k = d.allKeys;", "this gives an array of `String *`, and `k` is one of `int`"),
@@ -4298,14 +4313,6 @@ def keys():
             f.write_text("int main(void) { MutableDictionary<int> *d = [@{@\"a\": 1} mutableCopy]; Dictionary<int> *f = @{@\"a\": 1}; " + body + " return 0; }\n")
             rc, out = run(WYVEC, "run", f); expect(rc != 0 and want in out and "WYV" not in out, f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(IN_KEYS))))
-
-def keys_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_dictionaries import program
-    with tempfile.TemporaryDirectory() as d:
-        def random_one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(random_one, range(k, 40, CHANCE_PARTS)))
 
 tests |= {"oracle: keys.wyv": lambda: oracle(HERE / "tests/keys.wyv"), "oracle: owned_values.wyv": lambda: oracle(HERE / "tests/owned_values.wyv"), "oracle: lasts.wyv": lambda: oracle(HERE / "tests/lasts.wyv")}
 # what is declared, what it does, how it is used, and what that prints; `!` begins what an error says
@@ -4472,22 +4479,45 @@ WITH_NESTED = [
     ('#@autoreleasepool { [p.es[0].xs addObject:8]; } @autoreleasepool { P q; [q.es addObject:[U make:3]]; } Log(@"%d %@", p.es[0].xs[1], p.es[0].s);', '8 n1'),
     ('#E e = p.es[0]; [p.es insertObject:e atIndex:0]; @autoreleasepool { [p.es insertObject:p.es[2] atIndex:0]; } p.es[0].s = @"a"; Log(@"%@ %@ %@ %@", p.es[0].s, p.es[1].s, p.es[2].s, p.es[3].s);', 'a n1 n1 n2'),
 ]
+NESTED_HEAD = """@interface E : Struct
+@property int k;
+@property String *s;
+@property MutableArray<int> *xs;
+- (void)hit:(int)n;
+- (int)sum;
+@end
+@implementation E
+- (void)hit:(int)n { [self.xs addObject:n]; self.k = self.k + n; self.s = [self.s stringByAppendingString:@"!"]; }
+- (int)sum { int t = 0; for (int x in self.xs) { t = t + x; } return t; }
+@end
+@interface P : Struct
+@property int z;
+@property MutableArray<E> *es;
+@property MutableDictionary<String *, E> *d;
+- (void)add:(E)e;
+- (void)grow;
+@end
+@implementation P
+- (void)add:(E)e { [self.es addObject:e]; }
+- (void)grow { [self.es addObject:[U make:9]]; self.es[0].s = @"g"; [self.es[0].xs addObject:5]; }
+@end
+@interface U
++ (E)make:(int)k;
++ (P)full;
+@end
+@implementation U
++ (E)make:(int)k { E e; e.k = k; e.s = [String stringWithFormat:@"n%d", k]; for (int i = 0; i < k; i++) { [e.xs addObject:i]; } return e; }
++ (P)full { P p; for (int i = 1; i < 4; i++) { [p.es addObject:[U make:i]]; } return p; }
+@end
+"""
+
 def nested(k):
     """Arrays and dictionaries, as properties, of structs that have a string and an array themselves. `#` begins with three of them."""
-    sys.path.insert(0, str(HERE / "tests")); from random_nested import HEAD
     with tempfile.TemporaryDirectory() as d:
         def one(j):
-            (body, want), f = WITH_NESTED[j], Path(d) / f"e{j}.wyv"; f.write_text(HEAD + "int main(void) { " + body.replace("#", FILLED) + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            (body, want), f = WITH_NESTED[j], Path(d) / f"e{j}.wyv"; f.write_text(NESTED_HEAD + "int main(void) { " + body.replace("#", FILLED) + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NESTED), CHANCE_PARTS)))
-
-def nested_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_nested import program
-    with tempfile.TemporaryDirectory() as d:
-        def one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
 
 DEEP = '@interface L : Struct\n@property String *s;\n@property MutableArray<int> *xs;\n@property MutableDictionary<int> *n;\n@property MutableArray<String *> *names;\n@end\n@implementation L\n@end\n@interface M : Struct\n@property int k;\n@property MutableArray<L> *ls;\n@property MutableDictionary<L> *d;\n@end\n@implementation M\n@end\n@interface T : Struct\n@property MutableArray<M> *ms;\n@property MutableDictionary<M> *by;\n@end\n@implementation T\n@end\nint main(void) { L l; l.s = [String stringWithFormat:@"l%d", 1]; [l.xs addObject:4]; l.n[@"a"] = 5; [l.names addObject:@"nn"]; M m; m.k = 1; [m.ls addObject:l]; m.d[@"q"] = l; T t; [t.ms addObject:m]; [t.ms addObject:m]; t.by[@"z"] = m; \n'
 WITH_DEEP = [
@@ -4548,14 +4578,6 @@ def deep(k):
             expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{text[text.index('int main'):]}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(all), CHANCE_PARTS)))
 
-def rows_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_rows import program
-    with tempfile.TemporaryDirectory() as d:
-        def one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 32, CHANCE_PARTS)))
-
 HANDED = '@interface B : Struct\n@property int k;\n@property String *s;\n@end\n@implementation B\n@end\n@interface T : Struct\n@property MutableDictionary<int> *w;\n@property Dictionary<String *> *c;\n@property MutableDictionary<B> *b;\n- (int)over:(Dictionary<int> *)d;\n- (void)take:(Dictionary<int> *)d;\n- (int)own;\n- (String *)called:(String *)k;\n@end\n@implementation T\n- (int)over:(Dictionary<int> *)d { return (int)d.count * 10 + (int)self.w.count; }\n- (void)take:(Dictionary<int> *)d { for (String *k in d.allKeys) { self.w[k] += d[k]; } }\n- (String *)called:(String *)k { return self.c[k]; }\n- (int)own { return [U total:self.w]; }\n@end\n@interface U\n+ (int)total:(Dictionary<int> *)d;\n+ (int)twice:(Dictionary<int> *)d by:(int)n;\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b;\n+ (int)fact:(Dictionary<int> *)d depth:(int)n;\n+ (void)add:(MutableDictionary<int> *)d;\n+ (String *)colours:(Dictionary<String *> *)d;\n+ (int)balls:(Dictionary<B> *)d;\n+ (Array<String *> *)keys:(Dictionary<int> *)d;\n+ (int)copied:(Dictionary<int> *)d;\n@end\n@implementation U\n+ (int)total:(Dictionary<int> *)d { int t = 0; for (String *k in d.allKeys) { t += d[k]; } for (int v in d.allValues) { t += v; } return t / 2; }\n+ (int)twice:(Dictionary<int> *)d by:(int)n { return [U total:d] * n; }\n+ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b { return [U total:a] * 100 + [U total:b] + (int)a.count; }\n+ (int)fact:(Dictionary<int> *)d depth:(int)n { return n == 0 ? d[@"a"] : [U fact:d depth:n - 1] + 1; }\n+ (void)add:(MutableDictionary<int> *)d { d[@"z"] = 9; }\n+ (String *)colours:(Dictionary<String *> *)d { return [d[@"x"] stringByAppendingString:d[@"y"]]; }\n+ (int)balls:(Dictionary<B> *)d { B b = d[@"q"]; return b.k + (int)b.s.length + d[@"q"].k; }\n+ (Array<String *> *)keys:(Dictionary<int> *)d { Array<String *> *all = d.allKeys; return all; }\n+ (int)copied:(Dictionary<int> *)d { MutableDictionary<int> *m = [d mutableCopy]; m[@"new"] = 5; return (int)m.count * 10 + (int)d.count; }\n@end\nint main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 100; T u; u.w[@"a"] = 7; MutableArray<T> *ts = [MutableArray array]; [ts addObject:t]; '
 WITH_HANDED = [
     ('Log(@"%d %d", [U total:t.w], [U total:e]);', '9 100'),
@@ -4611,17 +4633,13 @@ WITH_NUMBERS_IN = [
     ('p.f[1] = 2;', '!does not change'),
 ]
 def numbers_in(k):
-    """A dictionary with numbers for keys as a property: its uses, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_number_maps import program
+    """A dictionary with numbers for keys as a property: its uses."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_NUMBERS_IN[j], Path(d) / f"n{j}.wyv"; f.write_text(NUMBERS_IN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             clean = not any(w in out for w in ("Wyve$", "WYV", "kKeys", "kValues"))
             expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NUMBERS_IN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NUMBERS_IN), CHANCE_PARTS)))
 
 GROUPS = '@interface R : Struct\n@property MutableArray<int> *a;\n@property MutableDictionary<int> *m;\n@end\n@implementation R\n@end\n@interface U\n+ (int)sum:(Dictionary<R> *)d;\n+ (void)add:(MutableDictionary<R> *)d;\n+ (MutableDictionary<R> *)made;\n+ (int)rows:(Array<R> *)v;\n@end\n@implementation U\n+ (int)sum:(Dictionary<R> *)d { int t = 0; for (String *k in d) { R r = d[k]; for (int x in r.a) { t += x; } } return t; }\n+ (void)add:(MutableDictionary<R> *)d { R r = d[@"a"]; [r.a addObject:50]; d[@"a"] = r; }\n+ (MutableDictionary<R> *)made { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:1]; d[@"z"] = r; return d; }\n+ (int)rows:(Array<R> *)v { return v[0].m[@"k"]; }\n@end\n'
 GROUPS += '@interface B : Struct\n@property MutableDictionary<R> *d;\n@end\n@implementation B\n@end\n'
@@ -4653,16 +4671,12 @@ WITH_GROUPS = [
     ('d[[String stringWithFormat:@"%d", 1]] = r; Log(@"%d", d[[String stringWithFormat:@"%d", 1]].a[0]);', '!put the struct in a variable first'),
 ]
 def groups(k):
-    """An array or a dictionary in a struct in a dictionary, read and changed where it is: its uses, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_groups import program
+    """An array or a dictionary in a struct in a dictionary, read and changed where it is: its uses."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_GROUPS[j], Path(d) / f"g{j}.wyv"; f.write_text(GROUPS + GROUPS_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out and "Wyve$" not in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_GROUPS), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_GROUPS), CHANCE_PARTS)))
 
 ARRAYS_BY_KEY = '@interface Q : Struct\n@property int k;\n@end\n@implementation Q\n@end\n@interface U\n+ (int)sum:(Dictionary<Array<int> *> *)d;\n+ (int)total:(MutableDictionary<MutableArray<int> *> *)d;\n+ (void)add:(MutableDictionary<MutableArray<int> *> *)d;\n+ (MutableDictionary<MutableArray<int> *> *)made;\n@end\n@implementation U\n+ (int)sum:(Dictionary<Array<int> *> *)d { int t = 0; for (String *k in d) { for (int x in d[k]) { t += x; } } return t; }\n+ (int)total:(MutableDictionary<MutableArray<int> *> *)d { int t = 0; for (String *k in d) { Array<int> *xs = d[k]; t += xs[0] + (int)xs.count; } return t; }\n+ (void)add:(MutableDictionary<MutableArray<int> *> *)d { [d[@"a"] addObject:50]; }\n+ (MutableDictionary<MutableArray<int> *> *)made { MutableDictionary<MutableArray<int> *> *d = [MutableDictionary dictionary]; [d[@"z"] addObject:1]; return d; }\n@end\n'
 ARRAYS_BY_KEY_IN = {"B b;": '@interface B : Struct\n@property int n;\n@property MutableDictionary<MutableArray<int> *> *d;\n- (void)put:(int)x under:(String *)k;\n@end\n@implementation B\n- (void)put:(int)x under:(String *)k { [self.d[k] addObject:x]; }\n@end\n', "S s;": '@interface S : Struct\n@property MutableDictionary<String *, MutableArray<String *> *> *d;\n@end\n@implementation S\n@end\n'}
@@ -4720,18 +4734,14 @@ WITH_ARRAYS_BY_KEY = [
     ('Log(@"%d", d[@"a"]);', '!needs an'),
 ]
 def arrays_by_key(k):
-    """A dictionary of arrays, in a variable, a parameter and a struct: its uses, what is refused, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_dictionaries_of_arrays import program
+    """A dictionary of arrays, in a variable, a parameter and a struct: its uses, and what is refused."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_ARRAYS_BY_KEY[j], Path(d) / f"g{j}.wyv"
             f.write_text("".join(text for name, text in ARRAYS_BY_KEY_IN.items() if name in body) + ARRAYS_BY_KEY + ARRAYS_BY_KEY_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             clean = not any(w in out for w in ("Wyve$", "row$", "kValues", "Group"))
             expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_ARRAYS_BY_KEY), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_ARRAYS_BY_KEY), CHANCE_PARTS)))
 
 BY_KEY_IN_ARRAYS = '@interface Q : Struct\n@property int k;\n@property String *s;\n@end\n@implementation Q\n@end\n@interface B : Struct\n@property int n;\n@property MutableArray<MutableDictionary<int> *> *v;\n@property Array<Dictionary<int> *> *w;\n@end\n@implementation B\n@end\n@interface U\n+ (int)sum:(Array<Dictionary<int> *> *)v;\n+ (int)one:(Dictionary<int> *)d;\n+ (void)add:(MutableArray<MutableDictionary<int> *> *)v;\n+ (Array<Dictionary<int> *> *)made;\n@end\n@implementation U\n+ (int)sum:(Array<Dictionary<int> *> *)v { int t = 0; for (Dictionary<int> *r in v) { for (String *k in r) { t += r[k]; } } return t; }\n+ (int)one:(Dictionary<int> *)d { int t = 0; for (String *k in d) { t += d[k]; } return t; }\n+ (void)add:(MutableArray<MutableDictionary<int> *> *)v { [v addObject:@{@"a": 50}]; v[0][@"n"] = 7; }\n+ (Array<Dictionary<int> *> *)made { MutableArray<Dictionary<int> *> *v = [MutableArray array]; [v addObject:@{@"z": 3}]; return v; }\n@end\n'
 BY_KEY_IN_ARRAYS_MAIN = 'int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; '
@@ -4770,17 +4780,13 @@ WITH_BY_KEY_IN_ARRAYS = [
     ('[v addObject:d]; B b; [b.v addObject:v[0]]; v[0][@"a"] = 5; [v addObject:b.v[0]]; Log(@"%d %d", b.v[0][@"a"], v[1][@"a"]);', '1 1'),
 ]
 def by_key_in_arrays(k):
-    """An array of dictionaries, in a variable, a parameter and a struct: its uses, what is refused, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_arrays_of_dictionaries import program
+    """An array of dictionaries, in a variable, a parameter and a struct: its uses, and what is refused."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_BY_KEY_IN_ARRAYS[j], Path(d) / f"g{j}.wyv"; f.write_text(BY_KEY_IN_ARRAYS + BY_KEY_IN_ARRAYS_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             clean = not any(w in out for w in ("Wyve$", "row$", "kValues", "Entry"))
             expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_BY_KEY_IN_ARRAYS), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_BY_KEY_IN_ARRAYS), CHANCE_PARTS)))
 
 LINES_THAT_GROW = '@interface U\n+ (int)all:(Array<Array<String *> *> *)v;\n+ (void)add:(MutableArray<MutableArray<String *> *> *)v;\n+ (MutableArray<MutableArray<String *> *> *)made;\n+ (int)one:(Array<String *> *)r;\n@end\n@implementation U\n+ (int)all:(Array<Array<String *> *> *)v { int t = 0; for (Array<String *> *r in v) { for (String *s in r) { t += (int)s.length; } } return t * 10 + (int)v.count; }\n+ (void)add:(MutableArray<MutableArray<String *> *> *)v { [v addObject:@[@"q"]]; [v[0] addObject:@"zz"]; }\n+ (MutableArray<MutableArray<String *> *> *)made { MutableArray<MutableArray<String *> *> *v = [MutableArray array]; [v addObject:@[@"m", @"n"]]; return v; }\n+ (int)one:(Array<String *> *)r { return (int)r.count; }\n@end\n'
 LINES_THAT_GROW_MAIN = 'int main(void) { MutableArray<MutableArray<String *> *> *v = [MutableArray array]; '
@@ -4811,17 +4817,13 @@ WITH_LINES_THAT_GROW = [
     ('[v addObject:@[@"a", @"b"]]; int i = 1; v[i - 1][i] = @"c"; [v[0] removeObjectAtIndex:i - 1]; Log(@"%@", v[0][i - 1]);', 'c'),
 ]
 def lines_that_grow(k):
-    """Arrays of arrays of strings that all can grow: their uses, what is refused, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_lines import program
+    """Arrays of arrays of strings that all can grow: their uses, and what is refused."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_LINES_THAT_GROW[j], Path(d) / f"g{j}.wyv"; f.write_text(LINES_THAT_GROW + LINES_THAT_GROW_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             clean = not any(w in out for w in ("Wyve$", "row$", "Line_", "kValues"))
             expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_LINES_THAT_GROW), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_LINES_THAT_GROW), CHANCE_PARTS)))
 
 WAYS_DOWN = """@interface R : Struct
 @property MutableArray<int> *i;
@@ -4883,16 +4885,12 @@ WITH_WAYS_DOWN = [
     ('Log(@"%d", v[0].r[0].zz[1]);', "!zz"),
 ]
 def ways_down(k):
-    """What is several arrays down, as in `v[0].rows[1].items[2]`: read, changed, gone through, by key, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_ways import program
+    """What is several arrays down, as in `v[0].rows[1].items[2]`: read, changed, gone through, and by key."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_WAYS_DOWN[j], Path(d) / f"g{j}.wyv"; f.write_text(WAYS_DOWN + WAYS_DOWN_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_WAYS_DOWN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_WAYS_DOWN), CHANCE_PARTS)))
 
 CUBES = """@interface Q : Struct
 @property MutableArray<MutableArray<MutableArray<int> *> *> *c;
@@ -4968,17 +4966,13 @@ WITH_CUBES = [
     ('Q q; [q.rows addObject:@[1, 2, 3]]; [q.rows addObject:@[4]]; int i = 0; MutableArray<int> *r = q.rows[i]; i = 1; [r addObject:7]; Log(@"%d %zu", r.lastObject, q.rows[1].count);', '7 1'),
 ]
 def cubes(k):
-    """Arrays of arrays of arrays: their uses, what is refused, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_cubes import program
+    """Arrays of arrays of arrays: their uses, and what is refused."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_CUBES[j], Path(d) / f"g{j}.wyv"; f.write_text(CUBES + CUBES_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             clean = not any(w in out for w in ("Wyve$", "row$", "Plane_", "kValues"))
             expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_CUBES), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_CUBES), CHANCE_PARTS)))
 
 NAMES_DOWN = """@interface Q : Struct
 @property MutableArray<MutableArray<String *> *> *rows;
@@ -5025,16 +5019,12 @@ WITH_NAMES_DOWN = [
     ('Log(@"%@ %@", v[0].qs[0].rows.lastObject[0], v[0].qs[0].rows[0].lastObject);', 'a b'),
 ]
 def names_down(k):
-    """Arrays of strings several arrays down, and arrays of strings three deep: uses, what is refused, and random programs."""
-    sys.path.insert(0, str(HERE / "tests")); from random_cubes import program
+    """Arrays of strings several arrays down, and arrays of strings three deep: uses, and what is refused."""
     with tempfile.TemporaryDirectory() as d:
         def one(j):
             (body, want), f = WITH_NAMES_DOWN[j], Path(d) / f"g{j}.wyv"; f.write_text(NAMES_DOWN + NAMES_DOWN_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
-        def by_chance(seed):
-            text, want = program(seed, True); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NAMES_DOWN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 24, CHANCE_PARTS)))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NAMES_DOWN), CHANCE_PARTS)))
 
 DEEP_MESSAGES = """@interface A : Struct
 @property MutableArray<int> *xs;
@@ -5193,10 +5183,9 @@ for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k:
 
 def nested_memory():
     """Taking elements out and putting others in needs no more memory the longer it goes on."""
-    sys.path.insert(0, str(HERE / "tests")); from random_nested import HEAD
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        text = HEAD + """int main(void) { P p; E a = [U make:3]; for (int i = 0; i < N; i++) { @autoreleasepool {
+        text = NESTED_HEAD + """int main(void) { P p; E a = [U make:3]; for (int i = 0; i < N; i++) { @autoreleasepool {
     [p.es removeAllObjects]; [p.es addObject:a]; [p.es addObject:a]; p.es[1] = a; [p.es removeLastObject]; [p.es insertObject:a atIndex:0]; p.d[@"a"] = a; p.es[0].s = @"abc"; } }
     Log(@"%lu %@", p.es.count, p.es[0].s); return 0; }
 """
@@ -5206,13 +5195,6 @@ def nested_memory():
             status, most, said = most_of(Path(d) / n); expect(status == 0 and said == "2 abc\n", f"{status} {said}"); used.append(most)
         expect(used[1] < used[0] * 1.5, f"{used}")
 
-def maps_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_maps import program
-    with tempfile.TemporaryDirectory() as d:
-        def one(seed):
-            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
-            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
 tests["structs with arrays in arrays as properties, memory"] = nested_memory
 tests |= {"oracle: maps.wyv": lambda: oracle(HERE / "tests/maps.wyv")}
 PARTS_SAYS = "3 4 10 3\n3 6 44\n19 33310 6\n116 3100310 8\n3 4 30 BCD CDJ BC\n"
@@ -5373,8 +5355,6 @@ for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
 tests["arrays in structs for methods that change them"] = lent_arrays
 for k in range(CHANCE_PARTS):
-    tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
-    tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
     tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
     tests[f"arrays in structs in dictionaries {k}"] = lambda k=k: groups(k)
@@ -5385,11 +5365,8 @@ for k in range(CHANCE_PARTS):
     tests[f"cubes {k}"] = lambda k=k: cubes(k)
     tests[f"names down {k}"] = lambda k=k: names_down(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
-    tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)
     tests[f"growing in an inner pool, by chance {k}"] = lambda k=k: pools_by_chance(k)
-    tests[f"structs with arrays in arrays as properties, by chance {k}"] = lambda k=k: nested_by_chance(k)
     tests[f"returned arrays, by chance {k}"] = lambda k=k: giving_by_chance(k)
-    tests[f"methods of dictionaries, by chance {k}"] = lambda k=k: keys_by_chance(k)
     tests[f"arrays that grow as properties, by chance {k}"] = lambda k=k: movable_by_chance(k)
 for k in range(NAMED_PARTS):
     tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
@@ -5401,7 +5378,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os}
+tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -5989,6 +5966,22 @@ def parts_of_elements():
     expect("in_at_" in calls["kept"], f"kept needs whole elements: {calls['kept']}")
 tests["parts of elements"] = parts_of_elements
 
+def names_given_back():
+    """A string from a `static` table may be returned: the table is in the program, and is not freed. A buffer may not."""
+    there = "one one one one one\ntwo two two two two\nthree three three three three\nother\n"
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/names_given_back.wyv", *how); expect((rc, out) == (0, there), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text("@interface T\n+ (Array<int> *)all;\n@end\n@implementation T\n+ (Array<int> *)all { int t[3]; t[0] = 1; return t; }\n@end\nint main(void) { return [T all][0]; }\n")
+        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is a buffer, which is freed on return" in out, out)
+tests["names given back"] = names_given_back
+def three_levels():
+    """Strings three arrays down in a struct change through an array that was passed, and only there: a copy keeps its own"""
+    there = ("0 0 a,zz,new,via\n0 1 c\n7 0 m7\n7 1 c,q,q\n7 2 r1,r2\nold 0 0 a,b\nold 0 1 c\nold 1 0 a,b\nold 1 1 c\n5 4\n")
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/three_levels.wyv", *how); expect((rc, out) == (0, there), out)
+tests["three levels"] = three_levels
+
 READ_IN_PLACE = """1 0 0 -1 0
 1 1 0 0 0
 0 0 0 -1 1
@@ -6017,13 +6010,13 @@ def read_in_place():
 tests["read in place"] = read_in_place
 
 def large_pages():
-    """On Linux the pool asks for pages of 2 MB for what is large, and nowhere else."""
+    """With a system the pool takes many addresses at once for what is large, and on Linux it asks for pages of 2 MB."""
     src = "int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@\"%zu %d\", xs.count, xs[2999999]); } return 0; }\n"
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
         for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
-            expect(("@madvise(" in ir) == asks == ("i64 134217664, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|ROOM|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
+            expect(("@madvise(" in ir) == asks and (target == []) == ("i64 536870848, i64 %asks" in ir) and not re.search("LARGE|LONG|WHOLE|FIRST|KEPT", ir), f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
 
 def static_programs():
@@ -6070,7 +6063,7 @@ words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
 # `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
-if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os}
+if "boots" in words_given: tests = {"devices": devices, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.

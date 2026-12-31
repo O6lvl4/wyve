@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
+use crate::packed::{enough, enough_of_sums, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN, TALL, TALL_DOT};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -1733,8 +1733,34 @@ fn swept_with(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool, most: usize)
         let whole = bin(Op::Wrap, Val::Conv(U, WORD, Box::new(var(U, s))), uv(RUN));
         let done = seq(put(U, s, Val::Conv(WORD, U, Box::new(whole.clone()))), set_word(i, uv(UNTIL)));
         seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(set_word(RUN, sum), branch(cmp(WORD, Op::Lt, whole, u64_of(1 << 32)), done, repeat(below(UNTIL), b.clone()))))
-    } else if let Some(x) = &w.big {
-        in_rows(&w, i, x, &body, b)
+    } else if let Some(x) = w.big.clone() {
+        let x = &x;
+        let rows = in_rows(&w, i, x, &body, b);
+        // `s += xs[i]` and nothing else: all at once, if they are small. The first and the last tell whether that is likely
+        // The same for the products of two
+        let of: Vec<&Val> = match only_set(&all) {
+            Some((y, e)) if pairs && is_near && x == y && w.set.len() == 1 => match added(x, e) {
+                Some(Val::Bin(L, Op::Mul, a, b)) => vec![&**a, &**b],
+                Some(e) => vec![e],
+                None => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        let mut from: Vec<(String, Val)> = Vec::new();
+        for e in of.iter() {
+            if let Val::Load(L, a, _, at) = e {
+                if home_in(f, a).is_none() {
+                    if let Some(at) = w.place(a, WITHIN, at) {
+                        from.push((a.clone(), at));
+                    }
+                }
+            }
+        }
+        if from.is_empty() || from.len() < of.len() {
+            rows
+        } else {
+            all_at_once(i, x, &from, rows)
+        }
     } else if w.totals.is_empty() {
         let too_much = put(T, NOTE, int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
         let mut ends = std::mem::replace(&mut w.ends, Vec::new());
@@ -1816,6 +1842,34 @@ fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
     let raised = turns(&without_room(body), 51, seq(set_word(i, uv(BIG_FROM)), set_word(KIND, u64_of(1))));
     let turn = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), raised, any);
     seq(set_word(CAP, u64_of(SWEEP)), seq(start, repeat(below(UNTIL), first(turn))))
+}
+
+/// From how many long numbers on their sum is taken all at once.
+const TALL_FROM: u64 = 48;
+
+/// The sum `s` of a run of long numbers in one step, or of the products of two, if they are small, and else as `rows` does it. `from`: the
+/// arrays, and where the run begins in each.
+fn all_at_once(i: &str, s: &str, from: &[(String, Val)], rows: Code) -> Code {
+    let limit: u64 = if from.len() == 1 { 1 << 32 } else { 1 << 26 };
+    let is_small = |a: &str, at: Val| {
+        let e = Val::Load(L, String::from(a), String::from(WITHIN), Box::new(at));
+        cmp(WORD, Op::Lt, bin(Op::Wrap, Val::Bits(L, WORD, Box::new(e)), u64_of(limit)), u64_of(2 * limit))
+    };
+    let near = cmp(L, Op::Ge, of(L, Op::Wrap, var(L, s), lit(L, 1 << 62)), lit(L, 0));
+    let how = if from.len() == 1 { TALL } else { TALL_DOT };
+    let each = from.iter().map(|(a, at)| (a.clone(), String::from(WITHIN), at.clone())).collect();
+    let sum = Code::Packed(Packed { said: String::from(RUN), to: None, from: each, with: Vec::new(), count: uv(ROW), how: String::from(how) });
+    let more = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 62));
+    let done = seq(put(L, s, of(L, Op::Wrap, var(L, s), more)), set_word(i, uv(UNTIL)));
+    let mut one = seq(sum, branch(cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 63)), done, Code::Skip));
+    for (a, at) in from.iter().rev() {
+        let last = bin(Op::Wrap, at.clone(), bin(Op::WrapSub, uv(ROW), u64_of(1)));
+        one = branch(is_small(a, at.clone()), branch(is_small(a, last), one, Code::Skip), Code::Skip);
+    }
+    // To read the mark takes as long as some tens of numbers. And 2^29 numbers below 2^32
+    let few = cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(ROW), u64_of(TALL_FROM)), u64_of(1 << 29));
+    let one = branch(few, branch(near, one, Code::Skip), Code::Skip);
+    seq(set_word(ROW, bin(Op::WrapSub, uv(UNTIL), uv(i))), seq(one, branch(cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), rows, Code::Skip)))
 }
 
 /// The same with a note of the numbers as they are, where one below 0 looks like a large one.

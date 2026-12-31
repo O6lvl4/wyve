@@ -53,7 +53,7 @@ is run on what was before, and has to make of it what is after, down to the mist
 To write one:
 
 1. Say on #512 which one you take. Its name is the one in [`stages.rt`](../rattle/dump/stages.rt).
-2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`, and add it to `Stage` in [`stage.wyv`](stage.wyv), in the order of the names, so that two of these do not conflict.
+2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`. It imports no other pass: what two of them need is in a file of its own beside `passes`, and [`scripts/rooms.wyv`](scripts/rooms.wyv) holds them to that. Add it to `Stage` in [`stage.wyv`](stage.wyv), in the order of the names, so that two of these do not conflict.
    [`Computed.wyv`](passes/Computed.wyv) is one that works on declarations, [`Called.wyv`](passes/Called.wyv) one on statements, and
    [`Aliased.wyv`](passes/Aliased.wyv) one that has to know the variables.
 3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).
@@ -139,7 +139,7 @@ The notes of a mistake are in one string, one below the other. Its code, `WVN050
 
 ## `wyvec` itself
 
-[`main.wyv`](main.wyv) is the program with its commands, in [`Commands.wyv`](Commands.wyv). `why`, `diff`, `evidence` and `--debug` are not there yet.
+[`main.wyv`](main.wyv) is the program with its commands, in [`Commands.wyv`](Commands.wyv). 
 
     wyvec run selfhost/scripts/build.wyv --release -- <wyvec> <out>     builds it in one file, by any `wyvec` that can
     wyvec run selfhost/scripts/itself.wyv --release -- <wyvec>          it compiles itself, and the result does so again: both have to be the same

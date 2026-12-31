@@ -219,7 +219,7 @@ in hexadecimal or as `'a'`.
 - `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
   made or filled when the function runs.
 - `static const int days[12] = {31, 28, 31};` and `static String *const names[] = {@"a", @"b"};` outside of methods are such arrays for all of
-  them, and for the files that `#import` this one. What is left out is 0, or empty.
+  them, and for the files that `#import` this one. What is left out is 0, or empty. A method may return `names[n]`.
 - `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`, for any type. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
@@ -1033,6 +1033,9 @@ wyve_heap_end = .;
 - It is for one processor.
 - What a [`CLibrary`](#functions-of-c) names with `@symbol` is there for the linker to find: assembly, or C that goes with the program.
 - On a Cortex-M it takes little at a time, so that 16 KB are enough for a small program.
+
+For a RISC-V of 64 bits, in the mode of a kernel, there is `--target riscv64gc-unknown-none-elf`, with or without `--heap`: see
+[`examples/riscv`](../examples/riscv/README.md).
 
 For a Cortex-M there is `--target`, with or without `--heap`: `thumbv7em-none-eabihf` for a Cortex-M4 or M7 with a unit for floats,
 `thumbv7m-none-eabi` for a Cortex-M3, and `thumbv6m-none-eabi` for a Cortex-M0. See

@@ -151,7 +151,6 @@
 /// Of `Wyve$Bits`: what it takes and what it gives, or `NoNumber`
 + (Number)bitsFrom:(String *)selector;
 + (Number)bitsTo:(String *)selector;
-+ (BOOL)givesText:(String *)selector;
 + (String *)beforeDollar:(String *)x;
 /// The type of two whole numbers that are written out
 + (Number)ofBoth:(Expr *)a and:(Expr *)b;
@@ -222,10 +221,6 @@
     if ([selector isEqualToString:@"toDouble:"]) { return DoubleNumber; }
     if ([selector isEqualToString:@"toFloat:"]) { return FloatNumber; }
     return [selector isEqualToString:@"ofDouble:"] || [selector isEqualToString:@"ofFloat:"] ? UInt64Number : NoNumber;
-}
-+ (BOOL)givesText:(String *)s
-{
-    return [s hasPrefix:@"stringBy"] || [s hasPrefix:@"stringWith"] || [s hasPrefix:@"substring"] || [s hasPrefix:@"uppercaseString"] || [s hasPrefix:@"lowercaseString"];
 }
 + (String *)beforeDollar:(String *)x
 {
@@ -428,13 +423,13 @@
 - (BOOL)makesText:(Expr *)e
 {
     if (e.kind == CallExpr) {
-        if ([Plainly givesText:e.selector] && ([e.name isEqualToString:@"Wyve$String"] || [self.seen string:e.name] != nil)) { return YES; }
+        if ([Ways givesText:e.selector] && ([e.name isEqualToString:@"Wyve$String"] || [self.seen string:e.name] != nil)) { return YES; }
         Sig *s = [self sig:e.selector named:e.name];
         return s != nil && s.gift == StringGiven;
     }
     if (e.kind != SendExpr) { return NO; }
     Expr *to = e.parts[0];
-    if ([Plainly givesText:e.selector] && (to.kind == TextExpr || [self makesText:to])) { return YES; }
+    if ([Ways givesText:e.selector] && (to.kind == TextExpr || [self makesText:to])) { return YES; }
     String *type = [self structOf:to];
     if (type.length == 0) { return NO; }
     Sig *s = [self sig:e.selector of:type method:YES];

@@ -13,7 +13,12 @@ define weak_odr void @wyve_pool_keep(ptr %c) nounwind noinline cold {
   %b = ptrtoint ptr %end to i64
   %size = sub i64 %b, %a
   %each = icmp eq i64 %least, 0
-  %much = icmp ugt i64 %size, KEPT
+  ; what was written to counts: the rest may be addresses only
+  %c.high = getelementptr i8, ptr %c, i64 16
+  %high = load ptr, ptr %c.high
+  %h = ptrtoint ptr %high to i64
+  %used = sub i64 %h, %a
+  %much = icmp ugt i64 %used, KEPT
   %no = or i1 %each, %much
   br i1 %no, label %give, label %swap
 swap:
@@ -42,8 +47,8 @@ done:
   ret void
 }
 
-; a chunk of at least so many bytes
-define weak_odr ptr @wyve_pool_get(i64 %size) nounwind noinline cold {
+; a chunk of `size` bytes, or of `least` if there are not so many addresses
+define weak_odr ptr @wyve_pool_get(i64 %size, i64 %least) nounwind noinline cold {
   %spare = atomicrmw xchg ptr @wyve_pool_spare, ptr null acq_rel
   %none = icmp eq ptr %spare, null
   br i1 %none, label %new, label %look
@@ -61,12 +66,18 @@ back:
   call void @wyve_pool_keep(ptr %spare)
   br label %new
 new:
-  %c = call ptr @calloc(i64 1, i64 %size)
-  %empty = icmp eq ptr %c, null
+  %most = call ptr @calloc(i64 1, i64 %size)
+  %none.most = icmp eq ptr %most, null
+  br i1 %none.most, label %fewer, label %fill
+fewer:
+  %few = call ptr @calloc(i64 1, i64 %least)
+  %empty = icmp eq ptr %few, null
   br i1 %empty, label %trap, label %fill
 fill:
+  %c = phi ptr [ %most, %new ], [ %few, %fewer ]
+  %got = phi i64 [ %size, %new ], [ %least, %fewer ]
   %c.end = getelementptr i8, ptr %c, i64 8
-  %e = getelementptr i8, ptr %c, i64 %size
+  %e = getelementptr i8, ptr %c, i64 %got
   store ptr %e, ptr %c.end
   %c.high = getelementptr i8, ptr %c, i64 16
   %at = getelementptr i8, ptr %c, i64 32
@@ -83,12 +94,14 @@ define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want, i1 %zero
   %few = icmp ult i64 %want, %least
   %most = select i1 %few, i64 %least, i64 %want
   %alone = icmp eq i64 %least, 0
-  %ROOM = select i1 %alone, i64 %up, i64 %most
+  %asks = select i1 %alone, i64 %up, i64 %most
 LONG  %size = add i64 %room, 32
-  %bad = icmp ult i64 %size, %room
+  ; what there has to be, if there are not so many addresses
+  %needs = add i64 %up, 32
+  %bad = icmp ult i64 %needs, %up
   br i1 %bad, label %trap, label %get
 get:
-  %c = call ptr @wyve_pool_get(i64 %size)
+  %c = call ptr @wyve_pool_get(i64 %size, i64 %needs)
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
   %old = load ptr, ptr %newest
   store ptr %old, ptr %c
@@ -108,7 +121,12 @@ WHOLE  %cur = getelementptr i8, ptr %at, i64 %up
   %must = and i1 %used, %zeroed
   br i1 %must, label %clear, label %done
 clear:
-  call void @llvm.memset.p0.i64(ptr align 16 %at, i8 0, i64 %up, i1 false)
+  %z = ptrtoint ptr %zero to i64
+  %z.at = ptrtoint ptr %at to i64
+  %dirty = sub i64 %z, %z.at
+  %more.dirty = icmp ult i64 %dirty, %up
+  %some = select i1 %more.dirty, i64 %dirty, i64 %up
+  call void @llvm.memset.p0.i64(ptr align 16 %at, i8 0, i64 %some, i1 false)
   br label %done
 done:
   ret ptr %at

@@ -11,20 +11,6 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Alike.wyv"
-#import "Nested.wyv"
-
-/// A path to a dictionary of arrays, what comes after it, and the struct that has an array
-@interface GroupPath : Object
-@property (copy) String *path;
-@property (copy) String *rest;
-@property (copy) String *held;
-- (instancetype)init;
-- (BOOL)isWhole;
-@end
-@implementation GroupPath
-- (instancetype)init { self.path = @""; self.rest = @""; self.held = @""; return self; }
-- (BOOL)isWhole { return self.rest.length == 0; }
-@end
 
 @interface Grouped : Object
 @property (strong) Flat *program;
@@ -34,7 +20,6 @@
 + (BOOL)isGroup:(String *)type;
 + (BOOL)isTwo:(Expr *)i;
 + (String *)otherType:(String *)of;
-+ (String *)items:(String *)path;
 - (GroupPath *)split:(String *)x many:(BOOL)many;
 - (String *)behind:(String *)x;
 - (BOOL)isWhole:(Expr *)e;
@@ -67,7 +52,6 @@
     String *own = [@"Wyve$" stringByAppendingString:of];
     return [of isEqualToString:@"String"] || [Numbers named:own] != NoNumber ? own : of;
 }
-+ (String *)items:(String *)path { return [path stringByAppendingString:@".row$items"]; }
 /// With `many` there is an array on the way, whose subscript is written behind the path. Nil: there is no such dictionary on it.
 - (GroupPath *)split:(String *)x many:(BOOL)many
 {
@@ -82,7 +66,7 @@
             GroupPath *g = [[GroupPath alloc] init]; g.path = path; g.held = held; g.rest = path.length < x.length ? [x substringFromIndex:path.length + 1] : @"";
             return g;
         }
-        if (open && [type hasPrefix:@"["]) { type = [Nested held:type]; open = NO; }
+        if (open && [type hasPrefix:@"["]) { type = [Ways held:type]; open = NO; }
         if (k == parts.count) { return nil; }
         type = [Holds typed:parts[k] in:type of:p];
         if (type.length == 0) { return nil; }
@@ -104,7 +88,7 @@
     if (!g) { return @""; }
     // this comes here twice
     if ([Ways is:g.rest in:@"row$items"] || [g.rest hasPrefix:@"kValues"] || [g.rest hasPrefix:@"allKeys"] || [g.rest hasPrefix:@"allValues"]) { return @""; }
-    return [g isWhole] ? [Grouped items:g.path] : [String stringWithFormat:@"%@.%@", [Grouped items:g.path], g.rest];
+    return [g isWhole] ? [GroupPath items:g.path] : [String stringWithFormat:@"%@.%@", [GroupPath items:g.path], g.rest];
 }
 - (BOOL)isWholeName:(String *)x many:(BOOL)many { GroupPath *g = [self split:x many:many]; if (!g) { return NO; } return [g isWhole]; }
 - (BOOL)isWhole:(Expr *)e
@@ -161,11 +145,11 @@
         if (y.length == 0) { return new; }
         if (![Grouped isTwo:i] || i.parts.count != 2) { return [[Expr make:IndexExpr name:y] with:i]; }
         // `d[key][j]`, and `d[key][j].k`
-        GroupPath *g = [self split:e.name many:NO]; String *own = [Grouped items:g.path];
+        GroupPath *g = [self split:e.name many:NO]; String *own = [GroupPath items:g.path];
         Expr *one = [[Expr send:@"#character:" to:[[Expr make:IndexExpr name:own] with:i.parts[0]]] with:i.parts[1]];
         return y.length == own.length ? one : [Expr send:[y substringFromIndex:own.length] to:one];
     }
-    if (e.kind == CallExpr && [e.selector isEqualToString:@"objectForKey:"]) { if ([self isWholeName:e.name many:NO]) { return [[Expr make:IndexExpr name:[Grouped items:e.name]] with:parts[0]]; } }
+    if (e.kind == CallExpr && [e.selector isEqualToString:@"objectForKey:"]) { if ([self isWholeName:e.name many:NO]) { return [[Expr make:IndexExpr name:[GroupPath items:e.name]] with:parts[0]]; } }
     if (isPlace && ([e.selector isEqualToString:@"#character:"] || [e.selector isEqualToString:@"objectForKey:"])) { return [Expr send:@".row$items" to:new]; }
     return new;
 }
@@ -181,7 +165,7 @@
 /// `d[key] = e;`
 - (Stmt *)give:(String *)x key:(Expr *)key to:(Expr *)e line:(UInteger)line
 {
-    Stmt *new = [[Stmt make:AssignStmt name:[Grouped items:x] line:line] with:[self expression:key]];
+    Stmt *new = [[Stmt make:AssignStmt name:[GroupPath items:x] line:line] with:[self expression:key]];
     return [new with:[self given:e]];
 }
 /// The key that comes first, second, and so on, as a variable, and with it the array: for `d.allValues[i]`. Nil for anything else
@@ -198,7 +182,7 @@
     String *key = [String stringWithFormat:@"key$%llu", (UInt64)self.count]; String *by = [self keyOf:g.path];
     Expr *ask = [[Expr call:g.path selector:[g.path containsString:@"."] || by.length > 0 ? @"keyAtIndex:" : @"#at:"] with:[self expression:i]];
     [out addObject:by.length > 0 ? [Stmt declare:[Numbers named:by] name:key of:ask line:line] : [Stmt make:RecordStmt type:@"Wyve$String" name:key of:ask line:line]];
-    return [[Expr make:IndexExpr name:[Grouped items:g.path]] with:[Ways variable:key]];
+    return [[Expr make:IndexExpr name:[GroupPath items:g.path]] with:[Ways variable:key]];
 }
 /// What the keys are, or `@""` if that is strings
 - (String *)keyOf:(String *)path

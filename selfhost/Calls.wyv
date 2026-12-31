@@ -210,7 +210,7 @@
         Fields *r = [self record:to.name];
         if (r == nil) { [self wrong:[String stringWithFormat:@"`%@` is not an array of structs", to.name]]; return; }
         if ([self.seen arrayOfStructs:to.name] == nil) { [self message:e.selector inside:r at:to.parts[0] args:rest to:x as:t into:out]; return; }
-        MutableArray<Expr *> *given = [MutableArray array]; [given addObject:[Expr make:Add of:[Ways variable:to.name] and:to.parts[0]]]; [given addObjectsFromArray:rest];
+        MutableArray<Expr *> *given = [MutableArray array]; [given addObject:[Expr make:Add of:[Ways variable:to.name] and:[self place:to.parts[0]]]]; [given addObjectsFromArray:rest];
         [self call:e.selector of:r.type args:given method:YES to:x as:t into:out];
         return;
     }

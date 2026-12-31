@@ -32,6 +32,29 @@
 @property BOOL isTwice;
 @end
 
+/// The arrays that have one name only, as far as is known, while `Alone` finds out. An array is `symbol name`.
+@interface Loners : Object
+@property (strong) Linked *program;
+@property (strong) NameTable *tasks;
+@property (strong) NameTable *known;
+/// The functions that have such arrays, and each call that passes one of them
+@property (strong) NameTable *asked;
+@property (strong) MutableArray<Sent *> *sent;
++ (Loners *)in:(Linked *)p;
+/// The names of the parameters of `f`
++ (NameTable *)paramsOf:(Fun *)f;
+/// Those that have one name in the function itself, whatever it is called with. Are there any?
+- (BOOL)guess;
+- (void)gather;
+- (Sent *)sent:(Calling *)c by:(Callable *)d uses:(NameUses *)uses params:(NameTable *)params;
+/// Leaves out those that a call passes under a second name, and those that come from one that is left out
+- (void)settle;
+/// The calls that would go wrong now go to another copy: what they call is in `beside` then. Are there any?
+- (BOOL)moveTo:(NameTable *)beside;
+/// Says in each function which arrays it has
+- (void)putDown;
+@end
+
 @interface Alone
 + (void)run:(Linked *)p;
 + (String *)array:(String *)x of:(String *)symbol;
@@ -70,6 +93,94 @@
 }
 @end
 @implementation Sent
+@end
+
+@implementation Loners
++ (Loners *)in:(Linked *)p
+{
+    Loners *r = [[Loners alloc] init]; r.program = p; r.tasks = [[NameTable alloc] init]; r.known = [[NameTable alloc] init]; r.asked = [[NameTable alloc] init]; r.sent = [MutableArray array];
+    for (Callable *d in p.all) { if (d.made) { if (d.made.isTask) { [r.tasks set:d.symbol to:1]; } } }
+    return r;
+}
++ (NameTable *)paramsOf:(Fun *)f
+{
+    NameTable *params = [[NameTable alloc] init];
+    for (Param *q in f.params) { [params set:q.name to:1]; }
+    return params;
+}
+- (BOOL)guess
+{
+    BOOL any = NO;
+    for (Callable *d in self.program.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made;
+        if (f.hands.count == 0 || f.isTask || f.isHere) { continue; }
+        NameUses *uses = [NameUses of:f.body tasks:self.tasks]; NameTable *params = [Loners paramsOf:f];
+        for (NamePair h in f.hands) {
+            if ([params of:[@".in." stringByAppendingString:h.first]] == 0 || ![uses hasOneName:h.first]) { continue; }
+            [self.known set:[Alone array:h.first of:d.symbol] to:1]; [self.asked set:d.symbol to:1]; any = YES;
+        }
+    }
+    return any;
+}
+- (void)gather
+{
+    for (Callable *d in self.program.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; BOOL has = NO;
+        for (Calling *c in calls) { if ([self.asked of:c.symbol] > 0) { has = YES; } }
+        if (!has) { continue; }
+        NameUses *uses = [NameUses of:f.body tasks:self.tasks]; NameTable *params = [Loners paramsOf:f];
+        for (Calling *c in calls) { if ([self.asked of:c.symbol] > 0) { [self.sent addObject:[self sent:c by:d uses:uses params:params]]; } }
+    }
+}
+- (Sent *)sent:(Calling *)c by:(Callable *)d uses:(NameUses *)uses params:(NameTable *)params
+{
+    MutableSet<String *> *once = [MutableSet set]; [Alone once:c of:d.made into:once];
+    Sent *s = [[Sent alloc] init]; s.from = d.symbol; s.call = c; s.others = [MutableArray array]; s.on = [MutableArray array]; s.isTwice = [Alone isRooms:c.symbol] && ![Alone isRooms:d.symbol];
+    for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
+        Argument *a = c.args[i]; String *n = c.names[i];
+        if (!a.isPointer) { continue; }
+        String *to = [Alone array:[n hasPrefix:@".in."] ? [n substringFromIndex:4] : @"" of:c.symbol];
+        if ([self.known of:to] == 0) { continue; }
+        if (![once containsObject:a.name] || ![uses hasOneName:a.name]) { [s.others addObject:to]; continue; }
+        if ([params of:a.name] > 0 || [params of:[@".in." stringByAppendingString:a.name]] > 0) { [s.on addObject:(NamePair){.first = [Alone array:a.name of:d.symbol], .second = to}]; }
+    }
+    return s;
+}
+- (void)settle
+{
+    // a call from outside to one that is there twice says nothing about it: it can go to the other
+    for (Sent *s in self.sent) { if (!s.isTwice) { for (String *to in s.others) { [self.known set:to to:0]; } } }
+    // one that comes from a parameter is so if that is
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Sent *s in self.sent) { if (!s.isTwice) { for (NamePair o in s.on) { if ([self.known of:o.first] == 0 && [self.known of:o.second] > 0) { [self.known set:o.second to:0]; more = YES; } } } }
+    }
+}
+- (BOOL)moveTo:(NameTable *)beside
+{
+    MutableArray<Calling *> *moved = [MutableArray array];
+    for (Sent *s in self.sent) {
+        BOOL has = NO;
+        if (!s.isTwice) { continue; }
+        for (String *to in s.others) { if ([self.known of:to] > 0) { has = YES; } }
+        for (NamePair o in s.on) { if ([self.known of:o.second] > 0 && [self.known of:o.first] == 0) { has = YES; } }
+        if (has) { [beside set:s.call.symbol to:1]; [moved addObject:s.call]; }
+    }
+    // the same call may be there twice, as what a loop asks is
+    for (Calling *c in moved) { if (![c.symbol hasSuffix:@"$beside"]) { c.symbol = [c.symbol stringByAppendingString:@"$beside"]; } }
+    return moved.count > 0;
+}
+- (void)putDown
+{
+    for (Callable *d in self.program.all) {
+        if (!d.made) { continue; }
+        Fun *f = d.made; f.alone = [MutableArray array];
+        for (NamePair h in f.hands) { if ([self.known of:[Alone array:h.first of:d.symbol]] > 0) { [f.alone addObject:h.first]; } }
+    }
+}
 @end
 
 @implementation Alone
@@ -112,67 +223,11 @@
 }
 + (void)run:(Linked *)p
 {
-    NameTable *tasks = [[NameTable alloc] init]; NameTable *alone = [[NameTable alloc] init]; NameTable *asked = [[NameTable alloc] init]; MutableArray<Sent *> *sent = [MutableArray array];
-    for (Callable *d in p.all) { if (d.made) { if (d.made.isTask) { [tasks set:d.symbol to:1]; } } }
-    BOOL any = NO;
-    for (Callable *d in p.all) {
-        if (!d.made) { continue; }
-        Fun *f = d.made;
-        if (f.hands.count == 0 || f.isTask || f.isHere) { continue; }
-        NameUses *uses = [NameUses of:f.body tasks:tasks]; NameTable *params = [[NameTable alloc] init];
-        for (Param *q in f.params) { [params set:q.name to:1]; }
-        for (NamePair h in f.hands) {
-            if ([params of:[@".in." stringByAppendingString:h.first]] == 0 || ![uses hasOneName:h.first]) { continue; }
-            [alone set:[Alone array:h.first of:d.symbol] to:1]; [asked set:d.symbol to:1]; any = YES;
-        }
-    }
-    if (!any) { return; }
-    // each call that passes one of them
-    for (Callable *d in p.all) {
-        if (!d.made) { continue; }
-        Fun *f = d.made; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; BOOL has = NO;
-        for (Calling *c in calls) { if ([asked of:c.symbol] > 0) { has = YES; } }
-        if (!has) { continue; }
-        NameUses *uses = [NameUses of:f.body tasks:tasks]; NameTable *params = [[NameTable alloc] init];
-        for (Param *q in f.params) { [params set:q.name to:1]; }
-        for (Calling *c in calls) {
-            if ([asked of:c.symbol] == 0) { continue; }
-            MutableSet<String *> *once = [MutableSet set]; [Alone once:c of:f into:once];
-            Sent *s = [[Sent alloc] init]; s.from = d.symbol; s.call = c; s.others = [MutableArray array]; s.on = [MutableArray array]; s.isTwice = [Alone isRooms:c.symbol] && ![Alone isRooms:d.symbol];
-            for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
-                Argument *a = c.args[i]; String *n = c.names[i];
-                if (!a.isPointer) { continue; }
-                String *to = [Alone array:[n hasPrefix:@".in."] ? [n substringFromIndex:4] : @"" of:c.symbol];
-                if ([alone of:to] == 0) { continue; }
-                if (![once containsObject:a.name] || ![uses hasOneName:a.name]) { [s.others addObject:to]; continue; }
-                if ([params of:a.name] > 0 || [params of:[@".in." stringByAppendingString:a.name]] > 0) { [s.on addObject:(NamePair){.first = [Alone array:a.name of:d.symbol], .second = to}]; }
-            }
-            [sent addObject:s];
-        }
-    }
-    // a call from outside to one that is there twice says nothing about it: it can go to the other
-    for (Sent *s in sent) { if (!s.isTwice) { for (String *to in s.others) { [alone set:to to:0]; } } }
-    // one that comes from a parameter is so if that is
-    BOOL more = YES;
-    while (more) {
-        more = NO;
-        for (Sent *s in sent) { if (!s.isTwice) { for (NamePair o in s.on) { if ([alone of:o.first] == 0 && [alone of:o.second] > 0) { [alone set:o.second to:0]; more = YES; } } } }
-    }
-    NameTable *beside = [[NameTable alloc] init]; BOOL hasBeside = NO; MutableArray<Calling *> *moved = [MutableArray array];
-    for (Sent *s in sent) {
-        BOOL has = NO;
-        if (!s.isTwice) { continue; }
-        for (String *to in s.others) { if ([alone of:to] > 0) { has = YES; } }
-        for (NamePair o in s.on) { if ([alone of:o.second] > 0 && [alone of:o.first] == 0) { has = YES; } }
-        if (has) { [beside set:s.call.symbol to:1]; [moved addObject:s.call]; hasBeside = YES; }
-    }
-    // the same call may be there twice, as what a loop asks is
-    for (Calling *c in moved) { if (![c.symbol hasSuffix:@"$beside"]) { c.symbol = [c.symbol stringByAppendingString:@"$beside"]; } }
-    for (Callable *d in p.all) {
-        if (!d.made) { continue; }
-        Fun *f = d.made; f.alone = [MutableArray array];
-        for (NamePair h in f.hands) { if ([alone of:[Alone array:h.first of:d.symbol]] > 0) { [f.alone addObject:h.first]; } }
-    }
+    Loners *all = [Loners in:p];
+    if (![all guess]) { return; }
+    [all gather]; [all settle];
+    NameTable *beside = [[NameTable alloc] init]; BOOL hasBeside = [all moveTo:beside];
+    [all putDown];
     if (hasBeside) { [Alone copies:p beside:beside]; }
 }
 + (void)copy:(Array<Code *> *)body out:(MutableArray<Code *> *)out

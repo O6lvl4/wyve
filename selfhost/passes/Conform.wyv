@@ -15,17 +15,11 @@
 + (void)join:(Named *)n in:(Flat *)p;
 + (BOOL)is:(Sig *)a same:(Sig *)b;
 + (void)name:(Sig *)s as:(Sig *)d;
-+ (void)sets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 + (Stmt *)fixed:(String *)x line:(UInteger)line;
 @end
 @implementation Conform
 + (BOOL)is:(Sig *)a same:(Sig *)b { return a.isMethod == b.isMethod && [a.selector isEqualToString:b.selector]; }
 + (Stmt *)fixed:(String *)x line:(UInteger)line { return [Stmt make:GrowingStmt type:@"fixed" name:x of:[Expr make:IntExpr number:0] line:line]; }
-/// The variables that get another value
-+ (void)sets:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
-{
-    for (Stmt *s in body) { if (s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; } [Conform sets:s.body into:out]; [Conform sets:s.other into:out]; }
-}
 /// With the names that the definition has for its parameters, in its contracts as well
 + (void)name:(Sig *)s as:(Sig *)d
 {
@@ -124,7 +118,7 @@
                     Expr *e = texts[i]; [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:e line:line]]; [out addObject:[Conform fixed:x line:line]];
                 }
             }
-            if (m.sig.fixed.count > 0) { [Conform sets:m.body into:changed]; }
+            if (m.sig.fixed.count > 0) { [Walk sets:m.body into:changed]; }
             for (String *x in m.sig.fixed) { if ([changed containsObject:x]) { [out addObject:[Conform fixed:x line:line]]; } }
             if (out.count == 0) { continue; }
             for (Stmt *s in m.body) { [out addObject:s]; }

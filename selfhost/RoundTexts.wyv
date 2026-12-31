@@ -2,13 +2,13 @@
 // returns. So these rounds have a text of their own, as if there were a pool around each. That `Coded` may open one there is then for it to find. Does what
 // `by_rounds` in `texts.rt` does.
 
-#import "../Tree.wyv"
-#import "../Module.wyv"
-#import "../Flat.wyv"
-#import "../Walk.wyv"
-#import "../Join.wyv"
-#import "../Shapes.wyv"
-#import "Unblock.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Join.wyv"
+#import "Shapes.wyv"
 
 @interface RoundTexts : Object
 @property (strong) Shapes *shapes;
@@ -88,7 +88,7 @@
     MutableArray<String *> *own = [MutableArray array]; [Walk declares:body into:own]; MutableArray<String *> *old = [MutableArray array];
     for (String *x in self.holders) { if (![own containsObject:x]) { [old addObject:x]; } }
     if ([self changes:old in:body]) { return YES; }
-    for (String *x in old) { if ([Unblock grows:x in:body]) { return YES; } }
+    for (String *x in old) { if ([Bodies grows:x in:body]) { return YES; } }
     return NO;
 }
 - (BOOL)changes:(Array<String *> *)old in:(Array<Stmt *> *)body

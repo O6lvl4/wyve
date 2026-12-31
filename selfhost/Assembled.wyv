@@ -7,6 +7,7 @@
 #import "Module.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
+#import "Looping.wyv"
 #import "Context.wyv"
 #import "Functions.wyv"
 #import "Kernels.wyv"
@@ -61,7 +62,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (Emittable *)function:(Fun *)f symbol:(String *)symbol
 {
     Emittable *d = [[Emittable alloc] init]; d.symbol = symbol; d.made = f; MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
-    d.weight = [Spelled weightOf:each] + 10 * f.buffers.count + 10; MutableArray<String *> *tasks = [MutableArray array];
+    d.weight = (UInteger)[Coded weightOf:each] + 10 * f.buffers.count + 10; MutableArray<String *> *tasks = [MutableArray array];
     for (Code *c in each) { if (c.kind == CallCode) { [d.calls addObject:c.call.symbol]; } }
     if (f.within.count > 0) { [d.calls addObject:[f.symbol stringByAppendingString:@".inside"]]; return d; }
     // what waits at once may have to start a task after all
@@ -383,6 +384,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL isWasm;
 @property BOOL isBare;
 @property BOOL isThumb;
+/// A RISC-V with 64 bits, in the mode of a kernel
+@property BOOL isRiscV;
 /// Linux has more ways to get memory.
 - (BOOL)isLinux;
 /// Every `@name` in the texts, 0 for one that is taken out again
@@ -492,10 +495,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"wyve_pool_"]) {
         BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL moves = keeps || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
-        t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:![self isLinux] ? @"" : [self source:@"pool_long.ll"]];
+        t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
-        t = [t stringByReplacingOccurrencesOfString:@"ROOM" withString:![self isLinux] ? @"room" : @"asks"]; t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
-        [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:![self isLinux] ? @"67108864" : @"134217728"]];
+        t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
+        [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
         if (moves) { [self add:[self source:@"pool_move.ll"]]; }
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
@@ -526,7 +529,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     MutableArray<String *> *packed = [MutableArray array];
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 x86:x86]]; }
+    // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; if ([how hasPrefix:@"tall"]) { [self add:[self source:[how stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]]]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
     if ([self has:@"wyve_few_sum"]) { [self add:few]; }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
@@ -536,7 +540,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     MutableArray<NamePair> *all = [MutableArray array]; MutableArray<NamePair> *shared = [MutableArray array]; MutableArray<NamePair> *threads = [MutableArray array]; MutableArray<String *> *asked = [MutableArray array];
     [self list:q.prints ? @"system_prints.ll" : @"system.ll" into:all]; [self list:@"device.ll" into:all]; [self list:@"shared.ll" into:shared]; 
-    if (self.isThumb) { [self list:@"shared_thumb.ll" into:threads]; } else if (!self.isBare) { [self list:@"shared_threads.ll" into:threads]; }
+    if (self.isThumb) { [self list:@"shared_thumb.ll" into:threads]; } else if (self.isRiscV) { [self list:@"shared_riscv.ll" into:threads]; } else if (!self.isBare) { [self list:@"shared_threads.ll" into:threads]; }
     for (NamePair s in shared) {
         BOOL there = !self.isBare && [s.first isEqualToString:@"Wyve$Memory_release_"]; for (NamePair o in threads) { there = there || [o.first isEqualToString:s.first]; }
         if (!there) { [all addObject:s]; }

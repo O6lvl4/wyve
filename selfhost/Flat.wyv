@@ -69,6 +69,10 @@
 @end
 
 @interface Flat : Object
+/// Is it for `why` or a debugger? Then each statement has a mark with its line in front of it. For a debugger, after one that gives a string or a struct its
+/// name another mark says where that leads.
+@property BOOL isMarked;
+@property BOOL isNamed;
 @property (strong) MutableArray<Named *> *interfaces;
 @property (strong) MutableArray<Named *> *implementations;
 @property (strong) MutableArray<Named *> *extensions;

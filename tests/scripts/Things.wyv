@@ -1,0 +1,167 @@
+// What a program has in its variables, as a tree of objects, and what its types are. The programs that `Changes.wyv` makes change arrays, dictionaries and structs where they are; what is right
+// is worked out on these, which are made of nothing else but arrays of objects.
+
+/// A number, a string, an array, a dictionary or a struct
+typedef enum { NumberForm, TextForm, ListForm, MapForm, StructForm } FormKind;
+
+@interface Form : Object
+@property FormKind kind;
+/// Of a struct
+@property (copy) String *name;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Form *> *fields;
+/// What an array or a dictionary has in it
+@property (strong) Form *of;
+/// The type of the keys, if they are numbers and not strings; or `@""`
+@property (copy) String *key;
+/// Is it always written as `@[…]`, and never made first? Rows of strings are, and what has them in it
+@property BOOL isLiteral;
+- (instancetype)init;
++ (Form *)number;
++ (Form *)text;
++ (Form *)list:(Form *)of;
++ (Form *)row:(Form *)of;
++ (Form *)map:(Form *)of;
++ (Form *)map:(Form *)of key:(String *)type;
++ (Form *)called:(String *)name;
+- (Form *)with:(Form *)field as:(String *)name;
+/// The type as a program writes it. `changes`: is it a `MutableArray`, and not an `Array`?
+- (String *)written:(BOOL)changes;
+- (BOOL)isSame:(Form *)other;
+/// With the space that is after the name of a type, but not after a star
+- (String *)declared:(BOOL)changes name:(String *)x;
+@end
+@implementation Form
+- (instancetype)init { self.name = @""; self.key = @""; self.names = [MutableArray array]; self.fields = [MutableArray array]; return self; }
++ (Form *)number { return [[Form alloc] init]; }
++ (Form *)text { Form *f = [[Form alloc] init]; f.kind = TextForm; return f; }
++ (Form *)list:(Form *)of { Form *f = [[Form alloc] init]; f.kind = ListForm; f.of = of; f.isLiteral = of.isLiteral; return f; }
++ (Form *)row:(Form *)of { Form *f = [Form list:of]; f.isLiteral = YES; return f; }
++ (Form *)map:(Form *)of { Form *f = [[Form alloc] init]; f.kind = MapForm; f.of = of; return f; }
++ (Form *)map:(Form *)of key:(String *)type { Form *f = [Form map:of]; f.key = type; return f; }
++ (Form *)called:(String *)name { Form *f = [[Form alloc] init]; f.kind = StructForm; f.name = name; return f; }
+- (Form *)with:(Form *)field as:(String *)name { [self.fields addObject:field]; [self.names addObject:name]; return self; }
+- (String *)written:(BOOL)changes
+{
+    String *how = changes ? @"Mutable" : @"";
+    switch (self.kind) {
+        case NumberForm: return @"int";
+        case TextForm: return @"String *";
+        case ListForm: return [String stringWithFormat:@"%@Array<%@> *", how, [self.of written:changes]];
+        case MapForm: return [String stringWithFormat:@"%@Dictionary<%@, %@> *", how, self.key.length > 0 ? self.key : @"String *", [self.of written:changes]];
+        case StructForm: return self.name;
+    }
+}
+- (BOOL)isSame:(Form *)other { return [[self written:YES] isEqualToString:[other written:YES]]; }
+- (String *)declared:(BOOL)changes name:(String *)x { String *t = [self written:changes]; return [String stringWithFormat:@"%@%@%@", t, [t hasSuffix:@"*"] ? @"" : @" ", x]; }
+@end
+
+@interface Thing : Object
+@property (strong) Form *form;
+@property Int64 number;
+@property (copy) String *text;
+/// The elements, the values, or the fields
+@property (strong) MutableArray<Thing *> *items;
+/// The keys, in the order in which they came
+@property (strong) MutableArray<String *> *keys;
+- (instancetype)init;
+/// 0, `@""`, or without anything in it
++ (Thing *)of:(Form *)f;
++ (Thing *)number:(Int64)n;
++ (Thing *)text:(String *)s;
+/// One that shares nothing with this one
+- (Thing *)twin;
+/// Is then as the other one
+- (void)take:(Thing *)other;
+- (BOOL)isSame:(Thing *)other;
+/// What the program prints for it
+- (void)show:(MutableString *)out;
+/// Where it is, and 1; or 0
+- (UInteger)find:(Thing *)one;
+- (UInteger)findKey:(String *)key;
+- (void)insert:(Thing *)one at:(UInteger)i;
+- (void)removeAt:(UInteger)i;
+/// `self[key] = one`
+- (void)set:(Thing *)one key:(String *)key;
+/// From the least to the largest
+- (void)sort;
+/// What `hit:` does to a struct, which each has as a method
+- (void)hit:(Int64)x;
+@end
+@implementation Thing
+- (instancetype)init { self.text = @""; self.items = [MutableArray array]; self.keys = [MutableArray array]; return self; }
++ (Thing *)of:(Form *)f { Thing *t = [[Thing alloc] init]; t.form = f; if (f.kind == StructForm) { for (Form *g in f.fields) { [t.items addObject:[Thing of:g]]; } } return t; }
++ (Thing *)number:(Int64)n { Thing *t = [Thing of:[Form number]]; t.number = n; return t; }
++ (Thing *)text:(String *)s { Thing *t = [Thing of:[Form text]]; t.text = s; return t; }
+- (Thing *)twin
+{
+    Thing *t = [[Thing alloc] init]; t.form = self.form; t.number = self.number; t.text = self.text;
+    for (Thing *x in self.items) { [t.items addObject:[x twin]]; }
+    for (String *k in self.keys) { [t.keys addObject:k]; }
+    return t;
+}
+- (void)take:(Thing *)other { Thing *t = [other twin]; self.number = t.number; self.text = t.text; self.items = t.items; self.keys = t.keys; }
+- (BOOL)isSame:(Thing *)other
+{
+    if (self.number != other.number || ![self.text isEqualToString:other.text] || self.items.count != other.items.count) { return NO; }
+    for (UInteger i = 0; i < self.items.count; i++) { if (![self.items[i] isSame:other.items[i]]) { return NO; } }
+    return YES;
+}
+- (void)show:(MutableString *)out
+{
+    switch (self.form.kind) {
+        case NumberForm: [out appendFormat:@"%lld,", self.number]; break;
+        case TextForm: [out appendFormat:@"%@;", self.text]; break;
+        case ListForm: [out appendString:@"["]; for (Thing *x in self.items) { [x show:out]; } [out appendString:@"]"]; break;
+        case MapForm: [out appendString:@"{"]; for (UInteger i = 0; i < self.items.count; i++) { [out appendFormat:@"%@=", self.keys[i]]; [self.items[i] show:out]; } [out appendString:@"}"]; break;
+        case StructForm: [out appendString:@"("]; for (Thing *x in self.items) { [x show:out]; } [out appendString:@")"]; break;
+    }
+}
+- (UInteger)find:(Thing *)one { for (UInteger i = 0; i < self.items.count; i++) { if ([self.items[i] isSame:one]) { return i + 1; } } return 0; }
+- (UInteger)findKey:(String *)key { for (UInteger i = 0; i < self.keys.count; i++) { if ([self.keys[i] isEqualToString:key]) { return i + 1; } } return 0; }
+- (void)insert:(Thing *)one at:(UInteger)i
+{
+    MutableArray<Thing *> *new = [MutableArray array];
+    for (UInteger k = 0; k < self.items.count; k++) { if (k == i) { [new addObject:one]; } [new addObject:self.items[k]]; }
+    if (i == self.items.count) { [new addObject:one]; }
+    self.items = new;
+}
+- (void)removeAt:(UInteger)i
+{
+    MutableArray<Thing *> *new = [MutableArray array]; MutableArray<String *> *keys = [MutableArray array];
+    for (UInteger k = 0; k < self.items.count; k++) { if (k != i) { [new addObject:self.items[k]]; if (k < self.keys.count) { [keys addObject:self.keys[k]]; } } }
+    self.items = new; self.keys = keys;
+}
+- (void)set:(Thing *)one key:(String *)key
+{
+    UInteger at = [self findKey:key];
+    if (at > 0) { [self.items[at - 1] take:one]; return; }
+    [self.keys addObject:key]; [self.items addObject:[one twin]];
+}
+- (void)sort
+{
+    for (UInteger i = 1; i < self.items.count; i++) {
+        UInteger k = i;
+        while (k > 0) {
+            Thing *a = self.items[k - 1]; Thing *b = self.items[k]; BOOL isLater = a.form.kind == NumberForm ? a.number > b.number : [a.text compare:b.text] == OrderedDescending;
+            if (!isLater) { break; }
+            self.items[k - 1] = b; self.items[k] = a; k -= 1;
+        }
+    }
+}
+- (void)hit:(Int64)x
+{
+    for (Thing *t in self.items) {
+        Form *of = t.form.of;
+        switch (t.form.kind) {
+            case NumberForm: t.number += x; break;
+            case TextForm: t.text = [t.text stringByAppendingString:@"!"]; break;
+            case ListForm:
+                if (of.kind == NumberForm) { [t.items addObject:[Thing number:x]]; t.items[0].number += 1; } else if (of.kind == TextForm) { [t.items addObject:[Thing text:@"hit"]]; }
+                break;
+            case MapForm: if (of.kind == NumberForm) { String *k = t.form.key.length > 0 ? @"7" : @"hit"; UInteger at = [t findKey:k]; Int64 was = at > 0 ? t.items[at - 1].number : 0; [t set:[Thing number:was + x] key:k]; } break;
+            case StructForm: break;
+        }
+    }
+}
+@end

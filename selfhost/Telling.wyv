@@ -1,0 +1,180 @@
+// `wyvec why`: which checks a function has as it runs, and what becomes of them. A second copy of the program is made in which every statement has its line as a
+// statement that does nothing, and above each instruction stands its check in words. `tell.rt` in the version in Rattle.
+
+#import "Join.wyv"
+#import "Context.wyv"
+#import "Debugging.wyv"
+#import "Tree.wyv"
+#import "Typed.wyv"
+
+/// One check in the text: whose, on which line, and what it says
+@interface TrapSite : Struct
+@property String *symbol;
+@property UInteger line;
+@property String *what;
+@end
+
+/// What is left of a function in LLVM's result: which checks, and how many loops work on vectors
+@interface Survivor : Object
+@property (copy) String *symbol;
+@property (strong) MutableArray<UInteger> *checks;
+@property UInteger loops;
+- (instancetype)init;
+@end
+
+@interface Telling
++ (BOOL)isMark:(Code *)c;
++ (Code *)mark:(String *)line;
++ (BOOL)hasMarks:(Array<Code *> *)all;
+/// Without the lines
++ (MutableArray<Code *> *)unmarked:(Array<Code *> *)all;
+/// The last one at the top, or `nil`
++ (Code *)lastMark:(Array<Code *> *)all;
+/// A name as in the source; the compiler's own are not worth telling.
++ (String *)name:(String *)x;
+/// No more than 48 letters of it
++ (String *)shorter:(String *)s;
+/// In brackets, if it is more than a name
++ (String *)inner:(String *)s;
+/// What `v` is, in words of the source, as far as it goes
++ (String *)worth:(Val *)v;
+/// What is checked as `v` is worked out of its parts, or an empty text
++ (String *)asks:(Val *)v;
++ (String *)element:(String *)x at:(Val *)i;
++ (String *)isThere:(String *)x at:(Val *)i;
+/// Gives every check a trap of its own.
++ (String *)separate:(String *)ir into:(MutableArray<TrapSite> *)checks;
++ (MutableArray<Survivor *> *)survivors:(String *)ir;
+/// How often `part` is in `text`
++ (UInteger)count:(String *)part in:(String *)text;
+@end
+
+@implementation Survivor
+- (instancetype)init { self.symbol = @""; self.checks = [MutableArray array]; return self; }
+@end
+
+@implementation Telling
++ (BOOL)isMark:(Code *)c { return c.kind == AssumeCode && [c.name hasPrefix:@"@"]; }
++ (Code *)mark:(String *)line { Code *c = [Code make:AssumeCode]; c.name = [@"@" stringByAppendingString:line]; c.of = c.name; return c; }
++ (BOOL)hasMarks:(Array<Code *> *)all
+{
+    for (Code *c in all) { if ([Telling isMark:c]) { return YES; } }
+    return NO;
+}
++ (MutableArray<Code *> *)unmarked:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if ([Telling isMark:c]) { continue; }
+        if (c.kind == IfCode) {
+            Code *new = [Code when:c.values[0]]; MutableArray<Code *> *yes = [Telling unmarked:c.body]; MutableArray<Code *> *no = [Telling unmarked:c.otherwise];
+            [new.body addObjectsFromArray:yes]; [new.otherwise addObjectsFromArray:no]; [out addObject:new];
+        } else if (c.kind == WhileCode) {
+            Code *new = [Code make:WhileCode]; [new.values addObject:c.values[0]]; MutableArray<Code *> *body = [Telling unmarked:c.body]; [new.body addObjectsFromArray:body]; [out addObject:new];
+        } else { [out addObject:c]; }
+    }
+    return out;
+}
++ (Code *)lastMark:(Array<Code *> *)all { for (UInteger i = all.count; i > 0; i--) { if ([Telling isMark:all[i - 1]]) { return all[i - 1]; } } return nil; }
++ (String *)name:(String *)x { return [x hasPrefix:@".new."] ? @"the new element" : [x hasPrefix:@"."] ? @"a result" : x; }
++ (String *)shorter:(String *)s
+{
+    // a letter may be several bytes
+    UInteger letters = 0; UInteger cut = s.length;
+    for (UInteger i = 0; i < s.length; i++) { if ((s[i] & 0xC0) == 0x80) { continue; } if (letters == 45) { cut = i; } letters += 1; }
+    return letters > 48 ? [[s substringToIndex:cut] stringByAppendingString:@"…"] : s;
+}
++ (String *)inner:(String *)s { return [s containsString:@" "] ? [String stringWithFormat:@"(%@)", s] : s; }
++ (String *)element:(String *)x at:(Val *)i { return [String stringWithFormat:@"%@[%@]", [Telling name:x], [Telling worth:i]]; }
++ (String *)isThere:(String *)x at:(Val *)i { return [String stringWithFormat:@"`%@` is there", [Telling shorter:[Telling element:x at:i]]]; }
++ (String *)worth:(Val *)v
+{
+    switch (v.kind) {
+        case VarVal: return [Telling name:v.name];
+        case LitVal: 
+            if (v.type == IntNumber) { return [String stringWithFormat:@"%lld", (Int64)((v.bits & 0xffffffff) ^ 0x80000000) - (Int64)0x80000000]; }
+            if (v.type == Int64Number) {
+                // the bits of a number below 0 are more than an `Int64` holds
+                return v.bits >> 63 == 0 ? [String stringWithFormat:@"%llu", v.bits] : [String stringWithFormat:@"-%llu", (v.bits ^ 0xFFFFFFFFFFFFFFFF) + 1];
+            }
+            return v.type == UInt64Number || v.type == UInt32Number || v.type == ByteNumber ? [String stringWithFormat:@"%llu", v.bits] : @"…";
+        case SizeVal: return [@"the length of " stringByAppendingString:[Telling name:v.name]];
+        case BinVal: {
+            String *sign = v.op == Pack ? @"<<" : v.op == Unpack ? @">>" : [Numbers signOf:v.op]; if ([sign hasPrefix:@"?"]) { sign = [sign substringFromIndex:1]; }
+            String *a = [Telling worth:v.parts[0]]; String *b = [Telling worth:v.parts[1]];
+            if (v.op == Least || v.op == Most || v.op == Like) { return [String stringWithFormat:@"%@(%@, %@)", sign, a, b]; }
+            return [String stringWithFormat:@"%@ %@ %@", [Telling inner:a], sign, [Telling inner:b]];
+        }
+        case NegVal: return [@"-" stringByAppendingString:[Telling inner:[Telling worth:v.parts[0]]]];
+        case MathVal: {
+            String *a = [Telling worth:v.parts[0]];
+            return [@[@"__builtin_unpredictable", @"#mostly", @"#seldom", @"#ahead", @"#held"] containsObject:v.name] ? a : [String stringWithFormat:@"%@(%@)", v.name, a];
+        }
+        case FmaVal: return @"fma(…)";
+        case ConvVal: case BitsVal: return [Telling worth:v.parts[0]];
+        case LoadVal: return [Telling element:v.name at:v.parts[0]];
+        case CmpVal: case EightVal: case RunVal: case ApartVal: return @"…";
+    }
+}
++ (String *)asks:(Val *)v
+{
+    if (v.kind == BinVal) {
+        if (v.type == FloatNumber || v.type == DoubleNumber) { return @""; }
+        BOOL sums = v.op == Add || v.op == Mul || v.op == Sub; BOOL shares = v.op == Div || v.op == Rem; BOOL shifts = v.op == ShiftLeft || v.op == ShiftRight; if (!sums && !shares && !shifts) { return @""; }
+        String *s = [Telling shorter:[Telling worth:v]];
+        if (v.op == Sub && v.type == UInt64Number) { return [String stringWithFormat:@"`%@` is not below 0", s]; }
+        if (sums) { return [String stringWithFormat:@"`%@` fits `%@`", s, [Plainly shown:v.type]]; }
+        return [String stringWithFormat:@"`%@` %@", s, shares ? @"does not divide by 0" : @"shifts by less than the width"];
+    }
+    if (v.kind == MathVal) {
+        if ([v.name isEqualToString:@"abs"]) { return [String stringWithFormat:@"`%@` fits `%@`", [Telling shorter:[Telling worth:v]], [Plainly shown:v.type]]; }
+        return [v.name isEqualToString:@"__builtin_ctzll"] ? [String stringWithFormat:@"`%@` gets no 0", [Telling shorter:[Telling worth:v]]] : @"";
+    }
+    if (v.kind == ConvVal) {
+        BOOL always = v.to == FloatNumber || v.to == DoubleNumber || v.type == ByteNumber || (v.type == UInt32Number && (v.to == Int64Number || v.to == UInt64Number)) || (v.type == IntNumber && v.to == Int64Number);
+        return always ? @"" : [String stringWithFormat:@"`%@` fits `%@`", [Telling shorter:[Telling worth:v]], [Plainly shown:v.to]];
+    }
+    if (v.kind == BitsVal) { return v.to == FloatNumber ? [String stringWithFormat:@"`%@` fits 32 bits", [Telling shorter:[Telling worth:v]]] : @""; }
+    if (v.kind == LoadVal) { return [Telling isThere:v.name at:v.parts[0]]; }
+    return v.kind == EightVal ? [String stringWithFormat:@"`%@` and the seven after it are there", [Telling shorter:[Telling element:v.name at:v.parts[0]]]] : @"";
+}
++ (UInteger)count:(String *)part in:(String *)text { Array<String *> *parts = [text componentsSeparatedByString:part]; return parts.count - 1; }
++ (String *)separate:(String *)ir into:(MutableArray<TrapSite> *)checks
+{
+    Array<String *> *lines = [ir componentsSeparatedByString:@"\n"]; NameTable *starts = [StartLines of:lines]; MutableArray<String *> *out = [MutableArray array]; MutableArray<String *> *own = [MutableArray array];
+    String *symbol = @""; UInteger now = 0; String *what = @"";
+    for (String *l in lines) {
+        String *t = [StartLines trim:l];
+        if ([l hasPrefix:@"define "]) { symbol = [StartLines symbolIn:l]; now = 0; what = @""; [out addObject:l]; }
+        else if ([l isEqualToString:@"}"]) { [out addObjectsFromArray:own]; [own removeAllObjects]; [out addObject:l]; }
+        else if ([l hasPrefix:@".L"] && [l hasSuffix:@":"]) { String *key = [symbol stringByAppendingString:[l substringToIndex:l.length - 1]]; now = [starts of:key]; what = @""; [out addObject:l]; }
+        else if ([t hasPrefix:@"; @"]) { now = [StartLines lineIn:t]; }
+        else if ([t hasPrefix:@"; ?"]) { what = [t substringFromIndex:3]; }
+        else if (what.length > 0 && [t hasPrefix:@"br i1 "] && [Telling count:@"label %.trap," in:t] == 1) {
+            UInteger n = checks.count; [checks addObject:(TrapSite){.symbol = symbol, .line = now, .what = what}];
+            [out addObject:[l stringByReplacingOccurrencesOfString:@"label %.trap," withString:[String stringWithFormat:@"label %%.check%zu,", n]]];
+            [own addObject:[String stringWithFormat:@".check%zu:\n  call void @wyve_check.%zu()\n  unreachable", n, n]];
+        } else { [out addObject:l]; }
+    }
+    for (UInteger n = 0; n < checks.count; n++) { [out addObject:[String stringWithFormat:@"declare void @wyve_check.%zu() cold noreturn nounwind memory(inaccessiblemem: write)", n]]; }
+    return [[out componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"];
+}
++ (MutableArray<Survivor *> *)survivors:(String *)ir
+{
+    MutableArray<Survivor *> *all = [MutableArray array]; Survivor *now = [[Survivor alloc] init];
+    for (String *l in [ir componentsSeparatedByString:@"\n"]) {
+        if ([l hasPrefix:@"define "]) { now = [[Survivor alloc] init]; now.symbol = [StartLines symbolIn:l]; continue; }
+        if ([l isEqualToString:@"}"]) { [all addObject:now]; continue; }
+        if ([l hasPrefix:@"vector.body"]) {
+            String *rest = [l substringFromIndex:11]; UInteger end = [StartLines find:@":" in:rest]; BOOL isNumber = YES; for (UInteger i = 0; i < end; i++) { if (rest[i] < '0' || rest[i] > '9') { isNumber = NO; } }
+            if (isNumber) { now.loops += 1; }
+        }
+        if ([l containsString:@"@wyve_check."]) {
+            if ([Telling count:@"@wyve_check." in:l] != 1) { continue; }
+            String *rest = [l substringFromIndex:[StartLines find:@"@wyve_check." in:l] + 12]; UInteger n = 0; UInteger i = 0; while (i < rest.length && rest[i] >= '0' && rest[i] <= '9') { n = n * 10 + (UInteger)(rest[i] - '0'); i += 1; }
+            if (i > 0 && ![now.checks containsObject:n]) { [now.checks addObject:n]; }
+        }
+    }
+    return all;
+}
+@end

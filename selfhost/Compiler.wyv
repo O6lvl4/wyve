@@ -95,7 +95,7 @@
     Flat *p = [Parsed from:w sources:self.sources];
     if (self.isCommand) { 
         p.narrow = self.isNarrow; p.x86 = !self.isNarrow && [Host isX86]; p.masked = !self.isNarrow && [Host aim].isMasked; [p.here removeAllObjects];
-        if (!self.isNarrow) { [p.here addObjectsFromArray:[Host has]]; }
+        if (!self.isNarrow) { [p.here addObjectsFromArray:[Host ownFeatures]]; }
     }
     return p;
 }
@@ -141,7 +141,7 @@
             String *symbol = [Ready symbol:a.interface method:a.sig.isMethod selector:a.sig.selector]; Callable *x = [base.made.linked find:symbol]; Callable *y = [r.made.linked find:symbol];
             BOOL same = NO; if (x && y) { if (x.made && y.made) { same = [Machines isAlike:x.made to:y.made]; } }
             if (same) { continue; }
-            String *note = [String stringWithFormat:@"a program may not mean something else on another CPU\n`%@` lets it through, and `wyvec oracle` then compares the results", [asked shown]];
+            String *note = [String stringWithFormat:@"a program may not mean something else on another CPU\n`%@` lets it through, and `wyvec oracle` then compares the results", [asked shownTested]];
             [there wrong:[String stringWithFormat:@"wyvec cannot show that this does the same on %@ as on other CPUs", m.name] line:asked.line note:note code:@"WVN091"]; return r;
         }
         if ([[Machines answers:all on:m.has] isEqualToString:wanted]) { here = r; }
