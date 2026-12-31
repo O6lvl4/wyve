@@ -1,0 +1,164 @@
+// Programs made at random with arrays of objects of two types, which have such arrays themselves.
+// What is owned has to be the same as in `Yard`. What is only seen may stay if a variable had it at the end of a pool, and may be gone if only a variable has it; but it is never another.
+
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Yard.wyv"
+
+@interface Herd : Object
+@property (strong) Chance *r;
+@property Integer made;
+@property (strong) Yard *yard;
+/// What a, b and c have, and then the arrays xs, ys and zs
+@property (strong) MutableArray<Integer> *vars;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (Herd *)seed:(UInteger)seed;
+- (Integer)key;
+- (Move *)move:(UInteger)deep;
+- (String *)name:(UInteger)v;
+- (String *)say:(Move *)m;
+- (String *)body:(Move *)m;
+- (void)set:(UInteger)v to:(Integer)n;
+/// `n` goes into the array `list`
+- (void)add:(Integer)n to:(Integer)list at:(UInteger)place;
+- (void)run:(Move *)m;
+/// A pool ends
+- (void)ends;
+- (Integer)sum:(Integer)n deep:(Integer)deep;
+- (void)show:(UInteger)list and:(UInteger)one;
+- (String *)types;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Herd
+- (instancetype)init { self.yard = [[Yard alloc] init]; self.vars = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Herd *)seed:(UInteger)seed { Herd *h = [[Herd alloc] init]; h.r = [Chance seed:seed]; return h; }
+- (Integer)key { self.made += 1; return self.made; }
+- (Move *)move:(UInteger)deep
+{
+    // v and w are a, b or c, x and side are arrays, and `times` is a place
+    Move *m = [[Move alloc] init]; m.v = [self.r below:3]; m.w = [self.r below:3]; m.x = 3 + [self.r below:3]; m.side = 3 + [self.r below:3]; m.times = [self.r below:6]; UInteger k = [self.r below:20]; if (k > 15) { k = 10; } m.kind = k;
+    if (k == 0 || k == 3 || k == 12) { m.n = [self key]; }
+    if (k == 12) { self.made += 2; }
+    if (k == 13) { m.same = [self.r in:50]; }
+    if (k == 14 && deep < 2) {
+        m.kind = 14 + [self.r below:3]; m.n = [self key]; UInteger many = 1 + [self.r below:3]; for (UInteger i = 0; i < many; i++) { Move *one = [self move:deep + 1]; [m.body addObject:one]; }
+        return m;
+    }
+    if (k >= 14) { m.kind = 17; }
+    return m;
+}
+- (String *)name:(UInteger)v { Array<String *> *all = @[@"a", @"b", @"c", @"xs", @"ys", @"zs"]; return all[v]; }
+- (String *)body:(Move *)m { MutableString *out = [MutableString string]; for (Move *one in m.body) { [out appendFormat:@"%@\n", [self say:one]]; } return [out copy]; }
+- (String *)say:(Move *)m
+{
+    String *a = [self name:m.v]; String *b = [self name:m.w]; String *x = [self name:m.x]; String *y = [self name:m.side]; UInteger i = m.times;
+    switch (m.kind) {
+        case 0: return [String stringWithFormat:@"%@ = [T make:%ld];", a, m.n];
+        case 1: return [String stringWithFormat:@"%@ = [MutableArray array];", x];
+        case 2: return [String stringWithFormat:@"if (%@ && %@) { [%@ addObject:%@]; }", x, a, x, a];
+        case 3: return [String stringWithFormat:@"if (%@) { [%@ addObject:[T make:%ld]]; }", x, x, m.n];
+        case 4: return [String stringWithFormat:@"if (%@ && %@ && %zu <= %@.count) { [%@ insertObject:%@ atIndex:%zu]; }", x, a, i, x, x, a, i];
+        case 5: return [String stringWithFormat:@"if (%@ && %zu < %@.count) { [%@ removeObjectAtIndex:%zu]; }", x, i, x, x, i];
+        case 6: return [String stringWithFormat:@"if (%@ && %@ && %zu < %@.count) { %@[%zu] = %@; }", x, a, i, x, x, i, a];
+        case 7: return [String stringWithFormat:@"if (%@ && %zu < %@.count) { %@ = %@[%zu]; }", x, i, x, a, x, i];
+        case 8: return [String stringWithFormat:@"if (%@) { %@.kids = %@; }", a, a, x];
+        case 9: return [String stringWithFormat:@"if (%@) { %@ = %@.kids; }", a, x, a];
+        case 10: return [String stringWithFormat:@"if (%@ && %@) { %@.seen = %@; }", a, b, a, b];
+        case 11: return i < 2 ? [String stringWithFormat:@"if (%@) { [%@ removeAllObjects]; }", x, x] : [String stringWithFormat:@"if (%@) { %@ = [%@ mutableCopy]; }", x, y, x];
+        case 12: return [String stringWithFormat:@"%@ = [T some:%ld];", x, m.n];
+        case 13: return [String stringWithFormat:@"%@ = nil;", m.same ? a : x];
+        case 14: return [String stringWithFormat:@"@autoreleasepool {\n%@}", [self body:m]];
+        case 15: return [String stringWithFormat:@"for (int i%ld = 0; i%ld < 2; i%ld++) {\n%@}", m.n, m.n, m.n, [self body:m]];
+        case 16: return [String stringWithFormat:@"if (%@ != nil) {\n%@}", x, [self body:m]];
+        default: return [String stringWithFormat:@"if (%@ && %@ && %@ != %@ && %@.count < 20) { [%@ addObjectsFromArray:%@]; }", x, y, x, y, x, x, y];
+    }
+}
+- (void)set:(UInteger)v to:(Integer)n { [self.yard hold:n]; Integer old = self.vars[v]; self.vars[v] = n; [self.yard drop:old]; }
+- (void)add:(Integer)n to:(Integer)list at:(UInteger)place { [self.yard hold:n]; Cell *c = [self.yard at:list]; [c.has insertObject:n atIndex:place]; }
+- (void)ends { for (UInteger i = 0; i < 6; i++) { [self.yard keep:self.vars[i]]; } }
+- (void)run:(Move *)m
+{
+    Yard *y = self.yard; Integer a = self.vars[m.v]; Integer b = self.vars[m.w]; Integer x = self.vars[m.x]; Integer from = self.vars[m.side]; UInteger i = m.times; UInteger count = x > 0 ? [y at:x].has.count : 0;
+    switch (m.kind) {
+        case 0: [self set:m.v to:[y make:m.n places:1]]; return;
+        case 1: [self set:m.x to:[y make:0 places:0]]; return;
+        case 2: if (x > 0 && a > 0) { [self add:a to:x at:count]; } return;
+        case 3: if (x > 0) { [self add:[y make:m.n places:1] to:x at:count]; } return;
+        case 4: if (x > 0 && a > 0 && i <= count) { [self add:a to:x at:i]; } return;
+        case 5: { if (x == 0 || i >= count) { return; } Cell *c = [y at:x]; Integer old = c.has[i]; [c.has removeObjectAtIndex:i]; [y drop:old]; return; }
+        case 6: if (x > 0 && a > 0 && i < count) { [y put:a in:x at:i]; } return;
+        case 7: if (x > 0 && i < count) { [self set:m.v to:[y at:x].has[i]]; } return;
+        case 8: if (a > 0) { [y put:x in:a at:0]; } return;
+        case 9: if (a > 0) { [self set:m.x to:[y at:a].has[0]]; } return;
+        case 10: if (a > 0 && b > 0) { [y let:a see:b]; } return;
+        case 11: {
+            if (x == 0) { return; }
+            Cell *c = [y at:x]; MutableArray<Integer> *all = [MutableArray array]; for (UInteger k = 0; k < count; k++) { [all addObject:c.has[k]]; }
+            if (i < 2) { [c.has removeAllObjects]; for (Integer n in all) { [y drop:n]; } return; }
+            Integer copy = [y make:0 places:0]; for (Integer n in all) { [self add:n to:copy at:[y at:copy].has.count]; }
+            [self set:m.side to:copy]; return;
+        }
+        case 12: { [self ends]; Integer all = [y make:0 places:0]; [self add:[y make:m.n places:1] to:all at:0]; [self add:[y make:m.n + 2 places:1] to:all at:1]; [self set:m.x to:all]; return; }
+        case 13: [self set:m.same ? m.v : m.x to:0]; return;
+        case 14: for (Move *one in m.body) { [self run:one]; } [self ends]; return;
+        case 15: for (UInteger k = 0; k < 2; k++) { for (Move *one in m.body) { [self run:one]; } } return;
+        case 16: if (x > 0) { for (Move *one in m.body) { [self run:one]; } } return;
+        default: {
+            if (x == 0 || from == 0 || x == from || count >= 20) { return; }
+            Cell *c = [y at:from]; for (UInteger k = 0; k < c.has.count; k++) { [self add:c.has[k] to:x at:count + k]; }
+            return;
+        }
+    }
+}
+- (Integer)sum:(Integer)n deep:(Integer)deep
+{
+    Cell *c = [self.yard at:n]; Integer all = c.key * (deep + 1); if (deep == 0 || c.has[0] == 0) { return all; }
+    Cell *kids = [self.yard at:c.has[0]]; for (UInteger i = 0; i < kids.has.count; i++) { all = (all * 3 + [self sum:kids.has[i] deep:deep - 1]) % 100003; }
+    return all;
+}
+- (void)show:(UInteger)list and:(UInteger)one
+{
+    Integer x = self.vars[list]; Integer a = self.vars[one]; Integer s = 0; Integer count = -1;
+    if (x > 0) { Cell *c = [self.yard at:x]; count = (Integer)c.has.count; for (UInteger i = 0; i < c.has.count; i++) { s = (s * 7 + [self sum:c.has[i] deep:3]) % 100003; } }
+    Integer seen = a > 0 ? [self.yard at:a].seen : 0; BOOL surely = seen > 0 && ([self.yard from:x reaches:seen] || [self.yard from:a reaches:seen]);
+    [self.wanted addObject:[String stringWithFormat:@"%ld %ld %ld | %@", count, s, a > 0 ? [self sum:a deep:3] : 0, [self.yard seen:a surely:surely]]];
+}
+- (String *)types
+{
+    MutableString *out = [MutableString string];
+    [out appendString:@"@protocol Item\n@property int key;\n@property (strong) MutableArray<id<Item>> *kids;\n@property (weak) id<Item> seen;\n- (int)sum:(int)deep;\n@end\n"];
+    for (UInteger i = 0; i < 2; i++) {
+        String *name = i == 0 ? @"Even" : @"Odd"; [out appendFormat:@"@interface %@ : Object <Item>\n@property int key;\n", name]; if (i == 1) { [out appendString:@"@property double x;\n@property (copy) String *name;\n"]; }
+        [out appendFormat:@"@property (strong) MutableArray<id<Item>> *kids;\n@property (weak) id<Item> seen;\n@end\n@implementation %@\n- (int)sum:(int)deep {\n    int all = self.key * (deep + 1);\n", name];
+        [out appendString:@"    if (deep > 0 && self.kids) { for (id<Item> k in self.kids) { all = (all * 3 + [k sum:deep - 1]) % 100003; } }\n    return all;\n}\n@end\n"];
+    }
+    return [out copy];
+}
+- (String *)program
+{
+    MutableString *steps = [MutableString string]; UInteger many = 4;
+    for (UInteger p = 0; p < many; p++) {
+        [self.vars removeAllObjects]; for (UInteger i = 0; i < 6; i++) { [self.vars addObject:0]; }
+        [self.wanted addObject:[String stringWithFormat:@"p%zu", p]]; [steps appendFormat:@"+ (void)p%zu\n{\nid<Item> a;\nid<Item> b;\nid<Item> c;\n", p];
+        [steps appendFormat:@"MutableArray<id<Item>> *xs;\nMutableArray<id<Item>> *ys;\nMutableArray<id<Item>> *zs;\nLog(@\"p%zu\");\n", p]; UInteger pools = 6 + [self.r below:10];
+        for (UInteger i = 0; i < pools; i++) {
+            Move *all = [[Move alloc] init]; all.kind = 14; UInteger count = 1 + [self.r below:5]; for (UInteger k = 0; k < count; k++) { Move *one = [self move:0]; [all.body addObject:one]; }
+            UInteger list = 3 + [self.r below:3]; UInteger one = [self.r below:3]; [self run:all]; [self show:list and:one];
+            [steps appendFormat:@"%@\n[T show:%@ and:%@];\n", [self say:all], [self name:list], [self name:one]];
+        }
+        [steps appendString:@"}\n"];
+    }
+    MutableString *out = [MutableString string]; [out appendString:[self types]];
+    [out appendString:@"@interface T\n+ (id<Item>)make:(int)key;\n+ (MutableArray<id<Item>> *)some:(int)key;\n+ (void)show:(MutableArray<id<Item>> *)xs and:(id<Item>)a;\n"];
+    for (UInteger p = 0; p < many; p++) { [out appendFormat:@"+ (void)p%zu;\n", p]; }
+    [out appendString:@"@end\n@implementation T\n+ (id<Item>)make:(int)key\n{\n    if (key % 2) { Odd *o = [[Odd alloc] init]; o.key = key; o.name = @\"odd\"; return o; }\n    Even *e = [[Even alloc] init];\n    e.key = key;\n    return e;\n}\n"];
+    [out appendString:@"+ (MutableArray<id<Item>> *)some:(int)key\n{\n    @autoreleasepool {\n        MutableArray<id<Item>> *all = [MutableArray array];\n        for (int i = 0; i < 3; i++) { [all addObject:[T make:key + i]]; }\n"];
+    [out appendString:@"        [all removeObjectAtIndex:1];\n        return all;\n    }\n}\n+ (void)show:(MutableArray<id<Item>> *)xs and:(id<Item>)a\n{\n    @autoreleasepool {\n        int s = 0;\n"];
+    [out appendString:@"        if (xs) { for (id<Item> x in xs) { s = (s * 7 + [x sum:3]) % 100003; } }\n        int t = a ? [a sum:3] : 0;\n        int w = 0;\n        if (a) { if (a.seen) { w = a.seen.key; } }\n"];
+    [out appendString:@"        Log(@\"%d %d %d | %d\", xs ? (int)xs.count : -1, s, t, w);\n    }\n}\n"];
+    [out appendString:steps]; [out appendString:@"@end\nint main(void)\n{\n    @autoreleasepool {\n"]; for (UInteger p = 0; p < many; p++) { [out appendFormat:@"        [T p%zu];\n", p]; }
+    [out appendString:@"    }\n    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end

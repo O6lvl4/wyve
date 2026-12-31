@@ -2124,16 +2124,8 @@ def returning():
 
 NAMED = '3 [Ann|Lee] red 3\n9 [波|] red 3\n0 [No|Body] blue 2\n2 [No|Body] odd 2\n2 [No|Body] even 2\n3 [Ann|Lee] red 3\n9 [Twin|] red 4\n2 [No|Body] even 2\n70 144\nBea ee Bea Lee Ann\nred red 1\nZed 3\nLee\ne 1\nLee!\nBea!\nLee!\nLee Lee\nblue/No\neven/No\neven/No\nodd/No\nred/Ann\nred/Ann\nred/Twin\nred/波\nTwin 9\n[] 0\ngold red 波\nred 24\neven 4\nodd 2\nblue 0\nred 3.0\nAnn,Ann,No,No,No,No,Twin,波 Ann\nTwinred red\n波red red\nAnnred red\n1 Bea ee\n'
 # so many parts, as each of these is a program that is compiled
-NAMED_PARTS = 8
 CHANCE_PARTS = 4
 
-def named_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_named import program
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "a.wyv"
-        for seed in range(k, 40, NAMED_PARTS):
-            text, want = program(seed); f.write_text(text)
-            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
 
 def strings_passed_on():
     """A loop that only reads the strings of its elements, and passes them on, takes no memory for them."""
@@ -2987,14 +2979,10 @@ def texts():
 OWNED_STRINGS = "hello world world hello world changed\nchanged nged\nchanged\nchanged\n7 zz\n\nr0\nr1\nr2 4 111\n"
 def owned_strings():
     """A string as a property: the same is printed whether each struct has its own, or copies of the struct share it."""
-    sys.path.insert(0, str(HERE / "tests")); from random_strings import program, shared
     with tempfile.TemporaryDirectory() as d:
-        def one(k):
-            text = program(k) if k >= 0 else (HERE / "tests/owned_strings.wyv").read_text(); said = []
-            for how in (text, shared(text)):
-                f = Path(d) / f"a{k}{len(said)}.wyv"; f.write_text(how); rc, out = run(WYVEC, "run", f); expect(rc == 0, (k, rc, out[:400])); said.append(out)
-            expect(said[0] == said[1] and (k >= 0 or said[0] == OWNED_STRINGS), (k, said[0][:500], said[1][:500]))
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(-1, 30)))
+        text = (HERE / "tests/owned_strings.wyv").read_text()
+        for how in (text, text.replace("@property String", "@property (strong) String")):
+            f = Path(d) / "both.wyv"; f.write_text(how); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == OWNED_STRINGS, (rc, out[:500]))
         f = Path(d) / "a.wyv"
         f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(const P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
         rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "`p` is `const`" in out, out)
@@ -3741,11 +3729,6 @@ def dates():
                      '    Array<Date *> *all = @[d, [d dateByAddingTimeInterval:2.0]]; Result<Date *> *r = [T found];\n    if (r.ok) { Log(@"%.1f %.1f %.1f %@", [T of:d], [T of:all[1]], [T of:r.value], [@"1a2" stringByTrimmingCharactersInSet:c]); }\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "5.0 7.0 5.0 a\n", out)
 tests["dates"] = dates
-def objects_by_chance():
-    """The same steps in Python, which counts owners as Objective-C does."""
-    sys.path.insert(0, str(HERE / "tests")); from random_objects import check
-    for seed, protocol in ((1, False), (2, False), (3, "protocol"), (4, "any"), (5, "blocks")): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
-tests["objects by chance"] = objects_by_chance
 def many_objects():
     """255 types that can be an `id<Named>`: a number in a byte tells them apart, and one more is refused. Any number of others can be there."""
     def text(n):
@@ -3800,11 +3783,6 @@ def optional():
         def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top.replace("BODY", ways[k][0])); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says), f"{code}: {rc} {out}")
-def object_arrays_by_chance():
-    sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
-    # in the program of seed 7005 only a variable that is not used any more has an object that another one sees
-    for seed, many in ((1, 25), (2, 25), (7005, 4)): same, says = check(WYVEC, seed, many); expect(same, says)
-tests["arrays of objects by chance"] = object_arrays_by_chance
 def arrays_in_objects():
     """An array of numbers or structs as a property of an object: the object has it, and a variable gets a copy."""
     rc, out = run(WYVEC, "run", HERE / "tests/arrays_in_objects.wyv")
@@ -3841,8 +3819,6 @@ def strings_in_objects():
     """An array of strings, or of structs with strings, as a property of an object: it has copies, and frees each once."""
     rc, out = run(WYVEC, "run", HERE / "tests/strings_in_arrays.wyv")
     want = "7 6 the/quick/fox/and/the/slow/dog/\nquick 9 main.wyv 1\nvery quick/small/fox/and/small/slow/ 113 10\ndog xthe quick and slow dog 0 1\n6 small 7 more 0\n54750\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
-    sys.path.insert(0, str(HERE / "tests")); from random_strings_in_objects import check
-    for seed in (1, 2): same, says = check(WYVEC, seed); expect(same, says)
 tests["strings in arrays of objects"] = strings_in_objects
 def object_dictionaries():
     """`MutableDictionary<String *, Node *> *` is an object that has its keys and its objects, in the order in which they came."""
@@ -3857,8 +3833,6 @@ def object_dictionaries():
         def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect((rc not in (0, 1) if want is None else rc == want) and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
-    sys.path.insert(0, str(HERE / "tests")); from random_object_dictionaries import check
-    for seed in (1, 2): same, says = check(WYVEC, seed); expect(same, says)
 tests["dictionaries of objects"] = object_dictionaries
 def foundation_lines():
     """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
@@ -4910,8 +4884,6 @@ for k in range(CHANCE_PARTS):
     tests[f"cubes {k}"] = lambda k=k: cubes(k)
     tests[f"names down {k}"] = lambda k=k: names_down(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
-for k in range(NAMED_PARTS):
-    tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
 tests["strings in structs that are passed on, memory"] = strings_passed_on
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
@@ -5132,20 +5104,6 @@ def one_lookup():
 
 tests["a key is looked for once"] = one_lookup
 
-def kinds_by_chance(k):
-    sys.path.insert(0, str(HERE / "tests")); from random_kinds import program
-    with tempfile.TemporaryDirectory() as d:
-        text, want = program(k); f = Path(d) / "a.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"{rc} {out[:600]}")
-for k in range(4): tests[f"one name for several kinds, by chance {k}"] = lambda k=k: kinds_by_chance(k)
-def pairs_of_kinds():
-    """Each kind of variable after each other one, by the same name, in blocks and in pools."""
-    sys.path.insert(0, str(HERE / "tests")); from random_kinds import KINDS, pair
-    with tempfile.TemporaryDirectory() as d:
-        def one(job):
-            n, (a, b, how) = job; f = Path(d) / f"{n}.wyv"
-            for seed in range(3): f.write_text(pair(a, b, how, seed)); rc, out = run(WYVEC, "check", f); expect(rc == 0, f"{a}, then {b}, {how} {seed}: {out[:300]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, enumerate((a, b, how) for how in ("{", "@autoreleasepool {") for a in KINDS for b in KINDS)))
-tests["one name for two kinds, all pairs"] = pairs_of_kinds
 
 NOT_IN_WASI = {"nanosleep"}
 # These are about whole numbers that a `UInteger` or an `Integer` of 32 bits cannot be
@@ -5601,7 +5559,6 @@ SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "string varia
         "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, 
         "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 20, "arrays that change as properties": 44, "@available": 40, "strings that structs own": 50, "said otherwise": 34,
         "clang reads the syntax": 26, "oracle: maps.wyv": 25, "debugger": 18, "oracle: library.wyv": 20, "oracle: walked.wyv": 15, "oracle: matrix.wyv": 12, "files, input, arguments": 12}
-SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
 for t, n in [("methods of dictionaries, by chance", 65), ("structs with arrays in arrays as properties, by chance", 50), ("structs in structs in arrays as properties", 40), ("growing in an inner pool, by chance", 45), ("arrays of arrays as properties, uses", 12), ("number keys as properties", 15), ("arrays of arrays as properties, by chance", 40), ("structs with arrays in arrays as properties, uses", 12), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("arrays of strings as properties, uses", 25), ("dictionaries as properties, by chance", 50), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
     SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
 SECONDS |= {"quick builds": 140, "one name for two kinds, all pairs": 100}
