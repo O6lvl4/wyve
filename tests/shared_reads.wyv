@@ -1,0 +1,46 @@
+// Loops that read one array at places that lie beside each other: see shared_reads.c.
+@interface Shared
+@bounds(xs: m, ys: n)
++ (void)curve:(const Int64 *)xs into:(Int64 *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)step:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)three:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)wide:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)back:(const Int64 *)xs into:(Int64 *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)words:(const UInt32 *)xs into:(UInt32 *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)far:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)twice:(const Int64 *)xs into:(Int64 *)ys count:(UInteger)n of:(UInteger)m;
+/// Three rows of a table
+@bounds(xs: m, ys: n)
++ (void)rows:(const int *)xs into:(int *)ys count:(UInteger)n row:(UInteger)r of:(UInteger)m;
+/// Around a place that is only known as it runs
+@bounds(xs: m, ys: n)
++ (void)around:(const int *)xs into:(int *)ys count:(UInteger)n row:(UInteger)r of:(UInteger)m;
+/// Two arrays, each read twice
+@bounds(xs: m, zs: m, ys: n)
++ (void)both:(const int *)xs with:(const int *)zs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+/// Written into the array that is read
+@bounds(xs: n)
++ (void)own:(int *)xs count:(UInteger)n;
+@end
+
+@implementation Shared
++ (void)curve:(const Int64 *)xs into:(Int64 *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 1; i < n; i++) { ys[i] = xs[i - 1] - 2 * xs[i] + xs[i + 1]; } }
++ (void)step:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i + 1] - xs[i]; } }
++ (void)three:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 1; i < n; i++) { ys[i] = xs[i - 1] + xs[i] + xs[i + 1]; } }
++ (void)wide:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 4; i < n; i++) { ys[i] = xs[i - 4] + xs[i] - xs[i + 4] + xs[i + 3]; } }
++ (void)back:(const Int64 *)xs into:(Int64 *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i + 2] - xs[i] + xs[i + 5]; } }
++ (void)words:(const UInt32 *)xs into:(UInt32 *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i] + xs[i + 2] + xs[i + 1]; } }
++ (void)far:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i] - xs[i + 16] + xs[i + 40]; } }
++ (void)twice:(const Int64 *)xs into:(Int64 *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i + 3] + xs[i + 3] - xs[i + 1]; } }
++ (void)rows:(const int *)xs into:(int *)ys count:(UInteger)n row:(UInteger)r of:(UInteger)m { for (UInteger i = 1; i < n; i++) { ys[i] = xs[r + i - 1] + xs[r + i] - xs[r + i + 1] + xs[i]; } }
++ (void)around:(const int *)xs into:(int *)ys count:(UInteger)n row:(UInteger)r of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i + (r - 1)] - xs[i + r] + xs[i + (r + 2)]; } }
++ (void)both:(const int *)xs with:(const int *)zs into:(int *)ys count:(UInteger)n of:(UInteger)m { for (UInteger i = 0; i < n; i++) { ys[i] = xs[i + 1] - xs[i] + zs[i] - zs[i + 2]; } }
++ (void)own:(int *)xs count:(UInteger)n { for (UInteger i = 0; i + 3 < n; i++) { xs[i] = xs[i] + xs[i + 1] - xs[i + 3]; } }
+@end

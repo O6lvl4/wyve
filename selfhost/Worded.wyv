@@ -53,6 +53,9 @@
 /// The words after `by3_`, which stands before those for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
 /// which `x1` is the second number of each group
 + (String *)ofGroup:(String *)how;
+/// Before the words where some of the arrays are one, a few places from each other: `near.0.0.0.1.0.2_x0_x1_sub_x2_add` says that `x1` is `x0` from the next place on, and
+/// `x2` from the one after that. Which array each is, and how far on in it; or nothing
++ (MutableArray<UInt64> *)nearIn:(String *)how;
 /// The words for the fields of structs that are all `int`s: `fields4_to0_x0_x2_add_to1_x1_x3_add` is `p.x += p.vx; p.y += p.vy;`, where a struct has four. How many it
 /// has, or 0 if it is not that
 + (UInteger)fieldsIn:(String *)how;
@@ -159,7 +162,21 @@
     }
     return YES;
 }
-+ (String *)ofGroup:(String *)how { return [how hasPrefix:@"by2_"] || [how hasPrefix:@"by3_"] || [how hasPrefix:@"by4_"] ? [how substringFromIndex:4] : how; }
++ (String *)ofGroup:(String *)how
+{
+    if ([how hasPrefix:@"near."]) { UInteger k = 0; while (k < how.length && how[k] != '_') { k += 1; } return k < how.length ? [how substringFromIndex:k + 1] : how; }
+    return [how hasPrefix:@"by2_"] || [how hasPrefix:@"by3_"] || [how hasPrefix:@"by4_"] ? [how substringFromIndex:4] : how;
+}
++ (MutableArray<UInt64> *)nearIn:(String *)how
+{
+    MutableArray<UInt64> *out = [MutableArray array]; UInt64 number = 0;
+    if (![how hasPrefix:@"near."]) { return out; }
+    for (UInteger k = 5; k < how.length; k++) {
+        Byte c = how[k];
+        if (c == '.' || c == '_') { [out addObject:number]; number = 0; if (c == '_') { break; } } else { number = number * 10 + (UInt64)(c - '0'); }
+    }
+    return out;
+}
 + (Number)kindOf:(String *)given
 {
     String *how = [Worded ofGroup:given];

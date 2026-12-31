@@ -2310,6 +2310,41 @@ fn grouped(w: &Sweep, from: &[Place]) -> Option<Option<(u64, Vec<usize>, Place)>
     Some(Some((by, order, first)))
 }
 
+/// For each of these places the one with the least subscript in the same array that is always as far away, and how far that is. `None`: there are no two of one array.
+fn near_each_other(w: &Sweep, from: &[Place]) -> Option<Vec<(usize, u64)>> {
+    fn apart(e: &Val) -> (Option<&Val>, i64) {
+        match e {
+            Val::Lit(WORD, k) if *k < 1 << 20 => (None, *k as i64),
+            Val::Bin(WORD, op @ (Op::Add | Op::Wrap | Op::Sub | Op::WrapSub), a, k) => match **k {
+                Val::Lit(WORD, k) if k < 1 << 20 => (Some(&**a), if matches!(op, Op::Add | Op::Wrap) { k as i64 } else { -(k as i64) }),
+                _ => (Some(e), 0),
+            },
+            _ => (Some(e), 0),
+        }
+    }
+    let mut all: Vec<(&String, Option<&Val>, i64)> = Vec::new();
+    for (a, _, at) in from.iter() {
+        let (base, by) = match at {
+            e if is_var(e, w.i) => (None, 0),
+            Val::Bin(WORD, Op::WrapSub, i, k) if is_var(i, w.i) => match **k {
+                Val::Lit(WORD, k) if k < 1 << 20 => (None, -(k as i64)),
+                _ => (Some(at), 0),
+            },
+            Val::Bin(WORD, Op::Wrap, b, i) if is_var(i, w.i) => match (0..w.beside.len()).find(|k| **b == uv(&beside_name(*k))) {
+                Some(k) => apart(&w.beside[k]),
+                None => (Some(at), 0),
+            },
+            _ => (Some(at), 0),
+        };
+        all.push((a, base, by));
+    }
+    let near: Vec<(usize, u64)> = all.iter().map(|x| {
+        let own = all.iter().enumerate().filter(|y| y.1 .0 == x.0 && y.1 .1 == x.1);
+        own.min_by_key(|y| (y.1 .2, y.0)).map_or((0, 0), |y| (y.0, (x.2 - y.1 .2) as u64))
+    }).collect();
+    if near.iter().any(|x| x.1 > 0) { Some(near) } else { None }
+}
+
 /// The words with the number of each element by its place in the group.
 fn in_order(how: &str, order: &[usize]) -> String {
     let named = |w: &str| match w.strip_prefix('x').and_then(|k| k.parse::<usize>().ok()) {
@@ -2542,7 +2577,10 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             }
             let (how, from_all) = match grouped(w, &words.from)? {
                 Some((by, order, from)) => (crate::packed::in_groups(by, &in_order(&how, &order)), vec![from]),
-                None => (how, words.from),
+                None => match near_each_other(w, &words.from) {
+                    Some(near) if w.pairs => (crate::packed::in_one(&near, &how), words.from),
+                    _ => (how, words.from),
+                },
             };
             let name = if w.pairs { how.clone() } else { format!("{}{how}", BRIEF) };
             let said = Packed { said: String::from(RUN), to: Some(to), from: from_all, with: words.with, count: uv(ROW), how: name };

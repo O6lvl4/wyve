@@ -51,6 +51,11 @@
 - (BOOL)isNext:(Val *)at;
 /// Are these the numbers of a group, each group after the one before? Then the words for that, and `from` is where the first group begins. Empty: they are not
 - (String *)grouped:(String *)how from:(MutableArray<Val *> *)from;
+/// For each of these places the one with the least subscript in the same array that is always as far away, and how far that is, as `nearIn:` reads it. Empty: there are
+/// no two of one array
+- (String *)near:(Array<Val *> *)from;
+/// What stands beside `i` in this place, without the number that is added to it: `nil` if that is nothing, and the place itself if it is of another kind. `far` gets the number
+- (Val *)base:(Val *)at far:(MutableArray<Int64> *)far;
 - (MutableArray<Code *> *)summed:(Code *)one where:(Val *)some;
 /// Rows of a long run of `int`s, as long as neither the sum so far nor one on the way is far from 0. The loop after it does the rest
 + (MutableArray<Code *> *)calm:(Val *)from into:(String *)s of:(String *)i;
@@ -293,9 +298,50 @@
     Val *k = at.parts[1];
     return [Swept is:at.parts[0] word:self.w.i] && (k.kind == VarVal || k.kind == LitVal);
 }
+- (Val *)base:(Val *)at far:(MutableArray<Int64> *)far
+{
+    UInt64 most = 1048576;
+    if ([Swept is:at word:self.w.i]) { [far addObject:0]; return nil; }
+    if (at.kind != BinVal || at.type != UInt64Number) { [far addObject:0]; return at; }
+    Val *a = at.parts[0]; Val *b = at.parts[1];
+    if (at.op == WrapSub && [Swept is:a word:self.w.i] && b.kind == LitVal && b.type == UInt64Number && b.bits < most) { [far addObject:-(Int64)b.bits]; return nil; }
+    if (at.op != WrapAdd || ![Swept is:b word:self.w.i]) { [far addObject:0]; return at; }
+    for (UInteger k = 0; k < self.w.beside.count; k++) {
+        if (![Swept is:a word:[Swept beside:k]]) { continue; }
+        Val *e = self.w.beside[k];
+        if (e.kind == LitVal && e.type == UInt64Number && e.bits < most) { [far addObject:(Int64)e.bits]; return nil; }
+        if (e.kind == BinVal && e.type == UInt64Number && (e.op == Add || e.op == WrapAdd || e.op == Sub || e.op == WrapSub)) {
+            Val *n = e.parts[1];
+            if (n.kind == LitVal && n.type == UInt64Number && n.bits < most) { [far addObject:e.op == Add || e.op == WrapAdd ? (Int64)n.bits : -(Int64)n.bits]; return e.parts[0]; }
+        }
+        [far addObject:0]; return e;
+    }
+    [far addObject:0]; return at;
+}
+- (String *)near:(Array<Val *> *)from
+{
+    MutableArray<Int64> *far = [MutableArray array]; MutableArray<UInteger> *same = [MutableArray array]; MutableArray<Val *> *bases = [MutableArray array]; MutableArray<BOOL> *isPlain = [MutableArray array];
+    for (UInteger n = 0; n < from.count; n++) {
+        Val *b = [self base:from[n].parts[0] far:far]; BOOL plain = !b; Val *base = from[n].parts[0];
+        if (b) { base = b; }
+        [bases addObject:base]; [isPlain addObject:plain];
+        // the first one of those that belong together
+        UInteger k = 0;
+        while (k < n) { if ([from[k].name isEqualToString:from[n].name] && isPlain[k] == plain && (plain || [bases[k] isSame:base])) { break; } k += 1; }
+        [same addObject:k < n ? same[k] : n];
+    }
+    MutableString *s = [MutableString stringWithString:@"near"]; BOOL any = NO;
+    for (UInteger n = 0; n < from.count; n++) {
+        UInteger least = same[n];
+        for (UInteger k = 0; k < from.count; k++) { if (same[k] == same[n] && far[k] < far[least]) { least = k; } }
+        if (far[n] > far[least]) { any = YES; }
+        [s appendFormat:@".%zu.%lld", least, far[n] - far[least]];
+    }
+    [s appendString:@"_"]; return any ? [s copy] : @"";
+}
 - (String *)grouped:(String *)how from:(MutableArray<Val *> *)from
 {
-    if ([self isNear]) { return how; }
+    if ([self isNear]) { return self.w.pairs ? [[self near:from] stringByAppendingString:how] : how; }
     MutableArray<UInt64> *each = [MutableArray array]; UInt64 by = 0; UInt64 least = UINT64_MAX; UInteger first = 0; Array<Val *> *beside = self.w.beside;
     for (UInteger n = 0; n < from.count; n++) {
         Val *p = from[n]; Val *at = p.parts[0];
