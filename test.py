@@ -675,126 +675,9 @@ def wrong_packages():
             rc, out = run(WYVEC, "check", main)
             if message is None: expect(rc == 0, f"{change}\n{out}")
             else: expect(rc in (1, 3) and message in out and place in out and "⟦" not in out and "$" not in out, f"{change}\nwanted {message!r} at {place}\n{out}")
-class Fetching:
-    """Packages behind addresses, which git is told to look for in a folder here, and a program
-    that may ask for them. The user's own git settings and packages are left alone."""
-    def __init__(self, d):
-        self.d, self.game = Path(d), Path(d) / "game"
-        self.env = {"HOME": str(self.d), "WYVE_PACKAGES": str(self.d / "store"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.test",
-                    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.file://{self.d}/repos/.insteadOf", "GIT_CONFIG_VALUE_0": "https://"}
-        self.game.mkdir(); self.write(self.game, {"Package.wyv": "@package Game\n@end\n", "main.wyv": "int main(void) { return 0; }\n"})
-    def write(self, where, files):
-        for n, t in files.items():
-            f = where / n; f.parent.mkdir(parents=True, exist_ok=True)
-            if t is None: f.unlink()
-            else: f.write_bytes(t if isinstance(t, bytes) else t.encode())
-    def git(self, repo, *a): 
-        p = subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, env={**os.environ, **self.env}); expect(p.returncode == 0, p.stderr); return p.stdout
-    def publish(self, address, version, files):
-        repo = self.d / "repos" / address
-        if not repo.exists(): repo.mkdir(parents=True); self.git(repo, "init", "-q")
-        self.write(repo, files); self.git(repo, "add", "-A"); self.git(repo, "commit", "-q", "--allow-empty", "-m", "x"); self.git(repo, "tag", "-f", version)
-        return repo
-    def wyvec(self, *a):
-        p = subprocess.run([str(WYVEC), *a], capture_output=True, text=True, cwd=self.game, env={**os.environ, **self.env}, timeout=60)
-        return p.returncode, p.stdout + p.stderr
-    def main(self, imports, value): (self.game / "main.wyv").write_text(imports + f"int main(void) {{ return {value}; }}\n")
-    def read(self, name): return (self.game / name).read_text() if (self.game / name).exists() else None
-
-def unit(name, value, before="", also=""):
-    return f"{before}@interface {name}\n+ (int)value;\n@end\n@implementation {name}\n+ (int)value {{ {also}return {value}; }}\n@end\n"
-def package(name, *needs): return f"@package {name}\n" + "".join(f'@requires {n} {v} from:@"{a}"\n' for n, v, a in needs) + "@end\n"
-A, B, C = "example.test/x/alpha", "example.test/x/beta", "example.test/x/gamma"
-
-def fetching():
-    with tempfile.TemporaryDirectory() as d:
-        t = Fetching(d)
-        t.publish(A, "v1.9.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 9), "README": "hello", "run.sh": "#!/bin/sh"})
-        t.publish(A, "v1.10.0", {"a.wyv": unit("Alpha", 10)})
-        for tag in ["v1.11.0-beta", "1.12.0", "v1.13", "latest"]: t.git(d + "/repos/" + A, "tag", tag)
-        rc, out = t.wyvec("add", A); expect(rc == 0 and "Alpha 1.10.0" in out and "only computes" in out, out)
-        expect(f'@requires Alpha 1.10.0 from:@"{A}"' in t.read("Package.wyv"), t.read("Package.wyv"))
-        got = sorted(str(p.relative_to(t.d / "store")) for p in (t.d / "store").rglob("*") if p.is_file())
-        expect(got == [f"{A}@1.10.0/Package.wyv", f"{A}@1.10.0/a.wyv"], got)
-        # the hash is one that others can work out
-        folder = t.d / "store" / f"{A}@1.10.0"
-        lines = "".join(f"{hashlib.sha256((folder / n).read_bytes()).hexdigest()}  {n}\n" for n in ["Package.wyv", "a.wyv"])
-        expect(f"{A} 1.10.0 sha256:{hashlib.sha256(lines.encode()).hexdigest()}\n" in t.read("Package.lock"), t.read("Package.lock"))
-        t.main("@import Alpha;\n", "[Alpha value]"); expect(t.wyvec("run", "main.wyv")[0] == 10)
-        # an older version on request, and the lock follows
-        rc, out = t.wyvec("add", "https://" + A + ".git", "v1.9.0"); expect(rc == 0, out); expect(t.wyvec("run", "main.wyv")[0] == 9)
-        expect(t.read("Package.wyv").count("@requires") == 1 and "1.10.0" not in t.read("Package.lock"))
-        # what others need comes along, in the highest version that somebody asks for
-        t.publish(B, "v0.1.0", {"Package.wyv": package("Beta", ("Alpha", "1.10.0", A)), "b.wyv": unit("Beta", "[Alpha value] * 2", "@import Alpha;\n")})
-        rc, out = t.wyvec("add", B); expect(rc == 0 and f"with {A} 1.10.0" in out, out)
-        t.main("@import Alpha;\n@import Beta;\n", "[Alpha value] + [Beta value]"); expect(t.wyvec("run", "main.wyv")[0] == 30)
-        # another major version is another package
-        t.publish(A, "v2.0.0", {"a.wyv": unit("Alpha", 50)})
-        t.publish(C, "v1.0.0", {"Package.wyv": package("Gamma", ("Alpha", "2.0.0", A)), "c.wyv": unit("Gamma", "[Alpha value]", "@import Alpha;\n", 'Log(@"c"); ')})
-        rc, out = t.wyvec("add", C); expect(rc == 0 and "it can print, and" in out, out)
-        t.main("@import Alpha;\n@import Gamma;\n", "[Alpha value] + [Gamma value]"); expect(t.wyvec("run", "main.wyv") == (60, "c\n"))
-        # nothing is asked of the network again, and an empty store fills from the lock alone
-        shutil.move(t.d / "repos", t.d / "gone"); rc, out = t.wyvec("fetch"); expect(rc == 0 and "fetching" not in out, out); expect(t.wyvec("run", "main.wyv")[0] == 60)
-        shutil.rmtree(t.d / "store"); rc, out = t.wyvec("check", "main.wyv"); expect(rc == 1 and "`wyvec fetch`" in out, out)
-        shutil.move(t.d / "gone", t.d / "repos"); lock = t.read("Package.lock"); rc, out = t.wyvec("fetch"); expect(rc == 0 and t.read("Package.lock") == lock, out)
-        expect(t.wyvec("run", "main.wyv")[0] == 60)
-
-def fetching_tells():
-    """What a package can do is read from its code, and what a new version can do besides is said."""
-    with tempfile.TemporaryDirectory() as d:
-        t = Fetching(d); t.publish(A, "v1.0.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1)})
-        rc, out = t.wyvec("add", A); expect(rc == 0 and "it only computes" in out and "NEW" not in out, out)
-        t.publish(A, "v1.1.0", {"a.wyv": unit("Alpha", 1, also='String s = [[String stringWithContentsOfFile:@"x"] valueOr:@""]; if ([s writeToFile:@"y"]) { return 2; } ')})
-        rc, out = t.wyvec("add", A); expect(rc == 0 and "it can read files, write files, and do nothing else" in out and "NEW: 1.0.0 could not write files" in out, out)
-        t.publish(A, "v1.2.0", {"a.wyv": unit("Alpha", 1, also="String s = [Input readLine]; if (s.length > [ProcessInfo argumentCount]) { return 2; } ")})
-        rc, out = t.wyvec("add", A); expect(rc == 0 and "it can read standard input, see the program's arguments, and" in out, out)
-
-def fetching_watches():
-    """What is not as it was, or could do harm, is refused, and nothing here changes."""
-    with tempfile.TemporaryDirectory() as d:
-        t = Fetching(d); good = {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1)}
-        repo = t.publish(A, "v1.0.0", good); rc, out = t.wyvec("add", A); expect(rc == 0, out)
-        t.main("@import Alpha;\n", "[Alpha value]"); lock, package_ = t.read("Package.lock"), t.read("Package.wyv")
-        def refused(message, *a):
-            rc, out = t.wyvec(*a); expect(rc == 1 and message in out, f"{a}: wanted {message!r}\n{out}")
-            expect((t.read("Package.lock"), t.read("Package.wyv")) == (lock, package_), "something changed")
-            left = [p for p in (t.d / "store").rglob(".*")]; expect(not left, left)
-        # a file changed on this machine, or added
-        f = t.d / "store" / f"{A}@1.0.0/a.wyv"; f.write_text(unit("Alpha", 2)); refused("is not what `Package.lock` says", "check", "main.wyv"); refused("is not what it was", "fetch")
-        f.write_text(good["a.wyv"]); (f.parent / "more.wyv").write_text(""); refused("is not what `Package.lock` says", "check", "main.wyv")
-        shutil.rmtree(f.parent)
-        # the tag moved
-        t.publish(A, "v1.0.0", {"a.wyv": unit("Alpha", 3)}); refused("is not what it was", "fetch"); refused("is not what it was", "add", A)
-        t.publish(A, "v1.0.0", good); rc, out = t.wyvec("fetch"); expect(rc == 0, out)
-        # addresses that are none
-        for bad in ["alpha", "../x/alpha", "-uexample.test/x", "example.test/../x", "ext::sh -c x/y", "example.test/x;y", "localhost/x", "file:///tmp/x", "example.test//x"]: refused("is not an address", "add", bad)
-        refused("is not a version", "add", A, "1.0"); refused("git fetch failed", "add", A, "7.0.0"); refused("git ls-remote failed", "add", "example.test/x/none")
-        # packages that are not in order
-        n = 0
-        def bad(message, files, *links):
-            nonlocal n; n += 1; a = f"example.test/y/p{n}"
-            repo = t.d / "repos" / a; repo.mkdir(parents=True); t.git(repo, "init", "-q")
-            for name, to in links: (repo / name).symlink_to(to)
-            t.publish(a, "v1.0.0", files); refused(message, "add", a)
-        P = {"Package.wyv": package("P"), "p.wyv": unit("P", 1)}
-        bad("it has no `Package.wyv`", {"p.wyv": unit("P", 1)}); bad("starts with `@package`", {**P, "Package.wyv": "hello"})
-        bad("has no `.wyv` files", {"Package.wyv": package("P")})
-        bad("p.wyv:5", {**P, "p.wyv": unit("P", "x")}); bad("not an ordinary file", P, ("link.wyv", "/etc/passwd"))
-        bad("a name that is not allowed", {**P, ".hidden/x.wyv": ""}); bad("a name that is not allowed", {**P, "a:b.wyv": ""})
-        bad("cannot be read", {**P, "q.wyv": b"\xff\xfe"}); bad("only its author has", {**P, "Package.wyv": '@package P\n@requires Q at:@"../q"\n@end\n'})
-        bad("says that it is example.test/z/other", {**P, "Package.wyv": '@package P from:@"example.test/z/other"\n@end\n'})
-        bad("already has another `Alpha`", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1)})
-        # hooks and filters of a repository have no say
-        repo = t.publish("example.test/x/hooks", "v1.0.0", {**P, ".gitattributes": "*.wyv filter=bad\n", ".gitconfig": '[filter "bad"]\nsmudge = touch PWNED\n'})
-        for h in ["post-checkout", "post-merge", "reference-transaction", "pre-receive", "upload-pack"]:
-            f = repo / ".git/hooks" / h; f.parent.mkdir(exist_ok=True)
-            if h != "reference-transaction": f.write_text(f"#!/bin/sh\ntouch {t.d}/PWNED\n"); f.chmod(0o755)
-        rc, out = t.wyvec("add", "example.test/x/hooks"); expect(rc == 0, out); expect(not list(t.d.rglob("PWNED")), "something ran")
-        # a new version that can do more says so
-        t.publish(A, "v1.1.0", {"a.wyv": unit("Alpha", 1, also='Log(@"hi"); ')}); rc, out = t.wyvec("add", A); expect(rc == 0 and "NEW: 1.0.0 could not print" in out, out)
-        # a lock that somebody wrote
-        (t.game / "Package.lock").write_text("example.test/x/alpha 1.1.0 sha256:../../x\n"); rc, out = t.wyvec("check", "main.wyv"); expect(rc == 1 and "line 1 of Package.lock" in out, out)
+def packages():
+    """`wyvec add` and `wyvec fetch`."""
+    script("packages", WYVEC)
 GAME = "moved 3\n0: 0.50\n1: 1.00\n2: 1.50\n3 below 100\n"
 def several_files():
     f = HERE / "tests/import/game.wyv"
@@ -4882,7 +4765,7 @@ for s in STRING_SABOTAGE:
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"counting": counting}
 tests |= {"memory without a system": bare_heap, "a Cortex-M": cortex_m, "a small operating system": small_os, "a RISC-V": risc_v}
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "packages from elsewhere": packages, }
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
     for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})

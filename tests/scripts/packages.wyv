@@ -124,8 +124,9 @@ const String *GammaAddress = @"example.test/x/gamma";
     for (String *t in @[@"v1.11.0-beta", @"1.12.0", @"v1.13", @"latest"]) { [self tag:a as:t]; }
     [self run:[@"add " stringByAppendingString:a] status:0 says:@"Alpha 1.10.0"]; [self expect:[self.said containsString:@"only computes"] that:@"it only computes"];
     [self expect:[[self read:@"game/Package.wyv"] containsString:[String stringWithFormat:@"@requires Alpha 1.10.0 from:@\"%@\"", a]] that:@"Package.wyv asks for it"];
-    MutableArray<String *> *got = [MutableArray array]; String *none = @"nothing"; [Shell below:[self path:@"store"] end:@"" without:@[none] into:got]; String *kept = [String stringWithFormat:@"%@@1.10.0", a];
-    [self expect:got.count == 2 that:@"only its files in Wyve are in the store"];
+    String *kept = [String stringWithFormat:@"%@@1.10.0", a];
+    [Shell run:[String stringWithFormat:@"(cd %@/store && find . -type f | LC_ALL=C sort) >%@/files", self.at, self.at]];
+    self.said = [self read:@"files"]; [self expect:[self.said isEqualToString:[String stringWithFormat:@"./%@/Package.wyv\n./%@/a.wyv\n", kept, kept]] that:@"only its files in Wyve are in the store"];
     // the hash is one that others can work out
     String *first = [Hash of:[self read:[String stringWithFormat:@"store/%@/Package.wyv", kept]]]; String *second = [Hash of:[self read:[String stringWithFormat:@"store/%@/a.wyv", kept]]];
     String *whole = [Hash of:[String stringWithFormat:@"%@  Package.wyv\n%@  a.wyv\n", first, second]];
