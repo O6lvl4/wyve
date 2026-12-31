@@ -1,0 +1,213 @@
+// Programs made at random with loops over arrays of objects, numbers or strings that objects have, in which these arrays are changed, exchanged, or given another place, with pools in between.
+// What goes through an array with `for (… in …)` may not change it, as in Objective-C, but may give its owner another one: then the loop goes on through the first.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// An array: the numbers of the objects in it, and how many loops go through it now
+@interface TurnLine : Object
+@property (strong) MutableArray<Integer> *all;
+@property UInteger loops;
+- (instancetype)init;
+- (TurnLine *)twin;
+@end
+@implementation TurnLine
+- (instancetype)init { self.all = [MutableArray array]; return self; }
+- (TurnLine *)twin { TurnLine *l = [[TurnLine alloc] init]; for (Integer n in self.all) { [l.all addObject:n]; } return l; }
+@end
+
+/// What owns an array and a first object, and sees one
+@interface TurnBox : Object
+@property (strong) TurnLine *line;
+@property Integer first;
+@property Integer seen;
+- (instancetype)init;
+@end
+@implementation TurnBox
+- (instancetype)init { self.line = [[TurnLine alloc] init]; return self; }
+@end
+
+typedef enum { OfNodes, OfNumbers, OfTexts } TurnForm;
+typedef enum { AddTurn, LastTurn, NextTurn, CopyTurn, FirstTurn, SeeTurn, CountTurn, EachTurn, IndexTurn, PoolTurn, SwapTurn, MessageTurn, KeyTurn, IfTurn, BreakTurn, GiveTurn, HaveTurn, FreshTurn } TurnKind;
+
+@interface Turn : Object
+@property TurnKind kind;
+@property BOOL second;
+@property Integer n;
+/// The variable of a loop, or the one that this is about
+@property (copy) String *x;
+@property (strong) MutableArray<Turn *> *body;
+- (instancetype)init;
+@end
+@implementation Turn
+- (instancetype)init { self.x = @""; self.body = [MutableArray array]; return self; }
+@end
+
+@interface Turns : Object
+@property (strong) Chance *r;
+/// What is in the arrays
+@property TurnForm form;
+@property (strong) TurnBox *b;
+@property (strong) TurnBox *c;
+/// The key of each object, by its number less 1
+@property (strong) MutableArray<Integer> *keys;
+/// The variables, and the objects that they have
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Integer> *held;
+@property (strong) MutableArray<String *> *said;
+@property UInteger done;
+@property UInteger made;
+/// Does it change what a loop goes through, or go on for too long?
+@property BOOL isBad;
+@property (strong) MutableArray<String *> *methods;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (Turns *)seed:(UInteger)seed form:(TurnForm)form;
+/// How a new one is written, what an element is declared as, and what its number is
+- (String *)make:(Integer)n;
+- (String *)type;
+- (String *)key:(String *)x;
+- (Turn *)turn:(UInteger)deep in:(MutableArray<String *> *)loops;
+- (void)turns:(UInteger)deep in:(MutableArray<String *> *)loops into:(MutableArray<Turn *> *)out;
+- (void)write:(Turn *)t into:(MutableString *)out;
+- (void)all:(Array<Turn *> *)body into:(MutableString *)out;
+- (Integer)new:(Integer)key;
+- (Integer)of:(String *)x;
+- (BOOL)alone:(TurnLine *)l;
+/// Does it leave the loop?
+- (BOOL)run:(Turn *)t;
+- (BOOL)runAll:(Array<Turn *> *)body;
+- (BOOL)has:(Integer)n;
+- (void)show:(TurnBox *)h;
+- (BOOL)method;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Turns
+- (instancetype)init { self.methods = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Turns *)seed:(UInteger)seed form:(TurnForm)form { Turns *t = [[Turns alloc] init]; t.r = [Chance seed:seed]; t.form = form; return t; }
+- (String *)make:(Integer)n { return self.form == OfNodes ? [String stringWithFormat:@"[T make:%zd]", n] : self.form == OfNumbers ? [String stringWithFormat:@"%zd", n] : [String stringWithFormat:@"@\"%zd\"", n]; }
+- (String *)type { return self.form == OfNodes ? @"Node *" : self.form == OfNumbers ? @"int " : @"String *"; }
+- (String *)key:(String *)x { return self.form == OfNodes ? [x stringByAppendingString:@".key"] : self.form == OfNumbers ? x : [String stringWithFormat:@"(int)%@.integerValue", x]; }
+- (void)turns:(UInteger)deep in:(MutableArray<String *> *)loops into:(MutableArray<Turn *> *)out { UInteger n = 1 + [self.r below:3]; for (UInteger i = 0; i < n; i++) { Turn *t = [self turn:deep in:loops]; [out addObject:t]; } }
+- (Turn *)turn:(UInteger)deep in:(MutableArray<String *> *)loops
+{
+    Array<TurnKind> *plain = @[AddTurn, LastTurn, NextTurn, CopyTurn, FirstTurn, SeeTurn, CountTurn, SwapTurn, MessageTurn, FreshTurn]; Array<TurnKind> *within = @[KeyTurn, IfTurn, BreakTurn, GiveTurn, HaveTurn, GiveTurn, HaveTurn, KeyTurn];
+    Turn *t = [[Turn alloc] init]; t.second = [self.r in:40]; t.n = (Integer)[self.r below:7] + 1; UInteger how = [self.r below:100];
+    if (loops.count > 0 && how < 45) { t.kind = within[[self.r below:within.count]]; t.x = loops[[self.r below:loops.count]]; }
+    else if (deep < 3 && how < 80) { t.kind = how < 60 || deep == 0 ? EachTurn : how < 72 ? IndexTurn : PoolTurn; }
+    else { t.kind = plain[[self.r below:plain.count]]; }
+    if (t.kind == EachTurn || t.kind == IndexTurn) {
+        self.made += 1; t.x = [String stringWithFormat:@"x%zu", self.made]; [loops addObject:t.x]; [self turns:deep + 1 in:loops into:t.body]; [loops removeLastObject];
+    } else if (t.kind == PoolTurn || t.kind == IfTurn) { [self turns:deep + 1 in:loops into:t.body]; }
+    return t;
+}
+- (void)all:(Array<Turn *> *)body into:(MutableString *)out { for (Turn *t in body) { [self write:t into:out]; } }
+- (void)write:(Turn *)t into:(MutableString *)out
+{
+    String *b = t.second ? @"c" : @"b"; String *c = t.second ? @"b" : @"c"; String *x = t.x; Integer n = t.n; String *of = [self type]; String *key = [self key:x]; String *new = [self make:n];
+    switch (t.kind) {
+        case AddTurn: [out appendFormat:@"if (%@.items.count < 12) { [%@.items addObject:%@]; } ", b, b, new]; return;
+        case LastTurn: [out appendFormat:@"if (%@.items.count > 0) { [%@.items removeLastObject]; } ", b, b]; return;
+        case NextTurn: [out appendFormat:@"if (%@.items.count > 1) { [%@.items removeObjectAtIndex:1]; } ", b, b]; return;
+        case CopyTurn: [out appendFormat:@"%@.items = [%@.items mutableCopy]; ", b, c]; return;
+        case FirstTurn: [out appendFormat:@"if (%@.items.count > 0) { %@.first = %@.items[0]; } ", b, c, b]; return;
+        case SeeTurn: [out appendFormat:@"if (%@.items.count > 0) { %@.seen = %@.items[%@.items.count - 1]; } ", b, c, b, b]; return;
+        case CountTurn: [out appendFormat:@"Print(@\"%%d \", (int)%@.items.count); ", b]; return;
+        case SwapTurn: [out appendString:@"{ auto z = b.items; b.items = c.items; c.items = z; } "]; return;
+        case MessageTurn: [out appendFormat:@"[%@ more:%zd]; ", b, n]; return;
+        case FreshTurn: [out appendFormat:@"%@.items = [MutableArray array]; ", b]; return;
+        case EachTurn: [out appendFormat:@"for (%@%@ in %@.items) { ", of, x, b]; [self all:t.body into:out]; [out appendString:@"} "]; return;
+        case IndexTurn: [out appendFormat:@"for (UInteger i%@ = 0; i%@ < %@.items.count; i%@++) { %@%@ = %@.items[i%@]; ", x, x, b, x, of, x, b, x]; [self all:t.body into:out]; [out appendString:@"} "]; return;
+        case PoolTurn: [out appendString:@"@autoreleasepool { "]; [self all:t.body into:out]; [out appendString:@"} "]; return;
+        case IfTurn: [out appendFormat:@"if (%@ %% 3 == %zd) { ", key, n % 3]; [self all:t.body into:out]; [out appendString:@"} "]; return;
+        case KeyTurn:
+            if (self.form != OfNodes) { [out appendFormat:@"Print(@\"%%d \", %@); ", key]; return; }
+            [out appendFormat:@"%@.key = (%@.key + %zd) %% 50; Print(@\"%%d \", %@.key); ", x, x, n, x]; return;
+        case BreakTurn: [out appendFormat:@"if (%@ %% 5 == %zd) { break; } ", key, n % 5]; return;
+        case GiveTurn: [out appendFormat:@"if (%@.items.count < 12) { [%@.items addObject:%@]; } ", b, b, x]; return;
+        case HaveTurn: [out appendFormat:@"%@.first = %@; ", b, x]; return;
+    }
+}
+- (Integer)new:(Integer)key { [self.keys addObject:key]; return (Integer)self.keys.count; }
+- (Integer)of:(String *)x { for (UInteger i = self.names.count; i > 0; i--) { if ([self.names[i - 1] isEqualToString:x]) { return self.held[i - 1]; } } return 0; }
+- (BOOL)alone:(TurnLine *)l { if (l.loops > 0) { self.isBad = YES; } return l.loops == 0; }
+- (BOOL)runAll:(Array<Turn *> *)body { for (Turn *t in body) { if ([self run:t]) { return YES; } if (self.isBad) { return NO; } } return NO; }
+- (BOOL)run:(Turn *)t
+{
+    TurnBox *b = t.second ? self.c : self.b; TurnBox *c = t.second ? self.b : self.c; TurnLine *l = b.line; UInteger many = l.all.count; Integer x = [self of:t.x];
+    self.done += 1; if (self.done > 4000) { self.isBad = YES; return NO; }
+    switch (t.kind) {
+        case AddTurn: if (many < 12 && [self alone:l]) { Integer n = [self new:t.n]; [l.all addObject:n]; } return NO;
+        case LastTurn: if (many > 0 && [self alone:l]) { [l.all removeLastObject]; } return NO;
+        case NextTurn: if (many > 1 && [self alone:l]) { [l.all removeObjectAtIndex:1]; } return NO;
+        case CopyTurn: { TurnLine *n = [c.line twin]; b.line = n; return NO; }
+        case FirstTurn: if (many > 0) { c.first = l.all[0]; } return NO;
+        case SeeTurn: if (many > 0) { c.seen = l.all[many - 1]; } return NO;
+        case CountTurn: [self.said addObject:[String stringWithFormat:@"%zu ", many]]; return NO;
+        case SwapTurn: { TurnLine *o = c.line; c.line = l; b.line = o; return NO; }
+        case MessageTurn: {
+            for (UInteger i = 0; i < 2; i++) { if (l.all.count < 12 && [self alone:l]) { Integer n = [self new:t.n]; [l.all addObject:n]; } }
+            if (b.first > 0 && self.form == OfNodes) { UInteger at = (UInteger)b.first - 1; self.keys[at] += 1; } return NO;
+        }
+        case FreshTurn: { TurnLine *n = [[TurnLine alloc] init]; b.line = n; return NO; }
+        case EachTurn:
+            l.loops += 1;
+            for (UInteger i = 0; i < l.all.count && !self.isBad; i++) {
+                [self.names addObject:t.x]; [self.held addObject:l.all[i]]; BOOL out = [self runAll:t.body]; [self.names removeLastObject]; [self.held removeLastObject]; if (out) { break; }
+            }
+            l.loops -= 1; return NO;
+        case IndexTurn:
+            for (UInteger i = 0; i < b.line.all.count && !self.isBad; i++) {
+                Integer n = b.line.all[i]; [self.names addObject:t.x]; [self.held addObject:n]; BOOL out = [self runAll:t.body]; [self.names removeLastObject]; [self.held removeLastObject]; if (out) { break; }
+            }
+            return NO;
+        case PoolTurn: return [self runAll:t.body];
+        case IfTurn: return self.keys[(UInteger)x - 1] % 3 == t.n % 3 ? [self runAll:t.body] : NO;
+        case KeyTurn: { UInteger at = (UInteger)x - 1; if (self.form == OfNodes) { self.keys[at] = (self.keys[at] + t.n) % 50; } [self.said addObject:[String stringWithFormat:@"%zd ", self.keys[at]]]; return NO; }
+        case BreakTurn: return self.keys[(UInteger)x - 1] % 5 == t.n % 5;
+        case GiveTurn: if (many < 12 && [self alone:l]) { [l.all addObject:x]; } return NO;
+        case HaveTurn: b.first = x; return NO;
+    }
+    return NO;
+}
+- (BOOL)has:(Integer)n { for (Integer v in self.b.line.all) { if (v == n) { return YES; } } for (Integer v in self.c.line.all) { if (v == n) { return YES; } } return n > 0 && (self.b.first == n || self.c.first == n); }
+- (void)show:(TurnBox *)h
+{
+    for (Integer n in h.line.all) { [self.said addObject:[String stringWithFormat:@"%zd,", self.keys[(UInteger)n - 1]]]; }
+    // only an object goes when nobody has it
+    if (self.form == OfNodes && ![self has:h.seen]) { h.seen = 0; }
+    [self.said addObject:[String stringWithFormat:@"%zd,%zd ", h.first > 0 ? self.keys[(UInteger)h.first - 1] : -1, h.seen > 0 ? self.keys[(UInteger)h.seen - 1] : -1]];
+}
+- (BOOL)method
+{
+    self.b = [[TurnBox alloc] init]; self.c = [[TurnBox alloc] init]; self.keys = [MutableArray array]; self.names = [MutableArray array]; self.held = [MutableArray array]; self.said = [MutableArray array]; self.done = 0; self.isBad = NO;
+    MutableString *out = [MutableString string]; MutableArray<String *> *loops = [MutableArray array]; UInteger steps = 2 + [self.r below:5];
+    for (Integer i = 1; i < 5; i++) { Integer p = [self new:i * 3]; [self.b.line.all addObject:p]; Integer q = [self new:i * 4]; [self.c.line.all addObject:q]; }
+    for (UInteger i = 0; i < steps; i++) {
+        // nobody has an object at the end of a pool of which only a variable in it knew
+        Turn *t = [self turn:0 in:loops]; [out appendString:@"    @autoreleasepool { "]; [self write:t into:out]; [out appendString:@"}\n    [T show:b]; [T show:c];\n"]; [self run:t]; if (self.isBad) { return NO; }
+        [self show:self.b]; [self show:self.c];
+    }
+    [self.methods addObject:[out copy]]; MutableString *said = [MutableString string]; for (String *l in self.said) { [said appendString:l]; }
+    [self.wanted addObject:[said copy]]; return YES;
+}
+- (String *)program
+{
+    while (self.methods.count < 25) { @autoreleasepool { [self method]; } }
+    MutableString *out = [MutableString string];
+    BOOL isNode = self.form == OfNodes; String *of = [self type]; String *made = isNode ? @"[T make:%K]" : self.form == OfNumbers ? @"%K" : @"[String stringWithFormat:@\"%d\", %K]";
+    String *has = isNode ? @"strong" : self.form == OfNumbers ? @"assign" : @"copy"; String *sees = isNode ? @"weak" : has;
+    if (isNode) { [out appendString:@"@interface Node : Object\n@property int key;\n@end\n@implementation Node\n@end\n"]; }
+    [out appendFormat:@"@interface Box : Object\n@property (strong) MutableArray<%@> *items;\n@property (%@) %@first;\n@property (%@) %@seen;\n- (void)more:(int)k;\n@end\n", [of stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]], has, of, sees, of];
+    [out appendString:@"@interface T\n+ (Box *)box:(int)k;\n+ (void)show:(Box *)b;\n"]; if (isNode) { [out appendString:@"+ (Node *)make:(int)k;\n"]; }
+    for (UInteger i = 0; i < self.methods.count; i++) { [out appendFormat:@"+ (void)go%zu;\n", i]; }
+    [out appendFormat:@"@end\n@implementation Box\n- (void)more:(int)k { for (int i = 0; i < 2; i++) { if (self.items.count < 12) { [self.items addObject:%@]; } } %@}\n@end\n@implementation T\n", [made stringByReplacingOccurrencesOfString:@"%K" withString:@"k"], isNode ? @"if (self.first) { self.first.key += 1; } " : @""];
+    if (isNode) { [out appendString:@"+ (Node *)make:(int)k { Node *n = [[Node alloc] init]; n.key = k; return n; }\n"]; }
+    [out appendFormat:@"+ (Box *)box:(int)k { Box *b = [[Box alloc] init]; b.items = [MutableArray array]; %@for (int i = 1; i < 5; i++) { [b.items addObject:%@]; } return b; }\n", isNode ? @"" : [String stringWithFormat:@"b.first = %@; b.seen = %@; ", [self make:-1], [self make:-1]], [made stringByReplacingOccurrencesOfString:@"%K" withString:@"i * k"]];
+    [out appendFormat:@"+ (void)show:(Box *)b { @autoreleasepool { for (%@n in b.items) { Print(@\"%%d,\", %@); } Print(@\"%%d,%%d \", %@, %@); } }\n", of, [self key:@"n"], isNode ? @"b.first ? b.first.key : -1" : [self key:@"b.first"], isNode ? @"b.seen ? b.seen.key : -1" : [self key:@"b.seen"]];
+    for (UInteger i = 0; i < self.methods.count; i++) { [out appendFormat:@"+ (void)go%zu\n{\n    Box *b = [T box:3]; Box *c = [T box:4];\n%@    Log(@\"\");\n}\n", i, self.methods[i]]; }
+    [out appendString:@"@end\nint main(void)\n{\n"]; for (UInteger i = 0; i < self.methods.count; i++) { [out appendFormat:@"    @autoreleasepool { [T go%zu]; }\n", i]; }
+    [out appendString:@"    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end
