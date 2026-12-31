@@ -1,0 +1,139 @@
+// The IR of programs, broken on purpose: one place at a time, and either `wyvec oracle` or a program in C has to notice. `tests/broken.txt` has the places, and says how
+// they are written.
+//
+//     wyvec exe tests/scripts/broken.wyv -o broken && ./broken build/wyvec [part of the name of a program or a mistake]
+//
+// It is run from the root of the repository.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Pattern.wyv"
+
+/// What is wrong with one program, one after the other
+@interface Mistakes : Object
+/// `oracle` or `c`, the program, and what is set in the environment
+@property (copy) String *judge;
+@property (copy) String *program;
+@property (copy) String *set;
+/// `x86` or `elsewhere`, if it is only for one of them, and what has to be in the IR
+@property (copy) String *only;
+@property (copy) String *needs;
+@property (strong) MutableArray<String *> *lines;
+@property (strong) Mistakes *next;
++ (Mistakes *)headed:(String *)head;
+@end
+@implementation Mistakes
+- (instancetype)init { self.judge = @""; self.program = @""; self.set = @""; self.only = @""; self.needs = @""; self.lines = [MutableArray array]; return self; }
++ (Mistakes *)headed:(String *)head
+{
+    Mistakes *m = [[Mistakes alloc] init]; Array<String *> *words = [head componentsSeparatedByString:@" "]; m.judge = words[0]; m.program = words[1];
+    UInteger i = 2;
+    while (i < words.count) {
+        String *w = words[i]; i += 1;
+        if ([w isEqualToString:@"on"]) { m.only = words[i]; i += 1; continue; }
+        if ([w isEqualToString:@"elsewhere"]) { m.only = @"elsewhere"; continue; }
+        if ([w isEqualToString:@"if"]) { m.needs = words[i]; i += 1; continue; }
+        m.set = [String stringWithFormat:@"%@%@ ", m.set, w];
+    }
+    return m;
+}
+@end
+
+@interface Breaking : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+@property (copy) String *part;
+@property (strong) Mistakes *first;
+@property UInteger seen;
+@property UInteger wrong;
+- (void)read;
+- (void)says:(String *)what of:(Mistakes *)m because:(String *)why;
+/// The IR with the pairs of lines from `from` on put in place, or `@""` if one of them is not there
+- (String *)broken:(String *)ir by:(Mistakes *)m from:(UInteger)from;
+/// `@""`, or why nobody noticed
+- (String *)judged:(String *)file of:(Mistakes *)m;
+- (void)go:(Mistakes *)m;
+@end
+@implementation Breaking
+- (instancetype)init { self.wyvec = @""; self.folder = @""; self.part = @""; return self; }
+- (void)read
+{
+    Mistakes *last = nil;
+    for (String *line in [[Programs read:@"tests/broken.txt"] componentsSeparatedByString:@"\n"]) {
+        if ([line hasPrefix:@"== "]) {
+            Mistakes *m = [Mistakes headed:[line substringFromIndex:3]];
+            if (last == nil) { self.first = m; } else { last.next = m; }
+            last = m; continue;
+        }
+        if (line.length == 0 || [line hasPrefix:@"#"] || last == nil) { continue; }
+        [last.lines addObject:line];
+    }
+}
+- (void)says:(String *)what of:(Mistakes *)m because:(String *)why { self.wrong += 1; Log(@"%@ %@%@, %@:\n%@", m.judge, m.set, m.program, what, why); }
+- (String *)broken:(String *)ir by:(Mistakes *)m from:(UInteger)from
+{
+    String *all = ir;
+    for (UInteger i = from; i + 1 < m.lines.count; i += 2) {
+        if (![m.lines[i] hasPrefix:@"- "]) { break; }
+        String *templ = [[m.lines[i + 1] substringFromIndex:2] stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"];
+        String *now = [[Pattern literal:[m.lines[i] substringFromIndex:2]] stringByReplacingMatchesInString:all withTemplate:templ];
+        if ([now isEqualToString:all]) { return @""; }
+        all = now;
+    }
+    // what the broken places may call
+    if ([all containsString:@"@dirty"]) {
+        all = [all stringByAppendingString:@"\ndefine ptr @dirty(i64 %n) {\n  %b = mul i64 %n, 4\n  %p = call ptr @malloc(i64 %b)\n  call void @llvm.memset.p0.i64(ptr %p, i8 -91, i64 %b, i1 false)\n  ret ptr %p\n}\ndeclare ptr @malloc(i64)\ndeclare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n"];
+    }
+    String *fused = @"declare float @llvm.fma.f32(float, float, float)";
+    if ([all containsString:@"@llvm.fma.f32"] && ![all containsString:fused]) { all = [String stringWithFormat:@"%@\n%@\n", all, fused]; }
+    return all;
+}
+- (String *)judged:(String *)file of:(Mistakes *)m
+{
+    String *out = [file stringByAppendingString:@".out"]; String *f = [Shell quoted:file]; String *to = [Shell quoted:out];
+    if ([m.judge isEqualToString:@"oracle"]) {
+        [Shell run:[String stringWithFormat:@"WYVE_OWN=1 %@%@ oracle %@ --ir %@ > %@ 2>&1", m.set, [Shell program:self.wyvec], m.program, f, to]]; String *said = [Programs read:out];
+        return [said containsString:[String stringWithFormat:@"oracle %@: FAILED", file]] ? @"" : [@"not noticed:\n" stringByAppendingString:said];
+    }
+    String *c = [[m.program substringToIndex:m.program.length - 4] stringByAppendingString:@".c"]; String *exe = [Shell quoted:[file stringByAppendingString:@".exe"]];
+    if (![Shell run:[String stringWithFormat:@"clang -O1 -Wno-override-module -o %@ %@ %@ -lm > %@ 2>&1", exe, c, f, to]]) { return [Programs read:out]; }
+    return [Shell run:[String stringWithFormat:@"{ %@ > %@; } 2> /dev/null", exe, to]] ? @"not noticed" : @"";
+}
+- (void)go:(Mistakes *)m
+{
+    if (m.only.length > 0) { if ([Shell run:@"case $(uname -m) in x86_64|amd64) true;; *) false;; esac"] != [m.only isEqualToString:@"x86"]) { return; } }
+    BOOL whole = [m.program containsString:self.part]; String *ll = [self.folder stringByAppendingString:@"/whole.ll"]; String *ir = @"";
+    for (UInteger i = 0; i < m.lines.count; i++) {
+        if (![m.lines[i] hasPrefix:@"-- "]) { continue; }
+        String *name = [m.lines[i] substringFromIndex:3]; if (!whole && ![name containsString:self.part]) { continue; }
+        if (ir.length == 0) {
+            if (![Shell run:[String stringWithFormat:@"%@%@ build %@ -o %@", m.set, [Shell program:self.wyvec], m.program, [Shell quoted:ll]]]) { [self says:name of:m because:@"it cannot be built"]; return; }
+            ir = [Programs read:ll]; if (m.needs.length > 0) { if (![ir containsString:m.needs]) { return; } }
+        }
+        @autoreleasepool {
+            self.seen += 1; String *text = [self broken:ir by:m from:i + 1]; String *file = [String stringWithFormat:@"%@/%zu.ll", self.folder, i];
+            if (text.length == 0) { [self says:name of:m because:@"what it changes is no longer in the IR"]; continue; }
+            if (![text writeToFile:file]) { [self says:name of:m because:@"it cannot be written"]; continue; }
+            String *why = [self judged:file of:m]; if (why.length > 0) { [self says:name of:m because:why]; }
+        }
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 2 && given.count != 3 && given.count != 5) { Log(@"usage: broken WYVEC [part of a name]"); return 2; }
+    Breaking *b = [[Breaking alloc] init]; b.wyvec = given[1]; b.part = given.count > 2 ? given[2] : @""; [b read]; UInteger count = 0; for (Mistakes *m = b.first; m; m = m.next) { count += 1; }
+    if (count == 0) { Log(@"no mistakes: this is run from the root of the repository"); return 1; }
+    if (given.count == 5) {
+        // one program, for `again:` below
+        UInteger n = (UInteger)given[4].integerValue; Mistakes *m = b.first; for (UInteger i = 0; i < n; i++) { m = m.next; }
+        b.folder = [String stringWithFormat:@"%@/%zu", given[3], n]; [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:b.folder]]]; [b go:m];
+        return [[String stringWithFormat:@"%zu", b.seen] writeToFile:[b.folder stringByAppendingString:@".count"]] && b.wrong == 0 ? 0 : 1;
+    }
+    String *folder = [Shell folder]; BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %@", [Shell quoted:b.wyvec], [Shell quoted:b.part], [Shell quoted:folder]] count:count width:4];
+    Integer sum = 0; for (UInteger i = 0; i < count; i++) { sum += [Programs read:[String stringWithFormat:@"%@/%zu.count", folder, i]].integerValue; }
+    [Shell remove:folder]; if (sum == 0) { Log(@"no mistake has that name"); return 1; }
+    if (ok) { Log(@"%zd mistakes are noticed", sum); }
+    return ok ? 0 : 1;
+}

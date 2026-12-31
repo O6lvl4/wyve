@@ -1,4 +1,4 @@
-// Structs inside structs. Tested by `nested` in test.py, and against nested.c.
+// Structs inside structs. Tested against nested.c.
 @interface Point : Struct
 @property float x, y;
 - (float)norm;

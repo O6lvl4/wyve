@@ -1,0 +1,483 @@
+# objects of C
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing *b = t;
+    return 0;
+}
+-- gives
+error: only a function of C gives a `Thing`: with two names for one, both would close it
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Ways nameOf:[Thing makeOrFail:NO]];
+    return 0;
+}
+-- gives
+error: this gives a `Thing`: give it a name first, `Thing *x = …;`, so that it is closed
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things both:t and:[Thing makeOrFail:NO]];
+    return 0;
+}
+-- gives
+error: this takes a `Thing`: give a variable that has one, so that it is known who closes it
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = (int)t;
+    return 0;
+}
+-- gives
+error: `t` is a `Thing` of C: it can be handed to a method, and asked whether it is there, but not copied
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [t dealloc];
+    return 0;
+}
+-- gives
+error: `t` is closed where its scope ends, by itself: leave out `dealloc`
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = 1; int y = &x;
+    return 0;
+}
+-- gives
+error: nothing here has an address that can be taken with `&`: a method returns what it makes, a struct if that is more than one value
+  --> @/a.wyv:28
+== check 3 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    while ([Things open:@"a" into:&t] == 0) { }
+    return 0;
+}
+-- gives
+unsupported: filling `t` in the condition of a loop: call it in the loop, and leave with `break`,
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    Thing a;
+    return 0;
+}
+-- gives
+error: only C knows how large a `Thing` is: write `Thing *a`
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [t fly];
+    return 0;
+}
+-- gives
+error: `Thing` declares no `- fly`: what it can do is up to C, and said in its @interface
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int x = t.size;
+    return 0;
+}
+-- gives
+error: only C knows what is in a `Thing`
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Things both:t and:3];
+    return 0;
+}
+-- gives
+error: this takes a `Thing`: give a variable that has one, so that it is known who closes it
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    [Thing makeOrFail:NO];
+    return 0;
+}
+-- gives
+error: this gives a `Thing`: give it a name first, `Thing *x = …;`, so that it is closed
+  --> @/a.wyv:28
+== check 1 a.wyv
+// Objects of C: every way out of a scope closes what is open there, once, the last one first.
+@interface Thing : CObject
+@symbol("thing_close")
+- (void)dealloc;
+@symbol("thing_make")
++ (Thing *)makeOrFail:(BOOL)fails;
+@symbol("thing_name")
+- (int)name;
+@symbol("thing_text")
+- (String *)text:(int)which;
+@end
+
+@interface Things : CLibrary
+@link("things")
+@symbol("thing_open")
++ (int)open:(String *)name into:(Thing **)thing;
+@symbol("thing_both")
++ (int)both:(Thing *)a and:(Thing *)b;
+@symbol("things_there")
++ (int)count;
+@symbol("text_length")
++ (int)lengthOf:(String *)text;
+@end
+
+int main(void)
+{
+    Thing *t = [Thing makeOrFail:NO];
+    int *p;
+    return 0;
+}
+-- gives
+error: `p` needs an array to name: `[MutableArray<int> arrayWithLength:n]`, or a call that returns one
+  --> @/a.wyv:28
+== check 1 a.wyv
+@interface D : CObject
+@symbol("x")
+- (int)use;
+@end
+int main(void) { return 0; }
+-- gives
+error: which function of C closes a `D`? It is called where the scope of one ends
+  --> @/a.wyv:1
+note: `@symbol("sqlite3_close")` and `- (void)dealloc;`
+== check 1 a.wyv
+@interface D : CObject
+@property int x;
+@end
+int main(void) { return 0; }
+-- gives
+error: a `CObject` has no properties: only C knows what is in a `D`
+  --> @/a.wyv:1
+== check 1 a.wyv
+@interface L : CLibrary
+@link("-x")
+@symbol("f")
++ (int)f;
+@end
+int main(void) { return 0; }
+-- gives
+error: `-x` is no name of a library: without `lib` before it and without what comes after, as in `@link("sqlite3")`
+  --> @/a.wyv:2
+== check 3 a.wyv
+@interface D : CObject
+@symbol("x")
+- (void)dealloc;
+@end
+@interface S : Struct
+@property D *d;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: a pointer in a struct is not implemented yet
+  --> @/a.wyv:6

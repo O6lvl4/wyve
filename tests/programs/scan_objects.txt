@@ -1,0 +1,31 @@
+# scan objects
+== run 0 tests/scan_objects.wyv
+-- gives
+0 none alone
+1 0 0
+ann runs fast 3 | eve goes 6 | none
+3004010 5006000 4 7
+1ann,3ann,4reruns,5cy,
+bob runs 2 and cy runs 5 | alone
+ann  ann  1; ann 8
+nobody none
+cycy runs 5 0
+none
+== run quick 0 tests/scan_objects.wyv
+-- gives
+0 none alone
+1 0 0
+ann runs fast 3 | eve goes 6 | none
+3004010 5006000 4 7
+1ann,3ann,4reruns,5cy,
+bob runs 2 and cy runs 5 | alone
+ann  ann  1; ann 8
+nobody none
+cycy runs 5 0
+none
+== build 0 tests/scan_objects.wyv
+-- gives
+in Facts_has_what_: none Fact_in_at_(
+in Facts_linesOf_: none Fact_in_at_(
+in Facts_called_: none Fact_in_at_(
+in Facts_changed_: none Fact_in_at_(

@@ -1,4 +1,4 @@
-// Constant arrays outside of methods. Tested by `constant arrays` in test.py.
+// Constant arrays outside of methods.
 #import "import/constant_days.wyv"
 const int COUNT = 2; const String *LAST = @"häh";
 static String *const names[] = {@"a", @"", LAST};

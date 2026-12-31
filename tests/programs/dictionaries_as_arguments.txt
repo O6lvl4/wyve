@@ -1,0 +1,131 @@
+# dictionaries that are properties, as arguments: a method that only reads one is there in a version for that
+== begins
+@interface B : Struct
+@property int k;
+@property String *s;
+@end
+@implementation B
+@end
+@interface T : Struct
+@property MutableDictionary<int> *w;
+@property Dictionary<String *> *c;
+@property MutableDictionary<B> *b;
+- (int)over:(Dictionary<int> *)d;
+- (void)take:(Dictionary<int> *)d;
+- (int)own;
+- (String *)called:(String *)k;
+@end
+@implementation T
+- (int)over:(Dictionary<int> *)d { return (int)d.count * 10 + (int)self.w.count; }
+- (void)take:(Dictionary<int> *)d { for (String *k in d.allKeys) { self.w[k] += d[k]; } }
+- (String *)called:(String *)k { return self.c[k]; }
+- (int)own { return [U total:self.w]; }
+@end
+@interface U
++ (int)total:(Dictionary<int> *)d;
++ (int)twice:(Dictionary<int> *)d by:(int)n;
++ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b;
++ (int)fact:(Dictionary<int> *)d depth:(int)n;
++ (void)add:(MutableDictionary<int> *)d;
++ (String *)colours:(Dictionary<String *> *)d;
++ (int)balls:(Dictionary<B> *)d;
++ (Array<String *> *)keys:(Dictionary<int> *)d;
++ (int)copied:(Dictionary<int> *)d;
+@end
+@implementation U
++ (int)total:(Dictionary<int> *)d { int t = 0; for (String *k in d.allKeys) { t += d[k]; } for (int v in d.allValues) { t += v; } return t / 2; }
++ (int)twice:(Dictionary<int> *)d by:(int)n { return [U total:d] * n; }
++ (int)both:(Dictionary<int> *)a and:(Dictionary<int> *)b { return [U total:a] * 100 + [U total:b] + (int)a.count; }
++ (int)fact:(Dictionary<int> *)d depth:(int)n { return n == 0 ? d[@"a"] : [U fact:d depth:n - 1] + 1; }
++ (void)add:(MutableDictionary<int> *)d { d[@"z"] = 9; }
++ (String *)colours:(Dictionary<String *> *)d { return [d[@"x"] stringByAppendingString:d[@"y"]]; }
++ (int)balls:(Dictionary<B> *)d { B b = d[@"q"]; return b.k + (int)b.s.length + d[@"q"].k; }
++ (Array<String *> *)keys:(Dictionary<int> *)d { Array<String *> *all = d.allKeys; return all; }
++ (int)copied:(Dictionary<int> *)d { MutableDictionary<int> *m = [d mutableCopy]; m[@"new"] = 5; return (int)m.count * 10 + (int)d.count; }
+@end
+int main(void) { T t; t.w[@"a"] = 4; t.w[@"b"] = 5; MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 100; T u; u.w[@"a"] = 7; MutableArray<T> *ts = [MutableArray array]; [ts addObject:t]; 
+== ends
+ return 0; }
+== run 0 a.wyv
+Log(@"%d %d", [U total:t.w], [U total:e]);
+-- gives
+9 100
+== run 0 a.wyv
+Log(@"%d", [U twice:t.w by:3]);
+-- gives
+27
+== run 0 a.wyv
+Log(@"%d %d %d", [U both:t.w and:u.w], [U both:t.w and:e], [U both:e and:t.w]);
+-- gives
+909 1002 10010
+== run 0 a.wyv
+Log(@"%d", [U fact:t.w depth:3]);
+-- gives
+7
+== run 0 a.wyv
+Log(@"%d %d", [t over:u.w], [t over:t.w]);
+-- gives
+12 22
+== run 0 a.wyv
+[t take:u.w]; Log(@"%d %d", t.w[@"a"], u.w[@"a"]);
+-- gives
+11 7
+== run 0 a.wyv
+[t take:t.w]; Log(@"%d %d %lu", t.w[@"a"], t.w[@"b"], t.w.count);
+-- gives
+8 10 2
+== run 0 a.wyv
+Log(@"%d", [t own]);
+-- gives
+9
+== run 0 a.wyv
+Log(@"%d %d", [U total:ts[0].w], [ts[0] over:u.w]);
+-- gives
+9 12
+== run 0 a.wyv
+t.c = @{@"x": @"re", @"y": @"d"}; Log(@"%@", [U colours:t.c]);
+-- gives
+red
+== run 0 a.wyv
+B b; b.k = 3; b.s = @"four"; t.b[@"q"] = b; Log(@"%d", [U balls:t.b]);
+-- gives
+10
+== run 0 a.wyv
+Array<String *> *k = [U keys:t.w]; Log(@"%lu %@", k.count, k[1]);
+-- gives
+2 b
+== run 0 a.wyv
+Log(@"%d %lu", [U copied:t.w], t.w.count);
+-- gives
+32 2
+== run 0 a.wyv
+int s = 0; for (int i = 0; i < 3; i++) { t.w[@"a"] = i; s += [U total:t.w]; } Log(@"%d", s);
+-- gives
+18
+== run 0 a.wyv
+if ([U total:t.w] == 9 && [t over:t.w] > 1) { Log(@"yes"); }
+-- gives
+yes
+== check 3 a.wyv
+[U add:t.w];
+-- gives
+unsupported: a dictionary of a struct as an argument: give the method a copy, `MutableDictionary<…> *d = [… mutableCopy];`
+  --> @/a.wyv:45
+== check 3 a.wyv
+[U total:t.c];
+-- gives
+unsupported: a dictionary of a struct as an argument: give the method a copy, `MutableDictionary<…> *d = [… mutableCopy];`
+  --> @/a.wyv:45
+== check 3 a.wyv
+[U colours:t.w];
+-- gives
+unsupported: a dictionary of a struct as an argument: give the method a copy, `MutableDictionary<…> *d = [… mutableCopy];`
+  --> @/a.wyv:45
+== run 0 a.wyv
+T z; Log(@"%d", [U total:z.w]);
+-- gives
+0
+== run 0 a.wyv
+t.c = @{@"x": @"re"}; Log(@"%@", [t called:@"x"]);
+-- gives
+re

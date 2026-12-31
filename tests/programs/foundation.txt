@@ -1,0 +1,55 @@
+# foundation
+== run 0 tests/foundation.wyv
+-- gives
+7 5 [World] [Hello]
+Bye, World
+in order
+-9223372036854775808 -9223372036854775808
+9223372036854775807 9223372036854775807
+9223372036854775807 9223372036854775807
+-9223372036854775808 -9223372036854775808
+-42 -42
+7 7
+0 0
+0 0
+2.50 101000
+/a/b.txt: [b.txt] [txt] [/a/b] [/a] [/a/b.txt/q]
+/a/b/: [b] [] [/a/b] [/a] [/a/b/q]
+/: [/] [] [/] [/] [/q]
+: [] [] [] [] [q]
+.x: [.x] [] [.x] [] [.x/q]
+a.: [a.] [] [a.] [] [a./q]
+b.tar.gz: [b.tar.gz] [gz] [b.tar] [] [b.tar.gz/q]
+a/.b/c: [c] [] [a/.b/c] [a/.b] [a/.b/c/q]
+== run 0 a.wyv
+typedef struct { int from; int to; } Range;
+@interface String (Mine)
+- (int)integerValue;
+@end
+@implementation String (Mine)
+- (int)integerValue { return 7; }
+@end
+int main(void) { Range r = {1, 2}; Log(@"%d %d", r.to, [@"3" integerValue]); return 0; }
+-- gives
+2 7
+== header 0 a.wyv
+@interface T
++ (String *)cut:(String *)s;
+@end
+@implementation T
++ (String *)cut:(String *)s { return [s substringWithRange:MakeRange(0, 1)]; }
+@end
+-- gives
+1+ T_cut_
+none ubstring
+none Range
+== why 0 a.wyv
+@interface T
++ (String *)cut:(String *)s;
+@end
+@implementation T
++ (String *)cut:(String *)s { return [s substringWithRange:MakeRange(0, 1)]; }
+@end
+-- gives
+1+ T cut:
+none substringWithRange

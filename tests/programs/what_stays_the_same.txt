@@ -1,0 +1,15 @@
+# what stays the same
+== run stops tests/still.wyv
+-- gives
+452814
+915985
+490054 0 2
+158
+wyvec: the program was stopped by one of its run-time checks
+== build 0 tests/still.wyv
+-- gives
+in Still_more_count_rounds_: 1+ .fine = alloca
+in Still_scaled_count_by_and_: 1+ .fine = alloca
+in Still_rows_count_by_: 1+ .fine = alloca
+in Still_weighted_count_rounds_: 1+ .fine = alloca
+in Still_now_count_big_: none .fine = alloca

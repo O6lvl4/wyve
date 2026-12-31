@@ -2,7 +2,7 @@
 
 - [`accelerate`](accelerate/README.md): matrix products, beside Apple's Accelerate
 - [`blood`](blood/README.md): the same programs in Wyve, Blood and C
-- [`forms`](forms/forms.py): what Objective-C lets one write, against the plain loops it stands for
+- [`forms`](forms/speed.wyv): what Objective-C lets one write, against the plain loops it stands for
 - [`sort`](sort/README.md): sorting structs by a block, against the standard sorts of C++, Rust and Blood
 
 `wyvec peak` compares a kernel with the machine's own limit

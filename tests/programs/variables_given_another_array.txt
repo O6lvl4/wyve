@@ -1,0 +1,163 @@
+# variables given another array
+== begins
+@interface P : Struct
+@property MutableArray<int> *xs;
+@end
+@interface U
++ (MutableArray<int> *)make:(int)n;
++ (void)change:(MutableArray<int> *)a;
+@end
+@implementation U
++ (MutableArray<int> *)make:(int)n { return [@[n] mutableCopy]; }
+== ends
+    return 0;
+}
+== run quick 0 tests/given_again.wyv
+-- gives
+0 1 2
+5 3
+3 yy
+a b
+1 4
+3 2 1
+1 2
+2 1 9
+1 0 7
+2 4
+1 2 3
+2 a b 1 c
+1 n 7 1 2
+2 1 8 2
+== run 0 tests/given_again.wyv
+-- gives
+0 1 2
+5 3
+3 yy
+a b
+1 4
+3 2 1
+1 2
+2 1 9
+1 0 7
+2 4
+1 2 3
+2 a b 1 c
+1 n 7 1 2
+2 1 8 2
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; MutableArray<int> *u = s; s = [U make:2];
+-- gives
+error: `s` stays the array that it is, as it has another name, or a part of it has one: use another variable
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; MutableArray<int> *u = [U make:2]; s = u; [u addObject:3];
+-- gives
+error: both would be one array from here on: take a copy, `s = [u mutableCopy];`
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; MutableArray<int> *u = [U make:2]; for (int i = 0; i < 2; i++) { s = u; }
+-- gives
+error: both would be one array from here on: take a copy, `s = [u mutableCopy];`
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; for (int x in s) { s = [U make:2]; }
+-- gives
+error: a loop goes through `s` here: give it another array after the loop
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; for (int x in s) s = [U make:2];
+-- gives
+error: a loop goes through `s` here: give it another array after the loop
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; void (^b)(void) = ^{ Log(@"%d", s[0]); }; s = [U make:2]; b();
+-- gives
+error: `s` stays the array that it is, as a block uses it: use another variable
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; int *p = &s[0]; s = [U make:2];
+-- gives
+error: `s` stays the array that it is, as there is a pointer to it: use another variable
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; Array<int> *w = [s subarrayWithRange:MakeRange(0, 1)]; s = [U make:2];
+-- gives
+error: `s` stays the array that it is, as it has another name, or a part of it has one: use another variable
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; int c = 1; s = c > 0 ? [U make:2] : [U make:2];
+-- gives
+error: give `s` another array by an `if`, with one line for each
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *s = [@[1] mutableCopy]; for (int i = 0; i < 3; s = [U make:2]) { i++; }
+-- gives
+error: give `s` another array by a line of its own
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    Array<int> *s = @[1]; s = @[2];
+-- gives
+error: an `Array` stays what it is: make `s` a `MutableArray`, which can be given another one
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { [a addObject:1]; }
+@end
+int main(void)
+{
+    P p = [P new]; MutableArray<int> *s = [@[1] mutableCopy]; s = p.xs;
+-- gives
+error: both would be one array from here on: take a copy, `s = [p.xs mutableCopy];`
+  --> @/a.wyv:14
+== check 1 a.wyv
++ (void)change:(MutableArray<int> *)a { a = [U make:1]; }
+@end
+int main(void)
+{
+    
+-- gives
+error: `a` was passed, and stays the array that it is: use a variable of your own
+  --> @/a.wyv:10

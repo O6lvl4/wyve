@@ -85,7 +85,7 @@ A million lines of two numbers and a word, written to a file (`lines/`, millisec
 | Blood, `Stdio.write_out` for each line, which asks the system every time | 1096 |
 | Blood, collecting them in a `Bytes` by hand | 13.9 |
 
-Builds after changing one number (`build_time.py`), in milliseconds:
+Builds after changing one number (`building.wyv`), in milliseconds:
 
 | | Wyve | Blood |
 |---|---|---|

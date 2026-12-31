@@ -1,0 +1,78 @@
+// Runs each of the lines in tests/foundation.txt. What is said to be missing there must not work by now, or it belongs with the others.
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Part : Struct
+@property String *name;
+@property String *lines;
+@property String *prints;
+@property String *before;
+@property BOOL isMissing;
+/// The program it is in
+@property UInteger job;
+@end
+
+@interface Foundation
++ (void)read:(String *)text into:(MutableArray<Part> *)out;
+/// A program of some parts, with a mark behind what each prints
++ (String *)program:(Array<Part> *)all job:(UInteger)job;
++ (BOOL)hold:(Array<Part> *)all job:(UInteger)job in:(String *)folder;
++ (String *)trimmed:(String *)text;
+@end
+@implementation Foundation
++ (String *)trimmed:(String *)text
+{
+    UInteger a = 0; UInteger b = text.length; while (a < b && (text[a] == ' ' || text[a] == '\n')) { a += 1; }
+    while (b > a && (text[b - 1] == ' ' || text[b - 1] == '\n')) { b -= 1; } return [text substringFrom:a length:b - a];
+}
++ (void)read:(String *)text into:(MutableArray<Part> *)out
+{
+    Array<String *> *each = [text componentsSeparatedByString:@"\n### "]; UInteger alone = 4; UInteger plain = 0;
+    for (UInteger i = 2; i < each.count; i++) {
+        String *t = each[i]; UInteger end = [Programs find:@"\n" in:t from:0]; Array<String *> *head = [[t substringToIndex:end] componentsSeparatedByString:@" | "]; String *body = [t substringFromIndex:end + 1]; String *before = @"";
+        if ([body hasPrefix:@"+++\n"]) { UInteger stop = [Programs find:@"\n---\n" in:body from:0]; before = [[body substringFrom:4 length:stop - 4] stringByAppendingString:@"\n"]; body = [body substringFromIndex:stop + 5]; }
+        UInteger at = [Programs find:@"\n===\n" in:body from:0]; String *prints = [body substringFromIndex:at + 5]; BOOL isMissing = head.count > 2; UInteger job = plain % 4;
+        // many go into one program; what brings types of its own does not
+        if (isMissing || before.length > 0) { job = alone; alone += 1; } else { plain += 1; }
+        [out addObject:(Part){.name = [String stringWithFormat:@"%@: %@", head[0], head[1]], .lines = [body substringToIndex:at], .prints = [Foundation trimmed:prints], .before = before, .isMissing = isMissing, .job = job}];
+    }
+}
++ (String *)program:(Array<Part> *)all job:(UInteger)job
+{
+    MutableString *before = [MutableString string]; MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string]; MutableString *calls = [MutableString string]; UInteger n = 0;
+    for (Part p in all) {
+        if (p.job != job) { continue; }
+        [before appendString:p.before]; [heads appendFormat:@"+ (int)p%zu;\n", n]; [bodies appendFormat:@"+ (int)p%zu\n{\n    @autoreleasepool {\n        %@\n    }\n    return 0;\n}\n", n, p.lines];
+        [calls appendFormat:@"    if ([Lines p%zu] != 0) { return 1; } Log(@\"\\n=end\");\n", n]; n += 1;
+    }
+    return [String stringWithFormat:@"%@@interface Lines\n%@@end\n@implementation Lines\n%@@end\nint main(void) {\n%@    return 0;\n}\n", [before copy], [heads copy], [bodies copy], [calls copy]];
+}
++ (BOOL)hold:(Array<Part> *)all job:(UInteger)job in:(String *)folder
+{
+    String *at = [String stringWithFormat:@"%@/%zu", folder, job]; String *code = [Programs trimmed:[Programs read:[at stringByAppendingString:@"/code"]]]; String *said = [Programs read:[at stringByAppendingString:@"/out"]]; String *told = [Programs read:[at stringByAppendingString:@"/err"]];
+    Array<String *> *each = [said componentsSeparatedByString:@"\n=end\n"]; UInteger n = 0; BOOL ok = YES;
+    for (Part p in all) {
+        if (p.job != job) { continue; }
+        String *got = n < each.count ? each[n] : @""; got = [Foundation trimmed:got]; n += 1;
+        BOOL works = [code isEqualToString:@"0"] && [got isEqualToString:p.prints];
+        if (p.isMissing) { if (works) { Log(@"%@ works by now", p.name); ok = NO; } continue; }
+        if (![code isEqualToString:@"0"]) { Log(@"%@ and what is with it: status %@\n%@%@", p.name, code, said, told); return NO; }
+        if (!works) { Log(@"%@ prints %@", p.name, got); ok = NO; }
+    }
+    return ok;
+}
+@end
+
+int main(void)
+{
+    MutableArray<Part> *all = [MutableArray array]; [Foundation read:[Programs read:@"tests/foundation.txt"] into:all]; if (all.count == 0) { Log(@"there is nothing in tests/foundation.txt"); return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; } UInteger jobs = 4; UInteger missing = 0;
+    for (Part p in all) { if (p.job >= jobs) { jobs = p.job + 1; } if (p.isMissing) { missing += 1; } }
+    for (UInteger k = 0; k < jobs; k++) { String *at = [String stringWithFormat:@"%@/%zu", folder, k]; [File createDirectoryAtPath:at]; [@"file\n" writeToFile:[at stringByAppendingString:@"/in.txt"]]; [[Foundation program:all job:k] writeToFile:[at stringByAppendingString:@"/a.wyv"]]; }
+    // each in its own folder, four at a time
+    [Shell run:[String stringWithFormat:@"w=%@; w=$(cd \"$(dirname \"$w\")\" && pwd)/$(basename \"$w\"); export w; cd %@ && ls | xargs -P 4 -I @@ sh -c 'cd @@ && { \"$w\" run a.wyv >out 2>err </dev/null; echo $? >code; }'", [Rival wyvec], [Shell quoted:folder]]];
+    BOOL ok = YES; for (UInteger k = 0; k < jobs; k++) { if (![Foundation hold:all job:k in:folder]) { ok = NO; } }
+    [Shell remove:folder]; Log(@"%zu of %zu are there", all.count - missing, all.count); return ok ? 0 : 1;
+}
