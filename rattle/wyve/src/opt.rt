@@ -13,6 +13,7 @@ use crate::small::{small_nest, SMALL};
 use crate::most::placed;
 use crate::nest::nested;
 use crate::table::tabled;
+use crate::windows::windowed;
 use crate::fill::filled;
 use crate::sweep::{written_out, alone, bounded, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
@@ -1040,7 +1041,7 @@ fn marks_others(s: &Code) -> bool {
 fn rounds(f: Option<&Fun>, how: Asking, s: &Code, known: &Ranges) -> Code {
     if let (Some(_), Asking::Pairs, Code::While(c, b)) = (f, how, s) {
         // it stops where a number is large, and `r` may be anywhere after that
-        if let Some(first) = tabled(c, b) {
+        if let Some(first) = tabled(c, b).or_else(|| windowed(c, b)) {
             return seq(first, each_way(f, how, s, &Vec::new()));
         }
     }
