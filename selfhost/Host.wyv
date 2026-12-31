@@ -97,6 +97,10 @@
 + (void)explain:(int)status in:(String *)folder
 {
     String *path = [Host setting:@"WYVE_CLANG"]; String *name = path.length > 0 ? path : @"clang";
+    if (path.length == 0 && status != 127) {
+        // which one that is: `/usr/bin/clang` of a Mac only starts the one that is chosen
+        String *where = [Host output:@"{ xcrun -f clang || command -v clang; }" in:folder]; if (where.length > 0) { name = [where componentsSeparatedByString:@"\n"][0]; }
+    }
     if (status == 127) {
         [Host tell:[String stringWithFormat:@"wyvec: cannot run `%@`. wyvec needs clang to compile. To get it:\n  macOS           xcode-select --install\n  Debian, Ubuntu  sudo apt install clang\n  Fedora          sudo dnf install clang\nIt has to be 18 or later, or Apple's 17. If it has another name, set WYVE_CLANG to it.\n", name]]; return;
     }

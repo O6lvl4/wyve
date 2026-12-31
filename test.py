@@ -5015,6 +5015,26 @@ tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
 tests["a property called count"] = property_count; tests["numbers rounded once"] = rounded_once; tests["switches as in C"] = switches_as_in_c; tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["UInt32"] = uint32s; tests["oracle: uint32.wyv"] = lambda: oracle(HERE / "tests/uint32.wyv"); tests["forgotten cases"] = forgotten_cases; tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
+def unreadable():
+    """What is wrong with a file that cannot be read. The compiler in Rattle says it in the words of its library."""
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.wyv"; bad.write_bytes(b"\xff\xfe")
+        for f, says in [(Path(d) / "none.wyv", ("there is no such file", "No such file")), (d, ("this is a folder", "Is a directory")), (bad, ("not text in UTF-8", "valid UTF-8"))]:
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and str(f) in out and any(s in out for s in says), (rc, out))
+    rc, out = run(WYVEC, "fly"); expect(rc == 2 and all(w in out for w in ("--static", "--version", "thumbv6m-none-eabi", "--diagnostics=clang")), out)
+tests["a file that cannot be read"] = unreadable
+def narrow():
+    """Numbers of 8 bits that C passes, takes and gives back, with whatever the system lets stand above them in a register."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/narrow.wyv", "-o", d / "n.o"); expect(rc == 0, out)
+        for how in ("-O0", "-O2"):
+            rc, out = run("clang", how, "-w", HERE / "tests/narrow.c", d / "n.o", "-lm", "-o", d / "n"); expect(rc == 0, out)
+            rc, out = run(d / "n"); expect(rc == 0 and out == "all as they should be\n", (rc, out[:600]))
+        # where there is no system it is as on Linux, wherever this is compiled: what takes a number clears what is above it
+        f = d / "b.wyv"; f.write_text("@interface T\n+ (int)twice:(Byte)c;\n+ (int)pick:(BOOL)on;\n@end\n@implementation T\n+ (int)twice:(Byte)c { return (int)c * 2; }\n+ (int)pick:(BOOL)on { return on ? 1 : 0; }\n@end\n")
+        rc, out = run(WYVEC, "build", f, "--bare", "-o", d / "b.ll"); expect(rc == 0, out)
+        heads = [l for l in (d / "b.ll").read_text().split("\n") if l.startswith("define") and "@T_" in l]; expect(len(heads) == 2 and not any("zeroext %" in l for l in heads), heads)
+tests["bytes and BOOLs that cross to C and back"] = narrow
 def changing_keys():
     """A loop over the keys of a dictionary of objects goes through those from when it began."""
     rc, out = run(WYVEC, "run", HERE / "tests/changing_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/changing_keys.txt").read_text(), out)
