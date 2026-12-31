@@ -520,6 +520,11 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
         waiting.cancel();
         return Ok(1);
     }
+    if !["check", "bare", "bare-heap", "header"].contains(&cmd) && bare::stopped(&module, &prog).map_or(true, |s| !s.is_empty()) {
+        eprintln!("wyvec: `@interruptible` is for programs without a system: `wyvec build {file} --bare --heap -o <out.ll>`");
+        waiting.cancel();
+        return Ok(1);
+    }
     let whole = || emit::emit(file, &prog, improved(&prog), machine_for(wants_unit(&prog)));
     let write = |to: Option<&str>, text: String| match to {
         Some(to) => said(fs::write(to, text), to).map(|_| 0),
@@ -564,7 +569,11 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
             }
             if heap {
                 let called: Vec<String> = module.interrupts.iter().map(|i| symbol_of(&i.iface, true, &i.selector)).collect();
-                let taking = bare::taking(&text, &prog, &called);
+                let mut taking = bare::taking(&text, &prog, &called, false);
+                match bare::stopped(&module, &prog) {
+                    Ok(stopped) => taking.extend(bare::taking(&text, &prog, &stopped, true)),
+                    Err(e) => taking.push(e),
+                }
                 if !taking.is_empty() {
                     for t in taking.iter() {
                         eprintln!("error: {t}");

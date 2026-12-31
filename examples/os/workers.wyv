@@ -1,7 +1,7 @@
 // Work that has a stack of its own. It need not give the others their turn: the timer takes the processor away from it.
 //
 // It can calculate and call methods, but not make strings, arrays or objects: it may be stopped in the middle of that, and there is one
-// memory for all.
+// memory for all. `@interruptible` has the compiler see to it.
 #import "turns.wyv"
 
 const UInt32 WORKERS = 2;
@@ -23,6 +23,7 @@ const UInt32 PRIMES = 2;
 
 @interface Workers
 /// Where a worker starts: `switch.S` calls it.
+@interruptible
 + (void)run:(UInt32)number;
 @end
 
