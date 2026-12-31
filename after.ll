@@ -790,7 +790,7 @@ define i64 @C_longs_count_(ptr %xs, i64 %n) nounwind align 64 {
 ; over. Each begins with 33554432, and is below twice that and not below 0 after each number: then its numbers were never further from 0 than 33554432, and so all
 ; sums together never were what does not fit. To note that takes one instruction for each, where to note how large the numbers are takes two.
 ; A number that is so large that a sum goes round is seen as well: it would have to come to 2^32 more or less, and no number is that large.
-define internal i64 @wyve_packed_calm(ptr nocapture readonly %x, i64 %n) nounwind {
+define internal i64 @wyve_packed_calm(ptr nocapture readonly %x, i64 %n) nounwind alwaysinline {
 start:
   %many = and i64 %n, -32
   %any = icmp ne i64 %many, 0
@@ -985,7 +985,7 @@ one.end:
 ; over. Each begins with 144115188075855872, and is below twice that and not below 0 after each number: then its numbers were never further from 0 than 144115188075855872, and so all
 ; sums together never were what does not fit. To note that takes one instruction for each, where to note how large the numbers are takes two.
 ; A number that is so large that a sum goes round is seen as well: it would have to come to 2^64 more or less, and no number is that large.
-define internal i64 @wyve_packed_tall_calm(ptr nocapture readonly %x, i64 %n) nounwind {
+define internal i64 @wyve_packed_tall_calm(ptr nocapture readonly %x, i64 %n) nounwind alwaysinline {
 start:
   %many = and i64 %n, -16
   %any = icmp ne i64 %many, 0
