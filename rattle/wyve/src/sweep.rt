@@ -2328,14 +2328,38 @@ fn elements_in(e: &Val) -> usize {
     }
 }
 
+/// Does nothing in `s` ask what these names hold, except in the loops that count with `i`? How many of those there are goes into `loops`.
+fn is_quiet(s: &Code, i: &str, names: &[String], loops: &mut usize) -> bool {
+    let free = |e: &Val| !names.iter().any(|x| reads(e, x));
+    match s {
+        Code::Skip | Code::Ret => true,
+        Code::Set(_, _, e) | Code::RetVal(_, e) => free(e),
+        Code::Store(_, _, _, at, e) => free(at) && free(e),
+        Code::Seq(a, b) => is_quiet(a, i, names, loops) && is_quiet(b, i, names, loops),
+        Code::If(c, a, b) => free(c) && is_quiet(a, i, names, loops) && is_quiet(b, i, names, loops),
+        Code::While(c, _) if reads(c, i) => {
+            *loops += 1;
+            true
+        }
+        Code::While(c, b) => free(c) && is_quiet(b, i, names, loops),
+        Code::Assume(a, b) => !names.contains(a) && !names.contains(b),
+        _ => false,
+    }
+}
+
 /// What may go before the rounds of `body`: it takes sixteen of them at a time as far as that goes, if there are enough, and moves
 /// `i` on. The rounds that are left do the rest.
 fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let i = String::from(w.i);
     let left = bin(Op::WrapSub, uv(UNTIL), uv(&i));
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
-    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are
+    // where several numbers are added up for each that is stored, one round is left at least, so that it leaves the names as they are:
+    // not if nothing after the loop asks for them
     let folded = if w.pairs && only_one(body).is_none() { Some(at_the_end(body)?) } else { None };
+    let mut names = Vec::new();
+    each_set(body, &mut |_, x, _| names.push(x.clone()));
+    let mut loops = 0;
+    let to_the_end = is_quiet(&f.body, &i, &names, &mut loops) && loops == 1;
     let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(if folded.is_some() { enough_of_sums(how) } else { enough(how) })), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     let one = match &folded {
@@ -2382,7 +2406,7 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let then = branch(below(1), on, branch(below(2), stop, Code::Skip));
             let many = seq(Code::Packed(said), then);
             if w.pairs {
-                let most = if folded.is_some() { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
+                let most = if folded.is_some() && !to_the_end { bin(Op::WrapSub, left.clone(), u64_of(1)) } else { left.clone() };
                 return Some(from(&how, seq(set_word(ROW, most), many)));
             }
             // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
