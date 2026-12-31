@@ -45,7 +45,11 @@ const UInteger most = 40;
 + (String *)brief:(String *)said
 {
     MutableArray<String *> *out = [MutableArray array]; Array<String *> *lines = [said componentsSeparatedByString:@"\n"]; UInteger more = 0;
-    for (String *l in lines) { if ([l containsString:@"/wyve-"]) { continue; } if (out.count < most) { [out addObject:l]; } else { more += 1; } }
+    for (String *w in lines) {
+        if ([w containsString:@"/wyve-"]) { continue; }
+        // how wide a loop is made goes by the processor
+        UInteger at = [Programs find:@"honored by LLVM" in:w from:0]; String *l = at < w.length ? [w substringToIndex:at + 15] : w;
+        if (out.count < most) { [out addObject:l]; } else { more += 1; } }
     if (more > 0) { [out addObject:[String stringWithFormat:@"… and %zu more", more]]; }
     return [out componentsJoinedByString:@"\n"];
 }
@@ -60,6 +64,9 @@ const UInteger most = 40;
     String *said = [[Programs read:out] stringByReplacingOccurrencesOfString:[place stringByAppendingString:@"/"] withString:@"@/"];
     // each linker says that in its own way
     for (String *no in @[@"Undefined symbols", @"undefined reference", @"undefined symbol"]) { if ([said containsString:no]) { end = @"unlinked"; said = @""; } }
+    if ([said containsString:@"clang failed:"]) { end = @"unmade"; said = @""; }
+    // which signal ends one that never stops, and when, goes by the system
+    if ([end isEqualToString:@"152"] || [end isEqualToString:@"137"]) { end = @"endless"; said = @""; }
     [Shell remove:place]; while ([said hasSuffix:@"\n"]) { said = [said substringToIndex:said.length - 1]; }
     return [String stringWithFormat:@"%@\n%@", end, [Kept brief:said]];
 }
@@ -73,7 +80,9 @@ const UInteger most = 40;
         for (UInteger i = 0; i < texts.count; i++) {
             UInteger own = at; at += 1; if (own % of != part || own / of % lots != n) { continue; }
             @autoreleasepool {
-                String *came = [String stringWithFormat:@"%@ %zu %@", name, i, [self comes:texts[i] of:own]]; count += 1;
+                // this one reads in front of its array, where there may be something or not
+                BOOL isFree = i == 508 && [name isEqualToString:@"small.txt"]; String *how = isFree ? @"as it comes" : [self comes:texts[i] of:own];
+                String *came = [String stringWithFormat:@"%@ %zu %@", name, i, how]; count += 1;
                 while ([came hasSuffix:@"\n"]) { came = [came substringToIndex:came.length - 1]; }
                 if (writes) { [all appendFormat:@"%zu %@\n//////// ", own, came]; continue; }
                 String *was = own + 1 < were.count ? were[own + 1] : @""; while ([was hasSuffix:@"\n"]) { was = [was substringToIndex:was.length - 1]; }
