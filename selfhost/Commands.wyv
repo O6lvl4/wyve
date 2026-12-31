@@ -78,7 +78,10 @@
 /// The text for LLVM, in pieces that are compiled at the same time. NO after telling why there is none
 - (BOOL)textsOf:(Judged *)r isProgram:(BOOL)isProgram into:(MutableArray<String *> *)out;
 /// Each to an object by its number, or one that an earlier run made of the very same text with the same compiler and flags
-- (BOOL)compilePieces:(Array<String *> *)texts flags:(String *)flags in:(String *)folder;
+/// `linking`: what clang will be told to link them. How it calls the linker does not depend on what is in the files, so it is asked meanwhile.
+- (BOOL)compilePieces:(Array<String *> *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder;
+/// Links as clang said it would. NO: it did not say, it is more than one command, or the linker finds something wrong, which clang then tells
++ (BOOL)linkAsSaid:(String *)folder;
 /// Where compiled pieces are kept: `WYVE_CACHE`, which may be empty for nowhere, or the user's cache folder
 + (String *)cache;
 /// The text that `build` writes, for any target; or an empty one after telling why there is none
@@ -571,16 +574,15 @@
     String *links = [self librariesOf:r]; MutableArray<String *> *texts = [MutableArray array]; if (![self textsOf:r isProgram:isProgram into:texts]) { return 1; }
     String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the files on the way\n"]; return 1; }
     BOOL isObject = !isProgram && [place hasSuffix:@".o"]; String *flags = [Host flags:self.isQuick isProgram:isProgram]; String *at = [Shell quoted:folder]; BOOL ok = YES;
-    if (texts.count > 1) { ok = [self compilePieces:texts flags:flags in:folder]; }
+    MutableString *s = [MutableString string]; if (texts.count == 1) { [s appendString:flags]; [s appendString:@" "]; }
+    if (isObject) { [s appendString:texts.count == 1 ? @"-c " : @"-r -nostdlib "]; } else if (!isProgram) { [s appendString:@"-shared "]; }
+    [s appendFormat:@"-o %@", [Shell quoted:place]]; for (UInteger i = 0; i < texts.count; i++) { [s appendFormat:@" %@/%zu.%@", at, i, texts.count == 1 ? @"ll" : @"o"]; }
+    // an object file is linked by who uses it
+    if (!isObject) { [s appendString:@" -lm"]; [s appendString:links]; }
+    String *last = [s copy]; BOOL isLinked = NO;
+    if (texts.count > 1) { ok = [self compilePieces:texts flags:flags linking:last in:folder]; if (ok) { isLinked = [Commands linkAsSaid:folder]; } }
     else if (![texts[0] writeToFile:[folder stringByAppendingString:@"/0.ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@/0.ll: it cannot be written\n", folder]]; ok = NO; }
-    if (ok) {
-        MutableString *s = [MutableString string]; if (texts.count == 1) { [s appendString:flags]; [s appendString:@" "]; }
-        if (isObject) { [s appendString:texts.count == 1 ? @"-c " : @"-r -nostdlib "]; } else if (!isProgram) { [s appendString:@"-shared "]; }
-        [s appendFormat:@"-o %@", [Shell quoted:place]]; for (UInteger i = 0; i < texts.count; i++) { [s appendFormat:@" %@/%zu.%@", at, i, texts.count == 1 ? @"ll" : @"o"]; }
-        // an object file is linked by who uses it
-        if (!isObject) { [s appendString:@" -lm"]; [s appendString:links]; }
-        ok = [Host compile:[s copy] in:folder];
-    }
+    if (ok && !isLinked) { ok = [Host compile:last in:folder]; }
     [Shell remove:folder]; return ok ? 0 : 1;
 }
 + (String *)cache
@@ -589,11 +591,20 @@
     String *given = [Host setting:@"XDG_CACHE_HOME"]; if (given.length > 0) { return [given stringByAppendingString:@"/wyve"]; }
     String *home = [Host setting:@"HOME"]; return home.length > 0 ? [home stringByAppendingString:@"/.cache/wyve"] : @"";
 }
-- (BOOL)compilePieces:(Array<String *> *)texts flags:(String *)flags in:(String *)folder
++ (BOOL)linkAsSaid:(String *)folder
+{
+    Result<String *> *said = [String stringWithContentsOfFile:[folder stringByAppendingString:@"/said.link"]]; if (!said.ok) { return NO; }
+    String *command = @""; for (String *l in [said.value componentsSeparatedByString:@"\n"]) { if ([l hasPrefix:@" \""]) { if (command.length > 0) { return NO; } command = l; } }
+    // clang writes each word in quotes, as a shell reads it, but for this one sign
+    if (command.length == 0 || [command containsString:@"`"]) { return NO; }
+    String *err = [Shell quoted:[folder stringByAppendingString:@"/err"]]; return [Shell run:[String stringWithFormat:@"%@ 2>%@ && [ ! -s %@ ]", command, err, err]];
+}
+- (BOOL)compilePieces:(Array<String *> *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
 {
     String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
     String *how = cache.length > 0 ? [Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
     // each file appears whole or not at all, the text last; a cache that cannot be written is no error
+    [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.count - 1, [Host compiler], linking];
     [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",
         [Shell quoted:folder], [Shell quoted:cache], [Host compiler], flags];
     MutableArray<UInteger> *made = [MutableArray array];

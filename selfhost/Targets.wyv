@@ -293,9 +293,11 @@
     if (!heap && [text containsString:@"@wyve_pool_"]) { [out addObject:@"takes memory from a pool: a string or an array is made as it runs"]; }
     if ([text containsString:@"@wyve_team_"]) { [out addObject:@"starts threads"]; }
     if (out.count == 0) {
+        // what the program names with `@symbol` is there for the linker to find: assembly, or C that goes with it
+        MutableSet<String *> *named = [MutableSet set]; for (Emittable *d in all) { if (d.foreign) { [named addObject:d.foreign.name]; } }
         for (String *l in [text componentsSeparatedByString:@"\n"]) {
             if (![l hasPrefix:@"declare "] || [l containsString:@"@llvm."]) { continue; }
-            [out addObject:[String stringWithFormat:@"calls `%@` of C's library", [LineOf declared:l]]];
+            String *name = [LineOf declared:l]; if (![named containsObject:name]) { [out addObject:[String stringWithFormat:@"calls `%@` of C's library", name]]; }
         }
     }
     return out;
