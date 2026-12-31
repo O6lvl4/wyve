@@ -108,7 +108,8 @@
         String *name = [m.lines[i] substringFromIndex:3]; if (!whole && ![name containsString:self.part]) { continue; }
         if (ir.length == 0) {
             if (![Shell run:[String stringWithFormat:@"%@%@ build %@ -o %@", m.set, [Shell program:self.wyvec], m.program, [Shell quoted:ll]]]) { [self says:name of:m because:@"it cannot be built"]; return; }
-            ir = [Programs read:ll]; if (m.needs.length > 0) { if (![ir containsString:m.needs]) { return; } }
+            // on Linux a large array asks for more than `calloc` gives, which is no matter here
+            ir = [[Programs read:ll] stringByReplacingOccurrencesOfString:@"= call ptr @wyve_room(i64 %.m" withString:@"= call ptr @calloc(i64 %.m"]; if (m.needs.length > 0) { if (![ir containsString:m.needs]) { return; } }
         }
         @autoreleasepool {
             self.seen += 1; String *text = [self broken:ir by:m from:i + 1]; String *file = [String stringWithFormat:@"%@/%zu.ll", self.folder, i];

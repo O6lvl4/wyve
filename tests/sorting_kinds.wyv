@@ -1,7 +1,7 @@
-// Many numbers of the types `int` and `UInteger` in order: by digits, as `sort` does it, and by a comparator have to be the same, whatever their range is.
+// Many numbers of the types `int` and `UInt64` in order: by digits, as `sort` does it, and by a comparator have to be the same, whatever their range is.
 @interface Some
 + (int)small:(Int64)st kind:(int)kind at:(UInteger)i;
-+ (UInteger)large:(Int64)st kind:(int)kind at:(UInteger)i;
++ (UInt64)large:(Int64)st kind:(int)kind at:(UInteger)i;
 @end
 @implementation Some
 + (int)small:(Int64)st kind:(int)kind at:(UInteger)i
@@ -14,9 +14,9 @@
     if (kind == 5) { return i % 1000 == 7 ? -2147483647 - 1 : i % 1000 == 8 ? 2147483647 : (int)(st % 9); }
     return i % 2 == 0 ? (int)st : -(int)st;
 }
-+ (UInteger)large:(Int64)st kind:(int)kind at:(UInteger)i
++ (UInt64)large:(Int64)st kind:(int)kind at:(UInteger)i
 {
-    UInteger x = (UInteger)st;
+    UInt64 x = (UInt64)st;
     if (kind == 0) { return x; }
     if (kind == 1) { return 18446744073709551615 - x % 4194304; }                               // at the upper end
     if (kind == 2) { return i % 1000 == 7 ? 18446744073709551615 : i % 1000 == 8 ? 0 : x; }     // all there is
@@ -34,10 +34,10 @@ int main(void)
         for (int kind = 0; kind < 7; kind++) {
             if (n > 1000000 && kind != 0 && kind != 1 && kind != 4) { continue; }
             @autoreleasepool {
-                MutableArray<int> *a = [MutableArray arrayWithLength:n]; MutableArray<UInteger> *c = [MutableArray arrayWithLength:n];
+                MutableArray<int> *a = [MutableArray arrayWithLength:n]; MutableArray<UInt64> *c = [MutableArray arrayWithLength:n];
                 for (UInteger i = 0; i < n; i++) { st = (st * 1103515245 + 12345) & 2147483647; a[i] = [Some small:st kind:kind at:i]; c[i] = [Some large:st kind:kind at:i]; }
-                MutableArray<int> *b = [a mutableCopy]; MutableArray<UInteger> *d = [c mutableCopy];
-                [a sort]; [b sortUsingComparator:^(int x, int y) { return x < y ? -1 : x > y ? 1 : 0; }]; [c sort]; [d sortUsingComparator:^(UInteger x, UInteger y) { return x < y ? -1 : x > y ? 1 : 0; }];
+                MutableArray<int> *b = [a mutableCopy]; MutableArray<UInt64> *d = [c mutableCopy];
+                [a sort]; [b sortUsingComparator:^(int x, int y) { return x < y ? -1 : x > y ? 1 : 0; }]; [c sort]; [d sortUsingComparator:^(UInt64 x, UInt64 y) { return x < y ? -1 : x > y ? 1 : 0; }];
                 for (UInteger i = 0; i < n; i++) { if (a[i] != b[i] || c[i] != d[i]) { other += 1; } }
             }
         }
