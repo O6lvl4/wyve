@@ -35,7 +35,7 @@
 - (void)word:(String *)w line:(UInteger)line;
 - (void)symbol:(String *)s line:(UInteger)line;
 // C arrays
-- (BOOL)fixed:(MutableArray<Token> *)ts;
+- (BOOL)fixed:(Array<Token> *)ts;
 - (UInteger)fieldsOf:(Array<Token> *)ts at:(UInteger)i;
 - (BOOL)field:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to of:(String *)of line:(UInteger)line;
 // what arrays and dictionaries hold
@@ -43,7 +43,7 @@
 - (BOOL)records:(Array<Token> *)ts lines:(BOOL)lines into:(MutableArray<Token> *)out;
 - (UInteger)plane:(Array<Token> *)ts at:(UInteger)i into:(MutableArray<Token> *)out;
 // properties
-- (BOOL)read:(MutableArray<Token> *)ts lines:(BOOL)lines;
+- (BOOL)read:(Array<Token> *)ts lines:(BOOL)lines;
 - (UInteger)texts:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line;
 - (UInteger)set:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told line:(UInteger)line;
 - (UInteger)rows:(Array<Token> *)ts at:(UInteger)i told:(Array<Token> *)told;
@@ -158,7 +158,7 @@
     return end;
 }
 /// The tokens with a struct for each C array in a struct. They come into `out`.
-- (BOOL)fixed:(MutableArray<Token> *)ts
+- (BOOL)fixed:(Array<Token> *)ts
 {
     // in the `{ }` of a `typedef struct`
     BOOL inside = NO; UInteger i = 0;
@@ -371,7 +371,7 @@
     return at + 2;
 }
 /// The tokens with a struct for each of these come into `out`. `lines`: does the program have an array that `hasLines:` finds?
-- (BOOL)read:(MutableArray<Token> *)all lines:(BOOL)lines
+- (BOOL)read:(Array<Token> *)all lines:(BOOL)lines
 {
     MutableArray<Token> *grouped = [MutableArray array]; [self groups:all into:grouped];
     MutableArray<Token> *ts = [MutableArray array];

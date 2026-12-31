@@ -19,7 +19,7 @@
 @property BOOL isMissing;
 - (BOOL)wrong:(String *)why line:(UInteger)line;
 - (void)find:(String *)name star:(BOOL)star;
-- (BOOL)read:(MutableArray<Token> *)ts;
+- (BOOL)read:(Array<Token> *)ts;
 + (String *)source:(Array<ResultType> *)found objects:(Array<String *> *)objects;
 @end
 @implementation Resulter
@@ -31,7 +31,7 @@
     [self.found addObject:f];
 }
 /// The tokens with these structs come into `out`, also for `[Result value:x]` and `[Result error:e]`. If it gives NO, `why` says what is wrong.
-- (BOOL)read:(MutableArray<Token> *)ts
+- (BOOL)read:(Array<Token> *)ts
 {
     // what the method that is being read returns, and what the variable is that is being declared
     String *returned = @""; String *declared = @"";

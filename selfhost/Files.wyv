@@ -551,8 +551,8 @@
                 if (![text containsString:@"Result<"]) { continue; }
                 Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
                 [r.out removeAllObjects];
-                BOOL isRead = [lexer readAll]; MutableArray<Token> *all = [lexer.tokens mutableCopy];
-                if (!isRead || ![r read:all]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
+                BOOL isRead = [lexer readAll];
+                if (!isRead || ![r read:lexer.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
             }
             if ([f uses:@"Result"]) {
                 isUser = YES; [r.out removeAllObjects];
