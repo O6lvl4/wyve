@@ -184,6 +184,20 @@ def turned(seed):
     if r.random() < .3: at = r.choice([m.end() for m in re.finditer(r"[;{]\n", text)]); text = text[:at] + "{ }\n" + text[at:]
     return text
 
+def asking(seed):
+    """Methods with another way for some CPUs, which does the same or not quite"""
+    r = random.Random(seed); cpus = ["x86_64", "avx2", "bmi2", "avx512f", "avx512bw", "avx512vl", "znver3", "znver4", "znver5", "icelake_server", "arm64", "sme", "sme2", "apple_m1", "apple_m4"]
+    plain = ["return x;", "return x + 1;", "return (x + 1);", "int r = x + 1; return r;", "int s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; } return s;", "Int64 s = 0; for (UInteger i = 0; i < n; i++) { s += (Int64)a[i]; } return (int)s;",
+             "a[0] = x; return x;", "if (x > 1) { a[1] = 2; } return x;", "UInteger k = 0; for (UInteger i = 0; i < n; i++) { if (a[i] > 0) { a[k] = a[i]; k += 1; } } return (int)k;", "return [A twice:x];", "return y;", "return x + (int)n;", "int b[4]; b[0] = x; return b[0];"]
+    def ask(deep):
+        a = r.choice(plain); b = a if r.random() < .7 else r.choice(plain); all_of = ", ".join(r.sample(cpus, r.choice([1, 1, 2, 3])) + (["tested"] if r.random() < .25 else []))
+        if deep and r.random() < .3: b = ask(0)
+        if r.random() < .15: a = f"{{ {a} }}"
+        return f"if ({'!' if r.random() < .2 else ''}@available({all_of})) {{ {a} }} else {{ {b} }}"
+    each = [f"+ (int)f{i}:(int)x in:(int *)a count:(UInteger)n" for i in range(r.choice([1, 1, 2]))]
+    return "\n".join(["@interface A", "+ (int)twice:(int)x;", *(f"@bounds(a: n)\n{h};" for h in each), "@end\n@implementation A\n+ (int)twice:(int)x { return x * 2; }",
+                      *(f"{h}\n{{\n    {'int x2 = x; ' if r.random() < .2 else ''}{ask(1)}\n}}" for h in each), "@end\nint main(void) { return 0; }\n"])
+
 def functions_of(text):
     """What comes of each function, by its name"""
     parts = (p.split(b"\n", 1) for p in re.split(rb"(?:\A|\n)== ", text.rstrip(b"\n"))[1:])
@@ -192,7 +206,7 @@ def functions_of(text):
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)] + [kernels(i) for i in range(100)] + [turned(i) for i in range(100)]
+    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)] + [kernels(i) for i in range(100)] + [turned(i) for i in range(100)] + [asking(i) for i in range(150)]
 
 def apart(got, there, what, f, mine):
     """The first difference between two versions of the functions of a file, if there is one, and how many are not left for later"""
