@@ -62,10 +62,8 @@
 - (instancetype)init;
 - (void)look:(Array<Named *> *)written;
 + (BOOL)isChanging:(String *)s;
-+ (String *)last:(String *)t;
 + (String *)whole:(String *)of selector:(String *)s;
 + (String *)any:(String *)one;
-+ (String *)setterOf:(String *)f;
 - (BOOL)isStrongName:(String *)f;
 - (BOOL)isStrong:(String *)x;
 - (BOOL)isOwn:(String *)s;
@@ -117,12 +115,9 @@
     for (String *b in @[@"add", @"remove", @"insert", @"replace", @"exchange", @"sort", @"set", @"union", @"minus", @"intersect"]) { if ([s hasPrefix:b]) { return YES; } }
     return NO;
 }
-/// `Token` of `reading Token`
-+ (String *)last:(String *)t { UInteger i = t.length; while (i > 0 && t[i - 1] != ' ') { i -= 1; } return [t substringFromIndex:i]; }
 + (String *)whole:(String *)of selector:(String *)s { return [String stringWithFormat:@"%@ %@", of, s]; }
 /// `? next` for `Lexer next`
-+ (String *)any:(String *)one { return [@"? " stringByAppendingString:[Seeing last:one]]; }
-+ (String *)setterOf:(String *)f { return [String stringWithFormat:@"set%@%@:", [[f substringToIndex:1] uppercaseString], [f substringFromIndex:1]]; }
++ (String *)any:(String *)one { return [@"? " stringByAppendingString:[Ways last:one]]; }
 - (BOOL)isStrongName:(String *)f { return self.strong[f] != nil; }
 /// Is one of the properties on the way `x` an object, or an array of one?
 - (BOOL)isStrong:(String *)x
@@ -215,7 +210,7 @@
 - (String *)rowOf:(String *)t
 {
     if ([self object:t].length > 0 || [t hasPrefix:@"any$"] || [t hasPrefix:@"^"]) { return t; }
-    return [t hasPrefix:@"dictionary "] || [t hasPrefix:@"keys "] ? @"?" : [@"[" stringByAppendingString:[Seeing last:t]];
+    return [t hasPrefix:@"dictionary "] || [t hasPrefix:@"keys "] ? @"?" : [@"[" stringByAppendingString:[Ways last:t]];
 }
 /// The variables that are declared there
 - (void)names:(Array<Stmt *> *)body
@@ -272,7 +267,7 @@
     for (Stmt *s in body) {
         if (s.kind == PoolStmt) { is = YES; }
         if (s.kind == SetStmt || s.kind == AssignStmt) {
-            if ([s.name containsString:@"."]) { String *f = [s.name componentsSeparatedByString:@"."].lastObject; [self call:[Seeing setterOf:f] of:@"?"]; }
+            if ([s.name containsString:@"."]) { String *f = [s.name componentsSeparatedByString:@"."].lastObject; [self call:[Ways setterOf:f] of:@"?"]; }
             if ([self isStrong:s.name]) { is = YES; }
         }
         for (Expr *e in s.exprs) { if ([self acts:e]) { is = YES; } }
