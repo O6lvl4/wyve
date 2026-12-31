@@ -716,6 +716,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 - (void)bitsFrom:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag
 {
+    // a number below 0 is a large one then: see `Signs`
+    if (a == Int64Number && b == UInt64Number) { [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, v]]; return; }
     if (b == DoubleNumber) { [self line:[String stringWithFormat:@"%@ = bitcast i64 %@ to double", d, v]]; return; }
     if (b == FloatNumber) {
         String *bad = [@"%.o" stringByAppendingString:tag];

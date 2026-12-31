@@ -1,0 +1,83 @@
+// One question for each place, where a number with a sign says which it is: `ys[(UInteger)((x + 1000) / 128)]`. A number below 0 is, taken without its sign, larger than
+// any array is long, and a sum with a known number that does not fit goes round to one far below 0. Does what `signs.rt` does, where more is told.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+
+@interface Signs
+/// The same with fewer questions, that stops where that does
++ (MutableArray<Code *> *)of:(Array<Code *> *)all;
+/// The same for the places in a value
++ (Val *)inside:(Val *)e;
+/// A place of which it is asked whether there is one
++ (Val *)place:(Val *)e;
+/// The first number that is too large for the type
++ (UInt64)first:(Number)t;
+/// Has it no more bits than the numbers of the type have besides the sign?
++ (BOOL)is:(UInt64)k within:(Number)t;
+/// Is it a sum with a known number from 0 up? Then the number
++ (BOOL)isSum:(Val *)e;
++ (UInt64)known:(Val *)e;
+/// Without the question whether it fits: if not, it is from the least number to that much more
++ (Val *)around:(Val *)e;
+/// `e` so that where it did not fit it is below 0 now
++ (Val *)loose:(Val *)e;
+@end
+@implementation Signs
++ (MutableArray<Code *> *)of:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Signs inside:c.values[0]]]]; continue; }
+        if (c.kind == StoreCode) {
+            Val *at = [c.limit isEqualToString:@"#within"] ? [Signs inside:c.values[0]] : [Signs place:c.values[0]];
+            [out addObject:[Code store:c.type into:c.name length:c.limit at:at value:[Signs inside:c.values[1]]]]; continue;
+        }
+        if (c.kind != IfCode && c.kind != WhileCode && c.kind != GiveCode) { [out addObject:c]; continue; }
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name;
+        for (Val *v in c.values) { [new.values addObject:[Signs inside:v]]; }
+        [new.body addObjectsFromArray:[Signs of:c.body]]; [new.otherwise addObjectsFromArray:[Signs of:c.otherwise]]; [out addObject:new];
+    }
+    return out;
+}
++ (Val *)inside:(Val *)e
+{
+    if (e.kind == LoadVal && ![e.limit isEqualToString:@"#within"]) { return [Val load:e.type from:e.name length:e.limit at:[Signs place:e.parts[0]]]; }
+    if (e.kind != LoadVal && e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal && e.kind != FmaVal) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[Signs inside:p]]; }
+    return new;
+}
++ (Val *)place:(Val *)e
+{
+    if (e.kind != ConvVal || e.to != UInt64Number || (e.type != IntNumber && e.type != Int64Number)) { return [Signs inside:e]; }
+    Val *a = [Signs loose:[Signs inside:e.parts[0]]]; Val *bits = [Val make:BitsVal type:Int64Number]; bits.to = UInt64Number;
+    [bits.parts addObject:e.type == IntNumber ? [Val from:IntNumber to:Int64Number of:a] : a];
+    return bits;
+}
++ (UInt64)first:(Number)t { if (t == Int64Number) { return 9223372036854775808; } return 2147483648; }
++ (BOOL)is:(UInt64)k within:(Number)t { return k < [Signs first:t]; }
++ (BOOL)isSum:(Val *)e
+{
+    if (e.kind != BinVal || e.op != Add || (e.type != IntNumber && e.type != Int64Number)) { return NO; }
+    for (Val *k in e.parts) { if (k.kind == LitVal && [Signs is:k.bits within:e.type]) { return YES; } }
+    return NO;
+}
++ (UInt64)known:(Val *)e { Val *k = e.parts[1]; return k.kind == LitVal && [Signs is:k.bits within:e.type] ? k.bits : e.parts[0].bits; }
++ (Val *)around:(Val *)e { return [Swept make:e.type op:WrapAdd of:e.parts[0] and:e.parts[1]]; }
++ (Val *)loose:(Val *)e
+{
+    if ([Signs isSum:e]) { return [Signs around:e]; }
+    if (e.kind != BinVal || (e.op != Div && e.op != ShiftRight)) { return e; }
+    Val *a = e.parts[0]; Val *d = e.parts[1];
+    if (![Signs isSum:a] || d.kind != LitVal) { return e; }
+    if (e.op == Div) {
+        // to divide by a known number leaves what is far below 0 below 0
+        if (d.bits == 0 || ![Signs is:d.bits within:e.type]) { return e; }
+        if ([Signs known:a] + d.bits > [Signs first:e.type]) { return e; }
+    }
+    return [Swept make:e.type op:e.op of:[Signs around:a] and:d];
+}
+@end
