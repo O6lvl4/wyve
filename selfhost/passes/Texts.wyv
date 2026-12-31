@@ -11,7 +11,7 @@
 #import "../Storage.wyv"
 #import "../Rooms.wyv"
 #import "../Templates.wyv"
-#import "RoundTexts.wyv"
+#import "../RoundTexts.wyv"
 #import "Stored.wyv"
 
 /// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method

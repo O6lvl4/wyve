@@ -6,6 +6,7 @@
 // In Rattle a block is a list of instructions first, and then text. Here the text is written at once: `value:` writes what works a value out, and
 // gives back what it is called.
 
+#import "Telling.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Join.wyv"
@@ -114,6 +115,8 @@
 typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 
 @interface Emitted : Object
+/// No notes for `wyvec why` now
+@property BOOL isQuiet;
 /// All functions, by their symbols
 @property (strong) MutableDictionary<String *, Fun *> *near;
 @property BOOL isX86;
@@ -550,8 +553,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *a = @""; String *b = @""; String *c = @"";
     if ([Emitted isFromEnd:v]) {
         // `n - 1 - i`: that neither is below 0 is one question, whether `i` is below `n`
-        Val *last = v.parts[0]; a = [self value:last.parts[0]]; String *k = [self result]; c = [self tag];
-        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]];
+        Val *last = v.parts[0]; a = [self value:last.parts[0]]; [self noteOf:last]; String *k = [self result]; c = [self tag];
+        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]]; [self noteOf:v];
         String *left = [self result]; String *where = [self tag];
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
         [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
@@ -560,7 +563,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
-    String *d = [self result]; String *tag = [self tag]; Number t = v.type; String *ty = [Spelled type:t];
+    [self noteOf:v]; String *d = [self result]; String *tag = [self tag]; Number t = v.type; String *ty = [Spelled type:t];
     switch (v.kind) {
         case VarVal: [self line:[String stringWithFormat:@"%@ = load %@, ptr %@", d, ty, [Spelled slot:t name:v.name]]]; break;
         case LitVal: break;
@@ -756,6 +759,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// How far so many numbers are from 0, or from those of a second array, added up
 - (String *)apart:(Val *)v;
 - (void)part:(Code *)c;
+- (void)note:(String *)what;
+- (void)noteOf:(Val *)v;
+- (void)noteRoom:(String *)x;
 - (void)hand:(Code *)c;
 /// Frees the buffers that are not on the stack.
 - (void)frees;
@@ -848,6 +854,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     UInteger l = self.label; MutableArray<String *> *given = [MutableArray array];
     for (Argument *a in c.args) { String *v = [self value:a.value]; [given addObject:v]; }
+    if (self.f.isMarked) { [self note:c.checks.count == 0 ? @"" : [String stringWithFormat:@"`%@` gets as much of each array as it asks for", [c.symbol stringByReplacingOccurrencesOfString:@"$" withString:@"."]]]; }
     [self checks:c given:given];
     MutableArray<Taken> *backs = [MutableArray array]; for (Taken t in c.takes) { if ([self.homes isFirst:t.name]) { [backs addObject:t]; } }
     MutableArray<String *> *texts = [MutableArray array];
@@ -968,9 +975,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     [self begin:s]; [self ask:c];
     switch (c.kind) {
-        case SetCode: { String *v = [self value:c.values[0]]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
+        case SetCode: { String *v = [self value:c.values[0]]; [self note:@""]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
         case StoreCode: {
-            String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
+            String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; if (self.f.isMarked) { [self note:[Telling isThere:c.name at:c.values[0]]]; } String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
             if (c.type == BoolNumber) {
                 [self line:[String stringWithFormat:@"%%.y%@ = zext i1 %@ to i8", tag, v]];
                 [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1", tag, tag]];
@@ -994,10 +1001,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case HandCode: [self hand:c]; return;
         case CallCode: [self call:c.call next:e]; return;
         case NameCode:
+            [self note:@""];
             if ([self.homes isFirst:c.name]) { NamePair p = [self fetch:c.of length:c.limit tag:[self tag]]; [self keep:[self.homes base:c.name] start:p.first length:p.second]; }
             break;
         case AllocCode: {
-            String *n = [self value:c.values[0]];
+            String *n = [self value:c.values[0]]; [self noteRoom:c.name];
             // the fields of an array of structs come from one allocation, made for the first
             if (![self.homes isFirst:c.name]) { break; }
             String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
@@ -1007,8 +1015,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self keep:[self.homes base:c.name] start:[@"%.d" stringByAppendingString:tag] length:n];
             break;
         }
-        case BytesCode: [self keep:c.name start:[String stringWithFormat:@"@%@%@", self.f.symbol, [self literal:c.name bytes:c.bytes]] length:[String stringWithFormat:@"%zu", c.bytes.count]]; break;
+        case BytesCode: [self note:@""]; [self keep:c.name start:[String stringWithFormat:@"@%@%@", self.f.symbol, [self literal:c.name bytes:c.bytes]] length:[String stringWithFormat:@"%zu", c.bytes.count]]; break;
         case JoinCode: {
+            [self noteRoom:c.name];
             String *tag = [self tag]; String *n = [Spelled length:c.limit]; String *m = [Spelled length:c.other]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%%.y%@ = add i64 %@, %@", tag, n, m]];
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.y%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
@@ -1019,9 +1028,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self keep:c.name start:[@"%.d" stringByAppendingString:tag] length:[@"%.y" stringByAppendingString:tag]];
             break;
         }
-        case GrowCode: if ([self.homes isFirst:c.name]) { [self grow:c]; } break;
+        case GrowCode: [self noteRoom:c.name]; if ([self.homes isFirst:c.name]) { [self grow:c]; } break;
         case AssumeCode: {
             if ([c.name hasPrefix:@"@"]) { [self line:[@"; " stringByAppendingString:c.name]]; break; }
+            [self note:@""];
             String *tag = [self tag];
             [self line:[String stringWithFormat:@"%%.a%@ = load i64, ptr %@", tag, [Spelled word:c.name]]];
             [self line:[String stringWithFormat:@"%%.b%@ = load i64, ptr %@", tag, [Spelled word:c.of]]];
@@ -1029,8 +1039,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
         }
-        case OpenCode: [self open:c]; break;
-        case CloseCode: [self close:c]; break;
+        case OpenCode: [self note:@""]; [self open:c]; break;
+        case CloseCode: [self note:@""]; [self close:c]; break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1068,7 +1078,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     BOOL hasOther = v.parts.count > 2; Val *other = v.parts[1]; String *a = [self value:v.parts[0]]; String *b = @"";
     if (hasOther) { b = [self value:other.parts[0]]; }
-    String *m = [self value:v.parts[v.parts.count - 1]]; String *d = [self result]; String *tag = [self tag]; [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
+    String *m = [self value:v.parts[v.parts.count - 1]]; [self note:@""]; String *d = [self result]; String *tag = [self tag]; [self index:IntNumber of:v.name length:v.limit at:a tag:tag];
     if (!hasOther) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_from_0(ptr %%.p%@, i64 %@)", d, tag, m]]; return d; }
     String *second = [tag stringByAppendingString:@".b"]; [self index:IntNumber of:other.name length:other.limit at:b tag:second];
     [self line:[String stringWithFormat:@"%@ = call i64 @wyve_few_apart(ptr %%.p%@, ptr %%.p%@, i64 %@)", d, tag, second, m]];
@@ -1115,8 +1125,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (Typed b in self.binds) { String *x = [self.homes base:b.name]; if (b.level > c.level && ![gone containsObject:x]) { [gone addObject:x]; } }
     for (String *x in gone) { [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]]; }
 }
+/// What an instruction checks stands above it, for `wyvec why`.
+- (void)note:(String *)what { if (self.f.isMarked && !self.isQuiet) { [self line:[@"; ?" stringByAppendingString:what]]; } }
+- (void)noteOf:(Val *)v { if (self.f.isMarked) { [self note:[Telling asks:v]]; } }
+- (void)noteRoom:(String *)x { if (self.f.isMarked) { [self note:[String stringWithFormat:@"there is memory for `%@`", [Telling name:x]]]; } }
 - (void)part:(Code *)c
 {
+    if (self.f.isMarked) { [self note:[String stringWithFormat:@"what is returned lies within `%@`", [Telling name:c.name]]]; }
     UInteger l = self.label; NamePair p = [self fetch:c.name length:c.limit tag:[String stringWithFormat:@"%zu.r", l]];
     [self line:[String stringWithFormat:@"%%.off%zu = load i64, ptr %@", l, [Spelled word:c.of]]];
     [self line:[String stringWithFormat:@"%%.n%zu = load i64, ptr %@", l, [Spelled word:c.amount]]];
@@ -1193,8 +1208,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [self line:[String stringWithFormat:@"store [%zu x %@] zeroinitializer, ptr %@", fixed, h ? [Spelled record:h.record] : [Spelled stored:b.type], name]];
         return;
     }
-    if (self.f.isMarked) { [self line:[String stringWithFormat:@"; @%zu", self.f.line]]; }
-    self.label = l; self.count = 0; self.registers = 0; String *n = [self value:b.count]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", size, n]];
+    if (self.f.isMarked) { [self line:[String stringWithFormat:@"; @%zu", self.f.line]]; [self noteRoom:b.name]; self.isQuiet = YES; }
+    self.label = l; self.count = 0; self.registers = 0; String *n = [self value:b.count]; self.isQuiet = NO; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", size, n]];
     [self line:[String stringWithFormat:@"%%.b%zu = icmp uge i64 %@, 4611686018427387904", l, size]]; [self guard:[String stringWithFormat:@"%%.b%zu", l] tag:[String stringWithFormat:@"b%zu", l]];
     // one element more, so that an empty buffer still has an address
     [self line:[String stringWithFormat:@"%%.m%zu = add i64 %@, 1", l, size]];

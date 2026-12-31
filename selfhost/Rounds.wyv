@@ -146,6 +146,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 + (BOOL)does:(Val *)e ask:(String *)answer;
 /// What a function's body becomes. Without a function no sweep is tried
 + (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f;
+/// The same for a copy that is for `why`
++ (MutableArray<Code *> *)marked:(Array<Code *> *)body how:(Asked)how in:(Fun *)f;
 @end
 
 @implementation Bitwise
@@ -765,6 +767,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
         [out addObject:[Code set:a.type name:a.name to:[Rounds make:a.type op:Add of:[Val var:a.type name:a.name] and:[Val var:a.type name:@".counts"]]]];
     }
     return out;
+}
++ (MutableArray<Code *> *)marked:(Array<Code *> *)body how:(Asked)how in:(Fun *)f
+{
+    Rounds *r = [[Rounds alloc] init]; r.how = how; r.f = f; MutableArray<Code *> *told = [Facts of:body];
+    MutableArray<Code *> *all = [r all:told known:[[Learnt alloc] init]]; return [Rounds briefs:all];
 }
 + (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f
 {

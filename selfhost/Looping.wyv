@@ -365,7 +365,7 @@
 }
 + (BOOL)isCalled:(String *)x in:(Array<Stmt *> *)body
 {
-    if ([Unblock grows:x in:body]) { return YES; }
+    if ([Bodies grows:x in:body]) { return YES; }
     for (Stmt *s in body) {
         for (Expr *e in s.exprs) { if ([Looks does:e call:x]) { return YES; } }
         if ([Looks isCalled:x in:s.body] || [Looks isCalled:x in:s.other]) { return YES; }

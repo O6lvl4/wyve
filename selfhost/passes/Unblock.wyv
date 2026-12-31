@@ -125,8 +125,6 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 + (BOOL)takes:(Sig *)s;
 + (Type)typeNamed:(String *)t;
 + (BOOL)anyBlock:(Array<Expr *> *)es;
-+ (BOOL)does:(Expr *)e grow:(String *)x;
-+ (BOOL)grows:(String *)x in:(Array<Stmt *> *)body;
 + (String *)stem:(Sig *)s;
 + (Contracts *)copy:(Contracts *)c;
 + (BOOL)hasBlock:(Array<Stmt *> *)body;
@@ -250,29 +248,6 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 + (BOOL)takes:(Sig *)s { for (Param *p in s.params) { if ([Unblock isBlockType:p.typeName]) { return YES; } } return NO; }
 + (Type)typeNamed:(String *)t { Number n = [Numbers named:t]; return (Type){.number = n, .name = n == NoNumber ? t : @"", .isPointer = NO, .isConst = NO}; }
 + (BOOL)anyBlock:(Array<Expr *> *)es { for (Expr *e in es) { if (e.kind == BlockExpr) { return YES; } } return NO; }
-/// Does it change how much is in `x`, or may it, by passing `x` on?
-+ (BOOL)does:(Expr *)e grow:(String *)x
-{
-    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
-    if (e.kind == CallExpr && [e.name isEqualToString:x]) {
-        for (String *s in @[@"addObject:", @"addObjectsFromArray:", @"removeLastObject", @"removeAllObjects", @"appendString:", @"insertString:atIndex:", @"deleteCharactersInRange:",
-                            @"replaceCharactersInRange:withString:", @"setString:"]) { if ([e.selector isEqualToString:s]) { return YES; } }
-    }
-    for (UInteger i = 0; i < e.parts.count; i++) {
-        Expr *a = e.parts[i]; BOOL isArgument = e.kind == CallExpr || (e.kind == SendExpr && i > 0);
-        if (isArgument && a.kind == VarExpr && [[Walk head:a.name] isEqualToString:x]) { return YES; }
-        if ([Unblock does:a grow:x]) { return YES; }
-    }
-    return NO;
-}
-+ (BOOL)grows:(String *)x in:(Array<Stmt *> *)body
-{
-    for (Stmt *s in body) {
-        for (Expr *e in s.exprs) { if ([Unblock does:e grow:x]) { return YES; } }
-        if ([Unblock grows:x in:s.body] || [Unblock grows:x in:s.other]) { return YES; }
-    }
-    return NO;
-}
 /// The start of a label for what is made from a method. A `$` follows, which is not in it, so no method's stem is the start of another's.
 + (String *)stem:(Sig *)s
 {
@@ -527,7 +502,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     Near *brought = [Near none];
     for (InReach *k in around.all) {
         if (k.kind == BlockKept) { continue; }
-        BOOL onlyReads = k.kind == GrowingKept && ![Unblock grows:k.name in:body];
+        BOOL onlyReads = k.kind == GrowingKept && ![Bodies grows:k.name in:body];
         if (!onlyReads) { [brought.all addObject:k]; continue; }
         // strings lie elsewhere: a function that only reads an array of them takes it as `Wyve$Array<Wyve$String *> *`
         if ([k.of isEqualToString:@"Wyve$String"]) { [brought.all addObject:[InReach named:k.name type:(Type){.number = NoNumber, .name = @"reading Wyve$String", .isPointer = YES, .isConst = YES}]]; }
