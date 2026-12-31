@@ -16,22 +16,41 @@ use crate::typed::*;
 
 const T: Number = Number::Int;
 
-/// The same for numbers of 64 bits
-pub const ENOUGH_LONG: u64 = 128;
+/// For a sum or a difference of two numbers of 64 bits
+pub const ENOUGH_LONG: u64 = 48;
 
-/// With so many to go it is worth it. To add is quick without the mark as well.
+/// With so many to go it is worth it. To ask the processor takes as long whatever was done, and to ask each time as long as it takes
+/// for that: so what is quick by itself, and what is done four at a time, has to be more. Measured on an M4 at 32 to 256.
 pub fn enough(how: &str) -> u64 {
+    let steps = steps_in(how);
     match kind_of(how) {
-        Number::Int64 => ENOUGH_LONG,
-        Number::UInt32 => 256,
-        _ if matches!(how, "x0_x1_add" | "x0_x1_sub") => 128,
-        _ => 80,
+        Number::Int64 if steps == 1 && !how.ends_with(WHOLE) => ENOUGH_LONG,
+        Number::Int64 => 32,
+        Number::UInt32 => 192,
+        _ if how.ends_with(WHOLE) => 56,
+        // that takes two instructions with a question for each, and one without
+        _ if how == "x0_abs" => 512,
+        _ => match steps {
+            0 | 1 => 128,
+            2 => 48,
+            _ => 80,
+        },
     }
 }
-/// The same where a round adds up several numbers: the more of them, the sooner it is worth it.
+
+/// How many steps it asks about.
+fn steps_in(how: &str) -> u64 {
+    how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs" | WHOLE)).count() as u64
+}
+
+/// The same where a round adds up several numbers: the more of them, the sooner it is worth it. With few, to look once at how large
+/// all numbers are is quicker for a short one.
 pub fn enough_of_sums(how: &str) -> u64 {
-    let steps = how.split('_').filter(|w| matches!(*w, "add" | "sub" | "twice" | "abs")).count() as u64;
-    (224 / steps.max(1)).max(32).min(enough(how))
+    match steps_in(how) {
+        0..=2 => 96,
+        3 => 48,
+        _ => 32,
+    }
 }
 /// As many products are tried first
 pub const FIRST: u64 = 256;
