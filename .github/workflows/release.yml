@@ -3,37 +3,20 @@ name: release
 # looks at it, writes what is new and publishes it. Without a tag, by hand or when this file
 # changes, it builds and tries the same binaries and leaves them with the run.
 #
-# It is built on Linux for all three systems, by the Rattle of wyve-lang/rattle (rattle/README.md).
+# The compiler is the one in Wyve (selfhost/README.md). On each system the `wyvec` of the release before builds it, and what comes out builds it again, twice
+# (.github/generations.sh). What is packed has passed all of test.py by then. The compiler in Rattle is held against it in ci.yml.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/release.yml, rattle/linux/get.sh, rattle/linux/cross.sh, rattle/linux/build.sh]
+    paths: [.github/workflows/release.yml, .github/generations.sh, selfhost/before.txt]
 
 permissions:
   contents: read
 
 jobs:
-  rattle:
-    runs-on: ubuntu-22.04   # an older glibc, for more systems
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          rattle/linux/get.sh "$RUNNER_TEMP/rattle"; mkdir -p bin/linux-x86_64 bin/macos-arm64 bin/linux-arm64
-          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec; cp out/wyvec bin/linux-x86_64/
-          rattle/linux/cross.sh "$RUNNER_TEMP/rattle" arm64-macos bin/macos-arm64/wyvec
-          rattle/linux/cross.sh "$RUNNER_TEMP/rattle" aarch64-linux bin/linux-arm64/wyvec
-          cp -r "$RUNNER_TEMP/rattle/notices" bin/notices; cp "$RUNNER_TEMP/rattle/LICENSE" bin/notices/LICENSE-Rattle
-          tar -cf rattle.tar bin
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rattle
-          path: rattle.tar
-
   build:
-    needs: rattle
     strategy:
       fail-fast: false
       matrix:
@@ -42,27 +25,30 @@ jobs:
           - { os: ubuntu-22.04, name: linux-x86_64 }       # an older glibc, for more systems
           - { os: ubuntu-22.04-arm, name: linux-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: rattle
+      - name: a clang that wyvec takes
+        if: runner.os == 'Linux'
+        run: |
+          curl -sSfL --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/llvm.asc > /dev/null
+          echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-20 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update -qq; sudo apt-get install -y -qq clang-20 > /dev/null; echo "WYVE_CLANG=clang-20" >> "$GITHUB_ENV"
+      - name: three generations
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "15.0"
+        run: .github/generations.sh ${{ matrix.name }} out
       - name: the tag is the version
         if: github.ref_type == 'tag'
         run: |
-          tar -xf rattle.tar
-          said="v$(bin/${{ matrix.name }}/wyvec --version | cut -d' ' -f2)"
+          said="v$(out/wyvec --version | cut -d' ' -f2)"
           [ "$said" = "$GITHUB_REF_NAME" ] || { echo "it says $said, the tag $GITHUB_REF_NAME"; exit 1; }
       - name: pack
         run: |
           dir="wyvec-${{ matrix.name }}"; mkdir "$dir"
-          tar -xf rattle.tar
-          cp "bin/${{ matrix.name }}/wyvec" README.md "$dir"
-          if [ -f LICENSE ]; then cp LICENSE "$dir"; fi
-          # Rattle's library is inside: its licences go along
-          mkdir "$dir/licenses"; cp -r bin/notices "$dir/licenses/rattle"
-          if [ "$RUNNER_OS" = macOS ]; then codesign -v "$dir/wyvec"; fi
+          cp out/wyvec out/BUILT-BY README.md "$dir"
+          cp LICENSE "$dir"; cp -r licenses "$dir"   # the formula of Homebrew installs that folder
+          if [ "$RUNNER_OS" = macOS ]; then codesign -v "$dir/wyvec"; otool -l "$dir/wyvec" | grep -A3 LC_BUILD_VERSION | grep -q "minos 15.0"; fi
           tar -cJf "$dir.tar.xz" "$dir"; ls -l "$dir.tar.xz"
       - name: try what was packed, away from the sources
         run: |
@@ -92,8 +78,27 @@ jobs:
           path: wyvec-${{ matrix.name }}.tar.xz
           if-no-files-found: error
 
-  draft:
+  # What is packed, and not what CI builds from the same sources, has to pass all tests.
+  tests:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+    name: test.py ${{ matrix.part }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wyvec-${{ matrix.os == 'ubuntu-24.04' && 'linux-x86_64' || 'linux-arm64' }}
+      - run: tar -xJf wyvec-*.tar.xz && mkdir -p build && cp wyvec-*/wyvec build/wyvec && build/wyvec --version
+      - run: python3 test.py quick ${{ matrix.part }}
+
+  draft:
+    needs: [build, tests]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
