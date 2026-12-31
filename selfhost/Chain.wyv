@@ -88,7 +88,7 @@
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
     if ([pass isEqualToString:@"listed"]) { [Texts listed:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
-    if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
+    if ([pass isEqualToString:@"mapped"]) { [Mapped mapAll:p]; return YES; }
     if ([pass isEqualToString:@"measured"]) { [Measured run:p]; return YES; }
     if ([pass isEqualToString:@"mutated"]) { [Mutated run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }

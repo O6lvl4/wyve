@@ -156,9 +156,10 @@
                     if (!looks) { looks = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == CallExpr || e.kind == SendExpr) { return [all find:e.selector] >= 0; } return NO; }]; }
                 }
                 if (!looks) { continue; }
+                // only what is learned of it stays, and not what it is written as on the way
+                @autoreleasepool {
                 Target *own = [Target of:n.name sig:m.sig]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own]; MutableArray<Stmt *> *out = [MutableArray array];
                 BOOL needs = [t function:m.body out:out];
-                if (p.mistakes.count > 0) { return grown; }
                 if (needs && ![more has:own.key]) { [more add:own.key]; [found add:m.sig.selector]; any = YES; }
                 for (String *k in t.met) {
                     if ([more.together containsObject:k]) { continue; }
@@ -166,6 +167,8 @@
                     // the key, a space, the sign, the selector, a space and the name
                     Array<String *> *words = [k componentsSeparatedByString:@" "]; [found add:[words[1] substringFromIndex:1]];
                 }
+                }
+                if (p.mistakes.count > 0) { return grown; }
             }
         }
         if (!any) { return grown; }

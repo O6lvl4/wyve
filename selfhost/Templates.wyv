@@ -26,11 +26,14 @@
 + (Module *)read:(String *)text in:(Flat *)p
 {
     Module *m = [Module empty];
-    Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
-    if (![lexer readAll]) { [p wrong:[@"in the prelude: " stringByAppendingString:lexer.why] line:lexer.whyLine]; return m; }
-    Namer n = [Namer new]; [n readOwn:lexer.tokens];
     Parser parser = [Parser new];
-    for (Token t in n.tokens) { [parser.tokens addObject:t]; }
+    // what the lexer had on the way is many times the text, and goes before that is parsed
+    @autoreleasepool {
+        Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = 1; lexer.inside = YES;
+        if ([lexer readAll]) { Namer n = [Namer new]; [n readOwn:lexer.tokens]; parser.tokens = n.tokens; }
+        else { [p wrong:[@"in the prelude: " stringByAppendingString:lexer.why] line:lexer.whyLine]; }
+    }
+    if (p.mistakes.count > 0) { return m; }
     [parser moduleInto:m];
     if (parser.why.length > 0) { [p wrong:[@"in the prelude: " stringByAppendingString:parser.why] line:parser.whyLine]; }
     return m;
