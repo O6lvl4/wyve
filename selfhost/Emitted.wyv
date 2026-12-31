@@ -1021,7 +1021,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag];
             [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:n and:[String stringWithFormat:@"%zu", [self elementBytes:c.name type:c.type]] tag:[tag stringByAppendingString:@"y"]];
-            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc(i64 %%.y%@)", tag, tag]];
+            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc%@(i64 %%.y%@)", tag, [c.limit isEqualToString:@"unseen"] ? @"_raw" : @"", tag]];
             [self keep:[self.homes base:c.name] start:[@"%.d" stringByAppendingString:tag] length:n];
             break;
         }
