@@ -167,6 +167,7 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:body into:each];
     for (Code *c in each) {
         if (c.kind == SetCode) { [out addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; }
+        if (c.kind == PackedCode) { [out addObject:(Typed){.type = UInt64Number, .name = c.name, .level = 0}]; }
         if (c.kind == CallCode) { for (Typed t in c.call.result) { [out addObject:t]; } for (Typed t in c.call.also) { [out addObject:t]; } }
     }
 }
@@ -347,7 +348,7 @@ typedef enum { RangeRest, BelowRest, NamedRest } RestKind;
             case AllocCode: n += 5; continue;
             case CallCode: for (Argument *a in c.call.args) { n += [Threads weight:a.value] + 2; } n += 5 + 4 * c.call.checks.count; break;
             case StoreCode: case RetCode: case PartCode: case HandCode: case NameCode: case BytesCode: case JoinCode: case GrowCode: case AssumeCode: case OpenCode: case CloseCode: n += 5; break;
-            case PackedCode: n += 60; break;
+            case PackedCode: n += 60; continue;
         }
         for (Val *v in c.values) { n += [Threads weight:v]; }
     }

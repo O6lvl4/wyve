@@ -712,14 +712,14 @@
     // Factors below 2^15, so that a product is below 2^30, or below 2^26 if all products are in 64 bits: then 1024 products come to less than 2^62
     UInt64 factor = w.longs.count == w.totals.count && !w.narrow ? 26 : 15; Val *kind = [Swept word:@".kind"];
     // 0: none is below 0, 1: some are, and 2: some are large
-    Val *isNone = [Asking is:@".kind" number:0]; UInt64 steps = 2; MutableArray<Code *> *few = [MutableArray array]; MutableArray<Code *> *signed_ = [Sweeping signedSizes:body factor:factor];
+    Val *isNone = [Asking is:@".kind" number:0]; UInt64 steps = 2; MutableArray<Code *> *few = [MutableArray array]; MutableArray<Code *> *withSign = [Sweeping signedSizes:body factor:factor];
     if (w.products) {
         // With factors below 2^10, products that are added as they are need no note of their own. One step more, for larger ones
         steps = 3; MutableArray<Code *> *small = [Sweeping withoutProducts:body]; MutableArray<Code *> *one = [Sweeping turns:small of:w bits:20 factor:10 back:back next:1];
-        MutableArray<Code *> *two = [Sweeping turns:[Sweeping signedSizes:small factor:10] of:w bits:21 factor:11 back:back next:2]; MutableArray<Code *> *three = [Sweeping turns:signed_ of:w bits:21 factor:factor + 1 back:back next:3];
+        MutableArray<Code *> *two = [Sweeping turns:[Sweeping signedSizes:small factor:10] of:w bits:21 factor:11 back:back next:2]; MutableArray<Code *> *three = [Sweeping turns:withSign of:w bits:21 factor:factor + 1 back:back next:3];
         // Not asked as `kind == 1`: whether something is a certain number is told to LLVM as rare, and it leaves such loops as they are
         [few addObject:[Swept when:isNone then:one otherwise:@[[Swept when:[Asking is:kind below:[Val count:2]] then:two otherwise:three]]]];
-    } else { [few addObject:[Swept when:isNone then:[Sweeping turns:body of:w bits:20 factor:factor back:back next:1] otherwise:[Sweeping turns:signed_ of:w bits:21 factor:factor + 1 back:back next:2]]]; }
+    } else { [few addObject:[Swept when:isNone then:[Sweeping turns:body of:w bits:20 factor:factor back:back next:1] otherwise:[Sweeping turns:withSign of:w bits:21 factor:factor + 1 back:back next:2]]]; }
     Array<Code *> *slowly = @[[Swept repeat:[Asking is:i below:[Swept word:@".end"]] body:b], [Asking word:@".kind" is:steps - 1]]; Code *in7 = [Swept when:[Asking is:kind below:[Val count:steps]] then:few otherwise:slowly]; [Asking only:in7 in:few];
     // the same in 64 bits, from -2^62 to 2^62
     for (String *x in w.longs) {
