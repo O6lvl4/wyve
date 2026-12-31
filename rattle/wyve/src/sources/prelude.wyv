@@ -152,6 +152,7 @@
 + (void)giveAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
 + (int)compareAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
 + (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @bounds(into: count)
 + (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInt64)count;
 + (BOOL)readBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
