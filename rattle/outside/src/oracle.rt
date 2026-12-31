@@ -6,7 +6,7 @@ use wyve::header::{c_name, c_type, home, array_home};
 use wyve::lex::Mistake;
 use wyve::load::is_prelude;
 use wyve::opt::best;
-use wyve::{packed, table};
+use wyve::{packed, table, windows};
 use wyve::program::Program;
 use wyve::sources;
 use crate::system::*;
@@ -481,6 +481,33 @@ impl<'a> Frame<'a> {
                 all.push(m.get(self.at(&p.from[0].0, &p.from[0].1, from.wrapping_add(j))?)?);
             }
             return Ok(packed::size_of_all(kind, &all));
+        }
+        if let Some(wide) = windows::width_of(&p.how) {
+            let Some(o) = &p.to else { return Err(Trap) };
+            let (first, begin) = (self.eval(m, &o.2)?, self.eval(m, &p.from[0].2)?);
+            let many = n + wide as u64 - 1;
+            let mut to = Vec::new();
+            for j in 0..n {
+                to.push(self.at(&o.0, &o.1, first.wrapping_add(j))?);
+            }
+            let mut from = Vec::new();
+            for j in 0..many {
+                from.push(self.at(&p.from[0].0, &p.from[0].1, begin.wrapping_add(j))?);
+            }
+            if let (Some(a), Some(x)) = (to.first(), from.first()) {
+                if a.0 == x.0 && a.1 < x.1 + many as i128 && x.1 < a.1 + n as i128 {
+                    return Ok(2);
+                }
+            }
+            let mut xs = Vec::new();
+            for l in from.iter() {
+                xs.push(m.get(*l)? as u32 as i32);
+            }
+            let Some(sums) = windows::sums(&xs, wide) else { return Ok(2) };
+            for (l, s) in to.iter().zip(sums.iter()) {
+                m.set(*l, *s as u32 as u64)?;
+            }
+            return Ok(0);
         }
         if p.how == table::TABLE {
             let (wide, step) = (self.eval(m, &p.with[0])? as u32 as u64, self.eval(m, &p.with[1])? as u32 as u64);
