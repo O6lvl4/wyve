@@ -1,0 +1,219 @@
+// Bytes that do not change, as in Foundation. What is in them is an array, `d.bytes`, with all that an array has.
+enum { UTF8StringEncoding = 4 };
+
+@interface Data : Struct
+@property (strong, readonly) Array<Byte> *bytes;
+@property (readonly) UInteger length;
++ (Data)data;
+@bounds(bytes: length)
++ (Data)dataWithBytes:(const Byte *)bytes length:(UInteger)length;
++ (Data)dataWithData:(Data)data;
++ (Result<Data> *)dataWithContentsOfFile:(String *)path;
++ (Result<Data> *)dataWithBase64EncodedString:(String *)text;
++ (Result<Data> *)dataWithHexString:(String *)text;
+- (BOOL)isEqualToData:(Data)other;
+- (Data)subdataWithRange:(Range)range;
+- (BOOL)writeToFile:(String *)path;
+- (String *)base64EncodedString;
+- (String *)hexString;
+- (String *)Wyve$held;
++ (Data)Wyve$of:(String *)text;
+@bounds(had: used)
++ (Result<Data> *)Wyve$rest:(Int64)file after:(const Byte *)had used:(UInteger)used room:(UInteger)room;
++ (int)Wyve$sextet:(Byte)c;
++ (int)Wyve$digit:(Byte)c;
+@end
+
+@interface String (Data)
+- (Data)dataUsingEncoding:(int)encoding;
++ (Result<String *> *)stringWithData:(Data)data encoding:(int)encoding;
+- (BOOL)Wyve$isUTF8;
+@end
+
+@implementation Data
+
++ (Data)data
+{
+    MutableArray<Byte> *none = [MutableArray array];
+    return (Data){.bytes = none, .length = none.count};
+}
+
++ (Data)dataWithBytes:(const Byte *)bytes length:(UInteger)length { return [Data Wyve$of:[String stringWithBytes:bytes length:length]]; }
+
++ (Data)dataWithData:(Data)data { return data; }
+
++ (Data)Wyve$of:(String *)text
+{
+    MutableArray<Byte> *all = [MutableArray arrayWithCapacity:text.length];
+    [all addObjectsFromArray:text];
+    return (Data){.bytes = all, .length = all.count};
+}
+
+- (String *)Wyve$held { return [String stringWithBytes:self.bytes length:self.length]; }
+
+- (BOOL)isEqualToData:(Data)other { return [self.bytes isEqualToArray:other.bytes]; }
+
+- (Data)subdataWithRange:(Range)range
+{
+    Array<Byte> *part = [self.bytes subarrayWithRange:range];
+    return (Data){.bytes = part, .length = part.count};
+}
+
+// As much as an array in a struct can have; `[String stringWithContentsOfFile:]` stops the program at half of it.
++ (Result<Data> *)dataWithContentsOfFile:(String *)path
+{
+    Int64 file = [Wyve$System openToRead:path];
+    if (file < 0) { return [Result error:NotReadable]; }
+    // room for all of it, and for one byte more, so that the end shows
+    UInteger room = 65536;
+    Int64 left = [Wyve$System leftIn:file];
+    if (left >= 268435456) {
+        [Wyve$System close:file];
+        return [Result error:TooComplex];
+    }
+    if (left > 0) { room = (UInteger)left + 1; }
+    Byte *none = [MutableArray<Byte> arrayWithLength:0];
+    Result<Data> *all = [Data Wyve$rest:file after:none used:0 room:room];
+    [Wyve$System close:file];
+    return all;
+}
+
+// Reading goes on in twice the room when it is full, by a call for the rest. A folder can be opened, and not read.
++ (Result<Data> *)Wyve$rest:(Int64)file after:(const Byte *)had used:(UInteger)used room:(UInteger)room
+{
+    Byte *all = [MutableArray<Byte> arrayWithLength:room];
+    for (UInteger i = 0; i < used; i++) { all[i] = had[i]; }
+    UInteger n = used;
+    while (n < room) {
+        Int64 got = [Wyve$System read:file into:all + n count:room - n];
+        if (got < 0) { return [Result error:NotReadable]; }
+        if (got == 0) { return [Result value:[Data dataWithBytes:all length:n]]; }
+        n += (UInteger)got;
+        if (n >= 268435456) { return [Result error:TooComplex]; }
+    }
+    return [Data Wyve$rest:file after:all used:n room:room * 2];
+}
+
+- (BOOL)writeToFile:(String *)path { return [[self Wyve$held] writeToFile:path]; }
+
+- (String *)base64EncodedString
+{
+    String *letters = @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    UInteger n = self.length;
+    MutableArray<Byte> *text = [MutableArray arrayWithCapacity:(n + 2) / 3 * 4];
+    for (UInteger i = 0; i < n; i += 3) {
+        // three bytes are four letters of six bits; `=` is for what is not there at the end
+        UInteger bits = (UInteger)self.bytes[i] << 16;
+        if (i + 1 < n) { bits |= (UInteger)self.bytes[i + 1] << 8; }
+        if (i + 2 < n) { bits |= self.bytes[i + 2]; }
+        [text addObject:letters[bits >> 18]];
+        [text addObject:letters[bits >> 12 & 63]];
+        [text addObject:i + 1 < n ? letters[bits >> 6 & 63] : '='];
+        [text addObject:i + 2 < n ? letters[bits & 63] : '='];
+    }
+    return [String stringWithBytes:text length:text.count];
+}
+
+// Six bits for a letter of Base64, or -1.
++ (int)Wyve$sextet:(Byte)c
+{
+    if (c >= 'A' && c <= 'Z') { return (int)c - 65; }
+    if (c >= 'a' && c <= 'z') { return (int)c - 71; }
+    if (c >= '0' && c <= '9') { return (int)c + 4; }
+    if (c == '+') { return 62; }
+    return c == '/' ? 63 : -1;
+}
+
++ (Result<Data> *)dataWithBase64EncodedString:(String *)text
+{
+    UInteger n = text.length;
+    if (n % 4 != 0) { return [Result error:NotValid]; }
+    // one or two `=`, and only at the end
+    UInteger letters = n;
+    if (n > 0 && text[n - 1] == '=') { letters = text[n - 2] == '=' ? n - 2 : n - 1; }
+    MutableArray<Byte> *bytes = [MutableArray arrayWithCapacity:n / 4 * 3];
+    UInteger bits = 0;
+    for (UInteger i = 0; i < letters; i++) {
+        int six = [Data Wyve$sextet:text[i]];
+        if (six < 0) { return [Result error:NotValid]; }
+        bits = (bits << 6 | (UInteger)six) & 16777215;
+        // each letter but the first of four ends a byte
+        UInteger place = i % 4;
+        if (place == 1) { [bytes addObject:(Byte)(bits >> 4 & 255)]; }
+        if (place == 2) { [bytes addObject:(Byte)(bits >> 2 & 255)]; }
+        if (place == 3) { [bytes addObject:(Byte)(bits & 255)]; }
+    }
+    return [Result value:(Data){.bytes = bytes, .length = bytes.count}];
+}
+
+- (String *)hexString
+{
+    String *digits = @"0123456789abcdef";
+    MutableArray<Byte> *text = [MutableArray arrayWithCapacity:2 * self.length];
+    for (Byte b in self.bytes) {
+        [text addObject:digits[b >> 4]];
+        [text addObject:digits[b & 15]];
+    }
+    return [String stringWithBytes:text length:text.count];
+}
+
++ (int)Wyve$digit:(Byte)c
+{
+    if (c >= '0' && c <= '9') { return (int)c - 48; }
+    if (c >= 'a' && c <= 'f') { return (int)c - 87; }
+    return c >= 'A' && c <= 'F' ? (int)c - 55 : -1;
+}
+
++ (Result<Data> *)dataWithHexString:(String *)text
+{
+    UInteger n = text.length;
+    if (n % 2 != 0) { return [Result error:NotValid]; }
+    MutableArray<Byte> *bytes = [MutableArray arrayWithCapacity:n / 2];
+    for (UInteger i = 0; i < n; i += 2) {
+        int high = [Data Wyve$digit:text[i]];
+        int low = [Data Wyve$digit:text[i + 1]];
+        if (high < 0 || low < 0) { return [Result error:NotValid]; }
+        [bytes addObject:(Byte)(high * 16 + low)];
+    }
+    return [Result value:(Data){.bytes = bytes, .length = bytes.count}];
+}
+
+@end
+
+@implementation String (Data)
+
+- (Data)dataUsingEncoding:(int)encoding { return [Data Wyve$of:self]; }
+
++ (Result<String *> *)stringWithData:(Data)data encoding:(int)encoding
+{
+    String *text = [data Wyve$held];
+    if (![text Wyve$isUTF8]) { return [Result error:NotValid]; }
+    return [Result value:text];
+}
+
+// Neither a letter that is written longer than it has to be, nor half of a pair of UTF-16, nor one after the last there is.
+- (BOOL)Wyve$isUTF8
+{
+    UInteger n = self.length;
+    UInteger i = 0;
+    while (i < n) {
+        Byte c = self[i];
+        if (c < 128) {
+            i++;
+            continue;
+        }
+        UInteger more = c >= 194 && c <= 223 ? 1 : c >= 224 && c <= 239 ? 2 : c >= 240 && c <= 244 ? 3 : 0;
+        if (more == 0 || more >= n - i) { return NO; }
+        Byte second = self[i + 1];
+        Byte least = c == 224 ? 160 : c == 240 ? 144 : 128;
+        Byte most = c == 237 ? 159 : c == 244 ? 143 : 191;
+        if (second < least || second > most) { return NO; }
+        for (UInteger k = 2; k <= more; k++) {
+            if (self[i + k] < 128 || self[i + k] > 191) { return NO; }
+        }
+        i += more + 1;
+    }
+    return YES;
+}
+
+@end

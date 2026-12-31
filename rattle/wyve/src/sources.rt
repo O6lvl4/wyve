@@ -25,6 +25,7 @@ pub const LIBRARY: [(&str, &str, &[&str]); 23] = [
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
     ("Dates.wyv", include_str!("sources/library/Dates.wyv"), &["Date", "TimeInterval"]),
+    ("Data.wyv", include_str!("sources/library/Data.wyv"), &["Data", "dataUsingEncoding", "stringWithData", "UTF8StringEncoding"]),
     ("Uptime.wyv", include_str!("sources/library/Uptime.wyv"), &["systemUptime"]),
     ("Random.wyv", include_str!("sources/library/Random.wyv"), &["arc4random", "arc4random_uniform"]),
     ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Wyve$Folders"]),
@@ -47,12 +48,13 @@ pub const LIBRARY: [(&str, &str, &[&str]); 23] = [
 ];
 
 /// The methods of the library that return a result, by the first word of their names, what is in it, and whether that has a `*`.
-pub const LIBRARY_RESULTS: [(&str, &str, bool); 7] =
+pub const LIBRARY_RESULTS: [(&str, &str, bool); 11] =
     [("rangeOfString", "Range", false), ("stringWithContentsOfFile", "String", true), ("parseInteger", "Integer", false), ("parseDouble", "double", false),
-     ("valueForName", "String", true), ("contentsOfDirectoryAtPath", "Array_String", true), ("indexOfObject", "UInteger", false)];
+     ("valueForName", "String", true), ("contentsOfDirectoryAtPath", "Array_String", true), ("indexOfObject", "UInteger", false), ("dataWithContentsOfFile", "Data", false),
+     ("dataWithBase64EncodedString", "Data", false), ("dataWithHexString", "Data", false), ("stringWithData", "String", true)];
 
 /// The structs of the library that Objective-C has as objects
-pub const LIBRARY_VALUES: [&str; 2] = ["Date", "CharacterSet"];
+pub const LIBRARY_VALUES: [&str; 3] = ["Date", "CharacterSet", "Data"];
 
 /// Methods of the language's interfaces that are in the library, by another one there.
 pub const LIBRARY_PLACES: [(&str, &str, &str); 3] = [("File", "contentsOfDirectoryAtPath", "Wyve$Folders"), ("ProcessInfo", "arguments", "Wyve$Arguments"),
