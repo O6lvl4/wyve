@@ -8,7 +8,6 @@
 use crate::tell::is_mark;
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
-use std::collections::HashSet;
 
 const WIDTH: u64 = 8;
 const ROOM: &str = ".v.room";
@@ -21,7 +20,7 @@ pub const AT: &str = ".v.k";
 const ROUND: &str = ".v.i";
 
 type E<T> = Result<T, String>;
-type Names = HashSet<String>;
+type Names = Vec<String>;
 
 /// A loop that eight rounds can go through at once.
 struct Shape<'a> {
@@ -37,6 +36,12 @@ struct Shape<'a> {
     left: Option<&'a str>,
     round: Vec<&'a Code>,
     after: Vec<&'a Code>,
+}
+
+fn add(all: &mut Names, x: &str) {
+    if !all.iter().any(|y| y == x) {
+        all.push(String::from(x));
+    }
 }
 
 fn no<T>(why: &str) -> E<T> {
@@ -86,7 +91,6 @@ struct Uses {
     set: Vec<(Number, String)>,
     /// Read where it may not have been set here
     first: Names,
-    read: Names,
 }
 
 impl Uses {
@@ -95,9 +99,8 @@ impl Uses {
         reads(v, &mut names);
         for x in names {
             if !self.sure.contains(&x) {
-                self.first.insert(x.clone());
+                add(&mut self.first, &x);
             }
-            self.read.insert(x);
         }
     }
 
@@ -110,7 +113,7 @@ impl Uses {
             }
             Code::Set(t, x, v) => {
                 self.value(v);
-                self.sure.insert(x.clone());
+                add(&mut self.sure, x);
                 if !self.set.iter().any(|s| s.1 == *x) {
                     self.set.push((*t, x.clone()));
                 }
@@ -487,12 +490,13 @@ impl<'a> Lane<'a> {
             return Val::Bin(t, op, boxed(a), boxed(b));
         }
         let (lo, hi) = ends_of(t);
-        let out = |s: &mut Lane, x: &Val, lo2: i128, hi2: i128| {
-            if hi2 < hi {
-                s.noted(on, cmp(t, Op::Gt, x.clone(), whole_lit(t, hi2)));
+        // what lies outside of these two does not fit
+        let out = |s: &mut Lane, x: &Val, low: i128, high: i128| {
+            if high < hi {
+                s.noted(on, cmp(t, Op::Gt, x.clone(), whole_lit(t, high)));
             }
-            if lo2 > lo {
-                s.noted(on, cmp(t, Op::Lt, x.clone(), whole_lit(t, lo2)));
+            if low > lo {
+                s.noted(on, cmp(t, Op::Lt, x.clone(), whole_lit(t, low)));
             }
         };
         let known = |v: &Val| if let Val::Lit(_, n) = v { Some(as_signed(t, *n)) } else { None };
@@ -504,18 +508,22 @@ impl<'a> Lane<'a> {
                 _ => return bin(op, &a, &b),
             };
             let x = self.named(t, x);
-            if k > 0 {
-                out(self, &x, -(-lo / k), hi / k);
-            } else if k < 0 {
-                out(self, &x, -(hi / -k), if lo == 0 { 0 } else { -lo / -k });
+            match k {
+                0 => {}
+                -1 => out(self, &x, -hi, hi),
+                k if k > 0 => out(self, &x, lo / k, hi / k),
+                k => out(self, &x, hi / k, lo / k),
             }
             return bin(Op::WrapMul, &x, &whole_lit(t, k));
         }
         let x = self.named(t, a);
-        if let Some(k) = known(&b) {
-            // x + k fits as long as x is not too near an end
-            let k2 = if op == Op::Add { k } else { -k };
-            out(self, &x, (lo - k2).max(lo), (hi - k2).min(hi));
+        if let Some(k) = known(&b).filter(|k| *k != lo || lo == 0) {
+            match (op == Op::Add, k > 0) {
+                (true, true) => out(self, &x, lo, hi - k),
+                (true, false) => out(self, &x, lo - k, hi),
+                (false, true) => out(self, &x, lo + k, hi),
+                (false, false) => out(self, &x, lo, hi + k),
+            }
             return bin(if op == Op::Add { Op::Wrap } else { Op::WrapSub }, &x, &b);
         }
         let y = self.named(t, b);
@@ -555,7 +563,7 @@ impl<'a> Lane<'a> {
                 let q = self.yes(q);
                 let mask = self.mask;
                 for (c, turned) in [(a, false), (b, true)] {
-                    if **c == Code::Skip {
+                    if parts(c).is_empty() {
                         continue;
                     }
                     let q = if turned { self.named(mask, Val::Bin(mask, Op::BitXor, boxed(q.clone()), boxed(Val::Lit(mask, 1)))) } else { q.clone() };
@@ -710,7 +718,7 @@ fn read_elsewhere(c: &Code, out: &Code, names: &mut Names) {
         }
         Code::Set(_, _, v) | Code::RetVal(_, v) => note(v, names),
         Code::Store(_, _, len, i, v) => {
-            names.insert(len.clone());
+            add(names, len);
             note(i, names);
             note(v, names);
         }
@@ -727,13 +735,8 @@ fn read_elsewhere(c: &Code, out: &Code, names: &mut Names) {
             names.extend(first.iter().chain(also.iter()).map(|x| x.1.clone()));
             names.extend(all.iter().map(|x| x.1.clone()));
         }
-        Code::Name(_, _, _, _, len) => {
-            names.insert(len.clone());
-        }
+        Code::Name(_, _, _, _, len) | Code::Grow(_, _, _, len) => add(names, len),
         Code::Join(_, _, a, b, c, d) => names.extend([a.clone(), b.clone(), c.clone(), d.clone()]),
-        Code::Grow(_, _, _, len) => {
-            names.insert(len.clone());
-        }
         Code::Alloc(_, _, _, v) => note(v, names),
         _ => {}
     }

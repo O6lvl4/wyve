@@ -1,0 +1,534 @@
+// `@vectorize(require, width: 8)` before a method that is no kernel: a loop with one inside it that each round leaves when it is done, as for the points of a
+// picture. Eight rounds go through the inner loop together until the last of them is done. Does what `lanes.rt` does, where it is told why.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+#import "Module.wyv"
+#import "Sweep.wyv"
+#import "Telling.wyv"
+
+/// What a list of statements does with variables
+@interface LaneUses : Object
+/// Set on every way through
+@property (strong) MutableArray<String *> *sure;
+/// Each that is set, once, with its type
+@property (strong) MutableArray<Code *> *set;
+/// Read where it may not have been set here
+@property (strong) MutableArray<String *> *first;
+- (instancetype)init;
+- (void)value:(Val *)v;
+- (void)codes:(Array<Code *> *)all;
+- (BOOL)sets:(String *)x;
+@end
+
+/// A loop that eight rounds can go through at once
+@interface LaneShape : Object
+/// What counts the rounds, and how it is compared with what
+@property (copy) String *i;
+@property Number type;
+@property Op op;
+@property (strong) Val *end;
+@property (strong) MutableArray<Code *> *before;
+/// Whether there is another round of the inner loop, and what it does. A variable is set before it and in each round
+@property (strong) Val *test;
+/// If `test` is what is asked, the variable that is 1 once the inner loop is left by `break`, or an empty text
+@property (copy) String *left;
+@property (strong) MutableArray<Code *> *round;
+@property (strong) MutableArray<Code *> *after;
+- (instancetype)init;
+@end
+
+/// Writes the round of one of the eight, without a jump on what is known only for it
+@interface OneLane : Object
+@property (strong) MutableArray<Code *> *out;
+@property UInteger count;
+/// What says yes and no: as wide as the numbers
+@property Number mask;
+/// What is used after the inner loop, and so stays as it is for one that is done
+@property (strong) MutableArray<String *> *kept;
+- (instancetype)init;
+- (Val *)named:(Number)t value:(Val *)v;
+- (Val *)yes:(Val *)v;
+- (Val *)both:(Val *)a and:(Val *)b;
+- (void)note:(Val *)wrong on:(Val *)on;
+/// The value, where what does not fit is noted if `on` is not 0
+- (Val *)value:(Val *)v on:(Val *)on;
+- (Val *)whole:(Number)t op:(Op)op of:(Val *)a and:(Val *)b on:(Val *)on;
+/// Notes if `x` is above, or below, the number with these bits
+- (void)limit:(Val *)x by:(Op)op bits:(UInt64)bits on:(Val *)on;
+- (void)multiply:(Val *)x type:(Number)t by:(UInt64)bits on:(Val *)on;
+- (void)add:(Val *)x type:(Number)t op:(Op)op by:(UInt64)bits on:(Val *)on;
+/// `within` is what the statement depends on in the round, or `nil`, and `on` whether this one of the eight does it
+- (void)code:(Code *)c within:(Val *)within on:(Val *)on;
+@end
+
+@interface AtOnce : Object
+@property (strong) Fun *f;
+@property (strong) MutableArray<Buffer *> *buffers;
+/// Why it cannot be, of the innermost pair of loops, or an empty text
+@property (copy) String *why;
+/// The function with eight rounds at once where that can be, or `nil`, and then why not is in `out`
++ (Fun *)of:(Fun *)f why:(MutableArray<String *> *)out;
+/// Does a round of the eight work out products of two numbers with 64 bits?
++ (BOOL)hasLongProducts:(Array<Code *> *)all;
++ (BOOL)isLongProduct:(Val *)v;
++ (void)reads:(Val *)v into:(MutableArray<String *> *)out;
++ (void)arrays:(Val *)v into:(MutableArray<String *> *)out;
+/// Without marks
++ (MutableArray<Code *> *)parts:(Array<Code *> *)all;
+/// Why it does more than set variables, and, if that is allowed, elements; or an empty text
++ (String *)plain:(Array<Code *> *)all stores:(BOOL)stores;
++ (BOOL)isWhole:(Number)t;
++ (BOOL)isLong:(Number)t;
+/// Why eight cannot do it at once, or an empty text
++ (String *)fine:(Val *)v;
++ (String *)allFine:(Array<Code *> *)all;
++ (BOOL)isKnown:(Val *)v;
+/// The variable that says whether the inner loop goes on, or an empty text
++ (String *)goesBy:(Val *)test;
++ (LaneUses *)inRound:(Array<Code *> *)round test:(Val *)test;
++ (void)touched:(Array<Code *> *)all read:(MutableArray<String *> *)read stored:(MutableArray<String *> *)stored;
+/// The same with `.v.i` for `i`
++ (Val *)renamed:(Val *)v from:(String *)i;
++ (MutableArray<Code *> *)allRenamed:(Array<Code *> *)all from:(String *)i;
++ (String *)laneOf:(String *)x type:(Number)t;
++ (Code *)get:(String *)x type:(Number)t;
++ (Code *)put:(String *)x type:(Number)t;
+/// For each of the eight
++ (void)each:(Array<Code *> *)body into:(MutableArray<Code *> *)out;
++ (Val *)unsigned:(Val *)v type:(Number)t;
++ (Val *)convert:(Val *)v from:(Number)s to:(Number)t;
++ (BOOL)hasLoop:(Array<Code *> *)all;
+/// Every variable that is read outside of `loop`
++ (void)elsewhere:(Array<Code *> *)all but:(Code *)loop into:(MutableArray<String *> *)names;
++ (void)add:(String *)x to:(MutableArray<String *> *)names;
++ (BOOL)is:(Val *)v named:(String *)x;
+- (MutableArray<Code *> *)walked:(Array<Code *> *)all;
+- (LaneShape *)refuse:(String *)why;
+/// The loop, or `nil` with `why`
+- (LaneShape *)shape:(Code *)c others:(Array<String *> *)others;
+- (BOOL)ends:(LaneShape *)s after:(Code *)loop;
+- (String *)passes:(LaneShape *)s others:(Array<String *> *)others;
+- (String *)overlaps:(LaneShape *)s;
+- (BOOL)isAlone:(String *)x;
+- (void)buffer:(String *)x type:(Number)t;
+- (void)joined:(LaneShape *)s loop:(Code *)c others:(Array<String *> *)others into:(MutableArray<Code *> *)out;
+@end
+
+@implementation LaneUses
+- (instancetype)init { self.sure = [MutableArray array]; self.set = [MutableArray array]; self.first = [MutableArray array]; return self; }
+- (void)value:(Val *)v
+{
+    MutableArray<String *> *names = [MutableArray array]; [AtOnce reads:v into:names];
+    for (String *x in names) { if (![self.sure containsObject:x]) { [AtOnce add:x to:self.first]; } }
+}
+- (void)codes:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == SetCode) {
+            [self value:c.values[0]]; [AtOnce add:c.name to:self.sure];
+            if (![self sets:c.name]) { [self.set addObject:c]; }
+        } else if (c.kind == StoreCode) {
+            if (![self.sure containsObject:c.limit]) { [AtOnce add:c.limit to:self.first]; }
+            [self value:c.values[0]]; [self value:c.values[1]];
+        } else if (c.kind == IfCode) {
+            [self value:c.values[0]]; MutableArray<String *> *had = [self.sure mutableCopy]; [self codes:c.body];
+            MutableArray<String *> *one = [self.sure mutableCopy]; self.sure = had; [self codes:c.otherwise]; MutableArray<String *> *both = [MutableArray array];
+            for (String *x in self.sure) { if ([one containsObject:x]) { [both addObject:x]; } }
+            self.sure = both;
+        }
+    }
+}
+- (BOOL)sets:(String *)x { for (Code *c in self.set) { if ([c.name isEqualToString:x]) { return YES; } } return NO; }
+@end
+
+@implementation LaneShape
+- (instancetype)init { self.i = @""; self.left = @""; self.before = [MutableArray array]; self.round = [MutableArray array]; self.after = [MutableArray array]; return self; }
+@end
+
+@implementation OneLane
+- (instancetype)init { self.out = [MutableArray array]; self.kept = [MutableArray array]; return self; }
+- (Val *)named:(Number)t value:(Val *)v { self.count += 1; String *x = [String stringWithFormat:@".v.%zu", self.count]; [self.out addObject:[Code set:t name:x to:v]]; return [Val var:t name:x]; }
+- (Val *)yes:(Val *)v { return [self named:self.mask value:[AtOnce convert:v from:BoolNumber to:self.mask]]; }
+- (Val *)both:(Val *)a and:(Val *)b { return [self named:self.mask value:[Swept make:self.mask op:BitAnd of:a and:b]]; }
+- (void)note:(Val *)wrong on:(Val *)on
+{
+    Val *w = [self yes:wrong]; w = [self both:on and:w];
+    [self.out addObject:[Code set:self.mask name:@".v.bad" to:[Swept make:self.mask op:BitOr of:[Val var:self.mask name:@".v.bad"] and:w]]];
+}
+- (Val *)value:(Val *)v on:(Val *)on
+{
+    if (v.kind == VarVal || v.kind == LitVal) { return v; }
+    Val *new = [Swept bare:v];
+    for (Val *p in v.parts) { Val *q = [self value:p on:on]; [new.parts addObject:q]; }
+    if (v.kind != BinVal || ![AtOnce isWhole:v.type] || (v.op != Add && v.op != Sub && v.op != Mul)) { return new; }
+    return [self whole:v.type op:v.op of:new.parts[0] and:new.parts[1] on:on];
+}
+- (void)limit:(Val *)x by:(Op)op bits:(UInt64)bits on:(Val *)on { [self note:[Val compare:x.type with:op of:x and:[Val lit:x.type bits:bits]] on:on]; }
+- (void)multiply:(Val *)x type:(Number)t by:(UInt64)bits on:(Val *)on
+{
+    if (bits == 0) { return; }
+    if (t == UInt64Number || t == UInt32Number) {
+        if (bits > 1) { [self limit:x by:Greater bits:(t == UInt64Number ? UINT64_MAX : 4294967295) / bits on:on]; }
+        return;
+    }
+    BOOL isInt = t == IntNumber; Int64 k = isInt ? [Swept intOf:bits] : [Swept wideIntOf:bits]; Int64 low = isInt ? -2147483648 : INT64_MIN; Int64 high = isInt ? 2147483647 : INT64_MAX;
+    if (k == 1) { return; }
+    Int64 above = high; Int64 below = 0 - high;
+    if (k > 1) { above = high / k; below = low / k; } else if (k < -1) { above = low / k; below = high / k; }
+    if (k != -1) { [self limit:x by:Greater bits:isInt ? [Swept bitsOf:above] : [Swept wideBitsOf:above] on:on]; }
+    [self limit:x by:Less bits:isInt ? [Swept bitsOf:below] : [Swept wideBitsOf:below] on:on];
+}
+- (void)add:(Val *)x type:(Number)t op:(Op)op by:(UInt64)bits on:(Val *)on
+{
+    if (bits == 0) { return; }
+    if (t == UInt64Number || t == UInt32Number) {
+        if (op == Add) { [self limit:x by:Greater bits:(t == UInt64Number ? UINT64_MAX : 4294967295) - bits on:on]; } else { [self limit:x by:Less bits:bits on:on]; }
+        return;
+    }
+    BOOL isInt = t == IntNumber; Int64 k = isInt ? [Swept intOf:bits] : [Swept wideIntOf:bits]; Int64 low = isInt ? -2147483648 : INT64_MIN; Int64 high = isInt ? 2147483647 : INT64_MAX;
+    if (op == Sub) { k = 0 - k; }
+    if (k > 0) { Int64 above = high - k; [self limit:x by:Greater bits:isInt ? [Swept bitsOf:above] : [Swept wideBitsOf:above] on:on]; }
+    else { Int64 below = low - k; [self limit:x by:Less bits:isInt ? [Swept bitsOf:below] : [Swept wideBitsOf:below] on:on]; }
+}
+- (Val *)whole:(Number)t op:(Op)op of:(Val *)a and:(Val *)b on:(Val *)on
+{
+    BOOL hasSign = t == IntNumber || t == Int64Number; Op goes = op == Add ? WrapAdd : WrapSub;
+    if (op == Mul) {
+        Val *x = a; Val *k = b;
+        if (b.kind != LitVal) { x = b; k = a; }
+        x = [self named:t value:x]; [self multiply:x type:t by:k.bits on:on]; return [Swept make:t op:WrapMul of:x and:k];
+    }
+    Val *x = [self named:t value:a]; BOOL isLowest = (t == IntNumber && b.bits == 2147483648) || (t == Int64Number && b.bits == 9223372036854775808);
+    if (b.kind == LitVal && !isLowest) { [self add:x type:t op:op by:b.bits on:on]; return [Swept make:t op:goes of:x and:b]; }
+    Val *y = [self named:t value:b]; Val *s = [self named:t value:[Swept make:t op:goes of:x and:y]]; Val *none = [Val lit:t bits:0]; Val *wrong = nil;
+    if (!hasSign) { wrong = op == Add ? [Val compare:t with:Less of:s and:x] : [Val compare:t with:Less of:x and:y]; }
+    else if (op == Add) { wrong = [Val compare:t with:Less of:[Swept make:t op:BitAnd of:[Swept make:t op:BitXor of:x and:s] and:[Swept make:t op:BitXor of:y and:s]] and:none]; }
+    else { wrong = [Val compare:t with:Less of:[Swept make:t op:BitAnd of:[Swept make:t op:BitXor of:x and:y] and:[Swept make:t op:BitXor of:x and:s]] and:none]; }
+    [self note:wrong on:on]; return s;
+}
+- (void)code:(Code *)c within:(Val *)within on:(Val *)on
+{
+    if (c.kind == SetCode) {
+        Val *v = [self value:c.values[0] on:on]; Val *asks = [self.kept containsObject:c.name] ? on : within;
+        if (!asks) { [self.out addObject:[Code set:c.type name:c.name to:v]]; return; }
+        v = [self named:c.type value:v]; Code *when = [Code when:[Val compare:self.mask with:NotEqual of:asks and:[Val lit:self.mask bits:0]]];
+        [when.body addObject:[Code set:c.type name:c.name to:v]]; [self.out addObject:when]; return;
+    }
+    if (c.kind != IfCode) { return; }
+    Val *q = [self value:c.values[0] on:on]; q = [self yes:q];
+    for (UInteger k = 0; k < 2; k++) {
+        MutableArray<Code *> *all = [AtOnce parts:k == 0 ? c.body : c.otherwise]; if (all.count == 0) { continue; }
+        Val *p = q;
+        if (k == 1) { p = [self named:self.mask value:[Swept make:self.mask op:BitXor of:q and:[Val lit:self.mask bits:1]]]; }
+        Val *inside = p;
+        if (within) { inside = [self both:within and:p]; }
+        Val *here = [self both:on and:p];
+        for (Code *d in all) { [self code:d within:inside on:here]; }
+    }
+}
+@end
+
+@implementation AtOnce
++ (void)add:(String *)x to:(MutableArray<String *> *)names { if (![names containsObject:x]) { [names addObject:x]; } }
++ (void)reads:(Val *)v into:(MutableArray<String *> *)out
+{
+    if (v.kind == VarVal) { [out addObject:v.name]; }
+    if (v.kind == LoadVal || v.kind == SizeVal) { [out addObject:v.limit]; }
+    for (Val *p in v.parts) { [AtOnce reads:p into:out]; }
+}
++ (void)arrays:(Val *)v into:(MutableArray<String *> *)out
+{
+    if (v.kind == LoadVal || v.kind == SizeVal) { [out addObject:v.name]; }
+    for (Val *p in v.parts) { [AtOnce arrays:p into:out]; }
+}
++ (MutableArray<Code *> *)parts:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array]; for (Code *c in all) { if (![Telling isMark:c]) { [out addObject:c]; } }
+    return out;
+}
++ (String *)plain:(Array<Code *> *)all stores:(BOOL)stores
+{
+    for (Code *c in all) {
+        if ([Telling isMark:c] || c.kind == SetCode || (c.kind == StoreCode && stores)) { continue; }
+        switch (c.kind) {
+            case StoreCode: return @"it stores into an array before the inner loop is done; do that after it";
+            case IfCode: { String *why = [AtOnce plain:c.body stores:stores]; if (why.length == 0) { why = [AtOnce plain:c.otherwise stores:stores]; } if (why.length > 0) { return why; } break; }
+            case WhileCode: return @"there is more than one loop in a round";
+            case RetCode: case GiveCode: case PartCode: case HandCode: return @"a round may return";
+            default: return @"a round calls a method, or makes something";
+        }
+    }
+    return @"";
+}
++ (BOOL)isWhole:(Number)t { return t == IntNumber || t == Int64Number || t == UInt64Number || t == UInt32Number; }
++ (BOOL)isLong:(Number)t { return t == Int64Number || t == UInt64Number || t == DoubleNumber; }
++ (BOOL)isKnown:(Val *)v { return v.kind == LitVal; }
++ (String *)fine:(Val *)v
+{
+    for (Val *p in v.parts) { if (v.kind == LoadVal) { break; } String *why = [AtOnce fine:p]; if (why.length > 0) { return why; } }
+    switch (v.kind) {
+        case VarVal: case LitVal: case FmaVal: case CmpVal: case BitsVal: return @"";
+        case BinVal: {
+            Op op = v.op; Val *b = v.parts[1]; BOOL ok = NO; BOOL isShort = v.type == IntNumber || v.type == UInt32Number;
+            if ([AtOnce isWhole:v.type]) {
+                BOOL hasSign = v.type == IntNumber || v.type == Int64Number;
+                if (op == Mul) { ok = v.parts[0].kind == LitVal || b.kind == LitVal; }
+                else if (op == Div || op == Rem) { ok = b.kind == LitVal && b.bits > 0 && (!hasSign || b.bits < (isShort ? (UInt64)2147483648 : (UInt64)9223372036854775808)); }
+                else if (op == ShiftLeft || op == ShiftRight) { ok = b.kind == LitVal && b.bits < (isShort ? (UInt64)32 : (UInt64)64); }
+                else { ok = op == Add || op == Sub || op == BitAnd || op == BitOr || op == BitXor || op == WrapAdd || op == WrapSub || op == WrapMul || op == Least || op == Most; }
+            } else { ok = (v.type == FloatNumber || v.type == DoubleNumber) && (op == Add || op == Sub || op == Mul || op == Div || op == Least || op == Most || op == Like); }
+            return ok ? @"" : @"in the inner loop, whole numbers may be multiplied, divided and shifted only by a known number";
+        }
+        case NegVal: return v.type == FloatNumber || v.type == DoubleNumber ? @"" : @"in the inner loop, write `0 - x` for a whole number";
+        case MathVal: {
+            for (String *x in @[@"sqrt", @"floor", @"ceil", @"trunc", @"fabs"]) { if ([v.name isEqualToString:x]) { return @""; } }
+            return @"the inner loop uses a function that eight cannot go through at once";
+        }
+        case ConvVal: {
+            Number s = v.type; Number t = v.to; BOOL isSmall = s == BoolNumber || s == ByteNumber;
+            BOOL fits = t == DoubleNumber || t == FloatNumber || isSmall || (t == Int64Number && (s == IntNumber || s == UInt32Number)) || (s == UInt32Number && t == UInt64Number);
+            return fits ? @"" : @"in the inner loop, a cast may not fit the smaller type";
+        }
+        default: return @"the inner loop reads an array; take what it needs into a variable before it";
+    }
+}
++ (String *)allFine:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        String *why = c.kind == SetCode || c.kind == IfCode ? [AtOnce fine:c.values[0]] : @"";
+        if (c.kind == IfCode) { if (why.length == 0) { why = [AtOnce allFine:c.body]; } if (why.length == 0) { why = [AtOnce allFine:c.otherwise]; } }
+        if (why.length > 0) { return why; }
+    }
+    return @"";
+}
++ (String *)goesBy:(Val *)test { return test.kind == VarVal && test.type == BoolNumber ? test.name : @""; }
++ (LaneUses *)inRound:(Array<Code *> *)round test:(Val *)test
+{
+    LaneUses *u = [[LaneUses alloc] init]; if ([AtOnce goesBy:test].length == 0) { [u value:test]; }
+    [u codes:round]; return u;
+}
++ (void)touched:(Array<Code *> *)all read:(MutableArray<String *> *)read stored:(MutableArray<String *> *)stored
+{
+    for (Code *c in all) {
+        if (c.kind == StoreCode) { [stored addObject:c.name]; }
+        if (c.kind == SetCode || c.kind == StoreCode || c.kind == IfCode) { for (Val *v in c.values) { [AtOnce arrays:v into:read]; } }
+        [AtOnce touched:c.body read:read stored:stored]; [AtOnce touched:c.otherwise read:read stored:stored];
+    }
+}
++ (Val *)renamed:(Val *)v from:(String *)i
+{
+    if (v.kind == LitVal) { return v; }
+    Val *new = [Swept bare:v]; if (v.kind == VarVal && [v.name isEqualToString:i]) { new.name = @".v.i"; }
+    for (Val *p in v.parts) { [new.parts addObject:[AtOnce renamed:p from:i]]; }
+    return new;
+}
++ (MutableArray<Code *> *)allRenamed:(Array<Code *> *)all from:(String *)i
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[AtOnce renamed:c.values[0] from:i]]]; }
+        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[AtOnce renamed:c.values[0] from:i] value:[AtOnce renamed:c.values[1] from:i]]]; }
+        else if (c.kind == IfCode) {
+            Code *new = [Code when:[AtOnce renamed:c.values[0] from:i]]; MutableArray<Code *> *a = [AtOnce allRenamed:c.body from:i]; MutableArray<Code *> *b = [AtOnce allRenamed:c.otherwise from:i];
+            [new.body addObjectsFromArray:a]; [new.otherwise addObjectsFromArray:b]; [out addObject:new];
+        } else { [out addObject:c]; }
+    }
+    return out;
+}
++ (String *)laneOf:(String *)x type:(Number)t { return [String stringWithFormat:@".v.%@.%@", [Numbers nameOf:t], x]; }
++ (Code *)get:(String *)x type:(Number)t { String *a = [AtOnce laneOf:x type:t]; return [Code set:t name:x to:[Val load:t from:a length:[Code size:a] at:[Swept word:@".v.k"]]]; }
++ (Code *)put:(String *)x type:(Number)t { String *a = [AtOnce laneOf:x type:t]; return [Code store:t into:a length:[Code size:a] at:[Swept word:@".v.k"] value:[Val var:t name:x]]; }
++ (void)each:(Array<Code *> *)body into:(MutableArray<Code *> *)out
+{
+    MutableArray<Code *> *all = [body mutableCopy]; Val *k = [Swept word:@".v.k"]; [all addObject:[Code set:UInt64Number name:@".v.k" to:[Val make:WrapAdd of:k and:[Val count:1]]]];
+    [out addObject:[Code set:UInt64Number name:@".v.k" to:[Val count:0]]]; [out addObject:[Swept repeat:[Val compare:UInt64Number with:Less of:k and:[Val count:8]] body:all]];
+}
++ (Val *)convert:(Val *)v from:(Number)s to:(Number)t { return [Val from:s to:t of:v]; }
++ (Val *)unsigned:(Val *)v type:(Number)t
+{
+    if (t == UInt64Number) { return v; }
+    if (t == Int64Number) { Val *b = [Val make:BitsVal type:Int64Number]; b.to = UInt64Number; [b.parts addObject:v]; return b; }
+    if (t == IntNumber) { return [AtOnce unsigned:[AtOnce convert:v from:IntNumber to:Int64Number] type:Int64Number]; }
+    return [AtOnce convert:v from:t to:UInt64Number];
+}
++ (BOOL)hasLoop:(Array<Code *> *)all
+{
+    for (Code *c in all) { if (c.kind == WhileCode || [AtOnce hasLoop:c.body] || [AtOnce hasLoop:c.otherwise]) { return YES; } }
+    return NO;
+}
++ (void)elsewhere:(Array<Code *> *)all but:(Code *)loop into:(MutableArray<String *> *)names
+{
+    for (Code *c in all) {
+        if (c == loop) { continue; }
+        for (Val *v in c.values) { [AtOnce reads:v into:names]; }
+        [AtOnce elsewhere:c.body but:loop into:names]; [AtOnce elsewhere:c.otherwise but:loop into:names];
+        switch (c.kind) {
+            case CallCode: for (Argument *a in c.call.args) { [AtOnce reads:a.value into:names]; } for (Fits t in c.call.checks) { [names addObject:t.limit]; [names addObject:t.within]; } break;
+            case StoreCode: case PartCode: case NameCode: case JoinCode: case GrowCode: [names addObject:c.limit]; [names addObject:c.other]; [names addObject:c.amount]; [names addObject:c.of]; [names addObject:c.with]; break;
+            case HandCode: for (Typed t in c.kept) { [names addObject:t.name]; } for (NamePair p in c.arrays) { [names addObject:p.second]; } break;
+            default: break;
+        }
+    }
+}
++ (BOOL)is:(Val *)v named:(String *)x { return v.kind == VarVal && [v.name isEqualToString:x]; }
++ (BOOL)isLongProduct:(Val *)v
+{
+    if (v.kind == BinVal && v.op == WrapMul && (v.type == Int64Number || v.type == UInt64Number)) { return YES; }
+    for (Val *p in v.parts) { if ([AtOnce isLongProduct:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)hasLongProducts:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == SetCode && [c.name hasPrefix:@".v."] && [AtOnce isLongProduct:c.values[0]]) { return YES; }
+        if ([AtOnce hasLongProducts:c.body] || [AtOnce hasLongProducts:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
+- (LaneShape *)refuse:(String *)why { self.why = why; return nil; }
+- (BOOL)ends:(LaneShape *)s after:(Code *)loop
+{
+    // `if (left == 1) { on = false; } else { on = test; }`, the end of a round that `break` can leave
+    String *on = [AtOnce goesBy:s.test];
+    if (on.length == 0 || s.before.count == 0 || s.round.count == 0) { return NO; }
+    Code *first = s.before[s.before.count - 1]; Code *c = s.round[s.round.count - 1];
+    if (first.kind != SetCode || ![first.name isEqualToString:on] || c.kind != IfCode || c.body.count != 1 || c.otherwise.count != 1) { return NO; }
+    Val *q = c.values[0]; Code *a = c.body[0]; Code *b = c.otherwise[0];
+    if (q.kind != CmpVal || q.op != Equal || a.kind != SetCode || b.kind != SetCode || ![a.name isEqualToString:on] || ![b.name isEqualToString:on]) { return NO; }
+    Val *l = q.parts[0]; Val *one = q.parts[1];
+    if (l.kind != VarVal || one.kind != LitVal || one.bits != 1 || ![b.values[0] isSame:first.values[0]]) { return NO; }
+    s.test = b.values[0]; s.left = l.name; [s.before removeLastObject]; [s.round removeLastObject]; return YES;
+}
+- (LaneShape *)shape:(Code *)c others:(Array<String *> *)others
+{
+    LaneShape *s = [[LaneShape alloc] init]; Val *q = c.values[0]; MutableArray<Code *> *body = [AtOnce parts:c.body]; String *counts = @"the outer loop has to count: `for (… i = 0; i < n; i++)`";
+    if (q.kind != CmpVal || (q.op != Less && q.op != LessEqual) || ![AtOnce isWhole:q.type]) { return [self refuse:counts]; }
+    Val *i = q.parts[0]; if (i.kind != VarVal) { return [self refuse:counts]; }
+    s.i = i.name; s.type = q.type; s.op = q.op; s.end = q.parts[1];
+    if (body.count == 0) { return [self refuse:@"this loop does nothing"]; }
+    Code *last = body[body.count - 1]; BOOL steps = NO;
+    if (last.kind == SetCode && [last.name isEqualToString:s.i]) { Val *v = last.values[0]; steps = v.kind == BinVal && v.op == Add && [AtOnce is:v.parts[0] named:s.i] && v.parts[1].kind == LitVal && v.parts[1].bits == 1; }
+    if (!steps) { return [self refuse:counts]; }
+    [body removeLastObject]; Code *inner = nil;
+    for (Code *d in body) { if (inner) { [s.after addObject:d]; } else if (d.kind == WhileCode) { inner = d; } else { [s.before addObject:d]; } }
+    if (!inner) { return [self refuse:@"there is no loop inside it"]; }
+    s.test = inner.values[0]; s.round = [AtOnce parts:inner.body]; [self ends:s after:c];
+    String *why = [AtOnce plain:s.before stores:NO];
+    for (Code *d in s.round) { if (why.length > 0) { break; } Array<Code *> *one = @[d]; why = [AtOnce plain:one stores:NO]; if (why.length == 0) { why = [AtOnce allFine:one]; } }
+    if (why.length == 0) { why = [AtOnce plain:s.after stores:YES]; }
+    if (why.length == 0) { why = [AtOnce fine:s.test]; }
+    if (why.length == 0) { why = [self passes:s others:others]; }
+    if (why.length == 0) { why = [self overlaps:s]; }
+    return why.length == 0 ? s : [self refuse:why];
+}
+- (String *)passes:(LaneShape *)s others:(Array<String *> *)others
+{
+    // what goes from one round of the outer loop to the next can only do so after the inner one
+    LaneUses *a = [[LaneUses alloc] init]; [a codes:s.before]; LaneUses *z = [[LaneUses alloc] init]; [z codes:s.after]; LaneUses *b = [AtOnce inRound:s.round test:s.test]; String *on = [AtOnce goesBy:s.test];
+    if (on.length > 0 && (![a.sure containsObject:on] || ![b.sure containsObject:on])) { return @"the inner loop has to ask anew before each round whether it goes on"; }
+    if ([a sets:s.i] || [b sets:s.i] || [z sets:s.i]) { return @"a round changes the number that counts the rounds"; }
+    MutableArray<String *> *ends = [MutableArray array]; [AtOnce reads:s.end into:ends]; MutableArray<String *> *asked = [MutableArray array]; [AtOnce arrays:s.end into:asked]; BOOL moves = asked.count > 0;
+    for (String *x in ends) { if ([x isEqualToString:s.i] || [a sets:x] || [b sets:x] || [z sets:x]) { moves = YES; } }
+    if (moves) { return @"how far the outer loop goes changes on the way"; }
+    MutableArray<String *> *early = [a.first mutableCopy]; for (String *x in b.first) { if (![a.sure containsObject:x]) { [early addObject:x]; } }
+    for (String *x in early) {
+        if (![x isEqualToString:s.i] && ([a sets:x] || [b sets:x] || [z sets:x])) { return [String stringWithFormat:@"`%@` goes from one round of the outer loop to the next, so they cannot go at once", x]; }
+    }
+    for (Code *c in b.set) {
+        if (([z.first containsObject:c.name] || [others containsObject:c.name]) && ![a.sure containsObject:c.name]) { return [String stringWithFormat:@"`%@` is used after the inner loop, but does not get a value before it", c.name]; }
+    }
+    return @"";
+}
+- (BOOL)isAlone:(String *)x
+{
+    for (Buffer *b in self.f.buffers) { if ([b.name isEqualToString:x]) { return YES; } }
+    for (Param *p in self.f.params) { if ([p.name isEqualToString:x] && p.noalias) { return YES; } }
+    return NO;
+}
+- (String *)overlaps:(LaneShape *)s
+{
+    // what a round reads must not be what an earlier one stores
+    MutableArray<String *> *read = [MutableArray array]; MutableArray<String *> *stored = [MutableArray array]; MutableArray<String *> *none = [MutableArray array];
+    [AtOnce touched:s.before read:read stored:stored]; [AtOnce touched:s.after read:none stored:stored]; BOOL allAlone = YES;
+    for (String *y in read) { if (![self isAlone:y]) { allAlone = NO; } }
+    for (String *x in stored) {
+        if ([read containsObject:x]) { return [String stringWithFormat:@"a round reads `%@`, which the one before it may have stored into", x]; }
+        if (read.count > 0 && !allAlone && ![self isAlone:x]) { return [String stringWithFormat:@"`%@` may overlap what is read; say that it does not with `restrict`", x]; }
+    }
+    return @"";
+}
+- (void)buffer:(String *)x type:(Number)t
+{
+    String *a = [AtOnce laneOf:x type:t]; for (Buffer *b in self.buffers) { if ([b.name isEqualToString:a]) { return; } }
+    Buffer *b = [[Buffer alloc] init]; b.name = a; b.type = t; b.count = [Val count:8]; [self.buffers addObject:b];
+}
+- (void)joined:(LaneShape *)s loop:(Code *)c others:(Array<String *> *)others into:(MutableArray<Code *> *)out
+{
+    MutableArray<Code *> *before = [AtOnce allRenamed:s.before from:s.i]; MutableArray<Code *> *after = [AtOnce allRenamed:s.after from:s.i]; MutableArray<Code *> *round = [AtOnce allRenamed:s.round from:s.i];
+    Val *test = [AtOnce renamed:s.test from:s.i]; Val *i = [Val var:s.type name:s.i]; Val *own = [Val var:s.type name:@".v.i"];
+    LaneUses *a = [[LaneUses alloc] init]; [a codes:before]; LaneUses *z = [[LaneUses alloc] init]; [z codes:after]; LaneUses *b = [AtOnce inRound:round test:test];
+    MutableArray<Code *> *known = [a.set mutableCopy]; [known addObject:[Code set:s.type name:@".v.i" to:own]];
+    // what a round of the inner loop needs, what each has of its own when that starts, and what stays as it is for one that is done
+    MutableArray<Code *> *inner = [MutableArray array]; MutableArray<Code *> *held = [MutableArray array]; OneLane *lane = [[OneLane alloc] init]; lane.mask = UInt32Number;
+    for (Code *x in known) {
+        BOOL isRound = [x.name isEqualToString:@".v.i"]; BOOL isAfter = [z.first containsObject:x.name] || [others containsObject:x.name]; BOOL isInner = [b.first containsObject:x.name] || ([b sets:x.name] && isAfter);
+        if (isInner) { [inner addObject:x]; }
+        if (!isInner && (isRound || !isAfter)) { continue; }
+        [held addObject:x]; if (isAfter) { [lane.kept addObject:x.name]; }
+        if ([AtOnce isLong:x.type]) { lane.mask = UInt64Number; }
+    }
+    for (Code *x in b.set) { if ([AtOnce isLong:x.type]) { lane.mask = UInt64Number; } }
+    Number m = lane.mask; Val *one = [Val lit:m bits:1]; Val *none = [Val lit:m bits:0]; Val *on = [Val var:m name:@".v.on"]; Val *go = [Val var:m name:@".v.go"]; Val *any = [Val var:m name:@".v.any"]; String *by = [AtOnce goesBy:test];
+    Val *by1 = [AtOnce convert:[Val var:BoolNumber name:by] from:BoolNumber to:m]; Val *step = [Val lit:s.type bits:1]; Code *next = [Code set:s.type name:@".v.i" to:[Swept make:s.type op:WrapAdd of:own and:step]];
+    Code *start = [Code set:s.type name:@".v.i" to:i];
+    // before the inner loop
+    MutableArray<Code *> *first = [before mutableCopy]; for (Code *x in held) { [first addObject:[AtOnce put:x.name type:x.type]]; }
+    [first addObject:[Code set:m name:@".v.on" to:by.length > 0 ? by1 : one]]; [first addObject:[AtOnce put:@".v.on" type:m]]; [first addObject:next];
+    // a round of it
+    for (Code *x in inner) { [lane.out addObject:[AtOnce get:x.name type:x.type]]; }
+    [lane.out addObject:[AtOnce get:@".v.on" type:m]]; Val *asked = on;
+    if (by.length == 0) { Val *yes = [lane value:test on:on]; yes = [lane yes:yes]; asked = [lane both:on and:yes]; }
+    [lane.out addObject:[Code set:m name:@".v.go" to:asked]]; for (Code *x in round) { [lane code:x within:nil on:go]; }
+    Val *stays = go;
+    if (s.left.length > 0) { stays = [Swept make:m op:BitAnd of:go and:[AtOnce convert:[Val compare:IntNumber with:NotEqual of:[Val var:IntNumber name:s.left] and:[Val lit:IntNumber bits:1]] from:BoolNumber to:m]]; }
+    else if (by.length > 0) { stays = [Swept make:m op:BitAnd of:go and:by1]; }
+    [lane.out addObject:[Code set:m name:@".v.on" to:stays]]; for (Code *x in inner) { if ([b sets:x.name]) { [lane.out addObject:[AtOnce put:x.name type:x.type]]; } }
+    [lane.out addObject:[AtOnce put:@".v.on" type:m]]; [lane.out addObject:[Code set:m name:@".v.any" to:[Swept make:m op:BitOr of:any and:on]]];
+    Val *isBad = [Val compare:m with:NotEqual of:[Val var:m name:@".v.bad"] and:none]; Code *off = [Code set:m name:@".v.any" to:none]; MutableArray<Code *> *rounds = [MutableArray array];
+    [rounds addObject:off]; [AtOnce each:lane.out into:rounds]; Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop];
+    // after it, one after the other
+    MutableArray<Code *> *rest = [MutableArray array]; for (Code *x in held) { if ([lane.kept containsObject:x.name]) { [rest addObject:[AtOnce get:x.name type:x.type]]; } }
+    [rest addObjectsFromArray:after]; [rest addObject:next]; Code *noRoom = [Code set:UInt64Number name:@".v.room" to:[Val count:0]]; Code *more = [Code when:[Val compare:s.type with:s.op of:i and:s.end]];
+    [more.body addObject:[Code set:UInt64Number name:@".v.room" to:[Val make:WrapSub of:[AtOnce unsigned:s.end type:s.type] and:[AtOnce unsigned:i type:s.type]]]];
+    MutableArray<Code *> *block = [MutableArray array]; [block addObject:start]; [AtOnce each:first into:block]; [block addObject:[Code set:m name:@".v.bad" to:none]]; [block addObject:[Code set:m name:@".v.any" to:one]];
+    [block addObject:[Swept repeat:[Val compare:m with:NotEqual of:any and:none] body:rounds]]; Code *end = [Code when:isBad]; [end.body addObject:noRoom]; [end.otherwise addObject:start]; [AtOnce each:rest into:end.otherwise];
+    [end.otherwise addObject:[Code set:s.type name:s.i to:[Swept make:s.type op:WrapAdd of:i and:[Val lit:s.type bits:8]]]]; [end.otherwise addObject:noRoom]; [end.otherwise addObject:more]; [block addObject:end];
+    for (Code *x in held) { [self buffer:x.name type:x.type]; }
+    [self buffer:@".v.on" type:m]; [out addObject:noRoom]; [out addObject:more]; [out addObject:[Swept repeat:[Val compare:UInt64Number with:GreaterEqual of:[Swept word:@".v.room"] and:[Val count:8]] body:block]]; [out addObject:c];
+}
+- (MutableArray<Code *> *)walked:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) {
+            Code *new = [Code when:c.values[0]]; MutableArray<Code *> *a = [self walked:c.body]; MutableArray<Code *> *b = [self walked:c.otherwise];
+            [new.body addObjectsFromArray:a]; [new.otherwise addObjectsFromArray:b]; [out addObject:new]; continue;
+        }
+        if (c.kind != WhileCode || ![AtOnce hasLoop:c.body]) { [out addObject:c]; continue; }
+        MutableArray<String *> *others = [MutableArray array]; [AtOnce elsewhere:self.f.body but:c into:others]; String *had = self.why; LaneShape *s = [self shape:c others:others];
+        if (s) { [self joined:s loop:c others:others into:out]; continue; }
+        // the innermost pair says it best
+        String *own = self.why; self.why = @""; MutableArray<Code *> *inside = [self walked:c.body];
+        if (self.why.length == 0) { self.why = had.length > 0 ? had : own; }
+        [out addObject:[Swept repeat:c.values[0] body:inside]];
+    }
+    return out;
+}
++ (Fun *)of:(Fun *)f why:(MutableArray<String *> *)out
+{
+    AtOnce *l = [[AtOnce alloc] init]; l.f = f; l.why = @""; l.buffers = [MutableArray array]; MutableArray<Code *> *body = [l walked:f.body];
+    if (l.buffers.count == 0) { [out addObject:l.why.length > 0 ? l.why : @"there is no loop with another inside it"]; return nil; }
+    Fun *g = [f copied]; g.body = body; [g.buffers addObjectsFromArray:l.buffers]; return g;
+}
+@end

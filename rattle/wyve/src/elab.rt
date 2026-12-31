@@ -4065,14 +4065,6 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
         threads: k.threads, task: k.task, here: k.here, apart: None, lanes: in_lanes, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
-    // a copy with marks is for `wyvec why`, after the program itself was asked
-    if in_lanes && matches!(marks, Marks::None) {
-        if let Err(why) = crate::lanes::lanes(&fun) {
-            let mut m = mistake(line, String::from("the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for"));
-            m.notes.push(why);
-            return Err(vec![m]);
-        }
-    }
     // these are freed where it returns, and it may be stopped before that
     let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.has(&b.name)).map_or(1, |r| r.fields.len() as u64);
     let wide = fun.bufs.iter().any(|b| b.data.is_empty() && !matches!(&b.len, Val::Lit(_, n) if *n <= 4096 / bytes(b)));
@@ -4086,6 +4078,14 @@ fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s
     }
     if !fun.returns_ok() {
         return Err(vec![mistake(line, String::from("a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"))]);
+    }
+    // a copy with marks is for `wyvec why`, after the program itself was asked
+    if in_lanes && matches!(marks, Marks::None) {
+        if let Err(why) = crate::lanes::lanes(&fun) {
+            let mut m = mistake(line, String::from("the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for"));
+            m.notes.push(why);
+            return Err(vec![m]);
+        }
     }
     let product = matrix::product(&fun);
     if fun.accel.is_some() && !matrix::is_sme(&fun) && !matrix::is_scan(&fun) {
