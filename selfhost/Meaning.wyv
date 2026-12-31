@@ -258,6 +258,11 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
 - (void)call:(UInteger)k deep:(UInteger)n count:(UInteger)count;
 /// YES if the function is over
 - (BOOL)act:(UInteger)first deep:(UInteger)n;
+- (void)store:(Act)a;
+- (BOOL)repeat:(Act)a deep:(UInteger)n;
+- (void)givePart:(Act)a;
+- (void)handBack:(Act)a;
+- (void)setUp:(Act)a;
 - (UInt64)value:(UInteger)k;
 - (MemoryPlace)spot:(UInteger)array size:(UInteger)size at:(UInt64)i;
 - (void)lead:(UInteger)array size:(UInteger)size to:(MemoryPlace)l length:(UInt64)n level:(UInteger)level;
@@ -773,69 +778,15 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
         Act a = self.tables.acts[k]; k = a.next; UInteger open = self.pools.count - self.poolBase;
         switch (a.kind) {
             case SetCode: { UInt64 v = [self value:a.a]; if (c.wrong) { return YES; } self.values[self.valueBase + a.slot] = v; break; }
-            case StoreCode: {
-                UInt64 i = [self value:a.a]; UInt64 v = [self value:a.b]; if (c.wrong) { return YES; }
-                MemoryPlace l = [self spot:a.slot size:a.size at:i]; if (c.wrong) { return YES; }
-                if (![self.memory has:l]) { [c trap]; return YES; }
-                [self.memory put:v at:l]; break;
-            }
+            case StoreCode: [self store:a]; break;
             case IfCode: { UInt64 v = [self value:a.a]; if (c.wrong) { return YES; } if ([self act:v != 0 ? a.body : a.otherwise deep:n]) { return YES; } break; }
-            case WhileCode: {
-                BOOL isDone = NO;
-                for (UInteger i = 0; i < n; i++) {
-                    UInt64 v = [self value:a.a]; if (c.wrong) { return YES; }
-                    if (v == 0) { isDone = YES; break; }
-                    if ([self act:a.body deep:n]) { return YES; }
-                }
-                if (!isDone) { self.isLate = YES; return YES; }
-                break;
-            }
+            case WhileCode: if ([self repeat:a deep:n]) { return YES; } break;
             case RetCode: self.back = NothingBack; return YES;
             case GiveCode: { UInt64 v = [self value:a.a]; if (!c.wrong) { self.back = ValueBack; self.backType = a.type; self.backValue = v; } return YES; }
-            case PartCode: {
-                UInt64 off = self.values[self.valueBase + a.from]; UInt64 many = self.values[self.valueBase + a.amount]; UInt64 size = self.sizes[self.sizeBase + a.size]; Pointing p = self.arrays[self.arrayBase + a.slot];
-                if (p.isGone || off > size || many > size - off) { [c trap]; return YES; }
-                self.back = ArrayBack; self.backBlock = p.spot.block; self.backAt = p.spot.at + (Int64)off; self.backValue = many; return YES;
-            }
-            case HandCode: {
-                for (UInteger i = 0; i < a.count; i++) { if (self.arrays[self.arrayBase + self.tables.handed[a.first + i].slot].isGone) { [c trap]; return YES; } }
-                [self.backArrays removeAllObjects]; [self.backMore removeAllObjects]; self.back = ManyBack; self.hasFirst = a.gives;
-                for (UInteger i = 0; i < a.count; i++) {
-                    Handing h = self.tables.handed[a.first + i];
-                    [self.backArrays addObject:(GivenBack){.spot = self.arrays[self.arrayBase + h.slot].spot, .length = self.sizes[self.sizeBase + h.size], .filled = self.values[self.valueBase + h.amount]}];
-                }
-                for (UInteger i = 0; i < a.moreCount; i++) {
-                    Handing h = self.tables.handed[a.moreFirst + i]; UInt64 v = self.values[self.valueBase + h.slot];
-                    if (i == 0 && a.gives) { self.backType = h.type; self.backValue = v; } else { [self.backMore addObject:(PassedOn){.type = h.type, .value = v}]; }
-                }
-                return YES;
-            }
+            case PartCode: [self givePart:a]; return YES;
+            case HandCode: [self handBack:a]; return YES;
             case CallCode: [self send:a.first deep:n]; if (c.wrong || self.isLate) { return YES; } break;
-            case NameCode: {
-                Pointing p = self.arrays[self.arrayBase + a.from]; if (p.isGone || open != a.level) { [c trap]; return YES; }
-                [self lead:a.slot size:a.size to:p.spot length:self.sizes[self.sizeBase + a.fromSize] level:a.level]; break;
-            }
-            case AllocCode: {
-                UInt64 v = [self value:a.a]; if (open != a.level) { [c trap]; }
-                if (c.wrong) { return YES; }
-                Array<UInt64> *none = @[]; [self setDown:a.slot size:a.size length:v cells:none level:a.level]; break;
-            }
-            case BytesCode: {
-                if (open != a.level) { [c trap]; return YES; }
-                MutableArray<UInt64> *cells = [MutableArray array]; for (UInteger i = 0; i < a.count; i++) { [cells addObject:self.tables.bytes[a.first + i]]; }
-                [self setDown:a.slot size:a.size length:cells.count cells:cells level:a.level]; break;
-            }
-            case JoinCode: {
-                MutableArray<UInt64> *cells = [MutableArray array]; [self cells:a.from size:a.fromSize into:cells]; if (!c.wrong) { [self cells:a.with size:a.withSize into:cells]; }
-                if (open != a.level) { [c trap]; }
-                if (c.wrong) { return YES; }
-                [self setDown:a.slot size:a.size length:cells.count cells:cells level:a.level]; break;
-            }
-            case GrowCode: {
-                UInt64 v = self.values[self.valueBase + a.amount]; if (self.sizes[self.sizeBase + a.size] > v) { [c trap]; return YES; }
-                MutableArray<UInt64> *cells = [MutableArray array]; [self cells:a.slot size:a.size into:cells]; if (c.wrong) { return YES; }
-                [self setDown:a.slot size:a.size length:v cells:cells level:a.level]; break;
-            }
+            case NameCode: case AllocCode: case BytesCode: case JoinCode: case GrowCode: [self setUp:a]; break;
             case AssumeCode: if (self.values[self.valueBase + a.slot] > self.values[self.valueBase + a.from]) { [c trap]; return YES; } break;
             case OpenCode: if (open != a.level) { [c trap]; return YES; } [self.pools addObject:self.memory.blocks.count]; break;
             case CloseCode: [self closePool:a]; break;
@@ -844,6 +795,83 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
         if (c.wrong || self.isLate) { return YES; }
     }
     return NO;
+}
+- (void)store:(Act)a
+{
+    Cells *c = self.cells;
+    UInt64 i = [self value:a.a]; UInt64 v = [self value:a.b]; if (c.wrong) { return; }
+    MemoryPlace l = [self spot:a.slot size:a.size at:i]; if (c.wrong) { return; }
+    if (![self.memory has:l]) { [c trap]; return; }
+    [self.memory put:v at:l];
+}
+/// The rounds of a loop. YES if the function is over
+- (BOOL)repeat:(Act)a deep:(UInteger)n
+{
+    Cells *c = self.cells;
+    BOOL isDone = NO;
+    for (UInteger i = 0; i < n; i++) {
+        UInt64 v = [self value:a.a]; if (c.wrong) { return YES; }
+        if (v == 0) { isDone = YES; break; }
+        if ([self act:a.body deep:n]) { return YES; }
+    }
+    if (!isDone) { self.isLate = YES; }
+    return !isDone;
+}
+/// `return [xs subarrayWithRange:…];`
+- (void)givePart:(Act)a
+{
+    Cells *c = self.cells;
+    UInt64 off = self.values[self.valueBase + a.from]; UInt64 many = self.values[self.valueBase + a.amount]; UInt64 size = self.sizes[self.sizeBase + a.size]; Pointing p = self.arrays[self.arrayBase + a.slot];
+    if (p.isGone || off > size || many > size - off) { [c trap]; return; }
+    self.back = ArrayBack; self.backBlock = p.spot.block; self.backAt = p.spot.at + (Int64)off; self.backValue = many;
+}
+/// Gives the arrays that grew back to who passed them, with what else is returned
+- (void)handBack:(Act)a
+{
+    Cells *c = self.cells;
+    for (UInteger i = 0; i < a.count; i++) { if (self.arrays[self.arrayBase + self.tables.handed[a.first + i].slot].isGone) { [c trap]; return; } }
+    [self.backArrays removeAllObjects]; [self.backMore removeAllObjects]; self.back = ManyBack; self.hasFirst = a.gives;
+    for (UInteger i = 0; i < a.count; i++) {
+        Handing h = self.tables.handed[a.first + i];
+        [self.backArrays addObject:(GivenBack){.spot = self.arrays[self.arrayBase + h.slot].spot, .length = self.sizes[self.sizeBase + h.size], .filled = self.values[self.valueBase + h.amount]}];
+    }
+    for (UInteger i = 0; i < a.moreCount; i++) {
+        Handing h = self.tables.handed[a.moreFirst + i]; UInt64 v = self.values[self.valueBase + h.slot];
+        if (i == 0 && a.gives) { self.backType = h.type; self.backValue = v; } else { [self.backMore addObject:(PassedOn){.type = h.type, .value = v}]; }
+    }
+}
+/// A name gets an array: one that is there, or a new one
+- (void)setUp:(Act)a
+{
+    Cells *c = self.cells; UInteger open = self.pools.count - self.poolBase;
+    switch (a.kind) {
+        case NameCode: {
+            Pointing p = self.arrays[self.arrayBase + a.from]; if (p.isGone || open != a.level) { [c trap]; return; }
+            [self lead:a.slot size:a.size to:p.spot length:self.sizes[self.sizeBase + a.fromSize] level:a.level]; break;
+        }
+        case AllocCode: {
+            UInt64 v = [self value:a.a]; if (open != a.level) { [c trap]; }
+            if (c.wrong) { return; }
+            Array<UInt64> *none = @[]; [self setDown:a.slot size:a.size length:v cells:none level:a.level]; break;
+        }
+        case BytesCode: {
+            if (open != a.level) { [c trap]; return; }
+            MutableArray<UInt64> *cells = [MutableArray array]; for (UInteger i = 0; i < a.count; i++) { [cells addObject:self.tables.bytes[a.first + i]]; }
+            [self setDown:a.slot size:a.size length:cells.count cells:cells level:a.level]; break;
+        }
+        case JoinCode: {
+            MutableArray<UInt64> *cells = [MutableArray array]; [self cells:a.from size:a.fromSize into:cells]; if (!c.wrong) { [self cells:a.with size:a.withSize into:cells]; }
+            if (open != a.level) { [c trap]; }
+            if (c.wrong) { return; }
+            [self setDown:a.slot size:a.size length:cells.count cells:cells level:a.level]; break;
+        }
+        case GrowCode: {
+            UInt64 v = self.values[self.valueBase + a.amount]; if (self.sizes[self.sizeBase + a.size] > v) { [c trap]; return; }
+            MutableArray<UInt64> *cells = [MutableArray array]; [self cells:a.slot size:a.size into:cells]; if (c.wrong) { return; }
+            [self setDown:a.slot size:a.size length:v cells:cells level:a.level]; break;
+        }
+        default: break;
+    }
 }
 - (void)closePool:(Act)a
 {
