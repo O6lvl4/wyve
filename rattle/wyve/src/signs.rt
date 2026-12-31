@@ -1,0 +1,88 @@
+//! One question for each place, where a number with a sign says which it is.
+//!
+//! `ys[(UInteger)((x + 1000) / 128)]` asks whether the sum fits, whether what it comes to is below 0, and whether there is such a
+//! place. The last one is enough: a number below 0 is, taken without its sign, larger than any array is long. And a sum with a known
+//! number that does not fit goes round to one far below 0. So these are worked out without a question, and the place tells.
+
+use crate::parallel::WITHIN;
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+const T: Number = Number::Int;
+const L: Number = Number::Int64;
+const WORD: Number = Number::UInt64;
+
+/// `s` with fewer questions, that stops where `s` does.
+pub fn one_question(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => Code::Seq(Box::new(one_question(a)), Box::new(one_question(b))),
+        Code::Set(t, x, e) => Code::Set(*t, x.clone(), within(e)),
+        Code::Store(t, a, n, at, e) => Code::Store(*t, a.clone(), n.clone(), if n == WITHIN { within(at) } else { place(at) }, within(e)),
+        Code::If(c, a, b) => Code::If(within(c), Box::new(one_question(a)), Box::new(one_question(b))),
+        Code::While(c, b) => Code::While(within(c), Box::new(one_question(b))),
+        Code::RetVal(t, e) => Code::RetVal(*t, within(e)),
+        s => s.clone(),
+    }
+}
+
+/// The same for the places in a value.
+fn within(e: &Val) -> Val {
+    let of = |e: &Val| Box::new(within(e));
+    match e {
+        Val::Load(t, a, n, at) if n != WITHIN => Val::Load(*t, a.clone(), n.clone(), Box::new(place(at))),
+        Val::Load(t, a, n, at) => Val::Load(*t, a.clone(), n.clone(), of(at)),
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
+        Val::Neg(t, a) => Val::Neg(*t, of(a)),
+        Val::Math(t, f, a) => Val::Math(*t, *f, of(a)),
+        Val::Conv(f, t, a) => Val::Conv(*f, *t, of(a)),
+        Val::Fma(t, a, b, c) => Val::Fma(*t, of(a), of(b), of(c)),
+        e => e.clone(),
+    }
+}
+
+/// A place of which it is asked whether there is one.
+fn place(e: &Val) -> Val {
+    match e {
+        Val::Conv(T, WORD, a) => Val::Bits(L, WORD, Box::new(Val::Conv(T, L, Box::new(loose(&within(a)))))),
+        Val::Conv(L, WORD, a) => Val::Bits(L, WORD, Box::new(loose(&within(a)))),
+        e => within(e),
+    }
+}
+
+/// How many bits the numbers of a type have besides the sign.
+fn bits_of(t: Number) -> u32 {
+    if t == L { 63 } else { 31 }
+}
+
+/// A sum with a known number from 0 up, without the question whether it fits: if not, it is from the least number to that much more.
+fn sum(e: &Val) -> Option<(Number, u64, Val)> {
+    let Val::Bin(t @ (T | L), Op::Add, a, b) = e else { return None };
+    let known = |k: &Val| match k {
+        Val::Lit(_, k) if *k >> bits_of(*t) == 0 => Some(*k),
+        _ => None,
+    };
+    let k = known(b).or(known(a))?;
+    Some((*t, k, Val::Bin(*t, Op::Wrap, a.clone(), b.clone())))
+}
+
+/// `e` so that where it did not fit it is below 0 now.
+fn loose(e: &Val) -> Val {
+    if let Some((_, _, all)) = sum(e) {
+        return all;
+    }
+    match e {
+        // to divide by a known number leaves what is far below 0 below 0
+        Val::Bin(t, Op::Div, a, d) => match (sum(a), &**d) {
+            (Some((_, k, all)), Val::Lit(_, by)) if *by > 0 && *by >> bits_of(*t) == 0 && k + by <= 1 << bits_of(*t) => {
+                Val::Bin(*t, Op::Div, Box::new(all), d.clone())
+            }
+            _ => e.clone(),
+        },
+        Val::Bin(t, Op::Shr, a, d) => match (sum(a), &**d) {
+            (Some((_, _, all)), Val::Lit(_, _)) => Val::Bin(*t, Op::Shr, Box::new(all), d.clone()),
+            _ => e.clone(),
+        },
+        _ => e.clone(),
+    }
+}
