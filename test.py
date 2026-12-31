@@ -22,6 +22,11 @@ def run(*args, env={}):
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=600, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
+def script(name, *words):
+    """One of the tests that are written in Wyve. They find their files from the root of the repository."""
+    p = subprocess.run([str(a) for a in (WYVEC, "run", f"tests/scripts/{name}.wyv", "--release", "--", *words)], cwd=HERE, capture_output=True, text=True, timeout=600, env={**os.environ, "WYVEC": str(WYVEC)})
+    expect(p.returncode == 0, (p.stdout + p.stderr)[-3000:])
+
 def codes(out): return set(re.findall(r"WVN\d+", out))
 
 def expect(cond, detail=""):
@@ -1220,7 +1225,7 @@ def clangd_reads():
         tool = shutil.which("clangd")
         if tool:
             words = [tool] + (["--enable-config"] if "Apple" in run(tool, "--version")[1] else [])
-            rc, out = run(sys.executable, HERE / "tests/clangd.py", d / "in/game.wyv", "Ball>", *words); expect(rc == 0 and out.split() == ["Ball.wyv", "mistakes:", "0"], out)
+            rc, out = run(WYVEC, "run", HERE / "tests/scripts/clangd.wyv", "--", d / "in/game.wyv", "Ball>", *words); expect(rc == 0 and out.split() == ["Ball.wyv", "mistakes:", "0"], out)
         made[0].write_text("Index:\n"); rc, out = run(WYVEC, "clangd", d); expect(rc == 1 and "there already" in out and made[0].read_text() == "Index:\n", out)
 
 def xcode_project():
@@ -1249,25 +1254,26 @@ def xcode_project():
             records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
             expect(records == set(wanted), records)
             if not lib.exists(): continue
+            editor = d / "editor"; rc, out = run("clang", HERE / "tests/editor.c", "-o", editor); expect(rc == 0, out)
             for f in [d / "saxpy.wyv"] if name == "Sax" else [d / "import/game.wyv", d / "import/Ball.wyv", d / "import/parts/Table.wyv"]:
-                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f, *args); expect(rc == 0 and ".wyv:" not in out, out)
+                rc, out = run(editor, lib, f, *args); expect(rc == 0 and ".wyv:" not in out, out)
             if name == "Game":
-                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{d}/import/game.wyv@Ball>", *args); expect(rc == 0 and "Ball.wyv" in out, out)
+                rc, out = run(editor, lib, f"{d}/import/game.wyv@Ball>", *args); expect(rc == 0 and "Ball.wyv" in out, out)
             if name == "Game":
                 # a loop over numbers or structs is read, with what it goes through and what is in it
                 f = d / "loop.wyv"
                 f.write_text("typedef struct { int k; } B;\n@interface P : Struct\n@property MutableArray<int> *xs;\n@property MutableArray<B> *bs;\n@end\n@implementation P\n"
                              "- (int)one { return 1; }\n- (int)find:(int)x in:(int)y { return x; }\n- (int)go {\n    int a = 0;\n    for (int q in self.xs) { a += q + [self one]; }\n    for (B b in self.bs) { a += b.k; }\n    return [self find:a in:2];\n}\n@end\n")
                 for at, line in [("xs) {", 3), ("q + ", 11), ("one]; }", 7), ("bs) {", 4), ("b.k", 12), ("k; }\n    r", 1), ("find:a", 8)]:
-                    rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"loop.wyv {line}"), (at, out))
+                    rc, out = run(editor, lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"loop.wyv {line}"), (at, out))
                 # an element is known by what the array holds, and a property by its `_name` too
                 f = d / "element.wyv"
                 f.write_text("@interface Ball : Struct\n@property double x;\n@property int hits;\n- (void)moveBy:(double)d;\n@end\n@implementation Ball\n- (void)moveBy:(double)d { self.x += d; _hits += 1; }\n@end\n"
                              "@interface Team : Struct\n@property MutableArray<Ball> *balls;\n@end\n@implementation Team\n- (double)first { return self.balls[0].x; }\n- (void)go { [self.balls[0] moveBy:1]; }\n@end\n"
                              "int main(void) {\n    MutableArray<Ball> *some = [MutableArray array];\n    some[0].hits = 2;\n    MutableArray<int> *xs = [MutableArray array];\n    int y = xs[0] + 1;\n    [xs sort];\n    return y;\n}\n")
                 for at, line in [("_hits", 3), ("x; }", 2), ("moveBy:1", 4), ("hits = 2", 3), ("some[0]", 17), ("xs[0]", 19), ("y;\n}", 20)]:
-                    rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"element.wyv {line}"), (at, out))
-                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@sort]", *args); expect(rc == 0 and "WyveLanguage.h" in out, out)
+                    rc, out = run(editor, lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"element.wyv {line}"), (at, out))
+                rc, out = run(editor, lib, f"{f}@sort]", *args); expect(rc == 0 and "WyveLanguage.h" in out, out)
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
         for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
             rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")
@@ -1614,7 +1620,7 @@ def grammar():
             f.write_text("@interface T\n+ (int)f:(int)a;\n@end\n@implementation T\n+ (int)f:(int)a { " + body + " }\n@end\nint main(void) { return [T f:1]; }\n")
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and said in out, f"{body}: {out}")
     if sys.platform == "darwin":
-        for seed in (1, 2, 3): rc, out = run(sys.executable, HERE / "tests/objc.py", WYVEC, seed, 40); expect(rc == 0, out)
+        for seed in (1, 2, 3): script("statements", seed, 40)
 
 def declaring():
     """Numbers, strings and declarations as Objective-C has them."""
@@ -1674,7 +1680,7 @@ def private():
 def widening():
     """A value gets a wider type without a cast, as in C and with the results of C."""
     rc, out = run(WYVEC, "run", HERE / "tests/widening.wyv"); expect(rc == 0 and out == '3.00000000000000000 0.00000000000000000 3.50000000000000000 1.10000002384185791 1.21000003814697266 1.000000 -2.000000\n14 5000000007 7\n11.00000023841857910 1 0 1\n14.00000000000000000 5000000007 0.400000 2.000000\n3 198 99.000000 1\n1.000000 2.000000 9\n3 4 9\n3.000000 0.33333333333333331 5.000000 0.000000 3.000000 20000000000\n1.000000 4.500000\n', out)
-    rc, out = run(sys.executable, HERE / "tests/widening.py", WYVEC, 1, 200); expect(rc == 0, out)
+    script("widening", 1, 200)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "f.wyv"
         for body, says in [("float g = a;", "`a` is int, but float"), ("float g = d;", "`d` is double"), ("int g = l;", "`l` is Int64"), ("int g = u;", "but int is needed"), ("u = u + a;", "`a` is int"), ("if (u > -1) a = 1;", "never below 0"), ("int g = 1.5;", "not int"), ("a += 1.5;", "not int"),
@@ -1684,7 +1690,7 @@ def widening():
 
 def formats():
     """Widths, flags and hexadecimal numbers in formats, against C's `printf`."""
-    for seed in (1, 2): rc, out = run(sys.executable, HERE / "tests/formats.py", WYVEC, seed, 1200); expect(rc == 0, out)
+    for seed in (1, 2): script("formats", seed, 1200)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "f.wyv"
         for body, code, said in [('Log(@"%5d|%x|%5d|%-4d|", 3, 255, 1 < 2, 7);', 0, "    3|ff|    1|7   |"), ('Log(@"%5@|%-3@|%2@|%4@|", @"a", @"bc", @"long", @"");', 0, "    a|bc |long|    |"), ('String *s = [String stringWithFormat:@"%4@|%-4@|%1@|%2@", @"ab", @"cd", @"efg", @""]; Log(@"%@|%6@", s, s);', 0, "  ab|cd  |efg|  |  ab|cd  |efg|  "),
@@ -1836,11 +1842,8 @@ def forgotten_cases():
             f.write_text(head + in_main("Kind k = KindA; Color c = ColorRed; " + body)); rc, out = run(WYVEC, "check", f); expect(rc == 0 if says is None else rc == 1 and says in out, f"{body}: {rc} {out}")
 
 def nearest_floats():
-    """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d); f = d / "f.wyv"; f.write_text("@interface F\n+ (float)number:(String *)text;\n@end\n@implementation F\n+ (float)number:(String *)text { return [text floatValue]; }\n@end\n")
-        lib = d / ("f.dylib" if sys.platform == "darwin" else "f.so"); rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
-        rc, out = run(sys.executable, HERE / "tests/floats.py", lib, 60000); expect(rc == 0, out)
+    """`doubleValue` and `floatValue` round once: right between two numbers, the last digits decide. Against C's `strtod` and `strtof`. Also `sort`, and `csvsum` on a table made at random."""
+    script("reading", 7, 60000)
 
 def rounded_once():
     """`%g` and `%.16g` round the number itself: not one that was rounded before, and to no fewer digits below a power of ten. Against C's."""
@@ -3547,20 +3550,13 @@ RETURNED = [("return [T b:8].k;", "8\n"), ("return [[[T b:5] next] next].k;", "7
     ('Log(@"%.1f %d", [T b:2].x, [T b:3].k); return 0;', "2.0 3\n0\n")]
 
 def data():
-    """Numbers and sorting against Python, dictionaries, and a tool that uses all of it."""
+    """Dictionaries and sorting, and a tool that uses both."""
     with tempfile.TemporaryDirectory() as d:
-        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/data.wyv", "-o", d / "data.dylib"); expect(rc == 0, out)
-        rc, out = run(sys.executable, HERE / "tests/data.py", d / "data.dylib", 7, 5); expect(rc == 0, out)
-        shutil.copy(HERE / "tests/data.wyv", d); (d / "m.wyv").write_text('#import "data.wyv"\nint main(void) { int n = [Data words:@"the cat and the dog and the bird"]; int k = [Data kinds]; Log(@"%d %d %d", n, k, [Data grown:5000]); return 0; }')
+        d = Path(d); shutil.copy(HERE / "tests/data.wyv", d); (d / "m.wyv").write_text('#import "data.wyv"\nint main(void) { int n = [Data words:@"the cat and the dog and the bird"]; int k = [Data kinds]; Log(@"%d %d %d", n, k, [Data grown:5000]); return 0; }')
         rc, out = run(WYVEC, "run", d / "m.wyv")
         expect(rc == 0 and out == "and=2 bird=1 cat=1 dog=1 the=3 \ncat dog bird and the \n3.000000 -6.000000 0.000000 x -15\n1 0.000000 1.000000 2\n3 2 1876\n", out)
         rc, out = run(WYVEC, "exe", EX / "csvsum.wyv", "-o", d / "csvsum"); expect(rc == 0, out)
-        import random
-        r = random.Random(5); names = [f"n{i}" for i in range(3000)] + ['"Tokyo, Japan"', "大阪", ""]
-        for end in ("\n", "\r\n"):
-            (d / "t.csv").write_text("id,region,note,amount" + end + "".join(f'{i},{r.choice(names)},"a, b",{r.random() * 1000 - 300:.2f}{end}' for i in range(20000)), newline="")
-            a, b = run(d / "csvsum", d / "t.csv", "region", "amount"), run(sys.executable, HERE / "tests/csvsum.py", d / "t.csv", "region", "amount")
-            expect(a[0] == 0 and a == b, a[1][:300] + "\n--\n" + b[1][:300])
+        (d / "t.csv").write_text("id,region,note,amount\n1,x,y,2.5\n")
         expect(run(d / "csvsum", d / "t.csv", "region", "none") == (1, "there is no column none\n"))
 
 def why():
@@ -4248,11 +4244,9 @@ WAYS_OUT = [
 tests["exit, fmod and random numbers"] = ways_out
 def exact_math():
     """The functions of numbers that came later are less than one unit in the last place off."""
-    sys.path.insert(0, str(HERE / "tests")); import exact_math as m
+    script("numbers")
     with tempfile.TemporaryDirectory() as d:
-        f, lib = Path(d) / "m.wyv", Path(d) / ("m.dylib" if sys.platform == "darwin" else "m.so"); f.write_text(m.source())
-        rc, out = run(WYVEC, "lib", f, "-o", lib); expect(rc == 0, out)
-        bad = m.failures(lib); expect(not bad, f"{len(bad)}: {bad[:4]}")
+        f = Path(d) / "m.wyv"
         f.write_text(in_main('Log(@"%d %.3f", (int)hypotf(3.0f, 4.0f), log2(8.0)); double x = hypot(1.0);')); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "takes two numbers" in out, out)
 tests["asin, sinh, log2 and others, against 50 digits"] = exact_math
 ENUM_TOP = 'typedef enum : int { KindA, KindB } Kind;\ntypedef enum : int { ColorRed, ColorBlue } Color;\n@interface P : Struct\n@property Kind kind;\n@property (nonatomic) Color color, other;\n@end\n@implementation P\n@end\n@interface T\n+ (int)f:(Kind)k and:(Color)c;\n@end\n@implementation T\n+ (int)f:(Kind)k and:(Color)c { BODY return k + c; }\n@end\n'
@@ -4780,20 +4774,8 @@ CHOSEN = [('Log(@"%d", d[i > 0 ? @"a" : @"b"]);', 0, '1\n'),
           ('while (d[i > 0 ? a : z] > 0) { i--; }', 1, 'give this a name first')]
 tests["keys by choice"] = chosen_keys
 def foundation_lines():
-    """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
-    sys.path.insert(0, str(HERE / "tests")); from foundation import DONE, MISSING
-    # many go into one program; what brings types of its own does not
-    plain = [w for w in DONE if not w[4]]; jobs = [plain[i::4] for i in range(4)] + [[w] for w in DONE + MISSING if w[4] or w in MISSING]
-    with tempfile.TemporaryDirectory() as d:
-        def one(k):
-            job = jobs[k]; at = Path(d) / str(k); at.mkdir(); (at / "in.txt").write_text("file\n"); f = at / "a.wyv"; names = [f"+ (int)p{i}" for i in range(len(job))]
-            f.write_text(job[0][4] + "@interface Lines\n" + "".join(f"{n};\n" for n in names) + "@end\n@implementation Lines\n" + "".join(f"{n}\n{{\n    @autoreleasepool {{\n        {w[2]}\n    }}\n    return 0;\n}}\n" for n, w in zip(names, job))
-                         + "@end\nint main(void) {\n" + "".join(f'    if ([Lines p{i}] != 0) {{ return 1; }} Log(@"\\n=end");\n' for i in range(len(job))) + "    return 0;\n}\n")
-            p = subprocess.run([WYVEC, "run", f], cwd=at, capture_output=True, text=True); said = p.stdout.split("\n=end\n")
-            if job[0] in MISSING: return expect(p.returncode != 0 or said[0].strip() != job[0][3].strip(), f"{job[0][1]} works by now")
-            expect(p.returncode == 0, f"{[w[1] for w in job][:3]}: {(p.stdout + p.stderr)[-600:]}")
-            for w, out in zip(job, said): expect(out.strip() == w[3].strip(), f"{w[0]}: {w[1]}: {out[:300]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(jobs))))
+    """Each of the lines in `tests/foundation.txt`. What is missing there must not work by now, or it belongs with the others."""
+    script("foundation")
 tests["what Foundation has"] = foundation_lines
 def second_names():
     """`Array<int> *b = a;` is another name for `a`, and `[FileManager defaultManager]` one for `File`."""

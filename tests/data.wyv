@@ -1,4 +1,4 @@
-// Dictionaries, sorting and numbers in text. Tested by `data` in test.py, against Python.
+// Dictionaries, sorting and numbers in text. Tested by `data` in test.py.
 
 @interface Data
 + (double)number:(String *)text;

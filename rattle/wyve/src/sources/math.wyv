@@ -147,7 +147,7 @@
 
 // The rest is for `double`s, without a branch for what is usual, so that a loop with it can go on vectors, and right to one
 // unit in the last place. The polynomials are the best ones for their ranges, and the tables are what they say, both
-// worked out with 400 bits by `bench/math/make.py`.
+// worked out with 400 bits by `bench/math/make.wyv`.
 
 + (double)power:(double)k
 {
