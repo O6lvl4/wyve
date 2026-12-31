@@ -1114,7 +1114,7 @@
     for (Stmt *s in body) { [self statement:s out:out]; if (p.mistakes.count > 0) { return; } }
     [scope forget:before];
 }
-- (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; Nested *n = self.nested; n.scope = self.scope; }
+- (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; }
 + (void)mapAll:(Flat *)p
 {
     // where it stays there is no property for it
