@@ -135,6 +135,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
+      # each says something else
+      fail-fast: false
       matrix:
         include:
           - part: passes
@@ -148,7 +150,7 @@ jobs:
             compare: python3 selfhost/compare.py tokens packages loads joined passes exprs modules out/dump 1 1500 && python3 selfhost/funs.py - out/dump wyvec
           - part: text
             programs: wyvec whole
-            compare: python3 selfhost/whole.py whole out/dump wyvec bin/wyvec
+            compare: bin/wyvec exe selfhost/scripts/whole.wyv -o compare && ./compare whole out/dump wyvec bin/wyvec
     name: selfhost ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4

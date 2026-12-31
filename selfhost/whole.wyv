@@ -1,4 +1,4 @@
-// Reads what `dump module` writes, all definitions of a program and how it is to be cut, and writes the text of each piece for LLVM. `whole.py` holds that
+// Reads what `dump module` writes, all definitions of a program and how it is to be cut, and writes the text of each piece for LLVM. `scripts/whole.wyv` holds that
 // against what `emit.rt` makes of the same. Where something is not written in Wyve yet, it says `later` for the piece.
 
 #import "Lexer.wyv"
