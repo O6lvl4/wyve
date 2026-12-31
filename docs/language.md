@@ -1567,6 +1567,54 @@ It has what an `NSDate` has: `dateWithTimeIntervalSince1970:`, `timeIntervalSinc
 Foundation does not. There are no other formats and no time zones yet. The clock of a date can be set back while a program runs: `ProcessInfo.systemUptime` only goes
 forward, and is better to measure how long something takes.
 
+`JSON` reads and writes [JSON](https://www.rfc-editor.org/rfc/rfc8259). There is no `id`, so a value of it is an object that says what it is:
+
+```objc
+Result<JSON *> *r = [JSON JSONWithString:text];
+if (!r.ok) {
+    JSONError e = [JSON errorInString:text];
+    Log(@"line %zu, column %zu: %@", e.line, e.column, e.reason);   // line 1, column 17: `,` or `}` is expected here
+    return 1;
+}
+JSON *user = r.value;
+Result<String *> *name = [user stringForKey:@"name"];               // or `NotFound`, or `WrongType` if it is no string
+Result<JSON *> *city = [user valueForKeyPath:@"address.city"];
+
+JSON *out = [JSON object];
+[out setString:@"Ann" forKey:@"name"];
+JSON *list = [JSON array];
+[list addValue:[JSON valueWithDouble:1.5]];
+[out setValue:list forKey:@"list"];
+Log(@"%@", [out JSONString]);                                       // {"name":"Ann","list":[1.5]}
+```
+
+| | |
+|---|---|
+| `type` | `JSONTypeNull`, `JSONTypeBool`, `JSONTypeNumber`, `JSONTypeString`, `JSONTypeArray` or `JSONTypeObject` |
+| `asString`, `asInteger`, `asDouble`, `asBool` | A `Result` with what it is, or `WrongType` |
+| `valueForKey:`, `stringForKey:`, `integerForKey:`, `doubleForKey:`, `boolForKey:` | The same for what an object has under a key, or `NotFound` |
+| `valueAtIndex:`, `count`, `allValues`, `allKeys` | What is in an array or an object. The keys are in the order of the text |
+| `[JSON null]`, `[JSON array]`, `[JSON object]`, `valueWithString:`, `valueWithInteger:`, `valueWithDouble:`, `valueWithBool:` | New ones |
+| `addValue:`, `setValue:forKey:`, `setString:forKey:`, `setInteger:forKey:`, `setDouble:forKey:`, `setBool:forKey:`, `removeValueForKey:` | Change it. `NO` if it is no array, or no object, or has no such key |
+| `JSONString`, `stringWithOptions:` | The text, with `JSONWritingPrettyPrinted`, `JSONWritingSortedKeys`, or both by a <code>&#124;</code> between them |
+
+- A text that is no JSON gives `NotValid`, and one with more than 512 arrays and objects in each other `TooComplex`. Comments, a comma behind the last value, bytes that are no UTF-8 and half a
+  surrogate pair, as `"\ud800"`, are no JSON.
+- A number stays as it was written, so a large one is written again with all its digits. `integerForKey:` is for whole numbers that fit an `Integer`, `3.0` among them; others are `WrongType`.
+- Of a key that is there more than once the last one counts, as in JavaScript.
+- JSON has no infinity: `valueWithDouble:` makes `null` of that, and of what is no number.
+
+What is read stays until a pool ends, as all objects do. So a loop that reads many texts needs one of its own, or it keeps them all:
+
+```objc
+for (String *line in lines) {
+    @autoreleasepool {
+        Result<JSON *> *r = [JSON JSONWithString:line];
+        if (r.ok) { sum += [[r.value integerForKey:@"id"] valueOr:0]; }
+    }
+}
+```
+
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
 
