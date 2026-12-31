@@ -1,0 +1,231 @@
+// Programs made at random that keep dates and names, write them as JSON and Base64, read them again, and look for the dates in the text with a pattern.
+// The calendar, the escapes and the Base64 here are written another way than in the library, so that a mistake is not made twice.
+
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// A moment as a calendar shows it
+@interface Shown : Struct
+@property Integer year;
+@property Integer month;
+@property Integer day;
+@property Integer hour;
+@property Integer minute;
+@property Integer second;
+@end
+@implementation Shown
+@end
+
+@interface Almanac
++ (BOOL)isLeap:(Integer)year;
++ (Integer)daysIn:(Integer)month of:(Integer)year;
+/// Counted day by day, or nearly
++ (Shown)at:(Integer)seconds;
++ (String *)two:(Integer)n;
+/// `format` has the letters of a `DateFormatter`; `zone` is in seconds
++ (String *)text:(Integer)seconds as:(String *)format zone:(Integer)zone;
+@end
+@implementation Almanac
++ (BOOL)isLeap:(Integer)year { return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0; }
++ (Integer)daysIn:(Integer)month of:(Integer)year { if (month == 2) { return [Almanac isLeap:year] ? 29 : 28; } return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31; }
++ (Shown)at:(Integer)seconds
+{
+    Integer left = seconds % 86400; if (left < 0) { left += 86400; } Integer days = (seconds - left) / 86400; Shown s; s.year = 1970; s.month = 1;
+    while (days < 0) { s.year -= 1; days += [Almanac isLeap:s.year] ? 366 : 365; }
+    while (days >= ([Almanac isLeap:s.year] ? 366 : 365)) { days -= [Almanac isLeap:s.year] ? 366 : 365; s.year += 1; }
+    while (days >= [Almanac daysIn:s.month of:s.year]) { days -= [Almanac daysIn:s.month of:s.year]; s.month += 1; }
+    s.day = days + 1; s.hour = left / 3600; s.minute = left / 60 % 60; s.second = left % 60; return s;
+}
++ (String *)two:(Integer)n { return n < 10 ? [String stringWithFormat:@"0%zd", n] : [String stringWithFormat:@"%zd", n]; }
++ (String *)text:(Integer)seconds as:(String *)format zone:(Integer)zone
+{
+    Shown s = [Almanac at:seconds + zone]; Integer far = zone < 0 ? -zone : zone; String *sign = zone < 0 ? @"-" : @"+"; String *out = format;
+    // the longest first, and nothing that is put in has one of these letters
+    out = [out stringByReplacingOccurrencesOfString:@"'at'" withString:@"#"];
+    out = [out stringByReplacingOccurrencesOfString:@"yyyy" withString:[String stringWithFormat:@"%zd", s.year]]; out = [out stringByReplacingOccurrencesOfString:@"yy" withString:[Almanac two:s.year % 100]];
+    out = [out stringByReplacingOccurrencesOfString:@"MM" withString:[Almanac two:s.month]]; out = [out stringByReplacingOccurrencesOfString:@"M" withString:[String stringWithFormat:@"%zd", s.month]];
+    out = [out stringByReplacingOccurrencesOfString:@"dd" withString:[Almanac two:s.day]]; out = [out stringByReplacingOccurrencesOfString:@"d" withString:[String stringWithFormat:@"%zd", s.day]];
+    out = [out stringByReplacingOccurrencesOfString:@"HH" withString:[Almanac two:s.hour]]; out = [out stringByReplacingOccurrencesOfString:@"H" withString:[String stringWithFormat:@"%zd", s.hour]];
+    out = [out stringByReplacingOccurrencesOfString:@"mm" withString:[Almanac two:s.minute]]; out = [out stringByReplacingOccurrencesOfString:@"ss" withString:[Almanac two:s.second]];
+    String *near = [String stringWithFormat:@"%@%@", [Almanac two:far / 3600], [Almanac two:far / 60 % 60]];
+    out = [out stringByReplacingOccurrencesOfString:@"xxx" withString:[String stringWithFormat:@"%@%@:%@", sign, [Almanac two:far / 3600], [Almanac two:far / 60 % 60]]];
+    out = [out stringByReplacingOccurrencesOfString:@"Z" withString:[sign stringByAppendingString:near]];
+    return [out stringByReplacingOccurrencesOfString:@"#" withString:@"at"];
+}
+@end
+
+@interface Coded
+/// As it stands between quotes in JSON, and in a source of Wyve
++ (String *)json:(String *)s;
++ (String *)source:(String *)s;
+/// Bit by bit
++ (String *)base64:(String *)s;
+@end
+@implementation Coded
++ (String *)json:(String *)s { String *a = [s stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]; a = [a stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""]; a = [a stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"]; return [a stringByReplacingOccurrencesOfString:@"\t" withString:@"\\t"]; }
++ (String *)source:(String *)s { return [Coded json:s]; }
++ (String *)base64:(String *)s
+{
+    String *letters = @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; MutableString *out = [MutableString string]; UInteger bits = s.length * 8;
+    for (UInteger i = 0; i < bits; i += 6) {
+        UInteger n = 0; for (UInteger k = i; k < i + 6; k++) { n *= 2; if (k < bits) { n += ((UInteger)s[k / 8] >> (7 - k % 8)) % 2; } }
+        [out appendString:[letters substringWithRange:MakeRange(n, 1)]];
+    }
+    while (out.length % 4 != 0) { [out appendString:@"="]; }
+    return [out copy];
+}
+@end
+
+typedef enum { WriteRecord, TextRecord, ReadRecord, ShiftRecord, JSONRecord, AgainRecord, FindRecord, TurnRecord, BytesRecord, KeyRecord, DropRecord, LoopRecord, EarlyRecord, NameRecord } RecordKind;
+
+@interface RecordStep : Object
+@property RecordKind kind;
+@property UInteger i;
+@property UInteger j;
+@property Integer n;
+@property Integer zone;
+@property (copy) String *text;
+@property (strong) MutableArray<RecordStep *> *body;
+- (instancetype)init;
+@end
+@implementation RecordStep
+- (instancetype)init { self.text = @""; self.body = [MutableArray array]; return self; }
+@end
+
+@interface Records : Object
+@property (strong) Chance *r;
+@property (strong) MutableArray<Integer> *dates;
+@property (strong) MutableArray<String *> *names;
+@property UInteger loops;
+/// The dictionary: what was put under each key
+@property (strong) MutableArray<String *> *keys;
+@property (strong) MutableArray<Integer> *values;
+@property (strong) MutableArray<String *> *said;
+@property (strong) MutableArray<String *> *methods;
+@property (strong) MutableArray<String *> *wanted;
+- (instancetype)init;
++ (Records *)seed:(UInteger)seed;
+- (Integer)moment;
+- (String *)name;
+- (RecordStep *)step:(UInteger)deep;
+- (void)write:(RecordStep *)s into:(MutableString *)out;
+- (void)run:(RecordStep *)s;
+- (void)say:(String *)s;
+- (String *)whole;
+/// Every `yyyy-MM-dd` in it as `dd.MM.yyyy`
+- (String *)turned:(String *)s;
+- (void)method;
+- (String *)program;
+- (String *)prints;
+@end
+@implementation Records
+- (instancetype)init { self.methods = [MutableArray array]; self.wanted = [MutableArray array]; return self; }
++ (Records *)seed:(UInteger)seed { Records *t = [[Records alloc] init]; t.r = [Chance seed:seed]; return t; }
+- (Integer)moment
+{
+    // from 1900 to 2099, often near the end of February or of a year
+    Integer day = -25567 + (Integer)[self.r below:73048]; UInteger how = [self.r below:4];
+    if (how < 2) { Shown s = [Almanac at:day * 86400]; while (!(s.day == 28 && s.month == 2) && !(s.day == 31 && s.month == 12)) { day += 1; s = [Almanac at:day * 86400]; } day += (Integer)[self.r below:3]; }
+    return day * 86400 + ([self.r in:20] ? 86399 : [self.r in:20] ? 0 : (Integer)[self.r below:86400]);
+}
+- (String *)name
+{
+    UInteger n = [self.r below:7]; MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < n; i++) { [out appendString:[self.r pick:@[@"a", @"b", @"Zed", @" ", @"\"", @"\\", @"\n", @"\t", @"é", @"東", @"😀", @"1999-12-31", @"x"]]]; }
+    return [out copy];
+}
+- (RecordStep *)step:(UInteger)deep
+{
+    RecordStep *s = [[RecordStep alloc] init]; Array<RecordKind> *all = @[WriteRecord, TextRecord, ReadRecord, ShiftRecord, JSONRecord, AgainRecord, FindRecord, TurnRecord, BytesRecord, KeyRecord, DropRecord, EarlyRecord, NameRecord, TextRecord, ReadRecord];
+    s.kind = deep < 2 && [self.r in:20] ? LoopRecord : all[[self.r below:all.count]]; s.i = [self.r below:9]; s.j = [self.r below:9]; Array<Integer> *zones = @[0, 0, 32400, -18000, 20700, -12600, 50400]; s.zone = zones[[self.r below:zones.count]];
+    switch (s.kind) {
+        case WriteRecord: s.n = [self moment]; s.text = [self name]; break;
+        case NameRecord: s.text = [self name]; break;
+        case TextRecord: s.text = [self.r pick:@[@"yyyy-MM-dd HH:mm:ss", @"dd/MM/yy 'at' H:mm", @"M/d/yyyy", @"yyyyMMddHHmmss", @"yyyy-MM-dd HH:mm:ss Z", @"HH:mm:ssxxx"]]; break;
+        case ReadRecord: s.n = [self moment]; s.text = [self.r pick:@[@"yyyy-MM-dd HH:mm:ss", @"d.M.yyyy H:mm:ss", @"yyyyMMddHHmmss", @"yyyy-MM-dd HH:mm:ssxxx", @"ss:mm:HH dd-MM-yyyy Z"]]; break;
+        case ShiftRecord: { Array<Integer> *by = @[1, -1, 86400, -86400, 31536000, 2678400, -3601]; s.n = by[[self.r below:by.count]] * (1 + (Integer)[self.r below:3]); break; }
+        case LoopRecord: { s.n = 1 + (Integer)[self.r below:3]; UInteger many = 1 + [self.r below:4]; for (UInteger i = 0; i < many; i++) { RecordStep *t = [self step:deep + 1]; [s.body addObject:t]; } break; }
+        default: break;
+    }
+    return s;
+}
+- (void)write:(RecordStep *)s into:(MutableString *)out
+{
+    switch (s.kind) {
+        case WriteRecord: [out appendFormat:@"[b.dates addObject:[Date dateWithTimeIntervalSince1970:%zd]]; [b.names addObject:@\"%@\"];\n", s.n, [Coded source:s.text]]; return;
+        case NameRecord: [out appendFormat:@"{ UInteger i = %zu %% b.names.count; b.names[i] = [b.names[i] stringByAppendingString:@\"%@\"]; }\n", s.i, [Coded source:s.text]]; return;
+        case TextRecord: [out appendFormat:@"Print(@\"%%@|\", [T text:b.dates[%zu %% b.dates.count] as:@\"%@\" zone:%zd]);\n", s.i, s.text, s.zone]; return;
+        case ReadRecord: [out appendFormat:@"b.dates[%zu %% b.dates.count] = [T date:@\"%@\" as:@\"%@\" zone:%zd];\n", s.i, [Almanac text:s.n as:s.text zone:s.zone], s.text, s.zone]; return;
+        case ShiftRecord: [out appendFormat:@"{ UInteger i = %zu %% b.dates.count; b.dates[i] = [b.dates[i] dateByAddingTimeInterval:%zd]; Print(@\"%%lld|\", (Int64)b.dates[i].timeIntervalSince1970); }\n", s.i, s.n]; return;
+        case JSONRecord: [out appendString:@"Print(@\"%@|\", [T whole:b]);\n"]; return;
+        case AgainRecord: [out appendString:@"[T read:[T whole:b] into:b];\n"]; return;
+        case FindRecord: [out appendString:@"[T find:[T whole:b]];\n"]; return;
+        case TurnRecord: [out appendString:@"[T turn:[T whole:b]];\n"]; return;
+        case BytesRecord: [out appendFormat:@"[T bytes:b.names[%zu %% b.names.count] of:b];\n", s.i]; return;
+        case KeyRecord: [out appendFormat:@"by[b.names[%zu %% b.names.count]] = b.dates[%zu %% b.dates.count];\n", s.i, s.j]; return;
+        case DropRecord: [out appendFormat:@"if (b.dates.count > 1) { UInteger i = %zu %% b.dates.count; [b.dates removeObjectAtIndex:i]; [b.names removeObjectAtIndex:i]; }\n", s.i]; return;
+        case EarlyRecord: [out appendFormat:@"{ Date p = b.dates[%zu %% b.dates.count]; Date q = b.dates[%zu %% b.dates.count]; Print(@\"%%@ %%d|\", [p earlierDate:q].description, (int)[p compare:q]); }\n", s.i, s.j]; return;
+        case LoopRecord: self.loops += 1; { UInteger k = self.loops; [out appendFormat:@"for (int k%zu = 0; k%zu < %zd; k%zu++) { @autoreleasepool {\n", k, k, s.n, k]; } for (RecordStep *t in s.body) { [self write:t into:out]; } [out appendString:@"} }\n"]; return;
+    }
+}
+- (void)say:(String *)s { [self.said addObject:s]; }
+- (String *)whole
+{
+    MutableString *out = [MutableString string]; [out appendFormat:@"{\"count\":%zu,\"all\":[", self.dates.count];
+    for (UInteger i = 0; i < self.dates.count; i++) { [out appendFormat:@"%@{\"at\":\"%@\",\"name\":\"%@\"}", i > 0 ? @"," : @"", [Almanac text:self.dates[i] as:@"yyyy-MM-ddTHH:mm:ss" zone:0], [Coded json:self.names[i]]]; }
+    [out appendString:@"]}"]; return [out copy];
+}
+- (String *)turned:(String *)s
+{
+    MutableString *out = [MutableString string]; UInteger i = 0;
+    while (i < s.length) {
+        BOOL is = i + 10 <= s.length; for (UInteger k = 0; is && k < 10; k++) { Byte c = s[i + k]; is = k == 4 || k == 7 ? c == '-' : c >= '0' && c <= '9'; }
+        if (is) { [out appendFormat:@"%@.%@.%@", [s substringWithRange:MakeRange(i + 8, 2)], [s substringWithRange:MakeRange(i + 5, 2)], [s substringWithRange:MakeRange(i, 4)]]; i += 10; }
+        else { [out appendString:[s substringWithRange:MakeRange(i, 1)]]; i += 1; }
+    }
+    return [out copy];
+}
+- (void)run:(RecordStep *)s
+{
+    UInteger many = self.dates.count; UInteger i = many > 0 ? s.i % many : 0; UInteger j = many > 0 ? s.j % many : 0;
+    switch (s.kind) {
+        case WriteRecord: [self.dates addObject:s.n]; [self.names addObject:s.text]; return;
+        case NameRecord: { String *t = [self.names[i] stringByAppendingString:s.text]; self.names[i] = t; return; }
+        case TextRecord: [self say:[Almanac text:self.dates[i] as:s.text zone:s.zone]]; [self say:@"|"]; return;
+        case ReadRecord: self.dates[i] = s.n; return;
+        case ShiftRecord: self.dates[i] += s.n; [self say:[String stringWithFormat:@"%zd|", self.dates[i]]]; return;
+        case JSONRecord: [self say:[self whole]]; [self say:@"|"]; return;
+        case AgainRecord: return;
+        case FindRecord: { String *w = [self whole]; UInteger n = 0; String *t = [self turned:w]; for (UInteger k = 2; k + 3 < t.length; k++) { if (t[k] == '.' && t[k + 3] == '.') { n += 1; } } [self say:[String stringWithFormat:@"%zu|", n]]; return; }
+        case TurnRecord: [self say:[self turned:[self whole]]]; [self say:@"|"]; return;
+        case BytesRecord: { String *w = [self.names[i] stringByAppendingString:[self whole]]; [self say:[String stringWithFormat:@"%zu %@|", w.length, [Coded base64:w]]]; return; }
+        case KeyRecord: {
+            for (UInteger k = 0; k < self.keys.count; k++) { if ([self.keys[k] isEqualToString:self.names[i]]) { self.values[k] = self.dates[j]; return; } }
+            [self.keys addObject:self.names[i]]; [self.values addObject:self.dates[j]]; return;
+        }
+        case DropRecord: if (many > 1) { [self.dates removeObjectAtIndex:i]; [self.names removeObjectAtIndex:i]; } return;
+        case EarlyRecord: {
+            Integer p = self.dates[i]; Integer q = self.dates[j]; [self say:[Almanac text:p < q ? p : q as:@"yyyy-MM-dd HH:mm:ss" zone:0]]; [self say:p < q ? @" +0000 -1|" : p > q ? @" +0000 1|" : @" +0000 0|"]; return;
+        }
+        case LoopRecord: for (Integer k = 0; k < s.n; k++) { for (RecordStep *t in s.body) { [self run:t]; } } return;
+    }
+}
+- (void)method
+{
+    self.dates = [MutableArray array]; self.names = [MutableArray array]; self.keys = [MutableArray array]; self.values = [MutableArray array]; self.said = [MutableArray array]; MutableString *out = [MutableString string]; UInteger steps = 6 + [self.r below:12];
+    RecordStep *first = [[RecordStep alloc] init]; first.n = [self moment]; first.text = [self name]; [self write:first into:out]; [self run:first];
+    for (UInteger i = 0; i < steps; i++) { RecordStep *s = [self step:0]; [self write:s into:out]; [self run:s]; }
+    [self say:[self whole]]; for (UInteger k = 0; k < self.keys.count; k++) { [self say:[String stringWithFormat:@"|%@=%zd", self.keys[k], self.values[k]]]; }
+    MutableString *said = [MutableString string]; for (String *s in self.said) { [said appendString:s]; } [self.methods addObject:[out copy]]; [self.wanted addObject:[said copy]];
+}
+- (String *)program
+{
+    for (UInteger i = 0; i < 20; i++) { @autoreleasepool { [self method]; } }
+    MutableString *out = [MutableString string]; [out appendString:[Programs read:@"tests/scripts/records.txt"]]; [out appendString:@"@interface Tried\n"];
+    for (UInteger i = 0; i < self.methods.count; i++) { [out appendFormat:@"+ (void)go%zu;\n", i]; }
+    [out appendString:@"@end\n@implementation Tried\n"];
+    for (UInteger i = 0; i < self.methods.count; i++) { [out appendFormat:@"+ (void)go%zu\n{\nBook *b = [Book new]; MutableDictionary<String *, Date> *by = [MutableDictionary dictionary];\n%@[T end:b by:by];\n}\n", i, self.methods[i]]; }
+    [out appendString:@"@end\nint main(void)\n{\n"]; for (UInteger i = 0; i < self.methods.count; i++) { [out appendFormat:@"    @autoreleasepool { [Tried go%zu]; }\n", i]; }
+    [out appendString:@"    return 0;\n}\n"]; return [out copy];
+}
+- (String *)prints { MutableString *out = [MutableString string]; for (String *l in self.wanted) { [out appendFormat:@"%@\n", l]; } return [out copy]; }
+@end
