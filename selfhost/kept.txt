@@ -614,7 +614,7 @@ error: a dictionary is written `MutableDictionary<int> *`
 //////// small.txt 208 1
 error: `a` is already defined
   --> @/a.wyv:4
-//////// small.txt 209 152
+//////// small.txt 209 too long
 //////// small.txt 210 3
 unsupported: another string for `s` from inside this @autoreleasepool
   --> @/a.wyv:1
@@ -1406,7 +1406,9 @@ error: `YES` and `NO` have no order; there is `==` and `!=`
 //////// small.txt 507 3
 unsupported: looking for a `P`: a struct has no order and no equality of its own; go through the array
   --> @/a.wyv:2
-//////// small.txt 508 1
+//////// small.txt 508 0
+T_f_y_s_count_: x[0..3] = 0 0 0 0  checksum = 0
+T_f_y_s_count_: y[0..3] = 1 1.5 2 2.5  checksum = 262912
 //////// small.txt 509 3
 unsupported: looking for a `P`: a struct has no order and no equality of its own; go through the array
   --> @/a.wyv:2
@@ -1562,7 +1564,7 @@ error: `a` is `const`
 error: a `-` method belongs to a struct: `@interface P : Struct`, or use `+`
   --> @/a.wyv:2
 //////// small.txt 566 0
-T_f_y_count_: @vectorize(require) honored by LLVM: width 4, interleave 4
+T_f_y_count_: @vectorize(require) honored by LLVM
 T_f_y_count_: y[0..3] = 0 0.75 2 3.75  checksum = 8.96093e+07
 //////// small.txt 567 0
 //////// small.txt 568 0
@@ -2897,10 +2899,7 @@ note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width 
 //////// small.txt 1043 1
 error: this takes a `Thing`: give a variable that has one, so that it is known who closes it
   --> @/a.wyv:28
-//////// small.txt 1044 1
-wyvec: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang failed:
-ld: library 'things' not found
-clang: error: linker command failed with exit code 1 (use -v to see invocation)
+//////// small.txt 1044 unlinked
 //////// small.txt 1045 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 1046 1
@@ -2973,10 +2972,10 @@ note: ask first: `if (!h.ok) { return; }`, or `if (h.ok) { … }`, or take `[h v
 //////// small.txt 1073 0
 3 n2 n1
 //////// small.txt 1074 0
-Saxpy_saxpy_x_y_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
+Saxpy_saxpy_x_y_count_: @vectorize(require) honored by LLVM
 Saxpy_saxpy_x_y_count_: y[0..3] = 4 5.5 7 8.5  checksum = 789760
 //////// small.txt 1075 0
-Tuned_scale_x_y_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
+Tuned_scale_x_y_count_: @vectorize(require) honored by LLVM
 Tuned_scale_x_y_count_: y[0..3] = 2 3 4 5  checksum = 525824
 //////// small.txt 1076 stops
 wyvec: the program was stopped by one of its run-time checks
@@ -3011,7 +3010,7 @@ note: a method of `A` changes it as `_n`
 //////// small.txt 1086 0
 3
 //////// small.txt 1087 0
-Saxpy_saxpy_x_y_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
+Saxpy_saxpy_x_y_count_: @vectorize(require) honored by LLVM
 Saxpy_saxpy_x_y_count_: y[0..3] = 4 5.5 7 8.5  checksum = 789760
 //////// small.txt 1088 1
 error: `n` of `A` is `readonly`
@@ -3031,10 +3030,7 @@ unsupported: contract `@batch` is not implemented yet
 //////// small.txt 1094 1
 error: `p.kept` is an `Array`, which does not change: give the property a new one
   --> @/a.wyv:13
-//////// small.txt 1095 1
-wyvec: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang failed:
-ld: library 'things' not found
-clang: error: linker command failed with exit code 1 (use -v to see invocation)
+//////// small.txt 1095 unlinked
 //////// small.txt 1096 1
 error: this array does not change; make the property a `MutableArray<String *>`
   --> @/a.wyv:19
@@ -3173,7 +3169,7 @@ error: `@align` goes before the method, as `@bounds` does: `@align(x: 64)`
 //////// small.txt 1151 0
 a,b,
 //////// small.txt 1152 0
-Sigmoid_f_y_count_: @vectorize(require) honored by LLVM: width 8, interleave 1
+Sigmoid_f_y_count_: @vectorize(require) honored by LLVM
 Sigmoid_f_y_count_: y[0..3] = 0.5 0.622459 0.731059 0.817574  checksum = 1022.35
 //////// small.txt 1153 0
 4 2
@@ -3307,7 +3303,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 1202 0
 l
 //////// small.txt 1203 0
-Stencil_blur3_dst_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
+Stencil_blur3_dst_count_: @vectorize(require) honored by LLVM
 Stencil_blur3_dst_count_: dst[0..3] = 1 0.5 1 1.5  checksum = 261890
 //////// small.txt 1204 0
 value 3935743 value 3951581 7
@@ -3384,7 +3380,7 @@ bb 3 z 2
     "b c"
 )
 //////// small.txt 1234 0
-Air_blur_dst_count_: @vectorize(require) honored by LLVM: width 4, interleave 4
+Air_blur_dst_count_: @vectorize(require) honored by LLVM
 Air_blur_dst_count_: dst[0..3] = 1 0.5 1 1.5  checksum = 261890
 Air_copy_dst_count_: dst[0..3] = 0 0.5 1 1.5  checksum = 261888
 //////// small.txt 1235 0
@@ -3502,7 +3498,7 @@ or 2
 //////// small.txt 1270 0
 20 0 21 22
 //////// small.txt 1271 0
-Air_blur_dst_count_: @vectorize(require) honored by LLVM: width 4, interleave 4
+Air_blur_dst_count_: @vectorize(require) honored by LLVM
 Air_blur_dst_count_: dst[0..3] = 1 0.5 1 1.5  checksum = 261890
 Air_copy_dst_count_: dst[0..3] = 0 0.5 1 1.5  checksum = 261888
 //////// small.txt 1272 0
@@ -3796,7 +3792,7 @@ yes
 0.0 0.0 0.0 0.5 3.0 
 -1.0 -0.5 0.0 0.5 1.0 
 //////// small.txt 1370 0
-Mixed_two_x_y_z_count_: @vectorize(require) honored by LLVM: width 4, interleave 2; width 4, interleave 4
+Mixed_two_x_y_z_count_: @vectorize(require) honored by LLVM
 Mixed_two_x_y_z_count_: y[0..3] = 7 10.5833 -2.66667 -3.70833  checksum = 3.40838e+10
 Mixed_two_x_y_z_count_: z[0..3] = 3 3.5 -3.58333 -2.75  checksum = 8.88645e+07
 Mixed_odd_entry_x_z_count_: z[0..3] = 0.9985 1.2485 1.4985 1.7485  checksum = 264947
@@ -4044,7 +4040,7 @@ w4 p5 f6 7 8 w 5 6 15
 //////// small.txt 1424 0
 1 3
 //////// small.txt 1425 0
-Scale_scale_x_y_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
+Scale_scale_x_y_count_: @vectorize(require) honored by LLVM
 Scale_scale_x_y_count_: y[0..3] = 4 5.5 7 8.5  checksum = 789760
 //////// small.txt 1426 0
 2 3 5
@@ -5555,10 +5551,7 @@ a!3 b!4 b!
 4 7
 9 8 7 1
 9
-//////// small.txt 1674 1
-wyvec: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang failed:
-ld: library 'things' not found
-clang: error: linker command failed with exit code 1 (use -v to see invocation)
+//////// small.txt 1674 unlinked
 //////// small.txt 1675 0
 0 
 3 2

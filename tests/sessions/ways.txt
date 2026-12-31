@@ -35,6 +35,122 @@ small: no
 plain: no
 0 wrong, enough of both
 3
+== rows of a table
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/table_rows"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: in one step
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+$ export WYVE_CACHE=0; f="$REPO/tests/table_rows.wyv"; for how in pairs small; do WYVE_ASK=$how wyvec build "$f" -o a.ll; grep -o 'call i64 @wyve_packed_table(' a.ll | wc -l | tr -d ' '; done
+3
+0
+== long numbers in one go
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/long_sums"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: no
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+$ export WYVE_CACHE=0; f="$REPO/tests/long_sums.wyv"; WYVE_ASK=pairs wyvec build "$f" -o a.ll; for x in "" _sgt _sge _slt _sle; do grep -qF "call i64 @wyve_packed_tall$x(" a.ll || echo "none: $x"; done
+== elements with a name
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/named_elements"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: in one step
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+$ export WYVE_CACHE=0; f="$REPO/tests/named_elements.wyv"; WYVE_ASK=pairs wyvec build "$f" -o a.ll; grep -o 'call i64 @wyve_packed_tall(' a.ll | wc -l | tr -d ' '; grep -qF 'call i64 @wyve_packed_tall_sgt(' a.ll || echo "none above a number"
+3
+== near remainders
+$ export WYVE_CACHE=0; for how in plain; do export WYVE_ASK=$how; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+plain: no
+0 wrong, enough of both
+3
+$ # what fits 32 bits is divided there with vectors of 32 bytes, and on every other machine in 64: here the one takes the place of the other
+> export WYVE_CACHE=0; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -oE 'call i64 @wyve_near_[su]rem\(' a.ll | wc -l | tr -d ' '; if grep -qF '@wyve_near_srem_short(i64 %a' a.ll; then echo "0 wrong, enough of both"; exit; fi
+> sed -E 's/(define internal i64 @wyve_near_[su]rem)\(/\1_long(/; s/rem\(i64 /rem_short(i64 /g' a.ll > s.ll; cat "$REPO/rattle/wyve/src/sources/near_rem_short.ll" >> s.ll; clang -O1 -w "$f.c" -x ir s.ll -o s; ./s
+8
+0 wrong, enough of both
+== arrays that are filled
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/filled_arrays"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: no
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+>> k.wyv
+@interface K
++ (UInteger)f:(int)n;
++ (int)last:(Array<int> *)v;
+@end
+@implementation K
++ (int)last:(Array<int> *)v { return v[v.count - 1]; }
++ (UInteger)f:(int)n
+{
+    MutableArray<int> *v = [MutableArray arrayWithCapacity:9];
+    for (int i = 0; i < n; i++) { [v addObject:i]; }
+    return v.count + (UInteger)LAST;
+}
+@end
+$ export WYVE_CACHE=0; f="$REPO/tests/filled_arrays.wyv"; wyvec build "$f" -o a.ll; n=7; grep -qF '.wide(' a.ll && n=8; [ $(grep -oF '%.s.i64..fill.turns = alloca' a.ll | wc -l) = $n ] || echo "not $n loops"; grep -qF '@wyve_pool_alloc_raw(' a.ll || echo "all memory is cleared"
+> # in memory that was used before: a method that reads behind the last element finds zeros there
+> wyvec run "$REPO/tests/room_behind.wyv" | xargs
+> # what is behind the last element is only left as it was if nothing can read it: not if the array goes elsewhere
+> for last in 'v[0]' '[K last:v]'; do sed "s/LAST/$last/" k.wyv > l.wyv; wyvec build l.wyv -o a.ll; grep -oF 'call ptr @wyve_pool_alloc_raw(' a.ll | wc -l | tr -d ' '; done
+77 0 77 1 77 17 77 1128 77 0 77 1 77 17 77 1128 77 0 77 1 77 17 77 1128
+1
+0
+== fields of structs
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/struct_fields"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: no
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
+$ export WYVE_CACHE=0; f="$REPO/tests/struct_fields.wyv"; WYVE_ASK=pairs wyvec build "$f" -o a.ll; grep -oE 'call i64 @wyve_packed_fields\w+' a.ll | sed 's/.*packed_//' | LC_ALL=C sort
+fields2_to0_x0_k2_div_x1_add
+fields3_to2_x0_x1_sub_c0_add
+fields4_to0_x0_x2_add_to1_x1_x3_add
+fields4_to3_x3_c0_sub_to0_x0_x1_add_c1_min
+== sums on the way
+$ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/calm_sums"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+pairs: in one step
+0 wrong, enough of both
+3
+small: no
+0 wrong, enough of both
+3
+plain: no
+0 wrong, enough of both
+3
 == sums of columns
 $ export WYVE_CACHE=0; for how in pairs small plain; do export WYVE_ASK=$how; f="$REPO/tests/many_rows"; wyvec build "$f.wyv" -o a.ll; grep -q 'call i64 @wyve_few_' a.ll && echo "$how: in one step" || echo "$how: no"
 > wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done

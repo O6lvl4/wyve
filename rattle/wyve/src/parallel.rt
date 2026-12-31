@@ -199,9 +199,10 @@ impl Round<'_> {
                 for e in p.values() {
                     self.reads(e, known);
                 }
-                for (k, x) in p.places().into_iter().enumerate() {
+                let written = p.written();
+                for x in p.places().into_iter() {
                     if self.is_param(&x.0) {
-                        self.uses.push(Use { array: x.0.clone(), spot: None, writes: k == 0 && p.to.is_some() });
+                        self.uses.push(Use { array: x.0.clone(), spot: None, writes: written.iter().any(|w| w.0 == x.0) });
                     }
                 }
                 self.knows(known, Number::UInt64, &p.said, None);
@@ -317,7 +318,7 @@ fn loud(p: &Prog, symbol: &str, seen: &mut Vec<String>) -> Option<&'static str> 
     let mut why = None;
     f.body.each(&mut |c| match c {
         Code::Store(_, a, _, _, _) if f.params.iter().any(|p| p.name == *a) => why = Some("writes to an array"),
-        Code::Packed(k) if k.to.as_ref().map_or(false, |x| f.params.iter().any(|p| p.name == x.0)) => why = Some("writes to an array"),
+        Code::Packed(k) if k.written().iter().any(|x| f.params.iter().any(|p| p.name == x.0)) => why = Some("writes to an array"),
         Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) => why = Some("makes a string or an array"),
         _ => {}
     });

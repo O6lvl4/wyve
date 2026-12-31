@@ -30,7 +30,8 @@ is an error, and the times are there to read. The Linux list in
 them less is lost.
 
 The functions of numbers (`numbers.wyv`) run in two ways: `of 4096 numbers` fills an array, where Wyve goes on
-vectors, and `one after another` waits for each result before the next. C and Rust ask the system's library, whose last
+vectors, and `one after another` waits for each result before the next, of 131072 numbers: 4096 again and again
+are learned by the processor, and then the branches in the system's functions cost nothing. C and Rust ask the system's library, whose last
 places are its own, so results are compared to four digits; `tests/library.c` holds Wyve's to the exact ones.
 
 `fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small

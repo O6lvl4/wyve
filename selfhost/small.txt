@@ -2721,7 +2721,7 @@ int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<Stri
 @implementation T
 + (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n
 {
-for (UInteger i = 0; i < n; i++) { x[i] = x[i - 1]; }
+for (UInteger i = 1; i < n; i++) { x[i] = x[i - 1]; }
 }
 @end
 //////// 

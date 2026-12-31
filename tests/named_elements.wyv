@@ -1,0 +1,49 @@
+// Sums over the elements of an array by a name, as `for (x in v)` has them: see named_elements.c.
+@interface Named
+@bounds(xs: n)
++ (Int64)longs:(const Int64 *)xs count:(UInteger)n from:(Int64)from;
+@bounds(xs: n)
++ (int)ints:(const int *)xs count:(UInteger)n from:(int)from;
+/// Only some of them
+@bounds(xs: n)
++ (Int64)some:(const Int64 *)xs count:(UInteger)n above:(Int64)k from:(Int64)from;
+/// Two times in one statement
+@bounds(xs: n)
++ (int)twice:(const int *)xs count:(UInteger)n from:(int)from;
+/// The name is asked for after the loop: the last element, or what it was before
+@bounds(xs: n)
++ (Int64)last:(const Int64 *)xs count:(UInteger)n from:(Int64)from;
+/// An array that grew, with room behind its last element
+@bounds(xs: n)
++ (Int64)grown:(const Int64 *)xs count:(UInteger)n from:(Int64)from;
+@end
+
+@implementation Named
++ (Int64)longs:(const Int64 *)xs count:(UInteger)n from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { Int64 x = xs[i]; s += x; } return s;
+}
++ (int)ints:(const int *)xs count:(UInteger)n from:(int)from
+{
+    int s = from; for (UInteger i = 0; i < n; i++) { int x = xs[i]; s += x; } return s;
+}
++ (Int64)some:(const Int64 *)xs count:(UInteger)n above:(Int64)k from:(Int64)from
+{
+    Int64 s = from; for (UInteger i = 0; i < n; i++) { Int64 x = xs[i]; if (x > k) { s += x; } } return s;
+}
++ (int)twice:(const int *)xs count:(UInteger)n from:(int)from
+{
+    int s = from; for (UInteger i = 0; i < n; i++) { int x = xs[i]; s += x + x; } return s;
+}
++ (Int64)last:(const Int64 *)xs count:(UInteger)n from:(Int64)from
+{
+    Int64 s = 0; Int64 x = from; for (UInteger i = 0; i < n; i++) { x = xs[i]; s += x; } return s ^ x;
+}
++ (Int64)grown:(const Int64 *)xs count:(UInteger)n from:(Int64)from
+{
+    MutableArray<Int64> *v = [MutableArray array];
+    for (UInteger i = 0; i < n; i++) { [v addObject:xs[i]]; }
+    Int64 s = from; for (Int64 x in v) { s += x; }
+    return s;
+}
+@end

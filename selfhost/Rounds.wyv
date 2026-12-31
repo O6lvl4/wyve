@@ -18,6 +18,8 @@
 #import "Sweeping.wyv"
 #import "Bounding.wyv"
 #import "Nests.wyv"
+#import "RowSums.wyv"
+#import "Fills.wyv"
 #import "Placed.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
@@ -125,6 +127,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 - (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
 /// Another loop instead of it, or several. `nil`: nothing takes it
 - (MutableArray<Code *> *)taken:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
+- (MutableArray<Code *> *)eachWay:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
 - (MutableArray<Code *> *)freed:(Val *)c body:(Array<Code *> *)b;
 /// The loop in the form of `n`, if something takes that, and the loop as it is for when not all of `fits` hold
 - (MutableArray<Code *> *)anew:(Anew *)n while:(Val *)c body:(Array<Code *> *)b;
@@ -678,6 +681,18 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     return out;
 }
 - (MutableArray<Code *> *)taken:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
+{
+    if (!self.f) { return [self eachWay:c body:b known:known]; }
+    // it stops where a number is large, and `r` may be anywhere after that
+    Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
+    // where it did not ask for enough, the loop as it is does it
+    MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b];
+    if (!out) { return [self eachWay:c body:b known:known]; }
+    Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *then = [self eachWay:c body:b known:none];
+    if (then) { [out addObjectsFromArray:then]; } else { [out addObjectsFromArray:[self looked:c body:b known:none]]; }
+    return out;
+}
+- (MutableArray<Code *> *)eachWay:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
     MutableArray<Code *> *halves = [Halves loop:c body:b];
     if (halves) { return halves; }

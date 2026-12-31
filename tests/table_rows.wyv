@@ -1,0 +1,39 @@
+// The sums of the rows of a table, which Arm adds up sixteen rows at a time: see table_rows.c.
+@interface TableRows
+/// Each row begins `step` after the one before
+@bounds(xs: m, ys: rows)
++ (void)rows:(const int *)xs into:(int *)ys count:(UInteger)rows wide:(UInteger)w step:(UInteger)step of:(UInteger)m;
+/// What is stored is not the sum itself, and may not fit
+@bounds(xs: m, ys: rows)
++ (void)means:(const int *)xs into:(int *)ys count:(UInteger)rows wide:(UInteger)w plus:(int)more by:(int)by of:(UInteger)m;
+/// The sums go where the numbers are, from `to` on, and later rows add them up as well
+@bounds(xs: m)
++ (void)within:(int *)xs count:(UInteger)rows wide:(UInteger)w of:(UInteger)m;
+@end
+
+@implementation TableRows
++ (void)rows:(const int *)xs into:(int *)ys count:(UInteger)rows wide:(UInteger)w step:(UInteger)step of:(UInteger)m
+{
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < w; c++) { s += xs[r * step + c]; }
+        ys[r] = s;
+    }
+}
++ (void)means:(const int *)xs into:(int *)ys count:(UInteger)rows wide:(UInteger)w plus:(int)more by:(int)by of:(UInteger)m
+{
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < w; c++) { s += xs[c + w * r]; }
+        ys[r] = (s + more) / by;
+    }
+}
++ (void)within:(int *)xs count:(UInteger)rows wide:(UInteger)w of:(UInteger)m
+{
+    for (UInteger r = 0; r < rows; r++) {
+        int s = 0;
+        for (UInteger c = 0; c < w; c++) { s += xs[r * w + c]; }
+        xs[r] = s;
+    }
+}
+@end

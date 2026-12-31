@@ -21,6 +21,8 @@ const UInteger most = 40;
 /// The files with programs, in order
 + (void)files:(MutableArray<String *> *)out;
 + (void)programs:(String *)file into:(MutableArray<String *> *)out;
+/// Without how wide LLVM made a loop, which goes by the processor
++ (String *)anyWidth:(String *)line;
 + (String *)brief:(String *)said;
 /// How it ends, and what it prints
 - (String *)comes:(String *)text of:(UInteger)number;
@@ -41,11 +43,12 @@ const UInteger most = 40;
 {
     for (String *t in [[Programs read:[@"selfhost/" stringByAppendingString:file]] componentsSeparatedByString:@"\n//////// \n"]) { [out addObject:t]; }
 }
-/// Without what goes by the machine, a line with the folder of a program, and with the first lines alone if there are many
++ (String *)anyWidth:(String *)line { UInteger at = [Programs find:@"honored by LLVM" in:line from:0]; return at < line.length ? [line substringToIndex:at + 15] : line; }
+/// Without what goes by the machine, as a line with the folder of a program or how wide a loop is, and with the first lines alone if there are many
 + (String *)brief:(String *)said
 {
     MutableArray<String *> *out = [MutableArray array]; Array<String *> *lines = [said componentsSeparatedByString:@"\n"]; UInteger more = 0;
-    for (String *l in lines) { if ([l containsString:@"/wyve-"]) { continue; } if (out.count < most) { [out addObject:l]; } else { more += 1; } }
+    for (String *l in lines) { if ([l containsString:@"/wyve-"]) { continue; } if (out.count < most) { [out addObject:[Kept anyWidth:l]]; } else { more += 1; } }
     if (more > 0) { [out addObject:[String stringWithFormat:@"… and %zu more", more]]; }
     return [out componentsJoinedByString:@"\n"];
 }
@@ -57,9 +60,11 @@ const UInteger most = 40;
     String *out = [place stringByAppendingString:@"/out.said"]; String *code = [place stringByAppendingString:@"/out.code"];
     [Shell run:[String stringWithFormat:@"ulimit -t 20; %@ run %@ > %@ 2>&1 < /dev/null; echo $? > %@", [Shell program:self.wyvec], [Shell quoted:file], [Shell quoted:out], [Shell quoted:code]]];
     String *end = [[Programs read:code] stringByReplacingOccurrencesOfString:@"\n" withString:@""]; if ([end isEqualToString:@"132"] || [end isEqualToString:@"133"]) { end = @"stops"; }
+    // no more time: a Mac and Linux end it with signals of their own
+    if ([end isEqualToString:@"152"] || [end isEqualToString:@"137"]) { end = @"too long"; }
     String *said = [[Programs read:out] stringByReplacingOccurrencesOfString:[place stringByAppendingString:@"/"] withString:@"@/"];
     // each linker says that in its own way
-    for (String *no in @[@"Undefined symbols", @"undefined reference", @"undefined symbol"]) { if ([said containsString:no]) { end = @"unlinked"; said = @""; } }
+    for (String *no in @[@"Undefined symbols", @"undefined reference", @"undefined symbol", @"cannot find -l", @"' not found"]) { if ([said containsString:no]) { end = @"unlinked"; said = @""; } }
     [Shell remove:place]; while ([said hasSuffix:@"\n"]) { said = [said substringToIndex:said.length - 1]; }
     return [String stringWithFormat:@"%@\n%@", end, [Kept brief:said]];
 }
