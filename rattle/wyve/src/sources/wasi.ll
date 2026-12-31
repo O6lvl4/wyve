@@ -133,6 +133,15 @@ fits:
   %r = call i32 @getentropy(ptr %a, i32 %s)
   ret i32 %r
 }
+;;;; tzset
+define internal void @wyve_wasi_tzset() nounwind {
+  ret void
+}
+;;;; localtime_r
+; There is no clock on the wall
+define internal ptr @wyve_wasi_localtime_r(ptr %t, ptr %tm) nounwind {
+  ret ptr null
+}
 ;;;; clock_gettime
 @_CLOCK_REALTIME = external constant i8
 @_CLOCK_MONOTONIC = external constant i8

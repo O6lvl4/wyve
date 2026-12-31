@@ -116,7 +116,7 @@
 {
     MutableSet<String *> *all = [MutableSet setWithArray:@[@"Wyve$Output print:", @"Wyve$Processor waitForInterrupt"]];
     for (String *s in @[@"complain:", @"openToRead:", @"create:", @"openToAppend:", @"leftIn:", @"read:into:count:", @"write:from:", @"close:", @"input:count:", @"argumentCount", @"argumentLength:",
-                        @"argument:into:count:", @"exists:", @"remove:", @"makeFolder:", @"environment:into:count:", @"textAt:into:count:", @"folder:into:count:", @"leave:", @"random", @"now", @"uptime"]) {
+                        @"argument:into:count:", @"exists:", @"remove:", @"makeFolder:", @"environment:into:count:", @"textAt:into:count:", @"folder:into:count:", @"leave:", @"random", @"now", @"uptime", @"offsetAt:"]) {
         [all addObject:[@"Wyve$System " stringByAppendingString:s]];
     }
     for (String *bits in @[@"8", @"32", @"64"]) {

@@ -210,6 +210,10 @@ declare i64 @strlen(ptr)
 declare i64 @strtol(ptr, ptr, i32)
 ;;;; @sysconf
 declare i64 @sysconf(i32)
+;;;; @tzset
+declare void @tzset()
+;;;; @localtime_r
+declare ptr @localtime_r(ptr, ptr)
 ;;;; @clock_gettime
 declare i32 @clock_gettime(i32, ptr)
 ;;;; @sysctlbyname

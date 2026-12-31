@@ -109,6 +109,8 @@ DONE = [  # what of, which, the lines, what they print, and what comes before `m
     ('Files', 'environment', 'Log(@"%d", [[Environment valueForName:@"PATH"] valueOr:@""].length > 0);', '1', ''),  # with a Result
     ('Files', 'exit()', 'Log(@"a"); exit(0);', 'a', ''),
     ('Date', '[Date date] / timeIntervalSinceDate:', 'Date *t = [Date date]; Log(@"%d", [[Date date] timeIntervalSinceDate:t] >= 0);', '1', ''),
+    ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', ''),
+    ('Date', 'ISO8601DateFormatter', 'ISO8601DateFormatter *f = [ISO8601DateFormatter new]; Log(@"%@", [f stringFromDate:[Date dateWithTimeIntervalSince1970:0]]);', '1970-01-01T00:00:00Z', ''),
     ('Struct', 'description, used by %@', 'Ball b = {1, 2}; Log(@"%@", b);', 'ball 1', '@interface Ball : Struct\n@property int x;\n@property double y;\n- (String *)description;\n@end\n@implementation Ball\n- (String *)description { return [String stringWithFormat:@"ball %d", self.x]; }\n@end\n'),
     ('Data', 'dataWithBytes:length: / length / bytes', 'Byte xs[3] = {1, 0, 255}; Data *d = [Data dataWithBytes:xs length:3]; Log(@"%zu %d", d.length, (int)d.bytes[2]);', '3 255', ''),
     ('Data', 'dataUsingEncoding: / subdataWithRange:', 'Data *d = [@"Hello" dataUsingEncoding:UTF8StringEncoding]; Log(@"%d", [[d subdataWithRange:MakeRange(0, 2)] isEqualToData:[@"He" dataUsingEncoding:UTF8StringEncoding]]);', '1', ''),
@@ -118,7 +120,6 @@ DONE = [  # what of, which, the lines, what they print, and what comes before `m
 # What is not there, or on purpose is not, and where that stands
 MISSING = [
     ('Data', 'MutableData: bytes', 'MutableData *m = [MutableData data]; [m appendBytes:"ab" length:2]; Log(@"%zu", m.length);', '2', '', 'MutableArray<Byte>'),
-    ('Date', 'DateFormatter', 'DateFormatter *f = [DateFormatter new]; f.dateFormat = @"yyyy"; Log(@"%zu", [f stringFromDate:[Date date]].length);', '4', '', 'after 0.5'),
     ('JSON', 'JSONSerialization', 'Data *x = [@"[1]" dataUsingEncoding:UTF8StringEncoding]; Array *y = [JSONSerialization JSONObjectWithData:x options:0 error:nil]; Log(@"%zu", y.count);', '1', '', 'after 0.5'),
     ('Struct', 'isEqual: of structs', 'Ball b = {1, 2}, c = b; Log(@"%d", [b isEqual:c]);', '1', '@interface Ball : Struct\n@property int x;\n@property double y;\n@end\n', 'compare the fields'),
     ('Struct', 'optional: a value that may be nil', 'String *q = nil; if (!q) { Log(@"none"); }', 'none', '', 'a Result'),

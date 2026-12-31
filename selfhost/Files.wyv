@@ -477,7 +477,7 @@
 /// What a file uses is made simpler before it is known what of the library that takes. A word that the program declares is its own.
 - (void)simplify
 {
-    Array<String *> *values = @[@"Date", @"CharacterSet", @"Data", @"JSONError"]; BOOL switches = NO;
+    Array<String *> *values = @[@"Date", @"CharacterSet", @"Data", @"JSONError", @"DateFormatter", @"ISO8601DateFormatter", @"TimeZone", @"DateComponents"]; BOOL switches = NO;
     for (Source *f in self.files) {
         // these never change, so where one is and the value itself are the same: `Date *d` is `Date d`
         for (String *of in values) {
