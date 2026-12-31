@@ -1,0 +1,175 @@
+# ways down
+== begins
+@interface R : Struct
+@property MutableArray<int> *i;
+@end
+@implementation R
+@end
+@interface P : Struct
+@property MutableArray<R> *r;
+@end
+@implementation P
+@end
+@interface N : Struct
+@property MutableArray<MutableArray<int> *> *r;
+@end
+@implementation N
+@end
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d %zu %zu", n[0].r[0][1], n[0].r.count, n[0].r[0].count); return 0; }
+-- gives
+2 1 2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; for (int x in n[0].r[0]) { Print(@"%d,", x); } Log(@""); return 0; }
+-- gives
+1,2,
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Array<int> *a = v[0].r[0].i; Log(@"%d %zu", a[1], a.count); return 0; }
+-- gives
+2 2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; P w = v[0]; w.r[0].i[0] = 50; Log(@"%d %d", v[0].r[0].i[0], w.r[0].i[0]); return 0; }
+-- gives
+1 50
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; [d[@"a"].r[0].i removeLastObject]; Log(@"%zu", d[@"a"].r[0].i.count); return 0; }
+-- gives
+1
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; for (int x in d[@"a"].r[0].i) { Print(@"%d,", x); } Log(@""); return 0; }
+-- gives
+1,2,
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; int j = 0; [v[j].r[j].i removeObject:1]; Log(@"%zu %d", v[0].r[0].i.count, v[0].r[0].i.firstObject); return 0; }
+-- gives
+1 2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [n[0].r removeObjectAtIndex:0]; Log(@"%zu", n[0].r.count); return 0; }
+-- gives
+0
+== run stops a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r[0].i removeObjectAtIndex:2]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; @autoreleasepool { Array<int> *a = v[0].r[0].i; Print(@"%d", a[0]); } @autoreleasepool { v[0] = p; } Array<int> *a = v[0].r[0].i; Log(@"%d", a[1]); return 0; }
+-- gives
+12
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; n[0].r[0][1] = 5; n[0].r[0][0] += 3; n[0].r[0][0] *= 2; Log(@"%d %d", n[0].r[0][1], n[0].r[0][0]); return 0; }
+-- gives
+5 8
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [n[0].r[0] addObject:4]; [n[0].r[0] removeLastObject]; [n[0].r[0] removeLastObject]; Log(@"%zu %d", n[0].r[0].count, n[0].r[0].lastObject); return 0; }
+-- gives
+1 1
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; v[0].r[0].i[0] += 4; v[0].r[0].i[0]++; Log(@"%d", v[0].r[0].i[0]); return 0; }
+-- gives
+6
+== run stops a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d", v[0].r[0].i[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; d[@"a"].r[0].i = @[4, 5, 6]; Log(@"%zu %d", d[@"a"].r[0].i.count, d[@"a"].r[0].i.lastObject); return 0; }
+-- gives
+3 6
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; String *k = @"a"; int j = 0; [d[k].r[j].i insertObject:7 atIndex:1]; Log(@"%d %d %zu", d[k].r[j].i[1], d[k].r[j].i[2], d[k].r[j].i.count); return 0; }
+-- gives
+7 2 3
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r[0].i exchangeObjectAtIndex:0 withObjectAtIndex:1]; [v[0].r[0].i replaceObjectAtIndex:1 withObject:9]; Log(@"%d %d", v[0].r[0].i[0], v[0].r[0].i[1]); return 0; }
+-- gives
+2 9
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [n[0].r[0] removeObjectAtIndex:0]; [n[0].r[0] insertObject:5 atIndex:0]; Log(@"%d %d", n[0].r[0][0], n[0].r[0][1]); return 0; }
+-- gives
+5 2
+== run stops a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r[0].i insertObject:4 atIndex:3]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 1 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; double x = 0.5; [v[0].r[0].i removeObjectAtIndex:x]; return 0; }
+-- gives
+error: `x` is double, but UInteger is needed here
+  --> @/a.wyv:16
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; n[0].r[0] = @[7, 8, 9]; Log(@"%zu %d", n[0].r[0].count, n[0].r[0][2]); return 0; }
+-- gives
+3 9
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; v[0].r[0].i = @[7, 8, 9]; Log(@"%zu", v[0].r[0].i.count); return 0; }
+-- gives
+3
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; [d[@"a"].r[0].i addObject:9]; d[@"a"].r[0].i[0] = 3; Log(@"%d %d", d[@"a"].r[0].i[2], d[@"a"].r[0].i[0]); return 0; }
+-- gives
+9 3
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d", [v[0].r[0].i containsObject:2]); return 0; }
+-- gives
+1
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; [d[@"a"].r removeObjectAtIndex:0]; Log(@"%zu", d[@"a"].r.count); return 0; }
+-- gives
+0
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; [d[@"a"].r[0].i addObject:d[@"a"].r[0].i[0]]; Log(@"%d", d[@"a"].r[0].i[2]); return 0; }
+-- gives
+1
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r removeObjectAtIndex:0]; Log(@"%zu", v[0].r.count); return 0; }
+-- gives
+0
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d", v[0].r.lastObject.i.lastObject); return 0; }
+-- gives
+2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d %d", n[0].r.lastObject[0], n[0].r[0].lastObject); return 0; }
+-- gives
+1 2
+== run 1 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d", v[0].r[0].zz[1]); return 0; }
+-- gives
+error: `.rooms_R.zz` is no string, so it has no `[…]` of its own
+  --> @/a.wyv:16
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [n[0].r addObject:@[7]]; for (Array<int> *s in n[0].r) { Print(@"%d %zu,", s[0], s.count); } Log(@""); return 0; }
+-- gives
+1 2,7 1,
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; for (int x in v[0].r[0].i) { Print(@"%d,", x); } Log(@""); return 0; }
+-- gives
+1,2,
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; int k = 0; for (int a = 0; a < 3; a++) { @autoreleasepool { [v[k].r addObject:r]; [v[k].r[a + 1].i addObject:a]; } } Log(@"%zu %d", v[0].r.count, v[0].r[3].i[2]); return 0; }
+-- gives
+4 2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r[0].i removeObjectAtIndex:0]; [v[0].r[0].i insertObject:6 atIndex:0]; Log(@"%d %d", v[0].r[0].i[0], v[0].r[0].i[1]); return 0; }
+-- gives
+6 2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; [d[@"a"].r[0].i removeObjectAtIndex:0]; Log(@"%d", d[@"a"].r[0].i[0]); return 0; }
+-- gives
+2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; d[@"a"].r[0].i[1] += d[@"a"].r[0].i[1]; Log(@"%d", d[@"a"].r[0].i[1]); return 0; }
+-- gives
+4
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r insertObject:v[0].r[0] atIndex:0]; [v[0].r[0].i addObject:8]; Log(@"%zu %zu %zu", v[0].r.count, v[0].r[0].i.count, v[0].r[1].i.count); return 0; }
+-- gives
+2 3 2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d", v.lastObject.r.lastObject.i[1]); return 0; }
+-- gives
+2
+== run 0 a.wyv
+int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; int i = 0; [v[i].r[i].i removeObjectAtIndex:i]; Log(@"%d", v[0].r[0].i[0]); return 0; }
+-- gives
+2

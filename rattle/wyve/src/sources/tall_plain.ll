@@ -13,12 +13,12 @@ next:
   %q = getelementptr inbounds i64, ptr %x, i64 %i
   %v = load i64, ptr %q, align 8
   %t = add i64 %s, %v
-  %w = add i64 %v, 4294967296
+  %w = add i64 %v, 2147483648
   %p = or i64 %o, %w
   %i2 = add i64 %i, 1
   br label %head
 done:
-  %large = icmp uge i64 %o, 8589934592
+  %large = icmp uge i64 %o, 4294967296
   %z = select i1 %large, i64 -9223372036854775808, i64 %s
   ret i64 %z
 }

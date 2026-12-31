@@ -1,4 +1,4 @@
-// `Data`: bytes that do not change. Tested by `bytes in Data` in test.py.
+// `Data`: bytes that do not change.
 @interface T
 + (Data *)some:(UInteger)n;
 + (void)round:(UInteger)n;

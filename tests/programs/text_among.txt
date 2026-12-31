@@ -1,0 +1,33 @@
+# text among
+== run 0 tests/text_among.wyv
+-- gives
+1 1 1 0 0
+1 2 22 3
+0
+1
+0
+10 3 5
+1 0
+made
+== run quick 0 tests/text_among.wyv
+-- gives
+1 1 1 0 0
+1 2 22 3
+0
+1
+0
+10 3 5
+1 0
+made
+== build 0 tests/text_among.wyv
+-- gives
+in Reader_isKey: none literal$
+in Reader_isKey: none wyve_pool
+in Reader_keys: none literal$
+in Reader_keys: none wyve_pool
+in Reader_from_: none literal$
+in Reader_from_: none wyve_pool
+in T_isVowel_: none literal$
+in T_isVowel_: none wyve_pool
+in T_kind_: none literal$
+in T_kind_: none wyve_pool

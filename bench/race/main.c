@@ -84,7 +84,8 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
 enum { LISTS = 35, SAME = 41, WORDS = 47, NUMBERS = 53 };
 #define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
 enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) MIXED };
-static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
+// so many are not learned by heart: the branches in the system's functions go the way they went the last time if 4096 come again
+static double na[L], nb[L], nc[N]; static float fa[L], fb[L], fc[N];
 #define ARRAYS_double na, nb
 #define ARRAYS_float fa, fb
 #define OUT_double nc
@@ -96,18 +97,18 @@ static void prepare(int t) {
   memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
   if (t >= 11 && t < LISTS) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
-#define FILL(f, t_, lo, hi) if (t == AT_##f || t == CHAIN_##f) { srand(3); for (int i = 0; i < N; i++) { na[i] = fa[i] = lo + (hi - (lo)) * (rand() / (double)RAND_MAX); nb[i] = fb[i] = 6.0 * (rand() / (double)RAND_MAX) - 3; } }
+#define FILL(f, t_, lo, hi) if (t == AT_##f || t == CHAIN_##f) { srand(3); for (int i = 0; i < L; i++) { na[i] = fa[i] = lo + (hi - (lo)) * (rand() / (double)RAND_MAX); nb[i] = fb[i] = 6.0 * (rand() / (double)RAND_MAX) - 3; } }
   EACH_NUMBER(FILL)
   if (t >= SAME && t < WORDS) { const int* s = whole[(t - SAME) / 2]; n = L; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 }
 #ifdef RUST
-#define RUST_CHAIN(f, t) case RS: last = r_##f##_chain(ARRAYS_##t, N); break;
+#define RUST_CHAIN(f, t) case RS: last = r_##f##_chain(ARRAYS_##t, L); break;
 #else
 #define RUST_CHAIN(f, t)
 #endif
 #ifdef ZIGLANG
-#define ZIG_CHAIN(f, t) case ZIG: last = z_##f##_chain(ARRAYS_##t, N); break;
+#define ZIG_CHAIN(f, t) case ZIG: last = z_##f##_chain(ARRAYS_##t, L); break;
 #else
 #define ZIG_CHAIN(f, t)
 #endif
@@ -133,7 +134,7 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case WORDS + 3: case WORDS + 4: case WORDS + 5: { U size = sizes[t - WORDS - 3]; const uint8_t* list = uneven; FOUR({ EACH(c_sum); }, { EACH(Race_sumOf_count_); }, { EACH(r_sum); }, { EACH(b_sum); }, { EACH(z_sum); }) }
   // the last places may differ from the system's, which are not the same everywhere: so it is seen to four digits
 #define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0, z_##f(ARRAYS_##t, OUT_##t, N)) \
-  case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, N); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, N); break; RUST_CHAIN(f, t) ZIG_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
+  case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, L); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, L); break; RUST_CHAIN(f, t) ZIG_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
   EACH_NUMBER(RUN)
   case SAME: case SAME + 1: case SAME + 2: case SAME + 3: case SAME + 4: case SAME + 5: b = again; // the same, but not in the same place, or Zig's library does not look. On to the next
   default:

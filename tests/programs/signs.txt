@@ -1,0 +1,13 @@
+# signs
+== oracle WYVE_ASK=plain 0 tests/signs.wyv
+-- gives
+1+ oracle -O3: bit-exact
+== build WYVE_ASK=plain 0 tests/signs.wyv
+-- gives
+in D_a_count_: none .most.… = alloca
+== oracle WYVE_ASK=small 0 tests/signs.wyv
+-- gives
+1+ oracle -O3: bit-exact
+== build WYVE_ASK=small 0 tests/signs.wyv
+-- gives
+in D_a_count_: 1+ .most.… = alloca

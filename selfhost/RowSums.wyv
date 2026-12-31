@@ -1,0 +1,120 @@
+// The sums of the rows of a table, on Arm: `for (r …) { int s = 0; for (c …) { s += xs[r * w + c]; } out[r] = s; }`. Does what `table.rt` does, where it is told why.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Packing.wyv"
+
+@interface RowSums : Object
+/// What may go before `while (c) b`, a loop over the rows of a table: it takes them as long as their numbers are small, and moves on; or `nil`
++ (Code *)tabled:(Val *)c body:(Array<Code *> *)b;
+/// Is it `x = 0`?
++ (BOOL)is:(Code *)c zeroOf:(Number)t;
+/// `r * w + c` in any order: the `w`; or `nil`
++ (Val *)stepOf:(Val *)at row:(String *)r each:(String *)c;
+/// A number that is the same in all rows
++ (BOOL)rests:(Val *)e row:(String *)r each:(String *)c;
+/// Does `e` ask for nothing but the sum and what stays the same?
++ (BOOL)isOfSum:(Val *)e sum:(String *)s row:(String *)r each:(String *)c;
+/// What is stored for the rows from `r` on, once their sums are there
++ (MutableArray<Code *> *)done:(Code *)store sum:(String *)s until:(Until *)u row:(Until *)w;
+@end
+
+@implementation RowSums
++ (BOOL)is:(Code *)c zeroOf:(Number)t
+{
+    if (c.kind != SetCode || c.type != t) { return NO; }
+    Val *e = c.values[0]; return e.kind == LitVal && e.type == t && e.bits == 0;
+}
++ (Val *)stepOf:(Val *)at row:(String *)r each:(String *)c
+{
+    if (at.kind != BinVal || at.type != UInt64Number || (at.op != Add && at.op != WrapAdd)) { return nil; }
+    Val *row = nil;
+    if ([Swept is:at.parts[1] word:c]) { row = at.parts[0]; } else { if ([Swept is:at.parts[0] word:c]) { row = at.parts[1]; } }
+    if (!row) { return nil; }
+    if (row.kind != BinVal || row.type != UInt64Number || (row.op != Mul && row.op != WrapMul)) { return nil; }
+    if ([Swept is:row.parts[0] word:r]) { return row.parts[1]; }
+    return [Swept is:row.parts[1] word:r] ? row.parts[0] : nil;
+}
++ (BOOL)rests:(Val *)e row:(String *)r each:(String *)c
+{
+    if (e.type != UInt64Number) { return NO; }
+    if (e.kind == LitVal) { return YES; }
+    return e.kind == VarVal && ![e.name isEqualToString:r] && ![e.name isEqualToString:c];
+}
++ (BOOL)isOfSum:(Val *)e sum:(String *)s row:(String *)r each:(String *)c
+{
+    if (e.kind == VarVal) { return [e.name isEqualToString:s] || (![e.name isEqualToString:r] && ![e.name isEqualToString:c]); }
+    if (e.kind == LitVal) { return YES; }
+    if (e.kind != BinVal && e.kind != CmpVal && e.kind != ConvVal && e.kind != NegVal && e.kind != MathVal) { return NO; }
+    for (Val *p in e.parts) { if (![RowSums isOfSum:p sum:s row:r each:c]) { return NO; } }
+    return YES;
+}
++ (MutableArray<Code *> *)done:(Code *)store sum:(String *)s until:(Until *)u row:(Until *)w
+{
+    MutableArray<Code *> *out = [MutableArray array]; Val *one = [Val count:1]; Val *row = [Swept word:u.i]; Val *at = [Swept word:@".table.at"];
+    Val *after = [Val make:WrapAdd of:row and:[Swept word:@".table.many"]]; Val *e = store.values[1];
+    if (e.kind == VarVal && e.type == IntNumber && [e.name isEqualToString:s]) {
+        [out addObject:[Code set:IntNumber name:s to:[Val load:IntNumber from:store.name length:@"#within" at:[Val make:WrapSub of:after and:one]]]];
+    } else {
+        // what is not the sum itself is worked out from it, and from the first row on, as it may stop the program
+        MutableArray<Code *> *round = [MutableArray array]; [round addObject:[Code set:IntNumber name:s to:[Val load:IntNumber from:store.name length:@"#within" at:at]]];
+        [round addObject:[Code store:IntNumber into:store.name length:@"#within" at:at value:e]]; [round addObject:[Asking word:@".table.at" to:[Val make:WrapAdd of:at and:one]]];
+        [out addObject:[Asking word:@".table.at" to:row]]; [out addObject:[Swept repeat:[Asking is:at below:after] body:round]];
+    }
+    [out addObject:[Asking word:w.i to:w.end]]; [out addObject:[Asking word:u.i to:after]];
+    return out;
+}
++ (Code *)tabled:(Val *)c body:(Array<Code *> *)b
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    if (u.less != 0) { return nil; }
+    MutableArray<Code *> *all = [Swept withoutStep:b of:u.i];
+    if (!all) { return nil; }
+    MutableArray<Code *> *parts = [Asking doing:all];
+    if (parts.count != 4) { return nil; }
+    Code *loop = parts[2]; Code *store = parts[3];
+    if (loop.kind != WhileCode || store.kind != StoreCode || store.type != IntNumber) { return nil; }
+    Until *w = [Until of:loop.values[0]];
+    if (!w) { return nil; }
+    if (w.less != 0) { return nil; }
+    // both start with 0, in any order
+    UInteger k = parts[0].kind == SetCode && parts[0].type == IntNumber ? 0 : 1; Code *first = parts[k]; Code *start = parts[1 - k];
+    if (![RowSums is:first zeroOf:IntNumber] || ![RowSums is:start zeroOf:UInt64Number]) { return nil; }
+    if (![start.name isEqualToString:w.i]) { return nil; }
+    MutableArray<Code *> *step = [Swept withoutStep:loop.body of:w.i]; String *s = first.name;
+    if (!step) { return nil; }
+    MutableArray<Code *> *sums = [Asking doing:step];
+    if (sums.count != 1) { return nil; }
+    Code *sum = sums[0];
+    if (sum.kind != SetCode || sum.type != IntNumber || ![sum.name isEqualToString:s]) { return nil; }
+    Val *load = [Swept addedTo:s by:sum.values[0]];
+    if (!load) { return nil; }
+    if (load.kind != LoadVal || load.type != IntNumber) { return nil; }
+    Val *by = [RowSums stepOf:load.parts[0] row:u.i each:w.i]; Val *e = store.values[1];
+    if (!by) { return nil; }
+    // it was tried before, when all was asked for
+    if ([load.limit isEqualToString:@"#within"] || [store.limit isEqualToString:@"#within"]) { return nil; }
+    if ([u.i isEqualToString:w.i] || ![Swept is:store.values[0] word:u.i] || ![Swept does:e read:s] || ![RowSums isOfSum:e sum:s row:u.i each:w.i]) { return nil; }
+    Val *h = u.end; Val *m = w.end; Array<Val *> *still = @[h, m, by];
+    for (Val *x in still) { if (![RowSums rests:x row:u.i each:w.i]) { return nil; } }
+    // How many rows at once: if one number is large, these are for nothing. How long a row may be: the function takes no less than 8, and of so many that fit in 16 bits the sum fits
+    UInt64 atOnce = 16; UInt64 least = 8; UInt64 most = 4096; UInt64 enough = 256; Val *one = [Val count:1]; Val *row = [Swept word:u.i];
+    Val *from = [Val load:IntNumber from:load.name length:@"#within" at:[Val make:WrapMul of:row and:by]]; Val *to = [Val load:IntNumber from:store.name length:@"#within" at:row];
+    Code *said = [Packing code:@"table" to:to from:@[from] with:@[[Val from:UInt64Number to:IntNumber of:w.end], [Val from:UInt64Number to:IntNumber of:by]] count:[Swept word:@".table.many"]];
+    said.name = @".table.said";
+    MutableArray<Code *> *turn = [MutableArray array]; [turn addObject:[Asking word:@".table.many" to:[Val make:Least of:[Val make:WrapSub of:u.end and:row] and:[Val count:atOnce]]]]; [turn addObject:said];
+    [turn addObject:[Swept when:[Asking is:@".table.said" number:0] then:[RowSums done:store sum:s until:u row:w] otherwise:@[[Asking word:@".table.goes" is:0]]]];
+    Val *goes = [Swept make:BoolNumber op:And of:[Val compare:UInt64Number with:NotEqual of:[Swept word:@".table.goes"] and:[Val count:0]] and:c];
+    // the last place of the last row. None of these is so large that this goes round
+    Val *lastRow = [Val make:WrapSub of:u.end and:one]; Val *lastOne = [Val make:WrapSub of:w.end and:one]; Val *last = [Val make:WrapAdd of:[Val make:WrapMul of:lastRow and:by] and:lastOne];
+    Val *far = [Val count:16777216]; Val *numbers = [Val make:WrapMul of:[Val make:WrapSub of:u.end and:row] and:w.end];
+    Array<Val *> *asks = @[[Asking is:row below:u.end], [Asking is:[Val make:WrapSub of:w.end and:[Val count:least]] below:[Val count:most]], [Asking is:u.end below:far], [Asking is:by below:far],
+                           [Asking is:numbers atLeast:[Val count:enough]], [Asking is:last below:[Val size:load.name length:load.limit]], [Asking is:lastRow below:[Val size:store.name length:store.limit]]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".table.goes" is:1]]; [out addObject:[Swept repeat:goes body:turn]];
+    for (UInteger i = asks.count; i > 0; i--) { Code *q = [Asking when:asks[i - 1] then:out]; [Asking only:q in:out]; }
+    return out[0];
+}
+@end

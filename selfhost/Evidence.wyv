@@ -1,4 +1,4 @@
-// What `wyvec evidence` writes down of the IR and the object. What `prove.py` proves of the check of a kernel ends where the kernel is lowered, so nothing here
+// What `wyvec evidence` writes down of the IR and the object. What `proofs.sh` proves of the check of a kernel ends where the kernel is lowered, so nothing here
 // is called proven: what ought to be a theorem is `open`.
 
 #import "Tree.wyv"
@@ -36,7 +36,7 @@
 /// `hasUnit`: is it for the matrix unit? `poolless`: does no function of the program have a pool?
 + (void)function:(Fun *)f hasUnit:(BOOL)hasUnit poolless:(BOOL)poolless into:(Claims *)out;
 + (void)accel:(Fun *)f hasUnit:(BOOL)hasUnit into:(Claims *)out;
-/// What `experiment/tv/tv.py` found out about this very object, of the kernel `symbol`
+/// What `experiment/tv/tv.wyv` found out about this very object, of the kernel `symbol`
 + (void)validated:(Json *)found symbol:(String *)symbol into:(Claims *)out;
 @end
 

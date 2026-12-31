@@ -1,0 +1,63 @@
+// Numbers in formats, by wyvec and by C's printf.
+//
+//     wyvec run tests/scripts/formats.wyv [-- SEED COUNT]
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface Shown : Struct
+@property String *type;
+@property String *sign;
+@property String *value;
+@end
+
+@interface Formats
+/// A type, one of the signs for it, and a value
++ (Shown)any:(Chance *)r;
++ (String *)real:(Chance *)r;
+@end
+@implementation Formats
++ (String *)real:(Chance *)r
+{
+    switch ([r below:16]) {
+        case 0: return [String stringWithFormat:@"%.17g", [Dice real:r from:-1.0e4 to:1.0e4]];
+        case 1: return [String stringWithFormat:@"%.17g", [Dice real:r from:-1.0 to:1.0]];
+        case 2: case 3: case 4: return [String stringWithFormat:@"%.17ge%zd", [Dice real:r from:0.01 to:1.0], (Integer)[r below:600] - 300];
+        default: return [r pick:@[@"0.0", @"-0.0", @"0.5", @"-2.5", @"1e22", @"1e300", @"-1e308 * 10.0", @"1e308 * 10.0", @"0.0 / 0.0", @"100000.0", @"999999.5", @"0.00009999995", @"5e-324", @"2.5e-5"]];
+    }
+}
++ (Shown)any:(Chance *)r
+{
+    String *sign = @""; String *value = @""; UInt64 any = [Dice wide:r below:2000000000000000];
+    String *small = [String stringWithFormat:@"%lld", (Int64)(any % 2000000) - 1000000]; String *large = [String stringWithFormat:@"%lld", (Int64)any - 1000000000000000]; String *whole = [String stringWithFormat:@"%llu", any * 500];
+    switch ([r below:5]) {
+        case 0: sign = [r pick:@[@"d", @"i", @"x", @"X"]]; value = [r pick:@[@"0", @"1", @"-1", @"7", @"-42", @"2147483647", @"-2147483647", small]]; return (Shown){@"int", sign, value};
+        case 1: sign = [r pick:@[@"ld", @"lld", @"li", @"lx", @"llX"]]; value = [r pick:@[@"0", @"-1", @"9223372036854775807", @"-9223372036854775807", large]]; return (Shown){@"Int64", sign, value};
+        case 2: sign = [r pick:@[@"zu", @"lu", @"llu", @"zx", @"lX"]]; value = [r pick:@[@"0", @"9", @"10", @"18446744073709551615", whole]]; return (Shown){@"UInt64", sign, value};
+        case 3: return (Shown){@"Byte", @"c", [String stringWithFormat:@"%zu", 33 + [r below:93]]};
+        default: sign = [r pick:@[@"f", @".0f", @".2f", @".7f", @".20f", @"g", @".0g", @".3g", @".7g", @".16g", @".20g"]]; value = [Formats real:r]; return (Shown){@"double", sign, value};
+    }
+}
+@end
+
+int main(void)
+{
+    UInteger seed = [Dice asked:1 or:1]; UInteger count = [Dice asked:2 or:1200]; Chance *r = [Chance seed:seed]; BOOL isMac = [File fileExistsAtPath:@"/System/Library/CoreServices/SystemVersion.plist"]; MutableArray<String *> *made = [MutableArray array];
+    MutableString *own = [MutableString string]; MutableString *other = [MutableString string]; MutableString *heads = [MutableString string]; MutableString *calls = [MutableString string]; [other appendString:@"#include <stdio.h>\nint main(void) {\n"];
+    for (UInteger i = 0; i < count; i++) {
+        Shown s = [Formats any:r]; MutableString *flags = [MutableString string]; for (String *f in @[@"-", @"0", @"+", @" "]) { if ([r in:35]) { [flags appendString:f]; } }
+        // C leaves these open, and here they are as on macOS
+        BOOL isOpen = [s.value isEqualToString:@"0.0 / 0.0"] || [s.sign isEqualToString:@"c"]; if (!isMac && isOpen) { [flags setString:@""]; } String *size = [r pick:@[@"", @"1", @"2", @"5", @"12", @"30"]];
+        if (i % 40 == 0) { if (i > 0) { [own appendString:@"}\n"]; } [own appendFormat:@"+ (void)p%zu {\n", i / 40]; [heads appendFormat:@"+ (void)p%zu;\n", i / 40]; [calls appendFormat:@"    [T p%zu];\n", i / 40]; }
+        String *format = [String stringWithFormat:@"[%%%@%@%@]", [flags copy], size, s.sign];
+        // every other one as a string first
+        if (i % 2 == 0) { [own appendFormat:@"    { %@ v = %@; Log(@\"%@\", v); }\n", s.type, s.value, format]; } else { [own appendFormat:@"    @autoreleasepool { %@ v = %@; Log(@\"%%@\", [String stringWithFormat:@\"%@\", v]); }\n", s.type, s.value, format]; }
+        String *type = [s.type isEqualToString:@"Int64"] ? @"long long" : [s.type isEqualToString:@"UInt64"] ? @"unsigned long long" : [s.type isEqualToString:@"Byte"] ? @"unsigned char" : s.type;
+        String *value = [type isEqualToString:@"unsigned long long"] ? [s.value stringByAppendingString:@"ull"] : [type isEqualToString:@"long long"] ? [s.value stringByAppendingString:@"ll"] : [s.value isEqualToString:@"0.0 / 0.0"] ? @"__builtin_nan(\"\")" : s.value;
+        [other appendFormat:@"    { %@ v = %@; printf(\"%@\\n\", v); }\n", type, value, format]; [made addObject:[String stringWithFormat:@"%@ v = %@, as %@", s.type, s.value, format]];
+    }
+    [other appendString:@"    return 0;\n}\n"];
+    String *text = [String stringWithFormat:@"@interface T\n%@@end\n@implementation T\n%@}\n@end\nint main(void) {\n%@    return 0;\n}\n", [heads copy], [own copy], [calls copy]];
+    Integer n = [Rival hold:text against:[other copy] file:@"a.c" how:@"cc -w -o OUT IN" made:made]; if (n < 0) { return 2; }
+    Log(@"%zu numbers, %zd differ", count, n); return n > 0 ? 1 : 0;
+}

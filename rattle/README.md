@@ -3,7 +3,7 @@
 The compiler, written in [Rattle](https://github.com/anthropics/rattle). The `wyvec` of the releases was this one up to 0.6.1. Since 0.7.0 it is the one in
 Wyve ([`selfhost/`](../selfhost/README.md)), and this one is what CI holds it against. What is proven is proven of this one.
 
-What `prove.py` checks, of Rattle's intermediate representation and not of the machine code:
+What `linux/proofs.sh` checks, of Rattle's intermediate representation and not of the machine code:
 
 - the crate `wyve` has no undefined behavior, whatever it is given. `outside`, which calls C, is not covered;
 - `Term::loads` lists what an expression reads;
@@ -22,7 +22,7 @@ What `prove.py` checks, of Rattle's intermediate representation and not of the m
   (`verified-vectorize-exact` in `wyve/proofs/Vectorize.antt`).
 
 These are about the meaning of the source (`wyve/specs/Memory.antt`). That the LLVM IR does the same is not proven, and nothing is
-proven of functions: `test.py` and `wyvec oracle` test them. CI checks the proofs whenever
+proven of functions: the tests and `wyvec oracle` test them. CI checks the proofs whenever
 `rattle/wyve` changes (`linux/prove.sh`).
 
 | Folder | |
@@ -40,7 +40,7 @@ On Linux on x86-64, with the Rattle of [wyve-lang/rattle](https://github.com/wyv
 $ rattle/linux/get.sh /tmp/rattle
 $ rattle/linux/build.sh /tmp/rattle/build/rattle /tmp/rattle/library build wyvec
 $ rattle/linux/cross.sh /tmp/rattle arm64-macos build/wyvec-arm64-macos
-$ python3 test.py
+$ build/wyvec exe tests/scripts/programs.wyv -o programs && ./programs build/wyvec
 ```
 
 That compiler runs on Linux only. For a Mac, take the `wyvec-arm64-macos` that CI builds of each push, in `rattle-bin`:
@@ -49,4 +49,4 @@ That compiler runs on Linux only. For a Mac, take the `wyvec-arm64-macos` that C
 $ gh run download RUN -n rattle-bin && tar -xzf bin.tar.gz && mkdir -p build && cp bin/wyvec-arm64-macos build/wyvec
 ```
 
-`test.py` and the programs in `bench/` take the `wyvec` in `build/`, or the one that the variable `WYVEC` names.
+The programs in `bench/` take the `wyvec` in `build/`, or the one that the variable `WYVEC` names.

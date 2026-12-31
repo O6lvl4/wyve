@@ -1,0 +1,80 @@
+// The same source, by wyvec and by clang as Objective-C: random programs of loops, `switch`es, jumps, and calls that change what is read beside them. For macOS.
+//
+//     wyvec run tests/scripts/statements.wyv [-- SEED COUNT]
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Shapes.wyv"
+
+@interface Statements
++ (Shapes *)shapes;
+/// The rules for statements with `depth` more levels in them, in a loop or not, and in a `switch` or not: `S…` is one, `b…` is what an `if` or a loop has, `m…` are up to
+/// three. The numbers in a name are the depth, the loop and the `switch`.
++ (void)level:(UInteger)depth loop:(BOOL)loop choice:(BOOL)choice into:(Shapes *)s;
++ (String *)program:(Shapes *)s seed:(UInteger)seed count:(UInteger)count;
+@end
+@implementation Statements
++ (Shapes *)shapes
+{
+    Shapes *s = [[Shapes alloc] init];
+    [s rule:@"leaf" of:@[@"~[a~|b~|c~|p~|q~]", @"~<0,8>", @"xs[~<0,2>]"]]; [s rule:@"op" of:@[@"~[<~|>~|==~|!=~|<=~|>=~]"]];
+    // a value and a test, each with fewer levels in it than itself
+    [s deep:@"v" flat:@[@"~leaf"] of:@[@"4 ~leaf", @"(~v' + ~v') % 97", @"(~v' - ~v') % 97", @"(~v' * ~v') % 89", @"(~t' ? ~v' : ~v')", @"- ~v'", @"+ ~v'", @"[T bump:xs count:m by:~v']", @"[T sum:~v' and:~v' and:~v']", @"(~v' + [T bump:xs count:m by:~v'] + ~v') % 91"]];
+    [s deep:@"t" flat:@[@"~leaf ~op ~leaf"] of:@[@"2 ~v@ ~op ~v@", @"(~v@ ~op ~v@) ~[&&~|||~] ~v0 < ~v0", @"!(~v@ ~op ~v@)"]];
+    [s rule:@"x" of:@[@"~[a~|b~|c~|p~|q~|xs[0]~|xs[1]~|xs[2]~]"]]; [s rule:@"change" of:@[@"2 ~x = ~v2", @"~:x=~x~;~x = (~x + 1) % 50", @"[T bump:xs count:m by:~v1]"]];
+    for (UInteger d = 0; d < 4; d++) { for (UInteger k = 0; k < 4; k++) { [Statements level:d loop:k % 2 == 1 choice:k > 1 into:s]; } }
+    [s rule:@"function" of:@[@"{ int a = p; int b = q; int c = 1; ~{1-4 ~S300~| ~} return (a * 7 + b * 5 + c * 3) % 9973; }"]]; return s;
+}
++ (void)level:(UInteger)depth loop:(BOOL)loop choice:(BOOL)choice into:(Shapes *)s
+{
+    String *own = [String stringWithFormat:@"%zu%d%d", depth, loop ? 1 : 0, choice ? 1 : 0]; MutableArray<String *> *all = [MutableArray array];
+    [all addObject:@"30 ~change;"]; [all addObject:@"10 ;"]; [all addObject:@"3 return ~v1;"]; if (loop || choice) { [all addObject:@"20 break;"]; } if (loop) { [all addObject:@"20 continue;"]; }
+    String *few = [String stringWithFormat:@"~{0-3 ~S%@~| ~}", own]; String *alone = [String stringWithFormat:@"4 ~S%@", own]; String *held = [String stringWithFormat:@"6 { ~m%@ }", own];
+    [s rule:[@"m" stringByAppendingString:own] of:@[few]]; [s rule:[@"b" stringByAppendingString:own] of:@[alone, held]];
+    if (depth > 0) {
+        UInteger d = depth - 1; String *same = [String stringWithFormat:@"b%zu%d%d", d, loop ? 1 : 0, choice ? 1 : 0]; String *turn = [String stringWithFormat:@"b%zu10", d]; String *turns = [String stringWithFormat:@"m%zu10", d]; String *each = [String stringWithFormat:@"m%zu%d1", d, loop ? 1 : 0];
+        // an `if` without `else` before an `else` would take it, here as there
+        [all addObject:[String stringWithFormat:@"40 if (~t1) ~%@~60( else ~%@~|~)", same, same]];
+        for (String *t in @[@"for (int k# = 0; k# < ~<1,5>; k#++) ~IN", @"for (UInteger k# = 0; k# < ~<1,5>; k#++) ~IN", @"for (int k# = ~<1,5>, k#b = 0; k# > k#b; k#--, k#b++) ~IN", @"{ int k# = 0; for (;;) { k#++; if (k# > ~<1,5>) break; ~ALL } }",
+            @"{ int k# = 9; for (k# = 0, a = b; k# < ~<1,5>; ~change, k# += 2) ~IN }", @"{ int k# = 0; for (; k# < ~<1,5>; k#++) ~IN }", @"for (int k# = 0; k# < ~<1,5>;) { k# += 1; ~ALL }", @"{ int k# = 0; while (k# < ~<1,5>) { k#++; ~ALL } }",
+            @"{ int k# = 0; do { k#++; ~ALL } while (k# < ~<1,5>); }", @"{ int k# = 0; do k#++; while (k# < ~<1,5>); a = k#; }"]) {
+            [all addObject:[@"4 " stringByAppendingString:[[t stringByReplacingOccurrencesOfString:@"IN" withString:turn] stringByReplacingOccurrencesOfString:@"ALL" withString:turns]]];
+        }
+        String *part = [@"c" stringByAppendingString:own]; String *ends = [String stringWithFormat:@"2 ~%@ break;", each]; String *goes = [@"~" stringByAppendingString:each]; String *braces = [String stringWithFormat:@"{ ~%@ break; }", each]; [s rule:part of:@[@"", ends, goes, braces]];
+        String *other = [@"o" stringByAppendingString:own]; String *otherwise = [String stringWithFormat:@"default: ~%@ ~[break;~|~]", each]; [s rule:other of:@[otherwise]];
+        for (UInteger at = 0; at < 4; at++) {
+            // the labels in an order of their own, most of them left out; `default` at one of three places, or nowhere. A label needs something behind it.
+            MutableString *t = [MutableString string]; [t appendString:@"10 switch (~v1 % 6) { "]; UInteger n = 0;
+            for (String *l in @[@"4", @"-3", @"1", @"0", @"7", @"2", @"-1", @"5", @"3", @"-2"]) {
+                if (n == at * 5 && at < 3) { [t appendFormat:@"~%@ ", other]; } n += 1;
+                if (n == 1) { [t appendFormat:@"case 4: ~%@ ", part]; } else { [t appendFormat:@"~30(case %@: ~%@ ~|~)", l, part]; }
+            }
+            if (at == 2) { [t appendFormat:@"~%@ ", other]; } [t appendString:@"~[break;~|;~] }"]; [all addObject:[t copy]];
+        }
+    }
+    [s rule:[@"S" stringByAppendingString:own] of:all];
+}
++ (String *)program:(Shapes *)s seed:(UInteger)seed count:(UInteger)count
+{
+    MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string]; MutableString *calls = [MutableString string];
+    for (UInteger i = 0; i < count; i++) {
+        @autoreleasepool {
+            [heads appendFormat:@"@bounds(xs: m)\n+ (int)f%zu:(int)p b:(int)q in:(int *)xs count:(UInteger)m;\n", i]; [bodies appendFormat:@"+ (int)f%zu:(int)p b:(int)q in:(int *)xs count:(UInteger)m\n%@\n", i, [s made:@"function" seed:seed * 1000 + i]];
+            [calls appendFormat:@"    for (int p = -1; p < 6; p += 2) for (int q = 0; q < 4; q++) { xs[0] = p; xs[1] = q; xs[2] = 2; int r = [T f%zu:p b:q in:xs count:3]; Log(@\"%zu: %%d %%d %%d %%d\", r, xs[0], xs[1], xs[2]); }\n", i, i];
+        }
+    }
+    String *first = @"@interface T\n@bounds(xs: m)\n+ (int)bump:(int *)xs count:(UInteger)m by:(int)n;\n+ (int)sum:(int)a and:(int)b and:(int)c;\n";
+    String *own = @"@end\n@implementation T\n+ (int)bump:(int *)xs count:(UInteger)m by:(int)n { xs[0] = (xs[0] + n) % 71; xs[1] = xs[0] - xs[1] % 5; if (n > 3) xs[2] = n; return xs[1]; }\n+ (int)sum:(int)a and:(int)b and:(int)c { return (a * 100 + b * 10 + c) % 1009; }\n";
+    return [String stringWithFormat:@"%@%@%@%@@end\nint main(void) {\n    int xs[3];\n%@    return 0;\n}\n", first, [heads copy], own, [bodies copy], [calls copy]];
+}
+@end
+
+int main(void)
+{
+    UInteger seed = [Dice asked:1 or:1]; UInteger count = [Dice asked:2 or:40]; String *text = [Statements program:[Statements shapes] seed:seed count:count];
+    String *head = @"#import <Foundation/Foundation.h>\n#define Log(f, ...) printf(\"%s\\n\", [[NSString stringWithFormat:f, ##__VA_ARGS__] UTF8String])\ntypedef unsigned long UInteger;\n";
+    String *other = [head stringByAppendingString:[[text stringByReplacingOccurrencesOfString:@"@bounds(xs: m)\n" withString:@""] stringByReplacingOccurrencesOfString:@"@interface T" withString:@"__attribute__((objc_root_class)) @interface T"]];
+    // the function that each line of the output is from
+    MutableArray<String *> *made = [MutableArray array]; for (String *l in [text componentsSeparatedByString:@"\n"]) { if ([l hasPrefix:@"{ int a = p;"]) { for (int i = 0; i < 16; i++) { [made addObject:l]; } } }
+    Integer n = [Rival hold:text against:other file:@"a.m" how:@"clang -w -O1 -fwrapv -framework Foundation -o OUT IN" made:made]; if (n < 0) { return 2; }
+    Log(@"%zu functions, %zu runs, %zd differ", count, made.count, n); return n > 0 ? 1 : 0;
+}
