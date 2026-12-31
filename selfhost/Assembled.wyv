@@ -569,7 +569,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     }
     if ([self hasAny:@"Wyve$Heap_"]) {
         // nobody has to ask whether an object is there: nothing is ever at the first addresses, so the machine stops the program
-        BOOL asksFirst = self.isBare || self.isWasm; BOOL says = q.prints && !asksFirst; String *t = [self source:@"heap.ll"];
+        BOOL asksFirst = self.isBare || self.isWasm; BOOL says = (q.prints || q.hasMain) && !asksFirst; String *t = [self source:@"heap.ll"];
         if (asksFirst) {
             // there is nobody to give memory back to
             UInteger from = [Around find:@"; back\n" in:t from:0]; UInteger to = [Around find:@"; so far\n" in:t from:from]; t = [String stringWithFormat:@"%@%@", [t substringToIndex:from], [t substringFromIndex:to + 9]];
@@ -583,7 +583,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
         if (says && trap < t.length) { t = [String stringWithFormat:@"%@call void @wyve_heap_nothing(i32 0)%@", [t substringToIndex:trap], [t substringFromIndex:trap + 22]]; }
         [self add:t];
-        if (says) { [self add:[self source:@"heap_nothing.ll"]]; }
+        if (says) {
+            // a program that prints nothing has nothing to bring out first
+            String *n = [self source:@"heap_nothing.ll"]; if (!q.prints) { n = [[n stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""] stringByReplacingOccurrencesOfString:@"call void @wyve_stop()" withString:@"call void @llvm.trap()"]; }
+            [self add:n];
+        }
         if (says && q.hasMain) { [self add:[[self source:@"heap_stop.ll"] stringByReplacingOccurrencesOfString:@"BUS" withString:self.isMac ? @"10" : @"7"]]; }
     }
     // these are what the optimizer makes
