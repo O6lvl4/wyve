@@ -1,0 +1,229 @@
+// Sums of so many numbers beside each other, on Arm: `for (i …) { int s = 0; for (k = 0; k < 8; k++) { s += xs[i + k]; } ys[i] = s; }`. Does what
+// `windows.rt` does, where it is told why.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Packing.wyv"
+#import "RowSums.wyv"
+
+/// Sums of 2, of 4, of 8 or of 16 beside each other, a vector from every fourth place on
+@interface WindowSums : Object
+@property (strong) MutableArray<String *> *all;
+/// How many vectors there have to be for four that come out, and how many of them the round before has worked out
+@property UInteger need;
+- (instancetype)init;
+- (UInteger)kept;
+@end
+
+@interface Windows : Object
+@property (strong) MutableArray<String *> *lines;
+@property UInteger many;
+@property UInteger wide;
+@property BOOL arm;
+/// What may go before `while (c) b`: it takes all rounds but the last, which leaves every name as it has to be; or `nil`
++ (Code *)windowed:(Val *)c body:(Array<Code *> *)b;
+/// How many numbers `how` adds up, or 0 if it is none of these
++ (UInteger)widthOf:(String *)how;
+/// The function for `wide` numbers. It gives 0 if all is done, and 2 if the rounds have to be taken in another way
++ (String *)of:(UInteger)wide arm:(BOOL)arm;
+/// How far to the left a number is moved to see whether all sums of so many like it fit
++ (UInteger)bitsFor:(UInteger)wide;
+- (void)line:(String *)s;
+- (void)label:(String *)s;
+- (String *)set:(String *)e;
+- (String *)add:(String *)a to:(String *)b;
+- (String *)at:(String *)x from:(String *)i plus:(UInteger)k;
+- (String *)load:(String *)i plus:(UInteger)k;
+/// Notes whether one of four numbers is too large
+- (void)look:(String *)v;
+/// Adds to each kind as many vectors as it needs, or as many as are kept
+- (void)more:(Array<WindowSums *> *)s kept:(BOOL)kept from:(String *)i;
+- (void)starts;
+- (void)loop:(Array<WindowSums *> *)need parts:(Array<UInteger> *)parts;
+- (void)few;
+- (void)ends;
+@end
+
+@implementation WindowSums
+- (instancetype)init { self.all = [MutableArray array]; return self; }
+- (UInteger)kept { return self.need > 4 ? self.need - 4 : 0; }
+@end
+
+@implementation Windows
++ (Code *)windowed:(Val *)c body:(Array<Code *> *)b
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    if (u.less != 0) { return nil; }
+    MutableArray<Code *> *all = [Swept withoutStep:b of:u.i];
+    if (!all) { return nil; }
+    MutableArray<Code *> *parts = [Asking doing:all];
+    if (parts.count != 4) { return nil; }
+    Code *loop = parts[2]; Code *store = parts[3];
+    if (loop.kind != WhileCode || store.kind != StoreCode || store.type != IntNumber) { return nil; }
+    Until *w = [Until of:loop.values[0]];
+    if (!w) { return nil; }
+    if (w.less != 0 || w.end.kind != LitVal || w.end.type != UInt64Number) { return nil; }
+    // both start with 0, in any order
+    UInteger k = parts[0].kind == SetCode && parts[0].type == IntNumber ? 0 : 1; Code *first = parts[k]; Code *start = parts[1 - k];
+    if (![RowSums is:first zeroOf:IntNumber] || ![RowSums is:start zeroOf:UInt64Number]) { return nil; }
+    if (![start.name isEqualToString:w.i]) { return nil; }
+    MutableArray<Code *> *step = [Swept withoutStep:loop.body of:w.i]; String *s = first.name;
+    if (!step) { return nil; }
+    MutableArray<Code *> *sums = [Asking doing:step];
+    if (sums.count != 1) { return nil; }
+    Code *sum = sums[0];
+    if (sum.kind != SetCode || sum.type != IntNumber || ![sum.name isEqualToString:s]) { return nil; }
+    Val *load = [Swept addedTo:s by:sum.values[0]];
+    if (!load) { return nil; }
+    if (load.kind != LoadVal || load.type != IntNumber) { return nil; }
+    Val *at = load.parts[0]; Val *e = store.values[1]; UInt64 wide = w.end.bits; Val *end = u.end;
+    if (at.kind != BinVal || at.type != UInt64Number || (at.op != Add && at.op != WrapAdd)) { return nil; }
+    BOOL isBeside = ([Swept is:at.parts[0] word:u.i] && [Swept is:at.parts[1] word:w.i]) || ([Swept is:at.parts[0] word:w.i] && [Swept is:at.parts[1] word:u.i]);
+    if (!isBeside || ![RowSums rests:end row:u.i each:w.i] || [u.i isEqualToString:w.i] || ![Swept is:store.values[0] word:u.i] || wide < 5 || wide > 16) { return nil; }
+    if (e.kind != VarVal || e.type != IntNumber || ![e.name isEqualToString:s]) { return nil; }
+    // it was tried before, when all was asked for
+    if ([load.limit isEqualToString:@"#within"] || [store.limit isEqualToString:@"#within"]) { return nil; }
+    Val *row = [Swept word:u.i]; Val *many = [Swept word:@".window.many"]; Val *left = [Val make:WrapSub of:end and:row];
+    Val *from = [Val load:IntNumber from:load.name length:@"#within" at:row]; Val *to = [Val load:IntNumber from:store.name length:@"#within" at:row]; Array<Val *> *none = @[];
+    Code *said = [Packing code:[String stringWithFormat:@"window%zu", wide] to:to from:@[from] with:none count:many]; said.name = @".window.said";
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".window.many" to:[Val make:WrapSub of:left and:[Val count:1]]]]; [out addObject:said];
+    [out addObject:[Asking when:[Asking is:@".window.said" number:0] then:@[[Asking word:u.i to:[Val make:WrapAdd of:row and:many]]]]];
+    // From how many sums on it is quicker than what LLVM makes of the loop. And none of these is so large that another goes round
+    UInt64 enough = wide <= 8 ? 96 : 48; Val *last = [Val make:WrapAdd of:end and:[Val count:wide - 1]];
+    Array<Val *> *asks = @[[Asking is:row below:end], [Asking is:end below:[Val count:2305843009213693952]], [Asking is:[Val count:enough] below:left],
+                           [Asking is:last atMost:[Val size:load.name length:load.limit]], [Asking is:end atMost:[Val size:store.name length:store.limit]]];
+    for (UInteger i = asks.count; i > 0; i--) { Code *q = [Asking when:asks[i - 1] then:out]; [Asking only:q in:out]; }
+    return out[0];
+}
++ (UInteger)widthOf:(String *)how
+{
+    if (![how hasPrefix:@"window"]) { return 0; }
+    return (UInteger)[[how substringFromIndex:6] intValue];
+}
++ (UInteger)bitsFor:(UInteger)wide { UInteger k = 0; while ((UInteger)1 << k < wide) { k += 1; } return k; }
+- (void)line:(String *)s { [self.lines addObject:[@"  " stringByAppendingString:s]]; }
+- (void)label:(String *)s { [self.lines addObject:[s stringByAppendingString:@":"]]; }
+- (String *)set:(String *)e { self.many += 1; String *v = [String stringWithFormat:@"%%v%zu", self.many]; [self line:[String stringWithFormat:@"%@ = %@", v, e]]; return v; }
+- (String *)add:(String *)a to:(String *)b { return [self set:[String stringWithFormat:@"add <4 x i32> %@, %@", a, b]]; }
+- (String *)at:(String *)x from:(String *)i plus:(UInteger)k
+{
+    String *at = [self set:[String stringWithFormat:@"add i64 %@, %zu", i, k]]; return [self set:[String stringWithFormat:@"getelementptr inbounds i32, ptr %%%@, i64 %@", x, at]];
+}
+- (String *)load:(String *)i plus:(UInteger)k { String *p = [self at:@"x0" from:i plus:k]; return [self set:[String stringWithFormat:@"load <4 x i32>, ptr %@, align 4", p]]; }
+- (void)look:(String *)v
+{
+    UInteger by = [Windows bitsFor:self.wide];
+    if (self.arm) { [self line:[String stringWithFormat:@"call <4 x i32> asm sideeffect \"sqshl $0.4s, $1.4s, #%zu\", \"=w,w\"(<4 x i32> %@)", by, v]]; return; }
+    UInteger k = (UInteger)1 << (31 - by); String *up = [self set:[String stringWithFormat:@"add <4 x i32> %@, <i32 %zu, i32 %zu, i32 %zu, i32 %zu>", v, k, k, k, k]];
+    String *had = [self set:@"load <4 x i32>, ptr %far, align 16"]; String *all = [self set:[String stringWithFormat:@"or <4 x i32> %@, %@", had, up]];
+    [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %%far, align 16", all]];
+}
+- (void)more:(Array<WindowSums *> *)s kept:(BOOL)kept from:(String *)i
+{
+    for (UInteger kind = 0; kind < 4; kind++) {
+        WindowSums *own = s[kind]; UInteger most = kept ? [own kept] : own.need;
+        while (own.all.count < most) {
+            UInteger k = own.all.count;
+            if (kind == 0) { String *a = [self load:i plus:4 * k]; [self look:a]; String *b = [self load:i plus:4 * k + 1]; String *r = [self add:a to:b]; [own.all addObject:r]; continue; }
+            WindowSums *half = s[kind - 1]; String *a = half.all[k]; String *b = half.all[k + (kind == 3 ? 2 : 1)];
+            if (kind == 1) { b = [self set:[String stringWithFormat:@"shufflevector <4 x i32> %@, <4 x i32> %@, <4 x i32> <i32 2, i32 3, i32 4, i32 5>", a, b]]; }
+            String *r = [self add:a to:b]; [own.all addObject:r];
+        }
+    }
+}
+- (void)starts
+{
+    [self.lines addObject:@""]; [self.lines addObject:[String stringWithFormat:@"define internal i64 @wyve_packed_window%zu(ptr %%o, ptr nocapture readonly %%x0, i64 %%n) nounwind noinline {", self.wide]]; [self label:@"start"];
+    if (!self.arm) { [self line:@"%far = alloca <4 x i32>, align 16"]; [self line:@"store <4 x i32> zeroinitializer, ptr %far, align 16"]; }
+    [self line:[String stringWithFormat:@"%%all = add i64 %%n, %zu", self.wide - 1]];
+    for (String *x in @[@"%to = getelementptr inbounds i32, ptr %o, i64 %n", @"%end = getelementptr inbounds i32, ptr %x0, i64 %all", @"%before = icmp ule ptr %to, %x0", @"%behind = icmp ule ptr %end, %o",
+                        @"%apart = or i1 %before, %behind", @"br i1 %apart, label %fine, label %no"]) { [self line:x]; }
+    [self label:@"fine"];
+    if (!self.arm) { return; }
+    [self line:@"%was = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()"]; [self line:@"%without = and i64 %was, -134217729"];
+    [self line:@"call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %without)"];
+}
+- (void)loop:(Array<WindowSums *> *)need parts:(Array<UInteger> *)parts
+{
+    // the last number that a round of sixteen reads is this many from its first
+    UInteger reach = 16 + 4 * [need[0] kept];
+    [self line:[String stringWithFormat:@"%%long = icmp ugt i64 %%all, %zu", reach]];
+    [self line:@"%some = icmp uge i64 %n, 16"]; [self line:@"%both = and i1 %long, %some"]; [self line:@"br i1 %both, label %first, label %rest"]; [self label:@"first"];
+    [self line:[String stringWithFormat:@"%%stop0 = sub i64 %%all, %zu", reach + 1]]; [self line:@"%stop1 = sub i64 %n, 16"]; [self line:@"%stop = call i64 @llvm.umin.i64(i64 %stop0, i64 %stop1)"];
+    MutableArray<WindowSums *> *now = [MutableArray array];
+    for (UInteger kind = 0; kind < 4; kind++) {
+        WindowSums *own = [[WindowSums alloc] init]; own.need = need[kind].need;
+        for (UInteger k = 0; k < [own kept]; k++) { [own.all addObject:[String stringWithFormat:@"%%s%zu.%zu", kind, k]]; }
+        [now addObject:own];
+    }
+    [self more:need kept:YES from:@"0"]; [self line:@"br label %loop"]; [self label:@"loop"]; [self line:@"%i = phi i64 [ 0, %first ], [ %next, %loop ]"];
+    // what comes from the round before stands first, but is only known at the end
+    UInteger top = self.lines.count; [self more:now kept:NO from:@"%i"];
+    for (UInteger k = 0; k < 4; k++) {
+        String *sum = @"";
+        for (UInteger j = 0; j + 1 < parts.count; j += 2) {
+            UInteger kind = parts[j]; UInteger from = parts[j + 1]; String *one = @"";
+            if (kind == 0) { one = [self load:@"%i" plus:4 * k + from]; } else { one = now[kind - 1].all[k + from / 4]; }
+            sum = sum.length == 0 ? one : [self add:sum to:one];
+        }
+        String *p = [self at:@"o" from:@"%i" plus:4 * k]; [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %@, align 4", sum, p]];
+    }
+    [self line:@"%next = add nuw i64 %i, 16"]; [self line:@"%more = icmp ule i64 %next, %stop"]; [self line:@"br i1 %more, label %loop, label %rest"];
+    for (UInteger kind = 0; kind < 4; kind++) {
+        for (UInteger k = 0; k < [need[kind] kept]; k++) {
+            [self.lines insertObject:[String stringWithFormat:@"  %%s%zu.%zu = phi <4 x i32> [ %@, %%first ], [ %@, %%loop ]", kind, k, need[kind].all[k], now[kind].all[k + 4]] atIndex:top]; top += 1;
+        }
+    }
+}
+- (void)few
+{
+    // four at a time, each by itself, and the last four once more
+    [self label:@"rest"];
+    for (String *x in @[@"%from = phi i64 [ 0, %fine ], [ %next, %loop ]", @"%last = sub i64 %n, 4", @"%left = icmp ult i64 %from, %n", @"br i1 %left, label %few, label %done"]) { [self line:x]; }
+    [self label:@"few"]; [self line:@"%j = phi i64 [ %from, %rest ], [ %on, %few ]"]; [self line:@"%at = call i64 @llvm.umin.i64(i64 %j, i64 %last)"];
+    String *sum = [self load:@"%at" plus:0]; [self look:sum];
+    for (UInteger k = 1; k < self.wide; k++) {
+        String *one = [self load:@"%at" plus:k];
+        if (k % 4 == 0) { [self look:one]; }
+        sum = [self add:sum to:one];
+    }
+    String *p = [self at:@"o" from:@"%at" plus:0]; [self line:[String stringWithFormat:@"store <4 x i32> %@, ptr %@, align 4", sum, p]];
+    [self line:@"%on = add nuw i64 %j, 4"]; [self line:@"%yet = icmp ult i64 %on, %n"]; [self line:@"br i1 %yet, label %few, label %done"];
+}
+- (void)ends
+{
+    // the last four numbers, which no round has looked at if there are none for `few`
+    [self label:@"done"]; String *end = [self load:@"%n" plus:self.wide - 5]; [self look:end];
+    if (self.arm) {
+        [self line:@"%mark = call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()"]; [self line:@"%bit = and i64 %mark, 134217728"]; [self line:@"%large = icmp ne i64 %bit, 0"];
+    } else {
+        [self line:@"%seen = load <4 x i32>, ptr %far, align 16"]; [self line:@"%one = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> %seen)"];
+        [self line:[String stringWithFormat:@"%%large = icmp uge i32 %%one, %zu", (UInteger)1 << (32 - [Windows bitsFor:self.wide])]];
+    }
+    [self line:@"%said = select i1 %large, i64 2, i64 0"]; [self line:@"ret i64 %said"]; [self label:@"no"]; [self line:@"ret i64 2"]; [self.lines addObject:@"}"];
+}
++ (String *)of:(UInteger)wide arm:(BOOL)arm
+{
+    Windows *w = [[Windows alloc] init]; w.lines = [MutableArray array]; w.wide = wide; w.arm = arm;
+    // 13 are 8, and 4 from the eighth on, and 1: which kind, and from where on
+    MutableArray<UInteger> *parts = [MutableArray array]; UInteger from = 0; MutableArray<WindowSums *> *need = [MutableArray array];
+    for (UInteger k = 0; k < 4; k++) { [need addObject:[[WindowSums alloc] init]]; }
+    for (UInteger j = 5; j > 0; j--) {
+        UInteger kind = j - 1;
+        if ((wide >> kind & 1) == 0) { continue; }
+        [parts addObject:kind]; [parts addObject:from];
+        if (kind > 0) { need[kind - 1].need = 4 + from / 4; }
+        from += (UInteger)1 << kind;
+    }
+    for (UInteger kind = 3; kind > 0; kind--) {
+        UInteger more = need[kind].need + (kind == 3 ? 2 : 1);
+        if (need[kind].need > 0) { need[kind - 1].need = MAX(need[kind - 1].need, more); }
+    }
+    [w starts]; [w loop:need parts:parts]; [w few]; [w ends];
+    MutableString *out = [MutableString string]; for (String *x in w.lines) { [out appendFormat:@"%@\n", x]; }
+    return [out copy];
+}
+@end

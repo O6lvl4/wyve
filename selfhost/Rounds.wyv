@@ -19,6 +19,7 @@
 #import "Bounding.wyv"
 #import "Nests.wyv"
 #import "RowSums.wyv"
+#import "Windows.wyv"
 #import "Fills.wyv"
 #import "Placed.wyv"
 
@@ -685,6 +686,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (!self.f) { return [self eachWay:c body:b known:known]; }
     // it stops where a number is large, and `r` may be anywhere after that
     Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
+    if (!first && self.how == PairsAsked) { first = [Windows windowed:c body:b]; }
     // where it did not ask for enough, the loop as it is does it
     MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b];
     if (!out) { return [self eachWay:c body:b known:known]; }

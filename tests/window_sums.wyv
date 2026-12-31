@@ -1,0 +1,106 @@
+// Sums of so many numbers beside each other, for each place of an array: see window_sums.c.
+@interface Windowed
+@bounds(xs: m, ys: n)
++ (void)of4:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of5:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of6:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of7:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of8:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of9:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of10:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of11:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of12:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of13:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of14:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of15:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of16:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+@bounds(xs: m, ys: n)
++ (void)of17:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m;
+/// Up to the last place where all 8 are there, and what is left in the names after that
+@bounds(xs: n, ys: n)
++ (int)inside:(const int *)xs into:(int *)ys count:(UInteger)n;
+/// Written into the array that is read
+@bounds(xs: n)
++ (void)over:(int *)xs count:(UInteger)n;
+@end
+
+@implementation Windowed
++ (void)of4:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 4; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of5:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 5; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of6:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 6; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of7:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 7; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of8:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 8; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of9:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 9; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of10:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 10; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of11:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 11; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of12:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 12; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of13:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 13; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of14:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 14; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of15:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 15; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of16:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 16; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (void)of17:(const int *)xs into:(int *)ys count:(UInteger)n of:(UInteger)m
+{
+    for (UInteger i = 0; i < n; i++) { int s = 0; for (UInteger k = 0; k < 17; k++) { s += xs[i + k]; } ys[i] = s; }
+}
++ (int)inside:(const int *)xs into:(int *)ys count:(UInteger)n
+{
+    int s = 0; UInteger i = 0;
+    for (i = 0; i + 8 <= n; i++) { s = 0; for (UInteger k = 0; k < 8; k++) { s += xs[i + k]; } ys[i] = s; }
+    return s ^ (int)i;
+}
++ (void)over:(int *)xs count:(UInteger)n
+{
+    for (UInteger i = 0; i + 9 <= n; i++) { int s = 0; for (UInteger k = 0; k < 9; k++) { s += xs[i + k]; } xs[i] = s; }
+}
+@end
