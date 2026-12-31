@@ -322,12 +322,7 @@
     for (Param *p in t.sig.params) { Owner *o = [self holds:p]; if (o) { [out addObject:o]; } }
     return out;
 }
-- (BOOL)hasText:(String *)type
-{
-    for (Four t in self.shapes.texts) { if ([t.a isEqualToString:type]) { return YES; } }
-    for (Four q in self.program.parts) { if ([q.a isEqualToString:type]) { if ([self hasText:q.c]) { return YES; } } }
-    return NO;
-}
+- (BOOL)hasText:(String *)type { return [self.shapes hasText:type]; }
 - (void)within:(String *)type before:(String *)before into:(MutableArray<String *> *)out
 {
     for (Four t in self.shapes.texts) { if ([t.a isEqualToString:type]) { [out addObject:[before stringByAppendingString:t.b]]; } }
@@ -1927,20 +1922,23 @@
         UInteger deeper = [Walk level:level in:s]; Stmt *new = [Walk copy:s];
         for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
         new.body = [Stored byLevel:names level:deeper in:s.body]; new.other = [Stored byLevel:names level:deeper in:s.other];
+        // what has the name further inside, before it is declared here, is another one
+        MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:new]; MutableArray<Stmt *> *named = [MutableArray array];
+        if (mine.count > 0) {
+            [Bodies rename:one from:0 by:^String *(String *x) {
+                for (String *m in mine) {
+                    if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [[Stored name:m level:level] stringByAppendingString:[x substringFromIndex:m.length]]; }
+                }
+                return x;
+            } loops:NO out:named];
+            new = named[0];
+        }
         if (level > 0 && (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) && [names containsObject:s.name]) {
             [mine addObject:s.name]; new.name = [Stored name:s.name level:level];
         }
         [out addObject:new];
     }
-    if (mine.count == 0) { return out; }
-    MutableArray<Stmt *> *named = [MutableArray array];
-    [Bodies rename:out from:0 by:^String *(String *x) {
-        for (String *m in mine) {
-            if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [[Stored name:m level:level] stringByAppendingString:[x substringFromIndex:m.length]]; }
-        }
-        return x;
-    } loops:NO out:named];
-    return named;
+    return out;
 }
 /// Which kinds of variables each name stands for, in the order of the text
 - (void)kinds:(Array<Stmt *> *)body into:(Apart *)a

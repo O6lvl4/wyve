@@ -43,6 +43,8 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 /// The value of a key that is not there
 + (Expr *)none:(Number)t;
 - (BOOL)has:(String *)type;
+/// Has a `type` one of `texts` in it, or in a struct in it?
+- (BOOL)hasText:(String *)type;
 /// Is this field an array?
 - (BOOL)isList:(String *)path of:(String *)type;
 /// What the array at the end of this way is of, or the number there, or nothing. On the way there may be arrays of structs.
@@ -105,6 +107,12 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
     return e;
 }
 - (BOOL)has:(String *)type { return [self.program structNamed:type] != nil; }
+- (BOOL)hasText:(String *)type
+{
+    for (Four t in self.texts) { if ([t.a isEqualToString:type]) { return YES; } }
+    for (Four q in self.program.parts) { if ([q.a isEqualToString:type]) { if ([self hasText:q.c]) { return YES; } } }
+    return NO;
+}
 /// What the array `field` of a `type` is of, without the `+` of one that changes, or nothing
 + (String *)held:(Array<Four> *)all by:(String *)field of:(String *)type
 {

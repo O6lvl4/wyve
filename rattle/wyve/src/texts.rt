@@ -2425,7 +2425,7 @@ fn gives_away(shapes: &Shapes, holders: &[String], body: &[Stmt]) -> bool {
     let mut own = Vec::new();
     declares(body, &mut own);
     let is_old = |x: &str| { let x = head_of(x); holders.contains(&x) && !own.contains(&x) };
-    changes_one(shapes, &is_old, body) || holders.iter().any(|x| is_old(x) && grows_in(x, body))
+    changes_one(shapes, &is_old, body) || holders.iter().any(|x| !own.contains(x) && grows_in(x, body))
 }
 
 fn changes_one(shapes: &Shapes, is_old: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
@@ -2489,40 +2489,29 @@ fn pointers_to(of: &str, level: usize, body: &[Stmt], out: &mut Vec<(String, usi
 fn by_level(names: &[String], level: usize, body: &[Stmt]) -> Vec<Stmt> {
     let new = |x: &str| if x.starts_with('.') { format!("{x}{level}") } else { format!("{x}$in{level}") };
     let mut mine: Vec<String> = Vec::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Stmt> = Vec::new();
     for s in body.iter() {
         let deeper = deeper_in(s, level);
         let bodies = s.bodies().iter().map(|b| by_level(names, deeper, b)).collect();
+        let s = s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies);
+        // what has the name further inside, before it is declared here, is another one
+        let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'))) {
+            Some(m) => format!("{}{}", new(m), &x[m.len()..]),
+            None => String::from(x),
+        };
+        let s = if mine.is_empty() { s } else { renamed_all(&name, &[s]).remove(0) };
         let is_one = |x: &String| level > 0 && names.contains(x);
-        let s = match s {
-            Stmt::Record(t, x, es, list, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Record(t.clone(), new(x), es.clone(), *list, *l)
-            }
-            Stmt::Records(t, x, e, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Records(t.clone(), new(x), e.clone(), *l)
-            }
-            Stmt::Pointer(t, x, e, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Pointer(t.clone(), new(x), e.clone(), *l)
-            }
-            Stmt::Growing(t, x, e, l) if is_one(x) => {
-                mine.push(x.clone());
-                Stmt::Growing(t.clone(), new(x), e.clone(), *l)
-            }
-            s => s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies),
+        let (s, own) = match s {
+            Stmt::Record(t, x, es, list, l) if is_one(&x) => (Stmt::Record(t, new(&x), es, list, l), Some(x)),
+            Stmt::Records(t, x, e, l) if is_one(&x) => (Stmt::Records(t, new(&x), e, l), Some(x)),
+            Stmt::Pointer(t, x, e, l) if is_one(&x) => (Stmt::Pointer(t, new(&x), e, l), Some(x)),
+            Stmt::Growing(t, x, e, l) if is_one(&x) => (Stmt::Growing(t, new(&x), e, l), Some(x)),
+            s => (s, None),
         };
         out.push(s);
+        mine.extend(own.into_iter());
     }
-    if mine.is_empty() {
-        return out;
-    }
-    let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'))) {
-        Some(m) => format!("{}{}", new(m), &x[m.len()..]),
-        None => String::from(x),
-    };
-    renamed_all(&name, &out)
+    out
 }
 
 /// What is called in them, without what gets a value.

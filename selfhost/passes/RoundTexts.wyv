@@ -41,7 +41,7 @@
 + (BOOL)mark:(Method *)m shapes:(Shapes *)shapes
 {
     RoundTexts *r = [[RoundTexts alloc] init]; r.shapes = shapes; r.holders = [MutableArray array]; [r.holders addObject:@"self"];
-    for (Param *p in m.sig.params) { if (p.typeName.length > 0) { if ([shapes has:[RoundTexts bare:p.typeName]]) { [r.holders addObject:p.name]; } } }
+    for (Param *p in m.sig.params) { if (p.typeName.length > 0) { if ([shapes hasText:[RoundTexts bare:p.typeName]]) { [r.holders addObject:p.name]; } } }
     [r holds:m.body];
     MutableArray<Stmt *> *out = [MutableArray array]; if (![r rounds:m.body out:out]) { return NO; }
     [r number:out]; if (r.count >= 16384) { return NO; }
@@ -50,7 +50,7 @@
 - (void)holds:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == GrowingStmt || s.kind == PointerStmt) { if ([self.shapes has:[RoundTexts bare:s.type]]) { [self.holders addObject:s.name]; } }
+        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == GrowingStmt || s.kind == PointerStmt) { if ([self.shapes hasText:[RoundTexts bare:s.type]]) { [self.holders addObject:s.name]; } }
         [self holds:s.body]; [self holds:s.other];
     }
 }
@@ -78,7 +78,7 @@
 - (BOOL)makesOwn:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == GrowingStmt) { if ([self.shapes has:s.type]) { return YES; } }
+        if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == GrowingStmt) { if ([self.shapes hasText:s.type]) { return YES; } }
         if (s.kind == IfStmt) { if ([self makesOwn:s.body] || [self makesOwn:s.other]) { return YES; } }
     }
     return NO;

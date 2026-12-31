@@ -34,8 +34,9 @@
         String *most = [String stringWithFormat:@"/usr/bin/time -l %@ 2>&1 >/dev/null | awk '/maximum resident/ { found = 1; if ($1 >= 20000000) exit 1 } END { if (!found) exit 1 }'", made];
         return [Shell run:most] ? @"" : @"needs 20 MB or more";
     }
-    // all that it may ask for, which is more than what it uses
-    return [Shell run:[String stringWithFormat:@"ulimit -v 40000 && %@ > /dev/null", made]] ? @"" : @"needs more than 40 MB";
+    // GNU's time says it in kilobytes. (A limit for the addresses would say nothing: they are asked for long before they are used.)
+    if (![Shell run:@"/usr/bin/time -f %M true > /dev/null 2>&1"]) { return @"cannot be measured: there is no /usr/bin/time"; }
+    return [Shell run:[String stringWithFormat:@"/usr/bin/time -f 'needs %%M' %@ 2>&1 >/dev/null | awk '/^needs/ { found = 1; if ($2 >= 20000) exit 1 } END { if (!found) exit 1 }'", made]] ? @"" : @"needs 20 MB or more";
 }
 @end
 
