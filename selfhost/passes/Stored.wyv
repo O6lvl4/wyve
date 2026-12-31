@@ -1305,7 +1305,11 @@
     if (f.known && f.end == ItemEnd) { isOne = YES; field = f.of; }
     // the field `count` of an element: how many there are is given to nobody
     if (f.known && f.end == LengthEnd && [self ofLists] && ![a hasSuffix:@"#"]) { isOne = YES; field = [Parts lastOf:a]; }
-    if (!isOne) { [out addObject:s]; return YES; }
+    // that is of another type, but what is asked for on the way, and what it gets, may be of this one
+    if (!isOne) {
+        Stmt *made = [[[Stmt make:AssignStmt name:a line:l] with:[Parts call:@"#inside" selector:@"" with:[self expressions:i.parts]]] with:[self expression:e]]; made.flag = s.flag; [out addObject:made];
+        return YES;
+    }
     if (![self ofLists]) { [self refuse:@"a string does not change"]; return YES; }
     if (![self changes]) { [self fixed:a]; return YES; }
     Expr *at = [self expression:i.parts[0]];
@@ -2000,7 +2004,7 @@
         if (mine.count > 0) {
             [Bodies rename:one from:0 by:^String *(String *x) {
                 for (String *m in mine) {
-                    if ([x hasPrefix:m] && (x.length == m.length || x[m.length] == '.' || x[m.length] == '$')) { return [[Stored name:m level:level] stringByAppendingString:[x substringFromIndex:m.length]]; }
+                    if ([x hasPrefix:m] && [OwnNames isPart:x of:m]) { return [[Stored name:m level:level] stringByAppendingString:[x substringFromIndex:m.length]]; }
                 }
                 return x;
             } loops:NO out:named];
@@ -2036,7 +2040,7 @@
     }
     [self kinds:body into:a]; MutableArray<Meaning *> *several = [MutableArray array];
     for (Meaning *m in a.all) { if (m.kinds.count > 1) { [several addObject:m]; } }
-    if (several.count > 0) { a.all = several; MutableArray<Stmt *> *named = [MutableArray array]; [a rename:body level:0 now:@[] out:named]; [body removeAllObjects]; [body addObjectsFromArray:named]; }
+    if (several.count > 0) { [OwnNames beyond:several names:a.all]; a.all = several; MutableArray<Stmt *> *named = [MutableArray array]; [a rename:body level:0 now:@[] out:named]; [body removeAllObjects]; [body addObjectsFromArray:named]; }
     MutableArray<Owner *> *all = [self.holders mutableCopy]; [self declared:body level:0 into:all]; MutableArray<String *> *twice = [MutableArray array];
     for (Owner *h in all) {
         BOOL inTwo = NO;

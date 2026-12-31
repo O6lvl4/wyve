@@ -65,6 +65,7 @@
                 else if ([k.name containsString:@"$"]) { [own addObject:[Meaning of:k.name]]; }
             }
             if (left.count == 0) { continue; }
+            [OwnNames beyond:left names:own];
             // these keep their names
             for (Meaning *k in own) { [left addObject:k]; }
             a.all = left; MutableArray<Stmt *> *out = [MutableArray array]; [a rename:m.body level:0 now:@[] out:out]; m.body = out;

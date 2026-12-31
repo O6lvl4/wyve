@@ -1879,7 +1879,8 @@ impl<'a> Texts<'a> {
             }
             Stmt::Assign(a, Expr::Call(inside, _, two), add, e, _) if inside == INSIDE && two.len() == 2 => match self.field_in(a) {
                 Some((h, field)) => self.write_inside(a, &h, &field, two, *add, e, l)?,
-                None => vec![s.clone()],
+                // that is of another type, but what is asked for on the way, and what it gets, may be of this one
+                None => vec![Stmt::Assign(a.clone(), Expr::Call(inside.clone(), String::new(), self.exprs(two)?), *add, self.expr(e)?, l)],
             },
             _ => return Ok(None),
         }))
@@ -2193,6 +2194,22 @@ fn declared_as<'b>(s: &'b Stmt, is_shape: &dyn Fn(&str) -> bool) -> Option<(&'b 
 /// What comes between the name of a variable and its number, where others have the same name
 pub const AS: &str = "$as";
 
+/// `kinds`, where the numbers of names that an earlier pass made are left out: a variable `x$as1` that is in `names` is another one than
+/// the next `x` to get a name.
+fn beyond(kinds: &mut Kinds, names: &[String]) {
+    for (x, all) in kinds.iter_mut().filter(|k| k.1.len() > 1) {
+        let made = names.iter().filter_map(|y| y.strip_prefix(x.as_str())?.strip_prefix(AS)?.parse::<usize>().ok()).max().unwrap_or(0);
+        for _ in 0..made {
+            all.insert(1, String::from("-"));
+        }
+    }
+}
+
+/// Is what comes after the name of a variable in another name a part of that variable? `x$as1` is another one that shared its name.
+fn is_part(rest: &str) -> bool {
+    rest.is_empty() || rest.starts_with('.') || rest.starts_with('$') && !rest.starts_with(AS)
+}
+
 /// `body` with another name for a variable whose name stood for another kind first. `now` says what the names mean where it begins, the
 /// innermost first.
 fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt> {
@@ -2228,7 +2245,7 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
             if head.contains('$') && kinds.iter().any(|k| k.0 == head && k.1.is_empty()) {
                 return String::from(x);
             }
-            let is_it = |m: &str| x.strip_prefix(m).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'));
+            let is_it = |m: &str| x.strip_prefix(m).map_or(false, |rest| is_part(rest));
             now.iter().find(|m| is_it(&m.0)).map_or(String::from(x), |m| format!("{}{}", m.1, &x[m.0.len()..]))
         };
         let deeper = deeper_in(s, level);
@@ -2348,6 +2365,7 @@ impl Program {
                 // the names of the compiler's own are made for one variable each
                 kinds.retain(|k| k.1.len() > 1 && !k.0.starts_with('.'));
                 if !kinds.is_empty() {
+                    beyond(&mut kinds, &own);
                     // these keep their names
                     kinds.extend(own.into_iter().filter(|x| lookup(&kinds, x).is_none()).map(|x| (x, Vec::new())).collect::<Vec<_>>());
                     *b = by_kinds(&kinds, &|s, level| declared_in(s, level), 0, Vec::new(), b);
@@ -2500,7 +2518,7 @@ fn by_level(names: &[String], level: usize, body: &[Stmt]) -> Vec<Stmt> {
         let bodies = s.bodies().iter().map(|b| by_level(names, deeper, b)).collect();
         let s = s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies);
         // what has the name further inside, before it is declared here, is another one
-        let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| rest.is_empty() || rest.starts_with('.') || rest.starts_with('$'))) {
+        let name = |x: &str| match mine.iter().find(|m| x.strip_prefix(m.as_str()).map_or(false, |rest| is_part(rest))) {
             Some(m) => format!("{}{}", new(m), &x[m.len()..]),
             None => String::from(x),
         };
@@ -3203,7 +3221,9 @@ impl<'a> Texts<'a> {
         let first = |x: &String| (x.clone(), vec![lookup(&self.holders, x).map_or(String::new(), |h| kind_of(&h.ty, h.single))]);
         let mut kinds: Kinds = s.params.iter().map(|p| first(&p.name)).collect();
         self.kinds(&owned, &mut kinds);
+        let names: Vec<String> = kinds.iter().map(|k| k.0.clone()).collect();
         kinds.retain(|k| k.1.len() > 1);
+        beyond(&mut kinds, &names);
         let owned = if kinds.is_empty() { owned } else { by_kind(&kinds, Vec::new(), &owned) };
         let mut all = self.holders.clone();
         self.declared(0, &owned, &mut all);
