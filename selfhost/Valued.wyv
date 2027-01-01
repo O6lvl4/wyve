@@ -77,6 +77,8 @@
 
 @interface Context (Values)
 /// The name of the length that the array `x` of `t` is checked against, once its use is allowed
+/// `x` is no variable
+- (void)unknown:(String *)x;
 - (String *)use:(String *)x as:(Number)t write:(BOOL)write;
 /// A subscript: an `int` can be one, and stops the program if it is negative.
 - (Expr *)place:(Expr *)i;
@@ -260,13 +262,19 @@
 @end
 
 @implementation Context (Values)
+- (void)unknown:(String *)x
+{
+    // `Queues.wyv` makes a method of the block of a queue
+    BOOL inQueue = [self.sig.selector hasPrefix:@"order$"];
+    [self wrong:[String stringWithFormat:@"`%@` is not defined", x] note:inQueue ? @"the block of a `PriorityQueue` has only its two arguments: put what it needs into what the queue holds" : @""];
+}
 - (String *)use:(String *)x as:(Number)t write:(BOOL)write
 {
     UInteger k = [self.seen array:x];
     if (k == 0) {
         Fields *r = [self record:x];
         if (r) { [self wrong:[String stringWithFormat:@"this is a `%@`, and %@ is needed here", r.type, [Plainly shown:t]]]; }
-        else { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; }
+        else { [self unknown:x]; }
         return @"";
     }
     Bound b = self.seen.arrays[k - 1];
@@ -344,7 +352,7 @@
     else if ([x isEqualToString:@"nil"]) { [self wrong:@"there is no `nil`: a name always leads to something"]; }
     else if ([self.seen string:x]) { [self wrong:[String stringWithFormat:@"`%@` is a string, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", x, needed]]; }
     else if ([x hasPrefix:@".c"]) { [self wrong:[String stringWithFormat:@"this is a string or an array, and %@ is needed here; two strings are compared by `[a isEqualToString:b]`", needed]]; }
-    else { [self wrong:[String stringWithFormat:@"`%@` is not defined", x]]; }
+    else { [self unknown:x]; }
     return [Val count:0];
 }
 - (Val *)whole:(UInt64)n minus:(BOOL)minus as:(Number)t
