@@ -64,7 +64,8 @@
     UInteger steps = 8 + [m.r below:20];
     for (UInteger i = 0; i < steps; i++) {
         if ([m.r in:10]) { [m use:@"weak, which sees one go" line:[String stringWithFormat:@"    @autoreleasepool { t.e = %@; }", [x any]]]; }
-        [x step]; if ([m.r in:25]) { [m line:@"    @autoreleasepool { MutableString *out = [MutableString string]; [t showIn:out]; Log(@\"%@\", out); }"]; }
+        [x step]; if ([m.r in:30]) { [m use:@"memory is used again" line:[Mixed over:@"    "]]; }
+        if ([m.r in:25]) { [m line:@"    @autoreleasepool { MutableString *out = [MutableString string]; [t showIn:out]; Log(@\"%@\", out); }"]; }
     }
     [m line:@"    @autoreleasepool { MutableString *out = [MutableString string]; [t showIn:out]; Log(@\"%@\", out); }\n} return 0; }"];
 }

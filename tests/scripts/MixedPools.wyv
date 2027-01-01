@@ -69,7 +69,8 @@
 }
 - (void)step:(int)deep in:(String *)space
 {
-    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; UInteger what = [m.r below:deep > 3 ? 17 : 24]; String *n = [m number];
+    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; UInteger what = [m.r below:deep > 3 ? 17 : 24];
+    if (self.loops == 0 && [m.r in:15]) { [m use:@"memory is used again" line:[Mixed over:space]]; } String *n = [m number];
     if (what == 15 && self.loops == 0) { what = 0; }
     switch (what) {
         case 0: case 1: { String *s = [self open]; if (s.length == 0) { break; } [m use:@"a string gets another" line:[String stringWithFormat:@"%@%@ = %@; if (%@.length > 60) { %@ = @\"long\"; }", space, s, [self newString], s, s]]; break; }
