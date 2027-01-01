@@ -1,0 +1,57 @@
+// A number of an object stays in a register while a loop fills an array, as no array has that number in it. What a list of an object holds may be read as an
+// array, so nothing is said of that; a method that changes the list gets a copy of it.
+@interface Dice : Object
+@property UInt32 x;
+@property int rolls;
+- (UInt32)roll;
+@end
+@implementation Dice
+- (UInt32)roll { self.x = self.x ^ self.x << 13; self.x = self.x ^ self.x >> 17; self.x = self.x ^ self.x << 5; self.rolls += 1; return self.x; }
+@end
+
+@interface Box : Object
+@property int n;
+@property BOOL isOdd;
+@property double all;
+@property (strong) MutableArray<int> *list;
+@property (strong) Box *next;
+/// Changes the list and reads `xs`, which was the list
+- (int)follow:(Array<int> *)xs;
+/// Reads the same element in each round, which each round changes in the list
+- (int)first:(Array<int> *)xs;
+- (void)count:(Array<int> *)xs into:(MutableArray<int> *)out;
+/// The other one may be this one
+- (int)both:(Box *)b into:(MutableArray<int> *)out;
+@end
+@implementation Box
+- (instancetype)init { self.list = [MutableArray array]; return self; }
+- (int)follow:(Array<int> *)xs
+{
+    int s = 0; for (UInteger i = 0; i + 1 < xs.count; i++) { self.list[i + 1] = xs[i] + 1; self.n += xs[i + 1]; s = s * 3 % 1009 + xs[i + 1]; } return s;
+}
+- (int)first:(Array<int> *)xs
+{
+    int s = 0; for (UInteger i = 0; i < 9; i++) { s ^= xs[0]; self.list[0] = (int)i * 5; s += xs[0] & 7; self.n ^= s; } return s;
+}
+- (void)count:(Array<int> *)xs into:(MutableArray<int> *)out
+{
+    for (UInteger i = 0; i < xs.count; i++) { self.n += xs[i]; self.isOdd = !self.isOdd; self.all += 0.5; out[i] = self.n; }
+}
+- (int)both:(Box *)b into:(MutableArray<int> *)out { for (UInteger i = 0; i < out.count; i++) { self.n += 1; out[i] = b.n; b.n += 2; } return self.n; }
+@end
+
+@interface Fill
+@bounds(out: n)
++ (void)fill:(UInt32 *)out with:(Dice *)d count:(UInteger)n;
+@end
+@implementation Fill
++ (void)fill:(UInt32 *)out with:(Dice *)d count:(UInteger)n { for (UInteger i = 0; i < n; i++) { out[i] = [d roll] >> 24; } }
+@end
+int main(void)
+{
+    Dice *d = [[Dice alloc] init]; d.x = 77; MutableArray<UInt32> *o = [MutableArray arrayWithLength:1000]; [Fill fill:o with:d count:o.count]; Log(@"%u %u %u %d", o[0], o[999], d.x, d.rolls);
+    Box *b = [[Box alloc] init]; for (int i = 0; i < 20; i++) { [b.list addObject:i * 7 % 5]; } int s = [b follow:b.list]; Log(@"%d %d %d", s, b.n, b.list[19]); int f = [b first:b.list]; Log(@"%d %d %d", f, b.n, b.list[0]);
+    MutableArray<int> *out = [MutableArray arrayWithLength:20]; [b count:b.list into:out]; Log(@"%d %d %.1f %d", out[0], out[19], b.all, b.isOdd);
+    Box *c = [[Box alloc] init]; int same = [b both:b into:out]; int other = [b both:c into:out]; Log(@"%d %d %d %d", same, other, c.n, out[19]);
+    return 0;
+}

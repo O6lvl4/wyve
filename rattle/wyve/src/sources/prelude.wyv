@@ -170,6 +170,23 @@
 + (void)writeFloat:(float)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (double)readDouble:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)writeDouble:(double)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
+// the same for a number that is a property, which is never an element of an array as well
++ (BOOL)readOwnBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnBool:(BOOL)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$Byte)readOwnByte:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnByte:(Wyve$Byte)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (int)readOwnInt32:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnInt32:(int)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$UInt32)readOwnUInt32:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnUInt32:(Wyve$UInt32)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$Int64)readOwnInt64:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnInt64:(Wyve$Int64)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (Wyve$UInt64)readOwnUInt64:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnUInt64:(Wyve$UInt64)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (float)readOwnFloat:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnFloat:(float)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (double)readOwnDouble:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)writeOwnDouble:(double)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @end
 
 @interface Wyve$Objects

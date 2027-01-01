@@ -634,3 +634,23 @@ line 64: `xs[at + 3]` is there
 line 71: `xs[at + 3]` is there
 line 77: `xs[at + k]` is there
 line 83: `xs[(xs.count - 1) - ((xs.count - 1) - (at + 3))]` is there
+== small methods of objects
+$ # LLVM puts a method that reads a property in the place of its call only where the caller has the same mark; numbers alone need none
+> export WYVE_CACHE=0; f="$REPO/tests/small_methods.wyv"; wyvec build "$f" -o a.ll; grep -cE '^define .*@(Callers|Counter)_.*null_pointer_is_valid' a.ll; grep -cE '^define .*@Callers_plain.*null_pointer_is_valid' a.ll
+> clang -O3 -Wno-override-module -c a.ll -o a.o -Rpass-missed=inline 2>&1 | grep -c 'nullptr definitions'; wyvec exe "$f" -o a && ./a; { ./a none >said; } 2>/dev/null; [ $? = 0 ] || echo stopped; cat said
+5
+0
+0
+9 198 0 6
+stopped
+9 198 0 6
+== numbers of objects in loops
+$ # a loop that fills an array keeps the number in a register: LLVM knows that no array has it. Nothing is said of what a list holds
+> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A6 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A6 'define.*Heap_readInt32' a.ll | grep -c tbaa || true
+1 99 1669077128 1000
+559 40 2
+0 40 40
+80 136 10.0 0
+196 216 40 38
+1
+0

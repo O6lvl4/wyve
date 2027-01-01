@@ -609,7 +609,7 @@
 + (BOOL)isSteady:(Expr *)e
 {
     if (e.kind == VarExpr || e.kind == IntExpr) { return YES; }
-    BOOL reads = e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Heap"] && ([e.selector isEqualToString:@"readUInt64:offset:"] || [e.selector isEqualToString:@"seenAt:offset:"]);
+    BOOL reads = e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Heap"] && ([e.selector isEqualToString:@"readUInt64:offset:"] || [e.selector isEqualToString:@"readOwnUInt64:offset:"] || [e.selector isEqualToString:@"seenAt:offset:"]);
     if (!reads && e.kind != CastExpr && e.kind != BinaryExpr) { return NO; }
     for (Expr *p in e.parts) { if (![Things isSteady:p]) { return NO; } }
     return YES;
@@ -783,7 +783,8 @@
     if (p.holds == StrongSeat) { return [Worth of:[Things ask:@"readUInt64:offset:" with:@[from, at]] type:type]; }
     if (p.holds == WeakSeat) { return [Worth of:[Things ask:@"seenAt:offset:" with:@[from, at]] type:type]; }
     if (p.holds == TextSeat) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[from, at]] type:@""]; }
-    Expr *e = [Things ask:[String stringWithFormat:@"read%@:offset:", [Kind wordFor:p.number]] with:@[from, at]];
+    // a number of its own, which no array has: see `kindOfPlace` in `Emitted.wyv`
+    Expr *e = [Things ask:[String stringWithFormat:@"readOwn%@:offset:", [Kind wordFor:p.number]] with:@[from, at]];
     if (p.number == WideNumber) { Expr *wide = [Expr make:CastExpr of:e]; wide.type = WideNumber; e = wide; }
     return [Worth of:e type:@""];
 }
@@ -793,7 +794,7 @@
     Expr *at = [Things number:p.offset];
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
     if (p.holds == TextSeat) { return [Things ask:@"giveAt:offset:string:" with:@[to, at, e]]; }
-    String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"write%@:at:offset:", [Kind wordFor:p.number]];
+    String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"writeOwn%@:at:offset:", [Kind wordFor:p.number]];
     // where an address has 32 bits the check has to know which of the two the property is
     if (self.program.narrow && p.holds == NumberSeat && (p.number == UInt64Number || p.number == WideNumber)) { Expr *own = [Expr make:CastExpr of:e]; own.type = p.number; own.number = 1; return [Things ask:how with:@[own, to, at]]; }
     return [Things ask:how with:@[e, to, at]];
