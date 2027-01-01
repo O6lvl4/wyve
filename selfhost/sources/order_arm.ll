@@ -1,21 +1,56 @@
 ; The order of two texts of `n` bytes each, as -1, 0 or 1, for the Arm of a server. Does what `orderBefore:` in `prelude.wyv` says. There it costs more than on
 ; a Mac to bring a mark from a vector to a plain register, and a wrong guess of a jump costs more than to look at some bytes more. So:
-; up to 16 bytes are two numbers, and which of them decides is no jump; the first 16 of longer ones are looked at the same way; and 64 bytes
-; on vectors give one mark with a bit for each byte that differs, which is brought over once. Long ones that go on being the same are asked 128 at a time.
+; 8 to 32 bytes are four numbers and up to 64 are eight, and which of them decides is no jump, nor does one ask how long they are within that; the first 16
+; of longer ones are looked at the same way; and 64 bytes on vectors give one mark with a bit for each byte that differs, which is brought over once. Long ones that go on being the same are asked 128 at a time.
 
-define linkonce_odr hidden i32 @wyve_order_two(ptr %a, ptr %b, ptr %a.last, ptr %b.last) nounwind alwaysinline {
-  %x = load i64, ptr %a, align 1
-  %y = load i64, ptr %b, align 1
-  %p = load i64, ptr %a.last, align 1
-  %q = load i64, ptr %b.last, align 1
+; the eight bytes at `%at` of both, side by side
+define linkonce_odr hidden [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %at) nounwind alwaysinline {
+  %pa = getelementptr i8, ptr %a, i64 %at
+  %pb = getelementptr i8, ptr %b, i64 %at
+  %x = load i64, ptr %pa, align 1
+  %y = load i64, ptr %pb, align 1
+  %r.x = insertvalue [2 x i64] undef, i64 %x, 0
+  %r = insertvalue [2 x i64] %r.x, i64 %y, 1
+  ret [2 x i64] %r
+}
+
+; the first of two pairs that differs, and the second if neither does
+define linkonce_odr hidden [2 x i64] @wyve_order_pick([2 x i64] %first, [2 x i64] %second) nounwind alwaysinline {
+  %x = extractvalue [2 x i64] %first, 0
+  %y = extractvalue [2 x i64] %first, 1
+  %p = extractvalue [2 x i64] %second, 0
+  %q = extractvalue [2 x i64] %second, 1
   %same = icmp eq i64 %x, %y
   %u = select i1 %same, i64 %p, i64 %x
   %v = select i1 %same, i64 %q, i64 %y
-  ; the first byte counts most
+  %r.u = insertvalue [2 x i64] undef, i64 %u, 0
+  %r = insertvalue [2 x i64] %r.u, i64 %v, 1
+  ret [2 x i64] %r
+}
+
+; the first byte counts most
+define linkonce_odr hidden i32 @wyve_order_of([2 x i64] %pair) nounwind alwaysinline {
+  %u = extractvalue [2 x i64] %pair, 0
+  %v = extractvalue [2 x i64] %pair, 1
   %u.turned = call i64 @llvm.bswap.i64(i64 %u)
   %v.turned = call i64 @llvm.bswap.i64(i64 %v)
   %r = call i32 @wyve_order_numbers(i64 %u.turned, i64 %v.turned)
   ret i32 %r
+}
+
+; which pair of the 32 bytes from `%at` on decides
+define linkonce_odr hidden [2 x i64] @wyve_order_four(ptr %a, ptr %b, i64 %at) nounwind alwaysinline {
+  %at.8 = add i64 %at, 8
+  %at.16 = add i64 %at, 16
+  %at.24 = add i64 %at, 24
+  %p0 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %at)
+  %p1 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %at.8)
+  %p2 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %at.16)
+  %p3 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %at.24)
+  %h0 = call [2 x i64] @wyve_order_pick([2 x i64] %p0, [2 x i64] %p1)
+  %h1 = call [2 x i64] @wyve_order_pick([2 x i64] %p2, [2 x i64] %p3)
+  %r = call [2 x i64] @wyve_order_pick([2 x i64] %h0, [2 x i64] %h1)
+  ret [2 x i64] %r
 }
 
 define linkonce_odr hidden i32 @wyve_order_numbers(i64 %u, i64 %v) nounwind alwaysinline {
@@ -170,17 +205,27 @@ same:
 }
 
 define linkonce_odr hidden i32 @wyve_order(ptr %a, ptr %b, i64 %n) nounwind noinline {
-  %few = icmp ule i64 %n, 16
-  br i1 %few, label %short, label %more
-short:
-  %eight = icmp uge i64 %n, 8
-  br i1 %eight, label %two, label %less
-two:
-  %n.8 = sub i64 %n, 8
-  %a.8 = getelementptr i8, ptr %a, i64 %n.8
-  %b.8 = getelementptr i8, ptr %b, i64 %n.8
-  %r.two = call i32 @wyve_order_two(ptr %a, ptr %b, ptr %a.8, ptr %b.8)
-  ret i32 %r.two
+  ; 8 to 32
+  %last = sub i64 %n, 8
+  %some = icmp ule i64 %last, 24
+  br i1 %some, label %four.numbers, label %others
+four.numbers:
+  ; at 0, at 8, 16 before the end and 8 before the end. Of less than 16 bytes the second is the last, and the third the first again
+  %in.16 = icmp ult i64 %last, 8
+  %second = select i1 %in.16, i64 %last, i64 8
+  %third = call i64 @llvm.usub.sat.i64(i64 %n, i64 16)
+  %p0 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 0)
+  %p1 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %second)
+  %p2 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %third)
+  %p3 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 %last)
+  %h0 = call [2 x i64] @wyve_order_pick([2 x i64] %p0, [2 x i64] %p1)
+  %h1 = call [2 x i64] @wyve_order_pick([2 x i64] %p2, [2 x i64] %p3)
+  %h = call [2 x i64] @wyve_order_pick([2 x i64] %h0, [2 x i64] %h1)
+  %r.some = call i32 @wyve_order_of([2 x i64] %h)
+  ret i32 %r.some
+others:
+  %few = icmp ult i64 %n, 8
+  br i1 %few, label %less, label %more
 less:
   %four = icmp uge i64 %n, 4
   br i1 %four, label %fours, label %three
@@ -239,49 +284,33 @@ bytes:
   %r.bytes = call i32 @wyve_order_numbers(i64 %c, i64 %d)
   ret i32 %r.bytes
 more:
-  %a.second = getelementptr i8, ptr %a, i64 8
-  %b.second = getelementptr i8, ptr %b, i64 8
-  ; whether they differ is asked of the numbers as they are: to turn them first would be waited for
-  %f0 = load i64, ptr %a, align 1
-  %g0 = load i64, ptr %b, align 1
-  %f1 = load i64, ptr %a.second, align 1
-  %g1 = load i64, ptr %b.second, align 1
-  %same0 = icmp eq i64 %f0, %g0
-  %same1 = icmp eq i64 %f1, %g1
+  %to64 = icmp ule i64 %n, 64
+  br i1 %to64, label %eight.numbers, label %long
+eight.numbers:
+  ; the first 32 and the last 32
+  %n.32 = sub i64 %n, 32
+  %f0 = call [2 x i64] @wyve_order_four(ptr %a, ptr %b, i64 0)
+  %f1 = call [2 x i64] @wyve_order_four(ptr %a, ptr %b, i64 %n.32)
+  %f = call [2 x i64] @wyve_order_pick([2 x i64] %f0, [2 x i64] %f1)
+  %r.many = call i32 @wyve_order_of([2 x i64] %f)
+  ret i32 %r.many
+long:
+  ; whether the first 16 differ is asked of the numbers as they are: to turn them first would be waited for
+  %l0 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 0)
+  %l1 = call [2 x i64] @wyve_order_pair(ptr %a, ptr %b, i64 8)
+  %l0.a = extractvalue [2 x i64] %l0, 0
+  %l0.b = extractvalue [2 x i64] %l0, 1
+  %l1.a = extractvalue [2 x i64] %l1, 0
+  %l1.b = extractvalue [2 x i64] %l1, 1
+  %same0 = icmp eq i64 %l0.a, %l0.b
+  %same1 = icmp eq i64 %l1.a, %l1.b
   %first.same = and i1 %same0, %same1
   br i1 %first.same, label %rest, label %decided
 decided:
-  %r.first = call i32 @wyve_order_two(ptr %a, ptr %b, ptr %a.second, ptr %b.second)
+  %l = call [2 x i64] @wyve_order_pick([2 x i64] %l0, [2 x i64] %l1)
+  %r.first = call i32 @wyve_order_of([2 x i64] %l)
   ret i32 %r.first
 rest:
-  %to32 = icmp ule i64 %n, 32
-  br i1 %to32, label %last16, label %over
-last16:
-  %n.16 = sub i64 %n, 16
-  %n.08 = sub i64 %n, 8
-  %a.16 = getelementptr i8, ptr %a, i64 %n.16
-  %b.16 = getelementptr i8, ptr %b, i64 %n.16
-  %a.08 = getelementptr i8, ptr %a, i64 %n.08
-  %b.08 = getelementptr i8, ptr %b, i64 %n.08
-  %r.last = call i32 @wyve_order_two(ptr %a.16, ptr %b.16, ptr %a.08, ptr %b.08)
-  ret i32 %r.last
-over:
-  %to64 = icmp ule i64 %n, 64
-  br i1 %to64, label %halves, label %long
-halves:
-  ; the first 32 and the last 32: the second half of the marks is for places that much further on
-  %n.32 = sub i64 %n, 32
-  %n.64 = sub i64 %n, 64
-  %m = call i64 @wyve_order_bits(ptr %a, ptr %b, i64 0, i64 %n.32)
-  %all.same = icmp eq i64 %m, 0
-  br i1 %all.same, label %same, label %half
-half:
-  %low = trunc i64 %m to i32
-  %in.last = icmp eq i32 %low, 0
-  %from = select i1 %in.last, i64 %n.64, i64 0
-  %r.half = call i32 @wyve_order_at(ptr %a, ptr %b, i64 %from, i64 %m)
-  ret i32 %r.half
-long:
   %r.long = tail call i32 @wyve_order_long(ptr %a, ptr %b, i64 %n)
   ret i32 %r.long
 same:

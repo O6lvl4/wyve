@@ -505,7 +505,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 
 @interface Assembled : Object
 @property (strong) Emitted *emitted;
-/// The folder with the parts of the language in LLVM's words, `rattle/wyve/src/sources`
+/// The folder with the parts of the language in LLVM's words, `selfhost/sources`
 @property (copy) String *sources;
 @property BOOL isMac;
 /// For WebAssembly, for a machine without a system, or for a Cortex-M, which is one of those

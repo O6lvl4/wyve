@@ -1,4 +1,4 @@
-The numbers in `+[Wyve$Math arc:]` (rattle/wyve/src/sources/math.wyv), which `asin`, `acos` and what uses them work with, are those of e_asin.c in fdlibm:
+The numbers in `+[Wyve$Math arc:]` (selfhost/sources/math.wyv), which `asin`, `acos` and what uses them work with, are those of e_asin.c in fdlibm:
 
 ====================================================
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.

@@ -78,7 +78,7 @@ const UInteger atOnce = 20;
     MutableArray<String *> *all = [MutableArray array]; [self files:all]; MutableString *files = [MutableString string]; for (UInteger i = n * atOnce; i < all.count && i < (n + 1) * atOnce; i++) { [files appendFormat:@" %@", [Shell quoted:all[i]]]; }
     String *base = [String stringWithFormat:@"%@/way%zu", self.folder, n]; String *q = [Shell quoted:base]; String *wrong = [String stringWithFormat:@"way%zu.wrong", n];
     for (int k = 0; k < 2; k++) {
-        [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources%@%@ > %@.a 2> /dev/null", [Shell program:self.front], k == 0 ? @"" : @" --said", files, q]];
+        [Shell run:[String stringWithFormat:@"%@ selfhost/sources%@%@ > %@.a 2> /dev/null", [Shell program:self.front], k == 0 ? @"" : @" --said", files, q]];
         [Shell run:[String stringWithFormat:@"%@ %@%@ > %@.b 2> /dev/null", [Shell program:self.dump], k == 0 ? @"checked" : @"said", files, q]];
         MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Programs parts:[Programs read:[base stringByAppendingString:@".a"]] mark:@"@@ " into:mine];
         MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Programs parts:[Programs read:[base stringByAppendingString:@".b"]] mark:@"@@ " into:right];
