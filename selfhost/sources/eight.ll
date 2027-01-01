@@ -1,7 +1,9 @@
 
 ; eight slots of a table for numbers, looked at together and without a jump: how many of them have to be looked at does not depend on the key,
-; so no processor has to foresee it. The upper half of `w` says which bits of a slot are a number, and the lower half what the others
-; have to be. Gives the number in the slot where they are that, and 2^32 more if the last of the eight is empty.
+; so no processor has to foresee it. Each slot is taken apart from the lower half of `w`, bit by bit. Gives what is left of those where that is
+; no more than the upper half of `w`, put together, and 2^32 more if the last of the eight is empty. With 2^n slots the lower half is the
+; hash without its lower n bits, and the upper half 2^n - 1: then what is left is the number of a key whose hash has the same upper bits.
+; `Meaning.wyv` says the same.
 define internal i64 @wyve_eight(ptr nocapture readonly %s, i64 %w) nounwind alwaysinline {
   %v = load <8 x i32>, ptr %s, align 4
   %h1 = trunc i64 %w to i32
@@ -12,7 +14,6 @@ define internal i64 @wyve_eight(ptr nocapture readonly %s, i64 %w) nounwind alwa
   %l2 = insertelement <8 x i32> poison, i32 %l1, i64 0
   %l3 = shufflevector <8 x i32> %l2, <8 x i32> poison, <8 x i32> zeroinitializer
   %far = xor <8 x i32> %v, %h3
-  ; with the same bits above, nothing but the number is left
   %same = icmp ule <8 x i32> %far, %l3
   %some = select <8 x i1> %same, <8 x i32> %far, <8 x i32> zeroinitializer
   %k = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %some)
