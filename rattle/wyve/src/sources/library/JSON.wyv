@@ -67,6 +67,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @property UInteger many;
 @property int deep;
 @property UInt64 hashes;
+- (void)roomFor:(UInteger)n;
+- (void)roomForLetters:(UInteger)n;
 @end
 
 @interface JSON : Object
@@ -303,6 +305,11 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 }
 @end
 
+@implementation JSONContents
+- (void)roomFor:(UInteger)n { self.elements = [MutableArray arrayWithCapacity:n]; }
+- (void)roomForLetters:(UInteger)n { self.letters = [MutableArray arrayWithCapacity:n]; }
+@end
+
 @implementation JSON
 + (JSON *)null { JSON *v = [[JSON alloc] init]; v.type = JSONTypeNull; v.text = @""; return v; }
 + (JSON *)array { JSON *v = [JSON newOf:JSONTypeArray]; [v unpack]; return v; }
@@ -372,12 +379,12 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     Byte first = [whole at:begin + 1]; BOOL isObject = self.type == JSONTypeObject; r.number = number + 1;
     if (end - begin > 4096) {
         // arrays and objects in an array are left for later, so its text is only looked at where it is: a variable for it would be a copy of all
-        in.elements = [MutableArray arrayWithCapacity:[whole many:number]]; r.source = all;
+        [in roomFor:[whole many:number]]; r.source = all;
         if (!isObject && (first == '{' || first == '[')) { [r knownIn:whole from:begin + 1 to:end - 1 into:in]; }
-        else { if (isObject) { in.letters = [MutableArray arrayWithCapacity:32]; } r.at = begin; [r inside:[whole.text Wyve$view] into:self]; }
+        else { if (isObject) { [in roomForLetters:32]; } r.at = begin; [r inside:[whole.text Wyve$view] into:self]; }
     } else {
-        String *part = [whole from:begin to:end]; in.elements = [MutableArray arrayWithCapacity:8];
-        if (isObject) { if (part.length < 256) { self.text = part; } else { in.letters = [MutableArray arrayWithCapacity:32]; } }
+        String *part = [whole from:begin to:end]; [in roomFor:8];
+        if (isObject) { if (part.length < 256) { self.text = part; } else { [in roomForLetters:32]; } }
         // of a small one everything is made at once, as that is less work than leaving it for later
         if (given > 0) { r.source = all; r.before = begin; } [r inside:part into:self];
     }
@@ -440,7 +447,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (void)settle
 {
     if (_text.length == 0) { return; }
-    _inside.letters = [MutableArray arrayWithCapacity:32]; String *t = self.text; UInt64 starts = _number; UInteger n = _inside.elements.count; UInt64 ends = 0;
+    [_inside roomForLetters:32]; String *t = self.text; UInt64 starts = _number; UInteger n = _inside.elements.count; UInt64 ends = 0;
     for (UInteger i = 0; i < n; i++) {
         UInteger j = (UInteger)(starts >> (8 * i) & 255); while (t[j] != '"') { [_inside.letters addObject:t[j]]; j += 1; }
         ends = ends | (UInt64)_inside.letters.count << (8 * i);
@@ -614,7 +621,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         while (first != 0 || more != 0) { if ((first & 0xFFFF) == mark || (more & 0xFFFF) == mark) { return 0; } first = first >> 16; more = more >> 16; }
         if (many < 4) { _number = _number | mark << (16 * many); } else { _inside.hashes = _inside.hashes | mark << (16 * (many - 4)); }
     }
-    if (many == 0) { _inside.letters = [MutableArray arrayWithCapacity:64]; }
+    if (many == 0) { [_inside roomForLetters:64]; }
     if (!isObject) { [_inside.letters addObject:many > 0 ? ',' : '[']; return before + 1; }
     BOOL isFine = [Wyve$JSONWriter quote:key with:many > 0 ? ',' : '{' and:':' into:_inside]; if (!isFine) { [self end:-1 from:before + 1]; return 0; } return before + 1;
 }
@@ -628,7 +635,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (void)unpack
 {
     self.isPacked = NO; self.number = 0;
-    if (_inside.many == 0) { _inside.elements = [MutableArray array]; if (self.type == JSONTypeObject) { _inside.letters = [MutableArray arrayWithCapacity:32]; } return; }
+    if (_inside.many == 0) { [_inside roomFor:4]; if (self.type == JSONTypeObject) { [_inside roomForLetters:32]; } return; }
     [_inside.letters addObject:self.type == JSONTypeObject ? '}' : ']']; String *text = [_inside.letters Wyve$text]; _inside.letters = nil;
     // what was written here can be read
     Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return; } JSON *all = r.value; [all open]; self.inside = all.inside; self.number = all.number; self.text = all.text;
