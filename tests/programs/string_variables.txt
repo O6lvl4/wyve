@@ -105,12 +105,11 @@ int main(void)
     String s = @"abc"; Log(@"%@", [T f:s]);
 -- gives
 two
-== run 1 a.wyv
+== run 0 a.wyv
 + (String)f:(String)p { Byte b[4]; b[0] = 65; String t = p; t = [String stringWithBytes:b length:1]; return t; }
 @end
 int main(void)
 {
     String s = @"abc"; Log(@"%@", [T f:s]);
 -- gives
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:5
+A
