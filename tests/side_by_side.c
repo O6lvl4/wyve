@@ -1,74 +1,69 @@
-// The loops of side_by_side.wyv as they are. `bad`: a place that is not there, or a number that does not fit, and then Wyve has to stop.
-#include <signal.h>
-#include <stddef.h>
+// What side_by_side.wyv says, against the same in C. The bytes end where memory ends that may be read, so that one too far stops this program.
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
-static int bad;
+int32_t Beside_three_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_two_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_other_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_either_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_added_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_least_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_near_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
+int32_t Beside_words_and_count_from_(const uint8_t *, const uint8_t *, uint64_t, int32_t);
 static uint64_t seed = 88172645463325252u;
-static uint32_t any(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 16); }
-// so that no system keeps a record of each crash
-static void stopped(int how) { (void)how; _exit(3); }
-#define STOPS(call) ({ fflush(stdout); pid_t p = fork(); if (p == 0) { signal(SIGTRAP, stopped); signal(SIGILL, stopped); call; _exit(0); } int how; waitpid(p, &how, 0); WIFEXITED(how) && WEXITSTATUS(how) == 3; })
-static size_t many;
-static size_t sub(size_t a, size_t b) { if (a < b) { bad = 1; return 0; } return a - b; }
-static int *at(int *x, size_t k) { static int none; if (k >= many) bad = 1; if (bad) { none = 0; return &none; } return x + k; }
-static int add(int a, int b) { int r; if (__builtin_add_overflow(a, b, &r)) bad = 1; return r; }
-static int take(int a, int b) { int r; if (__builtin_sub_overflow(a, b, &r)) bad = 1; return r; }
-static int mul(int a, int b) { int r; if (__builtin_mul_overflow(a, b, &r)) bad = 1; return r; }
-#define P(x, k) (*at(x, k))
-extern int64_t SideBySide_ends_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_ends(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = n; for (size_t i = 0; !bad && i < n; i++) { j = sub(j, 1); s = add(s, P(x, i) ^ P(x, j)); } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_from_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_from(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = b; for (size_t i = a; !bad && i < n; i++) { s = add(s, take(P(x, i), P(y, j))); j++; } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_copy_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_copy(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = b; for (size_t i = a; !bad && i < to; i++) { int e = P(x, i); *at(y, j) = e; j++; } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_back_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_back(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = to; for (size_t i = a; !bad && i < to; i++) { j = sub(j, 1); int e = add(P(x, i), 1); *at(y, j) = e; } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_late_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_late(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = n; for (size_t i = 0; !bad && i < to; i++) { s = add(s, P(x, sub(j, 1))); j = sub(j, 1); } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_two_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_two(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = b; for (size_t i = 0; !bad && i < n / 2; i++) { s = add(s, take(P(x, j), P(x, j + 1))); j += 2; } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_half_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_half(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = b; for (size_t i = 0; !bad && i < to; i++) { int e = P(x, j); *at(y, i) = e; j += 2; } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_downTwo_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_downTwo(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = to; for (size_t i = 0; !bad && i < a + 40; i++) { j = sub(j, 2); s = add(s, P(x, j)); } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_some_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_some(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = to; for (size_t i = 0; !bad && i < n; i++) { j = sub(j, 1); if (P(x, i) > 0) s = add(s, P(y, j)); } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_both_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_both(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = b, k = n; for (size_t i = 0; !bad && i < to; i++) { k = sub(k, 1); s = add(s, P(x, j) ^ P(x, k)); j++; } r = j * 3 + k; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
-extern int64_t SideBySide_kept_with_count_to_from_and_(int *, int *, size_t, size_t, size_t, size_t);
-static int64_t c_kept(int *x, int *y, size_t n, size_t to, size_t a, size_t b) { int s = 0; size_t r = 0; size_t j = b; for (size_t i = 0; !bad && i < n; i++) if (P(x, i) > 0) { int e = P(x, i); *at(y, j) = e; j++; } r = j; if (r >> 63) bad = 1; return (int64_t)s * 100000 + (int64_t)r; }
+static uint64_t dice(uint64_t n) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (seed >> 11) % n; }
+static bool over;
+#define STEP(d) do { k += (d); over |= k > INT32_MAX; } while (0)
+static int32_t model(int which, const uint8_t *bs, const uint8_t *cs, uint64_t n, int32_t start)
+{
+    int64_t k = start; over = false;
+    switch (which) {
+    case 0: for (uint64_t i = 0; i + 3 <= n; i++) { if (bs[i] == 97 && bs[i + 1] == 98 && bs[i + 2] == 99) { STEP(1); } } break;
+    case 1: for (uint64_t i = 0; i + 2 <= n; i++) { if (bs[i] == 97 && bs[i + 1] == 98) { STEP(1); } } break;
+    case 2: for (uint64_t i = 0; i < n; i++) { if (bs[i] == 97 && cs[i] == 98) { STEP(1); } } break;
+    case 3: for (uint64_t i = 0; i < n; i++) { if (bs[i] == 97 || cs[i] == 98) { STEP(3); } } break;
+    case 4: for (uint64_t i = 0; i + 1 < n; i++) { if (bs[i] < bs[i + 1]) { STEP((int)cs[i] * 7); } } break;
+    case 5: for (uint64_t i = 0; i + 1 < n; i++) { if (bs[i] == 97) { if ((int)cs[i + 1] - 100 < k) k = (int)cs[i + 1] - 100; } } break;
+    case 6: for (uint64_t i = 0; i < n; i++) { if (bs[i] == 97) { if (cs[i] != 98) { STEP((int)cs[i]); } } } break;
+    case 7: for (uint64_t i = 0; i < n; i++) { if (bs[i] == 32 && (i == 0 || bs[i - 1] != 32)) { STEP(1); } } break;
+    }
+    return (int32_t)k;
+}
+static int32_t ask(int which, const uint8_t *bs, const uint8_t *cs, uint64_t n, int32_t start)
+{
+    switch (which) {
+    case 0: return Beside_three_and_count_from_(bs, cs, n, start);
+    case 1: return Beside_two_and_count_from_(bs, cs, n, start);
+    case 2: return Beside_other_and_count_from_(bs, cs, n, start);
+    case 3: return Beside_either_and_count_from_(bs, cs, n, start);
+    case 4: return Beside_added_and_count_from_(bs, cs, n, start);
+    case 5: return Beside_least_and_count_from_(bs, cs, n, start);
+    case 6: return Beside_near_and_count_from_(bs, cs, n, start);
+    case 7: return Beside_words_and_count_from_(bs, cs, n, start);
+    default: abort();
+    }
+}
 int main(void)
 {
-    int64_t (*c[])(int *, int *, size_t, size_t, size_t, size_t) = {c_ends, c_from, c_copy, c_back, c_late, c_two, c_half, c_downTwo, c_some, c_both, c_kept};
-    int64_t (*w[])(int *, int *, size_t, size_t, size_t, size_t) = {SideBySide_ends_with_count_to_from_and_, SideBySide_from_with_count_to_from_and_, SideBySide_copy_with_count_to_from_and_, SideBySide_back_with_count_to_from_and_, SideBySide_late_with_count_to_from_and_, SideBySide_two_with_count_to_from_and_, SideBySide_half_with_count_to_from_and_, SideBySide_downTwo_with_count_to_from_and_, SideBySide_some_with_count_to_from_and_, SideBySide_both_with_count_to_from_and_, SideBySide_kept_with_count_to_from_and_};
-    int wrong = 0, fit[11] = {0}, not[11] = {0};
-    static int x[3100], y[3100], x2[3100], y2[3100];
-    for (int r = 0; r < 88000; r++) {
-        size_t n = any() % (r % 16 < 13 ? 90 : 3000);
-        int k = r % 11, large = any() % 8 == 0;
-        many = n;
-        for (size_t i = 0; i < 3100; i++) { x[i] = x2[i] = large ? (int)any() >> any() % 24 : (int)(any() % 200) - 100; y[i] = y2[i] = (int)(any() % 100) - 50; }
-        size_t to = any() % 3 ? n - any() % 2 * (n > 2) : any() % (n + 3), a = any() % 3, b = any() % 3;
-        if (k == 6) to = n / 2 + any() % 2;
-        if (any() % 40 == 0) b = (size_t)0 - any() % 9;
-        if (any() % 40 == 0) a = n + any() % 9;
-        // the same array, some of the time
-        int *into = any() % 3 ? y : x, *into2 = into == y ? y2 : x2;
-        bad = 0;
-        int64_t s = c[k](x2, into2, n, to, a, b);
-        if (!bad) {
-            fit[k]++;
-            wrong += w[k](x, into, n, to, a, b) != s;
-            for (size_t i = 0; i < n + 20; i++) wrong += (x[i] != x2[i]) + (y[i] != y2[i]);
-        } else if (not[k] < 40) { not[k]++; wrong += !STOPS({ volatile int64_t v = w[k](x, into, n, to, a, b); (void)v; }); }
+    struct rlimit none = {0, 0}; setrlimit(RLIMIT_CORE, &none);
+    uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE), wrong = 0, same = 0, stops = 0, on = 0; uint8_t *ends[2];
+    for (int k = 0; k < 2; k++) { uint8_t *m = mmap(0, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0); mprotect(m + page, page, PROT_NONE); ends[k] = m + page; }
+    for (uint64_t round = 0; round < 200000; round++) {
+        int which = (int)dice(8); uint64_t n = dice(dice(4) ? 70 : 700), few = dice(3); uint8_t *bs = ends[0] - n, *cs = ends[1] - n;
+        for (uint64_t i = 0; i < n; i++) { bs[i] = which == 7 ? (dice(3) ? 32 : 97) : few ? 97 + dice(few + 1) : (uint8_t)dice(256); cs[i] = few ? 97 + dice(few + 1) : (uint8_t)dice(256); }
+        int32_t start = dice(8) ? (int32_t)dice(1000) : INT32_MAX - (int32_t)dice(40), is = model(which, bs, cs, n, start);
+        if (!over) { same++; if (ask(which, bs, cs, n, start) != is) { if (!wrong++) printf("kind %d of %llu\n", which, (unsigned long long)n); } continue; }
+        if (stops >= 300) continue;
+        stops++; fflush(stdout); pid_t child = fork();
+        if (!child) { close(2); ask(which, bs, cs, n, start); _exit(0); }
+        int end; waitpid(child, &end, 0); if (WIFEXITED(end) && WEXITSTATUS(end) == 0) on++;
     }
-    int enough = 1;
-    for (int k = 0; k < 11; k++) enough = enough && fit[k] > 200 && not[k] >= 20;
-    if (!enough) for (int k = 0; k < 11; k++) fprintf(stderr, "%d: %d %d\n", k, fit[k], not[k]);
-    printf("%d wrong, %s\n", wrong, enough ? "enough of both" : "too few");
-    return wrong != 0;
+    printf("%s, %llu wrong; %llu have to stop, %llu go on\n", same > 100000 ? "many" : "few", (unsigned long long)wrong, (unsigned long long)stops, (unsigned long long)on);
+    return wrong || on;
 }

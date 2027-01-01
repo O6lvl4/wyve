@@ -1019,8 +1019,16 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     for (Code *c in all) { for (Val *v in c.values) { if ([self does:v readBesides:test]) { return YES; } } }
     return NO;
 }
-- (MutableArray<Code *> *)flat:(Array<Code *> *)all when:(Val *)test
+- (MutableArray<Code *> *)flat:(Array<Code *> *)given when:(Val *)test
 {
+    // a condition in it is made so first
+    MutableArray<Code *> *all = [MutableArray array];
+    for (Code *c in given) {
+        if (c.kind != IfCode) { [all addObject:c]; continue; }
+        MutableArray<Code *> *inner = c.otherwise.count > 0 ? nil : [self flat:c.body when:c.values[0]];
+        if (!inner) { return nil; }
+        [all addObjectsFromArray:inner];
+    }
     MutableArray<Code *> *out = [MutableArray array]; UInteger k = self.names; self.names += 1; String *word = [String stringWithFormat:@".when.%zu", k], *wide = [word stringByAppendingString:@".long"];
     [out addObject:[Code set:IntNumber name:word to:[Swept int:WrapSub of:[Swept number:IntNumber is:0] and:[Val from:BoolNumber to:IntNumber of:test]]]];
     [out addObject:[Code set:Int64Number name:wide to:[Val from:IntNumber to:Int64Number of:[Swept whole:word]]]];

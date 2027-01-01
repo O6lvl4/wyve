@@ -208,6 +208,15 @@ plain: many, 0 wrong; 400 have to stop, 0 go on
 under: many, 0 wrong; 400 have to stop, 0 go on
 many: many, 0 wrong; 400 have to stop, 0 go on
 3
+== bytes that count only beside others are the same in each way, and none behind the last is read
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/side_by_side.wyv" -o d.o; clang -O1 -w "$REPO/tests/side_by_side.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/side_by_side.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: many, 0 wrong; 300 have to stop, 0 go on
+pairs: many, 0 wrong; 300 have to stop, 0 go on
+plain: many, 0 wrong; 300 have to stop, 0 go on
+under: many, 0 wrong; 300 have to stop, 0 go on
+many: many, 0 wrong; 300 have to stop, 0 go on
+3
 == what counts only where a condition holds is the same in each way, and only there it may stop
 $ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/where_it_holds.wyv" -o d.o; clang -O1 -w "$REPO/tests/where_it_holds.c" d.o -o d && echo "$how: $(./d)"; done
 > WYVE_OWN=1 wyvec oracle "$REPO/tests/where_it_holds.wyv" | grep -o bit-exact | wc -l | tr -d ' '
