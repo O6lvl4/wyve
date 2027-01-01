@@ -1,6 +1,6 @@
 ; A loop that makes an array from outside longer does not close a pool in each round: what grew would have to move out of it each time. Its pool
-; closes when 256 KB have come together, and four times of what has to move out. So little is copied for what is given back, and what
-; stays is no more than a few times of what the loop needs anyway.
+; closes when 256 KB have come together. If more than a fourth of that would have to move out, it begins anew behind it instead, and what lies before stays. So
+; little is copied for what is given back, and what stays is no more than a few times of what the loop needs anyway.
 ;
 ; The pool opens only when a loop asks here for the first time: what it made until then stays. While the chunks are small it waits for 4 MB, as giving back costs new
 ; memory the first time, which a short program should not have to pay for. And if the pool has come to a
@@ -63,15 +63,15 @@ first:
 skip:
   ret ptr inttoptr (i64 1 to ptr)
 ask:
-  %full = and i1 %enough, %little
-  br i1 %full, label %yes, label %no
+  br i1 %enough, label %which, label %no
+which:
+  ; a large array that grew stays where it is, and so does what lies before it: there is less of that than four times the array
+  br i1 %little, label %yes, label %skip
 yes:
   ret ptr null
 no:
-  ; with enough to close, but too much that would move: after 256 KB more. Or else from the start of the chunk
   %start = getelementptr i8, ptr %c, i64 32
-  %from = select i1 %enough, ptr %cur, ptr %start
-  ret ptr %from
+  ret ptr %start
 }
 ; How many bytes of this array would move: none, if it is where it was when the pool opened, or in a place of its own
 define weak_odr hidden i64 @wyve_pool_moves(ptr %now, ptr %then, i64 %bytes) nounwind noinline cold {
