@@ -2150,6 +2150,22 @@ if (__builtin_expect(c == ',', NO)) { … }
 or of `? :`, and nowhere else: elsewhere there is no jump of their own, and wyvec says so. The condition of a loop
 takes none.
 
+`__builtin_unpredictable(…)` also holds where a side has a sum or a product that may not fit, as `n * 3 + 1`: both sides are
+worked out, whether the one that is taken fits is asked once, and then one of the two is picked. Results are the same, and
+so is where the program stops. That is for sides which only set up to three variables each, from variables and numbers;
+a side that reads an element, or divides by something else than a power of two, keeps its jump.
+
+Say it only of what really comes in no order. Three loops with one such `if` in a round, in ns for a round:
+
+| how many go the other way | x86, not said | said | Arm (Neoverse N2), not said | said |
+|---|---|---|---|---|
+| none | 0.2–1.7 | 1.5–2.3 | 0.5–1.5 | 1.9–2.1 |
+| 10 in 100 | 0.9–1.8 | 1.5–2.3 | 1.0–1.5 | 1.9–2.1 |
+| 25 in 100 | 2.0–3.0 | 1.5–2.4 | 1.6–2.0 | 1.9–2.1 |
+| half of them | 3.4–4.5 | 1.5–2.3 | 2.3–2.8 | 1.9–2.1 |
+
+So below about one in five it makes a program slower, and wyvec does not do it unless you say so.
+
 They change no result, only how long it takes. **They are no orders:** LLVM may do the same as without them. So
 measure before and after.
 

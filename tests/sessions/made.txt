@@ -7,7 +7,9 @@ $ wyvec run "$REPO/tests/hints.wyv"; WYVE_OWN=1 wyvec oracle "$REPO/tests/hints.
 picked: !unpredictable !{}
 seldom: i32 1, i32 2000}
 mostly: i32 2000, i32 1}
+both: i32 1, i32 2000}
 both: !unpredictable !{}
+both: i32 1, i32 2000}
 both: !unpredictable !{}
 number: !unpredictable !{}
 $ # LLVM takes the words for what they are, or it would drop them without one

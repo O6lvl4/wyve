@@ -60,7 +60,7 @@
 + (BOOL)isPlain:(Array<Code *> *)side asks:(MutableArray<String *> *)asks
 {
     MutableArray<String *> *set = [MutableArray array]; MutableArray<Code *> *all = [AtOnce parts:side];
-    if (all.count > 3) { return NO; }
+    if (all.count > 3) { return NO; } // more would take longer than a jump that goes wrong
     for (Code *c in all) {
         if (c.kind != SetCode || [set containsObject:c.name] || ![Picked isFree:c.values[0] asks:asks]) { return NO; }
         for (String *x in set) { if ([Swept does:c.values[0] read:x]) { return NO; } }
