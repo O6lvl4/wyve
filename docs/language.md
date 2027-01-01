@@ -340,7 +340,7 @@ Array<String *> *best = [sums keysSortedByValueUsingComparator:^(double a, doubl
 Such an array needs no name where it is used at once: `[[xs arrayByAddingObject:3] lastObject]`, `[T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]`. As with a
 literal, it has to have one where it would be made at another time.
 
-An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Of a row of an array of arrays there are `firstObject`, `lastObject` and `objectAtIndex:`, as in `[g[1] lastObject]`, and `g.lastObject.count` is the length of the last row; the other methods are not there yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
