@@ -243,6 +243,11 @@ int keep_numbers(struct keep *k, const int *xs, size_t count, keep_freer f);
 int keep_hook(struct keep *k, void (*hook)(void *));
 >> bare.h
 int bare_text(const char *text, void (*free)(void *));
+int bare_first(void (*done)(void *), const char *text);
+int bare_chars(const char *text, void (*done)(char *));
+int bare_const(const char *text, void (*done)(const void *));
+int bare_two(const char *text, void (*done)(void *, void *), void *more);
+int bare_each(const char *text, int (*each)(void *), void *more);
 $ wyvec bind keep.h | sed -n '/^const/p; /^- /p; /^+ /p; /^\/\/ `/p; /^\/\/  /p'
 const UInteger KEEP_COPY = UIntegerMax;
 - (void)dealloc;
@@ -252,5 +257,10 @@ const UInteger KEEP_COPY = UIntegerMax;
 - (int)numbers:(const int *)xs count:(UInteger)count f:(UInteger)f;
 + (Keep *)theNew;
 //     keep_hook: a function is passed
-$ wyvec bind bare.h --null bare_text | sed -n '/^\/\/  /p'
-//     bare_text: `free` frees what it gets, and without it C keeps where that is, which is gone after the call
+$ wyvec bind bare.h --null bare_text,bare_first,bare_chars,bare_const,bare_two,bare_each | sed -n '/^+ /p; /^\/\/  /p'
++ (int)each:(String *)text each:(UInteger)eachOrNull more:(UInteger)moreOrNull;
+//     bare_text: `free` may free what it gets, and without it C keeps where that is, which is gone after the call
+//     bare_first: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
+//     bare_chars: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
+//     bare_const: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
+//     bare_two: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
