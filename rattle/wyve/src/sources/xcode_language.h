@@ -75,6 +75,11 @@ typedef UInt64 UInteger;
 typedef bool BOOL;
 typedef struct { UInteger location; UInteger length; } Range;
 static inline Range MakeRange(UInteger location, UInteger length) { return (Range){location, length}; }
+UInteger MaxRange(Range range);
+BOOL LocationInRange(UInteger location, Range range);
+BOOL EqualRanges(Range one, Range other);
+Range UnionRange(Range one, Range other);
+Range IntersectionRange(Range one, Range other);
 typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex } Error;
 typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
