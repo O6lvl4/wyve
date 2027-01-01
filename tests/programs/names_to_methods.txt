@@ -52,4 +52,4 @@ int main(void)
     [T grow:v];
 -- gives
 error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
-  --> @/b.wyv:28
+  --> @/b.wyv:27
