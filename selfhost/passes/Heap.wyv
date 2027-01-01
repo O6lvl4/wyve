@@ -463,6 +463,11 @@
 - (Expr *)readApart:(Expr *)e of:(One *)one;
 - (BOOL)allApart:(Array<Stmt *> *)body of:(One *)one out:(MutableArray<Stmt *> *)out;
 - (BOOL)takenApart:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (BOOL)mayGet:(String *)selector;
+- (Expr *)lent:(Expr *)e name:(String *)x from:(String *)way;
+- (BOOL)allLent:(Array<Stmt *> *)body name:(String *)x from:(String *)way out:(MutableArray<Stmt *> *)out;
++ (BOOL)sets:(String *)x in:(Array<Stmt *> *)body;
+- (BOOL)lent:(Array<Stmt *> *)body at:(UInteger)k out:(MutableArray<Stmt *> *)out;
 - (BOOL)goesOnce:(Stmt *)s place:(String *)place pools:(Array<OpenPool *> *)pools depth:(UInteger)depth after:(Array<String *> *)after out:(MutableArray<Stmt *> *)out;
 - (void)beforeTurns:(Stmt *)s place:(String *)place out:(MutableArray<Stmt *> *)out;
 + (void)withoutPools:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
@@ -874,6 +879,8 @@
 {
     String *what = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector; Expr *at = [Things number:p.offset];
     if (p.by.length == 0) {
+        // see `lent:`
+        if ([selector isEqualToString:@"#there"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
         if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, [Things number:p.offset + 8]]]; }
         if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
         if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
@@ -2339,6 +2346,90 @@
     [out addObjectsFromArray:made];
     return YES;
 }
+/// Does what has this selector only look at a string that it gets, and keep nothing of it?
+- (BOOL)mayGet:(String *)selector
+{
+    Owners *o = self.reading.owners[selector];
+    if (!o) { return [@[@"isEqualToString:", @"isEqual:", @"compare:", @"hasPrefix:", @"hasSuffix:", @"containsString:"] containsObject:selector]; }
+    for (Sig *s in o.sigs) { if (![self.reading onlyReads:s]) { return NO; } }
+    return YES;
+}
+/// `e`, where `x` is the string at `way` itself and no copy of it. `nil`: something of `x` could be there for longer than `x`. A part of it is copied from `way`.
+- (Expr *)lent:(Expr *)e name:(String *)x from:(String *)way
+{
+    if (e.kind == BlockExpr) { return nil; }
+    BOOL isNamed = e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr; BOOL isPart = NO;
+    if (isNamed) { isNamed = [[Walk head:e.name] isEqualToString:x]; }
+    if (isNamed) {
+        if (e.kind == VarExpr) { return [e.name isEqualToString:[x stringByAppendingString:@".length"]] ? e : nil; }
+        if (e.name.length != x.length) { return nil; }
+        if (e.kind == CallExpr) {
+            isPart = [@[@"substringFrom:length:", @"substringToIndex:", @"substringFromIndex:"] containsObject:e.selector];
+            if ([e.selector isEqualToString:@"substringWithRange:"] && e.parts.count == 1) { Expr *r = e.parts[0]; isPart = r.kind == VarExpr || (r.kind == CallExpr && [r.selector isEqualToString:@"#make"]); }
+            if (!isPart && ![@[@"length", @"#character:", @"characterAtIndex:", @"isEqualToString:", @"isEqual:", @"compare:", @"hasPrefix:", @"hasSuffix:", @"containsString:"] containsObject:e.selector]) { return nil; }
+        }
+    }
+    MutableArray<Expr *> *parts = [MutableArray array]; BOOL gets = (e.kind == CallExpr && !isNamed) || e.kind == SendExpr;
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        Expr *a = e.parts[i];
+        if ([a isName:x]) {
+            // `[x isEqualToString:x]`, or given to what only looks at it
+            if (!(isNamed && !isPart) && !(gets && !(e.kind == SendExpr && i == 0) && [self mayGet:e.selector])) { return nil; }
+            [parts addObject:a]; continue;
+        }
+        Expr *new = [self lent:a name:x from:way];
+        if (!new) { return nil; }
+        [parts addObject:new];
+    }
+    Expr *all = [Ways rebuilt:e parts:parts];
+    if (isPart) { all.name = way; }
+    return all;
+}
+- (BOOL)allLent:(Array<Stmt *> *)body name:(String *)x from:(String *)way out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s]; [out addObject:new];
+        for (Expr *e in s.exprs) {
+            if (s.kind == LogStmt && [e isName:x]) { [new.exprs addObject:e]; continue; }
+            Expr *to = [self lent:e name:x from:way];
+            if (!to) { return NO; }
+            [new.exprs addObject:to];
+        }
+        if (![self allLent:s.body name:x from:way out:new.body]) { return NO; }
+        if (![self allLent:s.other name:x from:way out:new.other]) { return NO; }
+    }
+    return YES;
+}
+/// Does the variable `x` get another value? `x.size = 3` does not count, as `x` stays the same object.
++ (BOOL)sets:(String *)x in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) { if ((s.kind == SetStmt && [s.name isEqualToString:x]) || [Heap sets:x in:s.body] || [Heap sets:x in:s.other]) { return YES; } }
+    return NO;
+}
+/// `String *t = self.text;`: nobody can tell that `t` is no copy, if no string of an object changes and no object goes as long as `t` is there, and `t` is only
+/// looked at. NO: `body` stays as it is.
+- (BOOL)lent:(Array<Stmt *> *)body at:(UInteger)k out:(MutableArray<Stmt *> *)out
+{
+    Stmt *s = body[k];
+    if (!self.reading || self.isTask || s.kind != RecordStmt || ![s.type isEqualToString:@"Wyve$String"] || s.exprs.count != 1) { return NO; }
+    Expr *e = s.exprs[0]; String *x = s.name;
+    if (e.kind != VarExpr) { return NO; }
+    UInteger many = [e.name componentsSeparatedByString:@"."].count;
+    if (many > 2 || (many == 1 && ![e.name hasPrefix:@"_"])) { return NO; }
+    UInteger before = self.program.mistakes.count; FoundSeat *f = [self text:e.name line:s.line];
+    if (!f || [self failedSince:before]) { return NO; }
+    if (f.seat.by.length > 0) { return NO; }
+    MutableArray<Stmt *> *rest = [MutableArray array]; for (UInteger j = k + 1; j < body.count; j++) { [rest addObject:body[j]]; }
+    MutableArray<String *> *others = [MutableArray array]; [Walk declares:rest into:others]; String *from = [Walk head:e.name];
+    if ([others containsObject:x] || [others containsObject:from] || [Heap sets:x in:rest] || [Heap sets:from in:rest]) { return NO; }
+    MutableArray<Stmt *> *made = [MutableArray array];
+    if (![self allLent:rest name:x from:e.name out:made]) { return NO; }
+    if (![self.reading areQuiet:rest env:self.env]) { return NO; }
+    for (UInteger j = 0; j < k; j++) { [out addObject:body[j]]; }
+    Stmt *first = [Walk copy:s]; [first.exprs addObject:[Expr call:e.name selector:@"#there"]];
+    [out addObject:first]; [out addObjectsFromArray:made];
+    return YES;
+}
 /// What is in the pools of `body`, without these
 + (void)withoutPools:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
 {
@@ -2420,9 +2511,11 @@
     UInteger known = self.env.count;
     MutableArray<Stmt *> *made = [MutableArray array]; Array<Stmt *> *asked = [self askedThere:given out:made] ? made : given;
     if ([self failed]) { return; }
-    MutableArray<Stmt *> *parted = [MutableArray array]; Array<Stmt *> *body = [self takenApart:asked out:parted] ? parted : asked;
+    MutableArray<Stmt *> *parted = [MutableArray array]; MutableArray<Stmt *> *body = [self takenApart:asked out:parted] ? parted : [asked mutableCopy];
     for (UInteger k = 0; k < body.count; k++) {
         if ([self failed]) { return; }
+        MutableArray<Stmt *> *lent = [MutableArray array];
+        if ([self lent:body at:k out:lent]) { [body removeAllObjects]; [body addObjectsFromArray:lent]; }
         Stmt *s = [self told:body[k]]; UInteger l = s.line;
         if ([self failed]) { return; }
         MutableArray<String *> *ending = [MutableArray array]; if (self.counts) { [self.drains does:s own:self.types into:ending]; }
