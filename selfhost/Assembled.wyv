@@ -548,7 +548,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// What had to move goes to a place of its own if it is large.
 + (String *)placed:(String *)t
 {
-    String *own = @"move:\n  %large = icmp uge i64 %up, 32768\n  br i1 %large, label %place, label %plain\nplace:\n  %p.to = call ptr @wyve_pool_place(ptr %from.0, i64 %had, i64 %up, i1 %alone.0)\n";
+    String *own = @"move:\n  %large = icmp uge i64 %up, 1048576\n  br i1 %large, label %place, label %plain\nplace:\n  %p.to = call ptr @wyve_pool_place(ptr %from.0, i64 %had, i64 %up, i1 %alone.0)\n";
     own = [own stringByAppendingString:@"  %p.no = icmp eq ptr %p.to, null\n  br i1 %p.no, label %plain, label %placed\nplaced:\n  ret ptr %p.to\nplain:\n"];
     return [t stringByReplacingOccurrencesOfString:@"move:\n" withString:own];
 }
