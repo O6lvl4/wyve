@@ -1,0 +1,28 @@
+# A Data of a literal that nobody asks for again, and a variable with the name `zeros` in a program with objects
+== run 0 a.wyv
+int main(void)
+{
+    Array<Byte> *q = @[1, 2, 3]; Data *d = [Data dataWithBytes:q length:3]; String *e = [d base64EncodedString]; String *d2 = e; Log(@"%@", d2);
+    return 0;
+}
+-- gives
+AQID
+== run 0 a.wyv
+@interface Box : Object
+@property int a;
+@end
+@implementation Box
+@end
+@interface S
++ (String *)inner:(UInteger)n;
+@end
+@implementation S
++ (String *)inner:(UInteger)n { MutableArray<Byte> *t = [MutableArray arrayWithLength:n]; t[0] = 65; return [String stringWithBytes:t length:1]; }
+@end
+int main(void)
+{
+String *zeros = [S inner:3]; MutableArray<Byte> *both = [MutableArray arrayWithLength:5]; Log(@"%@ %zu", zeros, both.count);
+    return 0;
+}
+-- gives
+A 5

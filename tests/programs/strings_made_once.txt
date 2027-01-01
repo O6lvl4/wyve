@@ -1,0 +1,146 @@
+# A string that a method makes is not copied again, unless the array or the struct that it is from can still change
+== run 0 a.wyv
+@interface P : Struct
+@property String *name;
+@property Array<Byte> *raw;
+- (String *)fresh;
+- (String *)part;
+- (String *)either:(BOOL)new;
+- (String *)again;
+- (void)rename:(String *)n;
+@end
+@implementation P
+- (String *)fresh { return [String stringWithFormat:@"<%@>", self.name]; }
+- (String *)part { return [self.name substringToIndex:2]; }
+- (String *)either:(BOOL)new { return new ? [String stringWithFormat:@"(%@)", self.name] : self.name; }
+- (String *)again { return [self fresh]; }
+- (void)rename:(String *)n { self.name = n; }
+@end
+@interface M
++ (String *)dots:(UInteger)n;
++ (String *)small;
++ (String *)twice:(UInteger)n;
++ (String *)first:(UInteger)n of:(UInteger)m;
++ (String *)early:(UInteger)n;
++ (String *)round:(UInteger)n;
++ (String *)code:(UInteger)n flip:(BOOL)flip;
++ (UInteger)lines:(UInteger)n;
++ (UInteger)count:(Array<Byte> *)xs;
+@end
+@implementation M
++ (String *)dots:(UInteger)n
+{
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { t[i] = (Byte)(97 + i % 26); }
+    return [String stringWithBytes:t length:t.count];
+}
++ (String *)small
+{
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:5];
+    for (UInteger i = 0; i < 5; i++) { t[i] = (Byte)(65 + i); }
+    return [String stringWithBytes:t length:5];
+}
+// the array has another name, so the string is a copy
++ (String *)twice:(UInteger)n
+{
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { t[i] = 'x'; }
+    String *a = [String stringWithBytes:t length:n];
+    t[0] = 'y';
+    String *b = [String stringWithBytes:t length:n];
+    return [a stringByAppendingString:b];
+}
++ (String *)first:(UInteger)n of:(UInteger)m
+{
+    MutableArray<Byte> *t = [MutableArray array];
+    for (UInteger i = 0; i < m; i++) { [t addObject:(Byte)(48 + i % 10)]; }
+    return [String stringWithBytes:t length:n];
+}
++ (String *)code:(UInteger)n flip:(BOOL)flip
+{
+    MutableArray<Byte> *b = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i & 127); }
+    if (flip) { b[0] = 200; return [[Data dataWithBytes:b length:n] hexString]; }
+    return [[Data dataWithBytes:b length:n] base64EncodedString];
+}
+// one that stays, and one of each round that goes
++ (UInteger)lines:(UInteger)n
+{
+    Data *stays = [Data data]; UInteger all = 0;
+    for (UInteger k = 0; k < n; k++) {
+        MutableArray<Byte> *b = [MutableArray arrayWithLength:4096 + k];
+        for (UInteger i = 0; i < b.count; i++) { b[i] = (Byte)((i + k) & 255); }
+        String *t = [[Data dataWithBytes:b length:b.count] base64EncodedString];
+        Result<Data *> *back = [Data dataWithBase64EncodedString:t];
+        if (!back.ok) { return 0; }
+        stays = back.value; all += t.length + (UInteger)stays.bytes[k];
+    }
+    return all + stays.length + (UInteger)stays.bytes[4000];
+}
++ (UInteger)count:(Array<Byte> *)xs { return xs.count; }
++ (String *)early:(UInteger)n
+{
+    MutableArray<Byte> *t = [MutableArray array];
+    for (UInteger i = 0; i < n; i++) { [t addObject:(Byte)(65 + i)]; if ([M count:t] == 3) { return [String stringWithBytes:t length:t.count]; } }
+    return [String stringWithBytes:t length:t.count];
+}
++ (String *)round:(UInteger)n
+{
+    for (UInteger k = 1; k < n; k++) {
+        MutableArray<Byte> *t = [MutableArray array];
+        for (UInteger i = 0; i < k * 7; i++) { [t addObject:(Byte)(97 + k)]; }
+        if (t.count > 20) { return [String stringWithBytes:t length:t.count]; }
+    }
+    return @"none";
+}
+@end
+int main(void)
+{
+    Array<Byte> *three = @[1, 2, 3]; Array<Byte> *two1 = @[1, 2];
+    P p = {.name = @"abcdef", .raw = two1};
+    // what is new stays what it was, and so does a part of the name, which has to be copied
+    String *a = [p fresh]; String *b = [p part]; String *c = [p either:YES]; String *d = [p either:NO]; String *e = [p again];
+    [p rename:@"XYZUVW"];
+    Log(@"%@ %@ %@ %@ %@ %@", a, b, c, d, e, p.name);
+    p.name = [p fresh]; Log(@"%@", p.name);
+    p = (P){.name = [p fresh], .raw = three}; Log(@"%@ %d", p.name, (int)p.raw[0]);
+    String *s = [M dots:30]; String *t = [M dots:3]; String *u = [M small]; String *v = [M small];
+    Log(@"%@ %@ %@ %@", s, t, u, v);
+    Log(@"%@ %@ %@ %@ %@", [M twice:3], [M first:4 of:13], [M early:9], [M early:2], [M round:9]);
+    // five letters of three
+    MutableArray<String *> *all = [MutableArray array];
+    for (UInteger i = 0; i < 5; i++) { [all addObject:[M dots:i]]; }
+    Log(@"%@", [all componentsJoinedByString:@"|"]);
+    for (UInteger n = 8190; n < 8196; n += 2) {
+        MutableArray<Byte> *bytes = [MutableArray arrayWithLength:n];
+        for (UInteger i = 0; i < n; i++) { bytes[i] = (Byte)((i * 7 + n) & 255); }
+        UInt32 sum = 0; for (Byte x in bytes) { sum += (UInt32)x; }
+        String *text = [[Data dataWithBytes:bytes length:n] base64EncodedString];
+        Result<Data *> *back = [Data dataWithBase64EncodedString:text];
+        if (!back.ok) { return 1; }
+        Data *other = [Data dataWithBytes:three length:3];
+        UInt32 now = 0; for (Byte x in back.value.bytes) { now += (UInt32)x; }
+        Log(@"%zu %d %zu %@", text.length, sum == now, back.value.length, [other base64EncodedString]);
+    }
+    // the array is asked for again, so the `Data` has a copy
+    MutableArray<Byte> *kept = [MutableArray arrayWithLength:5000];
+    String *one = [[Data dataWithBytes:kept length:3] base64EncodedString]; kept[0] = 255;
+    String *two = [[Data dataWithBytes:kept length:3] base64EncodedString]; Log(@"%@ %@", one, two);
+    MutableArray<Byte> *last = [MutableArray arrayWithLength:5000]; last[1] = 9;
+    Log(@"%zu", [[[Data dataWithBytes:last length:5000] subdataWithRange:(Range){1, 3}] base64EncodedString].length + [[Data dataWithBytes:last length:6] base64EncodedString].length);
+    Log(@"%@ %@ %zu", [[M code:5000 flip:NO] substringToIndex:8], [[M code:5001 flip:YES] substringToIndex:8], [M lines:3]);
+    return 0;
+}
+-- gives
+<abcdef> ab (abcdef) abcdef <abcdef> XYZUVW
+<XYZUVW>
+<<XYZUVW>> 1
+abcdefghijklmnopqrstuvwxyzabcd abc ABCDE ABCDE
+xxxyxx 0123 ABC AB ddddddddddddddddddddd
+|a|ab|abc|abcd
+10920 1 8190 AQID
+10924 1 8192 AQID
+10928 1 8194 AQID
+AAAA /wAA
+12
+AAECAwQF c8010203 20658
