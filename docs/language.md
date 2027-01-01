@@ -260,8 +260,9 @@ A hash calculates with numbers that start again at 0 when they are too large, as
 ## Arrays and buffers
 
 In a function every array parameter needs a length: `@bounds(values: n)`. It may be a product,
-`@bounds(a: rows * columns)`. A call may pass part of an array, `a + row * columns`, and is
-checked to pass as much as the callee expects.
+`@bounds(a: rows * columns)`, or a number, `@bounds(buckets: 32)`. A call may pass part of an array, `a + row * columns`, and is
+checked to pass as much as the callee expects. Where both sizes are known, an array that is too short is an error when the
+program is compiled.
 
 An array of a function's own is declared as in C:
 
@@ -2013,7 +2014,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `restrict` | both | No other pointer here overlaps this one. In C that is a promise nobody looks at; here the calls are checked |
 | `@align(x: 64)` | kernel | `x` begins at a multiple of 64 bytes. It is looked at in every call, and one that does not traps |
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
-| `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
+| `@bounds(x: n)` | both | `x` holds `n` elements, which is a parameter, a product of two, or in a function a number. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
 | `@vectorize(require, width: 8)` | function | Eight rounds go through an inner loop at once, though each leaves it when it is done: see [below](#rounds-that-end-at-different-times) |
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |

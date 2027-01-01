@@ -357,6 +357,41 @@ int main(void)
 $ wyvec build a.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm
 1000000 999999 499999500000
 fits
+== wasi: an old place of a large array goes back as soon as it has a larger one, unless somebody else still reads there
+>> run.js
+const { WASI } = require("wasi"), [file, most, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." }, returnOnExit: true });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); const mb = m.instance.exports.memory.buffer.byteLength / 1048576; console.log(mb < Number(most) ? "fits" : `${mb} MB`); }, e => { console.error(e); process.exitCode = 99; });
+>> a.wyv
+int main(void)
+{
+    MutableArray<String *> *parts = [MutableArray array]; for (Integer i = 0; i < 1000000; i++) { [parts addObject:[String stringWithFormat:@"%zd", i]]; }
+    String *all = [parts componentsJoinedByString:@","]; Array<String *> *back = [all componentsSeparatedByString:@","];
+    UInteger n = 0; for (String *x in back) { n += x.length; }
+    Log(@"%zu %zu %zu", all.length, back.count, n);
+    return 0;
+}
+>> b.wyv
+int main(void)
+{
+    // a string that is a part of what grows, and is read after that has moved many times
+    MutableArray<String *> *parts = [MutableArray array]; int wrong = 0;
+    for (int i = 0; i < 200000; i++) {
+        [parts addObject:[String stringWithFormat:@"number %d", i]];
+        if (i % 20000 != 7) { continue; }
+        String *early = parts[parts.count - 1]; String *first = parts[0]; String *was = [String stringWithFormat:@"number %d", i];
+        for (int k = 0; k < 20000; k++) { [parts addObject:@"another one of these"]; }
+        if (![early isEqualToString:was] || ![first isEqualToString:@"number 0"]) { wrong += 1; }
+    }
+    Log(@"%d %zu", wrong, parts.count);
+    return 0;
+}
+$ for f in "a 85" "b 60"; do set -- $f; wyvec build $1.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm $2; done
+6888889 1000000 5888890
+fits
+0 400000
+fits
 == a loop that `main` calls is a function of its own there, so that an engine can go over to better code for it
 >> a.wyv
 @interface T

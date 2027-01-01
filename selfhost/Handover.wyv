@@ -2,6 +2,7 @@
 //
 // The arguments go through one step after the other. Each step says whether to go on; if not, there is a mistake, or something is not written yet.
 
+#import "Ready.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
@@ -380,6 +381,9 @@
         }
         String *has = [self.seen lengthOf:job.passed[j]];
         if (has.length == 0) { [self cannot:[String stringWithFormat:@"passing `%@` on needs its length: add @bounds(%@: <length parameter>)", job.passed[j], job.passed[j]]]; return NO; }
+        // both are known: no need to wait until it runs
+        UInt64 needs = [Ready known:n]; UInt64 holds = MAX([Ready known:has], [self.seen sizeOf:job.passed[j]]);
+        if (needs > 0 && holds > 0 && holds < needs) { [self wrong:[String stringWithFormat:@"`%@` has %llu elements, and `%@` of `%@` has to hold %llu", job.passed[j], holds, p, selector, needs]]; return NO; }
         [c.checks addObject:(Fits){.name = p, .limit = n, .within = has}];
     }
     return YES;
@@ -461,7 +465,7 @@
 }
 - (Expr *)given:(String *)n of:(Sig *)s in:(Array<Expr *> *)all
 {
-    if ([n isEqualToString:@"1"]) { return [Bringing number:1]; }
+    if ([Ready known:n] > 0) { return [Bringing number:[Ready known:n]]; }
     for (UInteger i = 0; i < MIN(s.params.count, all.count); i++) { if ([s.params[i].name isEqualToString:n]) { return all[i]; } }
     return [Bringing number:0];
 }
