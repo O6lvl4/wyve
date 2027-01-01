@@ -32,7 +32,7 @@ error: `w` is UInt64, but UInteger is needed here
 == check :--target :wasm32-wasip1 1 a.wyv
 a = [T w:1];
 -- gives
-error: `.c0` is UInt64, but UInteger is needed here
+error: this is UInt64, but UInteger is needed here
   --> @/a.wyv:22
 == check :--target :wasm32-wasip1 1 a.wyv
 [T u:w];
@@ -67,7 +67,7 @@ error: `3000000000` does not fit `int`
 == check :--target :wasm32-wasip1 1 a.wyv
 i = [T w:1];
 -- gives
-error: `.c0` is UInt64, but int is needed here
+error: this is UInt64, but int is needed here
   --> @/a.wyv:22
 == check :--target :wasm32-wasip1 1 a.wyv
 Int64 z = 1; i = z;
