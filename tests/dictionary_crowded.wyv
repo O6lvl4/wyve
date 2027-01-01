@@ -1,0 +1,79 @@
+// Keys that all belong to a few places of the table, the last ones among them: many are put behind where they belong, round the end
+// too. Whatever is taken out, what is left is as an array has it that is looked through from the front.
+@interface T
++ (UInt64)hash:(Int64)key;
++ (int)sameAs:(Array<Int64> *)keys values:(Array<int> *)values in:(MutableDictionary<Int64, int> *)m none:(Array<Int64> *)none;
++ (int)small:(Array<int> *)keys values:(Array<int> *)values in:(MutableDictionary<int, int> *)m;
+@end
+@implementation T
++ (UInt64)hash:(Int64)key
+{
+    UInt64 h = ((UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77);
+    return (h ^ (h >> 32)) & 0xFFFFFFFF;
+}
++ (int)sameAs:(Array<Int64> *)keys values:(Array<int> *)values in:(MutableDictionary<Int64, int> *)m none:(Array<Int64> *)none
+{
+    int wrong = 0;
+    if (m.count != keys.count) { wrong += 1; }
+    for (UInteger i = 0; i < keys.count; i++) { if (![m containsKey:keys[i]] || m[keys[i]] != values[i]) { wrong += 1; } }
+    for (Int64 k in none) { if (![keys containsObject:k] && [m containsKey:k]) { wrong += 1; } }
+    return wrong;
+}
++ (int)small:(Array<int> *)keys values:(Array<int> *)values in:(MutableDictionary<int, int> *)m
+{
+    int wrong = m.count == keys.count ? 0 : 1;
+    for (UInteger i = 0; i < keys.count; i++) { if (![m containsKey:keys[i]] || m[keys[i]] != values[i]) { wrong += 1; } }
+    return wrong;
+}
+@end
+int main(void)
+{
+    int wrong = 0; UInt64 r = 12345; Integer took = 0;
+    // how many of the eights at the end of the table and at its front the keys belong to
+    Array<Integer> *wide = @[@1, @2, @5, @40];
+    for (Integer w in wide) { @autoreleasepool {
+        MutableArray<Int64> *all = [MutableArray array];
+        for (Int64 k = 1; all.count < 300; k++) {
+            UInt64 g = ([T hash:k] & 4095) / 8;
+            if (g >= 512 - (UInt64)w || g < (UInt64)w / 2) { [all addObject:k]; }
+        }
+        // each two after each other have the same hash, all 32 bits of it
+        [all addObjectsFromArray:@[@402958338279090, @872632601066862, @791020863229862, @964523986644150, @603299425201886, @1161690002135460, @860953487578886, @1258803362891412, @1102515270798900, @1264971779674680, @1086394345970682, @1444347363338886, @864617437368300, @1517437964301336, @1390140843752562, @1567602979838930, @623203626904152, @1567684598086110, @23115542926086, @1580743526934270, @512159003573762, @1584802967463750, @104991072986520, @1647726671929086]];
+        // those in a small table, where slots are looked at one by one
+        MutableDictionary<Int64, int> *small = [MutableDictionary dictionary]; MutableArray<Int64> *pairs = [MutableArray array]; MutableArray<int> *given = [MutableArray array];
+        for (UInteger i = 300; i < all.count; i++) { small[all[i]] = (int)i; [pairs addObject:all[i]]; [given addObject:(int)i]; }
+        wrong += [T sameAs:pairs values:given in:small none:all];
+        while (pairs.count > 0) { [small removeObjectForKey:pairs[pairs.count - 1]]; [pairs removeLastObject]; [given removeLastObject]; wrong += [T sameAs:pairs values:given in:small none:all]; }
+        MutableDictionary<Int64, int> *m = [MutableDictionary dictionaryWithCapacity:1500]; MutableArray<Int64> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array];
+        for (int step = 0; step < 6000; step++) {
+            r = (r * 25214903917 + 11) & 0xFFFFFFF; Int64 k = all[(UInteger)((r >> 8) % 324)]; BOOL isThere = NO;
+            for (UInteger i = 0; i < keys.count; i++) {
+                if (keys[i] == k) {
+                    isThere = YES;
+                    if ((r >> 17) % 3 != 0) { [m removeObjectForKey:k]; keys[i] = keys[keys.count - 1]; values[i] = values[values.count - 1]; [keys removeLastObject]; [values removeLastObject]; took += 1; }
+                    else { m[k] = step; values[i] = step; }
+                    break;
+                }
+            }
+            if (!isThere) { m[k] = step; [keys addObject:k]; [values addObject:step]; }
+            if (step % 50 == 0) { wrong += [T sameAs:keys values:values in:m none:all]; }
+        }
+        while (keys.count > 0) { [m removeObjectForKey:keys[keys.count / 2]]; UInteger at = keys.count / 2; keys[at] = keys[keys.count - 1]; values[at] = values[values.count - 1]; [keys removeLastObject]; [values removeLastObject]; if (keys.count % 10 == 0) { wrong += [T sameAs:keys values:values in:m none:all]; } }
+    } }
+    // the table grows with keys that are crowded before and after it
+    @autoreleasepool {
+        MutableArray<Int64> *all = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; MutableDictionary<Int64, int> *m = [MutableDictionary dictionary];
+        for (Int64 k = 1; all.count < 1300; k++) { if (([T hash:k] & 1023) / 8 >= 100) { [all addObject:k]; [values addObject:(int)all.count * 3]; } }
+        for (UInteger i = 0; i < all.count; i++) { m[all[i]] = values[i]; m[all[i / 2]] = values[i / 2]; if (m.count != i + 1) { wrong += 1; } if (i % 100 == 99) { for (UInteger j = 0; j <= i; j++) { if (m[all[j]] != values[j]) { wrong += 1; } } } }
+        wrong += [T sameAs:all values:values in:m none:all];
+    }
+    // as full as a table gets, with keys anywhere
+    MutableDictionary<int, int> *s = [MutableDictionary dictionary]; MutableArray<int> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array];
+    for (int step = 0; step < 60000; step++) {
+        r = (r * 25214903917 + 11) & 0xFFFFFFF;
+        if (keys.count < 1400 || (keys.count < 2040 && (r >> 18) % 2 == 0)) { int k = step * 7919 - 9000000; s[k] = step; [keys addObject:k]; [values addObject:step]; }
+        else { UInteger at = (UInteger)((r >> 8) % (UInt64)keys.count); [s removeObjectForKey:keys[at]]; keys[at] = keys[keys.count - 1]; values[at] = values[values.count - 1]; [keys removeLastObject]; [values removeLastObject]; took += 1; }
+        if (step % 500 == 0) { wrong += [T small:keys values:values in:s]; }
+    }
+    Log(@"%d wrong, %zd taken out", wrong, took); return 0;
+}
