@@ -185,7 +185,7 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
 /// The interfaces that every program has
 + (BOOL)isPrelude:(String *)name
 {
-    return [@[@"Wyve$String", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File", @"Wyve$Input", @"Wyve$ProcessInfo", @"Wyve$Bits", @"Wyve$Math", @"Wyve$Format", @"Wyve$Registers", @"Wyve$Memory", @"Wyve$Heap", @"Wyve$Objects", @"Wyve$Processor", @"Wyve$FromC", @"Wyve$Parallel", @"Wyve$Async", @"Wyve$Tasks", @"Wyve$Short", @"Wyve$Eight"] containsObject:name];
+    return [@[@"Wyve$String", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Left", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File", @"Wyve$Input", @"Wyve$ProcessInfo", @"Wyve$Bits", @"Wyve$Math", @"Wyve$Format", @"Wyve$Registers", @"Wyve$Memory", @"Wyve$Heap", @"Wyve$Objects", @"Wyve$Processor", @"Wyve$FromC", @"Wyve$Parallel", @"Wyve$Async", @"Wyve$Tasks", @"Wyve$Short", @"Wyve$Eight"] containsObject:name];
 }
 /// What an interface of this file is called in the program
 - (String *)call:(String *)name in:(Source *)f

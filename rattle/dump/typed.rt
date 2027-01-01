@@ -282,6 +282,7 @@ pub fn fun(f: &Fun, out: &mut Out) {
         text(&w.0, o);
         number(w.1, o);
     });
+    yes(f.lanes, out);
     names(&f.alone, out);
     all(&f.records, out, &record);
     number(f.line, out);

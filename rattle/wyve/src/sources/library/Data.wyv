@@ -16,12 +16,48 @@ enum { UTF8StringEncoding = 4 };
 - (BOOL)writeToFile:(String *)path;
 - (String *)base64EncodedString;
 - (String *)hexString;
+- (Data)SHA256Hash;
+- (UInt32)CRC32C;
 - (String *)Wyve$held;
 + (Data)Wyve$of:(String *)text;
 @bounds(had: used)
 + (Result<Data> *)Wyve$rest:(Int64)file after:(const Byte *)had used:(UInteger)used room:(UInteger)room;
-+ (int)Wyve$sextet:(Byte)c;
++ (Byte)Wyve$letter:(UInt32)six;
++ (UInt32)Wyve$sextet:(UInt32)c;
+- (void)Wyve$letters:(MutableArray<Byte> *)text from:(UInteger)first groups:(UInteger)g;
++ (BOOL)Wyve$bytes:(MutableArray<Byte> *)bytes of:(String *)text from:(UInteger)first groups:(UInteger)g;
+@bounds(a: n, s: m)
++ (void)Wyve$split:(const Byte *restrict)a count:(UInteger)n to:(Byte *restrict)s count:(UInteger)m pairs:(UInteger)g;
+@bounds(s: m, t: n)
++ (void)Wyve$letters:(const Byte *restrict)s count:(UInteger)m to:(Byte *restrict)t count:(UInteger)n;
+@bounds(t: m, s: n)
++ (Byte)Wyve$sextets:(const Byte *restrict)t count:(UInteger)m to:(Byte *restrict)s count:(UInteger)n;
+@bounds(s: m, a: n)
++ (void)Wyve$join:(const Byte *restrict)s count:(UInteger)m to:(Byte *restrict)a count:(UInteger)n pairs:(UInteger)g;
 + (int)Wyve$digit:(Byte)c;
+@bounds(h: eight, p: room, k: many)
++ (void)Wyve$rounds:(UInt32 *)h count:(UInteger)eight of:(const Byte *)p count:(UInteger)room at:(UInteger)at by:(const UInt32 *)k count:(UInteger)many;
+@bounds(h: eight, p: room)
++ (void)Wyve$sum:(UInt32 *)h count:(UInteger)eight of:(const Byte *)p count:(UInteger)room;
+@end
+
+// What the processor may have for these: see `base64_….ll`, `sha256_….ll` and `crc32c_….ll`. The first two give back how many bytes of `a`, or letters
+// of `t`, are done. What is left is for the methods below.
+@interface Wyve$Parts : CLibrary
+@bounds(t: m, a: n)
+@symbol("wyve_base64_to")
++ (UInteger)letters:(Byte *)t count:(UInteger)m of:(const Byte *)a count:(UInteger)n;
+@bounds(a: m, t: n)
+@symbol("wyve_base64_from")
++ (UInteger)bytes:(Byte *)a count:(UInteger)m of:(const Byte *)t count:(UInteger)n;
+// How many blocks are done
+@bounds(h: eight, p: room)
+@symbol("wyve_sha256")
++ (UInteger)blocks:(UInt32 *)h count:(UInteger)eight of:(const Byte *)p count:(UInteger)room;
+// The sum in `c` goes on over `p`: all of it, or none
+@bounds(c: one, p: n)
+@symbol("wyve_crc32c")
++ (UInteger)check:(UInt32 *)c count:(UInteger)one of:(const Byte *)p count:(UInteger)n;
 @end
 
 @interface String (Data)
@@ -44,9 +80,8 @@ enum { UTF8StringEncoding = 4 };
 
 + (Data)Wyve$of:(String *)text
 {
-    MutableArray<Byte> *all = [MutableArray arrayWithCapacity:text.length];
-    [all addObjectsFromArray:text];
-    return (Data){.bytes = all, .length = all.count};
+    // these are copied into the new one, and nowhere else: what comes from `stringWithBytes:length:` is no copy here, see `Flattened.wyv`
+    return (Data){.bytes = text.bytes, .length = text.length};
 }
 
 - (String *)Wyve$held { return [String stringWithBytes:self.bytes length:self.length]; }
@@ -99,32 +134,132 @@ enum { UTF8StringEncoding = 4 };
 
 - (BOOL)writeToFile:(String *)path { return [[self Wyve$held] writeToFile:path]; }
 
+// The letter for six bits. Without a table, a branch or a subtraction, so that many are worked out at once.
++ (Byte)Wyve$letter:(UInt32)six
+{
+    UInt32 v = six & 63;
+    UInt32 up = v < 26 ? 65 : 71;
+    up = v > 51 ? 252 : up;     // `0` for 52 is 4 less, or 252 more and without what is above a byte
+    up = v == 62 ? 237 : up;
+    up = v == 63 ? 240 : up;
+    return (Byte)((v + up) & 255);
+}
+
+// Six bits for a letter of Base64, or 255
++ (UInt32)Wyve$sextet:(UInt32)c
+{
+    UInt32 six = 255;
+    six = c >= 65 && c <= 90 ? c - 65 : six;
+    six = c >= 97 && c <= 122 ? c - 71 : six;
+    six = c >= 48 && c <= 57 ? c + 4 : six;
+    six = c == 43 ? 62 : six;
+    return c == 47 ? 63 : six;
+}
+
+// Eight letters are six bytes. In two steps, as each of them can be done for many at once: the six bits of each letter, and the letters. The sizes
+// are always these, so that they are looked at once and not for each byte.
++ (void)Wyve$split:(const Byte *restrict)a count:(UInteger)n to:(Byte *restrict)s count:(UInteger)m pairs:(UInteger)g
+{
+    if (n != 3072 || m != 4096 || g > 512) { return; }
+    for (UInteger i = 0; i < g; i++) {
+        UInt64 w = (UInt64)a[6 * i] | (UInt64)a[6 * i + 1] << 8 | (UInt64)a[6 * i + 2] << 16 | (UInt64)a[6 * i + 3] << 24 | (UInt64)a[6 * i + 4] << 32 | (UInt64)a[6 * i + 5] << 40;
+        w = (w & 0xFFFFFF) | (w & 0xFFFFFF000000) << 8;
+        w = (w >> 2 & 0x0000003F0000003F) | (w & 0x0000000300000003) << 12 | (w >> 4 & 0x00000F0000000F00) | (w & 0x00000F0000000F00) << 10 | (w >> 6 & 0x0003000000030000) | (w & 0x003F0000003F0000) << 8;
+        s[8 * i] = (Byte)(w & 255); s[8 * i + 1] = (Byte)(w >> 8 & 255); s[8 * i + 2] = (Byte)(w >> 16 & 255); s[8 * i + 3] = (Byte)(w >> 24 & 255);
+        s[8 * i + 4] = (Byte)(w >> 32 & 255); s[8 * i + 5] = (Byte)(w >> 40 & 255); s[8 * i + 6] = (Byte)(w >> 48 & 255); s[8 * i + 7] = (Byte)(w >> 56 & 255);
+    }
+}
+
++ (void)Wyve$letters:(const Byte *restrict)s count:(UInteger)m to:(Byte *restrict)t count:(UInteger)n
+{
+    if (m != n) { return; }
+    for (UInteger i = 0; i < m; i++) { t[i] = [Data Wyve$letter:s[i]]; }
+}
+
+// The way back. The result is above 63 if one of the letters is none.
++ (Byte)Wyve$sextets:(const Byte *restrict)t count:(UInteger)m to:(Byte *restrict)s count:(UInteger)n
+{
+    Byte all = 0;
+    if (m != n) { return 255; }
+    for (UInteger i = 0; i < m; i++) { Byte v = (Byte)([Data Wyve$sextet:t[i]] & 255); s[i] = v; all = (Byte)(all | v); }
+    return all;
+}
+
++ (void)Wyve$join:(const Byte *restrict)s count:(UInteger)m to:(Byte *restrict)a count:(UInteger)n pairs:(UInteger)g
+{
+    if (n != 3072 || m != 4096 || g > 512) { return; }
+    for (UInteger i = 0; i < g; i++) {
+        UInt64 w = (UInt64)s[8 * i] | (UInt64)s[8 * i + 1] << 8 | (UInt64)s[8 * i + 2] << 16 | (UInt64)s[8 * i + 3] << 24 | (UInt64)s[8 * i + 4] << 32 | (UInt64)s[8 * i + 5] << 40 | (UInt64)s[8 * i + 6] << 48 | (UInt64)s[8 * i + 7] << 56;
+        // of each four p, q, r, u: p and the top of q, the rest of q and the top of r, the rest of r and u
+        UInt64 v = (w & 0x0000003F0000003F) << 2 | (w >> 12 & 0x0000000300000003) | (w & 0x00000F0000000F00) << 4 | (w >> 10 & 0x00000F0000000F00) | (w & 0x0003000000030000) << 6 | (w >> 8 & 0x003F0000003F0000);
+        v = (v & 0xFFFFFF) | (v >> 8 & 0xFFFFFF000000);
+        a[6 * i] = (Byte)(v & 255); a[6 * i + 1] = (Byte)(v >> 8 & 255); a[6 * i + 2] = (Byte)(v >> 16 & 255);
+        a[6 * i + 3] = (Byte)(v >> 24 & 255); a[6 * i + 4] = (Byte)(v >> 32 & 255); a[6 * i + 5] = (Byte)(v >> 40 & 255);
+    }
+}
+
+// `g` times three bytes less the `first` ones, by way of arrays of its own, which are known not to overlap. For a few it is not worth it to make these.
+- (void)Wyve$letters:(MutableArray<Byte> *)text from:(UInteger)first groups:(UInteger)g
+{
+    Byte from[3072];
+    Byte to[4096];
+    Byte six[4096];
+    for (UInteger at = first; at < g; at += 1024) {
+        UInteger k = g - at < 1024 ? g - at : 1024;
+        for (UInteger i = 0; i < 3 * k; i++) { from[i] = self.bytes[3 * at + i]; }
+        // of an odd number the last three have three more behind them, which are not used
+        if (k % 2 == 1) { from[3 * k] = 0; from[3 * k + 1] = 0; from[3 * k + 2] = 0; }
+        [Data Wyve$split:from count:3072 to:six count:4096 pairs:(k + 1) / 2];
+        [Data Wyve$letters:six count:4 * k to:to count:4 * k];
+        for (UInteger i = 0; i < 4 * k; i++) { text[4 * at + i] = to[i]; }
+    }
+}
+
 - (String *)base64EncodedString
 {
     String *letters = @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     UInteger n = self.length;
-    MutableArray<Byte> *text = [MutableArray arrayWithCapacity:(n + 2) / 3 * 4];
-    for (UInteger i = 0; i < n; i += 3) {
-        // three bytes are four letters of six bits; `=` is for what is not there at the end
-        UInteger bits = (UInteger)self.bytes[i] << 16;
-        if (i + 1 < n) { bits |= (UInteger)self.bytes[i + 1] << 8; }
-        if (i + 2 < n) { bits |= self.bytes[i + 2]; }
-        [text addObject:letters[bits >> 18]];
-        [text addObject:letters[bits >> 12 & 63]];
-        [text addObject:i + 1 < n ? letters[bits >> 6 & 63] : '='];
-        [text addObject:i + 2 < n ? letters[bits & 63] : '='];
+    UInteger g = n / 3;
+    MutableArray<Byte> *text = [MutableArray arrayWithLength:(n + 2) / 3 * 4];
+    UInteger first = g >= 12 ? [Wyve$Parts letters:text count:text.count of:self.bytes count:3 * g] / 3 : 0;
+    if (first > g) { first = 0; }
+    if (g - first >= 64) { [self Wyve$letters:text from:first groups:g]; } else {
+        for (UInteger i = first; i < g; i++) {
+            // one after the other a table is quicker
+            UInteger bits = (UInteger)self.bytes[3 * i] << 16 | (UInteger)self.bytes[3 * i + 1] << 8 | (UInteger)self.bytes[3 * i + 2];
+            text[4 * i] = letters[bits >> 18];
+            text[4 * i + 1] = letters[bits >> 12 & 63];
+            text[4 * i + 2] = letters[bits >> 6 & 63];
+            text[4 * i + 3] = letters[bits & 63];
+        }
+    }
+    if (n % 3 != 0) {
+        // `=` is for what is not there at the end
+        UInt32 x = self.bytes[3 * g];
+        UInt32 y = n % 3 == 2 ? (UInt32)self.bytes[3 * g + 1] : 0;
+        text[4 * g] = [Data Wyve$letter:x >> 2];
+        text[4 * g + 1] = [Data Wyve$letter:(x & 3) << 4 | y >> 4];
+        text[4 * g + 2] = n % 3 == 2 ? [Data Wyve$letter:(y & 15) << 2] : '=';
+        text[4 * g + 3] = '=';
     }
     return [String stringWithBytes:text length:text.count];
 }
 
-// Six bits for a letter of Base64, or -1.
-+ (int)Wyve$sextet:(Byte)c
+// `g` times four letters less the `first` ones, into `bytes`; NO if one of them is none
++ (BOOL)Wyve$bytes:(MutableArray<Byte> *)bytes of:(String *)text from:(UInteger)first groups:(UInteger)g
 {
-    if (c >= 'A' && c <= 'Z') { return (int)c - 65; }
-    if (c >= 'a' && c <= 'z') { return (int)c - 71; }
-    if (c >= '0' && c <= '9') { return (int)c + 4; }
-    if (c == '+') { return 62; }
-    return c == '/' ? 63 : -1;
+    Byte from[4096];
+    Byte to[3072];
+    Byte six[4096];
+    for (UInteger at = first; at < g; at += 1024) {
+        UInteger k = g - at < 1024 ? g - at : 1024;
+        for (UInteger i = 0; i < 4 * k; i++) { from[i] = text[4 * at + i]; }
+        if ([Data Wyve$sextets:from count:4 * k to:six count:4 * k] > 63) { return NO; }
+        if (k % 2 == 1) { for (UInteger i = 4 * k; i < 4 * k + 4; i++) { six[i] = 0; } }
+        [Data Wyve$join:six count:4096 to:to count:3072 pairs:(k + 1) / 2];
+        for (UInteger i = 0; i < 3 * k; i++) { bytes[3 * at + i] = to[i]; }
+    }
+    return YES;
 }
 
 + (Result<Data> *)dataWithBase64EncodedString:(String *)text
@@ -134,17 +269,29 @@ enum { UTF8StringEncoding = 4 };
     // one or two `=`, and only at the end
     UInteger letters = n;
     if (n > 0 && text[n - 1] == '=') { letters = text[n - 2] == '=' ? n - 2 : n - 1; }
-    MutableArray<Byte> *bytes = [MutableArray arrayWithCapacity:n / 4 * 3];
-    UInteger bits = 0;
-    for (UInteger i = 0; i < letters; i++) {
-        int six = [Data Wyve$sextet:text[i]];
-        if (six < 0) { return [Result error:NotValid]; }
-        bits = (bits << 6 | (UInteger)six) & 16777215;
-        // each letter but the first of four ends a byte
-        UInteger place = i % 4;
-        if (place == 1) { [bytes addObject:(Byte)(bits >> 4 & 255)]; }
-        if (place == 2) { [bytes addObject:(Byte)(bits >> 2 & 255)]; }
-        if (place == 3) { [bytes addObject:(Byte)(bits & 255)]; }
+    UInteger g = letters / 4;
+    UInteger rest = letters % 4;
+    MutableArray<Byte> *bytes = [MutableArray arrayWithLength:3 * g + (rest > 0 ? rest - 1 : 0)];
+    // it stops before a letter that is none, which is found below then
+    UInteger first = g >= 12 ? [Wyve$Parts bytes:bytes count:bytes.count of:text.bytes count:4 * g] / 4 : 0;
+    if (first > g) { first = 0; }
+    if (g - first >= 32) { if (![Data Wyve$bytes:bytes of:text from:first groups:g]) { return [Result error:NotValid]; } } else {
+        for (UInteger i = first; i < g; i++) {
+            UInt32 p = [Data Wyve$sextet:text[4 * i]]; UInt32 q = [Data Wyve$sextet:text[4 * i + 1]];
+            UInt32 r = [Data Wyve$sextet:text[4 * i + 2]]; UInt32 u = [Data Wyve$sextet:text[4 * i + 3]];
+            if ((p | q | r | u) > 63) { return [Result error:NotValid]; }
+            bytes[3 * i] = (Byte)((p << 2 | q >> 4) & 255);
+            bytes[3 * i + 1] = (Byte)((q << 4 | r >> 2) & 255);
+            bytes[3 * i + 2] = (Byte)((r << 6 | u) & 255);
+        }
+    }
+    if (rest > 0) {
+        UInt32 p = [Data Wyve$sextet:text[4 * g]];
+        UInt32 q = [Data Wyve$sextet:text[4 * g + 1]];
+        UInt32 r = rest == 3 ? [Data Wyve$sextet:text[4 * g + 2]] : 0;
+        if ((p | q | r) > 63) { return [Result error:NotValid]; }
+        bytes[3 * g] = (Byte)((p << 2 | q >> 4) & 255);
+        if (rest == 3) { bytes[3 * g + 1] = (Byte)((q << 4 | r >> 2) & 255); }
     }
     return [Result value:(Data){.bytes = bytes, .length = bytes.count}];
 }
@@ -158,6 +305,79 @@ enum { UTF8StringEncoding = 4 };
         [text addObject:digits[b & 15]];
     }
     return [String stringWithBytes:text length:text.count];
+}
+
+// SHA-256, as in FIPS 180-4: one block of 64 bytes
++ (void)Wyve$rounds:(UInt32 *)h count:(UInteger)eight of:(const Byte *)p count:(UInteger)room at:(UInteger)at by:(const UInt32 *)k count:(UInteger)many
+{
+    if (eight != 8 || many != 64 || at > room || room - at < 64) { return; }
+    UInt32 w[64];
+    for (UInteger i = 0; i < 16; i++) { w[i] = (UInt32)p[at + 4 * i] << 24 | (UInt32)p[at + 4 * i + 1] << 16 | (UInt32)p[at + 4 * i + 2] << 8 | (UInt32)p[at + 4 * i + 3]; }
+    for (UInteger i = 16; i < 64; i++) {
+        UInt32 x = w[i - 15]; UInt32 y = w[i - 2];
+        UInt32 s = (x >> 7 | x << 25) ^ (x >> 18 | x << 14) ^ (x >> 3); UInt32 t = (y >> 17 | y << 15) ^ (y >> 19 | y << 13) ^ (y >> 10);
+        w[i] = (UInt32)(((UInt64)w[i - 16] + (UInt64)s + (UInt64)w[i - 7] + (UInt64)t) & 4294967295);
+    }
+    UInt32 a = h[0]; UInt32 b = h[1]; UInt32 c = h[2]; UInt32 d = h[3]; UInt32 e = h[4]; UInt32 f = h[5]; UInt32 g = h[6]; UInt32 l = h[7];
+    for (UInteger i = 0; i < 64; i++) {
+        UInt32 s = (e >> 6 | e << 26) ^ (e >> 11 | e << 21) ^ (e >> 25 | e << 7);
+        UInt64 one = (UInt64)l + (UInt64)s + (UInt64)((e & f) ^ (~e & g)) + (UInt64)k[i] + (UInt64)w[i];
+        UInt32 t = (a >> 2 | a << 30) ^ (a >> 13 | a << 19) ^ (a >> 22 | a << 10);
+        UInt64 two = (UInt64)t + (UInt64)((a & b) ^ (a & c) ^ (b & c));
+        l = g; g = f; f = e; e = (UInt32)(((UInt64)d + one) & 4294967295); d = c; c = b; b = a; a = (UInt32)((one + two) & 4294967295);
+    }
+    UInt32 last[8] = {a, b, c, d, e, f, g, l};
+    for (UInteger i = 0; i < 8; i++) { h[i] = (UInt32)(((UInt64)h[i] + (UInt64)last[i]) & 4294967295); }
+}
+// All whole blocks of `p`
++ (void)Wyve$sum:(UInt32 *)h count:(UInteger)eight of:(const Byte *)p count:(UInteger)room
+{
+    if (eight != 8) { return; }
+    UInteger n = room / 64;
+    UInteger done = [Wyve$Parts blocks:h count:8 of:p count:room];
+    if (done == n) { return; }
+    const UInt32 k[64] = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+    for (UInteger i = done; i < n; i++) { [Data Wyve$rounds:h count:8 of:p count:room at:64 * i by:k count:64]; }
+}
+- (Data)SHA256Hash
+{
+    UInt32 h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    UInteger n = self.length;
+    UInteger whole = n / 64 * 64;
+    if (whole > 0) { [Data Wyve$sum:h count:8 of:self.bytes count:whole]; }
+    // what is left, a bit that is set, zeros, and how many bits there were: one block, or two
+    Byte last[128];
+    UInteger rest = n - whole;
+    for (UInteger i = 0; i < rest; i++) { last[i] = self.bytes[whole + i]; }
+    last[rest] = 128;
+    UInteger all = rest < 56 ? 64 : 128;
+    UInt64 bits = (UInt64)n * 8;
+    for (UInteger i = 0; i < 8; i++) { last[all - 1 - i] = (Byte)(bits >> (8 * (UInt64)i) & 255); }
+    [Data Wyve$sum:h count:8 of:last count:all];
+    Byte hash[32];
+    for (UInteger i = 0; i < 32; i++) { hash[i] = (Byte)(h[i / 4] >> (UInt32)(24 - 8 * (i % 4)) & 255); }
+    return [Data dataWithBytes:hash length:32];
+}
+// The sum that iSCSI, ext4 and many formats have, with the polynomial of Castagnoli
+- (UInt32)CRC32C
+{
+    UInteger n = self.length;
+    if (n == 0) { return 0; }
+    UInt32 sum[1] = {4294967295};
+    if ([Wyve$Parts check:sum count:1 of:self.bytes count:n] == n) { return sum[0] ^ 4294967295; }
+    UInt32 t[256];
+    for (UInt32 i = 0; i < 256; i++) {
+        UInt32 c = i;
+        for (int k = 0; k < 8; k++) { c = (c & 1) == 1 ? c >> 1 ^ 0x82f63b78 : c >> 1; }
+        t[i] = c;
+    }
+    UInt32 c = 4294967295;
+    for (UInteger i = 0; i < n; i++) { c = t[(c ^ (UInt32)self.bytes[i]) & 255] ^ c >> 8; }
+    return c ^ 4294967295;
 }
 
 + (int)Wyve$digit:(Byte)c

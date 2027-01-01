@@ -1,0 +1,395 @@
+# WebAssembly, where an address has 32 bits
+== the IR for WebAssembly, and what cannot be done there
+$ wyvec build "$REPO/tests/nodes.wyv" --target wasm32-wasip1 -o a.ll; head -1 a.ll; grep -c 'declare ptr @malloc(i32)' a.ll; grep -cE '@malloc\(i64|null_pointer_is_valid|@signal' a.ll
+target triple = "wasm32-unknown-wasip1"
+1
+0
+? 1
+$ for f in waits devices; do wyvec build "$REPO/tests/$f.wyv" --target wasm32-wasip1 -o a.ll > said 2>&1; echo $?; grep -oE '`nanosleep`|uses a device' said; done; wyvec build "$REPO/tests/nodes.wyv" --target wasm64-wasip1 -o a.ll > /dev/null 2>&1; echo $?
+1
+`nanosleep`
+1
+uses a device
+2
+== for C a `UInteger` is a `size_t` there too, and an `Integer` a `ssize_t`
+$ for says in "const UInteger *" "UInteger *" "const UInt64 *" "const Integer *"; do printf '%s\n' '@interface C : CLibrary' '@symbol("f")' '@bounds(xs: n)' "+ (int)f:($says)xs count:(UInteger)n;" '@end' 'int main(void) { return 0; }' > a.wyv; wyvec check a.wyv --target wasm32-wasip1 > said 2>&1; echo "$? $(grep -c "C's .size_t. has 32" said)"; grep '\$' said; wyvec check a.wyv > said || cat said; done
+1 1
+1 1
+0 0
+0 0
+== a `Shared` and a device where an address has 32 bits
+>> a.wyv
+@interface T : Shared
+@property (atomic) UInt64 wide;
+@property (atomic) UInteger count;
+@end
+int main(void)
+{
+    T *t = [T shared];
+    t.wide = 5000000000; t.count = 4000000000;
+    UInteger a = t.wide;
+    return 0;
+}
+>> d.wyv
+@interface D : Device
+@property UInteger x;
+@end
+int main(void) { D *d = [D at:4096]; return d.x > 3 ? 1 : 0; }
+$ wyvec check a.wyv > said || cat said; for f in a d; do wyvec check $f.wyv --target wasm32-wasip1 > said 2>&1; echo $?; grep -oE 'UInteger is needed here|say `UInt32` or `UInt64`' said; grep '\$' said; done; echo done
+1
+UInteger is needed here
+1
+say `UInt32` or `UInt64`
+done
+== wasi: the first addresses are memory there, and only a check stops a program that reads a property of nothing
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+$ . ./f.sh; for line in 'Log(@"%d", n.next.key);' 'n.next.key = 1;'; do printf '%s\n' '@interface N : Object' '@property int key;' '@property (strong) N *next;' '@end' '@implementation N' '@end' 'int main(void) { N *n = [[N alloc] init]; Log(@"%d", n.key);' "$line" 'return 0; }' > a.wyv; make a.wyv; there; done
+0
+stopped
+0
+stopped
+$ # more memory than an address can tell is not cut down to a few bytes
+> . ./f.sh; printf '%s\n' '@interface T' '+ (UInteger)f:(UInteger)n;' '@end' '@implementation T' '+ (UInteger)f:(UInteger)n { MutableArray<int> *xs = [MutableArray arrayWithCapacity:n]; [xs addObject:1]; return xs.count; }' '@end' 'int main(void) { Log(@"%zu", [T f:4]); Log(@"%zu", [T f:4000000000]); return 0; }' > a.wyv; make a.wyv; there
+1
+stopped
+== wasi: what is worked out with 32 and with 64 bits, and what stops the program
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+@interface Box : Struct
+@property UInt64 big;
+@end
+@interface T
++ (UInteger)u:(UInteger)a;
++ (UInt64)w:(UInt64)a;
++ (Integer)i:(Integer)a;
++ (UInteger)sum:(Array<UInteger> *)xs;
++ (void)grow:(MutableArray<UInteger> *)xs;
+@end
+@implementation T
++ (UInteger)u:(UInteger)a { return a; }
++ (UInt64)w:(UInt64)a { return a; }
++ (Integer)i:(Integer)a { return a; }
++ (UInteger)sum:(Array<UInteger> *)xs { return xs[0]; }
++ (void)grow:(MutableArray<UInteger> *)xs { [xs addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [@[1, 2, 3] mutableCopy];
+    UInteger a = [T u:4000000000]; UInt64 w = [T w:5000000000]; Integer i = [T i:2000000000];
+    Log(@"%zu", a + 294967295); Log(@"%zu", a - 1); Log(@"%zu", a / 3); Log(@"%zu", a << 1); Log(@"%zu", ~a); Log(@"%zu", a >> 31); Log(@"%zu", a ^ 1); Log(@"%zu", a & 255); Log(@"%zu", UIntegerMax); Log(@"%zu", (UInteger)[T i:7] * 9); Log(@"%zu", w * 3); Log(@"%zu", w + a); Log(@"%zu", ~w); Log(@"%zu", w << 40); Log(@"%zu", [T w:18446744073709551615]); Log(@"%zu", (UInt64)a * a); Log(@"%d %d %d", i + 147483647, IntegerMax, IntegerMin); Log(@"%x %@", w, [String stringWithFormat:@"%zu|%zu", w, a]); MutableArray<UInt64> *ws = [@[w, 7, 6000000000] mutableCopy]; [ws sort]; Log(@"%zu %zu %d", ws[0], ws[2], [ws containsObject:w]); [ws sortUsingComparator:^(UInt64 x, UInt64 y) { return x < y ? 1 : x > y ? -1 : 0; }]; Log(@"%zu", ws[0]); MutableDictionary<UInt64, UInt64> *k = [MutableDictionary dictionary]; k[w] = w; k[w] += w; k[w + 4294967296] = 1; Log(@"%zu %zu", k[w], k.count);
+    return 0;
+}
+>> top
+@interface Box : Struct
+@property UInt64 big;
+@end
+@interface T
++ (UInteger)u:(UInteger)a;
++ (UInt64)w:(UInt64)a;
++ (Integer)i:(Integer)a;
++ (UInteger)sum:(Array<UInteger> *)xs;
++ (void)grow:(MutableArray<UInteger> *)xs;
+@end
+@implementation T
++ (UInteger)u:(UInteger)a { return a; }
++ (UInt64)w:(UInt64)a { return a; }
++ (Integer)i:(Integer)a { return a; }
++ (UInteger)sum:(Array<UInteger> *)xs { return xs[0]; }
++ (void)grow:(MutableArray<UInteger> *)xs { [xs addObject:1]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [@[1, 2, 3] mutableCopy];
+    UInteger a = [T u:4000000000]; UInt64 w = [T w:5000000000]; Integer i = [T i:2000000000];
+
+>> end
+
+    return 0;
+}
+$ . ./f.sh; make a.wyv; there
+4294967295
+3999999999
+1333333333
+3705032704
+294967295
+1
+4000000001
+0
+4294967295
+63
+15000000000
+9000000000
+18446744068709551615
+428404914553618432
+18446744073709551615
+16000000000000000000
+2147483647 2147483647 -2147483648
+12a05f200 5000000000|4000000000
+7 6000000000 1
+6000000000
+10000000000 2
+$ . ./f.sh; for line in 'a += 294967296;' 'a = a * 2;' 'a = a - [T u:4000000001];' 'a = (UInteger)w;' 'i = i + 147483648;' 'a++; a += 294967295;' 'a = [T u:a + a];' 'xs[a + a] = 1;' 'a = (UInteger)1 << 40;' 'a = a >> (UInteger)[T i:32];' 'w = a + a;'; do { cat top; echo "Log(@\"on\"); $line Log(@\"past %zu %d %zu\", a, i, w);"; cat end; } > b.wyv; make b.wyv; [ "$(there | tr '\n' ' ')" = "on stopped " ] || echo "goes on: $line"; done
+== wasi: a `Shared` counts in 32 and in 64 bits
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+@interface T : Shared
+@property (atomic) UInt64 wide;
+@property (atomic) UInteger count;
+@end
+int main(void)
+{
+    T *t = [T shared];
+    t.wide = 5000000000; t.count = 4000000000;
+    t.wide += 5000000000; UInt64 w = t.wide; UInteger c = t.count; Log(@"%zu %zu", w, c + 1);
+    return 0;
+}
+>> b.wyv
+@interface T : Shared
+@property (atomic) UInt64 wide;
+@property (atomic) UInteger count;
+@end
+int main(void)
+{
+    T *t = [T shared];
+    t.wide = 5000000000; t.count = 4000000000;
+    Log(@"on"); t.count += 400000000; Log(@"past");
+    return 0;
+}
+$ . ./f.sh; make a.wyv; there; make b.wyv; there
+10000000000 4000000001
+on
+stopped
+== wasi: functions of C, also one that Wyve itself calls
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+@interface C : CLibrary
+@symbol("write")
+@bounds(bytes: count)
++ (Integer)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@symbol("own_sum")
+@bounds(xs: n)
++ (UInteger)sum:(const UInt32 *)xs count:(UInteger)n plus:(UInt64)more;
+@symbol("strlen")
++ (UInteger)lengthOf:(String *)text;
+@end
+@interface Thing : CObject
+@symbol("free")
+- (void)dealloc;
+@symbol("own_get")
+- (int)get;
+@end
+@interface Make : CLibrary
+@symbol("own_make")
++ (int)make:(int)n into:(Thing **)thing;
+@end
+int main(void)
+{
+    Byte xs[] = {72, 105, 10};
+    if ([C file:1 write:xs count:3] != 3) { return 1; }
+    UInt32 ys[] = {4000000000, 5, 6};
+    Log(@"%zu %zu", [C sum:ys count:3 plus:5000000000], [C lengthOf:@"hello"]);
+    Thing *t;
+    for (int i = 0; i < 3; i++) { if ([Make make:i into:&t] == 0) { Log(@"%d", [t get]); } }
+    return 0;
+}
+>> own.ll
+target triple = "wasm32-unknown-wasip1"
+declare ptr @malloc(i32)
+define i32 @own_sum(ptr %xs, i32 %n, i64 %more) {
+  %p = getelementptr i32, ptr %xs, i32 %n
+  %q = getelementptr i32, ptr %p, i32 -1
+  %last = load i32, ptr %q
+  %high = lshr i64 %more, 32
+  %h = trunc i64 %high to i32
+  %a = add i32 %last, %h
+  %r = add i32 %a, -100
+  ret i32 %r
+}
+define i32 @own_make(i32 %n, ptr %out) {
+  %p = call ptr @malloc(i32 4)
+  store i32 %n, ptr %p
+  store ptr %p, ptr %out
+  ret i32 0
+}
+define i32 @own_get(ptr %t) {
+  %r = load i32, ptr %t
+  ret i32 %r
+}
+$ . ./f.sh; wyvec build a.wyv --target wasm32-wasip1 -o p.ll; for l in 'declare i32 @write(i32, ptr, i32)' 'declare i32 @strlen(ptr)' 'declare i32 @own_sum(ptr, i32, i64)'; do grep -cF "$l" p.ll; done; grep -F '@c.' p.ll; llvm-irlink p.ll own.ll --target wasm32-wasip1 -o p.wasm; there
+1
+1
+1
+Hi
+4294967203 5
+0
+1
+2
+== wasi: products of 64 bits, against whole numbers without an end
+>> all.js
+(async () => { Error.stackTraceLimit = 0; const { WASI } = require("wasi"), w = new WASI({ version: "preview1" });
+        const x = (await WebAssembly.instantiate(require("fs").readFileSync(process.argv[1]), w.getImportObject())).instance.exports;
+        const all = JSON.parse(process.argv[2]).map(BigInt); let n = 0, bad = [];
+        for (const [f, low, high, as] of [[x.M_signed_by_, -(2n ** 63n), 2n ** 63n - 1n, BigInt.asIntN], [x.M_unsigned_by_, 0n, 2n ** 64n - 1n, BigInt.asUintN]]) {
+            const ours = all.filter(v => low <= v && v <= high);
+            for (const a of ours) for (const b of ours) {
+                let got; try { got = as(64, f(a, b)); } catch (e) { got = null; }
+                const p = a * b, want = low <= p && p <= high ? p : null; n++;
+                if (got !== want) bad.push([String(a), String(b), String(got)]);
+            } }
+        console.log(n, JSON.stringify(bad.slice(0, 5))); })()
+>> a.wyv
+@interface M
++ (Int64)signed:(Int64)a by:(Int64)b;
++ (UInt64)unsigned:(UInt64)a by:(UInt64)b;
+@end
+@implementation M
++ (Int64)signed:(Int64)a by:(Int64)b { return a * b; }
++ (UInt64)unsigned:(UInt64)a by:(UInt64)b { return a * b; }
+@end
+int main(void) { return 0; }
+$ wyvec build a.wyv --target wasm32-wasip1 -o a.ll; llvm-irlink a.ll --target wasm32-wasip1 --export M_signed_by_ --export M_unsigned_by_ -o a.wasm; node --no-warnings -e "$(cat all.js)" a.wasm '["-18446744073709551617", "-18446744073709551616", "-18446744073709551615", "-9223372036854775809", "-9223372036854775808", "-9223372036854775807", "-4611686018427387905", "-4611686018427387904", "-4611686018427387903", "-140737488355329", "-140737488355328", "-140737488355327", "-17179869185", "-17179869184", "-17179869183", "-8589934593", "-8589934592", "-8589934591", "-4294967297", "-4294967296", "-4294967295", "-2147483649", "-2147483648", "-2147483647", "-1073741825", "-1073741824", "-1073741823", "-32769", "-32768", "-32767", "-5", "-4", "-3", "-2", "-1", "0", "1", "2", "3", "4", "5", "32767", "32768", "32769", "1073741823", "1073741824", "1073741825", "2147483647", "2147483648", "2147483649", "3037000499", "3037000500", "4294967295", "4294967296", "4294967297", "8589934591", "8589934592", "8589934593", "17179869183", "17179869184", "17179869185", "140737488355327", "140737488355328", "140737488355329", "4611686018427387903", "4611686018427387904", "4611686018427387905", "9223372036854775807", "9223372036854775808", "9223372036854775809", "9223372039002259455", "18446744073709551615", "18446744073709551616", "18446744073709551617"]' | sed -E 's/^[0-9]{4,} /many /'
+many []
+== wasi: files, folders, input, arguments and the environment, each beside the same program here, each in a folder of its own
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+$ . ./f.sh; fill() { mkdir -p $1/some/sub $1/none $1/many; long=$(printf '%255s' '' | tr ' ' x); for n in b .h ..x ... "a b" é $long; do : > "$1/some/$n"; done; i=0; while [ $i -lt 3000 ]; do : > $1/many/name-$i; i=$((i + 1)); done
+> cp in.data $1/in; : > $1/empty; head -c 65536 in.data > $1/65536; printf 'was ' > $1/log; { printf 'id,region,note,amount\r\n'; awk 'BEGIN { for (i = 0; i < 20000; i++) printf "%d,\"Tokyo, %d\",\"a, b\",%d.25\r\n", i, i % 7, i % 1000 }'; } > $1/t.csv; }
+> LC_ALL=C awk 'BEGIN { for (i = 0; i < 3000001; i++) printf "%c", (i * i + 7 * i) % 251 + 1 }' | LC_ALL=C tr '\373' '\000' > in.data; fill a; fill b; export SHORT=abz EMPTY= LONG=$(printf '%9999s' '' | tr ' ' a)z; unset NONE; : > nothing
+> # try INPUT ARGUMENT …
+> try() { input=$1; shift; (cd a; { "$AT/p" "$@" < "$input" > ../here 2> /dev/null; } 2> /dev/null; c=$?; if [ $c -gt 128 ]; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi >> ../here); (cd b; there "$@" < "$input" > ../other); cmp here other > /dev/null || { echo "$program $(echo "$*" | cut -c1-60)"; tail -c 200 here; echo; tail -c 200 other; }; }
+> ready() { program=$1; make "$REPO/$1.wyv"; wyvec exe "$REPO/$1.wyv" --quick -o p; }; same() { diff -r a b > /dev/null || echo "$program left other files"; }; N=$PWD/nothing; x5000=$(printf '%5000s' '' | tr ' ' x)
+> ready tests/files; for to in "in out" "empty out" "65536 some/new" "nowhere out" "none out" "in none"; do try $N copy $to; done; try $N copy "" out; try $N copy $x5000 out; for a in "open log" "open nowhere" "append log added" "append new x" "append none x"; do try $N $a; done; try $N; try $N a "" "b c" 波
+> printf '4\n38\n' > i1; printf 'a\nb\n\nc' > i2; { printf '%1000s\n' ''; printf '%100000s' ''; } | tr ' ' l > i3; try "$PWD/i1" numbers; try "$PWD/i2" input; try $N input; try "$PWD/i3" input; same
+> ready tests/folders; try $N some none many some/b nowhere ""; same; ready tests/system; try $N; same; ready examples/csvsum; try $N t.csv region amount; try $N t.csv region none; try $N nowhere a b; same
+== wasi: every program does there what it does here, or wyvec says what is not there
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+$ . ./f.sh; one() { f=$1; mkdir -p "$2/a" "$2/b"; AT=$2; cd "$2"; cp ../run.js .; if ! make "$f" > said 2>&1; then
+> case " asked counting foreign integers output returning slices " in *" $(basename $f .wyv) "*) grep -qE 'has 32 bits here|makes an array of `Int64`' said || { echo "$f"; cat said; }; return;; esac
+> if grep -q 'uses a device' said; then return; fi; grep -oE "needs .[a-z_]+. of C's library" said | grep -qv nanosleep && { echo "$f"; cat said; }; grep -qE "needs .nanosleep. of C's library" said || { echo "$f"; cat said; }; return; fi
+> wyvec exe "$f" --quick -o p; (cd a; { ../p < /dev/null > ../here 2> /dev/null; } 2> /dev/null; c=$?; if [ $c -gt 128 ]; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi >> ../here); (cd b; there < /dev/null > ../other)
+> # these say the largest numbers, which are others there: only a line with such a number may be another one
+> case " foundation results " in *" $(basename $f .wyv) "*) awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { m = FNR } a[FNR] != $0 && a[FNR] !~ /[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/ { print FILENAME ": " a[FNR] " | " $0 } END { if (n != m) print n " lines, and " m " there" }' here other; return;; esac
+> cmp here other > /dev/null || { echo "$f"; diff here other | head -9; }; }
+> i=0; root=$PWD; for f in "$REPO"/tests/*.wyv "$REPO"/examples/*.wyv; do grep -q 'int main(' "$f" || continue; case $f in */notes.wyv|*/things.wyv) continue;; esac; case "$f" in *"${ONLY:-}"*) ;; *) continue;; esac
+> i=$((i + 1)); (one "$f" "$root/w$i" 2>&1; rm -rf "$root/w$i") & [ $((i % 4)) = 0 ] && wait; done; wait
+== wasi: arrays grow there by what they need: all that is taken counts, whether something was written to it or not
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." }, returnOnExit: true });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); const mb = m.instance.exports.memory.buffer.byteLength / 1048576; console.log(mb < 140 ? "fits" : `${mb} MB`); }, e => { console.error(e); process.exitCode = 99; });
+>> a.wyv
+int main(void)
+{
+    MutableArray<String *> *parts = [MutableArray array]; for (Integer i = 0; i < 1000000; i++) { [parts addObject:[String stringWithFormat:@"%zd", i]]; }
+    MutableArray<Int64> *numbers = [MutableArray array]; Int64 sum = 0; for (Int64 i = 0; i < 1000000; i++) { [numbers addObject:i]; }
+    for (Int64 n in numbers) { sum += n; }
+    Log(@"%zu %@ %lld", parts.count, parts[999999], sum);
+    return 0;
+}
+$ wyvec build a.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm
+1000000 999999 499999500000
+fits
+== a loop that `main` calls is a function of its own there, so that an engine can go over to better code for it
+>> a.wyv
+@interface T
++ (int)one:(int)n;
++ (int)sum:(int)n;
++ (int)twice:(int)n;
+@end
+@implementation T
++ (int)one:(int)n { return n / 3; }
++ (int)sum:(int)n { int s = 0; for (int i = 0; i < n; i++) { s += i % 7; } return s; }
++ (int)twice:(int)n { return [T sum:n] + [T sum:n / 2]; }
+@end
+int main(void) { Log(@"%d %d %d", [T one:10], [T sum:10], [T twice:10]); return 0; }
+$ wyvec build a.wyv --target wasm32-wasip1 -o a.ll; grep -E 'call .*@T_' a.ll | sed -E 's/.*@(T_[a-z]+).*\)( noinline)?$/\1\2/' | sort | uniq -c | sed 's/^ *//'; wyvec build a.wyv -o b.ll; grep -cE 'call .*@T_.* noinline' b.ll
+1 T_one
+2 T_sum
+1 T_sum noinline
+1 T_twice noinline
+0
+? 1
+== a `UInt64` does not get into a `UInteger` of an object there, nor out of it into one
+>> head
+@interface P : Struct
+@property UInt64 w;
+@property UInteger n;
+@end
+@interface B : Object
+@property (strong) MutableArray<UInt64> *wides;
+@property (strong) MutableArray<UInteger> *smalls;
+@property (strong) MutableArray<P> *ps;
+@property (strong) MutableDictionary<String *, UInteger> *by;
+@property UInt64 wide;
+@property UInteger small;
+@end
+@implementation B
+@end
+>> f.sh
+says() { { cat head; echo "int main(void) { B *b = [[B alloc] init]; UInt64 w = 5000000000; $1 return 0; }"; } > a.wyv; wyvec check a.wyv --target wasm32-wasip1 2>&1 | head -1 | sed 's/^ok:.*/taken/'; }
+$ . ./f.sh; says 'b.small = w;'; says 'b.small = (UInt64)b.small;'; says 'b.small = 5000000000;'; says '[b.smalls addObject:w];'; says 'b.smalls[0] = w;'; says 'b.ps[0].n = w;'; says 'b.by[@"a"] = w;'
+error: `w` is UInt64, but UInteger is needed here
+error: this is UInt64, but UInteger is needed here
+error: `5000000000` does not fit a `UInteger`, which has 32 bits here
+error: `w` is UInt64, but UInteger is needed here
+error: `w` is UInt64, but UInteger is needed here
+error: `w` is UInt64, but UInteger is needed here
+error: `w` is UInt64, but UInteger is needed here
+$ . ./f.sh; for e in b.wide 'b.wides[0]' b.wides.lastObject b.wides.firstObject 'b.ps[0].w'; do says "UInteger z = $e;"; done | sort | uniq -c | sed 's/^ *//'
+5 error: this is UInt64, but UInteger is needed here
+$ . ./f.sh; says 'b.wide = 5000000000; b.wide = b.small; b.small = (UInteger)b.wide; [b.wides addObject:5000000000]; b.small = b.wides.count; b.ps[0].w = b.small;'
+taken

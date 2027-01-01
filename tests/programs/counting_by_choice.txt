@@ -1,0 +1,37 @@
+# counting by choice
+== begins
+@interface F
++ (int)count:(Array<int> *)xs of:(Set<int> *)all from:(int)n;
++ (Int64)less:(Array<int> *)xs of:(Set<int> *)all;
++ (int)texts:(Array<String *> *)xs as:(String *)s;
+@end
+@implementation F
++ (int)count:(Array<int> *)xs of:(Set<int> *)all from:(int)n { for (int x in xs) { if ([all containsObject:x]) { n += 3; } } return n; }
++ (Int64)less:(Array<int> *)xs of:(Set<int> *)all { Int64 n = 0; for (int x in xs) { BOOL has = [all containsObject:x]; if (has) { n += -2; } if (!has) { n += 1; } } return n; }
++ (int)texts:(Array<String *> *)xs as:(String *)s { int n = 0; for (String *x in xs) { if ([x isEqualToString:s]) { n++; } else { n += 100; } if ([x hasPrefix:s]) { n += 10000; } } return n; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Array<int> *xs = @[@1, @2, @3, @4, @5, @6, @7]; Set<int> *all = [Set setWithObjects:2, 4, 6, 9, nil]; Array<String *> *ss = @[@"a", @"ab", @"b", @"a"];
+        Log(@"%d %lld %d", [F count:xs of:all from:5], [F less:xs of:all], [F texts:ss as:@"a"]);
+        Log(@"%d", [F count:xs of:all from:2147483638]);
+        Log(@"%d", [F count:xs of:all from:2147483639]);
+    }
+    return 0;
+== run stops a.wyv
+}
+-- gives
+14 -2 30202
+2147483647
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+}
+-- gives
+14 -2 30202
+2147483647
+wyvec: the program was stopped by one of its run-time checks
+== build 0 a.wyv
+}
+-- gives
+in F_count_…: 1+ .counts

@@ -1,0 +1,38 @@
+# shared by threads
+== run 0 a.wyv
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+int main(void) { [Ticks shared].count += 3; Log(@"%zu", [Ticks shared].count); return 0; }
+-- gives
+3
+== check 1 a.wyv
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+int main(void) { [Ticks shared].count = [Ticks shared].count * 2; return 0; }
+-- gives
+error: `count` of `Ticks` is read and then written here, and an interrupt or another thread could change it in between
+  --> @/a.wyv:4
+note: `+=`, `-=`, `++` and `--` are one step each
+== check 1 a.wyv
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+int main(void) { [Ticks shared].fly = 2; return 0; }
+-- gives
+error: `shared$.fly` is not defined
+  --> @/a.wyv:4
+== run 1 a.wyv
+int main(void) { [Processor waitForInterrupt]; return 0; }
+-- gives
+wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build @/a.wyv --bare -o <out.ll>`
+== check 1 a.wyv
+@interface Pair : Shared
+@property (atomic) UInt32 a;
+@property (nonatomic) UInteger b;
+@end
+int main(void) { return (int)[Pair shared].b; }
+-- gives
+error: `b` is `nonatomic`: give `[Pair shared]` a name, and read it within `@synchronized` on that
+  --> @/a.wyv:5

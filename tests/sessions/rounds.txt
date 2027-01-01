@@ -1,0 +1,189 @@
+# Loops that go many rounds at once: however they are spelled, and only where that gives the same
+== one meaning in several words is one loop: what is fast must not hang on how it is spelled
+>> s.wyv
+@interface S
+@bounds(text: n)
++ (Int64)first:(const Byte *)text count:(UInteger)n;
+@bounds(text: n)
++ (Int64)twice:(const Byte *)text count:(UInteger)n;
+@bounds(text: n)
++ (Int64)turned:(const Byte *)text count:(UInteger)n;
+@bounds(text: n)
++ (Int64)inner:(const Byte *)text count:(UInteger)n;
+@bounds(text: n)
++ (Int64)digit:(const Byte *)text count:(UInteger)n;
+@bounds(text: n)
++ (Int64)goesOn:(const Byte *)text count:(UInteger)n;
+@bounds(text: n)
++ (Int64)ahead:(const Byte *)text count:(UInteger)n;
+@end
+@implementation S
++ (Int64)first:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)c - 48; } } return sum + value; }
++ (Int64)twice:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { if (text[i] == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)text[i] - 48; } } return sum + value; }
++ (Int64)turned:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { Byte c = text[i]; if (c != ',') { value = value * 10 + (Int64)c - 48; } else { sum += value; value = 0; } } return sum + value; }
++ (Int64)inner:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + ((Int64)c - 48); } } return sum + value; }
++ (Int64)digit:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { int digit = c - 48; value = value * 10 + (Int64)digit; } } return sum + value; }
++ (Int64)goesOn:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { Byte c = text[i]; if (c == ',') { sum += value; value = 0; continue; } value = value * 10 + (Int64)c - 48; } return sum + value; }
++ (Int64)ahead:(const Byte *)text count:(UInteger)n
+{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) { Byte c = text[i]; if (c == ',') { sum = sum + value; value = 0; continue; } else { } value = 10 * value + (Int64)c - 48; } return sum + value; }
+@end
+>> of.sh
+of() { sed -n "/^define[^@]*@S_$2_count_(/,/^}/p" "$1"; }
+$ # eight rounds at once are many blocks; one after the other they are about ten
+> . ./of.sh; WYVE_CACHE=0 wyvec build s.wyv -o s.ll; first=$(of s.ll first | grep -c '^\.L'); [ $first -gt 100 ] || echo "$first blocks"
+> for w in first twice turned inner digit goesOn ahead; do n=$(of s.ll $w | grep -c '^\.L'); [ $((n * 2)) -ge $first ] || echo "one round at a time: $w, $n blocks"; done
+> wyvec oracle s.wyv > said || cat said
+$ # on the x86 that were measured, a few 64-bit numbers are read as if they were small, and again if they were not
+> . ./of.sh; for how in small under many; do WYVE_CACHE=0 WYVE_ASK=$how wyvec build s.wyv -o s.ll; of s.ll first | grep -F .late > /dev/null && echo "$how: late" || echo "$how: no"; done
+> WYVE_ASK=many WYVE_OWN=1 wyvec oracle s.wyv | grep -o bit-exact | wc -l | tr -d ' '
+small: no
+under: late
+many: late
+3
+== and a sum in 64 bits still stops where it goes over
+>> a.wyv
+@interface S
++ (Int64)sum:(String *)text;
+@end
+@implementation S
++ (Int64)sum:(String *)text
+{
+    Int64 sum = 0; Int64 value = 0;
+    for (UInteger i = 0; i < text.length; i++) { Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)c - 48; } }
+    return sum + value;
+}
+@end
+int main(void) { Log(@"%d", [S sum:[ProcessInfo argumentAtIndex:1]]); return 0; }
+$ for how in small many; do WYVE_ASK=$how wyvec exe a.wyv -o a; for t in 12,922337203685477580,5 9223372036854775807 12,92233720368547758070,5; do { ./a $t; } 2> /dev/null || echo stops; done; done
+922337203685477597
+stops
+stops
+922337203685477597
+stops
+stops
+== with `int` there is one question after the loop, and it sends the program back to where all is checked
+>> s.wyv
+@interface S
+@bounds(text: n)
++ (int)most:(const Byte *)text count:(UInteger)n;
+@bounds(xs: n)
++ (int)mixed:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)leaps:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)pairs:(const int *)xs count:(UInteger)n;
+@end
+@implementation S
++ (int)most:(const Byte *)text count:(UInteger)n
+{
+    int most = 0; int value = 0;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = text[i];
+        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }
+    }
+    return MAX(most, value);
+}
++ (int)mixed:(const int *)xs count:(UInteger)n
+{
+    int a = 1; int b = 0;
+    for (UInteger i = 0; i < n; i++) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
+    return a;
+}
++ (int)leaps:(const int *)xs count:(UInteger)n
+{
+    int a = 1; int b = 0;
+    UInteger i = 0;
+    while (i < n) { a = a * 3 + xs[i] - b; b = b + 1; if (a < 0) { i = i + (UInteger)(b & 1); } i++; }
+    return a;
+}
++ (int)pairs:(const int *)xs count:(UInteger)n
+{
+    int a = 1; int b = 0;
+    for (UInteger i = 0; i < n; i += 2) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
+    return a;
+}
+@end
+>> of.sh
+of() { sed -n "/^define[^@]*@S_$2_count_(/,/^}/p" "$1"; }
+>> a.wyv
+@interface S
++ (int)most:(String *)text;
+@end
+@implementation S
++ (int)most:(String *)text
+{
+    int most = 0; int value = 0;
+    for (UInteger i = 0; i < text.length; i++) {
+        Byte c = text[i];
+        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }
+    }
+    return MAX(most, value);
+}
+@end
+int main(void) { Log(@"%d", [S most:[ProcessInfo argumentAtIndex:1]]); return 0; }
+$ # with a wrong `a`, `leaps` might never end
+> . ./of.sh; WYVE_CACHE=0 wyvec build s.wyv -o s.ll; of s.ll leaps > l; [ -s l ] && grep -cF .late l; of s.ll most > m; for w in .late .was.value 'asm ""'; do grep -qF "$w" m || echo "no $w"; done; [ $(grep -c '!unpredictable' m) -ge 2 ] || echo "too few"
+> wyvec oracle s.wyv > said || cat said
+0
+$ wyvec exe a.wyv -o a; for t in 12,2147483590,5 12,2147483600,5 99999999999999999999 7,21474836480,1; do { ./a $t; } 2> /dev/null || echo stops; done
+2147483590
+stops
+stops
+stops
+== an array that grows has room behind its last element, and a loop that asks once before all rounds asks for the elements, not for the room
+>> want.awk
+function fits(v) { return v >= -2147483648 && v < 2147483648 }
+function pick(s,  p) { return p[1 + int(rand() * split(s, p, " "))] }
+# what the program has to print for these numbers, with ; between the lines, or `stops`
+function want(what, n, count, k, at, big,  xs, out, i, j, t, said, h, size) {
+    for (i = 0; i < 400; i++) xs[i] = i * 7919 % 1000 - 500
+    if (at >= 0) xs[at] = big
+    size = count; for (i = 0; i < size; i++) out[i] = i
+    said = ""; t = 0
+    if (what == 0) {
+        if (n > count) return "stops"
+        for (i = 0; i < n; i++) { if (!fits(xs[i] * 3) || !fits(xs[i] * 3 + 1)) return "stops"; out[i] = xs[i] * 3 + 1 }
+    } else if (what == 1) {
+        if (n && n + k > count) return "stops"
+        for (i = 0; i < n; i++) out[i + k] = out[i] + 1
+    } else if (what == 2) {
+        if (n > count) return "stops"
+        for (i = 0; i < n; i++) { t += xs[i]; if (!fits(t)) return "stops" }
+        said = t ";"
+    } else if (what == 4) {
+        if (k && n * k > count || n > size) return "stops"
+        for (i = 0; i < n; i++) { t = 0; for (j = 0; j < k; j++) { t += xs[i * k + j]; if (!fits(t)) return "stops" }; out[i] = t }
+    } else if (what == 5) {
+        if (n > (count > 1 ? count : 1)) return "stops"
+        for (i = 0; i < n; i++) if (xs[i] > xs[t]) t = i
+        said = t ";"
+    } else {
+        if (n > (count > 1 ? count : 1)) return "stops"
+        for (i = 0; i + 1 < n; i++) t += xs[i + 1] < xs[i]
+        said = t ";"
+    }
+    h = 0; for (i = 0; i < size; i++) h = (h * 31 + out[i] % 1000) % 1000003
+    return said h ";"
+}
+BEGIN {
+    srand(7)
+    for (c = 0; c < 400; c++) {
+        n = pick("0 1 15 16 17 31 33 47 79 80 81 100 127 128 129 200 255"); what = int(rand() * 6); k = pick("0 1 2 16 40")
+        if (what == 4) { k = pick("1 3 4 7"); n = int(n / k) }
+        count = (what == 4 ? n * k : n + (what == 1 ? k : 0)) + pick("0 0 0 1 5 45 -1 -1 -3"); if (count > 300) count = 300; if (count < 0) count = 0
+        at = pick("-1 -1 -1 last n any"); at = at == "last" ? (n > 0 ? n - 1 : 0) : at == "n" ? n : at == "any" ? int(rand() * 400) : -1
+        big = pick("715827882 715827883 2147483647 -715827882 -715827883 -2147483648")
+        print what, n + 0, count, k + 0, at, big, want(what + 0, n + 0, count + 0, k + 0, at + 0, big + 0)
+    }
+}
+$ awk -f want.awk > cases; stops=$(grep -c stops cases); [ $stops -gt 80 ] && [ $stops -lt 250 ] || echo "$stops stop"
+> WYVE_ASK=pairs WYVE_CACHE=0 wyvec build "$REPO/tests/room_to_spare.wyv" --program -o r.ll; grep -q 'call i64 @wyve_packed_' r.ll || echo "not in pairs"
+> for how in pairs small plain; do WYVE_ASK=$how WYVE_CACHE=0 wyvec exe "$REPO/tests/room_to_spare.wyv" -o r
+> while read -r a b c d e f want; do got=$({ ./r $a $b $c $d $e $f || echo stops; } 2> /dev/null | tr '\n' ';'); [ $want = stops ] && got=${got%;} && got=${got##*;}; [ "$got" = "$want" ] || echo "$how, $a $b $c $d $e $f: $got, not $want"; done < cases; done; wc -l < cases | tr -d ' '
+400

@@ -1,0 +1,160 @@
+# output that is collected comes out whole and in order, also before a trap
+== collected output
+>> want.sh
+seq 0 29999; x=$(printf '%200000s' '' | tr ' ' x); echo "$x"; printf '%s%s' "${x:0:131072}" end
+>> a.wyv
+int main(void)
+{
+    Byte big[200000];
+    for (UInteger i = 0; i < 30000; i++) { Log(@"%zu", i); }
+    for (UInteger i = 0; i < 200000; i++) { big[i] = 'x'; }
+    String all = [String stringWithBytes:big length:200000];
+    Log(@"%@", all);
+    String exact = [all substringFrom:0 length:65536];
+    Print(@"%@", exact);
+    Print(@"%@", exact);
+    Print(@"end");
+    return 3;
+}
+$ bash want.sh > want; wyvec exe a.wyv -o a && ./a > said; echo $?; cmp said want
+3
+$ sed 's/return 3;/UInteger n = 0; return (int)(1 \/ n);/' a.wyv > b.wyv; wyvec exe b.wyv -o b; { ./b > said; } 2> /dev/null; [ $? -gt 128 ] && cmp said want && echo stopped
+stopped
+== a whole program: what it prints, how it ends, and what it says when a check stops it
+$ wyvec exe "$REPO/tests/output.wyv" -o p; ./p > one; echo $?; wyvec run "$REPO/tests/output.wyv" > two; echo $?; cmp one two; LC_ALL=C sed "s/$(printf '\343')\$/(cut)/" one
+7
+7
+-5 -9223372036854775807 18446744073709551615 -1 %
+-0.125000|-0|-0.1|-0.125|-0.12500000000000000|0.100000
+[x]10
+こんにちは (15) starts with こん(cut)
+<1><3><6>a 2 b 12
+
+*
+**
+0.12 0.38 inf done
+>> t.wyv
+int main(void) { Log(@"before"); UInteger n = 0; Log(@"%zu", 1 / n); }
+$ wyvec run t.wyv
+before
+…
+wyvec: the program was stopped by one of its run-time checks
+? not 0
+>> q.wyv
+@interface T
+ @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
++ (void)g:(String)t;
+@end
+@implementation T
++ (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
++ (void)g:(String)t { return; }
+@end
+$ wyvec exe q.wyv -o q 2>&1 | grep -c 'int main(void)'
+1
+== a line more above changes nothing but line numbers, so what was compiled is used again
+$ cp "$REPO/tests/syntax.wyv" a.wyv; wyvec build a.wyv > one; { echo; echo; cat "$REPO/tests/syntax.wyv"; } > a.wyv; wyvec build a.wyv > two; cmp one two && grep -c '^define ' one | grep -c '^[1-9][0-9]'
+1
+== loops on several cores do the same where each loop has one form
+$ wyvec run "$REPO/tests/cores.wyv" --release; wyvec run "$REPO/tests/cores.wyv"
+6000015.0 12000000
+6000015.0 12000000
+== a tool that reads a table, and what it says of a column that is not there
+$ printf 'id,region,note,amount\n1,x,y,2.5\n' > t.csv; wyvec exe "$REPO/examples/csvsum.wyv" -o c; ./c t.csv region none
+there is no column none
+? 1
+>> m.wyv
+#import "data.wyv"
+int main(void) { int n = [Data words:@"the cat and the dog and the bird"]; int k = [Data kinds]; Log(@"%d %d %d", n, k, [Data grown:5000]); return 0; }
+$ cp "$REPO/tests/data.wyv" .; wyvec run m.wyv
+and=2 bird=1 cat=1 dog=1 the=3 
+cat dog bird and the 
+3.000000 -6.000000 0.000000 x -15
+1 0.000000 1.000000 2
+3 2 1876
+== the time that a program sees is that of the system
+>> now.wyv
+int main(void) { Date *t = [Date date]; Log(@"%.0f %@", t.timeIntervalSince1970 - 0.5, t.description); return 0; }
+$ wyvec exe now.wyv -o now; a=$(date +%s); ./now > said; b=$(date +%s); read s rest < said; [ $s -ge $((a - 2)) ] && [ $s -le $((b + 2)) ] && echo in time
+in time
+== linux: with `--static` a program needs no library where it runs, and does the same
+$ wyvec exe "$REPO/tests/dates.wyv" --static -o a; wyvec exe "$REPO/tests/dates.wyv" -o b; ./a > one; ./b > two; cmp one two; grep -q ld-linux b && echo "b asks for one"; head -c 4096 a | grep -c ld-linux
+b asks for one
+0
+? 1
+$ wyvec exe "$REPO/tests/waits.wyv" --quick --static -o a; ./a | cmp - "$REPO/tests/waits.txt"
+== mac: there is no `--static` here
+$ wyvec exe "$REPO/tests/dates.wyv" --static -o a 2>&1 | grep -c '`--static` is for Linux'; ls
+1
+== a program gets its arguments
+>> m.wyv
+int main(int count, char **all) { for (String *a in all) { Print(@"%d%@ ", count, a); } return 0; }
+$ wyvec exe m.wyv -o m; ./m one "" "two words"; echo
+4./m 4one 4 4two words 
+== a count from 0 cannot go over, and is still one in 32 bits
+$ printf '%s\n' '@interface C' '@bounds(xs: n)' '+ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n;' '@end' '@implementation C' '+ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n { UInteger s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += 1; } } return s; }' '@end' 'int main(void) { int xs[3]; Log(@"%lu", [C over:4 in:xs count:3]); return 0; }' > c.wyv; wyvec build c.wyv > c.ll; grep -qF '..few.' c.ll && echo "in 32 bits"
+in 32 bits
+== strings in structs, each function compiled by itself
+$ WYVE_PIECE=1 WYVE_CACHE= wyvec run "$REPO/tests/named.wyv"
+3 [Ann|Lee] red 3
+9 [波|] red 3
+0 [No|Body] blue 2
+2 [No|Body] odd 2
+2 [No|Body] even 2
+3 [Ann|Lee] red 3
+9 [Twin|] red 4
+2 [No|Body] even 2
+70 144
+Bea ee Bea Lee Ann
+red red 1
+Zed 3
+Lee
+e 1
+Lee!
+Bea!
+Lee!
+Lee Lee
+blue/No
+even/No
+even/No
+odd/No
+red/Ann
+red/Ann
+red/Twin
+red/波
+Twin 9
+[] 0
+gold red 波
+red 24
+even 4
+odd 2
+blue 0
+red 3.0
+Ann,Ann,No,No,No,No,Twin,波 Ann
+Twinred red
+波red red
+Annred red
+1 Bea ee
+== sorted by a name: short ones, long ones, with one start, with zeros and other bytes, and in order already
+>> sort.wyv
+typedef struct { int n; String name; } P;
+int main(void)
+{
+    @autoreleasepool {
+        String text = [[String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:1]] valueOr:@""];
+        MutableArray<P> *ps = [MutableArray<P> array];
+        UInteger start = 0;
+        for (UInteger i = 0; i < text.length; i++) {
+            if (text[i] == '\n') { [ps addObject:(P){(int)ps.count, [text substringFrom:start length:i - start]}]; start = i + 1; }
+        }
+        [ps sortUsingComparator:^(P a, P b) { return [a.name compare:b.name]; }];
+        for (P p in ps) { Log(@"%@ %d", p.name, p.n); }
+    }
+    return 0;
+}
+$ wyvec exe sort.wyv -o p; export LC_ALL=C; seed=1; # the names are written in hexadecimal, where `sort` has the order of the bytes, and then as they are
+> plain() { sed 's/^x//' | xxd -r -p; }
+> for n in 0 1 24 25 26 64 300 3000; do for how in "0 6  61,62,00,ff" "1 12  61,62,63,64,65,66,67,68,69,6a,6b,6c,6d,6e,6f,70,e6" "20 40  61,62,63,64,65,66,67,68" "0 9 637573746f6d65722d 78,79,7a" "3 3  61,62,63,64,65,66,67,68,69,6a,6b,6c,6d,6e,6f,70,71,72,73,74,75,76,77,78,79,7a"; do for in_order in 0 1; do seed=$((seed + 1))
+> awk -v seed=$seed -v n=$n -v how="$how" 'BEGIN { srand(seed); split(how, h, " "); start = h[4] == "" ? "" : h[3]; m = split(h[4] == "" ? h[3] : h[4], c, ","); for (i = 0; i < n; i++) { s = "x" start; k = h[1] + int(rand() * (h[2] - h[1] + 1)); while (k-- > 0) s = s c[1 + int(rand() * m)]; print s } }' > names
+> [ $in_order = 1 ] && sort -o names names; sed 's/$/0a/' names | plain > in; awk '{ print $1, NR - 1 }' names | sort -s -k1,1 | awk '{ s = $1 "20"; for (i = 1; i <= length($2); i++) s = s "3" substr($2, i, 1); print s "0a" }' | plain > want
+> ./p in > got; cmp got want || echo "$n of $how"; done; done; done; wc -l < want | tr -d ' '
+3000

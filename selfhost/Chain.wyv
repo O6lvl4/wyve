@@ -30,6 +30,7 @@
 #import "passes/Handed.wyv"
 #import "passes/Heap.wyv"
 #import "passes/Lanes.wyv"
+#import "passes/Left.wyv"
 #import "passes/Lending.wyv"
 #import "passes/Lettered.wyv"
 #import "passes/Listed.wyv"
@@ -169,7 +170,10 @@
     if (![Chain row:@[@"elements", @"rowed", @"boxed", @"settled_boxes", @"gridded"] on:p]) { return; }
     p.written = written;
     if (![Chain row:@[@"surfaced"] on:p]) { return; }
+    // nobody asks after this how it was written, and that is another whole program
+    p.written = nil;
     [Copies sortsInBlocks:p];
+    [Left run:p];
     if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
     p.mine = p.implementations.count; [Chain row:@[@"with_prelude", @"flattened"] on:p];
 }

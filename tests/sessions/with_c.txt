@@ -1,0 +1,232 @@
+# what is called from C, and calls it
+== numbers of 8 bits that C passes, takes and gives back, with whatever the system lets stand above them in a register
+$ wyvec lib "$REPO/tests/narrow.wyv" -o n.o; for how in -O0 -O2; do clang $how -w "$REPO/tests/narrow.c" n.o -lm -o n && ./n; done
+all as they should be
+all as they should be
+>> b.wyv
+@interface T
++ (int)twice:(Byte)c;
++ (int)pick:(BOOL)on;
+@end
+@implementation T
++ (int)twice:(Byte)c { return (int)c * 2; }
++ (int)pick:(BOOL)on { return on ? 1 : 0; }
+@end
+$ wyvec build b.wyv --bare -o b.ll; grep -c '^define.*@T_' b.ll; grep '^define.*@T_' b.ll | grep -c 'zeroext %'
+2
+0
+? 1
+== products of sizes past what the oracle tries: full blocks, and every kind of edge
+>> d.c
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef void F(const float *, const float *, float *, size_t, size_t, size_t);
+F Matrix_multiply_by_into_rows_inner_columns_, Matrix_multiplyByRows_by_into_rows_inner_columns_, Matrix_multiplyPlainly_by_into_rows_inner_columns_;
+int main(void) {
+  size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{550,35,37}};
+  int bad = 0;
+  for (int q = 0; q < 8; q++) {
+    size_t m = s[q][0], k = s[q][1], n = s[q][2];
+    float *a = malloc(m*k*4), *b = malloc(k*n*4), *c[3];
+    for (size_t i = 0; i < m*k; i++) a[i] = rand() / (float)RAND_MAX - .5f;
+    for (size_t i = 0; i < k*n; i++) b[i] = rand() / (float)RAND_MAX - .5f;
+    F *f[3] = {Matrix_multiplyPlainly_by_into_rows_inner_columns_, Matrix_multiply_by_into_rows_inner_columns_, Matrix_multiplyByRows_by_into_rows_inner_columns_};
+    for (int v = 0; v < 3; v++) { c[v] = malloc(m*n*4); f[v](a, b, c[v], m, k, n); }
+    for (int v = 1; v < 3; v++) if (memcmp(c[0], c[v], m*n*4)) { printf("%zux%zux%zu version %d differs\n", m, k, n, v); bad = 1; }
+  }
+  return bad;
+}
+$ wyvec build "$REPO/tests/matrix.wyv" -o m.ll && clang -O2 -Wno-override-module d.c m.ll -lm -o d && ./d
+== one question instead of three checks, and the checks where the answer is no, in each form that a CPU may be given
+$ for ask in small under many; do WYVE_ASK=$ask wyvec build "$REPO/tests/signed.wyv" -o $ask.ll; for t in signed asking; do clang -O2 -w "$REPO/tests/$t.c" $ask.ll -o s && ./s | grep -c ', 0 wrong'; done; done
+1
+1
+1
+1
+1
+1
+$ of() { awk -v f="@Signed_$2(" '/^define / { on = index($0, f) > 0 } on' $1.ll; }
+> for ask in small under many; do echo $(of $ask digit_after_ | grep -c 'mul i64') $(of $ask digit_after_ | grep -c smul.with.overflow) $(of $ask square_ | grep -c ' mul i64'); of $ask list_count_from_onto_ | cksum; done | sort | uniq -c | wc -l | tr -d ' '
+4
+$ grep -c '@Signed_digit_after_(' small.ll
+1
+== C and C++ read a header, and calls through it work
+$ for n in structs columns strings pools types flags scan matrix; do wyvec header "$REPO/tests/$n.wyv" -o $n.h; printf '#include "%s.h"\n#include "%s.h"\n' $n $n > t; for x in c c++; do clang -x $x -Wall -Werror -fsyntax-only t; done; done
+>> m.c
+#include "pools.h"
+int main(void) { WYVPool p = wyve_pool_open(); WYVArray_int a = Pools_squaresBelow_(9);
+int ok = a.length == 9 && a.data[8] == 64; wyve_pool_close(p); return !ok; }
+$ wyvec lib "$REPO/tests/pools.wyv" -o p.o; clang -Wall -Werror m.c p.o -lm -o m && ./m
+== a header has nothing that is only for its own file, and nothing of a program
+$ wyvec header "$REPO/tests/private.wyv" > a.h; grep -c 'Road_twice_(' a.h; grep -E 'Road_first_of_|Road_add_to_' a.h; wyvec header "$REPO/tests/hello.wyv" | grep -E 'main|WYVString_'
+1
+? 1
+== called from C, it prints at once, in turn with C
+>> m.c
+#include <stdio.h>
+int Say_twice_(int);
+int main(void) { for (int i = 0; i < 3; i++) { printf("c%d", i); fflush(stdout); Say_twice_(i); } }
+$ sed '/^int main(void)/,$d' "$REPO/tests/output.wyv" > s.wyv; wyvec build s.wyv -o s.ll && clang -O2 -Wno-override-module m.c s.ll -o p; ./p > said; cat said; echo
+c0<0>c1<1>c2<2>
+== programs that C tests, whole and with every function compiled by itself
+$ c() { clang -O2 -w -fwrapv -ffp-contract=off -Wno-override-module "$REPO/tests/$1.c" $2 -lm -o d && ./d > said 2>&1 || { echo "$1, $2: not as in C"; cat said; }; }
+> for n in syntax bits blocks sorting returning nested everyday types structs methods strings flags output format pools growing scan product foreign compare library math; do wyvec build "$REPO/tests/$n.wyv" -o w.ll; c $n w.ll; done
+> for n in syntax bits blocks sorting returning nested everyday types structs methods strings flags output format pools growing scan product; do WYVE_PIECE=1 WYVE_CACHE= wyvec lib "$REPO/tests/$n.wyv" -o w.o; c $n w.o; done; echo done
+done
+== what is shared between threads: no step is lost, and what is under `@synchronized` is never seen half done
+$ for piece in 0 1; do if [ $piece = 1 ]; then export WYVE_PIECE=1; fi; wyvec lib "$REPO/tests/shared.wyv" -o s.o; clang -O1 "$REPO/tests/shared.c" s.o -lm -lpthread -o s; ./s; ./s; ./s; done
+800000 3200000 0
+800000 3200000 0
+800000 3200000 0
+800000 3200000 0
+800000 3200000 0
+800000 3200000 0
+== an array as a parameter is a pointer and a length for C
+>> m.c
+#include <stddef.h>
+int Read_sum_(const int *, size_t);
+int main(void) { int xs[] = {4, 5, 6, 100}; return Read_sum_(xs, 3); }
+$ sed '/^int main(void)/,$d' "$REPO/tests/reading.wyv" > l.wyv; wyvec build l.wyv -o l.ll; grep -c '^define .*i32 @Read_sum_(ptr' l.ll; wyvec lib l.wyv -o l.dylib && clang m.c l.dylib "-Wl,-rpath,$PWD" -o m; ./m
+1
+? 15
+$ WYVE_PIECE=1 wyvec run "$REPO/tests/reading.wyv"
+0
+45 60 7 11
+45060 45045
+8 30 1
+3.75
+703 302 703
+11 30 4 2
+== a UInt32 is a `uint32_t` for C
+>> m.c
+#include <stdio.h>
+#include "u.h"
+int main(void) { uint32_t xs[9], ys[9]; for (uint32_t i = 0; i < 9; i++) xs[i] = 2147483639u + i; T_twice_to_count_(xs, ys, 9); int bad = T_add_to_(4000000000u, 294967295u) != 4294967295u; for (int i = 0; i < 9; i++) bad += ys[i] != xs[i] * 2; printf("%d\n", bad); }
+$ wyvec header "$REPO/tests/uint32.wyv" -o u.h; grep -c 'uint32_t T_add_to_(uint32_t a, uint32_t b)' u.h; wyvec lib "$REPO/tests/uint32.wyv" -o u.o; clang m.c u.o -o m && ./m
+1
+0
+== `exp` in a kernel and in a function agree in every bit, and neither is far from what C's says of a `double`
+>> m.c
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+void Exp_all_into_count_(const float*, float*, size_t); float Exp_one_(float);
+int main(void) { static float x[4096], y[4096]; double worst = 0;
+  for (uint64_t u = 0; u <= 0xffffffffull;) { int k = 0; for (; k < 4096 && u <= 0xffffffffull; u += 997) { uint32_t v = u; memcpy(&x[k++], &v, 4); }
+    Exp_all_into_count_(x, y, k);
+    for (int i = 0; i < k; i++) { float o = Exp_one_(x[i]); if (x[i] != x[i]) { if (y[i] == y[i] || o == o) return 1; continue; }
+      if (memcmp(&o, &y[i], 4)) return 2; double e = exp(x[i]); float f = (float)e; if (isinf(f) || f == 0) { if (y[i] != f) return 3; continue; }
+      int ex; frexp(e, &ex); if (ex < -125) ex = -125; double off = fabs(y[i] - e) / ldexp(1, ex - 24); if (off > worst) worst = off; } }
+  printf("%.2f\n", worst); return worst < 1.7 ? 0 : 4; }
+$ wyvec lib "$REPO/tests/exp.wyv" -o a.o; clang -O2 m.c a.o -lm -o m; ./m > said; echo $?
+0
+$ wyvec run "$REPO/examples/sigmoid.wyv" > said; grep -c 'honored by LLVM: width 8' said; grep -c '0.5 0.622459 0.731059 0.817574' said
+1
+1
+== the order of the sums in lanes is the one that is written down, for any length
+>> m.c
+#include <stddef.h>
+#include <string.h>
+float Reduce_sum_count_(const float*, size_t);
+#define L LANES
+float order(const float* x, size_t n) { float s[L] = {0}, r = 0; size_t i = 0; for (; n - i >= L; i += L) for (int j = 0; j < L; j++) s[j] += x[i + j];
+  for (int h = L / 2; h; h /= 2) for (int j = 0; j < h; j++) s[j] += s[j + h]; r += s[0]; for (; i < n; i++) r += x[i]; return r; }
+int main(void) { static float x[1100]; unsigned h = 7; for (int i = 0; i < 1100; i++) { h = h * 1103515245 + 12345; x[i] = (float)(int)h * (i % 7 ? 1e-9f : 1e3f); }
+  for (size_t n = 0; n < 1000; n++) { float a = Reduce_sum_count_(x + n % 5, n), b = order(x + n % 5, n); if (memcmp(&a, &b, 4)) return 1; } return 0; }
+$ go() { sed "s/width: 16, interleave: 4/$2/" "$REPO/examples/reduce.wyv" > a.wyv; wyvec lib a.wyv -o a.o; sed "s/LANES/$1/" m.c > n.c; clang -O1 -ffp-contract=off n.c a.o -o m && ./m && echo $1; }
+> go 64 '&'; go 8 'width: 4, interleave: 2'; go 1 'width: 1, interleave: 1'; go 256 'width: 64, interleave: 4'; wyvec why "$REPO/examples/reduce.wyv" | grep -c 'loops on vectors'
+64
+8
+1
+256
+1
+== an array that has to begin at a multiple of 64 bytes, and one that does not
+>> m.c
+#include <stddef.h>
+#include <stdlib.h>
+void Align_scale_x_dst_count_(float, const float*, float*, size_t);
+int main(int argc, char** argv) { static _Alignas(64) float x[128], y[128]; for (int i = 0; i < 128; i++) x[i] = i;
+ int a = atoi(argv[1]), b = atoi(argv[2]); Align_scale_x_dst_count_(2.0f, x + a, y + b, 100); return y[b + 50] == 2.0f * (a + 50) && y[b + 100] == 0 ? 0 : 9; }
+$ wyvec header "$REPO/examples/align.wyv" | grep -c '`x` has to begin at a multiple of 64 bytes, or the call traps.'; wyvec lib "$REPO/examples/align.wyv" -o a.o; clang -O2 m.c a.o -o m
+1
+$ for at in "0 0" "16 0" "0 16"; do ./m $at || echo "wrong: $at"; done; for at in "1 0" "0 1" "8 8" "4 12"; do { ./m $at; } 2> /dev/null; [ $? -gt 128 ] && echo "$at stops"; done 2> /dev/null
+1 0 stops
+0 1 stops
+8 8 stops
+4 12 stops
+== products of a few rows and columns have a form of their own, with and without a matrix unit
+$ for cpu in "" native; do WYVE_CPU=$cpu wyvec build "$REPO/tests/product.wyv" -o p.ll; grep -q '\.small(' p.ll || echo "no such form"; [ "$cpu$(uname -m)" = nativex86_64 ] && m="-march=native -w" || m=; clang -O2 $m -Wno-override-module "$REPO/tests/small_products.c" p.ll -lm -lpthread -o p && ./p; done
+5488 products
+5488 products
+== products of all shapes, with every function compiled by itself
+>> d.c
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef void F(const float *, const float *, float *, size_t, size_t, size_t);
+F Matrix_multiply_by_into_rows_inner_columns_, Matrix_multiplyByRows_by_into_rows_inner_columns_, Matrix_multiplyPlainly_by_into_rows_inner_columns_;
+int main(void) {
+  size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{550,35,37}};
+  int bad = 0;
+  for (int q = 0; q < 8; q++) {
+    size_t m = s[q][0], k = s[q][1], n = s[q][2];
+    float *a = malloc(m*k*4), *b = malloc(k*n*4), *c[3];
+    for (size_t i = 0; i < m*k; i++) a[i] = rand() / (float)RAND_MAX - .5f;
+    for (size_t i = 0; i < k*n; i++) b[i] = rand() / (float)RAND_MAX - .5f;
+    F *f[3] = {Matrix_multiplyPlainly_by_into_rows_inner_columns_, Matrix_multiply_by_into_rows_inner_columns_, Matrix_multiplyByRows_by_into_rows_inner_columns_};
+    for (int v = 0; v < 3; v++) { c[v] = malloc(m*n*4); f[v](a, b, c[v], m, k, n); }
+    for (int v = 1; v < 3; v++) if (memcmp(c[0], c[v], m*n*4)) { printf("%zux%zux%zu version %d differs\n", m, k, n, v); bad = 1; }
+  }
+  return bad;
+}
+$ WYVE_PIECE=1 WYVE_CACHE= wyvec lib "$REPO/tests/matrix.wyv" -o m.o; clang -O2 d.c m.o -lm -o d && ./d
+== what C made is closed once, on every way out, and nothing can reach it after that. The C side counts, and stops at a mistake
+$ clang -O1 -c "$REPO/tests/things.c" -o things.o; ar rcs libthings.a things.o; export LIBRARY_PATH=$PWD; wyvec exe "$REPO/tests/things.wyv" -o p; ./p > said; echo $?
+> # each side keeps what it prints for itself, so only the order of its own counts
+> grep -oE -e '-[0-9]+ ' said | tr -d '\n'; echo; sed -E 's/-[0-9]+ //g' said
+0
+-1 -3 -2 -6 -7 -8 -5 -4 -11 -12 -10 -9 -13 -14 -15 -16 -17 -18 
+early 0: 1, 0 open
+early 1: 203, 0 open
+early 2: 0, 0 open
+early 3: 12, 0 open
+text: 日本
+stayed 
+0
+none
+two, and none is ``
+18 0, 1 open
+0 4
+$ export LIBRARY_PATH=$PWD; go() { { sed '/^@interface Ways/,$d' "$REPO/tests/things.wyv"; printf 'int main(void)\n{\n    Thing *t = [Thing makeOrFail:%s];\n    %s\n    return 0;\n}\n' "$1" "$2"; } > e.wyv; wyvec exe e.wyv -o e; { ./e > said; } 2> /dev/null; [ $? = 0 ] && echo goes on || echo stops; }
+> go YES 'Log(@"%d", [t name]);'; go NO 'Log(@"%d", [t name]);'; go NO 'Byte xs[] = {65, 0, 66}; Log(@"%d", [Things lengthOf:[String stringWithBytes:xs length:3]]);'
+stops
+goes on
+stops
+== a library that is not ours, where there is one
+$ echo 'int sqlite3_libversion_number(void); int main(void) { return sqlite3_libversion_number() == 0; }' > s.c; if clang s.c -lsqlite3 -o s 2> /dev/null; then wyvec exe "$REPO/examples/notes.wyv" -o n; ./n n.db "buy milk" 日本 > /dev/null; ./n n.db "it's 3"; else printf "1. buy milk\n2. 日本\n3. it's 3\n"; fi
+1. buy milk
+2. 日本
+3. it's 3
+== many tasks that wait at the same time give what C has
+$ wyvec lib "$REPO/tests/waits_many.wyv" -o m.o; clang -O1 -w "$REPO/tests/waits_many.c" m.o -lm -o m && ./m
+same
+== what several threads do together is what one does, and what has to stop stops all
+$ go() { { ./p "$@" > said; } 2> /dev/null; [ $? = 0 ] && echo "$* goes on"; grep 'went on' said; }
+> for piece in 0 1; do [ $piece = 1 ] && export WYVE_PIECE=1; wyvec lib "$REPO/tests/parallel.wyv" -o p.o; clang -O1 -ffp-contract=off "$REPO/tests/parallel.c" p.o -lm -lpthread -o p; ./p
+> for t in 1 3 16; do WYVE_THREADS=$t ./p; done; go overflow; for how in large outside; do for n in 9 17 1025 5000 1000000; do go $how $n; done; done; done 2> /dev/null; echo done
+same
+same
+same
+same
+same
+same
+same
+same
+done
+== loops over arrays give what the plain ones give, and stop where those do
+$ wyvec lib "$REPO/tests/sweeps.wyv" -o s.o; clang -O1 -w "$REPO/tests/sweeps.c" s.o -lm -o s && ./s
+same, and stopped

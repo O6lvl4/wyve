@@ -121,14 +121,22 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 - (String *)texts:(String *)i new:(BOOL)new;
 /// The text of the interface with what is done with such an array
 - (String *)methods;
+/// Those of a dictionary with these for its values, made of `text`, which are those of a dictionary of objects. What it has nothing for is 0 or an empty string
+- (String *)keyed:(String *)text by:(String *)key;
++ (String *)with:(String *)key in:(String *)text;
 @end
 
 /// Arrays and dictionaries that are objects, by the names that the parser gives them: `list$Node` is `MutableArray<Node *> *` and `kept$Node` an
-/// `Array`, `vals$int` and `fixv$int` are the same of numbers, strings and structs, and `dict$Node` and `dicf$Node` are dictionaries.
+/// `Array`, `vals$int` and `fixv$int` are the same of numbers, strings and structs, and `dict$Node` and `dicf$Node` are dictionaries,
+/// whose values are numbers or strings in `keyv$int` and `keyw$int`. `keyv$$member` and `keyw$$member` are sets of strings, held as dictionaries of `BOOL`.
+/// With numbers for keys these say so first: `keyv$int$by$Node`, `keyv$int$by$$member`. Only a property of an object is one with numbers, strings or structs: a variable gets a copy.
 @interface Rows
 /// What it holds; empty if it is none of these
 + (String *)heldBy:(String *)t;
 + (BOOL)isKeyed:(String *)t;
+/// The type of its keys if these are numbers, or an empty string
++ (String *)keyOf:(String *)t;
++ (BOOL)isSet:(String *)t;
 + (BOOL)hasValues:(String *)t;
 + (BOOL)doesChange:(String *)t;
 /// The type of one with the same elements that does not change, or does
@@ -142,21 +150,34 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 + (String *)heldBy:(String *)t
 {
     if (t.length < 5) { return @""; }
-    return [@[@"list$", @"kept$", @"vals$", @"fixv$", @"dict$", @"dicf$"] containsObject:[t substringToIndex:5]] ? [t substringFromIndex:5] : @"";
+    if (![@[@"list$", @"kept$", @"vals$", @"fixv$", @"dict$", @"dicf$", @"keyv$", @"keyw$"] containsObject:[t substringToIndex:5]]) { return @""; }
+    String *key = [Rows keyOf:t]; return [t substringFromIndex:key.length > 0 ? key.length + 9 : 5];
 }
-+ (BOOL)isKeyed:(String *)t { return [t hasPrefix:@"dict$"] || [t hasPrefix:@"dicf$"]; }
-+ (BOOL)hasValues:(String *)t { return [t hasPrefix:@"vals$"] || [t hasPrefix:@"fixv$"]; }
-+ (BOOL)doesChange:(String *)t { return [t hasPrefix:@"list$"] || [t hasPrefix:@"vals$"] || [t hasPrefix:@"dict$"]; }
++ (String *)keyOf:(String *)t
+{
+    if (![t hasPrefix:@"key"]) { return @""; }
+    for (UInteger i = 5; i + 4 <= t.length; i++) { if (t[i] == '$' && [[t substringFrom:i length:4] isEqualToString:@"$by$"]) { return [t substringFrom:5 length:i - 5]; } }
+    return @"";
+}
++ (BOOL)isKeyed:(String *)t { return [t hasPrefix:@"dict$"] || [t hasPrefix:@"dicf$"] || [t hasPrefix:@"keyv$"] || [t hasPrefix:@"keyw$"]; }
++ (BOOL)isSet:(String *)t { return [t hasPrefix:@"key"] && [t hasSuffix:@"$$member"]; }
++ (BOOL)hasValues:(String *)t { return [t hasPrefix:@"vals$"] || [t hasPrefix:@"fixv$"] || [t hasPrefix:@"keyv$"] || [t hasPrefix:@"keyw$"]; }
++ (BOOL)doesChange:(String *)t { return [t hasPrefix:@"list$"] || [t hasPrefix:@"vals$"] || [t hasPrefix:@"dict$"] || [t hasPrefix:@"keyv$"]; }
 + (String *)kind:(String *)t changes:(BOOL)changes
 {
-    String *start = [Rows isKeyed:t] ? (changes ? @"dict$" : @"dicf$") : [Rows hasValues:t] ? (changes ? @"vals$" : @"fixv$") : changes ? @"list$" : @"kept$";
-    return [start stringByAppendingString:[Rows heldBy:t]];
+    BOOL values = [Rows hasValues:t];
+    String *start = [Rows isKeyed:t] ? (values ? (changes ? @"keyv$" : @"keyw$") : changes ? @"dict$" : @"dicf$") : values ? (changes ? @"vals$" : @"fixv$") : changes ? @"list$" : @"kept$";
+    return [start stringByAppendingString:[t substringFromIndex:5]];
 }
 + (String *)methodsFor:(String *)t
 {
-    if ([Rows isKeyed:t]) { return @"Wyve$Keyed"; }
-    if (![Rows hasValues:t]) { return @"Wyve$List"; }
-    return [@"Wyve$List$" stringByAppendingString:[[Rows heldBy:t] stringByReplacingOccurrencesOfString:@"$" withString:@"_"]];
+    BOOL keyed = [Rows isKeyed:t];
+    if (keyed && [Rows hasValues:t]) {
+        String *key = [Rows keyOf:t]; String *of = [Rows isSet:t] ? @"BOOL" : [[Rows heldBy:t] stringByReplacingOccurrencesOfString:@"$" withString:@"_"];
+        return key.length > 0 ? [String stringWithFormat:@"Wyve$Keyed$%@_by_%@", key, of] : [@"Wyve$Keyed$" stringByAppendingString:of];
+    }
+    if (![Rows hasValues:t]) { return keyed ? @"Wyve$Keyed" : @"Wyve$List"; }
+    return [(keyed ? @"Wyve$Keyed$" : @"Wyve$List$") stringByAppendingString:[[Rows heldBy:t] stringByReplacingOccurrencesOfString:@"$" withString:@"_"]];
 }
 + (String *)setter:(String *)x { return [@"put" stringByAppendingString:[x stringByReplacingOccurrencesOfString:@"." withString:@"$"]]; }
 @end
@@ -209,6 +230,80 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     }
     return [all componentsJoinedByString:@" "];
 }
+/// What is written for strings as keys, for numbers of the type `key`
++ (String *)with:(String *)key in:(String *)text
+{
+    String *t = [text stringByReplacingOccurrencesOfString:@"(Wyve$String *)key" withString:[String stringWithFormat:@"(%@)key", key]];
+    t = [t stringByReplacingOccurrencesOfString:@"for (Wyve$String *k in" withString:[String stringWithFormat:@"for (%@ k in", key]];
+    t = [t stringByReplacingOccurrencesOfString:@"Dictionary<" withString:[String stringWithFormat:@"Dictionary<%@, ", key]];
+    for (String *s in @[@"Wyve$Array<", @"Set<"]) { t = [t stringByReplacingOccurrencesOfString:[s stringByAppendingString:@"Wyve$String *>"] withString:[String stringWithFormat:@"%@%@>", s, key]]; }
+    return t;
+}
+- (String *)keyed:(String *)text by:(String *)key
+{
+    String *name = [self.name stringByReplacingOccurrencesOfString:@"$" withString:@"_"]; BOOL hasTexts = [self hasTexts]; BOOL isText = [self.name isEqualToString:@"Wyve$String"]; BOOL isBool = [self.name isEqualToString:@"BOOL"]; BOOL isOne = [self isOne];
+    String *of = isText ? @"Wyve$String *" : self.name; String *whose = [Rows methodsFor:[String stringWithFormat:@"keyv$%@%@%@", key, key.length > 0 ? @"$by$" : @"", self.name]]; String *values = [@"Wyve$List$" stringByAppendingString:name];
+    String *all = text; Number n = [Numbers named:key];
+    if (key.length > 0) {
+        String *hash = @"Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;";
+        if (n == IntNumber || n == ByteNumber || n == UInt32Number) { hash = @"Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);"; }
+        all = [all stringByReplacingOccurrencesOfString:@"HASH" withString:hash];
+        all = [all stringByReplacingOccurrencesOfString:@"Wyve$List$TYPE" withString:[@"Wyve$List$" stringByAppendingString:[key stringByReplacingOccurrencesOfString:@"$" withString:@"_"]]];
+        all = [all stringByReplacingOccurrencesOfString:@"TYPE" withString:key];
+    }
+    all = [all stringByReplacingOccurrencesOfString:@"Wyve$Keyed" withString:whose];
+    // a value is moved as it is, and one whose key goes has nothing to give back but a string
+    String *moves = hasTexts ? [String stringWithFormat:@"for (Wyve$UInt64 w = 0; w < %llu; w++) { [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:(i * %llu + w) * 8] at:values offset:(to * %llu + w) * 8]; }", self.size / 8, self.size / 8, self.size / 8]
+        : @"[Wyve$List in:other at:to put:[Wyve$List in:other at:i]];";
+    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 8] at:values offset:to * 8];" withString:moves];
+    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] leave:k - 1];" withString:isText ? @"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:@\"\"];" : hasTexts ? [String stringWithFormat:@"%@ nobody; [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:nobody];", of] : @""];
+    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List " withString:[String stringWithFormat:@"[%@ ", values]];
+    all = [all stringByReplacingOccurrencesOfString:@"    [Wyve$Heap there:e & 72057594037927935];\n" withString:@""];
+    all = [all stringByReplacingOccurrencesOfString:@"value:(Wyve$UInt64)e" withString:[String stringWithFormat:@"value:(%@)e", of]];
+    all = [all stringByReplacingOccurrencesOfString:@"+ (Wyve$UInt64)in:(Wyve$UInt64)d get:" withString:[String stringWithFormat:@"+ (%@)in:(Wyve$UInt64)d get:", of]];
+    String *none = isOne ? [String stringWithFormat:@"return k == 0 ? %@ : [", isText ? @"@\"\"" : isBool ? @"NO" : @"0"] : [String stringWithFormat:@"if (k == 0) { %@ nobody; return nobody; } return [", of];
+    all = [all stringByReplacingOccurrencesOfString:@"return k == 0 ? 0 : [" withString:none];
+    all = [all stringByReplacingOccurrencesOfString:@"make:2 size:32 strong:4294901760" withString:[String stringWithFormat:@"make:2 size:%llu strong:%llu", [self kindSize], [self kindStrong]]];
+    MutableArray<String *> *heads = [MutableArray array]; MutableArray<String *> *does = [MutableArray array];
+    [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)d from:(Wyve$Dictionary<%@> *)xs", of]];
+    [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:xs[k]]; } return d;", whose]];
+    [heads addObject:[String stringWithFormat:@"(Wyve$MutableDictionary<%@> *)copied:(Wyve$UInt64)d", of]];
+    [does addObject:[String stringWithFormat:@"Wyve$MutableDictionary<%@> *made = [Wyve$MutableDictionary dictionary]; [%@ settle:d]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { made[[%@ in:d at:i]] = [%@ in:[Wyve$Heap readUInt64:d offset:16] at:i]; } return made;", of, whose, whose, whose, values]];
+    if (isBool) {
+        // what a set is asked for
+        [heads addObject:@"(BOOL)in:(Wyve$UInt64)d has:(Wyve$String *)key"]; [does addObject:[String stringWithFormat:@"return [%@ in:d find:key] != 0;", whose]];
+        [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)d addKeys:(Wyve$Array<Wyve$String *> *)xs"]; [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:YES]; } return d;", whose]];
+        [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)d addSet:(Wyve$Set<Wyve$String *> *)xs"]; [does addObject:[String stringWithFormat:@"for (Wyve$String *k in xs) { [%@ in:d put:k value:YES]; } return d;", whose]];
+        [heads addObject:@"(Wyve$MutableSet<Wyve$String *> *)members:(Wyve$UInt64)d"];
+        [does addObject:[String stringWithFormat:@"Wyve$MutableSet<Wyve$String *> *made = [Wyve$MutableSet set]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:d at:i]]; } return made;", whose, whose]];
+    }
+    if (isOne && !isText && !isBool) {
+        [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d add:(%@)e to:(Wyve$String *)key", of]];
+        [does addObject:[String stringWithFormat:@"%@ old = [%@ in:d get:key]; old += e; [%@ in:d put:key value:old];", of, whose, whose]];
+    }
+    if (!isOne) {
+        // `d[key].x = e`: a key that is not there gets a struct of zeros first, as in the dictionary that a variable is
+        [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)d number:(Wyve$String *)key"];
+        [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = [%@ in:d find:key]; if (k != 0) { return k - 1; } %@ nobody; [%@ in:d put:key value:nobody]; return [%@ in:d find:key] - 1;", whose, of, whose, whose]];
+        MutableArray<NamePair> *fields = [MutableArray array];
+        for (Part p in self.pieces) { [fields addObject:(NamePair){.first = p.path, .second = p.type}]; }
+        for (NamePair p in self.inner) { [fields addObject:p]; }
+        for (NamePair p in fields) {
+            String *put = [Rows setter:p.first]; String *there = @"[Wyve$Heap readUInt64:d offset:16]";
+            [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d at:(Wyve$String *)key %@:(%@)e", put, p.second]];
+            [does addObject:[String stringWithFormat:@"Wyve$UInt64 i = [%@ in:d number:key]; [%@ in:%@ at:i %@:e];", whose, values, there, put]];
+            if ([Numbers named:p.second] == NoNumber || [p.second isEqualToString:@"BOOL"]) { continue; }
+            [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d at:(Wyve$String *)key add%@:(%@)e", put, p.second]];
+            [does addObject:[String stringWithFormat:@"Wyve$UInt64 i = [%@ in:d number:key]; %@ was = [%@ in:%@ at:i]; %@ now = was.%@; now += e; [%@ in:%@ at:i %@:now];", whose, of, values, there, p.second, p.first, values, there, put]];
+        }
+    }
+    MutableString *more = [MutableString string]; MutableString *bodies = [MutableString string];
+    for (UInteger i = 0; i < heads.count; i++) { [more appendFormat:@"+ %@;\n", heads[i]]; [bodies appendFormat:@"+ %@ { %@ }\n", heads[i], does[i]]; }
+    String *says = [more copy]; String *is = [bodies copy];
+    if (key.length > 0) { says = [Element with:key in:says]; is = [Element with:key in:is]; }
+    Array<String *> *halves = [all componentsSeparatedByString:@"\n@end\n"];
+    return [String stringWithFormat:@"%@\n%@@end\n%@\n%@@end\n", halves[0], says, halves[1], is];
+}
 - (String *)methods
 {
     BOOL hasTexts = [self hasTexts]; BOOL isOne = [self isOne]; UInt64 words = self.size / 8;
@@ -236,6 +331,9 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     String *grows = [String stringWithFormat:@"if (n == [Wyve$Heap readUInt64:list offset:24]) { [Wyve$Heap grow:list size:%llu]; %@ } %@", self.size, said, all];
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)list add:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"Wyve$UInt64 n = %@; %@ %@ %@ [Wyve$Heap writeUInt64:n + 1 at:list offset:16]; return list;", count, grows, [self texts:@"n" new:YES], [self writing:@"n"]]];
+    // room for `n` in a new one, up to a limit as it is only said; `grow:size:` makes it for four of a size, so that is of a fourth of them
+    [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)list room:(Wyve$UInt64)n"];
+    [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = ((n > 134217728 ? 134217728 : n) + 3) / 4; if (k * %llu > 8) { [Wyve$Heap grow:list size:k * %llu]; [Wyve$Heap writeUInt64:k * 4 at:list offset:24]; %@ } return list;", self.size, self.size, said]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"%@ %@", there, [self writing:@"i"]]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(%@)e", of]];
@@ -262,9 +360,11 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other"];
     [does addObject:[String stringWithFormat:@"Wyve$UInt64 n = [Wyve$Heap readUInt64:other offset:16]; for (Wyve$UInt64 i = 0; i < n; i++) { [%@ in:list add:[%@ in:other at:i]]; } return list;", whose, whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)list from:(Wyve$Array<%@> *)xs", of]];
-    [does addObject:[String stringWithFormat:@"for (Wyve$UInt64 i = 0; i < xs.count; i++) { [%@ in:list add:xs[i]]; } return list;", whose]];
+    // where there is room for all, nothing is asked for each
+    String *once = hasTexts ? @"" : [String stringWithFormat:@"if ([Wyve$Heap readUInt64:list offset:24] >= xs.count) { %@ for (Wyve$UInt64 i = 0; i < xs.count; i++) { %@ e = xs[i]; %@ } [Wyve$Heap writeUInt64:xs.count at:list offset:16]; return list; }", all, of, [self writing:@"i"]];
+    [does addObject:[String stringWithFormat:@"[%@ in:list room:xs.count]; %@ for (Wyve$UInt64 i = 0; i < xs.count; i++) { [%@ in:list add:xs[i]]; } return list;", whose, once, whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$MutableArray<%@> *)copied:(Wyve$UInt64)list", of]];
-    [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *made = [Wyve$MutableArray array]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:list at:i]]; } return made;", of, count, whose]];
+    [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *made = [Wyve$MutableArray arrayWithCapacity:%@]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:list at:i]]; } return made;", of, count, count, whose]];
     if (isOne) {
         String *start = hasTexts ? @"[Wyve$Objects at:[Wyve$Heap readUInt64:list offset:8] offset:" : [String stringWithFormat:@"[%@ in:list at:", whose]; String *end = hasTexts ? [String stringWithFormat:@" * %llu isString:e]", self.size] : @"] == e";
         [heads addObject:[String stringWithFormat:@"(BOOL)in:(Wyve$UInt64)list has:(%@)e", of]];

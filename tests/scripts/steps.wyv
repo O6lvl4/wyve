@@ -1,8 +1,8 @@
 // Runs programs made at random that change arrays, dictionaries, strings and structs where they are, and looks at what they print. `Changes.wyv` makes them.
 //
-//     wyvec exe tests/scripts/steps.wyv -o steps && ./steps WYVEC [COUNT [SEED]]
+//     wyvec exe tests/scripts/steps.wyv -o steps && ./steps WYVEC [COUNT [SEED [all | KIND]]]
 //
-// COUNT of each kind, 40 if nothing is said. With the name of a kind behind SEED it writes that one program to stdout, and what it should print.
+// COUNT of each kind, 40 if nothing is said. With `all` also of those that take long: `random.yml` does that each night, with other seeds. With the name of a kind it writes that one program to stdout, and what it should print.
 
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
@@ -19,9 +19,13 @@
 #import "OwnTexts.wyv"
 #import "Links.wyv"
 #import "Herds.wyv"
+#import "ByKey.wyv"
+#import "Turns.wyv"
+#import "Records.wyv"
 
 /// Into how many lots the programs of a kind go
 const UInteger parts = 4;
+const UInteger rare = 4;
 
 /// A program, and what it should print
 @interface Sample : Object
@@ -44,12 +48,13 @@ const UInteger parts = 4;
 + (String *)run:(String *)text by:(String *)wyvec at:(String *)f;
 /// `wanted` with what `said` has where that is right, for each `5?` in it
 + (String *)settled:(String *)wanted by:(String *)said;
+/// The last `rare` of them take long, and are only run if asked for
 + (Array<String *> *)all;
 /// A program of this kind before its steps
 + (Steps *)of:(String *)kind seed:(UInteger)seed;
 @end
 @implementation Kinds
-+ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds"]; }
++ (Array<String *> *)all { return @[@"lists", @"dictionaries", @"structs", @"rows", @"cubes", @"lines", @"maps", @"groups", @"arrays by key", @"dictionaries in arrays", @"numbers", @"ways", @"nested", @"owners", @"reuse", @"variables", @"pools", @"returned", @"objects by key", @"strings in objects", @"people", @"shadows", @"pairs", @"own texts", @"links", @"herds", @"values by key", @"turns", @"turns with numbers", @"turns with strings", @"records"]; }
 + (String *)run:(String *)text by:(String *)wyvec at:(String *)f
 {
     // the allocator writes over what is freed, so that a use of it shows
@@ -73,6 +78,8 @@ const UInteger parts = 4;
 {
     if ([kind isEqualToString:@"links"]) { Links *l = [Links seed:seed]; Sample *s = [Sample text:[l program] prints:@""]; s.prints = [l prints]; s.loose = YES; return s; }
     if ([kind isEqualToString:@"herds"]) { Herd *h = [Herd seed:seed]; Sample *s = [Sample text:[h program] prints:@""]; s.prints = [h prints]; s.loose = YES; return s; }
+    if ([kind isEqualToString:@"records"]) { Records *t = [Records seed:seed]; String *text = [t program]; return [Sample text:text prints:[t prints]]; }
+    if ([kind hasPrefix:@"turns"]) { Turns *t = [Turns seed:seed form:[kind hasSuffix:@"numbers"] ? OfNumbers : [kind hasSuffix:@"strings"] ? OfTexts : OfNodes]; String *text = [t program]; return [Sample text:text prints:[t prints]]; }
     if ([kind isEqualToString:@"owners"]) { Owners *o = [Owners seed:seed]; String *text = [o program]; return [Sample text:text prints:[o prints]]; }
     if ([kind isEqualToString:@"reuse"]) { Reuse *u = [Reuse seed:seed]; String *text = [u program]; return [Sample text:text prints:[u prints]]; }
     if ([kind isEqualToString:@"variables"]) { Variables *v = [Variables seed:seed]; String *text = [v program]; return [Sample text:text prints:[v prints]]; }
@@ -83,6 +90,7 @@ const UInteger parts = 4;
         Shadows *s = [kind isEqualToString:@"pairs"] ? [Shadows pairs:seed] : [Shadows seed:seed]; return [Sample text:[s program] prints:[s prints]];
     }
     if ([kind isEqualToString:@"own texts"]) { Sample *s = [Sample text:[[OwnTexts seed:seed] program] prints:@""]; s.twin = [OwnTexts shared:s.text]; return s; }
+    if ([kind isEqualToString:@"values by key"]) { ByKey *b = [ByKey seed:seed foundation:NO]; String *text = [b program]; return [Sample text:text prints:[b prints]]; }
     if ([kind isEqualToString:@"people"]) { People *p = [People seed:seed]; String *text = [p program]; return [Sample text:text prints:[p prints]]; }
     if ([kind isEqualToString:@"strings in objects"]) { KeptTexts *k = [KeptTexts seed:seed]; String *text = [k program]; return [Sample text:text prints:[k prints]]; }
     Steps *s = [Kinds of:kind seed:seed]; String *text = [s program:40]; return [Sample text:text prints:[s prints]];
@@ -131,9 +139,10 @@ const UInteger parts = 4;
 
 int main(void)
 {
-    Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: steps WYVEC [COUNT [SEED [KIND]]]"); return 2; }
+    Array<String *> *given = ProcessInfo.arguments; if (given.count < 2) { Log(@"usage: steps WYVEC [COUNT [SEED [all | KIND]]]"); return 2; }
     UInteger count = given.count > 2 ? (UInteger)given[2].integerValue : 40; UInteger seed = given.count > 3 ? (UInteger)given[3].integerValue : 1; Array<String *> *kinds = [Kinds all];
-    if (given.count == 5) { Sample *s = [Kinds sample:given[4] seed:seed]; Print(@"%@", s.text); Log(@"//// prints"); Print(@"%@", s.prints); return 0; }
+    BOOL isAll = given.count == 5 && [given[4] isEqualToString:@"all"];
+    if (given.count == 5 && !isAll) { Sample *s = [Kinds sample:given[4] seed:seed]; Print(@"%@", s.text); Log(@"//// prints"); Print(@"%@", s.prints); return 0; }
     if (given.count == 7) {
         UInteger n = (UInteger)given[6].integerValue; String *kind = kinds[n / parts]; String *base = [String stringWithFormat:@"%@/lot%zu", given[4], n];
         for (UInteger i = n % parts; i < count; i += parts) {
@@ -148,7 +157,7 @@ int main(void)
         }
         [@"ok" writeToFile:[base stringByAppendingString:@".count"]]; return 0;
     }
-    String *folder = [Shell folder]; BOOL ok = [Programs all:@"lot" count:kinds.count * parts given:[String stringWithFormat:@"%@ %zu %zu %@ ", [Shell quoted:given[1]], count, seed, [Shell quoted:folder]] folder:folder];
-    if (ok) { Log(@"%zu programs of %zu kinds print what they should", count * kinds.count, kinds.count); }
+    String *folder = [Shell folder]; UInteger many = isAll ? kinds.count : kinds.count - rare; BOOL ok = [Programs all:@"lot" count:many * parts given:[String stringWithFormat:@"%@ %zu %zu %@ ", [Shell quoted:given[1]], count, seed, [Shell quoted:folder]] folder:folder];
+    if (ok) { Log(@"%zu programs of %zu kinds print what they should", count * many, many); }
     [Shell remove:folder]; return ok ? 0 : 1;
 }

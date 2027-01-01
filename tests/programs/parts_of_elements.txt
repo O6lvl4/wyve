@@ -1,0 +1,39 @@
+# parts of elements
+== run 0 tests/parts_of_elements.wyv
+-- gives
+14
+304
+3301
+<>
+ONE3ONETHREE5THREE0
+106 106
+53
+6
+23
+18
+8
+9
+9
+== run quick 0 tests/parts_of_elements.wyv
+-- gives
+14
+304
+3301
+<>
+ONE3ONETHREE5THREE0
+106 106
+53
+6
+23
+18
+8
+9
+9
+== build 0 tests/parts_of_elements.wyv
+-- gives
+in T_named_: none call …@Wyve$List$Tok_copied
+in T_moved_: none call …@Wyve$List$Tok_copied
+in T_changed_: 1+ call …@Wyve$List$Tok_copied
+in T_joined_: none call …@Wyve$List$Tok_in_at_(
+in T_twice_of_: none call …@Wyve$List$Tok_in_at_(
+in T_kept_: 1+ call …@Wyve$List$Tok_in_at_(

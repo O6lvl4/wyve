@@ -12,7 +12,7 @@ use outside::fetch;
 use wyve::header;
 use wyve::lex::Mistake;
 use wyve::load::{exists, file_name, file_stem, join, parent, Files, Stop};
-use wyve::opt::{best, one_form};
+use wyve::opt::{best, best_alone, one_form};
 use outside::oracle::{every_cpu, levels, others, words};
 use wyve::packages::MANIFEST;
 use outside::peak::peak;
@@ -25,7 +25,7 @@ use wyve::wasi;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
-const VERSION: &str = "0.8.1";
+const VERSION: &str = "0.9.0";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 23] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "bare-riscv", "bare-riscv-heap", "wasi", "check-narrow"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
@@ -376,6 +376,20 @@ fn talk(dir: &Folder, prog: &Prog, ir: &str) -> S<bool> {
     for (_, d) in prog.iter() {
         let k = match d {
             Def::Kernel(k) => k,
+            Def::Fun(f) if f.lanes => {
+                let mut g = f.clone();
+                wyve::opt::in_lanes(&mut g, machine().asking);
+                let want = wyve::lanes::many(&g);
+                if want == 0 {
+                    println!("{}: @vectorize(require) goes one round after the other, which is faster here: without AVX2, vectors have no products of 64 bits. For x86, WYVE_CPU says which CPU it is for", f.symbol);
+                    continue;
+                }
+                let done = record.split("--- !").filter(|d| d.starts_with("Passed") && field(d, "Name").as_deref() == Some("Vectorized")
+                    && field(d, "Function").as_deref() == Some(f.symbol.as_str()) && field(d, "VectorizationFactor").as_deref() == Some("8")).count();
+                // on x86 it may write out the eight and then join them again, of which the record says nothing
+                println!("{}: @vectorize(require) goes eight rounds at once{}", f.symbol, if done >= want { ", each a step of LLVM's vectors" } else { ", written out by LLVM" });
+                continue;
+            }
             _ => continue,
         };
         let (width, interleave) = match &k.vectorize {
@@ -561,7 +575,8 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool,
             let heap = cmd == "bare-heap";
             let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, thumb, riscv, asking: if thumb || riscv { wyve::opt::Asking::Plain } else { wyve::opt::Asking::Small }, ..machine_for(false) };
             let plain = if thumb || riscv { emit::Machine { scatter: emit::Scatter::Free, mac: false, ..plain } } else { plain };
-            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
+            let own = if thumb || riscv { best_alone(&wyve::lanes::without(&prog), plain.asking) } else { best_alone(&prog, plain.asking) };
+            let q = emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), inside: false, prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));
             text = bare::with_own_shared(&text, wyve::devices::shared_size(&module.devices));

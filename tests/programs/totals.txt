@@ -1,0 +1,69 @@
+# totals
+== begins
+// Adding up small numbers in a loop that gives each a name first, as `for … in` does. Where the sum cannot leave its 64
+// bits there is no check in the loop; where it could, there is.
+@interface Totals
++ (Int64)of:(Array<int> *)xs from:(Int64)start;
++ (Int64)ofBytes:(Array<Byte> *)xs from:(Int64)start;
++ (Int64)named:(Array<int> *)xs from:(Int64)start;
++ (Int64)last:(Array<int> *)xs from:(Int64)start;
+@end
+
+@implementation Totals
++ (Int64)of:(Array<int> *)xs from:(Int64)start
+{
+    for (int x in xs) { start += x; }
+    return start;
+}
+
++ (Int64)ofBytes:(Array<Byte> *)xs from:(Int64)start
+{
+    for (Byte x in xs) { start += x; }
+    return start;
+}
+
++ (Int64)named:(Array<int> *)xs from:(Int64)start
+{
+    for (UInteger i = 0; i < xs.count; i++) { int x = xs[i]; start += x; }
+    return start;
+}
+
+// what the name holds is still there after the loop
++ (Int64)last:(Array<int> *)xs from:(Int64)start
+{
+    int x = 7;
+    for (UInteger i = 0; i < xs.count; i++) { x = xs[i]; start += x; }
+    return start * 10 + x;
+}
+@end
+
+== run 0 tests/totals.wyv
+-- gives
+2147483648 2147483648 258 0
+2305843011361177599 2305843011361177599 -2305843009213693693 2305843009213693951
+2305843011361177600 2305843011361177600 -2305843009213693694 2305843009213693952
+-2305843007066210304 -2305843007066210304 2305843009213694210 -2305843009213693952
+-2305843007066210305 -2305843007066210305 2305843009213694211 -2305843009213693953
+9223372036854775805 9223372036854775805 -9223372034707291899 9223372034707292157
+-9223372032559808513 -9223372032559808513 9223372034707292419 -9223372034707292161
+23622320127 17
+== run stops a.wyv
+int main(void) { Array<int> *xs = @[1, 0]; Int64 s = 9223372036854775807; Log(@"%ld", [Totals of:xs from:s]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { Array<int> *xs = @[1, 0]; Int64 s = 9223372036854775807; Log(@"%ld", [Totals named:xs from:s]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { Array<int> *xs = @[0, -1]; Int64 s = -9223372036854775807 - 1; Log(@"%ld", [Totals of:xs from:s]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { Array<int> *xs = @[2147483647, 1]; Int64 s = 9223372034707292160; Log(@"%ld", [Totals of:xs from:s]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { Array<Byte> *xs = @[(Byte)0, (Byte)1]; Int64 s = 9223372036854775807; Log(@"%ld", [Totals ofBytes:xs from:s]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks

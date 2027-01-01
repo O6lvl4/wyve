@@ -53,10 +53,12 @@
 @interface FileValues : Object
 @property (strong) MutableArray<String *> *names;
 @property (strong) MutableArray<Expr *> *values;
+/// The type of each, for `auto n = SIZE;`
+@property (strong) MutableArray<Number> *numbers;
 - (instancetype)init;
 @end
 @implementation FileValues
-- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; return self; }
+- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; self.numbers = [MutableArray array]; return self; }
 @end
 
 /// A body of the language's own methods that is read when something calls it: whose it is, the line of its `{`, and its text from there on
@@ -130,6 +132,11 @@
 @property UInteger mine;
 @property (strong) MutableArray<String *> *sorts;
 @property (strong) MutableArray<Later> *later;
+/// For a debugger, which only sees numbers for objects. The variables that are one: the method in `a`, `Team hits`, the variable and its type
+@property (strong) MutableArray<Four> *pointed;
+/// And how they lie in memory: the type in `a`, a property, what it is, and at which byte. `[Ball` is an element of an array of these, and without a property it is
+/// how many bytes there are.
+@property (strong) MutableArray<Four> *laid;
 /// What is wrong with it: all mistakes that a pass found
 @property (strong) MutableArray<Four> *mistakes;
 - (instancetype)init;
@@ -155,7 +162,7 @@
     self.heap = [MutableArray array]; self.objects = [MutableArray array]; self.here = [MutableArray array]; self.constants = [MutableArray array];
     self.giving = [MutableArray array]; self.early = [MutableArray array]; self.protocols = [MutableArray array]; self.keeps = [MutableArray array];
     self.asked = [MutableArray array]; self.anys = [MutableArray array]; self.rows = [MutableArray array]; self.optional = [MutableArray array]; self.forwards = [MutableArray array];
-    self.mistakes = [MutableArray array]; self.sources = @"";
+    self.pointed = [MutableArray array]; self.laid = [MutableArray array]; self.mistakes = [MutableArray array]; self.sources = @"";
     return self;
 }
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }

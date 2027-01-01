@@ -1,0 +1,60 @@
+// The file where clangd says that the first TEXT in FILE is defined, and how many mistakes it shows.
+//
+//     wyvec run tests/scripts/clangd.wyv -- FILE TEXT CLANGD …
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Clangd
+/// `text` between quotes, as JSON has it
++ (String *)quoted:(String *)text;
++ (String *)message:(String *)text;
+/// The messages that it sent, without what stands before each
++ (MutableArray<String *> *)messages:(String *)said;
+@end
+@implementation Clangd
++ (String *)quoted:(String *)text
+{
+    MutableString *s = [MutableString string]; [s appendString:@"\""];
+    for (UInteger i = 0; i < text.length; i++) { Byte c = text[i]; if (c == '"' || c == '\\') { [s appendFormat:@"\\%c", c]; } else if (c < ' ') { [s appendFormat:@"\\u%04x", (int)c]; } else { [s appendFormat:@"%c", c]; } }
+    [s appendString:@"\""]; return [s copy];
+}
++ (String *)message:(String *)text { return [String stringWithFormat:@"Content-Length: %zu\r\n\r\n%@", text.length, text]; }
++ (MutableArray<String *> *)messages:(String *)said
+{
+    MutableArray<String *> *out = [MutableArray array]; UInteger at = 0; String *mark = @"Content-Length: "; String *end = @"\r\n\r\n";
+    while (YES) {
+        UInteger a = [Programs find:mark in:said from:at]; if (a >= said.length) { return out; } UInteger b = [Programs find:end in:said from:a]; if (b >= said.length) { return out; }
+        UInteger size = 0; for (UInteger i = a + mark.length; i < b && said[i] >= '0' && said[i] <= '9'; i++) { size = size * 10 + (UInteger)(said[i] - '0'); }
+        if (b + 4 + size > said.length) { return out; } [out addObject:[said substringFrom:b + 4 length:size]]; at = b + 4 + size;
+    }
+    return out;
+}
+@end
+
+int main(void)
+{
+    if ([ProcessInfo argumentCount] < 4) { Log(@"usage: wyvec run tests/scripts/clangd.wyv -- FILE TEXT CLANGD …"); return 2; }
+    String *path = [ProcessInfo argumentAtIndex:1]; String *text = [ProcessInfo argumentAtIndex:2]; String *source = [Programs read:path]; UInteger at = [Programs find:text in:source from:0]; if (at >= source.length) { Log(@"%@ is not in %@", text, path); return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    UInteger line = 0; UInteger begin = 0; for (UInteger i = 0; i < at; i++) { if (source[i] == '\n') { line += 1; begin = i + 1; } }
+    String *uri = [Clangd quoted:[@"file://" stringByAppendingString:[path stringByReplacingOccurrencesOfString:@" " withString:@"%20"]]]; MutableString *all = [MutableString string];
+    // clangd answers one after the other, and shows the mistakes before it knows where something is
+    for (String *m in @[@"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}}", @"{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+        [String stringWithFormat:@"{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":%@,\"languageId\":\"objective-c\",\"version\":1,\"text\":%@}}}", uri, [Clangd quoted:source]],
+        [String stringWithFormat:@"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":%@},\"position\":{\"line\":%zu,\"character\":%zu}}}", uri, line, at - begin]]) { [all appendString:[Clangd message:m]]; }
+    String *at2 = [Shell quoted:folder]; [[all copy] writeToFile:[folder stringByAppendingString:@"/in"]]; MutableString *command = [MutableString string]; for (UInteger i = 3; i < [ProcessInfo argumentCount]; i++) { [command appendFormat:@"%@ ", [Shell quoted:[ProcessInfo argumentAtIndex:i]]]; }
+    // it ends with what it reads, answered or not: so that goes on until the answer is there, or for a minute
+    [Shell run:[String stringWithFormat:@"{ cat %@/in; n=0; while [ $n -lt 600 ] && ! grep -q '\"id\":2' %@/out; do sleep 0.1; n=$((n+1)); done; } | %@--log=error >%@/out 2>/dev/null", at2, at2, [command copy], at2]]; String *said = [Programs read:[folder stringByAppendingString:@"/out"]]; [Shell remove:folder];
+    BOOL answered = NO; BOOL showed = NO; UInteger mistakes = 0; MutableArray<String *> *places = [MutableArray array];
+    for (String *m in [Clangd messages:said]) {
+        if ([m containsString:@"textDocument/publishDiagnostics"] && [m containsString:[uri substringFrom:1 length:uri.length - 2]]) { showed = YES; mistakes = [Programs count:@"\"severity\":" in:m]; }
+        if (![m containsString:@"\"id\":2"]) { continue; }
+        answered = YES; Array<String *> *found = [m componentsSeparatedByString:@"\"uri\":\""];
+        for (UInteger i = 1; i < found.count; i++) { String *u = [found[i] substringToIndex:[Programs find:@"\"" in:found[i] from:0]]; Array<String *> *parts = [u componentsSeparatedByString:@"/"]; [places addObject:parts[parts.count - 1]]; }
+    }
+    if (!answered || !showed) { Log(@"clangd ended"); return 1; }
+    for (String *p in places) { Log(@"%@", p); }
+    Log(@"mistakes: %zu", mistakes); return 0;
+}

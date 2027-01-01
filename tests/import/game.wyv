@@ -1,4 +1,4 @@
-// A program in several files. Expected output: see `several_files` in test.py.
+// A program in several files. Expected output: see `tests/sessions/made.txt`.
 #import "Ball.wyv"
 #import "parts/Table.wyv"
 

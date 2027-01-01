@@ -1,0 +1,201 @@
+# @available
+== ends
+}
+@end
+== check 0 a.wyv
+// Another way for some CPUs. What a method means is what it does without them; the oracle holds the others to it.
+
+@interface Ways
+@bounds(xs: n)
++ (Int64)total:(const int *)xs count:(UInteger)n;
+@bounds(s: n)
++ (UInteger)commasIn:(const Byte *)s count:(UInteger)n;
++ (int)larger:(int)a or:(int)b;
++ (int)same:(int)a;
++ (int)chain:(int)a;
+@end
+
+@implementation Ways
+// with `else`
++ (Int64)total:(const int *)xs count:(UInteger)n
+{
+    Int64 sum = 0;
+    if (@available(znver4, znver5, sme2, tested)) {
+        UInteger i = 0;
+        while (n - i >= 4) {
+            sum += (Int64)xs[i] + (Int64)xs[i + 1] + (Int64)xs[i + 2] + (Int64)xs[i + 3];
+            i += 4;
+        }
+        while (i < n) { sum += xs[i]; i += 1; }
+    } else {
+        for (UInteger i = 0; i < n; i++) { sum += xs[i]; }
+    }
+    return sum;
+}
+// returning early, with a question inside of another
++ (UInteger)commasIn:(const Byte *)s count:(UInteger)n
+{
+    if (@available(avx512f, arm64, tested)) {
+        UInteger found = 0;
+        if (@available(graniterapids, apple_m4, tested)) {
+            for (UInteger i = 0; i < n; i++) { found += s[i] == ',' ? 1 : 0; }
+        } else {
+            for (UInteger i = n; i > 0; i--) { if (s[i - 1] == ',') { found += 1; } }
+        }
+        return found;
+    }
+    UInteger found = 0;
+    for (UInteger i = 0; i < n; i++) { if (s[i] == ',') { found += 1; } }
+    return found;
+}
++ (int)larger:(int)a or:(int)b
+{
+    if (!@available(x86_64, tested)) { return a > b ? a : b; }
+    if (b > a) { return b; }
+    return a;
+}
+// the same but for names: nothing to test
++ (int)same:(int)a
+{
+    if (@available(avx2)) { return a / 3; } else { return a / 3; }
+}
++ (int)chain:(int)a
+{
+    if (@available(apple_m1, tested)) { return a & 1; }
+    else if (@available(znver3, tested)) { return a & 1; }
+    else { return (a ^ 1) & 1 ? 0 : 1; }
+-- gives
+ok: 0 kernel(s), contracts verified; 5 function(s), checked as they run
+note: `total:count:`, `commasIn:count:`, `larger:or:`, `chain:` may differ with the CPU, which is not proven: `wyvec oracle` compares
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(znver4)) { return x + 1; } else { return x; }
+-- gives
+error[WVN091]: wyvec cannot show that this does the same on znver4 as on other CPUs
+  --> @/a.wyv:7
+note: a program may not mean something else on another CPU
+note: `@available(znver4, tested)` lets it through, and `wyvec oracle` then compares the results
+== check 0 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(znver4, tested)) { return x + 1; } else { return x; }
+-- gives
+ok: 0 kernel(s), contracts verified; 1 function(s), checked as they run
+note: `f:` may differ with the CPU, which is not proven: `wyvec oracle` compares
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(znver4, tested)) { return y; } else { return x; }
+-- gives
+error: `y` is not defined
+  --> @/a.wyv:7
+note: this is so where the CPU is znver4
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(apple_m4, tested)) { return y; } else { return x; }
+-- gives
+error: `y` is not defined
+  --> @/a.wyv:7
+note: this is so where the CPU is apple_m4
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(znver4, *)) { return x; } else { return x; }
+-- gives
+error: `@available` takes no `*` here
+  --> @/a.wyv:7
+note: in Objective-C it says that the condition holds on every system that is not named; here it holds only on the CPUs that are, and `else` is for all others
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(macOS 15)) { return x; } else { return x; }
+-- gives
+error: `@available` asks for a CPU here, and not for a version of macOS
+  --> @/a.wyv:7
+note: for instance `if (@available(znver4, avx512f)) { … } else { … }`
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(z80)) { return x; } else { return x; }
+-- gives
+error: no CPU is called `z80` here
+  --> @/a.wyv:7
+note: there is x86_64, avx2, bmi2, avx512f, avx512bw, avx512vl, znver3, znver4, znver5, icelake_server, sapphirerapids, emeraldrapids, graniterapids, arm64, sme, sme2, apple_m1, apple_m2, apple_m3, apple_m4, apple_m5
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available()) { return x; } else { return x; }
+-- gives
+error: `@available` needs a CPU, or something that some have
+  --> @/a.wyv:7
+note: for instance `if (@available(znver4, avx512f)) { … } else { … }`
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(tested)) { return x; } else { return x; }
+-- gives
+error: `@available` needs a CPU, or something that some have
+  --> @/a.wyv:7
+note: for instance `if (@available(znver4, avx512f)) { … } else { … }`
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (@available(znver4) && x > 1) { return x; } else { return x; }
+-- gives
+error: `@available` is the whole condition of its `if`, as in Objective-C
+  --> @/a.wyv:7
+note: put the other condition into an `if` of its own
+== check 1 a.wyv
+@interface A
++ (int)f:(int)x;
+@end
+@implementation A
++ (int)f:(int)x
+{
+    if (x > 1 && @available(znver4)) { return x; } else { return x; }
+-- gives
+error: `@available` is the whole condition of an `if`, as in Objective-C
+  --> @/a.wyv:7
+note: `if (@available(znver4)) { … }`

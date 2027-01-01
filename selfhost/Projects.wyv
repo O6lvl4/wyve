@@ -42,6 +42,19 @@
 - (String *)projectText:(String *)script;
 /// What is made, with what a file of the library's texts has for each
 - (MutableArray<FileToWrite> *)filesWith:(String *)language scheme:(String *)scheme settings:(String *)settings script:(String *)script;
+/// The text of `WyveEditor.m`
+- (String *)editorText;
+/// `was`, the text of a project that `wyvec xcode` made, with the files in it that `sources` has now, whatever else was changed in it, by Xcode too. Empty if it is
+/// none, or one around another file
+- (String *)broughtUp:(String *)was;
+/// Where `x` is in `s` from `from` on, or the length of `s`
++ (UInteger)find:(String *)x in:(String *)s from:(UInteger)from;
+/// The line that says what the object `n` is; empty if there is none
++ (String *)lineOf:(UInt64)n in:(String *)s;
+/// Without the object `n`, and without its name in any list
++ (String *)without:(UInt64)n in:(String *)s;
+/// `n` as the last in the list `list` of the object `of`; empty if there is no such list
++ (String *)add:(UInt64)n to:(String *)list of:(UInt64)of in:(String *)s;
 /// What clangd needs in a folder. The flags are in a file of their own: clangd takes paths there from where that file is, so nothing depends on where
 /// the folder lies. Mistakes are not shown, as clang takes for one what is Wyve and not Objective-C.
 + (MutableArray<FileToWrite> *)clangd:(String *)language;
@@ -134,7 +147,7 @@
 {
     [self.out addObject:@"// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n"]; String *base = self.sources.count > 0 ? [XcodeProject stem:self.sources[0]] : @""; String *object = [self.name stringByAppendingString:@".wyv.o"];
     MutableArray<String *> *numbers = [MutableArray array]; for (UInt64 i = 0; i < 80; i++) { [numbers addObject:[XcodeProject number:i]]; } String *name = [XcodeProject quoted:self.name];
-    [self put:1 text:[String stringWithFormat:@"isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = %@; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = %@; productRefGroup = %@; projectDirPath = \"\"; projectRoot = \"\"; targets = %@; ",
+    [self put:1 text:[String stringWithFormat:@"isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2660; }; buildConfigurationList = %@; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = %@; productRefGroup = %@; projectDirPath = \"\"; projectRoot = \"\"; targets = %@; ",
         numbers[10], numbers[2], numbers[3], [XcodeProject list:@[numbers[4], numbers[64]]]]];
     MutableArray<String *> *children = [MutableArray array]; for (UInteger i = 0; i < self.sources.count; i++) { [children addObject:[XcodeProject number:100 + (UInt64)i]]; }
     if (self.hasSwift) { [children addObject:numbers[20]]; }
@@ -145,10 +158,10 @@
     MutableArray<String *> *compiled = [MutableArray array]; if (self.hasSwift) { [compiled addObject:numbers[31]]; }
     [self put:5 text:[String stringWithFormat:@"isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:compiled]]];
     [self put:6 text:[String stringWithFormat:@"isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = %@; runOnlyForDeploymentPostprocessing = 0; ", [XcodeProject list:@[numbers[30]]]]];
-    // the first file is compiled; a change to any other has it compiled again
-    MutableArray<String *> *inputs = [MutableArray array]; for (String *f in self.sources) { [inputs addObject:[XcodeProject quoted:[f hasPrefix:@"/"] ? f : [@"$(SRCROOT)/" stringByAppendingString:f]]]; }
+    // The first file is compiled. Which others there are, the script writes down with each build, so that a new `#import` is seen too.
+    MutableArray<String *> *inputs = [MutableArray array]; for (String *f in self.sources) { if (inputs.count == 0) { [inputs addObject:[XcodeProject quoted:[f hasPrefix:@"/"] ? f : [@"$(SRCROOT)/" stringByAppendingString:f]]]; } }
     String *first = [XcodeProject quoted:[@"$(BUILT_PRODUCTS_DIR)/" stringByAppendingString:object]]; String *bridge = [String stringWithFormat:@"$(DERIVED_FILE_DIR)/%@.h", base]; String *second = [XcodeProject quoted:bridge];
-    [self put:7 text:[String stringWithFormat:@"isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; inputPaths = %@; outputPaths = %@; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = %@; ",
+    [self put:7 text:[String stringWithFormat:@"isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; dependencyFile = \"$(DERIVED_FILE_DIR)/wyve.d\"; inputPaths = %@; outputPaths = %@; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = %@; ",
         [XcodeProject list:inputs], [XcodeProject list:@[first, second]], [XcodeProject quoted:script]]];
     // Explicitly: `lastKnownFileType` is not enough for the editor, which then goes by the ending and shows plain text.
     for (UInteger i = 0; i < self.sources.count; i++) { [self refer:100 + (UInt64)i path:self.sources[i] kind:@"explicitFileType = sourcecode.c.objc;"]; }
@@ -172,21 +185,104 @@
     // wyvec reads what the file imports, and keeps packages in the user's cache
     Array<String *> *shared = @[@"ALWAYS_SEARCH_USER_PATHS", @"NO", @"CLANG_ENABLE_MODULES", @"YES", @"MACOSX_DEPLOYMENT_TARGET", @"13.0", @"SDKROOT", @"macosx", @"SWIFT_VERSION", @"5.0", @"ENABLE_USER_SCRIPT_SANDBOXING", @"NO",
         @"WYVEC", self.compiler];
+    // What Xcode 26 recommends. Without one of these it warns, "Update to recommended settings", once the project is written anew while it is open. They are for the C, Objective-C
+    // and Swift that somebody adds.
+    MutableArray<String *> *recommended = [MutableArray array];
+    for (String *x in @[@"ANALYZER_LOCALIZABILITY_NONLOCALIZED", @"ENABLE_OBJC_WEAK", @"WARN_BLOCK_CAPTURE_AUTORELEASING", @"WARN_BOOL_CONVERSION", @"WARN_COMMA", @"WARN_CONSTANT_CONVERSION", @"WARN_DEPRECATED_OBJC_IMPLEMENTATIONS",
+        @"WARN_EMPTY_BODY", @"WARN_ENUM_CONVERSION", @"WARN_INFINITE_RECURSION", @"WARN_INT_CONVERSION", @"WARN_NON_LITERAL_NULL_CONVERSION", @"WARN_OBJC_IMPLICIT_RETAIN_SELF", @"WARN_OBJC_LITERAL_CONVERSION",
+        @"WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER", @"WARN_RANGE_LOOP_ANALYSIS", @"WARN_STRICT_PROTOTYPES", @"WARN_SUSPICIOUS_MOVE", @"WARN_UNREACHABLE_CODE", @"WARN__DUPLICATE_METHOD_MATCH"]) {
+        [recommended addObject:[@"CLANG_" stringByAppendingString:x]];
+    }
+    for (String *x in @[@"ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS", @"DEAD_CODE_STRIPPING", @"ENABLE_STRICT_OBJC_MSGSEND", @"GCC_NO_COMMON_BLOCKS", @"GCC_WARN_64_TO_32_BIT_CONVERSION", @"GCC_WARN_ABOUT_RETURN_TYPE",
+        @"GCC_WARN_UNDECLARED_SELECTOR", @"GCC_WARN_UNINITIALIZED_AUTOS", @"GCC_WARN_UNUSED_FUNCTION", @"GCC_WARN_UNUSED_VARIABLE", @"STRING_CATALOG_GENERATE_SYMBOLS"]) { [recommended addObject:x]; }
     MutableArray<String *> *target = [MutableArray array]; for (String *x in @[@"PRODUCT_NAME", self.name, @"CODE_SIGN_STYLE", @"Automatic", @"CODE_SIGN_IDENTITY", @"-"]) { [target addObject:x]; }
     if (self.hasSwift) { [target addObject:@"SWIFT_OBJC_BRIDGING_HEADER"]; [target addObject:bridge]; }
-    MutableArray<String *> *debug = [shared mutableCopy]; for (String *x in @[@"ONLY_ACTIVE_ARCH", @"YES", @"SWIFT_OPTIMIZATION_LEVEL", @"-Onone", @"DEBUG_INFORMATION_FORMAT", @"dwarf"]) { [debug addObject:x]; }
-    MutableArray<String *> *release = [shared mutableCopy]; for (String *x in @[@"SWIFT_COMPILATION_MODE", @"wholemodule", @"DEBUG_INFORMATION_FORMAT", @"dwarf-with-dsym"]) { [release addObject:x]; }
+    MutableArray<String *> *all = [shared mutableCopy]; for (String *x in recommended) { [all addObject:x]; [all addObject:@"YES"]; }
+    MutableArray<String *> *debug = [all mutableCopy]; for (String *x in @[@"ENABLE_TESTABILITY", @"YES", @"ONLY_ACTIVE_ARCH", @"YES", @"SWIFT_OPTIMIZATION_LEVEL", @"-Onone", @"DEBUG_INFORMATION_FORMAT", @"dwarf"]) { [debug addObject:x]; }
+    MutableArray<String *> *release = [all mutableCopy]; for (String *x in @[@"SWIFT_COMPILATION_MODE", @"wholemodule", @"DEBUG_INFORMATION_FORMAT", @"dwarf-with-dsym"]) { [release addObject:x]; }
     [self configurations:66 first:67 second:68]; [self configure:67 name:@"Debug" pairs:editor]; [self configure:68 name:@"Release" pairs:editor];
     [self configurations:10 first:12 second:13]; [self configurations:11 first:14 second:15]; [self configure:12 name:@"Debug" pairs:debug]; [self configure:13 name:@"Release" pairs:release];
     [self configure:14 name:@"Debug" pairs:target]; [self configure:15 name:@"Release" pairs:target]; [self.out addObject:[String stringWithFormat:@"\t};\n\trootObject = %@;\n}\n", numbers[1]]]; MutableString *text = [MutableString string]; for (String *x in self.out) { [text appendString:x]; } return [text copy];
 }
-- (MutableArray<FileToWrite> *)filesWith:(String *)language scheme:(String *)scheme settings:(String *)settings script:(String *)script
+- (String *)editorText
 {
     MutableString *editor = [MutableString string]; [editor appendString:@"// Made by `wyvec xcode`. Leads Xcode's editor to the Wyve files; nothing is compiled with it.\n"];
     for (String *f in self.sources) { [editor appendFormat:@"#import \"%@%@\"\n", [f hasPrefix:@"/"] ? @"" : @"../", f]; }
+    return [editor copy];
+}
++ (UInteger)find:(String *)x in:(String *)s from:(UInteger)from
+{
+    for (UInteger i = from; i + x.length <= s.length; i++) {
+        BOOL is = YES; for (UInteger k = 0; k < x.length; k++) { if (s[i + k] != x[k]) { is = NO; break; } }
+        if (is) { return i; }
+    }
+    return s.length;
+}
++ (String *)lineOf:(UInt64)n in:(String *)s
+{
+    String *id = [XcodeProject number:n]; UInteger at = [XcodeProject find:id in:s from:0];
+    while (at < s.length) {
+        UInteger end = [XcodeProject find:@"\n" in:s from:at]; String *line = [s substringFrom:at length:end - at];
+        // Xcode writes the name of a file behind its number
+        if ([line hasPrefix:[id stringByAppendingString:@" = {"]] || ([line hasPrefix:[id stringByAppendingString:@" /* "]] && [line containsString:@" */ = {"])) { return line; }
+        at = [XcodeProject find:id in:s from:at + id.length];
+    }
+    return @"";
+}
++ (String *)without:(UInt64)n in:(String *)s
+{
+    String *id = [XcodeProject number:n]; MutableString *out = [MutableString string]; UInteger from = 0;
+    while (YES) {
+        UInteger at = [XcodeProject find:id in:s from:from];
+        if (at == s.length) { [out appendString:[s substringFromIndex:from]]; return [out copy]; }
+        UInteger end = at + id.length; if ([[s substringFromIndex:end] hasPrefix:@" /* "]) { end = [XcodeProject find:@"*/" in:s from:end]; end = end + 2 < s.length ? end + 2 : s.length; }
+        String *rest = [s substringFromIndex:end];
+        if ([rest hasPrefix:@" = {"]) { end = [XcodeProject find:@"\n" in:s from:end]; }
+        else if ([rest hasPrefix:@","]) { end += 1; if (end < s.length) { if (s[end] == ' ') { end += 1; } } }
+        else { [out appendString:[s substringFrom:from length:end - from]]; from = end; continue; }
+        // a line on which nothing else is goes with it
+        UInteger start = at; while (start > from && s[start - 1] == '\t') { start -= 1; }
+        BOOL isAlone = end < s.length && start > 0; if (isAlone) { isAlone = s[end] == '\n' && s[start - 1] == '\n'; } if (isAlone) { end += 1; } else { start = at; }
+        [out appendString:[s substringFrom:from length:start - from]]; from = end;
+    }
+}
++ (String *)add:(UInt64)n to:(String *)list of:(UInt64)of in:(String *)s
+{
+    String *line = [XcodeProject lineOf:of in:s]; if (line.length == 0) { return @""; }
+    UInteger at = [XcodeProject find:line in:s from:0]; at = [XcodeProject find:[list stringByAppendingString:@" = ("] in:s from:at]; UInteger end = [XcodeProject find:@")" in:s from:at];
+    if (end == s.length) { return @""; }
+    return [String stringWithFormat:@"%@%@, %@", [s substringToIndex:end], [XcodeProject number:n], [s substringFromIndex:end]];
+}
+- (String *)broughtUp:(String *)was
+{
+    String *s = was; MutableArray<String *> *there = [MutableArray array]; UInt64 next = 100; if (self.sources.count == 0) { return @""; }
+    // the numbers from 100 on are files, and with 1000 more what says that the editor's target has them
+    for (UInt64 n = 100; n < 1100; n++) {
+        String *line = [XcodeProject lineOf:n in:was]; if (line.length == 0) { continue; }
+        next = n + 1; UInteger at = [XcodeProject find:@" path = " in:line from:0]; if (at == line.length) { return @""; }
+        String *path = [line substringFromIndex:at + 8]; BOOL isQuoted = [path hasPrefix:@"\""]; if (isQuoted) { path = [path substringFromIndex:1]; }
+        path = [path substringToIndex:[XcodeProject find:isQuoted ? @"\"; " : @"; " in:path from:0]]; path = [[path stringByReplacingOccurrencesOfString:@"\\\"" withString:@"\""] stringByReplacingOccurrencesOfString:@"\\\\" withString:@"\\"];
+        if (n == 100 && ![path isEqualToString:self.sources[0]]) { return @""; }
+        if ([self.sources containsObject:path]) { [there addObject:path]; } else { s = [XcodeProject without:n in:[XcodeProject without:n + 1000 in:s]]; }
+    }
+    if (there.count == 0) { return @""; }
+    for (String *f in self.sources) {
+        if ([there containsObject:f]) { continue; }
+        if (next == 1100) { return @""; }
+        [self.out removeAllObjects]; [self refer:next path:f kind:@"explicitFileType = sourcecode.c.objc;"]; [self put:next + 1000 text:[String stringWithFormat:@"isa = PBXBuildFile; fileRef = %@; ", [XcodeProject number:next]]];
+        String *start = @"objects = {"; UInteger at = [XcodeProject find:start in:s from:0]; if (at == s.length) { return @""; }
+        at += start.length; s = [String stringWithFormat:@"%@\n%@%@", [s substringToIndex:at], [self.out[0] stringByAppendingString:self.out[1]], [[s substringFromIndex:at] hasPrefix:@"\n"] ? [s substringFromIndex:at + 1] : [s substringFromIndex:at]];
+        s = [XcodeProject add:next to:@"children" of:2 in:s]; if (s.length == 0) { return @""; }
+        s = [XcodeProject add:next + 1000 to:@"files" of:65 in:s]; if (s.length == 0) { return @""; }
+        next += 1;
+    }
+    return s;
+}
+- (MutableArray<FileToWrite> *)filesWith:(String *)language scheme:(String *)scheme settings:(String *)settings script:(String *)script
+{
     String *name = [[self.name stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"] stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
     name = [[name stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"]; MutableArray<FileToWrite> *out = [MutableArray array];
-    [out addObject:(FileToWrite){.path = @"project.pbxproj", .text = [self projectText:script]}]; [out addObject:(FileToWrite){.path = @"WyveLanguage.h", .text = language}]; [out addObject:(FileToWrite){.path = @"WyveEditor.m", .text = [editor copy]}];
+    [out addObject:(FileToWrite){.path = @"project.pbxproj", .text = [self projectText:script]}]; [out addObject:(FileToWrite){.path = @"WyveLanguage.h", .text = language}]; [out addObject:(FileToWrite){.path = @"WyveEditor.m", .text = [self editorText]}];
     [out addObject:(FileToWrite){.path = [String stringWithFormat:@"xcshareddata/xcschemes/%@.xcscheme", self.name], .text = [scheme stringByReplacingOccurrencesOfString:@"@NAME@" withString:name]}];
     [out addObject:(FileToWrite){.path = @"project.xcworkspace/contents.xcworkspacedata", .text = @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Workspace version=\"1.0\"><FileRef location=\"self:\"/></Workspace>\n"}];
     [out addObject:(FileToWrite){.path = @"project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings", .text = settings}]; return out;

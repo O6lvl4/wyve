@@ -1,0 +1,59 @@
+# an array in a struct, given as a pointer, is as long as its `count`: what comes after it belongs to another array
+== begins
+@interface P
+@bounds(a: n)
++ (void)go:(const int *)a count:(UInteger)n;
+@bounds(a: n)
++ (void)put:(int *)a count:(UInteger)n;
+@bounds(a: r * c)
++ (int)two:(const int *)a rows:(UInteger)r by:(UInteger)c;
+@end
+@interface S : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+- (void)go;
+@end
+@implementation S
+- (void)go { [P go:self.xs count:self.xs.count]; [P go:self.xs count:4]; }
+@end
+@implementation P
++ (void)go:(const int *)a count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += a[i]; } Log(@"%d", s); }
++ (void)put:(int *)a count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = 7; } }
++ (int)two:(const int *)a rows:(UInteger)r by:(UInteger)c { return a[r * c - 1]; }
+@end
+int main(void) { S s; for (int i = 1; i <= 3; i++) { [s.xs addObject:i]; [s.ys addObject:i * 10]; }
+== ends
+return 0; }
+== run 0 a.wyv
+    [P go:s.xs count:3]; [P go:s.xs count:s.xs.count]; [P go:s.xs + 1 count:2]; Log(@"%d", [P two:s.xs rows:3 by:1]);
+-- gives
+6
+6
+5
+3
+== run 0 a.wyv
+    MutableArray<S> *a = [MutableArray array]; [a addObject:s]; [P go:a[0].xs count:3]; UInteger n = a[0].xs.count; [P go:a[0].xs count:n];
+-- gives
+6
+6
+== run stops a.wyv
+    [s go];
+-- gives
+6
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [P go:s.xs count:4];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    [P go:s.xs + 1 count:3];
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    Log(@"%d", [P two:s.xs rows:2 by:2]);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    MutableArray<S> *a = [MutableArray array]; [a addObject:s]; [P go:a[0].xs count:4];
+-- gives
+wyvec: the program was stopped by one of its run-time checks

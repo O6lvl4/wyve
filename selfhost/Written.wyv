@@ -7,6 +7,8 @@
 + (UInteger)nameEnd:(String *)s from:(UInteger)from;
 + (String *)lists:(String *)start as:(String *)name star:(String *)star in:(String *)message;
 + (String *)message:(String *)message;
+/// `keyv$int$by$Node` is `MutableDictionary<int, Node>`, and `keyv$int$by$$member` is `MutableSet<int>`
++ (String *)byNumber:(String *)message;
 /// The notes of a mistake, which are one below the other, in one line
 + (String *)inLine:(String *)notes;
 @end
@@ -22,6 +24,24 @@
     UInteger i = from;
     while (i < s.length && ([Letters isInWord:s[i]] || s[i] == '$')) { i += 1; }
     return i;
+}
++ (String *)byNumber:(String *)message
+{
+    if (![message containsString:@"$by$"]) { return message; }
+    MutableString *out = [MutableString string]; UInteger at = 0;
+    while (at < message.length) {
+        UInteger by = [Written find:@"$by$" in:message from:at]; UInteger end = [Written nameEnd:message from:by]; UInteger start = by;
+        while (start > at && ([Letters isInWord:message[start - 1]] || message[start - 1] == '$')) { start -= 1; }
+        [out appendString:[message substringFrom:at length:start - at]];
+        if (by == message.length) { [out appendString:[message substringFromIndex:start]]; break; }
+        String *key = [message substringFrom:start length:by - start]; String *held = [message substringFrom:by + 4 length:end - by - 4]; BOOL changes = [key hasPrefix:@"keyv$"];
+        if (key.length > 5) { key = [key substringFromIndex:5]; }
+        if ([held isEqualToString:@"String"] || [held isEqualToString:@"Wyve$String"]) { held = @"String *"; }
+        if ([held isEqualToString:@"$member"]) { [out appendFormat:@"%@<%@>", changes ? @"MutableSet" : @"Set", key]; }
+        else { [out appendFormat:@"%@<%@, %@>", changes ? @"MutableDictionary" : @"Dictionary", key, held]; }
+        at = end;
+    }
+    return [out copy];
 }
 /// `list$Node` is `MutableArray<Node *>`
 + (String *)lists:(String *)start as:(String *)name star:(String *)star in:(String *)message
@@ -57,6 +77,9 @@
     m = [Written lists:@"list$" as:@"MutableArray<" star:@" *" in:m]; m = [Written lists:@"kept$" as:@"Array<" star:@" *" in:m];
     m = [Written lists:@"vals$" as:@"MutableArray<" star:@"" in:m]; m = [Written lists:@"fixv$" as:@"Array<" star:@"" in:m];
     m = [Written lists:@"dict$" as:@"MutableDictionary<String *, " star:@" *" in:m]; m = [Written lists:@"dicf$" as:@"Dictionary<String *, " star:@" *" in:m];
+    m = [Written byNumber:m];
+    m = [[m stringByReplacingOccurrencesOfString:@"keyv$$member" withString:@"MutableSet<String *>"] stringByReplacingOccurrencesOfString:@"keyw$$member" withString:@"Set<String *>"];
+    m = [Written lists:@"keyv$" as:@"MutableDictionary<String *, " star:@"" in:m]; m = [Written lists:@"keyw$" as:@"Dictionary<String *, " star:@"" in:m];
     // `any$Engine *` is written `id<Engine>`
     MutableString *out = [MutableString string]; at = 0;
     while (at < m.length) {

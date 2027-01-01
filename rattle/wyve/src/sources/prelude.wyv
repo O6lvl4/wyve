@@ -148,7 +148,7 @@
 + (Wyve$UInt64)seenAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$UInt64)mark;
 + (void)drain:(Wyve$UInt64)mark;
-+ (void)drain:(Wyve$UInt64)mark but:(Wyve$UInt64)a and:(Wyve$UInt64)b and:(Wyve$UInt64)c and:(Wyve$UInt64)d;
++ (void)drain:(Wyve$UInt64)mark since:(Wyve$UInt64)turns but:(Wyve$UInt64)a and:(Wyve$UInt64)b and:(Wyve$UInt64)c and:(Wyve$UInt64)d;
 + (void)giveAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
 + (int)compareAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
 + (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
@@ -175,6 +175,10 @@
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
++ (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset from:(Wyve$UInteger)start length:(Wyve$UInteger)length;
++ (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset after:(Wyve$UInteger)start;
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset hasPrefix:(Wyve$String *)text;
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset hasSuffix:(Wyve$String *)text;
 @end
 
 @interface Wyve$Processor
@@ -851,6 +855,33 @@
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text
 {
     return [Wyve$Heap readUInt64:place offset:offset + 8] == text.length && [Wyve$Heap compareAt:place offset:offset string:text] == 0;
+}
+
+// A part of such a string: only that is copied, and not all of it.
++ (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset from:(Wyve$UInteger)start length:(Wyve$UInteger)length
+{
+    Wyve$UInteger all = [Wyve$Heap readUInt64:place offset:offset + 8];
+    if (start > all || length > all - start) { [Wyve$Heap stop:0]; }
+    Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
+    [Wyve$Heap bytesAt:[Wyve$Heap readUInt64:place offset:offset] + start into:text count:text.length];
+    return [Wyve$String stringWithBytes:text length:length];
+}
++ (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset after:(Wyve$UInteger)start
+{
+    Wyve$UInteger all = [Wyve$Heap readUInt64:place offset:offset + 8];
+    if (start > all) { [Wyve$Heap stop:0]; }
+    return [Wyve$Objects at:place offset:offset from:start length:all - start];
+}
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset hasPrefix:(Wyve$String *)text
+{
+    if (text.length > [Wyve$Heap readUInt64:place offset:offset + 8]) { return NO; }
+    return [[Wyve$Objects at:place offset:offset from:0 length:text.length] isEqualToString:text];
+}
++ (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset hasSuffix:(Wyve$String *)text
+{
+    Wyve$UInteger all = [Wyve$Heap readUInt64:place offset:offset + 8];
+    if (text.length > all) { return NO; }
+    return [[Wyve$Objects at:place offset:offset from:all - text.length length:text.length] isEqualToString:text];
 }
 
 @end

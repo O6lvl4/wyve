@@ -7,6 +7,7 @@
 #import "Typed.wyv"
 #import "Looping.wyv"
 #import "Linked.wyv"
+#import "Worded.wyv"
 
 /// The arrays that are read and written, each with the length it is checked against, and with what it holds
 @interface Used : Object
@@ -80,7 +81,12 @@
         case GrowCode: [self whole:c.name]; [self.touches addObject:(Typed){.type = c.type, .name = c.name, .level = 0}]; break;
         case OpenCode: case CloseCode: for (Typed t in c.kept) { [self whole:t.name]; [self.touches addObject:t]; } break;
         // the places are loads, which are read as such
-        case PackedCode: if (c.gives) { Val *to = c.values[0]; [self.writes addObject:(NamePair){.first = to.name, .second = to.limit}]; } break;
+        case PackedCode: {
+            if (c.gives) { Val *to = c.values[0]; [self.writes addObject:(NamePair){.first = to.name, .second = to.limit}]; }
+            MutableArray<String *> *words = [MutableArray array];
+            for (UInteger k in [Worded fieldsSet:c.of words:words]) { Val *to = c.values[k]; [self.writes addObject:(NamePair){.first = to.name, .second = to.limit}]; }
+            break;
+        }
         case BytesCode: [self.constants addObject:c.name]; break;
         case AssumeCode: self.isFrank = NO; break;
         case SetCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case AllocCode: break;
@@ -222,7 +228,10 @@
     if (c.names.count != d.params.count || c.args.count != c.names.count || c.gives != d.gives || !d.isCallable) { return NO; }
     for (UInteger i = 0; i < c.names.count; i++) { if (![c.names[i] isEqualToString:d.params[i].name]) { return NO; } }
     if (c.hasResult) { if (d.gives == NoNumber || d.gives != c.result[0].type) { return NO; } }
-    if (c.hasArray) { if (!g) { return NO; } if (g.givesArray == NoNumber || g.givesArray != c.array[0].type) { return NO; } }
+    // of what is not written in Wyve only this one gives an array: a string of an object, where it is (`heap.ll`)
+    BOOL isText = !g && [c.symbol isEqualToString:@"Wyve$Heap_textAt_offset_"];
+    if (c.hasArray && isText) { if (c.array[0].type != ByteNumber) { return NO; } }
+    else if (c.hasArray) { if (!g) { return NO; } if (g.givesArray == NoNumber || g.givesArray != c.array[0].type) { return NO; } }
     if (c.takes.count > 0) { if (!g) { return NO; } if (g.hands.count == 0) { return NO; } }
     for (NamePair b in d.bounds) {
         String *n = lengths[[c passed:b.first]]; BOOL isAsked = NO;

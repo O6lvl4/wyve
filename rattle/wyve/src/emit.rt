@@ -272,9 +272,60 @@ fn base_in(f: &Fun, x: &str) -> String {
     home_in(f, x).map_or(String::from(x), |h| h.0.base.clone())
 }
 
+/// Is `base` an array with room for elements that are still to come, as `[MutableArray arrayWithCapacity:n]`, of which nothing reads what is
+/// behind its last element? Then its memory does not have to be zero. That is only so if it never leaves the function, if elements are only
+/// added at its end, and if each place that is read is asked to be below the count.
+fn starts_empty(f: &Fun, base: &str) -> bool {
+    let names = f.records.iter().find(|r| r.base == base).map_or(vec![String::from(base)], |r| r.names());
+    let count = crate::walk::count_name(base);
+    let is = |x: &String| names.contains(x);
+    fn is_fine(e: &Val, names: &[String], count: &str) -> bool {
+        let here = match e {
+            Val::Load(_, a, n, at) if names.contains(a) => {
+                n == crate::parallel::WITHIN || n == ALONE || matches!(crate::sweep::below_count(at), Some((Val::Var(_, c), _)) if c == count)
+            }
+            Val::Run(a, n, _, _, _) if names.contains(a) => n == crate::parallel::WITHIN,
+            Val::Apart(a, b, _) => [Some(a), b.as_ref()].into_iter().flatten().all(|a| !names.contains(&a.0) || a.1 == crate::parallel::WITHIN),
+            Val::Eight(a, _, _, _) => !names.contains(a),
+            _ => true,
+        };
+        here && e.parts().into_iter().all(|e| is_fine(e, names, count))
+    }
+    let fine = |e: &Val| is_fine(e, &names, &count);
+    let (mut good, mut starts) = (true, false);
+    f.body.each(&mut |c| good = good && match c {
+        Code::Set(_, x, e) if *x == count => match e {
+            Val::Lit(_, 0) => {
+                starts = true;
+                true
+            }
+            Val::Bin(_, Op::Add | Op::Wrap, a, k) => matches!(&**a, Val::Var(_, y) if *y == count) && matches!(&**k, Val::Lit(_, 1)),
+            _ => false,
+        },
+        Code::Set(_, _, e) | Code::RetVal(_, e) | Code::If(e, _, _) | Code::While(e, _) | Code::Alloc(_, _, _, e) => fine(e),
+        Code::Store(_, a, _, at, e) => (!is(a) || matches!(at, Val::Var(_, y) if *y == count)) && fine(at) && fine(e),
+        Code::Packed(p) => p.places().iter().all(|x| !is(&x.0) || x.1 == crate::parallel::WITHIN) && p.written().iter().all(|x| !is(&x.0)) && p.values().into_iter().all(|e| fine(e)),
+        Code::RetPart(a, _, _, _) => !is(a),
+        Code::Hand(_, xs, _) => !xs.iter().any(|x| is(&x.0)),
+        Code::Name(_, _, x, a, _) => !is(x) && !is(a),
+        Code::Join(_, x, a, _, b, _) => !is(x) && !is(a) && !is(b),
+        Code::Lit(_, x, _) => !is(x),
+        Code::Open(_, xs) | Code::Close(_, xs) => !xs.iter().any(|x| is(&x.0)),
+        Code::Call(c) => {
+            c.args.iter().all(|a| match a {
+                Arg::Ptr(x, e) => !is(x) && fine(e),
+                Arg::Val(_, e) => fine(e),
+            }) && !c.bind.iter().any(|b| is(&b.0)) && !c.takes.iter().any(|t| is(&t.0 .0))
+        }
+        Code::Skip | Code::Seq(_, _) | Code::Ret | Code::Grow(_, _, _, _) | Code::Assume(_, _) => true,
+    });
+    good && starts
+}
+
 /// The text of one function.
 /// How a number is written that is known to fit where it goes
 const HELD: &str = "select i1 true, ";
+const NEAR_REM: &str = "wyve_near_";
 
 struct Text<'a> {
     f: &'a Fun,
@@ -483,6 +534,10 @@ impl<'a> Text<'a> {
                     self.line(format!("%.o{tag} = and i1 %.m{tag}, %.n{tag}"));
                     self.guard(&format!("%.o{tag}"), &format!("{tag}b"));
                 }
+                if op == Op::Rem && ty == "i64" && self.out.iter().rev().take(12).any(|l| l.contains(&format!("{a} = {HELD}"))) {
+                    // it fits 32 bits: which way is the faster depends on the vectors, see `near_rem.ll`
+                    return self.line(format!("{d} = call i64 @{NEAR_REM}{sign}rem(i64 {a}, i64 {b})"));
+                }
                 self.line(format!("{d} = {sign}{name} {ty} {a}, {b}"));
             }
             Op::Shl | Op::Shr => {
@@ -519,6 +574,9 @@ impl<'a> Text<'a> {
             self.line(format!("%.o{tag} = icmp eq {ty} {a}, 0"));
             self.guard(&format!("%.o{tag}"), tag);
             return self.line(format!("{d} = call {ty} @llvm.cttz.{ty}({ty} {a}, i1 true)"));
+        }
+        if f == MathOp::Clock {
+            return self.line(format!("{d} = call i64 @llvm.readcyclecounter()"));
         }
         if f == MathOp::Ones {
             return self.line(format!("{d} = call {ty} @llvm.ctpop.{ty}({ty} {a})"));
@@ -567,6 +625,8 @@ impl<'a> Text<'a> {
         }
         let last = match (a, b) {
             (Number::Byte, _) => return self.line(format!("{d} = zext i8 {v} to {to}")),
+            // only `lanes` counts with conditions
+            (Number::Bool, _) => return self.line(format!("{d} = zext i1 {v} to {to}")),
             (Number::Int, Number::Int64) => return self.line(format!("{d} = sext i32 {v} to i64")),
             (Number::UInt32, Number::Int64 | Number::UInt64) => return self.line(format!("{d} = zext i32 {v} to i64")),
             (Number::UInt32, Number::Int) | (Number::Int, Number::UInt32) => {
@@ -799,8 +859,9 @@ impl<'a> Text<'a> {
                 self.line(format!("{bad} = icmp uge i64 {n}, {TOO_MANY}"));
                 self.guard(&bad, tag);
                 self.overflowing("u", "mul", "i64", &format!("%.y{tag}"), &n, &bytes, &format!("{tag}y"));
-                self.line(format!("%.d{tag} = call ptr @wyve_pool_alloc(i64 %.y{tag})"));
                 let base = self.base(x);
+                let raw = if starts_empty(self.f, &base) { "_raw" } else { "" };
+                self.line(format!("%.d{tag} = call ptr @wyve_pool_alloc{raw}(i64 %.y{tag})"));
                 self.put_array(&base, &format!("%.d{tag}"), &n);
             }
             Instr::Name(_, _, x, a, an) => {
@@ -1410,6 +1471,23 @@ fn has_long_product(b: &Block) -> bool {
     b.code.iter().any(|i| matches!(i, Instr::Bin(Number::Int64, Op::Mul | Op::WrapMul, _, Opnd::Reg(_, _), Opnd::Reg(_, _))))
 }
 
+/// What LLVM is told of a loop over the eight of `lanes`: a round of theirs is one step of vectors, and anything else is written out.
+/// LLVM writes out a short round before it looks for vectors unless it is told not to. On Arm it then found none in some, and took up to twice as
+/// long. On x86 that goes both ways: with only 16 bytes a vector, and with 64, what is written out was up to three times as fast.
+fn lanes_told(inside: &[Block], x86: bool) -> Option<&'static str> {
+    let sets = |x: &str| inside.iter().any(|b| b.code.iter().any(|i| matches!(i, Instr::Set(_, y, _) if y == x)));
+    if !sets(crate::lanes::AT) {
+        return None;
+    }
+    Some(if sets(crate::lanes::ANY) && x86 {
+        "!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}"
+    } else if sets(crate::lanes::ANY) {
+        "!{!\"llvm.loop.vectorize.enable\", i1 true}, !{!\"llvm.loop.vectorize.width\", i32 8}, !{!\"llvm.loop.interleave.count\", i32 1}, !{!\"llvm.loop.unroll.disable\"}"
+    } else {
+        "!{!\"llvm.loop.unroll.full\"}"
+    })
+}
+
 /// Or that of `opt::calmly`, before several rounds?
 fn asks_many(b: &Block) -> bool {
     asks_under(b, 31) || asks_under(b, 23)
@@ -1428,6 +1506,22 @@ fn is_read(code: &[Instr], o: &Opnd) -> bool {
         }),
         Opnd::Lit(_, _) => false,
     }
+}
+
+/// Does it start a loop of at most four rounds, by what it asks?
+fn starts_few(b: &Block) -> bool {
+    match (&b.end, b.code.last()) {
+        (End::Branch(Opnd::Reg(_, c), _, _), Some(Instr::Cmp(Number::UInt64 | Number::Int | Number::Int64, Op::Lt, d, _, Opnd::Lit(_, k)))) => d == c && (1..=4).contains(k),
+        _ => false,
+    }
+}
+
+/// Does it look at a place in an array that is not known to be there?
+fn asks_place(b: &Block) -> bool {
+    b.code.iter().any(|i| match i {
+        Instr::Load(_, _, _, n, _) | Instr::Store(_, _, n, _, _) => n != crate::parallel::WITHIN && n != ALONE,
+        _ => false,
+    })
 }
 
 /// `if (c == ',')`: that something is the very number that is asked for is rare, and LLVM would take both ways for as
@@ -1511,6 +1605,12 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     let mut eight = false;
     for (k, l) in loops.iter().enumerate() {
         let mut refs = format!("!{}, !{knobs}", md + k);
+        let is_inner = !loops.iter().any(|m| m != l && m.0 >= l.0 && m.1 <= l.1);
+        if let Some(how) = lanes_told(&blocks[l.0..l.1 + 1], on.x86).filter(|_| is_inner) {
+            told.marks.push(format!("distinct !{{!{}, {how}}}", md + k));
+            told.ends.push((blocks[l.1].label, format!(", !llvm.loop !{}", md + k)));
+            continue;
+        }
         if scattered.contains(l) && on.scatter != Scatter::Free {
             refs.push_str(&format!(", !{}, !{}", knobs + 1, knobs + 2));
         }
@@ -1532,6 +1632,13 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
         if alone && (on.x86 || !inside.iter().any(has_long_product)) {
             refs.push_str(&format!(", !{}, !{}", knobs + 9, knobs + 10));
             told.group = Some(knobs + 8);
+        }
+        // A loop of at most four rounds with others in it, as the rows of a product of 4 by 4, is written out whatever LLVM's limit says, which
+        // is there for loops of ten to twenty: that product took 2.2 to 3.1 times as long as in C on x86. The mark is at the question, too, as
+        // that is where the loop turns when LLVM has turned it round. Where places are still asked for, LLVM may not know how many rounds there are
+        if !is_inner && starts_few(&blocks[l.0]) && !inside.iter().any(asks_place) {
+            refs.push_str(", !{!\"llvm.loop.unroll.full\"}");
+            told.ends.push((blocks[l.0].label, format!(", !llvm.loop !{}", md + k)));
         }
         told.marks.push(format!("distinct !{{{refs}}}"));
         told.ends.push((blocks[l.1].label, format!(", !llvm.loop !{}", md + k)));
@@ -2621,8 +2728,18 @@ define {head}{own}({params}) nounwind {{
 {}.plain:
 {}}}
 
-define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {body}
-define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain)))
+define internal {gives} {wide}({params}) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" {}
+define internal {gives} {plain}({params}) nounwind {body}", way("w", &wide), way("p", &plain), in_short(body)))
+}
+
+/// The same with what is known to fit 32 bits divided in 32 bits, which pays with vectors of 32 bytes.
+fn in_short(text: &str) -> String {
+    text.replace("rem(i64 ", "rem_short(i64 ")
+}
+
+/// Does it divide such a number?
+fn divides_near(text: &str) -> bool {
+    text.contains(&format!("@{NEAR_REM}"))
 }
 
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
@@ -2651,8 +2768,11 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
             }
             let made = emit_fn(f, on, if whole { Some(md) } else { None }, near);
             let is_any = on.x86 && !on.masked && !on.bare && !on.wasm && !f.marked && f.accel.is_none() && f.task.is_none();
-            if let (true, Some(two)) = (whole && is_any && asks_marks(f, near), in_two_widths(f, &made.0)) {
+            if let (true, Some(two)) = (whole && is_any && (asks_marks(f, near) || divides_near(&made.0)), in_two_widths(f, &made.0)) {
                 return (two, made.1);
+            }
+            if on.x86 && on.masked && divides_near(&made.0) {
+                return (in_short(&made.0), made.1);
             }
             made
         }
@@ -2810,6 +2930,12 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     if names.iter().any(|n| n.starts_with("wyve_team_")) {
         add(sources::TEAM, &mut names, &mut more);
     }
+    if names.contains("wyve_near_srem") || names.contains("wyve_near_urem") {
+        add(sources::NEAR_REM, &mut names, &mut more);
+    }
+    if names.contains("wyve_near_srem_short") || names.contains("wyve_near_urem_short") {
+        add(sources::NEAR_REM_SHORT, &mut names, &mut more);
+    }
     if names.contains("wyve_loop_run") {
         let cores = if on.mac {
             // the slower ones would be waited for
@@ -2825,7 +2951,7 @@ fn part_text(file: &str, q: &Part, on: Machine, known: &HashMap<String, String>)
     }
     if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
         let says = q.prints && !on.bare && !on.wasm;
-        let heap = sources::heap(on.bare || on.wasm);
+        let heap = sources::heap(on.bare || on.wasm, on.mac);
         add(&if says { sources::heap_that_says(&heap) } else { heap }, &mut names, &mut more);
         if says {
             add(sources::HEAP_NOTHING, &mut names, &mut more);

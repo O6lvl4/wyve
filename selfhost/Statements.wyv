@@ -4,6 +4,7 @@
 #import "Tree.wyv"
 #import "Format.wyv"
 #import "Parser.wyv"
+#import "Ways.wyv"
 
 /// One case of a `switch`: its labels, whether it is the `default`, and what it does
 @interface Case : Object
@@ -209,6 +210,8 @@
 - (void)array:(String *)type name:(String *)x line:(UInteger)line into:(MutableArray<Stmt *> *)out;
 - (Expr *)element:(String *)type isNumber:(BOOL)isNumber;
 - (BOOL)namesBlock:(String *)x;
+/// `[self last].next = m` as `[[self last] setNext:m]`: what follows the message `e`
+- (Expr *)setIn:(Expr *)e line:(UInteger)line;
 - (void)statement:(MutableArray<Stmt *> *)out;
 - (void)oneByOne;
 - (void)word:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out;
@@ -1134,21 +1137,21 @@
         return;
     }
     [self expect:@"["];
-    BOOL twice = [self took:@"["]; Token m = [self next]; BOOL made = [m isWord:@"Wyve$MutableDictionary"];
+    BOOL twice = [self took:@"["]; Token m = [self next]; BOOL made = [m isWord:@"Wyve$MutableDictionary"]; Expr *many = [Flow number:0];
     if (made && [self is:@"<"]) { made = [[self holds:YES] isEqualToString:type]; }
     if (made) {
         String *how = [self name:@"`dictionary`"];
         if (twice && [how isEqualToString:@"alloc"]) { [self expect:@"]"]; made = [[self name:@"`init`"] isEqualToString:@"init"]; }
         else {
-            // it grows as it has to: how many there will be is no more than a hint, which is worked out for nothing
+            // it grows as it has to: how many there will be is no more than a hint
             BOOL sized = [how isEqualToString:@"dictionaryWithCapacity"];
-            if (!twice && sized) { [self expect:@":"]; [self expression]; }
+            if (!twice && sized) { [self expect:@":"]; many = [self expression]; }
             made = !twice && (sized || [how isEqualToString:@"dictionary"] || [how isEqualToString:@"new"]);
         }
     }
     if (!made) { [self wrong:[String stringWithFormat:@"`%@` needs `[Wyve$MutableDictionary<%@> dictionary]`", x, type] line:m.line]; }
     [self expect:@"]"]; [self expect:@";"];
-    [out addObject:[Stmt make:GrowingStmt type:of name:x of:[Flow number:0] line:line]];
+    [out addObject:[Stmt make:GrowingStmt type:of name:x of:many line:line]];
 }
 - (void)fixedDictionary:(UInteger)line into:(MutableArray<Stmt *> *)out
 {
@@ -1176,6 +1179,20 @@
     return NO;
 }
 /// One statement. It may become several, or none.
+- (Expr *)setIn:(Expr *)e line:(UInteger)line
+{
+    if (e.kind != SendExpr || ![e.selector hasPrefix:@"."] || e.parts.count != 1) { return e; }
+    Token t = [self ahead:0]; if (t.kind != SymbolToken) { return e; }
+    if (![t.text isEqualToString:@"="]) {
+        // the message would be sent twice, once to read and once to set
+        BOOL isChange = [@[@"+=", @"++", @"--", @"<<", @">>"] containsObject:t.text] || ([t.text hasSuffix:@"="] && [Flow changing:t.text] != NoOp);
+        if (isChange) { [self wrong:[String stringWithFormat:@"only `=` sets a property of what a message gives back, not `%@`: give that a name first", t.text] line:line]; }
+        return e;
+    }
+    [self skip:1]; UInteger dot = e.selector.length - 1; while (e.selector[dot] != '.') { dot -= 1; }
+    Expr *to = dot == 0 ? e.parts[0] : [Expr send:[e.selector substringToIndex:dot] to:e.parts[0]];
+    return [[Expr send:[Ways setterOf:[e.selector substringFromIndex:dot + 1]] to:to] with:[self expression]];
+}
 - (void)statement:(MutableArray<Stmt *> *)out
 {
     Token t = [self ahead:0]; UInteger line = t.line; String *n = t.text;
@@ -1196,7 +1213,7 @@
             [out addObject:[Flow block:body line:line]];
             return;
         }
-        Expr *e = [self expression]; [self expect:@";"];
+        Expr *e = [self setIn:[self expression] line:line]; [self expect:@";"];
         [out addObject:[Stmt doing:e line:line]];
         return;
     }

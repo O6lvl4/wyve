@@ -6,6 +6,7 @@
 #import "Module.wyv"
 #import "Typed.wyv"
 #import "Sweep.wyv"
+#import "Telling.wyv"
 
 @interface AloneRounds : Object
 /// Where each round writes, and to what
@@ -66,6 +67,7 @@
 - (void)note:(Array<Code *> *)all
 {
     for (Code *c in all) {
+        if ([Telling isMark:c]) { continue; }
         if (c.kind == StoreCode && [c.limit isEqualToString:@"#within"]) { self.stores += 1; self.to = c.name; self.at = c.values[0]; continue; }
         if (c.kind == WhileCode) {
             Val *v = c.values[0]; BOOL isFew = NO;
@@ -114,6 +116,7 @@
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
+        if ([Telling isMark:c]) { [out addObject:c]; continue; }
         Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.kind == StoreCode ? @"#alone" : c.limit;
         for (Val *v in c.values) { [new.values addObject:[AloneRounds value:v]]; }
         [new.body addObjectsFromArray:[AloneRounds marked:c.body]]; [out addObject:new];

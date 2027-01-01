@@ -1,0 +1,185 @@
+// Numbers with 256 bits, of which about 240 are right after the longer ways: to work out what a function of numbers should give, and the tables they are made of
+
+/// `sign` times 0.d₀d₁… times 2 to the `e`, where the first bit of the first part is set. 0 has the sign 0.
+typedef struct { UInt32 d[8]; Int64 e; int sign; } Exact;
+/// The same on the way, twice as long, and one part before it for what is carried
+typedef struct { UInt32 d[16]; } Long;
+
+@interface Exactly
++ (Exact)zero;
++ (Exact)of:(double)x;
++ (Exact)whole:(Int64)n;
+/// The nearest `double`, and the even one of two; beyond the largest, infinity
++ (double)toDouble:(Exact)a;
++ (Exact)negative:(Exact)a;
++ (Exact)size:(Exact)a;
+/// Times 2 to the `n`
++ (Exact)scale:(Exact)a by:(Int64)n;
++ (Exact)of:(Exact)a plus:(Exact)b;
++ (Exact)of:(Exact)a minus:(Exact)b;
++ (Exact)of:(Exact)a times:(Exact)b;
++ (Exact)of:(Exact)a over:(Exact)b;
+/// … by a small whole number, which is quicker
++ (Exact)of:(Exact)a overSmall:(UInt64)n;
++ (BOOL)is:(Exact)a below:(Exact)b;
+/// The nearest whole number of one that is not large, and the even one of two
++ (Int64)nearest:(Exact)a;
++ (Exact)root:(Exact)a;
++ (Exact)exponential:(Exact)a;
++ (Exact)logarithm:(Exact)a;
+/// For up to about 2
++ (Exact)sine:(Exact)a;
++ (Exact)cosine:(Exact)a;
++ (Exact)arcTangent:(Exact)a;
++ (Exact)logarithmOfTwo;
++ (Exact)pi;
+/// As C writes it with `%a`, with all thirteen places
++ (String *)hex:(double)x;
+/// `w` times 2 to the `e`, where the first part of `w` stands before the point
++ (Exact)packed:(Long)w exponent:(Int64)e sign:(int)sign;
+/// x ± x³/… : what sine and cosine have in common, from the first term on. `n` is the power in it
++ (Exact)turning:(Exact)term by:(Exact)square from:(UInt64)n;
+@end
+
+@implementation Exactly
++ (Exact)zero { Exact z; z.e = 0; z.sign = 0; for (UInteger i = 0; i < 8; i++) { z.d[i] = 0; } return z; }
++ (Exact)packed:(Long)w exponent:(Int64)e sign:(int)sign
+{
+    UInteger i = 0; while (i < 16 && w.d[i] == 0) { i += 1; }
+    if (i == 16) { return [Exactly zero]; }
+    UInt64 z = 0; while (((UInt64)w.d[i] << z & 0x80000000) == 0) { z += 1; }
+    Exact r; r.sign = sign; r.e = e + 32 - (Int64)(32 * i) - (Int64)z;
+    for (UInteger k = 0; k < 8; k++) {
+        UInt64 two = i + k < 16 ? (UInt64)w.d[i + k] << 32 : 0; if (i + k + 1 < 16) { two |= (UInt64)w.d[i + k + 1]; }
+        r.d[k] = (UInt32)(two >> (32 - z) & 0xffffffff);
+    }
+    return r;
+}
++ (Exact)of:(double)x
+{
+    UInt64 b = [Bits ofDouble:x]; UInt64 m = b & 0xfffffffffffff; Int64 e = (Int64)(b >> 52 & 0x7ff); if (e == 0) { e = 1; } else { m |= 0x10000000000000; }
+    Long w; for (UInteger i = 0; i < 16; i++) { w.d[i] = 0; } w.d[1] = (UInt32)(m >> 32); w.d[2] = (UInt32)(m & 0xffffffff);
+    // m is 64 bits behind the point
+    return [Exactly packed:w exponent:e - 1075 + 64 sign:b >> 63 == 1 ? -1 : 1];
+}
++ (Exact)whole:(Int64)n
+{
+    UInt64 m = n < 0 ? (UInt64)(-n) : (UInt64)n; Long w; for (UInteger i = 0; i < 16; i++) { w.d[i] = 0; } w.d[1] = (UInt32)(m >> 32); w.d[2] = (UInt32)(m & 0xffffffff);
+    return [Exactly packed:w exponent:64 sign:n < 0 ? -1 : 1];
+}
++ (double)toDouble:(Exact)a
+{
+    if (a.sign == 0) { return 0.0; }
+    UInt64 sign = a.sign < 0 ? 0x8000000000000000 : 0; Int64 e = a.e - 1; if (e > 1023) { return [Bits toDouble:sign | 0x7ff0000000000000]; }
+    // below the least normal number there are fewer bits
+    Int64 p = e < -1022 ? 53 - (-1022 - e) : 53; if (p < 0) { return [Bits toDouble:sign]; }
+    UInt64 high = (UInt64)a.d[0] << 32 | (UInt64)a.d[1]; UInt64 n = p == 0 ? 0 : high >> (UInt64)(64 - p); UInt64 rest = p == 0 ? high : high << (UInt64)p; BOOL more = NO; for (UInteger i = 2; i < 8; i++) { more = more || a.d[i] != 0; }
+    if (rest > 0x8000000000000000 || (rest == 0x8000000000000000 && (more || (n & 1) == 1))) { n += 1; }
+    if (e >= -1022) { n += (UInt64)(e + 1022) << 52; }
+    return [Bits toDouble:sign | n];
+}
++ (Exact)negative:(Exact)a { Exact r = a; r.sign = -a.sign; return r; }
++ (Exact)size:(Exact)a { Exact r = a; if (a.sign < 0) { r.sign = 1; } return r; }
++ (Exact)scale:(Exact)a by:(Int64)n { Exact r = a; if (a.sign != 0) { r.e = a.e + n; } return r; }
++ (Exact)of:(Exact)a plus:(Exact)b
+{
+    if (a.sign == 0) { return b; } if (b.sign == 0) { return a; }
+    BOOL turns = a.e < b.e; if (a.e == b.e) { for (UInteger i = 0; i < 8; i++) { if (a.d[i] != b.d[i]) { turns = a.d[i] < b.d[i]; break; } } }
+    Exact x = turns ? b : a; Exact y = turns ? a : b; Int64 far = x.e - y.e; if (far > 290) { return x; }
+    Long p; Long q; for (UInteger i = 0; i < 16; i++) { p.d[i] = 0; q.d[i] = 0; } for (UInteger i = 0; i < 8; i++) { p.d[i + 1] = x.d[i]; }
+    UInteger parts = (UInteger)far / 32; UInt64 bits = (UInt64)far % 32;
+    for (UInteger i = 0; i < 8; i++) {
+        UInt64 two = (UInt64)y.d[i] << 32 >> bits; UInteger at = i + 1 + parts;
+        if (at < 16) { q.d[at] |= (UInt32)(two >> 32); } if (at + 1 < 16) { q.d[at + 1] |= (UInt32)(two & 0xffffffff); }
+    }
+    UInt64 carry = x.sign == y.sign ? 0 : 1;
+    for (UInteger k = 16; k > 0; k--) {
+        // the difference is the sum with the other bits, and one more
+        UInt64 other = x.sign == y.sign ? (UInt64)q.d[k - 1] : (UInt64)q.d[k - 1] ^ 0xffffffff; UInt64 t = (UInt64)p.d[k - 1] + other + carry; p.d[k - 1] = (UInt32)(t & 0xffffffff); carry = t >> 32;
+    }
+    return [Exactly packed:p exponent:x.e sign:x.sign];
+}
++ (Exact)of:(Exact)a minus:(Exact)b { return [Exactly of:a plus:[Exactly negative:b]]; }
++ (Exact)of:(Exact)a times:(Exact)b
+{
+    if (a.sign == 0 || b.sign == 0) { return [Exactly zero]; }
+    Long w; for (UInteger i = 0; i < 16; i++) { w.d[i] = 0; }
+    for (UInteger i = 8; i > 0; i--) {
+        UInt64 carry = 0;
+        for (UInteger j = 8; j > 0; j--) { UInt64 t = (UInt64)a.d[i - 1] * (UInt64)b.d[j - 1] + (UInt64)w.d[i + j - 1] + carry; w.d[i + j - 1] = (UInt32)(t & 0xffffffff); carry = t >> 32; }
+        w.d[i - 1] = (UInt32)carry;
+    }
+    return [Exactly packed:w exponent:a.e + b.e - 32 sign:a.sign * b.sign];
+}
++ (Exact)of:(Exact)a over:(Exact)b
+{
+    if (a.sign == 0) { return a; }
+    // from the nearest `double`, each step has twice as many bits that are right
+    Exact m = b; m.e = 0; Exact one = [Exactly whole:1]; Exact y = [Exactly of:1.0 / [Exactly toDouble:m]];
+    for (UInteger i = 0; i < 3; i++) { y = [Exactly of:y plus:[Exactly of:y times:[Exactly of:one minus:[Exactly of:m times:y]]]]; }
+    Exact q = [Exactly of:a times:y]; q = [Exactly of:q plus:[Exactly of:[Exactly of:a minus:[Exactly of:q times:m]] times:y]]; return [Exactly scale:q by:-b.e];
+}
++ (Exact)of:(Exact)a overSmall:(UInt64)n
+{
+    Long w; UInt64 rest = 0; w.d[0] = 0;
+    for (UInteger i = 0; i < 15; i++) { UInt64 t = rest << 32 | (i < 8 ? (UInt64)a.d[i] : 0); w.d[i + 1] = (UInt32)(t / n); rest = t % n; }
+    return [Exactly packed:w exponent:a.e sign:a.sign];
+}
++ (BOOL)is:(Exact)a below:(Exact)b { return [Exactly of:a minus:b].sign < 0; }
++ (Int64)nearest:(Exact)a
+{
+    if (a.sign == 0 || a.e < 0) { return 0; }
+    UInt64 high = (UInt64)a.d[0] << 32 | (UInt64)a.d[1]; UInt64 e = (UInt64)a.e; UInt64 n = e == 0 ? 0 : high >> (64 - e); UInt64 rest = high << e; BOOL more = NO; for (UInteger i = 2; i < 8; i++) { more = more || a.d[i] != 0; }
+    if (rest > 0x8000000000000000 || (rest == 0x8000000000000000 && (more || (n & 1) == 1))) { n += 1; }
+    return a.sign < 0 ? -(Int64)n : (Int64)n;
+}
++ (Exact)root:(Exact)a
+{
+    if (a.sign == 0) { return a; }
+    Exact m = a; Int64 half = a.e >> 1; m.e = a.e - half * 2; Exact x = [Exactly of:sqrt([Exactly toDouble:m])];
+    for (UInteger i = 0; i < 3; i++) { x = [Exactly scale:[Exactly of:x plus:[Exactly of:m over:x]] by:-1]; }
+    return [Exactly scale:x by:half];
+}
++ (Exact)logarithmOfTwo { Exact two = [Exactly whole:2]; Exact s = [Exactly of:[Exactly whole:1] overSmall:3]; Exact q = [Exactly of:s times:s]; Exact sum = s; Exact t = s; for (UInt64 n = 3; n < 160; n += 2) { t = [Exactly of:t times:q]; sum = [Exactly of:sum plus:[Exactly of:t overSmall:n]]; } return [Exactly of:sum times:two]; }
++ (Exact)pi { return [Exactly scale:[Exactly arcTangent:[Exactly whole:1]] by:2]; }
++ (Exact)exponential:(Exact)a
+{
+    Exact one = [Exactly whole:1]; if (a.sign == 0) { return one; }
+    Exact two = [Exactly logarithmOfTwo]; Int64 k = [Exactly nearest:[Exactly of:a over:two]]; Exact r = k == 0 ? a : [Exactly of:a minus:[Exactly of:two times:[Exactly whole:k]]]; if (r.sign == 0) { return [Exactly scale:one by:k]; }
+    // small enough that few terms do, and then its square, again and again
+    Int64 halves = r.e > -8 ? r.e + 8 : 0; r = [Exactly scale:r by:-halves]; Exact sum = one; Exact t = one;
+    for (UInt64 n = 1; n < 80; n++) { t = [Exactly of:[Exactly of:t times:r] overSmall:n]; if (t.sign == 0 || t.e < -262) { break; } sum = [Exactly of:sum plus:t]; }
+    for (Int64 i = 0; i < halves; i++) { sum = [Exactly of:sum times:sum]; }
+    return [Exactly scale:sum by:k];
+}
++ (Exact)logarithm:(Exact)a
+{
+    Exact one = [Exactly whole:1]; Exact m = a; m.e = 0; Int64 k = a.e; if (m.d[0] < 3037000500) { m.e = 1; k -= 1; }
+    // log m = 2 (s + s³/3 + …) for s = (m - 1) / (m + 1), so near 1 nothing is lost
+    Exact s = [Exactly of:[Exactly of:m minus:one] over:[Exactly of:m plus:one]]; Exact q = [Exactly of:s times:s]; Exact sum = s; Exact t = s;
+    for (UInt64 n = 3; n < 200 && s.sign != 0; n += 2) { t = [Exactly of:t times:q]; if (t.sign == 0 || t.e < s.e - 262) { break; } sum = [Exactly of:sum plus:[Exactly of:t overSmall:n]]; }
+    sum = [Exactly scale:sum by:1]; return k == 0 ? sum : [Exactly of:sum plus:[Exactly of:[Exactly logarithmOfTwo] times:[Exactly whole:k]]];
+}
++ (Exact)turning:(Exact)term by:(Exact)square from:(UInt64)n
+{
+    Exact sum = term; Exact t = term; if (term.sign == 0) { return term; }
+    for (UInt64 k = n; k < 200; k += 2) { t = [Exactly negative:[Exactly of:[Exactly of:t times:square] overSmall:(k + 1) * (k + 2)]]; if (t.sign == 0 || t.e < term.e - 262) { break; } sum = [Exactly of:sum plus:t]; }
+    return sum;
+}
++ (Exact)sine:(Exact)a { return [Exactly turning:a by:[Exactly of:a times:a] from:1]; }
++ (Exact)cosine:(Exact)a { return [Exactly turning:[Exactly whole:1] by:[Exactly of:a times:a] from:0]; }
++ (Exact)arcTangent:(Exact)a
+{
+    if (a.sign == 0) { return a; }
+    Exact one = [Exactly whole:1]; Exact x = a; Int64 turns = 0; while (x.e > -5) { x = [Exactly of:x over:[Exactly of:one plus:[Exactly root:[Exactly of:one plus:[Exactly of:x times:x]]]]]; turns += 1; }
+    Exact q = [Exactly of:x times:x]; Exact sum = x; Exact t = x;
+    for (UInt64 n = 3; n < 200; n += 2) { t = [Exactly negative:[Exactly of:t times:q]]; if (t.sign == 0 || t.e < x.e - 262) { break; } sum = [Exactly of:sum plus:[Exactly of:t overSmall:n]]; }
+    return [Exactly scale:sum by:turns];
+}
++ (String *)hex:(double)x
+{
+    UInt64 b = [Bits ofDouble:x]; UInt64 m = b & 0xfffffffffffff; Int64 e = (Int64)(b >> 52 & 0x7ff); String *sign = b >> 63 == 1 ? @"-" : @"";
+    if (e == 0 && m == 0) { return [sign stringByAppendingString:@"0x0.0p+0"]; }
+    Int64 p = e == 0 ? -1022 : e - 1023; return [String stringWithFormat:@"%@0x%d.%013llxp%@%lld", sign, e == 0 ? 0 : 1, m, p < 0 ? @"" : @"+", p];
+}
+@end

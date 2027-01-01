@@ -1,0 +1,12 @@
+// Regular expressions where an address has 32 bits give what they give elsewhere.
+int main(void)
+{
+    Result<RegularExpression *> *made = [RegularExpression regularExpressionWithPattern:@"([a-z]+)-([0-9]{2,4})"];
+    if (!made.ok) { return 1; }
+    String *text = @"abc-12 de-345, x-1 long-98765 東京-1 é-77 q-2027";
+    Result<RegularExpressionMatches *> *all = [made.value matchesInString:text];
+    if (!all.ok) { return 2; }
+    for (RegularExpressionMatch *m in all.value.matches) { Log(@"%@ | %@ | %@ at %zu", [m substringAtIndex:0], [m substringAtIndex:1], [m substringAtIndex:2], [m range].location); }
+    Log(@"%zu", all.value.count);
+    return 0;
+}

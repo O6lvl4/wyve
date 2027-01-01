@@ -1,0 +1,55 @@
+// What `wyvec xcode` writes, without Xcode: a project that is there gets the files that are imported now, and nothing else in it changes; and `--dependencies`
+// names the same files, whatever is in their names. `wyvec run selfhost/scripts/updating.wyv -- WYVEC`
+
+#import "Shell.wyv"
+#import "Programs.wyv"
+
+@interface Project : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+@property int bad;
+/// Runs `command` in the folder, with `$W` for wyvec, and says so if it does not end with `code`, or does not print `says`
+- (void)run:(String *)command code:(int)code says:(String *)says;
+- (void)hold:(BOOL)is that:(String *)what;
+- (String *)text;
+- (void)write:(String *)text to:(String *)name;
+@end
+@implementation Project
+- (void)hold:(BOOL)is that:(String *)what { if (!is) { Log(@"not so: %@", what); self.bad += 1; } }
+- (void)run:(String *)command code:(int)code says:(String *)says
+{
+    BOOL ok = [Shell run:[String stringWithFormat:@"cd %@ && W=%@ && { %@; } > out.txt 2>&1; test $? = %d", [Shell quoted:self.folder], [Shell quoted:self.wyvec], command, code]];
+    String *out = [Programs read:[self.folder stringByAppendingString:@"/out.txt"]];
+    if (!ok || ![out containsString:says]) { Log(@"%@: should end with %d and say %@\n%@", command, code, says, out); self.bad += 1; }
+}
+- (String *)text { return [Programs read:[self.folder stringByAppendingString:@"/P.xcodeproj/project.pbxproj"]]; }
+- (void)write:(String *)text to:(String *)name { [self hold:[text writeToFile:[String stringWithFormat:@"%@/%@", self.folder, name]] that:@"it can be written"]; }
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 2) { Log(@"updating.wyv: WYVEC"); return 2; }
+    String *base = [Shell folder]; Project *p = [[Project alloc] init]; p.wyvec = given[1]; p.folder = [base stringByAppendingString:@"/a $b #c"];
+    [Shell run:[@"mkdir -p " stringByAppendingString:[Shell quoted:p.folder]]];
+    String *end = @"int main(void) { return 0; }\n"; [p write:@"@interface A\n+ (int)n;\n@end\n@implementation A\n+ (int)n { return 1; }\n@end\n" to:@"A.wyv"];
+    [p write:@"@interface B\n+ (int)n;\n@end\n@implementation B\n+ (int)n { return x; }\n@end\n" to:@"B two.wyv"]; [p write:[@"#import \"A.wyv\"\n" stringByAppendingString:end] to:@"main.wyv"];
+    String *make = @"\"$W\" xcode main.wyv -o P.xcodeproj";
+    [p run:make code:0 says:@"open it"]; [p run:make code:0 says:@"has all files already"];
+    // somebody changes a setting, and Xcode writes the name of a file behind its number
+    [p run:@"sed -e 's/MACOSX_DEPLOYMENT_TARGET = \"13.0\"/MACOSX_DEPLOYMENT_TARGET = \"14.0\"/g' -e 's/^\\(\t\t57595645000000000000006[45]\\) = /\\1 \\/* a file *\\/ = /' P.xcodeproj/project.pbxproj > new && ! cmp -s new P.xcodeproj/project.pbxproj && mv new P.xcodeproj/project.pbxproj" code:0 says:@""];
+    String *was = [p text];
+    [p write:[@"#import \"A.wyv\"\n#import \"B two.wyv\"\n" stringByAppendingString:end] to:@"main.wyv"];
+    // a mistake in the new file is no reason not to say which files there are
+    [p run:@"\"$W\" --diagnostics=clang build main.wyv --program --dependencies d -o x.ll" code:1 says:@"B two.wyv:5: error: `x` is not defined"];
+    [p run:@"cat d" code:0 says:@"/a\\ $$b\\ \\#c/B\\ two.wyv\n"]; [p run:@"test `wc -l < d` = 4" code:0 says:@""];
+    [p write:@"@interface B\n+ (int)n;\n@end\n@implementation B\n+ (int)n { return 2; }\n@end\n" to:@"B two.wyv"];
+    [p run:make code:0 says:@"has the files that are imported now"]; String *now = [p text];
+    [p hold:[now containsString:@"path = \"B two.wyv\""] && [now containsString:@"\"14.0\""] that:@"the new file is there, and so is the setting"];
+    [p run:@"grep -c '#import' P.xcodeproj/WyveEditor.m" code:0 says:@"3\n"];
+    [p run:@"grep -c 575956450000000000000066 P.xcodeproj/project.pbxproj" code:0 says:@"3\n"]; [p run:@"grep -c 57595645000000000000044E P.xcodeproj/project.pbxproj" code:0 says:@"2\n"];
+    [p write:[@"#import \"A.wyv\"\n" stringByAppendingString:end] to:@"main.wyv"]; [p run:make code:0 says:@"has the files that are imported now"]; [p hold:[[p text] isEqualToString:was] that:@"without the import it is as it was"];
+    [p write:end to:@"other.wyv"]; [p run:@"\"$W\" xcode other.wyv -o P.xcodeproj" code:1 says:@"not made by `wyvec xcode` for this file"]; [p hold:[[p text] isEqualToString:was] that:@"a project for another file stays"];
+    [p run:@"mkdir Q.xcodeproj; echo mine > Q.xcodeproj/project.pbxproj; \"$W\" xcode main.wyv -o Q.xcodeproj" code:1 says:@"is there already"]; [p run:@"cat Q.xcodeproj/project.pbxproj" code:0 says:@"mine"];
+    [Shell remove:base]; if (p.bad == 0) { Log(@"projects are as they should be"); }
+    return p.bad == 0 ? 0 : 1;
+}

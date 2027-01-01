@@ -1,0 +1,191 @@
+// Wyve against C without checks, C++, Rust, Blood and Zig, and a status of 1 if Wyve loses to any.
+//
+//     wyvec run bench/race/speed.wyv [-- --slack PERCENT | --report]
+//
+// Rust, Blood and Zig run if `rustc`, `blood` and `zig` are there; RUSTC, BLOOD and ZIG say where. Zig has no checks, by `ReleaseFast`. WYVEC is the compiler to
+// race, or the one in build/.
+//
+// A case is lost if Wyve needs more than SLACK percent longer than another, 5 if it is not said, in each of three goes: so one busy moment of the machine is no
+// defeat. C may not contract `a * b + c` into one rounding, which gives other results; Wyve only does that where a kernel asks for it. What is lost today stands in
+// debts.json, with the ratio it must not get worse than, by itself for C and as `case / Rust` for the others. A case that is not there may not be lost. One that is
+// there and is no slower than C any more has to be taken out, so the list only gets shorter.
+//
+// --report prints the same, but only a wrong result is an error: for machines that are shared.
+
+#import "Racers.wyv"
+#import "../Measured.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+typedef enum : int { Won, Lost, Owed, Paid } Verdict;
+
+/// By rival: the times of the two in the go that was best for Wyve
+@interface Case : Object
+@property (copy) String *name;
+@property BOOL isWrong;
+@property (strong) MutableArray<double> *own;
+@property (strong) MutableArray<double> *others;
+/// What stands in debts.json, or 0
+@property (strong) MutableArray<double> *debts;
++ (Case *)named:(String *)name;
+/// The same strings or digits over and over, which a processor learns by heart, as it does not outside of a race. What is won there was often lost where nothing
+/// repeats. So these are shown, and nothing is lost by them.
+- (BOOL)repeats;
+- (Verdict)verdict:(UInteger)other slack:(double)slack;
+/// Is another go worth it?
+- (BOOL)isOpen:(double)slack;
+/// The times of all, 0 for one that does not run: C, Wyve, C++, Rust, Blood, Zig
+- (void)note:(Array<double> *)times;
+@end
+
+@interface Speed : Object
+@property (strong) MutableArray<Case *> *cases;
+/// What is owed, by name
+@property (strong) MutableArray<String *> *owed;
+@property (strong) MutableArray<double> *ratios;
+@property double slack;
+@property BOOL isReport;
++ (Array<String *> *)rivals;
+- (Case *)of:(String *)name;
+/// Reads debts.json: a name and a number on each line, below the name of the machine
+- (void)readDebts:(String *)machine;
+/// How long it takes to make a library of eleven programs, in turns
+- (BOOL)builds:(Racers *)r;
+- (BOOL)race:(Racers *)r;
+- (int)tell:(String *)folder;
+@end
+
+@implementation Case
++ (Case *)named:(String *)name
+{
+    Case *c = [[Case alloc] init]; c.name = name; c.own = [MutableArray array]; c.others = [MutableArray array]; c.debts = [MutableArray array];
+    for (UInteger i = 0; i < 5; i++) { [c.own addObject:0.0]; [c.others addObject:0.0]; [c.debts addObject:0.0]; } return c;
+}
+- (BOOL)repeats
+{
+    BOOL begins = NO; for (String *x in @[@"equal, ", @"order, ", @"sum lists of "]) { if ([self.name hasPrefix:x]) { begins = YES; } }
+    return begins && ![self.name hasSuffix:@", mixed"] && ![self.name hasSuffix:@", all the same"];
+}
+- (Verdict)verdict:(UInteger)other slack:(double)slack
+{
+    double ratio = self.own[other] / self.others[other]; double debt = self.debts[other];
+    if (debt == 0.0) { return ratio <= 1.0 + slack ? Won : Lost; }
+    return ratio <= 1.0 ? Paid : ratio <= debt * (1.0 + slack) ? Owed : Lost;
+}
+- (BOOL)isOpen:(double)slack
+{
+    if ([self repeats]) { return NO; }
+    for (UInteger i = 0; i < 5; i++) { if (self.others[i] == 0.0) { continue; } Verdict v = [self verdict:i slack:slack]; if (v == Lost || v == Owed) { return YES; } }
+    return NO;
+}
+- (void)note:(Array<double> *)times
+{
+    for (UInteger i = 0; i < 5; i++) {
+        double t = times[i == 0 ? 0 : i + 1]; if (t == 0.0) { continue; }
+        if (self.others[i] == 0.0 || times[1] / t < self.own[i] / self.others[i]) { self.own[i] = times[1]; self.others[i] = t; }
+    }
+}
+@end
+
+@implementation Speed
++ (Array<String *> *)rivals { return @[@"C", @"C++", @"Rust", @"Blood", @"Zig"]; }
+- (Case *)of:(String *)name
+{
+    for (Case *c in self.cases) { if ([c.name isEqualToString:name]) { return c; } }
+    Case *c = [Case named:name]; Array<String *> *rivals = [Speed rivals];
+    for (UInteger k = 0; k < self.owed.count; k++) {
+        for (UInteger i = 0; i < 5; i++) { String *key = i == 0 ? name : [String stringWithFormat:@"%@ / %@", name, rivals[i]]; if ([self.owed[k] isEqualToString:key]) { c.debts[i] = self.ratios[k]; } }
+    }
+    [self.cases addObject:c]; return c;
+}
+- (void)readDebts:(String *)machine
+{
+    self.owed = [MutableArray array]; self.ratios = [MutableArray array]; Result<String *> *text = [String stringWithContentsOfFile:@"bench/race/debts.json"]; if (!text.ok) { return; }
+    BOOL isHere = NO;
+    for (String *l in [text.value componentsSeparatedByString:@"\n"]) {
+        Array<String *> *parts = [l componentsSeparatedByString:@"\""]; if (parts.count != 3) { continue; }
+        if ([parts[2] containsString:@"{"]) { isHere = [parts[1] isEqualToString:machine]; continue; }
+        if (isHere) { [self.owed addObject:parts[1]]; [self.ratios addObject:[[[parts[2] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByReplacingOccurrencesOfString:@"," withString:@""] doubleValue]]; }
+    }
+}
+- (BOOL)builds:(Racers *)r
+{
+    String *root = [Shell quoted:r.root]; String *out = [Shell quoted:r.out]; MutableArray<double> *times = [MutableArray array]; for (UInteger i = 0; i < 6; i++) { [times addObject:0.0]; }
+    String *source = r.blood.length > 0 ? [Measured said:[String stringWithFormat:@"cat %@/bench/blood/rival/lib.blood", root] in:r.out] : @""; String *package = [r.out stringByAppendingString:@"/timed"];
+    if (r.blood.length > 0) { if (![Measured must:[String stringWithFormat:@"rm -rf %@ && cp -R %@/bench/blood/rival %@", [Shell quoted:package], root, [Shell quoted:package]] in:r.out]) { return NO; } }
+    Array<String *> *how = @[[String stringWithFormat:@"%@ -O3 %@ -shared %@/bench/blood/c.c -o %@/c.so", r.clang, r.machine, root, out],
+        [String stringWithFormat:@"WYVE_CACHE= WYVE_CPU=native %@ lib %@/bench/blood/work.wyv -o %@/w.%@", r.wyvec, root, out, r.library], @"",
+        r.rust.length > 0 ? [r rust:[r.out stringByAppendingString:@"/r.so"] kind:@"cdylib"] : @"", r.blood.length > 0 ? [r blood:@"rival" in:package to:[r.out stringByAppendingString:@"/b.dylib"]] : @""];
+    MutableArray<MutableArray<double> *> *took = [MutableArray array]; for (UInteger i = 0; i < how.count; i++) { MutableArray<double> *one = [MutableArray array]; [took addObject:one]; }
+    for (UInteger go = 0; go < 9; go++) {
+        for (UInteger i = 0; i < how.count; i++) {
+            if (how[i].length == 0) { continue; }
+            // Blood keeps what did not change, so a number in it changes each time
+            if (i == 4) { String *now = [String stringWithFormat:@"%zu", 2166136261 + (UInteger)(ProcessInfo.systemUptime * 1.0e6) % 100000000]; if (![[source stringByReplacingOccurrencesOfString:@"2166136261" withString:now] writeToFile:[package stringByAppendingString:@"/lib.blood"]]) { return NO; } }
+            double ms = [Measured milliseconds:how[i] in:r.out]; if (ms < 0.0) { return NO; }
+            [took[i] addObject:ms * 1000.0];
+        }
+    }
+    for (UInteger i = 0; i < how.count; i++) { if (how[i].length > 0) { MutableArray<double> *one = [took[i] mutableCopy]; times[i] = [Measured median:one]; } }
+    Case *c = [self of:@"building 11 programs"]; [c note:times]; return YES;
+}
+- (BOOL)race:(Racers *)r
+{
+    if (![r build]) { return NO; }
+    for (UInteger go = 0; go < 3; go++) { if (![self builds:r]) { return NO; } if (![[self of:@"building 11 programs"] isOpen:self.slack]) { break; } }
+    MutableString *again = [MutableString string];
+    for (UInteger go = 0; go < 3; go++) {
+        String *said = [Measured said:[String stringWithFormat:@"%@/race%@", [Shell quoted:r.out], [again copy]] in:r.out]; if (said.length == 0) { Log(@"the race did not come to its end"); return NO; }
+        for (String *l in [said componentsSeparatedByString:@"\n"]) {
+            Array<String *> *f = [l componentsSeparatedByString:@"\t"]; if (f.count != 8) { Log(@"what is this? %@", l); return NO; }
+            Case *c = [self of:f[0]]; if (![f[7] isEqualToString:@"same"]) { c.isWrong = YES; }
+            MutableArray<double> *times = [MutableArray array]; for (UInteger i = 1; i < 7; i++) { [times addObject:[f[i] isEqualToString:@"-"] ? 0.0 : [f[i] doubleValue]]; }
+            [c note:times];
+        }
+        [again setString:@""]; for (UInteger i = 1; i < self.cases.count; i++) { Case *c = self.cases[i]; if ([c isOpen:self.slack]) { [again appendFormat:@" %@", [Shell quoted:c.name]]; } }
+        if (again.length == 0) { break; }
+    }
+    return YES;
+}
+- (int)tell:(String *)folder
+{
+    Array<String *> *rivals = [Speed rivals]; MutableArray<String *> *bad = [MutableArray array]; BOOL anyWrong = NO; MutableArray<BOOL> *present = [MutableArray array]; for (UInteger i = 0; i < 5; i++) { [present addObject:NO]; }
+    double load = [[Measured said:@"uptime | sed 's/.*averages*: *//; s/[, ].*//'" in:folder] doubleValue]; double cores = [[Measured said:@"getconf _NPROCESSORS_ONLN" in:folder] doubleValue];
+    if (load > cores / 2.0) { Log(@"The machine is busy (load %.1f): losses may be its fault. Try again when it is quiet.", load); }
+    Log(@"Wyve's time by that of the others: below 1, Wyve is faster. `*` is lost, `!` known and lost, `~` repeats and does not count");
+    MutableString *head = [[Measured left:@"" to:32] mutableCopy]; for (String *o in rivals) { [head appendString:[Measured right:o to:9]]; } Log(@"%@", [head copy]);
+    for (Case *c in self.cases) {
+        MutableString *row = [[Measured left:c.name to:32] mutableCopy];
+        for (UInteger i = 0; i < 5; i++) {
+            if (c.others[i] == 0.0) { [row appendString:[Measured left:@"" to:9]]; continue; }
+            present[i] = YES; String *ratio = [Measured right:[String stringWithFormat:@"%.2f", c.own[i] / c.others[i]] to:8]; String *key = i == 0 ? c.name : [String stringWithFormat:@"%@ / %@", c.name, rivals[i]];
+            Verdict v = [c verdict:i slack:self.slack]; [row appendString:ratio]; if ([c repeats]) { [row appendString:@"~"]; continue; }
+            [row appendString:v == Lost ? @"*" : v == Owed ? @"!" : @" "];
+            if (v == Lost) { [bad addObject:[@"LOST: " stringByAppendingString:key]]; }
+            if (v == Paid) { [bad addObject:[String stringWithFormat:@"WON: %@. Take it out of debts.json", key]]; }
+        }
+        if (c.isWrong) { anyWrong = YES; [bad addObject:[@"WRONG RESULT: " stringByAppendingString:c.name]]; }
+        Log(@"%@", [row copy]);
+    }
+    for (String *o in self.owed) {
+        BOOL isThere = NO; UInteger whose = 0;
+        for (UInteger i = 1; i < 5; i++) { if ([o hasSuffix:[@" / " stringByAppendingString:rivals[i]]]) { whose = i; } }
+        for (Case *c in self.cases) { String *key = whose == 0 ? c.name : [String stringWithFormat:@"%@ / %@", c.name, rivals[whose]]; if ([key isEqualToString:o]) { isThere = YES; } }
+        if (!isThere && present[whose]) { [bad addObject:[o stringByAppendingString:@": in debts.json, and there is no such case"]]; }
+    }
+    for (String *b in bad) { Log(@"%@", b); }
+    if (bad.count == 0) { if (self.owed.count > 0) { Log(@"nothing lost, %zu known", self.owed.count); } else { Log(@"nothing lost"); } }
+    return (self.isReport ? anyWrong : bad.count > 0) ? 1 : 0;
+}
+@end
+
+int main(void)
+{
+    Speed *s = [[Speed alloc] init]; s.cases = [MutableArray array]; s.slack = 0.05; UInteger n = [ProcessInfo argumentCount];
+    String *first = n > 1 ? [ProcessInfo argumentAtIndex:1] : @""; s.isReport = n == 2 && [first isEqualToString:@"--report"];
+    if (n == 3 && [first isEqualToString:@"--slack"]) { s.slack = [[ProcessInfo argumentAtIndex:2] doubleValue] / 100.0; }
+    else if (n > 1 && !s.isReport) { Log(@"usage: wyvec run bench/race/speed.wyv [-- --slack PERCENT | --report]"); return 2; }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    [s readDebts:[Measured said:@"echo \"$(uname -s)-$(uname -m)\"" in:folder]];
+    Racers *r = [Racers in:@"." wyvec:[Measured setting:@"WYVEC" or:@"build/wyvec"] out:folder]; int code = [s race:r] ? [s tell:folder] : 1;
+    [Shell remove:folder]; return code;
+}

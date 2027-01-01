@@ -1,0 +1,5 @@
+# loop metadata
+== build 0 examples/saxpy.wyv
+-- gives
+1+ !{!"llvm.loop.vectorize.enable"}
+none enable", i1

@@ -43,6 +43,8 @@
 + (void)withArguments:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 + (void)withRanges:(MutableArray<Token> *)ts into:(MutableArray<Token> *)out;
 + (void)enumNames:(Array<Token> *)ts into:(MutableArray<String *> *)names ends:(MutableArray<UInteger> *)ends;
+/// Where the statement ends that begins at `i`: a loop, a `switch` or an `if` with what belongs to it, or anything up to its `;`
++ (UInteger)endOf:(Array<Token> *)ts at:(UInteger)i;
 + (UInteger)closedSwitch:(Array<Token> *)ts at:(UInteger)i names:(Array<String *> *)names ends:(Array<UInteger> *)ends;
 + (void)withEnds:(Array<Token> *)ts names:(Array<String *> *)names ends:(Array<UInteger> *)ends into:(MutableArray<Token> *)out;
 @end
@@ -300,10 +302,30 @@
         [ends addObject:names.count];
     }
 }
++ (UInteger)endOf:(Array<Token> *)ts at:(UInteger)i
+{
+    UInteger j = i; BOOL isHead = YES;
+    while (isHead && j < ts.count) {
+        // `do` has nothing in parentheses, and its `while (…);` holds no `break`
+        isHead = [ts[j] isWord:@"do"]; if (isHead) { j += 1; continue; }
+        isHead = ([ts[j] isWord:@"for"] || [ts[j] isWord:@"while"] || [ts[j] isWord:@"switch"] || [ts[j] isWord:@"if"]) && [Scan is:@"(" in:ts at:j + 1];
+        if (!isHead) { continue; }
+        int deep = 0; j += 1;
+        while (j < ts.count) { if ([Scan opens:ts[j]]) { deep += 1; } if ([Scan closes:ts[j]]) { deep -= 1; } j += 1; if (deep == 0) { break; } }
+    }
+    int deep = 0;
+    while (j < ts.count) {
+        if ([Scan opens:ts[j]]) { deep += 1; }
+        if ([Scan closes:ts[j]]) { deep -= 1; if (deep <= 0 && [ts[j] isSymbol:@"}"]) { return j; } }
+        if (deep == 0 && [ts[j] isSymbol:@";"]) { return j; }
+        j += 1;
+    }
+    return j;
+}
 /// Where the `switch` at `i` opens, if it is one of these, or the number of all tokens
 + (UInteger)closedSwitch:(Array<Token> *)ts at:(UInteger)i names:(Array<String *> *)names ends:(Array<UInteger> *)ends
 {
-    int deep = 0; UInteger none = ts.count; UInteger open = none; UInteger last = 0; MutableArray<String *> *cases = [MutableArray array];
+    int deep = 0; UInteger none = ts.count; UInteger open = none; UInteger last = 0; UInteger within = 0; MutableArray<String *> *cases = [MutableArray array];
     for (UInteger j = i + 1; j < ts.count; j++) {
         if ([Scan opens:ts[j]]) { if (deep == 0 && [ts[j] isSymbol:@"{"]) { open = j; } deep += 1; }
         if ([Scan closes:ts[j]]) { deep -= 1; }
@@ -327,7 +349,9 @@
             }
             return none;
         }
-        if ([ts[j] isWord:@"break"] || [ts[j] isWord:@"default"]) { return none; }
+        // a `break` in a loop leaves only that, and a `switch` in this one has its own
+        if (j >= within && ([ts[j] isWord:@"for"] || [ts[j] isWord:@"while"] || [ts[j] isWord:@"do"] || [ts[j] isWord:@"switch"])) { within = [Scan endOf:ts at:j]; }
+        if (j >= within && ([ts[j] isWord:@"break"] || [ts[j] isWord:@"default"])) { return none; }
         if ([ts[j] isWord:@"return"]) { last = j; }
         if (deep == 1 && [ts[j] isWord:@"case"]) {
             if (![Scan hasWord:ts at:j + 1] || ![Scan is:@":" in:ts at:j + 2]) { return none; }

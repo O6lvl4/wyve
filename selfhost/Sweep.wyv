@@ -454,6 +454,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 @property BOOL note;
 @property BOOL wide;
 @property BOOL factors;
+/// Whether a sum adds the number of the round, which is small enough only if `.until` is
+@property BOOL places;
 /// What the notes start with, and what is asked of them at the end
 @property (strong) MutableArray<Code *> *starts;
 @property (strong) MutableArray<Code *> *ends;
@@ -491,7 +493,11 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 - (Val *)calmLong:(Val *)e;
 - (Val *)calmTimes:(Val *)e;
 - (Val *)calmPoint:(Val *)e;
+- (Val *)calmFit:(Val *)e;
 - (BOOL)isLongSum:(Code *)c;
+/// Is it the number of the round?
+- (BOOL)isRound:(Val *)e;
++ (BOOL)is:(Limits)r within:(Limits)few;
 - (MutableArray<Code *> *)body:(Array<Code *> *)all brought:(Array<String *> *)brought;
 - (MutableArray<Code *> *)statement:(Code *)c brought:(Array<String *> *)brought;
 - (MutableArray<Code *> *)fork:(Code *)c brought:(Array<String *> *)brought;
@@ -733,6 +739,9 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
             if (t == IntNumber && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == IntNumber && [Swept intOf:k.bits] != 0 && [Swept intOf:k.bits] != -1) {
                 Val *a = [self calm:e.parts[0]]; return a ? [Swept int:e.op of:a and:k] : nil;
             }
+            if (isWide && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == t && k.bits != 0 && !(t == Int64Number && k.bits == UINT64_MAX)) {
+                Val *a = [self calm:e.parts[0]]; return a ? [Swept make:t op:e.op of:a and:k] : nil;
+            }
             if (isPoint) { return [self calmParts:e]; }
             switch (e.op) { case WrapAdd: case WrapSub: case WrapMul: case BitAnd: case BitOr: case BitXor: case Least: case Most: return [self calmParts:e]; default: return nil; }
         }
@@ -754,7 +763,10 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
             if (isPoint && (to == IntNumber || to == Int64Number || to == UInt32Number || to == UInt64Number || to == ByteNumber) && !goesBack && self.big.length == 0) { return [self calmPoint:e]; }
             BOOL fine = (t == ByteNumber || t == IntNumber) && (to == IntNumber || to == Int64Number || to == FloatNumber || to == DoubleNumber);
             fine = fine || (t == ByteNumber && (to == UInt32Number || to == UInt64Number)) || (t == UInt32Number && (to == Int64Number || to == UInt64Number)) || (t == FloatNumber && to == DoubleNumber);
-            return fine ? [self calmParts:e] : nil;
+            // the number of the round, once it is asked to be small
+            fine = fine || (self.places && t == UInt64Number && to == Int64Number && [self isRound:e.parts[0]]);
+            if (fine) { return [self calmParts:e]; }
+            return !goesBack && self.big.length == 0 ? [self calmFit:e] : nil;
         }
         default: return nil;
     }
@@ -863,16 +875,52 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     Val *held = [Val make:MathVal type:f]; held.name = @"#held"; [held.parts addObject:x];
     return [Val from:f to:t of:held];
 }
-/// `s += e` in 64 bits, with an `e` that is an `int` or less
+/// A whole number in a type that may be too small for it. What fits is from 0 to 2^k - 1, once the least is taken away from it, so all of them fit just if none has a
+/// higher bit: that is one `|` in each round, and one question at the end.
+- (Val *)calmFit:(Val *)e
+{
+    Number t = e.type; Number to = e.to; BOOL isInt = t == IntNumber;
+    if (!isInt && t != Int64Number && t != UInt32Number && t != UInt64Number) { return nil; }
+    if (to != ByteNumber && to != IntNumber && to != Int64Number && to != UInt32Number && to != UInt64Number) { return nil; }
+    Val *x = [self calm:e.parts[0]];
+    if (!x) { return nil; }
+    x = [self named:t of:x]; UInt64 far = to == ByteNumber ? 255 : to == IntNumber ? 2147483647 : to == UInt32Number ? 4294967295 : INT64_MAX; Val *from = x;
+    if (t == Int64Number && to == IntNumber) { from = [self named:t of:[Swept make:t op:WrapAdd of:x and:[Swept number:t is:2147483648]]]; far = 4294967295; }
+    // what is not below 0 fits in a type without a sign that is as large, and the other way round
+    if (isInt && to != ByteNumber) { far = 2147483647; }
+    if (t == UInt32Number && to != ByteNumber) { far = to == IntNumber ? 2147483647 : 4294967295; }
+    String *note = [String stringWithFormat:@".fits.%d.%llu", (int)t, far]; Val *most = [Swept number:t is:(isInt || t == UInt32Number ? 4294967295 : UINT64_MAX) ^ far]; Val *none = [Swept number:t is:0];
+    Code *start = [Code set:t name:note to:none]; self.notes += 1;
+    if (![self starts:start]) {
+        [self.starts addObject:start]; Val *high = [Swept make:t op:BitAnd of:[Val var:t name:note] and:most];
+        [self.ends addObject:[Swept when:[Val compare:t with:NotEqual of:high and:none] then:@[[Swept stop]] otherwise:@[]]];
+    }
+    [self note:t name:note with:from];
+    // the mask changes nothing if it fits, and tells LLVM so
+    BOOL isLess = !(t == Int64Number && to == IntNumber) && (to == ByteNumber || to == IntNumber || to == Int64Number || (to == UInt32Number && !isInt));
+    if (t == Int64Number && to == IntNumber) { x = [Swept make:t op:WrapSub of:[Swept make:t op:BitAnd of:from and:[Swept number:t is:far]] and:[Swept number:t is:2147483648]]; }
+    return [Val from:t to:to of:isLess ? [Swept make:t op:BitAnd of:x and:[Swept number:t is:far]] : x];
+}
+- (BOOL)isRound:(Val *)e { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:self.i]; }
++ (BOOL)is:(Limits)r within:(Limits)few
+{
+    return !(r.least.isHuge || r.most.isHuge || [Edges is:r.least below:few.least] || [Edges is:few.most below:r.most]);
+}
+/// `s += e` in 64 bits, with an `e` that is an `int` or less, or the number of the round
 - (BOOL)isLongSum:(Code *)c
 {
     Val *v = c.values[0]; Val *e = [Swept addedTo:c.name by:v]; Learnt *none = [[Learnt alloc] init];
     if (!e || v.type != c.type || ![self isSet:c.name]) { return NO; }
-    Limits r = [Spans of:e known:none]; Limits few = [Spans from:[Edges minus:(UInt64)1 << 32] to:[Edges of:(UInt64)1 << 32]];
-    if (r.least.isHuge || r.most.isHuge || [Edges is:r.least below:few.least] || [Edges is:few.most below:r.most]) { return NO; }
+    Limits few = [Spans from:[Edges minus:(UInt64)1 << 32] to:[Edges of:(UInt64)1 << 32]];
+    if (![Sweep is:[Spans of:e known:none] within:few]) {
+        // the number of the round is, if there are no more rounds than that, which is asked once
+        [none put:self.i type:UInt64Number in:[Spans from:[Edges of:0] to:[Edges of:(UInt64)1 << 32]]];
+        if (![Sweep is:[Spans of:e known:none] within:few]) { return NO; }
+        self.places = YES;
+    }
     // `Wrap` is what is left of `Add` where it is known not to go over. For a count there is still something to win; the rest would be what this pass
     // made itself
-    return e.kind == LitVal ? v.op == Add || (e.bits >= 1 && e.bits <= 3) : e.kind == ConvVal && v.op == Add;
+    return e.kind == LitVal ? v.op == Add || (e.bits >= 1 && e.bits <= 3) : (e.kind == ConvVal || [self isRound:e]) && v.op == Add;
 }
 - (MutableArray<Code *> *)body:(Array<Code *> *)all brought:(Array<String *> *)brought
 {

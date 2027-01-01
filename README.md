@@ -12,7 +12,7 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The compiler is [written in Wyve](selfhost/README.md) and builds itself. A second one, in [Rattle](rattle/README.md), is held against it, and a part of that one is proven:
+The compiler is [written in Wyve](selfhost/README.md) and builds itself. The first one, in [Rattle](rattle/README.md), was held against it up to 0.8.1, and a part of that one is proven:
 [what is, and what is not](#what-is-proven-and-what-is-not).
 
 ```objc
@@ -142,7 +142,9 @@ How to build it from its sources, with the release before, is in [`selfhost/`](s
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
-names another place, or none if it is empty. When they take up more than 2 GB, the oldest go. `WYVE_CPU=native` compiles for this machine only; use clang
+names another place, or none if it is empty. When they take up more than 2 GB, the oldest go. `run` and `exe` keep the
+program as well, and take it from there as long as its files, the options, `wyvec`, clang and the variables that they read
+are the same. Not kept are programs with packages, `@link`, `--static` or `--debug`. `WYVE_CPU=native` compiles for this machine only; use clang
 20 or later for speed.
 
 From Rust, the compiler is a library: [`rust/`](rust/README.md).
@@ -167,7 +169,8 @@ Proven of the compiler in Rattle, about the meaning of the source and for all in
   about Rattle's intermediate representation, and does not cover the part that calls C.
 
 Not proven, but tested: everything about functions, among it that they never leave live memory; the
-lowering of kernels and functions; the optimizer; and that the compiler in Wyve does what the one in Rattle does.
+lowering of kernels and functions; the optimizer; and that the compiler in Wyve does what the one in Rattle does,
+which was compared up to 0.8.1.
 
 Trusted: Rattle, the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
 from other languages keeping the contracts. `wyvec oracle` compares the machine code with the

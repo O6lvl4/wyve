@@ -1,0 +1,132 @@
+// A program that is there already: `wyvec exe` and `wyvec run` leave it in the cache with all that it was made from, and take it from there as long as
+// nothing of that is different. What is not sure is made again.
+
+#import "Files.wyv"
+#import "Host.wyv"
+#import "Cutting.wyv"
+#import "Paths.wyv"
+#import "scripts/Shell.wyv"
+
+/// Texts one after the other, each with its length before it, so that it does not matter what is in them. This is how far they were read: who reads has the
+/// whole, as what an object has is copied to take a part of it, and the program is in there too.
+@interface TextRow : Object
+@property UInteger at;
+/// Was there something else than a text with its length?
+@property BOOL isBroken;
++ (void)put:(String *)text into:(MutableString *)out;
+- (String *)next:(String *)t;
+@end
+@implementation TextRow
++ (void)put:(String *)text into:(MutableString *)out { [out appendFormat:@"%zu\n", text.length]; [out appendString:text]; [out appendString:@"\n"]; }
+- (String *)next:(String *)t
+{
+    UInteger k = self.at; UInteger n = 0; UInteger digits = 0;
+    while (k < t.length && t[k] >= '0' && t[k] <= '9' && digits < 12) { n = n * 10 + (UInteger)(t[k] - '0'); k += 1; digits += 1; }
+    if (self.isBroken || digits == 0 || k >= t.length || t[k] != '\n' || n >= t.length - k - 1) { self.isBroken = YES; return @""; }
+    k += 1; if (t[k + n] != '\n') { self.isBroken = YES; return @""; }
+    self.at = k + n + 1; return [t substringWithRange:MakeRange(k, n)];
+}
+@end
+
+@interface Unchanged : Object
+@property (copy) String *cache;
+/// The command and the machine: what has to be the same besides the files
+@property (copy) String *asked;
+/// What `clang --version` says
+@property (copy) String *clang;
+/// For its files in the cache. The same command has the same name, so an edit does not leave the former program behind.
+@property (copy) String *name;
+/// `nil` if nothing can be kept here. `command`: what the program depends on besides the files and the machine
++ (Unchanged *)cache:(String *)cache command:(Array<String *> *)command;
+/// Puts the program at `place` if it was made before from the very same. NO if it has to be made; then nothing was changed or said.
+- (BOOL)giveTo:(String *)place;
+/// Is the record about the files as they are now, and would the same ones be found?
+- (BOOL)holds:(TextRow *)record in:(String *)all;
+/// Keeps `program`, which was just made of these files, if it depends on nothing else, and then moves it to `place`. NO if it cannot be there.
+/// `folder` is for what is on the way.
+- (BOOL)keep:(String *)program of:(Loader *)files in:(String *)folder at:(String *)place;
+/// What clang, the linker and this compiler read of the environment
++ (Array<String *> *)settings;
++ (String *)isFile;
+@end
+@implementation Unchanged
++ (Array<String *> *)settings
+{
+    return @[@"PATH", @"WYVE_CLANG", @"WYVE_CPU", @"WYVE_AVAILABLE", @"WYVE_SME", @"WYVE_SCAN", @"WYVE_ASK", @"WYVE_SCATTER", @"WYVE_GATHER", @"WYVE_PIECE", @"WYVE_OWN", @"WYVE_ALSO",
+        @"SDKROOT", @"DEVELOPER_DIR", @"TOOLCHAINS", @"MACOSX_DEPLOYMENT_TARGET", @"CPATH", @"C_INCLUDE_PATH", @"LIBRARY_PATH", @"LD_LIBRARY_PATH", @"LD_RUN_PATH", @"LD_PRELOAD",
+        @"COMPILER_PATH", @"GCC_EXEC_PREFIX", @"CCC_OVERRIDE_OPTIONS", @"CLANG_CONFIG_FILE_SYSTEM_DIR", @"CLANG_CONFIG_FILE_USER_DIR", @"ZERO_AR_DATE", @"SOURCE_DATE_EPOCH"];
+}
++ (Unchanged *)cache:(String *)cache command:(Array<String *> *)command
+{
+    // with the library in a folder, that may change as well
+    if (cache.length == 0 || [Host sources].length > 0) { return nil; }
+    String *folder = [Shell folder]; if (folder.length == 0) { return nil; }
+    // the time of the last change of a file cannot be set back, so a file that was replaced or written to is another one
+    MutableString *s = [MutableString string]; String *own = [Host ownPath];
+    [s appendFormat:@"{ %@ --version && echo ' of this compiler' && { set -- %@ \"$(command -v %@)\" \"$(command -v ld)\"; echo \"$@\"; uname -a; ",
+        [Host compiler], [Shell quoted:own], [Host compiler]];
+    [s appendString:@"if [ -r /proc/cpuinfo ]; then stat -L -c '%s %y %z %i' \"$@\"; sed '/^$/q' /proc/cpuinfo | grep -E '^(vendor_id|cpu family|model|flags|Features|CPU)'; else stat -L -f '%z %Fm %Fc %i' \"$@\"; sysctl -n machdep.cpu.brand_string hw.optional.arm.FEAT_SME2; fi; env | grep '^WYVE_'; true; }; }"];
+    String *said = [Host output:[s copy] in:folder]; [File removeItemAtPath:[folder stringByAppendingString:@"/said"]]; [File removeItemAtPath:folder];
+    Array<String *> *parts = [said componentsSeparatedByString:@" of this compiler\n"]; if (parts.count != 2) { return nil; }
+    MutableString *all = [MutableString string]; for (String *x in command) { [TextRow put:x into:all]; }
+    String *here = [Host realOf:@"."]; if (here.length == 0) { return nil; }
+    [TextRow put:here into:all]; [TextRow put:said into:all];
+    for (String *n in [Unchanged settings]) { Result<String *> *v = [Environment valueForName:n]; [TextRow put:v.ok ? [@"=" stringByAppendingString:v.value] : @"" into:all]; }
+    Unchanged *u = [[Unchanged alloc] init]; u.cache = cache; u.asked = [all copy]; u.clang = parts[0]; u.name = [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:u.asked], u.asked.length];
+    return u;
+}
+- (BOOL)holds:(TextRow *)record in:(String *)all
+{
+    // the name is only a hash
+    if (![[record next:all] isEqualToString:self.asked]) { return NO; }
+    Result<Integer> *n = [[record next:all] parseInteger]; if (!n.ok) { return NO; }
+    MutableArray<String *> *folders = [MutableArray array];
+    for (Integer i = 0; i < n.value; i++) {
+        String *shown = [record next:all]; String *real = [record next:all]; String *text = [record next:all]; if (record.isBroken) { return NO; }
+        if (![[Host realOf:shown] isEqualToString:real]) { return NO; }
+        Result<String *> *now = [String stringWithContentsOfFile:shown]; if (!now.ok) { return NO; } if (![now.value isEqualToString:text]) { return NO; }
+        // some systems find it by another spelling, which an import does not take
+        if (i > 0) {
+            Result<Array<String *> *> *there = [File contentsOfDirectoryAtPath:[Path parent:shown or:@"."]]; if (!there.ok) { return NO; }
+            if (![there.value containsObject:[Path name:shown]]) { return NO; }
+        }
+        // none of them was in a package
+        String *up = [Path parent:real or:@""];
+        while (up.length > 0 && ![folders containsObject:up]) {
+            if ([File fileExistsAtPath:[Path join:up with:@"Package.wyv"]]) { return NO; }
+            [folders addObject:up]; up = [Path parent:up or:@""];
+        }
+    }
+    return YES;
+}
+- (BOOL)giveTo:(String *)place
+{
+    // one file, so that a record and another program never come together: the record, the sum of the program, and the program
+    String *kept = [String stringWithFormat:@"%@/%@.made", self.cache, self.name];
+    Result<String *> *all = [String stringWithContentsOfFile:kept]; if (!all.ok) { return NO; }
+    TextRow *record = [[TextRow alloc] init]; if (![self holds:record in:all.value]) { return NO; }
+    UInteger k = record.at; while (k < all.value.length && all.value[k] != '\n') { k += 1; }
+    String *sum = [all.value substringWithRange:MakeRange(record.at, k - record.at)]; if (sum.length == 0 || sum.length > 64) { return NO; }
+    // beside it and then renamed: a program that runs is not written into
+    return [Shell run:[String stringWithFormat:@"{ p=%@; %@ && t=\"$p.$$.tmp\" && { tail -c +%zu %@ > \"$t\" && [ \"$(cksum < \"$t\")\" = %@ ] && chmod +x \"$t\" && mv -f \"$t\" \"$p\" || { rm -f \"$t\"; false; }; }; } 2>/dev/null",
+        [Shell quoted:place], [Unchanged isFile], k + 2, [Shell quoted:kept], [Shell quoted:sum]]];
+}
+/// Is there nothing at `$p`, or a file? What is none, such as `/dev/null`, is left to the linker.
++ (String *)isFile { return @"[ ! -L \"$p\" ] && { [ ! -e \"$p\" ] || [ -f \"$p\" ]; }"; }
+- (BOOL)keep:(String *)program of:(Loader *)files in:(String *)folder at:(String *)place
+{
+    MutableString *all = [MutableString string]; [TextRow put:self.asked into:all]; UInteger n = 0;
+    for (Source *f in files.files) { if ([f.real hasPrefix:@"/"]) { n += 1; } }
+    [TextRow put:[String stringWithFormat:@"%zu", n] into:all];
+    // as they were read, whatever has happened to them since
+    for (Source *f in files.files) { if ([f.real hasPrefix:@"/"]) { [TextRow put:f.shown into:all]; [TextRow put:f.real into:all]; [TextRow put:f.text into:all]; } }
+    String *record = [folder stringByAppendingString:@"/record"]; MutableString *s = [MutableString string]; [s appendFormat:@"p=%@; m=%@; ", [Shell quoted:place], [Shell quoted:program]];
+    // a package may be anywhere, and a new file in its folder counts
+    if (files.packages.count == 0 && [[all copy] writeToFile:record]) {
+        [s appendFormat:@"{ c=%@; t=\"$c/%@.$$.tmp\"; [ -d \"$c\" ] || mkdir -p \"$c\"; { cat %@ && cksum < \"$m\" && cat \"$m\"; } > \"$t\" && mv -f \"$t\" \"$c/%@.made\" || rm -f \"$t\"; } 2>/dev/null; ",
+            [Shell quoted:self.cache], self.name, [Shell quoted:record], self.name];
+    }
+    [s appendFormat:@"{ %@ && mv -f \"$m\" \"$p\"; } 2>/dev/null", [Unchanged isFile]];
+    return [Shell run:[s copy]];
+}
+@end

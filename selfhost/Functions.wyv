@@ -15,6 +15,7 @@
 #import "Giving.wyv"
 #import "Looping.wyv"
 #import "Matrix.wyv"
+#import "AtOnce.wyv"
 
 /// What is checked, besides what is in the `Context`
 @interface Subject : Object
@@ -31,6 +32,8 @@
 /// `nil` after a mistake
 - (Fun *)check:(Subject *)a;
 /// The steps of `check:`. Those that give NO have said why, or something is not written yet. First: nothing here is for kernels alone.
+/// Does it ask for eight rounds at once: see `AtOnce`?
+- (BOOL)isInLanes;
 - (BOOL)isNoKernel;
 /// The parameters as what is in reach
 - (void)enter:(Subject *)a;
@@ -173,10 +176,11 @@
     if ((f.isTask || f.isHere) && ![self isSmall:f]) { return nil; }
     return [self holds:f of:body each:each at:a.line] ? f : nil;
 }
+- (BOOL)isInLanes { Contracts *k = self.sig.contracts; return k.vectorizes && k.width == 8 && k.interleave == 0 && k.accel == NoAccel && !k.airborne && k.limits.count == 0; }
 - (BOOL)isNoKernel
 {
     Contracts *k = self.sig.contracts; Shape *shape = self.shape;
-    if (k.vectorizes || k.airborne || k.limits.count > 0) {
+    if ((k.vectorizes && ![self isInLanes]) || k.airborne || k.limits.count > 0) {
         BOOL inRows = NO;
         for (Fields *r in shape.structs) { BOOL isColumns = NO; for (String *c in self.program.columnar) { if ([c isEqualToString:r.type]) { isColumns = YES; } } if (!isColumns) { inRows = YES; } }
         [self cannot:@"@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
@@ -200,7 +204,9 @@
             UInteger star = [Plainly star:b.second];
             if ([b.second isEqualToString:p.name] || (star > 0 && ([[b.second substringToIndex:star] isEqualToString:p.name] || [[b.second substringFromIndex:star + 1] isEqualToString:p.name]))) { isLength = YES; }
         }
-        [self.seen declare:p.name type:p.number free:!isLength && ![p.name containsString:@"."]];
+        // inside of the library what a program hands it as a `UInt64` is as its other numbers
+        Number own = p.number == WideNumber && [a.interface hasPrefix:@"Wyve$"] ? UInt64Number : p.number;
+        [self.seen declare:p.name type:own free:!isLength && ![p.name containsString:@"."]];
     }
     for (Fields *r in shape.structs) {
         BOOL isValue = NO;
@@ -277,7 +283,7 @@
     f.givesArray = self.sig.gift == NumberArray ? self.sig.number : self.sig.gift == StringGiven ? ByteNumber : NoNumber;
     [f.also addObjectsFromArray:shape.also]; f.hasEffect = k.hasEffect; [f.reads addObjectsFromArray:k.reads]; [f.writes addObjectsFromArray:k.writes];
     [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line; f.accel = (UInt64)(int)k.accel; f.peak = k.peak; f.peakSize = k.peakSize; f.peakLine = k.peakLine;
-    f.isTask = k.isTask; f.task = k.task; f.isHere = k.isHere;
+    f.isTask = k.isTask; f.task = k.task; f.isHere = k.isHere; f.inLanes = [self isInLanes];
 }
 - (BOOL)isSmall:(Fun *)f
 {
@@ -294,6 +300,11 @@
     Contracts *k = self.sig.contracts;
     if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return NO; }
     if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return NO; }
+    // a copy with marks is for `wyvec why`, after the program itself was asked
+    if (f.inLanes && ![self isMarked]) {
+        MutableArray<String *> *why = [MutableArray array]; Fun *g = [AtOnce of:f why:why];
+        if (!g) { [self wrong:@"the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for" note:why[0]]; return NO; }
+    }
     if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel] code:@"WVN081"]; return NO; }
     if (k.peak > 0 || k.peakLine > 0) {
         self.line = k.peakLine;

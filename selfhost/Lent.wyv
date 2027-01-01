@@ -1,0 +1,142 @@
+// An array in a struct is no array of its own, so what cannot be done to it there, such as sorting it by a block, is done to a copy that is then put
+// back. The pass `Lending` does this in methods, and `Unblock` in the body of a block, which is only read there.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+#import "Holds.wyv"
+
+/// An argument that is such an array: which one, the variable that it is in, the path from there, and the subscripts
+@interface Lent : Object
+@property UInteger place;
+@property (copy) String *head;
+@property (copy) String *path;
+@property (strong) MutableArray<Expr *> *ways;
+- (instancetype)init;
+@end
+@implementation Lent
+- (instancetype)init { self.head = @""; self.path = @""; self.ways = [MutableArray array]; return self; }
+@end
+
+@interface Lender : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+@property UInteger count;
+/// Is `g[0]` lent as well? Outside of blocks another pass does that.
+@property BOOL lendsRows;
++ (BOOL)isSingle:(String *)type;
+- (String *)end:(String *)x ways:(UInteger)ways;
+- (Lent *)lent:(Expr *)e of:(String *)of place:(UInteger)place;
+- (Stmt *)borrow:(Lent *)l of:(String *)of as:(String *)t line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Stmt *)sorted:(Stmt *)s;
+/// Only `[p.xs sortUsingComparator:…]` and `[g[0] sortUsingComparator:…]`, in the body of a block that becomes the method `sig` of `name`: the rest of it is done once it is one
++ (void)sorts:(Array<Stmt *> *)body of:(Sig *)sig to:(String *)name in:(Flat *)p out:(MutableArray<Stmt *> *)out;
+- (void)sorts:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Lender
++ (BOOL)isSingle:(String *)type { return ![type hasPrefix:@"[]"] && ![type hasPrefix:@"dictionary "]; }
+/// The type at the end of a way, which has so many subscripts. Empty: it does not have that many.
+- (String *)end:(String *)x ways:(UInteger)ways
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope; UInteger left = ways;
+    if (![scope knows:parts[0]]) { return @""; }
+    String *type = [scope held:parts[0]];
+    if (![Lender isSingle:type]) {
+        if (left == 0) { return @""; }
+        left -= 1;
+        type = [type hasPrefix:@"[]"] ? [type substringFromIndex:2] : [Holds valueIn:[type substringFromIndex:11]];
+    }
+    for (UInteger k = 1; k < parts.count; k++) {
+        if ([type hasPrefix:@"["]) {
+            if (left == 0) { return @""; }
+            left -= 1; type = [Ways held:type];
+        }
+        type = [Holds typed:parts[k] in:type of:self.program];
+        if (type.length == 0) { return @""; }
+    }
+    return left == 0 ? type : @"";
+}
+/// The array of `of` in a struct that `e` is, if that can grow, or nil. With an empty `of` it can hold anything.
+- (Lent *)lent:(Expr *)e of:(String *)of place:(UInteger)place
+{
+    Lent *l = [[Lent alloc] init]; String *x = e.name; l.place = place;
+    if (e.kind != VarExpr) {
+        Way *w = [Ways of:e];
+        if (!w) { return nil; }
+        x = w.name; l.ways = w.subscripts;
+    }
+    String *head = [Walk head:x];
+    BOOL isRow = head.length == x.length;
+    if (isRow && !(self.lendsRows && l.ways.count == 1)) { return nil; }
+    String *type = [self end:x ways:l.ways.count]; l.head = head; l.path = isRow ? @"" : [x substringFromIndex:head.length + 1];
+    BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"]; BOOL fits = NO;
+    if ([of isEqualToString:@"Wyve$String"]) { fits = isTexts; }
+    else { fits = [type isEqualToString:[String stringWithFormat:@"[+%@]", of]] || [type isEqualToString:[@"[+" stringByAppendingString:of]]; }
+    return fits ? l : nil;
+}
+/// `out` gets what makes `t` a copy of such an array, and what puts it back comes back. Nil: it cannot be copied.
+- (Stmt *)borrow:(Lent *)l of:(String *)of as:(String *)t line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; BOOL isKeyed = [[scope held:l.head] hasPrefix:@"dictionary "]; MutableArray<Expr *> *ways = [MutableArray array];
+    // each subscript is worked out once
+    for (UInteger j = 0; j < l.ways.count; j++) {
+        Expr *i = l.ways[j]; BOOL isPlain = i.kind == IntExpr || i.kind == TextExpr || (i.kind == VarExpr && ![i.name containsString:@"."]);
+        if (isPlain) { [ways addObject:i]; continue; }
+        if (j == 0 && isKeyed) { [self.program unsupported:@"a key that is worked out, for an array that is copied and put back: put the key in a variable first" line:line]; return nil; }
+        self.count += 1;
+        String *x = [String stringWithFormat:@"at$l%llu", (UInt64)self.count];
+        [out addObject:[Ways place:x of:i line:line]]; [ways addObject:[Ways variable:x]];
+    }
+    String *x = l.path.length == 0 ? l.head : [String stringWithFormat:@"%@.%@", l.head, l.path]; Expr *from = [Ways variable:x];
+    if (ways.count > 0) { from = [Holds way:x with:ways in:scope of:self.program]; if (!from) { return nil; } }
+    Expr *copy = from.kind == VarExpr ? [Expr call:from.name selector:@"mutableCopy"] : [Expr send:@"mutableCopy" to:from];
+    [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:of] name:t of:copy line:line]];
+    if (ways.count == 0) { return [Stmt set:x to:[Ways variable:t] line:line]; }
+    Expr *at = ways[0];
+    if (ways.count > 1) { at = [Expr call:@"#inside" selector:@""]; for (Expr *i in ways) { [at.parts addObject:i]; } }
+    return [[[Stmt make:AssignStmt name:x line:line] with:at] with:[Ways variable:t]];
+}
+/// `[p.xs sort]`, and `[v[i].xs sortUsingComparator:^(…) { … }]`. Nil for anything else
+- (Stmt *)sorted:(Stmt *)s
+{
+    Expr *e = s.exprs[0]; UInteger line = s.line;
+    if ((e.kind != CallExpr && e.kind != SendExpr) || ![e.selector hasPrefix:@"sort"]) { return nil; }
+    Expr *to = e.kind == CallExpr ? [Ways variable:e.name] : e.parts[0]; String *x = to.name; UInteger many = 0;
+    if (to.kind != VarExpr) { Way *w = [Ways of:to]; if (!w) { return nil; } x = w.name; many = w.subscripts.count; }
+    String *type = [self end:x ways:many]; BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
+    if (!isTexts && ![type hasPrefix:@"[+"]) { return nil; }
+    String *of = isTexts ? @"Wyve$String" : [Ways held:type]; Lent *l = [self lent:to of:of place:0];
+    if (!l) { return nil; }
+    // strings are put in order where they are
+    if (isTexts && [e.selector isEqualToString:@"sort"]) { return nil; }
+    self.count += 1;
+    String *t = [String stringWithFormat:@"lent$%llu", (UInt64)self.count]; Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line];
+    Stmt *back = [self borrow:l of:of as:t line:line out:all.body];
+    if (!back) { return nil; }
+    Expr *call = [Expr call:t selector:e.selector];
+    for (UInteger k = e.kind == SendExpr ? 1 : 0; k < e.parts.count; k++) { [call.parts addObject:e.parts[k]]; }
+    [all.body addObject:[Stmt doing:call line:line]]; [all.body addObject:back];
+    return all;
+}
++ (void)sorts:(Array<Stmt *> *)body of:(Sig *)sig to:(String *)name in:(Flat *)p out:(MutableArray<Stmt *> *)out
+{
+    // apart from the names that `run:` gives later in the same method
+    Lender *l = [[Lender alloc] init]; l.program = p; l.count = 1000000; l.lendsRows = YES; l.scope = [Holds passed:sig to:name];
+    [l sorts:body out:out];
+}
+- (void)sorts:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        if (self.program.mistakes.count > 0) { return; }
+        if (s.kind == DoStmt) { Stmt *all = [self sorted:s]; if (all) { [out addObject:all]; continue; } }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+        [self sorts:s.body out:new.body]; [self sorts:s.other out:new.other];
+        [out addObject:new]; [Holds after:s in:scope];
+    }
+    [scope forget:known];
+}
+@end

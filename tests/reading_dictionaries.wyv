@@ -1,4 +1,4 @@
-// Dictionaries that a method only reads, and the order of one by its strings. Tested by `reading dictionaries` in test.py.
+// Dictionaries that a method only reads, and the order of one by its strings.
 @interface P : Struct
 @property int k;
 @property String *s;

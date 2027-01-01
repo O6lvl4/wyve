@@ -1,0 +1,120 @@
+# sums in lanes
+== begins
+// reduce.wyv — sum of a float array.
+//
+// Vectorizing a float reduction reorders additions, which changes the
+// result. C makes you reach for -ffast-math, for a whole file, and then the
+// result depends on the machine. In Wyve it is a contract on one method, and
+// it says which order: width times interleave lanes, 64 here, are added up
+// side by side, then half to half. So the result is the same on every CPU.
+//
+// The schedule below was found by `wyvec tune`, not written by hand:
+// LLVM's own cost model picks vf 8 / ic 4 here; the search measured
+// width 16 / interleave 4 at 1.42x faster (i7-7700, AVX2). A schedule
+// nobody wrote, pinned as a contract so it can never silently rot.
+
+@interface Reduce
+
+@effect(reads(x))
+@bounds(x: n)
+== ends
+    }
+    return acc;
+}
+
+@end
+== check 1 a.wyv
+@fp(reassoc)
+@vectorize(require, width: 16, interleave: 4)
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n;
+
+@end
+
+@implementation Reduce
+
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n
+{
+    float acc = 0.0f;
+    for (UInteger i = 0; i < n; i++) {
+        acc = x[i];
+-- gives
+error: @fp(reassoc) is for a loop that only adds up, `for (…) { sum += …; }`, and `sum:count:` has none
+  --> @/a.wyv:27
+== check 1 a.wyv
+@fp(reassoc)
+@vectorize(require, width: 16, interleave: 4)
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n;
+
+@end
+
+@implementation Reduce
+
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n
+{
+    float acc = 0.0f;
+    for (UInteger i = 0; i < n; i++) {
+        acc += x[i] * acc;
+-- gives
+error: @fp(reassoc) is for a loop that only adds up, `for (…) { sum += …; }`, and `sum:count:` has none
+  --> @/a.wyv:27
+== check 3 a.wyv
+@fp(fast)
+@vectorize(require, width: 16, interleave: 4)
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n;
+
+@end
+
+@implementation Reduce
+
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n
+{
+    float acc = 0.0f;
+    for (UInteger i = 0; i < n; i++) {
+        acc += x[i];
+-- gives
+unsupported: @fp(fast) is not implemented yet
+  --> @/a.wyv:18
+== check 3 a.wyv
+@fp(reassoc)
+@vectorize(require, width: 16, interleave: 4)
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n;
+
+@end
+
+@implementation Reduce
+
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n
+{
+    float acc = 0.0f;
+    for (UInteger i = 1; i < n; i++) {
+        acc += x[i];
+-- gives
+unsupported: with @fp(reassoc), a loop that does not go from 0 to `i < n`
+  --> @/a.wyv:31
+== check 1 a.wyv
+@fp(reassoc)
+@vectorize(require, width: 1024, interleave: 4)
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n;
+
+@end
+
+@implementation Reduce
+
++ (float)sum:(const float *restrict)x
+       count:(UInteger)n
+{
+    float acc = 0.0f;
+    for (UInteger i = 0; i < n; i++) {
+        acc += x[i];
+-- gives
+error: @fp(reassoc) with 4096 lanes, which is the width times the interleaving: at most 1024
+  --> @/a.wyv:20

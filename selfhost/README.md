@@ -1,7 +1,11 @@
 # The compiler in Wyve
 
 This is `wyvec`, since 0.7.0: from the text of a program to LLVM IR, and all commands. [`main.wyv`](main.wyv) is where it begins. It was carried over from the
-one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) to be compared with.
+one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) as it is.
+
+Up to 0.8.1 CI held the two against each other. Now the one in Wyve goes on alone, and `rattle/` gets no more changes. What is said below of comparing is how it was
+carried over; those scripts are still there, and differ where the one in Wyve has changed since. The small programs that they compared are kept with what became of
+them, in [`kept.txt`](kept.txt): `wyvec exe selfhost/scripts/kept.wyv -o kept && ./kept <wyvec> [1/6 | --write]`.
 
 ## Building it
 
@@ -45,6 +49,7 @@ $ wyvec run selfhost/scripts/build.wyv --release -- wyvec out/wyvec
 | [`Declarations.wyv`](Declarations.wyv) | the same file: what stands outside of methods, from `@interface` to `main` |
 | [`Flat.wyv`](Flat.wyv) | `Program` in [`program.rt`](../rattle/wyve/src/program.rt), which the passes work on, and how it is written down and read back |
 | [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) | what many passes use: `way_of`, `with_field`, `declare`, `renamed_all`, `any_expr` and the like |
+| [`Bindings.wyv`](Bindings.wyv) | nothing there: a number for each declaration of a method, and which one each use of a name means. No pass uses it yet; [`scripts/bindings.wyv`](scripts/bindings.wyv) tests it |
 | [`passes/`](passes) | the passes of [`flatten.rt`](../rattle/wyve/src/flatten.rt), a file for each |
 
 [`scripts/compare.wyv`](scripts/compare.wyv) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
@@ -67,7 +72,7 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, `constant
 After the parser about forty passes make a program simpler, one after the other (`settled` and `unfolded` in `flatten.rt`). Each is written and compared by itself, so
 they can be written in any order, and by several people: `dump stage PASS,PASS… FOLDER FILE…` writes down each program as it was before and after a pass, the pass in Wyve
 is run on what was before, and has to make of it what is after, down to the mistakes. `surfaced` looks names up in a second program, which is written down behind the first. [`scripts/stages.wyv`](scripts/stages.wyv) does that with all programs, with the small ones in
-`small.txt`, which `test.py` once gave to the compiler ([`scripts/collect.wyv`](scripts/collect.wyv)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
+`small.txt`, which the tests once gave to the compiler ([`scripts/collect.wyv`](scripts/collect.wyv)), with those in `aimed.txt` and other files `aimed-….txt`, which are written for the passes, and with those with a word changed. A pass that none of them is changed by has not been compared, and that is an error.
 
 To write one:
 
@@ -82,7 +87,6 @@ To write one:
 
 Shared by several passes are [`Walk.wyv`](Walk.wyv), [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv), [`Holds.wyv`](Holds.wyv) and [`Subscripts.wyv`](Subscripts.wyv).
 
-What changes a pass in Rattle changes the one here, too, if there is one. What changes their order changes `stages.rt`.
 
 ## The type check
 
@@ -97,7 +101,7 @@ and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top
 of the comparison:
 [`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
-[`Emitted.wyv`](Emitted.wyv) writes the text of a checked function for LLVM, before the optimizer: what `flow.rt` and the first half of `emit.rt` do. `funs.py` holds that against
+[`Emitted.wyv`](Emitted.wyv) writes the text of a checked function for LLVM, before the optimizer: what `flow.rt` and the first half of `emit.rt` do. [`scripts/funs.wyv`](scripts/funs.wyv) holds that against
 `<n>.typed.text`. [`EmittedKernel.wyv`](EmittedKernel.wyv) does the same for kernels. [`EmittedScan.wyv`](EmittedScan.wyv) writes searches on vectors, as `emit_scan.rt` does. [`Waiting.wyv`](Waiting.wyv) cuts tasks where they wait. [`Products.wyv`](Products.wyv) has what is done for products of matrices, and [`EmittedProducts.wyv`](EmittedProducts.wyv) spells it for vectors and for a matrix unit. They leave out what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
 
 [`Assembled.wyv`](Assembled.wyv) puts the text of a module together, with what it needs of the parts of the language that are written in LLVM's words, and [`Cutting.wyv`](Cutting.wyv) cuts a
@@ -127,6 +131,7 @@ arrays so that nothing in its rounds can stop the program, and LLVM can do sever
 - [`Sweeping.wyv`](Sweeping.wyv) has the loops: what is asked before one, and how sums, searches, and loops that go down or by two are written.
 - [`Bounding.wyv`](Bounding.wyv) is for places that are asked about once, as the largest they can be is known.
 - [`Nests.wyv`](Nests.wyv) is for rows: short ones that are added up, and those that are nothing but one long row. [`Placed.wyv`](Placed.wyv) finds where the largest number is.
+  [`RowSums.wyv`](RowSums.wyv) is for tables on Arm, whose rows are added up by one function.
 - [`Packing.wyv`](Packing.wyv) takes sixteen rounds at a time by a function whose name says what it does, as `wyve_packed_x0_x1_add`. [`Worded.wyv`](Worded.wyv) finds the words, and
   [`EmittedPacked.wyv`](EmittedPacked.wyv) and [`EmittedPlaces.wyv`](EmittedPlaces.wyv) write the functions.
 - [`Signs.wyv`](Signs.wyv) comes last: a place that a number with a sign says is asked about once.

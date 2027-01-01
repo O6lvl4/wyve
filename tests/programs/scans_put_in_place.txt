@@ -1,0 +1,8 @@
+# scans put in place
+== build 0 tests/scan.wyv
+-- gives
+all define …_near…( |  alwaysinline 
+none define …_stopIn… alwaysinline 
+none define …_differenceOf… alwaysinline 
+1+ define …_stopIn
+1+ define …_differenceOf

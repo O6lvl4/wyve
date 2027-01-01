@@ -25,6 +25,9 @@ const MANY_ARRAYS: usize = 4;
 /// With so many to go it is worth it. To ask the processor takes as long whatever was done, and to ask each time as long as it takes
 /// for that: so what is quick by itself, and what is done four at a time, has to be more. Measured on an M4 at 32 to 256.
 pub fn enough(how: &str) -> u64 {
+    if how.starts_with(FIELDS) {
+        return 64;
+    }
     let steps = steps_in(how);
     match kind_of(how) {
         Number::Int64 if steps == 1 && !how.ends_with(WHOLE) => ENOUGH_LONG,
@@ -72,8 +75,14 @@ const SIZES: &str = "sizes";
 const SIZES_BESIDE: &str = "sizes_beside";
 const SIZES_LONG: &str = "sizes_long";
 const SIZES_BESIDE_LONG: &str = "sizes_beside_long";
-/// The sum of a run of numbers with 64 bits, and 2^62 more, if all are from -2^32 to 2^32, and else 2^63: see `tall.ll`
+/// The sum of a run of numbers with 64 bits, and 2^62 more, if all are from -2^31 to 2^31, and else 2^63: see `tall.ll`
 pub const TALL: &str = "tall";
+/// The sum of a run of `int`s and 2^31 more, or 2^32 if one of the sums on the way was far from 0; and the same of long numbers, with 2^62
+/// and 2^63: see `calm.ll`. On x86, which has no mark
+pub const CALM: &str = "calm";
+pub const TALL_CALM: &str = "tall_calm";
+/// Before the word for how the numbers that count compare with another one, which has to fit as well: see `tall_some.ll`
+const TALL_SOME: &str = "tall_s";
 /// The same for the products of two arrays: see `tall_dot.ll`
 pub const TALL_DOT: &str = "tall_dot";
 /// Before the words for numbers that are no `int`s: of 64 bits, or without a sign. These only add and take away
@@ -82,14 +91,59 @@ const UNSIGNED: &str = "unsigned";
 /// The word for a number with a point, of as many bits, as a whole one. If it does not fit, or is no number, Arm sets another mark
 pub const WHOLE: &str = "whole";
 
+/// Before the words for the fields of structs that are all `int`s: `fields4_to0_x0_x2_add_to1_x1_x3_add` is `p.x += p.vx; p.y += p.vy;`, where a
+/// struct has four. After `to0` come the words for what is stored in the first one.
+const FIELDS: &str = "fields";
+
+/// How many fields there are, and the words for each that is stored.
+pub fn in_fields(how: &str) -> Option<(usize, Vec<(usize, String)>)> {
+    let (many, words) = how.strip_prefix(FIELDS)?.split_once('_')?;
+    let mut all: Vec<(usize, Vec<&str>)> = Vec::new();
+    for w in words.split('_') {
+        match w.strip_prefix("to").and_then(|k| k.parse::<usize>().ok()) {
+            Some(k) => all.push((k, Vec::new())),
+            None => all.last_mut()?.1.push(w),
+        }
+    }
+    Some((many.parse::<usize>().ok()?, all.into_iter().map(|(k, w)| (k, w.join("_"))).collect()))
+}
+
+pub fn fields_name(many: usize, all: &[(usize, String)]) -> String {
+    let each: Vec<String> = all.iter().map(|(k, w)| format!("to{k}_{w}")).collect();
+    format!("{FIELDS}{many}_{}", each.join("_"))
+}
+
+/// Which of the arrays that it reads it writes to as well.
+pub fn fields_set(how: &str) -> Vec<usize> {
+    in_fields(how).map_or(Vec::new(), |f| f.1.into_iter().map(|x| x.0).collect())
+}
+
 /// Before the words for groups: `by3_x0_x1_add_x2_add` adds up three numbers, and the next three for the next. There is one array, of
 /// which `x1` is the second number of each group.
 pub fn in_groups(by: u64, how: &str) -> String {
     format!("by{by}_{how}")
 }
 
+/// Before the words where some of the arrays are one, a few places from each other: `near.0.0.0.1.0.2_x0_x1_sub_x2_add` says that `x1` is `x0` from
+/// the next place on, and `x2` from the one after that. So what one vector reads for `x2` is there already for `x0` of the next. LLVM would not see that: to it, what leaves a mark
+/// may change memory as well.
+pub fn in_one(near: &[(usize, u64)], how: &str) -> String {
+    let all: String = near.iter().map(|(of, by)| format!(".{of}.{by}")).collect();
+    format!("near{all}_{how}")
+}
+
+/// Which array each is, and how far on in it. Empty: each is an array of its own.
+pub fn near_in(how: &str) -> Vec<(usize, u64)> {
+    let Some((all, _)) = how.strip_prefix("near.").and_then(|x| x.split_once('_')) else { return Vec::new() };
+    let numbers: Vec<u64> = all.split('.').map(|x| x.parse().unwrap_or(0)).collect();
+    numbers.chunks(2).map(|x| (x[0] as usize, x[1])).collect()
+}
+
 /// How many are in a group, 1 if there are none, and the words after that.
 pub fn groups_of(how: &str) -> (usize, &str) {
+    if how.starts_with("near.") {
+        return (1, how.split_once('_').map_or(how, |x| x.1));
+    }
     for by in 2..=4usize {
         if let Some(words) = how.strip_prefix(&format!("by{by}_")) {
             return (by, words);
@@ -170,9 +224,54 @@ pub fn size_of_all(t: Number, all: &[u64]) -> u64 {
         all.iter().fold(1, |most, x| most.max((*x as u32 as i32).unsigned_abs() as u64))
     }
 }
+/// Those that compare so: `sgt` for the numbers above it. There is none for equal ones, of which nobody needs the sum.
+pub fn tall_some(op: Op) -> Option<String> {
+    let how = match op {
+        Op::Gt => "gt",
+        Op::Ge => "ge",
+        Op::Lt => "lt",
+        Op::Le => "le",
+        _ => return None,
+    };
+    Some(format!("{TALL_SOME}{how}"))
+}
+
+pub fn is_tall(how: &str) -> bool {
+    how == TALL || how == TALL_DOT || how == TALL_CALM || how.starts_with(TALL_SOME)
+}
+
+/// What `calm` and `tall_calm` give.
+pub fn sum_of_calm(xs: &[i64], long: bool) -> u64 {
+    let (lanes, far) = if long { (16, 1i128 << 57) } else { (32, 1i128 << 25) };
+    let many = xs.len() / lanes * lanes;
+    // one more for what is left over
+    let mut sums = vec![0i128; lanes + 1];
+    for (k, x) in xs.iter().enumerate() {
+        let s = &mut sums[if k < many { k % lanes } else { lanes }];
+        *s += *x as i128;
+        if *s < -far || *s >= far {
+            return if long { 1 << 63 } else { 1 << 32 };
+        }
+    }
+    (sums.iter().sum::<i128>() + if long { 1 << 62 } else { 1 << 31 }) as u64
+}
+
+/// What `tall_some` gives.
+pub fn sum_of_tall_some(how: &str, xs: &[u64], k: u64) -> u64 {
+    let k = k as i64;
+    let counts = |x: i64| match &how[TALL_SOME.len()..] {
+        "gt" => x > k,
+        "ge" => x >= k,
+        "lt" => x < k,
+        _ => x <= k,
+    };
+    let all: Vec<u64> = xs.iter().map(|x| if counts(*x as i64) { *x } else { 0 }).collect();
+    if sum_of_tall(&[k as u64]) == 1 << 63 || sum_of_tall(xs) == 1 << 63 { 1 << 63 } else { sum_of_tall(&all) }
+}
+
 /// What `tall` gives.
 pub fn sum_of_tall(xs: &[u64]) -> u64 {
-    let small = |x: &u64| *x as i64 >= -(1 << 32) && (*x as i64) < 1 << 32;
+    let small = |x: &u64| *x as i64 >= -(1 << 31) && (*x as i64) < 1 << 31;
     if xs.iter().all(small) { xs.iter().fold(1 << 62, |s, x| s.wrapping_add(*x)) } else { 1 << 63 }
 }
 /// What `tall_dot` gives, for factors that are small for sure.
@@ -267,7 +366,7 @@ pub fn kind_of(how: &str) -> Number {
     match groups_of(how).1.split_once('_') {
         Some((MOST | LEAST | SIZES, "long")) | Some((SIZES, "beside_long")) | Some((LONG, _)) => Number::Int64,
         Some((UNSIGNED, _)) => Number::UInt32,
-        _ if how == TALL || how == TALL_DOT => Number::Int64,
+        _ if is_tall(how) => Number::Int64,
         Some((MOST | LEAST, "double")) => Number::Double,
         Some((MOST | LEAST, "float")) => Number::Float,
         _ => T,
@@ -287,7 +386,7 @@ pub fn place_name(more: bool, t: Number) -> Option<String> {
 }
 
 pub fn is_place(how: &str) -> bool {
-    how == MOST || how == LEAST || kind_of(how) != T && how != TALL && how != TALL_DOT && of_others(how).is_none()
+    how == MOST || how == LEAST || kind_of(how) != T && !is_tall(how) && of_others(how).is_none()
 }
 
 /// Where the first of the largest `xs` is, times 2^32, and that number, or 2^64 - 1 if none is larger than `than`. The same for the least.
@@ -591,6 +690,8 @@ struct Lines {
     /// The marks of Arm that matter: of what does not fit when it is added, or as a whole number
     marks: u64,
     arm: bool,
+    /// Which array each is, and how far on in it: see `in_one`
+    near: Vec<(usize, u64)>,
     n: usize,
     /// How many are taken by one instruction
     each: usize,
@@ -773,6 +874,19 @@ impl Lines {
         self.set(&format!("load {v}, ptr {at}, align {}", self.size()))
     }
 
+    /// The vector number `k` of the array `x`, from `%i0` on or from another such name. `had` is what was read of arrays that are one.
+    fn read(&mut self, x: usize, i: &str, k: usize, had: &mut Vec<((usize, u64), String)>) -> String {
+        let Some((of, by)) = self.near.get(x).copied() else { return self.loaded_at(&format!("%x{x}"), &format!("%{i}{k}")) };
+        let place = (of, (k * self.each) as u64 + by);
+        if let Some(v) = had.iter().find(|h| h.0 == place) {
+            return v.1.clone();
+        }
+        let on = self.set(&format!("add i64 %{i}0, {}", place.1));
+        let v = self.loaded_at(&format!("%x{of}"), &on);
+        had.push((place, v.clone()));
+        v
+    }
+
     /// The first number of each of some groups from `%i + k` on, the second of each, and so on: `ld3` and its like do that at once.
     fn group(&mut self, x: &str, i: &str, by: usize) -> Vec<String> {
         let (ty, all) = (self.ty(), vector(self.each * by, self.ty()));
@@ -799,11 +913,23 @@ fn fours(k: i32) -> String {
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
+    if how == CALM || how == TALL_CALM {
+        return String::from(crate::sources::calm(arm || x86, how == TALL_CALM));
+    }
     if is_sizes(how) {
         return sizes(how);
     }
+    if let Some(wide) = crate::windows::width_of(how) {
+        return crate::windows::function(wide, arm);
+    }
+    if how == crate::table::TABLE {
+        return String::from(crate::sources::table(arm));
+    }
     if how == TALL {
         return String::from(crate::sources::tall(arm));
+    }
+    if how.starts_with(TALL_SOME) {
+        return crate::sources::tall_some(arm, &how["tall_".len()..]);
     }
     if how == TALL_DOT {
         return String::from(crate::sources::tall_dot(arm));
@@ -814,10 +940,13 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     if is_place(how) {
         return place_of_others(how);
     }
+    if let Some((many, all)) = in_fields(how) {
+        return field_rounds(how, many, &all, arm);
+    }
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
     let arm = arm && few.is_none() && span.is_none();
-    let mut w = Lines { out: String::new(), of: kind_of(how), marks: if how.split('_').any(|w| w == WHOLE) { 134217729 } else { 134217728 }, arm, n: 0, mark: 0, span: None, each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
+    let mut w = Lines { out: String::new(), of: kind_of(how), marks: if how.split('_').any(|w| w == WHOLE) { 134217729 } else { 134217728 }, arm, n: 0, mark: 0, span: None, near: near_in(how), each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
     let words: Vec<&str> = few.or(span).or(of_others(how)).unwrap_or(groups_of(how).1).split('_').collect();
     let by = groups_of(how).0;
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
@@ -861,12 +990,94 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     w.out
 }
 
+/// Sixteen structs at a time: all numbers of each field together, as `ld4` gives them, and all fields are written as they were or as they become.
+/// If something does not fit it has to stop, as what it was worked out from is written over.
+fn field_rounds(how: &str, many: usize, all: &[(usize, String)], arm: bool) -> String {
+    let mut w = Lines { out: String::new(), of: T, marks: 134217728, arm, n: 0, mark: 0, span: None, near: near_in(how), each: 4 };
+    let held = all.iter().flat_map(|(_, s)| s.split('_')).filter_map(|w| w.strip_prefix('c').and_then(|k| k.parse::<usize>().ok())).max().map_or(0, |k| k + 1);
+    let xs: String = (0..many).map(|k| format!("ptr %x{k}, ")).collect();
+    let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
+    w.out.push_str(&format!("\ndefine internal i64 @wyve_packed_{how}({xs}{cs}i64 %n) nounwind alwaysinline {{\nstart:\n"));
+    if !arm {
+        for k in 0..MARKS {
+            w.line(&format!("%mark{k} = alloca {V}, align 32"));
+            w.line(&format!("store {V} {NONE}, ptr %mark{k}, align 32"));
+        }
+    }
+    let mut with = Vec::new();
+    for k in 0..held {
+        let one = w.set(&format!("insertelement {V} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {V} {one}, {V} poison, {V} zeroinitializer")));
+    }
+    w.begin("first");
+    // as in `rounds`, the last sixteen are worked out before anything is written
+    w.label("first");
+    w.line("%e0 = sub i64 %n, 16");
+    for k in 1..4 {
+        w.line(&format!("%e{k} = add nuw i64 %e0, {}", 4 * k));
+    }
+    let last = sixteen_structs(&mut w, many, all, "e", &with);
+    w.line("%some = icmp ne i64 %e0, 0");
+    w.line("br i1 %some, label %loop, label %rest");
+    w.label("loop");
+    w.line("%i0 = phi i64 [ 0, %first ], [ %next, %loop ]");
+    for k in 1..4 {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    }
+    let gives = sixteen_structs(&mut w, many, all, "i", &with);
+    structs_stored(&mut w, &gives, "i");
+    w.line("%next = add nuw i64 %i0, 16");
+    w.line("%more = icmp ult i64 %next, %e0");
+    w.line("br i1 %more, label %loop, label %rest");
+    w.label("rest");
+    structs_stored(&mut w, &last, "e");
+    let odd = w.end();
+    w.line(&format!("%said = zext i1 {odd} to i64"));
+    w.line("ret i64 %said");
+    w.out.push_str("}\n");
+    w.out
+}
+
+/// All fields of sixteen structs, four of each at a time.
+fn sixteen_structs(w: &mut Lines, many: usize, all: &[(usize, String)], i: &str, with: &[String]) -> Vec<Vec<String>> {
+    (0..4).map(|k| {
+        let xs = w.group("%x0", &format!("%{i}{k}"), many);
+        let mut gives = xs.clone();
+        for (to, words) in all.iter() {
+            let words: Vec<&str> = words.split('_').collect();
+            gives[*to] = four(w, &words, &xs, with);
+        }
+        gives
+    }).collect()
+}
+
+/// Writes them, one struct after the other: LLVM takes `st4` and its like for that.
+fn structs_stored(w: &mut Lines, all: &[Vec<String>], i: &str) {
+    for (k, xs) in all.iter().enumerate() {
+        let many = xs.len();
+        let numbers = |n: usize| (0..n).map(|k| format!("i32 {k}")).collect::<Vec<String>>().join(", ");
+        // one vector with all of them, and then in the order of the structs
+        let mut one = w.set(&format!("shufflevector {V} {}, {V} {}, <8 x i32> <{}>", xs[0], xs[1], numbers(8)));
+        if many > 2 {
+            let more = w.set(&format!("shufflevector {V} {}, {V} {}, <8 x i32> <{}>", xs[2], xs.get(3).map_or("poison", |x| x.as_str()), numbers(8)));
+            one = w.set(&format!("shufflevector <8 x i32> {one}, <8 x i32> {more}, <{} x i32> <{}>", 4 * many, numbers(4 * many)));
+        }
+        let whole = vector(4 * many, "i32");
+        let order: Vec<String> = (0..4 * many).map(|j| format!("i32 {}", j % many * 4 + j / many)).collect();
+        let r = w.set(&format!("shufflevector {whole} {one}, {whole} poison, {whole} <{}>", order.join(", ")));
+        let from = w.set(&format!("mul i64 %{i}{k}, {many}"));
+        let at = w.set(&format!("getelementptr inbounds i32, ptr %x0, i64 {from}"));
+        w.line(&format!("store {whole} {r}, ptr {at}, align 4"));
+    }
+}
+
 /// What becomes of sixteen elements, from `%i0` on or from another such name. All are read before one is written, as they may be the same.
 fn sixteen(w: &mut Lines, words: &[&str], arrays: usize, by: usize, i: &str, with: &[String]) -> Vec<String> {
     let mut gives = Vec::new();
+    let mut had = Vec::new();
     for k in 0..16 / w.each {
         let at = format!("%{i}{k}");
-        let xs: Vec<String> = if by > 1 { w.group("%x0", &at, by) } else { (0..arrays).map(|x| w.loaded_at(&format!("%x{x}"), &at)).collect() };
+        let xs: Vec<String> = if by > 1 { w.group("%x0", &at, by) } else { (0..arrays).map(|x| w.read(x, i, k, &mut had)).collect() };
         gives.push(four(w, words, &xs, with));
     }
     gives
@@ -1162,6 +1373,10 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
                     "sub" => w.asked(true, &a, &b),
                     "min" => w.intrinsic("smin", &a, &b),
                     "max" => w.intrinsic("smax", &a, &b),
+                    "div" if shifts(words, at).is_some() => {
+                        let by = w.all_of(shifts(words, at).unwrap_or(0));
+                        w.set(&format!("ashr {v} {a}, {by}"))
+                    }
                     word => {
                         let op = match word {
                             "wadd" => "add",
@@ -1179,6 +1394,15 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
         }
     }
     all.pop().unwrap_or(String::new())
+}
+
+/// `k8_div_k0_max`: how far to the right instead of the division. They differ by 1 below 0, and there the larger of the two is that `0`, or more. Else
+/// the division takes an instruction more, or two.
+fn shifts(words: &[&str], at: usize) -> Option<i32> {
+    let number = |k: usize| words.get(k).and_then(|w| w.strip_prefix('k')).and_then(|w| w.parse::<u32>().ok()).filter(|k| *k < 1 << 31);
+    let by = number(at.checked_sub(1)?)?;
+    number(at + 1)?;
+    if by > 1 && by.is_power_of_two() && words.get(at + 2) == Some(&"max") { Some(by.trailing_zeros() as i32) } else { None }
 }
 
 fn dot_rounds(w: &mut Lines) {

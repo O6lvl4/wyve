@@ -7,6 +7,13 @@
 #import "Parser.wyv"
 #import "Statements.wyv"
 
+/// The functions that `Data.wyv` calls as if they were of C, and wyvec has: see `base64_x86.ll`
+@interface Declared
++ (BOOL)isOwnPart:(String *)symbol;
+@end
+@implementation Declared
++ (BOOL)isOwnPart:(String *)symbol { return [@[@"wyve_base64_to", @"wyve_base64_from", @"wyve_sha256", @"wyve_crc32c"] containsObject:symbol]; }
+@end
 /// What the attributes of a property say: is it `readonly`, is it `strong`, and which word said how it is held, on which line
 @interface Traits : Struct
 @property BOOL locked;
@@ -252,7 +259,7 @@
     if (t.kind != TextToken) { [self wrong:@"@symbol takes the name of a function of C: `@symbol(\"write\")`" line:line]; }
     for (UInteger i = 0; i < t.text.length; i++) { if (![Letters isInWord:t.text[i]]) { fits = NO; } }
     if (!fits) { [self wrong:[String stringWithFormat:@"`%@` is no name of a function of C", t.text] line:line]; }
-    if ([t.text isEqualToString:@"main"] || [t.text hasPrefix:@"wyve_"]) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", t.text] line:line]; }
+    if ([t.text isEqualToString:@"main"] || ([t.text hasPrefix:@"wyve_"] && ![Declared isOwnPart:t.text])) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", t.text] line:line]; }
     c.symbol = t.text;
 }
 /// The name of a library of C, in the brackets of `@link("sqlite3")`. It goes to the linker as `-lsqlite3`.
@@ -496,8 +503,21 @@
         if ([of hasPrefix:@"["]) { [self unsupported:@"an array of arrays in an `Object`" line:line]; }
         // `copy` is what is done anyway with an array that comes from a variable
         f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", reads ? @"fixv$" : @"vals$", of];
+    } else if (([n isEqualToString:@"Wyve$Dictionary"] || [n isEqualToString:@"Wyve$MutableDictionary"]) && [self is:@"<" on:1]) {
+        [self skip:1];
+        String *of = [self holds:YES];
+        UInteger comma = 0; while (comma + 1 < of.length && !(of[comma] == ',' && of[comma + 1] == ' ')) { comma += 1; }
+        // the key of a dictionary with numbers for keys goes before what it holds
+        String *by = @""; if (comma + 1 < of.length) { by = [[of substringToIndex:comma] stringByAppendingString:@"$by$"]; of = [of substringFromIndex:comma + 2]; }
+        if ([of hasPrefix:@"["] || ([of hasPrefix:@"Wyve$"] && [of containsString:@"_"])) { [self unsupported:@"a dictionary of arrays in an `Object`" line:line]; }
+        f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Dictionary"] ? @"keyw$" : @"keyv$", [by stringByAppendingString:of]];
+    } else if (([n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) && [self is:@"<" on:1]) {
+        [self skip:1];
+        String *member = [self member:n]; UInteger comma = 0; while (comma < member.length && member[comma] != ',') { comma += 1; }
+        String *by = comma < member.length ? [[member substringToIndex:comma] stringByAppendingString:@"$by$"] : @"";
+        f.of = [String stringWithFormat:@"%@ %@%@$member", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Set"] ? @"keyw$" : @"keyv$", by];
     } else {
-        if ([self is:@"*" on:1] || [self is:@"<" on:1]) { [self unsupported:@"a dictionary in an `Object`" line:line]; }
+        if ([self is:@"*" on:1] || [self is:@"<" on:1]) { [self unsupported:[String stringWithFormat:@"a `%@` in an `Object`", n] line:line]; }
         if (how.length > 0) { [self wrong:@"`strong` and `weak` are for objects, and this is a value" line:line]; }
         UInteger before = out.count;
         [self fieldLine:out];
@@ -1100,6 +1120,7 @@
         else { [self wrong:[String stringWithFormat:@"a `CLibrary` has no properties: `%@` is a set of functions", n] line:line]; }
     }
     for (Sig *s in all.sigs) {
+        if ([Declared isOwnPart:s.contracts.symbol] && ![n isEqualToString:@"Wyve$Parts"]) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", s.contracts.symbol] line:s.line]; }
         [self checkC:s object:object];
         if (s.isMethod && [s.selector isEqualToString:@"dealloc"] && s.gift == NothingGiven) { closes = YES; }
     }

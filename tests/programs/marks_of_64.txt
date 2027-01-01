@@ -1,0 +1,229 @@
+# marks of 64
+== run 0 a.wyv
+@interface M
+@bounds(a: n, b: n)
++ (UInt64)plain0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
++ (UInteger)bits:(UInt64)m;
+@end
+@implementation M
++ (UInt64)plain0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"') { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"') { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"') { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] >= 127 || a[i] == c) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] >= 127 || a[i] == c) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] >= 127 || a[i] == c) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] <= b[i] || a[i] > 200) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] <= b[i] || a[i] > 200) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] <= b[i] || a[i] > 200) { m |= (UInt64)1 << i; } } return m; }
++ (UInteger)bits:(UInt64)m { UInteger k = 0, last = 0; while (m != 0) { UInteger at = (UInteger)__builtin_ctzll(m); if (k > 0 && at <= last) { return 1000; } last = at; k += 1; m &= m - 1; } return k; }
+@end
+int main(void) { Byte xs[200], ys[200]; for (UInteger i = 0; i < 200; i++) { xs[i] = (Byte)((i * 37 + i / 7) % 256); ys[i] = i % 3 == 0 ? xs[i] : (Byte)(i % 251); }
+    UInteger bad = 0, all = 0; UInt64 w = 0;
+    for (UInteger p = 0; p < 130; p++) { for (UInteger n = 0; n <= 64; n++) { w = [M plain0:xs + p and:ys + p with:9 count:n]; bad += [M wide0:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near0:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain1:xs + p and:ys + p with:9 count:n]; bad += [M wide1:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near1:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain2:xs + p and:ys + p with:9 count:n]; bad += [M wide2:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near2:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain3:xs + p and:ys + p with:9 count:n]; bad += [M wide3:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near3:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain4:xs + p and:ys + p with:9 count:n]; bad += [M wide4:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near4:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w];  } }
+    Log(@"%zu %zu", bad, all); return 0; }
+-- gives
+0 542469
+== build 0 a.wyv
+@interface M
+@bounds(a: n, b: n)
++ (UInt64)plain0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n)
++ (UInt64)plain4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInt64)wide4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInt64)near4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n;
++ (UInteger)bits:(UInt64)m;
+@end
+@implementation M
++ (UInt64)plain0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"') { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"') { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near0:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"') { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near1:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == '"' || a[i] == '\\' || a[i] < 32) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] >= 127 || a[i] == c) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] >= 127 || a[i] == c) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near2:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] >= 127 || a[i] == c) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near3:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)plain4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] <= b[i] || a[i] > 200) { m += (UInt64)1 << i; } } return m; }
++ (UInt64)wide4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] <= b[i] || a[i] > 200) { m |= (UInt64)1 << i; } } return m; }
++ (UInt64)near4:(const Byte *)a and:(const Byte *)b with:(Byte)c count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] <= b[i] || a[i] > 200) { m |= (UInt64)1 << i; } } return m; }
++ (UInteger)bits:(UInt64)m { UInteger k = 0, last = 0; while (m != 0) { UInteger at = (UInteger)__builtin_ctzll(m); if (k > 0 && at <= last) { return 1000; } last = at; k += 1; m &= m - 1; } return k; }
+@end
+int main(void) { Byte xs[200], ys[200]; for (UInteger i = 0; i < 200; i++) { xs[i] = (Byte)((i * 37 + i / 7) % 256); ys[i] = i % 3 == 0 ? xs[i] : (Byte)(i % 251); }
+    UInteger bad = 0, all = 0; UInt64 w = 0;
+    for (UInteger p = 0; p < 130; p++) { for (UInteger n = 0; n <= 64; n++) { w = [M plain0:xs + p and:ys + p with:9 count:n]; bad += [M wide0:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near0:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain1:xs + p and:ys + p with:9 count:n]; bad += [M wide1:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near1:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain2:xs + p and:ys + p with:9 count:n]; bad += [M wide2:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near2:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain3:xs + p and:ys + p with:9 count:n]; bad += [M wide3:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near3:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w]; w = [M plain4:xs + p and:ys + p with:9 count:n]; bad += [M wide4:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; bad += [M near4:xs + p and:ys + p with:9 count:n] != w ? 1 : 0; all += [M bits:w];  } }
+    Log(@"%zu %zu", bad, all); return 0; }
+-- gives
+10+ bitcast <64 x i1>
+== check 1 a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i + 1] == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { return 0; }
+-- gives
+error[WVN081]: scan required, but these are not the loops of one
+  --> @/a.wyv:6
+note: @bounds(a: n, b: n) on arrays of Byte, and no more than this, with one or more tests:
+note:   for (UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }
+note:   or with `||` in place of each `&&`, and
+note:   return n;
+note: or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`
+== check 1 a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[0] == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { return 0; }
+-- gives
+error[WVN081]: scan required, but these are not the loops of one
+  --> @/a.wyv:6
+note: @bounds(a: n, b: n) on arrays of Byte, and no more than this, with one or more tests:
+note:   for (UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }
+note:   or with `||` in place of each `&&`, and
+note:   return n;
+note: or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`
+== check 1 a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (i == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { return 0; }
+-- gives
+error[WVN081]: scan required, but these are not the loops of one
+  --> @/a.wyv:6
+note: @bounds(a: n, b: n) on arrays of Byte, and no more than this, with one or more tests:
+note:   for (UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }
+note:   or with `||` in place of each `&&`, and
+note:   return n;
+note: or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`
+== check 1 a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == 3 && a[i] < 9) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { return 0; }
+-- gives
+error[WVN081]: scan required, but these are not the loops of one
+  --> @/a.wyv:6
+note: @bounds(a: n, b: n) on arrays of Byte, and no more than this, with one or more tests:
+note:   for (UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }
+note:   or with `||` in place of each `&&`, and
+note:   return n;
+note: or `UInt64 m = 0;`, `if (a[i] == c || a[i] < d) { m |= (UInt64)1 << i; }` in the same loop, and `return m;`
+== run 0 a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { Byte xs[65] = {0}; Log(@"%llu", [M m:xs count:65]); return 0; }
+-- gives
+0
+== run stops a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { Byte xs[65] = {0}; xs[64] = 3; Log(@"%llu", [M m:xs count:65]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { UInt64 z = 0; Log(@"%d", __builtin_ctzll(z)); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+@interface M
+@bounds(a: n) @scan(require)
++ (UInt64)m:(const Byte *)a count:(UInteger)n;
+@end
+@implementation M
++ (UInt64)m:(const Byte *)a count:(UInteger)n { UInt64 m = 0; for (UInteger i = 0; i < n; i++) { if (a[i] == 3) { m |= (UInt64)1 << i; } } return m; }
+@end
+int main(void) { Log(@"%d", __builtin_ctzll((UInt64)1 << 63)); return 0; }
+-- gives
+63

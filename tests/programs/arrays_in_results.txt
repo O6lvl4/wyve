@@ -1,0 +1,130 @@
+# arrays in results
+== begins
+// Results with an array in them: what each program of `tests/programs/arrays_in_results.txt` begins with.
+typedef struct { int k; String *name; } P;
+@interface T
++ (Result<Array<String *> *> *)words:(String *)s;
++ (Result<Array<int> *> *)upTo:(int)n;
++ (Result<MutableArray<P> *> *)people:(int)n;
++ (Result<Array<String *> *> *)again:(String *)s;
+@end
+@implementation T
++ (Result<Array<String *> *> *)words:(String *)s
+{
+    if (s.length == 0) { return [Result error:NotFound]; }
+    Array<String *> *parts = [s componentsSeparatedByString:@" "];
+    return [Result value:parts];
+}
++ (Result<Array<int> *> *)upTo:(int)n
+{
+    MutableArray<int> *xs = [MutableArray array];
+    for (int i = 0; i < n; i++) { [xs addObject:i * i]; }
+    return n < 0 ? [Result error:NotANumber] : [Result value:xs];
+}
++ (Result<MutableArray<P> *> *)people:(int)n
+{
+    MutableArray<P> *ps = [MutableArray array];
+    for (int i = 0; i < n; i++) { [ps addObject:(P){i, [String stringWithFormat:@"p%d", i]}]; }
+    if (ps.count > 0) { return [Result value:ps]; }
+    return [Result error:NotReadable];
+}
++ (Result<Array<String *> *> *)again:(String *)s
+{
+    Result<Array<String *> *> *r = [T words:s];
+    if (!r.ok) { return r; }
+    if (r.value.count == 1) { return [T words:@"only one"]; }
+    return [Result value:r.value];
+}
+@end
+== run 0 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@"b a c"]; if (!r.ok) { return 1; } for (String *w in r.value) { Print(@"%@ ", w); } Log(@"%zu %@ %@", r.value.count, r.value[1], r.value[1].uppercaseString); } return 0; }
+-- gives
+b a c 3 a A
+== run 0 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@""]; Log(@"%d %d", r.ok, r.error == NotFound); switch (r.error) { case NotFound: Log(@"nf"); break; default: break; } } return 0; }
+-- gives
+0 1
+nf
+== run 0 a.wyv
+int main(void) { @autoreleasepool { Result<Array<int> *> *r = [T upTo:4]; if (r.ok) { int s = 0; for (int x in r.value) { s += x; } Log(@"%d %d %zu", s, r.value.lastObject, r.value.count); } Result<Array<int> *> *q = [T upTo:-1]; Log(@"%d", q.error); } return 0; }
+-- gives
+14 9 4
+3
+== run 0 a.wyv
+int main(void) { @autoreleasepool { Result<MutableArray<P> *> *r = [T people:3]; if (r.ok) { [r.value addObject:(P){9, @"x"}]; r.value[0].k = 7; for (P p in r.value) { Print(@"%d %@,", p.k, p.name); } Log(@"%@", r.value[2].name); } } return 0; }
+-- gives
+7 p0,1 p1,2 p2,9 x,p2
+== run 0 a.wyv
+int main(void) { @autoreleasepool { for (String *s in @[@"", @"one", @"a b c"]) { Result<Array<String *> *> *r = [T again:s]; if (r.ok) { Log(@"%@", [r.value componentsJoinedByString:@"-"]); } else { Log(@"none"); } } } return 0; }
+-- gives
+none
+only-one
+a-b-c
+== run 0 a.wyv
+int main(void) { @autoreleasepool { auto r = [T words:@"x y"]; if (r.ok) { Log(@"%zu", r.value.count); } } return 0; }
+-- gives
+2
+== run 0 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@"b a c"]; Result<Array<String *> *> *q = [T words:@"z"]; if (r.ok && q.ok) { Log(@"%@%@", r.value[0], q.value[0]); } } return 0; }
+-- gives
+bz
+== run 0 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@"b a c"]; if (r.ok) { MutableArray<String *> *m = [r.value mutableCopy]; [m sort]; Log(@"%@%@", m[0], r.value[0]); } } return 0; }
+-- gives
+ab
+== run 0 a.wyv
+int main(void) { @autoreleasepool { int (^f)(int) = ^int(int x) { Result<Array<int> *> *r = [T upTo:x]; if (!r.ok) { return -1; } return r.value[x - 1]; }; Log(@"%d %d", f(4), f(-4)); } return 0; }
+-- gives
+9 -1
+== run 0 a.wyv
+int main(void) { @autoreleasepool { for (int i = 0; i < 3; i++) { @autoreleasepool { Result<Array<int> *> *r = [T upTo:i]; if (r.ok) { Print(@"%zu", r.value.count); } } } Log(@""); } return 0; }
+-- gives
+012
+== run 1 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@"b a c"]; Log(@"%zu", r.value.count); } return 0; }
+-- gives
+error: `r` may have no value here
+  --> @/a.wyv:37
+note: ask first: `if (!r.ok) { return; }`, or `if (r.ok) { … }`, or take `[r valueOr:…]`
+== run 1 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@"b a c"]; for (String *s in r.value) { } } return 0; }
+-- gives
+error: `r` may have no value here
+  --> @/a.wyv:37
+note: ask first: `if (!r.ok) { return; }`, or `if (r.ok) { … }`, or take `[r valueOr:…]`
+== run 1 a.wyv
+int main(void) { @autoreleasepool { [T words:@"a"]; } return 0; }
+-- gives
+error: this gives a result that nobody looks at: it may be an error
+  --> @/a.wyv:37
+== run 1 a.wyv
+int main(void) { @autoreleasepool { Result<Array<int> *> *r = [T upTo:4]; r.value[0] = 3; } return 0; }
+-- gives
+error: `r` may have no value here
+  --> @/a.wyv:37
+note: ask first: `if (!r.ok) { return; }`, or `if (r.ok) { … }`, or take `[r valueOr:…]`
+== run 1 a.wyv
+int main(void) { @autoreleasepool { Result<Array<int> *> *r = [T upTo:4]; if (r.ok) { r.value[0] = 3; } } return 0; }
+-- gives
+error: `r` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:37
+== run 1 a.wyv
+int main(void) { @autoreleasepool { Result<Array<int> *> *r = [T upTo:4]; if (r.ok) { [r.value addObject:3]; } } return 0; }
+-- gives
+error: `r.value` does not change; make it a `MutableArray<int>`
+  --> @/a.wyv:37
+== run 1 a.wyv
+int main(void) { @autoreleasepool { Result<Array<int> *> *r = [T words:@"a"]; if (r.ok) { } } return 0; }
+-- gives
+error: what `words:` returns is a `Result<Array<String *> *>`, and not a `Result<Array<int> *>`
+  --> @/a.wyv:37
+== run 3 a.wyv
+int main(void) { @autoreleasepool { Log(@"%d", [T words:@"a"].ok); } return 0; }
+-- gives
+unsupported: a result with an array that has no name: give it to a variable of its own first
+  --> @/a.wyv:37
+== run 3 a.wyv
+int main(void) { @autoreleasepool { Result<Array<String *> *> *r = [T words:@"b a c"]; r = [T words:@"a"]; } return 0; }
+-- gives
+unsupported: a result with an array that has no name: give it to a variable of its own first
+  --> @/a.wyv:37

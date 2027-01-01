@@ -1,0 +1,80 @@
+# sums of the number of the round are as fast as those of ints, and still stop where they do not fit
+== begins
+@interface C
+@bounds(c: n)
++ (Int64)signed:(const Byte *)c count:(UInteger)n from:(Int64)k;
+@bounds(c: n)
++ (UInt64)plain:(const Byte *)c count:(UInteger)n from:(UInt64)k;
+@bounds(c: n)
++ (Int64)down:(const Byte *)c count:(UInteger)n from:(Int64)k;
+@bounds(c: n)
++ (Integer)past:(const Byte *)c count:(UInteger)n to:(UInteger)m;
+@end
+@implementation C
++ (Int64)signed:(const Byte *)c count:(UInteger)n from:(Int64)k { for (UInteger i = 0; i < n; i++) { if (c[i] == 0) { k += (Int64)i; } } return k; }
++ (UInt64)plain:(const Byte *)c count:(UInteger)n from:(UInt64)k { for (UInteger i = 0; i < n; i++) { if (c[i] == 0) { k += i; } } return k; }
++ (Int64)down:(const Byte *)c count:(UInteger)n from:(Int64)k { for (UInteger i = 0; i < n; i++) { if (c[i] == 0) { k -= (Int64)i; } } return k; }
++ (Integer)past:(const Byte *)c count:(UInteger)n to:(UInteger)m { Integer k = 0; for (UInteger i = 0; i < m; i++) { if (c[i] == 0) { k += (Integer)i; } } return k; }
+@end
+== run 0 sums.wyv
+int main(void)
+{
+    UInteger n = 1000; MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; Int64 want = 0;
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i % 3); if (i % 3 == 0) { want += (Int64)i; } }
+    Int64 top = 9223372036854775807; UInt64 all = 18446744073709551615u;
+    Log(@"%lld %lld", want, [C signed:b count:n from:0]);
+    Log(@"%d %d", [C signed:b count:n from:top - want] == top, [C signed:b count:n from:-top] == want - top);
+    Log(@"%llu %d", [C plain:b count:n from:5], [C plain:b count:n from:all - (UInt64)want] == all);
+    Log(@"%lld %d", [C down:b count:n from:0], [C down:b count:n from:want - top] == -top);
+    for (UInteger k = 0; k < 40; k++) { Int64 s = 0; for (UInteger i = 0; i < k; i++) { if (i % 3 == 0) { s += (Int64)i; } } if (s != [C signed:b count:k from:0]) { Log(@"differs at %zu", k); } }
+    return 0;
+}
+-- gives
+166833 166833
+1 1
+166838 1
+-166833 1
+== run stops over.wyv
+int main(void)
+{
+    UInteger n = 1000; MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; Int64 want = 0;
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i % 3); if (i % 3 == 0) { want += (Int64)i; } }
+    Int64 top = 9223372036854775807; UInt64 all = 18446744073709551615u;
+    Log(@"%lld", [C signed:b count:n from:top - want + 1]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops plain.wyv
+int main(void)
+{
+    UInteger n = 1000; MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; Int64 want = 0;
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i % 3); if (i % 3 == 0) { want += (Int64)i; } }
+    Int64 top = 9223372036854775807; UInt64 all = 18446744073709551615u;
+    Log(@"%llu", [C plain:b count:n from:all - (UInt64)want + 1]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops under.wyv
+int main(void)
+{
+    UInteger n = 1000; MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; Int64 want = 0;
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i % 3); if (i % 3 == 0) { want += (Int64)i; } }
+    Int64 top = 9223372036854775807; UInt64 all = 18446744073709551615u;
+    Log(@"%lld", [C down:b count:n from:want - top - 2]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops past.wyv
+int main(void)
+{
+    UInteger n = 1000; MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; Int64 want = 0;
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i % 3); if (i % 3 == 0) { want += (Int64)i; } }
+    Int64 top = 9223372036854775807; UInt64 all = 18446744073709551615u;
+    Log(@"%zd", [C past:b count:n to:n + 5]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks

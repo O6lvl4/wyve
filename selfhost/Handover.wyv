@@ -258,6 +258,16 @@
     Calling *c = job.call; Sig *s = job.sig; String *selector = job.selector; String *type = job.type;
     Param *p = s.params[i]; Expr *a = job.given[i];
     if (p.number == NoNumber) { self.later = YES; return NO; }
+    // what goes into a property of an object has the type of that, which `Heap` says: the function that writes 64 bits is the same for a `UInteger` and a `UInt64`
+    if (a.kind == CastExpr && a.number == 1) {
+        Val *v = [self value:a.parts[0] as:a.type]; [c.args addObject:[Argument of:v type:p.number]];
+        return ![self failed];
+    }
+    // and the library's own functions count with 64 bits, so that there the two are one
+    if (!self.narrow && self.program.narrow && (p.number == UInt64Number || p.number == WideNumber)) {
+        Number own = [self typeOf:a]; Val *v = [self value:a as:own == WideNumber ? WideNumber : UInt64Number]; [c.args addObject:[Argument of:v type:p.number]];
+        return ![self failed];
+    }
     // the system takes all 64 bits of a number, whatever the program calls it, and so does what the library has for arrays and dictionaries of them
     if (self.narrow && p.number == UInt64Number && ([selector containsString:@"Wyve$Wide"] || [type containsString:@"Wyve$Wide"] || [Bringing isSystem:type])) {
         if (a.kind == CastExpr && a.type == UInt64Number) { a = a.parts[0]; }
@@ -321,13 +331,19 @@
     for (UInteger j = 0; j < job.passed.count; j++) {
         String *p = s.params[job.places[j]].name; BOOL comesBack = NO; String *g = [self.seen grown:job.passed[j]]; String *n = [Bringing bound:p in:said.bounds];
         for (NamePair q in shape.grows) { if ([Ways is:p in:[@".in." stringByAppendingString:q.first]]) { comesBack = YES; } }
-        if (g.length == 0 || n.length == 0 || comesBack) { continue; }
+        if (g.length == 0 || [g hasPrefix:@"."] || n.length == 0 || comesBack) { continue; }
         UInteger star = [Plainly star:n]; Expr *many = [self given:star > 0 ? [n substringToIndex:star] : n of:s in:job.given];
         if (star > 0) { many = [Expr make:Mul of:many and:[self given:[n substringFromIndex:star + 1] of:s in:job.given]]; }
         Expr *moved = [Bringing moved:job.given[job.places[j]]]; if (moved == nil) { moved = [Bringing number:0]; }
         // only what is wrong with it matters
         [self value:[Expr make:Sub of:[Expr make:Sub of:[Ways variable:[g stringByAppendingString:@".count"]] and:moved] and:many] as:UInt64Number];
         if ([self failed]) { return NO; }
+        // what is behind `count` is room, and no part of the array: `moved + 0 * (count - moved - many)` stops there, and LLVM sees through it
+        Expr *count = [Ways variable:[g stringByAppendingString:@".count"]]; BOOL isWhole = [Bringing moved:job.given[job.places[j]]] == nil && [many isName:count.name];
+        Val *checked = [self value:isWhole ? moved : [Expr make:Add of:[self place:moved] and:[Expr make:Mul of:[Bringing number:0] and:[Expr make:Sub of:[Expr make:Sub of:count and:[self place:moved]] and:many]]] as:UInt64Number];
+        if ([self failed]) { return NO; }
+        if (isWhole) { continue; }
+        UInteger nth = 0; for (Argument *a in job.call.args) { if (!a.isPointer) { continue; } if (nth == j) { a.value = checked; } nth += 1; }
     }
     return YES;
 }

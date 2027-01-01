@@ -1,0 +1,91 @@
+// Measures what a checked reference costs: README.md. One program at a time, the ways in turn, so that other work on the machine meets all of them. The least time of
+// each counts.
+//
+//     wyvec run experiment/references/run.wyv [-- [rounds] [--sizes 1000,100000] [--ways 1,7,9]]
+//
+// Way 1 is always measured, since the others are compared with it, and the one after the last of refs.h is Rust.
+
+#import "../../bench/Measured.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+@interface Least : Struct
+@property String *what;
+@property UInteger way;
+@property double time;
+@end
+
+@interface References
++ (Array<String *> *)ways;
++ (void)numbers:(String *)list into:(MutableArray<UInteger> *)out;
+/// 1,000,000
++ (String *)grouped:(UInteger)n;
++ (BOOL)run:(Array<UInteger> *)sizes ways:(Array<UInteger> *)ways rounds:(UInteger)rounds in:(String *)folder;
+@end
+@implementation References
++ (Array<String *> *)ways
+{
+    return @[@"C, malloc", @"C, same allocator", @"place+number, every use", @"place+number, weak only", @"pointer+number, every use", @"pointer+number, weak only", @"the same in 8 bytes",
+        @"8 bytes, owners counted", @"weak counted", @"back references tied", @"tied, no counts", @"tied, the table owns", @"Rust, safe"];
+}
++ (void)numbers:(String *)list into:(MutableArray<UInteger> *)out
+{
+    for (String *x in [list componentsSeparatedByString:@","]) { Result<Integer> *n = [x parseInteger]; if (n.ok) { if (n.value >= 0 && ![out containsObject:(UInteger)n.value]) { [out addObject:(UInteger)n.value]; } } }
+}
++ (String *)grouped:(UInteger)n { return n < 1000 ? [String stringWithFormat:@"%zu", n] : [String stringWithFormat:@"%@,%03zu", [References grouped:n / 1000], n % 1000]; }
++ (BOOL)run:(Array<UInteger> *)sizes ways:(Array<UInteger> *)ways rounds:(UInteger)rounds in:(String *)folder
+{
+    String *at = [Shell quoted:folder]; Array<String *> *names = [References ways]; UInteger rust = names.count - 1; Array<String *> *programs = @[@"list", @"tree", @"lru"];
+    for (String *b in programs) {
+        for (UInteger w in ways) {
+            if (w >= rust) { continue; }
+            if (![Measured must:[String stringWithFormat:@"clang -std=gnu11 -O2 -mcpu=native -DWAY=%zu experiment/references/%@.c -o %@/%@%zu", w, b, at, b, w] in:folder]) { return NO; }
+        }
+    }
+    if ([ways containsObject:rust]) { if (![Measured must:[String stringWithFormat:@"rustc -O -C target-cpu=native -o %@/rust experiment/references/refs.rs", at] in:folder]) { return NO; } }
+    MutableString *head = [MutableString string]; MutableString *rule = [MutableString string]; for (UInteger w in ways) { [head appendFormat:@" %@ |", names[w]]; [rule appendString:@"---|"]; }
+    Log(@"| |%@\n|---|%@", [head copy], [rule copy]);
+    for (UInteger n in sizes) {
+        for (String *b in programs) {
+            MutableArray<Least> *least = [MutableArray array]; MutableArray<String *> *whats = [MutableArray array]; MutableArray<String *> *sums = [MutableArray array];
+            for (UInteger k = 0; k < rounds; k++) {
+                for (UInteger w in ways) {
+                    String *command = w == rust ? [String stringWithFormat:@"%@/rust %@ %zu", at, b, n] : [String stringWithFormat:@"%@/%@%zu %zu", at, b, w, n];
+                    String *said = [Measured said:command in:folder]; if (said.length == 0) { Log(@"%@: %@ did not come to its end", b, names[w]); return NO; }
+                    for (String *l in [said componentsSeparatedByString:@"\n"]) {
+                        Array<String *> *f = [Measured words:l]; if (f.count != 3) { Log(@"what is this? %@", l); return NO; }
+                        double t = [f[1] doubleValue]; UInteger i = 0; while (i < whats.count && ![whats[i] isEqualToString:f[0]]) { i += 1; }
+                        if (i == whats.count) { [whats addObject:f[0]]; [sums addObject:f[2]]; }
+                        if (![sums[i] isEqualToString:f[2]]) { Log(@"%@: %@ came to something else", f[0], names[w]); return NO; }
+                        BOOL isThere = NO; for (UInteger j = 0; j < least.count; j++) { if (least[j].way == w && [least[j].what isEqualToString:f[0]]) { isThere = YES; if (t < least[j].time) { least[j].time = t; } } }
+                        if (!isThere) { [least addObject:(Least){.what = f[0], .way = w, .time = t}]; }
+                    }
+                }
+            }
+            for (String *what in whats) {
+                double best = 0.0; for (Least l in least) { if (l.way == 1 && [l.what isEqualToString:what]) { best = l.time; } }
+                MutableString *row = [MutableString string]; [row appendFormat:@"| %@, %@ |", what, [References grouped:n]];
+                for (UInteger w in ways) { for (Least l in least) { if (l.way != w || ![l.what isEqualToString:what]) { continue; } if (w == 1) { [row appendFormat:@" %.2f ns |", l.time]; } else { [row appendFormat:@" %.2f ns (%.2fx) |", l.time, l.time / best]; } } }
+                Log(@"%@", [row copy]);
+            }
+        }
+    }
+    return YES;
+}
+@end
+
+int main(void)
+{
+    MutableArray<UInteger> *sizes = [MutableArray array]; MutableArray<UInteger> *asked = [MutableArray array]; UInteger rounds = 3; UInteger i = 1; UInteger n = [ProcessInfo argumentCount]; UInteger many = [References ways].count;
+    while (i < n) {
+        String *x = [ProcessInfo argumentAtIndex:i]; i += 1; Result<Integer> *k = [x parseInteger];
+        if ([x isEqualToString:@"--sizes"] && i < n) { [References numbers:[ProcessInfo argumentAtIndex:i] into:sizes]; i += 1; }
+        else if ([x isEqualToString:@"--ways"] && i < n) { [asked addObject:1]; [References numbers:[ProcessInfo argumentAtIndex:i] into:asked]; i += 1; }
+        else if (k.ok && k.value > 0) { rounds = (UInteger)k.value; }
+        else { Log(@"usage: wyvec run experiment/references/run.wyv [-- [rounds] [--sizes 1000,100000] [--ways 1,7,9]]"); return 2; }
+    }
+    if (sizes.count == 0) { [sizes addObject:1000]; [sizes addObject:100000]; [sizes addObject:1000000]; }
+    // in order
+    MutableArray<UInteger> *ways = [MutableArray array]; for (UInteger w = 0; w < many; w++) { if (asked.count == 0 || [asked containsObject:w]) { [ways addObject:w]; } }
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    BOOL ok = [References run:sizes ways:ways rounds:rounds in:folder]; [Shell remove:folder]; return ok ? 0 : 1;
+}

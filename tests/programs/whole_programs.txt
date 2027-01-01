@@ -609,3 +609,79 @@ example.org 80 7 none
 -- gives
 1 1; 1 0 | 89 55; 55 34
 0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50
+== run 0 tests/object_number_keys.wyv
+-- gives
+0 wrong, 182 left
+== run 0 tests/object_values_removed.wyv
+-- gives
+0 wrong, 175 left
+== run 0 tests/dictionary_removals.wyv
+-- gives
+16000 steps, up to 159 keys, 0 wrong
+== run 0 tests/dictionary_capacity.wyv
+-- gives
+25597 keys are left
+0 wrong
+== run 0 tests/dictionary_numbers.wyv
+-- gives
+asked 28807 times, 0 wrong
+4 2 4
+== run 0 tests/sorting_kinds.wyv
+-- gives
+16383: 0 are at another place
+16384: 0 are at another place
+20011: 0 are at another place
+100003: 0 are at another place
+1600000: 0 are at another place
+3100000: 0 are at another place
+== run 0 tests/sorting_many.wyv
+-- gives
+16383
+16384
+20011
+48000
+100003
+1600000
+3100000
+== run 0 tests/base64_many.wyv
+-- gives
+0 of 700 lengths are wrong
+0 of 51200 texts are taken for what they are not
+== run 0 tests/json_taken_apart.wyv
+-- gives
+300 of 600, 179400, 1
+== run 0 tests/checksums.wyv
+-- gives
+nothing: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 00000000
+abc: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad 364b3fb7
+two blocks: 248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1 071325f5
+123456789: 15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225 e3069283
+32 zeros: 66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925 8a9136aa
+32 of 255: af9613760f72635fbdb44a5a0a63c39f12af30f950a6ee5c971be188e89c4051 62a8ab43
+32 up: 630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd 46dd794e
+32 down: 69c55c9002eb8c7a4e75d0b49629c4cf83d12cfb56670a8cd6e2db1491a996c4 113fdb5c
+a million a: cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0 436fe240
+all: f46ee64c310cd44e35ee44faa66f08fcf90dd3bebdbd973025e1351bf2947496 c844553a
+== run 0 tests/json_taken_out.wyv
+-- gives
+12 1 x	y
+{"in":[1,2],"n":5}
+999999999999999999 1e+18
+1000000000000000000 1e+18
+-123456789012345678 -1.2345678901234568e+17
+123456789012345678901 1.2345678901234568e+20
+-0 -0
+3.0 3
+2147483647 2147483647
+2147483648 2147483648
+-2147483648 -2147483648
+{"a":{"in":[1,2],"n":5},"b":[3,4],"c":{"d":{"f":false}},"name":"x\ty","yes":true,"n":12,"long":"","whole":[999999999999999999,1000000000000000000,-123456789012345678,123456789012345678901,-0,3.0,2147483647,2147483648,-2147483648]}
+== run 0 tests/patterns_in_long_words.wyv
+-- gives
+[a-z]+[0-9]+: ab1 x22 y3
+[a-z]+[0-9]: ab1 x2 y3
+"[^"]*": "c\n"
+[^ ]+ab1: too complex
+[a-z]+(?=[0-9]): too complex
+a+b+1: ab1
+([a-z]+)[0-9]: ab1 x2 y3

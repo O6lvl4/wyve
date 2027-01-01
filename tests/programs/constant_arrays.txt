@@ -1,0 +1,74 @@
+# constant arrays
+== run 0 tests/constant_arrays.wyv
+-- gives
+28 0 3 212
+a häh 0 3
+<a><><häh>x4
+0.5 1.0 -2.5 0.0 01 200 -9223372036854775807 1.5
+90 31 a||häh Tue
+6
+== build 0 a.wyv
+static String *const names[] = {@"alpha", @"beta"};
+const double halves[4] = {0.5, 1};
+@interface T
++ (UInteger)name:(int)i;
++ (double)half:(int)i;
+@end
+@implementation T
++ (UInteger)name:(int)i { return names[i].length; }
++ (double)half:(int)i { return halves[i]; }
+@end
+int main(void) {  return 0; }
+-- gives
+1 @T_name_names.keys = private unnamed_addr constant [9 x i8]
+1 @T_name_names.ends = private unnamed_addr constant [24 x i8]
+1 @T_half_halves = private unnamed_addr constant [32 x i8]
+== check 1 a.wyv
+const int a[] = {1};
+const int a[] = {2};
+int main(void) {  return 0; }
+-- gives
+error: `a` is already defined
+  --> @/a.wyv:2
+== check 1 a.wyv
+const int a[2] = {1, 2, 3};
+int main(void) {  return 0; }
+-- gives
+error: `a` has room for 2, and this gives 3
+  --> @/a.wyv:1
+== check 1 a.wyv
+int a[] = {1};
+int main(void) {  return 0; }
+-- gives
+error: a variable outside of methods is not there, only a constant: `const int a = 1;`
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a[3];
+int main(void) {  return 0; }
+-- gives
+error: `a` is a constant, and needs what is in it: `= {1, 2}`
+  --> @/a.wyv:1
+== check 1 a.wyv
+static String *const a[1] = {@"a", @"b"};
+int main(void) {  return 0; }
+-- gives
+error: `a` has room for 1, and this gives 2
+  --> @/a.wyv:1
+== check 1 a.wyv
+const int a[] = {1};
+int main(void) { a[0] = 3; return 0; }
+-- gives
+error: cannot write through `const` pointer `a`
+  --> @/a.wyv:2
+== check 1 a.wyv
+static String *const a[] = {@"a"};
+int main(void) { a[0] = @"b"; return 0; }
+-- gives
+error: `a` does not change; make it a `MutableArray<String *>`
+  --> @/a.wyv:2
+== check 1 a.wyv
+const Byte a[] = {300};
+int main(void) { int b = a[0]; return 0; }
+-- gives
+error: `300` does not fit `Byte`
+  --> @/a.wyv:1

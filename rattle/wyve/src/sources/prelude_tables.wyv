@@ -11,6 +11,17 @@
 @bounds(keys: used, ends: count)
 + (Wyve$String *)keyAt:(Wyve$UInteger)i keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count;
 + (Wyve$UInteger)put:(Wyve$String *)s into:(Wyve$MutableArray<Wyve$Byte> *)text;
++ (BOOL)isGone:(Wyve$UInteger)v;
++ (Wyve$UInteger)wanted:(Wyve$UInt64)many;
++ (Wyve$UInteger)slotsFor:(Wyve$UInteger)want;
+@bounds(keys: used, ends: count, slots: room)
++ (Wyve$UInteger)lose:(Wyve$String *)key keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room;
+@bounds(ends: count)
++ (Wyve$UInteger)tail:(Wyve$UInteger *)ends count:(Wyve$UInteger)count;
+@bounds(ends: count)
++ (Wyve$UInteger)place:(Wyve$UInteger)i ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count;
+@bounds(ends: count, slots: room)
++ (Wyve$UInteger)pack:(Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room;
 + (Wyve$UInteger)tidy:(Wyve$MutableArray<Wyve$Byte> *)keys ends:(Wyve$MutableArray<Wyve$UInteger> *)ends;
 @bounds(text: n)
 + (Wyve$String *)text:(Wyve$UInteger)v of:(const Wyve$Byte *)text count:(Wyve$UInteger)n;
@@ -98,7 +109,6 @@
     return 0;
 }
 
-// Give the keys from `first` to `k` a slot. If these are all, the slots are new.
 // Takes a key out of the slots, and gives its number, or 0. The keys after it get the numbers before theirs.
 + (Wyve$UInteger)drop:(Wyve$String *)key keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room
 {
@@ -122,16 +132,119 @@
     for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = slots[i] > k ? slots[i] - 1 : slots[i]; }
     return k;
 }
+// Room for `many` keys, and for none, which is before them
++ (Wyve$UInteger)wanted:(Wyve$UInt64)many { return many < 8 ? 8 : many > 1048575 ? 1048576 : (Wyve$UInteger)many + 1; }
+// Never more than half full, a power of 2, and 16 or more
++ (Wyve$UInteger)slotsFor:(Wyve$UInteger)want
+{
+    Wyve$UInteger room = 16;
+    while (room < want * 2) { room = room * 2; }
+    return room;
+}
+// A key that is gone, in a dictionary whose other keys keep their numbers for now: it has no length, but a beginning, which says how many keys from it
+// on are gone for sure. `ends[0]` is how many are gone in all.
++ (BOOL)isGone:(Wyve$UInteger)v { return v != 0 && (v & 268435455) == 0; }
+// As `drop`, but no other key gets another number.
++ (Wyve$UInteger)lose:(Wyve$String *)key keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room
+{
+    Wyve$UInteger last = room - 1;
+    Wyve$UInteger k = [Wyve$Table find:key keys:keys used:used ends:ends count:count slots:slots room:room];
+    if (k == 0) { return 0; }
+    Wyve$UInteger hole = [Wyve$Table hash:key] & last;
+    while (slots[hole] != k) { hole = (hole + 1) & last; }
+    // what comes after the hole moves into it, unless a search for it begins after the hole
+    Wyve$UInteger at = (hole + 1) & last;
+    while (slots[at] != 0) {
+        Wyve$UInteger v = ends[slots[at]];
+        Wyve$UInteger home = [Wyve$Table hash:[Wyve$String stringWithBytes:keys + (v >> 28) length:v & 268435455]] & last;
+        if (((at + room - home) & last) >= ((at + room - hole) & last)) {
+            slots[hole] = slots[at];
+            hole = at;
+        }
+        at = (at + 1) & last;
+    }
+    slots[hole] = 0;
+    Wyve$UInteger run = 1;
+    if (k + 1 < count) { if ([Wyve$Table isGone:ends[k + 1]]) { run = 1 + (ends[k + 1] >> 28); } }
+    ends[k] = run << 28;
+    // so that the first key that is there is found at once, also where the oldest goes each time
+    if (k > 1) { if ([Wyve$Table isGone:ends[1]]) { if (1 + (ends[1] >> 28) == k) { ends[1] = ends[1] + (run << 28); } } }
+    ends[0] = ends[0] + 1;
+    return k;
+}
+// How many at the end are gone. They do not count as such from now on, as the caller takes them away.
++ (Wyve$UInteger)tail:(Wyve$UInteger *)ends count:(Wyve$UInteger)count
+{
+    Wyve$UInteger n = 0;
+    for (Wyve$UInteger i = 1; i < count; i++) { if (![Wyve$Table isGone:ends[count - i]]) { break; } n = i; }
+    if (n > 0) { ends[0] = ends[0] - n; }
+    return n;
+}
+// The number of the key that is `i`th of those that are there. The last one of all is never gone.
++ (Wyve$UInteger)place:(Wyve$UInteger)i ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count
+{
+    if (ends[0] == 0) { return i + 1; }
+    // this stops the program if there are not as many
+    Wyve$UInteger left = count - 2 - ends[0] - i;
+    if (left < i) {
+        Wyve$UInteger at = count - 1;
+        while (left > 0) {
+            at = at - 1;
+            if (![Wyve$Table isGone:ends[at]]) { left = left - 1; }
+        }
+        return at;
+    }
+    Wyve$UInteger at = 1;
+    Wyve$UInteger more = i;
+    while (YES) {
+        while ([Wyve$Table isGone:ends[at]]) { at = at + (ends[at] >> 28); }
+        if (more == 0) { break; }
+        more = more - 1;
+        at = at + 1;
+    }
+    return at;
+}
+// The keys that are there get the numbers from 1 on, in the order they are in. The result is how many were gone: so many at the end are of no use now.
++ (Wyve$UInteger)pack:(Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room
+{
+    Wyve$UInteger gone = ends[0];
+    if (gone == 1) {
+        Wyve$UInteger k = 1;
+        while (![Wyve$Table isGone:ends[k]]) { k = k + 1; }
+        for (Wyve$UInteger i = k; i + 1 < count; i++) { ends[i] = ends[i + 1]; }
+        for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = slots[i] > k ? slots[i] - 1 : slots[i]; }
+    } else {
+        @autoreleasepool {
+            Wyve$UInteger *now = [Wyve$MutableArray<Wyve$UInteger> arrayWithLength:count];
+            Wyve$UInteger to = 1;
+            for (Wyve$UInteger i = 1; i < count; i++) {
+                Wyve$UInteger v = ends[i];
+                if (![Wyve$Table isGone:v]) {
+                    now[i] = to;
+                    ends[to] = v;
+                    to = to + 1;
+                }
+            }
+            for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = now[slots[i]]; }
+        }
+    }
+    ends[0] = 0;
+    return gone;
+}
+// Give the keys from `first` to `k` a slot. If these are all, the slots are new.
 + (void)note:(Wyve$UInteger)k from:(Wyve$UInteger)first keys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count slots:(Wyve$UInteger *)slots room:(Wyve$UInteger)room
 {
     Wyve$UInteger from = first;
     if (from == 1) { for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = 0; } }
     while (from <= k) {
-        Wyve$String *key = [Wyve$String stringWithBytes:keys + (ends[from] >> 28) length:ends[from] & 268435455];
-        Wyve$UInt64 h = [Wyve$Table hash:key];
-        Wyve$UInteger at = h & (room - 1);
-        while (slots[at] != 0) { at = (at + 1) & (room - 1); }
-        slots[at] = from;
+        // unless it is gone
+        if (ends[from] == 0 || (ends[from] & 268435455) != 0) {
+            Wyve$String *key = [Wyve$String stringWithBytes:keys + (ends[from] >> 28) length:ends[from] & 268435455];
+            Wyve$UInt64 h = [Wyve$Table hash:key];
+            Wyve$UInteger at = h & (room - 1);
+            while (slots[at] != 0) { at = (at + 1) & (room - 1); }
+            slots[at] = from;
+        }
         from += 1;
     }
 }
@@ -198,12 +311,13 @@
 // Nothing else may hold a string that is in there: `reuse.rt` sees to that.
 + (Wyve$UInteger)tidy:(Wyve$MutableArray<Wyve$Byte> *)keys ends:(Wyve$MutableArray<Wyve$UInteger> *)ends
 {
+    // `ends[0]` is no string: in a dictionary it says how many keys are gone
     Wyve$UInteger live = 0;
-    for (Wyve$UInteger i = 0; i < ends.count; i++) { live += ends[i] & 268435455; }
+    for (Wyve$UInteger i = 1; i < ends.count; i++) { live += ends[i] & 268435455; }
     if (live * 2 <= keys.count) {
         @autoreleasepool {
             Wyve$MutableArray<Wyve$Byte> *all = [Wyve$MutableArray<Wyve$Byte> arrayWithCapacity:live];
-            for (Wyve$UInteger i = 0; i < ends.count; i++) {
+            for (Wyve$UInteger i = 1; i < ends.count; i++) {
                 Wyve$UInteger v = ends[i];
                 Wyve$UInteger n = v & 268435455;
                 if (n > 0) {

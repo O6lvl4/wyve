@@ -1,0 +1,11 @@
+# whole arrays of structs
+== run 0 tests/adding_many.wyv
+-- gives
+0: 88 1 0 1, 0 1 0
+8: 4075929 82 58 45, 1645344 38 8
+16: 14776874 247 58 153, 12465882 97 57
+24: 116294929 870 626 325, 43332792 159 167
+32: 579042141 2527 2772 561, 102793341 214 348
+== build 0 tests/adding_many.wyv
+-- gives
+1+ @Wyve$Rooms_layBall_to_count_(

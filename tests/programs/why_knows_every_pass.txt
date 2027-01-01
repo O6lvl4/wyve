@@ -1,0 +1,49 @@
+# why knows every pass
+== why 0 bench/blood/work.wyv
+-- gives
+1+  checks written
+== why 0 tests/counting.wyv
+-- gives
+1+  checks written
+== why 0 tests/everyday.wyv
+-- gives
+1+  checks written
+== why 0 tests/functions.wyv
+-- gives
+1+  checks written
+== why 0 tests/grammar.wyv
+-- gives
+1+  checks written
+== why 0 tests/signed.wyv
+-- gives
+1+  checks written
+== why 0 tests/small.wyv
+-- gives
+1+  checks written
+== why 0 tests/syntax.wyv
+-- gives
+1+  checks written
+== why 0 tests/carried/sieve.wyv
+-- gives
+1+  checks written
+== why 0 tests/uint32.wyv
+-- gives
+1+  checks written
+== why 0 tests/zero_first.wyv
+-- gives
+1+  checks written
+== why 0 a.wyv
+@interface Table
++ (int)at:(int)n;
+@end
+@implementation Table
++ (int)at:(int)n
+{
+    int xs[32];
+    xs[n & 31] += 1;
+    return xs[0];
+}
+@end
+-- gives
+1+ +[Table at:]: a function. 2 checks written, 1 shown to be idle and gone, 1 left
+1+ line 8: `(xs[n & 31]) + 1` fits `int`

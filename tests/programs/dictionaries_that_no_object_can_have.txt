@@ -1,0 +1,20 @@
+# kinds of dictionaries that an object cannot have yet
+== check 3 a.wyv
+@interface Box : Object
+@property (strong) MutableDictionary<String *, MutableArray<int> *> *d;
+@end
+-- gives
+unsupported: a dictionary of arrays in an `Object` is not implemented yet
+  --> @/a.wyv:2
+== check 3 a.wyv
+@interface Bag : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation Bag
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Bag> *d;
+@end
+-- gives
+unsupported: `d`, an array of the struct `Bag`, where `xs` of `Bag` is no number, no string and no struct of these, in an `Object`
+  --> @/a.wyv:6

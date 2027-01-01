@@ -1,0 +1,88 @@
+// Objects whose memory went back to the system, and what is weak to them: see `wyve_heap_rest` in `heap.ll`.
+@interface Small : Object
+@property int v;
+@property (weak) Small *next;
+@end
+@implementation Small
+@end
+@interface Large : Object
+@property int a;
+@property UInt64 b;
+@property UInt64 c;
+@property (copy) String *name;
+@property (strong) MutableArray<Small *> *some;
+@end
+@implementation Large
+@end
+@interface Watch : Object
+@property (weak) Small *one;
+@end
+@implementation Watch
+@end
+@interface T
++ (UInteger)alive:(Array<Watch *> *)w;
++ (UInt64)round:(int)r watches:(MutableArray<Watch *> *)w;
++ (UInt64)large:(int)n;
++ (UInt64)twice:(int)n;
++ (UInt64)left:(int)n watches:(MutableArray<Watch *> *)w;
++ (Small *)small:(int)v;
+@end
+@implementation T
++ (UInteger)alive:(Array<Watch *> *)w { UInteger n = 0; for (Watch *x in w) { if (x.one != nil) { n += 1; } } return n; }
++ (UInt64)round:(int)r watches:(MutableArray<Watch *> *)w
+{
+    UInt64 sum = 0; MutableArray<Small *> *all = [MutableArray array];
+    for (int i = 0; i < 400000; i++) {
+        Small *s = [Small new]; s.v = i ^ r; if (i > 0) { s.next = all[(UInteger)i - 1]; } [all addObject:s];
+        if (i % 1000 == 7) { Watch *x = [Watch new]; x.one = s; [w addObject:x]; }
+    }
+    for (Small *s in all) { sum += (UInt64)s.v; if (s.next != nil) { sum += 1; } }
+    return sum;
+}
++ (UInt64)large:(int)n
+{
+    MutableArray<Large *> *all = [MutableArray array]; UInt64 sum = 0;
+    for (int i = 0; i < n; i++) { Large *l = [Large new]; l.a = i; l.b = (UInt64)i * 3; l.name = @"x"; l.some = [MutableArray array]; [all addObject:l]; }
+    for (Large *l in all) { sum += l.b + (UInt64)l.a + l.name.length + l.some.count; }
+    return sum;
+}
+/// The small ones are made in the pool outside and gone in the one inside. Then others are made, before the one outside ends.
++ (UInt64)twice:(int)n
+{
+    MutableArray<Small *> *all = [MutableArray array]; UInt64 sum = 0;
+    for (int i = 0; i < n; i++) { Small *s = [Small new]; s.v = i; [all addObject:s]; }
+    @autoreleasepool { for (Small *s in all) { sum += (UInt64)s.v; } [all removeAllObjects]; }
+    sum += [T large:n];
+    MutableArray<Small *> *again = [MutableArray array];
+    for (int i = 0; i < n; i++) { Small *s = [Small new]; s.v = 1; [again addObject:s]; }
+    for (Small *s in again) { sum += (UInt64)s.v; }
+    return sum;
+}
++ (Small *)small:(int)v { Small *s = [Small new]; s.v = v; return s; }
+/// The same, but nothing takes the places of the small ones before the pool outside ends.
++ (UInt64)left:(int)n watches:(MutableArray<Watch *> *)w
+{
+    MutableArray<Small *> *all = [MutableArray array]; UInt64 sum = 0;
+    for (int i = 0; i < n; i++) { Small *s = [T small:i]; [all addObject:s]; }
+    // none of those from before are there, whatever has their places now
+    Print(@"%zu, ", [T alive:w]);
+    for (UInteger i = 0; i < all.count; i += 1000) { Watch *x = [Watch new]; x.one = all[i]; [w addObject:x]; }
+    Print(@"%zu, ", [T alive:w]);
+    @autoreleasepool { for (Small *s in all) { sum += (UInt64)s.v; } [all removeAllObjects]; }
+    return sum + [T large:n + (int)w.count * 100];
+}
+@end
+int main(void)
+{
+    MutableArray<Watch *> *w = [MutableArray array];
+    for (int r = 0; r < 6; r++) {
+        UInt64 a = 0; @autoreleasepool { a = [T round:r watches:w]; Print(@"round %d: %llu, %zu of %zu are there", r, a, [T alive:w], w.count); }
+        Print(@", then %zu", [T alive:w]);
+        @autoreleasepool { Print(@", large %llu", [T large:300000 + r * 100000]); }
+        Log(@", %zu after", [T alive:w]);
+    }
+    for (int r = 0; r < 3; r++) { UInt64 a = 0; @autoreleasepool { a = [T twice:500000]; } Log(@"twice: %llu", a); }
+    for (int r = 0; r < 4; r++) { UInt64 a = 0; @autoreleasepool { a = [T left:500000 watches:w]; } @autoreleasepool { a += [T twice:300000]; } Log(@"left: %llu", a); }
+    @autoreleasepool { Log(@"large %llu, round %llu", [T large:400000], [T round:9 watches:w]); }
+    return 0;
+}

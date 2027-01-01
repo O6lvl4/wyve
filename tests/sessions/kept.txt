@@ -1,0 +1,108 @@
+# What is kept between two compilations, and clang that is started before the source is checked
+== pieces are used again only for the same text, whatever is in the cache
+>> f.sh
+export WYVE_PIECE=1 WYVE_CACHE=$PWD/cache; gives() { { echo '@interface T'; for n in a b c d e f; do echo "+ (int)$n:(int)x;"; done; echo '@end'; echo '@implementation T'; i=0; for n in a b c d e f; do [ $n = f ] && i=$1; echo "+ (int)$n:(int)x { return x * 2 + $i; }"; i=$((i + 1)); done; echo '@end'
+echo 'int main(void) { return [T a:1] + [T b:1] + [T c:1] + [T d:1] + [T e:1] + [T f:1]; }'; } > t.wyv; wyvec exe t.wyv -o p; ./p; echo $?; }
+kept() { (cd cache; for f in *.o; do echo "$f $(stat -c %y $f 2> /dev/null || stat -f %Fm $f)"; done) | sort; }
+$ . ./f.sh; gives 5; kept > first; [ $(wc -l < first) -gt 5 ] || cat first; sleep 0.1; gives 5; kept | cmp first - || echo "compiled again"
+> gives 9; kept | cut -d' ' -f1 > second; cut -d' ' -f1 first | sort > names; new=$(sort second | comm -13 names - | wc -l); [ $new -gt 0 ] && [ $new -lt $(wc -l < first) ] || echo "all or none compiled again: $new"
+> # another text under the name, as if two had the same hash, and an object that is gone
+> rm cache/*.made; for f in cache/*.ll; do echo "something else" > $f; done; rm $(ls cache/*.o | head -3); gives 9
+> rm cache/*.o cache/*.made; gives 9; ls cache | grep -c 'tmp$'
+27
+27
+31
+31
+31
+0
+? 1
+$ # more than 2 GB of them, though they take no room on the disk: the oldest go until 1.5 GB are left, and nothing else does
+> . ./f.sh; ls cache > own; mkdir -p cache/packages; echo x > cache/packages/P; i=0; while [ $i -lt 600 ]; do n=$(printf %03d $i); dd if=/dev/null of=cache/old$n.o bs=4194304 seek=1 2> /dev/null; m=$((599 - i)); touch -t $(printf '20200101%02d%02d' $((m / 60)) $((m % 60))) cache/old$n.o; i=$((i + 1)); done
+> gives 7; left=$(ls cache | grep -c '^old'); [ $left -gt 370 ] && [ $left -le 384 ] || echo "$left are left"; [ "$(ls cache | grep '^old' | tail -1)" = "$(printf 'old%03d.o' $((left - 1)))" ] || echo "not the oldest went"
+> for f in $(cat own) packages/P; do [ -e cache/$f ] || echo "$f is gone"; done
+29
+== clang that waits for a source leaves nothing behind when there is nothing to compile
+>> f.sh
+names() { nm -g a.dylib | grep ' T ' | grep Work | sed 's/.* //; s/^_//' | sort; }
+$ cp "$REPO/bench/blood/work.wyv" a.wyv; wyvec lib a.wyv -o a.dylib; cp a.dylib before; . ./f.sh; names > first; [ $(wc -l < first) -ge 10 ] || cat first
+> echo x >> a.wyv; wyvec lib a.wyv -o a.dylib > said 2>&1; echo $?; grep -c 'found `x`' said; cmp a.dylib before
+1
+1
+$ # stopped from outside while clang waits: by a file that never ends
+> rm a.dylib; cp "$REPO/bench/blood/work.wyv" a.wyv; printf '#!/bin/sh\nsleep 1\nexec clang "$@"\n' > slow; chmod +x slow
+> { WYVE_CLANG=$PWD/slow "$W" lib a.wyv -o a.dylib & p=$!; sleep 0.004; kill -9 $p; wait $p; } > /dev/null 2>&1; sleep 2.5; ls a.dylib 2> /dev/null
+? not 0
+$ # without the early ones, all in one piece
+> . ./f.sh; wyvec build a.wyv -o a.ll; clang -w -shared a.ll -o a.dylib -lm; names | cmp - first
+== clang is asked how it calls the linker, and not to do it; if it does not say, it links, and nothing changes
+$ mkdir asked silent; printf '#!/bin/sh\necho "$*" >> ../log\nexec clang "$@"\n' > asked/clang; printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = "-###" ] && exit 1; done\nexec clang "$@"\n' > silent/clang; chmod +x */clang
+> for how in asked silent; do (cd $how; for out in a.o a.dylib; do WYVE_CACHE= WYVE_CLANG=$PWD/clang wyvec lib "$REPO/bench/blood/work.wyv" -o $out; done); done
+> cmp asked/a.o silent/a.o; cmp asked/a.dylib silent/a.dylib; grep -v -e ' -c ' -e '^-c ' log | wc -l | tr -d ' '; grep -v -e ' -c ' -e '^-c ' log | grep -cve '-###'
+2
+0
+? 1
+== 255 types that can be an `id<Named>`, and one more is refused. Any number of others can be there
+$ types() { awk -v n=$1 -v others=$2 'BEGIN { for (k = 0; k < others; k++) printf "@interface B%d : Object\n@property int x;\n@end\n@implementation B%d\n@end\n", k, k
+> print "@protocol Named\n- (int)number;\n@property (strong) id<Named> next;\n@end"
+> for (k = 0; k < n; k++) printf "@interface A%d : Object <Named>\n@property int x;\n@property (strong) id<Named> next;\n@end\n@implementation A%d\n- (int)number { return %d + self.x; }\n@end\n", k, k, k
+> print "int main(void) {"; if (others) printf "B%d *b = [[B%d alloc] init]; b.x = 7; if (b.x != 7) { return 1; }\n", others - 1, others - 1; print "id<Named> all = nil;"
+> for (k = 0; k < n; k++) printf "A%d *a%d = [[A%d alloc] init]; a%d.x = %d; a%d.next = all; all = a%d;\n", k, k, k, k, k * 1000, k, k
+> print "Int64 sum = 0; int many = 0;\nfor (id<Named> a = all; a; a = a.next) { sum += [a number]; many += 1; }\nLog(@\"%d %lld\", many, sum); return 0; }" }' > a.wyv; }
+> types 255 0; wyvec run a.wyv; types 20 300; wyvec run a.wyv; types 256 0; wyvec check a.wyv > said 2>&1; echo $?; grep -c 'more than 255 types of objects that keep a protocol' said
+255 32417385
+20 190190
+3
+1
+== the checks that `why` calls gone are not in the object file: a function with none left has no trap
+$ for f in fast find growing; do wyvec why "$REPO/tests/$f.wyv" | sed -nE 's/^\+\[([A-Za-z0-9_]+) ([^]]*)\]: a function\. .* ([0-9]+) left.*/\1_\2 \3/p' | tr ':' '_' > left; wyvec build "$REPO/tests/$f.wyv" -o a.ll; clang -O2 -S -emit-llvm -Wno-override-module -o o.ll a.ll
+> seen=0; while read -r name n; do sed -n "/^define [^@]*@$name(/,/^}/p" o.ll > body; [ -s body ] || continue; seen=$((seen + 1)); traps=$(grep -c trap body); [ $((n > 0)) = $((traps > 0)) ] || echo "$f: $name has $n left, and $traps lines with a trap"; done < left; [ $seen -ge 1 ] || echo "$f: none seen"; done
+== a program is taken from the cache if nothing has changed, and made again if anything has
+>> f.sh
+export WYVE_CACHE=$PWD/cache WYVE_CLANG=$PWD/clang; two() { printf '@interface Two\n+ (int)of:(int)x;\n@end\n@implementation Two\n+ (int)of:(int)x { return x + %s; }\n@end\n' $1 > two.wyv; }
+did() { : > log; "$@"; [ $(wc -l < log) -gt 1 ] && echo "$? made" || echo "taken"; }
+p() { wyvec exe main.wyv --quick -o p && ./p; }
+$ printf '#!/bin/sh\necho x >> %s/log\nexec clang "$@"\n' "$PWD" > clang; chmod +x clang; . ./f.sh; two 1
+> printf '#import "two.wyv"\nint main(void) { Log(@"%%d", [Two of:1]); return 0; }\n' > main.wyv; did p; cp p first; rm p; did p; cmp p first; touch two.wyv; did p
+> two 5; did p; two 1; did p; # a variable, and another option
+> WYVE_ASK=small did p; did wyvec run main.wyv; did wyvec run main.wyv
+2
+0 made
+2
+taken
+2
+taken
+6
+0 made
+2
+0 made
+2
+0 made
+2
+0 made
+2
+taken
+$ # what is kept is broken, or about something else: made again, and no word of it
+> . ./f.sh; p; for f in cache/*.made; do printf x >> $f; done; did p; for f in cache/*.made; do head -c 300 $f > cut; cat cut > $f; done; did p; did p
+2
+2
+0 made
+2
+0 made
+2
+taken
+$ # an error after a program that is kept, a package above that was not there, and a link as the place
+> . ./f.sh; echo x >> two.wyv; wyvec exe main.wyv --quick -o p 2> /dev/null; echo $?; rm two.wyv; wyvec exe main.wyv --quick -o p 2> /dev/null; echo $?; two 1; did p
+> printf '@package Above from:@"example.com/above"\n@end\n' > Package.wyv; did p; did p; rm Package.wyv; rm -f first; ln -s p l; did wyvec exe main.wyv --quick -o l; ls cache | grep -c 'tmp$'
+> WYVE_CACHE=/dev/null/none wyvec run main.wyv; WYVE_CACHE=/dev/null/none wyvec exe main.wyv --quick -o p; ./p
+1
+1
+2
+taken
+2
+0 made
+2
+0 made
+0 made
+0
+2
+2

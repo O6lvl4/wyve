@@ -1,0 +1,36 @@
+# The first and the last element of a row of an array of arrays, where it stands
+== begins
+@interface R : Struct
+@property MutableArray<MutableArray<int> *> *g;
+@end
+@implementation R
+@end
+int main(void)
+{
+    MutableArray<MutableArray<int> *> *g = [MutableArray array]; [g addObject:@[@1, @2]]; [g addObject:@[@3, @4, @8]];
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    int i = 0; Log(@"%d %d %d %d", g[1].lastObject, g[1].firstObject, g[i].lastObject, g[i + 1].lastObject + g[g.count - 1].firstObject);
+    MutableArray<MutableArray<double> *> *d = [MutableArray array]; [d addObject:@[@1.5]]; Log(@"%g %g", d[0].lastObject, d[0].firstObject);
+    MutableArray<MutableArray<String *> *> *s = [MutableArray array]; [s addObject:@[@"a", @"b"]]; Log(@"%@ %@", s[0].firstObject, s[0].lastObject);
+    R r; [r.g addObject:@[@4, @5]]; Log(@"%d %d", r.g[0].firstObject, r.g[0].lastObject);
+-- gives
+8 3 2 11
+1.5 1.5
+a b
+4 5
+== run stops b.wyv
+    [g[0] removeLastObject]; [g[0] removeLastObject]; Log(@"%d", g[0].lastObject);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops c.wyv
+    Log(@"%d", g[2].lastObject);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== check 1 d.wyv
+    Log(@"%d", g[0].other);
+-- gives
+error: a row has no field `other`
+  --> @/d.wyv:9
