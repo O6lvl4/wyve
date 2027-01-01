@@ -4,6 +4,7 @@
 
 #import "Mixed.wyv"
 #import "MixedKeys.wyv"
+#import "MixedAway.wyv"
 
 @interface MixedGrows : Object
 @property (strong) Mixed *m;
@@ -13,7 +14,7 @@
 /// Is the loop in a method, which can be left by `return`?
 @property BOOL isMethod;
 + (void)make:(Mixed *)m;
-/// One of twenty-four is of this kind, and the others are those of `MixedKeys.wyv`
+/// One of twenty-four is of this kind, one of twelve is of `MixedAway.wyv`, and the others are those of `MixedKeys.wyv`
 + (Mixed *)program:(UInteger)seed;
 - (String *)string;
 - (String *)object;
@@ -24,7 +25,11 @@
 - (void)loop:(String *)space;
 @end
 @implementation MixedGrows
-+ (Mixed *)program:(UInteger)seed { if (seed % 24 != 9) { return [MixedKeys program:seed]; } Mixed *m = [Mixed bare:seed]; [MixedGrows make:m]; return m; }
++ (Mixed *)program:(UInteger)seed
+{
+    if (seed % 24 != 9 && seed % 12 != 4) { return [MixedKeys program:seed]; }
+    Mixed *m = [Mixed bare:seed]; if (seed % 24 == 9) { [MixedGrows make:m]; } else { [MixedAway make:m]; } return m;
+}
 - (String *)string { return self.strings[[self.m.r below:self.strings.count]]; }
 - (String *)object { return self.objects[[self.m.r below:self.objects.count]]; }
 - (String *)newString
