@@ -338,6 +338,7 @@
 {
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            if (m.isSettled) { continue; }
             Dots *d = [[Dots alloc] init]; d.program = p; Scope *scope = [[Scope alloc] init]; d.scope = scope; Sig *s = m.sig;
             // a parameter goes before `self`, and the first of a name before the others
             if (s.isMethod) { [scope add:@"self" as:i.name]; }

@@ -55,7 +55,7 @@
         [out addObject:new];
     }
 }
-+ (Method *)method:(Method *)m { Method *new = [Method with:[m.sig copied]]; [Copies statements:m.body into:new.body]; return new; }
++ (Method *)method:(Method *)m { Method *new = [Method with:[m.sig copied]]; new.isSettled = m.isSettled; [Copies statements:m.body into:new.body]; return new; }
 + (Named *)named:(Named *)n
 {
     Named *new = [Named called:n.name line:n.line];

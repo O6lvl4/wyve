@@ -1128,7 +1128,7 @@
     MutableArray<Method *> *made = [MutableArray array];
     for (Named *i in p.implementations) {
         for (Method *d in i.methods) {
-            @autoreleasepool { Method *new = [Method with:d.sig]; [m enter:d.sig of:i.name]; [m statements:d.body out:new.body]; [made addObject:new]; }
+            @autoreleasepool { Method *new = [Method with:d.sig]; new.isSettled = d.isSettled; [m enter:d.sig of:i.name]; [m statements:d.body out:new.body]; [made addObject:new]; }
             if (p.mistakes.count > 0) { return; }
         }
     }

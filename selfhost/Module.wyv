@@ -190,6 +190,9 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @interface Method : Object
 @property (strong) Sig *sig;
 @property (strong) MutableArray<Stmt *> *body;
+/// The first round of the passes is done for it, and it has no block that is read only after that: what looks at each method for itself finds nothing
+/// new in it. See `Chain`
+@property BOOL isSettled;
 + (Method *)with:(Sig *)sig;
 @end
 @implementation Method

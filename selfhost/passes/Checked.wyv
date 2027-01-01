@@ -260,6 +260,7 @@
     for (Named *i in p.implementations) {
         if ([i.name hasPrefix:@"Wyve$Result_"]) { continue; }
         for (Method *m in i.methods) {
+            if (m.isSettled) { continue; }
             Proven *k = [[Proven alloc] init]; Sig *s = m.sig;
             for (Param *q in s.params) { if ([q.typeName hasPrefix:@"Wyve$Result_"]) { [k.all addObject:q.name]; } }
             MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body known:k out:made]; m.body = made;

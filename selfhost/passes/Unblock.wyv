@@ -1028,7 +1028,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
             [Unblock this:n.name of:m.sig into:env];
             [self statements:m.body at:[Site at:at of:n.name first:[Unblock stem:m.sig]] in:env out:body];
             if ([self failed]) { return; }
-            Method *new = [Method with:m.sig]; [Unblock self:m.sig in:body out:new.body]; [out.methods addObject:new];
+            Method *new = [Method with:m.sig]; new.isSettled = m.isSettled; [Unblock self:m.sig in:body out:new.body]; [out.methods addObject:new];
         }
     }
     for (UInteger at = 0; at < many; at++) {

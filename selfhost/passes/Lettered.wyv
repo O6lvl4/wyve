@@ -170,6 +170,7 @@
     for (Sig *s in sigs) { [l take:s]; }
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            if (m.isSettled) { continue; }
             Scope *known = [[Scope alloc] init]; Sig *s = m.sig;
             for (UInteger k = s.params.count; k > 0; k--) {
                 Param *q = s.params[k - 1]; String *own = [q.name stringByAppendingString:@"$n"]; String *length = @"";

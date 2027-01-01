@@ -401,6 +401,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
     }
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            if (m.isSettled) { continue; }
             [c forget:0]; c.method = m.sig;
             // the first one of a name counts
             for (UInteger k = m.sig.params.count; k > 0; k--) {

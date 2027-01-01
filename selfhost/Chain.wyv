@@ -7,6 +7,7 @@
 #import "Join.wyv"
 #import "Flat.wyv"
 #import "Copies.wyv"
+#import "Scope.wyv"
 #import "Format.wyv"
 #import "passes/Either.wyv"
 #import "passes/Through.wyv"
@@ -161,6 +162,9 @@
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
     Flat *declared = [Copies program:p bodies:NO];
     if (![Chain row:@[@"without_dots", @"results", @"listed_results", @"aliased", @"handed", @"rowed", @"boxed"] on:p]) { return; }
+    // The same passes come again, as a block is read only when it is a method of its own. What had none is done with those that look at one method by itself.
+    // `without_literals` is not one of them: what comes in between writes new literals, for the keys of a dictionary for instance
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { BOOL isLater = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == BlockExpr; }]; m.isSettled = !isLater; } }
     Flat *written = [Copies program:p bodies:YES];
     if (![Chain row:@[@"gridded"] on:p]) { return; }
     p.written = written;

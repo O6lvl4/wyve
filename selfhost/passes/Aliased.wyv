@@ -81,6 +81,7 @@
 {
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            if (m.isSettled) { continue; }
             MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] out:made];
             [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
         }
