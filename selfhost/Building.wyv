@@ -95,6 +95,8 @@
 - (void)improveOnce;
 - (void)weighAgain:(UInteger)before;
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow;
+/// The parameter that C has for `p`: a struct that it gets by its place has one for all fields, which the first of them stands for. `nil` for the others
++ (Param *)whole:(Param *)p of:(Sig *)s;
 /// The pieces of a program, each as the text for LLVM. One is made when it is asked for, as all of them are much
 - (Pieces *)pieces:(Aim *)t sources:(String *)sources file:(String *)file;
 - (void)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file to:(Sheet *)sheet;
@@ -102,10 +104,21 @@
 - (String *)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file;
 @end
 @implementation Building
++ (Param *)whole:(Param *)p of:(Sig *)s
+{
+    if (!s.passed || !p.isPointer) { return p; }
+    for (NamePair r in s.passed.shape) {
+        if (r.second.length == 0 || ![p.name hasPrefix:[r.first stringByAppendingString:@"."]]) { continue; }
+        for (Param *o in s.params) { if ([o.name hasPrefix:[r.first stringByAppendingString:@"."]]) { if (o != p) { return nil; } break; } }
+        Param *q = [Param of:[p type]]; q.name = r.first; return q;
+    }
+    return p;
+}
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow
 {
     Foreign *f = [[Foreign alloc] init]; f.selector = s.selector; f.line = s.line; f.name = s.contracts.symbol; f.givesPlace = s.contracts.givesPlace; Gives g = [s gives]; f.gives = g.kind == NumberGiven ? g.number : NoNumber;
-    [f.params addObjectsFromArray:s.params]; [f.objects addObjectsFromArray:s.contracts.objects];
+    [f.objects addObjectsFromArray:s.contracts.objects];
+    for (Param *p in s.params) { Param *q = [Building whole:p of:s]; if (q) { [f.params addObject:q]; } }
     if (narrow) {
         // C's `size_t` has 32 bits there
         for (Param *p in s.params) { if (!p.isPointer && p.number == UInt64Number && ![p.name hasSuffix:@".length"] && ![f.objects containsObject:p.name]) { [f.sizes addObject:p.name]; } }
@@ -131,6 +144,7 @@
             case KernelMade: [l add:[Callable kernel:d.kernel symbol:d.symbol]]; break;
             case SystemMade: case ForeignMade: {
                 Gives g = [d.sig gives]; Callable *c = [Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol];
+                if (d.kind == ForeignMade) { [c.records addObjectsFromArray:[Overall shape:d.sig in:o.program].structs]; }
                 if (o.program.narrow) { [Wide declared:c]; }
                 [l add:c]; break;
             }

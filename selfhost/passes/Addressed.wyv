@@ -1,0 +1,194 @@
+// `[Body move:&p by:1.0f]`, where C takes a `Point *`: a struct whose address C gets lies in an array of one element from where it is declared on, and `p.x`
+// is `p[0].x`. So what C writes is there at once, also in the condition of a loop, and nothing is copied back. Only a function of C takes such a place.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Addressed : Object
+@property (strong) Flat *program;
++ (void)run:(Flat *)p;
+/// Why C cannot have the struct as it lies there, or an empty one: in C it is numbers, and arrays of those with a fixed length
++ (String *)hides:(String *)type in:(Flat *)p;
+/// Does C get one of these at this place, and not an array?
++ (BOOL)isOne:(Param *)a of:(Sig *)s;
++ (BOOL)isAddress:(Expr *)e;
++ (Expr *)zero;
+/// The array that `x` lies in. No program can write such a name, so the second time that this runs it is known what was done
++ (String *)one:(String *)x;
+/// The functions of C that this may call
+- (Array<Sig *> *)called:(Expr *)e;
+/// One is no array: where `@bounds` says how long it is, C gets one
+- (void)several:(Expr *)e at:(UInteger)i of:(Array<Sig *> *)all line:(UInteger)line;
+- (void)check:(Expr *)e in:(Method *)m line:(UInteger)line;
+- (void)checkAll:(Array<Stmt *> *)body in:(Method *)m;
+- (void)place:(Expr *)e of:(Param *)a in:(Method *)m line:(UInteger)line;
++ (BOOL)takes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
+/// The same with `x` as an array of one
++ (Expr *)expression:(Expr *)e of:(String *)x;
++ (void)statements:(Array<Stmt *> *)body from:(UInteger)from of:(String *)x out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Addressed
++ (Expr *)zero { return [Expr make:IntExpr number:0]; }
++ (String *)one:(String *)x { return [x stringByAppendingString:@"$one"]; }
++ (BOOL)isAddress:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#address"] && e.parts.count == 1; }
++ (String *)hides:(String *)type in:(Flat *)p
+{
+    Named *n = [p structNamed:type];
+    if (!n || [type hasPrefix:@"Wyve$"]) { return [String stringWithFormat:@"`%@` is no struct of numbers", type]; }
+    if ([p.columnar containsObject:type]) { return [String stringWithFormat:@"`%@` lies in columns", type]; }
+    for (Four t in p.texts) { if ([t.a isEqualToString:type]) { return [String stringWithFormat:@"`%@` is a string", t.b]; } }
+    for (Four t in p.lists) { if ([t.a isEqualToString:type]) { return [String stringWithFormat:@"`%@` is an array of its own", t.b]; } }
+    for (Field f in n.fields) { if (p.narrow && f.number == UInt64Number) { return [String stringWithFormat:@"`%@` has 64 bits here, and a `size_t` of C 32", f.name]; } }
+    for (Four t in p.parts) {
+        if (![t.a isEqualToString:type] || [t.c hasPrefix:@"Wyve$Fixed"]) { continue; }
+        String *why = [Addressed hides:t.c in:p]; if (why.length > 0) { return why; }
+    }
+    return @"";
+}
++ (BOOL)isOne:(Param *)a of:(Sig *)s
+{
+    if (s.contracts.symbol.length == 0 || !a.isPointer || a.typeName.length == 0 || [a.typeName hasPrefix:@"& "]) { return NO; }
+    for (NamePair b in s.contracts.bounds) { if ([b.first isEqualToString:a.name]) { return NO; } }
+    return YES;
+}
+- (Array<Sig *> *)called:(Expr *)e
+{
+    MutableArray<Sig *> *own = [MutableArray array]; MutableArray<Sig *> *any = [MutableArray array];
+    for (Named *n in self.program.interfaces) {
+        for (Sig *s in n.sigs) {
+            if (s.contracts.symbol.length == 0 || ![s.selector isEqualToString:e.selector]) { continue; }
+            if (e.kind == CallExpr && [n.name isEqualToString:e.name]) { [own addObject:s]; } else if (s.isMethod) { [any addObject:s]; }
+        }
+    }
+    return own.count > 0 ? own : any;
+}
+- (void)place:(Expr *)e of:(Param *)a in:(Method *)m line:(UInteger)line
+{
+    String *t = a.typeName;
+    if (e.kind == VarExpr && [e.name hasSuffix:@"$one"]) { return; }
+    if (![Addressed isAddress:e]) { [self.program wrong:[String stringWithFormat:@"C gets the place of one `%@` here: give `&x`, with a variable `%@ x`", t, t] line:line]; return; }
+    String *x = e.parts[0].name;
+    for (Param *q in m.sig.params) {
+        if (![q.name isEqualToString:x]) { continue; }
+        [self.program wrong:[String stringWithFormat:@"`%@` is what this method was given: for `&`, put it into a variable first, `%@ own = %@;`", x, t, x] line:line]; return;
+    }
+    BOOL isThere = [Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return s.kind == RecordStmt && [s.name isEqualToString:x] && [s.type isEqualToString:t]; }];
+    if (!isThere) { [self.program wrong:[String stringWithFormat:@"C gets the place of one `%@` here, and `%@` is no variable that is declared as `%@ %@`", t, x, t, x] line:line]; return; }
+    BOOL isFixed = [Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [s.name isEqualToString:x] && ([s.type isEqualToString:@"fixed"] || [s.type isEqualToString:@"frozen"]); }];
+    if (isFixed) { [self.program wrong:[String stringWithFormat:@"`%@` is `const`, and has no place that C could be given", x] line:line]; return; }
+    BOOL inBlock = [Bodies any:m.body from:0 is:^BOOL(Expr *b) { return b.kind == BlockExpr && [Bodies block:b says:x]; }];
+    if (inBlock) { [self.program unsupported:[String stringWithFormat:@"`%@` in a block, when C gets its place,", x] line:line]; }
+}
+- (void)several:(Expr *)e at:(UInteger)i of:(Array<Sig *> *)all line:(UInteger)line
+{
+    for (Sig *s in all) {
+        if (i >= s.params.count) { continue; }
+        Param *a = s.params[i]; if (!a.isPointer || [a.typeName hasPrefix:@"& "] || [self.program.objects containsObject:a.typeName] || [Addressed isOne:a of:s]) { return; }
+    }
+    [self.program wrong:[String stringWithFormat:@"C gets an array here, and `&%@` is the place of one variable: give an array", e.parts[0].name] line:line];
+}
+- (void)check:(Expr *)e in:(Method *)m line:(UInteger)line
+{
+    for (Expr *p in e.parts) { [self check:p in:m line:line]; }
+    if (e.kind != CallExpr && e.kind != SendExpr) { return; }
+    UInteger from = e.kind == SendExpr ? 1 : 0; Array<Sig *> *all = [self called:e];
+    if (all.count == 0) { return; }
+    for (UInteger i = from; i < e.parts.count; i++) {
+        if ([Addressed isAddress:e.parts[i]]) { [self several:e.parts[i] at:i - from of:all line:line]; }
+        Param *wanted = nil; BOOL fits = NO;
+        for (Sig *s in all) {
+            if (i - from >= s.params.count) { continue; }
+            Param *a = s.params[i - from]; if (![Addressed isOne:a of:s] || [self.program.objects containsObject:a.typeName]) { continue; }
+            if (!fits) { wanted = a; }
+            if ([Addressed isAddress:e.parts[i]]) {
+                String *x = e.parts[i].parts[0].name; String *t = a.typeName;
+                fits = fits || [Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *d) { return d.kind == RecordStmt && [d.name isEqualToString:x] && [d.type isEqualToString:t]; }];
+            }
+        }
+        if (wanted) { [self place:e.parts[i] of:wanted in:m line:line]; }
+    }
+}
+- (void)checkAll:(Array<Stmt *> *)body in:(Method *)m
+{
+    for (Stmt *s in body) { for (Expr *e in s.exprs) { [self check:e in:m line:s.line]; } [self checkAll:s.body in:m]; [self checkAll:s.other in:m]; }
+}
++ (BOOL)takes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from { return [Bodies any:body from:from is:^BOOL(Expr *e) { return [Addressed isAddress:e] && [e.parts[0] isName:x]; }]; }
++ (Expr *)expression:(Expr *)e of:(String *)x
+{
+    if ([Addressed isAddress:e] && [e.parts[0] isName:x]) { return [Ways variable:[Addressed one:x]]; }
+    MutableArray<Expr *> *parts = [MutableArray array]; for (Expr *p in e.parts) { [parts addObject:[Addressed expression:p of:x]]; }
+    BOOL isNamed = (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) && [[Walk head:e.name] isEqualToString:x];
+    if (!isNamed) { return [Ways rebuilt:e parts:parts]; }
+    Expr *one = [[Expr make:IndexExpr name:[Walk rename:x to:[Addressed one:x] of:e.name]] with:[Addressed zero]];
+    if (e.kind == VarExpr) { return one; }
+    return [Ways send:e.kind == IndexExpr ? @"#character:" : e.selector to:one with:parts];
+}
++ (void)statements:(Array<Stmt *> *)body from:(UInteger)from of:(String *)x out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k]; Stmt *new = [Walk copy:s];
+        BOOL isSet = (s.kind == SetStmt || s.kind == AssignStmt) && [[Walk head:s.name] isEqualToString:x];
+        if (isSet) { new.name = [Walk rename:x to:[Addressed one:x] of:s.name]; }
+        for (UInteger i = 0; i < s.exprs.count; i++) {
+            Expr *made = [Addressed expression:s.exprs[i] of:x];
+            if (isSet && i == 0 && s.kind == SetStmt) { new.kind = AssignStmt; [new.exprs addObject:[Addressed zero]]; }
+            if (isSet && i == 0 && s.kind == AssignStmt) {
+                Expr *ways = [[Expr call:@"#inside" selector:@""] with:[Addressed zero]];
+                if (made.kind == CallExpr && [made.name isEqualToString:@"#inside"]) { for (Expr *p in made.parts) { [ways.parts addObject:p]; } } else { [ways.parts addObject:made]; }
+                made = ways;
+            }
+            [new.exprs addObject:made];
+        }
+        [Addressed statements:s.body from:0 of:x out:new.body]; [Addressed statements:s.other from:0 of:x out:new.other];
+        [out addObject:new];
+    }
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (s.kind == RecordStmt && [Addressed takes:s.name in:body from:k + 1]) {
+            String *x = s.name;
+            if ([Bodies anyStatement:body from:k + 1 is:^BOOL(Stmt *t) { return [[Scope declaredBy:t] isEqualToString:x]; }]) {
+                [self.program unsupported:[String stringWithFormat:@"another `%@` inside of where C gets the place of this one,", x] line:s.line]; return;
+            }
+            Stmt *first = [Walk copy:s]; first.name = [x stringByAppendingString:@"$from"]; for (Expr *e in s.exprs) { [first.exprs addObject:e]; }
+            [out addObject:first]; [out addObject:[Stmt make:RecordsStmt type:s.type name:[Addressed one:x] of:[Expr make:IntExpr number:1] line:s.line]];
+            [out addObject:[[[Stmt make:AssignStmt name:[Addressed one:x] line:s.line] with:[Addressed zero]] with:[Ways variable:first.name]]];
+            MutableArray<Stmt *> *rest = [MutableArray array]; [Addressed statements:body from:k + 1 of:x out:rest];
+            [self statements:rest out:out]; return;
+        }
+        Stmt *new = [Walk copy:s]; for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other]; [out addObject:new];
+    }
+}
++ (void)run:(Flat *)p
+{
+    BOOL isAsked = NO;
+    for (Named *n in p.interfaces) {
+        for (Sig *s in n.sigs) {
+            if (s.contracts.symbol.length == 0) { continue; }
+            for (Param *a in s.params) {
+                if (!a.isPointer || a.typeName.length == 0 || [a.typeName hasPrefix:@"& "] || [p.objects containsObject:a.typeName]) { continue; }
+                String *why = [Addressed hides:a.typeName in:p];
+                if (why.length > 0) { [p wrong:[String stringWithFormat:@"C cannot have `%@` as it lies in memory: %@", a.name, why] line:s.line]; return; }
+                isAsked = YES;
+            }
+        }
+    }
+    if (!isAsked) { return; }
+    Addressed *all = [[Addressed alloc] init]; all.program = p;
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            [all checkAll:m.body in:m]; if (p.mistakes.count > 0) { return; }
+            MutableArray<Stmt *> *made = [MutableArray array]; [all statements:m.body out:made]; if (p.mistakes.count > 0) { return; }
+            [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
+        }
+    }
+}
+@end
