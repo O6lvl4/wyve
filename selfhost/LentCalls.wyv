@@ -1,0 +1,194 @@
+// Functions that C keeps and calls later, lent to it for one call: `wyvec bind expat.h --lend XML_Parse=XML_SetUserData,XML_SetElementHandler -o Expat.wyv`. C is told of them
+// right before `XML_Parse`, and forgets them right after it, so that it never calls a block that is gone. In between stands a file of C, `Expat.c`. To that all of them
+// are one function, which gets the number of the block to call: `XML_Parse` takes one block here, and a method in Wyve takes one for each and hands on.
+
+#import "CHeader.wyv"
+
+/// One of the functions that C calls
+@interface HandlerOfC : Object
+/// What it is called where C is told of it: `start`
+@property (copy) String *name;
+/// What C says of its parameters, and the names of these, if it says any
+@property (strong) MutableArray<String *> *types;
+@property (strong) MutableArray<String *> *names;
+/// What it returns, `void` or a number, in C and here
+@property (copy) String *gives;
+@property (copy) String *givesHere;
+/// Which parameter is the `void *` that is handed on
+@property UInteger context;
+- (instancetype)init;
+@end
+@implementation HandlerOfC
+- (instancetype)init { self.name = @""; self.gives = @"void"; self.givesHere = @"void"; self.types = [MutableArray array]; self.names = [MutableArray array]; return self; }
+@end
+
+@interface LentCalls : Object
+@property (strong) CHeader *h;
+/// What `clang -E` says of the header, on one line
+@property (copy) String *raw;
+/// Why not, or nothing
+@property (copy) String *why;
+@property (copy) String *inC;
+@property (copy) String *here;
+- (instancetype)init;
+- (void)take:(String *)raw;
+- (FunctionOfC *)named:(String *)name;
+/// The names in `typedef void (*Start)(void *user, const char *name);`
+- (MutableArray<String *> *)namesOf:(String *)type;
+- (HandlerOfC *)handler:(ParamOfC)p;
+/// Is parameter `i` a text whose length comes right behind it? Then it does not end with a 0
+- (BOOL)isCounted:(UInteger)i of:(HandlerOfC *)k;
+- (BOOL)isList:(String *)type;
+/// `XML_Parse=XML_SetUserData,XML_SetElementHandler`
+- (void)lend:(String *)said;
+- (String *)function:(HandlerOfC *)k at:(UInteger)at of:(String *)base texts:(UInteger)texts numbers:(UInteger)numbers;
+- (String *)written;
+@end
+
+@implementation LentCalls
+- (instancetype)init { self.raw = @""; self.why = @""; self.inC = @""; self.here = @""; return self; }
+- (void)take:(String *)raw
+{
+    MutableString *s = [MutableString string]; for (String *l in [raw componentsSeparatedByString:@"\n"]) { if (![l hasPrefix:@"#"]) { [s appendString:l]; [s appendString:@" "]; } } self.raw = [s copy];
+}
+- (FunctionOfC *)named:(String *)name { for (FunctionOfC *f in self.h.all) { if ([f.name isEqualToString:name]) { return f; } } return nil; }
+- (MutableArray<String *> *)namesOf:(String *)type
+{
+    MutableArray<String *> *out = [MutableArray array]; String *raw = self.raw; String *mark = [String stringWithFormat:@"*%@)(", type]; UInteger n = raw.length; UInteger m = mark.length; UInteger at = 0; BOOL isThere = NO;
+    while (at + m <= n) { if (raw[at] == '*') { if ([[raw substringFrom:at length:m] isEqualToString:mark]) { isThere = YES; break; } } at += 1; }
+    if (!isThere) { return out; }
+    UInteger from = at + m; UInteger i = from; int deep = 0;
+    while (i < n) {
+        Byte c = raw[i]; BOOL isEnd = deep == 0 && (c == ',' || c == ')');
+        if (isEnd) {
+            UInteger many = i - from; String *one = [[raw substringFrom:from length:many] stringByTrimmingWhitespace]; UInteger k = one.length;
+            while (k > 0) { Byte b = one[k - 1]; BOOL isWord = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'; if (!isWord) { break; } k -= 1; }
+            [out addObject:[one substringFromIndex:k]]; from = i + 1; if (c == ')') { break; }
+        }
+        if (c == '(' || c == '[') { deep += 1; } if ((c == ')' || c == ']') && !isEnd) { deep -= 1; } i += 1;
+    }
+    return out;
+}
+- (BOOL)isList:(String *)type
+{
+    if (![type hasSuffix:@"**"]) { return NO; } TypeOfC t = [self.h type:[type substringToIndex:type.length - 1] isGiven:NO]; return t.kind == TextOfC;
+}
+- (BOOL)isCounted:(UInteger)i of:(HandlerOfC *)k
+{
+    if (i + 1 >= k.types.count) { return NO; } TypeOfC t = [self.h type:k.types[i] isGiven:NO]; TypeOfC next = [self.h type:k.types[i + 1] isGiven:NO]; if (t.kind != TextOfC || next.kind != NumberOfC) { return NO; }
+    return [CHeader has:k.names[i + 1] word:@[@"len", @"length", @"count", @"size", @"n", @"num", @"bytes", @"nbytes"]];
+}
+- (HandlerOfC *)handler:(ParamOfC)p
+{
+    HandlerOfC *k = [[HandlerOfC alloc] init]; k.name = p.name; String *calls = p.type.calls; UInteger open = 0; while (open < calls.length) { if (calls[open] == '(') { break; } open += 1; }
+    k.gives = [[calls substringToIndex:open] stringByTrimmingWhitespace]; TypeOfC g = [self.h type:k.gives isGiven:YES];
+    BOOL isNothing = g.kind == NothingOfC; BOOL isWhole = g.kind == NumberOfC && ![@[@"float", @"double"] containsObject:g.name]; if (!isNothing && !isWhole) { self.why = [String stringWithFormat:@"`%@` has to return a `%@`, which no block here can", p.name, k.gives]; return k; }
+    if (isWhole) { k.givesHere = g.name; }
+    for (String *t in [self.h givenTo:calls]) { [k.types addObject:t]; } MutableArray<String *> *names = [self namesOf:p.type.said]; BOOL isNamed = names.count == k.types.count; BOOL hasContext = NO;
+    for (UInteger i = 0; i < k.types.count; i++) { String *own = isNamed ? names[i] : @""; if (own.length == 0) { own = [String stringWithFormat:@"a%zu", i + 1]; isNamed = NO; } [k.names addObject:own]; }
+    for (UInteger i = 0; i < k.types.count; i++) {
+        String *type = k.types[i]; if (!hasContext && [type isEqualToString:@"void *"]) { hasContext = YES; k.context = i; continue; }
+        TypeOfC t = [self.h type:type isGiven:NO]; BOOL isNumber = t.kind == NumberOfC && ![@[@"float", @"double"] containsObject:t.name]; if (isNumber || [self isList:type]) { continue; }
+        if (t.kind != TextOfC) { self.why = [String stringWithFormat:@"`%@` of `%@` is a `%@`, which no block here gets", k.names[i], p.name, type]; return k; }
+        // `const char *s, int len` has no 0 at its end, and without names nobody can tell
+        if (!isNamed && i + 1 < k.types.count) { TypeOfC next = [self.h type:k.types[i + 1] isGiven:NO]; if (next.kind == NumberOfC) { self.why = [String stringWithFormat:@"`%@` gets a text and then a number, and does not say whether that is how long it is", p.name]; return k; } }
+    }
+    if (!hasContext) { self.why = [String stringWithFormat:@"`%@` gets no `void *`, so nobody can say which block is meant", p.name]; }
+    return k;
+}
+- (String *)function:(HandlerOfC *)k at:(UInteger)at of:(String *)base texts:(UInteger)texts numbers:(UInteger)numbers
+{
+    MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *given = [MutableArray array]; MutableString *first = [MutableString string]; MutableString *last = [MutableString string]; MutableArray<String *> *counts = [MutableArray array]; BOOL wasCounted = NO;
+    for (UInteger i = 0; i < k.types.count; i++) {
+        [params addObject:[String stringWithFormat:@"%@ a%zu", k.types[i], i]]; if (i == k.context) { continue; }
+        if (wasCounted) { wasCounted = NO; continue; }
+        TypeOfC t = [self.h type:k.types[i] isGiven:NO];
+        if ([self isList:k.types[i]]) { [first appendFormat:@" int64_t c%zu = 0; while (a%zu && a%zu[c%zu]) c%zu++; const char *const *was = l->list; int64_t had = l->many; l->list = (const char *const *)a%zu; l->many = c%zu;", i, i, i, i, i, i, i]; [last appendString:@" l->list = was; l->many = had;"]; [counts addObject:[String stringWithFormat:@"c%zu", i]]; continue; }
+        if (t.kind == NumberOfC) { [counts addObject:[String stringWithFormat:@"(int64_t)a%zu", i]]; continue; }
+        if ([self isCounted:i of:k]) { [first appendFormat:@" char b%zu[256]; char *t%zu = lent_part(a%zu, (int64_t)a%zu, b%zu);", i, i, i, i + 1, i]; [last appendFormat:@" if (t%zu != b%zu) free(t%zu);", i, i, i]; [given addObject:[String stringWithFormat:@"t%zu", i]]; wasCounted = YES; continue; }
+        [given addObject:[String stringWithFormat:@"a%zu", i]];
+    }
+    while (given.count < texts) { [given addObject:@"0"]; } for (String *c in counts) { [given addObject:c]; } while (given.count < texts + numbers) { [given addObject:@"0"]; }
+    BOOL isVoid = [k.givesHere isEqualToString:@"void"]; String *args = given.count > 0 ? [@", " stringByAppendingString:[given componentsJoinedByString:@", "]] : @"";
+    return [String stringWithFormat:@"static %@ %@_%zu(%@) { struct %@ *l = a%zu;%@ int64_t r = l->run(l->context, %zu%@);%@ %@; }\n", k.gives, base, at, [params componentsJoinedByString:@", "], base, k.context, [first copy], at, args, [last copy], isVoid ? @"(void)r" : [String stringWithFormat:@"return (%@)r", k.gives]];
+}
+- (void)lend:(String *)said
+{
+    CHeader *h = self.h; UInteger eq = 0; while (eq < said.length) { if (said[eq] == '=') { break; } eq += 1; } if (eq == 0 || eq + 1 >= said.length) { self.why = @"`--lend` says for which function, and who tells C: `XML_Parse=XML_SetUserData,XML_SetElementHandler`"; return; }
+    String *name = [said substringToIndex:eq]; FunctionOfC *f = [self named:name]; if (!f) { self.why = [String stringWithFormat:@"there is no function `%@`", name]; return; }
+    BOOL hasObject = NO; if (f.params.count > 0) { hasObject = f.params[0].type.kind == ObjectOfC; } if (!hasObject || f.why.length > 0 || (f.gives != NothingOfC && f.gives != NumberOfC)) { self.why = [String stringWithFormat:@"`%@` has to take an object of C first, and to give a number or nothing", name]; return; } String *tag = f.params[0].type.name; if (![h closerOf:tag]) { self.why = [String stringWithFormat:@"nothing here closes a `%@`", tag]; return; }
+    String *base = [@"lent_" stringByAppendingString:name]; MutableArray<HandlerOfC *> *handlers = [MutableArray array]; MutableString *tell = [MutableString string]; MutableString *forget = [MutableString string];
+    // who tells C of them
+    BOOL hasOwn = NO;
+    for (String *s in [[said substringFromIndex:eq + 1] componentsSeparatedByString:@","]) {
+        FunctionOfC *t = [self named:s]; if (!t) { self.why = [String stringWithFormat:@"there is no function `%@`", s]; return; }
+        BOOL isOf = NO; if (t.params.count > 1) { isOf = t.params[0].type.kind == ObjectOfC && [t.params[0].type.name isEqualToString:tag]; } if (!isOf) { self.why = [String stringWithFormat:@"`%@` does not tell a `%@` of a function", s, tag]; return; }
+        MutableArray<String *> *sets = [MutableArray array]; MutableArray<String *> *clears = [MutableArray array];
+        for (UInteger i = 1; i < t.params.count; i++) {
+            ParamOfC p = t.params[i]; [clears addObject:@"0"];
+            if (p.type.calls.length > 0) {
+                HandlerOfC *k = [self handler:p]; if (self.why.length > 0) { return; }
+                // `handler` says nothing, and `XML_SetCommentHandler` does
+                BOOL isVague = [@[@"handler", @"callback", @"cb", @"func", @"fn", @"f"] containsObject:k.name]; for (HandlerOfC *o in handlers) { if ([o.name isEqualToString:k.name]) { isVague = YES; } }
+                if (isVague) { String *own = [h bare:s]; if ([own.lowercaseString hasPrefix:@"set"]) { own = [own substringFromIndex:[own hasPrefix:@"set_"] ? 4 : 3]; } for (String *tail in @[@"_handler", @"Handler"]) { if ([own hasSuffix:tail] && own.length > tail.length) { own = [own substringToIndex:own.length - tail.length]; } } k.name = [CHeader plain:own]; }
+                [sets addObject:[String stringWithFormat:@"%@_%zu", base, handlers.count]]; [handlers addObject:k]; continue;
+            }
+            if (p.type.kind == ArrayOfC && [p.type.name isEqualToString:@"Byte"] && !p.type.isConst) { [sets addObject:@"&l"]; hasOwn = YES; continue; }
+            self.why = [String stringWithFormat:@"`%@` takes `%@` as well, which is neither a function nor the `void *` for one", s, p.name]; return;
+        }
+        [tell appendFormat:@"    %@(a0, %@);\n", s, [sets componentsJoinedByString:@", "]]; [forget appendFormat:@"    %@(a0, %@);\n", s, [clears componentsJoinedByString:@", "]];
+    }
+    if (handlers.count == 0) { self.why = [String stringWithFormat:@"none of them tells C of a function that `%@` calls", name]; return; }
+    if (!hasOwn) { self.why = [String stringWithFormat:@"none of them takes the `void *` that C hands on to `%@`, without which nobody can say which block is meant", handlers[0].name]; return; }
+    // the one function that stands for all
+    UInteger texts = 0; UInteger numbers = 0; BOOL hasList = NO;
+    for (HandlerOfC *k in handlers) {
+        UInteger t = 0; UInteger n = 0; UInteger lists = 0;
+        for (UInteger i = 0; i < k.types.count; i++) { if (i == k.context) { continue; } if ([self isList:k.types[i]]) { lists += 1; n += 1; continue; } TypeOfC is = [h type:k.types[i] isGiven:NO]; if (is.kind == NumberOfC) { n += 1; continue; } t += 1; if ([self isCounted:i of:k]) { i += 1; } }
+        if (lists > 1) { self.why = [String stringWithFormat:@"`%@` gets more than one list of texts", k.name]; return; } if (lists > 0) { hasList = YES; } texts = MAX(texts, t); numbers = MAX(numbers, n);
+    }
+    MutableArray<String *> *run = [MutableArray array]; [run addObject:@"void *"]; [run addObject:@"int"]; MutableArray<String *> *runHere = [MutableArray array]; [runHere addObject:@"int which"];
+    for (UInteger i = 0; i < texts; i++) { [run addObject:@"const char *"]; [runHere addObject:[String stringWithFormat:@"String *s%zu", i]]; } for (UInteger i = 0; i < numbers; i++) { [run addObject:@"int64_t"]; [runHere addObject:[String stringWithFormat:@"Int64 n%zu", i]]; }
+    String *runs = [run componentsJoinedByString:@", "]; MutableString *c = [MutableString string]; [c appendFormat:@"\nstruct %@ { int64_t (*run)(%@); void *context; const char *const *list; int64_t many; };\nstatic _Thread_local struct %@ *%@_now;\n", base, runs, base, base];
+    for (UInteger i = 0; i < handlers.count; i++) { [c appendString:[self function:handlers[i] at:i of:base texts:texts numbers:numbers]]; }
+    // the call itself, in C and here
+    MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; MutableString *raw = [MutableString string]; MutableString *own = [MutableString string]; MutableString *hands = [MutableString string]; MutableArray<String *> *bounds = [MutableArray array]; MutableArray<String *> *taken = [MutableArray array];
+    for (UInteger i = 0; i < f.params.count; i++) {
+        ParamOfC p = f.params[i]; TypeOfC t = p.type; [params addObject:[String stringWithFormat:@"%@ a%zu", t.said, i]]; [args addObject:[String stringWithFormat:@"a%zu", i]]; String *x = i == 0 ? [CHeader plain:p.name] : [CHeader plain:p.name]; while ([taken containsObject:x]) { x = [x stringByAppendingString:@"2"]; } [taken addObject:x];
+        BOOL isFine = t.kind == ObjectOfC || t.kind == TextOfC || t.kind == NumberOfC || (t.kind == ArrayOfC && [CHeader lengthOf:i in:f] < f.params.count); if (!isFine) { self.why = [String stringWithFormat:@"`%@` of `%@`: %@", p.name, name, t.kind == ArrayOfC ? @"it does not say how long it is" : t.name]; return; }
+        String *type = [h typeHere:t]; String *label = i == 0 ? @"" : x; [raw appendFormat:@"%@%@:(%@)%@", i == 0 ? @"" : @" ", label, type, x]; if (t.kind == ArrayOfC) { [bounds addObject:[String stringWithFormat:@"%@: %@", x, [CHeader plain:f.params[[CHeader lengthOf:i in:f]].name]]]; }
+        // how long a text is, that says itself
+        BOOL isLength = NO; if (i > 0 && t.kind == NumberOfC) { isLength = f.params[i - 1].type.kind == TextOfC && [CHeader isLength:p] && [CHeader has:p.name word:@[@"len", @"length", @"count", @"size", @"n", @"num", @"bytes", @"nbytes"]]; }
+        if (isLength) { [hands appendFormat:@" %@:(%@)%@.length", label, type, taken[i - 1]]; continue; }
+        [own appendFormat:@"%@%@:(%@)%@", i == 0 ? @"" : @" ", label, type, x]; [hands appendFormat:@"%@%@:%@", i == 0 ? @"" : @" ", label, x];
+    }
+    String *gives = f.gives == NothingOfC ? @"void" : f.givesName; String *verb = [CHeader plain:[h bare:name]]; String *inside = [[h nameOf:tag] stringByAppendingFormat:@"%@", [CHeader camel:[h bare:name] isType:YES]]; String *givesC = f.gives == NothingOfC ? @"" : @"int64_t r = (int64_t)";
+    [c appendFormat:@"%@ %@(%@, int64_t (*run)(%@), void *context) {\n    struct %@ l = { run, context, 0, 0 }, *was = %@_now; %@_now = &l;\n%@    %@%@(%@);\n%@    %@_now = was; %@\n}\n", f.gives == NothingOfC ? @"void" : @"int64_t", base, [params componentsJoinedByString:@", "], runs, base, base, base, [tell copy], givesC, name, [args componentsJoinedByString:@", "], [forget copy], base, f.gives == NothingOfC ? @"" : @"return r;"];
+    if (hasList) { [c appendFormat:@"const char *%@_item(size_t i) { struct %@ *l = %@_now; if (!l || (int64_t)i >= l->many) { fputs(\"wyve: there is no such text in the list that C lends, or no call is going on\\n\", stderr); abort(); } return l->list[i]; }\n", base, base, base]; }
+    MutableString *s = [MutableString string];
+    [s appendFormat:@"@interface %@Lent : CLibrary\n\n@symbol(\"%@\")\n%@@context(run)\n+ (%@)%@%@ run:(NS_NOESCAPE Int64 (^)(%@))run;\n\n", inside, base, bounds.count > 0 ? [String stringWithFormat:@"@bounds(%@)\n", [bounds componentsJoinedByString:@", "]] : @"", f.gives == NothingOfC ? @"void" : @"Int64", verb, [raw copy], [runHere componentsJoinedByString:@", "]];
+    if (hasList) { [s appendFormat:@"@symbol(\"%@_item\")\n+ (String *)item:(UInteger)i;\n\n", base]; } [s appendString:@"@end\n\n"];
+    MutableString *blocks = [MutableString string]; MutableString *body = [MutableString string];
+    for (UInteger i = 0; i < handlers.count; i++) {
+        HandlerOfC *k = handlers[i]; MutableArray<String *> *gets = [MutableArray array]; MutableArray<String *> *with = [MutableArray array]; UInteger t = 0; UInteger n = 0; String *x = [CHeader plain:k.name]; while ([taken containsObject:x]) { x = [x stringByAppendingString:@"2"]; } [taken addObject:x];
+        for (UInteger j = 0; j < k.types.count; j++) {
+            if (j == k.context) { continue; } String *y = [CHeader plain:k.names[j]];
+            if ([self isList:k.types[j]]) { [gets addObject:[String stringWithFormat:@"int %@Count", y]]; [with addObject:[String stringWithFormat:@"(int)n%zu", n]]; n += 1; continue; }
+            TypeOfC is = [h type:k.types[j] isGiven:NO]; if (is.kind == NumberOfC) { [gets addObject:[String stringWithFormat:@"%@ %@", is.name, y]]; [with addObject:[is.name isEqualToString:@"BOOL"] ? [String stringWithFormat:@"n%zu != 0", n] : [String stringWithFormat:@"(%@)n%zu", is.name, n]]; n += 1; continue; }
+            [gets addObject:[@"String *" stringByAppendingString:y]]; [with addObject:[String stringWithFormat:@"s%zu", t]]; t += 1; if ([self isCounted:j of:k]) { j += 1; }
+        }
+        [blocks appendFormat:@" %@:(NS_NOESCAPE %@ (^)(%@))%@", x, k.givesHere, gets.count > 0 ? [gets componentsJoinedByString:@", "] : @"void", x];
+        String *calls = [String stringWithFormat:@"%@(%@)", x, [with componentsJoinedByString:@", "]]; String *back = [k.givesHere isEqualToString:@"void"] ? [String stringWithFormat:@"%@; return 0;", calls] : [k.givesHere isEqualToString:@"BOOL"] ? [String stringWithFormat:@"return %@ ? 1 : 0;", calls] : [String stringWithFormat:@"return (Int64)%@;", calls];
+        [body appendFormat:@"        if (which == %zu) { %@ }\n", i, back];
+    }
+    String *head = [String stringWithFormat:@"+ (%@)%@%@%@", gives, verb, [own copy], [blocks copy]]; String *item = [String stringWithFormat:@"+ (String *)item:(UInteger)i"]; String *call = [String stringWithFormat:@"[%@Lent %@%@ run:^Int64(%@) {\n%@        return 0;\n    }]", inside, verb, [hands copy], [runHere componentsJoinedByString:@", "], [body copy]]; String *back = f.gives == NothingOfC ? [call stringByAppendingString:@";"] : [String stringWithFormat:@"return (%@)%@;", gives, call];
+    [s appendFormat:@"/// `%@`, which calls these blocks, and no more of them once it has returned\n@interface %@\n%@;\n", name, inside, head]; if (hasList) { [s appendFormat:@"/// Number `i` of the texts that the block was told the count of, as long as it runs\n%@;\n", item]; }
+    [s appendFormat:@"@end\n@implementation %@\n%@\n{\n    %@\n}\n", inside, head, back]; if (hasList) { [s appendFormat:@"%@ { return [%@Lent item:i]; }\n", item, inside]; } [s appendString:@"@end\n\n"];
+    self.inC = [self.inC stringByAppendingString:[c copy]]; self.here = [self.here stringByAppendingString:[s copy]];
+}
+- (String *)written
+{
+    String *part = @"/* a text without a 0 at its end gets one */\nstatic char *lent_part(const char *s, int64_t n, char room[256]) {\n    char *to = n < 256 ? room : malloc((size_t)n + 1); if (!to || n < 0) abort();\n    if (n > 0 && memchr(s, 0, (size_t)n)) { fputs(\"wyve: a text that C gives has a 0 in it\\n\", stderr); abort(); }\n    if (n > 0) memcpy(to, s, (size_t)n);\n    to[n] = 0; return to;\n}\n";
+    return [String stringWithFormat:@"/* Made by `wyvec bind` from %@. Changes here will be lost. Compile it, and link it with the library. */\n#include \"%@\"\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n%@%@", self.h.path.lastPathComponent, self.h.path.lastPathComponent, [self.inC containsString:@"lent_part("] ? part : @"", self.inC];
+}
+@end
