@@ -1642,7 +1642,7 @@
     if (to.e.kind == CallExpr && [to.e.selector isEqualToString:@"in:seen:"] && [Seeing isChanging:selector]) { to = [Worth of:[Ways call:to.e.name selector:@"in:made:" with:to.e.parts] type:to.type]; }
     String *ty = to.type; String *of = [Rows heldBy:ty]; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; BOOL values = [Rows hasValues:ty];
     if (of.length == 0) { return nil; }
-    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
+    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
         [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
     if ([Rows isKeyed:ty]) { return [self ofDictionary:to selector:selector with:all line:line]; }
@@ -1692,7 +1692,7 @@
         [self apart:@[all[0], [Things number:0]] after:@[[Worth of:one type:of], to] line:line];
         return [Worth of:[Ways call:of selector:selector with:@[one, to.e]] type:@""];
     }
-    if (n == 1 && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
+    if (n == 1 && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"] || [selector isEqualToString:@"indexOfObject:"])) {
         String *own = [self ownEqual:of]; BOOL asks = NO;
         for (Named *i in self.sigs) { if ([i.name isEqualToString:of]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { asks = YES; } } } }
         if (own.length > 0 && asks) {
@@ -1710,6 +1710,7 @@
     else if (n == 1 && [selector isEqualToString:@"removeObjectAtIndex:"]) { new.selector = @"in:removeAt:"; [new.parts addObject:[self placeIn:all[0] line:line]]; }
     else if (n == 2 && [selector isEqualToString:@"insertObject:atIndex:"]) { new.selector = @"in:at:insert:"; [new.parts addObject:[self placeIn:all[1] line:line]]; [new.parts addObject:[Things had:[self held:ty value:all[0] line:line]]]; }
     else if (n == 2 && [selector isEqualToString:@"replaceObjectAtIndex:withObject:"]) { new.selector = @"in:at:put:"; [new.parts addObject:[self placeIn:all[0] line:line]]; [new.parts addObject:[Things had:[self held:ty value:all[1] line:line]]]; }
+    else if (n == 2 && [selector isEqualToString:@"exchangeObjectAtIndex:withObjectAtIndex:"]) { new.selector = @"in:at:swap:"; [new.parts addObject:[self placeIn:all[0] line:line]]; [new.parts addObject:[self placeIn:all[1] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"containsObject:"]) { new.selector = @"in:has:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"removeObject:"]) { new.selector = @"in:remove:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"addObjectsFromArray:"]) { new.selector = @"in:addAll:"; [new.parts addObject:[self of:[Rows kind:ty changes:NO] value:all[0] line:line]]; }
@@ -3625,9 +3626,9 @@
     MutableString *s = [MutableString string];
     [s appendFormat:@"@interface %@ : Wyve$Object\n- (BOOL)containsObject:(kept$%@ *)all;\n- (void)removeObject:(list$%@ *)all;\n- (BOOL)isEqualToArray:(kept$%@ *)all;\n+ (BOOL)isEqualToArray:(kept$%@ *)all to:(kept$%@ *)others;\n", of, of, of, of, of, of];
     [s appendFormat:@"- (void)removeObjectsInArray:(list$%@ *)all;\n+ (void)in:(list$%@ *)all removeObjectsInArray:(kept$%@ *)others;\n@end\n@implementation %@\n", of, of, of, of];
-    // from the last to the first, and here the ones in the array that changes are asked
+    // from the last to the first. As in `anyOnes:`, one to take out is not asked itself, and more of them are
     [s appendFormat:@"- (void)removeObjectsInArray:(list$%@ *)all { [%@ in:all removeObjectsInArray:all]; }\n+ (void)in:(list$%@ *)all removeObjectsInArray:(kept$%@ *)others\n{\nif (others == nil) { return; }\n", of, of, of, of];
-    [s appendFormat:@"for (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1]; BOOL gone = NO;\nfor (%@ *y in others) { if (y == x || [x isEqual:y]) { gone = YES; break; } }\n", of, of];
+    [s appendFormat:@"for (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1]; BOOL gone = NO;\nfor (%@ *y in others) { if (y == x || (others.count == 1 ? [x isEqual:y] : [y isEqual:x])) { gone = YES; break; } }\n", of, of];
     [s appendString:@"if (gone && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n"];
     // the first is only there for its name, which is the one that is written
     [s appendFormat:@"- (BOOL)isEqualToArray:(kept$%@ *)all { return [%@ isEqualToArray:all to:all]; }\n+ (BOOL)isEqualToArray:(kept$%@ *)all to:(kept$%@ *)others\n{\nif (others == nil) { return NO; }\nif (all.count != others.count) { return NO; }\n", of, of, of, of];

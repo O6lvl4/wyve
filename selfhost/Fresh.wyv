@@ -1,0 +1,48 @@
+// Which methods always give a new string, such as `return [String stringWithBytes:text length:n];`? What they give is no part of a struct that they were
+// sent to or that they got, so it stays what it is whatever happens to those, and the caller does not have to copy it.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Scope.wyv"
+#import "Storage.wyv"
+
+@interface Fresh
+/// The keys of all of them, as `Target` has them
++ (Grown *)in:(Flat *)p;
+/// Is the string `e` new, in a method of `iface`?
++ (BOOL)is:(Expr *)e of:(String *)iface known:(Grown *)known;
++ (BOOL)gives:(Method *)m of:(String *)iface known:(Grown *)known;
+@end
+@implementation Fresh
++ (BOOL)is:(Expr *)e of:(String *)iface known:(Grown *)known
+{
+    if (e.kind == TextExpr) { return YES; }
+    if (e.kind == CondExpr) { return e.parts.count == 3 && [Fresh is:e.parts[1] of:iface known:known] && [Fresh is:e.parts[2] of:iface known:known]; }
+    if (e.kind != CallExpr) { return NO; }
+    if ([e.name isEqualToString:@"Wyve$String"]) { return [e.selector isEqualToString:@"stringWithBytes:length:"]; }
+    if ([e.name isEqualToString:@"self"]) { return [known has:[String stringWithFormat:@"%@ -%@", iface, e.selector]]; }
+    return [known has:[String stringWithFormat:@"%@ +%@", e.name, e.selector]];
+}
++ (BOOL)gives:(Method *)m of:(String *)iface known:(Grown *)known
+{
+    BOOL hasReturn = [Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return s.kind == ReturnStmt; }];
+    return hasReturn && ![Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return s.kind == ReturnStmt && (s.exprs.count != 1 || ![Fresh is:s.exprs[0] of:iface known:known]); }];
+}
++ (Grown *)in:(Flat *)p
+{
+    Grown *known = [[Grown alloc] init]; UInteger had = 0;
+    // one that gives what another one gives is found a round later
+    do {
+        had = known.count;
+        for (Named *n in p.implementations) {
+            for (Method *m in n.methods) {
+                if (m.sig.gift != StringGiven) { continue; }
+                String *key = [Target of:n.name sig:m.sig].key;
+                if (![known has:key] && [Fresh gives:m of:n.name known:known]) { [known add:key]; }
+            }
+        }
+    } while (known.count > had);
+    return known;
+}
+@end

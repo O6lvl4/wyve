@@ -1,0 +1,51 @@
+// Has an array that a method made only the one name? Then it can be left to what is made of it, such as a `Data` or the string that the method gives.
+
+#import "Tree.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+
+@interface Leaks
+/// May `x` get another name in `e`, or go into something?
++ (BOOL)leaks:(String *)x in:(Expr *)e;
++ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
+/// How often an array of this name is made in `body`; twice for one that only has a mark
++ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body;
+/// Is it an array with a room of its own? One of `@[1, 2, 3]` only has a mark with its name.
++ (BOOL)isMade:(Stmt *)s;
+@end
+@implementation Leaks
++ (BOOL)leaks:(String *)x in:(Expr *)e
+{
+    if (e.kind == VarExpr) { return [e.name isEqualToString:x]; }
+    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
+    BOOL isCall = (e.kind == CallExpr || e.kind == SendExpr) && ![e.name hasPrefix:@"#"] && ![e.name hasPrefix:@"^"] && ![e.selector hasPrefix:@"#"];
+    for (Expr *a in e.parts) {
+        if (isCall && a.kind == VarExpr) { continue; }
+        if ([Leaks leaks:x in:a]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to
+{
+    for (UInteger i = from; i < to; i++) {
+        Stmt *s = body[i];
+        // nothing comes after that
+        if (s.kind == ReturnStmt) { continue; }
+        // what a method gives back may be what it got
+        BOOL names = s.kind == PointerStmt || s.kind == RecordsStmt;
+        for (Expr *e in s.exprs) {
+            if ([Leaks leaks:x in:e]) { return YES; }
+            if (names) { MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used]; if ([used containsObject:x]) { return YES; } }
+        }
+        if ([Leaks leaksAny:x in:s.body from:0 to:s.body.count] || [Leaks leaksAny:x in:s.other from:0 to:s.other.count]) { return YES; }
+    }
+    return NO;
+}
++ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body
+{
+    UInteger n = 0;
+    for (Stmt *s in body) { if ([s.name isEqualToString:x] && s.kind == GrowingStmt) { n += [Leaks isMade:s] ? 1 : 2; } n += [Leaks declared:x in:s.body] + [Leaks declared:x in:s.other]; }
+    return n;
+}
++ (BOOL)isMade:(Stmt *)s { return s.kind == GrowingStmt && ![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]; }
+@end

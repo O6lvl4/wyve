@@ -6,6 +6,7 @@
 + (Wyve$UInt64)in:(Wyve$UInt64)list room:(Wyve$UInt64)n;
 + (Wyve$UInt64)in:(Wyve$UInt64)list add:(Wyve$UInt64)e;
 + (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i swap:(Wyve$UInt64)j;
 + (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(Wyve$UInt64)e;
 + (void)in:(Wyve$UInt64)list leave:(Wyve$UInt64)i;
 + (void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i;
@@ -65,6 +66,15 @@
 }
 
 // nobody is at `i` from now on, but it stays a place
++ (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i swap:(Wyve$UInt64)j
+{
+    Wyve$UInt64 a = [Wyve$List in:list at:i];
+    Wyve$UInt64 b = [Wyve$List in:list at:j];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8];
+    [Wyve$Heap writeUInt64:b at:all offset:i << 3];
+    [Wyve$Heap writeUInt64:a at:all offset:j << 3];
+}
+
 + (void)in:(Wyve$UInt64)list leave:(Wyve$UInt64)i
 {
     Wyve$UInt64 old = [Wyve$List in:list at:i];

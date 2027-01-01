@@ -8,13 +8,16 @@
 #import "../Walk.wyv"
 #import "../Ways.wyv"
 #import "../Changing.wyv"
+#import "../Leaks.wyv"
 
 @interface Flattened : Object
 @property (strong) Flat *program;
 + (void)copy:(Flat *)p;
 + (void)run:(Flat *)p;
 + (Expr *)copied:(Expr *)e;
-+ (void)copied:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (void)copied:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole out:(MutableArray<Stmt *> *)out;
+/// Does it give a string of an array that was made in the method, `whole`, and that nobody else has?
++ (BOOL)givesItsOwn:(Stmt *)s of:(Array<Stmt *> *)whole;
 /// What is held by a parameter that is written `growing Ball` or `reading Ball` by now, or nothing
 + (String *)held:(Param *)p how:(String *)how;
 /// An array of so many numbers, or of so many structs
@@ -45,18 +48,26 @@
     if (![Flattened isMade:new]) { return new; }
     return [[Expr send:@"stringByAppendingString:" to:new] with:[Ways text:@""]];
 }
-+ (void)copied:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
++ (BOOL)givesItsOwn:(Stmt *)s of:(Array<Stmt *> *)whole
+{
+    if (s.kind != ReturnStmt || s.exprs.count != 1 || ![Flattened isMade:s.exprs[0]]) { return NO; }
+    Expr *from = s.exprs[0].parts[0]; if (from.kind != VarExpr || [from.name containsString:@"."]) { return NO; }
+    return [Leaks declared:from.name in:whole] == 1 && ![Leaks leaksAny:from.name in:whole from:0 to:whole.count];
+}
++ (void)copied:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole out:(MutableArray<Stmt *> *)out
 {
     for (Stmt *s in body) {
         Stmt *new = [Walk copy:s];
-        for (Expr *e in s.exprs) { [new.exprs addObject:[Flattened copied:e]]; }
-        [Flattened copied:s.body out:new.body]; [Flattened copied:s.other out:new.other]; [out addObject:new];
+        // the method is over then, so that nothing can change the array any more
+        BOOL isOwn = [Flattened givesItsOwn:s of:whole];
+        for (Expr *e in s.exprs) { [new.exprs addObject:isOwn ? [Ways rebuilt:e parts:[Flattened partsOf:e]] : [Flattened copied:e]]; }
+        [Flattened copied:s.body of:whole out:new.body]; [Flattened copied:s.other of:whole out:new.other]; [out addObject:new];
     }
 }
 /// As in Objective-C, a string made of bytes is not changed when they are.
 + (void)copy:(Flat *)p
 {
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { MutableArray<Stmt *> *body = [MutableArray array]; [Flattened copied:m.body out:body]; m.body = body; } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { MutableArray<Stmt *> *body = [MutableArray array]; [Flattened copied:m.body of:m.body out:body]; m.body = body; } }
 }
 
 + (String *)held:(Param *)p how:(String *)how
