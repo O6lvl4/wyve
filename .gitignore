@@ -6,3 +6,4 @@ target/
 __pycache__/
 # the runtime of every program is source
 !selfhost/sources/*.ll
+/bytes.bin
