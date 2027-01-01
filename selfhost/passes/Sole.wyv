@@ -1,0 +1,226 @@
+// Where `[all addValue:v]` gets a `JSON` that no variable has any more afterwards, nor anything in it, it becomes `[all addSole:v]`. The library can keep the text of such
+// a value, which is a tenth as large: nobody can tell. How many arrays and objects have a value it finds out itself when the program runs, but variables are not counted,
+// and so that is found out here. What is not plain stays as it is.
+//
+// A variable may have a value, or a part of it, in these ways only:
+//
+// - it is a variable of the method itself that is used later, or that was given to anything else than an array or object as a value: `isFree:` looks at all that can be in it
+// - it is a variable of a method further up. That one has given it on then, as a parameter, or in a `JSON`: then there is a parameter of that type here
+// - it was taken out of another `JSON`. The library marks what it hands out
+// - a property, an array, a struct or a block of the program has it: if there is one that can, nothing is changed in the whole program
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+
+@interface Sole : Object
+@property (strong) Flat *program;
+/// The methods of the program that return a `JSON` and get nothing that can have one: `Records record:`
+@property (strong) MutableSet<String *> *makers;
+/// The variables of the method that is looked at that can have one, and those of them that were given on as a value
+@property (strong) MutableSet<String *> *all;
+@property (strong) MutableSet<String *> *given;
+/// Those that were given to something else than an array or object, so that another variable may have the same one
+@property (strong) MutableSet<String *> *loose;
+/// What was given to an array or object, and the variable of that
+@property (strong) MutableArray<String *> *inner;
+@property (strong) MutableArray<String *> *outer;
+/// Is `e` one that puts its first value into an array or object?
++ (BOOL)isPut:(Expr *)e;
+/// Can nobody have `name`, or anything in it, but those in `own`?
+- (BOOL)isFree:(String *)name own:(MutableSet<String *> *)own names:(MutableSet<String *> *)names;
+/// An array or object of a variable that is only filled and written is text from the beginning. Only the block that has the variable is looked at: another one may have one of the same name
+- (void)build:(MutableArray<Stmt *> *)body;
+- (BOOL)isBuilt:(String *)name in:(Array<Stmt *> *)body;
+- (BOOL)isBuilt:(String *)name by:(Expr *)e;
++ (void)run:(Flat *)p;
++ (BOOL)has:(String *)type;
++ (BOOL)isLibrary:(String *)name;
+/// A `JSON *`
++ (BOOL)isOne:(String *)type;
+/// Is there nothing in the program but plain variables and parameters that can have one?
+- (BOOL)isPlain;
+- (BOOL)isPlain:(Array<Stmt *> *)body;
+- (BOOL)hasBlock:(Expr *)e;
+- (void)gather:(Array<Stmt *> *)body;
+/// The variables in `e` that are there as a value, and not only to be asked or told something
+- (void)givenIn:(Expr *)e;
+/// Is `e` something that was made right there?
+- (BOOL)isNew:(Expr *)e;
+/// Behind the last use of a variable that alone has what was made for it, that one is told so
+- (void)letGo:(MutableArray<Stmt *> *)body;
+- (void)body:(MutableArray<Stmt *> *)body isTop:(BOOL)top;
+/// If `s` is one that can change, it is changed, and this is where what it needs begins: no variable from there on is used behind it. Else a place behind it
+- (UInteger)statement:(Stmt *)s at:(UInteger)k in:(Array<Stmt *> *)body;
+@end
+@implementation Sole
++ (void)run:(Flat *)p
+{
+    // A pool that is put in here can be one that a program must not have there: that is an error, and then all is read again. That time everything stays as it was written.
+    if (p.readsAll) { return; }
+    BOOL isThere = NO; for (Named *n in p.interfaces) { if ([n.name isEqualToString:@"JSONWhole"]) { isThere = YES; } } if (!isThere) { return; }
+    Sole *o = [[Sole alloc] init]; o.program = p; o.makers = [MutableSet set]; if (![o isPlain]) { return; }
+    for (Named *n in p.implementations) {
+        if ([Sole isLibrary:n.name]) { continue; }
+        for (Method *m in n.methods) {
+            if (m.sig.isMethod || ![Sole isOne:m.sig.of]) { continue; }
+            BOOL isIt = YES; for (Param *q in m.sig.params) { if ([Sole has:q.typeName]) { isIt = NO; } } if (isIt) { [o.makers addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; }
+        }
+    }
+    for (String *s in @[@"null", @"array", @"object", @"valueWithString:", @"valueWithInteger:", @"valueWithDouble:", @"valueWithBool:"]) { [o.makers addObject:[@"JSON " stringByAppendingString:s]]; }
+    for (Named *n in p.implementations) {
+        if ([Sole isLibrary:n.name]) { continue; }
+        for (Method *m in n.methods) {
+            // who calls may have what it gives
+            BOOL isIt = YES; for (Param *q in m.sig.params) { if ([Sole has:q.typeName]) { isIt = NO; } } if (!isIt) { continue; }
+            o.all = [MutableSet set]; o.given = [MutableSet set]; o.loose = [MutableSet set]; o.inner = [MutableArray array]; o.outer = [MutableArray array];
+            [o gather:m.body]; [o letGo:m.body]; [o body:m.body isTop:YES]; [o build:m.body];
+        }
+    }
+}
++ (BOOL)has:(String *)type { return [type containsString:@"JSON"] || [type hasPrefix:@"id"] || [type hasPrefix:@"any$"] || [type containsString:@" any$"]; }
++ (BOOL)isOne:(String *)type { return [type isEqualToString:@"JSON"] || [type isEqualToString:@"* JSON"]; }
++ (BOOL)isLibrary:(String *)name { return [name hasPrefix:@"JSON"] || [name hasPrefix:@"Wyve$"]; }
+- (BOOL)isPlain
+{
+    Flat *p = self.program;
+    for (Named *n in p.interfaces) { if ([Sole isLibrary:n.name]) { continue; } for (Field f in n.fields) { if ([Sole has:f.of]) { return NO; } } for (Sig *s in n.sigs) { if ([Sole has:s.of] && ![Sole isOne:s.of] && ![s.of isEqualToString:@"Wyve$Result_JSON"]) { return NO; } for (Param *q in s.params) { if ([Sole has:q.typeName] && ![Sole isOne:q.typeName]) { return NO; } } } }
+    for (Named *n in p.structs) { if (![Sole isLibrary:n.name]) { for (Field f in n.fields) { if ([Sole has:f.of]) { return NO; } } } }
+    for (Named *n in p.heap) { if (![Sole isLibrary:n.name]) { for (Field f in n.fields) { if ([Sole has:f.of]) { return NO; } } } }
+    for (Four l in p.lists) { if (![Sole isLibrary:l.a] && ([Sole has:l.b] || [Sole has:l.c] || [Sole has:l.d])) { return NO; } }
+    for (Four l in p.parts) { if (![Sole isLibrary:l.a] && ([Sole has:l.b] || [Sole has:l.c] || [Sole has:l.d])) { return NO; } }
+    // more methods for `JSON` may give back what they are sent to
+    for (Named *n in p.extensions) { if ([n.name hasPrefix:@"JSON"]) { return NO; } }
+    if (p.protocols.count > 0) { return NO; }
+    for (Named *n in p.implementations) { if (![Sole isLibrary:n.name]) { for (Method *m in n.methods) { if (![self isPlain:m.body]) { return NO; } } } }
+    return YES;
+}
+- (BOOL)hasBlock:(Expr *)e
+{
+    if (e.kind == BlockExpr || e.kind == CastExpr) { return e.kind == BlockExpr; }
+    for (Expr *q in e.parts) { if ([self hasBlock:q]) { return YES; } } return NO;
+}
+- (BOOL)isPlain:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if ([Sole has:s.type] && !(s.kind == PointerStmt && [Sole isOne:s.type]) && !(s.kind == RecordStmt && [s.type isEqualToString:@"Wyve$Result_JSON"])) { return NO; }
+        for (Expr *e in s.exprs) { if ([self hasBlock:e]) { return NO; } }
+        if (![self isPlain:s.body] || ![self isPlain:s.other]) { return NO; }
+    }
+    return YES;
+}
+- (void)gather:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) { if ([Sole has:s.type]) { [self.all addObject:s.name]; } [self gather:s.body]; [self gather:s.other]; }
+    for (Stmt *s in body) { for (Expr *e in s.exprs) { [self givenIn:e]; } }
+}
++ (BOOL)isPut:(Expr *)e { return e.kind == CallExpr && ([e.selector isEqualToString:@"addValue:"] || [e.selector isEqualToString:@"setValue:forKey:"] || [e.selector isEqualToString:@"addSole:"] || [e.selector isEqualToString:@"setSole:forKey:"]); }
+- (BOOL)isFree:(String *)name own:(MutableSet<String *> *)own names:(MutableSet<String *> *)names
+{
+    if ([names containsObject:name]) { return YES; } [names addObject:name];
+    if (![own containsObject:name] || [self.loose containsObject:name]) { return NO; }
+    // once: a program where nothing has to go before its end does not count who has an object, and so the library could not tell
+    UInteger times = 0; for (String *x in self.inner) { if ([x isEqualToString:name]) { times += 1; } } if (times > 1) { return NO; }
+    for (UInteger i = 0; i < self.inner.count; i++) { if ([self.outer[i] isEqualToString:name] && ![self isFree:self.inner[i] own:own names:names]) { return NO; } }
+    return YES;
+}
+- (void)givenIn:(Expr *)e
+{
+    // `back.value` is what the result has
+    if (e.kind == VarExpr) {
+        // `all.count` is a number, and only asks `all`
+        String *x = [Walk head:e.name]; if (x.length == e.name.length || [e.name isEqualToString:[x stringByAppendingString:@".value"]]) { [self.given addObject:x]; [self.loose addObject:x]; } return;
+    }
+    if ([Sole isPut:e] && e.parts[0].kind == VarExpr && [self.all containsObject:e.parts[0].name] && [self.all containsObject:e.name]) {
+        [self.given addObject:e.parts[0].name]; [self.inner addObject:e.parts[0].name]; [self.outer addObject:e.name]; for (UInteger i = 1; i < e.parts.count; i++) { [self givenIn:e.parts[i]]; } return;
+    }
+    for (Expr *q in e.parts) { [self givenIn:q]; }
+}
+- (BOOL)isNew:(Expr *)e
+{
+    if (e.kind != CallExpr) { return NO; }
+    return [self.makers containsObject:[String stringWithFormat:@"%@ %@", e.name, e.selector]];
+}
+- (void)letGo:(MutableArray<Stmt *> *)body
+{
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:body into:set];
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k]; if (s.kind != PointerStmt || ![self.all containsObject:s.name] || [self.given containsObject:s.name] || [set containsObject:s.name]) { continue; }
+        if (![self isNew:s.exprs[0]]) { continue; }
+        UInteger last = k;
+        for (UInteger i = k + 1; i < body.count; i++) { MutableArray<String *> *used = [MutableArray array]; [Walk usesAll:@[body[i]] into:used]; for (String *x in used) { if ([[Walk head:x] isEqualToString:s.name]) { last = i; } } }
+        // the end of the method comes right after it, or the same name stands for another one
+        if (last == k || last + 1 >= body.count || body[last].kind == ReturnStmt) { continue; }
+        [body insertObject:[Stmt doing:[Expr call:s.name selector:@"letGo"] line:body[last].line] atIndex:last + 1];
+    }
+}
+- (void)body:(MutableArray<Stmt *> *)body isTop:(BOOL)top
+{
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k]; UInteger from = [self statement:s at:k in:body];
+        // what is there once only can wait for the end
+        if (from <= k && !top) {
+            // what made it goes right away, and not at the end of a loop around: from where the first of its variables is made, up to here
+            Stmt *pool = [Stmt make:PoolStmt name:@"" line:body[from].line]; for (UInteger i = from; i <= k; i++) { [pool.body addObject:body[i]]; }
+            for (UInteger i = from; i <= k; i++) { [body removeObjectAtIndex:from]; } [body insertObject:pool atIndex:from]; k = from; continue;
+        }
+        [self body:s.body isTop:NO]; [self body:s.other isTop:NO];
+    }
+}
+- (UInteger)statement:(Stmt *)s at:(UInteger)k in:(Array<Stmt *> *)body
+{
+    if (s.kind != DoStmt) { return k + 1; } Expr *e = s.exprs[0];
+    if (![Sole isPut:e] || ![self.all containsObject:e.name]) { return k + 1; }
+    // the variables that were made in this block before, and are not used after it
+    MutableSet<String *> *own = [MutableSet set]; MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<String *> *later = [MutableArray array];
+    for (UInteger i = k + 1; i < body.count; i++) { [rest addObject:body[i]]; } [Walk usesAll:rest into:later];
+    for (UInteger i = 0; i < k; i++) { if (body[i].kind == PointerStmt && [self.all containsObject:body[i].name]) { [own addObject:body[i].name]; } }
+    for (String *x in later) { [own removeObject:[Walk head:x]]; }
+    Expr *v = e.parts[0];
+    if (e.parts.count == 1 && v.kind == CallExpr && [v.name isEqualToString:@"JSON"] && v.parts.count == 1 && ([v.selector isEqualToString:@"valueWithString:"] || [v.selector isEqualToString:@"valueWithInteger:"])) {
+        // no value has to be made for that
+        e.selector = [v.selector isEqualToString:@"valueWithString:"] ? @"addText:" : @"addWhole:"; e.parts = v.parts; return k + 1;
+    }
+    BOOL isIt = [self isNew:v]; MutableSet<String *> *in = [MutableSet set];
+    if (v.kind == VarExpr && [self isFree:v.name own:own names:in]) {
+        // what it was at first, and it was never set to anything else
+        MutableArray<String *> *set = [MutableArray array]; [Walk sets:body into:set]; UInteger count = 0;
+        for (UInteger i = 0; i < k; i++) { if (body[i].kind == PointerStmt && [body[i].name isEqualToString:v.name]) { count += 1; isIt = [self isNew:body[i].exprs[0]]; } }
+        if (count != 1 || [set containsObject:v.name]) { isIt = NO; }
+    }
+    if (!isIt) { return k + 1; }
+    e.selector = e.parts.count == 1 ? @"addSole:" : @"setSole:forKey:"; UInteger from = k;
+    if (v.kind == VarExpr) { for (UInteger i = 0; i < k; i++) { if (body[i].kind == PointerStmt && [in containsObject:body[i].name]) { from = i; break; } } }
+    // all that is declared on the way is over by then, or the pool is only around this one
+    MutableArray<Stmt *> *part = [MutableArray array]; for (UInteger i = from; i < k; i++) { [part addObject:body[i]]; } MutableArray<String *> *names = [MutableArray array]; [Walk declares:part into:names];
+    for (String *x in names) { for (String *y in later) { if ([[Walk head:y] isEqualToString:x]) { return v.kind == VarExpr ? k + 1 : k; } } }
+    return from;
+}
+- (BOOL)isBuilt:(String *)name by:(Expr *)e
+{
+    if (e.kind == VarExpr) { return ![[Walk head:e.name] isEqualToString:name] || [e.name isEqualToString:[name stringByAppendingString:@".count"]] || [e.name isEqualToString:[name stringByAppendingString:@".JSONString"]]; }
+    UInteger from = [Sole isPut:e] && e.parts[0].kind == VarExpr ? 1 : 0;
+    for (UInteger i = from; i < e.parts.count; i++) { if (![self isBuilt:name by:e.parts[i]]) { return NO; } }
+    if (e.kind != CallExpr || ![[Walk head:e.name] isEqualToString:name]) { return YES; }
+    return [e.name isEqualToString:name] && [@[@"addSole:", @"setSole:forKey:", @"addText:", @"addWhole:", @"setInteger:forKey:", @"setString:forKey:", @"setBool:forKey:", @"setDouble:forKey:", @"JSONString", @"count", @"letGo"] containsObject:e.selector];
+}
+- (BOOL)isBuilt:(String *)name in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        BOOL gives = s.kind == ReturnStmt && s.exprs.count == 1 && s.exprs[0].kind == VarExpr;
+        if (!gives) { for (Expr *e in s.exprs) { if (![self isBuilt:name by:e]) { return NO; } } }
+        if (![self isBuilt:name in:s.body] || ![self isBuilt:name in:s.other]) { return NO; }
+    }
+    return YES;
+}
+- (void)build:(MutableArray<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        [self build:s.body]; [self build:s.other];
+        if (s.kind != PointerStmt || ![self.all containsObject:s.name]) { continue; } Expr *e = s.exprs[0];
+        if (e.kind != CallExpr || ![e.name isEqualToString:@"JSON"] || !([e.selector isEqualToString:@"array"] || [e.selector isEqualToString:@"object"]) || ![self isBuilt:s.name in:body]) { continue; }
+        e.selector = [e.selector isEqualToString:@"array"] ? @"newArray" : @"newObject";
+    }
+}
+@end

@@ -335,7 +335,7 @@ $ . ./f.sh; one() { f=$1; mkdir -p "$2/a" "$2/b"; AT=$2; cd "$2"; cp ../run.js .
 > if grep -q 'uses a device' said; then return; fi; grep -oE "needs .[a-z_]+. of C's library" said | grep -qv nanosleep && { echo "$f"; cat said; }; grep -qE "needs .nanosleep. of C's library" said || { echo "$f"; cat said; }; return; fi
 > wyvec exe "$f" --quick -o p; (cd a; { ../p < /dev/null > ../here 2> /dev/null; } 2> /dev/null; c=$?; if [ $c -gt 128 ]; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi >> ../here); (cd b; there < /dev/null > ../other)
 > # these say the largest numbers, which are others there: only a line with such a number may be another one
-> case " foundation results " in *" $(basename $f .wyv) "*) awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { m = FNR } a[FNR] != $0 && a[FNR] !~ /[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/ { print FILENAME ": " a[FNR] " | " $0 } END { if (n != m) print n " lines, and " m " there" }' here other; return;; esac
+> case " foundation results json_read_in_all_ways " in *" $(basename $f .wyv) "*) awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { m = FNR } a[FNR] != $0 && a[FNR] !~ /[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/ { print FILENAME ": " a[FNR] " | " $0 } END { if (n != m) print n " lines, and " m " there" }' here other; return;; esac
 > cmp here other > /dev/null || { echo "$f"; diff here other | head -9; }; }
 > i=0; root=$PWD; for f in "$REPO"/tests/*.wyv "$REPO"/examples/*.wyv; do grep -q 'int main(' "$f" || continue; case $f in */notes.wyv|*/things.wyv) continue;; esac; case "$f" in *"${ONLY:-}"*) ;; *) continue;; esac
 > i=$((i + 1)); (one "$f" "$root/w$i" 2>&1; rm -rf "$root/w$i") & [ $((i % 4)) = 0 ] && wait; done; wait

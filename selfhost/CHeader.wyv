@@ -18,6 +18,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property String *calls;
 /// Of an object whose struct the header shows, with something in it that cannot be here: that reason, in case nothing closes it
 @property String *shown;
+/// As the header has it
+@property String *said;
 @end
 
 @interface ParamOfC : Struct
@@ -148,6 +150,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)out;
 - (String *)typeHere:(TypeOfC)t;
 /// The interfaces
+- (String *)linked:(String *)text;
 - (String *)written:(String *)command;
 - (void)showWhatStaysOpen;
 @end
@@ -216,7 +219,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (TypeOfC)typeOf:(Json *)d
 {
     Json *t = [d of:@"type"]; if (!t) { return [self type:@"?" isGiven:NO]; }
-    return [self type:[CHeader text:t of:@"qualType"] isGiven:NO];
+    String *said = [CHeader text:t of:@"qualType"]; TypeOfC is = [self type:said isGiven:NO]; is.said = said; return is;
 }
 - (void)read:(String *)said
 {
@@ -512,6 +515,13 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         // the plain one: `sqlite3_close` and not `sqlite3_close_v2`
         if (!found) { found = f; } else if (f.name.length < found.name.length) { found = f; }
     }
+    if (found) { return found; }
+    // `curl_easy_cleanup` closes, and others of that name only empty what stays: it has to be the only one, for something that C makes
+    BOOL isMade = NO; for (FunctionOfC *f in self.all) { if (f.gives == ObjectOfC && [f.givesName isEqualToString:tag]) { isMade = YES; } } if (!isMade) { return nil; }
+    for (FunctionOfC *f in self.all) {
+        if (f.params.count != 1 || f.why.length > 0 || f.gives != NothingOfC || f.params[0].type.kind != ObjectOfC || ![f.params[0].type.name isEqualToString:tag]) { continue; }
+        if (![CHeader has:f.name word:@[@"cleanup"]]) { continue; } if (found) { return nil; } found = f;
+    }
     return found;
 }
 /// May it say how long something is? `size_t`, `unsigned` and `int` do
@@ -614,7 +624,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)whole
 {
     // nothing of it is written if another one has its name
-    MutableString *out = [MutableString string]; String *link = self.link;
+    MutableString *out = [MutableString string];
     BOOL isMethod = tag.length > 0; BOOL closes = NO; FunctionOfC *closer = isMethod ? [self closerOf:tag] : nil; if (closer) { closes = closer == f; }
     if (f.about.length > 0) {
         // a letter may be several bytes
@@ -625,7 +635,6 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     for (ParamOfC p in f.params) { String *x = [CHeader plain:p.name]; UInteger n = 2; String *own = x; while ([names containsObject:x]) { x = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } [names addObject:x]; }
     MutableArray<String *> *bounds = [MutableArray array];
     for (UInteger k = 0; k < f.params.count; k++) { if ((f.params[k].type.kind == ArrayOfC || f.params[k].type.kind == RecordOfC) && [CHeader lengthOf:k in:f] < f.params.count) { [bounds addObject:[String stringWithFormat:@"%@: %@", names[k], names[[CHeader lengthOf:k in:f]]]]; } }
-    if (self.link.length > 0) { [out appendFormat:@"@link(\"%@\")\n", self.link]; self.link = @""; }
     [out appendFormat:@"@symbol(\"%@\")\n", f.name];
     if (bounds.count > 0) { [out appendFormat:@"// guessed by the names, as C does not say it\n@bounds(%@)\n", [bounds componentsJoinedByString:@", "]]; }
     for (UInteger k = 0; k < f.params.count; k++) { if (f.params[k].type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count) { [out appendFormat:@"// guessed: `%@` is one struct and no array, as C does not say it\n", names[k]]; } }
@@ -643,7 +652,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         [s appendFormat:@":(%@)%@", isNull ? @"UInteger" : [self typeHere:f.params[k].type], own]; [selector appendString:@":"];
     }
     String *is = [selector copy];
-    if ([self.taken containsObject:is]) { [self.left addObject:[String stringWithFormat:@"%@: another one has the same name here", f.name]]; self.link = link; return; }
+    if ([self.taken containsObject:is]) { [self.left addObject:[String stringWithFormat:@"%@: another one has the same name here", f.name]]; return; }
     [self.taken addObject:is]; [out appendFormat:@"%@;\n\n", [s copy]]; [whole appendString:out];
 }
 /// A struct that is shown, cannot be here, and is closed by nothing is no object
@@ -654,6 +663,13 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         MutableArray<ParamOfC> *params = [MutableArray array]; for (ParamOfC p in f.params) { ParamOfC q = p; BOOL isOpen = NO; if (p.type.kind == ObjectOfC && p.type.shown.length > 0) { if (![self closerOf:p.type.name]) { isOpen = YES; } } if (isOpen) { q.type.kind = AddressOfC; q.type.name = p.type.shown; } [params addObject:q]; }
         f.params = params;
     }
+}
+/// One `@link` stands above each function, in the order that was asked for, as a linker may look at them in that order
+- (String *)linked:(String *)text
+{
+    if (self.link.length == 0) { return text; } String *sign = @"@symbol(\""; Array<String *> *libraries = [self.link componentsSeparatedByString:@","]; Array<String *> *parts = [text componentsSeparatedByString:sign]; MutableString *out = [MutableString stringWithString:parts[0]];
+    for (UInteger i = 1; i < parts.count; i++) { if (i <= libraries.count) { [out appendFormat:@"@link(\"%@\")\n", libraries[i - 1]]; } [out appendString:sign]; [out appendString:parts[i]]; }
+    return [out copy];
 }
 - (String *)written:(String *)command
 {
@@ -688,6 +704,6 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     for (String *t in tags) { [out appendFormat:@"/// `%@` of C. It is closed where the scope of its variable ends\n@interface %@ : CObject\n\n%@@end\n\n", t, [self nameOf:t], bodies[t]]; }
     String *rest = [free copy]; if (rest.length > 0) { [out appendFormat:@"@interface %@ : CLibrary\n\n%@@end\n\n", name, rest]; }
     if (self.left.count > 0) { [out appendString:@"// Left out:\n"]; for (String *l in self.left) { [out appendFormat:@"//     %@\n", l]; } }
-    return [out copy];
+    return [self linked:[out copy]];
 }
 @end

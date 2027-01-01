@@ -1199,7 +1199,7 @@ let s: String = Mix::join_with("a", "b");
 
 ### From a header
 
-`wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
+`wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it. It writes over no file that it has not made:
 
 ```console
 $ wyvec bind /usr/include/sqlite3.h --link sqlite3 --null sqlite3_prepare_v2,sqlite3_exec --text sqlite3_column_text -o SQLite.wyv
@@ -1211,12 +1211,59 @@ what was left out, and why: structs that are passed themselves or have more in t
 - How long an array is, C does not say. Where a `size_t`, an `unsigned` or an `int` beside it is called `n`, `count`, `len` or the like, that is taken, and `guessed` stands above it. **Look at those lines**: a wrong one is found by nobody.
 - Nor whether a `Point *` is one or several. It is one where nothing beside it looks like a count, and `guessed` stands above that, too.
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
+- Nor whether C keeps a string or an array after the call, where it is gone. Most functions make a copy, and `curl_easy_setopt` does for all but `CURLOPT_POSTFIELDS`: look it up.
+- An object is closed by the function that is called `free`, `close` or the like. If there is none, it is one called `cleanup`, if the header also makes such objects.
+- `--link a,b` is for two libraries, in the order that the linker needs.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
 - Where C takes a function that frees what it gets, as `sqlite3_bind_text` does, **0 makes C keep where that is**, and it is gone after the call. Such a parameter is a `UInteger` with the names of the header for it, as
   `SQLITE_TRANSIENT`, and without such a name the function is left out.
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
+- `--lend XML_Parse=XML_SetUserData,XML_SetElementHandler` is for functions that C is told of first, and calls later: see [below](#functions-that-c-keeps).
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
+
+### Functions that C keeps
+
+Many libraries are told of a function, keep it, and call it from another one: `XML_Parse` of expat calls what `XML_SetElementHandler` was given. A block that C keeps would be gone by then, so it is lent for **one call**:
+
+```console
+$ wyvec bind expat.h --link expat --lend XML_Parse=XML_SetUserData,XML_SetElementHandler,XML_SetCharacterDataHandler -o Expat.wyv
+$ clang -O2 -c Expat.c                                           # made as well: link it with the library
+```
+
+```objc
+int ok = [XmlParserStructParse parse:parser s:text isFinal:1
+    start:^(String *name, int attsCount) { depth.now += 1; if (attsCount > 0) { Log(@"%@", [XmlParserStructParse item:0]); } }
+    end:^(String *name) { depth.now -= 1; }
+    characterData:^(String *s) { [parts addObject:s]; }];
+```
+
+- `Expat.c` tells C of all of them right before `XML_Parse`, and takes them back right after it. **A library that calls them at another time, or on another thread, is not for this**, and nobody here can see that.
+- Before the `=` stands the function that calls them, and after it those that tell C. One of these has to take the `void *` that C hands on.
+- Blocks get numbers and strings. A text with its length behind it, `const char *s, int len`, is one string, and a `const char **` is a list that ends with `NULL`: the block gets how many there are, and `item:` gives each, as long as the block runs.
+- The blocks can change what is in an object, such as `depth.now`, and no variable outside, as all [blocks](#blocks) do.
+- Each string is a copy, which costs something where there are millions.
+
+### Structs that C works on
+
+A struct with pointers in it, such as the `z_stream` of zlib, cannot lie here. `--hold` leaves it in C, and makes a `CObject` of it:
+
+```console
+$ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.wyv      # and Zip.c, to be compiled and linked
+```
+
+```objc
+Deflater *z = [Deflater make];
+[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
+UInteger made = output.count - (UInteger)[z availOut];
+```
+
+- Said are its name here, the struct, the function that ends it, which is called when it is closed, and the functions that get its arrays. All others whose name begins as that of the one that ends it are there, too.
+- It is all 0 at first. The function that ends it is also called where none has begun it: **look up whether it bears that**, as those of zlib and bzlib do.
+- A pointer with a number behind it, `next_in` and `avail_in`, is an array that is lent for one call. Afterwards the struct has no place of it, and `availIn` says how much was left. What belongs together, and that C only reads what has `in` in its
+  name, is `guessed`.
+- Its numbers and strings can be read. What else it has stays 0: functions that allocate for it, for instance.
 
 ### From a header of C++
 
@@ -1482,6 +1529,9 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 `[xs sortUsingComparator:^(int a, int b) { return a - b; }]` puts an array in order, and `sortedArrayUsingComparator:` gives a copy in order to a new
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
+
+An array of objects is put in order in the same way, `[nodes sortUsingComparator:^(Node *a, Node *b) { return a.key - b.key; }]`, also where it is a property, and
+`sortedArrayUsingComparator:` gives another array of the same objects. The blocks cannot have an `id<…>` as a parameter yet.
 
 Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.
@@ -2152,6 +2202,22 @@ if (__builtin_expect(c == ',', NO)) { … }
 `__builtin_expect(…)` takes what the condition mostly is, `YES` or `NO`. Both go around the whole condition of an `if`
 or of `? :`, and nowhere else: elsewhere there is no jump of their own, and wyvec says so. The condition of a loop
 takes none.
+
+`__builtin_unpredictable(…)` also holds where a side has a sum or a product that may not fit, as `n * 3 + 1`: both sides are
+worked out, whether the one that is taken fits is asked once, and then one of the two is picked. Results are the same, and
+so is where the program stops. That is for sides which only set up to three variables each, from variables and numbers;
+a side that reads an element, or divides by something else than a power of two, keeps its jump.
+
+Say it only of what really comes in no order. Three loops with one such `if` in a round, in ns for a round:
+
+| how many go the other way | x86, not said | said | Arm (Neoverse N2), not said | said |
+|---|---|---|---|---|
+| none | 0.2–1.7 | 1.5–2.3 | 0.5–1.5 | 1.9–2.1 |
+| 10 in 100 | 0.9–1.8 | 1.5–2.3 | 1.0–1.5 | 1.9–2.1 |
+| 25 in 100 | 2.0–3.0 | 1.5–2.4 | 1.6–2.0 | 1.9–2.1 |
+| half of them | 3.4–4.5 | 1.5–2.3 | 2.3–2.8 | 1.9–2.1 |
+
+So below about one in five it makes a program slower, and wyvec does not do it unless you say so.
 
 They change no result, only how long it takes. **They are no orders:** LLVM may do the same as without them. So
 measure before and after.
