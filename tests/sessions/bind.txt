@@ -166,3 +166,66 @@ typedef struct { int first; int last; } RangeOfC;
 //     shape_bits: there is no type here for a `struct shape_bits *`: `a` is some bits of a number
 //     shape_text: there is no type here for a `struct shape_text *`: `text` is a `const char *`
 //     shape_mid: a `shape_point` itself is passed, and not its address
+== blocks that C calls
+>> bag.h
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+typedef struct bag bag;
+bag *bag_new(int n);
+void bag_free(bag *b);
+int bag_each(bag *b, int (*visit)(void *, int), void *user);
+void bag_later(bag *b, void (*then)(void *), void *user);
+int64_t bag_sum(size_t n, double (*of)(void *, double, uint8_t, bool), void *user, int more);
+int bag_names(const char *first, int (*visit)(void *, const char *, int), void *user);
+uint8_t bag_plain(uint8_t (*of)(uint8_t));
+void bag_odd(void (*visit)(void *, int *), void *user);
+>> bag.c
+#include "bag.h"
+#include <stdlib.h>
+struct bag { int n; };
+bag *bag_new(int n) { bag *b = malloc(sizeof *b); b->n = n; return b; }
+void bag_free(bag *b) { free(b); }
+int bag_each(bag *b, int (*f)(void *, int), void *u) { int s = 0; for (int i = 0; i < b->n; i++) s += f(u, i); return s; }
+int64_t bag_sum(size_t n, double (*f)(void *, double, uint8_t, bool), void *u, int k) { double s = 0; for (size_t i = 0; i < n; i++) s += f(u, i * 0.5, 250 + i, i & 1); return (int64_t)s + k; }
+int bag_names(const char *first, int (*f)(void *, const char *, int), void *u) { char b[8] = "b0"; int s = f(u, first, 1) + f(u, NULL, 2); for (int i = 0; i < 3; i++) { b[1] = '0' + i; s += f(u, b, 3); } return s; }
+uint8_t bag_plain(uint8_t (*f)(uint8_t)) { return f(200); }
+>> use.wyv
+#import "Bag.wyv"
+typedef struct { int a; double b; } Pair2;
+int main(void)
+{
+    Bag *bag = [BagLibrary theNew:4]; int low = 1; MutableArray<int> *found = [MutableArray array];
+    int s = [bag each:^int(int i) { if (i > low) { [found addObject:i * 10]; } return i * 2; }]; Log(@"%d %d %d", s, (int)found.count, found[1]);
+    Bag *large = [BagLibrary theNew:100000]; [large each:^int(int i) { [found addObject:i]; return 0; }]; Log(@"%d %d", (int)found.count, found[100001]);
+    Pair2 p = {3, 0.25}; Array<double> *ws = @[1.0, 2.0]; UInteger at = 1;
+    Log(@"%lld", [BagLibrary sum:4 of:^double(double x, Byte b, BOOL odd) { return x + p.b + ws[at] + (odd ? 100.0 : 0.0) + (double)b + (double)p.a; } more:7]);
+    MutableArray<String *> *names = [MutableArray array]; String *tail = @"!";
+    int n = [BagLibrary names:@"first" visit:^int(String *name, int k) { [names addObject:[name stringByAppendingString:tail]]; return k + (int)name.length; }]; Log(@"%d %@", n, [names componentsJoinedByString:@","]);
+    Log(@"%d", (int)[BagLibrary plain:^Byte(Byte x) { return (Byte)(x + 20); }]);
+    // three that grow, and a block in a block
+    MutableArray<int> *a = [MutableArray array]; MutableArray<double> *b = [MutableArray array]; MutableArray<Pair2> *c = [MutableArray array];
+    [bag each:^int(int i) { [a addObject:i]; [b addObject:0.5]; [b addObject:(double)i]; [c addObject:(Pair2){i, 1.5}]; return 0; }]; Log(@"%d %d %d %d %g", (int)a.count, (int)b.count, (int)c.count, c[3].a, b[7] + c[2].b);
+    [bag each:^int(int i) { [BagLibrary names:@"x" visit:^int(String *s, int k) { [a addObject:i * 10 + k]; return 0; }]; return 0; }]; Log(@"%d %d", (int)a.count, a[23]);
+    return 0;
+}
+$ wyvec bind bag.h --link bag --during bag_each,bag_sum,bag_names,bag_plain,bag_odd -o Bag.wyv && clang -O2 -c bag.c -o bag.o && ar rcs libbag.a bag.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use && LIBRARY_PATH=. wyvec exe use.wyv --debug -o used && ./used >two && ./use | cmp - two
+12 2 30
+100002 99999
+1237
+23 first!,!,b0!,b1!,b2!
+220
+4 8 4 3 4.5
+24 33
+$ sed -n '/^@context/p; /^- /p; /^+ /p; /^\/\/  /p' Bag.wyv
+- (void)dealloc;
+@context(visit)
+- (int)each:(NS_NOESCAPE int (^)(int a1))visit;
++ (Bag *)theNew:(int)n;
+@context(of)
++ (Int64)sum:(UInteger)n of:(NS_NOESCAPE double (^)(double a1, Byte a2, BOOL a3))of more:(int)more;
+@context(visit)
++ (int)names:(String *)first visit:(NS_NOESCAPE int (^)(String *a1, int a2))visit;
++ (Byte)plain:(NS_NOESCAPE Byte (^)(Byte a1))of;
+//     bag_later: a function is passed
+//     bag_odd: no block here can be `void (*)(void *, int *)`

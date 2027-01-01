@@ -14,6 +14,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 /// `int`; of an array that of an element, and of an object or a `RecordOfC`, a struct whose fields are known, the name of its struct in C. Of what cannot be taken it is why
 @property String *name;
 @property BOOL isConst;
+/// Of a function that is passed: `int (*)(void *, int)`
+@property String *calls;
 @end
 
 @interface ParamOfC : Struct
@@ -54,6 +56,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property (strong) MutableArray<String *> *nulls;
 /// The same for those that give a text as `const unsigned char *`, which may be any bytes
 @property (strong) MutableArray<String *> *texts;
+/// And for those that call what they are passed only before they return
+@property (strong) MutableArray<String *> *during;
 @property (strong) MutableArray<FunctionOfC *> *all;
 /// What a `typedef` stands for
 @property (strong) NameTable *types;
@@ -125,6 +129,11 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (String *)reason:(FunctionOfC *)f;
 /// The parameter that says how long number `k` is, or the count of them
 + (UInteger)lengthOf:(UInteger)k in:(FunctionOfC *)f;
+/// The block for the function that is passed as number `k`, or nothing if it gets or returns what a block of ours cannot
+- (String *)blockFor:(UInteger)k of:(FunctionOfC *)f;
+/// Is number `k` the `void *` that goes with the function in front of it?
+- (BOOL)isContext:(UInteger)k of:(FunctionOfC *)f;
+- (Array<String *> *)givenTo:(String *)calls;
 - (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)out;
 - (String *)typeHere:(TypeOfC)t;
 /// The interfaces
@@ -135,7 +144,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (instancetype)init
 {
     self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
-    self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
+    self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.during = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
 }
 + (String *)text:(Json *)d of:(String *)key { Json *v = [d of:key]; return v ? v.text : @""; }
 + (Array<Json *> *)inside:(Json *)d { Json *v = [d of:@"inner"]; return v ? v.parts : [MutableArray array]; }
@@ -160,7 +169,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     // `small_db **`, through what a `typedef` stands for
     while (rounds < 32) {
         rounds += 1; base = [base stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet];
-        if ([base containsString:@"(*"] || [base containsString:@"(^"]) { t.kind = AddressOfC; t.name = @"a function is passed"; return t; }
+        if ([base containsString:@"(*"] || [base containsString:@"(^"]) { t.kind = AddressOfC; t.name = @"a function is passed"; t.calls = base; return t; }
         if ([base hasSuffix:@"*const"]) { base = [base substringToIndex:base.length - 5]; continue; }
         if ([base hasSuffix:@"*restrict"]) { base = [base substringToIndex:base.length - 8]; continue; }
         if ([base hasSuffix:@" _Nonnull"] || [base hasSuffix:@" _Nullable"]) { base = [base substringToIndex:base.length - ([base hasSuffix:@" _Nonnull"] ? 9 : 10)]; continue; }
@@ -475,6 +484,34 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     }
     return none;
 }
+/// `void *` and `int` of `int (*)(void *, int)`
+- (Array<String *> *)givenTo:(String *)calls
+{
+    MutableArray<String *> *out = [MutableArray array]; UInteger at = 0; while (at + 1 < calls.length) { if (calls[at] == ')' && calls[at + 1] == '(') { break; } at += 1; }
+    if (at + 3 > calls.length) { return out; }
+    String *list = [calls substringWithRange:MakeRange(at + 2, calls.length - at - 3)]; if ([list isEqualToString:@"void"]) { return out; }
+    for (String *p in [list componentsSeparatedByString:@", "]) { [out addObject:p]; }
+    return out;
+}
+- (BOOL)isContext:(UInteger)k of:(FunctionOfC *)f
+{
+    if (k == 0 || ![self.during containsObject:f.name] || ![f.params[k].type.name isEqualToString:@"Byte"] || f.params[k].type.kind != ArrayOfC || f.params[k].type.isConst) { return NO; }
+    String *calls = f.params[k - 1].type.calls; if (calls.length == 0) { return NO; }
+    Array<String *> *given = [self givenTo:calls]; if (given.count == 0) { return NO; }
+    return [given[0] isEqualToString:@"void *"];
+}
+- (String *)blockFor:(UInteger)k of:(FunctionOfC *)f
+{
+    String *calls = f.params[k].type.calls; if (calls.length == 0 || ![self.during containsObject:f.name]) { return @""; }
+    UInteger open = 0; while (open < calls.length) { if (calls[open] == '(') { break; } open += 1; }
+    TypeOfC gives = [self type:[[calls substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet] isGiven:YES]; if (gives.kind != NothingOfC && gives.kind != NumberOfC) { return @""; }
+    MutableArray<String *> *out = [MutableArray array]; Array<String *> *given = [self givenTo:calls]; BOOL hasContext = k + 1 < f.params.count; if (hasContext) { hasContext = [self isContext:k + 1 of:f]; }
+    for (UInteger i = hasContext ? 1 : 0; i < given.count; i++) {
+        TypeOfC t = [self type:given[i] isGiven:NO]; if (t.kind != NumberOfC && t.kind != TextOfC) { return @""; }
+        [out addObject:[String stringWithFormat:@"%@%@a%zu", t.name, t.kind == TextOfC ? @"" : @" ", out.count + 1]];
+    }
+    return [String stringWithFormat:@"NS_NOESCAPE %@ (^)(%@)", gives.name, [out componentsJoinedByString:@", "]];
+}
 - (String *)reason:(FunctionOfC *)f
 {
     if (f.why.length > 0) { return f.why; }
@@ -487,6 +524,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     }
     for (UInteger k = 0; k < f.params.count; k++) {
         ParamOfC p = f.params[k];
+        if ([self isContext:k of:f]) { continue; }
+        if (p.type.calls.length > 0 && [self.during containsObject:f.name]) { if ([self blockFor:k of:f].length > 0) { continue; } return [String stringWithFormat:@"no block here can be `%@`", p.type.calls]; }
         if (p.type.kind == OtherOfC || (p.type.kind == AddressOfC && !takesNull)) { return p.type.name; }
         if (p.type.kind == ObjectOfC || p.type.kind == PlaceOfC) {
             FunctionOfC *closer = [self closerOf:p.type.name];
@@ -529,11 +568,14 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     if (bounds.count > 0) { [out appendFormat:@"// guessed by the names, as C does not say it\n@bounds(%@)\n", [bounds componentsJoinedByString:@", "]]; }
     for (UInteger k = 0; k < f.params.count; k++) { if (f.params[k].type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count) { [out appendFormat:@"// guessed: `%@` is one struct and no array, as C does not say it\n", names[k]]; } }
     if ([self.nulls containsObject:f.name]) { [out appendString:@"// a `UInteger` that ends in `OrNull` is an address that has no type here: give 0, and nothing else\n"]; }
+    for (UInteger k = 1; k < f.params.count; k++) { if ([self isContext:k of:f]) { [out appendFormat:@"@context(%@)\n", names[k - 1]]; } }
     if (closes) { [out appendString:@"- (void)dealloc;\n\n"]; return; }
     TypeOfC g = [TypeOfC new]; g.kind = f.gives; g.name = f.givesName; MutableString *s = [MutableString string]; MutableString *selector = [MutableString string];
     String *first = [CHeader plain:[self bare:f.name]]; [s appendFormat:@"%@ (%@)%@", isMethod ? @"-" : @"+", [self typeHere:g], first]; [selector appendFormat:@"%@ %@", tag, first];
     for (UInteger k = isMethod ? 1 : 0; k < f.params.count; k++) {
-        BOOL isFirst = k == (isMethod ? 1 : 0); if (!isFirst) { [s appendFormat:@" %@", names[k]]; [selector appendString:names[k]]; }
+        if ([self isContext:k of:f]) { continue; }
+        String *block = [self blockFor:k of:f]; BOOL isFirst = k == (isMethod ? 1 : 0); if (!isFirst) { [s appendFormat:@" %@", names[k]]; [selector appendString:names[k]]; }
+        if (block.length > 0) { [s appendFormat:@":(%@)%@", block, names[k]]; [selector appendString:@":"]; continue; }
         BOOL isNull = f.params[k].type.kind == AddressOfC || (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] == f.params.count); String *own = isNull ? [names[k] stringByAppendingString:@"OrNull"] : names[k];
         [s appendFormat:@":(%@)%@", isNull ? @"UInteger" : [self typeHere:f.params[k].type], own]; [selector appendString:@":"];
     }

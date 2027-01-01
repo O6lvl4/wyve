@@ -1139,6 +1139,25 @@ if ([Clock of:0 into:&now] == 0) { Log(@"%lld", now.seconds); }
 - The place is good for the call, and no longer: **a function that keeps it, to write there later, cannot be used like this**, and nobody here can find that out.
 - A struct itself, as in `Point middle(Point a, Point b)`, cannot be passed to C or come from there yet.
 
+### Blocks that C calls
+
+Where C takes a function, such as `int list_each(list *l, int (*visit)(void *user, int value), void *user)`, a block can be passed:
+
+```objc
+@symbol("list_each")
+@context(visit)
+- (int)each:(NS_NOESCAPE int (^)(int value))visit;
+
+[list each:^int(int value) { [found addObject:value]; return 0; }];
+```
+
+- `NS_NOESCAPE` says, as in Objective-C, that the block is called before the function returns, and not later. **That is for you to know: nobody here can check it**, and a function that
+  keeps the block would find what it uses gone. Without the word the declaration is refused.
+- `@context(visit)` is the `void *` that C hands on: it stands right behind the function, and comes first in what that gets. Neither is written in Wyve. Without one, the block can use
+  nothing from outside.
+- The block gets and returns numbers and `BOOL`, and gets strings; `NULL` is an empty one. One block for each function of C, called on the thread that called it.
+- All else is as with any [block](#blocks). If a check fails in it, the program stops, and C does not go on.
+
 ### From a header
 
 `wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
@@ -1155,6 +1174,7 @@ what was left out, and why: structs that are passed themselves or have more in t
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
 - `--text f` is for one that gives a text as `const unsigned char *`.
+- `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
 
 ### Objects of C
