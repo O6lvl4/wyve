@@ -196,6 +196,7 @@ jobs:
           retention-days: 3
       - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
       - run: bin/wyvec exe selfhost/scripts/bindings.wyv -o bindings && ./bindings selfhost/sources tests/*.wyv examples/*.wyv selfhost/main.wyv
+      - run: bin/wyvec exe selfhost/scripts/syntax.wyv -o syntax && ./syntax selfhost/sources tests/*.wyv examples/*.wyv selfhost/main.wyv && ./syntax ir selfhost/sources tests/*.wyv examples/*.wyv
       - run: bin/wyvec exe selfhost/scripts/updating.wyv -o updating && ./updating $PWD/bin/wyvec
       # in kilobytes: its own source is the largest program there is, and takes 1.9 GB on a Mac
       - run: /usr/bin/time -f %M -o memory bin/wyvec build selfhost/main.wyv -o x.ll; read -r most < memory; echo "$most kB"; test -s x.ll && test "$most" -lt 2000000
