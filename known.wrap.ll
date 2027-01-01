@@ -74,43 +74,37 @@ define internal double @W_across_of_count_(double %i, ptr noalias %v, i64 %n) no
   %.r8.7 = load double, ptr %.s.double.i
   %.r8.8 = load i64, ptr %.s.i64..at0
   %.r8.9 = load i64, ptr %.s.i64..j0
-  %.w8.10 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.8, i64 %.r8.9)
-  %.o8.10 = extractvalue {i64, i1} %.w8.10, 1
-  br i1 %.o8.10, label %.trap, label %.go8.10
-.go8.10:
-  %.r8.10 = extractvalue {i64, i1} %.w8.10, 0
-  %.r8.11 = uitofp i64 %.r8.10 to double
-  %.r8.12 = fadd double %.r8.7, %.r8.11
-  %.r8.13 = load double, ptr %.s.double.i
-  %.r8.14 = load i64, ptr %.s.i64..at0
-  %.r8.15 = load i64, ptr %.s.i64..j0
-  %.w8.16 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.14, i64 %.r8.15)
-  %.o8.16 = extractvalue {i64, i1} %.w8.16, 1
-  br i1 %.o8.16, label %.trap, label %.go8.16
-.go8.16:
-  %.r8.16 = extractvalue {i64, i1} %.w8.16, 0
-  %.r8.17 = uitofp i64 %.r8.16 to double
-  %.r8.18 = fadd double %.r8.13, %.r8.17
-  %.r8.19 = fadd double %.r8.18, 0x3FF0000000000000
-  %.r8.20 = fmul double %.r8.12, %.r8.19
-  %.r8.21 = fmul double %.r8.20, 0x3FE0000000000000
-  %.r8.22 = load i64, ptr %.s.i64..at0
-  %.r8.23 = load i64, ptr %.s.i64..j0
-  %.w8.24 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.22, i64 %.r8.23)
-  %.o8.24 = extractvalue {i64, i1} %.w8.24, 1
-  br i1 %.o8.24, label %.trap, label %.go8.24
-.go8.24:
-  %.r8.24 = extractvalue {i64, i1} %.w8.24, 0
-  %.r8.25 = uitofp i64 %.r8.24 to double
-  %.r8.26 = fadd double %.r8.21, %.r8.25
-  %.r8.27 = fadd double %.r8.26, 0x3FF0000000000000
-  %.r8.28 = fdiv double %.r8.6, %.r8.27
-  %.r8.29 = fadd double %.r8.2, %.r8.28
-  %.o8.30 = icmp uge i64 %.r8.0, 64
-  br i1 %.o8.30, label %.trap, label %.go8.30
-.go8.30:
-  %.p8.30 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
-  store double %.r8.29, ptr %.p8.30, align 8
+  %.r8.10 = add i64 %.r8.8, %.r8.9
+  %.r8.11 = or i64 %.r8.10, 4841369599423283200
+  %.r8.12 = bitcast i64 %.r8.11 to double
+  %.r8.13 = fsub double %.r8.12, 0x4330000000000000
+  %.r8.14 = fadd double %.r8.7, %.r8.13
+  %.r8.15 = load double, ptr %.s.double.i
+  %.r8.16 = load i64, ptr %.s.i64..at0
+  %.r8.17 = load i64, ptr %.s.i64..j0
+  %.r8.18 = add i64 %.r8.16, %.r8.17
+  %.r8.19 = or i64 %.r8.18, 4841369599423283200
+  %.r8.20 = bitcast i64 %.r8.19 to double
+  %.r8.21 = fsub double %.r8.20, 0x4330000000000000
+  %.r8.22 = fadd double %.r8.15, %.r8.21
+  %.r8.23 = fadd double %.r8.22, 0x3FF0000000000000
+  %.r8.24 = fmul double %.r8.14, %.r8.23
+  %.r8.25 = fmul double %.r8.24, 0x3FE0000000000000
+  %.r8.26 = load i64, ptr %.s.i64..at0
+  %.r8.27 = load i64, ptr %.s.i64..j0
+  %.r8.28 = add i64 %.r8.26, %.r8.27
+  %.r8.29 = or i64 %.r8.28, 4841369599423283200
+  %.r8.30 = bitcast i64 %.r8.29 to double
+  %.r8.31 = fsub double %.r8.30, 0x4330000000000000
+  %.r8.32 = fadd double %.r8.25, %.r8.31
+  %.r8.33 = fadd double %.r8.32, 0x3FF0000000000000
+  %.r8.34 = fdiv double %.r8.6, %.r8.33
+  %.r8.35 = fadd double %.r8.2, %.r8.34
+  %.o8.36 = icmp uge i64 %.r8.0, 64
+  br i1 %.o8.36, label %.trap, label %.go8.36
+.go8.36:
+  %.p8.36 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
+  store double %.r8.35, ptr %.p8.36, align 8
   br label %.L9
 .L9:
   %.r9.0 = load i64, ptr %.s.i64..j0
@@ -663,22 +657,28 @@ define internal double @W_across_of_count_(double %i, ptr noalias %v, i64 %n) no
   %.r111.2 = load double, ptr %.p111.2, align 8
   %.r111.3 = load double, ptr %.s.double.i
   %.r111.4 = load i64, ptr %.s.i64..at0
-  %.r111.5 = uitofp i64 %.r111.4 to double
-  %.r111.6 = fadd double %.r111.3, %.r111.5
-  %.r111.7 = load double, ptr %.s.double.i
-  %.r111.8 = load i64, ptr %.s.i64..at0
-  %.r111.9 = uitofp i64 %.r111.8 to double
-  %.r111.10 = fadd double %.r111.7, %.r111.9
-  %.r111.11 = fadd double %.r111.10, 0x3FF0000000000000
-  %.r111.12 = fmul double %.r111.6, %.r111.11
-  %.r111.13 = fmul double %.r111.12, 0x3FE0000000000000
-  %.r111.14 = load i64, ptr %.s.i64..at0
-  %.r111.15 = uitofp i64 %.r111.14 to double
-  %.r111.16 = fadd double %.r111.13, %.r111.15
-  %.r111.17 = fadd double %.r111.16, 0x3FF0000000000000
-  %.r111.18 = fdiv double %.r111.2, %.r111.17
-  %.r111.19 = fadd double %.r111.0, %.r111.18
-  store double %.r111.19, ptr %.s.double.sum
+  %.r111.5 = or i64 %.r111.4, 4841369599423283200
+  %.r111.6 = bitcast i64 %.r111.5 to double
+  %.r111.7 = fsub double %.r111.6, 0x4330000000000000
+  %.r111.8 = fadd double %.r111.3, %.r111.7
+  %.r111.9 = load double, ptr %.s.double.i
+  %.r111.10 = load i64, ptr %.s.i64..at0
+  %.r111.11 = or i64 %.r111.10, 4841369599423283200
+  %.r111.12 = bitcast i64 %.r111.11 to double
+  %.r111.13 = fsub double %.r111.12, 0x4330000000000000
+  %.r111.14 = fadd double %.r111.9, %.r111.13
+  %.r111.15 = fadd double %.r111.14, 0x3FF0000000000000
+  %.r111.16 = fmul double %.r111.8, %.r111.15
+  %.r111.17 = fmul double %.r111.16, 0x3FE0000000000000
+  %.r111.18 = load i64, ptr %.s.i64..at0
+  %.r111.19 = or i64 %.r111.18, 4841369599423283200
+  %.r111.20 = bitcast i64 %.r111.19 to double
+  %.r111.21 = fsub double %.r111.20, 0x4330000000000000
+  %.r111.22 = fadd double %.r111.17, %.r111.21
+  %.r111.23 = fadd double %.r111.22, 0x3FF0000000000000
+  %.r111.24 = fdiv double %.r111.2, %.r111.23
+  %.r111.25 = fadd double %.r111.0, %.r111.24
+  store double %.r111.25, ptr %.s.double.sum
   br label %.L112
 .L112:
   %.r112.0 = load i64, ptr %.s.i64..at0
@@ -767,36 +767,32 @@ define internal double @W_weigh_of_count_(double %i, ptr noalias %v, i64 %n) nou
   %.r8.7 = load double, ptr %.s.double.i
   %.r8.8 = load i64, ptr %.s.i64..at0
   %.r8.9 = load i64, ptr %.s.i64..j0
-  %.w8.10 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.8, i64 %.r8.9)
-  %.o8.10 = extractvalue {i64, i1} %.w8.10, 1
-  br i1 %.o8.10, label %.trap, label %.go8.10
-.go8.10:
-  %.r8.10 = extractvalue {i64, i1} %.w8.10, 0
-  %.r8.11 = uitofp i64 %.r8.10 to double
-  %.r8.12 = fadd double %.r8.7, %.r8.11
-  %.r8.13 = load double, ptr %.s.double.i
-  %.r8.14 = load i64, ptr %.s.i64..at0
-  %.r8.15 = load i64, ptr %.s.i64..j0
-  %.w8.16 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.14, i64 %.r8.15)
-  %.o8.16 = extractvalue {i64, i1} %.w8.16, 1
-  br i1 %.o8.16, label %.trap, label %.go8.16
-.go8.16:
-  %.r8.16 = extractvalue {i64, i1} %.w8.16, 0
-  %.r8.17 = uitofp i64 %.r8.16 to double
-  %.r8.18 = fadd double %.r8.13, %.r8.17
-  %.r8.19 = fadd double %.r8.18, 0x3FF0000000000000
-  %.r8.20 = fmul double %.r8.12, %.r8.19
-  %.r8.21 = fmul double %.r8.20, 0x3FE0000000000000
-  %.r8.22 = load double, ptr %.s.double.i
-  %.r8.23 = fadd double %.r8.21, %.r8.22
-  %.r8.24 = fadd double %.r8.23, 0x3FF0000000000000
-  %.r8.25 = fdiv double %.r8.6, %.r8.24
-  %.r8.26 = fadd double %.r8.2, %.r8.25
-  %.o8.27 = icmp uge i64 %.r8.0, 64
-  br i1 %.o8.27, label %.trap, label %.go8.27
-.go8.27:
-  %.p8.27 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
-  store double %.r8.26, ptr %.p8.27, align 8
+  %.r8.10 = add i64 %.r8.8, %.r8.9
+  %.r8.11 = or i64 %.r8.10, 4841369599423283200
+  %.r8.12 = bitcast i64 %.r8.11 to double
+  %.r8.13 = fsub double %.r8.12, 0x4330000000000000
+  %.r8.14 = fadd double %.r8.7, %.r8.13
+  %.r8.15 = load double, ptr %.s.double.i
+  %.r8.16 = load i64, ptr %.s.i64..at0
+  %.r8.17 = load i64, ptr %.s.i64..j0
+  %.r8.18 = add i64 %.r8.16, %.r8.17
+  %.r8.19 = or i64 %.r8.18, 4841369599423283200
+  %.r8.20 = bitcast i64 %.r8.19 to double
+  %.r8.21 = fsub double %.r8.20, 0x4330000000000000
+  %.r8.22 = fadd double %.r8.15, %.r8.21
+  %.r8.23 = fadd double %.r8.22, 0x3FF0000000000000
+  %.r8.24 = fmul double %.r8.14, %.r8.23
+  %.r8.25 = fmul double %.r8.24, 0x3FE0000000000000
+  %.r8.26 = load double, ptr %.s.double.i
+  %.r8.27 = fadd double %.r8.25, %.r8.26
+  %.r8.28 = fadd double %.r8.27, 0x3FF0000000000000
+  %.r8.29 = fdiv double %.r8.6, %.r8.28
+  %.r8.30 = fadd double %.r8.2, %.r8.29
+  %.o8.31 = icmp uge i64 %.r8.0, 64
+  br i1 %.o8.31, label %.trap, label %.go8.31
+.go8.31:
+  %.p8.31 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
+  store double %.r8.30, ptr %.p8.31, align 8
   br label %.L9
 .L9:
   %.r9.0 = load i64, ptr %.s.i64..j0
@@ -1349,21 +1345,25 @@ define internal double @W_weigh_of_count_(double %i, ptr noalias %v, i64 %n) nou
   %.r111.2 = load double, ptr %.p111.2, align 8
   %.r111.3 = load double, ptr %.s.double.i
   %.r111.4 = load i64, ptr %.s.i64..at0
-  %.r111.5 = uitofp i64 %.r111.4 to double
-  %.r111.6 = fadd double %.r111.3, %.r111.5
-  %.r111.7 = load double, ptr %.s.double.i
-  %.r111.8 = load i64, ptr %.s.i64..at0
-  %.r111.9 = uitofp i64 %.r111.8 to double
-  %.r111.10 = fadd double %.r111.7, %.r111.9
-  %.r111.11 = fadd double %.r111.10, 0x3FF0000000000000
-  %.r111.12 = fmul double %.r111.6, %.r111.11
-  %.r111.13 = fmul double %.r111.12, 0x3FE0000000000000
-  %.r111.14 = load double, ptr %.s.double.i
-  %.r111.15 = fadd double %.r111.13, %.r111.14
-  %.r111.16 = fadd double %.r111.15, 0x3FF0000000000000
-  %.r111.17 = fdiv double %.r111.2, %.r111.16
-  %.r111.18 = fadd double %.r111.0, %.r111.17
-  store double %.r111.18, ptr %.s.double.sum
+  %.r111.5 = or i64 %.r111.4, 4841369599423283200
+  %.r111.6 = bitcast i64 %.r111.5 to double
+  %.r111.7 = fsub double %.r111.6, 0x4330000000000000
+  %.r111.8 = fadd double %.r111.3, %.r111.7
+  %.r111.9 = load double, ptr %.s.double.i
+  %.r111.10 = load i64, ptr %.s.i64..at0
+  %.r111.11 = or i64 %.r111.10, 4841369599423283200
+  %.r111.12 = bitcast i64 %.r111.11 to double
+  %.r111.13 = fsub double %.r111.12, 0x4330000000000000
+  %.r111.14 = fadd double %.r111.9, %.r111.13
+  %.r111.15 = fadd double %.r111.14, 0x3FF0000000000000
+  %.r111.16 = fmul double %.r111.8, %.r111.15
+  %.r111.17 = fmul double %.r111.16, 0x3FE0000000000000
+  %.r111.18 = load double, ptr %.s.double.i
+  %.r111.19 = fadd double %.r111.17, %.r111.18
+  %.r111.20 = fadd double %.r111.19, 0x3FF0000000000000
+  %.r111.21 = fdiv double %.r111.2, %.r111.20
+  %.r111.22 = fadd double %.r111.0, %.r111.21
+  store double %.r111.22, ptr %.s.double.sum
   br label %.L112
 .L112:
   %.r112.0 = load i64, ptr %.s.i64..at0
