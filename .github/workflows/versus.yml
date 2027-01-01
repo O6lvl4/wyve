@@ -14,12 +14,13 @@ jobs:
           - {machine: 3, on: ubuntu-26.04}
           - {machine: 4, on: ubuntu-26.04}
           - {machine: 5, on: ubuntu-26.04}
+          - {machine: 8, on: ubuntu-26.04}
           - {machine: 6, on: ubuntu-24.04-arm}
           - {machine: 7, on: ubuntu-24.04-arm}
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
       - run: |
-          lscpu | grep -m1 'Model name'; cd bench/br
-          if [ "$(uname -m)" = x86_64 ]; then clang -O3 -march=x86-64-v3 -Wno-override-module -D_GNU_SOURCE pk.c pk-v3.ll -o pk; else clang -O3 -mcpu=native -Wno-override-module -D_GNU_SOURCE pk.c pk-arm.ll -o pk; fi
-          for i in 1 2 3; do echo "@ $(./pk)"; done
+          lscpu | grep -m1 'Model name'; mkdir -p "$RUNNER_TEMP/by"; [ "$(uname -m)" = x86_64 ] && a=x86_64 || a=arm64
+          curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-$a.tar.xz | tar -xJ -C "$RUNNER_TEMP/by"
+          "$(find "$RUNNER_TEMP/by" -name wyvec -type f)" exe bench/queue_short.wyv -o race; ./race; ./race
