@@ -1463,7 +1463,7 @@ parameter keeps the string it was passed.
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%g`, `%.3g` | The same with 6 or so many digits at most, as in `0.1` and `1e+06` |
-| `%c` | `Byte` |
+| `%c` | `Byte`, or any whole number from 0 to 255, as `'a' + k`. Another one stops the program, where C takes it modulo 256 |
 
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
 `%-8.2f`, `%08x`. The widest is 999. A string takes a width and `-`, to put a table in columns: `%-8@`,
