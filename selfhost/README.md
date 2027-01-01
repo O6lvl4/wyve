@@ -1,10 +1,10 @@
 # The compiler in Wyve
 
 This is `wyvec`, since 0.7.0: from the text of a program to LLVM IR, and all commands. [`main.wyv`](main.wyv) is where it begins. It was carried over from the
-one in Rattle, file by file, and that one stays in [`rattle/`](../rattle/README.md) as it is.
+one in Rattle, file by file. That one is at the tag [`rattle-last`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/README.md), where the links to `.rt` files below go.
 
-Up to 0.8.1 CI held the two against each other. Now the one in Wyve goes on alone, and `rattle/` gets no more changes. What is said below of comparing is how it was
-carried over; those scripts are still there, and differ where the one in Wyve has changed since. The small programs that they compared are kept with what became of
+Up to 0.8.1 CI held the two against each other. Now the one in Wyve goes on alone. What is said below of comparing is how it was
+carried over; those scripts are still there, but need the programs `wyvec` and `dump` of that tag. The small programs that they compared are kept with what became of
 them, in [`kept.txt`](kept.txt): `wyvec exe selfhost/scripts/kept.wyv -o kept && ./kept <wyvec> [1/6 | --write]`.
 
 ## Building it
@@ -27,30 +27,30 @@ $ wyvec run selfhost/scripts/build.wyv --release -- wyvec out/wyvec
 
 | | Does what this does |
 |---|---|
-| [`Lexer.wyv`](Lexer.wyv) | [`lex.rt`](../rattle/wyve/src/lex.rt), up to `lexed` |
-| [`Files.wyv`](Files.wyv), [`Library.wyv`](Library.wyv) | [`load.rt`](../rattle/wyve/src/load.rt) up to `read`: the files that a program imports, its packages, and what it uses of the library |
-| [`Join.wyv`](Join.wyv) | `parsed` in the same file, and `at_places` in [`lists.rt`](../rattle/wyve/src/lists.rt) and [`protocols.rt`](../rattle/wyve/src/protocols.rt): one module of all files |
+| [`Lexer.wyv`](Lexer.wyv) | [`lex.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/lex.rt), up to `lexed` |
+| [`Files.wyv`](Files.wyv), [`Library.wyv`](Library.wyv) | [`load.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/load.rt) up to `read`: the files that a program imports, its packages, and what it uses of the library |
+| [`Join.wyv`](Join.wyv) | `parsed` in the same file, and `at_places` in [`lists.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/lists.rt) and [`protocols.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/protocols.rt): one module of all files |
 | [`Program.wyv`](Program.wyv) | `join` in the same file: what each file sees of the constants, a `switch` that lacks a case, a name of another enumeration, and constant arrays |
-| [`Constants.wyv`](Constants.wyv) | [`constants.rt`](../rattle/wyve/src/constants.rt): what constants come to |
-| [`Written.wyv`](Written.wyv) | `mistake` in [`lex.rt`](../rattle/wyve/src/lex.rt): the names in a message as the program has them |
-| [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](../rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](../rattle/wyve/src/closed.rt). |
-| [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
-| [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](../rattle/wyve/src/results.rt): `Result<T> *` as a struct |
-| [`Held.wyv`](Held.wyv) | `spelled` and `source` of [`fixed.rt`](../rattle/wyve/src/fixed.rt), [`groups.rt`](../rattle/wyve/src/groups.rt), [`records.rt`](../rattle/wyve/src/records.rt), [`nested.rt`](../rattle/wyve/src/nested.rt) and [`maps.rt`](../rattle/wyve/src/maps.rt): structs for the dictionaries, sets and arrays that a property, an array or a dictionary holds |
-| [`Manifest.wyv`](Manifest.wyv), [`Hash.wyv`](Hash.wyv) | [`packages.rt`](../rattle/wyve/src/packages.rt): what `Package.wyv` and `Package.lock` say. What fetches and writes a lock is in [`Fetching.wyv`](Fetching.wyv) |
-| [`Paths.wyv`](Paths.wyv) | the paths in [`load.rt`](../rattle/wyve/src/load.rt) |
+| [`Constants.wyv`](Constants.wyv) | [`constants.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/constants.rt): what constants come to |
+| [`Written.wyv`](Written.wyv) | `mistake` in [`lex.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/lex.rt): the names in a message as the program has them |
+| [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/closed.rt). |
+| [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
+| [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/results.rt): `Result<T> *` as a struct |
+| [`Held.wyv`](Held.wyv) | `spelled` and `source` of [`fixed.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/fixed.rt), [`groups.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/groups.rt), [`records.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/records.rt), [`nested.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/nested.rt) and [`maps.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/maps.rt): structs for the dictionaries, sets and arrays that a property, an array or a dictionary holds |
+| [`Manifest.wyv`](Manifest.wyv), [`Hash.wyv`](Hash.wyv) | [`packages.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/packages.rt): what `Package.wyv` and `Package.lock` say. What fetches and writes a lock is in [`Fetching.wyv`](Fetching.wyv) |
+| [`Paths.wyv`](Paths.wyv) | the paths in [`load.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/load.rt) |
 | [`Names.wyv`](Names.wyv) | what comes after it there: the names of the language, and one way to write what can be written in several |
-| [`Regiven.wyv`](Regiven.wyv) | [`regiven.rt`](../rattle/wyve/src/regiven.rt): variables that are given another array |
-| [`Tree.wyv`](Tree.wyv) | [`tree.rt`](../rattle/wyve/src/tree.rt): types, expressions and statements |
+| [`Regiven.wyv`](Regiven.wyv) | [`regiven.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/regiven.rt): variables that are given another array |
+| [`Tree.wyv`](Tree.wyv) | [`tree.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/tree.rt): types, expressions and statements |
 | [`Module.wyv`](Module.wyv) | the same file: what is in a file |
-| [`Format.wyv`](Format.wyv) | [`format.rt`](../rattle/wyve/src/format.rt): formats taken apart and filled in |
-| [`Parser.wyv`](Parser.wyv) | [`parse.rt`](../rattle/wyve/src/parse.rt): types and expressions |
+| [`Format.wyv`](Format.wyv) | [`format.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/format.rt): formats taken apart and filled in |
+| [`Parser.wyv`](Parser.wyv) | [`parse.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/parse.rt): types and expressions |
 | [`Statements.wyv`](Statements.wyv) | the same file: statements |
 | [`Declarations.wyv`](Declarations.wyv) | the same file: what stands outside of methods, from `@interface` to `main` |
-| [`Flat.wyv`](Flat.wyv) | `Program` in [`program.rt`](../rattle/wyve/src/program.rt), which the passes work on, and how it is written down and read back |
+| [`Flat.wyv`](Flat.wyv) | `Program` in [`program.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/program.rt), which the passes work on, and how it is written down and read back |
 | [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) | what many passes use: `way_of`, `with_field`, `declare`, `renamed_all`, `any_expr` and the like |
 | [`Bindings.wyv`](Bindings.wyv) | nothing there: a number for each declaration of a method, and which one each use of a name means. No pass uses it yet; [`scripts/bindings.wyv`](scripts/bindings.wyv) tests it |
-| [`passes/`](passes) | the passes of [`flatten.rt`](../rattle/wyve/src/flatten.rt), a file for each |
+| [`passes/`](passes) | the passes of [`flatten.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/flatten.rt), a file for each |
 
 [`scripts/compare.wyv`](scripts/compare.wyv) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
@@ -76,7 +76,7 @@ is run on what was before, and has to make of it what is after, down to the mist
 
 To write one:
 
-1. Say on #512 which one you take. Its name is the one in [`stages.rt`](../rattle/dump/stages.rt).
+1. Say on #512 which one you take. Its name is the one in [`stages.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/dump/stages.rt).
 2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`. It imports no other pass: what two of them need is in a file of its own beside `passes`, and [`scripts/rooms.wyv`](scripts/rooms.wyv) holds them to that. Add it to `Stage` in [`stage.wyv`](stage.wyv), in the order of the names, so that two of these do not conflict.
    [`Computed.wyv`](passes/Computed.wyv) is one that works on declarations, [`Called.wyv`](passes/Called.wyv) one on statements, and
    [`Aliased.wyv`](passes/Aliased.wyv) one that has to know the variables.
