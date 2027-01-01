@@ -14,4 +14,4 @@ jobs:
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
           clang --version | head -1; A=$(uname -m); echo 'int sysctlbyname(const char*n,void*o,unsigned long*l,void*a,unsigned long b){return -1;}' > s.c
-          for f in bad good; do for o in 0 1 2 3; do sed -e '/^target triple/d' -e '/^target datalayout/d' $f-$A.ll > x.ll; clang -O$o -w -Wno-override-module x.ll each.c s.c -o x -lm -pthread && { ./x > out; echo "row $f -O$o exit $? $(tr '\n' ' ' < out)"; }; done; done
+          for f in bad good; do for o in 0 1 2 3; do sed -e '/^target triple/d' -e '/^target datalayout/d' $f-$A.ll > x.ll; clang -O$o -w -Wno-override-module x.ll each.c s.c -o x -lm -pthread && { e=0; ./x > out || e=$?; echo "row $f -O$o exit $e $(tr '\n' ' ' < out)"; }; done; done
