@@ -1,0 +1,291 @@
+# programs that try to read what is gone, to go past an end, or to get a number that is none: each is refused, stops, or gives what is right
+== check 1 alias_arguments.wyv
+@interface R
+@bounds(a: n, b: n)
++ (void)add:(float *restrict)a b:(const float *restrict)b n:(UInteger)n;
+@end
+@implementation R
++ (void)add:(float *restrict)a b:(const float *restrict)b n:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] += b[i]; } }
+@end
+int main(void)
+{
+    MutableArray<float> *v = [MutableArray arrayWithLength:8]; [R add:v b:v n:v.count]; Log(@"%g", v[0]);
+    return 0;
+}
+-- gives
+error[WVN050]: `v` is passed both as `a` and as `b`, and one is `restrict`
+  --> @/alias_arguments.wyv:10
+== check 1 buffer_returned.wyv
+@interface R
++ (String *)make:(UInteger)n;
+@end
+@implementation R
++ (String *)make:(UInteger)n { Byte b[16]; for (UInteger i = 0; i < 16; i++) { b[i] = 65; } return [String stringWithBytes:b length:n]; }
+@end
+int main(void)
+{
+    String *a = [R make:5]; String *b = [R make:16]; Log(@"%@ %@", a, b);
+    return 0;
+}
+-- gives
+error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
+  --> @/buffer_returned.wyv:5
+== run 0 cycle_leaks.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    for (int i = 0; i < 200000; i++) { @autoreleasepool { Node *a = [Node new]; Node *b = [Node new]; a.next = b; b.next = a; } } Log(@"ok");
+    return 0;
+}
+-- gives
+ok
+== run stops divide_by_zero.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray array]; [v addObject:0]; Log(@"%d", 5 / v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops float_to_int_big.wyv
+int main(void)
+{
+    MutableArray<double> *v = [MutableArray array]; [v addObject:1e30]; Log(@"%d", (int)v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== check 1 grow_while_looping.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray array]; [v addObject:1]; int n = 0; for (int x in v) { if (n < 100000) { [v addObject:x]; n++; } } Log(@"%d", n);
+    return 0;
+}
+-- gives
+error: `v` cannot change while `for (… in v)` goes through it
+  --> @/grow_while_looping.wyv:3
+note: collect the changes, and make them after the loop
+== run 0 held_across_pool.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *a = [Node new]; @autoreleasepool { Node *b = [Node new]; b.key = 7; a.next = b; } Node *held = nil; @autoreleasepool { held = a.next; a.next = nil; } for (int j = 0; j < 100; j++) { @autoreleasepool { Node *z = [Node new]; z.key = 100; } } Log(@"%d", held.key);
+    return 0;
+}
+-- gives
+7
+== run stops huge_array.wyv
+int main(void)
+{
+    MutableArray<Integer> *c = [MutableArray array]; [c addObject:4611686018427387904]; MutableArray<int> *v = [MutableArray arrayWithLength:(UInteger)c[0]]; Log(@"%lu", v.count);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops index_negative.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray array]; [v addObject:1]; int i = -(int)v.count; Log(@"%d", v[i]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops index_past.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray array]; [v addObject:1]; int i = 1; if (v.count > 0) { i = (int)v.count; } Log(@"%d", v[i]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 long_chain_freed.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *head = [Node new]; @autoreleasepool { for (int i = 0; i < 2000000; i++) { Node *n = [Node new]; n.key = i; n.next = head.next; head.next = n; } } head.next = nil; Log(@"ok");
+    return 0;
+}
+-- gives
+ok
+== run 0 loop_removes_self.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *a = [Node new]; a.kids = [MutableArray array]; for (int i = 0; i < 5; i++) { @autoreleasepool { Node *c = [Node new]; c.key = i; [a.kids addObject:c]; } } int sum = 0; for (Node *c in a.kids) { a.kids = nil; for (int j = 0; j < 100; j++) { @autoreleasepool { Node *z = [Node new]; z.key = 100; } } sum += c.key; } Log(@"%d", sum);
+    return 0;
+}
+-- gives
+10
+== run stops min_by_minus_one.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray array]; [v addObject:-1]; int m = -2147483647 - 1; Log(@"%d", m / v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops nan_to_int.wyv
+int main(void)
+{
+    MutableArray<double> *v = [MutableArray array]; [v addObject:0.0]; double n = v[0] / v[0]; Log(@"%d", (int)n);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 not_set.wyv
+int main(void)
+{
+    int i; Log(@"%d", i);
+    return 0;
+}
+-- gives
+0
+== run 0 outer_name_inner_object.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *a = nil; @autoreleasepool { Node *b = [Node new]; b.key = 7; a = b; } Log(@"%d", a.key);
+    return 0;
+}
+-- gives
+7
+== check 3 outer_string.wyv
+int main(void)
+{
+    String *s = @""; @autoreleasepool { s = [String stringWithFormat:@"%d-%d", 1, 2]; } Log(@"%@", s);
+    return 0;
+}
+-- gives
+unsupported: another string for `s` from inside this @autoreleasepool
+  --> @/outer_string.wyv:3
+note: what it is given here could be gone when the pool closes
+== run stops overflow_add.wyv
+int main(void)
+{
+    int i = 2147483647; MutableArray<int> *v = [MutableArray array]; [v addObject:1]; Log(@"%d", i + v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops overflow_mul64.wyv
+int main(void)
+{
+    Integer i = 4611686018427387904; MutableArray<int> *v = [MutableArray array]; [v addObject:2]; Log(@"%ld", i * v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 replace_while_used.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *a = [Node new]; @autoreleasepool { Node *b = [Node new]; b.key = 7; a.next = b; } Node *held = a.next; a.next = nil; for (int j = 0; j < 100; j++) { @autoreleasepool { Node *z = [Node new]; z.key = 100; } } Log(@"%d", held.key);
+    return 0;
+}
+-- gives
+7
+== run stops shift_too_far.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray array]; [v addObject:40]; Log(@"%d", 1 << v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 strong_after_pool.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *a = [Node new]; @autoreleasepool { Node *b = [Node new]; b.key = 7; a.next = b; } for (int i = 0; i < 1000; i++) { @autoreleasepool { Node *c = [Node new]; c.key = i; } } Log(@"%d", a.next.key);
+    return 0;
+}
+-- gives
+7
+== run 0 weak_after_pool.wyv
+@interface Node : Object
+@property int key;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@property (strong) MutableArray<Node *> *kids;
+@property (strong) MutableArray<int> *nums;
+@end
+@implementation Node
+@end
+int main(void)
+{
+    Node *a = [Node new]; @autoreleasepool { Node *b = [Node new]; b.key = 7; a.back = b; } Log(@"%d", a.back == nil);
+    return 0;
+}
+-- gives
+1
+== run stops wrong_length.wyv
+@interface R
+@bounds(a: n)
++ (void)zero:(float *)a n:(UInteger)n;
+@end
+@implementation R
++ (void)zero:(float *)a n:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = 0.0f; } }
+@end
+int main(void)
+{
+    MutableArray<float> *v = [MutableArray arrayWithLength:8]; UInteger m = v.count * 2; [R zero:v n:m]; Log(@"%g", v[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks

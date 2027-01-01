@@ -47,7 +47,7 @@
     for (Fields *r in f.records) { [Wide typed:r.all]; }
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
     for (Code *c in each) {
-        c.type = [Wide of:c.type]; [Wide values:c.values]; [Wide typed:c.kept];
+        c.type = [Wide of:c.type]; [Wide values:c.values]; if (c.kept != nil) { [Wide typed:c.kept]; }
         if (c.kind != CallCode) { continue; }
         Calling *k = c.call; k.gives = [Wide of:k.gives]; [Wide typed:k.result]; [Wide typed:k.array]; [Wide typed:k.also];
         for (UInteger i = 0; i < k.takes.count; i++) { k.takes[i].type = [Wide of:k.takes[i].type]; }

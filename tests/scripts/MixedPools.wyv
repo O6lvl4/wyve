@@ -18,8 +18,10 @@
 - (String *)object;
 /// One that may get another here: wyvec lets no string out of the pool that it was made in by a variable, or an empty string
 - (String *)open;
-/// A string, and an object that is not `nil`, worked out from what there is
+/// A string, and an object that is not `nil`, worked out from what there is. A string is never longer than 60: one that is put together from itself in a loop
+/// would be twice as long each time
 - (String *)newString;
+- (String *)wholeString;
 - (String *)newObject;
 - (void)block:(int)deep in:(String *)space;
 - (void)step:(int)deep in:(String *)space;
@@ -32,7 +34,8 @@
     return all.count == 0 ? @"" : all[[self.m.r below:all.count]];
 }
 - (String *)object { return self.objects[[self.m.r below:self.objects.count]]; }
-- (String *)newString
+- (String *)newString { return [String stringWithFormat:@"[Walks cut:%@]", [self wholeString]]; }
+- (String *)wholeString
 {
     String *s = [self string]; String *o = [self object]; String *n = [self.m number];
     switch ([self.m.r below:11]) {
@@ -69,7 +72,8 @@
 }
 - (void)step:(int)deep in:(String *)space
 {
-    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; UInteger what = [m.r below:deep > 3 ? 17 : 24]; String *n = [m number];
+    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; UInteger what = [m.r below:deep > 3 ? 17 : 24];
+    if (self.loops == 0 && [m.r in:15]) { [m use:@"memory is used again" line:[Mixed over:space]]; } String *n = [m number];
     if (what == 15 && self.loops == 0) { what = 0; }
     switch (what) {
         case 0: case 1: { String *s = [self open]; if (s.length == 0) { break; } [m use:@"a string gets another" line:[String stringWithFormat:@"%@%@ = %@; if (%@.length > 60) { %@ = @\"long\"; }", space, s, [self newString], s, s]]; break; }
@@ -112,7 +116,7 @@
 {
     MixedPools *x = [[MixedPools alloc] init]; x.m = m; x.strings = [@[@"s0", @"s1"] mutableCopy]; x.objects = [@[@"o0", @"o1"] mutableCopy]; x.depths = [@[0, 0] mutableCopy];
     [m line:@"@interface Node : Object\n@property int k;\n@property (strong) Node *left;\n@property (copy) String *name;\n+ (Node *)of:(int)k;\n@end\n@implementation Node\n+ (Node *)of:(int)k { Node *n = [[Node alloc] init]; n.k = k; n.name = [String stringWithFormat:@\"n%d\", k]; return n; }\n@end"];
-    [m line:@"@interface Walks‹¦ : NSObject›\n+ (String *)walk:(String *)s to:(int)n;\n+ (Node *)find:(Array<Node *> *)w k:(int)k or:(Node *)o;\n@end\n@implementation Walks"];
+    [m line:@"@interface Walks‹¦ : NSObject›\n+ (String *)walk:(String *)s to:(int)n;\n+ (Node *)find:(Array<Node *> *)w k:(int)k or:(Node *)o;\n+ (String *)cut:(String *)s;\n@end\n@implementation Walks\n+ (String *)cut:(String *)s { if (s.length > 60) { return @\"cut\"; } return s; }"];
     [m line:@"+ (String *)walk:(String *)s to:(int)n\n{\n    MutableString *all = [MutableString string];\n    for (int i = 0; i < 3; i++) { @autoreleasepool { String *t = [String stringWithFormat:@\"%@%d\", s, i]; [all appendString:t]; if (i == n) { break; } } }\n    return [all copy];\n}"];
     [m line:@"+ (Node *)find:(Array<Node *> *)w k:(int)k or:(Node *)o\n{\n    for (Node *x in w) { @autoreleasepool { if (x.k >= k) { return x; } } }\n    @autoreleasepool { if (k > 2) { Node *n = [Node of:k]; n.left = o; return n; } }\n    return o;\n}\n@end"];
     [m line:@"int main(void) { @autoreleasepool {\n    int sum = 0; String *s0 = @\"a\"; String *s1 = [String stringWithFormat:@\"%d\", 12]; Node *o0 = [Node of:1]; Node *o1 = [Node of:2];"];
