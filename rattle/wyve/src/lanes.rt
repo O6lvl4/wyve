@@ -680,7 +680,10 @@ fn joined(s: &Shape, c: &Code, others: &Names) -> (Code, Vec<Buf>) {
     lane.out.extend(inner.iter().filter(|x| b.sets(&x.1)).map(|x| put(x.0, &x.1)));
     lane.out.push(put(mask, ON));
     lane.out.push(Code::Set(mask, String::from(ANY), Val::Bin(mask, Op::BitOr, boxed(var(mask, ANY)), boxed(var(mask, ON)))));
+    // `BAD` is 0 here in any case, as the loop ends where it is not. But LLVM does not see that: it made one number of all eight in each round and
+    // put it back among the eight in the next, which so had to wait for the one before
     let rounds = Code::While(is_not_0(mask, ANY), Box::new(all_then(vec![
+        Code::Set(mask, String::from(BAD), Val::Lit(mask, 0)),
         Code::Set(mask, String::from(ANY), Val::Lit(mask, 0)),
         each(lane.out),
     ], branch(is_not_0(mask, BAD), Code::Set(mask, String::from(ANY), Val::Lit(mask, 0)), Code::Skip))));

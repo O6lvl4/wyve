@@ -26,5 +26,5 @@ unsupported: a dictionary of structs in an `Object` is not implemented yet
 @property (strong) MutableSet<int> *d;
 @end
 -- gives
-unsupported: a set in an `Object` is not implemented yet
+unsupported: a set of numbers in an `Object` is not implemented yet
   --> @/a.wyv:2
