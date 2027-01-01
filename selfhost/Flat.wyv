@@ -120,6 +120,8 @@
 @property BOOL x86;
 @property BOOL masked;
 @property BOOL narrow;
+/// Was it asked for the smallest program, also where that is slower? `-Oz`, as with clang
+@property BOOL isSmallest;
 @property BOOL readsAll;
 /// For `surfaced`: the program with the names and fields that the bodies know, from before the check
 @property (strong) Flat *written;
@@ -365,7 +367,7 @@
     [Writer fours:p.anys name:@"anys" names:1 yes:NO line:YES]; [Writer fours:p.rows name:@"rows" names:1 yes:NO line:YES];
     [Writer fours:p.optional name:@"optional" names:1 yes:NO line:YES]; [Writer fours:p.forwards name:@"forwards" names:2 yes:NO line:YES];
     [Writer text:@"== flags"];
-    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.readsAll, p.answers != nil]) { [Writer number:b ? 1 : 0]; }
+    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.isSmallest, p.readsAll, p.answers != nil]) { [Writer number:b ? 1 : 0]; }
     if (p.answers) { [Writer answers:p.answers]; }
     [Writer text:@"== end"];
 }
@@ -624,7 +626,7 @@
     [self fours:p.keeps names:2 yes:NO line:YES]; [self fours:p.asked names:2 yes:YES line:NO]; [self fours:p.anys names:1 yes:NO line:YES]; [self fours:p.rows names:1 yes:NO line:YES];
     [self fours:p.optional names:1 yes:NO line:YES]; [self fours:p.forwards names:2 yes:NO line:YES];
     [self word];
-    p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.readsAll = [self yes]; BOOL answers = [self yes];
+    p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.isSmallest = [self yes]; p.readsAll = [self yes]; BOOL answers = [self yes];
     if (answers) { p.answers = [self answers]; }
     [self word];
     return p;

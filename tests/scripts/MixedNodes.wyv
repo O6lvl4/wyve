@@ -1,0 +1,71 @@
+// The part of a program made at random that is about what an object has, `strong`, `weak` and `copy`: see `Mixed.wyv`. When an object goes that nobody has any more is
+// not said in Objective-C but for the end of an `@autoreleasepool`, so each step is in one of its own, and what is left is looked at in the next.
+
+#import "Mixed.wyv"
+
+@interface MixedNodes : Object
+@property (strong) Mixed *m;
++ (void)make:(Mixed *)m;
+/// One of the places that are always there: `t.a`
+- (String *)slot;
+/// An object that is there or a new one, or `nil`
+- (String *)any;
+/// A statement about the object at a place, if there is one
+- (void)at:(String *)slot use:(String *)what does:(String *)does;
+- (void)step;
+@end
+@implementation MixedNodes
+- (String *)slot { return [self.m.r pick:@[@"t.a", @"t.b", @"t.c", @"t.d"]]; }
+- (String *)any
+{
+    UInteger n = [self.m.r below:10];
+    if (n < 2) { return [String stringWithFormat:@"[Node of:%@]", [self.m number]]; }
+    return n == 2 ? @"nil" : [self slot];
+}
+- (void)at:(String *)slot use:(String *)what does:(String *)does
+{
+    [self.m use:what line:[String stringWithFormat:@"    @autoreleasepool { if (%@ != nil) { %@ } }", slot, does]];
+}
+- (void)step
+{
+    Mixed *m = self.m; String *a = [self slot]; String *b = [self slot]; String *side = [m.r pick:@[@"left", @"right"]]; String *other = [m.r pick:@[@"left", @"right"]]; String *n = [m number];
+    switch ([m.r below:24]) {
+        case 0: case 1: [m use:@"a new object" line:[String stringWithFormat:@"    @autoreleasepool { %@ = [Node of:%@]; }", a, n]]; break;
+        case 2: [m use:@"a property gets nil" line:[String stringWithFormat:@"    @autoreleasepool { %@ = nil; }", a]]; break;
+        case 3: [m use:@"a property gets that of another" line:[String stringWithFormat:@"    @autoreleasepool { %@ = %@; }", a, b]]; break;
+        case 4: case 5: case 6: [self at:a use:@"strong, one further" does:[String stringWithFormat:@"%@.%@ = %@;", a, side, [self any]]]; break;
+        case 7: case 8: [self at:a use:@"weak" does:[String stringWithFormat:@"%@.parent = %@;", a, [self any]]]; break;
+        case 9: [m use:@"two change places" line:[String stringWithFormat:@"    @autoreleasepool { Node *x = %@; %@ = %@; %@ = x; }", a, a, b, b]]; break;
+        case 10: [self at:a use:@"the next takes the place" does:[String stringWithFormat:@"%@ = %@.%@;", a, a, side]]; break;
+        case 11: [self at:a use:@"one side gets the other" does:[String stringWithFormat:@"%@.%@ = %@.%@;", a, side, a, other]]; break;
+        case 12: [self at:a use:@"copy" does:[String stringWithFormat:@"MutableString *s = [MutableString string]; [s appendString:@\"n%@\"]; %@.name = [s copy]; [s appendString:@\"more\"]; Log(@\"%%@ %%@\", %@.name, s);", n, a, a]]; break;
+        case 13: [self at:a use:@"a string of another" does:[String stringWithFormat:@"if (%@ != nil) { %@.name = %@.name; %@.name = @\"z\"; }", b, a, b, b]]; break;
+        case 14: case 15: [self at:a use:@"addObject: to an array of an object" does:[String stringWithFormat:@"if (%@ != nil) { [%@.kids addObject:%@]; }", b, a, b]]; break;
+        case 16: [self at:a use:@"a new one in an array of an object" does:[String stringWithFormat:@"[%@.kids addObject:[Node of:%@]];", a, n]]; break;
+        case 17: [self at:a use:@"removeLastObject of an array of an object" does:[String stringWithFormat:@"if (%@.kids.count > 0) { [%@.kids removeLastObject]; }", a, a]]; break;
+        case 18: [self at:a use:@"one from the array takes the place" does:[String stringWithFormat:@"if (%@.kids.count > 0) { %@ = %@.kids[0]; }", a, b, a]]; break;
+        case 19: [self at:a use:@"weak to one from the array" does:[String stringWithFormat:@"if (%@.kids.count > 0) { %@.parent = %@.kids.lastObject; }", a, a, a]]; break;
+        case 20: [self at:a use:@"weak becomes strong" does:[String stringWithFormat:@"if (%@.parent != nil) { %@.%@ = %@.parent; }", a, a, side, a]]; break;
+        case 21: [self at:a use:@"down in a loop" does:[String stringWithFormat:@"int n = 0; int i = 0; for (Node *x = %@; x != nil && i < 5; x = x.%@) { n = n * 5 + x.k; i += 1; } Log(@\"%%d\", n);", a, side]]; break;
+        case 22: [self at:a use:@"an array of one is that of another" does:[String stringWithFormat:@"if (%@ != nil) { %@.kids = %@.kids; }", b, a, b]]; break;
+        default: [self at:a use:@"a number of an object" does:[String stringWithFormat:@"%@.k += 4; if (%@.%@ != nil) { %@.%@.k = %@.k + 1; }", a, a, side, a, side, a]]; break;
+    }
+}
++ (void)make:(Mixed *)m
+{
+    MixedNodes *x = [[MixedNodes alloc] init]; x.m = m;
+    [m line:@"@interface Node : Object\n@property int k;\n@property (strong) Node *left;\n@property (strong) Node *right;\n@property (weak) Node *parent;\n@property (copy) String *name;\n@property (strong) MutableArray<Node *> *kids;\n+ (Node *)of:(int)k;"];
+    [m line:@"- (void)show:(int)deep;\n@end\n@implementation Node\n+ (Node *)of:(int)k { Node *n = [[Node alloc] init]; n.k = k; n.name = @\"\"; n.kids = [MutableArray array]; return n; }"];
+    [m line:@"- (void)show:(int)deep\n{\n    Log(@\"%d: %d %@ %d %d\", deep, self.k, self.name, self.parent == nil ? -1 : self.parent.k, (int)self.kids.count);\n    if (deep > 2) { return; }"];
+    [m line:@"    if (self.left != nil) { Log(@\"left\"); [self.left show:deep + 1]; }\n    if (self.right != nil) { Log(@\"right\"); [self.right show:deep + 1]; }\n    for (Node *n in self.kids) { [n show:deep + 1]; }\n}\n@end"];
+    [m line:@"@interface Top : Object\n@property (strong) Node *a;\n@property (strong) Node *b;\n@property (strong) Node *c;\n@property (strong) Node *d;\n@property (weak) Node *e;\n- (void)show;\n@end\n@implementation Top"];
+    [m line:@"- (void)show\n{\n    Log(@\"%d\", self.e == nil ? -1 : self.e.k);\n    if (self.a != nil) { Log(@\"a\"); [self.a show:0]; }\n    if (self.b != nil) { Log(@\"b\"); [self.b show:0]; }\n    if (self.c != nil) { Log(@\"c\"); [self.c show:0]; }\n    if (self.d != nil) { Log(@\"d\"); [self.d show:0]; }\n}\n@end"];
+    [m line:@"int main(void) { @autoreleasepool {\n    Top *t = [[Top alloc] init];\n    @autoreleasepool { t.a = [Node of:1]; t.b = [Node of:2]; }"];
+    UInteger steps = 8 + [m.r below:20];
+    for (UInteger i = 0; i < steps; i++) {
+        if ([m.r in:10]) { [m use:@"weak, which sees one go" line:[String stringWithFormat:@"    @autoreleasepool { t.e = %@; }", [x any]]]; }
+        [x step]; if ([m.r in:25]) { [m line:@"    @autoreleasepool { [t show]; }"]; }
+    }
+    [m line:@"    @autoreleasepool { [t show]; }\n} return 0; }"];
+}
+@end

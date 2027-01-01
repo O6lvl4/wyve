@@ -69,6 +69,8 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 /// Of a function of C: which numbers stand for something that has to be there, and whether it returns where something is
 @property (strong) MutableArray<String *> *objects;
 @property BOOL givesPlace;
+/// Is that the place of a string? The bodies of blocks are read when it is a number already
+@property BOOL givesText;
 /// The blocks that come with a `void *` in C, which says what they use of what is around them
 @property (strong) MutableArray<String *> *contexts;
 /// Of a function of C: the lengths in `@bounds` that have 32 bits there, `int len` and `UInt32 len`. Here they are a `UInteger`, so that they are checked as all others are
@@ -98,7 +100,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
     c.interleave = self.interleave; c.bounds = [self.bounds mutableCopy]; c.limits = [self.limits mutableCopy]; c.aligns = [self.aligns mutableCopy]; c.airborne = self.airborne; c.accel = self.accel;
     c.threads = self.threads; c.peak = self.peak; c.peakSize = self.peakSize; c.peakLine = self.peakLine; c.reassoc = self.reassoc; c.interrupts = self.interrupts; c.interrupt = self.interrupt;
     c.interruptAt = self.interruptAt; c.symbol = self.symbol; c.link = self.link; c.isTask = self.isTask; c.isCounted = self.isCounted; c.task = self.task; c.isHere = self.isHere;
-    c.objects = [self.objects mutableCopy]; c.givesPlace = self.givesPlace; c.contexts = [self.contexts mutableCopy]; c.shorts = [self.shorts mutableCopy]; c.order = [self.order mutableCopy]; c.calls = self.calls; c.seen = [self.seen mutableCopy];
+    c.objects = [self.objects mutableCopy]; c.givesPlace = self.givesPlace; c.givesText = self.givesText; c.contexts = [self.contexts mutableCopy]; c.shorts = [self.shorts mutableCopy]; c.order = [self.order mutableCopy]; c.calls = self.calls; c.seen = [self.seen mutableCopy];
     return c;
 }
 - (BOOL)isNone

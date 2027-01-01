@@ -1075,6 +1075,9 @@ $ llvm-irlink hello.ll --target wasm32-wasip1 -o hello.wasm
 $ wasmtime hello.wasm
 ```
 
+`-Oz` makes it smaller where that costs time, as with clang: `wyvec build hello.wyv --target wasm32-wasip1 -Oz -o hello.ll`. So far that is how an
+array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
+
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
