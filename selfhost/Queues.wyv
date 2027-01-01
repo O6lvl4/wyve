@@ -124,8 +124,14 @@
         String *asks = k + 1 < ways.count ? [String stringWithFormat:@"if (self.order == %lu) ", k] : @"";
         [up appendFormat:@"%@{\nUInteger i = last;\nwhile (i > 0) { UInteger p = (i - 1) / 4; if ([%@ order$%lu:x with:self.tree[p]] >= 0) { break; } self.tree[i] = self.tree[p]; i = p; }\n", asks, n, k];
         [up appendString:@"self.tree[i] = x; return;\n}\n"];
-        [down appendFormat:@"%@{\nUInteger i = 0; UInteger c = 1;\nwhile (c < n) {\nUInteger m = c; UInteger end = c + 4 < n ? c + 4 : n;\n", asks];
-        [down appendFormat:@"for (UInteger j = c + 1; j < end; j++) { if ([%@ order$%lu:self.tree[j] with:self.tree[m]] < 0) { m = j; } }\n", n, k];
+        [down appendFormat:@"%@{\nUInteger i = 0; UInteger c = 1;\nwhile (c < n) {\nUInteger m = c;\n", asks];
+        // which of four is the first goes by chance, so it is found by two pairs, without a jump that a processor would have to guess. All four are read
+        // first: to read the two that are left again by their places makes each step wait for the one before, and was up to 2.6 times as slow
+        [down appendFormat:@"if (n - c >= 4) {\n%@ p = self.tree[c]; %@ q = self.tree[c + 1]; %@ r = self.tree[c + 2]; %@ s = self.tree[c + 3];\n", of, of, of, of];
+        [down appendFormat:@"BOOL one = [%@ order$%lu:q with:p] < 0; BOOL two = [%@ order$%lu:s with:r] < 0;\n", n, k, n, k];
+        [down appendFormat:@"UInteger a = one ? c + 1 : c; UInteger b = two ? c + 3 : c + 2; %@ u = one ? q : p; %@ v = two ? s : r;\n", of, of];
+        [down appendFormat:@"m = [%@ order$%lu:v with:u] < 0 ? b : a;\n", n, k];
+        [down appendFormat:@"} else { for (UInteger j = c + 1; j < n; j++) { if ([%@ order$%lu:self.tree[j] with:self.tree[m]] < 0) { m = j; } } }\n", n, k];
         [down appendFormat:@"if ([%@ order$%lu:self.tree[m] with:x] >= 0) { break; }\nself.tree[i] = self.tree[m]; i = m; c = 4 * i + 1;\n}\nself.tree[i] = x; return top;\n}\n", n, k];
     }
     // one that nothing makes has no order, and nothing comes into it
