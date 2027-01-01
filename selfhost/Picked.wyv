@@ -1,0 +1,96 @@
+// `if (__builtin_unpredictable(…))` where a side has a sum or a product that may not fit. LLVM keeps the jump for that question. Here both sides are worked
+// out, without a question, and whether what the taken side works out fits is asked once, before. If it does not, the `if` is done as it is written, and stops
+// the program where it always did. So nothing that can be seen changes.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Telling.wyv"
+#import "AtOnce.wyv"
+
+@interface Picked
+/// The same statements, with each such `if` in them written so
++ (MutableArray<Code *> *)of:(Array<Code *> *)all;
+/// The `if` as more statements, or an empty array if it stays
++ (MutableArray<Code *> *)picked:(Code *)c;
+/// Can it be worked out without harm where the program would not have? `asks` becomes more if it may not fit
++ (BOOL)isFree:(Val *)v asks:(MutableArray<String *> *)asks;
+/// Does a side only set a few variables, none of which it reads after that?
++ (BOOL)isPlain:(Array<Code *> *)side asks:(MutableArray<String *> *)asks;
+/// `-x` as `0 - x`, which can be asked about like any other
++ (Val *)withoutSigns:(Val *)v;
+@end
+
+@implementation Picked
++ (MutableArray<Code *> *)of:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) { MutableArray<Code *> *new = [Picked picked:c]; if (new.count > 0) { [out addObjectsFromArray:new]; continue; } }
+        if (c.body.count > 0) { c.body = [Picked of:c.body]; }
+        if (c.otherwise.count > 0) { c.otherwise = [Picked of:c.otherwise]; }
+        [out addObject:c];
+    }
+    return out;
+}
++ (MutableArray<Code *> *)picked:(Code *)c
+{
+    MutableArray<Code *> *out = [MutableArray array]; Val *said = c.values[0];
+    if (said.kind != MathVal || ![said.name isEqualToString:@"__builtin_unpredictable"]) { return out; }
+    MutableArray<String *> *asks = [MutableArray array];
+    if (![Picked isPlain:c.body asks:asks] || ![Picked isPlain:c.otherwise asks:asks] || asks.count == 0) { return out; }
+    OneLane *l = [[OneLane alloc] init]; l.mask = Int64Number; l.isShort = YES; l.isRange = YES;
+    [l.out addObject:[Code set:BoolNumber name:@".v.if" to:said.parts[0]]]; [l.out addObject:[Code set:l.mask name:@".v.bad" to:[Val lit:l.mask bits:0]]];
+    Val *known = [Val var:BoolNumber name:@".v.if"]; Val *q = [l yes:known]; Code *take = [Code when:[Val make:MathVal type:BoolNumber]];
+    take.values[0].name = @"__builtin_unpredictable"; [take.values[0].parts addObject:known];
+    for (UInteger k = 0; k < 2; k++) {
+        Val *on = q; if (k == 1) { on = [l named:l.mask value:[Swept make:l.mask op:BitXor of:q and:[Val lit:l.mask bits:1]]]; }
+        BOOL isEven = [l learn:said.parts[0] is:k == 0 ? Equal : NotEqual];
+        for (Code *d in [AtOnce parts:k == 0 ? c.body : c.otherwise]) {
+            Val *v = [l named:d.type value:[l value:[Picked withoutSigns:d.values[0]] on:on]]; Code *s = [Code set:d.type name:d.name to:v];
+            if (k == 0) { [take.body addObject:s]; } else { [take.otherwise addObject:s]; }
+        }
+        if (isEven) { [l.even removeLastObject]; [l.powers removeLastObject]; }
+    }
+    Val *rare = [Val make:MathVal type:BoolNumber]; rare.name = @"#seldom"; [rare.parts addObject:[Val compare:l.mask with:NotEqual of:[Val var:l.mask name:@".v.bad"] and:[Val lit:l.mask bits:0]]];
+    Code *old = [Code when:known]; [old.body addObjectsFromArray:c.body]; [old.otherwise addObjectsFromArray:c.otherwise];
+    Code *ask = [Code when:rare]; [ask.body addObject:old]; [ask.otherwise addObject:take];
+    [out addObjectsFromArray:l.out]; [out addObject:ask]; return out;
+}
++ (BOOL)isPlain:(Array<Code *> *)side asks:(MutableArray<String *> *)asks
+{
+    MutableArray<String *> *set = [MutableArray array]; MutableArray<Code *> *all = [AtOnce parts:side];
+    if (all.count > 3) { return NO; }
+    for (Code *c in all) {
+        if (c.kind != SetCode || [set containsObject:c.name] || ![Picked isFree:c.values[0] asks:asks]) { return NO; }
+        for (String *x in set) { if ([Swept does:c.values[0] read:x]) { return NO; } }
+        [set addObject:c.name];
+    }
+    return YES;
+}
++ (BOOL)isFree:(Val *)v asks:(MutableArray<String *> *)asks
+{
+    BOOL isWhole = v.type == IntNumber || v.type == Int64Number || v.type == UInt64Number || v.type == UInt32Number;
+    if (v.kind == VarVal || v.kind == LitVal) { return YES; }
+    for (Val *p in v.parts) { if (![Picked isFree:p asks:asks]) { return NO; } }
+    if (v.kind == NegVal) { [asks addObject:@"-"]; return v.type == IntNumber || v.type == Int64Number; }
+    if (v.kind != BinVal || !isWhole) { return NO; }
+    Val *b = v.parts[1]; BOOL isNumber = b.kind == LitVal;
+    switch (v.op) {
+        case WrapAdd: case WrapSub: case WrapMul: case BitAnd: case BitOr: case BitXor: return YES;
+        case Add: case Sub: [asks addObject:@"+"]; return YES;
+        case Mul: [asks addObject:@"*"]; return isNumber || v.parts[0].kind == LitVal;
+        case ShiftLeft: case ShiftRight: return isNumber && b.bits < (v.type == IntNumber || v.type == UInt32Number ? 32 : 64);
+        // a division takes long, unless it is a shift
+        case Div: case Rem: return isNumber && b.bits > 0 && b.bits <= 1073741824 && (b.bits & (b.bits - 1)) == 0;
+        default: return NO;
+    }
+}
++ (Val *)withoutSigns:(Val *)v
+{
+    if (v.kind == VarVal || v.kind == LitVal) { return v; }
+    if (v.kind == NegVal) { return [Swept make:v.type op:Sub of:[Val lit:v.type bits:0] and:[Picked withoutSigns:v.parts[0]]]; }
+    Val *new = [Swept bare:v]; for (Val *p in v.parts) { [new.parts addObject:[Picked withoutSigns:p]]; }
+    return new;
+}
+@end
