@@ -185,7 +185,7 @@
     t.scatter = isX86 ? OneScatter : FourScatter; t.isFull = YES; String *scan = [Host setting:@"WYVE_SCAN"]; t.isMasked = NO;
     if (isX86) { OwnCpu *c = [OwnCpu here]; t.how = [c asking]; t.scatter = [c scatter]; t.isFull = [c isFull]; t.isMasked = [c masks]; }
     if ([scan isEqualToString:@"masked"] || [scan isEqualToString:@"steps"]) { t.isMasked = [scan isEqualToString:@"masked"]; }
-    Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; String *ask = [Host setting:@"WYVE_ASK"];
+    Array<String *> *asked = @[@"small", @"pairs", @"plain", @"under", @"many", @"server"]; Array<Asked> *how = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked, ServerAsked]; String *ask = [Host setting:@"WYVE_ASK"];
     for (UInteger i = 0; i < asked.count; i++) { if ([asked[i] isEqualToString:ask]) { t.how = how[i]; } }
     Array<String *> *ways = @[@"free", @"one", @"four"]; Array<Scatter> *scatter = @[FreeScatter, OneScatter, FourScatter]; String *way = [Host setting:@"WYVE_SCATTER"];
     for (UInteger i = 0; i < ways.count; i++) { if ([ways[i] isEqualToString:way]) { t.scatter = scatter[i]; } }

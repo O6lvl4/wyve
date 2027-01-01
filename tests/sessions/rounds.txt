@@ -60,7 +60,10 @@ many: late
 }
 @end
 int main(void) { Log(@"%d", [S sum:[ProcessInfo argumentAtIndex:1]]); return 0; }
-$ for how in small many; do WYVE_ASK=$how wyvec exe a.wyv -o a; for t in 12,922337203685477580,5 9223372036854775807 12,92233720368547758070,5; do { ./a $t; } 2> /dev/null || echo stops; done; done
+$ for how in small many server; do WYVE_ASK=$how wyvec exe a.wyv -o a; for t in 12,922337203685477580,5 9223372036854775807 12,92233720368547758070,5; do { ./a $t; } 2> /dev/null || echo stops; done; done
+922337203685477597
+stops
+stops
 922337203685477597
 stops
 stops
@@ -187,3 +190,13 @@ $ awk -f want.awk > cases; stops=$(grep -c stops cases); [ $stops -gt 80 ] && [ 
 > for how in pairs small plain; do WYVE_ASK=$how WYVE_CACHE=0 wyvec exe "$REPO/tests/room_to_spare.wyv" -o r
 > while read -r a b c d e f want; do got=$({ ./r $a $b $c $d $e $f || echo stops; } 2> /dev/null | tr '\n' ';'); [ $want = stops ] && got=${got%;} && got=${got##*;}; [ "$got" = "$want" ] || echo "$how, $a $b $c $d $e $f: $got, not $want"; done < cases; done; wc -l < cases | tr -d ' '
 400
+== lists of numbers give the same in each way in which a loop over them is done
+$ for how in small pairs plain under many server; do WYVE_ASK=$how wyvec lib "$REPO/tests/numbers_from_lists.wyv" -o l.o; clang -O1 -Wall "$REPO/tests/numbers_from_lists.c" l.o -o l && echo "$how: $(./l)"; done
+> WYVE_ASK=server WYVE_OWN=1 wyvec oracle "$REPO/tests/numbers_from_lists.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: many, some left out, 0 wrong
+pairs: many, some left out, 0 wrong
+plain: many, some left out, 0 wrong
+under: many, some left out, 0 wrong
+many: many, some left out, 0 wrong
+server: many, some left out, 0 wrong
+3

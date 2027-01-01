@@ -26,7 +26,8 @@
 #import "Tallies.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
-typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked;
+/// `PairsAsked` is for Apple's processors and `ServerAsked` for those of other Arm machines, where a wrong guess of a jump costs more than what it saves
+typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked, ServerAsked } Asked;
 
 /// A sum that goes up: the variable, its type, and what is added
 @interface Summing : Object
@@ -74,12 +75,16 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 /// `n` rounds of `while (c) b`, or fewer if it ends before
 + (MutableArray<Code *> *)turns:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
 /// 48 rounds. After every twelve it asks whether those in `l` are below 2^23 again.
++ (BOOL)isArm:(Asked)how;
 /// Does each round of `while (i < n)` take `i` one further, and leave `n` as it is? Where eight are left, eight rounds then need not ask whether there is one
 + (BOOL)goesByOne:(Val *)c body:(Array<Code *> *)b;
-/// `n` rounds of which each is known to come
-+ (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b known:(Learnt *)known;
+/// `n` rounds of `while (i < h)`, each of which is known to come: so there is an element at `i`, too
++ (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
 /// The rounds of a loop that begins with `known`, eight at a time and up to 24 in all, as long as nothing has to be asked of them; `nil` if not even eight go
 + (Code *)eights:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known all:(Array<String *> *)all turn:(UInteger)turn;
+/// Eight rounds after one question: whether what is multiplied and what only adds up are so small that nothing in them has to be asked. A round has no jump
+/// then, where LLVM sees that picking costs less; `b` if they are not small. `nil` if this does not free it
++ (Code *)calmEight:(Array<Code *> *)b while:(Val *)c;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r;
 /// `k * x + d`: `x`, if there is a check to get rid of in it; empty for anything else
@@ -300,21 +305,36 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (n > 1) { [out addObject:[Rounds when:c then:[Rounds turns:n - 1 of:b while:c known:known] otherwise:@[]]]; }
     return out;
 }
++ (BOOL)isArm:(Asked)how { return how == PairsAsked || how == ServerAsked; }
 + (BOOL)goesByOne:(Val *)c body:(Array<Code *> *)b
 {
     return [Facts isBelow:c] && [Spans isFlat:b] && [Facts rests:c.parts[1].name during:b] && [Rounds climbs:b of:c.parts[0].name] == 1;
 }
-+ (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b known:(Learnt *)known
++ (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known
 {
     MutableArray<Code *> *out = [MutableArray array];
-    for (UInteger k = 0; k < n; k++) { [out addObjectsFromArray:[Rounds freed:b known:known]]; }
+    for (UInteger k = 0; k < n; k++) {
+        MutableArray<BOOL> *past = [MutableArray array]; [past addObject:NO];
+        [out addObjectsFromArray:[Rounds thereIn:[Rounds freed:b known:known] at:c.parts[0].name of:c.parts[1].name past:past]];
+    }
     return out;
+}
++ (Code *)calmEight:(Array<Code *> *)b while:(Val *)c
+{
+    MutableArray<String *> *l = [MutableArray array]; [Rounds withSign:b into:l]; MutableArray<String *> *m = [MutableArray array]; [Rounds totals:b of:l into:m];
+    if (m.count == 0) { return nil; }
+    Learnt *known = [Learnt all:l type:Int64Number in:[Rounds under:31]]; for (String *x in m) { [known put:x type:Int64Number in:[Rounds under:61]]; }
+    MutableArray<Code *> *eight = [Rounds sure:8 of:b while:c known:known]; MutableArray<String *> *all = [l mutableCopy]; [all addObjectsFromArray:m];
+    if (![Spans isClear:eight on:all]) { return nil; }
+    // LLVM picks without a jump then, but for the CPU of a server it makes jumps of that again within a loop, if it is not told that nobody can foresee them
+    Val *small = [Rounds under:31 all:l].parts[0]; Val *few = [Rounds under:61 all:m].parts[0];
+    return [Rounds when:[Val compare:Int64Number with:Equal of:[Facts long:BitOr of:small and:few] and:[Val lit:Int64Number bits:0]] then:[Rounds unforeseen:eight] otherwise:b];
 }
 + (Code *)eights:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known all:(Array<String *> *)all turn:(UInteger)turn
 {
     // less than eight are left: each is asked for, and that is all there is to ask
     MutableArray<Code *> *last = [Rounds turns:7 of:b while:c known:[known another]];
-    MutableArray<Code *> *eight = [Rounds sure:8 of:b known:known];
+    MutableArray<Code *> *eight = [Rounds sure:8 of:b while:c known:known];
     if (![Spans isClear:eight on:all]) { return nil; }
     Code *more = turn < 3 ? [Rounds eights:c body:b known:known all:all turn:turn + 1] : nil;
     if (more) { [eight addObject:more]; }
@@ -465,7 +485,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (![Facts isBelow:c] || ![Spans isFlat:b]) { return nil; }
     MutableArray<String *> *l = [MutableArray array]; [Rounds withSign:b into:l]; Number t = Int64Number; Quicker *q = [[Quicker alloc] init]; q.body = [MutableArray array];
     // On an Apple CPU a list of 48 to 64 bytes took 1.1 times the time of the short way as a long one. On those of AMD and Intel it is the short way that takes longer.
-    BOOL isLate = self.how == SmallAsked || self.how == PairsAsked || self.how == PlainAsked; q.test = [Rounds left:c atLeast:isLate ? 80 : 48];
+    BOOL isLate = self.how == SmallAsked || [Rounds isArm:self.how] || self.how == PlainAsked; q.test = [Rounds left:c atLeast:isLate ? 80 : 48];
     if (self.how == ManyAsked) {
         MutableArray<String *> *m = [MutableArray array]; [Rounds totals:b of:l into:m]; Learnt *known = [Learnt all:l type:t in:[Rounds under:23]];
         for (String *x in m) { [known put:x type:t in:[Rounds under:61]]; }
@@ -478,9 +498,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
             [q.body addObject:[Rounds when:[Rounds left:c atLeast:48] then:@[inside] otherwise:@[last]]]; return q;
         }
     }
-    Learnt *known = [Learnt all:l type:t in:[self limits]];
-    MutableArray<Code *> *turn = [Rounds goesByOne:c body:b] ? [Rounds sure:8 of:b known:known] : [Rounds turns:8 of:b while:c known:known];
-    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[[Rounds when:[self eight:l] then:turn otherwise:b]] otherwise:b]]; return q;
+    MutableArray<Code *> *turn = [Rounds turns:8 of:b while:c known:[Learnt all:l type:t in:[self limits]]];
+    Code *each = self.how == ServerAsked && [Rounds goesByOne:c body:b] ? [Rounds calmEight:b while:c] : nil; if (!each) { each = [Rounds when:[self eight:l] then:turn otherwise:b]; }
+    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[each] otherwise:b]]; return q;
 }
 + (MutableArray<Code *> *)free:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
@@ -699,7 +719,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (n == nil) { return nil; }
     Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *quick = [self all:free known:none];
     if (self.f) {
-        SmallLoops *s = [Smalls of:n loop:free[0] isArm:self.how == PairsAsked];
+        SmallLoops *s = [Smalls of:n loop:free[0] isArm:[Rounds isArm:self.how]];
         if (s) { Code *w = [Rounds when:[Asking is:@".small" number:1] then:s.calm otherwise:quick]; [quick removeAllObjects]; [quick addObjectsFromArray:s.first]; [quick addObject:w]; }
         [self mark:free while:c into:quick];
         [self flat:free into:quick];
@@ -710,7 +730,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 }
 - (void)mark:(Array<Code *> *)all while:(Val *)c into:(MutableArray<Code *> *)quick
 {
-    if (self.how != PairsAsked || c.kind != CmpVal || c.type != UInt64Number || c.op != Less) { return; }
+    if (![Rounds isArm:self.how] || c.kind != CmpVal || c.type != UInt64Number || c.op != Less) { return; }
     MutableArray<Code *> *parts = [Asking doing:all]; UInteger at = 0;
     while (at < parts.count && parts[at].kind != WhileCode) { at += 1; }
     if (at == parts.count) { return; }
@@ -765,7 +785,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 }
 - (MutableArray<Code *> *)swept:(Val *)c body:(Array<Code *> *)b
 {
-    Fun *f = self.f; BOOL signs = self.how == PlainAsked; BOOL pairs = self.how == PairsAsked;
+    Fun *f = self.f; BOOL signs = self.how == PlainAsked; BOOL pairs = [Rounds isArm:self.how];
     MutableArray<Code *> *a = [Sweeping swept:f while:c body:b signs:signs pairs:pairs];
     if (a) { return a; }
     MutableArray<Code *> *t = [Sweeping turned:f while:c body:b signs:signs pairs:pairs];
@@ -788,9 +808,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 {
     if (!self.f) { return [self eachWay:c body:b known:known]; }
     // it stops where a number is large, and `r` may be anywhere after that
-    Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
+    Code *first = [Rounds isArm:self.how] ? [RowSums tabled:c body:b] : nil;
     if (!first && !self.isAlone) { first = [Tallies counted:c body:b]; }
-    if (!first && self.how == PairsAsked) { first = [Windows windowed:c body:b]; }
+    if (!first && [Rounds isArm:self.how]) { first = [Windows windowed:c body:b]; }
     // where it did not ask for enough, the loop as it is does it
     MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b];
     if (!out) { return [self eachWay:c body:b known:known]; }
@@ -822,11 +842,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 {
     MutableArray<Code *> *free = [MutableArray array]; Freed *n = [Freed single:c body:b into:free];
     if (!n) { return nil; }
-    SmallLoops *s = [Smalls of:n loop:free[0] isArm:self.how == PairsAsked];
+    SmallLoops *s = [Smalls of:n loop:free[0] isArm:[Rounds isArm:self.how]];
     if (!s) { return nil; }
     MutableArray<Code *> *quick = [MutableArray array]; [quick addObjectsFromArray:s.first]; [quick addObject:[Asking when:[Asking is:@".small" number:1] then:s.calm]];
     for (UInteger k = n.asks.count; k > 0; k--) { Code *w = [Asking when:n.asks[k - 1] then:quick]; [Asking only:w in:quick]; }
-    MutableArray<Code *> *slow = [Sweeping swept:self.f while:c body:b signs:self.how == PlainAsked pairs:self.how == PairsAsked];
+    MutableArray<Code *> *slow = [Sweeping swept:self.f while:c body:b signs:self.how == PlainAsked pairs:[Rounds isArm:self.how]];
     if (slow && c.kind == CmpVal && c.type == UInt64Number && c.op == Less) {
         // long numbers need no look at them where the processor marks what does not fit, if there are enough for that
         BOOL marks = NO; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:slow into:each];
@@ -855,12 +875,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     }
     MutableArray<Code *> *few = [MutableArray array]; MutableArray<Code *> *first = [Rounds free:c body:b known:known];
     if (first != nil) { [few addObject:[Rounds when:c then:first otherwise:@[]]]; }
-    BOOL isSure = [Rounds goesByOne:c body:b];
-    if (isSure) {
+    Code *each = self.how == ServerAsked && [Rounds goesByOne:c body:b] ? [Rounds calmEight:b while:c] : nil;
+    if (each) {
         MutableArray<String *> *s = [MutableArray array]; [Rounds withSign:b into:s]; MutableArray<String *> *all = [s mutableCopy]; [Rounds totals:b of:s into:all];
         Code *eights = [Rounds eights:c body:b known:[known another] all:all turn:1];
         if (eights) { [few removeAllObjects]; [few addObject:eights]; }
-        Code *each = [Rounds when:[self eight:s] then:[Rounds sure:8 of:b known:[Learnt all:s type:Int64Number in:[self limits]]] otherwise:b];
         [few addObject:[Facts repeat:c body:@[[Rounds when:[Rounds left:c atLeast:8] then:@[each] otherwise:@[calm]]]]];
     } else { [few addObject:[Facts repeat:c body:@[calm]]]; }
     Quicker *q = [self longer:c body:b];
