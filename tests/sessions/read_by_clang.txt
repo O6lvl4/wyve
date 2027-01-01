@@ -42,7 +42,7 @@ wrong: int x = 3 as int;
 wrong: for x in 3 { }
 $ . ./f.sh; cp -R "$REPO/examples" "$REPO/tests" .; n=0; for f in examples/*.wyv tests/*.wyv $(find tests/import -name '*.wyv'); do n=$((n + 1)); wrong $f; done; [ $n -gt 80 ] || echo "$n files"
 == the compiler's own texts have no words that it does not look for in them, and no method writes to `self` unseen
-$ cd "$REPO/rattle/wyve/src/sources"; for f in *.wyv; do sed 's#//.*##' $f | grep -nwE 'instancetype|id|_{0,2}non[nN]ull|_{0,2}nullable|_Nonnull|_Nullable' | sed "s/^/$f: /"; done
+$ cd "$REPO/selfhost/sources"; for f in *.wyv; do sed 's#//.*##' $f | grep -nwE 'instancetype|id|_{0,2}non[nN]ull|_{0,2}nullable|_Nonnull|_Nullable' | sed "s/^/$f: /"; done
 > # the bodies are cut out by the lines of their braces
 > cat prelude.wyv math.wyv math_tables.wyv | awk '/^[-+] \([^;]*$/ && !/\{.*\}$/{ heads++; head = $0; getline; if ($0 != "{") { print "no brace of its own: " head; next } on = 1; next } on && /^\}$/{ on = 0; whole++; next } (on || /^[-+] \([^;]*\{.*\}$/) && /(^|[^A-Za-z0-9_])self(\.[A-Za-z0-9_]+|\[[^]]*\])*[ ]*([-+*\/|&^]|<<|>>)?=[^=]/{ print "writes to self: " $0 } END { if (heads != whole || heads <= 50) print heads " methods, " whole " bodies" }'
 $ [ $(wc -c < "$W") -lt 40000000 ] || ls -l "$W"
