@@ -553,7 +553,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     String *own = @"move:\n  %large = icmp uge i64 %up, LEAST\n  br i1 %large, label %place, label %plain\nplace:\n  %p.to = call ptr @wyve_pool_place(ptr %from.0, i64 %had, i64 %up, i1 %alone.0)\n";
     own = [own stringByReplacingOccurrencesOfString:@"LEAST" withString:self.isMac ? @"32768" : @"524288"];
     own = [own stringByAppendingString:@"  %p.no = icmp eq ptr %p.to, null\n  br i1 %p.no, label %plain, label %placed\nplaced:\n  ret ptr %p.to\nplain:\n"];
-    return [t stringByReplacingOccurrencesOfString:@"move:\n" withString:own];
+    // 16 MB or more that come at once, to little or nothing: what follows would soon not fit in the chunk, and all of it would have to move
+    String *early = @"  %early.0 = icmp uge i64 %up, 16777216\n  %early.8 = shl i64 %had, 3\n  %early.1 = icmp ule i64 %early.8, %up\n  %early.2 = and i1 %early.0, %early.1\n  %early.3 = xor i1 %over, true\n";
+    early = [early stringByAppendingString:@"  %early = and i1 %early.2, %early.3\n  %early.no = xor i1 %early, true\n  %stay = and i1 %stay.0, %early.no\n"];
+    String *first = [t stringByReplacingOccurrencesOfString:@"  %stay = and i1 %may, %alone\n" withString:[@"  %stay.0 = and i1 %may, %alone\n" stringByAppendingString:early]];
+    return [first stringByReplacingOccurrencesOfString:@"move:\n" withString:own];
 }
 - (String *)places
 {
@@ -586,7 +590,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
         // large arrays that grow get places of their own, which go with the pool. Not where tasks change pools, nor without a system that gives memory late
         BOOL places = moves && !self.isWasm && !self.isBare && ![self has:@"wyve_async_pool_swap"];
-        if (places) { t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"]; }
+        if (places) {
+            // of two libraries in one program each has its own: one that makes no large arrays would leave the places of the other
+            t = [t stringByReplacingOccurrencesOfString:@"define weak_odr void @wyve_pool_close(" withString:@"define internal void @wyve_pool_close("];
+            t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"];
+        }
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
         if (moves) {

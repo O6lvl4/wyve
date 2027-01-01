@@ -3,26 +3,26 @@
 ; only for what is written to. So no old one stays behind for each time that it grew. The place goes when the pool closes that it was made in.
 %wyve.place = type { ptr, ptr, ptr, ptr, i64 } ; the one before, its end, the chunk and the next free byte of the pool when it was made, and how much was used
 @wyve_pool_places = weak_odr hidden thread_local global ptr null
+; how many there are in all threads: with none, a pool that closes asks no more than that
+@wyve_pool_placed = weak_odr hidden global i64 0
 ; some that nobody has now: memory that was used before is faster than new memory
 @wyve_pool_idle = weak_odr hidden global [4 x ptr] zeroinitializer
 
-; before a pool closes: `cur` and `chunk` are its mark
-define weak_odr hidden void @wyve_pool_leave(ptr %cur, ptr %chunk) nounwind alwaysinline {
-  %l = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_places)
-  %p = load ptr, ptr %l
-  %none = icmp eq ptr %p, null
-  br i1 %none, label %done, label %some
+; before a pool closes: `s` is the state of the thread, and `cur` and `chunk` are the mark of the pool
+define weak_odr hidden void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk) nounwind alwaysinline {
+  %many = load atomic i64, ptr @wyve_pool_placed monotonic, align 8
+  %none = icmp eq i64 %many, 0
+  br i1 %none, label %done, label %some, !prof !{!"branch_weights", i32 64, i32 1}
 some:
-  call void @wyve_pool_leave_some(ptr %cur, ptr %chunk)
+  call void @wyve_pool_leave_some(ptr %s, ptr %cur, ptr %chunk)
   br label %done
 done:
   ret void
 }
 
-define weak_odr hidden void @wyve_pool_leave_some(ptr %cur, ptr %chunk) nounwind noinline {
+define weak_odr hidden void @wyve_pool_leave_some(ptr %s, ptr %cur, ptr %chunk) nounwind noinline {
 entry:
   %l = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_places)
-  %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
   %first = load ptr, ptr %newest
   br label %each
@@ -140,8 +140,8 @@ new:
   %may = and i1 %has, %not
   br i1 %may, label %ask, label %no
 ask:
-  ; whole pages, also of 64 KB
-  %four.0 = shl i64 %up, 2
+  ; whole pages, also of 64 KB, and so many addresses that it hardly ever has to move again
+  %four.0 = shl i64 %up, 6
   %four.1 = add i64 %four.0, 65535
   %four = and i64 %four.1, -65536
   %most = call i64 @llvm.umax.i64(i64 %four, i64 536870912)
@@ -160,6 +160,7 @@ made:
   %n.pos = getelementptr %wyve.place, ptr %n, i64 0, i32 3
   store ptr %cur, ptr %n.pos
   store ptr %n, ptr %l
+  %one.more = atomicrmw add ptr @wyve_pool_placed, i64 1 monotonic
   %cur.next = getelementptr i8, ptr %cur, i64 16
   store ptr %cur.next, ptr %s
   %to = getelementptr i8, ptr %n, i64 64
@@ -170,8 +171,10 @@ no:
 }
 ; From 1 MB on Linux may give 2 MB at a time, which it is asked for less often. With less than that, each place would take 2 MB for a few KB.
 define weak_odr hidden void @wyve_pool_place_large(ptr %p, i64 %had, i64 %up) nounwind {
-  ; by what was full: the new length may be four times that, and most of it stays empty
-  %large = icmp uge i64 %had, 1048576
+  ; by what was full: the new length may be four times that, and most of it stays empty. Of 16 MB enough is filled in any case
+  %full = icmp uge i64 %had, 1048576
+  %much = icmp uge i64 %up, 16777216
+  %large = or i1 %full, %much
   br i1 %large, label %ask, label %done
 ask:
   %more = add i64 %up, 2097215
@@ -237,6 +240,7 @@ no:
 
 define weak_odr hidden void @wyve_pool_place_back(ptr %p.0) nounwind noinline cold {
 entry:
+  %one.less = atomicrmw sub ptr @wyve_pool_placed, i64 1 monotonic
   %u = getelementptr %wyve.place, ptr %p.0, i64 0, i32 4
   %used = load i64, ptr %u
   ; that much is kept at most, each
