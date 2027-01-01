@@ -126,7 +126,7 @@
         [all addObject:[String stringWithFormat:@"Wyve$Memory add%@:to:", bits]]; [all addObject:[String stringWithFormat:@"Wyve$Memory subtract%@:from:", bits]];
     }
     for (String *s in @[@"place", @"hold", @"release:"]) { [all addObject:[@"Wyve$Memory " stringByAppendingString:s]]; }
-    for (String *s in @[@"make:size:strong:", @"note:", @"there:", @"stop:", @"hold:", @"lose:", @"release:", @"own:at:offset:", @"see:at:offset:", @"seenAt:offset:", @"mark", @"drain:",
+    for (String *s in @[@"make:size:strong:", @"note:", @"there:", @"stop:", @"hold:", @"lose:", @"release:", @"own:at:offset:", @"see:at:offset:", @"seenAt:offset:", @"mark", @"drain:", @"enter", @"leave:",
                         @"drain:since:but:and:and:and:", @"grow:size:", @"giveAt:offset:string:", @"compareAt:offset:string:", @"byte:at:offset:", @"textAt:offset:", @"bytesAt:into:count:"]) {
         [all addObject:[@"Wyve$Heap " stringByAppendingString:s]];
     }

@@ -309,6 +309,8 @@
 /// All methods as they were before anything was changed
 @property (strong) MutableArray<Named *> *sigs;
 @property BOOL counts;
+/// Does no pool have an object in sight from before? Then nothing is counted, and all that were made in one go at once at its end: see `heap_at_once.ll`
+@property BOOL isAtOnce;
 @property (strong) Drains *drains;
 @property BOOL isParallel;
 /// What arrays of objects hold that is a number or a struct
@@ -502,6 +504,10 @@
 + (Stmt *)pass:(Sig *)s to:(String *)t;
 - (String *)source:(String *)name;
 - (void)findDrains;
+/// Is there nothing in `body` that is an object, or has one, where a pool begins? `sees`: is there one around it?
+- (BOOL)isApart:(Array<Stmt *> *)body sees:(BOOL)sees;
+- (BOOL)mayHoldObjects:(String *)type;
+- (BOOL)areAllApart;
 - (void)versions:(Array<Named *> *)written;
 - (void)byMethods;
 - (void)rows;
@@ -2203,7 +2209,7 @@
         while (e.parts.count < 6) { [e.parts addObject:[Things number:0]]; }
         [out addObject:[Stmt doing:e line:line]]; return;
     }
-    [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:@"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
+    [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:self.isAtOnce ? @"leave:" : @"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
 }
 /// `s`, while what is `around` it stays
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out { [self each:@"hold:" of:around line:s.line out:out]; [out addObject:s]; [self each:@"release:" of:around line:s.line out:out]; }
@@ -2472,10 +2478,10 @@
             case PoolStmt: {
                 Stmt *new = [Walk copy:s]; [out addObject:new];
                 // nothing can go in it
-                if (!self.counts) { [self body:s.body pools:pools from:from depth:depth + 1 after:later out:new.body]; continue; }
+                if (!self.counts && !self.isAtOnce) { [self body:s.body pools:pools from:from depth:depth + 1 after:later out:new.body]; continue; }
                 OpenPool *own = [[OpenPool alloc] init]; String *turns = self.turns; own.mark = [@".mark" stringByAppendingString:place]; own.kept = [MutableArray array]; [self seen:later into:own.kept];
                 MutableArray<OpenPool *> *open = [MutableArray array]; [open addObjectsFromArray:pools]; [open addObject:own];
-                MutableArray<Expr *> *nothing = [MutableArray array]; Expr *here = [Things ask:@"mark" with:nothing];
+                MutableArray<Expr *> *nothing = [MutableArray array]; Expr *here = [Things ask:self.isAtOnce ? @"enter" : @"mark" with:nothing];
                 own.turns = turns;
                 // where no variable sees an object, none stays, and what compares them asks by itself
                 if (turns.length > 0 && own.kept.count > 0 && ![self compares:own.kept]) {
@@ -3326,6 +3332,37 @@
 {
     return [SourceTexts named:name in:self.program.sources];
 }
+- (BOOL)mayHoldObjects:(String *)type { return type.length > 0 && ![type isEqualToString:@"String"] && ![type isEqualToString:@"Wyve$String"]; }
+- (BOOL)isApart:(Array<Stmt *> *)body sees:(BOOL)sees
+{
+    BOOL seen = sees;
+    for (Stmt *s in body) {
+        if (s.kind == PoolStmt && seen) { return NO; }
+        if (![self isApart:s.body sees:seen] || ![self isApart:s.other sees:seen]) { return NO; }
+        switch (s.kind) {
+            case RecordStmt: case PointerStmt: case DeclareStmt: case RecordsStmt: case GrowingStmt: case BufferStmt: case LoopStmt: if ([self mayHoldObjects:s.type]) { seen = YES; } break;
+            default: break;
+        }
+    }
+    return YES;
+}
+/// What is made in a pool can only be seen from outside by way of something that was there when it began. So it is enough to look at the variables there: a
+/// function that is called in the pool has nothing but what it is given. Objects with strings or arrays of their own would have to be looked at one by one at
+/// the end, as those are somewhere else: such programs stay as they are.
+- (BOOL)areAllApart
+{
+    for (Kind *k in self.kinds) { if (k.strong >= 65536) { return NO; } }
+    if (self.elements.count > 0 || self.program.rows.count > 0 || self.program.anys.count > 0) { return NO; }
+    for (Named *n in self.program.implementations) {
+        for (Method *m in n.methods) {
+            if (![Things hasPool:m.body] || ![self.drains has:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]) { continue; }
+            if (m.sig.isMethod || m.sig.gift == StructGiven) { return NO; }
+            for (Param *p in m.sig.params) { if ([self mayHoldObjects:p.typeName]) { return NO; } }
+            if (![self isApart:m.body sees:NO]) { return NO; }
+        }
+    }
+    return YES;
+}
 /// Which methods can let an object go: those with a pool, and those that call one of them
 - (void)findDrains
 {
@@ -3348,6 +3385,7 @@
     }
     [known sortUsingSelector:@selector(compare:)]; [self.drains.known addObjectsFromArray:known];
     self.counts = self.drains.all.count > 0 || inBlock; self.isParallel = parallel;
+    if (self.counts && !inBlock && !parallel) { if ([self areAllApart]) { self.counts = NO; self.isAtOnce = YES; } }
     while (YES) {
         MutableArray<String *> *more = [MutableArray array]; MutableArray<String *> *by = [MutableArray array];
         for (Named *n in self.program.implementations) {
