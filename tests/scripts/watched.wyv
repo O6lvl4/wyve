@@ -7,7 +7,7 @@
 // - Each function of the heap tells `tests/watched_heap.c` what it is asked for, and that compares it with a book of its own.
 // - The strings and arrays that objects have are from `malloc`, which clang's AddressSanitizer watches. Of those in a pool `tests/watched_pool.c` tells it where each ends, and
 //   that none is there any more when its pool has closed. Not watched: an array that grew to more than 512 KB, or 32 KB on a Mac, which has a place of its own, and what is behind the last element
-//   of an array that has room for more.
+//   of an array that has room for more: fewer than 8 in a new one, one that was asked for with more room than it needs, or more than 4,096 elements.
 // - A function that is in more than one part has to be the same in all of them. If it is not, the program is not linked.
 //
 // `WATCHED_HUNGRY=1`: the heap looks for memory to give back at every new piece, and not first after 32 MB.
@@ -26,6 +26,10 @@
 /// The calls into the functions of a pool, which `tests/watched_pool.c` has
 @interface PoolWatch
 + (Array<Hook> *)all;
+/// An array that is full gets room for twice as many and 8 more, and the sanitizer cannot know that nobody has put anything there yet. So up to 4,096 it gets longer by one
++ (String *)tight:(String *)text missing:(MutableArray<String *> *)missing;
+/// Where within the `few` lines after `i` there is one with `part` in it that ends so, or 0
++ (UInteger)after:(UInteger)i within:(UInteger)few in:(Array<String *> *)lines with:(String *)part end:(String *)end;
 /// The text with them in it. If a function is there and the line is not, `missing` gets to know it: the call would be left out, and nothing would say so
 + (String *)watched:(String *)text missing:(MutableArray<String *> *)missing;
 @end
@@ -51,6 +55,29 @@
     [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %copy, i64 %up, i1 false)", .isBefore = YES, .call = @"  call void @wyve_watch_allow(ptr %to, i64 %up)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @free(ptr %copy)", .isBefore = YES, .call = @"  call void @wyve_watch_trim(ptr %to, i64 %bytes, i64 %up)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_hold", .line = @"  store ptr %end, ptr %s", .isBefore = NO, .call = [String stringWithFormat:@"%@now, i64 %%up)\n  call void @wyve_watch_trim(ptr %%now, i64 %%bytes, i64 %%up)\n", open]}];
+    return [out copy];
+}
++ (UInteger)after:(UInteger)i within:(UInteger)few in:(Array<String *> *)lines with:(String *)part end:(String *)end
+{
+    for (UInteger k = i + 1; k < lines.count && k <= i + few; k++) { if ([lines[k] hasSuffix:end] && [lines[k] containsString:part]) { return k; } }
+    return 0;
+}
++ (String *)tight:(String *)text missing:(MutableArray<String *> *)missing
+{
+    Array<String *> *lines = [text componentsSeparatedByString:@"\n"]; MutableString *out = [MutableString string]; UInteger done = 0; UInteger calls = 0; UInteger adds = 0;
+    String *times = @"@llvm.umul.with.overflow.i64(i64 "; String *plus = @"@llvm.uadd.with.overflow.i64(i64 ";
+    for (UInteger i = 0; i < lines.count; i++) {
+        String *l = lines[i]; if ([l containsString:@" = call ptr @wyve_pool_stretch("] && ![l containsString:@"(ptr %then, "]) { calls += 1; }
+        if (adds == i && i > 0) { [out appendFormat:@"%@ %%tight.%zu.b)\n", [l substringToIndex:l.length - 3], done]; continue; }
+        UInteger add = [l containsString:times] && [l hasSuffix:@", i64 2)"] ? [PoolWatch after:i within:8 in:lines with:plus end:@", i64 8)"] : 0;
+        if (add > 0 && [PoolWatch after:add within:6 in:lines with:@"  store i64 %" end:@".length"] > 0) {
+            Array<String *> *two = [l componentsSeparatedByString:times]; String *room = [two[1] substringToIndex:two[1].length - 8]; done += 1; adds = add;
+            [out appendFormat:@"  %%tight.%zu = icmp ult i64 %@, 4096\n  %%tight.%zu.a = select i1 %%tight.%zu, i64 1, i64 2\n  %%tight.%zu.b = select i1 %%tight.%zu, i64 1, i64 8\n", done, room, done, done, done, done];
+            [out appendFormat:@"%@ %%tight.%zu.a)\n", [l substringToIndex:l.length - 3], done]; continue;
+        }
+        [out appendString:l]; [out appendString:@"\n"];
+    }
+    if (calls != done) { [missing addObject:[String stringWithFormat:@"arrays get longer in %zu places, and in %zu of them by twice as much", calls, done]]; }
     return [out copy];
 }
 + (String *)watched:(String *)text missing:(MutableArray<String *> *)missing
@@ -194,7 +221,7 @@
         if ([w hasSuffix:@".o"]) { [objects addObject:w]; }
         if ([w hasSuffix:@".ll"]) {
             isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; MutableArray<String *> *missing = [MutableArray array];
-            String *watched = [PoolWatch watched:[Watch watched:text] missing:missing];
+            String *watched = [PoolWatch watched:[PoolWatch tight:[Watch watched:text] missing:missing] missing:missing];
             if (missing.count > 0) { Log(@"watched pools: a function has changed, and its call has no line to go to: %@", [missing componentsJoinedByString:@"; "]); return 1; }
             if (![watched writeToFile:w]) { return 1; }
             if (to.length > 0) { if (![[Watch shared:text] writeToFile:[to stringByAppendingString:@".shared"]]) { return 1; } }
