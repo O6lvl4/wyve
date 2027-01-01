@@ -9,8 +9,8 @@ int look_again(int far) { return kept[many - 1 + far]; }
 # a clang that puts the mistake into the text, and then goes on as the watched one: in the functions of `Probe`, and where eight slots of a table are loaded
 all=(); for w in "$@"; do case "$w" in *.ll)
   sed -E -e '/^define [^@]*@Probe_/,/^}/ s/^  (%[^ ]+) = (getelementptr inbounds (i8|i32), ptr [^ ]+, i64 )(%[^ ]+)$/  \1.far = add i64 \4, '$FAR'\n  \1 = \2\1.far/' -e '/^define [^@]*@wyve_eight/,/^}/ s/^(  %v = load <[0-9]+ x i32>, ptr )%s(, align [0-9]+)$/  %s.far = getelementptr i32, ptr %s, i64 '$FAR'\n\1%s.far\2/' "$w" > "$w.far.ll"; w="$w.far.ll";; esac; all+=("$w"); done
-case " ${all[*]} " in *" -c "*) ;; *) all+=("$PWD/keep.o");; esac
-exec "$PWD/watched" "${all[@]}"
+case " ${all[*]} " in *" -c "*) ;; *.o*) all+=("$AT/keep.o");; esac
+exec "$AT/watched" "${all[@]}"
 >> probe.wyv
 @interface Keeper : CLibrary
 @symbol("keep_it")
@@ -44,7 +44,7 @@ int main(void)
     Log(@"%d: %d", kind, r); return 0;
 }
 $ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; clang -O1 -fsanitize=address -c keep.c -o keep.o; printf '#!/bin/bash\n. "%s/far.sh"\n' "$PWD" > far; chmod +x far
-$ export WYVE_CACHE= WYVE_CLANG=$PWD/far WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; for FAR in 0 1 8; do export FAR; wyvec exe probe.wyv -o p; for k in 0 1 2 3 4 5 6; do ./p $k > o 2>&1; echo "$FAR: $(grep -oE '^[0-9]: [0-9]+$|ERROR: AddressSanitizer: [a-z-]+' o | head -1)"; done; done
+$ export AT=$PWD WYVE_CACHE= WYVE_CLANG=$PWD/far WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; for FAR in 0 1 8; do export FAR; wyvec exe probe.wyv -o p; for k in 0 1 2 3 4 5 6; do ./p $k > o 2>&1; echo "$FAR: $(grep -oE '^[0-9]: [0-9]+$|ERROR: AddressSanitizer: [a-z-]+' o | head -1)"; done; done
 0: 0: 9
 0: 1: 0
 0: 2: 109
