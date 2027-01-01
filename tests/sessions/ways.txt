@@ -695,3 +695,5 @@ $ wyvec run "$REPO/tests/json_written_at_once.wyv" | cksum
 3582299464 181076
 $ wyvec run "$REPO/tests/json_of_many_names.wyv" | cksum
 724128691 709513
+$ wyvec run "$REPO/tests/json_in_others.wyv" | cksum
+709092588 18408

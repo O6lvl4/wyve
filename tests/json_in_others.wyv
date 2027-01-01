@@ -1,0 +1,33 @@
+// JSON that was read or made is put into another one, its text goes first, and it is changed afterwards: what has it sees the change
+
+@interface M
++ (JSON *)read:(int)n;
++ (JSON *)other:(int)n;
+@end
+@implementation M
++ (JSON *)read:(int)n
+{
+    // the text is made here, and goes when this returns
+    MutableString *s = [MutableString stringWithFormat:@"{\"id\":%d,\"name\":\"user %d\\n\",\"tags\":[\"a\",\"b\",{\"q\":%d}],\"deep\":{\"x\":[1,2,[3,%d]]}", n, n, n, n];
+    if (n % 2 == 1) { [s appendFormat:@",\"long\":\"%@\"", [@"" stringByPaddingToLength:300 withString:@"xyz" startingAtIndex:0]]; } [s appendString:@"}"];
+    Result<JSON *> *r = [JSON JSONWithString:[s copy]]; [s setString:@"gone gone gone gone gone gone gone gone"]; if (!r.ok) { return [JSON null]; } return r.value;
+}
++ (JSON *)other:(int)n { JSON *o = [JSON object]; [o setValue:[M read:n] forKey:@"read"]; [o setInteger:n forKey:@"n"]; return o; }
+@end
+int main(void)
+{
+    for (int n = 0; n < 6; n++) {
+        @autoreleasepool {
+            JSON *a = [M read:n]; for (int k = 0; k < 50; k++) { String *t = [String stringWithFormat:@"%d filler filler filler filler filler filler", k]; if (t.length == 0) { return 1; } }
+            // into another one, which is written before and after a change
+            JSON *o = [JSON object]; [o setValue:a forKey:@"in"]; JSON *l = [JSON array]; [l addValue:a]; [l addValue:a]; [o setValue:l forKey:@"list"];
+            String *before = [o JSONString]; [a setInteger:n + 100 forKey:@"id"]; [a removeValueForKey:@"tags"]; String *after = [o JSONString]; Log(@"%@\n%@", before, after);
+            // a part of one is changed
+            Result<JSON *> *d = [a valueForKey:@"deep"]; if (d.ok) { [d.value setString:@"new" forKey:@"y"]; [l addValue:d.value]; [d.value setInteger:7 forKey:@"z"]; } Log(@"%@\n%@", [a JSONString], [l JSONString]);
+            // a change to one that was made here, after it was put in
+            JSON *b = [JSON object]; [b setInteger:1 forKey:@"one"]; [o setValue:b forKey:@"b"]; [b setInteger:2 forKey:@"two"]; [o setValue:[M other:n] forKey:@"c"]; Log(@"%@ %zu", [o JSONString], b.count);
+            Result<JSON *> *again = [JSON JSONWithString:[o JSONString]]; Log(@"%d", again.ok && [[again.value JSONString] isEqualToString:[o JSONString]] ? 1 : 0);
+        }
+    }
+    return 0;
+}
