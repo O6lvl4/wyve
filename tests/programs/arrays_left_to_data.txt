@@ -97,3 +97,33 @@ int main(void)
 5001: 246938231670 1038202189558 301783625282 206133345394 50045039646 276634246337 839053858672 495566866079 119104011597 507195693065 43
 70000: 878213361585 427705478193 971849475767 1003311518517 50045039646 252506607622 1048826971767 755876083816 141138594298 485663629119 43
 0 448656369764704
+== run 0 of_c.wyv
+@interface A
++ (Data)four:(int)k;
++ (Data)large:(int)k;
++ (Result<Data> *)maybe:(int)k;
+@bounds(p: n)
++ (Data)of:(const Byte *)p count:(UInteger)n;
+@bounds(p: n)
++ (Result<Data> *)perhaps:(const Byte *)p count:(UInteger)n;
++ (Data)array:(Array<Byte> *)a;
+@end
+@implementation A
++ (Data)four:(int)k { Byte hash[4]; for (UInteger i = 0; i < 4; i++) { hash[i] = (Byte)k; } return [Data dataWithBytes:hash length:4]; }
++ (Data)large:(int)k { Byte all[5000]; for (UInteger i = 0; i < 5000; i++) { all[i] = (Byte)(k + (int)(i & 7)); } Data d = [Data dataWithBytes:all length:5000]; return d; }
++ (Result<Data> *)maybe:(int)k { Byte hash[8]; for (UInteger i = 0; i < 8; i++) { hash[i] = (Byte)(k + 1); } if (k < 0) { return [Result error:NotFound]; } return [Result value:[Data dataWithBytes:hash length:8]]; }
++ (Data)of:(const Byte *)p count:(UInteger)n { return [Data dataWithBytes:p length:n]; }
++ (Result<Data> *)perhaps:(const Byte *)p count:(UInteger)n { if (n == 0) { return [Result error:NotFound]; } return [Result value:[Data dataWithBytes:p length:n]]; }
++ (Data)array:(Array<Byte> *)a { return [Data dataWithBytes:a length:a.count]; }
+@end
+int main(void)
+{
+    Data *d = [A four:7]; Log(@"%zu %d", d.length, (int)d.bytes[3]); Data e = [A large:3]; Log(@"%zu %d", e.length, (int)e.bytes[4999]); Result<Data> *m = [A maybe:4]; if (m.ok) { Log(@"%zu %d", m.value.length, (int)m.value.bytes[7]); }
+    MutableArray<Byte> *b = [MutableArray arrayWithLength:6000]; b[9] = 1; Data f = [A of:b count:6000]; b[9] = 2; Data g = [A array:b]; b[9] = 3; Result<Data> *h = [A perhaps:b count:5000]; b[9] = 4; if (!h.ok) { return 1; }
+    Log(@"%d %d %d %d, %zu %zu %zu", (int)f.bytes[9], (int)g.bytes[9], (int)h.value.bytes[9], (int)b[9], f.length, g.length, h.value.length); return 0;
+}
+-- gives
+4 7
+5000 10
+8 5
+1 2 3 4, 6000 6000 5000

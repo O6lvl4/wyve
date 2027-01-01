@@ -3,6 +3,7 @@
 // arrays of structs are grows over it, and nothing is copied: see `pool_left.ll`. It is the same value either way.
 //
 // Only an array that was made in the same block, so in the same pool and in the same round of a loop, and that has no other name.
+// Not one of C, as `Byte hash[4]`, which is in no pool.
 
 #import "../Tree.wyv"
 #import "../Module.wyv"
@@ -82,7 +83,7 @@
     for (UInteger i = at; i > 0; i--) {
         Stmt *s = body[i - 1];
         if (![s.name isEqualToString:x]) { continue; }
-        if (s.kind != GrowingStmt && s.kind != BufferStmt) { continue; }
+        if (s.kind != GrowingStmt) { continue; }
         return ![Left leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
     }
     return NO;
@@ -95,7 +96,7 @@
 + (UInteger)declared:(String *)x in:(Array<Stmt *> *)body
 {
     UInteger n = 0;
-    for (Stmt *s in body) { if ([s.name isEqualToString:x] && (s.kind == GrowingStmt || s.kind == BufferStmt)) { n += 1; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
+    for (Stmt *s in body) { if ([s.name isEqualToString:x] && s.kind == GrowingStmt) { n += 1; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
     return n;
 }
 + (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole
