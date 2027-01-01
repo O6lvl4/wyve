@@ -84,20 +84,25 @@
 }
 + (String *)tight:(String *)text missing:(MutableArray<String *> *)missing
 {
-    Array<String *> *lines = [text componentsSeparatedByString:@"\n"]; MutableString *out = [MutableString string]; UInteger done = 0; UInteger calls = 0; UInteger adds = 0;
+    Array<String *> *lines = [text componentsSeparatedByString:@"\n"]; MutableString *out = [MutableString string]; UInteger done = 0; UInteger adds = 0;
+    // the lengths that are made so, and the one that was looked at last: the arrays of a list of structs have one between them
+    MutableSet<String *> *made = [MutableSet set]; String *length = @""; String *name = @"";
     String *times = @"@llvm.umul.with.overflow.i64(i64 "; String *plus = @"@llvm.uadd.with.overflow.i64(i64 ";
     for (UInteger i = 0; i < lines.count; i++) {
-        String *l = lines[i]; if ([l containsString:@" = call ptr @wyve_pool_stretch("] && ![l containsString:@"(ptr %then, "]) { calls += 1; }
+        String *l = lines[i]; String *begins = [Watch named:l]; if (begins.length > 0) { name = begins; made = [MutableSet set]; length = @""; }
+        if ([l hasPrefix:@"  %.n"] && [l containsString:@" = load i64, ptr %"] && [l hasSuffix:@".length"]) { Array<String *> *of = [l componentsSeparatedByString:@", ptr "]; length = of[1]; }
+        if ([l containsString:@" = call ptr @wyve_pool_stretch("] && ![name hasPrefix:@"wyve_pool_"] && ![made containsObject:length]) { [missing addObject:[String stringWithFormat:@"%@: an array gets longer by `%@`, which is made in another way", name, length]]; }
         if (adds == i && i > 0) { [out appendFormat:@"%@ %%tight.%zu.b)\n", [l substringToIndex:l.length - 3], done]; continue; }
         UInteger add = [l containsString:times] && [l hasSuffix:@", i64 2)"] ? [PoolWatch after:i within:8 in:lines with:plus end:@", i64 8)"] : 0;
-        if (add > 0 && [PoolWatch after:add within:6 in:lines with:@"  store i64 %" end:@".length"] > 0) {
+        UInteger store = add > 0 ? [PoolWatch after:add within:6 in:lines with:@"  store i64 %" end:@".length"] : 0;
+        if (store > 0) {
+            Array<String *> *to = [lines[store] componentsSeparatedByString:@", ptr "]; [made addObject:to[1]];
             Array<String *> *two = [l componentsSeparatedByString:times]; String *room = [two[1] substringToIndex:two[1].length - 8]; done += 1; adds = add;
             [out appendFormat:@"  %%tight.%zu = icmp ult i64 %@, 4096\n  %%tight.%zu.a = select i1 %%tight.%zu, i64 1, i64 2\n  %%tight.%zu.b = select i1 %%tight.%zu, i64 1, i64 8\n", done, room, done, done, done, done];
             [out appendFormat:@"%@ %%tight.%zu.a)\n", [l substringToIndex:l.length - 3], done]; continue;
         }
         [out appendString:l]; [out appendString:@"\n"];
     }
-    if (calls != done) { [missing addObject:[String stringWithFormat:@"arrays get longer in %zu places, and in %zu of them by twice as much", calls, done]]; }
     return [out copy];
 }
 + (String *)watched:(String *)text missing:(MutableArray<String *> *)missing
@@ -232,6 +237,8 @@
 + (int)run:(String *)command { int s = [System run:command]; return s == 0 ? 0 : s % 256 == 0 ? s / 256 % 256 : 1; }
 + (int)clang:(Array<String *> *)words
 {
+    // machine code to be looked at, and not to be run
+    if ([words containsObject:@"-S"]) { MutableString *as = [MutableString stringWithString:@"clang"]; for (String *w in words) { [as appendFormat:@" %@", [Shell quoted:w]]; } return [Watch run:[as copy]]; }
     MutableString *line = [MutableString stringWithString:@"clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; BOOL isText = NO; String *to = @"";
     for (UInteger i = 0; i < words.count; i++) {
         String *w = words[i]; if ([w isEqualToString:@"-c"]) { compiles = YES; }
