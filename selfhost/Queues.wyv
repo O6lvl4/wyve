@@ -113,27 +113,26 @@
     MutableArray<QueueOrder *> *ways = [MutableArray array];
     for (QueueOrder *o in self.orders) { if ([o.type isEqualToString:t.name]) { [ways addObject:o]; } }
     String *n = [@"PriorityQueue$" stringByAppendingString:t.name]; String *of = t.star ? [t.name stringByAppendingString:@" *"] : t.name;
-    MutableString *said = [MutableString string]; MutableString *done = [MutableString string]; MutableString *up = [MutableString string]; MutableString *down = [MutableString string];
+    MutableString *said = [MutableString string]; MutableString *up = [MutableString string]; MutableString *down = [MutableString string];
     [said appendFormat:@"@interface %@ : Object\n@property (strong) MutableArray<%@> *tree;\n@property UInteger order;\n+ (%@ *)way:(UInteger)k;\n", n, of, n];
     [said appendFormat:@"- (void)addObject:(%@)x;\n- (%@)removeFirstObject;\n- (%@)firstObject;\n- (UInteger)count;\n", of, of, of];
-    // how many there are is asked before one is added: to read it again right after that costs a tenth of the time of a small queue.
-    // `down` asks the array itself, as only then is it known without a check that each place is in there
+    // the loops stand in the two methods themselves, and how many there are is asked before one comes or goes: with a method of their own, which
+    // has to ask again, a small queue takes a tenth longer
     for (UInteger k = 0; k < ways.count; k++) {
-        [said appendFormat:@"+ (int)order$%lu:(%@)a with:(%@)b;\n+ (void)up%lu:(%@)x from:(UInteger)last in:(MutableArray<%@> *)t;\n+ (void)down%lu:(%@)x in:(MutableArray<%@> *)t;\n", k, of, of, k, of, of, k, of, of];
+        [said appendFormat:@"+ (int)order$%lu:(%@)a with:(%@)b;\n", k, of, of];
         // which of them it is asks only once for each that comes or goes
         String *asks = k + 1 < ways.count ? [String stringWithFormat:@"if (self.order == %lu) ", k] : @"";
-        [up appendFormat:@"%@{ [%@ up%lu:x from:last in:self.tree]; return; }\n", asks, n, k]; [down appendFormat:@"%@{ [%@ down%lu:x in:self.tree]; return top; }\n", asks, n, k];
-        [done appendFormat:@"+ (void)up%lu:(%@)x from:(UInteger)last in:(MutableArray<%@> *)t\n{\nUInteger i = last;\n", k, of, of];
-        [done appendFormat:@"while (i > 0) { UInteger p = (i - 1) / 4; if ([%@ order$%lu:x with:t[p]] >= 0) { break; } t[i] = t[p]; i = p; }\nt[i] = x;\n}\n", n, k];
-        [done appendFormat:@"+ (void)down%lu:(%@)x in:(MutableArray<%@> *)t\n{\nUInteger n = t.count; UInteger i = 0; UInteger c = 1;\nwhile (c < n) {\nUInteger m = c; UInteger end = c + 4 < n ? c + 4 : n;\n", k, of, of];
-        [done appendFormat:@"for (UInteger j = c + 1; j < end; j++) { if ([%@ order$%lu:t[j] with:t[m]] < 0) { m = j; } }\n", n, k];
-        [done appendFormat:@"if ([%@ order$%lu:t[m] with:x] >= 0) { break; }\nt[i] = t[m]; i = m; c = 4 * i + 1;\n}\nt[i] = x;\n}\n", n, k];
+        [up appendFormat:@"%@{\nUInteger i = last;\nwhile (i > 0) { UInteger p = (i - 1) / 4; if ([%@ order$%lu:x with:self.tree[p]] >= 0) { break; } self.tree[i] = self.tree[p]; i = p; }\n", asks, n, k];
+        [up appendString:@"self.tree[i] = x; return;\n}\n"];
+        [down appendFormat:@"%@{\nUInteger i = 0; UInteger c = 1;\nwhile (c < n) {\nUInteger m = c; UInteger end = c + 4 < n ? c + 4 : n;\n", asks];
+        [down appendFormat:@"for (UInteger j = c + 1; j < end; j++) { if ([%@ order$%lu:self.tree[j] with:self.tree[m]] < 0) { m = j; } }\n", n, k];
+        [down appendFormat:@"if ([%@ order$%lu:self.tree[m] with:x] >= 0) { break; }\nself.tree[i] = self.tree[m]; i = m; c = 4 * i + 1;\n}\nself.tree[i] = x; return top;\n}\n", n, k];
     }
     // one that nothing makes has no order, and nothing comes into it
     if (ways.count == 0) { [down appendString:@"return top;\n"]; }
     [said appendFormat:@"@end\n@implementation %@\n+ (%@ *)way:(UInteger)k { %@ *q = [[%@ alloc] init]; q.order = k; q.tree = [MutableArray array]; return q; }\n", n, n, n, n];
     [said appendFormat:@"- (UInteger)count { return self.tree.count; }\n- (%@)firstObject { return self.tree[0]; }\n- (void)addObject:(%@)x { UInteger last = self.tree.count; [self.tree addObject:x];\n%@}\n", of, of, up];
-    [said appendFormat:@"- (%@)removeFirstObject\n{\n%@ top = self.tree[0]; UInteger n = self.tree.count - 1; %@ x = self.tree[n]; [self.tree removeLastObject];\nif (n == 0) { return top; }\n%@}\n%@", of, of, of, down, done];
+    [said appendFormat:@"- (%@)removeFirstObject\n{\n%@ top = self.tree[0]; UInteger n = self.tree.count - 1; %@ x = self.tree[n]; [self.tree removeLastObject];\nif (n == 0) { return top; }\n%@}\n", of, of, of, down];
     Lexer lexer = [Lexer new]; lexer.text = [said copy]; lexer.line = 1; lexer.inside = YES;
     if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
     for (Token q in lexer.tokens) { if (q.kind != EndToken) { Token at = q; at.line = line; [out addObject:at]; } }
