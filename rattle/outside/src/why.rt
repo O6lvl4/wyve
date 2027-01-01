@@ -72,7 +72,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
             f.body = unmarked(&f.body);
         }
     }
-    if emit::emit_part(file, &part(plain), on) != emit::emit(file, &prog, best(&prog, on.asking), on) {
+    if emit::emit_part(file, &part(plain), on) != emit::emit(file, &prog, best(&prog, on.asking, on.x86 && !on.masked), on) {
         return Err(String::from("the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)"));
     }
     let (text, checks) = separate(&emit::emit_part(file, &part(all), on));
