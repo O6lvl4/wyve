@@ -117,7 +117,7 @@
 + (Building *)marked:(Overall *)o
 {
     Building *b = [[Building alloc] init]; if (![Building link:o into:b]) { return b; }
-    [Alone run:b.linked]; [b gather:o]; for (Emittable *d in b.all) { if (d.made) { Fun *f = d.made; f.isMarked = YES; } } return b;
+    [Unused leaveOut:b.linked]; [Alone run:b.linked]; [b gather:o]; for (Emittable *d in b.all) { if (d.made) { Fun *f = d.made; f.isMarked = YES; } } return b;
 }
 + (BOOL)link:(Overall *)o into:(Building *)b
 {
@@ -185,12 +185,20 @@
 }
 - (void)improveMarked:(Asked)how
 {
-    for (Callable *c in self.linked.all) {
+    // the same steps as in `improve:`, or `why` has nothing to say: it compares the two
+    BOOL isSlow = how == SmallAsked || how == PlainAsked || how == UnderAsked; Linked *l = self.linked; UInteger before = l.all.count;
+    for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; f.body = [Rounds marked:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds marked:f.body how:how in:f]; }
     }
-    [self weighAgain:self.linked.all.count];
+    [Opening run:l];
+    for (Callable *c in l.all) {
+        if (!c.made) { continue; }
+        if (c.made.accel != 0) { continue; }
+        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+    }
+    [self weighAgain:before];
 }
 - (void)improveOnce
 {

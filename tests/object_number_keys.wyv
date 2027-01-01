@@ -10,15 +10,15 @@
 @property (strong) MutableDictionary<int, String *> *s;
 @property (strong) MutableDictionary<UInt64, int> *n;
 @property (strong) MutableDictionary<Int64, Pair> *p;
-@property (strong) MutableSet<int> *in;
+@property (strong) MutableSet<int> *names;
 - (instancetype)init;
 @end
 @implementation Box
-- (instancetype)init { self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.p = [MutableDictionary dictionary]; self.in = [MutableSet set]; return self; }
+- (instancetype)init { self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.p = [MutableDictionary dictionary]; self.names = [MutableSet set]; return self; }
 @end
 int main(void)
 {
-    Box *x = [[Box alloc] init]; MutableArray<int> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInteger r = 7; int wrong = 0;
+    Box *x = [[Box alloc] init]; MutableArray<int> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInt64 r = 7; int wrong = 0;
     for (int step = 0; step < 30000; step++) {
         @autoreleasepool {
             r = (r * 1103515245 + 12345) & 2147483647; int k = (int)((r >> 8) % 300) - 150; int v = (int)((r >> 4) % 3); UInteger at = keys.count;
@@ -26,18 +26,18 @@ int main(void)
             UInt64 wide = (UInt64)(k + 150) << 32; Int64 far = (Int64)k * 64;
             for (UInteger i = 0; i < keys.count; i++) { if (keys[i] == k) { at = i; } }
             if ((r >> 20) % 5 < 2) {
-                [x.s removeObjectForKey:k]; [x.n removeObjectForKey:wide]; [x.p removeObjectForKey:far]; [x.in removeObject:k];
+                [x.s removeObjectForKey:k]; [x.n removeObjectForKey:wide]; [x.p removeObjectForKey:far]; [x.names removeObject:k];
                 // the last one takes its place
                 if (at < keys.count) { keys[at] = keys[keys.count - 1]; values[at] = values[values.count - 1]; [keys removeLastObject]; [values removeLastObject]; }
             } else {
                 String *t = v == 0 ? @"" : [String stringWithFormat:@"%d", v];
-                x.s[k] = t; x.n[wide] = v; x.p[far].k = v; x.p[far].t = t; [x.in addObject:k];
+                x.s[k] = t; x.n[wide] = v; x.p[far].k = v; x.p[far].t = t; [x.names addObject:k];
                 if (at < keys.count) { values[at] = v; } else { [keys addObject:k]; [values addObject:v]; }
             }
-            if (x.s.count != keys.count || x.n.count != keys.count || x.p.count != keys.count || x.in.count != keys.count || [x.in containsObject:k] != [keys containsObject:k]) { wrong += 1; }
+            if (x.s.count != keys.count || x.n.count != keys.count || x.p.count != keys.count || x.names.count != keys.count || [x.names containsObject:k] != [keys containsObject:k]) { wrong += 1; }
             if (step % 97 == 0) {
                 UInteger i = 0; for (int q in x.s) { if (q != keys[i] || x.s[q].integerValue != values[i]) { wrong += 1; } i += 1; }
-                i = 0; for (int q in x.in) { if (q != keys[i]) { wrong += 1; } i += 1; }
+                i = 0; for (int q in x.names) { if (q != keys[i]) { wrong += 1; } i += 1; }
                 i = 0; for (Int64 q in x.p) { Pair one = x.p[q]; if (q != (Int64)keys[i] * 64 || one.k != values[i] || one.t.integerValue != values[i]) { wrong += 1; } i += 1; }
                 Array<UInt64> *wides = x.n.allKeys; Array<int> *all = x.n.allValues; for (UInteger j = 0; j < keys.count; j++) { if (wides[j] != (UInt64)(keys[j] + 150) << 32 || all[j] != values[j]) { wrong += 1; } }
             }
