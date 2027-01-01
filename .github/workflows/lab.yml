@@ -16,6 +16,6 @@ jobs:
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"; clang --version | head -1
           gh release download v0.9.0 -R wyve-lang/wyve -p "wyvec-linux-arm64.tar.xz"; tar xf wyvec-linux-arm64.tar.xz; W=$PWD/$(find wyvec-linux-arm64 -name wyvec -type f)
           git clone -q https://github.com/wyve-lang/wyve src; cd src; export WYVE_CACHE=
-          for k in eafb4ae1cf fa5199ab41; do git checkout -q $k; "$W" run selfhost/scripts/build.wyv --release -- "$W" ../by-$k; done
-          git checkout -q fa5199ab41
-          for go in 1 2; do git checkout -q eafb4ae1cf; WYVEC=$PWD/../by-eafb4ae1cf ../by-eafb4ae1cf run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/plain /'; git checkout -q fa5199ab41; WYVEC=$PWD/../by-fa5199ab41 ../by-fa5199ab41 run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/flagged /'; done
+          for k in 045fe0854 8ac7ebe8; do git checkout -q $k; "$W" run selfhost/scripts/build.wyv --release -- "$W" ../by-$k; done
+          git checkout -q 8ac7ebe8
+          for go in 1 2; do git checkout -q 045fe0854; WYVEC=$PWD/../by-045fe0854 ../by-045fe0854 run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/plain /'; git checkout -q 8ac7ebe8; WYVEC=$PWD/../by-8ac7ebe8 ../by-8ac7ebe8 run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/flagged /'; done
