@@ -83,10 +83,13 @@
 /// Whether the inner loop asks apart if there is another round and if a number did not fit. That is faster on Arm, and on x86 one question
 /// for both is: there it takes vectors several steps to become one number.
 @property BOOL isApart;
+/// Whether the processor has 16 vectors and not 32. One question keeps more of them until the end of a round. Where numbers of 64 and of 32 bits are
+/// in one loop, which takes the most, what goes to the next round then went through memory, and that took a fifth longer. So there they stay apart.
+@property BOOL isTight;
 /// Whether `x * 3 + 1` and halves of even numbers are written shorter. An x86 without AVX2 is slower with that, and keeps each step as it is written
 @property BOOL isShort;
 /// The function with eight rounds at once where that can be, or `nil`, and then why not is in `out`
-+ (Fun *)of:(Fun *)f apart:(BOOL)apart short:(BOOL)isShort why:(MutableArray<String *> *)out;
++ (Fun *)of:(Fun *)f apart:(BOOL)apart tight:(BOOL)isTight short:(BOOL)isShort why:(MutableArray<String *> *)out;
 /// How many loops are taken eight rounds at once
 + (UInteger)many:(Array<Code *> *)all;
 /// Does a round of the eight work out products of two numbers with 64 bits?
@@ -569,6 +572,8 @@
         if ([AtOnce isLong:x.type]) { lane.mask = UInt64Number; }
     }
     for (Code *x in b.set) { if ([AtOnce isLong:x.type]) { lane.mask = UInt64Number; } }
+    BOOL isMixed = NO; for (Code *x in b.set) { if (lane.mask == UInt64Number && x.type != BoolNumber && ![AtOnce isLong:x.type] && ![x.name isEqualToString:s.left]) { isMixed = YES; } }
+    BOOL apart = self.isApart || (self.isTight && isMixed);
     Number m = lane.mask; Val *one = [Val lit:m bits:1]; Val *none = [Val lit:m bits:0]; Val *on = [Val var:m name:@".v.on"]; Val *go = [Val var:m name:@".v.go"]; Val *any = [Val var:m name:@".v.any"]; String *by = [AtOnce goesBy:test];
     Val *by1 = [AtOnce convert:[Val var:BoolNumber name:by] from:BoolNumber to:m]; Val *step = [Val lit:s.type bits:1]; Code *next = [Code set:s.type name:@".v.i" to:[Swept make:s.type op:WrapAdd of:own and:step]];
     Code *start = [Code set:s.type name:@".v.i" to:i];
@@ -586,15 +591,15 @@
     [lane.out addObject:[Code set:m name:@".v.on" to:stays]]; for (Code *x in inner) { if ([b sets:x.name]) { [lane.out addObject:[AtOnce put:x.name type:x.type]]; } }
     // 1 in `.v.any` where a round is to follow. What did not fit ends it for all eight, and then the loop as it is written begins with the first of them
     Val *bad = [Val var:m name:@".v.bad"]; Code *fine = [Code set:m name:@".v.bad" to:none]; Code *off = [Code set:m name:@".v.any" to:none]; MutableArray<Code *> *rounds = [MutableArray array];
-    Val *said = self.isApart ? on : [Swept make:m op:BitOr of:on and:[Swept make:m op:WrapAdd of:bad and:bad]];
+    Val *said = apart ? on : [Swept make:m op:BitOr of:on and:[Swept make:m op:WrapAdd of:bad and:bad]];
     [lane.out addObject:[AtOnce put:@".v.on" type:m]]; [lane.out addObject:[Code set:m name:@".v.any" to:[Swept make:m op:BitOr of:any and:said]]];
-    if (!self.isApart) { [lane.out insertObject:fine atIndex:0]; }
+    if (!apart) { [lane.out insertObject:fine atIndex:0]; }
     // the marks are 0 here in any case, as the loop ends where they are not. But LLVM does not see that, and each round had to wait for the one before
     [rounds addObject:fine]; [rounds addObject:off]; [AtOnce each:lane.out into:rounds];
-    Val *isBad = [Val compare:m with:NotEqual of:self.isApart ? bad : any and:none];
+    Val *isBad = [Val compare:m with:NotEqual of:apart ? bad : any and:none];
     // whether `.v.any` is 1, but not with `==`: LLVM is told that two numbers are seldom equal, and here they are in nearly every round
-    Val *goes = self.isApart ? [Val compare:m with:NotEqual of:any and:none] : [Val compare:m with:Less of:[Swept make:m op:WrapSub of:any and:one] and:one];
-    if (self.isApart) { Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop]; }
+    Val *goes = apart ? [Val compare:m with:NotEqual of:any and:none] : [Val compare:m with:Less of:[Swept make:m op:WrapSub of:any and:one] and:one];
+    if (apart) { Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop]; }
     // after it, one after the other
     MutableArray<Code *> *rest = [MutableArray array]; for (Code *x in held) { if ([lane.kept containsObject:x.name]) { [rest addObject:[AtOnce get:x.name type:x.type]]; } }
     [rest addObjectsFromArray:after]; [rest addObject:next]; Code *noRoom = [Code set:UInt64Number name:@".v.room" to:[Val count:0]]; Code *more = [Code when:[Val compare:s.type with:s.op of:i and:s.end]];
@@ -623,9 +628,9 @@
     }
     return out;
 }
-+ (Fun *)of:(Fun *)f apart:(BOOL)apart short:(BOOL)isShort why:(MutableArray<String *> *)out
++ (Fun *)of:(Fun *)f apart:(BOOL)apart tight:(BOOL)isTight short:(BOOL)isShort why:(MutableArray<String *> *)out
 {
-    AtOnce *l = [[AtOnce alloc] init]; l.f = f; l.isApart = apart; l.isShort = isShort; l.why = @""; l.buffers = [MutableArray array]; MutableArray<Code *> *body = [l walked:f.body];
+    AtOnce *l = [[AtOnce alloc] init]; l.f = f; l.isApart = apart; l.isShort = isShort; l.isTight = isTight; l.why = @""; l.buffers = [MutableArray array]; MutableArray<Code *> *body = [l walked:f.body];
     if (l.buffers.count == 0) { [out addObject:l.why.length > 0 ? l.why : @"there is no loop with another inside it"]; return nil; }
     Fun *g = [f copied]; g.body = body; [g.buffers addObjectsFromArray:l.buffers]; return g;
 }
