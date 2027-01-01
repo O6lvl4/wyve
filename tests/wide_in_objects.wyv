@@ -1,0 +1,24 @@
+@interface P : Struct
+@property UInt64 w;
+@property UInteger n;
+@end
+@interface B : Object
+@property (strong) MutableArray<UInt64> *all;
+@property (strong) MutableArray<P> *ps;
+@property (strong) MutableDictionary<String *, UInt64> *by;
+@property UInt64 wide;
+@property UInteger small;
+- (instancetype)init;
+@end
+@implementation B
+- (instancetype)init { self.all = [MutableArray array]; self.ps = [MutableArray array]; self.by = [MutableDictionary dictionary]; return self; }
+@end
+int main(void)
+{
+    B *b = [[B alloc] init]; UInt64 w = 5000000001; UInteger k = 7;
+    [b.all addObject:w]; [b.all addObject:6000000002]; b.all[0] += 1; [b.ps addObject:(P){.w = w, .n = k}]; b.ps[0].w = 7000000003;
+    b.by[@"a"] = w; b.by[@"a"] += 1; b.by[@"b"] = 8000000004; b.wide = 9000000005; b.wide += 1; b.small = k; b.small += 1; b.wide = b.wide + b.small;
+    UInt64 sum = 0; for (UInt64 x in b.all) { sum += x; }
+    Log(@"%llu %llu %llu %llu %zu %llu %llu %llu %zu", b.all[0], b.all[1], sum, b.ps[0].w, b.ps[0].n, b.by[@"a"], b.by[@"b"], b.wide, b.small);
+    return 0;
+}
