@@ -56,6 +56,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (String *)keys;
 - (String *)ends;
 - (String *)slots;
+/// What a slot is: with numbers as keys it has 32 bits
+- (String *)slotType;
 - (String *)values;
 @end
 
@@ -246,6 +248,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (String *)keys { return [self part:@"keys"]; }
 - (String *)ends { return [self part:@"ends"]; }
 - (String *)slots { return [self part:@"slots"]; }
+- (String *)slotType { return self.by == NoNumber ? @"Wyve$UInt64" : @"Wyve$UInt32"; }
 /// The name for structs has no point in it, as what follows one is a field.
 - (String *)values { return self.kind == StructsTable ? [self.name stringByAppendingString:@"$values"] : [self part:@"values"]; }
 @end
@@ -822,7 +825,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         for (String *a in @[[t ends], [t values]]) { [out addObject:[Stmt make:GrowingStmt type:[a isEqualToString:[t ends]] ? ends : held name:a of:[Tabled var:want] line:line]]; }
         String *room = [t part:@"room"]; [out addObject:[Tabled declare:room of:[[Tabled table:@"slotsFor:"] with:[Tabled var:want]] line:line]]; slots = [Tabled var:room];
     } else { [out addObject:[Tabled grow:[t ends] of:ends room:8 line:line]]; [out addObject:[Tabled grow:[t values] of:held room:8 line:line]]; }
-    [out addObject:[Stmt make:GrowingStmt type:@"Wyve$UInt64" name:[t slots] of:slots line:line]];
+    [out addObject:[Stmt make:GrowingStmt type:[t slotType] name:[t slots] of:slots line:line]];
     [out addObject:[Tabled push:[Tabled number:0] to:[t ends] line:line]]; [out addObject:[Tabled push:[self none:t] to:[t values] line:line]];
     Stmt *each = [Tabled loop:slots line:line]; [each.body addObject:[Tabled push:[Tabled number:0] to:[t slots] line:line]]; [out addObject:each];
 }
@@ -1170,7 +1173,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         MutableArray<NamePair> *arrays = [MutableArray array];
         if (t.by == NoNumber) { [arrays addObject:(NamePair){.first = [t keys], .second = @"Wyve$Byte"}]; }
         [arrays addObject:(NamePair){.first = [t ends], .second = t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by]}];
-        if (!isStrings) { [arrays addObject:(NamePair){.first = [t values], .second = held}]; [arrays addObject:(NamePair){.first = [t slots], .second = @"Wyve$UInt64"}]; }
+        if (!isStrings) { [arrays addObject:(NamePair){.first = [t values], .second = held}]; [arrays addObject:(NamePair){.first = [t slots], .second = [t slotType]}]; }
         t.line = s.line; t.isGiven = [Tabled mayBeLoose:p of:s]; [found addObject:t];
         for (NamePair a in arrays) {
             Param *new = [Param of:(Type){.number = NoNumber, .name = [String stringWithFormat:@"%@ %@", changes ? @"growing" : @"reading", a.second], .isPointer = YES, .isConst = !changes}];

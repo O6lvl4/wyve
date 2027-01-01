@@ -145,16 +145,14 @@
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
 }
-/// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
+/// What a dictionary needs whose keys are numbers of this type
 - (String *)numbers:(Number)t
 {
     BOOL small = t == IntNumber || t == UInt32Number || t == ByteNumber; String *text = [self file:@"numbers.wyv"];
-    String *nearly = @"if (k == 0) { return 0; }\n    if (k >= count || keys[k] != key) { return [Wyve$NumbersTYPE one:key in:keys count:count slots:slots room:room]; }\n    ";
     String *hash = small ? @"Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; return h ^ (h >> 16);"
         : @"Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); return (h ^ (h >> 32)) & 0xFFFFFFFF;";
-    text = [text stringByReplacingOccurrencesOfString:@"FIND" withString:small ? @"" : nearly]; text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:[Numbers nameOf:t]];
-    text = [text stringByReplacingOccurrencesOfString:@"HASH" withString:hash]; text = [text stringByReplacingOccurrencesOfString:@"SAME" withString:small ? @"" : @" && keys[k] == key"];
-    return [text stringByReplacingOccurrencesOfString:@"FOUND" withString:small ? @"" : @" && keys[here] == key"];
+    text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:[Numbers nameOf:t]];
+    text = [text stringByReplacingOccurrencesOfString:@"HASH" withString:hash]; return text;
 }
 /// What `[xs sort]` needs for numbers of this type
 - (String *)sort:(String *)type
