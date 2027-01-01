@@ -18,7 +18,7 @@
 @end
 int main(void)
 {
-    Box *x = [[Box alloc] init]; MutableArray<int> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInteger r = 7; int wrong = 0;
+    Box *x = [[Box alloc] init]; MutableArray<int> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; UInt64 r = 7; int wrong = 0;
     for (int step = 0; step < 30000; step++) {
         @autoreleasepool {
             r = (r * 1103515245 + 12345) & 2147483647; int k = (int)((r >> 8) % 300) - 150; int v = (int)((r >> 4) % 3); UInteger at = keys.count;
