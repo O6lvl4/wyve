@@ -1,0 +1,53 @@
+# In a block, `sortUsingComparator:` of an array that stands in a dictionary, and of a row of strings (#593)
+== begins
+@interface Ball : Struct
+@property int k;
+@end
+@implementation Ball
+@end
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    void (^go)(String *) = ^(String *key) {
+        MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; d[@"k"] = @[@3, @1, @2]; d[@"m"] = @[@9, @8];
+        [d[@"k"] sortUsingComparator:^(int a, int b) { return a < b ? -1 : a > b ? 1 : 0; }]; Log(@"%d %d %d, %d", d[@"k"][0], d[@"k"][1], d[@"k"][2], d[@"m"][0]);
+        [d[key] sortUsingComparator:^(int a, int b) { return a < b ? -1 : a > b ? 1 : 0; }]; Log(@"%d %zu", d[@"m"][0], d.count);
+        for (String *x in d.allKeys) { [d[x] sortUsingComparator:^(int a, int b) { return b - a; }]; } Log(@"%d %d", d[@"k"][0], d[@"m"][0]);
+    };
+    go(@"m"); go(@"m");
+-- gives
+1 2 3, 9
+8 2
+3 9
+1 2 3, 9
+8 2
+3 9
+== run 0 b.wyv
+    void (^go)(void) = ^{
+        MutableDictionary<String *, MutableArray<String *> *> *d = [MutableDictionary dictionary]; d[@"k"] = @[@"b", @"a", @"c"]; [d[@"k"] sortUsingComparator:^(String *a, String *b) { return [a compare:b]; }]; Log(@"%@ %@ %@", d[@"k"][0], d[@"k"][1], d[@"k"][2]);
+        MutableArray<MutableArray<String *> *> *g = [MutableArray array]; [g addObject:@[@"y", @"x"]]; [g addObject:@[@"b", @"a"]];
+        for (UInteger i = 0; i < g.count; i++) { [g[i] sortUsingComparator:^(String *a, String *b) { return [a compare:b]; }]; } Log(@"%@ %@ %@ %@", g[0][0], g[0][1], g[1][0], g[1][1]);
+        [g[0] addObject:@"w"]; [g[0] sort]; Log(@"%@ %zu", g[0][0], g[0].count);
+    };
+    go();
+-- gives
+a b c
+x y a b
+w 3
+== run 0 c.wyv
+    void (^go)(void) = ^{
+        MutableDictionary<String *, MutableArray<Ball> *> *d = [MutableDictionary dictionary]; [d[@"k"] addObject:(Ball){.k = 5}]; [d[@"k"] addObject:(Ball){.k = 4}];
+        [d[@"k"] sortUsingComparator:^(Ball a, Ball b) { return a.k - b.k; }]; Log(@"%d %d", d[@"k"][0].k, d[@"k"][1].k);
+    };
+    go();
+-- gives
+4 5
+== check 1 d.wyv
+    void (^go)(void) = ^{ MutableDictionary<String *, Array<int> *> *d = [MutableDictionary dictionary]; d[@"k"] = @[@3, @1]; [d[@"k"] sortUsingComparator:^(int a, int b) { return a < b ? -1 : a > b ? 1 : 0; }]; };
+    go();
+-- gives
+error: `sortUsingComparator:` of `dictionary Array<int>` takes no block
+  --> @/d.wyv:8
