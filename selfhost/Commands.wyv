@@ -52,6 +52,8 @@
 @property BOOL isProgram;
 @property BOOL isBare;
 @property BOOL hasHeap;
+/// `-Oz`: the smallest program, also where that is slower
+@property BOOL isSmallest;
 /// `wasm32-wasip1`, a Cortex-M, or an empty text for this machine
 @property (copy) String *target;
 /// The libraries of C go into the program, on Linux: it starts faster, and needs none where it runs.
@@ -162,7 +164,7 @@
 - (instancetype)init { self.name = @""; self.path = @""; self.only = @""; self.to = @""; self.listed = @""; self.target = @""; self.given = [MutableArray array]; self.texts = [MutableArray array]; self.askers = [MutableArray array]; return self; }
 + (String *)usage
 {
-    return @"usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec build <file.wyv> --dependencies <out.d> …: also which files it is made of, as `make` reads it\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec bind <header.h> [--link library] [--null function,…] [--text function,…] [--during function,…] [-o out.wyv] [-- -I folder …]\n       wyvec bind <header.hpp> [--cpp] [--link library,…] [--owned class,…] -o out.wyv [-- -I folder …]\n       wyvec bind <file.rs> [--link library,…] [--in crate::module] -o out.wyv\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors\n";
+    return @"usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 [-Oz] -o <out.ll>\n       wyvec build <file.wyv> --dependencies <out.d> …: also which files it is made of, as `make` reads it\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec bind <header.h> [--link library] [--null function,…] [--text function,…] [--during function,…] [-o out.wyv] [-- -I folder …]\n       wyvec bind <header.hpp> [--cpp] [--link library,…] [--owned class,…] -o out.wyv [-- -I folder …]\n       wyvec bind <file.rs> [--link library,…] [--in crate::module] -o out.wyv\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors\n";
 }
 + (int)startWith:(Array<String *> *)all
 {
@@ -315,6 +317,7 @@
         else if (isBuild && [x isEqualToString:@"--dependencies"]) { if (k == n) { return NO; } self.listed = all[k]; k += 1; }
         else if (isBuild && [x isEqualToString:@"--program"]) { self.isProgram = YES; }
         else if (isBuild && [x isEqualToString:@"--bare"]) { self.isBare = YES; }
+        else if (isBuild && [x isEqualToString:@"-Oz"]) { self.isSmallest = YES; }
         else if (isBuild && self.isBare && [x isEqualToString:@"--heap"]) { self.hasHeap = YES; }
         else if ((isBuild || isCheck) && [x isEqualToString:@"--target"]) {
             if (k == n) { return NO; }
@@ -326,11 +329,13 @@
         else { return NO; }
     }
     BOOL needsPlace = isMade || [self.name isEqualToString:@"evidence"] || self.isProgram || self.isBare || (isBuild && self.target.length > 0);
+    // on a Mac and on Linux nothing is made smaller yet: a word that does nothing would only mislead
+    if (self.isSmallest && self.target.length == 0) { return NO; }
     return self.path.length > 0 && (!needsPlace || self.to.length > 0);
 }
 - (int)carryOut
 {
-    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isLikeClang = self.isLikeClang; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target];
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isLikeClang = self.isLikeClang; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; c.isSmallest = self.isSmallest;
     if (self.isWhole && [Host isMac]) { [Host tell:@"wyvec: `--static` is for Linux: macOS has its system library only as a shared one\n"]; return 1; }
     int known = [self again]; if (known >= 0) { return known; }
     Judged *r = [c reachAll]; self.askers = c.askers; self.read = c.files;
@@ -596,7 +601,7 @@
 }
 - (Compiler *)another
 {
-    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; return c;
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; c.isSmallest = self.isSmallest; return c;
 }
 + (Json *)hashed:(String *)path name:(String *)name
 {
@@ -776,7 +781,7 @@
 }
 - (String *)bareText:(Judged *)r assembled:(Assembled *)a text:(String *)ir
 {
-    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; Flat *p = [c readProgram]; if (!p) { return @""; }
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; c.isSmallest = self.isSmallest; Flat *p = [c readProgram]; if (!p) { return @""; }
     Alonely *w = [[Alonely alloc] init]; w.parts = a; w.target = self.target; Array<Interrupt> *each = r.checked.program.interrupts; UInt64 size = [Alonely sharedSize:p.devices]; if (size < 8) { size = 8; }
     String *text = [ir stringByAppendingString:[Alonely interrupts:each]];
     text = [text stringByReplacingOccurrencesOfString:@"@wyve_shared = internal global [4096 x i8]" withString:[String stringWithFormat:@"@wyve_shared = internal global [%llu x i8]", size]];
