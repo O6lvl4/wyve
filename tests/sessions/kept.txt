@@ -7,8 +7,8 @@ kept() { (cd cache; for f in *.o; do echo "$f $(stat -c %y $f 2> /dev/null || st
 $ . ./f.sh; gives 5; kept > first; [ $(wc -l < first) -gt 5 ] || cat first; sleep 0.1; gives 5; kept | cmp first - || echo "compiled again"
 > gives 9; kept | cut -d' ' -f1 > second; cut -d' ' -f1 first | sort > names; new=$(sort second | comm -13 names - | wc -l); [ $new -gt 0 ] && [ $new -lt $(wc -l < first) ] || echo "all or none compiled again: $new"
 > # another text under the name, as if two had the same hash, and an object that is gone
-> for f in cache/*.ll; do echo "something else" > $f; done; rm $(ls cache/*.o | head -3); gives 9
-> rm cache/*.o; gives 9; ls cache | grep -c 'tmp$'
+> rm cache/*.made; for f in cache/*.ll; do echo "something else" > $f; done; rm $(ls cache/*.o | head -3); gives 9
+> rm cache/*.o cache/*.made; gives 9; ls cache | grep -c 'tmp$'
 27
 27
 31
@@ -56,3 +56,53 @@ $ types() { awk -v n=$1 -v others=$2 'BEGIN { for (k = 0; k < others; k++) print
 == the checks that `why` calls gone are not in the object file: a function with none left has no trap
 $ for f in fast find growing; do wyvec why "$REPO/tests/$f.wyv" | sed -nE 's/^\+\[([A-Za-z0-9_]+) ([^]]*)\]: a function\. .* ([0-9]+) left.*/\1_\2 \3/p' | tr ':' '_' > left; wyvec build "$REPO/tests/$f.wyv" -o a.ll; clang -O2 -S -emit-llvm -Wno-override-module -o o.ll a.ll
 > seen=0; while read -r name n; do sed -n "/^define [^@]*@$name(/,/^}/p" o.ll > body; [ -s body ] || continue; seen=$((seen + 1)); traps=$(grep -c trap body); [ $((n > 0)) = $((traps > 0)) ] || echo "$f: $name has $n left, and $traps lines with a trap"; done < left; [ $seen -ge 1 ] || echo "$f: none seen"; done
+== a program is taken from the cache if nothing has changed, and made again if anything has
+>> f.sh
+export WYVE_CACHE=$PWD/cache WYVE_CLANG=$PWD/clang; two() { printf '@interface Two\n+ (int)of:(int)x;\n@end\n@implementation Two\n+ (int)of:(int)x { return x + %s; }\n@end\n' $1 > two.wyv; }
+did() { : > log; "$@"; [ $(wc -l < log) -gt 1 ] && echo "$? made" || echo "taken"; }
+p() { wyvec exe main.wyv --quick -o p && ./p; }
+$ printf '#!/bin/sh\necho x >> %s/log\nexec clang "$@"\n' "$PWD" > clang; chmod +x clang; . ./f.sh; two 1
+> printf '#import "two.wyv"\nint main(void) { Log(@"%%d", [Two of:1]); return 0; }\n' > main.wyv; did p; cp p first; rm p; did p; cmp p first; touch two.wyv; did p
+> two 5; did p; two 1; did p; # a variable, and another option
+> WYVE_ASK=small did p; did wyvec run main.wyv; did wyvec run main.wyv
+2
+0 made
+2
+taken
+2
+taken
+6
+0 made
+2
+0 made
+2
+0 made
+2
+0 made
+2
+taken
+$ # what is kept is broken, or about something else: made again, and no word of it
+> . ./f.sh; p; for f in cache/*.made; do printf x >> $f; done; did p; for f in cache/*.made; do head -c 300 $f > cut; cat cut > $f; done; did p; did p
+2
+2
+0 made
+2
+0 made
+2
+taken
+$ # an error after a program that is kept, a package above that was not there, and a link as the place
+> . ./f.sh; echo x >> two.wyv; wyvec exe main.wyv --quick -o p 2> /dev/null; echo $?; rm two.wyv; wyvec exe main.wyv --quick -o p 2> /dev/null; echo $?; two 1; did p
+> printf '@package Above from:@"example.com/above"\n@end\n' > Package.wyv; did p; did p; rm Package.wyv; rm -f first; ln -s p l; did wyvec exe main.wyv --quick -o l; ls cache | grep -c 'tmp$'
+> WYVE_CACHE=/dev/null/none wyvec run main.wyv; WYVE_CACHE=/dev/null/none wyvec exe main.wyv --quick -o p; ./p
+1
+1
+2
+taken
+2
+0 made
+2
+0 made
+0 made
+0
+2
+2
