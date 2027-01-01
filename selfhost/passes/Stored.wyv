@@ -230,6 +230,7 @@
 - (void)passing:(Expr *)e calls:(MutableArray<Expr *> *)calls at:(MutableArray<UInteger> *)at;
 - (Expr *)withoutValues:(Expr *)e;
 - (void)looks:(Expr *)e into:(MutableArray<Expr *> *)out;
+- (void)looks:(Expr *)e new:(BOOL)skips into:(MutableArray<Expr *> *)out;
 - (BOOL)isLook:(Expr *)e;
 - (BOOL)lasts:(Expr *)e in:(Array<Stmt *> *)rest from:(UInteger)from;
 - (BOOL)isString:(String *)x in:(Array<Stmt *> *)whole;
@@ -1904,20 +1905,23 @@
     }
     return [Ways rebuilt:e parts:parts];
 }
-/// The structs that the string `e` may be a part of a string in
-- (void)looks:(Expr *)e into:(MutableArray<Expr *> *)out
+/// The structs that the string `e` may be a part of a string in, or those that are read on the way to it
+- (void)looks:(Expr *)e into:(MutableArray<Expr *> *)out { [self looks:e new:NO into:out]; }
+/// `skips`: what a method makes that always gives a new string (`Fresh.wyv`) is no part of anything.
+- (void)looks:(Expr *)e new:(BOOL)skips into:(MutableArray<Expr *> *)out
 {
+    Target *t = [self target:e];
+    if (skips && t && t.sig.gift == StringGiven && [self.sigs.fresh has:t.key]) { return; }
     if (e.kind == VarExpr || e.kind == CallExpr) { if ([self isTextAt:e.name single:YES]) { [out addObject:[Ways variable:e.name]]; } }
     if (e.kind == IndexExpr) { if ([self isTextAt:e.name single:NO]) { [out addObject:e]; } }
     if (e.kind == SendExpr) { Expr *to = e.parts[0]; if (to.kind == VarExpr || to.kind == IndexExpr) { if ([self typeOf:to].length > 0) { [out addObject:to]; } } }
-    Target *t = [self target:e];
     if (t) {
         if (t.sig.gift == StringGiven || [Stored givesBox:t.sig]) {
             if (t.this) { [out addObject:t.this]; }
             for (Expr *a in [Parts argumentsOf:e]) { if (a.kind == VarExpr || a.kind == IndexExpr) { Whose s = [self spot:a.name]; if (s.known && s.end == StructEnd) { [out addObject:a]; } } }
         }
     }
-    for (Expr *a in e.parts) { [self looks:a into:out]; }
+    for (Expr *a in e.parts) { [self looks:a new:skips into:out]; }
 }
 /// Is it a string in a struct, or a part of one?
 - (BOOL)isLook:(Expr *)e
@@ -1935,7 +1939,7 @@
 /// Does the string `e` stay what it is while the rest runs?
 - (BOOL)lasts:(Expr *)e in:(Array<Stmt *> *)rest from:(UInteger)from
 {
-    MutableArray<Expr *> *all = [MutableArray array]; [self looks:e into:all];
+    MutableArray<Expr *> *all = [MutableArray array]; [self looks:e new:YES into:all];
     for (Expr *x in all) { if (![self comesUnchanged:x in:rest from:from]) { return NO; } }
     return YES;
 }
