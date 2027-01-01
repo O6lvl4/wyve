@@ -28,7 +28,7 @@ $ for says in "const UInteger *" "UInteger *" "const UInt64 *" "const Integer *"
 + (UInt64)all:(const UInt64 *)p count:(UInteger)n;
 @end
 int main(void) { Byte b[3] = {1, 2, 3}; UInt64 w[2] = {4, 5}; return (int)(([C check:b count:3 from:5000000000] ^ [C all:w count:2]) & 3); }
-$ wyvec build a.wyv --program --target wasm32-wasip1 -o a.ll; grep -oE '^declare i64 @own.*' a.ll
+$ wyvec build a.wyv --program --target wasm32-wasip1 -o a.ll; grep -oE '^declare i64 @own.*' a.ll | sort
 declare i64 @own_all(ptr, i32)
 declare i64 @own_check(ptr, i32, i64)
 == a `Shared` and a device where an address has 32 bits
