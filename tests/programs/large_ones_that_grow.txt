@@ -1,0 +1,43 @@
+# Large arrays, texts and dictionaries that grow, in and out of pools: what is in them stays, and memory that was used before is zero again
+== run 0 a.wyv
+@interface Ball : Struct
+@property int a;
+@property double b;
+@property Byte c;
+@end
+@interface G
++ (void)fill:(MutableArray<int> *)a to:(int)n;
++ (MutableArray<int> *)made:(int)n;
++ (int)wrong:(Array<int> *)a to:(int)n;
++ (int)deep:(int)n level:(int)l into:(MutableArray<int> *)all;
++ (UInteger)zeros:(UInteger)n;
+@end
+@implementation G
++ (void)fill:(MutableArray<int> *)a to:(int)n { for (int i = (int)a.count; i < n; i++) { [a addObject:i * 3]; } }
++ (MutableArray<int> *)made:(int)n { MutableArray<int> *a = [MutableArray array]; [G fill:a to:n]; return a; }
++ (int)wrong:(Array<int> *)a to:(int)n { int w = (int)a.count == n ? 0 : 1; for (int i = 0; i < (int)a.count; i++) { if (a[(UInteger)i] != i * 3) { w += 1; } } return w; }
++ (int)deep:(int)n level:(int)l into:(MutableArray<int> *)all { if (l == 0) { return 0; } int w = 0; @autoreleasepool { MutableArray<int> *own = [MutableArray array]; [G fill:own to:n]; [G fill:all to:(int)all.count + n]; w += [G deep:n + 1000 level:l - 1 into:all]; w += [G wrong:own to:n]; [G fill:own to:n * 2]; w += [G wrong:own to:n * 2]; } return w; }
++ (UInteger)zeros:(UInteger)n { MutableArray<int> *a = [MutableArray array]; MutableArray<int> *b = [MutableArray array]; for (UInteger i = 0; i < n; i++) { [a addObject:1]; [b addObject:2]; } MutableArray<int> *z = [MutableArray arrayWithLength:n]; UInteger s = 0; for (int x in z) { s += (UInteger)x; } return s + a.count + b.count; }
+@end
+int main(void)
+{
+    // two that grow beside each other, in a pool in each round
+    MutableArray<int> *x = [MutableArray array]; MutableArray<int> *y = [MutableArray array]; MutableString *t = [MutableString string]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableArray<Ball> *balls = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
+    for (int i = 0; i < 60000; i++) { @autoreleasepool { String *s = [String stringWithFormat:@"%d", i]; [x addObject:i * 3]; if (i % 2 == 0) { [y addObject:i / 2 * 3]; } [t appendString:s]; d[s] = i; [balls addObject:(Ball){.a = i, .b = i * 0.5, .c = (Byte)(i & 255)}]; [names addObject:s]; } }
+    int w = [G wrong:x to:60000] + [G wrong:y to:30000]; for (int i = 0; i < 60000; i++) { String *s = names[(UInteger)i]; if (d[s] != i || s.integerValue != i) { w += 1; } Ball b = balls[(UInteger)i]; if (b.a != i || b.b != i * 0.5 || b.c != (Byte)(i & 255)) { w += 1; } } UInteger h = 0; for (UInteger i = 0; i < t.length; i++) { h = (h * 31 + (UInteger)t[i]) & 1048575; } Log(@"%d wrong, %zu %zu %zu", w, t.length, d.count, h);
+    // pools in pools, each with large ones, and one from outside that grows in all of them
+    MutableArray<int> *all = [MutableArray array]; int v = 0; for (int k = 0; k < 3; k++) { [all removeAllObjects]; v += [G deep:20000 level:5 into:all]; v += [G wrong:all to:(int)all.count]; } Log(@"%d wrong, %zu", v, all.count);
+    // memory that was used before is zero again
+    UInteger z = 0; for (int k = 0; k < 20; k++) { @autoreleasepool { z += [G zeros:(UInteger)(k * 3000)]; } } Log(@"%zu", z);
+    // given back, copied, sorted, cut off, and while something goes through it
+    MutableArray<int> *m = [G made:50000]; MutableArray<int> *c = [m mutableCopy]; [G fill:m to:90000]; Log(@"%d %d", [G wrong:m to:90000], [G wrong:c to:50000]); [c removeAllObjects]; [G fill:c to:70000]; int u = 0; for (int q in [m copy]) { if (q % 30000 == 0) { [m addObject:(int)m.count * 3]; u += 1; } } Log(@"%d %d %d", [G wrong:c to:70000], [G wrong:m to:90000 + u], u);
+    int g = 0; for (String *s in d.allKeys) { if (d[s] % 20000 == 0) { d[[s stringByAppendingString:@"x"]] = 1; g += 1; } } Log(@"%zu %d", d.count, g);
+    return 0;
+}
+-- gives
+0 wrong, 288890 60000 1011278
+0 wrong, 110000
+1140000
+0 0
+0 0 9
+60003 3
