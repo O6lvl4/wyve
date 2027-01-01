@@ -1,0 +1,130 @@
+# dictionaries and sets of an object given to those in a variable, which only reads them, and whether a key is there. wyvec itself stopped at the first
+== run 0 given.wyv
+@interface A : Object
+@property int k;
+@end
+@implementation A
+@end
+@interface H : Object
+@property (strong) MutableDictionary<String *, String *> *s;
+@property (strong) MutableDictionary<String *, int> *n;
+@property (strong) MutableDictionary<int, int> *b;
+@property (strong) MutableDictionary<String *, A *> *o;
+@property (strong) MutableSet<String *> *e;
+@property (strong) MutableSet<int> *i;
+@end
+@implementation H
+- (instancetype)init
+{
+    self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.b = [MutableDictionary dictionary]; self.o = [MutableDictionary dictionary]; self.e = [MutableSet set]; self.i = [MutableSet set];
+    self.s[@"a"] = @"one"; self.n[@"a"] = 1; self.b[7] = 2; self.o[@"a"] = [[A alloc] init]; [self.e addObject:@"a"]; [self.i addObject:7]; return self;
+}
+@end
+int main(void) { @autoreleasepool {
+    H *h = [[H alloc] init];
+    MutableDictionary<String *, String *> *s = [MutableDictionary dictionary]; [s addEntriesFromDictionary:h.s]; h.s[@"a"] = @"two"; Log(@"%@ %@", s[@"a"], h.s[@"a"]);
+    [s addEntriesFromDictionary:[h.s copy]]; [s addEntriesFromDictionary:[h.s mutableCopy]]; Log(@"%@ %d", s[@"a"], (int)s.count);
+    MutableDictionary<String *, int> *n = [MutableDictionary dictionary]; n[@"b"] = 5; [n addEntriesFromDictionary:h.n]; Log(@"%d %d", n[@"a"], (int)n.count);
+    MutableDictionary<int, int> *b = [MutableDictionary dictionary]; [b addEntriesFromDictionary:h.b]; b[7] += 1; Log(@"%d %d", b[7], h.b[7]);
+    MutableSet<String *> *e = [MutableSet set]; [e addObject:@"b"]; Log(@"%d%d%d", [e isSubsetOfSet:h.e], [e isEqualToSet:h.e], [e intersectsSet:h.e]);
+    [e unionSet:h.e]; Log(@"%d%d%d", [e isSubsetOfSet:h.e], [e isEqualToSet:h.e], [e intersectsSet:h.e]); [e minusSet:h.e]; Log(@"%d %d", (int)e.count, [e containsObject:@"a"]);
+    [e intersectSet:h.e]; [e unionSet:[h.e copy]]; Log(@"%d %d", (int)e.count, [e isEqualToSet:h.e]);
+    MutableSet<int> *i = [MutableSet set]; [i unionSet:h.i]; [i addObject:8]; Log(@"%d %d", (int)i.count, (int)h.i.count);
+} return 0; }
+-- gives
+one two
+two 1
+1 2
+3 2
+000
+001
+1 0
+1 1
+2 1
+== run 0 key.wyv
+@interface A : Object
+@property int k;
+@end
+@implementation A
+@end
+@interface H : Object
+@property (strong) MutableDictionary<String *, String *> *s;
+@property (strong) MutableDictionary<String *, int> *n;
+@property (strong) MutableDictionary<int, int> *b;
+@property (strong) MutableDictionary<String *, A *> *o;
+@property (strong) MutableSet<String *> *e;
+@property (strong) MutableSet<int> *i;
+@end
+@implementation H
+- (instancetype)init
+{
+    self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.b = [MutableDictionary dictionary]; self.o = [MutableDictionary dictionary]; self.e = [MutableSet set]; self.i = [MutableSet set];
+    self.s[@"a"] = @"one"; self.n[@"a"] = 1; self.b[7] = 2; self.o[@"a"] = [[A alloc] init]; [self.e addObject:@"a"]; [self.i addObject:7]; return self;
+}
+@end
+int main(void) { @autoreleasepool {
+    H *h = [[H alloc] init]; h.s[@""] = @""; h.n[@"z"] = 0; String *k = @"a";
+    Log(@"%d%d%d", [h.s containsKey:k], [h.s containsKey:@""], [h.s containsKey:@"b"]); Log(@"%d%d%d", [h.n containsKey:@"z"], [h.b containsKey:7], [h.b containsKey:0]);
+    Log(@"%d%d", [h.o containsKey:@"a"], [h.o containsKey:@"b"]); MutableDictionary<String *, A *> *o = h.o; [o removeObjectForKey:@"a"]; if (![h.o containsKey:@"a"]) { Log(@"gone"); }
+} return 0; }
+-- gives
+110
+110
+10
+gone
+== check 1 a.wyv
+@interface A : Object
+@property int k;
+@end
+@implementation A
+@end
+@interface H : Object
+@property (strong) MutableDictionary<String *, String *> *s;
+@property (strong) MutableDictionary<String *, int> *n;
+@property (strong) MutableDictionary<int, int> *b;
+@property (strong) MutableDictionary<String *, A *> *o;
+@property (strong) MutableSet<String *> *e;
+@property (strong) MutableSet<int> *i;
+@end
+@implementation H
+- (instancetype)init
+{
+    self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.b = [MutableDictionary dictionary]; self.o = [MutableDictionary dictionary]; self.e = [MutableSet set]; self.i = [MutableSet set];
+    self.s[@"a"] = @"one"; self.n[@"a"] = 1; self.b[7] = 2; self.o[@"a"] = [[A alloc] init]; [self.e addObject:@"a"]; [self.i addObject:7]; return self;
+}
+@end
+int main(void) { H *h = [[H alloc] init]; MutableDictionary<String *, int> *n = [MutableDictionary dictionary]; [n addEntriesFromDictionary:h.s]; return 0; }
+-- gives
+error: what the call returns is no dictionary with the same keys and values as `n`
+  --> @/a.wyv:21
+== check 3 b.wyv
+@interface A : Object
+@property int k;
+@end
+@implementation A
+@end
+@interface H : Object
+@property (strong) MutableDictionary<String *, String *> *s;
+@property (strong) MutableDictionary<String *, int> *n;
+@property (strong) MutableDictionary<int, int> *b;
+@property (strong) MutableDictionary<String *, A *> *o;
+@property (strong) MutableSet<String *> *e;
+@property (strong) MutableSet<int> *i;
+@end
+@implementation H
+- (instancetype)init
+{
+    self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.b = [MutableDictionary dictionary]; self.o = [MutableDictionary dictionary]; self.e = [MutableSet set]; self.i = [MutableSet set];
+    self.s[@"a"] = @"one"; self.n[@"a"] = 1; self.b[7] = 2; self.o[@"a"] = [[A alloc] init]; [self.e addObject:@"a"]; [self.i addObject:7]; return self;
+}
+@end
+@interface F
++ (void)fill:(MutableDictionary<String *, int> *)n;
+@end
+@implementation F
++ (void)fill:(MutableDictionary<String *, int> *)n { n[@"q"] = 1; }
+@end
+int main(void) { H *h = [[H alloc] init]; [F fill:h.n]; return 0; }
+-- gives
+unsupported: giving a `MutableDictionary<String *, int> *` that an object has to a method that can change it
+  --> @/b.wyv:27

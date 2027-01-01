@@ -1390,7 +1390,7 @@ A dictionary of objects is an object in the same way, `MutableDictionary<String 
 The values can be arrays, `MutableDictionary<String *, MutableArray<int> *> *`. Each of these is an object of its own: after `b.d[@"x"] = b.d[@"y"];` both keys have the same array,
 and what is added by one is there by the other. What comes from a variable is copied. `[b.d[@"z"] addObject:3];` makes the array if there is none, `b.d[@"z"].count` is 0 then, and
 `b.d[@"z"] == nil` asks whether it is there.
-There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
+There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `containsKey:`, `count`, `allKeys`, `allValues`, `copy`,
 `mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came.
 
 So can dictionaries of strings and of numbers be properties, `@property (strong) MutableDictionary<String *, String *> *headers;`. What there is no key for is `0` or an empty

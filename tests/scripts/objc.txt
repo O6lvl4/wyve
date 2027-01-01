@@ -7,3 +7,6 @@ Nothing else is passed over: what is different and not here is a mistake.
 - `hash`. Wyve has none. In Objective-C each type with an `isEqual:` gets one that is the same for all, or Foundation would not find what is equal.
 - `indexOfObject:` gives a `Result` in Wyve and `NSNotFound` in Foundation. Both are written as -1.
 - A subscript past the end, and a message to `nil`. Wyve stops at both. Foundation ends the first with an exception, and the second gives 0.
+- `length` of a string is in bytes in Wyve, and in units of UTF-16 in Foundation: it is not asked of one with `é` in it.
+- The order of what is in a dictionary or a set. Foundation promises none, so sums are compared.
+- `h.n = d;` where `d` is a dictionary of numbers or strings copies it in Wyve, and in Objective-C the copy is written out. One of objects is the same one for both in either.
