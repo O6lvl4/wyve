@@ -6,3 +6,5 @@ target/
 __pycache__/
 # the runtime of every program is source
 !selfhost/sources/*.ll
+# tests/data_bytes.wyv writes it where it runs
+/bytes.bin

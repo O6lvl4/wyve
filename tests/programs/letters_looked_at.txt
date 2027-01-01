@@ -1,0 +1,27 @@
+# A message that only looks at the letters reads a string of an object where it is, also where that string goes away meanwhile
+== run 0 a.wyv
+@interface H : Object
+@property (copy) String *text;
+@property (strong) H *next;
+- (String *)change;
+- (UInteger)all;
+@end
+@implementation H
+- (String *)change { self.text = [String stringWithFormat:@"gone %d and more of it", 7]; return @"abc"; }
+- (UInteger)all { return ([self.text containsString:@"bc"] ? 1 : 0) + [self.text indexOfString:@"c"] * 10 + (UInteger)[@"12" integerValue] * 1000; }
+@end
+int main(void)
+{
+    H *h = [[H alloc] init]; h.text = [String stringWithFormat:@"%@", @"abc"]; h.next = [[H alloc] init]; h.next.text = [String stringWithFormat:@"%d.5x", 42];
+    Log(@"%zu %zd %d %.1f %d", [h all], [h.next.text integerValue], [h.next.text intValue], [h.next.text doubleValue], [h.next.text boolValue] ? 1 : 0);
+    // what is given sets the string anew before it is looked at
+    BOOL a = [h.text containsString:[h change]]; Log(@"%d %@", a ? 1 : 0, h.text);
+    h.text = @"abcabc"; UInteger at = [h.text indexOfString:[h change]]; Log(@"%zu %@", at, h.text);
+    Array<H *> *many = @[h, h.next]; UInteger n = 0; for (H *x in many) { n += [x.text containsString:@"g"] ? 1 : 0; n += [many[1].text containsString:many[1].text] ? 10 : 0; } Log(@"%zu", n);
+    return 0;
+}
+-- gives
+12021 42 42 42.5 1
+1 gone 7 and more of it
+0 gone 7 and more of it
+21

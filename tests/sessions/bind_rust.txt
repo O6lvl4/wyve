@@ -1,0 +1,182 @@
+# a file of Rust as interfaces
+== structs, results, vectors and what panics
+>> api.rs
+//! What Wyve gets of this crate.
+use std::fmt;
+use std::sync::atomic::{AtomicI32, Ordering};
+static ALIVE: AtomicI32 = AtomicI32::new(0);
+
+/// Turns numbers up.
+#[derive(Debug)]
+pub struct Gain { by: f32, pub title: String, pub(crate) hidden: i32, pub level: Level }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Level { Low = -1, Plain, High = 7 }
+#[derive(Debug)]
+pub enum Trouble { Negative(f32), Empty }
+impl fmt::Display for Trouble { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { match self { Trouble::Negative(x) => write!(f, "{x} is below 0"), Trouble::Empty => write!(f, "nothing there") } } }
+impl Clone for Gain { fn clone(&self) -> Self { ALIVE.fetch_add(1, Ordering::SeqCst); Gain { by: self.by, title: self.title.clone(), hidden: 0, level: self.level } } }
+impl Drop for Gain { fn drop(&mut self) { ALIVE.fetch_sub(1, Ordering::SeqCst); } }
+impl Gain {
+    /// A gain that is not below 0
+    pub fn new(by: f32, title: &str) -> Result<Self, Trouble> { if by < 0.0 { return Err(Trouble::Negative(by)); } ALIVE.fetch_add(1, Ordering::SeqCst); Ok(Gain { by, title: title.to_string(), hidden: 0, level: Level::Plain }) }
+    pub fn apply(&self, xs: &mut [f32]) { for x in xs.iter_mut() { *x *= self.by } }
+    pub fn mix(&self, out: &mut [f32], input: &[f32]) { for (o, i) in out.iter_mut().zip(input) { *o += i * self.by } }
+    pub fn louder(&mut self, more: f32) -> &mut Self { self.by += more; self }
+    pub fn twice(&self) -> Gain { let mut g = self.clone(); g.by *= 2.0; g }
+    pub fn by(&self) -> f32 { self.by }
+    pub fn steps(&self, n: u16) -> Vec<f64> { (0..n).map(|i| f64::from(i) * f64::from(self.by)).collect() }
+    pub fn take(&mut self, other: &Gain) { self.by += other.by }
+    pub fn merged(self, other: Gain) -> Gain { let mut g = self.clone(); g.by += other.by; g }
+    pub fn broken(&self) -> String { "a\0b".into() }
+    fn private(&self) {}
+}
+pub struct Plain(i32);
+impl Plain { pub fn new(n: i32) -> Self { Plain(n) } pub fn n(&self) -> i32 { self.0 } pub fn eaten(self) -> i32 { self.0 } }
+pub fn alive() -> i32 { ALIVE.load(Ordering::SeqCst) }
+pub fn sum(xs: &[i32], level: Level) -> i64 { xs.iter().map(|x| i64::from(*x)).sum::<i64>() + level as i64 }
+pub fn parse(text: &str) -> Result<i32, std::num::ParseIntError> { text.trim().parse() }
+pub fn find(all: &[String], what: &str) -> Option<usize> { all.iter().position(|x| x == what) }
+pub fn words(text: &str) -> Vec<String> { text.split(' ').map(str::to_string).collect() }
+pub fn first(text: &str) -> Option<String> { text.split(' ').next().filter(|w| !w.is_empty()).map(str::to_string) }
+pub fn gains(n: i8) -> Vec<Gain> { (0..n).map(|i| Gain::new(f32::from(i), "many").unwrap()).collect() }
+pub fn total(all: &Vec<Gain>) -> f32 { all.iter().map(|g| g.by).sum() }
+pub fn save(path: &str) -> std::io::Result<()> { if path.is_empty() { Err(std::io::Error::new(std::io::ErrorKind::Other, "no path")) } else { Ok(()) } }
+pub fn level_of(x: i32) -> Level { if x > 3 { Level::High } else { Level::Low } }
+pub fn checked(x: i32) -> i32 { assert!(x >= 0, "{x} is below 0"); x }
+pub fn any<T: fmt::Debug>(x: T) -> String { format!("{x:?}") }
+pub fn with(f: impl Fn(i32) -> i32) -> i32 { f(1) }
+pub fn pair() -> (i32, i32) { (1, 2) }
+pub unsafe fn raw(p: *const i32) -> i32 { unsafe { *p } }
+pub async fn later() {}
+pub(crate) fn inner() {}
+const LETTER: char = '{'; const TEXT: &str = r#"pub fn no("}") {"#; /* pub fn neither() { /* } */ */
+#[cfg(test)]
+mod tests { use super::*; #[test] pub fn works() { assert_eq!(checked(1), 1); } }
+>> lib.rs
+mod api;
+mod sound;
+>> use.wyv
+#import "sound.wyv"
+@interface Show
++ (void)all;
+@end
+@implementation Show
++ (void)all
+{
+    Gain *g = [Gain withBy:2.0f title:@"loud"]; MutableArray<float> *xs = [MutableArray array]; for (int i = 1; i < 4; i++) { [xs addObject:(float)i]; }
+    [g apply:xs count:xs.count]; MutableArray<float> *out = [MutableArray array]; for (int i = 0; i < 3; i++) { [out addObject:1.0f]; } [g mix:out count:3 input:xs count:3]; Log(@"%g %g %@", xs[2], out[2], [g title]);
+    [g setTitle:@"new"]; [g louder:0.5f]; Gain *t = [g twice]; Gain *m = [g merged:t]; Log(@"%g %g %@ %d", [t by], [m by], [t title], [Sound alive]);
+    DoubleVector *d = [g steps:4]; MutableArray<double> *ds = [MutableArray arrayWithLength:[d count]]; [d copyTo:ds count:ds.count]; Log(@"%g %g", ds[3], [d at:1]);
+    Gain *bad = [Gain withBy:-1.0f title:@""]; if (!bad) { Log(@"no gain: %@", [Sound error]); }
+    Log(@"%d %d %lld", [g level] == LevelPlain ? 1 : 0, [Sound levelOf:9] == LevelHigh ? 1 : 0, [Sound sum:@[1, 2, 3] count:3 level:LevelLow]);
+    IntValue *n = [Sound parse:@" 42 "]; IntValue *no = [Sound parse:@"x"]; if (!no) { Log(@"%d, and %@", [n value], [Sound error]); }
+    StringVector *w = [Sound words:@"one two"]; [w add:@"日本"]; UIntegerValue *at = [Sound find:w what:@"日本"]; UIntegerValue *none = [Sound find:w what:@"six"]; Log(@"%lu %@ %lu %d [%@]", [w count], [w at:1], [at value], none ? 1 : 0, [Sound error]);
+    StringValue *f = [Sound first:@"a b"]; StringValue *e = [Sound first:@""]; Log(@"%@ %d", [f value], e ? 1 : 0);
+    GainVector *many = [Sound gains:4]; [many add:g]; Gain *last = [many at:4]; Gain *over = [many at:5]; Log(@"%g %g %d %d", [Sound total:many], [last by], over ? 1 : 0, [Sound alive]);
+    BOOL isSaved = [Sound save:@""]; Log(@"%d %@ %d", isSaved ? 1 : 0, [Sound error], [Sound save:@"x"] ? 1 : 0); Plain *p = [Plain withN:5]; Log(@"%d", [p n]);
+}
+@end
+int main(void)
+{
+    [Show all]; Log(@"%d alive", [Sound alive]); if (ProcessInfo.argumentCount < 2) { return 0; } String *how = [ProcessInfo argumentAtIndex:1]; Gain *g = [Gain withBy:1.0f title:@""];
+    if ([how isEqualToString:@"panic"]) { [Sound checked:-1]; } else if ([how isEqualToString:@"large"]) { DoubleVector *d = [g steps:70000]; Log(@"%lu", [d count]); } else if ([how isEqualToString:@"level"]) { [Sound sum:@[1] count:1 level:3]; }
+    else if ([how isEqualToString:@"same"]) { MutableArray<float> *xs = [MutableArray array]; [xs addObject:1.0f]; [g mix:xs count:1 input:xs count:1]; } else if ([how isEqualToString:@"self"]) { [g take:g]; } else { Log(@"%@", [g broken]); }
+    return 0;
+}
+>> want.txt
+6 13 loud
+5 7.5 new 3
+7.5 2.5
+no gain: -1 is below 0
+1 1 5
+42, and invalid digit found in string
+3 two 2 0 []
+a 0
+8.5 2.5 0 9
+0 no path 1
+5
+0 alive
+wyve: Rust in `checked`: -1 is below 0
+wyve: Rust in `Gain::steps`: a number does not fit the type that Rust has for it
+wyve: Rust in `sum`: there is no such member of `Level`
+wyve: Rust in `Gain::mix`: two of what it gets are the same or overlap, and it writes to one
+wyve: Rust in `Gain::take`: two of what it gets are the same or overlap, and it writes to one
+wyve: Rust in `Gain::broken`: the text that it gives has a 0 in it
+$ wyvec bind api.rs --link sound --in crate::api -o sound.wyv && wyvec check sound.wyv
+ok: 0 kernel(s), contracts verified
+$ if command -v rustc >/dev/null; then rustc --edition 2021 --crate-type staticlib --crate-name sound -D warnings -A dead_code lib.rs 2>err || cat err; LIBRARY_PATH=. wyvec exe use.wyv -o use && { ./use; for h in panic large level same self zero; do ./use $h 2>&1 >/dev/null | grep wyve:; done; } | diff want.txt - && echo same; else echo same; fi
+same
+$ sed -n '/^enum/p; /^@interface/p; /^[-+] /p; /^\/\/ Left/,$p' sound.wyv
+enum { LevelLow = -1, LevelPlain = 0, LevelHigh = 7 };
+@interface Gain : CObject
+- (void)dealloc;
+- (String *)title;
+- (void)setTitle:(String *)x;
+- (int)level;
+- (void)setLevel:(int)x;
++ (Gain *)withBy:(float)by title:(String *)title;
+- (void)apply:(float *)xs count:(UInteger)xsCount;
+- (void)mix:(float *)out count:(UInteger)outCount input:(const float *)input count:(UInteger)inputCount;
+- (void)louder:(float)more;
+- (Gain *)twice;
+- (float)by;
+- (DoubleVector *)steps:(int)n;
+- (void)take:(Gain *)other;
+- (Gain *)merged:(Gain *)other;
+- (String *)broken;
+@interface Plain : CObject
+- (void)dealloc;
++ (Plain *)withN:(int)n;
+- (int)n;
+@interface IntValue : CObject
+- (void)dealloc;
+- (int)value;
+@interface UIntegerValue : CObject
+- (void)dealloc;
+- (UInteger)value;
+@interface StringVector : CObject
+- (void)dealloc;
++ (StringVector *)make;
+- (UInteger)count;
+- (String *)at:(UInteger)i;
+- (void)add:(String *)x;
+@interface StringValue : CObject
+- (void)dealloc;
+- (String *)value;
+@interface GainVector : CObject
+- (void)dealloc;
++ (GainVector *)make;
+- (UInteger)count;
+- (Gain *)at:(UInteger)i;
+- (void)add:(Gain *)x;
+@interface DoubleVector : CObject
+- (void)dealloc;
++ (DoubleVector *)make;
+- (UInteger)count;
+- (double)at:(UInteger)i;
+- (void)copyTo:(double *)to count:(UInteger)count;
+@interface Sound : CLibrary
++ (String *)error;
++ (int)alive;
++ (Int64)sum:(const int *)xs count:(UInteger)xsCount level:(int)level;
++ (IntValue *)parse:(String *)text;
++ (UIntegerValue *)find:(StringVector *)all what:(String *)what;
++ (StringVector *)words:(String *)text;
++ (StringValue *)first:(String *)text;
++ (GainVector *)gains:(int)n;
++ (float)total:(GainVector *)all;
++ (BOOL)save:(String *)path;
++ (int)levelOf:(int)x;
++ (int)checked:(int)x;
+// Left out:
+//     Plain::eaten: it takes `self` away, which is closed here as well, and is no `Clone`
+//     any: it is for any type, `<…>`
+//     with: there is no type here for a `impl Fn(i32)->i32`
+//     pair: it gives a `(i32,i32)`
+//     raw: it is `unsafe`
+//     later: it is `async`
+$ wyvec bind api.rs -o api.wyv
+wyvec: api.rs would be written over: give another name with `-o`
+? 1
+$ mkdir -p src/deep && echo 'pub fn one() -> i32 { 1 }' > src/deep/more.rs && wyvec bind src/deep/more.rs -o One.wyv && grep -o 'crate::[a-z:]*' One.rs
+crate::deep::more::one

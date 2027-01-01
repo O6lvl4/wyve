@@ -6,19 +6,11 @@
 ; how many there are in all threads: with none, a pool that closes asks no more than that
 @wyve_pool_placed = weak_odr hidden global i64 0
 
-; before a pool closes: `s` is the state of the thread, and `cur` and `chunk` are the mark of the pool
-define weak_odr hidden void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk) nounwind alwaysinline {
-  %many = load atomic i64, ptr @wyve_pool_placed monotonic, align 8
-  %none = icmp eq i64 %many, 0
-  br i1 %none, label %done, label %some, !prof !{!"branch_weights", i32 64, i32 1}
-some:
-  call void @wyve_pool_leave_some(ptr %s, ptr %cur, ptr %chunk)
-  br label %done
-done:
-  ret void
-}
-
+; before a pool closes: see `pool_leave.ll`
 define weak_odr hidden void @wyve_pool_leave_some(ptr %s, ptr %cur, ptr %chunk) nounwind noinline {
+  %many = load atomic i64, ptr @wyve_pool_placed monotonic, align 8
+  %nothing = icmp eq i64 %many, 0
+  br i1 %nothing, label %done, label %entry
 entry:
   %l = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_places)
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2

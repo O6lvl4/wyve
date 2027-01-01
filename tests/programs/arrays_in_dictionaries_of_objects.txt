@@ -1,0 +1,184 @@
+# Arrays as the values of a dictionary that an object has: both keys have the same one after `b.d[@"b"] = b.d[@"a"]`, and adding to a key that is not there makes one
+== begins
+@interface Spot : Struct
+@property int x;
+@property String *name;
+@end
+@implementation Spot
+@end
+@interface B : Object
+@property (strong) MutableDictionary<String *, MutableArray<int> *> *d;
+@property (strong) MutableDictionary<String *, MutableArray<String *> *> *t;
+@property (strong) MutableDictionary<String *, MutableArray<Spot> *> *s;
+@property (strong) MutableArray<int> *xs;
+@property (strong) B *other;
+- (void)add:(int)v to:(String *)k;
+@end
+@implementation B
+- (instancetype)init { self.d = [MutableDictionary dictionary]; self.t = [MutableDictionary dictionary]; self.s = [MutableDictionary dictionary]; self.xs = [MutableArray array]; return self; }
+- (void)add:(int)v to:(String *)k { [self.d[k] addObject:v]; }
+@end
+int main(void) { B *b = [[B alloc] init]; [b add:3 to:@"a"]; [b add:4 to:@"a"]; [b add:5 to:@"b"];
+== ends
+return 0; }
+== run 0 missing_read.wyv
+Log(@"%zu %zu", b.d[@"no"].count, b.d.count);
+-- gives
+0 2
+== run 0 set_literal.wyv
+b.d[@"c"] = [@[@7, @8] mutableCopy]; Log(@"%d %zu", b.d[@"c"][1], b.d.count);
+-- gives
+8 3
+== run 0 set_empty.wyv
+b.d[@"c"] = [MutableArray array]; Log(@"%zu %zu", b.d[@"c"].count, b.d.count);
+-- gives
+0 3
+== run 0 set_var.wyv
+MutableArray<int> *v = [MutableArray array]; [v addObject:9]; b.d[@"c"] = v; [v addObject:1]; Log(@"%zu %zu", b.d[@"c"].count, v.count);
+-- gives
+1 2
+== run 0 to_var_copy.wyv
+MutableArray<int> *v = [b.d[@"a"] mutableCopy]; [v addObject:1]; Log(@"%zu %zu", v.count, b.d[@"a"].count);
+-- gives
+3 2
+== run 0 share.wyv
+b.d[@"b"] = b.d[@"a"]; [b.d[@"b"] addObject:1]; Log(@"%zu", b.d[@"a"].count);
+-- gives
+3
+== run 0 share_prop.wyv
+b.xs = b.d[@"a"]; [b.xs addObject:1]; Log(@"%zu", b.d[@"a"].count);
+-- gives
+3
+== run 0 from_prop.wyv
+[b.xs addObject:1]; b.d[@"x"] = b.xs; [b.xs addObject:2]; Log(@"%zu", b.d[@"x"].count);
+-- gives
+2
+== run 0 for_values.wyv
+int n = 0; for (int v in b.d[@"a"]) { n += v; } Log(@"%d", n);
+-- gives
+7
+== run 0 for_missing.wyv
+int n = 0; for (int v in b.d[@"q"]) { n += v; } Log(@"%d %zu", n, b.d.count);
+-- gives
+0 2
+== run 0 for_keys.wyv
+int n = 0; for (String *k in b.d) { for (int v in b.d[k]) { n += v; } } Log(@"%d", n);
+-- gives
+12
+== run 0 allKeys.wyv
+for (String *k in b.d.allKeys) { Log(@"%@ %zu", k, b.d[k].count); }
+-- gives
+a 2
+b 1
+== check 3 set_element.wyv
+b.d[@"a"][0] = 10; b.d[@"a"][1] += 5; Log(@"%d %d", b.d[@"a"][0], b.d[@"a"][1]);
+-- gives
+unsupported: `+=` where the array or the subscript is what a call gives
+  --> @/set_element.wyv:20
+== run 0 remove_key.wyv
+[b.d removeObjectForKey:@"a"]; Log(@"%zu %zu", b.d.count, b.d[@"a"].count);
+-- gives
+1 0
+== run 0 remove_last.wyv
+[b.d[@"a"] removeLastObject]; [b.d[@"a"] removeObjectAtIndex:0]; Log(@"%zu %zu", b.d[@"a"].count, b.d.count);
+-- gives
+0 2
+== run 0 remove_all.wyv
+[b.d removeAllObjects]; [b add:1 to:@"z"]; Log(@"%zu %d", b.d.count, b.d[@"z"][0]);
+-- gives
+1 1
+== run 0 last.wyv
+Log(@"%d %d", b.d[@"a"].lastObject, b.d[@"a"].firstObject);
+-- gives
+4 3
+== run 0 contains.wyv
+Log(@"%d %d", [b.d[@"a"] containsObject:4], [b.d[@"a"] containsObject:9]);
+-- gives
+1 0
+== run 0 containsKey.wyv
+Log(@"%d %d", b.d[@"a"] != nil, b.d[@"q"] != nil);
+-- gives
+1 0
+== run 0 if_there.wyv
+if (b.d[@"a"]) { Log(@"yes"); } if (!b.d[@"q"]) { Log(@"no"); } if (b.d[@"q"] == nil && b.d[@"a"] != b.d[@"b"]) { Log(@"right %zu", b.d.count); }
+-- gives
+yes
+no
+right 2
+== run 0 same_one.wyv
+b.d[@"c"] = b.d[@"a"]; Log(@"%d %d", b.d[@"c"] == b.d[@"a"], b.d[@"b"] == b.d[@"a"]);
+-- gives
+1 0
+== run 0 gone_object.wyv
+for (int i = 0; i < 300; i++) { @autoreleasepool { B *o = [[B alloc] init]; [o add:i to:@"k"]; if (i == 7) { b.d[@"kept"] = o.d[@"k"]; } } } Log(@"%d", b.d[@"kept"][0]);
+-- gives
+7
+== run 0 replaced.wyv
+for (int i = 0; i < 200000; i++) { b.d[@"r"] = [MutableArray array]; [b.d[@"r"] addObject:i]; } Log(@"%d %zu", b.d[@"r"][0], b.d.count);
+-- gives
+199999 3
+== check 3 sort.wyv
+b.d[@"a"][0] = 9; [b.d[@"a"] sortUsingSelector:@selector(compare:)]; Log(@"%d", b.d[@"a"][0]);
+-- gives
+unsupported: `sort` of an array that is a property of an object
+  --> @/sort.wyv:20
+== check 1 log.wyv
+Log(@"%@", b.d[@"a"]);
+-- gives
+error: `%@` shows a `MutableArray<int>` by its `- (String *)description`, and it has none
+  --> @/log.wyv:20
+== run 0 strings.wyv
+[b.t[@"k"] addObject:@"hello"]; [b.t[@"k"] addObject:[String stringWithFormat:@"%d", 5]]; Log(@"%@ %@ %zu", b.t[@"k"][0], b.t[@"k"][1], b.t[@"k"][0].length);
+-- gives
+hello 5 5
+== run 0 strings_for.wyv
+[b.t[@"k"] addObject:@"x"]; [b.t[@"k"] addObject:@"yy"]; for (String *q in b.t[@"k"]) { Log(@"%@", q); }
+-- gives
+x
+yy
+== check 3 join.wyv
+[b.t[@"k"] addObject:@"x"]; [b.t[@"k"] addObject:@"yy"]; Log(@"%@", [b.t[@"k"] componentsJoinedByString:@"-"]);
+-- gives
+unsupported: `componentsJoinedByString:` of an array that is a property of an object
+  --> @/join.wyv:20
+== run 0 structs.wyv
+[b.s[@"k"] addObject:(Spot){.x = 4, .name = @"n"}]; b.s[@"k"][0].x = 6; Log(@"%d %@", b.s[@"k"][0].x, b.s[@"k"][0].name);
+-- gives
+6 n
+== run 0 other_object.wyv
+b.other = [[B alloc] init]; b.other.d[@"q"] = b.d[@"a"]; [b add:1 to:@"a"]; Log(@"%zu", b.other.d[@"q"].count);
+-- gives
+3
+== run 0 share_dict.wyv
+b.other = [[B alloc] init]; b.other.d = b.d; [b add:1 to:@"n"]; Log(@"%zu", b.other.d.count);
+-- gives
+3
+== run stops bad_index.wyv
+Log(@"%d", b.d[@"a"][5]);
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 many.wyv
+for (int i = 0; i < 3000; i++) { [b add:i to:[String stringWithFormat:@"%d", i % 700]]; } int n = 0; for (String *k in b.d) { n += (int)b.d[k].count; } Log(@"%zu %d", b.d.count, n);
+-- gives
+702 3003
+== check 1 name_for_it.wyv
+MutableArray<int> *v = b.d[@"a"]; [v addObject:1]; Log(@"%zu", v.count);
+-- gives
+error: `v` would be a copy of an array of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
+  --> @/name_for_it.wyv:20
+== run 0 read_name.wyv
+Array<int> *v = b.d[@"a"]; Log(@"%zu %d", v.count, v[1]);
+-- gives
+2 4
+== run 0 pool.wyv
+for (int i = 0; i < 50; i++) { @autoreleasepool { [b add:i to:@"p"]; b.d[@"w"] = b.d[@"p"]; } } Log(@"%zu %d", b.d[@"w"].count, b.d[@"p"][49]);
+-- gives
+50 49
+== run 0 addObjectsFromArray.wyv
+[b.d[@"n"] addObjectsFromArray:@[@1, @2]]; [b.d[@"n"] addObjectsFromArray:b.d[@"a"]]; Log(@"%zu", b.d[@"n"].count);
+-- gives
+4
+== run 0 insert.wyv
+[b.d[@"a"] insertObject:1 atIndex:0]; Log(@"%d %zu", b.d[@"a"][0], b.d[@"a"].count);
+-- gives
+1 3

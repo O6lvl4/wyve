@@ -1,9 +1,0 @@
-#![dialect(Rust)]
-//! What of the compiler starts other programs, by calls of C: these stay outside the proofs of `wyve`.
-
-pub mod evidence;
-pub mod fetch;
-pub mod oracle;
-pub mod peak;
-pub mod system;
-pub mod why;

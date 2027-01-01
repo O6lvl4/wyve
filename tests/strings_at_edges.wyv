@@ -1,0 +1,20 @@
+// Called from strings_at_edges.c with strings that end, or begin, where no memory is.
+@interface Edges
++ (int)orderOf:(String *)a with:(String *)b;
++ (BOOL)is:(String *)a sameAs:(String *)b;
+@end
+
+@implementation Edges
+
++ (int)orderOf:(String *)a with:(String *)b
+{
+    ComparisonResult r = [a compare:b];
+    return r == OrderedAscending ? -1 : r == OrderedSame ? 0 : 1;
+}
+
++ (BOOL)is:(String *)a sameAs:(String *)b
+{
+    return [a isEqualToString:b];
+}
+
+@end

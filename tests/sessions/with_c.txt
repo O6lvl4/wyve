@@ -230,3 +230,6 @@ done
 == loops over arrays give what the plain ones give, and stop where those do
 $ wyvec lib "$REPO/tests/sweeps.wyv" -o s.o; clang -O1 -w "$REPO/tests/sweeps.c" s.o -lm -o s && ./s
 same, and stopped
+== strings at the edge of memory are told apart without a look at what lies beyond
+$ wyvec lib "$REPO/tests/strings_at_edges.wyv" -o s.o; clang -O1 -Wall "$REPO/tests/strings_at_edges.c" s.o -o s && ./s
+6018012 comparisons, 0 wrong
