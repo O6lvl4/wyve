@@ -6,11 +6,11 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2], on: [ubuntu-26.04-arm, ubuntu-24.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"; uname -s
-          for v in old new v0 v1 v2; do sed -i '/^target triple/d; /^target datalayout/d' $v.ll; clang -O3 -w -Wno-override-module $v.ll skew.c -o $v.x && ./$v.x $v; done
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
+          for h in plain small under many; do for v in selfu v3; do sed -i '/^target triple/d; /^target datalayout/d' $h-$v.ll; clang -O3 -w -Wno-override-module $h-$v.ll skew.c -o x && ./x $h-$v; done; done
