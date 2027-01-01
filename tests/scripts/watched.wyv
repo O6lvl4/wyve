@@ -101,7 +101,9 @@
         if (name.length == 0) { continue; }
         // where there is no object the program stops. Only the part with the program itself says why before that
         if ([name isEqualToString:@"Wyve$Heap_there_"] && ([l isEqualToString:@"  call void @llvm.trap()"] || [l isEqualToString:@"  call void @wyve_heap_nothing(i32 0)"])) { continue; }
-        for (UInteger i = 0; i < l.length; i++) { h = (h * 257 + (UInt64)[l characterAtIndex:i]) % 36028797018963913; }
+        // notes for LLVM at the end of a line have numbers of their own in each part
+        Array<String *> *parts = [l componentsSeparatedByString:@", !"]; String *plain = parts[0];
+        for (UInteger i = 0; i < plain.length; i++) { h = (h * 257 + (UInt64)[plain characterAtIndex:i]) % 36028797018963913; }
         if ([l isEqualToString:@"}"]) { [out appendFormat:@"%llu %@\n", h, name]; name = @""; }
     }
     return [out copy];
