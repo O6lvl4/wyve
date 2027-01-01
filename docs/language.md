@@ -1480,6 +1480,9 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
 
+An array of objects is put in order in the same way, `[nodes sortUsingComparator:^(Node *a, Node *b) { return a.key - b.key; }]`, also where it is a property, and
+`sortedArrayUsingComparator:` gives another array of the same objects. The blocks cannot have an `id<…>` as a parameter yet.
+
 Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.
 
