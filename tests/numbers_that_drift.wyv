@@ -1,0 +1,64 @@
+// Numbers that go up and down by little, and the most or the least that they reached. numbers_that_drift.c calls them.
+@interface Drifting
+@bounds(xs: n)
++ (int)steps:(const Byte *)xs count:(UInteger)n from:(int)v;
+@bounds(xs: n)
++ (Int64)balance:(const Byte *)xs count:(UInteger)n from:(Int64)v;
+@bounds(xs: n)
++ (int)low:(const Byte *)xs count:(UInteger)n from:(int)v;
+@bounds(xs: n)
++ (int)depth:(const Byte *)xs count:(UInteger)n from:(int)v;
+/// `last` has what it had before the loop in the first round, and that is no small number
+@bounds(xs: n)
++ (int)before:(const Byte *)xs count:(UInteger)n from:(int)v last:(int)last;
+/// It doubles now and then, so no question before many rounds does
+@bounds(xs: n)
++ (int)doubled:(const Byte *)xs count:(UInteger)n from:(int)v;
+@end
+
+@implementation Drifting
+
++ (int)steps:(const Byte *)xs count:(UInteger)n from:(int)v
+{
+    int most = 0;
+    for (UInteger i = 0; i < n; i++) {
+        if (xs[i] > 127) { v = v + (int)xs[i] - 127; } else { v = v - 127 + (int)xs[i]; }
+        if (v > most) { most = v; }
+    }
+    return most;
+}
+
++ (Int64)balance:(const Byte *)xs count:(UInteger)n from:(Int64)v
+{
+    Int64 most = 0;
+    for (UInteger i = 0; i < n; i++) { Int64 x = (Int64)xs[i] - 127; v += x; if (v > most) { most = v; } }
+    return most;
+}
+
++ (int)low:(const Byte *)xs count:(UInteger)n from:(int)v
+{
+    int least = 0;
+    for (UInteger i = 0; i < n; i++) { v += (int)xs[i] - 128; least = MIN(least, v); }
+    return least;
+}
+
++ (int)depth:(const Byte *)xs count:(UInteger)n from:(int)v
+{
+    int most = 0;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] == '(') { v++; most = MAX(most, v); } else if (xs[i] == ')') { v--; } }
+    return most;
+}
+
++ (int)before:(const Byte *)xs count:(UInteger)n from:(int)v last:(int)last
+{
+    for (UInteger i = 0; i < n; i++) { v = v + last; last = (int)xs[i] - 100; }
+    return v;
+}
+
++ (int)doubled:(const Byte *)xs count:(UInteger)n from:(int)v
+{
+    for (UInteger i = 0; i < n; i++) { if (xs[i] == 0) { v = v + v; } else { v = v - 1; } }
+    return v;
+}
+
+@end
