@@ -510,6 +510,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     [self line:[String stringWithFormat:@"%%.w%@ = call {%@, i1} @llvm.%@%@.with.overflow.%@(%@ %@, %@ %@)", tag, ty, sign, op, ty, ty, a, ty, b]];
     [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 1", bad, ty, tag]]; [self guard:bad tag:tag];
+    // The sum again, and that it did not go over: from the call LLVM does not see that `i + 7` is there where `i + 8 > n` was asked before
+    if ([op isEqualToString:@"add"] && [sign isEqualToString:@"u"]) { [self line:[String stringWithFormat:@"%@ = add nuw %@ %@, %@", d, ty, a, b]]; return; }
     [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 0", d, ty, tag]];
 }
 - (void)product:(String *)d of:(String *)a and:(String *)b
