@@ -80,7 +80,7 @@ define i32 @K_profit_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm"
   %.s.i64..until = alloca i64
   %.s.i32..note = alloca i32
   %.s.long..note.wide = alloca i64
-  %.s.uint..far.0 = alloca i32
+  %.s.long..far.0 = alloca i64
   %.s.i32..seen.0 = alloca i32
   %.s.i32..swept.1 = alloca i32
   store i64 %n, ptr %.s.i64.n
@@ -91,7 +91,7 @@ define i32 @K_profit_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm"
   store i64 0, ptr %.s.i64..until
   store i32 0, ptr %.s.i32..note
   store i64 0, ptr %.s.long..note.wide
-  store i32 0, ptr %.s.uint..far.0
+  store i64 0, ptr %.s.long..far.0
   store i32 0, ptr %.s.i32..seen.0
   store i32 0, ptr %.s.i32..swept.1
   br label %.L0
@@ -154,7 +154,7 @@ define i32 @K_profit_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm"
   store i64 0, ptr %.s.long..note.wide
   br label %.L18
 .L18:
-  store i32 0, ptr %.s.uint..far.0
+  store i64 0, ptr %.s.long..far.0
   br label %.L19
 .L19:
   store i32 0, ptr %.s.i32..seen.0
@@ -181,16 +181,12 @@ define i32 @K_profit_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm"
   store i32 %.r23.3, ptr %.s.i32..swept.1
   br label %.L24
 .L24:
-  %.r24.0 = load i32, ptr %.s.uint..far.0
+  %.r24.0 = load i64, ptr %.s.long..far.0
   %.r24.1 = load i32, ptr %.s.i32..swept.1
   %.r24.2 = sext i32 %.r24.1 to i64
   %.r24.3 = and i64 %.r24.2, 4294967295
-  %.o24.4 = icmp ugt i64 %.r24.3, 4294967295
-  br i1 %.o24.4, label %.trap, label %.go24.4
-.go24.4:
-  %.r24.4 = trunc i64 %.r24.3 to i32
-  %.r24.5 = call i32 @llvm.umax.i32(i32 %.r24.0, i32 %.r24.4)
-  store i32 %.r24.5, ptr %.s.uint..far.0
+  %.r24.4 = call i64 @llvm.smax.i64(i64 %.r24.0, i64 %.r24.3)
+  store i64 %.r24.4, ptr %.s.long..far.0
   br label %.L25
 .L25:
   %.r25.0 = load i32, ptr %.s.i32..seen.0
@@ -208,11 +204,13 @@ define i32 @K_profit_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm"
   br i1 %.r21.1, label %.L27, label %.L28
 .L27:
   %.r27.0 = load i32, ptr %.s.i32.best
-  %.r27.1 = load i32, ptr %.s.uint..far.0
-  %.o27.2 = icmp slt i32 %.r27.1, 0
+  %.r27.1 = load i64, ptr %.s.long..far.0
+  %.t27.2 = trunc i64 %.r27.1 to i32
+  %.x27.2 = sext i32 %.t27.2 to i64
+  %.o27.2 = icmp ne i64 %.x27.2, %.r27.1
   br i1 %.o27.2, label %.trap, label %.go27.2
 .go27.2:
-  %.r27.2 = add i32 %.r27.1, 0
+  %.r27.2 = add i32 %.t27.2, 0
   %.r27.3 = call i32 @llvm.smax.i32(i32 %.r27.0, i32 %.r27.2)
   store i32 %.r27.3, ptr %.s.i32.best
   br label %.L14
@@ -267,7 +265,7 @@ define i32 @K_profit_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm"
 declare void @llvm.trap()
 declare i32 @llvm.smin.i32(i32, i32)
 declare i32 @llvm.smax.i32(i32, i32)
-declare i32 @llvm.umax.i32(i32, i32)
+declare i64 @llvm.smax.i64(i64, i64)
 declare {i32, i1} @llvm.sadd.with.overflow.i32(i32, i32)
 declare {i32, i1} @llvm.ssub.with.overflow.i32(i32, i32)
 

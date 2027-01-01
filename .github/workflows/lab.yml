@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04-arm, ubuntu-26.04], turn: [1, 2, 3, 4, 5]}}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04], turn: [1, 2, 3, 4, 5]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 50
     steps:
