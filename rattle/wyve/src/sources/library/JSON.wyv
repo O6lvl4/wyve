@@ -176,14 +176,12 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (JSON *)wrong:(String *)reason;
 - (void)skip:(String *)s;
 - (JSON *)value:(String *)s depth:(UInteger)depth;
-// the value at `at`, in a part of the text of a source, where nothing can be wrong
-- (JSON *)known:(String *)s;
-- (void)known:(String *)s into:(JSON *)v;
 - (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(MutableArray<JSON *> *)out;
 - (JSON *)word:(String *)w in:(String *)s as:(JSON *)v;
 - (JSON *)number:(String *)s;
 - (UInteger)digits:(String *)s;
 // what is in the array or object that begins at `at`, into an empty one
+- (JSON *)inside:(String *)s into:(JSON *)v;
 - (JSON *)elements:(String *)s into:(JSON *)v depth:(UInteger)depth;
 - (JSON *)members:(String *)s into:(JSON *)v depth:(UInteger)depth;
 - (String *)string:(String *)text;
@@ -276,8 +274,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 
 @implementation JSON
 + (JSON *)null { JSON *v = [[JSON alloc] init]; v.type = JSONTypeNull; v.text = @""; return v; }
-+ (JSON *)array { JSON *v = [JSON null]; v.type = JSONTypeArray; JSONContents *in = [[JSONContents alloc] init]; in.elements = [MutableArray array]; v.inside = in; return v; }
-+ (JSON *)object { JSON *v = [JSON null]; v.type = JSONTypeObject; JSONContents *in = [[JSONContents alloc] init]; in.elements = [MutableArray arrayWithCapacity:8]; in.letters = [MutableArray arrayWithCapacity:32]; v.inside = in; return v; }
++ (JSON *)array { JSON *v = [JSON newOf:JSONTypeArray]; [v unpack]; return v; }
++ (JSON *)object { JSON *v = [JSON newOf:JSONTypeObject]; [v unpack]; return v; }
 + (JSON *)newOf:(JSONType)type { JSON *v = [JSON null]; v.type = type; v.isPacked = YES; v.inside = [[JSONContents alloc] init]; return v; }
 + (JSON *)newArray { return [JSON newOf:JSONTypeArray]; }
 + (JSON *)newObject { return [JSON newOf:JSONTypeObject]; }
@@ -338,18 +336,17 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     Wyve$JSONReader *r = [Wyve$JSONReader reader];
     UInteger number = [self part]; UInteger begin = [whole begin:number]; UInteger end = [whole end:number]; UInteger given = (UInteger)(_number >> 32); JSON *known = self; if (given > 0) { known = self.given; self.given = nil; }
     JSONContents *in = [[JSONContents alloc] init]; self.inside = in; self.number = 0; self.isLater = NO;
+    Byte first = [whole at:begin + 1]; BOOL isObject = self.type == JSONTypeObject; r.number = number + 1;
     if (end - begin > 4096) {
-        in.elements = [MutableArray arrayWithCapacity:[whole many:number]]; if (self.type == JSONTypeObject) { in.letters = [MutableArray arrayWithCapacity:32]; }
         // arrays and objects in an array are left for later, so its text is only looked at where it is: a variable for it would be a copy of all
-        Byte first = [whole at:begin + 1]; r.source = all; r.number = number + 1;
-        if (self.type == JSONTypeArray && (first == '{' || first == '[')) { [r knownIn:whole from:begin + 1 to:end - 1 into:in.elements]; }
-        else { r.at = begin; [r known:whole.text into:self]; }
+        in.elements = [MutableArray arrayWithCapacity:[whole many:number]]; r.source = all;
+        if (!isObject && (first == '{' || first == '[')) { [r knownIn:whole from:begin + 1 to:end - 1 into:in.elements]; }
+        else { if (isObject) { in.letters = [MutableArray arrayWithCapacity:32]; } r.at = begin; [r inside:whole.text into:self]; }
     } else {
         String *part = [whole from:begin to:end]; in.elements = [MutableArray arrayWithCapacity:8];
-        if (self.type == JSONTypeObject) { if (part.length < 256) { self.text = part; } else { in.letters = [MutableArray arrayWithCapacity:32]; } }
+        if (isObject) { if (part.length < 256) { self.text = part; } else { in.letters = [MutableArray arrayWithCapacity:32]; } }
         // of a small one everything is made at once, as that is less work than leaving it for later
-        if (given > 0) { r.source = all; r.before = begin; r.number = number + 1; [r known:part into:self]; }
-        else if (self.type == JSONTypeObject) { [r members:part into:self depth:0]; } else { [r elements:part into:self depth:0]; }
+        if (given > 0) { r.source = all; r.before = begin; } [r inside:part into:self];
     }
     for (UInteger i = 0; given > 0 && i < in.elements.count; i++) { JSON *one = in.elements[i]; if (one.isLater && [one part] == given - 1) { in.elements[i] = known; given = 0; } }
 }
@@ -367,8 +364,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     Result<Integer> *n = [self.text parseInteger]; if (n.ok) { return [Result value:n.value]; }
     Result<double> *x = [self.text parseDouble]; if (!x.ok) { return [Result error:WrongType]; }
     if (x.value != floor(x.value) || fabs(x.value) > 9007199254740992.0) { return [Result error:WrongType]; }
-    Result<Integer> *whole = [[String stringWithFormat:@"%.0f", x.value] parseInteger]; if (!whole.ok) { return [Result error:WrongType]; }
-    return [Result value:whole.value];
+    Int64 m = (Int64)x.value; if (m > (Int64)IntegerMax || m < (Int64)IntegerMin) { return [Result error:WrongType]; } Integer whole = (Integer)m; return [Result value:whole];
 }
 - (Result<double> *)asDouble
 {
@@ -600,7 +596,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (void)unpack
 {
     self.isPacked = NO; self.number = 0;
-    if (_inside.many == 0) { _inside.elements = [MutableArray arrayWithCapacity:8]; if (self.type == JSONTypeObject) { _inside.letters = [MutableArray arrayWithCapacity:32]; } return; }
+    if (_inside.many == 0) { _inside.elements = [MutableArray array]; if (self.type == JSONTypeObject) { _inside.letters = [MutableArray arrayWithCapacity:32]; } return; }
     [_inside.letters addObject:self.type == JSONTypeObject ? '}' : ']']; String *text = [_inside.letters Wyve$text]; _inside.letters = nil;
     // what was written here can be read
     Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return; } JSON *all = r.value; [all open]; self.inside = all.inside; self.number = all.number; self.text = all.text;
@@ -737,6 +733,12 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     [self skip:s]; if (self.at >= s.length) { return [self wrong:@"the text ends where a value is expected"]; }
     Byte c = s[self.at];
+    if (self.source != nil && (c == '{' || c == '[')) {
+        // in a part of the text of a source, what is in this one is left for later
+        UInteger k = self.number; UInteger end = [self.source.whole end:k] - self.before;
+        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:(UInt64)k of:self.source];
+        self.at = end; self.number = [self.source.whole next:k]; return later;
+    }
     if (c == '{') { return [self members:s into:[JSON object] depth:depth]; }
     if (c == '[') { return [self elements:s into:[JSON array] depth:depth]; }
     if (c == '"') { return [JSON valueWithString:[self string:s]]; }
@@ -745,26 +747,6 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (c == 'f') { return [self word:@"false" in:s as:[JSON valueWithBool:NO]]; }
     if (c == 'n') { return [self word:@"null" in:s as:[JSON null]]; }
     return [self wrong:@"a value is expected here"];
-}
-- (void)known:(String *)s into:(JSON *)v
-{
-    UInteger i = self.at + 1; UInteger n = s.length; BOOL isObject = v.type == JSONTypeObject; UInteger many = 0;
-    while (i < n) {
-        Byte d = s[i];
-        if (d == ' ' || d == ',' || d == '\n' || d == '\t' || d == '\r') { i += 1; continue; }
-        if (d == '}' || d == ']') { return; }
-        if (!isObject) { self.at = i; [v.inside.elements addObject:[self known:s]]; i = self.at; continue; }
-        UInteger j = i + 1; while (j < n && s[j] != '"' && s[j] != '\\') { j += 1; }
-        BOOL isPlain = many < 8 && j < n && s[j] == '"'; String *key = @"";
-        UInteger a = i + 1; UInteger b = j; if (isPlain) { i = j + 1; } else { self.at = i; key = [self string:s]; i = self.at; }
-        while (i < n && s[i] != ':') { i += 1; }
-        i += 1; while (i < n && (s[i] == ' ' || s[i] == '\n' || s[i] == '\t' || s[i] == '\r')) { i += 1; }
-        self.at = i; JSON *one = [self known:s]; i = self.at;
-        if (!isPlain) { [v setValue:one forKey:key]; many = v.inside.elements.count; continue; }
-        // of keys that are there more than once the last one counts, at the place of the first
-        UInteger same = [v sameAs:s from:a to:b];
-        if (same < many) { v.inside.elements[same] = one; } else { [v addKeyOf:s from:a to:b]; [v.inside.elements addObject:one]; many += 1; }
-    }
 }
 - (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(MutableArray<JSON *> *)out
 {
@@ -776,24 +758,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
             [out addObject:later]; i = [whole end:k]; self.number = [whole next:k]; continue;
         }
         UInteger j = i + 1; if (c == '"') { while ([whole at:j] != '"') { j += [whole at:j] == '\\' ? 2 : 1; } j += 1; } else { while (j < b && [whole at:j] != ',' && [whole at:j] > ' ') { j += 1; } }
-        self.at = 0; [out addObject:[self known:[whole from:i to:j]]]; i = j;
+        self.at = 0; [out addObject:[self value:[whole from:i to:j] depth:0]]; i = j;
     }
-}
-- (JSON *)known:(String *)s
-{
-    UInteger i = self.at; UInteger n = s.length; Byte c = s[i];
-    if (c == '{' || c == '[') {
-        // what is in it is left for later
-        UInteger k = self.number; UInteger end = [self.source.whole end:k] - self.before;
-        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:(UInt64)k of:self.source];
-        self.at = end; self.number = [self.source.whole next:k]; return later;
-    }
-    if (c == '"') { JSON *v = [[JSON alloc] init]; v.type = JSONTypeString; v.text = [self string:s]; return v; }
-    if (c == 't') { self.at = i + 4; return [JSON valueWithBool:YES]; }
-    if (c == 'f') { self.at = i + 5; return [JSON valueWithBool:NO]; }
-    if (c == 'n') { self.at = i + 4; return [JSON null]; }
-    UInteger j = i; while (j < n && s[j] != ',' && s[j] != '}' && s[j] != ']' && s[j] > ' ') { j += 1; }
-    self.at = j; return [JSON numberIn:s from:i to:j];
 }
 - (JSON *)word:(String *)w in:(String *)s as:(JSON *)v
 {
@@ -818,6 +784,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     }
     return [JSON numberIn:s from:start to:self.at];
 }
+- (JSON *)inside:(String *)s into:(JSON *)v { return v.type == JSONTypeObject ? [self members:s into:v depth:0] : [self elements:s into:v depth:0]; }
 - (JSON *)elements:(String *)s into:(JSON *)v depth:(UInteger)depth
 {
     if (depth >= 512) { self.isDeep = YES; return [self wrong:@"this is too deep: at most 512 arrays and objects can be in each other"]; }
@@ -888,11 +855,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (c != '\\') { i += 1; continue; }
         plain = NO; [s appendString:[text substringWithRange:MakeRange(start, i - start)]];
         Byte e = i + 1 < end ? text[i + 1] : 0; UInteger from = i; i += 2;
-        if (e == '"') { [s appendString:@"\""]; } else if (e == '\\') { [s appendString:@"\\"]; } else if (e == '/') { [s appendString:@"/"]; }
-        else if (e == 'n') { [s appendString:@"\n"]; } else if (e == 't') { [s appendString:@"\t"]; } else if (e == 'r') { [s appendString:@"\r"]; }
-        else if (e == 'b') { [s appendString:[String stringWithFormat:@"%c", 8]]; } else if (e == 'f') { [s appendString:[String stringWithFormat:@"%c", 12]]; }
-        else if (e == 'u') {
-            Integer n = [self hex:text at:i]; if (n < 0) { self.at = from; [self wrong:@"four hexadecimal digits are expected after `\\u`"]; return @""; }
+        Integer n = e == '"' || e == '\\' || e == '/' ? (Integer)e : e == 'n' ? 10 : e == 't' ? 9 : e == 'r' ? 13 : e == 'b' ? 8 : e == 'f' ? 12 : -1;
+        if (e == 'u') {
+            n = [self hex:text at:i]; if (n < 0) { self.at = from; [self wrong:@"four hexadecimal digits are expected after `\\u`"]; return @""; }
             i += 4;
             if (n >= 0xDC00 && n < 0xE000) { self.at = from; [self wrong:@"the second half of a pair is without the first"]; return @""; }
             if (n >= 0xD800 && n < 0xDC00) {
@@ -900,13 +865,13 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
                 if (m < 0xDC00 || m >= 0xE000) { self.at = from; [self wrong:@"the first half of a pair is without the second"]; return @""; }
                 n = 0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00); i += 6;
             }
-            Byte b[4]; UInteger many = 1;
-            if (n < 0x80) { b[0] = (Byte)n; }
-            else if (n < 0x800) { b[0] = (Byte)(0xC0 | n >> 6); b[1] = (Byte)(0x80 | (n & 63)); many = 2; }
-            else if (n < 0x10000) { b[0] = (Byte)(0xE0 | n >> 12); b[1] = (Byte)(0x80 | (n >> 6 & 63)); b[2] = (Byte)(0x80 | (n & 63)); many = 3; }
-            else { b[0] = (Byte)(0xF0 | n >> 18); b[1] = (Byte)(0x80 | (n >> 12 & 63)); b[2] = (Byte)(0x80 | (n >> 6 & 63)); b[3] = (Byte)(0x80 | (n & 63)); many = 4; }
-            [s appendString:[String stringWithBytes:b length:many]];
-        } else { self.at = from; [self wrong:@"there is no such escape: after `\\` comes one of \"\\/bfnrtu"]; return @""; }
+        } else if (n < 0) { self.at = from; [self wrong:@"there is no such escape: after `\\` comes one of \"\\/bfnrtu"]; return @""; }
+        Byte b[4]; UInteger many = 1;
+        if (n < 0x80) { b[0] = (Byte)n; }
+        else if (n < 0x800) { b[0] = (Byte)(0xC0 | n >> 6); b[1] = (Byte)(0x80 | (n & 63)); many = 2; }
+        else if (n < 0x10000) { b[0] = (Byte)(0xE0 | n >> 12); b[1] = (Byte)(0x80 | (n >> 6 & 63)); b[2] = (Byte)(0x80 | (n & 63)); many = 3; }
+        else { b[0] = (Byte)(0xF0 | n >> 18); b[1] = (Byte)(0x80 | (n >> 12 & 63)); b[2] = (Byte)(0x80 | (n >> 6 & 63)); b[3] = (Byte)(0x80 | (n & 63)); many = 4; }
+        [s appendString:[String stringWithBytes:b length:many]];
         start = i;
     }
     return @"";
