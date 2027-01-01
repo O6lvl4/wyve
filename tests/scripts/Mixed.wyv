@@ -13,6 +13,8 @@
 @property (strong) MutableArray<int> *equals;
 @property UInteger names;
 + (Mixed *)seed:(UInteger)seed;
+/// Nothing is in it yet
++ (Mixed *)bare:(UInteger)seed;
 /// One of the two that are in `text`, which both are made of
 + (String *)side:(BOOL)isWyve of:(String *)text;
 + (String *)names;
@@ -24,6 +26,7 @@
 - (String *)type;
 - (String *)number;
 - (String *)thing;
+- (BOOL)isUneven;
 - (void)protocol;
 /// May an array of any of the protocol be searched by what is equal? wyvec refuses that where a type takes only its own, so there it is tried just now and then
 - (BOOL)canSearch:(BOOL)isOwn;
@@ -33,9 +36,10 @@
 - (void)make;
 @end
 @implementation Mixed
-+ (Mixed *)seed:(UInteger)seed
++ (Mixed *)seed:(UInteger)seed { Mixed *m = [Mixed bare:seed]; [m make]; return m; }
++ (Mixed *)bare:(UInteger)seed
 {
-    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; [m make]; return m;
+    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; return m;
 }
 + (String *)side:(BOOL)isWyve of:(String *)text
 {
@@ -50,14 +54,14 @@
 + (String *)part:(UInteger)seed of:(String *)text
 {
     String *own = [String stringWithFormat:@"S%zu", seed]; String *t = text;
-    for (String *n in @[@"T0", @"T1", @"T2", @"Shape"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
+    for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
     t = [t stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:[String stringWithFormat:@"@interface %@Run‹¦ : NSObject›\n+ (void)go;\n@end\n@implementation %@Run\n+ (void)go { @autoreleasepool {\n    Log(@\"seed %zu\");", own, own, seed]];
     return [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} }\n@end"];
 }
 /// What stands before the one in Objective-C
 + (String *)names
 {
-    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
+    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableSet NSMutableSet\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
 }
 - (void)line:(String *)s { [self.lines addObject:s]; }
 - (String *)text { MutableString *s = [MutableString string]; for (String *l in self.lines) { [s appendString:l]; [s appendString:@"\n"]; } return [s copy]; }
@@ -75,6 +79,12 @@
     if (isOwn) { return YES; }
     for (int how in self.equals) { if (how == 2) { return [self.r in:2]; } }
     return YES;
+}
+/// Does one type say what is equal and another not? Then `a` may be equal to `b` and not `b` to `a`, and what a set of Foundation finds is up to their addresses
+- (BOOL)isUneven
+{
+    BOOL says = NO; BOOL not = NO; for (int how in self.equals) { if (how == 0) { not = YES; } else { says = YES; } }
+    return says && not;
 }
 - (void)protocol
 {
@@ -122,6 +132,7 @@
 {
     String *other = isOwn ? @"zs" : @"ys"; String *i = [self number]; UInteger what = [self.r below:13];
     if ((what == 5 || what == 11) && ![self canSearch:isOwn]) { what = what == 5 ? 6 : 10; }
+    if (what == 11 && !isOwn && [self isUneven]) { what = 10; }
     switch (what) {
         case 0: case 1: case 2: case 3: [self use:@"addObject:" line:[String stringWithFormat:@"    [%@ addObject:%@];", xs, x]]; break;
         case 4: [self use:@"insertObject:atIndex:" line:[String stringWithFormat:@"    if (%@.count >= %@) { [%@ insertObject:%@ atIndex:%@]; }", xs, i, xs, x, i]]; break;
