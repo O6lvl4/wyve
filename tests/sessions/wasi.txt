@@ -325,3 +325,33 @@ $ . ./f.sh; one() { f=$1; mkdir -p "$2/a" "$2/b"; AT=$2; cd "$2"; cp ../run.js .
 > cmp here other > /dev/null || { echo "$f"; diff here other | head -9; }; }
 > i=0; root=$PWD; for f in "$REPO"/tests/*.wyv "$REPO"/examples/*.wyv; do grep -q 'int main(' "$f" || continue; case $f in */notes.wyv|*/things.wyv) continue;; esac; case "$f" in *"${ONLY:-}"*) ;; *) continue;; esac
 > i=$((i + 1)); (one "$f" "$root/w$i" 2>&1; rm -rf "$root/w$i") & [ $((i % 4)) = 0 ] && wait; done; wait
+== a `UInt64` does not get into a `UInteger` of an object there, nor out of it into one
+>> head
+@interface P : Struct
+@property UInt64 w;
+@property UInteger n;
+@end
+@interface B : Object
+@property (strong) MutableArray<UInt64> *wides;
+@property (strong) MutableArray<UInteger> *smalls;
+@property (strong) MutableArray<P> *ps;
+@property (strong) MutableDictionary<String *, UInteger> *by;
+@property UInt64 wide;
+@property UInteger small;
+@end
+@implementation B
+@end
+>> f.sh
+says() { { cat head; echo "int main(void) { B *b = [[B alloc] init]; UInt64 w = 5000000000; $1 return 0; }"; } > a.wyv; wyvec check a.wyv --target wasm32-wasip1 2>&1 | head -1 | sed 's/^ok:.*/taken/'; }
+$ . ./f.sh; says 'b.small = w;'; says 'b.small = (UInt64)b.small;'; says 'b.small = 5000000000;'; says '[b.smalls addObject:w];'; says 'b.smalls[0] = w;'; says 'b.ps[0].n = w;'; says 'b.by[@"a"] = w;'
+error: `w` is UInt64, but UInteger is needed here
+error: this is UInt64, but UInteger is needed here
+error: `5000000000` does not fit a `UInteger`, which has 32 bits here
+error: `w` is UInt64, but UInteger is needed here
+error: `w` is UInt64, but UInteger is needed here
+error: `w` is UInt64, but UInteger is needed here
+error: `w` is UInt64, but UInteger is needed here
+$ . ./f.sh; for e in b.wide 'b.wides[0]' b.wides.lastObject b.wides.firstObject 'b.ps[0].w'; do says "UInteger z = $e;"; done | sort | uniq -c | sed 's/^ *//'
+5 error: this is UInt64, but UInteger is needed here
+$ . ./f.sh; says 'b.wide = 5000000000; b.wide = b.small; b.small = (UInteger)b.wide; [b.wides addObject:5000000000]; b.small = b.wides.count; b.ps[0].w = b.small;'
+taken

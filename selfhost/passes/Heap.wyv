@@ -767,6 +767,7 @@
             return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"allKeys"] || [p.name isEqualToString:@"allObjects"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
         }
         Expr *e = [Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"lastObject"] ? @"last:" : @"first:" with:@[from]];
+        if ([Rows hasValues:p.by] && [[Rows heldBy:p.by] isEqualToString:@"Wyve$Wide"]) { Expr *wide = [Expr make:CastExpr of:e]; wide.type = WideNumber; e = wide; }
         return [Worth of:e type:p.holds == WeakSeat ? [Rows heldBy:p.by] : @""];
     }
     String *type = [p isObject] ? p.type : @"";
@@ -787,6 +788,8 @@
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
     if (p.holds == TextSeat) { return [Things ask:@"giveAt:offset:string:" with:@[to, at, e]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"write%@:at:offset:", [Kind wordFor:p.number]];
+    // where an address has 32 bits the check has to know which of the two the property is
+    if (self.program.narrow && p.holds == NumberSeat && (p.number == UInt64Number || p.number == WideNumber)) { Expr *own = [Expr make:CastExpr of:e]; own.type = p.number; own.number = 1; return [Things ask:how with:@[own, to, at]]; }
     return [Things ask:how with:@[e, to, at]];
 }
 /// Is an `Engine` or `id<Engine>` an `id<Named>` too?
@@ -951,7 +954,10 @@
     if ([Rows isKeyed:t] && i.kind == VarExpr && [i.name hasPrefix:@".each."]) { return [Worth of:[Ways call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:@""]; }
     if ([Rows isSet:t]) { [self wrong:@"a set has no `[…]`: `[s containsObject:x]` says whether it has one" line:line]; }
     BOOL keyed = [Rows isKeyed:t]; Expr *at = keyed ? [self plain:i line:line] : [self placeIn:i line:line];
-    return [Worth of:[Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
+    Expr *got = [Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]];
+    // the library gives all 64 bits as its own number
+    if ([Rows hasValues:t] && [[Rows heldBy:t] isEqualToString:@"Wyve$Wide"]) { got = [Expr make:CastExpr of:got]; got.type = WideNumber; }
+    return [Worth of:got type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
 }
 /// Where `field` of an element is, so that it is read alone and not with all that the element has. Empty is for a number or a string.
 - (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line
