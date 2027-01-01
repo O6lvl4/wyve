@@ -264,3 +264,35 @@ $ wyvec bind bare.h --null bare_text,bare_first,bare_chars,bare_const,bare_two,b
 //     bare_chars: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
 //     bare_const: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
 //     bare_two: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
+== a struct that is shown, and closed in one word
+>> gz.h
+#include <stddef.h>
+typedef struct gzThing_s *gzThing;
+gzThing gzopen(const char *path);
+gzThing gzreopen(gzThing file);
+int gzputs(gzThing file, const char *s);
+int gzclose(gzThing file);
+int gzclose_r(gzThing file);
+struct gzThing_s { unsigned have; unsigned char *next; };
+long gztell(gzThing file);
+size_t gzfread(void *buf, size_t size, size_t nitems, gzThing file);
+size_t gzwrite(gzThing file, const void *buf, size_t size);
+long gztell_(gzThing file);
+struct loose { char *text; };
+int loose_use(struct loose *l);
+$ wyvec bind gz.h | sed -n '/^@interface/p; /^- /p; /^+ /p; /^@bounds/p; /^\/\/  /p'
+@interface GzThing : CObject
+- (int)gzputs:(String *)s;
+- (void)dealloc;
+- (Integer)gztell;
+@bounds(buf: size)
+- (UInteger)gzwrite:(const Byte *)buf size:(UInteger)size;
+@interface Gz : CLibrary
++ (GzThing *)gzopen:(String *)path;
+//     gzreopen: it does not say whether the `struct gzThing_s` that it gives is to be closed
+//     gzclose_r: `gzclose` closes a `struct gzThing_s` already, and it would be closed twice
+//     gzfread: it does not say how long `buf` is
+//     gztell_: another one has the same name here
+//     loose_use: there is no type here for a `struct loose *`: `text` is a `char *`
+$ wyvec bind gz.h --link z -o Gz.wyv && wyvec check Gz.wyv
+ok: 0 kernel(s), contracts verified

@@ -16,6 +16,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property BOOL isConst;
 /// Of a function that is passed: `int (*)(void *, int)`
 @property String *calls;
+/// Of an object whose struct the header shows, with something in it that cannot be here: that reason, in case nothing closes it
+@property String *shown;
 @end
 
 @interface ParamOfC : Struct
@@ -43,10 +45,11 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property (copy) String *why;
 @property KindOfC gives;
 @property (copy) String *givesName;
+@property (copy) String *givesShown;
 - (instancetype)init;
 @end
 @implementation FunctionOfC
-- (instancetype)init { self.params = [MutableArray array]; self.name = @""; self.about = @""; self.why = @""; self.givesName = @""; return self; }
+- (instancetype)init { self.params = [MutableArray array]; self.name = @""; self.about = @""; self.why = @""; self.givesName = @""; self.givesShown = @""; return self; }
 @end
 
 @interface CHeader : Object
@@ -145,6 +148,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (String *)typeHere:(TypeOfC)t;
 /// The interfaces
 - (String *)written:(String *)command;
+- (void)showWhatStaysOpen;
 @end
 
 @implementation CHeader
@@ -196,10 +200,9 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         return t;
     }
     if ([base hasPrefix:@"struct "] && [self.known of:base] == 0) { t.kind = stars == 1 ? ObjectOfC : stars == 2 && !t.isConst ? PlaceOfC : AddressOfC; t.name = t.kind == AddressOfC ? [String stringWithFormat:@"there is no type here for a `%@`", said] : base; return t; }
-    if (stars == 1 && !isGiven && [base hasPrefix:@"struct "]) {
-        String *why = [self hides:base]; if (why.length == 0) { t.kind = RecordOfC; t.name = base; return t; }
-        t.kind = AddressOfC; t.name = [String stringWithFormat:@"there is no type here for a `%@`: %@", said, why]; return t;
-    }
+    // something closes `gzFile`, so nobody has to look into it
+    if (stars == 1 && [base hasPrefix:@"struct "]) { String *why = [self hides:base]; if (why.length > 0) { t.kind = ObjectOfC; t.name = base; t.shown = isGiven ? [String stringWithFormat:@"it gives a `%@`", said] : [String stringWithFormat:@"there is no type here for a `%@`: %@", said, why]; return t; } }
+    if (stars == 1 && !isGiven && [base hasPrefix:@"struct "]) { t.kind = RecordOfC; t.name = base; return t; }
     t.kind = isGiven ? OtherOfC : AddressOfC;
     if (stars == 1 && [base isEqualToString:@"char"]) {
         if (t.isConst) { t.kind = TextOfC; t.name = @"String *"; } else { t.name = isGiven ? @"it gives a `char *`, and does not say who frees it" : @"it writes to a `char *`"; }
@@ -437,7 +440,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     Json *type = [d of:@"type"]; String *said = type ? [CHeader text:type of:@"qualType"] : @"";
     // `double (const double *, size_t)`
     UInteger open = 0; while (open < said.length) { if (said[open] == '(') { break; } open += 1; }
-    TypeOfC gives = [self type:[[said substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet] isGiven:YES]; f.gives = gives.kind; f.givesName = gives.name;
+    TypeOfC gives = [self type:[[said substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet] isGiven:YES]; f.gives = gives.kind; f.givesName = gives.name; f.givesShown = gives.shown;
     if (gives.kind == OtherOfC && [self.texts containsObject:f.name] && [gives.name containsString:@"`const unsigned char *`"]) { f.gives = TextOfC; f.givesName = @"String *"; }
     if (gives.kind == ObjectOfC && gives.isConst) { f.gives = OtherOfC; f.givesName = @"what it gives is not to be closed"; }
     MutableArray<String *> *about = [MutableArray array];
@@ -461,7 +464,15 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     }
     return out;
 }
-+ (BOOL)has:(String *)name word:(Array<String *> *)words { for (String *p in [CHeader parts:name]) { if ([words containsObject:p.lowercaseString]) { return YES; } } return NO; }
++ (BOOL)has:(String *)name word:(Array<String *> *)words
+{
+    for (String *p in [CHeader parts:name]) {
+        String *low = p.lowercaseString; if ([words containsObject:low]) { return YES; }
+        // `gzclose` and `bzopen`, but not `reopen`
+        for (String *w in @[@"close", @"open"]) { if ([words containsObject:w] && [low hasSuffix:w] && low.length <= w.length + 3 && ![low hasPrefix:@"re"] && ![low hasPrefix:@"un"]) { return YES; } }
+    }
+    return NO;
+}
 + (String *)camel:(String *)name isType:(BOOL)isType
 {
     MutableString *s = [MutableString string]; BOOL isFirst = YES;
@@ -508,7 +519,14 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     for (UInteger j in @[k + 1, k == 0 ? none : k - 1]) {
         if (j >= none) { continue; }
         ParamOfC p = f.params[j]; if (p.type.kind != NumberOfC || ![p.type.name isEqualToString:@"UInteger"]) { continue; }
-        if ([@[@"n", @"len"] containsObject:p.name] || [CHeader has:p.name word:@[@"count", @"length", @"len", @"num", @"n"]] || (isOfBytes && [CHeader has:p.name word:@[@"size", @"bytes", @"nbytes", @"sz"]])) { return j; }
+        if ([@[@"n", @"len"] containsObject:p.name] || [CHeader has:p.name word:@[@"count", @"length", @"len", @"num", @"n"]] || (isOfBytes && [CHeader has:p.name word:@[@"size", @"bytes", @"nbytes", @"sz"]])) {
+            // `fread(buf, size, nitems, file)` means both together
+            for (UInteger i in @[j + 1, j == 0 ? none : j - 1]) {
+                if (i >= none || i == k) { continue; } ParamOfC q = f.params[i]; if (q.type.kind != NumberOfC || ![q.type.name isEqualToString:@"UInteger"]) { continue; }
+                if ([CHeader has:q.name word:@[@"count", @"length", @"len", @"num", @"n", @"size", @"sz", @"nitems", @"items", @"nmemb", @"members", @"nobj", @"blocks"]]) { return none; }
+            }
+            return j;
+        }
     }
     return none;
 }
@@ -590,8 +608,10 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         default: return t.name;
     }
 }
-- (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)out
+- (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)whole
 {
+    // nothing of it is written if another one has its name
+    MutableString *out = [MutableString string]; String *link = self.link;
     BOOL isMethod = tag.length > 0; BOOL closes = NO; FunctionOfC *closer = isMethod ? [self closerOf:tag] : nil; if (closer) { closes = closer == f; }
     if (f.about.length > 0) {
         // a letter may be several bytes
@@ -609,7 +629,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     MutableArray<String *> *freers = [MutableArray array]; for (String *x in self.freers) { [freers addObject:x]; } BOOL hasNull = NO; for (UInteger k = 0; k < f.params.count; k++) { if ([self isFreer:k of:f]) { [out appendFormat:@"// `%@` says how C frees what it gets: give %@, if the library makes a copy then. Never 0: C would keep where that is, which is gone after the call\n", names[k], [freers componentsJoinedByString:@" or "]]; } else if (f.params[k].type.kind == AddressOfC || (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] == f.params.count)) { hasNull = YES; } }
     if (hasNull && [self.nulls containsObject:f.name]) { [out appendString:@"// a `UInteger` that ends in `OrNull` is an address that has no type here: give 0, and nothing else\n"]; }
     for (UInteger k = 1; k < f.params.count; k++) { if ([self isContext:k of:f]) { [out appendFormat:@"@context(%@)\n", names[k - 1]]; } }
-    if (closes) { [out appendString:@"- (void)dealloc;\n\n"]; return; }
+    if (closes) { [out appendString:@"- (void)dealloc;\n\n"]; [whole appendString:out]; return; }
     TypeOfC g = [TypeOfC new]; g.kind = f.gives; g.name = f.givesName; MutableString *s = [MutableString string]; MutableString *selector = [MutableString string];
     String *first = [CHeader plain:[self bare:f.name]]; [s appendFormat:@"%@ (%@)%@", isMethod ? @"-" : @"+", [self typeHere:g], first]; [selector appendFormat:@"%@ %@", tag, first];
     for (UInteger k = isMethod ? 1 : 0; k < f.params.count; k++) {
@@ -620,11 +640,21 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         [s appendFormat:@":(%@)%@", isNull ? @"UInteger" : [self typeHere:f.params[k].type], own]; [selector appendString:@":"];
     }
     String *is = [selector copy];
-    if ([self.taken containsObject:is]) { [self.left addObject:[String stringWithFormat:@"%@: another one has the same name here", f.name]]; return; }
-    [self.taken addObject:is]; [out appendFormat:@"%@;\n\n", [s copy]];
+    if ([self.taken containsObject:is]) { [self.left addObject:[String stringWithFormat:@"%@: another one has the same name here", f.name]]; self.link = link; return; }
+    [self.taken addObject:is]; [out appendFormat:@"%@;\n\n", [s copy]]; [whole appendString:out];
+}
+/// A struct that is shown, cannot be here, and is closed by nothing is no object
+- (void)showWhatStaysOpen
+{
+    for (FunctionOfC *f in self.all) {
+        if (f.givesShown.length > 0 && f.gives == ObjectOfC) { if (![self closerOf:f.givesName]) { f.gives = OtherOfC; f.givesName = f.givesShown; } }
+        MutableArray<ParamOfC> *params = [MutableArray array]; for (ParamOfC p in f.params) { ParamOfC q = p; BOOL isOpen = NO; if (p.type.kind == ObjectOfC && p.type.shown.length > 0) { if (![self closerOf:p.type.name]) { isOpen = YES; } } if (isOpen) { q.type.kind = AddressOfC; q.type.name = p.type.shown; } [params addObject:q]; }
+        f.params = params;
+    }
 }
 - (String *)written:(String *)command
 {
+    [self showWhatStaysOpen];
     // what nearly all begin with, up to a `_`
     String *most = @""; UInteger times = 0;
     for (FunctionOfC *f in self.all) {
