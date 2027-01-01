@@ -711,6 +711,7 @@
 {
     Buffer *b = [[Buffer alloc] init]; b.name = x; b.type = t; b.count = n; [b.bytes addObjectsFromArray:bytes]; [f.buffers addObject:b];
     [self.seen addSized:x type:t fixed:isConst alone:!isConst];
+    if (n.kind == LitVal) { Count c = [Count new]; c.name = x; c.count = n.bits; [self.seen.sizes addObject:c]; }
 }
 /// All arrays stand first by now, and each is filled where it was declared.
 - (void)tables:(Array<Stmt *> *)body function:(Fun *)f out:(MutableArray<Stmt *> *)out

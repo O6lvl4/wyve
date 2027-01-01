@@ -188,9 +188,11 @@
         String *x = [self name:@"a parameter name"]; [self expect:@":"];
         [names addObject:x];
         if ([what isEqualToString:@"bounds"]) {
-            // `n`, or `m * n` for a matrix
-            NamePair p = [NamePair new]; p.first = x; p.second = [self name:@"a length parameter"];
-            if ([self took:@"*"]) { p.second = [String stringWithFormat:@"%@*%@", p.second, [self name:@"a length parameter"]]; }
+            // `n`, or `m * n` for a matrix, or a number that is known
+            NamePair p = [NamePair new]; p.first = x; BOOL isKnown = [self ahead:0].kind == IntToken;
+            p.second = isKnown ? [String stringWithFormat:@"%llu", [self count:@"a number of elements"]] : [self name:@"a length parameter"];
+            if (isKnown && ([p.second isEqualToString:@"0"] || p.second.length > 13)) { [self wrong:[String stringWithFormat:@"an array of `%@` elements: say a number from 1 on, or a parameter", p.second] line:line]; }
+            if (!isKnown && [self took:@"*"]) { p.second = [String stringWithFormat:@"%@*%@", p.second, [self name:@"a length parameter"]]; }
             [c.bounds addObject:p];
         } else {
             BOOL aligns = [what isEqualToString:@"align"]; Count n = [Count new]; n.name = x; n.count = [self count:aligns ? @"a number of bytes" : @"a number"];

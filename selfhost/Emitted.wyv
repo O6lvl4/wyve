@@ -301,7 +301,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 + (String *)length:(String *)n
 {
-    if ([n isEqualToString:@"1"]) { return n; }
+    if ([Spelled isNumber:n]) { return n; }
     UInteger at = [Spelled product:n];
     return at == 0 ? [@"%" stringByAppendingString:n] : [String stringWithFormat:@"%%.size.%@.%@", [n substringToIndex:at], [n substringFromIndex:at + 1]];
 }
@@ -858,7 +858,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (star > 0) {
             String *a = [self given:[n substringToIndex:star] number:YES of:c in:given]; String *b = [self given:[n substringFromIndex:star + 1] number:YES of:c in:given];
             n = [@"%.k" stringByAppendingString:tag]; [self product:n of:a and:b];
-        } else if (![n isEqualToString:@"1"]) { n = [self given:n number:YES of:c in:given]; }
+        } else if (![Spelled isNumber:n]) { n = [self given:n number:YES of:c in:given]; }
         // a struct is passed as so many arrays of one element: what the numbers say by themselves is not asked
         BOOL known = [Spelled isNumber:off];
         if (known && [Spelled isNumber:n] && [Spelled isNumber:length]) {
