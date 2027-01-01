@@ -1,0 +1,34 @@
+# the least and the most of what is worked out from each number stop where that does not fit, also where every number is looked at three times
+== begins
+@interface K
+@bounds(xs: n)
++ (int)least:(const int *)xs count:(UInteger)n from:(int)l;
+@bounds(xs: n)
++ (int)most:(const int *)xs count:(UInteger)n from:(int)m;
+@end
+@implementation K
++ (int)least:(const int *)xs count:(UInteger)n from:(int)l { for (UInteger i = 0; i < n; i++) { if (xs[i] < 200 || xs[i] > 240) { l = MIN(l, xs[i] - 1000); } } return l; }
++ (int)most:(const int *)xs count:(UInteger)n from:(int)m { for (UInteger i = 0; i < n; i++) { if (xs[i] < 200 || xs[i] > 240) { m = MAX(xs[i] * 3, m); } } return m; }
+@end
+int main(void)
+{
+    int xs[400]; for (int i = 0; i < 400; i++) { xs[i] = i % 90 - 40; }
+    Log(@"%d %d", [K least:xs count:400 from:7], [K most:xs count:400 from:7]);
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    xs[300] = INT_MIN + 1000; xs[301] = INT_MAX / 3; Log(@"%d %d", [K least:xs count:400 from:7], [K most:xs count:300 from:7]);
+-- gives
+-1040 147
+-2147483648 147
+== run stops a.wyv
+    xs[300] = INT_MIN + 999; Log(@"%d", [K least:xs count:400 from:7]);
+-- gives
+-1040 147
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+    xs[399] = INT_MAX / 3 + 1; Log(@"%d", [K most:xs count:400 from:7]);
+-- gives
+-1040 147
+wyvec: the program was stopped by one of its run-time checks
