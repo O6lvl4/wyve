@@ -166,6 +166,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 
 @interface Wyve$JSONWriter
 + (void)write:(JSON *)v options:(int)options depth:(UInteger)depth into:(MutableString *)out;
+// an object, by the order of its keys
++ (void)sorted:(JSON *)v options:(int)options depth:(UInteger)depth into:(MutableString *)out;
 + (void)line:(UInteger)depth into:(MutableString *)out;
 + (void)quote:(String *)s into:(MutableString *)out;
 + (UInteger)letterOf:(String *)s at:(UInteger)i;
@@ -826,6 +828,20 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     }
     [out appendString:[s substringWithRange:MakeRange(start, i - start)]]; [out appendString:@"\""];
 }
++ (void)sorted:(JSON *)v options:(int)options depth:(UInteger)depth into:(MutableString *)out
+{
+    BOOL pretty = (options & JSONWritingPrettyPrinted) != 0; MutableArray<String *> *keys = [MutableArray array];
+    for (String *k in [v allKeys]) { [keys addObject:k]; } [keys sortUsingSelector:@selector(compare:)];
+    [out appendString:@"{"];
+    for (UInteger i = 0; i < keys.count; i++) {
+        if (i > 0) { [out appendString:@","]; }
+        if (pretty) { [Wyve$JSONWriter line:depth + 1 into:out]; }
+        [Wyve$JSONWriter quote:keys[i] into:out]; [out appendString:pretty ? @": " : @":"];
+        [Wyve$JSONWriter write:v.inside.elements[[v place:keys[i]]] options:options depth:depth + 1 into:out];
+    }
+    if (pretty) { [Wyve$JSONWriter line:depth into:out]; }
+    [out appendString:@"}"];
+}
 + (void)write:(JSON *)v options:(int)options depth:(UInteger)depth into:(MutableString *)out
 {
     if (v.type == JSONTypeNull) { [out appendString:@"null"]; return; }
@@ -836,15 +852,15 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (n == 0) { [out appendString:isObject ? @"{}" : @"[]"]; return; }
     // one that is in itself would never end
     if (depth >= 1024) { [out appendString:@"null"]; return; }
-    BOOL pretty = (options & JSONWritingPrettyPrinted) != 0; BOOL isSorted = isObject && (options & JSONWritingSortedKeys) != 0; MutableArray<String *> *keys = [MutableArray array];
-    if (isSorted) { for (String *k in [v allKeys]) { [keys addObject:k]; } [keys sortUsingSelector:@selector(compare:)]; }
+    BOOL pretty = (options & JSONWritingPrettyPrinted) != 0;
+    // only these need a list of the keys
+    if (isObject && (options & JSONWritingSortedKeys) != 0) { [Wyve$JSONWriter sorted:v options:options depth:depth into:out]; return; }
     [out appendString:isObject ? @"{" : @"["];
     for (UInteger i = 0; i < n; i++) {
         if (i > 0) { [out appendString:@","]; }
         if (pretty) { [Wyve$JSONWriter line:depth + 1 into:out]; }
-        UInteger at = i;
-        if (isObject) { if (isSorted) { [Wyve$JSONWriter quote:keys[i] into:out]; } else { [v writeKey:i into:out]; } [out appendString:pretty ? @": " : @":"]; if (isSorted) { at = [v place:keys[i]]; } }
-        [Wyve$JSONWriter write:v.inside.elements[at] options:options depth:depth + 1 into:out];
+        if (isObject) { [v writeKey:i into:out]; [out appendString:pretty ? @": " : @":"]; }
+        [Wyve$JSONWriter write:v.inside.elements[i] options:options depth:depth + 1 into:out];
     }
     if (pretty) { [Wyve$JSONWriter line:depth into:out]; }
     [out appendString:isObject ? @"}" : @"]"];
