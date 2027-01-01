@@ -14988,11 +14988,11 @@ a 3 few
 //////// aimed-surface.txt 48 0
 yes
 //////// aimed-surface.txt 49 1
-error: a string cannot be used here
+error: give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and to choose first would change the order in which things happen
   --> @/a.wyv:54
-//////// aimed-surface.txt 50 1
-error: a string cannot be used here
-  --> @/a.wyv:54
+//////// aimed-surface.txt 50 0
+1
+yes
 //////// aimed-surface.txt 51 0
 5
 //////// aimed-surface.txt 52 0
