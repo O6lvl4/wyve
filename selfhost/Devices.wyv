@@ -57,6 +57,10 @@
 - (Reached *)register:(String *)path scope:(Scope *)scope;
 - (Reached *)sharedField:(Expr *)e scope:(Scope *)scope;
 - (Expr *)expression:(Expr *)e scope:(Scope *)scope;
+/// The register in `[Word at:place].value`, and in `[[Word at:place] setValue:3]`; nil for what is none
+- (Reached *)placed:(Expr *)e scope:(Scope *)scope;
+/// That one is set: the device gets a name first. Nil for any other statement
+- (Stmt *)setting:(Stmt *)s scope:(Scope *)scope;
 - (String *)made:(Expr *)e;
 - (String *)ownerOf:(String *)path scope:(Scope *)scope;
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
@@ -139,12 +143,43 @@
     Expr *e = [Devices ask:shared selector:[String stringWithFormat:@"read%llu:", r.bits]];
     return [Devices sized:r of:[e with:[Devices placeOf:r]]];
 }
+- (Reached *)placed:(Expr *)e scope:(Scope *)scope
+{
+    if (e.kind != SendExpr || e.parts.count > 2) { return nil; }
+    Expr *to = e.parts[0];
+    if (to.kind != CallExpr || ![to.selector isEqualToString:@"at:"] || to.parts.count != 1 || [scope knows:to.name]) { return nil; }
+    FlatDevice *d = [self device:to.name];
+    if (!d) { return nil; }
+    if (d.isShared) { return nil; }
+    for (Slot s in d.slots) {
+        BOOL fits = e.parts.count == 2 ? [[Ways setterOf:s.name] isEqualToString:e.selector] : [(([e.selector hasPrefix:@"."]) ? [e.selector substringFromIndex:1] : e.selector) isEqualToString:s.name];
+        if (fits) { return [Devices in:d named:s.name]; }
+    }
+    return nil;
+}
+- (Stmt *)setting:(Stmt *)s scope:(Scope *)scope
+{
+    if (s.kind != DoStmt) { return nil; }
+    Expr *e = s.exprs[0]; if (e.parts.count != 2) { return nil; }
+    Reached *r = [self placed:e scope:scope];
+    if (!r) { return nil; }
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line]; Stmt *new = [Stmt make:RecordStmt type:r.device.name name:@"placed$" of:e.parts[0] line:s.line];
+    [all.body addObject:new]; [all.body addObject:[Stmt set:[@"placed$." stringByAppendingString:r.name] to:e.parts[1] line:s.line]];
+    return all;
+}
 - (Expr *)expression:(Expr *)e scope:(Scope *)scope
 {
     Reached *own = [self sharedField:e scope:scope];
     if (own) {
         Expr *read = [Devices ask:YES selector:[String stringWithFormat:@"read%llu:", own.bits]];
         return [Devices sized:own of:[read with:[Devices from:[Devices ask:YES selector:@"place"] by:own.device.start + own.at]]];
+    }
+    if (e.parts.count == 1) {
+        Reached *one = [self placed:e scope:scope];
+        if (one) {
+            Expr *at = [self expression:e.parts[0].parts[0] scope:scope]; Expr *read = [Devices ask:NO selector:[String stringWithFormat:@"read%llu:", one.bits]];
+            return [Devices sized:one of:[read with:[Devices from:at by:one.at]]];
+        }
     }
     if (e.kind == VarExpr) {
         Reached *r = [self register:e.name scope:scope];
@@ -347,7 +382,8 @@
 - (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out
 {
     UInteger known = [scope count];
-    for (Stmt *s in body) {
+    for (Stmt *written in body) {
+        Stmt *named = [self setting:written scope:scope]; Stmt *s = named ? named : written;
         if ([Devices isSynchronized:s]) {
             Expr *on = s.exprs[0];
             if (on.parts.count == 1) { Expr *x = on.parts[0]; if (x.kind == VarExpr) {

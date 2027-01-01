@@ -5,6 +5,7 @@
 #import "Module.wyv"
 #import "Typed.wyv"
 #import "Looping.wyv"
+#import "Linked.wyv"
 
 @interface Wide
 + (Number)of:(Number)t;
@@ -13,6 +14,8 @@
 + (void)typed:(MutableArray<Typed> *)all;
 /// The function itself changes.
 + (void)run:(Fun *)f;
+/// The same for what has no body here, as a function of C. What was declared stays as it was: that says which ones are a `size_t`.
++ (void)declared:(Callable *)c;
 @end
 @implementation Wide
 + (Number)of:(Number)t { return t == WideNumber ? UInt64Number : t; }
@@ -27,6 +30,14 @@
 }
 + (void)values:(MutableArray<Val *> *)all { for (UInteger i = 0; i < all.count; i++) { Val *v = [Wide value:all[i]]; all[i] = v; } }
 + (void)typed:(MutableArray<Typed> *)all { for (UInteger i = 0; i < all.count; i++) { all[i].type = [Wide of:all[i].type]; } }
++ (void)declared:(Callable *)c
+{
+    c.gives = [Wide of:c.gives];
+    for (UInteger i = 0; i < c.params.count; i++) {
+        Param *p = c.params[i]; if (p.number != WideNumber) { continue; }
+        Param *q = [Param of:[p type]]; q.name = p.name; q.noalias = p.noalias; q.number = UInt64Number; c.params[i] = q;
+    }
+}
 + (void)run:(Fun *)f
 {
     for (Param *p in f.params) { p.number = [Wide of:p.number]; }

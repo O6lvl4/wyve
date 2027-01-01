@@ -127,6 +127,8 @@
 - (Expr *)bracketed;
 - (void)copied:(BOOL)changes shown:(String *)shown line:(UInteger)line;
 - (Expr *)keyed:(BOOL)changes line:(UInteger)line;
+/// The method for one of Foundation's functions on ranges, or nothing
++ (String *)ofRanges:(String *)name takes:(UInteger)many;
 - (Expr *)block:(UInteger)line;
 - (Expr *)message:(UInteger)line;
 - (Expr *)formatOf:(String *)method line:(UInteger)line;
@@ -506,6 +508,7 @@
         [self list:@")" into:e];
         if ([x isEqualToString:@"arc4random"] && e.parts.count == 0) { e.name = @"Wyve$Random"; e.selector = @"one"; return e; }
         if ([x isEqualToString:@"arc4random_uniform"] && e.parts.count == 1) { e.name = @"Wyve$Random"; e.selector = @"below:"; return e; }
+        String *ranges = [Parser ofRanges:x takes:e.parts.count]; if (ranges.length > 0) { e.name = @"Wyve$Ranges"; e.selector = ranges; }
         return [self fieldOf:e];
     }
     if ([self took:@"["]) {
@@ -598,6 +601,13 @@
     return e;
 }
 /// `^(int a, Ball b) { … }`. What it returns follows from what it is passed to, but may be said.
++ (String *)ofRanges:(String *)name takes:(UInteger)many
+{
+    if (many == 1) { return [name isEqualToString:@"MaxRange"] ? @"end:" : @""; }
+    if (many != 2) { return @""; }
+    return [name isEqualToString:@"LocationInRange"] ? @"is:in:" : [name isEqualToString:@"EqualRanges"] ? @"is:like:" : [name isEqualToString:@"UnionRange"] ? @"of:with:"
+        : [name isEqualToString:@"IntersectionRange"] ? @"of:cut:" : @"";
+}
 - (Expr *)block:(UInteger)line
 {
     [self skip:1];
