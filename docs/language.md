@@ -2067,10 +2067,10 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
-A task gets a copy of the strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`.
 
-**Not yet:** arrays as parameters and results, arrays of tasks, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+**Not yet:** arrays other than `Data` as parameters and results, arrays of tasks, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 
