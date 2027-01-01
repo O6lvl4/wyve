@@ -55,8 +55,30 @@ NI int gm(const char*a,const char*b,U n){U x=ld(a),y=ld(b),p=ld(a+8),q=ld(b+8);i
  if(n<=64)return upto64(a,b,n);U i=16;uint8x16_t w=W;for(;i+64<=n;i+=64){U m=bits(a,b,i,i+32,w);if(m)return at(a,b,i+__builtin_ctzll(m));if(i>=80)break;}
  for(;i+128<=n;i+=128)if(some(vorrq_u8(any64(a+i,b+i),any64(a+i+64,b+i+64))))break;
  for(;i+64<=n;i+=64){U m=bits(a,b,i,i+32,w);if(m)return at(a,b,i+__builtin_ctzll(m));}if(i<n){i=n-64;U m=bits(a,b,i,i+32,w);if(m)return at(a,b,i+__builtin_ctzll(m));}return 0;}
-int main(void){static char l[8192],r[8192];enum{L=4096};static U st[L],ln[L];int(*f[])(const char*,const char*,U)={sys,now_,g16,p64,m64,m128,gm};const char*N[]={"c","now","g16","p64","m64","m128","gm"};
-int S[][3]={{17,32,0},{33,64,0},{1000,1000,0},{65,130,0},{300,1000,1},{1000,1000,1}};
-for(int s=0;s<6;s++){srand(3);for(int i=0;i<8192;i++)l[i]=r[i]='a'+rand()%26;if(!S[s][2])for(int i=40;i<8192;i+=97)r[i]^=1;srand(7);for(U i=0;i<L;i++){st[i]=rand()%7000;ln[i]=S[s][0]+rand()%(S[s][1]-S[s][0]+1);}
-double best[7]={1e9,1e9,1e9,1e9,1e9,1e9,1e9};long w=0;for(int go=0;go<60;go++)for(int k=0;k<7;k++){long q=0;double t=now();for(U i=0;i<L;i++)q+=f[k](l+st[i],r+st[i],ln[i]);t=now()-t;if(t<best[k])best[k]=t;if(!k)w=q;else if(q!=w)printf("WRONG %s\n",N[k]);}
-for(int k=0;k<7;k++)printf("row %s o%d-%d%s %d\n",N[k],S[s][0],S[s][1],S[s][2]?"same":"",(int)(best[k]*1e13/L));}}
+IN uint32_t l4(const char*p){uint32_t v;memcpy(&v,p,4);return __builtin_bswap32(v);}
+IN int sign(U a,U b){return (a>b)-(a<b);}
+IN int few(const char*a,const char*b,U n){
+ if(n>=8){U x=ld(a),y=ld(b),p=ld(a+n-8),q=ld(b+n-8);int e=x==y;return ord(e?p:x,e?q:y);}
+ if(n>=4)return sign((U)l4(a)<<32|l4(a+n-4),(U)l4(b)<<32|l4(b+n-4));
+ if(!n)return 0;const uint8_t*c=(void*)a,*d=(void*)b;return sign(c[0]<<16|c[n>>1]<<8|c[n-1],d[0]<<16|d[n>>1]<<8|d[n-1]);}
+// where it is known that one differs in the 128 from i on
+NI int where(const char*a,const char*b,U i){U m=bits(a,b,i,i+32,W);if(!m){i+=64;m=bits(a,b,i,i+32,W);}return at(a,b,i+__builtin_ctzll(m));}
+IN int diff128(const char*a,const char*b,U i){return some(vorrq_u8(any64(a+i,b+i),any64(a+i+64,b+i+64)));}
+NI int many(const char*a,const char*b,U n){uint8x16_t w=W;U m=bits(a,b,16,48,w);if(m)return at(a,b,16+__builtin_ctzll(m));
+ if(n<=144){m=bits(a,b,n-64,n-32,w);return m?at(a,b,n-64+__builtin_ctzll(m)):0;}
+ m=bits(a,b,80,112,w);if(m)return at(a,b,80+__builtin_ctzll(m));
+ U i=144;for(;i+128<n;i+=128)if(diff128(a,b,i))return where(a,b,i);
+ return diff128(a,b,n-128)?where(a,b,n-128):0;}
+NI int full(const char*a,const char*b,U n){if(n<=16)return few(a,b,n);U x=ld(a),y=ld(b),p=ld(a+8),q=ld(b+8);if(x!=y||p!=q){int e=x==y;return ord(e?p:x,e?q:y);}
+ if(n<=32){x=ld(a+n-16);y=ld(b+n-16);p=ld(a+n-8);q=ld(b+n-8);int e=x==y;return ord(e?p:x,e?q:y);}
+ if(n<=64)return upto64(a,b,n);return many(a,b,n);}
+// ... and with a jump where C has one
+NI int jump(const char*a,const char*b,U n){if(n<=16){if(n>=8){U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);return ord(ld(a+n-8),ld(b+n-8));}return few(a,b,n);}U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);x=ld(a+8),y=ld(b+8);if(x!=y)return ord(x,y);
+ if(n<=32){x=ld(a+n-16);y=ld(b+n-16);U p=ld(a+n-8),q=ld(b+n-8);int e=x==y;return ord(e?p:x,e?q:y);}
+ if(n<=64)return upto64(a,b,n);return many(a,b,n);}
+NI int nowshort(const char*a,const char*b,U n){if(n>16)return vec(a,b,n,0);return few(a,b,n);}
+int main(void){static char l[8192],r[8192];enum{L=4096};static U st[L],ln[L];int(*f[])(const char*,const char*,U)={sys,nowshort,full,jump};const char*N[]={"c","now","full","jump"};
+int S[][3]={{4,7,0},{8,16,0},{4,32,0},{0,16,1},{17,32,0},{33,64,0},{1000,1000,0},{65,130,0},{300,1000,1},{1000,1000,1}};
+for(int s=0;s<10;s++){srand(3);for(int i=0;i<8192;i++)l[i]=r[i]='a'+rand()%26;if(!S[s][2])for(int i=40;i<8192;i+=97)r[i]^=1;srand(7);for(U i=0;i<L;i++){st[i]=rand()%7000;ln[i]=S[s][0]+rand()%(S[s][1]-S[s][0]+1);}
+double best[4]={1e9,1e9,1e9,1e9};long w=0;for(int go=0;go<60;go++)for(int k=0;k<4;k++){long q=0;double t=now();for(U i=0;i<L;i++)q+=f[k](l+st[i],r+st[i],ln[i]);t=now()-t;if(t<best[k])best[k]=t;if(!k)w=q;else if(q!=w)printf("WRONG %s\n",N[k]);}
+for(int k=0;k<4;k++)printf("row %s o%d-%d%s %d\n",N[k],S[s][0],S[s][1],S[s][2]?"same":"",(int)(best[k]*1e13/L));}}
