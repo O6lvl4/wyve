@@ -1,0 +1,211 @@
+# a header of C++ as interfaces
+== classes, vectors, strings and exceptions
+>> sound.hpp
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace sound {
+enum class Wave : uint8_t { Sine, Square = 4, Saw };
+struct Level { int deep = 0; };
+/// Turns numbers up.
+class Gain {
+    float by; std::string title;
+public:
+    explicit Gain(float gain, std::string name = "plain") : by(gain), title(std::move(name)) { if (gain < 0) throw std::invalid_argument("a gain is not below 0"); ++alive(); }
+    Gain(const Gain &o) : by(o.by), title(o.title) { ++alive(); }
+    ~Gain() { --alive(); }
+    static int &alive() { static int n = 0; return n; }
+    static int count() { return alive(); }
+    void apply(std::span<float> xs) const { for (float &x : xs) x *= by; }
+    float sum(std::span<const float> xs, int from = 0) const { float s = 0; for (size_t i = from; i < xs.size(); i++) s += xs[i] * by; return s; }
+    const std::string &name() const { return title; }
+    Gain &rename(const std::string &to) { title = to; return *this; }
+    std::vector<double> steps(short n) const { std::vector<double> v; for (short i = 0; i < n; i++) v.push_back(by * i); return v; }
+    int checked(int x) const { if (x < 0) throw std::out_of_range("below 0"); return x; }
+    Wave wave() const { return Wave::Saw; }
+    Gain twice() const { return Gain(by * 2, title + "2"); }
+    std::unique_ptr<Gain> half() const { return by == 0 ? nullptr : std::make_unique<Gain>(by / 2); }
+    std::string broken() const { return std::string("a\0b", 3); }
+    void fill(float *out) const;
+};
+/// Looks at numbers that are somewhere else.
+class Look {
+    const float *at; size_t n; std::string_view tag;
+public:
+    Look(const float *data, size_t count, std::string_view name) : at(data), n(count), tag(name) {}
+    float last() const { return at[n - 1]; }
+    std::string label() const { return std::string(tag); }
+    Look tail() const { return Look(at + 1, n - 1, tag); }
+};
+class Base { public: int base() const { return 7; } virtual ~Base() = default; };
+class Derived : public Base { public: Derived() = default; int own() const { return 8; } };
+class Alone { public: Alone() = default; Alone(const Alone &) = delete; int five() const { return 5; } };
+class Shape { public: virtual ~Shape() = default; virtual int sides() const = 0; };
+const Alone &alone();
+using Gains = std::vector<Gain>;
+inline Gains both(const Gain &a, const Gain &b) { return {a, b}; }
+inline int total(const std::vector<int> &xs, Wave w = Wave::Square) { int s = static_cast<int>(w); for (int x : xs) s += x; return s; }
+inline std::vector<std::string> words(const char *text) { return {text, "and", ""}; }
+inline std::string join(const std::vector<std::string> &all) { std::string s; for (auto &x : all) s += x + ";"; return s; }
+inline int deep(const Level &l) { return l.deep * 2; }
+inline double wide(unsigned short x) { return x / 2.0; }
+template <class T> T same(T x) { return x; }
+[[deprecated]] inline int old() { return 1; }
+namespace detail { inline int hidden() { return 1; } }
+}
+>> use.wyv
+#import "Sound.wyv"
+@interface Show
++ (void)all;
+@end
+@implementation Show
++ (void)all
+{
+    Gain *g = [Gain withGain:2.0f name:@"loud"]; MutableArray<float> *xs = [MutableArray array]; for (int i = 1; i < 4; i++) { [xs addObject:(float)i]; }
+    [g apply:xs count:xs.count];
+    Log(@"%g %g %@", xs[2], [g sum:xs count:xs.count from:1], [g name]);
+    [g rename:@"louder"]; Gain *t = [g twice]; Gain *h = [g half]; Log(@"%@ %@ %d", [t name], [h name], [Gain count]);
+    DoubleVector *d = [g steps:4]; MutableArray<double> *ds = [MutableArray arrayWithLength:[d count]]; [d copyTo:ds count:ds.count]; Log(@"%g %g", ds[3], [d at:1]);
+    Log(@"%d %d", [g wave] == WaveSaw ? 1 : 0, [g checked:3]);
+    Gain *bad = [Gain withGain:-1.0f]; if (!bad) { Log(@"no gain: %@", [Sound error]); } Gain *fine = [Gain withGain:0.0f]; Log(@"[%@] %@", [Sound error], [fine name]);
+    Gain *none = [fine half]; if (!none) { Log(@"no half, and no error: [%@]", [Sound error]); }
+    Derived *e = [Derived make]; Alone *a = [Alone make]; Log(@"%d %d %d", [e base], [e own], [a five]);
+    Gains *two = [Sound both:g b:t]; [two add:h]; Gain *last = [two at:2]; Gain *over = [two at:3]; Log(@"%lu %@ %d", [two count], [last name], over ? 1 : 0);
+    Array<int> *ints = @[1, 2, 3]; Log(@"%d %d", [Sound total:ints count:3], [Sound total:ints count:3 w:WaveSine]);
+    Level *level = [Level make]; [level setDeep:21]; Log(@"%d %d", [level deep], [Sound deep:level]);
+    StringVector *words = [Sound words:@"one"]; [words add:@"more"]; Log(@"%lu %@ %@ %g", [words count], [words at:0], [Sound join:words], [Sound wide:65535]);
+}
++ (float)look
+{
+    // what it looks at is gone by now, and was copied
+    Look *l;
+    @autoreleasepool { MutableArray<float> *xs = [MutableArray array]; [xs addObject:1.5f]; [xs addObject:2.5f]; l = [Look withData:xs count:xs.count name:[@"ta" stringByAppendingString:@"g"]]; xs[1] = 9.0f; }
+    Log(@"%@", [l label]); return [l last];
+}
+@end
+int main(void)
+{
+    [Show all]; Log(@"%d alive, %g", [Gain count], [Show look]);
+    if (ProcessInfo.argumentCount < 2) { return 0; }
+    Gain *g = [Gain withGain:1.0f]; String *how = [ProcessInfo argumentAtIndex:1];
+    if ([how isEqualToString:@"throw"]) { Log(@"%d", [g checked:-1]); } else if ([how isEqualToString:@"large"]) { Log(@"%g", [Sound wide:65536]); } else { Log(@"%@", [g broken]); }
+    return 0;
+}
+$ cxx=$(uname | grep -q Darwin && echo c++ || echo stdc++); wyvec bind sound.hpp --link sound,$cxx -o Sound.wyv && clang++ -std=c++20 -Wall -Werror -O2 -I. -c Sound.cpp -o sound.o && ar rcs libsound.a sound.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+6 20 loud
+louder2 plain 3
+6 2
+1 3
+no gain: a gain is not below 0
+[] plain
+no half, and no error: []
+7 8 5
+3 plain 0
+10 6
+21 42
+4 one one;and;;more; 32767.5
+tag
+0 alive, 2.5
+$ ./use throw 2>&1 >/dev/null | head -1
+wyve: C++ in `sound::Gain::checked`: below 0
+$ ./use large 2>&1 >/dev/null | head -1
+wyve: C++ in `a number`: it does not fit the type that C++ has for it
+$ ./use zero 2>&1 >/dev/null | head -1
+wyve: C++ in `sound::Gain::broken`: the text that it gives has a 0 in it
+$ sed -n '/^enum/p; /^[-+] /p; /guessed[: ]by/p; /^@bounds/p; /^\/\/ Left/,$p' Sound.wyv
+enum { WaveSine = 0, WaveSquare = 4, WaveSaw = 5 };
+- (void)dealloc;
++ (Level *)make;
+- (int)deep;
+- (void)setDeep:(int)x;
+- (void)dealloc;
++ (Gain *)withGain:(float)gain name:(String *)name;
++ (Gain *)withGain:(float)gain;
++ (int)count;
+@bounds(xs: xsCount)
+- (void)apply:(float *)xs count:(UInteger)xsCount;
+@bounds(xs: xsCount)
+- (float)sum:(const float *)xs count:(UInteger)xsCount from:(int)from;
+@bounds(xs: xsCount)
+- (float)sum:(const float *)xs count:(UInteger)xsCount;
+- (String *)name;
+- (void)rename:(String *)to;
+- (DoubleVector *)steps:(int)n;
+- (int)checked:(int)x;
+- (int)wave;
+- (Gain *)twice;
+- (Gain *)half;
+- (String *)broken;
+- (void)dealloc;
+// guessed by the names, as C++ does not say it
+@bounds(data: count)
++ (Look *)withData:(const float *)data count:(UInteger)count name:(String *)name;
+- (float)last;
+- (String *)label;
+- (void)dealloc;
++ (Base *)make;
+- (int)base;
+- (void)dealloc;
++ (Derived *)make;
+- (int)own;
+- (int)base;
+- (void)dealloc;
++ (Alone *)make;
+- (int)five;
+- (void)dealloc;
+- (int)sides;
+- (void)dealloc;
++ (Gains *)make;
+- (UInteger)count;
+- (Gain *)at:(UInteger)i;
+- (void)add:(Gain *)x;
+- (void)dealloc;
++ (StringVector *)make;
+- (UInteger)count;
+- (String *)at:(UInteger)i;
+- (void)add:(String *)x;
+- (void)dealloc;
++ (DoubleVector *)make;
+- (UInteger)count;
+- (double)at:(UInteger)i;
+@bounds(to: count)
+- (void)copyTo:(double *)to count:(UInteger)count;
++ (String *)error;
++ (String *)error2;
++ (Gains *)both:(Gain *)a b:(Gain *)b;
+@bounds(xs: xsCount)
++ (int)total:(const int *)xs count:(UInteger)xsCount w:(int)w;
+@bounds(xs: xsCount)
++ (int)total:(const int *)xs count:(UInteger)xsCount;
++ (StringVector *)words:(String *)text;
++ (String *)join:(StringVector *)all;
++ (int)deep:(Level *)l;
++ (double)wide:(int)x;
+// Left out:
+//     sound::Gain::alive: it gives a `int &`
+//     sound::Gain::fill: it does not say how long `out` is
+//     sound::Look::tail: the `sound::Look` that it gives may point to something that is gone before it
+//     sound::old: it is deprecated
+//     sound::alone: clang says: call to deleted constructor of 'sound::Alone'
+== without a namespace
+>> plain.hpp
+#include <string>
+struct Counter { int n = 0; void up(int by = 1) { n += by; } int now() const { return n; } };
+inline std::string hello(const std::string &who) { return "hello " + who; }
+inline int first(const int *xs) { return xs[0]; }
+>> use.wyv
+#import "Plain.wyv"
+int main(void) { Counter *c = [Counter make]; [c up]; [c up:5]; [c setN:[c n] + 10]; Log(@"%d %@", [c now], [Plain hello:@"you"]); return 0; }
+$ cxx=$(uname | grep -q Darwin && echo c++ || echo stdc++); wyvec bind plain.hpp --link plain,$cxx -o Plain.wyv && clang++ -std=c++20 -I. -c Plain.cpp -o plain.o && ar rcs libplain.a plain.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+16 hello you
+$ sed -n '/^\/\/ Left/,$p' Plain.wyv
+// Left out:
+//     first: it does not say how long `xs` is
+$ wyvec bind plain.hpp
+wyvec: of a header of C++ two files are made, `F.wyv` and `F.cpp`: say where with `-o F.wyv`
+? 2
