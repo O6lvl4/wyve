@@ -1317,11 +1317,14 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // "below 0"
 [gain apply:xs count:xs.count];
 ```
 
-- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. No other file is read, so what is passed has to be declared in it. `new` is `+ with…:`, or `+ make` without parameters.
+- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. What is passed has to be declared in it. Of the other files that it names, `mod display;`, only the traits are read. `new` is `+ with…:`, or `+ make` without parameters.
 - Passed are numbers, `bool`, `&str` and `String`, slices and `Vec`s of numbers, structs of the file by `&`, `&mut`, and by value if they are `Clone`, `Vec`s of `String` and of structs that are `Clone`, and an `enum` whose members hold
   nothing.
 - `Option` and `Result` of a struct or a `Vec` give `nil` for `None` and `Err`, and then `[Sound error]` says why, or is empty. Of a number or a string there is an object with a `value`: `IntValue *n = [Sound parse:text]; if (n) { … [n value] … }`.
-  `Result<(), E>` is a `BOOL`. An `E` has to be `Display`.
+  `Result<(), E>` is a `BOOL`. An `E` that is no `Display` is said as `Debug` has it.
+- A function that is passed an `Option` is there twice: `[url setQuery:@"q=1"]` is `Some`, and `[url setQueryToNone]` is `None`. If it has other parameters, the one without the `Option` is `None`, as in
+  `[text find:@"a"]` beside `[text find:@"a" from:3]`. Of more than one, all are there or none.
+- Three traits have the names of Foundation: `Display` is `description`, `PartialEq` is `isEqual:`, and `Ord` is `compare:`, which gives a `ComparisonResult`, as every function does that gives an `Ordering` of `std::cmp`.
 - **A panic** is as an `Err` where there can be one, and stops the program elsewhere. So does a number that does not fit, and a string with a 0 in it or that is no UTF-8.
 - What is `&mut` in Rust must not be anywhere else. The same array or object given twice, to a function that writes to one of them, stops the program.
 - A struct with a lifetime, as `Match<'h>`, **looks into something else**. Strings and arrays that it may look into are copied for it, and go when it is closed. An object that it may look into stays until then, too, and stops the
