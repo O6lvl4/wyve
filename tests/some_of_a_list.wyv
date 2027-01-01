@@ -1,0 +1,71 @@
+// Loops that take some of a list. What is behind the last that was taken stays as it was, also where `out` lies in what is read, or has no room for all.
+@interface SomeOf
+@bounds(xs: n, out: m)
++ (UInteger)less:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)fresh:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)where:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)halves:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)named:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)rising:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)bytes:(const Byte *)xs count:(UInteger)n into:(Byte *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@bounds(xs: n, out: m)
++ (UInteger)wide:(const Byte *)xs count:(UInteger)n into:(Int64 *)out room:(UInteger)m from:(UInteger)k than:(int)t;
+@end
+
+@implementation SomeOf
++ (UInteger)less:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < t) { out[at] = xs[i]; at++; } }
+    return at;
+}
++ (UInteger)fresh:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 0; i < n; i++) { if (i == 0 || xs[i] != xs[i - 1]) { out[at] = xs[i]; at++; } }
+    return at;
+}
++ (UInteger)where:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < t && (xs[i] & 1) == 0) { out[at] = (int)(i & 1023); at++; } }
+    return at;
+}
++ (UInteger)halves:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 1; i < n; i++) { if (xs[i] < xs[i - 1] || xs[i] == t) { out[at] = xs[i] / 2; at++; } }
+    return at;
+}
++ (UInteger)named:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 0; i < n; i++) { int x = xs[i]; int y = x ^ 5; if (y < t) { out[at] = y; at++; } }
+    return at;
+}
+// Each goes on from the one before: these have to be taken one after the other
++ (UInteger)rising:(const int *)xs count:(UInteger)n into:(int *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k; int most = t;
+    for (UInteger i = 0; i < n; i++) { most = MAX(most, xs[i]); if (xs[i] == most) { out[at] = most; at++; } }
+    return at;
+}
++ (UInteger)bytes:(const Byte *)xs count:(UInteger)n into:(Byte *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] != 32 && xs[i] < t) { out[at] = xs[i]; at++; } }
+    return at;
+}
++ (UInteger)wide:(const Byte *)xs count:(UInteger)n into:(Int64 *)out room:(UInteger)m from:(UInteger)k than:(int)t
+{
+    UInteger at = k;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < t) { out[at] = (Int64)xs[i] * 3; at++; } }
+    return at;
+}
+@end
