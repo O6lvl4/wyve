@@ -835,7 +835,7 @@
         if (isLate) { MutableArray<Expr *> *es = [MutableArray array]; for (Expr *e in s.exprs) { [es addObject:[self opened:e late:again]]; } s.exprs = es; }
         if (isLate) {
             BOOL isLeft = NO; for (Expr *e in s.exprs) { if ([self hasLateChoice:e late:again argument:NO]) { isLeft = YES; } }
-            if (isLeft) { [self.program wrong:@"give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and what comes before it could change the condition" line:s.line]; }
+            if (isLeft) { [self.program wrong:@"give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and to choose first would change the order in which things happen" line:s.line]; }
         }
         BOOL takesChoice = s.kind == DoStmt && [Surfaced isCall:s.exprs[0]] && [Surfaced chosen:s.exprs[0]] < s.exprs[0].parts.count;
         if (!takesChoice && !again) {

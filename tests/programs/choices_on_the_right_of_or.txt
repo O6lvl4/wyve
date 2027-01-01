@@ -39,7 +39,7 @@ int main(void)
     // the message changes what the condition asks for
     if (a || [[q next] isEqualToString:q.on ? @"1" : @"c"]) { Log(@"1"); }
 -- gives
-error: give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and what comes before it could change the condition
+error: give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and to choose first would change the order in which things happen
   --> @/a.wyv:19
 == run 0 a.wyv
     if ([[q next] isEqualToString:q.on ? @"1" : @"c"]) { Log(@"1"); }
