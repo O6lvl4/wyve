@@ -15816,7 +15816,7 @@ unsupported: contract `@noalias` is not implemented yet
 unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 3
-unsupported: returning anything but a number, a string, `Data` or a struct of those from an `@async` method, as `+ m:`,
+unsupported: returning anything but a number, a string, an object, `Data` or a struct of numbers and strings from an `@async` method, as `+ m:`,
   --> @/a.wyv:16
 //////// aimed-waits.txt 26 1
 error: `@async` belongs on the @interface declaration

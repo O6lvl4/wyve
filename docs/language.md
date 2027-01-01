@@ -1499,7 +1499,7 @@ The values can be structs, too, `@property (strong) MutableDictionary<String *, 
 The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
 takes the place of one that goes.
 
-Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and in an `@async` method.
+Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and objects in an array or a struct that an `@async` method gives.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -2116,7 +2116,8 @@ All of it runs on one thread, so between two `await`s nothing else changes what 
 
 A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
-not copied: who started the task and the task have the same one, and it stays while the task needs it.
+not copied: who started the task and the task have the same one, and it stays while the task needs it. One that a task gives, as an
+`Async<Box *> *`, stays as long as the task does, and `await` gives the same one each time.
 
 **Not yet:** arrays other than `Data` as parameters and results, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
