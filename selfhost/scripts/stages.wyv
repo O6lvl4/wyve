@@ -69,7 +69,7 @@ const UInteger each = 250;
     MutableString *said = [MutableString string];
     for (String *p in [self.passes componentsSeparatedByString:@","]) {
         @autoreleasepool {
-            [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources %@ %@ %zu > %@/mine 2> %@/why", [Shell program:self.stage], p, q, files.count, q, q]];
+            [Shell run:[String stringWithFormat:@"%@ selfhost/sources %@ %@ %zu > %@/mine 2> %@/why", [Shell program:self.stage], p, q, files.count, q, q]];
             // a program has lines with `== interfaces` in it, so its own line has another mark
             MutableDictionary<String *, String *> *parts = [MutableDictionary dictionary]; [Programs parts:[Programs read:[here stringByAppendingString:@"/mine"]] mark:@"@@ " into:parts]; int went = 0; int changed = 0; int bad = 0;
             for (UInteger i = 0; i < files.count; i++) {
@@ -89,7 +89,7 @@ const UInteger each = 250;
 {
     MutableArray<String *> *all = [MutableArray array]; [self list:@"some" into:all]; MutableString *files = [MutableString string]; for (UInteger i = n; i < all.count; i += 4) { [files appendFormat:@" %@", [Shell quoted:all[i]]]; }
     String *one = [String stringWithFormat:@"%@/row%zu.a", self.folder, n]; String *two = [String stringWithFormat:@"%@/row%zu.b", self.folder, n];
-    [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources +%@ > %@ 2> /dev/null", [Shell program:self.stage], files, [Shell quoted:one]]];
+    [Shell run:[String stringWithFormat:@"%@ selfhost/sources +%@ > %@ 2> /dev/null", [Shell program:self.stage], files, [Shell quoted:one]]];
     [Shell run:[String stringWithFormat:@"%@ stage + -%@ > %@ 2> /dev/null", [Shell program:self.dump], files, [Shell quoted:two]]];
     MutableDictionary<String *, String *> *mine = [MutableDictionary dictionary]; [Programs parts:[Programs read:one] mark:@"@@ " into:mine]; MutableDictionary<String *, String *> *right = [MutableDictionary dictionary]; [Programs parts:[Programs read:two] mark:@"@@ " into:right];
     for (UInteger i = n; i < all.count; i += 4) {
