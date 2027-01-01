@@ -9,5 +9,5 @@ $ for k in $(seq 1 60); do
 $ { echo 'int main(void) { double s = 0.0; int n = 0;'; for k in $(seq 1 60); do echo "s += (double)[C$k f:@[1.5f, 2.5f]]; n += [C$k g:3];"; done; echo 'Log(@"%.1f %d", s, n); return 0; }'; } >> a.wyv
 $ WYVE_CACHE= wyvec exe a.wyv -o a && ./a
 240.0 658
-$ WYVE_CACHE= wyvec exe a.wyv -o a --release && ./a
+$ WYVE_CACHE= wyvec run a.wyv
 240.0 658
