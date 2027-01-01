@@ -18,7 +18,7 @@ int main(void)
 -- gives
 error: nobody waits for `a`: it would be stopped where this scope ends. Write `await a`
   --> @/async_forgotten.wyv:13
-== check 3 async_in_condition.wyv
+== run 0 async_in_condition.wyv
 @interface J
 @async
 + (int)one:(int)n;
@@ -35,8 +35,7 @@ int main(void)
     return 0;
 }
 -- gives
-unsupported: `await` in the condition of a loop: call it in the loop, and leave with `break`. It
-  --> @/async_in_condition.wyv:13
+4
 == run 0 async_string.wyv
 @interface J
 @async
