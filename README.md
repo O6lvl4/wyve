@@ -12,8 +12,8 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The compiler is [written in Wyve](selfhost/README.md) and builds itself. The first one, in [Rattle](rattle/README.md), was held against it up to 0.8.1, and a part of that one is proven:
-[what is, and what is not](#what-is-proven-and-what-is-not).
+The compiler is [written in Wyve](selfhost/README.md) and builds itself. It was carried over from an earlier one in Rattle, of which a part was proven:
+[what was, and what is not](#what-was-proven-and-what-is-not).
 
 ```objc
 @interface Mix
@@ -129,7 +129,10 @@ How to build it from its sources, with the release before, is in [`selfhost/`](s
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
+| `wyvec header f.wyv -o f.hpp`, or `f.rs` | The same for C++20 with `std::span`, and for [Rust](docs/language.md#called-from-c-and-rust) with slices, where lengths are checked |
 | `wyvec bind f.h --link f -o F.wyv` | Writes the [interfaces](docs/language.md#from-a-header) for the functions of a header of C |
+| `wyvec bind f.hpp --link f,c++ -o F.wyv` | The same for [C++](docs/language.md#from-a-header-of-c), with the functions in between in `F.cpp` |
+| `wyvec bind src/api.rs --link f -o src/f.wyv` | The same for [Rust](docs/language.md#from-a-file-of-rust), with the functions in between in `src/f.rs` |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
 | `wyvec clangd [folder]` | Sets up VS Code, Neovim and other editors that use clangd: [Editors](docs/editors.md) |
 | `wyvec add address` | Adds a package to `Package.wyv` |
@@ -148,16 +151,15 @@ program as well, and take it from there as long as its files, the options, `wyve
 are the same. Not kept are programs with packages, `@link`, `--static` or `--debug`. `WYVE_CPU=native` compiles for this machine only; use clang
 20 or later for speed.
 
-From Rust, the compiler is a library: [`rust/`](rust/README.md).
-
 From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
 declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.
 
-## What is proven, and what is not
+## What was proven, and what is not
 
-The proofs are about the compiler in Rattle, and not about the `wyvec` that you download. That one is written in Wyve, and nothing of its own code is
-proven. CI holds the two against each other, on all programs of the tests and on many that are made at random: they have to take and refuse the same
-ones, and to write the same LLVM IR.
+Nothing of the code of this compiler, which is written in Wyve, is proven. It was carried over from an earlier one in Rattle, which is at the tag
+[`rattle-last`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/README.md), and the proofs are about that one. Up to
+0.8.1 CI held the two against each other, on all programs of the tests and on many that are made at random: they had to take and refuse the same ones, and to
+write the same LLVM IR. Since then they are not compared, and this one has changed.
 
 Proven of the compiler in Rattle, about the meaning of the source and for all inputs:
 
@@ -182,7 +184,9 @@ meaning of the source on test data, which is not a proof. [docs/proofs.md](docs/
 Wyve is experimental, and the language still changes. What the compiler does not support, it
 refuses by name. Not there yet: Windows.
 
-Two earlier compilers are in the history. The one in Lean 4 had more proven of it: functions, the lowering and the
+Three earlier compilers are in the history. The one in Rattle, from which this one was carried over, is at the tag
+[`rattle-last`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/README.md), with its proofs and with a crate for Rust that was made of it.
+The one in Lean 4 had more proven of it: functions, the lowering and the
 optimizer as well. It was removed after `a40ae89`. The one in Racket was removed after `c3ee6be`. It had
 contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
 [release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
@@ -194,7 +198,6 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
 - [The compiler](selfhost/README.md): how it is built, and what is in which file
-- [The compiler in Rattle](rattle/README.md): what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Debugging](docs/debugging.md): breakpoints and variables in LLDB and Xcode
 - [Other editors](docs/editors.md): completion, definitions and renaming through clangd

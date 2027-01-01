@@ -4,7 +4,7 @@ name: release
 # changes, it builds and tries the same binaries and leaves them with the run.
 #
 # The compiler is the one in Wyve (selfhost/README.md). On each system the `wyvec` of the release before builds it, and what comes out builds it again, twice
-# (.github/generations.sh). What is packed has passed all tests by then. The compiler in Rattle is held against it in ci.yml.
+# (.github/generations.sh). What is packed has passed all tests by then.
 on:
   push:
     tags: ["v*"]

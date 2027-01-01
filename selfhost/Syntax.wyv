@@ -1,0 +1,415 @@
+// Pieces of a program as data: what the parser makes, in nodes that do not change, with the number of the declaration that each name means. A node is read from
+// the tree, and a tree is built from it again. Neither shares anything with the other: a pass may do with a tree what it likes, and the nodes stay as they are.
+// Nothing is written out as text on the way.
+//
+// The numbers are those of `Bindings`, which goes through a method in one order; `SyntaxReader` goes the same way beside it. The body of a block is kept as its
+// tokens, as the parser does, since a pass reads it only when it opens the block. `inner` is what is in there, to ask about, and not to build from.
+//
+// A copy has new numbers for what is declared in it. Names stay as they are, so whether a piece may stand somewhere is asked of `refuses:at:in:` first.
+// No pass uses this yet.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Scope.wyv"
+#import "Inside.wyv"
+#import "Bindings.wyv"
+
+/// A name where it is used, and the number of what it means; 0 for none in the method
+@interface Meant : Struct
+@property String *name;
+@property UInteger number;
+@end
+
+/// The numbers that copies get. Those of a method go up to the count of its `Bindings`, so a copy of something in there begins behind them.
+@interface FreshNumbers : Object
+@property UInteger last;
++ (FreshNumbers *)after:(Bindings *)b;
+@end
+@implementation FreshNumbers
++ (FreshNumbers *)after:(Bindings *)b { FreshNumbers *f = [[FreshNumbers alloc] init]; f.last = b.all.count; return f; }
+@end
+
+/// For one copy: the numbers that are declared in the piece, and what each of them is from now on
+@interface Renumbered : Object
+@property (strong) MutableArray<UInteger> *was;
+@property UInteger first;
++ (Renumbered *)all:(Array<UInteger> *)declared by:(FreshNumbers *)fresh;
+- (UInteger)of:(UInteger)number;
+@end
+@implementation Renumbered
++ (Renumbered *)all:(Array<UInteger> *)declared by:(FreshNumbers *)fresh
+{
+    Renumbered *r = [[Renumbered alloc] init]; r.was = [MutableArray array]; for (UInteger n in declared) { [r.was addObject:n]; } r.first = fresh.last + 1; fresh.last += declared.count;
+    return r;
+}
+- (UInteger)of:(UInteger)number
+{
+    if (number == 0) { return 0; }
+    for (UInteger i = 0; i < self.was.count; i++) { if (self.was[i] == number) { return self.first + i; } }
+    return number;
+}
+@end
+
+@class StmtSyntax;
+
+/// An expression. What is where is as in `Expr`.
+@interface ExprSyntax : Object
+@property (readonly) ExprKind kind;
+@property (readonly) UInt64 number;
+@property (readonly, copy) String *name;
+@property (readonly, copy) String *selector;
+@property (readonly) Op op;
+@property (readonly) Number type;
+@property (readonly) UInteger line;
+@property (readonly, strong) Array<ExprSyntax *> *parts;
+/// Does `name` stand for something that could be a variable, and which one is it?
+@property (readonly) BOOL isUse;
+@property (readonly) UInteger means;
+/// Of a block: what it gets, with the numbers of these, its tokens, and the statements in it, if it can be read
+@property (readonly, strong) Array<BlockParam> *params;
+@property (readonly, strong) Array<UInteger> *gets;
+@property (readonly, strong) Array<Token> *tokens;
+@property (readonly, strong) Array<StmtSyntax *> *said;
+@property (readonly, strong) Array<StmtSyntax *> *inner;
+/// A new tree
+- (Expr *)built;
+- (ExprSyntax *)copiedWith:(FreshNumbers *)fresh;
+- (ExprSyntax *)copiedBy:(Renumbered *)r;
+/// The numbers of what is declared in it, and the names in it with what they mean, in the order of the source
+- (void)declared:(MutableArray<UInteger> *)out;
+- (void)used:(MutableArray<Meant> *)out;
+@end
+
+/// A statement. What is where is as in `Stmt`.
+@interface StmtSyntax : Object
+@property (readonly) StmtKind kind;
+@property (readonly, copy) String *name;
+@property (readonly, copy) String *type;
+@property (readonly) Number number;
+@property (readonly) BOOL flag;
+@property (readonly) UInt64 low;
+@property (readonly) UInt64 sub;
+@property (readonly) UInteger line;
+@property (readonly, strong) Array<ExprSyntax *> *exprs;
+@property (readonly, strong) Array<StmtSyntax *> *body;
+@property (readonly, strong) Array<StmtSyntax *> *other;
+@property (readonly) BOOL hasPieces;
+@property (readonly, strong) Array<String *> *pieces;
+/// The number of what it declares, or 0
+@property (readonly) UInteger declares;
+/// Does `name` stand for a variable that was there, or does it say what a loop goes through?
+@property (readonly) BOOL isUse;
+@property (readonly) UInteger means;
+- (Stmt *)built;
+- (StmtSyntax *)copiedBy:(Renumbered *)r;
+- (void)declared:(MutableArray<UInteger> *)out;
+- (void)used:(MutableArray<Meant> *)out;
+@end
+
+/// What a method gets
+@interface ParamSyntax : Struct
+@property String *name;
+@property Number number;
+@property String *typeName;
+@property BOOL isPointer;
+@property BOOL isConst;
+@property BOOL noalias;
+@property BOOL isLent;
+@end
+
+/// The line that declares a method
+@interface SigSyntax : Object
+@property (readonly, copy) String *selector;
+@property (readonly, copy) String *first;
+@property (readonly, strong) Array<ParamSyntax> *params;
+@property (readonly) GiftKind gift;
+@property (readonly) Number number;
+@property (readonly, copy) String *how;
+@property (readonly, copy) String *of;
+@property (readonly) UInteger line;
+@property (readonly) BOOL isMethod;
+@property (readonly) BOOL isPrivate;
+@property (readonly, strong) Array<String *> *fixed;
++ (SigSyntax *)of:(Sig *)s;
+/// What is promised with `@bounds` and the like. It is of a type that can be changed, so what others get is a copy each time: nobody but `SigSyntax` asks
+/// for `promised`.
+@property (readonly, strong) Contracts *promised;
+- (Contracts *)contracts;
+- (Sig *)built;
+@end
+
+@interface MethodSyntax : Object
+@property (readonly, strong) SigSyntax *sig;
+@property (readonly, strong) Array<StmtSyntax *> *body;
+/// The numbers of `self`, or 0, and of what it gets
+@property (readonly) UInteger receiver;
+@property (readonly, strong) Array<UInteger> *gets;
+/// `nil` if its names do not come in the order in which `Bindings` has them, which would be a mistake in here
++ (MethodSyntax *)of:(Method *)m;
++ (MethodSyntax *)of:(Method *)m bindings:(Bindings *)b;
+- (Method *)built;
+@end
+
+/// The declaration of a type, of what it does, or of a protocol
+@interface NamedSyntax : Object
+@property (readonly, copy) String *name;
+@property (readonly) UInteger line;
+@property (readonly, strong) Array<SigSyntax *> *sigs;
+@property (readonly, strong) Array<MethodSyntax *> *methods;
+@property (readonly, strong) Array<Field> *fields;
+/// Of a constant array: how it is filled. It is in no method, so its names mean nothing.
+@property (readonly, strong) Array<StmtSyntax *> *body;
++ (NamedSyntax *)of:(Named *)n;
+- (Named *)built;
+@end
+
+/// Statements that stand one behind the other
+@interface SyntaxList
+/// With new numbers for what is declared in any of them
++ (Array<StmtSyntax *> *)copies:(Array<StmtSyntax *> *)all with:(FreshNumbers *)fresh;
++ (MutableArray<Stmt *> *)built:(Array<StmtSyntax *> *)all;
+/// Why they cannot stand at this place of the method, or `@""`: a name from outside would mean something else there, or what one of them declares would be
+/// meant by a name behind it
++ (String *)refuses:(Array<StmtSyntax *> *)all at:(UInteger)place in:(Bindings *)b;
+@end
+
+/// Goes through a tree as `Bindings` does, and makes the nodes
+@interface SyntaxReader : Object
+/// `nil` for what is in no method
+@property (strong) Bindings *bindings;
+@property UInteger nextUse;
+@property UInteger nextDeclared;
+@property BOOL isWrong;
+- (UInteger)use:(String *)name;
+- (UInteger)declare:(String *)name;
+- (ExprSyntax *)expression:(Expr *)e said:(Array<Stmt *> *)said;
+- (StmtSyntax *)statement:(Stmt *)s said:(Array<Stmt *> *)said;
+- (Array<StmtSyntax *> *)statements:(Array<Stmt *> *)all said:(Array<Stmt *> *)said;
+@end
+
+@implementation ExprSyntax
+- (void)take:(Expr *)e parts:(Array<ExprSyntax *> *)parts isUse:(BOOL)isUse means:(UInteger)means
+{
+    _kind = e.kind; _number = e.number; _name = e.name; _selector = e.selector; _op = e.op; _type = e.type; _line = e.line; _parts = [parts copy]; _isUse = isUse; _means = means;
+    _gets = @[]; _said = @[]; _inner = @[]; _params = @[]; _tokens = @[];
+    if (e.kind == BlockExpr) { _params = e.params; _tokens = e.body; }
+}
+- (void)takeGets:(Array<UInteger> *)gets said:(Array<StmtSyntax *> *)said inner:(Array<StmtSyntax *> *)inner { _gets = gets; _said = [said copy]; _inner = [inner copy]; }
+- (void)takeAll:(ExprSyntax *)e by:(Renumbered *)r
+{
+    _kind = e.kind; _number = e.number; _name = e.name; _selector = e.selector; _op = e.op; _type = e.type; _line = e.line; _isUse = e.isUse; _means = [r of:e.means];
+    MutableArray<ExprSyntax *> *parts = [MutableArray array]; for (ExprSyntax *p in e.parts) { [parts addObject:[p copiedBy:r]]; } _parts = [parts copy];
+    _params = e.params; _tokens = e.tokens;
+    MutableArray<UInteger> *gets = [MutableArray array]; for (UInteger n in e.gets) { [gets addObject:[r of:n]]; } _gets = gets;
+    MutableArray<StmtSyntax *> *said = [MutableArray array]; for (StmtSyntax *s in e.said) { [said addObject:[s copiedBy:r]]; } _said = [said copy];
+    MutableArray<StmtSyntax *> *inner = [MutableArray array]; for (StmtSyntax *s in e.inner) { [inner addObject:[s copiedBy:r]]; } _inner = [inner copy];
+}
+- (Expr *)built
+{
+    Expr *e = [Expr make:self.kind number:self.number]; e.name = self.name; e.selector = self.selector; e.op = self.op; e.type = self.type; e.line = self.line;
+    for (ExprSyntax *p in self.parts) { [e.parts addObject:[p built]]; }
+    if (self.kind != BlockExpr) { return e; }
+    for (BlockParam p in self.params) { [e.params addObject:p]; }
+    for (Token t in self.tokens) { [e.body addObject:t]; }
+    for (StmtSyntax *s in self.said) { [e.said addObject:[s built]]; }
+    return e;
+}
+- (ExprSyntax *)copiedBy:(Renumbered *)r { ExprSyntax *e = [[ExprSyntax alloc] init]; [e takeAll:self by:r]; return e; }
+- (ExprSyntax *)copiedWith:(FreshNumbers *)fresh { MutableArray<UInteger> *all = [MutableArray array]; [self declared:all]; return [self copiedBy:[Renumbered all:all by:fresh]]; }
+- (void)declared:(MutableArray<UInteger> *)out
+{
+    for (ExprSyntax *p in self.parts) { [p declared:out]; }
+    for (UInteger n in self.gets) { [out addObject:n]; }
+    for (StmtSyntax *s in self.inner) { [s declared:out]; }
+}
+- (void)used:(MutableArray<Meant> *)out
+{
+    if (self.isUse) { [out addObject:(Meant){.name = [Bindings used:self.name], .number = self.means}]; }
+    for (ExprSyntax *p in self.parts) { [p used:out]; }
+    for (StmtSyntax *s in self.inner) { [s used:out]; }
+}
+@end
+
+@implementation StmtSyntax
+- (void)take:(Stmt *)s exprs:(Array<ExprSyntax *> *)exprs body:(Array<StmtSyntax *> *)body other:(Array<StmtSyntax *> *)other
+{
+    _kind = s.kind; _name = s.name; _type = s.type; _number = s.number; _flag = s.flag; _low = s.low; _sub = s.sub; _line = s.line;
+    _exprs = [exprs copy]; _body = [body copy]; _other = [other copy]; _hasPieces = s.pieces != nil; _pieces = @[]; if (s.pieces != nil) { _pieces = s.pieces; }
+}
+- (void)takeDeclares:(UInteger)declares isUse:(BOOL)isUse means:(UInteger)means { _declares = declares; _isUse = isUse; _means = means; }
+- (void)takeAll:(StmtSyntax *)s by:(Renumbered *)r
+{
+    _kind = s.kind; _name = s.name; _type = s.type; _number = s.number; _flag = s.flag; _low = s.low; _sub = s.sub; _line = s.line; _hasPieces = s.hasPieces; _pieces = s.pieces;
+    _declares = [r of:s.declares]; _isUse = s.isUse; _means = [r of:s.means];
+    MutableArray<ExprSyntax *> *exprs = [MutableArray array]; for (ExprSyntax *e in s.exprs) { [exprs addObject:[e copiedBy:r]]; } _exprs = [exprs copy];
+    MutableArray<StmtSyntax *> *body = [MutableArray array]; for (StmtSyntax *b in s.body) { [body addObject:[b copiedBy:r]]; } _body = [body copy];
+    MutableArray<StmtSyntax *> *other = [MutableArray array]; for (StmtSyntax *b in s.other) { [other addObject:[b copiedBy:r]]; } _other = [other copy];
+}
+- (Stmt *)built
+{
+    Stmt *s = [Stmt make:self.kind name:self.name line:self.line]; s.type = self.type; s.number = self.number; s.flag = self.flag; s.low = self.low; s.sub = self.sub;
+    for (ExprSyntax *e in self.exprs) { [s.exprs addObject:[e built]]; }
+    for (StmtSyntax *b in self.body) { [s.body addObject:[b built]]; }
+    for (StmtSyntax *b in self.other) { [s.other addObject:[b built]]; }
+    s.pieces = nil; if (self.hasPieces) { s.pieces = [MutableArray array]; for (String *x in self.pieces) { [s.pieces addObject:x]; } }
+    return s;
+}
+- (StmtSyntax *)copiedBy:(Renumbered *)r { StmtSyntax *s = [[StmtSyntax alloc] init]; [s takeAll:self by:r]; return s; }
+- (void)declared:(MutableArray<UInteger> *)out
+{
+    if (self.declares > 0) { [out addObject:self.declares]; }
+    for (ExprSyntax *e in self.exprs) { [e declared:out]; }
+    for (StmtSyntax *s in self.body) { [s declared:out]; }
+    for (StmtSyntax *s in self.other) { [s declared:out]; }
+}
+- (void)used:(MutableArray<Meant> *)out
+{
+    if (self.isUse) { String *name = self.kind == LoopStmt ? [Bindings through:[self built]] : self.name; [out addObject:(Meant){.name = [Bindings used:name], .number = self.means}]; }
+    for (ExprSyntax *e in self.exprs) { [e used:out]; }
+    for (StmtSyntax *s in self.body) { [s used:out]; }
+    for (StmtSyntax *s in self.other) { [s used:out]; }
+}
+@end
+
+@implementation SigSyntax
+- (void)take:(Sig *)s
+{
+    _selector = s.selector; _first = s.first; _gift = s.gift; _number = s.number; _how = s.how; _of = s.of; _line = s.line; _isMethod = s.isMethod; _isPrivate = s.isPrivate; _fixed = s.fixed;
+    _promised = [s.contracts copied]; MutableArray<ParamSyntax> *params = [MutableArray array];
+    for (Param *p in s.params) {
+        [params addObject:(ParamSyntax){.name = p.name, .number = p.number, .typeName = p.typeName, .isPointer = p.isPointer, .isConst = p.isConst, .noalias = p.noalias, .isLent = p.isLent}];
+    }
+    _params = params;
+}
++ (SigSyntax *)of:(Sig *)s { SigSyntax *new = [[SigSyntax alloc] init]; [new take:s]; return new; }
+- (Contracts *)contracts { return [self.promised copied]; }
+- (Sig *)built
+{
+    Sig *s = [Sig named:self.selector line:self.line]; s.first = self.first; s.gift = self.gift; s.number = self.number; s.how = self.how; s.of = self.of; s.isMethod = self.isMethod; s.isPrivate = self.isPrivate;
+    s.contracts = [self contracts]; for (String *x in self.fixed) { [s.fixed addObject:x]; }
+    for (ParamSyntax p in self.params) {
+        Param *q = [[Param alloc] init]; q.name = p.name; q.number = p.number; q.typeName = p.typeName; q.isPointer = p.isPointer; q.isConst = p.isConst; q.noalias = p.noalias; q.isLent = p.isLent; [s.params addObject:q];
+    }
+    return s;
+}
+@end
+
+@implementation MethodSyntax
+- (void)take:(SigSyntax *)sig body:(Array<StmtSyntax *> *)body receiver:(UInteger)receiver gets:(Array<UInteger> *)gets { _sig = sig; _body = [body copy]; _receiver = receiver; _gets = gets; }
++ (MethodSyntax *)of:(Method *)m { return [MethodSyntax of:m bindings:[Bindings of:m]]; }
++ (MethodSyntax *)of:(Method *)m bindings:(Bindings *)b
+{
+    SyntaxReader *r = [[SyntaxReader alloc] init]; r.bindings = b; UInteger receiver = m.sig.isMethod ? [r declare:@"self"] : 0;
+    MutableArray<UInteger> *gets = [MutableArray array]; for (Param *p in m.sig.params) { [gets addObject:[r declare:p.name]]; }
+    Array<StmtSyntax *> *body = [r statements:m.body said:@[]]; if (r.isWrong || r.nextUse != b.uses.count || r.nextDeclared != b.all.count) { return nil; }
+    MethodSyntax *new = [[MethodSyntax alloc] init]; [new take:[SigSyntax of:m.sig] body:body receiver:receiver gets:gets]; return new;
+}
+- (Method *)built { Method *m = [Method with:[self.sig built]]; for (StmtSyntax *s in self.body) { [m.body addObject:[s built]]; } return m; }
+@end
+
+@implementation NamedSyntax
+- (void)take:(Named *)n sigs:(Array<SigSyntax *> *)sigs methods:(Array<MethodSyntax *> *)methods body:(Array<StmtSyntax *> *)body
+{
+    _name = n.name; _line = n.line; _fields = n.fields; _sigs = [sigs copy]; _methods = [methods copy]; _body = [body copy];
+}
++ (NamedSyntax *)of:(Named *)n
+{
+    MutableArray<SigSyntax *> *sigs = [MutableArray array]; for (Sig *s in n.sigs) { [sigs addObject:[SigSyntax of:s]]; }
+    MutableArray<MethodSyntax *> *methods = [MutableArray array]; for (Method *m in n.methods) { MethodSyntax *one = [MethodSyntax of:m]; if (!one) { return nil; } [methods addObject:one]; }
+    SyntaxReader *r = [[SyntaxReader alloc] init]; Array<StmtSyntax *> *body = [r statements:n.body said:@[]];
+    NamedSyntax *new = [[NamedSyntax alloc] init]; [new take:n sigs:sigs methods:methods body:body]; return new;
+}
+- (Named *)built
+{
+    Named *n = [Named called:self.name line:self.line];
+    for (SigSyntax *s in self.sigs) { [n.sigs addObject:[s built]]; }
+    for (MethodSyntax *m in self.methods) { [n.methods addObject:[m built]]; }
+    for (Field f in self.fields) { [n.fields addObject:f]; }
+    for (StmtSyntax *s in self.body) { [n.body addObject:[s built]]; }
+    return n;
+}
+@end
+
+@implementation SyntaxList
++ (Array<StmtSyntax *> *)copies:(Array<StmtSyntax *> *)all with:(FreshNumbers *)fresh
+{
+    MutableArray<UInteger> *declared = [MutableArray array]; for (StmtSyntax *s in all) { [s declared:declared]; }
+    Renumbered *r = [Renumbered all:declared by:fresh]; MutableArray<StmtSyntax *> *out = [MutableArray array]; for (StmtSyntax *s in all) { [out addObject:[s copiedBy:r]]; }
+    return out;
+}
++ (MutableArray<Stmt *> *)built:(Array<StmtSyntax *> *)all { MutableArray<Stmt *> *out = [MutableArray array]; for (StmtSyntax *s in all) { [out addObject:[s built]]; } return out; }
++ (String *)refuses:(Array<StmtSyntax *> *)all at:(UInteger)place in:(Bindings *)b
+{
+    if (place >= b.lines.count) { return @"there is no such place in the method"; }
+    MutableArray<UInteger> *own = [MutableArray array]; MutableArray<Meant> *used = [MutableArray array]; for (StmtSyntax *s in all) { [s declared:own]; [s used:used]; }
+    UInteger there = b.lines[place] & 0xffffffff;
+    for (Meant u in used) {
+        if (u.number > 0 && [own containsObject:u.number]) { continue; }
+        UInteger now = [b meaning:u.name at:place]; if (now == u.number) { continue; }
+        String *what = u.number == 0 || u.number > b.all.count ? @"is no variable of this method" : [String stringWithFormat:@"is declared at line %zu", b.all[u.number - 1].line & 0xffffffff];
+        if (now == 0) { return [String stringWithFormat:@"`%@` %@, and is not in reach at line %zu", u.name, what, there]; }
+        return [String stringWithFormat:@"`%@` %@, and is another one at line %zu, declared at line %zu", u.name, what, there, b.all[now - 1].line & 0xffffffff];
+    }
+    // what is declared in front stays in reach up to the end of the list. Where that is, is not known here, so a use behind it may be refused as well.
+    for (StmtSyntax *s in all) {
+        if (s.declares == 0 || s.kind == LoopStmt) { continue; }
+        String *name = [Scope declaredBy:[s built]];
+        for (NameUse u in b.uses) {
+            if (u.place < place || ![Bindings is:u.name of:name]) { continue; }
+            if (u.binding > 0) { Binding d = b.all[u.binding - 1]; if (d.from > place || d.to < place) { continue; } }
+            return [String stringWithFormat:@"`%@` is used at line %zu, and would mean the one that is put in front of it", name, u.line & 0xffffffff];
+        }
+    }
+    return @"";
+}
+@end
+
+@implementation SyntaxReader
+- (UInteger)use:(String *)name
+{
+    String *x = [Bindings used:name]; Bindings *b = self.bindings; if (!b || x.length == 0) { return 0; }
+    if (self.nextUse >= b.uses.count) { self.isWrong = YES; return 0; }
+    NameUse u = b.uses[self.nextUse]; self.nextUse += 1; if (![Bindings is:x of:u.name]) { self.isWrong = YES; }
+    return u.binding;
+}
+- (UInteger)declare:(String *)name
+{
+    Bindings *b = self.bindings; if (!b) { return 0; }
+    if (self.nextDeclared >= b.all.count) { self.isWrong = YES; return 0; }
+    self.nextDeclared += 1; if (![b.all[self.nextDeclared - 1].name isEqualToString:name]) { self.isWrong = YES; }
+    return self.nextDeclared;
+}
+- (ExprSyntax *)expression:(Expr *)e said:(Array<Stmt *> *)said
+{
+    BOOL isUse = NO; UInteger means = 0;
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { isUse = [Bindings used:e.name].length > 0; means = [self use:e.name]; }
+    MutableArray<ExprSyntax *> *parts = [MutableArray array]; for (Expr *p in e.parts) { [parts addObject:[self expression:p said:said]]; }
+    ExprSyntax *new = [[ExprSyntax alloc] init]; [new take:e parts:parts isUse:isUse means:means];
+    if (e.kind != BlockExpr) { return new; }
+    // what a pass has put into it is in no order of its own: it is read where the body names it
+    SyntaxReader *apart = [[SyntaxReader alloc] init]; Array<StmtSyntax *> *facts = [apart statements:e.said said:@[]];
+    MutableArray<UInteger> *gets = [MutableArray array]; MutableArray<StmtSyntax *> *inner = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
+    if ([Inside read:e said:said into:body]) {
+        for (BlockParam p in e.params) { [gets addObject:[self declare:p.name]]; }
+        Array<StmtSyntax *> *all = [self statements:body said:[Inside said:e or:said]]; for (StmtSyntax *s in all) { [inner addObject:s]; }
+    }
+    [new takeGets:gets said:facts inner:inner]; return new;
+}
+- (StmtSyntax *)statement:(Stmt *)s said:(Array<Stmt *> *)said
+{
+    StmtSyntax *new = [[StmtSyntax alloc] init]; MutableArray<ExprSyntax *> *exprs = [MutableArray array]; Array<StmtSyntax *> *none = @[];
+    if (s.kind == LoopStmt) {
+        String *through = [Bindings through:s]; BOOL isUse = [Bindings used:through].length > 0; UInteger means = [self use:through]; UInteger declares = [self declare:s.name];
+        for (Expr *e in s.exprs) { [exprs addObject:[self expression:e said:said]]; }
+        Array<StmtSyntax *> *body = [self statements:s.body said:said];
+        [new take:s exprs:exprs body:body other:none]; [new takeDeclares:declares isUse:isUse means:means]; return new;
+    }
+    String *name = [Scope declaredBy:s]; BOOL isUse = name.length == 0 && [Bindings used:s.name].length > 0; UInteger means = name.length == 0 ? [self use:s.name] : 0;
+    for (Expr *e in s.exprs) { [exprs addObject:[self expression:e said:said]]; }
+    Array<StmtSyntax *> *body = [Bindings hasBody:s] ? [self statements:s.body said:said] : none; Array<StmtSyntax *> *other = [Bindings hasOther:s] ? [self statements:s.other said:said] : none;
+    UInteger declares = name.length > 0 ? [self declare:name] : 0;
+    [new take:s exprs:exprs body:body other:other]; [new takeDeclares:declares isUse:isUse means:means]; return new;
+}
+- (Array<StmtSyntax *> *)statements:(Array<Stmt *> *)all said:(Array<Stmt *> *)said { MutableArray<StmtSyntax *> *out = [MutableArray array]; for (Stmt *s in all) { [out addObject:[self statement:s said:said]]; } return out; }
+@end

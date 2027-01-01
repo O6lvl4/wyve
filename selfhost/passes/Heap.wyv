@@ -309,6 +309,10 @@
 /// All methods as they were before anything was changed
 @property (strong) MutableArray<Named *> *sigs;
 @property BOOL counts;
+/// Does no pool have an object in sight from before? Then nothing is counted, and all that were made in one go at once at its end: see `heap_at_once.ll`
+@property BOOL isAtOnce;
+/// Either way, what may end a pool is looked for: a program is refused where it is not clear what an object is then, and that must not go by what other pools there are
+- (BOOL)watches;
 @property (strong) Drains *drains;
 @property BOOL isParallel;
 /// What arrays of objects hold that is a number or a struct
@@ -381,6 +385,7 @@
 // values
 - (Worth *)typed:(Expr *)e line:(UInteger)line;
 - (Expr *)plain:(Expr *)e line:(UInteger)line;
++ (Worth *)orNothing:(Worth *)w;
 - (Expr *)asked:(Expr *)e line:(UInteger)line;
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line;
 - (Expr *)list:(String *)t value:(Expr *)e line:(UInteger)line;
@@ -461,6 +466,7 @@
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
+- (BOOL)isOfLibrary:(String *)selector;
 - (Expr *)readThere:(Expr *)e of:(String *)x in:(Expr *)element type:(String *)of;
 - (BOOL)askedThere:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 - (Expr *)readApart:(Expr *)e of:(One *)one;
@@ -515,6 +521,10 @@
 + (Stmt *)pass:(Sig *)s to:(String *)t;
 - (String *)source:(String *)name;
 - (void)findDrains;
+/// Is there nothing in `body` that is an object, or has one, where a pool begins? `sees`: is there one around it?
+- (BOOL)isApart:(Array<Stmt *> *)body sees:(BOOL)sees;
+- (BOOL)mayHoldObjects:(String *)type;
+- (BOOL)areAllApart;
 - (void)versions:(Array<Named *> *)written;
 - (void)byMethods;
 - (void)rows;
@@ -828,7 +838,8 @@
     return n > 0 && n < self.kinds.count && ![Things isAny:t] ? [Expr make:BitOr of:e and:[Things number:(UInt64)n << 56]] : e;
 }
 /// Does a pool end in a method that this calls?
-- (BOOL)endsOne:(Expr *)e { MutableArray<String *> *all = [MutableArray array]; if (self.counts) { [self.drains calls:e own:[VariableTypes none] into:all]; } return all.count > 0; }
+- (BOOL)watches { return self.counts || self.isAtOnce; }
+- (BOOL)endsOne:(Expr *)e { MutableArray<String *> *all = [MutableArray array]; if ([self watches]) { [self.drains calls:e own:[VariableTypes none] into:all]; } return all.count > 0; }
 
 /// As the rest of the compiler knows it: with numbers for the objects, and with a `self` that is one of the parameters
 - (void)plainSig:(Sig *)s in:(String *)name
@@ -907,6 +918,12 @@
         if (all.count == 1 && ([selector isEqualToString:@"hasPrefix:"] || [selector isEqualToString:@"hasSuffix:"])) {
             return [Ways call:objects selector:[@"at:offset:" stringByAppendingString:selector] with:@[from, at, all[0]]];
         }
+        // these give a number, look at the letters only, and call nothing of the program: nobody can let go of the string meanwhile
+        BOOL looks = all.count == 1 && [@[@"containsString:", @"indexOfString:"] containsObject:selector];
+        looks = looks || (all.count == 0 && [@[@"integerValue", @"intValue", @"doubleValue", @"floatValue", @"boolValue", @"longLongValue"] containsObject:what]);
+        // and what is given may not do so either, as the place is taken before it
+        for (Expr *a in all) { if (![Things onlyReads:a]) { looks = NO; } }
+        if (looks && [self isOfLibrary:what]) { return [Ways send:selector to:[Things ask:@"textAt:offset:" with:@[from, at]] with:all]; }
     }
     Worth *w = [self read:from seat:p];
     return [Ways send:selector to:w.e with:all];
@@ -976,6 +993,8 @@
     if ([Rows isKeyed:t] && i.kind == VarExpr && [i.name hasPrefix:@".each."]) { return [Worth of:[Ways call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:@""]; }
     if ([Rows isSet:t]) { [self wrong:@"a set has no `[…]`: `[s containsObject:x]` says whether it has one" line:line]; }
     BOOL keyed = [Rows isKeyed:t]; Expr *at = keyed ? [self plain:i line:line] : [self placeIn:i line:line];
+    // an array in a dictionary: see `fromDictionaries`, and `ofList:` for one that is changed
+    if (keyed && [Rows hasValues:[Rows heldBy:t]]) { return [Worth of:[Ways call:[[Rows methodsFor:[Rows heldBy:t]] stringByAppendingString:@"$Values"] selector:@"in:seen:" with:@[list, at]] type:[Rows heldBy:t]]; }
     Expr *got = [Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]];
     // the library gives all 64 bits as its own number
     if ([Rows hasValues:t] && [[Rows heldBy:t] isEqualToString:@"Wyve$Wide"]) { got = [Expr make:CastExpr of:got]; got.type = WideNumber; }
@@ -1044,7 +1063,13 @@
     return w.e;
 }
 /// As a condition: is it there?
-- (Expr *)asked:(Expr *)e line:(UInteger)line { Worth *w = [self typed:e line:line]; return w.type.length > 0 ? [Things isThere:[Things address:w.e type:w.type]] : w.e; }
+/// Where it is asked whether `d[key]` is there, an array that is not is nothing, and not an empty one
++ (Worth *)orNothing:(Worth *)w
+{
+    if (w.e.kind != CallExpr || ![w.e.selector isEqualToString:@"in:seen:"]) { return w; }
+    return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"in:get:" with:w.e.parts] type:w.type];
+}
+- (Expr *)asked:(Expr *)e line:(UInteger)line { Worth *w = [Heap orNothing:[self typed:e line:line]]; return w.type.length > 0 ? [Things isThere:[Things address:w.e type:w.type]] : w.e; }
 /// An object of the type `t`
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line
 {
@@ -1272,6 +1297,7 @@
         if (![x.type isEqualToString:y.type]) { [self wrong:@"both ways of `? :` have to give the same type" line:line]; }
         return [Worth of:[Ways rebuilt:e parts:@[c, x.e, y.e]] type:x.type];
     }
+    x = [Heap orNothing:x]; y = [Heap orNothing:y];
     String *s = x.type; String *t = y.type;
     if (s.length > 0 && t.length > 0 && ([Things isAny:s] || [Things isAny:t])) {
         BOOL both = [Things isAny:s] && [Things isAny:t];
@@ -1523,7 +1549,7 @@
 /// While a pool ends in a method that one of these calls, nothing sees an object that another of them just gave.
 - (void)apart:(Array<Expr *> *)before after:(Array<Worth *> *)after line:(UInteger)line
 {
-    if (!self.counts) { return; }
+    if (![self watches]) { return; }
     for (UInteger i = 0; i < before.count; i++) {
         if (![self endsOne:before[i]]) { continue; }
         for (UInteger j = 0; j < after.count; j++) {
@@ -1610,8 +1636,10 @@
     return NO;
 }
 /// `[xs addObject:e]` and the like, if `to` is an array of objects. Else nil
-- (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
+- (Worth *)ofList:(Worth *)given selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
 {
+    Worth *to = given;
+    if (to.e.kind == CallExpr && [to.e.selector isEqualToString:@"in:seen:"] && [Seeing isChanging:selector]) { to = [Worth of:[Ways call:to.e.name selector:@"in:made:" with:to.e.parts] type:to.type]; }
     String *ty = to.type; String *of = [Rows heldBy:ty]; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; BOOL values = [Rows hasValues:ty];
     if (of.length == 0) { return nil; }
     if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
@@ -2208,7 +2236,7 @@
     if (!known) { return e; }
     if (read.name.length > 0) { if (![self failed]) { [self.program.mistakes addObject:(Four){.a = [Written message:read.name], .b = read.type, .line = read.line, .yes = [read.name hasSuffix:@" is not implemented yet"]}]; } return e; }
     if (self.isParallel) { [self unsupported:@"an object in a block, in a program with `Wyve$Parallel`: what is counted on several cores would be counted wrong. This" line:line]; return e; }
-    if (self.counts && ([Things hasPool:read.body] || [[self.drains unsure] least:read.body own:[VariableTypes none]].length > 0)) { [self unsupported:@"an `@autoreleasepool`, or the call of a method with one, in a block with objects" line:line]; return e; }
+    if ([self watches] && ([Things hasPool:read.body] || [[self.drains unsure] least:read.body own:[VariableTypes none]].length > 0)) { [self unsupported:@"an `@autoreleasepool`, or the call of a method with one, in a block with objects" line:line]; return e; }
     MutableArray<BlockParam> *params = [MutableArray array]; UInteger before = self.env.count;
     for (UInteger i = e.params.count; i > 0; i--) { BlockParam q = e.params[i - 1]; String *t = [q.type hasPrefix:@"* "] ? [self object:q.type] : @""; [self see:q.name type:t]; if ([self.program structNamed:q.type]) { [self see:[@"#" stringByAppendingString:q.name] type:q.type]; } }
     for (BlockParam q in e.params) { [params addObject:(BlockParam){.type = [[self numbers:[@"^" stringByAppendingString:q.type]] substringFromIndex:1], .name = q.name}]; }
@@ -2255,7 +2283,7 @@
         while (e.parts.count < 6) { [e.parts addObject:[Things number:0]]; }
         [out addObject:[Stmt doing:e line:line]]; return;
     }
-    [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:@"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
+    [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:self.isAtOnce ? @"leave:" : @"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
 }
 /// `s`, while what is `around` it stays
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out { [self each:@"hold:" of:around line:s.line out:out]; [out addObject:s]; [self each:@"release:" of:around line:s.line out:out]; }
@@ -2270,6 +2298,14 @@
     return NO;
 }
 /// Is it a question to a string, and no method of the program?
+/// Has no type of the program a method with this selector?
+- (BOOL)isOfLibrary:(String *)selector
+{
+    Owners *o = [self named:selector];
+    if (!o) { return YES; }
+    for (String *t in o.types) { if (![t isEqualToString:@"Wyve$String"]) { return NO; } }
+    return YES;
+}
 - (BOOL)isReading:(String *)selector
 {
     if (![selector isEqualToString:@"isEqualToString:"] && ![selector isEqualToString:@"hasPrefix:"] && ![selector isEqualToString:@"hasSuffix:"]) { return NO; }
@@ -2563,16 +2599,18 @@
         if ([self lent:body at:k out:lent]) { [body removeAllObjects]; [body addObjectsFromArray:lent]; }
         Stmt *s = [self told:body[k]]; UInteger l = s.line;
         if ([self failed]) { return; }
-        MutableArray<String *> *ending = [MutableArray array]; if (self.counts) { [self.drains does:s own:self.types into:ending]; }
+        MutableArray<String *> *ending = [MutableArray array]; if ([self watches]) { [self.drains does:s own:self.types into:ending]; }
         BOOL ends = ending.count > 0; BOOL isLoop = s.kind == WhileStmt || s.kind == LoopStmt;
         // what is around it matters to a loop, and to a statement that uses what a method it calls could let go
         MutableArray<String *> *later = [MutableArray array]; MutableArray<Expr *> *around = [MutableArray array];
-        if (self.counts) {
+        if ([self watches]) {
             [later addObjectsFromArray:after]; [Things uses:body from:k + 1 to:body.count into:later];
             MutableArray<String *> *now = [later mutableCopy]; [Things uses:body from:k to:k + 1 into:now];
             if (ends) { [self seen:now into:around]; }
             if (isLoop) { later = [now mutableCopy]; }
         }
+        // nothing that was there before goes then, so nothing has to be held
+        if (self.isAtOnce && !isLoop) { [around removeAllObjects]; }
         String *place = [String stringWithFormat:@"%zu_%zu", depth, k];
         switch (s.kind) {
             case PointerStmt: case RecordStmt: case RecordsStmt: case GrowingStmt:
@@ -2610,10 +2648,10 @@
             case PoolStmt: {
                 Stmt *new = [Walk copy:s]; [out addObject:new];
                 // nothing can go in it
-                if (!self.counts) { [self body:s.body pools:pools from:from depth:depth + 1 after:later out:new.body]; continue; }
+                if (!self.counts && !self.isAtOnce) { [self body:s.body pools:pools from:from depth:depth + 1 after:later out:new.body]; continue; }
                 OpenPool *own = [[OpenPool alloc] init]; String *turns = self.turns; own.mark = [@".mark" stringByAppendingString:place]; own.kept = [MutableArray array]; [self seen:later into:own.kept];
                 MutableArray<OpenPool *> *open = [MutableArray array]; [open addObjectsFromArray:pools]; [open addObject:own];
-                MutableArray<Expr *> *nothing = [MutableArray array]; Expr *here = [Things ask:@"mark" with:nothing];
+                MutableArray<Expr *> *nothing = [MutableArray array]; Expr *here = [Things ask:self.isAtOnce ? @"enter" : @"mark" with:nothing];
                 own.turns = turns;
                 // where no variable sees an object, none stays, and what compares them asks by itself
                 if (turns.length > 0 && own.kept.count > 0 && ![self compares:own.kept]) {
@@ -3240,9 +3278,10 @@
 - (void)rows
 {
     UInteger many = self.kinds.count;
+    for (Named *c in self.program.heap) { for (Field f in c.fields) { String *t = [Ways last:f.of]; if ([Rows heldBy:[Rows heldBy:t]].length > 0) { [self.program.rows addObject:(Four){.a = t, .line = c.line}]; } } }
     for (Four r in self.program.rows) {
-        String *of = [Rows heldBy:r.a];
-        if (![Things isAny:of] && [self numberOf:of] >= many) { [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:r.line]; return; }
+        String *of = [Rows heldBy:r.a]; BOOL isArray = [Rows hasValues:of];
+        if (!isArray && ![Things isAny:of] && [self numberOf:of] >= many) { [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:r.line]; return; }
         if ([Rows isKeyed:r.a]) {
             for (String *start in @[@"dict$", @"dicf$"]) {
                 String *name = [start stringByAppendingString:of];
@@ -3317,6 +3356,8 @@
 {
     for (Field f in c.fields) {
         String *t = [f.of hasPrefix:@"strong "] ? [f.of substringFromIndex:7] : [f.of hasPrefix:@"weak "] ? [f.of substringFromIndex:5] : @"";
+        // the arrays that a dictionary holds
+        if (![Rows hasValues:t] && [Rows hasValues:[Rows heldBy:t]]) { t = [Rows heldBy:t]; }
         if (![Rows hasValues:t]) { continue; }
         String *name = [Rows heldBy:t]; BOOL there = NO;
         if ([Rows isKeyed:t]) { [self keyed:t]; }
@@ -3465,6 +3506,35 @@
 {
     return [SourceTexts named:name in:self.program.sources];
 }
+- (BOOL)mayHoldObjects:(String *)type { return type.length > 0 && ![type isEqualToString:@"String"] && ![type isEqualToString:@"Wyve$String"]; }
+- (BOOL)isApart:(Array<Stmt *> *)body sees:(BOOL)sees
+{
+    BOOL seen = sees;
+    for (Stmt *s in body) {
+        if (s.kind == PoolStmt && seen) { return NO; }
+        if (![self isApart:s.body sees:seen] || ![self isApart:s.other sees:seen]) { return NO; }
+        switch (s.kind) {
+            case RecordStmt: case PointerStmt: case DeclareStmt: case RecordsStmt: case GrowingStmt: case BufferStmt: case LoopStmt: if ([self mayHoldObjects:s.type]) { seen = YES; } break;
+            default: break;
+        }
+    }
+    return YES;
+}
+/// What is made in a pool can only be seen from outside by way of something that was there when it began. So it is enough to look at the variables there: a
+/// function that is called in the pool has nothing but what it is given. Only objects with strings or arrays of their own are looked at one by one at the end,
+/// as those are somewhere else.
+- (BOOL)areAllApart
+{
+    for (Named *n in self.program.implementations) {
+        for (Method *m in n.methods) {
+            if (![Things hasPool:m.body] || ![self.drains has:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]) { continue; }
+            if (m.sig.isMethod || m.sig.gift == StructGiven) { return NO; }
+            for (Param *p in m.sig.params) { if ([self mayHoldObjects:p.typeName]) { return NO; } }
+            if (![self isApart:m.body sees:NO]) { return NO; }
+        }
+    }
+    return YES;
+}
 /// Which methods can let an object go: those with a pool, and those that call one of them
 - (void)findDrains
 {
@@ -3487,6 +3557,7 @@
     }
     [known sortUsingSelector:@selector(compare:)]; [self.drains.known addObjectsFromArray:known];
     self.counts = self.drains.all.count > 0 || inBlock; self.isParallel = parallel;
+    if (self.counts && !inBlock && !parallel) { if ([self areAllApart]) { self.counts = NO; self.isAtOnce = YES; } }
     while (YES) {
         MutableArray<String *> *more = [MutableArray array]; MutableArray<String *> *by = [MutableArray array];
         for (Named *n in self.program.implementations) {
@@ -3743,6 +3814,7 @@
     if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
     for (Element *e in self.elements) {
         [self parse:[e methods]];
+        for (Four r in p.rows) { if ([Rows hasValues:[Rows heldBy:r.a]] && [[Rows heldBy:[Rows heldBy:r.a]] isEqualToString:e.name]) { [self parse:[e fromDictionaries]]; break; } }
         for (Kind *k in self.kinds) {
             if (![k.name hasPrefix:@"keyv$"]) { continue; }
             String *key = [Rows keyOf:k.name]; String *of = [Rows isSet:k.name] ? @"BOOL" : [Rows heldBy:k.name]; if (![of isEqualToString:e.name]) { continue; }

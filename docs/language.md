@@ -65,7 +65,7 @@ once, however many ask for it, and two files may import each other. There are no
 what is in an `@interface`, and every `const`, can be used by a file that imports it.
 
 It has to import it itself. What an imported file imports does not count. An interface has one
-name in the whole program. All files are checked, proven and compiled as one program, and
+name in the whole program. All files are checked and compiled as one program, and
 messages name the file and line.
 
 ## Packages
@@ -260,8 +260,9 @@ A hash calculates with numbers that start again at 0 when they are too large, as
 ## Arrays and buffers
 
 In a function every array parameter needs a length: `@bounds(values: n)`. It may be a product,
-`@bounds(a: rows * columns)`. A call may pass part of an array, `a + row * columns`, and is
-checked to pass as much as the callee expects.
+`@bounds(a: rows * columns)`, or a number, `@bounds(buckets: 32)`. A call may pass part of an array, `a + row * columns`, and is
+checked to pass as much as the callee expects. Where both sizes are known, an array that is too short is an error when the
+program is compiled.
 
 An array of a function's own is declared as in C:
 
@@ -1158,6 +1159,38 @@ Where C takes a function, such as `int list_each(list *l, int (*visit)(void *use
 - The block gets and returns numbers and `BOOL`, and gets strings; `NULL` is an empty one. One block for each function of C, called on the thread that called it.
 - All else is as with any [block](#blocks). If a check fails in it, the program stops, and C does not go on.
 
+### Called from C++ and Rust
+
+`wyvec lib` makes a library of a file, and `wyvec header` says how to call it: as C does with `-o mix.h`, and as C++ and Rust like it with `-o mix.hpp` and `-o mix.rs`.
+
+```objc
+@interface Mix
+@bounds(input: n, output: n)
++ (void)gain:(const float *)input by:(float)g to:(float *)output count:(UInteger)n;
++ (String *)join:(String *)a with:(String *)b;
+@end
+```
+
+```c++
+#include "mix.hpp"                                       // C++20
+Mix::gain_by_to(input, 2.0f, output);                    // from a vector, an array or a `std::span`
+std::string s = Mix::join_with("a", "b");
+```
+
+```rust
+mod mix;                                                 // Rust 1.82 or later, with the library linked
+use mix::Mix;
+Mix::gain_by_to(&input, 2.0, &mut output);               // `&[f32]` and `&mut [f32]`: no `unsafe`
+let s: String = Mix::join_with("a", "b");
+```
+
+- The name is made of the labels. What is only a length is left out, as the array knows it, and so is its label.
+- What `@bounds` and `@limit` ask for is checked before the call. Where it is not so, C++ gets a `std::invalid_argument`, and Rust panics. Two arrays of one length have to be just as long.
+- Strings and arrays that come back are copies. A `String *` that is no UTF-8 makes Rust panic.
+- A pointer without `@bounds` cannot be checked, so there is only the function for C, and the file says so at its end. The same goes for an `Array<String *> *` and for `-` methods of a struct.
+- If a check fails inside of Wyve, the whole program stops, which neither can catch.
+- The library is linked as any other: `rustc use.rs -C link-arg=mix.o`. On Linux on Arm that needs `-C link-arg=-lgcc` after it.
+
 ### From a header
 
 `wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
@@ -1176,6 +1209,74 @@ what was left out, and why: structs that are passed themselves or have more in t
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
+
+### From a header of C++
+
+`wyvec bind` takes one that ends in `.hpp`, `.hh` or `.hxx`, or any with `--cpp`. It makes two files: the interfaces, and functions in C++ that Wyve can call, which call the library:
+
+```console
+$ wyvec bind sound.hpp --link sound,c++ -o Sound.wyv -- -I include
+$ clang++ -std=c++20 -O2 -I include -c Sound.cpp                # on Linux it is `--link sound,stdc++`
+```
+
+```objc
+Gain *gain = [Gain withGain:2.0f];                              // `sound::Gain(float gain)`
+if (!gain) { Log(@"%@", [Sound error]); return; }               // what it threw
+[gain apply:xs count:xs.count];                                 // `void apply(std::span<float> xs) const`
+```
+
+- A class is a [`CObject`](#objects-of-c), which is closed where the scope of its variable ends. A constructor is `+ with…:`, or `+ make` without parameters, and a field that all may see is `n` and `setN:`. The
+  functions of the namespace are in an interface by its name, and an `enum` is constants: `WaveSaw`.
+- Passed are numbers, `enum`s, strings, classes of the header, `std::vector` and `std::span` of numbers, and `std::vector` of strings and of classes, which is an object with `count`, `at:` and `add:`. A class that comes
+  back is a copy, or what a `std::unique_ptr` had. Parameters with defaults can be left out, all of them together.
+- **An exception** in a function that gives an object makes that `nil`, and `[Sound error]` says why; with no exception that is empty. In any other function the program stops with the reason, as a 0 would say
+  nothing. It stops as well where a number does not fit what C++ has for it, and where a string from C++ has a 0 in it.
+- A class that has pointers, views or references, and no `~` of its own, may look at what it was made from. It gets copies of that, which stay as long as it does. A function that gives such an object is left out, as what
+  it looks at may be closed before: `--owned Look` says of a class that this cannot be.
+- Left out, with the reason at the end of the file: templates, operators, functions that are passed, what is deprecated, and what clang refuses in the functions in between, such as a copy of a class that has none.
+- A string or an array is there only during the call. Where a class has pointers or views, or hides what it has behind a `std::unique_ptr`, and may keep one, `look it up` stands above the line: **if it does keep it and makes no copy, do not call it**.
+- **Nobody can check what C++ does** with a reference after the call, nor whether two names of one object are used on two threads.
+
+### From a file of Rust
+
+`wyvec bind` takes one that ends in `.rs`, and makes two files as for C++: the interfaces, and a module of the same crate with the functions in between.
+
+```rust
+// src/api.rs: what Wyve gets of this crate
+pub struct Gain { by: f32 }
+impl Gain {
+    pub fn new(by: f32) -> Result<Self, String> { if by < 0.0 { Err("below 0".into()) } else { Ok(Gain { by }) } }
+    pub fn apply(&self, xs: &mut [f32]) { for x in xs { *x *= self.by } }
+}
+```
+
+```console
+$ wyvec bind src/api.rs --link sound -o src/sound.wyv           # and src/sound.rs: say `mod sound;` in lib.rs
+$ cargo build --release                                         # with `crate-type = ["staticlib"]`
+$ LIBRARY_PATH=target/release wyvec exe main.wyv -o main
+```
+
+```objc
+Gain *gain = [Gain withBy:2.0f];
+if (!gain) { Log(@"%@", [Sound error]); return; }               // "below 0"
+[gain apply:xs count:xs.count];
+```
+
+- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. No other file is read, so what is passed has to be declared in it. `new` is `+ with…:`, or `+ make` without parameters.
+- Passed are numbers, `bool`, `&str` and `String`, slices and `Vec`s of numbers, structs of the file by `&`, `&mut`, and by value if they are `Clone`, `Vec`s of `String` and of structs that are `Clone`, and an `enum` whose members hold
+  nothing.
+- `Option` and `Result` of a struct or a `Vec` give `nil` for `None` and `Err`, and then `[Sound error]` says why, or is empty. Of a number or a string there is an object with a `value`: `IntValue *n = [Sound parse:text]; if (n) { … [n value] … }`.
+  `Result<(), E>` is a `BOOL`. An `E` has to be `Display`.
+- **A panic** is as an `Err` where there can be one, and stops the program elsewhere. So does a number that does not fit, and a string with a 0 in it or that is no UTF-8.
+- What is `&mut` in Rust must not be anywhere else. The same array or object given twice, to a function that writes to one of them, stops the program.
+- A struct with a lifetime, as `Match<'h>`, **looks into something else**. Strings and arrays that it may look into are copied for it, and go when it is closed. An object that it may look into stays until then, too, and stops the
+  program if it is changed meanwhile. The functions in between say so in lifetimes, which `rustc` checks. An `Iterator` has `next`, which is `nil` at the end.
+- A parameter of any type with a trait of the file, `<R: Replacer>`, is a string if the file has that trait for `&str`.
+- **Who owns a string:** each side its own. Rust sees that of Wyve only during the call, or gets a copy, and Wyve copies what comes back at once. So what has to stay for ever, `&'static str`, is left out.
+- **Nothing unwinds into Wyve:** each function in between catches a panic itself. With `panic = "abort"` in `Cargo.toml` every panic ends the program.
+- **`unsafe`** is only in the functions in between, which take the pointers of Wyve. What is `unsafe` in the file itself is left out, as nobody here could say that it is used as it asks.
+- Left out, with the reason at the end of the file: what has parameters of its own (`<T>`), closures, tuples, `async`, and what would keep something that may be gone. The module of the file is taken from its path below `src`; `--in crate::api` says another one.
+- A published crate goes the same way, with the name of the crate: `wyvec bind regex/src/regex/string.rs --link rx --in regex -o Rx.wyv`, in a crate of your own that depends on it.
 
 ### Objects of C
 
@@ -1286,6 +1387,9 @@ lexer.lines = mine;                 // a copy
 From one property to another, `b.lines = a.lines;`, it is one array for both, and so is an array of objects everywhere.
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+The values can be arrays, `MutableDictionary<String *, MutableArray<int> *> *`. Each of these is an object of its own: after `b.d[@"x"] = b.d[@"y"];` both keys have the same array,
+and what is added by one is there by the other. What comes from a variable is copied. `[b.d[@"z"] addObject:3];` makes the array if there is none, `b.d[@"z"].count` is 0 then, and
+`b.d[@"z"] == nil` asks whether it is there.
 There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
 `mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came.
 
@@ -1304,7 +1408,7 @@ The values can be structs, too, `@property (strong) MutableDictionary<String *, 
 The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
 takes the place of one that goes.
 
-Not yet: dictionaries of arrays in an object, whole numbers as the keys of a dictionary of objects, structs in an object, objects in a struct, and in an `@async` method.
+Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -1921,7 +2025,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `restrict` | both | No other pointer here overlaps this one. In C that is a promise nobody looks at; here the calls are checked |
 | `@align(x: 64)` | kernel | `x` begins at a multiple of 64 bytes. It is looked at in every call, and one that does not traps |
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
-| `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
+| `@bounds(x: n)` | both | `x` holds `n` elements, which is a parameter, a product of two, or in a function a number. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
 | `@vectorize(require, width: 8)` | function | Eight rounds go through an inner loop at once, though each leaves it when it is done: see [below](#rounds-that-end-at-different-times) |
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
@@ -1992,7 +2096,7 @@ So a loop that looks for many short things, as a reader of JSON does, asks 64 by
 ## Another way for some CPUs
 
 Most of the time there is nothing to write: where one form of a loop is faster on some CPUs, wyvec
-has proven that all of its forms do the same, and takes the one that was measured to be fastest
+only has forms that do the same, which is tested, and takes the one that was measured to be fastest
 (with `WYVE_CPU=native`). One choice is made while the program runs: comparing two short texts, in a program
 for any x86, looks at the CPU and uses masked loads if it has them. To write one yourself, ask with `@available`:
 

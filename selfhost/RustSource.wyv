@@ -1,0 +1,545 @@
+// A file of Rust as interfaces on `CLibrary` and `CObject`, and the functions in between, in Rust: `wyvec bind api.rs -o Api.wyv`. What the file shows to all is
+// taken, `pub fn` and `pub struct` with its `impl`, as far as the signatures say what is passed. Only these are read, and no other file: so a crate says in one file what Wyve
+// gets. The interfaces are written as those of C++ are (`CppHeader.wyv`), which also keeps the classes and functions.
+
+#import "CHeader.wyv"
+#import "CppHeader.wyv"
+
+typedef enum { NameRust, SignRust, TextRust, LifeRust, DocRust } KindOfRust;
+
+@interface TokenOfRust : Struct
+@property KindOfRust kind;
+@property String *text;
+@end
+
+/// What the words in front of an item say: the lines above it, `#[derive(Clone)]` and `#[cfg(test)]`
+@interface FrontOfRust : Object
+@property (copy) String *about;
+@property BOOL clones;
+@property BOOL isTest;
+@property BOOL isOld;
+@property BOOL isPublic;
+@property BOOL isUnsafe;
+@property BOOL isAsync;
+@end
+@implementation FrontOfRust
+@end
+
+@interface RustSource : Object
+@property (strong) CppHeader *h;
+@property (strong) MutableArray<TokenOfRust> *all;
+@property UInteger at;
+/// `crate::api`
+@property (copy) String *module;
+/// The structs that can be copied
+@property (strong) MutableArray<String *> *clones;
+/// The names of the members of each `enum`, in the order of `h.enumList`, with a space between
+@property (strong) MutableArray<String *> *members;
+/// For numbers and strings that may not be there: `IntValue`, and what is in each
+@property (strong) MutableArray<String *> *values;
+/// The traits that the file has for `&str`: a parameter of any type with one of them is a string here
+@property (strong) MutableArray<String *> *texts;
+/// The lifetimes in the type that was read last, each with a space on both sides
+@property (copy) String *lives;
+/// What stood in the last `<…>` of an item: lifetimes, how many, whether one is longer than another, and types with what is asked of each
+@property (copy) String *ownLives;
+@property UInteger manyLives;
+@property BOOL isBound;
+@property (strong) MutableArray<String *> *asks;
+/// What the iterator that is read gives
+@property (copy) String *item;
+@property (copy) String *itemLives;
+- (instancetype)init;
+/// `crate::api` for `src/api.rs`
++ (String *)moduleOf:(String *)path;
+- (void)split:(String *)text;
+- (BOOL)is:(String *)sign;
+- (BOOL)isOn:(String *)sign at:(UInteger)i;
+- (String *)next;
+/// Past the `}` or `)` of what opens here
+- (void)skip;
+/// Up to the end of an item that is not taken: its `;`, or its `{…}`
+- (void)leave;
+- (FrontOfRust *)front;
+- (void)read:(String *)text;
+- (void)structure:(FrontOfRust *)f;
+- (void)enumeration:(FrontOfRust *)f;
+- (void)implementation;
+- (void)function:(FrontOfRust *)f of:(String *)type;
+/// A type up to one of these signs that is in no brackets, without spaces but after `mut`, and without the names of lifetimes: `&mut [f32]`
+- (String *)typeUntil:(Array<String *> *)ends;
+- (void)generics;
+- (BOOL)looks:(String *)type;
+- (BOOL)borrows:(FunctionOfCpp *)f;
+- (void)settleLives:(FunctionOfCpp *)f;
+- (String *)makerOf:(String *)type;
+- (String *)keptOf:(ClassOfCpp *)c life:(String *)life;
+- (String *)looking:(FunctionOfCpp *)f args:(Array<String *> *)args inner:(String *)inner;
++ (String *)last:(String *)path;
+/// `T` and `E` of `Result<T,E>`
++ (MutableArray<String *> *)held:(String *)type;
+/// `isGiven`: it is what a function gives
+- (TypeOfCpp *)type:(String *)said of:(String *)own isGiven:(BOOL)isGiven;
+/// The interface for a number or a string that may not be there
+- (ClassOfCpp *)valueOf:(TypeOfCpp *)t;
++ (String *)numberHere:(String *)rust;
++ (String *)inRust:(String *)here;
+- (void)settle;
+- (void)settle:(FunctionOfCpp *)f into:(MutableArray<FunctionOfCpp *> *)out;
+- (String *)pathOf:(String *)type;
+- (String *)vectorOf:(ClassOfCpp *)c;
+- (String *)placeOf:(TypeOfCpp *)t;
+- (String *)between:(FunctionOfCpp *)f symbol:(String *)symbol;
+- (String *)written;
+@end
+
+@implementation RustSource
+- (instancetype)init
+{
+    self.h = [[CppHeader alloc] init]; self.h.speaks = @"Rust"; self.all = [MutableArray array]; self.module = @"crate"; self.clones = [MutableArray array]; self.members = [MutableArray array]; self.values = [MutableArray array]; self.texts = [MutableArray array]; self.asks = [MutableArray array]; self.lives = @""; self.ownLives = @""; self.item = @""; self.itemLives = @""; return self;
+}
++ (String *)moduleOf:(String *)path
+{
+    MutableArray<String *> *parts = [MutableArray array]; for (String *p in [path componentsSeparatedByString:@"/"]) { if (p.length > 0 && ![p isEqualToString:@"."]) { [parts addObject:p]; } }
+    if (parts.count == 0) { return @"crate"; }
+    UInteger from = parts.count - 1; for (UInteger i = 0; i < parts.count; i++) { if ([parts[i] isEqualToString:@"src"]) { from = i + 1; } }
+    MutableString *out = [MutableString stringWithString:@"crate"];
+    for (UInteger i = from; i < parts.count; i++) {
+        String *p = parts[i]; if ([p hasSuffix:@".rs"]) { p = [p substringToIndex:p.length - 3]; }
+        if (i + 1 == parts.count && [@[@"lib", @"main", @"mod"] containsObject:p]) { continue; } [out appendFormat:@"::%@", p];
+    }
+    return [out copy];
+}
+- (void)split:(String *)text
+{
+    UInteger i = 0; UInteger n = text.length;
+    while (i < n) {
+        Byte c = text[i]; Byte d = i + 1 < n ? text[i + 1] : (Byte)0;
+        if (c == ' ' || c == '\n' || c == '\t' || c == '\r') { i += 1; continue; }
+        if (c == '/' && d == '/') {
+            UInteger end = i; while (end < n) { if (text[end] == '\n') { break; } end += 1; } String *line = [text substringWithRange:MakeRange(i, end - i)];
+            if ([line hasPrefix:@"/// "] && ![line hasPrefix:@"////"]) { [self.all addObject:(TokenOfRust){DocRust, [line substringFromIndex:4]}]; } i = end; continue;
+        }
+        if (c == '/' && d == '*') {
+            // one may be in another
+            UInteger deep = 1; i += 2;
+            while (i < n && deep > 0) { Byte e = i + 1 < n ? text[i + 1] : (Byte)0; if (text[i] == '/' && e == '*') { deep += 1; i += 2; } else if (text[i] == '*' && e == '/') { deep -= 1; i += 2; } else { i += 1; } }
+            continue;
+        }
+        BOOL isName = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c >= '0' && c <= '9') || c >= 128;
+        // `r"…"` and `r#"…"#`, in which nothing is special
+        if (c == 'r' && (d == '"' || d == '#')) {
+            UInteger marks = 0; UInteger k = i + 1; while (k < n) { if (text[k] != '#') { break; } marks += 1; k += 1; }
+            BOOL isText = NO; if (k < n) { isText = text[k] == '"'; }
+            if (isText) {
+                k += 1; BOOL isEnd = NO;
+                while (k < n && !isEnd) { if (text[k] == '"') { UInteger m = 0; while (m < marks && k + 1 + m < n) { if (text[k + 1 + m] != '#') { break; } m += 1; } isEnd = m == marks; if (isEnd) { k += marks; } } k += 1; }
+                [self.all addObject:(TokenOfRust){TextRust, @""}]; i = k; continue;
+            }
+        }
+        if (isName) {
+            UInteger end = i; while (end < n) { Byte b = text[end]; BOOL is = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || (b >= '0' && b <= '9') || b >= 128; if (!is) { break; } end += 1; }
+            [self.all addObject:(TokenOfRust){NameRust, [text substringWithRange:MakeRange(i, end - i)]}]; i = end; continue;
+        }
+        if (c == '"') { i += 1; while (i < n) { if (text[i] == '\\') { i += 2; continue; } if (text[i] == '"') { break; } i += 1; } i += 1; [self.all addObject:(TokenOfRust){TextRust, @""}]; continue; }
+        if (c == '\'') {
+            // `'a'` and `'\n'` are letters, and `'a` is a lifetime
+            UInteger k = i + 1; BOOL isLetter = d == '\\'; if (isLetter) { k += 2; while (k < n) { if (text[k] == '\'') { break; } k += 1; } }
+            else { UInteger end = k + 1; while (end < n) { if (text[end] < 128 || text[end] >= 192) { break; } end += 1; } if (end < n) { isLetter = text[end] == '\''; } if (isLetter) { k = end; } }
+            if (isLetter) { [self.all addObject:(TokenOfRust){TextRust, @""}]; i = k + 1; continue; }
+            UInteger end = i + 1; while (end < n) { Byte b = text[end]; BOOL is = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || (b >= '0' && b <= '9'); if (!is) { break; } end += 1; }
+            [self.all addObject:(TokenOfRust){LifeRust, [text substringWithRange:MakeRange(i, end - i)]}]; i = end; continue;
+        }
+        BOOL isTwo = (c == '-' && d == '>') || (c == ':' && d == ':') || (c == '=' && d == '>'); UInteger many = isTwo ? 2 : 1;
+        [self.all addObject:(TokenOfRust){SignRust, [text substringWithRange:MakeRange(i, many)]}]; i += many;
+    }
+}
+- (BOOL)isOn:(String *)sign at:(UInteger)i { if (i >= self.all.count) { return NO; } return self.all[i].kind != TextRust && self.all[i].kind != DocRust && [self.all[i].text isEqualToString:sign]; }
+- (BOOL)is:(String *)sign { return [self isOn:sign at:self.at]; }
+- (String *)next { if (self.at >= self.all.count) { return @""; } String *s = self.all[self.at].text; self.at += 1; return s; }
+- (void)skip
+{
+    UInteger deep = 0;
+    while (self.at < self.all.count) {
+        BOOL opens = [self is:@"{"] || [self is:@"("] || [self is:@"["]; BOOL closes = [self is:@"}"] || [self is:@")"] || [self is:@"]"]; self.at += 1;
+        if (opens) { deep += 1; } if (closes) { if (deep <= 1) { return; } deep -= 1; }
+    }
+}
+- (void)leave
+{
+    while (self.at < self.all.count) {
+        if ([self is:@";"]) { self.at += 1; return; } if ([self is:@"}"]) { return; }
+        if ([self is:@"{"]) { [self skip]; return; } if ([self is:@"("] || [self is:@"["]) { [self skip]; continue; } self.at += 1;
+    }
+}
+- (FrontOfRust *)front
+{
+    FrontOfRust *f = [[FrontOfRust alloc] init]; f.about = @""; MutableArray<String *> *about = [MutableArray array];
+    while (self.at < self.all.count) {
+        if (self.all[self.at].kind == DocRust) { [about addObject:[self next]]; continue; }
+        if ([self is:@"#"]) {
+            self.at += 1; if ([self is:@"!"]) { self.at += 1; } UInteger from = self.at; [self skip];
+            for (UInteger i = from; i < self.at; i++) { if ([self isOn:@"Clone" at:i]) { f.clones = YES; } if ([self isOn:@"test" at:i]) { f.isTest = YES; } if ([self isOn:@"deprecated" at:i]) { f.isOld = YES; } }
+            continue;
+        }
+        if ([self is:@"pub"]) { self.at += 1; f.isPublic = ![self is:@"("]; if (!f.isPublic) { [self skip]; } continue; }
+        if ([self is:@"unsafe"]) { f.isUnsafe = YES; self.at += 1; continue; } if ([self is:@"async"]) { f.isAsync = YES; self.at += 1; continue; }
+        if ([self is:@"const"] && [self isOn:@"fn" at:self.at + 1]) { self.at += 1; continue; }
+        if ([self is:@"extern"] && [self isOn:@"fn" at:self.at + 2]) { self.at += 2; continue; }
+        break;
+    }
+    f.about = [about componentsJoinedByString:@" "]; return f;
+}
+- (void)read:(String *)text
+{
+    [self split:text];
+    while (self.at < self.all.count) {
+        FrontOfRust *f = [self front]; if (self.at >= self.all.count) { return; }
+        if (f.isTest) { [self leave]; if ([self is:@"}"]) { self.at += 1; } continue; }
+        if ([self is:@"struct"] && f.isPublic) { [self structure:f]; continue; } if ([self is:@"enum"] && f.isPublic) { [self enumeration:f]; continue; }
+        if ([self is:@"impl"]) { [self implementation]; continue; } if ([self is:@"fn"] && f.isPublic) { [self function:f of:@""]; continue; }
+        UInteger before = self.at; [self leave]; if (self.at == before) { self.at += 1; }
+    }
+}
+- (void)structure:(FrontOfRust *)f
+{
+    self.at += 1; String *name = [self next]; ClassOfCpp *c = [[ClassOfCpp alloc] init]; c.name = name; c.hasCloser = YES; if ([self is:@"<"]) { [self generics]; c.lives = self.manyLives; if (self.asks.count > 0) { c.why = @"it has parameters of its own, `<…>`"; } }
+    [self.h.classList addObject:c]; [self.h.classes set:name to:self.h.classList.count]; if (f.clones) { [self.clones addObject:name]; }
+    if (![self is:@"{"]) { [self leave]; return; }
+    self.at += 1;
+    while (self.at < self.all.count && ![self is:@"}"]) {
+        FrontOfRust *m = [self front]; String *field = [self next]; if (![self is:@":"]) { break; } self.at += 1; String *type = [self typeUntil:@[@",", @"}"]]; if ([self is:@","]) { self.at += 1; }
+        if (!m.isPublic) { continue; }
+        for (int i = 0; i < 2; i++) {
+            FunctionOfCpp *g = [[FunctionOfCpp alloc] init]; BOOL isSet = i == 1; g.name = isSet ? [@"set_" stringByAppendingString:field] : field; g.field = field; g.of = name; g.about = isSet ? @"" : m.about; g.isConst = !isSet; g.isSilent = YES; g.said = isSet ? @"()" : type;
+            if (isSet) { ParamOfCpp *p = [[ParamOfCpp alloc] init]; p.name = @"x"; p.said = type; p.lives = self.lives; if ([p.lives containsString:@" 'static "]) { g.why = @"what it gets has to stay for ever, `'static`"; g.isSilent = NO; } [g.params addObject:p]; } g.many = g.params.count; [c.all addObject:g];
+        }
+    }
+    if ([self is:@"}"]) { self.at += 1; }
+}
+- (void)enumeration:(FrontOfRust *)f
+{
+    self.at += 1; String *name = [self next]; EnumOfCpp *e = [[EnumOfCpp alloc] init]; e.name = name; e.members = [MutableArray array]; if (![self is:@"{"]) { [self leave]; return; }
+    UInteger start = self.at; self.at += 1; Int64 value = 0; BOOL isPlain = YES; MutableArray<String *> *names = [MutableArray array];
+    while (self.at < self.all.count && ![self is:@"}"] && isPlain) {
+        [self front]; String *m = [self next];
+        if ([self is:@"="]) { self.at += 1; BOOL isLess = [self is:@"-"]; if (isLess) { self.at += 1; } Result<Integer> *n = [[self next] parseInteger]; if (!n.ok) { isPlain = NO; break; } value = isLess ? -n.value : n.value; }
+        if (![self is:@","] && ![self is:@"}"]) { isPlain = NO; break; } if ([self is:@","]) { self.at += 1; }
+        if (value < INT_MIN || value > INT_MAX) { isPlain = NO; break; } [names addObject:m]; [e.members addObject:[String stringWithFormat:@"%@%@ = %lld", name, m, value]]; value += 1;
+    }
+    self.at = start; [self skip]; if (!isPlain || names.count == 0) { return; }
+    [self.h.enumList addObject:e]; [self.h.enums set:name to:self.h.enumList.count]; [self.members addObject:[names componentsJoinedByString:@" "]];
+}
+- (void)implementation
+{
+    self.at += 1; self.item = @""; self.itemLives = @""; [self.asks removeAllObjects]; BOOL isLong = NO; if ([self is:@"<"]) { [self generics]; isLong = [self.ownLives containsString:@" 'static "]; } BOOL isAny = self.asks.count > 0; if (self.at >= self.all.count) { return; }
+    String *name = [self typeUntil:@[@"for", @"{", @"where", @";"]]; String *lives = self.lives; String *trait = @"";
+    if ([self is:@"for"]) { self.at += 1; trait = [RustSource last:name]; name = [self typeUntil:@[@"{", @"where", @";"]]; lives = self.lives; }
+    BOOL isPlain = !isAny && !isLong && ![self is:@"where"] && ![name containsString:@"<"] && ![lives containsString:@" 'static "];
+    if (trait.length == 0 && !isPlain) { [self.h.left addObject:[String stringWithFormat:@"an `impl` of `%@`: it is only there for some types or lifetimes, in `<…>` or `where`", name]]; }
+    if (isAny) { [self leave]; return; }
+    // the other traits say nothing that can be called, but `Clone` says something, and what is there for a string can be given one
+    if ([trait isEqualToString:@"Clone"]) { [self.clones addObject:[RustSource last:name]]; } if ([name isEqualToString:@"&str"] && trait.length > 0) { [self.texts addObject:trait]; }
+    BOOL isIterator = [trait isEqualToString:@"Iterator"]; BOOL isFine = (trait.length == 0 || isIterator) && isPlain && ![name hasPrefix:@"&"];
+    if (!isFine || ![self is:@"{"]) { [self leave]; return; }
+    self.at += 1;
+    while (self.at < self.all.count && ![self is:@"}"]) {
+        FrontOfRust *f = [self front];
+        if (isIterator && [self is:@"type"]) { self.at += 1; BOOL isItem = [self is:@"Item"]; self.at += 1; if (isItem && [self is:@"="]) { self.at += 1; self.item = [self typeUntil:@[@";"]]; self.itemLives = self.lives; } [self leave]; continue; }
+        BOOL isTaken = isIterator ? [self isOn:@"next" at:self.at + 1] : f.isPublic; if ([self is:@"fn"] && isTaken && !f.isTest) { [self function:f of:[RustSource last:name]]; continue; }
+        UInteger before = self.at; [self leave]; if (self.at == before) { break; }
+    }
+    if ([self is:@"}"]) { self.at += 1; }
+}
+/// `<'a, 'b: 'a, T: Ask>`
+- (void)generics
+{
+    MutableString *lives = [MutableString string]; [self.asks removeAllObjects]; self.manyLives = 0; self.isBound = NO; int deep = 0; BOOL isStart = NO;
+    while (self.at < self.all.count) {
+        BOOL opens = [self is:@"<"] || [self is:@"("] || [self is:@"["]; BOOL closes = [self is:@">"] || [self is:@")"] || [self is:@"]"]; BOOL isNext = deep == 1 && [self is:@","];
+        if (opens) { deep += 1; } if (closes) { deep -= 1; } if (closes && deep == 0) { self.at += 1; break; }
+        if (isNext || (opens && deep == 1)) { isStart = YES; self.at += 1; continue; }
+        if (self.all[self.at].kind == LifeRust) { String *l = [self next]; [lives appendFormat:@" %@ ", l]; if (isStart) { self.manyLives += 1; if ([self is:@":"]) { self.isBound = YES; } } isStart = NO; continue; }
+        if (isStart && self.all[self.at].kind == NameRust) {
+            isStart = NO; String *name = [self next]; MutableString *ask = [MutableString string]; int in = 0; if ([self is:@":"]) { self.at += 1; }
+            while (self.at < self.all.count) { if (in == 0 && ([self is:@","] || [self is:@">"])) { break; } if ([self is:@"<"] || [self is:@"("]) { in += 1; } if ([self is:@">"] || [self is:@")"]) { in -= 1; } if (self.all[self.at].kind == LifeRust) { [lives appendFormat:@" %@ ", self.all[self.at].text]; } [ask appendString:[self next]]; }
+            [self.asks addObject:name]; [self.asks addObject:[ask copy]]; continue;
+        }
+        isStart = NO; self.at += 1;
+    }
+    self.ownLives = [lives copy];
+}
+- (String *)typeUntil:(Array<String *> *)ends
+{
+    MutableString *s = [MutableString string]; MutableString *lives = [MutableString string]; int deep = 0;
+    while (self.at < self.all.count) {
+        if (self.all[self.at].kind == DocRust) { self.at += 1; continue; }
+        if (deep == 0) { BOOL isEnd = NO; for (String *e in ends) { if ([self is:e]) { isEnd = YES; } } if (isEnd) { break; } }
+        if ([self is:@"<"] || [self is:@"("] || [self is:@"["]) { deep += 1; } if ([self is:@">"] || [self is:@")"] || [self is:@"]"]) { deep -= 1; }
+        BOOL isLife = self.all[self.at].kind == LifeRust; String *t = [self next]; if (isLife) { [lives appendFormat:@" %@ ", t]; if ([self is:@","]) { self.at += 1; } continue; }
+        [s appendString:t]; if ([t isEqualToString:@"mut"] || [t isEqualToString:@"dyn"] || [t isEqualToString:@"impl"]) { [s appendString:@" "]; }
+    }
+    self.lives = [lives copy]; String *all = [s copy]; return [all stringByReplacingOccurrencesOfString:@"<>" withString:@""];
+}
+- (void)function:(FrontOfRust *)front of:(String *)type
+{
+    self.at += 1; FunctionOfCpp *f = [[FunctionOfCpp alloc] init]; f.name = [self next]; f.about = front.about; f.of = type; f.isStatic = YES; f.said = @"()";
+    if (front.isOld) { f.why = @"it is deprecated"; } if (front.isUnsafe) { f.why = @"it is `unsafe`"; } if (front.isAsync) { f.why = @"it is `async`"; }
+    [self.asks removeAllObjects]; if ([self is:@"<"]) { [self generics]; f.known = self.ownLives; f.isBound = self.isBound; for (String *s in self.asks) { [f.asks addObject:s]; } } BOOL isLasting = [f.known containsString:@" 'static "];
+    if (![self is:@"("]) { [self leave]; return; } self.at += 1; BOOL isFirst = YES;
+    while (self.at < self.all.count && ![self is:@")"]) {
+        [self front]; String *pattern = [self typeUntil:@[@":", @",", @")"]];
+        if (isFirst && ([pattern hasSuffix:@"self"])) {
+            f.mine = self.lives; if ([f.mine containsString:@" 'static "]) { isLasting = YES; }
+            isFirst = NO; f.isStatic = NO; f.isConst = ![pattern hasPrefix:@"&mut "]; if (![pattern hasPrefix:@"&"] || [self is:@":"]) { f.scope = @"self"; if ([self is:@":"]) { [self typeUntil:@[@",", @")"]]; f.why = @"`self` is something else than `&self`"; } }
+            if ([self is:@","]) { self.at += 1; } continue;
+        }
+        isFirst = NO; if ([self is:@":"]) { self.at += 1; } ParamOfCpp *p = [[ParamOfCpp alloc] init]; p.name = [pattern hasPrefix:@"mut "] ? [pattern substringFromIndex:4] : pattern; p.said = [self typeUntil:@[@",", @")"]]; p.lives = self.lives; if ([p.lives containsString:@" 'static "]) { isLasting = YES; }
+        String *given = p.name; BOOL isName = given.length > 0; for (Byte b in given) { if (b == '(' || b == '[' || b == ',') { isName = NO; } } if (!isName || [p.name isEqualToString:@"_"]) { p.name = [String stringWithFormat:@"a%zu", f.params.count + 1]; }
+        [f.params addObject:p]; if ([self is:@","]) { self.at += 1; }
+    }
+    if ([self is:@")"]) { self.at += 1; } if ([self is:@"->"]) { self.at += 1; f.said = [self typeUntil:@[@"{", @"where", @";"]]; f.lives = self.lives; }
+    if ([f.said containsString:@"Self::Item"] && self.item.length > 0) { f.said = [f.said stringByReplacingOccurrencesOfString:@"Self::Item" withString:self.item]; f.lives = [f.lives stringByAppendingString:self.itemLives]; }
+    while (self.at < self.all.count && ![self is:@"{"] && ![self is:@";"]) { if (self.all[self.at].kind == LifeRust) { if ([self is:@"'static"]) { isLasting = YES; } if ([self isOn:@":" at:self.at + 1]) { f.isBound = YES; } } self.at += 1; }
+    if (isLasting && f.why.length == 0) { f.why = @"what it gets has to stay for ever, `'static`"; }
+    [self leave]; f.many = f.params.count; f.makes = type.length > 0 && f.isStatic && [f.name isEqualToString:@"new"];
+    if (type.length == 0) { [self.h.free addObject:f]; return; }
+    ClassOfCpp *c = [self.h classNamed:type]; if (c) { [c.all addObject:f]; return; }
+    // the `impl` may come before the `struct`, which is then known at the end
+    f.field = @""; [self.h.free addObject:f];
+}
++ (String *)last:(String *)path
+{
+    UInteger end = 0; while (end < path.length) { if (path[end] == '<') { break; } end += 1; } UInteger from = end; while (from > 0) { if (path[from - 1] == ':') { break; } from -= 1; } return [path substringFromIndex:from];
+}
++ (MutableArray<String *> *)held:(String *)type
+{
+    MutableArray<String *> *out = [MutableArray array]; UInteger i = 0; while (i < type.length) { if (type[i] == '<') { break; } i += 1; } if (i >= type.length) { return out; }
+    UInteger from = i + 1; int deep = 0;
+    for (UInteger k = i + 1; k < type.length; k++) {
+        Byte b = type[k]; BOOL isArrow = k > 0 && b == '>' && type[k - 1] == '-'; BOOL isEnd = k + 1 == type.length;
+        if ((b == ',' && deep == 0) || isEnd) { if (k > from) { [out addObject:[type substringWithRange:MakeRange(from, k - from)]]; } from = k + 1; }
+        if (b == '<' || b == '(' || b == '[') { deep += 1; } if ((b == '>' && !isArrow) || b == ')' || b == ']') { deep -= 1; }
+    }
+    return out;
+}
++ (String *)numberHere:(String *)rust
+{
+    Array<String *> *all = @[@"i32", @"int", @"u32", @"UInt32", @"usize", @"UInteger", @"isize", @"Integer", @"i64", @"Int64", @"u64", @"UInt64", @"u8", @"Byte", @"bool", @"BOOL", @"f32", @"float", @"f64", @"double"];
+    for (UInteger i = 0; i + 1 < all.count; i += 2) { if ([all[i] isEqualToString:rust]) { return all[i + 1]; } }
+    return @"";
+}
++ (String *)inRust:(String *)here
+{
+    Array<String *> *all = @[@"int", @"i32", @"UInt32", @"u32", @"UInteger", @"usize", @"Integer", @"isize", @"Int64", @"i64", @"UInt64", @"u64", @"Byte", @"u8", @"BOOL", @"bool", @"float", @"f32", @"double", @"f64"];
+    for (UInteger i = 0; i + 1 < all.count; i += 2) { if ([all[i] isEqualToString:here]) { return all[i + 1]; } }
+    return here;
+}
+- (ClassOfCpp *)valueOf:(TypeOfCpp *)t
+{
+    BOOL isText = t.kind == TextCpp; String *of = isText ? @"String" : t.here; String *rust = isText ? @"String" : t.cpp; if (t.kind == EnumCpp) { rust = @"i32"; of = @"int"; } if (t.kind == SmallCpp) { rust = @"i32"; }
+    String *name = [String stringWithFormat:@"Value<%@>", rust]; ClassOfCpp *c = [self.h classNamed:name]; if (c) { return c; }
+    c = [[ClassOfCpp alloc] init]; c.name = name; c.hasCloser = YES; c.here = [self.h hereFor:[[of substringToIndex:1].uppercaseString stringByAppendingString:[[of substringFromIndex:1] stringByAppendingString:@"Value"]]];
+    FunctionOfCpp *f = [[FunctionOfCpp alloc] init]; f.name = @"value"; f.field = @"#value"; f.of = name; f.isConst = YES; f.selector = @"value"; TypeOfCpp *g = [[TypeOfCpp alloc] init]; g.kind = isText ? TextCpp : NumberCpp; g.here = isText ? @"String *" : of; g.cpp = rust; f.gives = g; [c.all addObject:f];
+    [self.h.classList addObject:c]; [self.h.classes set:name to:self.h.classList.count]; [self.values addObject:name]; return c;
+}
+- (TypeOfCpp *)type:(String *)said of:(String *)own isGiven:(BOOL)isGiven
+{
+    TypeOfCpp *t = [[TypeOfCpp alloc] init]; t.here = [String stringWithFormat:@"there is no type here for a `%@`", said]; String *s = said;
+    if ([s hasPrefix:@"&mut "]) { t.how = @"&mut "; s = [s substringFromIndex:5]; } else if ([s hasPrefix:@"&"]) { t.how = @"&"; s = [s substringFromIndex:1]; } BOOL isBorrowed = t.how.length > 0; BOOL changes = t.how.length > 1;
+    if ([s isEqualToString:@"()"]) { t.kind = VoidCpp; t.here = @"void"; return t; }
+    if ([s isEqualToString:@"Self"] && own.length > 0) { s = own; } String *base = [RustSource last:s];
+    if ([s isEqualToString:@"str"] && isBorrowed && !changes) { t.kind = TextCpp; t.cpp = @"&str"; t.here = @"String *"; return t; }
+    if ([base isEqualToString:@"String"] && !changes) { t.kind = TextCpp; t.cpp = isBorrowed ? @"&String" : @"String"; t.here = @"String *"; return t; }
+    BOOL isSlice = [s hasPrefix:@"["] && [s hasSuffix:@"]"] && ![s containsString:@";"]; BOOL isVector = [base hasPrefix:@"Vec<"];
+    if (isSlice || isVector) {
+        if ((isSlice && !isBorrowed) || (isVector && changes)) { return t; }
+        String *in = @""; if (isSlice) { in = [s substringWithRange:MakeRange(1, s.length - 2)]; } else { MutableArray<String *> *held = [RustSource held:base]; if (held.count != 1) { return t; } in = held[0]; }
+        String *number = [RustSource numberHere:in];
+        if (number.length > 0 && ![number isEqualToString:@"BOOL"]) { t.kind = ManyCpp; t.how = isSlice ? @"span" : isBorrowed ? @"&vector" : @"vector"; t.isConst = !changes; t.cpp = in; t.here = number; return t; }
+        TypeOfCpp *e = [self type:in of:own isGiven:NO]; BOOL isClass = e.kind == ClassCpp && e.how.length == 0; BOOL isText = e.kind == TextCpp && [e.cpp isEqualToString:@"String"]; if (!isClass && !isText) { return t; }
+        // what is in it is copied on the way out, and when it is handed over
+        if (changes || (isClass && ![self.clones containsObject:e.cpp]) || (!isGiven && !isBorrowed && isClass && ![self.clones containsObject:e.cpp])) { t.here = [String stringWithFormat:@"a `%@` cannot be copied out of a `%@`, as it is no `Clone`", in, said]; return t; }
+        t.isConst = isBorrowed; String *kept = t.how; ClassOfCpp *l = [self.h listOf:e alias:@""]; t.kind = ListCpp; t.cpp = l.name; t.here = l.here; t.how = isSlice ? @"slice" : kept; return t;
+    }
+    String *number = [RustSource numberHere:s]; BOOL isSmall = [@[@"i8", @"i16", @"u16"] containsObject:s];
+    if (number.length > 0 || isSmall) { if (isBorrowed) { return t; } t.kind = isSmall ? SmallCpp : NumberCpp; t.cpp = s; t.here = isSmall ? @"int" : number; return t; }
+    if ([self.h.enums of:base] > 0) { if (isBorrowed) { return t; } t.kind = EnumCpp; t.cpp = base; t.here = @"int"; return t; }
+    if ([base isEqualToString:@"Cow<str>"] && isGiven && !isBorrowed) { t.kind = TextCpp; t.cpp = @"String"; t.here = @"String *"; return t; }
+    ClassOfCpp *c = [self.h classNamed:base];
+    if (c) { if (c.lives > 0 && (!isGiven || isBorrowed)) { t.here = [String stringWithFormat:@"a `%@` looks into something else, and can only be given", base]; return t; } if (c.why.length > 0) { t.here = [String stringWithFormat:@"`%@`: %@", base, c.why]; return t; } t.kind = ClassCpp; t.cpp = base; t.here = c.here; t.refers = 0; return t; }
+    BOOL isOption = [base hasPrefix:@"Option<"]; BOOL isResult = [base hasPrefix:@"Result<"]; if ((!isOption && !isResult) || !isGiven || isBorrowed) { return t; }
+    MutableArray<String *> *held = [RustSource held:base]; if (held.count == 0) { return t; } TypeOfCpp *in = [self type:held[0] of:own isGiven:YES]; if (in.wraps.length > 0) { return t; }
+    String *wraps = isOption ? @"Option" : @"Result";
+    if (in.kind == VoidCpp) { if (isOption) { return t; } in.kind = NumberCpp; in.here = @"BOOL"; in.cpp = @"()"; in.wraps = wraps; return in; }
+    if (in.kind == NumberCpp || in.kind == SmallCpp || in.kind == EnumCpp || in.kind == TextCpp) { ClassOfCpp *v = [self valueOf:in]; t.kind = ClassCpp; t.cpp = v.name; t.here = v.here; t.how = in.kind == EnumCpp ? @"enum" : in.kind == SmallCpp ? @"small" : in.kind == TextCpp ? @"text" : @"number"; t.wraps = wraps; return t; }
+    if (in.kind == OtherCpp) { return in; } in.wraps = wraps; return in;
+}
+/// Does an object of it look into something else?
+- (BOOL)looks:(String *)type { ClassOfCpp *c = [self.h classNamed:type]; if (c) { return c.lives > 0; } return NO; }
+/// May what it gives look into what it was sent to? Then that is kept with it
+- (BOOL)borrows:(FunctionOfCpp *)f
+{
+    if (f.isStatic || [f.scope isEqualToString:@"self"] || [f.said containsString:@"Self"]) { return NO; } if (f.isBound || f.lives.length == 0 || [f.lives containsString:@" '_ "]) { return YES; }
+    return f.mine.length > 0 && [f.lives containsString:f.mine];
+}
+/// Says why not, where something may be looked into that is gone by then
+- (void)settleLives:(FunctionOfCpp *)f
+{
+    BOOL isGiven = f.gives.kind == ClassCpp && [self looks:f.gives.cpp]; BOOL isOf = f.of.length > 0 && [self looks:f.of];
+    if (isOf && !f.isStatic) {
+        for (ParamOfCpp *p in f.params) { String *known = [f.known stringByAppendingString:@" '_ "]; for (String *l in [p.lives componentsSeparatedByString:@" "]) { if (l.length > 0 && ![known containsString:[String stringWithFormat:@" %@ ", l]]) { f.why = @"it may keep what it gets, which can be gone by then"; } } }
+        if (f.isBound && f.params.count > 0) { f.why = @"it may keep what it gets, which can be gone by then"; }
+    }
+    if (!isGiven || f.why.length > 0) { return; } if (f.field.length > 0) { f.why = @"it looks into something else"; return; }
+    if ([self borrows:f]) {
+        if (!f.isConst) { f.why = [String stringWithFormat:@"what it gives looks into the `%@`, and may change it", f.of]; return; }
+    }
+    // strings and numbers are copied and kept, and other things cannot be
+    BOOL isOpen = f.isBound || [f.said containsString:@"Self"] || (f.isStatic && (f.lives.length == 0 || [f.lives containsString:@" '_ "]));
+    for (ParamOfCpp *p in f.params) {
+        TypeOfCpp *t = p.type; BOOL isOther = ((t.kind == ClassCpp || t.kind == ListCpp) && t.how.length > 0) || (t.kind == ManyCpp && !t.isConst); if (!isOther) { continue; } BOOL isIn = isOpen; for (String *l in [p.lives componentsSeparatedByString:@" "]) { if (l.length > 0 && [f.lives containsString:[String stringWithFormat:@" %@ ", l]]) { isIn = YES; } }
+        if (isIn) { f.why = [String stringWithFormat:@"what it gives looks into `%@`, which may change or be closed before", p.name]; return; }
+    }
+    if ([self borrows:f]) { ClassOfCpp *c = [self.h classNamed:f.of]; c.isShared = YES; }
+}
+/// The function of Rust that puts an object of it in its place
+- (String *)makerOf:(String *)type { ClassOfCpp *c = [self.h classNamed:type]; if (c) { return c.isShared ? @"shared" : @"object"; } return @"object"; }
+/// What stands behind a pointer: of a struct that looks into something also that
+- (String *)keptOf:(ClassOfCpp *)c life:(String *)life
+{
+    String *at = [self pathOf:c.name]; if (c.lives == 0) { return at; } MutableArray<String *> *all = [MutableArray array]; for (UInteger i = 0; i < c.lives; i++) { [all addObject:life.length > 0 ? life : @"'static"]; }
+    String *whole = [String stringWithFormat:@"%@<%@>", at, [all componentsJoinedByString:@", "]]; return life.length > 0 ? whole : [String stringWithFormat:@"Kept<%@>", whole];
+}
+- (void)settle:(FunctionOfCpp *)f into:(MutableArray<FunctionOfCpp *> *)out
+{
+    if (f.field.length > 0 && [f.field hasPrefix:@"#"]) { [out addObject:f]; return; }
+    f.gives = [self type:f.said of:f.of isGiven:YES];
+    for (UInteger i = 0; i + 1 < f.asks.count; i += 2) { BOOL isText = NO; if ([self.texts containsObject:f.asks[i + 1]]) { for (ParamOfCpp *p in f.params) { if ([p.said isEqualToString:f.asks[i]]) { p.said = @"&str"; isText = YES; } } } if (!isText && f.why.length == 0) { f.why = @"it is for any type, `<…>`"; } }
+    String *why = f.why; String *shown = f.of.length > 0 ? [String stringWithFormat:@"%@::%@", f.of, f.name] : f.name;
+    for (ParamOfCpp *p in f.params) { p.type = [self type:p.said of:f.of isGiven:NO]; if (why.length == 0 && (p.type.kind == OtherCpp || p.type.kind == VoidCpp)) { why = p.type.here; } if (why.length == 0 && p.type.kind == ClassCpp && p.type.how.length == 0 && ![self.clones containsObject:p.type.cpp]) { why = [String stringWithFormat:@"it takes a `%@` away, which is closed here as well, and is no `Clone`", p.type.cpp]; } }
+    if (why.length == 0 && f.gives.kind == OtherCpp) { why = [String stringWithFormat:@"it gives a `%@`", f.said]; }
+    if (why.length == 0 && [f.scope isEqualToString:@"self"] && ![self.clones containsObject:f.of]) { why = @"it takes `self` away, which is closed here as well, and is no `Clone`"; }
+    if (why.length == 0 && f.gives.kind == ClassCpp && [f.gives.how hasPrefix:@"&"] && ![f.gives.cpp isEqualToString:f.of] && ![self.clones containsObject:f.gives.cpp]) { why = [String stringWithFormat:@"the `%@` that it lends is no `Clone`", f.gives.cpp]; }
+    // `fn by(&mut self, n: i32) -> &mut Self` gives back what it was sent to
+    if (why.length == 0 && f.gives.kind == ClassCpp && [f.gives.how isEqualToString:@"&mut "] && [f.gives.cpp isEqualToString:f.of]) { f.gives.refers = 1; }
+    else if (why.length == 0 && f.gives.kind == ClassCpp && [f.gives.how hasPrefix:@"&"] && ![self.clones containsObject:f.gives.cpp]) { why = [String stringWithFormat:@"the `%@` that it lends is no `Clone`", f.gives.cpp]; }
+    if (why.length == 0) { [self settleLives:f]; why = f.why; }
+    if (f.makes && f.gives.kind != ClassCpp) { f.makes = NO; } f.selector = [self.h selectorOf:f]; String *is = [String stringWithFormat:@"%@ %@", f.of, f.selector];
+    if (why.length == 0 && [self.h.taken containsObject:is]) { why = @"another one has the same name here"; }
+    if (why.length > 0) { if (!f.isSilent) { [self.h.left addObject:[String stringWithFormat:@"%@: %@", shown, why]]; } return; }
+    [self.h.taken addObject:is]; self.h.made += 1; [out addObject:f];
+}
+- (void)settle
+{
+    [self.h.taken addObject:@" error"]; for (UInteger i = 0; i < self.h.classList.count; i++) { if (self.h.classList[i].here.length == 0) { self.h.classList[i].here = [self.h hereFor:self.h.classList[i].name]; } }
+    MutableArray<FunctionOfCpp *> *free = [MutableArray array]; for (FunctionOfCpp *f in self.h.free) { if (f.of.length == 0) { [free addObject:f]; continue; } ClassOfCpp *c = [self.h classNamed:f.of]; if (c) { [c.all addObject:f]; } }
+    UInteger many = self.h.classList.count;
+    for (UInteger i = 0; i < many; i++) { ClassOfCpp *c = self.h.classList[i]; if (c.isList || c.why.length > 0) { continue; } MutableArray<FunctionOfCpp *> *out = [MutableArray array]; for (FunctionOfCpp *f in c.all) { [self settle:f into:out]; } c.all = out; }
+    MutableArray<FunctionOfCpp *> *out = [MutableArray array]; for (FunctionOfCpp *f in free) { [self settle:f into:out]; } self.h.free = out;
+}
+- (String *)pathOf:(String *)type { return [type hasPrefix:@"Value<"] ? type : [String stringWithFormat:@"%@::%@", self.module, type]; }
+/// What a list is in Rust: the name of its class is that of C++
+- (String *)vectorOf:(ClassOfCpp *)c { return [String stringWithFormat:@"Vec<%@>", c.element.kind == TextCpp ? @"String" : c.element.kind == ClassCpp ? [self pathOf:c.element.cpp] : [RustSource inRust:c.element.here]]; }
+- (String *)placeOf:(TypeOfCpp *)t { ClassOfCpp *c = [self.h classNamed:t.cpp]; return c.isList ? [self vectorOf:c] : [self keptOf:c life:@""]; }
+- (String *)between:(FunctionOfCpp *)f symbol:(String *)symbol
+{
+    String *shown = f.of.length > 0 ? [String stringWithFormat:@"%@::%@", f.of, f.name] : f.name; String *own = f.of.length > 0 ? [self pathOf:f.of] : @""; BOOL isSent = f.of.length > 0 && !f.isStatic; BOOL isOf = f.of.length > 0 && [self looks:f.of]; String *me = isOf ? @"(*me).x" : @"*me"; String *stands = own; if (isOf) { ClassOfCpp *c = [self.h classNamed:f.of]; stands = [self keptOf:c life:@""]; } MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *args = [MutableArray array];
+    // what is passed by its place: where, how many bytes, and is it written to?
+    MutableArray<String *> *places = [MutableArray array]; BOOL writes = NO; MutableString *alone = [MutableString string];
+    if (isSent) { [params addObject:[String stringWithFormat:@"me: *mut %@", stands]]; BOOL changes = (!f.isConst && ![f.scope isEqualToString:@"self"]) || (f.field.length > 0 && f.params.count > 0); ClassOfCpp *c = [self.h classNamed:f.of]; if (changes && c.isShared) { [alone appendFormat:@"alone(\"%@\", me); ", shown]; } [places addObject:[String stringWithFormat:@"(me as usize, size_of::<%@>().max(1), %@)", stands, changes ? @"true" : @"false"]]; writes = changes; }
+    for (UInteger k = 0; k < f.many; k++) {
+        TypeOfCpp *t = f.params[k].type; String *x = [String stringWithFormat:@"a%zu", k];
+        switch (t.kind) {
+            case NumberCpp: [params addObject:[String stringWithFormat:@"%@: %@", x, t.cpp]]; [args addObject:x]; break;
+            case SmallCpp: [params addObject:[x stringByAppendingString:@": i32"]]; [args addObject:[String stringWithFormat:@"small::<%@>(\"%@\", %@)", t.cpp, shown, x]]; break;
+            case EnumCpp: {
+                [params addObject:[x stringByAppendingString:@": i32"]]; String *e = [self pathOf:t.cpp]; MutableString *m = [MutableString string]; for (String *n in [self.members[[self.h.enums of:t.cpp] - 1] componentsSeparatedByString:@" "]) { [m appendFormat:@"v if v == %@::%@ as i32 => %@::%@, ", e, n, e, n]; }
+                [args addObject:[String stringWithFormat:@"match %@ { %@_ => stop(\"%@\", \"there is no such member of `%@`\") }", x, [m copy], shown, t.cpp]]; break;
+            }
+            case TextCpp: [params addObject:[x stringByAppendingString:@": *const c_char"]]; [args addObject:[String stringWithFormat:@"%@string(\"%@\", %@)%@", [t.cpp isEqualToString:@"&String"] ? @"&" : @"", shown, x, [t.cpp isEqualToString:@"&str"] ? @"" : @".to_string()"]]; break;
+            case ManyCpp: {
+                [params addObject:[String stringWithFormat:@"%@: *%@ %@, %@n: usize", x, t.isConst ? @"const" : @"mut", t.cpp, x]]; [places addObject:[String stringWithFormat:@"(%@ as usize, %@n * size_of::<%@>(), %@)", x, x, t.cpp, t.isConst ? @"false" : @"true"]]; if (!t.isConst) { writes = YES; }
+                [args addObject:[String stringWithFormat:@"%@slice%@(%@, %@n)%@", [t.how isEqualToString:@"&vector"] ? @"&" : @"", t.isConst ? @"" : @"_mut", x, x, [t.how isEqualToString:@"span"] ? @"" : @".to_vec()"]]; break;
+            }
+            default: {
+                String *at = [self placeOf:t]; BOOL changes = [t.how isEqualToString:@"&mut "]; [params addObject:[String stringWithFormat:@"%@: *mut %@", x, at]]; [places addObject:[String stringWithFormat:@"(%@ as usize, size_of::<%@>().max(1), %@)", x, at, changes ? @"true" : @"false"]]; if (changes) { writes = YES; ClassOfCpp *c = [self.h classNamed:t.cpp]; if (c.isShared) { [alone appendFormat:@"alone(\"%@\", %@); ", shown, x]; } }
+                [args addObject:changes ? [@"&mut *" stringByAppendingString:x] : t.how.length > 0 ? [@"&*" stringByAppendingString:x] : [String stringWithFormat:@"(*%@).clone()", x]]; break;
+            }
+        }
+    }
+    String *given = [args componentsJoinedByString:@", "]; String *call = [String stringWithFormat:@"%@::%@(%@)", f.of.length > 0 ? own : self.module, f.name, given];
+    if (isSent) { call = [f.scope isEqualToString:@"self"] ? [String stringWithFormat:@"(%@).clone().%@(%@)", me, f.name, given] : [String stringWithFormat:@"(%@%@).%@(%@)", f.isConst ? @"&" : @"&mut ", me, f.name, given]; }
+    if (f.field.length > 0) { BOOL isCopied = f.gives.kind == TextCpp || f.gives.kind == ListCpp || f.gives.kind == ClassCpp || f.gives.kind == ManyCpp; call = [f.field hasPrefix:@"#"] ? [@"(&*me).0" stringByAppendingString:isCopied ? @".clone()" : @""] : f.params.count > 0 ? [String stringWithFormat:@"{ let x = %@; (&mut %@).%@ = x }", given, me, f.field] : [String stringWithFormat:@"(&%@).%@%@", me, f.field, isCopied ? @".clone()" : @""]; }
+    String *apart = writes && places.count > 1 ? [String stringWithFormat:@"apart(\"%@\", &[%@]); ", shown, [places componentsJoinedByString:@", "]] : @""; apart = [apart stringByAppendingString:[alone copy]]; String *head = [String stringWithFormat:@"#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@(%@)", symbol, [params componentsJoinedByString:@", "]]; TypeOfCpp *g = f.gives;
+    BOOL isResult = [g.wraps isEqualToString:@"Result"]; BOOL isOption = [g.wraps isEqualToString:@"Option"]; String *said = isResult ? @".map_err(|e| e.to_string())" : @"";
+    if (isResult && [g.cpp isEqualToString:@"()"]) { return [String stringWithFormat:@"%@ -> bool { %@unsafe { done(|| %@%@) } }", head, apart, call, said]; }
+    BOOL isFluent = g.kind == ClassCpp && g.refers == 1 && g.wraps.length == 0;
+    if (g.wraps.length == 0 || isFluent) {
+        if (g.kind == VoidCpp || isFluent) { return [String stringWithFormat:@"%@ { %@unsafe { value(\"%@\", || { let _ = %@; }) } }", head, apart, shown, call]; }
+        if (g.kind == NumberCpp) { return [String stringWithFormat:@"%@ -> %@ { %@unsafe { value(\"%@\", || %@) } }", head, g.cpp, apart, shown, call]; }
+        if (g.kind == SmallCpp || g.kind == EnumCpp) { return [String stringWithFormat:@"%@ -> i32 { %@unsafe { value(\"%@\", || (%@) as i32) } }", head, apart, shown, call]; }
+        if (g.kind == TextCpp) { return [String stringWithFormat:@"%@ -> *const c_char { %@unsafe { value(\"%@\", || text(\"%@\", (%@).to_string())) } }", head, apart, shown, shown, call]; }
+    }
+    // the same for all others: what it is once it is there
+    String *is = @"x"; String *at = g.kind == ManyCpp ? [String stringWithFormat:@"Vec<%@>", g.cpp] : [self placeOf:g];
+    if (g.kind == ManyCpp || g.kind == ListCpp) { is = @"x.to_vec()"; }
+    if (g.kind == ClassCpp && [g.cpp hasPrefix:@"Value<"]) { is = [g.how isEqualToString:@"text"] ? @"Value(x.to_string())" : [g.how isEqualToString:@"number"] ? @"Value(x)" : @"Value(x as i32)"; } else if (g.kind == ClassCpp && [g.how hasPrefix:@"&"]) { is = @"x.clone()"; }
+    BOOL isLooking = g.kind == ClassCpp && [self looks:g.cpp]; if (isLooking) { call = [f.scope isEqualToString:@"self"] || isSent ? [String stringWithFormat:@"me.%@", f.name] : [String stringWithFormat:@"%@::%@", f.of.length > 0 ? own : self.module, f.name]; MutableArray<String *> *names = [MutableArray array]; for (UInteger k = 0; k < f.many; k++) { [names addObject:[String stringWithFormat:@"a%zu", k]]; } call = [String stringWithFormat:@"%@(%@)", call, [names componentsJoinedByString:@", "]]; }
+    String *inner = isResult ? [String stringWithFormat:@"%@%@.map(|x| Some(%@))", call, said, is] : isOption ? [String stringWithFormat:@"Ok(%@.map(|x| %@))", call, is] : [String stringWithFormat:@"{ let x = %@; Ok(Some(%@)) }", call, is];
+    if (isLooking) { inner = [self looking:f args:args inner:inner]; }
+    return [String stringWithFormat:@"%@ -> *mut %@ { %@unsafe { %@(|| %@) } }", head, at, apart, g.kind == ClassCpp ? [self makerOf:g.cpp] : @"object", inner];
+}
+/// The call of a function whose result looks into something: with copies of the strings and numbers, which stay with it. `go` says to Rust what is looked into, so if that is wrong here
+/// it does not compile
+- (String *)looking:(FunctionOfCpp *)f args:(Array<String *> *)args inner:(String *)inner
+{
+    MutableArray<String *> *takes = [MutableArray array]; MutableArray<String *> *gets = [MutableArray array]; MutableString *first = [MutableString string]; MutableArray<String *> *kept = [MutableArray array]; BOOL isOf = f.of.length > 0 && [self looks:f.of]; String *from = @"Vec::new()";
+    if (f.of.length > 0 && !f.isStatic) {
+        ClassOfCpp *c = [self.h classNamed:f.of]; BOOL isBorrowed = [self borrows:f]; String *path = [self keptOf:c life:@"'k"]; String *how = f.isConst ? @"&" : @"&mut "; String *me = isOf ? @"(*me).x" : @"*me"; if (isOf) { from = @"(*me).from.clone()"; }
+        if ([f.scope isEqualToString:@"self"]) { [takes addObject:[@"me: " stringByAppendingString:path]]; [gets addObject:[String stringWithFormat:@"(%@).clone()", me]]; }
+        else if (isBorrowed) { [takes addObject:[@"me: &'k " stringByAppendingString:path]]; [first appendString:@"let own = held(me); "]; [gets addObject:isOf ? @"&(*Arc::as_ptr(&own)).x" : @"&*Arc::as_ptr(&own)"]; [kept addObject:@"own"]; }
+        else { [takes addObject:[String stringWithFormat:@"me: %@%@", how, path]]; [gets addObject:[how stringByAppendingString:me]]; }
+    }
+    for (UInteger k = 0; k < f.many; k++) {
+        TypeOfCpp *t = f.params[k].type; String *type = t.cpp; BOOL isKept = NO;
+        switch (t.kind) {
+            case NumberCpp: break;
+            case SmallCpp: break;
+            case EnumCpp: type = [self pathOf:t.cpp]; break;
+            case TextCpp: isKept = [t.cpp hasPrefix:@"&"]; if (isKept) { type = [@"&'k " stringByAppendingString:[t.cpp substringFromIndex:1]]; } break;
+            case ManyCpp: { isKept = t.isConst && ![t.how isEqualToString:@"vector"]; BOOL isSpan = [t.how isEqualToString:@"span"]; type = [String stringWithFormat:@"%@%@", isKept ? @"&'k " : isSpan ? @"&mut " : @"", isSpan ? [String stringWithFormat:@"[%@]", t.cpp] : [String stringWithFormat:@"Vec<%@>", t.cpp]]; break; }
+            default: type = [String stringWithFormat:@"%@%@", [t.how isEqualToString:@"&mut "] ? t.how : t.how.length > 0 ? @"&" : @"", [self placeOf:t]]; break;
+        }
+        [takes addObject:[String stringWithFormat:@"a%zu: %@", k, type]]; if (!isKept) { [gets addObject:args[k]]; continue; }
+        String *name = [String stringWithFormat:@"k%zu", k]; [first appendFormat:@"let %@ = Arc::new((%@).%@); ", name, args[k], t.kind == TextCpp ? @"to_string()" : @"to_vec()"]; [gets addObject:[String stringWithFormat:@"&*Arc::as_ptr(&%@)", name]]; [kept addObject:name];
+    }
+    ClassOfCpp *g = [self.h classNamed:f.gives.cpp]; MutableString *all = [MutableString string]; for (String *s in kept) { [all appendFormat:@"from.push(%@); ", s]; }
+    return [String stringWithFormat:@"{ fn go<'k>(%@) -> Result<Option<%@>, String> { %@ } %@let x = go(%@)?; Ok(x.map(|x| { let mut from: Vec<Arc<dyn Any>> = %@; %@Kept { x, from } })) }", [takes componentsJoinedByString:@", "], [self keptOf:g life:@"'k"], inner, [first copy], [gets componentsJoinedByString:@", "], from, [all copy]];
+}
+- (String *)written
+{
+    [self.h use]; MutableString *s = [MutableString string]; CppHeader *h = self.h; UInteger k = 0;
+    [s appendFormat:@"// Made by `wyvec bind` from %@. Changes here will be lost. It is a module of the same crate, which is built as a `staticlib`. For Rust 1.82 and later.\n#![allow(dead_code, unused_imports, unused_unsafe, unused_mut, non_snake_case, clippy::all)]\n#![allow(noop_method_call, unsafe_op_in_unsafe_fn)]\nuse std::any::Any;\nuse std::cell::RefCell;\nuse std::ffi::{c_char, CStr, CString};\nuse std::mem::size_of;\nuse std::panic::{catch_unwind, AssertUnwindSafe};\nuse std::sync::Arc;\n\n", h.path.lastPathComponent];
+    [s appendString:@"thread_local! {\n    static SAID: RefCell<CString> = RefCell::new(CString::default());\n    static FAILED: RefCell<CString> = RefCell::new(CString::default());\n}\n/// A number or a text that may not have been there\npub struct Value<T>(T);\n/// What looks into something else, and copies of that, which go after it\npub struct Kept<T> { x: T, from: Vec<Arc<dyn Any>> }\n"];
+    [s appendString:@"fn stop(at: &str, why: &str) -> ! { eprintln!(\"wyve: Rust in `{at}`: {why}\"); std::process::abort() }\nfn fail(why: &str) { FAILED.with(|f| *f.borrow_mut() = CString::new(why.replace('\\0', \" \")).unwrap_or_default()); }\n"];
+    [s appendString:@"fn told(e: &(dyn std::any::Any + Send)) -> String { e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| \"a panic that says nothing\".into()) }\n"];
+    [s appendString:@"/// What a function gives, or nothing and why\nfn given<T>(f: impl FnOnce() -> Result<Option<T>, String>) -> Option<T> {\n    match catch_unwind(AssertUnwindSafe(f)) {\n        Ok(Ok(x)) => { fail(\"\"); return x; }\n        Ok(Err(e)) => fail(&e),\n        Err(e) => fail(&told(&*e)),\n    }\n    None\n}\n/// An object, and one that stays as long as something looks into it\nfn object<T>(f: impl FnOnce() -> Result<Option<T>, String>) -> *mut T { given(f).map_or(std::ptr::null_mut(), |x| Box::into_raw(Box::new(x))) }\nfn shared<T>(f: impl FnOnce() -> Result<Option<T>, String>) -> *mut T { given(f).map_or(std::ptr::null_mut(), |x| Arc::into_raw(Arc::new(x)) as *mut T) }\nunsafe fn held<T>(x: *mut T) -> Arc<T> { unsafe { Arc::increment_strong_count(x); Arc::from_raw(x) } }\n/// It is written to, which must not be while something looks into it\nfn alone<T>(at: &str, x: *mut T) {\n    let x = std::mem::ManuallyDrop::new(unsafe { Arc::from_raw(x) });\n    if Arc::strong_count(&x) != 1 { stop(at, \"it changes something that another object looks into\") }\n}\n"];
+    [s appendString:@"/// Whether it was done, and why not\nfn done(f: impl FnOnce() -> Result<(), String>) -> bool {\n    match catch_unwind(AssertUnwindSafe(f)) {\n        Ok(Ok(())) => { fail(\"\"); return true; }\n        Ok(Err(e)) => fail(&e),\n        Err(e) => fail(&told(&*e)),\n    }\n    false\n}\n"];
+    [s appendString:@"/// 0 would not say that something is wrong, so the program stops\nfn value<T>(at: &str, f: impl FnOnce() -> T) -> T { match catch_unwind(AssertUnwindSafe(f)) { Ok(x) => x, Err(e) => stop(at, &told(&*e)) } }\n/// Wyve copies it at once. C ends a text with a 0, so there can be none in it\nfn text(at: &str, s: String) -> *const c_char {\n    let Ok(s) = CString::new(s) else { stop(at, \"the text that it gives has a 0 in it\") };\n    SAID.with(|t| { *t.borrow_mut() = s; t.borrow().as_ptr() })\n}\n"];
+    [s appendString:@"unsafe fn string<'a>(at: &str, s: *const c_char) -> &'a str { unsafe { CStr::from_ptr(s) }.to_str().unwrap_or_else(|_| stop(at, \"the text that it gets is no UTF-8\")) }\nunsafe fn slice<'a, T>(x: *const T, n: usize) -> &'a [T] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(x, n) } } }\nunsafe fn slice_mut<'a, T>(x: *mut T, n: usize) -> &'a mut [T] { if n == 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(x, n) } } }\n"];
+    [s appendString:@"fn small<T: TryFrom<i32>>(at: &str, x: i32) -> T { T::try_from(x).unwrap_or_else(|_| stop(at, \"a number does not fit the type that Rust has for it\")) }\n/// What is `&mut` in Rust is nowhere else at the same time, which Wyve does not know\nfn apart(at: &str, all: &[(usize, usize, bool)]) {\n    for (i, a) in all.iter().enumerate() {\n        for b in &all[i + 1..] { if (a.2 || b.2) && a.0 < b.0 + b.1 && b.0 < a.0 + a.1 { stop(at, \"two of what it gets are the same or overlap, and it writes to one\") } }\n    }\n}\n\n"];
+    [s appendFormat:@"#[unsafe(no_mangle)] pub extern \"C\" fn %@_error() -> *const c_char { FAILED.with(|f| f.borrow().as_ptr()) }\n", [h symbolBase]];
+    for (ClassOfCpp *c in h.classList) {
+        if (!c.isUsed) { continue; } String *own = [h symbolOfClass:c]; String *at = c.isList ? [self vectorOf:c] : [self keptOf:c life:@""]; String *shown = c.here;
+        [s appendFormat:@"#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_close(x: *mut %@) { if !x.is_null() { value(\"%@\", || drop(unsafe { %@::from_raw(x) })) } }\n", own, at, shown, c.isShared ? @"Arc" : @"Box"];
+        if (!c.isList) { for (FunctionOfCpp *f in c.all) { [s appendFormat:@"%@\n", [self between:f symbol:[h symbolOf:f at:k]]]; k += 1; } continue; }
+        [s appendFormat:@"#[unsafe(no_mangle)] pub extern \"C\" fn %@_make() -> *mut %@ { object(|| Ok(Some(Vec::new()))) }\n#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_count(x: *mut %@) -> usize { unsafe { (&*x).len() } }\n", own, at, own, at]; TypeOfCpp *e = c.element; String *gone = @"there is no such element";
+        if (e.kind == ClassCpp) { String *of = [self pathOf:e.cpp]; [s appendFormat:@"#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_at(x: *mut %@, i: usize) -> *mut %@ { %@(|| unsafe { (&*x).get(i).cloned() }.map(Some).ok_or_else(|| \"%@\".to_string())) }\n#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_add(x: *mut %@, y: *mut %@) { unsafe { let y = (&*y).clone(); (&mut *x).push(y) } }\n", own, at, of, [self makerOf:e.cpp], gone, own, at, of]; }
+        else if (e.kind == TextCpp) { [s appendFormat:@"#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_at(x: *mut %@, i: usize) -> *const c_char { let Some(s) = (unsafe { (&*x).get(i) }) else { stop(\"%@\", \"%@\") }; text(\"%@\", s.clone()) }\n#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_add(x: *mut %@, y: *const c_char) { unsafe { let y = string(\"%@\", y).to_string(); (&mut *x).push(y) } }\n", own, at, shown, gone, shown, own, at, shown]; }
+        else { String *t = [RustSource inRust:e.here]; [s appendFormat:@"#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_at(x: *mut %@, i: usize) -> %@ { let Some(n) = (unsafe { (&*x).get(i) }) else { stop(\"%@\", \"%@\") }; *n }\n#[unsafe(no_mangle)] pub unsafe extern \"C\" fn %@_copy(x: *mut %@, y: *mut %@, n: usize) { unsafe { if n != (&*x).len() { stop(\"%@\", \"the array is not as long as this\") } slice_mut(y, n).copy_from_slice(&*x) } }\n", own, at, t, shown, gone, own, at, t, shown]; }
+    }
+    for (FunctionOfCpp *f in h.free) { [s appendFormat:@"%@\n", [self between:f symbol:[h symbolOf:f at:k]]]; k += 1; }
+    return [s copy];
+}
+@end

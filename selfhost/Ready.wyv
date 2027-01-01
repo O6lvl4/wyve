@@ -44,6 +44,8 @@
 + (Set<String *> *)system;
 /// The two factors of `a*b`; empty if it is something else
 + (NamePair)factors:(String *)x;
+/// The length that `@bounds(x: 32)` says, or 0 if it is the name of a parameter
++ (UInt64)known:(String *)x;
 - (void)wrong:(String *)why line:(UInteger)line;
 - (BOOL)failed;
 /// Are all methods declared once, and implemented, and do their contracts name what is there?
@@ -104,6 +106,12 @@
     return [String stringWithFormat:@"%@%@%@", a, isMethod ? @"__" : @"_", [b stringByReplacingOccurrencesOfString:@":" withString:@"_"]];
 }
 + (String *)line:(UInteger)line { return line >> 32 == 0 ? [String stringWithFormat:@"line %zu", line] : [String stringWithFormat:@"line ⟦%zu:%zu⟧", line >> 32, line & 0xffffffff]; }
++ (UInt64)known:(String *)x
+{
+    UInt64 n = 0;
+    for (UInteger i = 0; i < x.length; i++) { if (x[i] < '0' || x[i] > '9') { return 0; } n = n * 10 + (UInt64)(x[i] - '0'); }
+    return n;
+}
 + (NamePair)factors:(String *)x
 {
     NamePair none = (NamePair){.first = @"", .second = @""}; UInteger at = x.length; UInteger stars = 0;
@@ -126,7 +134,7 @@
         [all addObject:[String stringWithFormat:@"Wyve$Memory add%@:to:", bits]]; [all addObject:[String stringWithFormat:@"Wyve$Memory subtract%@:from:", bits]];
     }
     for (String *s in @[@"place", @"hold", @"release:"]) { [all addObject:[@"Wyve$Memory " stringByAppendingString:s]]; }
-    for (String *s in @[@"make:size:strong:", @"note:", @"there:", @"stop:", @"hold:", @"lose:", @"release:", @"own:at:offset:", @"see:at:offset:", @"seenAt:offset:", @"mark", @"drain:",
+    for (String *s in @[@"make:size:strong:", @"note:", @"there:", @"stop:", @"hold:", @"lose:", @"release:", @"own:at:offset:", @"see:at:offset:", @"seenAt:offset:", @"mark", @"drain:", @"enter", @"leave:",
                         @"drain:since:but:and:and:and:", @"grow:size:", @"giveAt:offset:string:", @"compareAt:offset:string:", @"byte:at:offset:", @"textAt:offset:", @"bytesAt:into:count:"]) {
         [all addObject:[@"Wyve$Heap " stringByAppendingString:s]];
     }
@@ -197,7 +205,7 @@
         if (![pointers containsObject:b.first]) { [self.program wrong:[String stringWithFormat:@"@bounds names `%@`, which is not a pointer parameter", b.first] line:s.line note:@"" code:@"WVN070"]; return; }
         NamePair two = [Ready factors:b.second]; BOOL isThere = NO;
         if (two.first.length > 0 || two.second.length > 0) { isThere = [sizes containsObject:two.first] && [sizes containsObject:two.second]; }
-        else { isThere = [sizes containsObject:b.second] || ([b.second isEqualToString:@"1"] && [b.first hasPrefix:@"self."]); }
+        else { isThere = [sizes containsObject:b.second] || [Ready known:b.second] > 0; }
         if (!isThere) { [self.program wrong:[String stringWithFormat:@"@bounds length `%@` must be a Wyve$UInteger parameter", b.second] line:s.line note:@"" code:@"WVN070"]; return; }
     }
     for (Count c in k.limits) {

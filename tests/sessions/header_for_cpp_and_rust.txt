@@ -1,0 +1,170 @@
+# what C++ and Rust call, as they like to write it
+== the same library from both
+>> mix.wyv
+typedef struct { float x, y; Byte k; } Ball;
+typedef struct { Ball ball; int score; } Player;
+@interface Dot : Struct
+@property int a;
+@property Byte b;
+@bounds(ds: n)
++ (int)all:(const Dot *)ds count:(UInteger)n;
+- (int)own;
+@end
+@implementation Dot
++ (int)all:(const Dot *)ds count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += ds[i].a * (int)ds[i].b; } return s; }
+- (int)own { return _a; }
+@end
+@interface Mix
+@bounds(x: n, y: n)
+@limit(n: 1024)
+@effect(reads(x), writes(y))
++ (void)type:(const float *)x to:(float *restrict)y count:(UInteger)n;
+@bounds(r: pool)
++ (Array<double> *)loop:(const double *)r pool:(UInteger)pool;
+@bounds(input: n, output: n)
++ (void)gain:(const float *)input by:(float)g to:(float *)output count:(UInteger)n;
+@bounds(xs: n)
++ (float)sum:(const float *)xs count:(UInteger)n;
+@bounds(m: rows * columns)
++ (double)trace:(const double *)m rows:(UInteger)rows columns:(UInteger)columns;
+@bounds(a: n)
++ (void)fill:(int *restrict)a from:(const int *restrict)b count:(UInteger)n;
++ (UInteger)words:(String *)text;
++ (String *)join:(String *)a with:(String *)b times:(int)n;
++ (int)best:(Array<int> *)xs;
++ (BOOL)has:(Array<String *> *)names name:(String *)x;
+@bounds(balls: n)
++ (void)move:(Ball *)balls count:(UInteger)n by:(float)dt;
+@bounds(ps: n)
++ (int)score:(const Player *)ps count:(UInteger)n;
++ (Ball)made:(float)x;
++ (void)grow:(MutableArray<int> *)xs;
++ (Byte)low:(Byte)b isOn:(BOOL)on wide:(Int64)w and:(UInt32)u more:(UInt64)v;
++ (Array<int> *)some:(int)n;
++ (float)energy:(Ball)b;
+@end
+@implementation Mix
++ (void)type:(const float *)x to:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = x[i] + 1.0f; } }
++ (Array<double> *)loop:(const double *)r pool:(UInteger)pool { MutableArray<double> *o = [MutableArray array]; for (UInteger i = 0; i < pool; i++) { [o addObject:r[pool - 1 - i]]; } return [o copy]; }
++ (void)gain:(const float *)input by:(float)g to:(float *)output count:(UInteger)n { for (UInteger i = 0; i < n; i++) { output[i] = input[i] * g; } }
++ (float)sum:(const float *)xs count:(UInteger)n { float s = 0.0f; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s; }
++ (double)trace:(const double *)m rows:(UInteger)rows columns:(UInteger)columns { double s = 0.0; for (UInteger i = 0; i < MIN(rows, columns); i++) { s += m[i * columns + i]; } return s; }
++ (void)fill:(int *restrict)a from:(const int *restrict)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { a[i] = 7; } }
++ (UInteger)words:(String *)text { return [text componentsSeparatedByString:@" "].count; }
++ (String *)join:(String *)a with:(String *)b times:(int)n { MutableString *s = [MutableString string]; for (int i = 0; i < n; i++) { [s appendString:a]; [s appendString:b]; } return [s copy]; }
++ (int)best:(Array<int> *)xs { int b = 0; for (int x in xs) { b = MAX(b, x); } return b; }
++ (BOOL)has:(Array<String *> *)names name:(String *)x { return [names containsObject:x]; }
++ (void)move:(Ball *)balls count:(UInteger)n by:(float)dt { for (UInteger i = 0; i < n; i++) { balls[i].x += dt; } }
++ (int)score:(const Player *)ps count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s += ps[i].score + (int)ps[i].ball.k; } return s; }
++ (Ball)made:(float)x { return (Ball){x, x, 1}; }
++ (void)grow:(MutableArray<int> *)xs { [xs addObject:1]; }
++ (Byte)low:(Byte)b isOn:(BOOL)on wide:(Int64)w and:(UInt32)u more:(UInt64)v { return on ? b : (Byte)(w & 7); }
++ (Array<int> *)some:(int)n { MutableArray<int> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:i]; } return [r copy]; }
++ (float)energy:(Ball)b { return b.x * b.y; }
+@end
+>> use.cpp
+#include "mix.hpp"
+#include <cstdio>
+template <class F> void refuses(F f) { try { f(); std::puts("taken"); } catch (const std::invalid_argument &e) { std::puts(e.what()); } }
+int main() {
+    std::vector<float> in{1, 2, 3}, out(3); Mix::gain_by_to(in, 2, out); std::printf("%g %g\n", out[2], Mix::sum(out));
+    std::vector<double> m{1, 2, 3, 4, 5, 6}; std::printf("%g\n", Mix::trace_rows_columns(m, 2, 3));
+    std::printf("%zu %s %d\n", Mix::words("a bc d"), Mix::join_with_times("ab", "-", 3).c_str(), (int)Mix::join_with_times("", "", 2).size());
+    std::vector<int> xs{3, 9, 4}; auto some = Mix::some(4); std::printf("%d %zu %d %zu\n", Mix::best(xs), some.size(), some[3], Mix::some(0).size());
+    std::vector<Ball> balls{{1, 2, 3}, {4, 5, 6}}; Mix::move_by(balls, 0.5f); Player p[2] = {{0, 0, 7, 10}, {0, 0, 1, 20}}; std::printf("%g %d\n", balls[1].x, Mix::score(p));
+    Dot d[2] = {{3, 2}, {10, 5}}; std::printf("%d %d %d\n", Dot_::all(d), Mix::low_isOn_wide_and_more(200, true, 9, 1, 1), Mix::low_isOn_wide_and_more(200, false, 9, 1, 1));
+    Mix::type_to(in, out); auto back = Mix::loop(m); std::printf("%g %g\n", out[0], back[0]);
+    refuses([&] { Mix::gain_by_to(in, 2, std::span(out).first(2)); }); refuses([&] { Mix::trace_rows_columns(m, 4, 2); }); refuses([&] { Mix::trace_rows_columns(m, SIZE_MAX, 3); });
+    std::vector<float> many(1025); refuses([&] { Mix::type_to(many, many); });
+    for (int i = 0; i < 20000; i++) Mix::join_with_times("some text that is long enough", "another", 20);
+}
+>> use.rs
+#[path = "mix.rs"]
+mod mix;
+use mix::{Ball, Dot, Mix, Player};
+fn refuses(f: impl FnOnce() + std::panic::UnwindSafe) {
+    match std::panic::catch_unwind(f) { Ok(_) => println!("taken"), Err(e) => println!("{}", e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap()) }
+}
+fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let input = [1.0f32, 2.0, 3.0]; let mut out = vec![0.0f32; 3]; Mix::gain_by_to(&input, 2.0, &mut out); println!("{} {}", out[2], Mix::sum(&out));
+    let m = [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0]; println!("{}", Mix::trace_rows_columns(&m, 2, 3));
+    println!("{} {} {}", Mix::words("a bc d"), Mix::join_with_times("ab", "-", 3), Mix::join_with_times("", "", 2).len());
+    let some = Mix::some(4); println!("{} {} {} {}", Mix::best(&[3, 9, 4]), some.len(), some[3], Mix::some(0).len());
+    let mut balls = [Ball { x: 1.0, y: 2.0, k: 3 }, Ball { x: 4.0, y: 5.0, k: 6 }]; Mix::move_by(&mut balls, 0.5);
+    let p = [Player { ball_x: 0.0, ball_y: 0.0, ball_k: 7, score: 10 }, Player { ball_x: 0.0, ball_y: 0.0, ball_k: 1, score: 20 }]; println!("{} {}", balls[1].x, Mix::score(&p));
+    println!("{} {} {}", Dot::all(&[Dot { a: 3, b: 2 }, Dot { a: 10, b: 5 }]), Mix::low_is_on_wide_and_more(200, true, 9, 1, 1), Mix::low_is_on_wide_and_more(200, false, 9, 1, 1));
+    Mix::type_to(&input, &mut out); let back = Mix::loop_(&m); println!("{} {}", out[0], back[0]);
+    refuses(|| Mix::gain_by_to(&[1.0, 2.0, 3.0], 2.0, &mut [0.0; 2])); refuses(|| { Mix::trace_rows_columns(&[0.0; 6], 4, 2); }); refuses(|| { Mix::trace_rows_columns(&[0.0; 6], usize::MAX, 3); });
+    refuses(|| Mix::type_to(&[0.0; 1025], &mut [0.0; 1025])); println!("{}", Mix::join_with_times("é", "日", 2));
+    for _ in 0..20000 { Mix::join_with_times("some text that is long enough", "another", 20); }
+}
+>> want.txt
+6 12
+6
+3 ab-ab-ab- 0
+9 4 3 0
+4.5 38
+56 200 1
+2 6
+`output` has another length than this asks for
+`m` has another length than this asks for
+`m` has another length than this asks for
+`n` is more than 1024
+é日é日
+$ wyvec lib mix.wyv -o mix.o && wyvec header mix.wyv -o mix.hpp && clang++ -std=c++20 -Wall -Wextra -Werror -O1 use.cpp mix.o -o use && ./use
+6 12
+6
+3 ab-ab-ab- 0
+9 4 3 0
+4.5 38
+56 200 1
+2 6
+Mix::gain_by_to: `output` has another length than this asks for
+Mix::trace_rows_columns: `m` has another length than this asks for
+Mix::trace_rows_columns: `m` has another length than this asks for
+Mix::type_to: `n` is more than 1024
+$ wyvec header mix.wyv -o mix.rs; if command -v rustc >/dev/null && rustc --edition 2021 -O use.rs -C link-arg=mix.o $(test "$(uname -sm)" = "Linux aarch64" && echo "-C link-arg=-lgcc") -o uses 2>err; then ./uses | diff want.txt - && echo same; elif command -v rustc >/dev/null; then cat err; else echo same; fi
+same
+$ sed -n '/^inline/p; /only there as/p' mix.hpp
+inline void wyve_fits(size_t has, std::initializer_list<size_t> asks, const char *why) {
+inline int all(std::span<const Dot> ds) {
+inline void type_to(std::span<const float> x, std::span<float> y) {
+inline std::vector<double> loop(std::span<const double> r) {
+inline void gain_by_to(std::span<const float> input, float g, std::span<float> output) {
+inline float sum(std::span<const float> xs) {
+inline double trace_rows_columns(std::span<const double> m, size_t rows, size_t columns) {
+inline size_t words(std::string_view text) {
+inline std::string join_with_times(std::string_view a, std::string_view b, int n) {
+inline int best(std::span<const int> xs) {
+inline void move_by(std::span<Ball> balls, float dt) {
+inline int score(std::span<const Player> ps) {
+inline unsigned char low_isOn_wide_and_more(unsigned char b, bool on, int64_t w, uint32_t u, size_t v) {
+inline std::vector<int> some(int n) {
+inline float energy(float b_x, float b_y, unsigned char b_k) {
+// `Dot own` is only there as for C: it is sent to a struct.
+// `Mix fill:from:count:` is only there as for C: nothing says how long `b` is.
+// `Mix has:name:` is only there as for C: it takes an array of strings.
+$ sed -n '/^    pub fn/p; /only in/p; /is not here/p' mix.rs
+    pub fn all(ds: &[Dot]) -> i32 {
+    pub fn type_to(x: &[f32], y: &mut [f32]) {
+    pub fn loop_(r: &[f64]) -> Vec<f64> {
+    pub fn gain_by_to(input: &[f32], g: f32, output: &mut [f32]) {
+    pub fn sum(xs: &[f32]) -> f32 {
+    pub fn trace_rows_columns(m: &[f64], rows: usize, columns: usize) -> f64 {
+    pub fn words(text: &str) -> usize {
+    pub fn join_with_times(a: &str, b: &str, n: i32) -> String {
+    pub fn best(xs: &[i32]) -> i32 {
+    pub fn move_by(balls: &mut [Ball], dt: f32) {
+    pub fn score(ps: &[Player]) -> i32 {
+    pub fn low_is_on_wide_and_more(b: u8, on: bool, w: i64, u: u32, v: usize) -> u8 {
+    pub fn some(n: i32) -> Vec<i32> {
+    pub fn energy(b_x: f32, b_y: f32, b_k: u8) -> f32 {
+// `Dot own` is only in `raw`: it is sent to a struct.
+// `Mix fill:from:count:` is only in `raw`: nothing says how long `b` is.
+// `Mix has:name:` is only in `raw`: it takes an array of strings.
+// `Mix made:` is not here: it returns a struct.
+// `Mix grow:` is not here: it can make an array grow.
+$ wyvec header mix.wyv -o mix.h && grep -c "std::" mix.h
+0
+? 1

@@ -565,7 +565,7 @@
 - (void)grow:(Stmt *)s into:(MutableArray<Code *> *)out
 {
     if ([s.type isEqualToString:@"fixed"]) { [self.seen fix:s.name]; return; }
-    Expr *room = s.exprs[0]; BOOL isFull = room.kind == CallExpr && room.parts.count == 1 && [room.name isEqualToString:@"#zeros"];
+    Expr *room = s.exprs[0]; BOOL isFull = room.kind == CallExpr && room.parts.count == 1 && [room.name isEqualToString:@"#0"];
     if (isFull) { room = room.parts[0]; }
     String *x = s.name; Expr *made = [Expr call:s.type selector:@"alloc:"]; [made.parts addObject:room]; [self name:x array:made of:s.type into:out];
     if ([self stops]) { return; }
