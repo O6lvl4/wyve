@@ -1,0 +1,84 @@
+// JSON made, changed, written and read at random, for `again.wyv`: see `Mixed.wyv`. What the text has to be is worked out here, beside the program, and the program stops if it
+// is another one. Foundation has other types for this, so it is not for `objc.wyv`.
+
+#import "Mixed.wyv"
+
+/// A key and the text of its value, in the order in which they came
+@interface Entry : Struct
+@property String *key;
+@property String *value;
+@end
+@implementation Entry
+@end
+
+@interface MixedJSON : Object
+@property (strong) Mixed *m;
++ (Mixed *)program:(UInteger)seed;
+/// Writes what makes an object or an array by the name `x`, and returns its text
+- (String *)object:(String *)x deep:(int)deep;
+- (String *)array:(String *)x deep:(int)deep;
+- (String *)nextName;
+/// A value without others in it: what makes it, and its text, with a space between
+- (Entry)plain;
+@end
+@implementation MixedJSON
+- (String *)nextName { self.m.names += 1; return [String stringWithFormat:@"j%zu", self.m.names]; }
+- (Entry)plain
+{
+    Mixed *m = self.m; Entry e; UInteger n = [m.r below:100000];
+    switch ([m.r below:6]) {
+        case 0: case 1: { Integer v = (Integer)n - 50000; e.key = [String stringWithFormat:@"[JSON valueWithInteger:%zd]", v]; e.value = [String stringWithFormat:@"%zd", v]; break; }
+        case 2: { BOOL is = n % 2 == 0; e.key = is ? @"[JSON valueWithBool:YES]" : @"[JSON valueWithBool:NO]"; e.value = is ? @"true" : @"false"; break; }
+        case 3: e.key = @"[JSON null]"; e.value = @"null"; break;
+        case 4: e.key = [String stringWithFormat:@"[JSON valueWithDouble:%zu.5]", n]; e.value = [String stringWithFormat:@"%zu.5", n]; break;
+        default: {
+            String *s = [m.r pick:@[@"", @"short", @"a string that is longer than what fits in a few words of memory", @"é and 日本", @"two\\nlines", @"a \\\"quoted\\\" word"]];
+            e.key = [String stringWithFormat:@"[JSON valueWithString:@\"%@\"]", s]; e.value = [String stringWithFormat:@"\"%@\"", s]; break;
+        }
+    }
+    return e;
+}
+- (String *)object:(String *)x deep:(int)deep
+{
+    Mixed *m = self.m; MutableArray<Entry> *all = [MutableArray array]; UInteger n = [m.r below:7];
+    [m line:[String stringWithFormat:@"    JSON *%@ = [JSON object];", x]];
+    for (UInteger i = 0; i < n; i++) {
+        String *key = [String stringWithFormat:@"%@%zu", [m.r pick:@[@"k", @"a longer key "]], [m.r below:5]]; Integer at = -1;
+        for (UInteger k = 0; k < all.count; k++) { if ([all[k].key isEqualToString:key]) { at = (Integer)k; } }
+        if (at >= 0 && [m.r in:40]) { [m use:@"removeValueForKey:" line:[String stringWithFormat:@"    [%@ removeValueForKey:@\"%@\"];", x, key]]; [all removeObjectAtIndex:(UInteger)at]; continue; }
+        Entry e; e.key = key;
+        if (deep < 3 && [m.r in:35]) {
+            String *y = [self nextName]; e.value = [m.r in:50] ? [self object:y deep:deep + 1] : [self array:y deep:deep + 1];
+            [m use:@"setValue:forKey: of another" line:[String stringWithFormat:@"    [%@ setValue:%@ forKey:@\"%@\"];", x, y, key]];
+        } else { Entry p = [self plain]; e.value = p.value; [m use:@"setValue:forKey:" line:[String stringWithFormat:@"    [%@ setValue:%@ forKey:@\"%@\"];", x, p.key, key]]; }
+        if (at >= 0) { all[(UInteger)at] = e; } else { [all addObject:e]; }
+    }
+    MutableString *s = [MutableString string]; [s appendString:@"{"];
+    for (UInteger k = 0; k < all.count; k++) { [s appendFormat:@"%@\"%@\":%@", k > 0 ? @"," : @"", all[k].key, all[k].value]; }
+    [s appendString:@"}"]; return [s copy];
+}
+- (String *)array:(String *)x deep:(int)deep
+{
+    Mixed *m = self.m; MutableArray<String *> *all = [MutableArray array]; UInteger n = [m.r below:6]; [m line:[String stringWithFormat:@"    JSON *%@ = [JSON array];", x]];
+    for (UInteger i = 0; i < n; i++) {
+        if (deep < 3 && [m.r in:35]) {
+            String *y = [self nextName]; String *value = [m.r in:50] ? [self object:y deep:deep + 1] : [self array:y deep:deep + 1]; [all addObject:value];
+            [m use:@"addValue: of another" line:[String stringWithFormat:@"    [%@ addValue:%@];", x, y]];
+        } else { Entry p = [self plain]; [all addObject:p.value]; [m use:@"addValue:" line:[String stringWithFormat:@"    [%@ addValue:%@];", x, p.key]]; }
+    }
+    return [String stringWithFormat:@"[%@]", [all componentsJoinedByString:@","]];
+}
++ (Mixed *)program:(UInteger)seed
+{
+    Mixed *m = [Mixed bare:seed]; MixedJSON *x = [[MixedJSON alloc] init]; x.m = m;
+    [m line:@"@interface Walks\n/// Stops the program if the two are not the same\n+ (void)hold:(String *)a against:(String *)b;\n+ (int)all:(JSON *)j;\n@end\n@implementation Walks\n+ (void)hold:(String *)a against:(String *)b { Array<int> *none = @[1]; if (![a isEqualToString:b]) { int x = none[a.length + 1]; if (x == 0) { return; } } }"];
+    [m line:@"+ (int)all:(JSON *)j\n{\n    int n = 1;\n    if (j.type == JSONTypeArray) { for (UInteger i = 0; i < j.count; i++) { Result<JSON *> *r = [j valueAtIndex:i]; if (r.ok) { n += [Walks all:r.value]; } } }"];
+    [m line:@"    if (j.type == JSONTypeObject) { for (String *k in [j allKeys]) { Result<JSON *> *r = [j valueForKey:k]; if (r.ok) { n += (int)k.length + [Walks all:r.value]; } } }\n    return n;\n}\n@end"];
+    [m line:@"int main(void) { @autoreleasepool {"];
+    String *text = [m.r in:60] ? [x object:@"all" deep:0] : [x array:@"all" deep:0]; String *said = [text stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]; said = [said stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    [m line:[String stringWithFormat:@"    String *text = @\"%@\"; [Walks hold:[all JSONString] against:text]; Log(@\"%%d\", [Walks all:all]);", said]];
+    [m use:@"JSONWithString:" line:@"    Result<JSON *> *r = [JSON JSONWithString:text]; if (r.ok) { JSON *back = r.value; [Walks hold:[back JSONString] against:text]; Log(@\"%d\", [Walks all:back]); } else { [Walks hold:@\"\" against:text]; }"];
+    [m use:@"and with spaces" line:@"    Result<JSON *> *p = [JSON JSONWithString:[all stringWithOptions:JSONWritingPrettyPrinted]]; if (p.ok) { [Walks hold:[p.value JSONString] against:text]; } else { [Walks hold:@\"\" against:text]; }"];
+    [m line:@"} return 0; }"]; return m;
+}
+@end
