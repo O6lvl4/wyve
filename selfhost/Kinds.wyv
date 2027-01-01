@@ -121,6 +121,8 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 - (String *)texts:(String *)i new:(BOOL)new;
 /// The text of the interface with what is done with such an array
 - (String *)methods;
+/// What takes such an array out of a dictionary that holds them. Where there is none for the key, an empty one, which is only put there if it is to be changed
+- (String *)fromDictionaries;
 /// Those of a dictionary with these for its values, made of `text`, which are those of a dictionary of objects. What it has nothing for is 0 or an empty string
 - (String *)keyed:(String *)text by:(String *)key;
 + (String *)with:(String *)key in:(String *)text;
@@ -229,6 +231,15 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
         else { [all addObject:[String stringWithFormat:@"[Wyve$Heap giveAt:all offset:%@ * %llu + %llu string:@\"\"];", i, self.size, p.at]]; }
     }
     return [all componentsJoinedByString:@" "];
+}
+- (String *)fromDictionaries
+{
+    String *whose = [Rows methodsFor:[@"vals$" stringByAppendingString:self.name]]; String *new = [String stringWithFormat:@"[Wyve$Heap make:2 size:%llu strong:%llu]", [self kindSize], [self kindStrong]];
+    MutableString *s = [MutableString string]; Array<String *> *heads = @[@"in:(Wyve$UInt64)d seen:(Wyve$String *)key", @"in:(Wyve$UInt64)d made:(Wyve$String *)key"];
+    Array<String *> *does = @[[String stringWithFormat:@"return [Wyve$Heap note:%@];", new], [String stringWithFormat:@"Wyve$UInt64 made = %@; [Wyve$Keyed in:d put:key value:made]; return made;", new]];
+    [s appendFormat:@"@interface %@$Values\n+ (Wyve$UInt64)%@;\n+ (Wyve$UInt64)%@;\n@end\n@implementation %@$Values\n", whose, heads[0], heads[1], whose];
+    for (UInteger i = 0; i < 2; i++) { [s appendFormat:@"+ (Wyve$UInt64)%@ { Wyve$UInt64 there = [Wyve$Keyed in:d get:key]; if (there != 0) { return there; } %@ }\n", heads[i], does[i]]; }
+    [s appendString:@"@end\n"]; return [s copy];
 }
 /// What is written for strings as keys, for numbers of the type `key`
 + (String *)with:(String *)key in:(String *)text

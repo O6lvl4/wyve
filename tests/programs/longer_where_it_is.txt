@@ -4,8 +4,8 @@
 abc 203 90 120
 == build 0 tests/stretching.wyv
 -- gives
-in G_more_: 1+ call …@wyve_pool_stretch(…, i1 false)
-in G_more_: none call …@wyve_pool_stretch(…, i1 true)
+in G_more_: 1+ call …@wyve_pool_stretch(…, i1 true)
+in G_more_: none call …@wyve_pool_stretch(…, i1 false)
 == run 0 a.wyv
 @interface G
 + (void)more:(MutableString *)t;
@@ -45,3 +45,59 @@ int main(void) {
 -- gives
 in G_more_: 1+ call …@wyve_pool_stretch(…, i1 true)
 in G_more_: none call …@wyve_pool_stretch(…, i1 false)
+== run 0 a.wyv
+@interface G
++ (void)more:(MutableArray<String *> *)t;
++ (void)deeper:(MutableArray<String *> *)t;
+@end
+@implementation G
++ (void)more:(MutableArray<String *> *)t { for (int i = 0; i < 9000; i++) { [t addObject:@"xyzw"]; } t[0] = @"ZZZ"; }
++ (void)deeper:(MutableArray<String *> *)t { [G more:t]; }
+@end
+int main(void) {
+    MutableArray<String *> *t = [MutableArray array]; [t addObject:@"abc"]; [t addObject:@"de"];
+    String *s = t[0]; String *r = t[1];
+    [G deeper:t];
+    Log(@"%@ %@ %@ %zu", s, r, t[0], t.count);
+    return 0;
+}
+-- gives
+abc de ZZZ 9002
+== build 0 a.wyv
+@interface G
++ (void)more:(MutableArray<String *> *)t;
++ (void)deeper:(MutableArray<String *> *)t;
+@end
+@implementation G
++ (void)more:(MutableArray<String *> *)t { for (int i = 0; i < 9000; i++) { [t addObject:@"xyzw"]; } t[0] = @"ZZZ"; }
++ (void)deeper:(MutableArray<String *> *)t { [G more:t]; }
+@end
+int main(void) {
+    MutableArray<String *> *t = [MutableArray array]; [t addObject:@"abc"]; [t addObject:@"de"];
+    String *s = t[0]; String *r = t[1];
+    [G deeper:t];
+    Log(@"%@ %@ %@ %zu", s, r, t[0], t.count);
+    return 0;
+}
+-- gives
+in Wyve$Table_put_into_: 1+ call …@wyve_pool_stretch(…, i1 false)
+in Wyve$Table_put_into_: none call …@wyve_pool_stretch(…, i1 true)
+== build 0 a.wyv
+@interface G
++ (void)more:(MutableArray<String *> *)t;
++ (void)deeper:(MutableArray<String *> *)t;
+@end
+@implementation G
++ (void)more:(MutableArray<String *> *)t { for (int i = 0; i < 9000; i++) { [t addObject:@"xyzw"]; } t[0] = @"ZZZ"; }
++ (void)deeper:(MutableArray<String *> *)t { [G more:t]; }
+@end
+int main(void) {
+    MutableArray<String *> *t = [MutableArray array]; [t addObject:@"abc"]; [t addObject:@"de"];
+    
+    [G deeper:t];
+    Log(@"%@ %@ %@ %zu", @"", @"", t[0], t.count);
+    return 0;
+}
+-- gives
+in Wyve$Table_put_into_: 1+ call …@wyve_pool_stretch(…, i1 true)
+in Wyve$Table_put_into_: none call …@wyve_pool_stretch(…, i1 false)
