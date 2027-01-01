@@ -1,0 +1,70 @@
+// Bytes that are read only where another one is what was looked for
+@interface Beside
+@bounds(bs: n, cs: n)
++ (int)three:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)two:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)other:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)either:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)added:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)least:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)near:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@bounds(bs: n, cs: n)
++ (int)words:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+@end
+
+@implementation Beside
++ (int)three:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i + 3 <= n; i++) { if (bs[i] == 97 && bs[i + 1] == 98 && bs[i + 2] == 99) { k++; } }
+    return k;
+}
++ (int)two:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i + 2 <= n; i++) { if (bs[i] == 97 && bs[i + 1] == 98) { k++; } }
+    return k;
+}
++ (int)other:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] == 97 && cs[i] == 98) { k++; } }
+    return k;
+}
++ (int)either:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] == 97 || cs[i] == 98) { k += 3; } }
+    return k;
+}
++ (int)added:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i + 1 < n; i++) { if (bs[i] < bs[i + 1]) { k += (int)cs[i] * 7; } }
+    return k;
+}
++ (int)least:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i + 1 < n; i++) { if (bs[i] == 97) { k = MIN(k, (int)cs[i + 1] - 100); } }
+    return k;
+}
++ (int)near:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] == 97) { if (cs[i] != 98) { k += (int)cs[i]; } } }
+    return k;
+}
++ (int)words:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] == 32 && (i == 0 || bs[i - 1] != 32)) { k++; } }
+    return k;
+}
+@end

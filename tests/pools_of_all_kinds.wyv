@@ -1,0 +1,106 @@
+// What is made in a pool goes at its end, in a million rounds as in a thousand: objects, strings, arrays, dictionaries, JSON, trees that need more than one piece
+// of memory, pools in pools, and rounds that are left early. `pools_of_all_kinds KIND ROUNDS`; a session also looks at how much memory it took.
+@interface Node : Object
+@property (strong) Node *left;
+@property (strong) Node *right;
+@property (weak) Node *over;
+@property int n;
+@end
+@implementation Node
+@end
+@interface Named : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Named *> *under;
+@property (strong) MutableArray<int> *numbers;
+@property (strong) MutableDictionary<String *, int> *known;
+@end
+@implementation Named
+@end
+@interface Rounds
++ (Node *)tree:(int)depth number:(int)n;
++ (int)sum:(Node *)t;
++ (Named *)named:(int)n under:(int)many;
++ (int)trees:(int)rounds;
++ (int)names:(int)rounds;
++ (int)texts:(int)rounds;
++ (int)inner:(int)n;
++ (int)nested:(int)rounds;
++ (int)first:(int)n;
++ (int)early:(int)rounds;
++ (int)values:(int)rounds;
++ (int)mixed:(int)rounds;
+@end
+@implementation Rounds
++ (Node *)tree:(int)depth number:(int)n
+{
+    Node *t = [[Node alloc] init]; t.n = n;
+    if (depth > 0) { t.left = [Rounds tree:depth - 1 number:n + 1]; t.right = [Rounds tree:depth - 1 number:n + 2]; t.left.over = t; }
+    return t;
+}
++ (int)sum:(Node *)t
+{
+    int s = t.n % 100; if (t.left != nil) { s += [Rounds sum:t.left]; if (t.left.over == t) { s += 1; } } if (t.right != nil) { s += [Rounds sum:t.right]; }
+    return s % 1000003;
+}
++ (Named *)named:(int)n under:(int)many
+{
+    Named *a = [[Named alloc] init]; a.name = [String stringWithFormat:@"number %d", n]; a.under = [MutableArray array]; a.numbers = [MutableArray array]; a.known = [MutableDictionary dictionary]; a.known[a.name] = n;
+    for (int i = 0; i < many; i++) { [a.under addObject:[Rounds named:n + i under:0]]; [a.numbers addObject:i * n % 1000]; }
+    return a;
+}
++ (int)trees:(int)rounds
+{
+    // most are small, and now and then one needs many pieces
+    int s = 0; for (int i = 0; i < rounds; i++) { @autoreleasepool { s = (s + [Rounds sum:[Rounds tree:i % 1000 == 999 ? 13 : i % 4 number:i % 1000]]) % 1000003; } } return s;
+}
++ (int)names:(int)rounds
+{
+    int s = 0;
+    for (int i = 0; i < rounds; i++) { @autoreleasepool { Named *a = [Rounds named:i % 5000 under:i % 7]; s += (int)a.name.length; for (Named *b in a.under) { s += (int)b.name.length; } for (int k in a.numbers) { s += k; } s = s % 1000003; } }
+    return s;
+}
++ (int)texts:(int)rounds
+{
+    int s = 0;
+    for (int i = 0; i < rounds; i++) {
+        @autoreleasepool { String *t = [String stringWithFormat:@"%d and %d", i, i * 2 % 1000]; MutableArray<String *> *all = [MutableArray array]; for (int k = 0; k < i % 5; k++) { [all addObject:[t stringByAppendingString:@"!"]]; } s = (s + (int)[all componentsJoinedByString:@","].length + [Rounds sum:[Rounds tree:0 number:i % 9]]) % 1000003; }
+    }
+    return s;
+}
++ (int)inner:(int)n { int s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { s += [Rounds sum:[Rounds tree:2 number:i]]; s += (int)[Rounds named:i under:2].under.count; } } return s; }
++ (int)nested:(int)rounds
+{
+    int s = 0;
+    for (int i = 0; i < rounds; i++) { @autoreleasepool { s += [Rounds inner:i % 4]; s += (int)[Rounds named:i % 100 under:3].numbers.count; s += [Rounds sum:[Rounds tree:3 number:i % 50]]; } s = (s + [Rounds inner:1]) % 1000003; }
+    return s;
+}
++ (int)first:(int)n { for (int i = 0; i < 10; i++) { @autoreleasepool { Node *t = [Rounds tree:2 number:i]; if ([Rounds sum:t] > n) { return i; } } } return -1; }
++ (int)early:(int)rounds
+{
+    int s = 0;
+    for (int i = 0; i < rounds; i++) {
+        @autoreleasepool { Node *t = [Rounds tree:i % 3 number:i % 77]; if (t.n % 3 == 0) { continue; } s += [Rounds sum:t]; }
+        s = (s + [Rounds first:i % 90]) % 1000003;
+    }
+    return s;
+}
++ (int)values:(int)rounds
+{
+    int s = 0;
+    for (int i = 0; i < rounds; i++) {
+        @autoreleasepool {
+            JSON *o = [JSON object]; [o setInteger:i % 1000 forKey:@"id"]; JSON *a = [JSON array]; for (int k = 0; k < i % 4; k++) { [a addValue:[JSON valueWithInteger:k]]; } [o setValue:a forKey:@"all"];
+            Result<JSON *> *r = [JSON JSONWithString:[o JSONString]]; if (r.ok) { s = (s + (int)[[r.value integerForKey:@"id"] valueOr:0] + (int)[r.value JSONString].length) % 1000003; }
+        }
+    }
+    return s;
+}
++ (int)mixed:(int)rounds { int s = 0; for (int i = 0; i < rounds; i++) { @autoreleasepool { s += [Rounds trees:2] + [Rounds names:i % 5] + [Rounds values:2] + [Rounds texts:i % 3] + [Rounds early:3]; } s = s % 1000003; } return s; }
+@end
+int main(void)
+{
+    int kind = ProcessInfo.arguments[1].intValue; int rounds = ProcessInfo.arguments[2].intValue; int s = 0;
+    if (kind == 0) { s = [Rounds trees:rounds]; } else if (kind == 1) { s = [Rounds names:rounds]; } else if (kind == 2) { s = [Rounds texts:rounds]; } else if (kind == 3) { s = [Rounds nested:rounds]; }
+    else if (kind == 4) { s = [Rounds early:rounds]; } else if (kind == 5) { s = [Rounds values:rounds]; } else { s = [Rounds mixed:rounds / 8]; }
+    Log(@"%d", s); return 0;
+}

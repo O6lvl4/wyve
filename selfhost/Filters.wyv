@@ -1,0 +1,161 @@
+// Takes some of a list: `if (xs[i] > 5) { out[k] = xs[i]; k++; }`. Nobody can foresee which, so a jump for each is most of the time that this takes. Here `out[k]` is
+// written in any case, and `k` goes on by 1 or 0. What is overwritten for nothing is one place, the one behind the last that counts. It is put back, and nobody else
+// looks meanwhile. C has to take the jump, as somebody could. 32 at a time, and how many of them count is told first: LLVM does that several at once, and where none
+// or all of them do, that is all there is to ask.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Packing.wyv"
+#import "Sweeping.wyv"
+#import "AloneRounds.wyv"
+
+/// What a round does
+@interface FilterRound : Object
+/// What is worked out first, and whether it counts
+@property (strong) MutableArray<Code *> *first;
+@property (strong) Val *test;
+/// What is stored then, where, and how many have been
+@property (strong) Code *store;
+@property (copy) String *k;
+- (instancetype)init;
+/// `all`, which is one round, as that; or `nil`
++ (FilterRound *)of:(Array<Code *> *)all;
+/// `if (p) { if (q) { … } }`, as `p && q` comes: the inner one. Both are only looked at, so `test` gets the second as well, in any case
+- (Code *)inmost:(Code *)c;
+@end
+
+@interface Filters
+/// What goes before `while (c) b`, if that takes some of a list: it does all rounds but less than 32, and moves on; or `nil`
++ (Code *)taken:(Val *)c body:(Array<Code *> *)b for:(Fun *)f pairs:(BOOL)pairs;
+/// Does it read at a place before the one of the round, as `xs[i - 1]`?
++ (BOOL)looksBack:(Array<Code *> *)all;
++ (BOOL)isBack:(Val *)e;
+/// The places that are read in `e`, each once. Not if one of them is in `out`
++ (BOOL)places:(Val *)e but:(String *)out into:(MutableArray<Val *> *)all;
++ (BOOL)placesIn:(Array<Code *> *)code but:(String *)out into:(MutableArray<Val *> *)all;
++ (UInteger)bytesOf:(Number)t;
+/// The function for `apart4_1`: 1 if so many numbers of 4 bytes, and so many of 1 byte, have no byte in common
++ (String *)written:(String *)how;
+@end
+
+@implementation FilterRound
+- (instancetype)init { self.first = [MutableArray array]; self.k = @""; return self; }
+- (Code *)inmost:(Code *)c
+{
+    MutableArray<Code *> *then = [Asking doing:c.body];
+    if (then.count != 1 || then[0].kind != IfCode || then[0].otherwise.count > 0) { return c; }
+    self.test = [Swept make:BoolNumber op:BitAnd of:self.test and:then[0].values[0]];
+    return [self inmost:then[0]];
+}
++ (FilterRound *)of:(Array<Code *> *)all
+{
+    if (all.count == 0) { return nil; }
+    Code *last = all[all.count - 1]; FilterRound *t = [[FilterRound alloc] init];
+    if (last.kind != IfCode || last.otherwise.count > 0) { return nil; }
+    for (UInteger n = 0; n + 1 < all.count; n++) { if (all[n].kind != SetCode && all[n].kind != IfCode) { return nil; } [t.first addObject:all[n]]; }
+    t.test = last.values[0]; MutableArray<Code *> *then = [Asking doing:[t inmost:last].body];
+    if (then.count != 2) { return nil; }
+    Code *store = then[0], *on = then[1]; Number u = UInt64Number;
+    if (store.kind != StoreCode || on.kind != SetCode || on.type != u || store.values[0].kind != VarVal || store.values[0].type != u || ![store.values[0].name isEqualToString:on.name]) { return nil; }
+    Val *e = on.values[0];
+    if (e.kind != BinVal || (e.op != Add && e.op != WrapAdd) || ![Swept is:e.parts[0] word:on.name] || e.parts[1].kind != LitVal || e.parts[1].bits != 1) { return nil; }
+    t.store = store; t.k = on.name;
+    if ([Swept does:t.test read:t.k] || [Swept does:store.values[1] read:t.k]) { return nil; }
+    return t;
+}
+@end
+
+@implementation Filters
++ (BOOL)isBack:(Val *)e
+{
+    if (e.kind == LoadVal && e.parts[0].kind == BinVal && (e.parts[0].op == Sub || e.parts[0].op == WrapSub)) { return YES; }
+    for (Val *p in e.parts) { if ([Filters isBack:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)looksBack:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        for (Val *v in c.values) { if ([Filters isBack:v]) { return YES; } }
+        if ([Filters looksBack:c.body] || [Filters looksBack:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
++ (UInteger)bytesOf:(Number)t { return t == ByteNumber ? 1 : t == IntNumber || t == UInt32Number || t == FloatNumber ? 4 : 8; }
++ (BOOL)places:(Val *)e but:(String *)out into:(MutableArray<Val *> *)all
+{
+    if (e.kind == LoadVal) {
+        if ([e.name isEqualToString:out] || ![e.limit isEqualToString:@"#within"]) { return NO; }
+        for (Val *o in all) { if ([o isSame:e]) { return YES; } }
+        [all addObject:e]; return YES;
+    }
+    for (Val *p in e.parts) { if (![Filters places:p but:out into:all]) { return NO; } }
+    return YES;
+}
++ (BOOL)placesIn:(Array<Code *> *)code but:(String *)out into:(MutableArray<Val *> *)all
+{
+    for (Code *c in code) {
+        if (c.kind != SetCode && c.kind != IfCode) { return NO; }
+        for (Val *v in c.values) { if (![Filters places:v but:out into:all]) { return NO; } }
+        if (![Filters placesIn:c.body but:out into:all] || ![Filters placesIn:c.otherwise but:out into:all]) { return NO; }
+    }
+    return YES;
+}
++ (Code *)taken:(Val *)c body:(Array<Code *> *)b for:(Fun *)f pairs:(BOOL)pairs
+{
+    Until *u = [Until of:c];
+    if (!u || u.less != 0) { return nil; }
+    MutableArray<Code *> *given = [Swept withoutStep:b of:u.i]; FilterRound *t = given ? [FilterRound of:[Asking doing:given]] : nil;
+    if (!t || [t.k isEqualToString:u.i] || [Packing isField:t.store.name of:f]) { return nil; }
+    // nothing goes on from one round to the next but `k`: each is gone through twice
+    MutableArray<Code *> *set = [Sweeping set:given but:@""]; MutableArray<String *> *names = [MutableArray array];
+    for (Code *s in set) { if ([s.name isEqualToString:u.i]) { return nil; } [names addObject:s.name]; }
+    MutableArray<String *> *from = [MutableArray array], *known = [MutableArray array]; [Swept brought:given known:known set:names into:from];
+    for (String *x in from) { if (![x isEqualToString:t.k]) { return nil; } }
+    Sweep *w = [Sweeping sweep:u.i set:set signs:NO pairs:pairs];
+    if (![w rests:u.end]) { return nil; }
+    for (Code *s in t.first) { if ([Swept isUsed:@[s] of:t.k]) { return nil; } }
+    MutableArray<Code *> *first = [w body:t.first brought:from]; if (!first) { return nil; }
+    w.before = [MutableArray array]; Val *test = [w calm:t.test]; if (!test) { return nil; }
+    [first addObjectsFromArray:w.before];
+    w.before = [MutableArray array]; Val *e = [w calm:t.store.values[1]]; if (!e) { return nil; }
+    MutableArray<Code *> *more = w.before; Number type = t.store.type; if (type == BoolNumber) { return nil; }
+    // what is read has to be there, one after the other, and nothing else may be asked
+    if (w.notes > 0 || w.ends.count > 0 || w.starts.count > 0 || w.counts.count > 0 || w.places || w.ways.count == 0 || ![Sweeping isNear:w]) { return nil; }
+    MutableArray<Val *> *reads = [MutableArray array]; String *out = t.store.name;
+    if (![Filters placesIn:first but:out into:reads] || ![Filters placesIn:more but:out into:reads] || ![Filters places:test but:out into:reads] || ![Filters places:e but:out into:reads] || reads.count > 4) { return nil; }
+    Number l = UInt64Number, n = IntNumber; Val *i = [Swept word:u.i], *k = [Swept word:t.k], *turn = [Swept word:@".take.turn"], *start = [Swept word:@".take.from"], *count = [Swept whole:@".take.count"], *many = [Val count:32];
+    // counted from 0, so that LLVM knows that there are 32
+    Val *going = [Asking is:turn below:many]; Code *next = [Asking word:u.i to:[Val make:WrapAdd of:i and:[Val count:1]]], *on = [Asking word:@".take.turn" to:[Val make:WrapAdd of:turn and:[Val count:1]]], *back = [Asking word:u.i to:start], *zero = [Asking word:@".take.turn" is:0];
+    MutableArray<Code *> *tell = [first mutableCopy]; [tell addObject:[Code set:n name:@".take.count" to:[Swept int:WrapAdd of:count and:[Val from:BoolNumber to:n of:test]]]]; [tell addObject:next]; [tell addObject:on];
+    MutableArray<Code *> *copy = [first mutableCopy]; [copy addObjectsFromArray:more]; [copy addObject:[Code store:type into:out length:@"#within" at:[Val make:WrapAdd of:k and:turn] value:e]]; [copy addObject:next]; [copy addObject:on];
+    MutableArray<Code *> *some = [first mutableCopy]; [some addObjectsFromArray:more]; [some addObject:[Code store:type into:out length:@"#within" at:k value:e]];
+    [some addObject:[Asking word:t.k to:[Val make:WrapAdd of:k and:[Val from:BoolNumber to:l of:test]]]]; [some addObject:next]; [some addObject:on];
+    // `k` is at the place that was overwritten when they are through
+    Val *last = [Val make:WrapAdd of:k and:[Swept make:l op:BitAnd of:[Val from:n to:l of:[Swept int:BitAnd of:count and:[Swept number:n is:31]]] and:[Val count:31]]]; Val *was = [Val var:type name:@".take.was"];
+    // Where LLVM makes vectors of a plain copy by itself, as on x86, to tell it more only took three registers, which short lists paid for
+    Array<Code *> *every = @[back, zero, [Swept repeat:going body:pairs || [Filters looksBack:b] ? [AloneRounds marked:copy] : copy], [Asking word:t.k to:[Val make:WrapAdd of:k and:many]]];
+    Array<Code *> *one = @[[Code set:type name:@".take.was" to:[Val load:type from:out length:@"#within" at:last]], back, zero, [Swept repeat:going body:some], [Code store:type into:out length:@"#within" at:k value:was]];
+    Code *which = [Swept when:[Val compare:n with:Equal of:count and:[Swept number:n is:32]] then:every otherwise:one];
+    Array<Code *> *row = @[[Asking word:@".take.from" to:i], zero, [Asking whole:@".take.count" is:0], [Swept repeat:going body:tell],
+                           [Asking when:[Val compare:n with:NotEqual of:count and:[Swept number:n is:0]] then:@[which]]];
+    MutableArray<Code *> *quick = [MutableArray array]; [quick addObject:[Swept repeat:[Asking is:[Asking left:u.i] atLeast:many] body:row]];
+    // that `out` lies apart from all that is read
+    for (Val *r in reads) {
+        Code *run = [Packing code:[String stringWithFormat:@"apart%zu_%zu", [Filters bytesOf:type], [Filters bytesOf:r.type]] to:[Val load:type from:out length:@"#within" at:k] from:@[r] with:@[] count:[Asking left:u.i]]; run.name = @".take.apart";
+        Code *fine = [Asking when:[Asking is:@".take.apart" number:1] then:quick]; [quick removeAllObjects]; [quick addObject:run]; [quick addObject:fine];
+    }
+    Val *size = [Val size:out length:t.store.limit]; Val *left = [Asking left:u.i];
+    Code *room = [Asking when:[Asking is:left atMost:[Val make:WrapSub of:size and:k]] then:quick]; Code *fits = [Asking when:[Asking is:k atMost:size] then:@[room]];
+    MutableArray<Code *> *asked = [Sweeping within:w then:@[fits]], *all = [MutableArray array]; [Sweeping besides:w into:all]; [all addObjectsFromArray:asked];
+    MutableArray<Code *> *ask = [Sweeping until:u]; [ask addObject:[Asking when:[Asking is:u.end below:[Val count:(UInt64)1 << 40]] then:@[[Asking when:[Asking is:left atLeast:many] then:all]]]];
+    return [Asking when:c then:ask];
+}
++ (String *)written:(String *)how
+{
+    Array<String *> *of = [[how substringFromIndex:5] componentsSeparatedByString:@"_"];
+    return [String stringWithFormat:@"\ndefine internal i64 @wyve_packed_%@(ptr %%o, ptr %%x, i64 %%n) nounwind alwaysinline {\n  %%o.bytes = mul i64 %%n, %@\n  %%x.bytes = mul i64 %%n, %@\n  %%o.end = getelementptr inbounds i8, ptr %%o, i64 %%o.bytes\n  %%x.end = getelementptr inbounds i8, ptr %%x, i64 %%x.bytes\n  %%before = icmp ule ptr %%o.end, %%x\n  %%after = icmp ule ptr %%x.end, %%o\n  %%apart = or i1 %%before, %%after\n  %%is = zext i1 %%apart to i64\n  ret i64 %%is\n}\n", how, of[0], of[1]];
+}
+@end

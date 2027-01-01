@@ -9,6 +9,7 @@
 #import "Sweep.wyv"
 #import "Looped.wyv"
 #import "Packing.wyv"
+#import "AloneRounds.wyv"
 
 /// A loop in another form, for when all of `fits` hold
 @interface Anew : Object
@@ -135,6 +136,17 @@
 + (void)besides:(Sweep *)w into:(MutableArray<Code *> *)out;
 /// `.until`, for a loop that ends `less` before `end`
 + (MutableArray<Code *> *)until:(Until *)u;
+/// `out[j] = MAX(out[j], out[j - w] + v)`: one array that is read elsewhere than it is written, by what is not known before. Of as many rounds
+/// as that is places, none has to do with another. How far each is, or `nil`. LLVM asks whether all that is read lies apart from all that is written, which it never does
++ (MutableArray<Val *> *)farIn:(Sweep *)w body:(Array<Code *> *)body;
+/// Where `b` is for an `i` or a `.turn` of 0
++ (Val *)startOf:(Beside *)b;
+/// The place itself, as `spot` gives it
++ (Val *)placeOf:(Beside *)b in:(Sweep *)w;
++ (void)reads:(Val *)e into:(MutableArray<String *> *)out;
++ (void)reads:(Array<Code *> *)all into:(MutableArray<String *> *)out to:(MutableArray<String *> *)to;
+/// `while (c) body`, `.far.row` rounds at a time, which have nothing to do with each other
++ (MutableArray<Code *> *)sixteens:(Array<Code *> *)body while:(Val *)c of:(String *)i;
 /// What `all` sets but `i`, each once
 + (MutableArray<Code *> *)set:(Array<Code *> *)all but:(String *)i;
 + (Sweep *)sweep:(String *)i set:(MutableArray<Code *> *)set signs:(BOOL)signs pairs:(BOOL)pairs;
@@ -184,7 +196,7 @@
 /// All of them at once, and one after the other if that is too much for 32 bits
 + (MutableArray<Code *> *)plain:(Val *)plain into:(String *)s of:(Sweep *)w as:(Array<Code *> *)b;
 /// The rounds of a loop without a sum. What does not fit is noted on the way, and the program stops after the last one
-+ (MutableArray<Code *> *)noted:(Sweep *)w body:(Array<Code *> *)body;
++ (MutableArray<Code *> *)noted:(Sweep *)w body:(Array<Code *> *)body far:(BOOL)isFar;
 /// Only if there is room in 64 bits for all that is added
 + (void)ask:(Sweep *)w longs:(Array<Code *> *)longs in:(MutableArray<Code *> *)asked;
 /// Is everything that sets `x` a sum of the type `t`, which nothing else reads?
@@ -564,9 +576,12 @@
     for (Code *s in each) { [set addObject:s.name]; }
     if ([set containsObject:i]) { return nil; }
     // how many rounds, what `i` is in each, and after them
-    Val *began = [Swept word:@".began"]; Val *turn = [Swept word:@".turn"]; Val *turns = [Swept word:@".turns"]; Val *many = nil; Val *now = nil; Val *last = nil; Val *end = nil;
+    Val *began = [Swept word:@".began"]; Val *turn = [Swept word:@".turn"]; Val *turns = [Swept word:@".turns"]; Val *many = nil; Val *now = nil; Val *last = nil; Val *end = nil; Val *low = nil;
     if ((e.op == Sub || e.op == WrapSub) && by.bits == 1) {
-        end = [Sweeping lowest:c of:i];
+        // `i >= w`: it ends at `w - 1`, which is there if `w` is not 0. With 0 the loop goes on below it, and is left as it is
+        if (c.kind == CmpVal && c.type == UInt64Number && c.op == GreaterEqual && [Swept is:c.parts[0] word:i]) { low = c.parts[1]; } else if (c.kind == CmpVal && c.type == UInt64Number && c.op == LessEqual && [Swept is:c.parts[1] word:i]) { low = c.parts[0]; }
+        if (low && ((low.kind != VarVal && low.kind != LitVal) || isFirst || (low.kind == VarVal && ([low.name isEqualToString:i] || [set containsObject:low.name])))) { return nil; }
+        end = low ? [Swept word:@".below"] : [Sweeping lowest:c of:i];
         if (!end) { return nil; }
         many = [Val make:WrapSub of:[Swept word:i] and:end]; now = [Val make:WrapSub of:began and:turn]; last = [Val make:WrapSub of:began and:turns];
     } else if ((e.op == Add || e.op == WrapAdd) && by.bits >= 2 && by.bits <= 65536) {
@@ -588,7 +603,8 @@
     [quick addObject:[Asking word:@".turn" is:0]]; [quick addObjectsFromArray:made]; [quick addObject:[Asking word:i to:isFirst ? end : last]];
     // the loop itself is left for numbers that are no places, and has no round after that
     Val *most = [Val count:(UInt64)1 << 62]; Code *small = [Asking when:[Asking is:[Swept word:i] below:most] then:@[[Asking when:[Asking is:end below:most] then:quick]]];
-    MutableArray<Code *> *out = [Asking one:[Asking when:c then:@[small]]]; [out addObject:[Swept repeat:c body:b]];
+    Array<Code *> *begin = low ? @[[Asking when:[Asking is:low atLeast:[Val count:1]] then:@[[Asking word:@".below" to:[Val make:WrapSub of:low and:[Val count:1]]], small]]] : @[small];
+    MutableArray<Code *> *out = [Asking one:[Asking when:c then:begin]]; [out addObject:[Swept repeat:c body:b]];
     return out;
 }
 + (BOOL)is:(Val *)at along:(String *)x not:(String *)i
@@ -794,7 +810,7 @@
     if ([names containsObject:i]) { return nil; }
     [names addObject:i]; MutableArray<Val *> *still = [MutableArray array]; MutableArray<Code *> *all = [Swept heldIn:given set:names into:still]; [names removeLastObject];
     MutableArray<String *> *from = [MutableArray array]; MutableArray<String *> *known = [MutableArray array]; [Swept brought:all known:known set:names into:from];
-    Sweep *w = [Sweeping sweep:i set:set signs:signs pairs:pairs]; w.raised = [Swept raised:still];
+    Sweep *w = [Sweeping sweep:i set:set signs:signs pairs:pairs]; w.raised = [Swept raised:still]; if (f) { w.isForApple = f.isForApple; }
     [Sweeping find:w totalsIn:all brought:from];
     UInteger most = [Sweeping most:w.totals in:all];
     if (![w rests:h] || most > 4) { return nil; }
@@ -802,6 +818,7 @@
     MutableArray<Code *> *longs = [MutableArray array];
     if (![Sweeping find:w longSumsIn:all into:longs]) { return nil; }
     for (Code *s in set) { if (s.type == UInt32Number && [Sweeping isSumAlone:s in:all from:from]) { [w.plain addObject:s.name]; } }
+    if (w.totals.count == 0) { for (Code *s in set) { if (s.type == IntNumber && ([Swept isOnly:Most of:s.name in:all] || [Swept isOnly:Least of:s.name in:all])) { [w.sought addObject:s.name]; } } }
     if (set.count == 1 && w.totals.count == 0 && longs.count == 0) { if ([Sweeping isBig:set[0] in:all from:from]) { w.big = set[0].name; } }
     MutableArray<Code *> *body = [w body:all brought:from];
     if (!body) { return nil; }
@@ -816,7 +833,9 @@
     if (!asks && [Sweeping isWithin:w]) { return nil; }
     if (w.ways.count == 0 || !(asks || [Sweeping isForked:all] || w.beside.count > 0 || h.kind != VarVal || u.less > 0)) { return nil; }
     // on Arm there is an instruction for the sums of `run`
-    MutableArray<Code *> *many = longs.count == 0 && !inSteps && (isNear || (pairs && [Sweeping isGrouped:w])) ? [Packing rounds:f sweep:w body:all] : nil;
+    MutableArray<Val *> *far = w.totals.count == 0 && !isBig && !run && longs.count == 0 && w.plain.count == 0 ? [Sweeping farIn:w body:body] : nil;
+    MutableArray<Code *> *many = !far && longs.count == 0 && !inSteps && (isNear || (pairs && [Sweeping isGrouped:w])) ? [Packing rounds:f sweep:w body:all] : nil;
+    BOOL isFar = far && !many;
     BOOL isDot = many && w.totals.count > 0; Val *at = [Swept word:i]; [body addObject:[Asking word:i to:[Val make:WrapAdd of:at and:[Val count:1]]]];
     Val *below = [Asking is:at below:[Swept word:@".until"]]; MutableArray<Code *> *quick = [MutableArray array];
     // `s += us[i]` of numbers without a sign and nothing else: these only grow, so it is enough to ask at the end
@@ -825,17 +844,24 @@
         [quick addObjectsFromArray:[Sweeping plain:plain into:w.plain[0] of:w as:b]];
     } else if (isBig) { [quick addObjectsFromArray:[Sweeping big:w of:only all:all body:body as:b near:isNear && set.count == 1 for:f]]; }
     else if (w.totals.count == 0) {
-        [quick addObjectsFromArray:[Sweeping noted:w body:body]];
+        [quick addObjectsFromArray:[Sweeping noted:w body:body far:isFar]];
     } else if (run) { [quick addObjectsFromArray:[Sweeping runs:w.totals[0] of:i sum:run as:b]]; }
     else { [quick addObjectsFromArray:[Sweeping parts:w from:from body:body as:b most:most]]; }
     // with nothing left there is no largest number either, of which the end of the rest asks
     if (many) { Code *rest = [Asking when:below then:quick]; [quick removeAllObjects]; [quick addObjectsFromArray:many]; [quick addObject:rest]; }
     MutableArray<Code *> *asked = [Sweeping within:w then:@[[Asking word:@".fine" is:1]]];
+    if (isFar) { [Asking only:[Asking when:[Asking is:[Swept word:@".far.row"] atLeast:[Val count:16]] then:asked] in:asked]; }
     if (longs.count > 0 || w.plain.count > 0) {
         [Sweeping ask:w longs:longs in:asked];
     }
     // they would be worked out in the first round, and stop there if they cannot be
-    MutableArray<Code *> *first = [MutableArray array]; [Sweeping besides:w into:first]; [first addObjectsFromArray:[Swept holds:still]]; [first addObjectsFromArray:asked];
+    MutableArray<Code *> *first = [MutableArray array]; [Sweeping besides:w into:first];
+    if (isFar) {
+        Val *least = far[0]; for (UInteger k = 1; k < far.count; k++) { least = [Val make:Least of:least and:far[k]]; }
+        // as many whole vectors as there are
+        [first addObject:[Asking word:@".far.row" to:[Swept make:UInt64Number op:BitAnd of:least and:[Val count:~(UInt64)15]]]];
+    }
+    [first addObjectsFromArray:[Swept holds:still]]; [first addObjectsFromArray:asked];
     UInt64 enough = inSteps ? 1 : isDot ? 8 : !isNear && !pairs ? 32 : 16; Code *look = [Asking when:below then:@[[Asking when:[Asking is:[Asking left:i] atLeast:[Val count:enough]] then:first]]];
     // what `i + k < e` works out once in any case
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".fine" is:0]]; [out addObjectsFromArray:[Sweeping until:u]]; [out addObject:look];
@@ -946,12 +972,74 @@
     [quick addObject:[Swept when:[Asking is:whole below:[Val count:(UInt64)1 << 32]] then:done otherwise:@[[Swept repeat:below body:b]]]];
     return quick;
 }
-+ (MutableArray<Code *> *)noted:(Sweep *)w body:(Array<Code *> *)body
++ (Val *)startOf:(Beside *)b
+{
+    Val *k = [Swept word:[Swept beside:b.at]], *none = [Val count:0];
+    if (b.kind == NoBeside) { return none; }
+    if (b.kind == UnderBeside) { return [Val make:WrapSub of:none and:k]; }
+    return b.kind == MoreBeside || (b.kind == FarBeside && b.isDown) ? k : nil;
+}
++ (Val *)placeOf:(Beside *)b in:(Sweep *)w
+{
+    Val *i = [Swept word:w.i], *k = [Swept word:[Swept beside:b.at]];
+    if (b.kind == MoreBeside) { return [Val make:WrapAdd of:k and:i]; }
+    if (b.kind == UnderBeside) { return [Val make:WrapSub of:i and:k]; }
+    return b.kind == FarBeside && b.isDown ? [Val make:WrapSub of:k and:i] : i;
+}
++ (void)reads:(Val *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == LoadVal || e.kind == SizeVal) { [out addObject:e.name]; }
+    for (Val *p in e.parts) { [Sweeping reads:p into:out]; }
+}
++ (void)reads:(Array<Code *> *)all into:(MutableArray<String *> *)out to:(MutableArray<String *> *)to
+{
+    for (Code *c in all) {
+        if (c.kind == StoreCode) { [to addObject:c.name]; }
+        for (Val *v in c.values) { [Sweeping reads:v into:out]; }
+        [Sweeping reads:c.body into:out to:to]; [Sweeping reads:c.otherwise into:out to:to];
+    }
+}
++ (MutableArray<Val *> *)farIn:(Sweep *)w body:(Array<Code *> *)body
+{
+    MutableArray<String *> *read = [MutableArray array], *to = [MutableArray array]; [Sweeping reads:body into:read to:to];
+    if (to.count != 1 || read.count == 0) { return nil; }
+    for (String *x in read) { if (![x isEqualToString:to[0]]) { return nil; } }
+    // where it is written
+    Code *store = nil; for (Code *c in body) { if (c.kind == StoreCode) { store = c; } }
+    if (!store) { return nil; }
+    Route *at = nil;
+    for (Route *r in w.ways) { if (!at && [[Sweeping placeOf:r.beside in:w] isSame:store.values[0]]) { at = r; } }
+    Val *from = at ? [Sweeping startOf:at.beside] : nil;
+    if (!from) { return nil; }
+    MutableArray<Val *> *out = [MutableArray array];
+    for (Route *r in w.ways) {
+        Val *x = [Sweeping startOf:r.beside];
+        if (!x || (r.beside.kind == FarBeside) != (at.beside.kind == FarBeside)) { return nil; }
+        if ([r.beside isSame:at.beside]) { continue; }
+        if (r.beside.kind == FarBeside) {
+            Val *base = w.beside[r.beside.at]; if (base.kind != BinVal || base.op != WrapSub || base.parts[1].kind != VarVal) { return nil; }
+        }
+        // `xs[i + 1]`: no row of whole vectors fits in between, and where neighbours are read again there is a way for that
+        else if ((r.beside.kind == MoreBeside || r.beside.kind == UnderBeside) && w.beside[r.beside.at].kind == LitVal) { return nil; }
+        // how far, on either side of it
+        [out addObject:[Val make:Least of:[Val make:WrapSub of:x and:from] and:[Val make:WrapSub of:from and:x]]];
+    }
+    return out.count > 0 ? out : nil;
+}
++ (MutableArray<Code *> *)sixteens:(Array<Code *> *)body while:(Val *)c of:(String *)i
+{
+    Val *step = [Swept word:@".step"], *row = [Swept word:@".far.row"]; MutableArray<Code *> *one = [MutableArray array]; [one addObjectsFromArray:[AloneRounds marked:body]]; [one addObject:[Asking word:@".step" to:[Val make:WrapAdd of:step and:[Val count:1]]]];
+    Code *inner = [Swept repeat:[Asking is:step below:row] body:one];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".far.row" to:[Val make:Least of:row and:[Swept make:UInt64Number op:BitAnd of:[Asking left:i] and:[Val count:~(UInt64)15]]]]];
+    [out addObject:[Swept repeat:[Asking is:[Asking left:i] atLeast:row] body:@[[Asking word:@".step" is:0], inner]]]; [out addObject:[Swept repeat:c body:body]];
+    return out;
+}
++ (MutableArray<Code *> *)noted:(Sweep *)w body:(Array<Code *> *)body far:(BOOL)isFar
 {
     MutableArray<Code *> *quick = [MutableArray array]; Val *below = [Asking is:[Swept word:w.i] below:[Swept word:@".until"]];
     Code *tooMuch = [Code set:IntNumber name:@".note" to:[Swept int:Add of:[Swept number:IntNumber is:2147483647] and:[Swept number:IntNumber is:1]]];
     [quick addObject:[Asking whole:@".note" is:0]]; [quick addObject:[Code set:Int64Number name:@".note.wide" to:[Swept number:Int64Number is:0]]];
-    [quick addObjectsFromArray:w.starts]; [quick addObject:[Swept repeat:below body:body]]; [quick addObjectsFromArray:w.ends];
+    [quick addObjectsFromArray:w.starts]; if (isFar) { [quick addObjectsFromArray:[Sweeping sixteens:body while:below of:w.i]]; } else { [quick addObject:[Swept repeat:below body:body]]; } [quick addObjectsFromArray:w.ends];
     if (w.note) { [quick addObject:[Asking when:[Val compare:IntNumber with:Less of:[Swept whole:@".note"] and:[Swept number:IntNumber is:0]] then:@[tooMuch]]]; }
     if (w.wide) {
         Val *high = [Swept make:Int64Number op:BitAnd of:[Val var:Int64Number name:@".note.wide"] and:[Swept number:Int64Number is:18446744069414584320]];

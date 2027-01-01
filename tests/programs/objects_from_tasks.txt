@@ -1,0 +1,115 @@
+# An object that a task gives: `+ (Box *)read:` with `@async`. The task holds it until it goes itself
+== run 0 a.wyv
+@interface Box : Object
+@property int k;
+@property String *name;
+@property(strong) Box *next;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (Box *)read:(int)k;
+@async
++ (Box *)same:(Box *)b;
+@async
++ (Box *)chain:(int)k;
+@async
++ (Box *)now:(int)k;
+@end
+@implementation N
++ (Box *)read:(int)k { await [Async sleepForTimeInterval:0.0002]; Box *b = [Box new]; b.k = k; b.name = [String stringWithFormat:@"box %d", k]; return b; }
++ (Box *)same:(Box *)b { await [Async sleepForTimeInterval:0.0002]; b.k += 1; return b; }
++ (Box *)chain:(int)k { Box *a = await [N read:k]; Box *b = await [N read:k + 1]; a.next = b; return await [N same:a]; }
++ (Box *)now:(int)k { Box *b = [Box new]; b.k = k; b.name = @"now"; return b; }
+@end
+@interface M
+@async
++ (Box *)maybe:(int)k;
+@async
++ (Box *)early:(int)k;
+@async
++ (int)inside:(int)k;
+@end
+@implementation M
++ (Box *)maybe:(int)k { await [Async sleepForTimeInterval:0.0001]; if (k % 2 == 0) { return nil; } return await [N read:k]; }
++ (Box *)early:(int)k { for (int i = 0; i < 9; i++) { Box *b = await [N read:i]; if (b.k == k) { return b; } } return nil; }
++ (int)inside:(int)k { int s = 0; for (int i = 0; i < k; i++) { Box *b = await [N read:i]; Box *c = await [N same:b]; s += b.k + c.k; b = c; } return s; }
+@end
+int main(void)
+{
+    Box *b = await [N read:1]; Box *c = await [N same:b]; Log(@"%d %@ %d", b.k, b.name, b == c ? 1 : 0);
+    Box *d = await [N chain:10]; Log(@"%d %@ %d %@", d.k, d.name, d.next.k, d.next.name); await [N read:3];
+    Box *e = await [M early:3]; Box *none = await [M maybe:2]; Log(@"%d %@ %d %d", e.k, e.name, none == nil ? 1 : 0, (await [M maybe:3]).k + (await [N now:7]).k);
+    // waited for twice: it is the same one
+    Async<Box *> *t = [N read:5]; Box *p = await t; auto q = await t; p.k = 9; Log(@"%d %d", q.k, await [M inside:20]);
+    MutableArray<Async<Box *> *> *all = [[MutableArray alloc] init]; for (int i = 0; i < 20; i++) { [all addObject:[N read:i]]; }
+    for (Async<Box *> *one in all) { Box *x = await one; if (x.k == 3) { Log(@"%@ %@", x.name, (await all[7]).name); break; } }
+    Box *last = nil;
+    for (int i = 0; i < 300; i++) {
+        @autoreleasepool {
+            Box *x = await [N chain:i]; MutableArray<Async<Box *> *> *few = [MutableArray array]; for (int j = 0; j < 3; j++) { [few addObject:[N read:i + j]]; }
+            // the others are stopped, or had theirs ready and nobody took it
+            for (Async<Box *> *one in few) { Box *y = await one; if (y.k % 2 == 0) { x.next.next = y; break; } }
+            Async<Box *> *ready = [N now:i]; if (i % 2 == 0) { x.k += (await ready).k; }
+            b.next = x; if (i == 299) { Log(@"%d %@ %d", b.next.k, b.next.next.name, b.next.next.next.k); }
+        }
+    }
+    last = b.next; Log(@"%d %@", last.k, last.next.next.name); return 0;
+}
+-- gives
+2 box 1 1
+11 box 10 11 box 11
+3 box 3 1 10
+9 420
+box 3 box 7
+300 box 300 300
+300 box 300
+== run 0 a.wyv
+// An object in a `Result`: it was gone when the pool closed in which something else was waited for
+@interface Box : Object
+@property int k;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (Result<Box *> *)read:(int)k;
+@async
++ (Box *)one:(int)k;
++ (void)over;
+@end
+@implementation N
++ (Result<Box *> *)read:(int)k { await [Async sleepForTimeInterval:0.0001]; if (k < 0) { return [Result error:NotFound]; } Box *b = [Box new]; b.k = k; return [Result value:b]; }
++ (Box *)one:(int)k { await [Async sleepForTimeInterval:0.0001]; Box *b = [Box new]; b.k = k; return b; }
++ (void)over { for (int i = 0; i < 50; i++) { Box *x = [Box new]; x.k = -7; } }
+@end
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 50; i++) { @autoreleasepool {
+        auto t = [N read:i];
+        @autoreleasepool { await [N one:3]; await [Async sleepForTimeInterval:0.0003]; [N over]; } auto e = await [N read:i - 100]; if (!e.error) { return 2; } auto many = await [N read:i + 1]; if (many.error) { return 1; } await [N one:1]; [N over]; s += many.value.k; @autoreleasepool { [N over]; }
+        auto r = await t; if (r.error) { return 1; } s += r.value.k;
+    } }
+    Log(@"%d", s); return 0;
+}
+-- gives
+2500
+== check 1 a.wyv
+@interface Box : Object
+@property int k;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (Box *)now:(int)k;
+@end
+@implementation N
++ (Box *)now:(int)k { Box *b = [Box new]; b.k = k; return b; }
+@end
+int main(void) { Async<Box> *t = [N now:1]; Box *b = await t; return b.k; }
+-- gives
+error: this gives an `Async<Box *> *`, and not an `Async<Box> *`
+  --> @/a.wyv:13

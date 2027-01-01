@@ -1,0 +1,75 @@
+# The object in a `Result` that a task gives stays until the task goes, also if a pool closes before the `await`: #1097
+== run 0 a.wyv
+@interface Box : Object
+@property (nonatomic) int k;
+@end
+@implementation Box
+@end
+
+@interface N
+@async
++ (Result<Box *> *)read:(int)k;
++ (int)over:(int)n;
+@end
+@implementation N
++ (Result<Box *> *)read:(int)k
+{
+    await [Async sleepForTimeInterval:0.0001]; Box *b = [[Box alloc] init];
+    b.k = k;
+    return [Result value:b];
+}
++ (int)over:(int)n
+{
+    int s = 0;
+    for (int i = 0; i < n; i++) { Box *b = [[Box alloc] init]; b.k = 1000000 + i; s += b.k & 1; }
+    return s;
+}
+@end
+
+int main(void)
+{
+    Int64 s = 0;
+    int o = 0;
+    for (int i = 0; i < 20; i++) {
+        auto t = [N read:i];
+        @autoreleasepool { await [Async sleepForTimeInterval:0.0003]; o += [N over:5]; }
+        o += [N over:5];
+        auto r = await t;
+        if (r.error) { return 1; }
+        s += r.value.k;
+    }
+    Log(@"%lld (190 is right) %d", s, o);
+    return 0;
+}
+-- gives
+190 (190 is right) 80
+== run 0 a.wyv
+@interface Box : Object
+@property int k;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (Result<Box *> *)read:(int)k;
++ (void)over;
+@end
+@implementation N
++ (Result<Box *> *)read:(int)k { await [Async sleepForTimeInterval:0.0001]; if (k < 0) { return [Result error:NotFound]; } Box *b = [Box new]; b.k = k; return [Result value:b]; }
++ (void)over { for (int i = 0; i < 50; i++) { Box *x = [Box new]; x.k = -7; } }
+@end
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 50; i++) { @autoreleasepool {
+        // the last one is waited for by nobody in every other round
+        auto t = [N read:i]; auto none = [N read:-1]; auto left = [N read:7];
+        @autoreleasepool { await [Async sleepForTimeInterval:0.0003]; [N over]; } @autoreleasepool { [N over]; }
+        auto r = await t; if (r.error) { return 1; } auto e = await none; if (!e.error) { return 2; }
+        [N over]; s += r.value.k; if (i % 2 == 0) { continue; }
+        auto l = await left; if (l.error) { return 3; } s += l.value.k;
+    } }
+    Log(@"%d", s); return 0;
+}
+-- gives
+1400

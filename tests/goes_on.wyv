@@ -1,0 +1,81 @@
+// Numbers that go on from round to round: each sum has to fit, also where the most or the least of it is taken next.
+@interface GoesOn
+@bounds(xs: n, out: n)
++ (int)best:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)part:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)held:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)down:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)rise:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)fall:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)moved:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)stored:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (int)parted:(const int *)xs into:(int *)out count:(UInteger)n;
+@end
+
+@implementation GoesOn
++ (int)best:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int best = 0, now = 0;
+    for (UInteger i = 0; i < n; i++) { now = MAX(0, now + xs[i] - 500); best = MAX(best, now); }
+    return best;
+}
++ (int)part:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int best = 0, now = 0;
+    for (UInteger i = 0; i < n; i++) { now = MAX(xs[i], now + xs[i]); best = MAX(best, now); }
+    return best;
+}
++ (int)held:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int now = 5;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < 0) { now = xs[i] / 2; } else { now = MIN(now + xs[i] - 3, 2000000000); } out[i] = now; }
+    return now;
+}
++ (int)down:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int now = 0;
+    for (UInteger i = 0; i < n; i++) { now = MIN(100, 7 - (now - xs[i])); out[i] = now; }
+    return now;
+}
++ (int)rise:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int low = 2147483647, best = 0;
+    for (UInteger i = 0; i < n; i++) { low = MIN(low, xs[i]); best = MAX(best, xs[i] - low); }
+    return best;
+}
++ (int)fall:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int high = -2147483647, best = 0;
+    for (UInteger i = 0; i < n; i++) { high = MAX(xs[i], high); best = MAX(best, high - xs[i]); }
+    return best;
+}
+// `low` is not the least any more where it is taken away
++ (int)moved:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int low = 1000000000, best = 0;
+    for (UInteger i = 0; i < n; i++) { low = MIN(low, xs[i]); low = MIN(low / 2 + 1000, 1000000000); best = MAX(best, xs[i] - low); }
+    return best;
+}
+// and nor is it where something else is at that place since
++ (int)stored:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int low = 1000000000, best = 0;
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i]; low = MIN(low, out[i]); out[i] = xs[i] / 2; best = MAX(best, out[i] - low); }
+    return best;
+}
+// What one way of a branch has learnt does not hold on the other
++ (int)parted:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int low = 1000000000, best = 0;
+    for (UInteger i = 0; i < n; i++) { if ((xs[i] & 1) == 1) { low = MIN(low, xs[i]); } else { best = MAX(best, xs[i] - low); } }
+    return best;
+}
+@end

@@ -8,3 +8,5 @@ __pycache__/
 !selfhost/sources/*.ll
 # tests/data_bytes.wyv writes it where it runs
 /bytes.bin
+# what `sed -i` leaves when it is stopped
+.!*
