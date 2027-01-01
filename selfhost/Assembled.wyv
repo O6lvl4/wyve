@@ -690,6 +690,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         }
         if (leaves) { [self add:[self source:@"pool_leave.ll"]]; }
         if (places) { [self add:[self places]]; }
+        if ([self has:@"wyve_pool_full"]) { [self add:[[self source:@"pool_full.ll"] stringByReplacingOccurrencesOfString:@"OUTSIDE" withString:places ? [self source:@"pool_full_places.ll"] : @"  ret i1 %is\n"]]; }
         if (keeps) { String *k = [self source:@"pool_keep.ll"]; [self add:places ? [Assembled held:k] : k]; }
         if (left) { [self add:[self source:@"pool_left.ll"]]; }
     }

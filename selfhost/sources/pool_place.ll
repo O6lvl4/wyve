@@ -5,6 +5,8 @@
 @wyve_pool_places = weak_odr hidden thread_local global ptr null
 ; how many there are in all threads: with none, a pool that closes asks no more than that
 @wyve_pool_placed = weak_odr hidden global i64 0
+; what this thread took for such places since a loop last gave back: see `pool_full.ll`
+@wyve_pool_outside = weak_odr hidden thread_local global i64 0
 
 ; before a pool closes: see `pool_leave.ll`
 define weak_odr hidden void @wyve_pool_leave_some(ptr %s, ptr %cur, ptr %chunk) nounwind noinline {

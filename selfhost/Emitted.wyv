@@ -807,6 +807,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)grow:(Code *)c;
 - (void)open:(Code *)c;
 - (void)close:(Code *)c;
+/// Closes the pool of a loop and opens it again, if enough has come together
+- (void)turn:(Code *)c;
 /// The call of a function that does many rounds
 - (void)packed:(Code *)c;
 /// How far so many numbers are from 0, or from those of a second array, added up
@@ -1156,8 +1158,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
         }
-        case OpenCode: [self note:@""]; if (!c.isIdle) { [self open:c]; } break;
-        case CloseCode: [self note:@""]; if (!c.isIdle) { [self close:c]; } break;
+        // `turn`: the end of the round has opened it again. `late` closes nothing: see `round:` in `Looping.wyv`
+        case OpenCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"turn"]) { [self open:c]; } break;
+        case CloseCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1212,6 +1215,16 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger k = c.level; k < all.count; k++) { [args addObject:[String stringWithFormat:@"%@ %@", k + 1 == all.count ? @"i64" : [Spelled type:t], all[k]]]; }
     [self line:[String stringWithFormat:@"%%.y%@ = call i64 @wyve_packed_%@(%@)", tag, c.of, [args componentsJoinedByString:@", "]]];
     [self line:[String stringWithFormat:@"store i64 %%.y%@, ptr %@", tag, [Spelled word:c.name]]];
+}
+- (void)turn:(Code *)c
+{
+    String *tag = [self tag];
+    [self line:[String stringWithFormat:@"%%.tm%@ = load {ptr, ptr}, ptr %%.mark.%zu", tag, c.level]];
+    [self line:[String stringWithFormat:@"%%.tf%@ = call i1 @wyve_pool_full({ptr, ptr} %%.tm%@)", tag, tag]];
+    [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.turn%@, label %%.on%@, !prof !{!\"branch_weights\", i32 1, i32 1000}", tag, tag, tag]];
+    [self line:[String stringWithFormat:@".turn%@:", tag]];
+    [self close:c]; [self open:c];
+    [self line:[@"br label %.on" stringByAppendingString:tag]]; [self line:[String stringWithFormat:@".on%@:", tag]];
 }
 - (void)close:(Code *)c
 {
