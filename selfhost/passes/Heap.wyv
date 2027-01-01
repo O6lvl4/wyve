@@ -461,6 +461,7 @@
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
+- (BOOL)isOfLibrary:(String *)selector;
 - (Expr *)readThere:(Expr *)e of:(String *)x in:(Expr *)element type:(String *)of;
 - (BOOL)askedThere:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 - (Expr *)readApart:(Expr *)e of:(One *)one;
@@ -907,6 +908,12 @@
         if (all.count == 1 && ([selector isEqualToString:@"hasPrefix:"] || [selector isEqualToString:@"hasSuffix:"])) {
             return [Ways call:objects selector:[@"at:offset:" stringByAppendingString:selector] with:@[from, at, all[0]]];
         }
+        // these give a number, look at the letters only, and call nothing of the program: nobody can let go of the string meanwhile
+        BOOL looks = all.count == 1 && [@[@"containsString:", @"indexOfString:"] containsObject:selector];
+        looks = looks || (all.count == 0 && [@[@"integerValue", @"intValue", @"doubleValue", @"floatValue", @"boolValue", @"longLongValue"] containsObject:what]);
+        // and what is given may not do so either, as the place is taken before it
+        for (Expr *a in all) { if (![Things onlyReads:a]) { looks = NO; } }
+        if (looks && [self isOfLibrary:what]) { return [Ways send:selector to:[Things ask:@"textAt:offset:" with:@[from, at]] with:all]; }
     }
     Worth *w = [self read:from seat:p];
     return [Ways send:selector to:w.e with:all];
@@ -2270,6 +2277,14 @@
     return NO;
 }
 /// Is it a question to a string, and no method of the program?
+/// Has no type of the program a method with this selector?
+- (BOOL)isOfLibrary:(String *)selector
+{
+    Owners *o = [self named:selector];
+    if (!o) { return YES; }
+    for (String *t in o.types) { if (![t isEqualToString:@"Wyve$String"]) { return NO; } }
+    return YES;
+}
 - (BOOL)isReading:(String *)selector
 {
     if (![selector isEqualToString:@"isEqualToString:"] && ![selector isEqualToString:@"hasPrefix:"] && ![selector isEqualToString:@"hasSuffix:"]) { return NO; }
