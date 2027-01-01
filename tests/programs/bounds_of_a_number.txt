@@ -1,0 +1,102 @@
+# `@bounds(x: 32)`: a length that is a number, and not a parameter
+== run 0 a.wyv
+@interface T
+@bounds(buckets: 32)
++ (int)blackPointOf:(const int *)buckets;
+@bounds(buckets: 32, out: 4)
++ (void)fill:(int *)buckets into:(Byte *)out by:(int)k;
+@bounds(all: 64)
++ (int)both:(const int *)all;
+@bounds(xs: n, one: 1)
++ (void)sum:(const int *)xs count:(UInteger)n into:(int *)one;
+@end
+@implementation T
++ (int)blackPointOf:(const int *)buckets { int best = 0; for (int i = 0; i < 32; i++) { if (buckets[i] > buckets[best]) { best = i; } } return best; }
++ (void)fill:(int *)buckets into:(Byte *)out by:(int)k { for (int i = 0; i < 32; i++) { buckets[i] = i * k % 37; } for (int i = 0; i < 4; i++) { out[i] = (Byte)(i + k); } }
++ (int)both:(const int *)all { return [T blackPointOf:all] * 100 + [T blackPointOf:all + 32]; }
++ (void)sum:(const int *)xs count:(UInteger)n into:(int *)one { one[0] = 0; for (UInteger i = 0; i < n; i++) { one[0] += xs[i]; } }
+@end
+int main(void)
+{
+    int b[32]; Byte o[4]; [T fill:b into:o by:5]; Log(@"%d %d", [T blackPointOf:b], (int)o[3]);
+    MutableArray<int> *m = [MutableArray arrayWithLength:64]; [T fill:m into:o by:7]; [T fill:m + 32 into:o by:5]; Log(@"%d %d", [T both:m], [T blackPointOf:m + 8]);
+    int s[1]; [T sum:b count:32 into:s]; Log(@"%d", s[0]);
+    return 0;
+}
+-- gives
+22 8
+2122 13
+556
+== run stops b.wyv
+@interface T
+@bounds(xs: 8)
++ (int)last:(const int *)xs;
+@end
+@implementation T
++ (int)last:(const int *)xs { return xs[7]; }
+@end
+int main(void) { MutableArray<int> *m = [MutableArray array]; for (int i = 0; i < 8; i++) { [m addObject:i]; } Log(@"%d", [T last:m]); [m removeLastObject]; Log(@"%d", [T last:m]); return 0; }
+-- gives
+7
+wyvec: the program was stopped by one of its run-time checks
+== run stops c.wyv
+@interface T
+@bounds(xs: 8)
++ (int)last:(const int *)xs;
+@end
+@implementation T
++ (int)last:(const int *)xs { return xs[7]; }
+@end
+int main(void) { int m[12]; m[11] = 5; Log(@"%d", [T last:m + 4]); Log(@"%d", [T last:m + 5]); return 0; }
+-- gives
+5
+wyvec: the program was stopped by one of its run-time checks
+== run stops d.wyv
+@interface T
+@bounds(xs: 4)
++ (int)at:(int)i of:(const int *)xs;
+@end
+@implementation T
++ (int)at:(int)i of:(const int *)xs { return xs[i]; }
+@end
+int main(void) { int m[12]; Log(@"%d", [T at:3 of:m]); Log(@"%d", [T at:4 of:m]); return 0; }
+-- gives
+0
+wyvec: the program was stopped by one of its run-time checks
+== check 1 e.wyv
+@interface T
+@bounds(xs: 8)
++ (int)last:(const int *)xs;
+@end
+@implementation T
++ (int)last:(const int *)xs { return xs[7]; }
+@end
+int main(void) { int m[7]; return [T last:m]; }
+-- gives
+error: `m` has 7 elements, and `xs` of `last:` has to hold 8
+  --> @/e.wyv:8
+== check 1 f.wyv
+@interface T
+@bounds(xs: 0)
++ (int)last:(const int *)xs;
+@end
+-- gives
+error: an array of `0` elements: say a number from 1 on, or a parameter
+  --> @/f.wyv:2
+== check 1 g.wyv
+@interface K
+@effect(reads(x), writes(y))
+@bounds(x: 16, y: 16)
+@vectorize(require, width: 4)
++ (void)twice:(const float *restrict)x into:(float *restrict)y count:(UInteger)n;
+@end
+@implementation K
++ (void)twice:(const float *restrict)x into:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < 16; i++) { y[i] = x[i] * 2.0f; } }
+@end
+-- gives
+error[WVN070]: cannot prove `x[i]` is within @bounds(x: 16)
+  --> @/g.wyv:8
+note: in a kernel the length is a parameter: `@bounds(x: n)`
+error[WVN070]: cannot prove `y[i]` is within @bounds(y: 16)
+  --> @/g.wyv:8
+note: in a kernel the length is a parameter: `@bounds(x: n)`
