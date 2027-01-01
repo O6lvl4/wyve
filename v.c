@@ -1,0 +1,40 @@
+#include <arm_neon.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+typedef uint64_t U; static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec*1e-9;}
+#define NI __attribute__((noinline))
+#define IN static inline __attribute__((always_inline))
+IN U ld(const char*p){U v;memcpy(&v,p,8);return v;}
+IN int ord(U a,U b){a=__builtin_bswap64(a);b=__builtin_bswap64(b);return (a>b)-(a<b);}
+IN U mask(const char*a,const char*b){return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(vceqq_u8(vld1q_u8((void*)a),vld1q_u8((void*)b))),4)),0);}
+IN int at(const char*a,const char*b,U i){return (uint8_t)a[i]<(uint8_t)b[i]?-1:1;}
+// as now: 16 bytes at a time on vectors, and the place of the first that differs
+IN int vec(const char*a,const char*b,U n,U i){for(;i+16<=n;i+=16){U m=mask(a+i,b+i);if(m!=~0ull)return at(a,b,i+(__builtin_ctzll(~m)>>2));}if(i<n){i=n-16;U m=mask(a+i,b+i);if(m!=~0ull)return at(a,b,i+(__builtin_ctzll(~m)>>2));}return 0;}
+NI int sys(const char*a,const char*b,U n){int d=memcmp(a,b,n);return (d>0)-(d<0);}
+NI int now_(const char*a,const char*b,U n){return vec(a,b,n,0);}
+// the first 8, or 16, or 32 in plain registers
+NI int g8(const char*a,const char*b,U n){U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);return vec(a,b,n,8);}
+NI int g16(const char*a,const char*b,U n){U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);x=ld(a+8);y=ld(b+8);if(x!=y)return ord(x,y);return vec(a,b,n,16);}
+// without a jump between the two
+NI int s16(const char*a,const char*b,U n){U x=ld(a),y=ld(b),p=ld(a+8),q=ld(b+8);int e=x==y;x=e?p:x;y=e?q:y;if(__builtin_expect(x!=y,1))return ord(x,y);return vec(a,b,n,16);}
+// 32 on vectors, in blocks, after 16
+IN int wide(const char*a,const char*b,U n,U i){for(;i+32<=n;i+=32){uint8x16_t d=vorrq_u8(veorq_u8(vld1q_u8((void*)(a+i)),vld1q_u8((void*)(b+i))),veorq_u8(vld1q_u8((void*)(a+i+16)),vld1q_u8((void*)(b+i+16))));if(vgetq_lane_u64(vreinterpretq_u64_u8(vpmaxq_u8(d,d)),0))break;}return vec(a,b,n,i);}
+NI int w16(const char*a,const char*b,U n){U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);x=ld(a+8);y=ld(b+8);if(x!=y)return ord(x,y);return wide(a,b,n,16);}
+// one jump for 32, or for 64, and then which of them without a jump
+IN U four(const char*a,const char*b){U m0=mask(a,b),m1=mask(a+16,b+16);(void)m1;return m0;}
+IN int pick32(const char*a,const char*b){U m=mask(a,b),k=mask(a+16,b+16);U e=m==~0ull;U i=e?16:0;m=e?k:m;i+=__builtin_ctzll(~m)>>2;return at(a,b,i);}
+IN int by32(const char*a,const char*b,U n,U i){for(;i+32<=n;i+=32){uint8x16_t d=vandq_u8(vceqq_u8(vld1q_u8((void*)(a+i)),vld1q_u8((void*)(b+i))),vceqq_u8(vld1q_u8((void*)(a+i+16)),vld1q_u8((void*)(b+i+16))));if(vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(d),4)),0)!=~0ull)return pick32(a+i,b+i);}if(i<n){i=n-32;if(mask(a+i,b+i)!=~0ull||mask(a+i+16,b+i+16)!=~0ull)return pick32(a+i,b+i);}return 0;}
+NI int p32(const char*a,const char*b,U n){if(n<32)return vec(a,b,n,0);return by32(a,b,n,0);}
+IN uint8x16_t dif(const char*a,const char*b){return veorq_u8(vld1q_u8((void*)a),vld1q_u8((void*)b));}
+NI int p64(const char*a,const char*b,U n){if(n<64)return n<32?vec(a,b,n,0):by32(a,b,n,0);U i=0;for(;i+64<=n;i+=64){uint8x16_t d=vorrq_u8(vorrq_u8(dif(a+i,b+i),dif(a+i+16,b+i+16)),vorrq_u8(dif(a+i+32,b+i+32),dif(a+i+48,b+i+48)));if(vgetq_lane_u64(vreinterpretq_u64_u8(vpmaxq_u8(d,d)),0)){
+ const uint8x16_t w={1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128};uint8x16_t x0=vbicq_u8(w,vceqq_u8(vld1q_u8((void*)(a+i)),vld1q_u8((void*)(b+i)))),x1=vbicq_u8(w,vceqq_u8(vld1q_u8((void*)(a+i+16)),vld1q_u8((void*)(b+i+16)))),x2=vbicq_u8(w,vceqq_u8(vld1q_u8((void*)(a+i+32)),vld1q_u8((void*)(b+i+32)))),x3=vbicq_u8(w,vceqq_u8(vld1q_u8((void*)(a+i+48)),vld1q_u8((void*)(b+i+48))));
+ uint8x16_t y=vpaddq_u8(vpaddq_u8(x0,x1),vpaddq_u8(x2,x3));y=vpaddq_u8(y,y);return at(a,b,i+__builtin_ctzll(vgetq_lane_u64(vreinterpretq_u64_u8(y),0)));}}
+ return i<n?by32(a,b,n,n-64):0;}
+int main(void){static char l[8192],r[8192];enum{L=4096};static U st[L],ln[L];int(*f[])(const char*,const char*,U)={sys,now_,g8,g16,s16,w16,p32,p64};const char*N[]={"c","now","g8","g16","s16","w16","p32","p64"};
+int S[][3]={{17,32,0},{33,64,0},{1000,1000,0},{300,1000,1},{1000,1000,1}};
+for(int s=0;s<5;s++){srand(3);for(int i=0;i<8192;i++)l[i]=r[i]='a'+rand()%26;if(!S[s][2])for(int i=40;i<8192;i+=97)r[i]^=1;srand(7);for(U i=0;i<L;i++){st[i]=rand()%7000;ln[i]=S[s][0]+rand()%(S[s][1]-S[s][0]+1);}
+double best[8]={1e9,1e9,1e9,1e9,1e9,1e9,1e9,1e9};long w=0;for(int go=0;go<60;go++)for(int k=0;k<8;k++){long q=0;double t=now();for(U i=0;i<L;i++)q+=f[k](l+st[i],r+st[i],ln[i]);t=now()-t;if(t<best[k])best[k]=t;if(!k)w=q;else if(q!=w)printf("WRONG %s\n",N[k]);}
+for(int k=0;k<8;k++)printf("row %s o%d-%d%s %d\n",N[k],S[s][0],S[s][1],S[s][2]?"same":"",(int)(best[k]*1e13/L));}}
