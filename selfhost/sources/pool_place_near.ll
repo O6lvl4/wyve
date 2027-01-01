@@ -58,14 +58,10 @@ made:
   store ptr %cur, ptr %n.pos
   store ptr %n, ptr %l
   %one.more = atomicrmw add ptr @wyve_pool_placed, i64 1 monotonic
-  %o = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_outside)
-  %o.was = load i64, ptr %o
-  %o.now = add i64 %o.was, %up
-  store i64 %o.now, ptr %o
   store atomic ptr @wyve_pool_leave_some, ptr @wyve_pool_leaver monotonic, align 8
   %cur.next = getelementptr i8, ptr %cur, i64 16
   store ptr %cur.next, ptr %s
-  %to = getelementptr i8, ptr %n, i64 64
+TELL  %to = getelementptr i8, ptr %n, i64 64
   call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %had, i1 false)
   ret ptr %to
 no:

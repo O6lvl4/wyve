@@ -1,48 +1,44 @@
 ; A loop that makes an array from outside longer does not close a pool in each round: what grew would have to move out of it each time. Its pool opens once,
-; before the loop. Has so much come together since then that it is worth it? That is 256 KB, in the newest chunk, or so many chunks since the mark, most of which
-; have 64 KB. With a fourth of that, arrays of some 30 KB moved so often that a loop that does nothing else took a third longer.
-define weak_odr hidden i1 @wyve_pool_full({ptr, ptr} %m) nounwind {
+; before the loop, and closes when 256 KB have come together. With a fourth of that, arrays of some 30 KB moved so often that a loop that does nothing else took
+; a third longer.
+;
+; In each round the loop itself asks only whether the next free byte is further than that from where it began to count, as unsigned numbers: this is so in
+; another chunk, too. Then it asks here. Null: the pool is to close. Or else this is where to count from: the start of the chunk that is the newest now.
+@wyve_pool_due = weak_odr hidden thread_local global i1 false
+define weak_odr hidden ptr @wyve_pool_full({ptr, ptr} %m) nounwind noinline cold {
   %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
   %cur = load ptr, ptr %s
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
   %c = load ptr, ptr %newest
-  %was = extractvalue {ptr, ptr} %m, 0
   %chunk = extractvalue {ptr, ptr} %m, 1
+  %d = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_due)
+  %due = load i1, ptr %d
   %same = icmp eq ptr %c, %chunk
+  %now = or i1 %due, %same
+  br i1 %now, label %full, label %other
+other:
   %start = getelementptr i8, ptr %c, i64 32
-  %from = select i1 %same, ptr %was, ptr %start
-  %a = ptrtoint ptr %from to i64
+  %a = ptrtoint ptr %start to i64
   %b = ptrtoint ptr %cur to i64
   %used = sub i64 %b, %a
   %much = icmp ugt i64 %used, 262144
-  br i1 %much, label %yes, label %near
-near:
-  br i1 %same, label %few, label %older
-older:
-  %far = call i1 @wyve_pool_far(ptr %c, ptr %chunk)
-  br i1 %far, label %yes, label %few
-few:
-OUTSIDEyes:
-  ret i1 true
-no:
-  ret i1 false
-}
-; Are there four chunks or more that came after this one? Each begins with the one before it.
-define weak_odr hidden i1 @wyve_pool_far(ptr %newest, ptr %chunk) nounwind noinline {
-  br label %each
+  br i1 %much, label %full, label %each
 each:
-  %c = phi ptr [ %newest, %0 ], [ %before, %more ]
-  %n = phi i64 [ 1, %0 ], [ %n.1, %more ]
-  %before = load ptr, ptr %c
+  ; are there four chunks that came after the mark? Most have 64 KB, and each begins with the one before it
+  %q = phi ptr [ %c, %other ], [ %before, %more ]
+  %n = phi i64 [ 1, %other ], [ %n.1, %more ]
+  %before = load ptr, ptr %q
   %is = icmp eq ptr %before, %chunk
-  br i1 %is, label %found, label %more
+  br i1 %is, label %on, label %more
 more:
   %n.1 = add i64 %n, 1
   %many = icmp eq i64 %n.1, 4
-  br i1 %many, label %found, label %each
-found:
-  %far = phi i1 [ false, %each ], [ true, %more ]
-  ret i1 %far
+  br i1 %many, label %full, label %each
+on:
+  ret ptr %start
+full:
+  store i1 false, ptr %d
+  ret ptr null
 }
 ; The pool of such a loop once more, after it has closed. What a loop makes until the next time goes into one chunk, which stays: four small ones would go back
 ; to the system and come again each time.

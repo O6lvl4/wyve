@@ -1195,6 +1195,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_%@()", tag, [c.name isEqualToString:@"turn"] ? @"again" : @"open"]];
     [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
+    // where the loop counts from
+    if (c.name.length > 0) {
+        [self line:[String stringWithFormat:@"%%.b%@ = extractvalue {ptr, ptr} %%.d%@, 0", tag, tag]];
+        [self line:[String stringWithFormat:@"store ptr %%.b%@, ptr %%.from.%zu", tag, c.level]];
+    }
 }
 - (String *)apart:(Val *)v
 {
@@ -1220,10 +1225,22 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 - (void)turn:(Code *)c
 {
-    String *tag = [self tag];
-    [self line:[String stringWithFormat:@"%%.tm%@ = load {ptr, ptr}, ptr %%.mark.%zu", tag, c.level]];
-    [self line:[String stringWithFormat:@"%%.tf%@ = call i1 @wyve_pool_full({ptr, ptr} %%.tm%@)", tag, tag]];
-    [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.turn%@, label %%.on%@, !prof !{!\"branch_weights\", i32 1, i32 1000}", tag, tag, tag]];
+    String *tag = [self tag]; UInteger k = c.level;
+    [self line:[String stringWithFormat:@"%%.ts%@ = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)", tag]];
+    [self line:[String stringWithFormat:@"%%.tc%@ = load ptr, ptr %%.ts%@", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tb%@ = load ptr, ptr %%.from.%zu", tag, k]];
+    [self line:[String stringWithFormat:@"%%.ta%@ = ptrtoint ptr %%.tc%@ to i64", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.te%@ = ptrtoint ptr %%.tb%@ to i64", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tu%@ = sub i64 %%.ta%@, %%.te%@", tag, tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tf%@ = icmp ugt i64 %%.tu%@, 262144", tag, tag]];
+    String *rare = @"!prof !{!\"branch_weights\", i32 1, i32 1000}";
+    [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.ask%@, label %%.on%@, %@", tag, tag, tag, rare]];
+    [self line:[String stringWithFormat:@".ask%@:", tag]];
+    [self line:[String stringWithFormat:@"%%.tm%@ = load {ptr, ptr}, ptr %%.mark.%zu", tag, k]];
+    [self line:[String stringWithFormat:@"%%.tn%@ = call ptr @wyve_pool_full({ptr, ptr} %%.tm%@)", tag, tag]];
+    [self line:[String stringWithFormat:@"store ptr %%.tn%@, ptr %%.from.%zu", tag, k]];
+    [self line:[String stringWithFormat:@"%%.tg%@ = icmp eq ptr %%.tn%@, null", tag, tag]];
+    [self line:[String stringWithFormat:@"br i1 %%.tg%@, label %%.turn%@, label %%.on%@", tag, tag, tag]];
     [self line:[String stringWithFormat:@".turn%@:", tag]];
     [self close:c]; [self open:c];
     [self line:[@"br label %.on" stringByAppendingString:tag]]; [self line:[String stringWithFormat:@".on%@:", tag]];
@@ -1875,7 +1892,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     UInteger pools = [Spelled pools:self.each];
     for (UInteger k = 0; k < pools; k++) {
-        [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
+        [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; [self line:[String stringWithFormat:@"%%.from.%zu = alloca ptr", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
         for (Code *c in self.each) { if (c.kind == OpenCode && c.level == k) { [self kept:c.kept into:kept]; } }
         for (KeptArray x in kept) { if (![held containsObject:x.name]) { [held addObject:x.name]; } }
         [held sortUsingSelector:@selector(compare:)];
