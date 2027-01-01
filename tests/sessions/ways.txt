@@ -615,7 +615,7 @@ plain: 9
 == small methods of objects
 $ # LLVM puts a method that reads a property in the place of its call only where the caller has the same mark; numbers alone need none
 > export WYVE_CACHE=0; f="$REPO/tests/small_methods.wyv"; wyvec build "$f" -o a.ll; grep -cE '^define .*@(Callers|Counter)_.*null_pointer_is_valid' a.ll; grep -cE '^define .*@Callers_plain.*null_pointer_is_valid' a.ll
-> clang -O3 -Wno-override-module -c a.ll -o a.o -Rpass-missed=inline 2>&1 | grep -c 'nullptr definitions'; wyvec exe "$f" -o a && ./a; ./a none >said 2>/dev/null; [ $? = 0 ] || echo stopped; cat said
+> clang -O3 -Wno-override-module -c a.ll -o a.o -Rpass-missed=inline 2>&1 | grep -c 'nullptr definitions'; wyvec exe "$f" -o a && ./a; { ./a none >said; } 2>/dev/null; [ $? = 0 ] || echo stopped; cat said
 5
 0
 0
