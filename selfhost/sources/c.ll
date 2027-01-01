@@ -19,6 +19,18 @@ stop:
   unreachable
 }
 
+; a length that has 32 bits in C, and has to fit there
+define internal i32 @wyve_c_short(i64 %n, i64 %most) nounwind alwaysinline {
+  %fits = icmp ule i64 %n, %most
+  br i1 %fits, label %go, label %stop
+stop:
+  call void @llvm.trap()
+  unreachable
+go:
+  %short = trunc i64 %n to i32
+  ret i32 %short
+}
+
 ; an object of C, which has to be there
 define internal ptr @wyve_c_there(i64 %place) nounwind alwaysinline {
   %none = icmp eq i64 %place, 0

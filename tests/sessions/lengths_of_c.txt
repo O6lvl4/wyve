@@ -1,0 +1,95 @@
+# a length that is an `int` or an `unsigned` in C
+== all ways to pass an array, and lengths that do not fit
+>> c.c
+#include <stddef.h>
+unsigned total(const unsigned char *xs, int n) { unsigned s = 0; for (int i = 0; i < n; i++) s += xs[i]; return s + 1000; }
+unsigned wide(unsigned n, const int *xs) { unsigned s = 0; for (unsigned i = 0; i < n; i++) s += (unsigned)xs[i]; return s; }
+int grid(const float *xs, int rows, unsigned columns) { float s = 0; for (int i = 0; i < rows * (int)columns; i++) s += xs[i]; return (int)s; }
+void fill(unsigned char *to, int room, int with) { for (int i = 0; i < room; i++) to[i] = (unsigned char)with; }
+>> use.wyv
+@interface C : CLibrary
+@bounds(xs: n)
+@symbol("total")
++ (UInt32)total:(const Byte *)xs n:(int)n;
+@bounds(xs: n)
+@symbol("wide")
++ (UInt32)wide:(UInt32)n xs:(const int *)xs;
+@bounds(xs: rows * columns)
+@symbol("grid")
++ (int)grid:(const float *)xs rows:(int)rows columns:(UInt32)columns;
+@bounds(to: room)
+@symbol("fill")
++ (void)fill:(Byte *)to room:(int)room with:(int)with;
+@end
+@interface Bag : Object
+@property (strong) MutableArray<Byte> *all;
+@end
+@implementation Bag
+@end
+@interface Show
+@bounds(p: n)
++ (UInt32)through:(const Byte *)p count:(UInteger)n len:(int)len;
++ (UInt32)list:(Array<Byte> *)a len:(int)len;
+@end
+@implementation Show
++ (UInt32)through:(const Byte *)p count:(UInteger)n len:(int)len { return [C total:p n:len]; }
++ (UInt32)list:(Array<Byte> *)a len:(int)len { return [C total:a n:len]; }
+@end
+int main(void)
+{
+    int how = [[ProcessInfo argumentAtIndex:1] intValue]; int k = [[ProcessInfo argumentAtIndex:2] intValue];
+    MutableArray<Byte> *a = [MutableArray array]; for (int i = 0; i < 4; i++) { [a addObject:(Byte)(i + 1)]; } Byte b[4]; for (int i = 0; i < 4; i++) { b[i] = (Byte)(i + 1); } Bag *bag = [[Bag alloc] init]; bag.all = a;
+    if (how == 0) { Log(@"%u", [C total:a n:k]); }
+    if (how == 1) { Log(@"%u", [C total:b n:k]); }
+    if (how == 2) { Log(@"%u", [C total:bag.all n:k]); }
+    if (how == 3) { Log(@"%u", [Show through:a count:a.count len:k]); }
+    if (how == 4) { Log(@"%u", [Show list:a len:k]); }
+    if (how == 5) { Log(@"%u", [C wide:(UInt32)k xs:@[5, 6, 7, 8]]); }
+    if (how == 6) { Array<float> *xs = @[1.0f, 2.0f, 3.0f, 4.0f]; Log(@"%d", [C grid:xs rows:k / 2 columns:2]); }
+    if (how == 7) { [C fill:b room:k with:9]; [C fill:a room:a.count with:3]; Log(@"%u %u", [C total:b n:4], [C total:a n:(int)a.count]); }
+    return 0;
+}
+>> wrong.wyv
+@interface C : CLibrary
+@bounds(xs: n)
+@symbol("total")
++ (UInt32)total:(const Byte *)xs n:(int)n;
+@end
+int main(void) { Byte b[4]; for (int i = 0; i < 4; i++) { b[i] = 1; } Log(@"%u", [C total:b n:-1]); return 0; }
+>> own.wyv
+@interface Own
+@bounds(xs: n)
++ (int)total:(const int *)xs n:(int)n;
+@end
+@implementation Own
++ (int)total:(const int *)xs n:(int)n { return xs[0]; }
+@end
+int main(void) { return 0; }
+$ clang -O1 -c c.c -o c.o && ar rcs libc32.a c.o && sed 's/@symbol("total")/@link("c32")@symbol("total")/' use.wyv > linked.wyv && LIBRARY_PATH=. wyvec exe linked.wyv -o use
+$ for h in 0 1 2 3 4 5 6 7; do for k in 4 0; do ./use $h $k; done; done
+1010
+1000
+1010
+1000
+1010
+1000
+1010
+1000
+1010
+1000
+26
+0
+10
+0
+1036 1012
+1010 1012
+$ { for h in 0 1 2 3 4 5 6 7; do for k in 6 -2; do ./use $h $k >/dev/null 2>&1 && echo "$h $k went on"; done; done; } 2>/dev/null; echo none
+none
+$ wyvec check wrong.wyv
+error: `-1` does not fit `UInteger`, which is never below 0
+  --> wrong.wyv:6
+? 1
+$ wyvec check own.wyv
+error[WVN070]: @bounds length `n` must be a UInteger parameter
+  --> own.wyv:3
+? 1

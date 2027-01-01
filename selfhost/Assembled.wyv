@@ -31,13 +31,15 @@
 @property (strong) MutableArray<String *> *objects;
 /// Where an address has 32 bits: which of the numbers are a `size_t` of C, and is what it returns one?
 @property (strong) MutableArray<String *> *sizes;
+/// The lengths that have 32 bits in C: `int len` and `UInt32 len`
+@property (strong) MutableArray<String *> *shorts;
 @property BOOL givesSize;
 /// Does it return where something is?
 @property BOOL givesPlace;
 - (instancetype)init;
 @end
 @implementation Foreign
-- (instancetype)init { self.params = [MutableArray array]; self.objects = [MutableArray array]; self.sizes = [MutableArray array]; return self; }
+- (instancetype)init { self.params = [MutableArray array]; self.objects = [MutableArray array]; self.sizes = [MutableArray array]; self.shorts = [MutableArray array]; return self; }
 @end
 
 typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinition } EmittableKind;
@@ -308,6 +310,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             [before appendFormat:@"  %%.c.%@ = call ptr @wyve_c_text(ptr %%%@.bytes, i64 %%%@.length)\n", x, x, x]; [after appendFormat:@"  call void @free(ptr %%.c.%@)\n", x];
         } else if ([f.objects containsObject:p.name]) {
             [before appendFormat:@"  %%.c.%@ = call ptr @wyve_c_there(i64 %%%@)\n", p.name, p.name]; a.first = @"ptr"; a.second = [@"%.c." stringByAppendingString:p.name];
+        } else if ([f.shorts containsObject:[@"int " stringByAppendingString:p.name]] || [f.shorts containsObject:[@"UInt32 " stringByAppendingString:p.name]]) {
+            BOOL isInt = [f.shorts containsObject:[@"int " stringByAppendingString:p.name]];
+            [before appendFormat:@"  %%.c.%@ = call i32 @wyve_c_short(i64 %%%@, i64 %@)\n", p.name, p.name, isInt ? @"2147483647" : @"4294967295"]; a.first = @"i32"; a.second = [@"%.c." stringByAppendingString:p.name];
         } else if ([f.sizes containsObject:p.name]) {
             // a `UInteger` is below 2^32 there
             [before appendFormat:@"  %%.c.%@ = trunc i64 %%%@ to i32\n", p.name, p.name]; a.first = @"i32"; a.second = [@"%.c." stringByAppendingString:p.name];
