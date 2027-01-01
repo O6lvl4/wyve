@@ -1197,7 +1197,7 @@ let s: String = Mix::join_with("a", "b");
 
 ### From a header
 
-`wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
+`wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it. It writes over no file that it has not made:
 
 ```console
 $ wyvec bind /usr/include/sqlite3.h --link sqlite3 --null sqlite3_prepare_v2,sqlite3_exec --text sqlite3_column_text -o SQLite.wyv
@@ -1214,7 +1214,51 @@ what was left out, and why: structs that are passed themselves or have more in t
   `SQLITE_TRANSIENT`, and without such a name the function is left out.
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
+- `--lend XML_Parse=XML_SetUserData,XML_SetElementHandler` is for functions that C is told of first, and calls later: see [below](#functions-that-c-keeps).
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
+
+### Functions that C keeps
+
+Many libraries are told of a function, keep it, and call it from another one: `XML_Parse` of expat calls what `XML_SetElementHandler` was given. A block that C keeps would be gone by then, so it is lent for **one call**:
+
+```console
+$ wyvec bind expat.h --link expat --lend XML_Parse=XML_SetUserData,XML_SetElementHandler,XML_SetCharacterDataHandler -o Expat.wyv
+$ clang -O2 -c Expat.c                                           # made as well: link it with the library
+```
+
+```objc
+int ok = [XmlParserStructParse parse:parser s:text isFinal:1
+    start:^(String *name, int attsCount) { depth.now += 1; if (attsCount > 0) { Log(@"%@", [XmlParserStructParse item:0]); } }
+    end:^(String *name) { depth.now -= 1; }
+    characterData:^(String *s) { [parts addObject:s]; }];
+```
+
+- `Expat.c` tells C of all of them right before `XML_Parse`, and takes them back right after it. **A library that calls them at another time, or on another thread, is not for this**, and nobody here can see that.
+- Before the `=` stands the function that calls them, and after it those that tell C. One of these has to take the `void *` that C hands on.
+- Blocks get numbers and strings. A text with its length behind it, `const char *s, int len`, is one string, and a `const char **` is a list that ends with `NULL`: the block gets how many there are, and `item:` gives each, as long as the block runs.
+- The blocks can change what is in an object, such as `depth.now`, and no variable outside, as all [blocks](#blocks) do.
+- Each string is a copy, which costs something where there are millions.
+
+### Structs that C works on
+
+A struct with pointers in it, such as the `z_stream` of zlib, cannot lie here. `--hold` leaves it in C, and makes a `CObject` of it:
+
+```console
+$ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.wyv      # and Zip.c, to be compiled and linked
+```
+
+```objc
+Deflater *z = [Deflater make];
+[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
+UInteger made = output.count - (UInteger)[z availOut];
+```
+
+- Said are its name here, the struct, the function that ends it, which is called when it is closed, and the functions that get its arrays. All others whose name begins as that of the one that ends it are there, too.
+- It is all 0 at first. The function that ends it is also called where none has begun it: **look up whether it bears that**, as those of zlib and bzlib do.
+- A pointer with a number behind it, `next_in` and `avail_in`, is an array that is lent for one call. Afterwards the struct has no place of it, and `availIn` says how much was left. What belongs together, and that C only reads what has `in` in its
+  name, is `guessed`.
+- Its numbers and strings can be read. What else it has stays 0: functions that allocate for it, for instance.
 
 ### From a header of C++
 

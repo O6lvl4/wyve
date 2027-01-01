@@ -18,6 +18,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property String *calls;
 /// Of an object whose struct the header shows, with something in it that cannot be here: that reason, in case nothing closes it
 @property String *shown;
+/// As the header has it
+@property String *said;
 @end
 
 @interface ParamOfC : Struct
@@ -216,7 +218,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (TypeOfC)typeOf:(Json *)d
 {
     Json *t = [d of:@"type"]; if (!t) { return [self type:@"?" isGiven:NO]; }
-    return [self type:[CHeader text:t of:@"qualType"] isGiven:NO];
+    String *said = [CHeader text:t of:@"qualType"]; TypeOfC is = [self type:said isGiven:NO]; is.said = said; return is;
 }
 - (void)read:(String *)said
 {
