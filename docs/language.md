@@ -1206,6 +1206,8 @@ what was left out, and why: structs that are passed themselves or have more in t
 - Nor whether a `Point *` is one or several. It is one where nothing beside it looks like a count, and `guessed` stands above that, too.
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
+- Where C takes a function that frees what it gets, as `sqlite3_bind_text` does, **0 makes C keep where that is**, and it is gone after the call. Such a parameter is a `UInteger` with the names of the header for it, as
+  `SQLITE_TRANSIENT`, and without such a name the function is left out.
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
@@ -1391,7 +1393,7 @@ A dictionary of objects is an object in the same way, `MutableDictionary<String 
 The values can be arrays, `MutableDictionary<String *, MutableArray<int> *> *`. Each of these is an object of its own: after `b.d[@"x"] = b.d[@"y"];` both keys have the same array,
 and what is added by one is there by the other. What comes from a variable is copied. `[b.d[@"z"] addObject:3];` makes the array if there is none, `b.d[@"z"].count` is 0 then, and
 `b.d[@"z"] == nil` asks whether it is there.
-There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
+There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `containsKey:`, `count`, `allKeys`, `allValues`, `copy`,
 `mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came.
 
 So can dictionaries of strings and of numbers be properties, `@property (strong) MutableDictionary<String *, String *> *headers;`. What there is no key for is `0` or an empty

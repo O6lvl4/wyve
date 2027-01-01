@@ -723,11 +723,6 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"]; }
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
         if (says && trap < t.length) { t = [String stringWithFormat:@"%@call void @wyve_heap_nothing(i32 0)%@", [t substringToIndex:trap], [t substringFromIndex:trap + 22]]; }
-        if ([self hasAny:@"Wyve$Heap_enter"] && ![self hasAny:@"Wyve$Heap_grow_"] && ![self hasAny:@"Wyve$Heap_giveAt_"]) {
-            // what makes one in a piece is not called then
-            t = [[t stringByReplacingOccurrencesOfString:@"@Wyve$Heap_make_size_strong_(i64 %start" withString:@"@wyve_heap_make_in_piece(i64 %start"]
-                stringByAppendingString:[[self source:@"heap_row.ll"] stringByReplacingOccurrencesOfString:@"CHUNK" withString:self.isWasm ? @"65472" : @"1048576"]];
-        } else if ([self hasAny:@"Wyve$Heap_enter"]) { t = [[t stringByReplacingOccurrencesOfString:@"  call void @wyve_heap_piece(ptr %k, i64 %size, i64 %strong)\n  br label %look" withString:@"  call void @wyve_heap_piece_on(ptr %k, i64 %size, i64 %strong)\n  br label %look"] stringByAppendingString:[self source:@"heap_at_once.ll"]]; }
         [self add:t];
         for (String *x in self.names.names) { if (([x hasPrefix:@"Wyve$Heap_readOwn"] || [x hasPrefix:@"Wyve$Heap_writeOwn"]) && [self has:x]) { [self add:[Around own:x from:t]]; } }
         if (says) {
