@@ -147,6 +147,8 @@
 @property (strong) MutableArray<String *> *givenTexts;
 /// The words that the program declares itself
 @property (strong) MutableArray<String *> *own;
+/// Has the program a category on `String`?
+@property BOOL addsToString;
 @property (copy) String *why;
 @property UInteger whyLine;
 @property (copy) String *note;
@@ -619,13 +621,21 @@
 - (BOOL)does:(Source *)f use:(String *)name
 {
     BOOL is = NO;
-    @autoreleasepool { is = [Library uses:f.tokens file:name own:self.own]; }
+    // what a program calls its own methods is nothing to the library, which has to have those that it uses; but for a program that adds to `String` itself
+    BOOL isLibrary = [f.real hasPrefix:@"<wyvec>/"] && !self.addsToString;
+    @autoreleasepool {
+        MutableArray<String *> *own = [MutableArray array]; for (String *x in self.own) { if (!isLibrary || x.length == 0) { [own addObject:x]; } else if (x[0] < 'a' || x[0] > 'z') { [own addObject:x]; } }
+        is = [Library uses:f.tokens file:name own:own];
+    }
     return is;
 }
 /// Lets each file see what it uses of the library, as if it imported that
 - (void)withLibrary
 {
     for (Source *f in self.files) { [Scan declared:f.tokens into:self.own]; }
+    for (Source *f in self.files) {
+        Array<Token> *ts = f.tokens; for (UInteger k = 0; k + 2 < ts.count; k++) { if ([ts[k] isWord:@"String"] && [ts[k + 1] isSymbol:@"("] && k > 0) { if ([ts[k - 1].text hasSuffix:@"interface"]) { self.addsToString = YES; } } }
+    }
     [self simplify];
     if ([self failed]) { return; }
     UInteger results = [self withResults]; BOOL ranges = ![self.own containsObject:@"MakeRange"];

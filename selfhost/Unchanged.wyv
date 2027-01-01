@@ -7,22 +7,20 @@
 #import "Paths.wyv"
 #import "scripts/Shell.wyv"
 
-/// Texts one after the other, each with its length before it, so that it does not matter what is in them
+/// Texts one after the other, each with its length before it, so that it does not matter what is in them. This is how far they were read: who reads has the
+/// whole, as what an object has is copied to take a part of it, and the program is in there too.
 @interface TextRow : Object
-@property (copy) String *text;
 @property UInteger at;
 /// Was there something else than a text with its length?
 @property BOOL isBroken;
 + (void)put:(String *)text into:(MutableString *)out;
-+ (TextRow *)of:(String *)text;
-- (String *)next;
+- (String *)next:(String *)t;
 @end
 @implementation TextRow
 + (void)put:(String *)text into:(MutableString *)out { [out appendFormat:@"%zu\n", text.length]; [out appendString:text]; [out appendString:@"\n"]; }
-+ (TextRow *)of:(String *)text { TextRow *r = [[TextRow alloc] init]; r.text = text; return r; }
-- (String *)next
+- (String *)next:(String *)t
 {
-    String *t = self.text; UInteger k = self.at; UInteger n = 0; UInteger digits = 0;
+    UInteger k = self.at; UInteger n = 0; UInteger digits = 0;
     while (k < t.length && t[k] >= '0' && t[k] <= '9' && digits < 12) { n = n * 10 + (UInteger)(t[k] - '0'); k += 1; digits += 1; }
     if (self.isBroken || digits == 0 || k >= t.length || t[k] != '\n' || n >= t.length - k - 1) { self.isBroken = YES; return @""; }
     k += 1; if (t[k + n] != '\n') { self.isBroken = YES; return @""; }
@@ -43,7 +41,7 @@
 /// Puts the program at `place` if it was made before from the very same. NO if it has to be made; then nothing was changed or said.
 - (BOOL)giveTo:(String *)place;
 /// Is the record about the files as they are now, and would the same ones be found?
-- (BOOL)holds:(TextRow *)record;
+- (BOOL)holds:(TextRow *)record in:(String *)all;
 /// Keeps `program`, which was just made of these files, if it depends on nothing else, and then moves it to `place`. NO if it cannot be there.
 /// `folder` is for what is on the way.
 - (BOOL)keep:(String *)program of:(Loader *)files in:(String *)folder at:(String *)place;
@@ -77,14 +75,14 @@
     Unchanged *u = [[Unchanged alloc] init]; u.cache = cache; u.asked = [all copy]; u.clang = parts[0]; u.name = [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:u.asked], u.asked.length];
     return u;
 }
-- (BOOL)holds:(TextRow *)record
+- (BOOL)holds:(TextRow *)record in:(String *)all
 {
     // the name is only a hash
-    if (![[record next] isEqualToString:self.asked]) { return NO; }
-    Result<Integer> *n = [[record next] parseInteger]; if (!n.ok) { return NO; }
+    if (![[record next:all] isEqualToString:self.asked]) { return NO; }
+    Result<Integer> *n = [[record next:all] parseInteger]; if (!n.ok) { return NO; }
     MutableArray<String *> *folders = [MutableArray array];
     for (Integer i = 0; i < n.value; i++) {
-        String *shown = [record next]; String *real = [record next]; String *text = [record next]; if (record.isBroken) { return NO; }
+        String *shown = [record next:all]; String *real = [record next:all]; String *text = [record next:all]; if (record.isBroken) { return NO; }
         if (![[Host realOf:shown] isEqualToString:real]) { return NO; }
         Result<String *> *now = [String stringWithContentsOfFile:shown]; if (!now.ok) { return NO; } if (![now.value isEqualToString:text]) { return NO; }
         // some systems find it by another spelling, which an import does not take
@@ -106,7 +104,7 @@
     // one file, so that a record and another program never come together: the record, the sum of the program, and the program
     String *kept = [String stringWithFormat:@"%@/%@.made", self.cache, self.name];
     Result<String *> *all = [String stringWithContentsOfFile:kept]; if (!all.ok) { return NO; }
-    TextRow *record = [TextRow of:all.value]; if (![self holds:record]) { return NO; }
+    TextRow *record = [[TextRow alloc] init]; if (![self holds:record in:all.value]) { return NO; }
     UInteger k = record.at; while (k < all.value.length && all.value[k] != '\n') { k += 1; }
     String *sum = [all.value substringWithRange:MakeRange(record.at, k - record.at)]; if (sum.length == 0 || sum.length > 64) { return NO; }
     // beside it and then renamed: a program that runs is not written into

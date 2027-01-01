@@ -113,6 +113,16 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
 // the same by the ranges of the set, and what is found so for ASCII
 - (BOOL)looksIn:(int)set letter:(int)c;
 - (void)tabulate;
+// Which repeats need no way back: what follows takes no letter that is repeated. And whether a start in the letters that were taken can be left out
+- (void)settle;
+- (BOOL)takesOnlyASCII:(Wyve$PatternStep)s;
+- (BOOL)takes:(Wyve$PatternStep)s letter:(int)c;
+// from `i` on, where the letters end that this step takes
+- (int)over:(Wyve$PatternStep)s from:(int)i;
+@property BOOL isOnce;
+// the first step that is no begin of a group
+@property int front;
+@property int reached;
 - (int)letterAt:(int)i;
 - (int)sizeAt:(int)i;
 - (int)before:(int)i;
@@ -179,7 +189,7 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
     if (pattern.length > 1000000) { self.wrong = @"the pattern is too long"; return self; }
     [self choices];
     if (self.at < (int)pattern.length) { [self fail:@"a `)` without its `(`"]; }
-    [self step:Wyve$HasEnded a:0 b:0]; [self tabulate];
+    [self step:Wyve$HasEnded a:0 b:0]; [self tabulate]; [self settle];
     for (UInteger i = 0; i < self.steps.count; i++) { if (self.steps[i].op == Wyve$SameAs && (UInteger)self.steps[i].a > self.numberOfCaptureGroups) { [self fail:@"there is no group with the number behind the `\\`"]; } }
     return self;
 }
@@ -431,6 +441,36 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
     if (c < 128) { return (self.sets[set].high >> (UInt64)(c - 64) & 1) == 1; }
     return [self looksIn:set letter:c];
 }
+- (BOOL)takes:(Wyve$PatternStep)s letter:(int)c
+{
+    if (s.op == Wyve$OneOfSet) { return [self isIn:s.a letter:c]; } if (s.op == Wyve$AnyButLines) { return ![RegularExpression endsLine:c]; }
+    return c == s.a || ((self.options & RegularExpressionCaseInsensitive) != 0 && [RegularExpression small:c] == [RegularExpression small:s.a]);
+}
+- (BOOL)takesOnlyASCII:(Wyve$PatternStep)s
+{
+    // some letters of ASCII have another case behind it, as the sign of Kelvin
+    if ((self.options & RegularExpressionCaseInsensitive) != 0) { return NO; }
+    if (s.op == Wyve$OneLetter) { return s.a < 128; } if (s.op != Wyve$OneOfSet) { return NO; }
+    Wyve$PatternSet t = self.sets[s.a]; if (t.isOther) { return NO; }
+    for (int i = t.from; i < t.from + t.count; i += 2) { if (self.bounds[i] < 0 || self.bounds[i + 1] >= 128) { return NO; } }
+    return YES;
+}
+- (void)settle
+{
+    int n = (int)self.steps.count; BOOL again = NO; int f = 0; while (self.steps[f].op == Wyve$Save) { f += 1; } self.front = f;
+    for (int k = 0; k < n; k++) {
+        if (self.steps[k].op == Wyve$SameAs) { again = YES; }
+        if (self.steps[k].op != Wyve$Many || k + 2 >= n) { continue; }
+        Wyve$PatternStep one = self.steps[k + 1]; int then = k + 2; while (then < n && self.steps[then].op == Wyve$Save) { then += 1; } if (then >= n) { continue; } Wyve$PatternStep next = self.steps[then];
+        if (![self takesOnlyASCII:one] && ![self takesOnlyASCII:next]) { continue; }
+        if (next.op != Wyve$OneLetter && next.op != Wyve$OneOfSet && next.op != Wyve$AnyButLines) { continue; }
+        BOOL apart = YES; for (int c = 0; c < 128; c++) { if ([self takes:one letter:c] && [self takes:next letter:c]) { apart = NO; } }
+        if (apart) { self.steps[k].b = 1; }
+    }
+    // With one of these letters at least in front, every start in them comes to the same place, and goes on there in the same way
+    if (again || n < f + 4 || self.steps[f + 1].op != Wyve$Many || self.steps[f + 1].b != 1) { return; }
+    Wyve$PatternStep first = self.steps[f]; Wyve$PatternStep more = self.steps[f + 2]; self.isOnce = first.op == more.op && first.a == more.a;
+}
 - (void)tabulate
 {
     for (int k = 0; k < (int)self.sets.count; k++) {
@@ -468,6 +508,21 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
     if (s.op == Wyve$AnyButLines) { return ![RegularExpression endsLine:c]; }
     return c == s.a || ((self.options & RegularExpressionCaseInsensitive) != 0 && [RegularExpression small:c] == [RegularExpression small:s.a]);
 }
+- (int)over:(Wyve$PatternStep)s from:(int)i
+{
+    int end = (int)_subject.length; int k = i;
+    if (s.op == Wyve$OneOfSet) {
+        UInt64 low = _sets[s.a].low; UInt64 high = _sets[s.a].high;
+        while (k < end) {
+            Byte c = _subject[(UInteger)k]; if (c >= 128) { if (![self is:s at:k]) { return k; } k += [self sizeAt:k]; continue; }
+            if (((c < 64 ? low : high) >> (UInt64)(c & 63) & 1) == 0) { return k; }
+            k += 1;
+        }
+        return k;
+    }
+    while (k < end && [self is:s at:k]) { k += [self sizeAt:k]; }
+    return k;
+}
 - (void)slot:(int)s to:(int)i { [self.ways addObject:(Wyve$PatternWay){YES, s, self.slots[s], -1}]; self.slots[s] = i; }
 /// Where it ends from the step `first` on at `place`, or -1. `limit`: where it has to end, for what is looked at behind
 - (int)run:(int)first at:(int)place until:(int)limit
@@ -491,8 +546,8 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
             case Wyve$First: [self.ways addObject:(Wyve$PatternWay){NO, pc + s.b, i, -1}]; pc += s.a; break;
             case Wyve$Go: pc += s.a; break;
             case Wyve$Many: {
-                int start = i; Wyve$PatternStep of = self.steps[pc + 1]; while (i < end && [self is:of at:i]) { i += [self sizeAt:i]; }
-                self.left -= (Integer)(i - start); pc += 2; if (i > start) { [self.ways addObject:(Wyve$PatternWay){NO, pc, i, start}]; } break;
+                int start = i; i = [self over:self.steps[pc + 1] from:i]; if (pc == self.front + 1) { self.reached = i; }
+                self.left -= (Integer)(i - start); pc += 2; if (i > start && s.b == 0) { [self.ways addObject:(Wyve$PatternWay){NO, pc, i, start}]; } break;
             }
             case Wyve$Save: [self slot:s.a to:i]; pc += 1; break;
             case Wyve$Mark: [self slot:marks + s.a to:i]; pc += 1; break;
@@ -531,11 +586,11 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
     return -1;
 }
 /// A pattern that goes back no more than usual needs a few rounds through its steps for each letter. More than that has no end that one would wait for.
-- (void)begin:(String *)string { self.subject = string; self.whole = nil; self.left = 10000000 + 4 * (Integer)self.steps.count * ((Integer)string.length + 1); }
+- (void)begin:(String *)string { self.subject = string; self.whole = nil; self.reached = 0; self.left = 10000000 + 4 * (Integer)self.steps.count * ((Integer)string.length + 1); }
 /// The first match from `from` on; then `slots` has it. With `left` below 0 it was given up
 - (BOOL)find:(int)from
 {
-    int n = (int)self.subject.length; Wyve$PatternStep first = self.steps[0]; BOOL plain = first.op == Wyve$OneLetter && first.a < 128 && (self.options & RegularExpressionCaseInsensitive) == 0;
+    int n = (int)self.subject.length; Wyve$PatternStep first = self.steps[self.front]; BOOL plain = first.op == Wyve$OneLetter && first.a < 128 && (self.options & RegularExpressionCaseInsensitive) == 0;
     int all = 2 * (int)self.numberOfCaptureGroups + 2 + self.marks; [self.slots removeAllObjects]; for (int k = 0; k < all; k++) { [self.slots addObject:-1]; }
     int i = from;
     while (i <= n) {
@@ -545,7 +600,7 @@ typedef enum : int { Wyve$OneLetter, Wyve$AnyButLines, Wyve$AnyLetter, Wyve$OneO
         [self.ways removeAllObjects]; int to = [self run:0 at:i until:-1];
         if (to >= 0) { self.slots[0] = i; self.slots[1] = to; return YES; }
         if (self.left < 0 || first.op == Wyve$TextBegin || i >= n) { return NO; }
-        i += [self sizeAt:i];
+        i = self.isOnce && self.reached > i ? self.reached : i + [self sizeAt:i];
     }
     return NO;
 }

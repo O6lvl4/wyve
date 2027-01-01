@@ -34,6 +34,7 @@
 #import "Host.wyv"
 #import "Unchanged.wyv"
 #import "Paths.wyv"
+#import "CHeader.wyv"
 #import "scripts/Shell.wyv"
 
 @interface Commands : Object
@@ -71,6 +72,8 @@
 + (String *)usage;
 /// With all that `main` was given; what it returns is the status of the program.
 + (int)startWith:(Array<String *> *)all;
+/// The functions of a header of C as interfaces
++ (int)bind:(Array<String *> *)all;
 /// NO if this is not how it is used
 - (BOOL)takeAll:(Array<String *> *)all;
 - (int)carryOut;
@@ -148,12 +151,13 @@
 - (instancetype)init { self.name = @""; self.path = @""; self.only = @""; self.to = @""; self.listed = @""; self.target = @""; self.given = [MutableArray array]; self.texts = [MutableArray array]; self.askers = [MutableArray array]; return self; }
 + (String *)usage
 {
-    return @"usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec build <file.wyv> --dependencies <out.d> …: also which files it is made of, as `make` reads it\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors\n";
+    return @"usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec build <file.wyv> --dependencies <out.d> …: also which files it is made of, as `make` reads it\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec bind <header.h> [--link library] [--null function,…] [--text function,…] [-o out.wyv] [-- -I folder …]\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors\n";
 }
 + (int)startWith:(Array<String *> *)all
 {
-    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.8.1"); return 0; } }
+    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.9.0"); return 0; } }
     if (all.count == 2) { if ([all[1] isEqualToString:@"fetch"]) { return [Shelf fetch]; } }
+    if (all.count > 2) { if ([all[1] isEqualToString:@"bind"]) { return [Commands bind:all]; } }
     if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"add"]) { return [Shelf add:all[2] version:all.count == 4 ? all[3] : @""]; } }
     if (all.count == 2 || all.count == 3) { if ([all[1] isEqualToString:@"clangd"]) { return [Commands clangd:all.count == 3 ? all[2] : @"."]; } }
     if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"diff"]) { return [Why differ:all[2] since:all.count == 4 ? all[3] : @"HEAD"]; } }
@@ -161,6 +165,41 @@
     for (UInteger i = 0; i < all.count; i++) { if (i == 1 && [all[1] isEqualToString:@"--diagnostics=clang"]) { c.isLikeClang = YES; } else { [rest addObject:all[i]]; } }
     if (![c takeAll:rest]) { [Host tell:[Commands usage]]; return 2; }
     return [c carryOut];
+}
++ (int)bind:(Array<String *> *)all
+{
+    CHeader *h = [[CHeader alloc] init]; String *to = @""; MutableString *more = [MutableString string]; MutableString *said = [MutableString stringWithString:@"wyvec bind"]; UInteger k = 2; BOOL isRight = YES; BOOL isMore = NO;
+    while (k < all.count) {
+        String *x = all[k]; k += 1; BOOL hasNext = k < all.count;
+        if (isMore) { [more appendFormat:@" %@", [Shell quoted:x]]; continue; }
+        if ([x isEqualToString:@"--"]) { isMore = YES; }
+        else if ([x isEqualToString:@"-o"] && hasNext) { to = all[k]; k += 1; }
+        else if ([x isEqualToString:@"--link"] && hasNext) { h.link = all[k]; [said appendFormat:@" --link %@", all[k]]; k += 1; }
+        else if (([x isEqualToString:@"--null"] || [x isEqualToString:@"--text"]) && hasNext) {
+            BOOL isNull = [x isEqualToString:@"--null"]; for (String *f in [all[k] componentsSeparatedByString:@","]) { if (isNull) { [h.nulls addObject:f]; } else { [h.texts addObject:f]; } }
+            [said appendFormat:@" %@ %@", x, all[k]]; k += 1;
+        }
+        else if (h.path.length == 0 && ![x hasPrefix:@"-"]) { h.path = x; } else { isRight = NO; }
+    }
+    if (!isRight || h.path.length == 0) { [Host tell:[Commands usage]]; return 2; }
+    if (![h.path hasSuffix:@".h"]) { [Host tell:[String stringWithFormat:@"wyvec: %@: `bind` reads headers of C, whose names end in `.h`\n", h.path]]; return 1; }
+    if (![File fileExistsAtPath:h.path]) { [Host tell:[String stringWithFormat:@"wyvec: %@: no such file\n", h.path]]; return 1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for what clang says\n"]; return 1; }
+    String *place = [folder stringByAppendingString:@"/header.json"];
+    BOOL isRead = [Host compile:[String stringWithFormat:@"-fsyntax-only -w -Xclang -ast-dump=json -fparse-all-comments%@ -x c %@ >%@", [more copy], [Shell quoted:h.path], [Shell quoted:place]] in:folder];
+    String *defined = [folder stringByAppendingString:@"/defined"];
+    if (isRead) { isRead = [Host compile:[String stringWithFormat:@"-E -dD -w%@ -x c %@ >%@", [more copy], [Shell quoted:h.path], [Shell quoted:defined]] in:folder]; }
+    Result<String *> *text = [String stringWithContentsOfFile:place]; Result<String *> *constants = [String stringWithContentsOfFile:defined]; [Shell remove:folder];
+    if (!isRead) { return 1; }
+    if (!text.ok) { [Host tell:@"wyvec: what clang says of the header cannot be read\n"]; return 1; }
+    if (constants.ok) { [h readConstants:constants.value]; }
+    [h read:text.value]; if (h.all.count == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@: no function is declared in it. Those of a header that it includes are in that one\n", h.path]]; return 1; }
+    MutableArray<String *> *asked = [h.nulls mutableCopy]; for (String *f in h.texts) { [asked addObject:f]; }
+    for (String *f in asked) { BOOL isThere = NO; for (FunctionOfC *o in h.all) { if ([o.name isEqualToString:f]) { isThere = YES; } } if (!isThere) { [Host tell:[String stringWithFormat:@"wyvec: there is no function `%@` in %@\n", f, h.path]]; return 1; } }
+    String *out = [h written:[String stringWithFormat:@"%@ %@", [said copy], h.path.lastPathComponent]];
+    if (to.length == 0) { Print(@"%@", out); return 0; }
+    if (![out writeToFile:to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", to]]; return 1; }
+    return 0;
 }
 - (BOOL)takeAll:(Array<String *> *)all
 {
