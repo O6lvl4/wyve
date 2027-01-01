@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3, 4]}}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04], turn: [1, 2, 3, 4]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 50
     steps:
@@ -14,4 +14,4 @@ jobs:
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
           h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs; sed -i '/^target triple/d; /^target datalayout/d' *.ll
-          for x in t f; do for w in a b; do clang -O3 -w -Wno-override-module $x$w-$h.ll $x.c -o x -lm && ./x | sed "s/^row/$x$w/"; done; done
+          for x in t f; do for w in a b a b; do clang -O3 -w -Wno-override-module $x$w-$h.ll $x.c -o x -lm && ./x | sed "s/^row/$x$w/"; done; done
