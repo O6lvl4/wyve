@@ -858,6 +858,746 @@ define i32 @Deep_down_at_(i32 %n, ptr %at) nounwind "probe-stack"="inline-asm" {
   unreachable
 }
 
+; function Deep [two:at:]
+define i32 @Deep_two_at_(i32 %n, ptr %at) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %aa = alloca [4000 x i8], align 16
+  %bb = alloca [4000 x i8], align 16
+  %.s.i32.n = alloca i32
+  %.s.i32.r = alloca i32
+  %.s.i32..c0 = alloca i32
+  store i32 %n, ptr %.s.i32.n
+  store i32 0, ptr %.s.i32.r
+  store i32 0, ptr %.s.i32..c0
+  %.n.aa = add i64 4000, 0
+  store [4000 x i8] zeroinitializer, ptr %aa
+  %.n.bb = add i64 4000, 0
+  store [4000 x i8] zeroinitializer, ptr %bb
+  br label %.L0
+.L1:
+  br label %.trap
+.L0:
+  %.p0.0 = getelementptr inbounds i32, ptr %at, i64 2
+  %.r0.0 = load i32, ptr %.p0.0, align 4
+  %.r0.1 = load i32, ptr %.s.i32.n
+  %.w0.2 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r0.0, i32 %.r0.1)
+  %.o0.2 = extractvalue {i32, i1} %.w0.2, 1
+  br i1 %.o0.2, label %.trap, label %.go0.2
+.go0.2:
+  %.r0.2 = extractvalue {i32, i1} %.w0.2, 0
+  store i32 %.r0.2, ptr %.s.i32.r
+  br label %.L2
+.L2:
+  %.r2.0 = load i32, ptr %.s.i32.n
+  %.r2.1 = icmp slt i32 %.r2.0, 0
+  br i1 %.r2.1, label %.L4, label %.L5
+.L4:
+  %.p4.0 = getelementptr inbounds i32, ptr %at, i64 0
+  %.r4.0 = load i32, ptr %.p4.0, align 4
+  %.r4.1 = sext i32 %.r4.0 to i64
+  %.r4.2 = add i64 %.r4.1, 0
+  %.r4.3 = load i32, ptr %.s.i32.n
+  %.r4.4 = and i32 %.r4.3, 7
+  %.o4.5 = icmp ugt i32 %.r4.4, 255
+  br i1 %.o4.5, label %.trap, label %.go4.5
+.go4.5:
+  %.r4.5 = trunc i32 %.r4.4 to i8
+  %.o4.6 = icmp uge i64 %.r4.2, 4000
+  br i1 %.o4.6, label %.trap, label %.go4.6
+.go4.6:
+  %.p4.6 = getelementptr inbounds i8, ptr %aa, i64 %.r4.2
+  store i8 %.r4.5, ptr %.p4.6, align 1
+  br label %.L6
+.L6:
+  %.p6.0 = getelementptr inbounds i32, ptr %at, i64 0
+  %.r6.0 = load i32, ptr %.p6.0, align 4
+  %.r6.1 = sext i32 %.r6.0 to i64
+  %.r6.2 = add i64 %.r6.1, 0
+  %.r6.3 = load i32, ptr %.s.i32.n
+  %.r6.4 = and i32 %.r6.3, 7
+  %.o6.5 = icmp ugt i32 %.r6.4, 255
+  br i1 %.o6.5, label %.trap, label %.go6.5
+.go6.5:
+  %.r6.5 = trunc i32 %.r6.4 to i8
+  %.o6.6 = icmp uge i64 %.r6.2, 4000
+  br i1 %.o6.6, label %.trap, label %.go6.6
+.go6.6:
+  %.p6.6 = getelementptr inbounds i8, ptr %bb, i64 %.r6.2
+  store i8 %.r6.5, ptr %.p6.6, align 1
+  br label %.L7
+.L7:
+  %.r7.0 = load i32, ptr %.s.i32.n
+  %.w7.1 = call {i32, i1} @llvm.ssub.with.overflow.i32(i32 %.r7.0, i32 100000)
+  %.o7.1 = extractvalue {i32, i1} %.w7.1, 1
+  br i1 %.o7.1, label %.trap, label %.go7.1
+.go7.1:
+  %.r7.1 = extractvalue {i32, i1} %.w7.1, 0
+  %.a7.1 = getelementptr inbounds i32, ptr %at, i64 0
+  call i32 @Deep_two_at_(i32 %.r7.1, ptr %.a7.1)
+  br label %.L8
+.L8:
+  %.r8.0 = load i32, ptr %.s.i32.r
+  %.p8.1 = getelementptr inbounds i32, ptr %at, i64 1
+  %.r8.1 = load i32, ptr %.p8.1, align 4
+  %.r8.2 = sext i32 %.r8.1 to i64
+  %.r8.3 = add i64 %.r8.2, 0
+  %.o8.4 = icmp uge i64 %.r8.3, 4000
+  br i1 %.o8.4, label %.trap, label %.go8.4
+.go8.4:
+  %.p8.4 = getelementptr inbounds i8, ptr %aa, i64 %.r8.3
+  %.r8.4 = load i8, ptr %.p8.4, align 1
+  %.r8.5 = zext i8 %.r8.4 to i32
+  %.w8.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r8.0, i32 %.r8.5)
+  %.o8.6 = extractvalue {i32, i1} %.w8.6, 1
+  br i1 %.o8.6, label %.trap, label %.go8.6
+.go8.6:
+  %.r8.6 = extractvalue {i32, i1} %.w8.6, 0
+  store i32 %.r8.6, ptr %.s.i32.r
+  br label %.L9
+.L9:
+  %.r9.0 = load i32, ptr %.s.i32.r
+  %.p9.1 = getelementptr inbounds i32, ptr %at, i64 1
+  %.r9.1 = load i32, ptr %.p9.1, align 4
+  %.r9.2 = sext i32 %.r9.1 to i64
+  %.r9.3 = add i64 %.r9.2, 0
+  %.o9.4 = icmp uge i64 %.r9.3, 4000
+  br i1 %.o9.4, label %.trap, label %.go9.4
+.go9.4:
+  %.p9.4 = getelementptr inbounds i8, ptr %bb, i64 %.r9.3
+  %.r9.4 = load i8, ptr %.p9.4, align 1
+  %.r9.5 = zext i8 %.r9.4 to i32
+  %.w9.6 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %.r9.0, i32 %.r9.5)
+  %.o9.6 = extractvalue {i32, i1} %.w9.6, 1
+  br i1 %.o9.6, label %.trap, label %.go9.6
+.go9.6:
+  %.r9.6 = extractvalue {i32, i1} %.w9.6, 0
+  store i32 %.r9.6, ptr %.s.i32.r
+  br label %.L10
+.L10:
+  %.r10.0 = load i32, ptr %.s.i32.r
+  ret i32 %.r10.0
+.L5:
+  br label %.L3
+.L3:
+  %.r3.0 = load i32, ptr %.s.i32.n
+  %.r3.1 = icmp eq i32 %.r3.0, 0
+  br i1 %.r3.1, label %.L12, label %.L13
+.L12:
+  %.r12.0 = load i32, ptr %.s.i32.r
+  ret i32 %.r12.0
+.L13:
+  br label %.L11
+.L11:
+  %.r11.0 = load i32, ptr %.s.i32.n
+  %.w11.1 = call {i32, i1} @llvm.ssub.with.overflow.i32(i32 %.r11.0, i32 1)
+  %.o11.1 = extractvalue {i32, i1} %.w11.1, 1
+  br i1 %.o11.1, label %.trap, label %.go11.1
+.go11.1:
+  %.r11.1 = extractvalue {i32, i1} %.w11.1, 0
+  %.a11.1 = getelementptr inbounds i32, ptr %at, i64 0
+  %.v11 = call i32 @Deep_two_at_(i32 %.r11.1, ptr %.a11.1)
+  store i32 %.v11, ptr %.s.i32..c0
+  br label %.L14
+.L14:
+  %.r14.0 = load i32, ptr %.s.i32..c0
+  store i32 %.r14.0, ptr %.s.i32.r
+  br label %.L15
+.L15:
+  %.r15.0 = load i32, ptr %.s.i32.r
+  %.p15.1 = getelementptr inbounds i32, ptr %at, i64 3
+  %.r15.1 = load i32, ptr %.p15.1, align 4
+  %.r15.2 = xor i32 %.r15.0, %.r15.1
+  ret i32 %.r15.2
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; function Deep [all:at:into:count:]
+define void @Deep_all_at_into_count_(i32 %depth, ptr %at, ptr %out, i64 %n) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.s.i32.depth = alloca i32
+  %.s.i64.n = alloca i64
+  store i32 %depth, ptr %.s.i32.depth
+  store i64 %n, ptr %.s.i64.n
+  br label %.L0
+.L1:
+  ret void
+.L0:
+  %.r0.0 = load i64, ptr %.s.i64.n
+  %.r0.1 = load i32, ptr %.s.i32.depth
+  %.r0.2 = add i64 8, 0
+  %.r0.3 = load i64, ptr %.s.i64.n
+  %.g0.q1 = icmp ugt i64 %.r0.3, %n
+  br i1 %.g0.q1, label %.trap, label %.go0.q1b
+.go0.q1b:
+  %.a0.2 = getelementptr inbounds i32, ptr %at, i64 0
+  %.a0.4 = getelementptr inbounds i32, ptr %out, i64 0
+  call void @Wyve$Parallel_forCount_1body_1$Deep_1all_1at_1into_1count_1$block1(i64 %.r0.0, i32 %.r0.1, ptr %.a0.2, i64 %.r0.2, ptr %.a0.4, i64 %.r0.3)
+  br label %.L1
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; function Deep [all_at_into_count_$block1]
+define internal void @Deep_all_1at_1into_1count_1$block1(i64 %i, i32 %depth, ptr %at, i64 %at$n, ptr %out, i64 %out$n) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.s.i64.i = alloca i64
+  %.s.i32.depth = alloca i32
+  %.s.i64.at$n = alloca i64
+  %.s.i64.out$n = alloca i64
+  %.s.i32..c0 = alloca i32
+  store i64 %i, ptr %.s.i64.i
+  store i32 %depth, ptr %.s.i32.depth
+  store i64 %at$n, ptr %.s.i64.at$n
+  store i64 %out$n, ptr %.s.i64.out$n
+  store i32 0, ptr %.s.i32..c0
+  br label %.L0
+.L1:
+  ret void
+.L0:
+  %.r0.0 = load i32, ptr %.s.i32.depth
+  %.g0.q0 = icmp ugt i64 8, %at$n
+  br i1 %.g0.q0, label %.trap, label %.go0.q0b
+.go0.q0b:
+  %.a0.1 = getelementptr inbounds i32, ptr %at, i64 0
+  %.v0 = call i32 @Deep_down_at_(i32 %.r0.0, ptr %.a0.1)
+  store i32 %.v0, ptr %.s.i32..c0
+  br label %.L2
+.L2:
+  %.r2.0 = load i64, ptr %.s.i64.i
+  %.r2.1 = load i32, ptr %.s.i32..c0
+  %.o2.2 = icmp uge i64 %.r2.0, %out$n
+  br i1 %.o2.2, label %.trap, label %.go2.2
+.go2.2:
+  %.p2.2 = getelementptr inbounds i32, ptr %out, i64 %.r2.0
+  store i32 %.r2.1, ptr %.p2.2, align 4
+  br label %.L1, !llvm.loop !0
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; rounds_to_body_$Deep_all_at_into_count_$block1: by several threads if there is enough to do
+define weak_odr hidden void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n) nounwind alwaysinline {
+.entry:
+  %.few = icmp ult i64 %to, 103
+  br i1 %.few, label %one, label %more
+one:
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.go(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n)
+  ret void
+more:
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.many(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.many(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n) nounwind "probe-stack"="inline-asm" noinline {
+.entry:
+  %.job = alloca {i32, ptr, i64, ptr, i64}
+  %.end0 = getelementptr i32, ptr %at$1, i64 %at$1$n
+  %.end1 = getelementptr i32, ptr %out$1, i64 %out$1$n
+  %.a0 = icmp ule ptr %.end1, %at$1
+  %.b0 = icmp ule ptr %.end0, %out$1
+  %.c0 = or i1 %.a0, %.b0
+  %.ok0 = and i1 true, %.c0
+  br i1 %.ok0, label %share, label %one
+share:
+  %.p0 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 0
+  store i32 %depth$1, ptr %.p0
+  %.p1 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 1
+  store ptr %at$1, ptr %.p1
+  %.p2 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 2
+  store i64 %at$1$n, ptr %.p2
+  %.p3 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 3
+  store ptr %out$1, ptr %.p3
+  %.p4 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 4
+  store i64 %out$1$n, ptr %.p4
+  call void @wyve_loop_run(ptr @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.some, ptr %.job, i64 %to, i64 6)
+  ret void
+one:
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.go(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.some(ptr %.job, i64 %from, i64 %to) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.p0 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 0
+  %depth$1 = load i32, ptr %.p0
+  %.p1 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 1
+  %at$1 = load ptr, ptr %.p1
+  %.p2 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 2
+  %at$1$n = load i64, ptr %.p2
+  %.p3 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 3
+  %out$1 = load ptr, ptr %.p3
+  %.p4 = getelementptr {i32, ptr, i64, ptr, i64}, ptr %.job, i64 0, i32 4
+  %out$1$n = load i64, ptr %.p4
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.go(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n)
+  ret void
+}
+
+; function Wyve$Parallel [rounds_to_body_$Deep_all_at_into_count_$block1]
+define weak_odr hidden void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.part(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.s.i64.from = alloca i64
+  %.s.i64.to = alloca i64
+  %.s.i32.depth$1 = alloca i32
+  %.s.i64.at$1$n = alloca i64
+  %.s.i64.out$1$n = alloca i64
+  %.s.i64.i = alloca i64
+  store i64 %from, ptr %.s.i64.from
+  store i64 %to, ptr %.s.i64.to
+  store i32 %depth$1, ptr %.s.i32.depth$1
+  store i64 %at$1$n, ptr %.s.i64.at$1$n
+  store i64 %out$1$n, ptr %.s.i64.out$1$n
+  store i64 0, ptr %.s.i64.i
+  br label %.L0
+.L1:
+  ret void
+.L0:
+  %.r0.0 = load i64, ptr %.s.i64.from
+  store i64 %.r0.0, ptr %.s.i64.i
+  br label %.L2
+.L2:
+  %.r2.0 = load i64, ptr %.s.i64.i
+  %.r2.1 = load i64, ptr %.s.i64.to
+  %.r2.2 = icmp ult i64 %.r2.0, %.r2.1
+  br i1 %.r2.2, label %.L3, label %.L1
+.L3:
+  %.r3.0 = load i64, ptr %.s.i64.i
+  %.r3.1 = load i32, ptr %.s.i32.depth$1
+  %.r3.2 = load i64, ptr %.s.i64.at$1$n
+  %.r3.3 = load i64, ptr %.s.i64.out$1$n
+  %.g3.q0 = icmp ugt i64 %.r3.2, %at$1$n
+  br i1 %.g3.q0, label %.trap, label %.go3.q0b
+.go3.q0b:
+  %.g3.q1 = icmp ugt i64 %.r3.3, %out$1$n
+  br i1 %.g3.q1, label %.trap, label %.go3.q1b
+.go3.q1b:
+  %.a3.2 = getelementptr inbounds i32, ptr %at$1, i64 0
+  %.a3.4 = getelementptr inbounds i32, ptr %out$1, i64 0
+  call void @Deep_all_1at_1into_1count_1$block1(i64 %.r3.0, i32 %.r3.1, ptr %.a3.2, i64 %.r3.2, ptr %.a3.4, i64 %.r3.3)
+  br label %.L4
+.L4:
+  %.r4.0 = load i64, ptr %.s.i64.i
+  %.r4.1 = add i64 %.r4.0, 1
+  store i64 %.r4.1, ptr %.s.i64.i
+  br label %.L2
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+define weak_odr hidden void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.go(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n) nounwind alwaysinline {
+.entry:
+  %.has0 = icmp uge i64 %out$1$n, 0
+  %.most0 = sub i64 %out$1$n, 0
+  %.in0 = icmp ule i64 %to, %.most0
+  %.a0 = and i1 %.has0, %.in0
+  %.ok0 = and i1 true, %.a0
+  br i1 %.ok0, label %within, label %not
+within:
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.inside(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n)
+  ret void
+not:
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.part(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n)
+  ret void
+}
+
+; function Wyve$Parallel [forCount_body_$Deep_all_at_into_count_$block1]
+define weak_odr hidden void @Wyve$Parallel_forCount_1body_1$Deep_1all_1at_1into_1count_1$block1(i64 %count, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.s.i64.count = alloca i64
+  %.s.i32.depth$1 = alloca i32
+  %.s.i64.at$1$n = alloca i64
+  %.s.i64.out$1$n = alloca i64
+  store i64 %count, ptr %.s.i64.count
+  store i32 %depth$1, ptr %.s.i32.depth$1
+  store i64 %at$1$n, ptr %.s.i64.at$1$n
+  store i64 %out$1$n, ptr %.s.i64.out$1$n
+  br label %.L0
+.L1:
+  ret void
+.L0:
+  %.r0.0 = load i64, ptr %.s.i64.count
+  %.r0.1 = load i32, ptr %.s.i32.depth$1
+  %.r0.2 = load i64, ptr %.s.i64.at$1$n
+  %.r0.3 = load i64, ptr %.s.i64.out$1$n
+  %.g0.q0 = icmp ugt i64 %.r0.2, %at$1$n
+  br i1 %.g0.q0, label %.trap, label %.go0.q0b
+.go0.q0b:
+  %.g0.q1 = icmp ugt i64 %.r0.3, %out$1$n
+  br i1 %.g0.q1, label %.trap, label %.go0.q1b
+.go0.q1b:
+  %.a0.3 = getelementptr inbounds i32, ptr %at$1, i64 0
+  %.a0.5 = getelementptr inbounds i32, ptr %out$1, i64 0
+  call void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1(i64 0, i64 %.r0.0, i32 %.r0.1, ptr %.a0.3, i64 %.r0.2, ptr %.a0.5, i64 %.r0.3)
+  br label %.L1
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; function Wyve$Parallel [all_at_into_count_$block1]
+define weak_odr hidden void @Deep_all_1at_1into_1count_1$block1.inside(i64 %i, i32 %depth, ptr %at, i64 %at$n, ptr %out, i64 %out$n) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.s.i64.i = alloca i64
+  %.s.i32.depth = alloca i32
+  %.s.i64.at$n = alloca i64
+  %.s.i64.out$n = alloca i64
+  %.s.i32..c0 = alloca i32
+  store i64 %i, ptr %.s.i64.i
+  store i32 %depth, ptr %.s.i32.depth
+  store i64 %at$n, ptr %.s.i64.at$n
+  store i64 %out$n, ptr %.s.i64.out$n
+  store i32 0, ptr %.s.i32..c0
+  br label %.L0
+.L1:
+  ret void
+.L0:
+  %.r0.0 = load i32, ptr %.s.i32.depth
+  %.g0.q0 = icmp ugt i64 8, %at$n
+  br i1 %.g0.q0, label %.trap, label %.go0.q0b
+.go0.q0b:
+  %.a0.1 = getelementptr inbounds i32, ptr %at, i64 0
+  %.v0 = call i32 @Deep_down_at_(i32 %.r0.0, ptr %.a0.1)
+  store i32 %.v0, ptr %.s.i32..c0
+  br label %.L2
+.L2:
+  %.r2.0 = load i64, ptr %.s.i64.i
+  %.r2.1 = load i32, ptr %.s.i32..c0
+  %.p2.2 = getelementptr inbounds i32, ptr %out, i64 %.r2.0
+  store i32 %.r2.1, ptr %.p2.2, align 4
+  br label %.L1
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; function Wyve$Parallel [rounds_to_body_$Deep_all_at_into_count_$block1]
+define weak_odr hidden void @Wyve$Parallel_rounds_1to_1body_1$Deep_1all_1at_1into_1count_1$block1.inside(i64 %from, i64 %to, i32 %depth$1, ptr %at$1, i64 %at$1$n, ptr %out$1, i64 %out$1$n) nounwind "probe-stack"="inline-asm" {
+.entry:
+  %.s.i64.from = alloca i64
+  %.s.i64.to = alloca i64
+  %.s.i32.depth$1 = alloca i32
+  %.s.i64.at$1$n = alloca i64
+  %.s.i64.out$1$n = alloca i64
+  %.s.i64.i = alloca i64
+  store i64 %from, ptr %.s.i64.from
+  store i64 %to, ptr %.s.i64.to
+  store i32 %depth$1, ptr %.s.i32.depth$1
+  store i64 %at$1$n, ptr %.s.i64.at$1$n
+  store i64 %out$1$n, ptr %.s.i64.out$1$n
+  store i64 0, ptr %.s.i64.i
+  br label %.L0
+.L1:
+  ret void
+.L0:
+  %.r0.0 = load i64, ptr %.s.i64.from
+  store i64 %.r0.0, ptr %.s.i64.i
+  br label %.L2
+.L2:
+  %.r2.0 = load i64, ptr %.s.i64.i
+  %.r2.1 = load i64, ptr %.s.i64.to
+  %.r2.2 = icmp ult i64 %.r2.0, %.r2.1
+  br i1 %.r2.2, label %.L3, label %.L1
+.L3:
+  %.r3.0 = load i64, ptr %.s.i64.i
+  %.r3.1 = load i32, ptr %.s.i32.depth$1
+  %.r3.2 = load i64, ptr %.s.i64.at$1$n
+  %.r3.3 = load i64, ptr %.s.i64.out$1$n
+  %.g3.q0 = icmp ugt i64 %.r3.2, %at$1$n
+  br i1 %.g3.q0, label %.trap, label %.go3.q0b
+.go3.q0b:
+  %.g3.q1 = icmp ugt i64 %.r3.3, %out$1$n
+  br i1 %.g3.q1, label %.trap, label %.go3.q1b
+.go3.q1b:
+  %.a3.2 = getelementptr inbounds i32, ptr %at$1, i64 0
+  %.a3.4 = getelementptr inbounds i32, ptr %out$1, i64 0
+  call void @Deep_all_1at_1into_1count_1$block1.inside(i64 %.r3.0, i32 %.r3.1, ptr %.a3.2, i64 %.r3.2, ptr %.a3.4, i64 %.r3.3)
+  br label %.L4
+.L4:
+  %.r4.0 = load i64, ptr %.s.i64.i
+  %.r4.1 = add i64 %.r4.0, 1
+  store i64 %.r4.1, ptr %.s.i64.i
+  br label %.L2
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+@wyve_loop_fast = weak_odr hidden constant [27 x i8] c"hw.perflevel0.physicalcpu\00\00"
+
+; how many fast cores a Mac has
+define weak_odr hidden i64 @wyve_loop_cores() nounwind "probe-stack"="inline-asm" {
+  %n = alloca i32
+  %size = alloca i64
+  store i32 0, ptr %n
+  store i64 4, ptr %size
+  %r = call i32 @sysctlbyname(ptr @wyve_loop_fast, ptr %n, ptr %size, ptr null, i64 0)
+  %fast = load i32, ptr %n
+  %known = icmp sgt i32 %fast, 0
+  br i1 %known, label %yes, label %no
+yes:
+  %f = sext i32 %fast to i64
+  ret i64 %f
+no:
+  %all = call i64 @sysconf(i32 58)
+  ret i64 %all
+}
+
+; the rounds of a loop, shared out among threads. They stay until the program ends, and there is one loop at a time: one that
+; is started from within another, or by another thread meanwhile, is done where it is
+@wyve_loop_busy = weak_odr hidden global i32 0
+; which loop: odd while others may join in, even after that
+@wyve_loop_which = weak_odr hidden global [16 x i64] zeroinitializer, align 128
+; the next round that nobody has
+@wyve_loop_next = weak_odr hidden global [16 x i64] zeroinitializer, align 128
+; how many have joined in, and how many sleep
+@wyve_loop_in = weak_odr hidden global [16 x i64] zeroinitializer, align 128
+@wyve_loop_asleep = weak_odr hidden global [16 x i64] zeroinitializer, align 128
+@wyve_loop_work = weak_odr hidden global ptr null
+@wyve_loop_job = weak_odr hidden global ptr null
+@wyve_loop_end = weak_odr hidden global i64 0
+@wyve_loop_piece = weak_odr hidden global i64 0
+; how many threads there are besides the one that starts a loop, and 1 more: 0 is not known yet
+@wyve_loop_many = weak_odr hidden global i64 0
+@wyve_loop_lock = weak_odr hidden global [128 x i8] zeroinitializer, align 128
+@wyve_loop_bell = weak_odr hidden global [128 x i8] zeroinitializer, align 128
+@wyve_loop_setting = weak_odr hidden constant [13 x i8] c"WYVE_THREADS\00"
+
+; takes pieces until there is none
+define weak_odr hidden void @wyve_loop_pieces() nounwind "probe-stack"="inline-asm" {
+.entry:
+  %f = load ptr, ptr @wyve_loop_work
+  %job = load ptr, ptr @wyve_loop_job
+  %end = load i64, ptr @wyve_loop_end
+  %piece = load i64, ptr @wyve_loop_piece
+  br label %take
+take:
+  %from = atomicrmw add ptr @wyve_loop_next, i64 %piece monotonic
+  %some = icmp ult i64 %from, %end
+  br i1 %some, label %do, label %done
+do:
+  %left = sub i64 %end, %from
+  %last = icmp ult i64 %left, %piece
+  %n = select i1 %last, i64 %left, i64 %piece
+  %to = add i64 %from, %n
+  call void %f(ptr %job, i64 %from, i64 %to)
+  br label %take
+done:
+  ret void
+}
+
+define weak_odr hidden ptr @wyve_loop_help(ptr %none) nounwind "probe-stack"="inline-asm" {
+.entry:
+  br label %idle
+idle:
+  %seen = phi i64 [ 0, %.entry ], [ %now, %out ]
+  br label %look
+look:
+  %tries = phi i64 [ 0, %idle ], [ %tries.next, %again ]
+  %w = load atomic i64, ptr @wyve_loop_which seq_cst, align 8
+  %new = icmp ne i64 %w, %seen
+  %odd = trunc i64 %w to i1
+  %open = and i1 %new, %odd
+  br i1 %open, label %join, label %none.yet
+none.yet:
+  %tries.next = add i64 %tries, 1
+  %long = icmp ugt i64 %tries.next, 20000
+  br i1 %long, label %sleep, label %again
+again:
+  call void @llvm.aarch64.isb(i32 15)
+  br label %look
+sleep:
+  %r1 = call i32 @pthread_mutex_lock(ptr @wyve_loop_lock)
+  %r2 = atomicrmw add ptr @wyve_loop_asleep, i64 1 seq_cst
+  br label %asleep
+asleep:
+  %v = load atomic i64, ptr @wyve_loop_which seq_cst, align 8
+  %v.new = icmp ne i64 %v, %seen
+  %v.odd = trunc i64 %v to i1
+  %v.open = and i1 %v.new, %v.odd
+  br i1 %v.open, label %awake, label %wait
+wait:
+  %r3 = call i32 @pthread_cond_wait(ptr @wyve_loop_bell, ptr @wyve_loop_lock)
+  br label %asleep
+awake:
+  %r4 = atomicrmw sub ptr @wyve_loop_asleep, i64 1 seq_cst
+  %r5 = call i32 @pthread_mutex_unlock(ptr @wyve_loop_lock)
+  br label %join
+join:
+  %now = phi i64 [ %w, %look ], [ %v, %awake ]
+  %r6 = atomicrmw add ptr @wyve_loop_in, i64 1 seq_cst
+  ; it may be over by now, and what stands there may belong to the next one
+  %is = load atomic i64, ptr @wyve_loop_which seq_cst, align 8
+  %same = icmp eq i64 %is, %now
+  br i1 %same, label %work, label %out
+work:
+  call void @wyve_loop_pieces()
+  br label %out
+out:
+  %r7 = atomicrmw sub ptr @wyve_loop_in, i64 1 seq_cst
+  br label %idle
+}
+
+; the threads, when there is something for them for the first time
+define weak_odr hidden i64 @wyve_loop_start() nounwind "probe-stack"="inline-asm" noinline cold {
+.entry:
+  %said = call ptr @getenv(ptr @wyve_loop_setting)
+  %none = icmp eq ptr %said, null
+  br i1 %none, label %count, label %read
+read:
+  %asked = call i64 @strtol(ptr %said, ptr null, i32 10)
+  br label %known
+count:
+  %cores = call i64 @wyve_loop_cores()
+  br label %known
+known:
+  %c = phi i64 [ %asked, %read ], [ %cores, %count ]
+  %few = icmp slt i64 %c, 1
+  %c1 = select i1 %few, i64 1, i64 %c
+  %lots = icmp sgt i64 %c1, 256
+  %many = select i1 %lots, i64 256, i64 %c1
+  %r1 = call i32 @pthread_mutex_init(ptr @wyve_loop_lock, ptr null)
+  %r2 = call i32 @pthread_cond_init(ptr @wyve_loop_bell, ptr null)
+  %id = alloca ptr
+  br label %next
+next:
+  %i = phi i64 [ 1, %known ], [ %i.next, %made ]
+  %more = icmp ult i64 %i, %many
+  br i1 %more, label %make, label %all
+make:
+  %r3 = call i32 @pthread_create(ptr %id, ptr null, ptr @wyve_loop_help, ptr null)
+  %ok = icmp eq i32 %r3, 0
+  br i1 %ok, label %made, label %all
+made:
+  %thread = load ptr, ptr %id
+  %r4 = call i32 @pthread_detach(ptr %thread)
+  %i.next = add i64 %i, 1
+  br label %next
+all:
+  store i64 %i, ptr @wyve_loop_many
+  ret i64 %i
+}
+
+define weak_odr hidden i64 @wyve_loop_time() nounwind "probe-stack"="inline-asm" {
+  %t = alloca [2 x i64]
+  %r = call i32 @clock_gettime(i32 6, ptr %t)
+  %s = load i64, ptr %t
+  %n.p = getelementptr i64, ptr %t, i64 1
+  %n = load i64, ptr %n.p
+  %a = mul i64 %s, 1000000000
+  %b = add i64 %a, %n
+  ret i64 %b
+}
+
+; `%n` rounds of what `%f` does. The first ones are done here, twice as many each time, until some microseconds are over: a loop
+; that ends before that never leaves this thread, and for a longer one it is then known how many rounds make a good piece
+define weak_odr hidden void @wyve_loop_run(ptr %f, ptr %job, i64 %n, i64 %first) nounwind "probe-stack"="inline-asm" noinline {
+.entry:
+  %x = cmpxchg ptr @wyve_loop_busy, i32 0, i32 1 seq_cst seq_cst
+  %free = extractvalue {i32, i1} %x, 1
+  br i1 %free, label %begin, label %alone
+alone:
+  call void %f(ptr %job, i64 0, i64 %n)
+  ret void
+begin:
+  %start = call i64 @wyve_loop_time()
+  br label %some
+some:
+  %at = phi i64 [ 0, %begin ], [ %to, %longer ]
+  %k = phi i64 [ %first, %begin ], [ %k2, %longer ]
+  %left = sub i64 %n, %at
+  %rest = icmp ule i64 %left, %k
+  %do = select i1 %rest, i64 %left, i64 %k
+  %to = add i64 %at, %do
+  call void %f(ptr %job, i64 %at, i64 %to)
+  br i1 %rest, label %over, label %ask
+ask:
+  %now = call i64 @wyve_loop_time()
+  %took = sub i64 %now, %start
+  %slow = icmp ugt i64 %took, 4000
+  br i1 %slow, label %share, label %longer
+longer:
+  %k2 = shl i64 %k, 1
+  br label %some
+over:
+  store atomic i32 0, ptr @wyve_loop_busy seq_cst, align 4
+  ret void
+share:
+  %have = load i64, ptr @wyve_loop_many
+  %new = icmp eq i64 %have, 0
+  br i1 %new, label %hire, label %cut
+hire:
+  %hired = call i64 @wyve_loop_start()
+  br label %cut
+cut:
+  %many = phi i64 [ %have, %share ], [ %hired, %hire ]
+  %still = sub i64 %n, %to
+  ; as much as was done until now, but no more than an eighth of what is one thread's
+  %most = shl i64 %many, 3
+  %even = udiv i64 %still, %most
+  %large = icmp ugt i64 %even, %to
+  %piece = select i1 %large, i64 %even, i64 %to
+  %one = icmp ule i64 %still, %piece
+  %single = icmp ule i64 %many, 1
+  %here = or i1 %one, %single
+  br i1 %here, label %finish, label %open
+finish:
+  call void %f(ptr %job, i64 %to, i64 %n)
+  br label %over
+open:
+  store ptr %f, ptr @wyve_loop_work
+  store ptr %job, ptr @wyve_loop_job
+  store i64 %n, ptr @wyve_loop_end
+  store i64 %piece, ptr @wyve_loop_piece
+  store atomic i64 %to, ptr @wyve_loop_next seq_cst, align 8
+  %r1 = atomicrmw add ptr @wyve_loop_which, i64 1 seq_cst
+  %z = load atomic i64, ptr @wyve_loop_asleep seq_cst, align 8
+  %sleepers = icmp ne i64 %z, 0
+  br i1 %sleepers, label %ring, label %join
+ring:
+  %r2 = call i32 @pthread_mutex_lock(ptr @wyve_loop_lock)
+  %r3 = call i32 @pthread_cond_broadcast(ptr @wyve_loop_bell)
+  %r4 = call i32 @pthread_mutex_unlock(ptr @wyve_loop_lock)
+  br label %join
+join:
+  call void @wyve_loop_pieces()
+  %r5 = atomicrmw add ptr @wyve_loop_which, i64 1 seq_cst
+  br label %wait
+wait:
+  %in = load atomic i64, ptr @wyve_loop_in seq_cst, align 8
+  %none = icmp eq i64 %in, 0
+  br i1 %none, label %over, label %spin
+spin:
+  call void @llvm.aarch64.isb(i32 15)
+  br label %wait
+}
+
 declare void @llvm.trap()
 declare {i32, i1} @llvm.sadd.with.overflow.i32(i32, i32)
 declare {i32, i1} @llvm.ssub.with.overflow.i32(i32, i32)
+declare void @llvm.aarch64.isb(i32)
+declare i32 @pthread_mutex_init(ptr, ptr)
+declare i32 @pthread_mutex_lock(ptr)
+declare i32 @pthread_mutex_unlock(ptr)
+declare i32 @pthread_cond_init(ptr, ptr)
+declare i32 @pthread_cond_wait(ptr, ptr)
+declare i32 @pthread_create(ptr, ptr, ptr, ptr)
+declare i32 @pthread_detach(ptr)
+declare ptr @getenv(ptr)
+declare i64 @strtol(ptr, ptr, i32)
+declare i64 @sysconf(i32)
+declare i32 @clock_gettime(i32, ptr)
+declare i32 @sysctlbyname(ptr, ptr, ptr, ptr, i64)
+declare i32 @pthread_cond_broadcast(ptr)
+
+!0 = distinct !{!0, !1}
+!1 = !{!"llvm.loop.align", i32 32}
+!2 = !{!"llvm.loop.vectorize.width", i32 1}
+!3 = !{!"llvm.loop.interleave.count", i32 4}
+!4 = !{!"llvm.loop.unroll.count", i32 2}
+!5 = !{!"branch_weights", i32 1000, i32 1}
+!6 = !{!"branch_weights", i32 1, i32 8}
+!7 = !{!"branch_weights", i32 8, i32 1}
