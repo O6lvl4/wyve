@@ -439,6 +439,8 @@
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (void)shown:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given;
 + (BOOL)isCopiedText:(Expr *)e;
+/// A variable, or an object that is a property of one
++ (BOOL)isOnlyRead:(Expr *)e;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 /// `q.first.cost` as `[q first].cost`, where the method `first` of the object `q` gives a struct. Nil for any other name
 - (Expr *)asking:(String *)x;
@@ -808,7 +810,9 @@
     if (p.by.length > 0) { return [Ways call:p.by selector:[Ways setterOf:p.name] with:@[[Things sure:to type:p.by], e]]; }
     Expr *at = [Things number:p.offset];
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
-    if (p.holds == TextSeat) { return [Things ask:@"giveAt:offset:string:" with:@[to, at, e]]; }
+    // of a string that another object has, or this one, one copy is enough: the old one goes after that. But the place to go to is found behind it, and
+    // a call there could change what is read
+    if (p.holds == TextSeat) { Expr *text = [Heap isCopiedText:e] && [Heap isOnlyRead:to] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; return [Things ask:@"giveAt:offset:string:" with:@[to, at, text]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"writeOwn%@:at:offset:", [Kind wordFor:p.number]];
     // where an address has 32 bits the check has to know which of the two the property is
     if (self.program.narrow && p.holds == NumberSeat && (p.number == UInt64Number || p.number == WideNumber)) { Expr *own = [Expr make:CastExpr of:e]; own.type = p.number; own.number = 1; return [Things ask:how with:@[own, to, at]]; }
@@ -1795,6 +1799,11 @@
     if (!has || ![self.reading onlyReads:s]) { return; }
     for (UInteger i = from; i < all.count; i++) { if (![self.reading isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
     for (Worth *w in given) { if ([Heap isCopiedText:w.e]) { w.e = [Things ask:@"textAt:offset:" with:@[w.e.parts[0], w.e.parts[1]]]; } }
+}
++ (BOOL)isOnlyRead:(Expr *)e
+{
+    if (e.kind == VarExpr) { return YES; }
+    return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Heap"] && [e.selector isEqualToString:@"readUInt64:offset:"] && [Heap isOnlyRead:e.parts[0]];
 }
 + (BOOL)isCopiedText:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Objects"] && [e.selector isEqualToString:@"stringAt:offset:"]; }
 /// The variable `x` is an array or a dictionary of structs, if the last word of its type is one

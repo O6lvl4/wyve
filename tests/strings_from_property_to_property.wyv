@@ -1,0 +1,42 @@
+// `b.name = a.name;`: the string goes from one object to another with one copy, and nothing else may be seen of that.
+@interface Card : Object
+@property (copy) String *name;
+@property (copy) String *more;
+@property (strong) Card *next;
+@property int times;
+- (Card *)renamed;
+- (Card *)first;
+@end
+@implementation Card
+// what is assigned was read before this, or it is read after it, but never in between
+- (Card *)renamed { self.times += 1; self.name = [String stringWithFormat:@"renamed %d times, with a text that is longer", self.times]; return self; }
+- (Card *)first { return self; }
+@end
+
+@interface Told
++ (void)of:(Card *)c;
+@end
+@implementation Told
++ (void)of:(Card *)c { Log(@"[%@] [%@] %lu %lu", c.name, c.more, c.name.length, c.more.length); }
+@end
+
+int main(void)
+{
+    Card *a = [[Card alloc] init]; a.name = @"one"; a.more = @"日本語の文章です"; Card *b = [[Card alloc] init];
+    b.name = a.more; b.more = a.name; [Told of:b];
+    // each has its own
+    a.more = @"gone"; a.name = @""; [Told of:b]; [Told of:a];
+    // the same one, and an empty one
+    b.name = b.name; [Told of:b]; b.name = b.more; b.more = a.name; [Told of:b]; b.more = b.more; [Told of:b];
+    // further down
+    a.next = b; b.next = [[Card alloc] init]; a.next.next.name = a.next.name; a.next.next.more = a.next.next.name; a.next.name = a.next.next.more; [Told of:a.next]; [Told of:a.next.next];
+    a.name = @"from the first"; a.next.next.name = a.name; a.name = a.next.next.name; [Told of:a.next.next];
+    // a call finds the place, and changes what is read
+    Card *c = [[Card alloc] init]; c.name = @"short"; c.more = @"x";
+    [c renamed].more = c.name; Log(@"%d", c.times); BOOL isOne = [c.more isEqualToString:@"short"] || [c.more isEqualToString:c.name]; Log(@"%@ %lu", isOne ? @"whole" : @"broken", c.name.length);
+    [c first].name = c.more; BOOL isSame = [c.name isEqualToString:c.more]; Log(@"%@", isSame ? @"same" : @"other");
+    // many of them, of many lengths
+    Card *from = [[Card alloc] init]; Card *to = [[Card alloc] init]; UInteger all = 0;
+    for (int i = 0; i < 2000; i++) { from.name = [@"" stringByPaddingToLength:(UInteger)(i % 97) withString:@"ab" startingAtIndex:0]; to.more = from.name; to.name = to.more; from.more = to.name; all += from.more.length; if (![from.more isEqualToString:from.name]) { Log(@"broken at %d", i); } }
+    Log(@"%lu", all); return 0;
+}

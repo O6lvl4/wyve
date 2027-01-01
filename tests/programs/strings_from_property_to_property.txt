@@ -1,0 +1,31 @@
+# strings from property to property
+== run quick 0 tests/strings_from_property_to_property.wyv
+-- gives
+[日本語の文章です] [one] 24 3
+[日本語の文章です] [one] 24 3
+[] [gone] 0 4
+[日本語の文章です] [one] 24 3
+[one] [] 3 0
+[one] [] 3 0
+[one] [] 3 0
+[one] [one] 3 3
+[from the first] [one] 14 3
+1
+whole 43
+same
+94890
+== run 0 tests/strings_from_property_to_property.wyv
+-- gives
+[日本語の文章です] [one] 24 3
+[日本語の文章です] [one] 24 3
+[] [gone] 0 4
+[日本語の文章です] [one] 24 3
+[one] [] 3 0
+[one] [] 3 0
+[one] [] 3 0
+[one] [one] 3 3
+[from the first] [one] 14 3
+1
+whole 43
+same
+94890
