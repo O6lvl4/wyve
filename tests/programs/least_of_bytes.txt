@@ -1,0 +1,28 @@
+# the least and the most of bytes as numbers, where no number is added to
+== run 0 a.wyv
+@interface K
+@bounds(xs: n)
++ (int)least:(const Byte *)xs count:(UInteger)n from:(int)l;
+@bounds(xs: n)
++ (int)most:(const Byte *)xs count:(UInteger)n from:(int)m;
+@bounds(xs: n)
++ (Int64)both:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation K
++ (int)least:(const Byte *)xs count:(UInteger)n from:(int)l { for (UInteger i = 0; i < n; i++) { l = MIN(l, (int)xs[i]); } return l; }
++ (int)most:(const Byte *)xs count:(UInteger)n from:(int)m { for (UInteger i = 0; i < n; i++) { m = MAX((int)xs[i] * 2 + 1, m); } return m; }
++ (Int64)both:(const Byte *)xs count:(UInteger)n
+{
+    Int64 l = 9223372036854775807; Int64 m = -5; for (UInteger i = 0; i < n; i++) { l = MIN(l, (Int64)xs[i] - 300); m = MAX(m, (Int64)xs[i]); } return m * 1000 + l;
+}
+@end
+int main(void)
+{
+    Byte xs[300]; for (int i = 0; i < 300; i++) { xs[i] = (Byte)(i * 7 % 200 + 20); } xs[299] = 3;
+    Log(@"%d %d %d %d", [K least:xs count:300 from:1000], [K least:xs count:299 from:1000], [K least:xs count:0 from:5], [K least:xs count:300 from:-4]);
+    Log(@"%d %d %lld", [K most:xs count:300 from:0], [K most:xs count:3 from:1000], [K both:xs count:300]);
+    return 0;
+}
+-- gives
+3 20 5 -4
+439 1000 218703
