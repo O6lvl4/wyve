@@ -13,6 +13,8 @@
 @property (strong) MutableArray<int> *equals;
 @property UInteger names;
 + (Mixed *)seed:(UInteger)seed;
+/// Nothing is in it yet
++ (Mixed *)bare:(UInteger)seed;
 /// One of the two that are in `text`, which both are made of
 + (String *)side:(BOOL)isWyve of:(String *)text;
 + (String *)names;
@@ -34,9 +36,10 @@
 - (void)make;
 @end
 @implementation Mixed
-+ (Mixed *)seed:(UInteger)seed
++ (Mixed *)seed:(UInteger)seed { Mixed *m = [Mixed bare:seed]; [m make]; return m; }
++ (Mixed *)bare:(UInteger)seed
 {
-    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; [m make]; return m;
+    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; return m;
 }
 + (String *)side:(BOOL)isWyve of:(String *)text
 {
@@ -51,14 +54,14 @@
 + (String *)part:(UInteger)seed of:(String *)text
 {
     String *own = [String stringWithFormat:@"S%zu", seed]; String *t = text;
-    for (String *n in @[@"T0", @"T1", @"T2", @"Shape"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
+    for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
     t = [t stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:[String stringWithFormat:@"@interface %@Run‹¦ : NSObject›\n+ (void)go;\n@end\n@implementation %@Run\n+ (void)go { @autoreleasepool {\n    Log(@\"seed %zu\");", own, own, seed]];
     return [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} }\n@end"];
 }
 /// What stands before the one in Objective-C
 + (String *)names
 {
-    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
+    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableSet NSMutableSet\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
 }
 - (void)line:(String *)s { [self.lines addObject:s]; }
 - (String *)text { MutableString *s = [MutableString string]; for (String *l in self.lines) { [s appendString:l]; [s appendString:@"\n"]; } return [s copy]; }

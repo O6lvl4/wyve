@@ -1599,6 +1599,7 @@
         after[0] = [Worth of:[Things number:0] type:[Rows hasValues:ty] ? @"" : of]; Expr *key = [self plain:all[1] line:line];
         done = [Worth of:[Ways call:k selector:@"in:put:value:" with:@[d, key, [Things had:[self held:ty value:all[0] line:line]]]] type:@""];
     }
+    else if (n == 1 && [selector isEqualToString:@"containsKey:"]) { done = [Worth of:[Expr make:NotEqual of:[Ways call:k selector:@"in:find:" with:@[d, [self plain:all[0] line:line]]] and:[Things number:0]] type:@""]; }
     else if (n == 1 && [selector isEqualToString:@"removeObjectForKey:"]) { done = [Worth of:[Ways call:k selector:@"in:remove:" with:@[d, [self plain:all[0] line:line]]] type:@""]; }
     else if (n == 0 && [selector isEqualToString:@"removeAllObjects"]) { done = [Worth of:[Ways call:k selector:@"removeAll:" with:@[d]] type:@""]; }
     else if (n == 1 && [selector isEqualToString:@"addEntriesFromDictionary:"]) { done = [Worth of:[Ways call:k selector:@"in:addAll:" with:@[d, [self of:[Rows kind:ty changes:NO] value:all[0] line:line]]] type:@""]; }
@@ -1750,7 +1751,8 @@
         } else if (wants.length > 0) {
             if (![w.type isEqualToString:wants]) { [self wrong:[String stringWithFormat:@"this takes a `%@`, and not a `%@`", wants, w.type] line:line]; return; }
             [out addObject:w];
-        } else if ([Rows isKeyed:w.type] && [Rows hasValues:w.type] && !s.params[i - from].isConst) {
+        } else if ([Rows isKeyed:w.type] && [Rows hasValues:w.type] && s && !s.params[i - from].isConst) {
+            // without `s` it is a method of a dictionary or a set in a variable, `[d addEntriesFromDictionary:h.d]`, which only reads it
             [self unsupported:[String stringWithFormat:@"giving a `%@ *` that an object has to a method that can change it" , w.type] line:line]; return;
         } else if ([Rows hasValues:w.type]) { [out addObject:[t hasPrefix:@"growing "] || [self isWritten:i - from by:s] ? w : [Worth of:[self copied:w.e type:w.type] type:@""]]; }
         else { [self wrong:[String stringWithFormat:@"this takes no `%@`", w.type] line:line]; return; }
