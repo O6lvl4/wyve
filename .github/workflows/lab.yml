@@ -13,4 +13,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          clang -O3 -w p3.c -o x && ./x
+          h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs; sed -i '/^target triple/d; /^target datalayout/d' *.ll
+          clang -O3 -w -Wno-override-module $h.ll w.c -o x && ./x
