@@ -1,0 +1,84 @@
+# strings that C gives, in blocks
+== printed, named, kept and compared
+>> c.c
+const char *name(int i) { return i ? "one" : "zero"; }
+void each(void (*f)(void *, int), void *x) { f(x, 0); f(x, 1); }
+>> use.wyv
+@interface C : CLibrary
+@link("named")
+@symbol("name")
++ (String *)name:(int)i;
+@symbol("each")
+@context(f)
++ (void)each:(NS_NOESCAPE void (^)(int i))f;
+@end
+@interface W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f;
+@end
+@implementation W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f { f(0); f(1); }
+@end
+int main(void)
+{
+    Log(@"%@ %@", [C name:0], [C name:1]);
+    [W twice:^(int i) { Log(@"%@", [C name:i]); }];
+    [C each:^(int i) { String *s = [C name:i]; Log(@"%@ %lu", s, s.length); }];
+    [W twice:^(int i) { [W twice:^(int j) { Log(@"%@ %@", [C name:i], [C name:j]); }]; }];
+    MutableArray<String *> *a = [MutableArray array];
+    [W twice:^(int i) { [a addObject:[C name:i]]; if ([[C name:i] isEqualToString:@"one"]) { Log(@"found"); } }];
+    for (String *s in a) { Log(@"%@", s); }
+    return 0;
+}
+$ clang -c c.c -o c.o && ar rcs libnamed.a c.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+zero one
+zero
+one
+zero 4
+one 3
+zero zero
+zero one
+one zero
+one one
+found
+zero
+one
+== an object of C is refused there, however it is written
+>> box.wyv
+@interface Box : CObject
+@symbol("box_free")
+- (void)dealloc;
+@symbol("box_n")
+- (int)n;
+@end
+@interface C : CLibrary
+@symbol("box_new")
++ (Box *)box:(int)n;
+@symbol("box_n")
++ (int)nOf:(Box *)b;
+@symbol("box_open")
++ (int)open:(int)n out:(Box **)out;
+@symbol("abs")
++ (int)abs:(int)n;
+@end
+@interface W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f;
++ (int)use:(Box *)b;
+@end
+@implementation W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f { f(0); f(1); }
++ (int)use:(Box *)b { return [b n]; }
+@end
+int main(void)
+{
+    [W twice:^(int i) { BODY }];
+    return 0;
+}
+$ t() { sed "s/BODY/$1/" box.wyv > t.wyv; wyvec check t.wyv 2>&1 | sed -n 1p; }; t 'Log(@"%d", [C abs:i]);'; t '[C box:i];'; t 'Box *b = [C box:i]; Log(@"%d", [b n]);'; t 'Log(@"%lu", [C box:i]);'; t 'Log(@"%d", [C nOf:77]);'; t 'Box *b; [C open:i out:\&b];'; t 'Log(@"%d", [W use:77]);'; t '[W twice:^(int j) { [C box:j]; }];'
+ok: 0 kernel(s), contracts verified; 7 function(s), checked as they run
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
