@@ -63,7 +63,7 @@
 /// What stands before the one in Objective-C
 + (String *)names
 {
-    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableString NSMutableString\n#define MutableSet NSMutableSet\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
+    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableString NSMutableString\n#define MutableSet NSMutableSet\n#define Int64 int64_t\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
 }
 - (void)line:(String *)s { [self.lines addObject:s]; }
 - (String *)text { MutableString *s = [MutableString string]; for (String *l in self.lines) { [s appendString:l]; [s appendString:@"\n"]; } return [s copy]; }
