@@ -6,16 +6,13 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04, ubuntu-26.04-arm]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 50
+    timeout-minutes: 15
     steps:
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          K=arm64; S=db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387; [ $(uname -m) = x86_64 ] && K=x86_64 && S=634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
-          mkdir blood; curl -fsSL -o b.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-$K.tar.gz; echo "$S  b.tar.gz" | sha256sum -c -; tar xzf b.tar.gz -C blood
-          gh release download v0.9.3 -R wyve-lang/wyve -p "wyvec-linux-$K.tar.xz"; tar xf wyvec-linux-$K.tar.xz
-          W=$PWD/$(find wyvec-linux-$K -name wyvec -type f); git clone -q https://github.com/wyve-lang/wyve src; cd src; git checkout -q 6b9638fa168236fa8833edf28323adb02f1ee130; mkdir -p build; "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec
+      - uses: actions/checkout@v4
       - run: |
-          cd src; B=$(find ../blood -name blood -type f | head -1); B=$(realpath "$B"); echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1; rustc --version; "$B" --version
-          BLOOD="$B" WYVEC=$PWD/build/wyvec build/wyvec run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/race /'
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
+          h=many; grep -qE '7763' /proc/cpuinfo && h=under; grep -qE 'E5-26|8171|8272' /proc/cpuinfo && h=plain; [ $(uname -m) = aarch64 ] && h=pairs; echo "row way $h"; clang --version | head -1
+          for f in a b; do sed -i '/^target triple/d; /^target datalayout/d' $f-$h.ll; clang -O3 -march=native -w -Wno-override-module -c $f-$h.ll -o $f.o; objcopy --weaken $f.o; done; for f in a b; do objcopy --localize-hidden $f.o || true; done
+          clang -O3 -march=native -w c.c m.c a.o b.o -o x -lm -pthread && ./x
