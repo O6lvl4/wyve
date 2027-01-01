@@ -558,7 +558,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
-        if (moves) { [self add:[self source:@"pool_move.ll"]]; }
+        if (moves) {
+            // four times of what is needed are only addresses elsewhere. Here they are memory.
+            String *move = [self source:@"pool_move.ll"]; [self add:self.isWasm || self.isBare ? [move stringByReplacingOccurrencesOfString:@"%times = shl i64 %up, 2" withString:@"%times = shl i64 %up, 0"] : move];
+        }
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
