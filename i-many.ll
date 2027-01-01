@@ -2769,7 +2769,7 @@ define i32 @H_toupper_so_bytes_runs_doubles_into_obytes_counts_count_(ptr %xs, p
   %.r6.0 = load i64, ptr %.s.i64..until
   %.r6.1 = load i64, ptr %.s.i64.i
   %.r6.2 = sub i64 %.r6.0, %.r6.1
-  %.r6.3 = icmp uge i64 %.r6.2, 16
+  %.r6.3 = icmp uge i64 %.r6.2, 4
   br i1 %.r6.3, label %.L8, label %.L9
 .L8:
   %.r8.0 = load i64, ptr %.s.i64..until
@@ -7159,7 +7159,7 @@ define i32 @H_lis_so_bytes_runs_doubles_into_obytes_counts_count_(ptr %xs, ptr %
   %.r30.0 = load i64, ptr %.s.i64..until
   %.r30.1 = load i64, ptr %.s.i64.j
   %.r30.2 = sub i64 %.r30.0, %.r30.1
-  %.r30.3 = icmp uge i64 %.r30.2, 32
+  %.r30.3 = icmp uge i64 %.r30.2, 4
   br i1 %.r30.3, label %.L32, label %.L33
 .L32:
   store i64 1, ptr %.s.i64..fine
