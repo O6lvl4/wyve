@@ -1018,6 +1018,7 @@
     for (String *w in [[n stringByReplacingOccurrencesOfString:@" " withString:@""] componentsSeparatedByString:@"*"]) {
         Expr *one = nil;
         for (UInteger i = 0; i < args.count && i < s.params.count; i++) { if ([s.params[i].name isEqualToString:w]) { one = args[i]; } }
+        for (String *is in s.contracts.shorts) { if (one && [is hasSuffix:[@" " stringByAppendingString:w]]) { if (one.kind != IntExpr) { Expr *wide = [Expr make:CastExpr of:one]; wide.type = UInt64Number; one = wide; } } }
         if (!one) { return nil; }
         if ([Bodies any:one is:^BOOL(Expr *e) { return e.kind == SendExpr || e.kind == BlockExpr || (e.kind == CallExpr && ![e.name hasPrefix:@"^"] && ![e.name hasPrefix:@"#"]); }]) {
             [self refuse:[String stringWithFormat:@"give what `%@` gets a name first: it says how long the array for `%@` has to be, and is asked twice", w, x]]; return nil;
