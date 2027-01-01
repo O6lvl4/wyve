@@ -29,6 +29,8 @@
 + (String *)takenIn:(Expr *)e;
 + (String *)returnedBy:(Stmt *)s of:(Array<Stmt *> *)whole;
 + (UInteger)declared:(String *)x in:(Array<Stmt *> *)body;
+/// Is it an array with a room of its own? One of `@[1, 2, 3]` only has a mark with its name.
++ (BOOL)isMade:(Stmt *)s;
 /// `[[Data dataWithBytes:b length:n] base64EncodedString]`: what is worked out first in `e`, if it is such a `Data`, or `nil`
 + (Expr *)firstIn:(Expr *)e;
 /// `e` with the variable `x` in the place of that
@@ -103,6 +105,7 @@
         Stmt *s = body[i - 1];
         if (![s.name isEqualToString:x]) { continue; }
         if (s.kind != GrowingStmt) { continue; }
+        if (![Left isMade:s]) { return NO; }
         return ![Left leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
     }
     return NO;
@@ -112,10 +115,11 @@
 {
     Stmt *s = [Stmt when:[Expr make:GreaterEqual of:count and:[Expr make:IntExpr number:4096]] line:line]; [s.body addObject:[Stmt doing:e line:line]]; return s;
 }
++ (BOOL)isMade:(Stmt *)s { return s.kind == GrowingStmt && ![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]; }
 + (UInteger)declared:(String *)x in:(Array<Stmt *> *)body
 {
     UInteger n = 0;
-    for (Stmt *s in body) { if ([s.name isEqualToString:x] && s.kind == GrowingStmt) { n += 1; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
+    for (Stmt *s in body) { if ([s.name isEqualToString:x] && s.kind == GrowingStmt) { n += [Left isMade:s] ? 1 : 2; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
     return n;
 }
 + (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body
