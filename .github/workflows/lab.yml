@@ -6,13 +6,13 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04, ubuntu-26.04-arm]}}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: develop
+      - run: .github/generations.sh linux-arm64 bin
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
-          h=many; grep -qE '7763' /proc/cpuinfo && h=under; grep -qE 'E5-26|8171|8272' /proc/cpuinfo && h=plain; [ $(uname -m) = aarch64 ] && h=pairs; echo "row way $h"; clang --version | head -1
-          for f in a b; do sed -i '/^target triple/d; /^target datalayout/d' $f-$h.ll; clang -O3 -march=native -w -Wno-override-module -c $f-$h.ll -o $f.o; objcopy --weaken $f.o; done; for f in a b; do objcopy --localize-hidden $f.o || true; done
-          clang -O3 -march=native -w c.c m.c a.o b.o -o x -lm -pthread && ./x
+          bin/wyvec exe tests/scripts/sessions.wyv -o sessions
+          for w in with_c bind _of_c header; do a=$(date +%s); ./sessions "$PWD/bin/wyvec" $w > out 2>&1 && e=0 || e=$?; echo "row $w exit $e $(( $(date +%s) - a )) s: $(tail -1 out)"; [ $e = 0 ] || head -c 6000 out; done || true
