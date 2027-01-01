@@ -807,7 +807,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)said:(Code *)c;
 - (void)jump:(UInteger)label;
 - (void)grow:(Code *)c;
-- (void)open:(Code *)c;
+/// Opens a pool: `open`, or `again` after a loop has given back
+- (void)open:(Code *)c by:(String *)how;
+/// Before a loop that gives back only now and then. Its pool opens when enough has come together for the first time: most loops are over by then, and pay nothing.
+- (void)watch:(Code *)c;
 - (void)close:(Code *)c;
 /// Closes the pool of a loop and opens it again, if enough has come together
 - (void)turn:(Code *)c;
@@ -1161,7 +1164,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             break;
         }
         // `turn`: the end of the round has opened it again. `late` closes nothing: see `round:` in `Looping.wyv`
-        case OpenCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"turn"]) { [self open:c]; } break;
+        case OpenCode: [self note:@""]; if (!c.isIdle && c.name.length == 0) { [self open:c by:@"open"]; } else if (!c.isIdle && [c.name isEqualToString:@"late"]) { [self watch:c]; } break;
         case CloseCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
         case PackedCode: [self packed:c]; break;
     }
@@ -1183,7 +1186,15 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)%@", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false", [self kindOfPlace]]];
     [self keep:base start:[@"%.d" stringByAppendingString:tag] length:[@"%.n" stringByAppendingString:tag]];
 }
-- (void)open:(Code *)c
+- (void)watch:(Code *)c
+{
+    String *tag = [self tag];
+    [self line:[String stringWithFormat:@"%%.ts%@ = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)", tag]];
+    [self line:[String stringWithFormat:@"%%.tc%@ = load ptr, ptr %%.ts%@", tag, tag]];
+    [self line:[String stringWithFormat:@"store ptr %%.tc%@, ptr %%.from.%zu", tag, c.level]];
+    [self line:[String stringWithFormat:@"store {ptr, ptr} zeroinitializer, ptr %%.mark.%zu", c.level]];
+}
+- (void)open:(Code *)c by:(String *)how
 {
     String *tag = [self tag]; MutableArray<KeptArray> *kept = [MutableArray array]; [self kept:c.kept into:kept];
     for (KeptArray x in kept) {
@@ -1193,7 +1204,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"store %@ %%.%@%@.%@, ptr %%.%@.%zu.%@", ty, what, tag, x.name, what, c.level, x.name]];
         }
     }
-    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_%@()", tag, [c.name isEqualToString:@"turn"] ? @"again" : @"open"]];
+    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_%@()", tag, how]];
     [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
     // where the loop counts from
     if (c.name.length > 0) {
@@ -1256,9 +1267,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.th%@ = icmp eq ptr %%.tn%@, inttoptr (i64 1 to ptr)", tag, tag]];
     [self line:[String stringWithFormat:@"br i1 %%.th%@, label %%.anew%@, label %%.on%@", tag, tag, tag]];
     [self line:[String stringWithFormat:@".anew%@:", tag]];
-    [self open:c]; [self line:[@"br label %.on" stringByAppendingString:tag]];
+    [self open:c by:@"open"]; [self line:[@"br label %.on" stringByAppendingString:tag]];
     [self line:[String stringWithFormat:@".turn%@:", tag]];
-    [self close:c]; [self open:c];
+    [self close:c]; [self open:c by:@"again"];
     [self line:[@"br label %.on" stringByAppendingString:tag]]; [self line:[String stringWithFormat:@".on%@:", tag]];
 }
 - (void)close:(Code *)c

@@ -1,8 +1,9 @@
-; A loop that makes an array from outside longer does not close a pool in each round: what grew would have to move out of it each time. Its pool opens once,
-; before the loop, and closes when 256 KB have come together, and four times of what has to move out. So little is copied for what is given back, and what
+; A loop that makes an array from outside longer does not close a pool in each round: what grew would have to move out of it each time. Its pool
+; closes when 256 KB have come together, and four times of what has to move out. So little is copied for what is given back, and what
 ; stays is no more than a few times of what the loop needs anyway.
 ;
-; While the chunks are small it waits for 1 MB: to begin with it costs new memory, which a short loop should not have to pay for. And if the pool has come to a
+; The pool opens only when a loop asks here for the first time: what it made until then stays. While the chunks are small it waits for 4 MB, as giving back costs new
+; memory the first time, which a short program should not have to pay for. And if the pool has come to a
 ; large chunk by itself, as it does when an array there gets longer, it only begins anew from here: what lies in the small ones before it stays, once.
 ;
 ; In each round the loop itself asks only whether the next free byte is further than 256 KB from where it began to count, as unsigned numbers: this is so in
@@ -19,12 +20,16 @@ define weak_odr hidden ptr @wyve_pool_full({ptr, ptr} %m, i64 %moves) nounwind n
   %d = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_due)
   %due = load i1, ptr %d
   store i1 false, ptr %d
+  ; the pool of this loop is not open yet
+  %none = icmp eq ptr %chunk, null
+  br i1 %none, label %skip, label %count
+count:
   br label %each
 each:
   ; from the mark on: a chunk begins with the one before it, and then says where it ends
-  %q = phi ptr [ %c, %0 ], [ %before, %more ]
-  %until = phi ptr [ %cur, %0 ], [ %b.end, %more ]
-  %sum = phi i64 [ 0, %0 ], [ %sum.1, %more ]
+  %q = phi ptr [ %c, %count ], [ %before, %more ]
+  %until = phi ptr [ %cur, %count ], [ %b.end, %more ]
+  %sum = phi i64 [ 0, %count ], [ %sum.1, %more ]
   %u = ptrtoint ptr %until to i64
   %is = icmp eq ptr %q, %chunk
   br i1 %is, label %first, label %more
@@ -47,9 +52,8 @@ first:
   %c.a = ptrtoint ptr %c to i64
   %c.b = ptrtoint ptr %c.end to i64
   %size = sub i64 %c.b, %c.a
-  %large = icmp uge i64 %size, 4194304
-  %roomy = icmp uge i64 %size, 524288
-  %least = select i1 %roomy, i64 262144, i64 1048576
+  %large = icmp uge i64 %size, 524288
+  %least = select i1 %large, i64 262144, i64 4194304
   %much = icmp ugt i64 %all, %least
   %enough = or i1 %much, %due
   %other = icmp ne ptr %c, %chunk
