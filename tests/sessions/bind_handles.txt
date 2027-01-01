@@ -1,0 +1,105 @@
+# a `void *` that C gives, and functions with `...`
+== a library that keeps the place of a text, and calls back with bytes
+>> web.h
+#include <stddef.h>
+typedef void WEB; typedef int WEBcode;
+typedef enum { WEB_NAME = 1, WEB_TIMES, WEB_SCALE, WEB_WRITE, WEB_TO } WEBoption;
+int web_alive(void);
+WEBcode web_set(WEB *web, WEBoption option, ...);
+#include "web_more.h"
+>> web_more.h
+WEB *web_open(void);
+void web_close(WEB *web);
+WEBcode web_run(WEB *web);
+WEBcode web_get(WEB *web, int info, ...);
+int web_sum(WEB *web, const int *xs, size_t count);
+int web_join(WEB *web, WEB *other);
+WEB *web_twin(WEB *web);
+int web_other(int n);
+>> web.c
+#include "web.h"
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+struct web { const char *name; long times; double scale; size_t (*write)(char *, size_t, size_t, void *); void *to; };
+static int alive; int web_alive(void) { return alive; }
+WEB *web_open(void) { alive++; return calloc(1, sizeof(struct web)); }
+void web_close(WEB *w) { struct web *x = w; if (x->name && !strcmp(x->name, "gone")) abort(); alive--; free(w); }
+WEBcode web_set(WEB *w, WEBoption o, ...) { struct web *x = w; va_list a; va_start(a, o); int r = 0; switch (o) { case WEB_NAME: x->name = va_arg(a, const char *); break; case WEB_TIMES: x->times = va_arg(a, long); break; case WEB_SCALE: x->scale = va_arg(a, double); break; case WEB_WRITE: x->write = va_arg(a, size_t (*)(char *, size_t, size_t, void *)); break; case WEB_TO: x->to = va_arg(a, void *); break; default: r = 9; } va_end(a); return r; }
+WEBcode web_run(WEB *w) { struct web *x = w; if (!x->write) return 1; for (long i = 0; i < x->times; i++) { size_t n = strlen(x->name) + 1; if (x->write((char *)x->name, 1, n, x->to) != n) return 2; } return 0; }
+WEBcode web_get(WEB *w, int i, ...) { struct web *x = w; va_list a; va_start(a, i); int r = 0; if (i == 1) *va_arg(a, const char **) = x->name; else if (i == 2) *va_arg(a, long *) = x->times; else if (i == 3) *va_arg(a, double *) = x->scale; else r = 7; va_end(a); return r; }
+int web_sum(WEB *w, const int *xs, size_t count) { int s = (int)((struct web *)w)->times; for (size_t i = 0; i < count; i++) s += xs[i]; return s; }
+int web_join(WEB *w, WEB *o) { return w == o; }
+WEB *web_twin(WEB *w) { return w; }
+int web_other(int n) { return n; }
+>> use.wyv
+#import "Lib.wyv"
+@interface T
++ (void)go;
++ (String *)made:(int)n;
+@end
+@implementation T
++ (String *)made:(int)n { return [String stringWithFormat:@"name %d ä", n]; }
++ (void)go
+{
+    WEB *w = [WEB make]; if (!w) { return; } Log(@"%d alive, [%@]", [Web alive], [w getText:1]);
+    Log(@"%d", [w set:WEB_NAME text:[T made:1]]); [w set:WEB_TIMES long:2]; [w set:WEB_SCALE double:1.5]; for (int i = 0; i < 1000; i++) { [T made:i]; }
+    Log(@"run: %d", [w run]); Log(@"%d", [w set:WEB_WRITE bytesWith:WEB_TO]); Log(@"run: %d, %lu", [w run], [w countOfBytes:WEB_WRITE]);
+    MutableArray<Byte> *b = [MutableArray arrayWithLength:[w countOfBytes:WEB_WRITE]]; [w copyBytes:WEB_WRITE to:b count:b.count]; Log(@"%d %d %d %d", (int)b[0], (int)b[7], (int)b[9], (int)b[10]);
+    [w set:WEB_NAME text:@"x"]; [w run]; Log(@"%lu", [w countOfBytes:WEB_WRITE]); [w clearBytes:WEB_WRITE]; [w run]; Log(@"%lu", [w countOfBytes:WEB_WRITE]);
+    Log(@"%@ %lld %g %d", [w getText:1], (Int64)[w getLong:2], [w getDouble:3], [w sum:@[1, 2, 3] count:3]); Log(@"%d", [w set:77 text:@"kept"]);
+}
+@end
+int main(void)
+{
+    [T go]; Log(@"%d alive", [Web alive]); WEB *w = [WEB make]; if (!w) { return 1; } if (ProcessInfo.argumentCount > 1) { if ([[ProcessInfo argumentAtIndex:1] isEqualToString:@"get"]) { [w getLong:5]; } else { MutableArray<Byte> *b = [MutableArray arrayWithLength:3]; [w copyBytes:WEB_WRITE to:b count:3]; } }
+    return 0;
+}
+$ wyvec bind web.h --link web --handle WEB=web_open,web_close --vary web_set=long,double,text,bytes --vary web_get=getLong,getDouble,getText -o Lib.wyv && clang -Wall -Wextra -Werror -c web.c Lib.c && ar rcs libweb.a web.o Lib.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+1 alive, []
+0
+run: 1
+0
+run: 0, 20
+110 195 0 110
+24
+4
+x 2 1.5 8
+9
+0 alive
+$ for h in get copy; do ./use $h 2>&1 | grep wyve:; done
+wyve: `web_get` gives 7 for 5
+wyve: the array is not as long as what C gave
+$ sed -n '/^@interface/,$p' Lib.wyv | grep '^[-+@]\|^//  ' | grep -v '^@symbol'
+@interface Web : CLibrary
+@link("web")
++ (int)alive;
+@end
+@interface WEB : CObject
+- (void)dealloc;
+- (int)set:(int)option long:(Integer)number;
+- (int)set:(int)option double:(double)number;
+- (int)set:(int)option text:(String *)text;
+- (int)set:(int)option bytesWith:(int)place;
+- (UInteger)countOfBytes:(int)option;
+@bounds(to: count)
+- (void)copyBytes:(int)option to:(Byte *)to count:(UInteger)count;
+- (void)clearBytes:(int)option;
++ (WEB *)make;
+- (int)run;
+- (Integer)getLong:(int)info;
+- (double)getDouble:(int)info;
+- (String *)getText:(int)info;
+@bounds(xs: count)
+- (int)sum:(const int *)xs count:(UInteger)count;
+@end
+//     web_join: it takes another handle, `other`, which it may keep
+//     web_twin: it gives a `WEB *`
+$ for x in WEB=web_open WEB=web_open,web_nope WEB=web_open,web_join; do wyvec bind web.h --handle $x -o No.wyv; done; wyvec bind web.h --vary web_set=long -o No.wyv; for x in web_set=word web_run=long; do wyvec bind web.h --handle WEB=web_open,web_close --vary $x -o No.wyv; done
+wyvec: --handle WEB=web_open: `--handle` says what the header calls it, what makes one, and what closes it: `CURL=curl_easy_init,curl_easy_cleanup`
+wyvec: --handle WEB=web_open,web_nope: there is no function `web_nope`
+wyvec: --handle WEB=web_open,web_join: `web_join` is no function that takes a `WEB`, and nothing else
+wyvec: `--vary web_set=long`: no `--handle` is what that function takes first
+wyvec: --handle WEB=web_open,web_close: there is no `word` for `--vary`: it knows `long`, `double`, `text`, `bytes`, `getLong`, `getDouble` and `getText`
+wyvec: --handle WEB=web_open,web_close: `web_run` has to take a `WEB`, one number and `...`, and to give a number or nothing
+? 1

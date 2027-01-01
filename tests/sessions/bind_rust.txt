@@ -214,3 +214,80 @@ $ wyvec bind api.rs --link sound --in crate::api -o sound.wyv && wyvec check sou
 ok: 0 kernel(s), contracts verified
 $ if command -v rustc >/dev/null; then rustc --edition 2021 --crate-type staticlib --crate-name sound -D warnings -A dead_code lib.rs 2>err || hew err; LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use | diff want.txt - && echo same; else echo same; fi
 same
+== an `Option` that is passed, and the traits that show and compare
+>> api.rs
+use std::cmp::Ordering;
+mod shown;
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Page { pub number: u32, pub note: Option<String>, pub side: Option<u8> }
+impl Page {
+    pub fn new(number: u32, note: Option<&str>) -> Self { Page { number, note: note.map(str::to_string), side: None } }
+    pub fn set_note(&mut self, note: Option<&str>) { self.note = note.map(str::to_string) }
+    pub fn set_side(&mut self, side: Option<u8>) -> Result<(), ()> { if side == Some(0) { return Err(()); } self.side = side; Ok(()) }
+    pub fn nearer(&self, to: u32, than: Option<&Page>) -> bool { than.map_or(true, |p| self.number.abs_diff(to) < p.number.abs_diff(to)) }
+    pub fn between(&self, from: Option<u32>, to: Option<u32>) -> bool { from.map_or(true, |x| x <= self.number) && to.map_or(true, |x| self.number < x) }
+    pub fn by_number(&self, other: &Page) -> Ordering { self.number.cmp(&other.number) }
+    pub fn by_side(&self, other: &Page) -> Option<Ordering> { Some(self.side?.cmp(&other.side?)) }
+}
+/// It is the same as another if it is as long, and has a `description` of its own
+pub struct Word(String);
+impl Word { pub fn new(text: &str) -> Self { Word(text.into()) } pub fn description(&self) -> i32 { 7 } }
+impl PartialEq for Word { fn eq(&self, other: &Self) -> bool { self.0.len() == other.0.len() } }
+pub struct Bare(pub i32);
+impl Bare { pub fn new(n: i32) -> Self { Bare(n) } }
+impl PartialEq<i32> for Bare { fn eq(&self, other: &i32) -> bool { self.0 == *other } }
+>> api/shown.rs
+use super::{Page, Word};
+impl std::fmt::Display for Page { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "p. {} {}", self.number, self.note.as_deref().unwrap_or("-")) } }
+impl std::fmt::Display for Word { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.0) } }
+>> lib.rs
+mod api;
+mod sound;
+>> use.wyv
+#import "sound.wyv"
+int main(void)
+{
+    Page *a = [Page withNumber:3 note:@"紙"]; Page *b = [Page withNumber:5]; Log(@"%@ | %@", [a description], [b description]);
+    [b setNote:@"new"]; Log(@"%@", [b description]); [b setNoteToNone]; Log(@"%@", [b description]);
+    BOOL isSet = [a setSide:0]; Log(@"%d %@", isSet ? 1 : 0, [Sound error]); [a setSide:9]; ByteValue *side = [a side]; if (side) { Log(@"%d", (int)[side value]); } [a setSideToNone]; ByteValue *gone = [a side]; Log(@"%d", gone ? 1 : 0);
+    Log(@"%d %d", [a nearer:4] ? 1 : 0, [a nearer:5 than:b] ? 1 : 0); Log(@"%d %d %d", [a betweenToNone] ? 1 : 0, [a between:1 to:3] ? 1 : 0, [a between:3 to:4] ? 1 : 0);
+    Log(@"%d %d %d", [a compare:b] == OrderedAscending ? 1 : 0, [b compare:a] == OrderedDescending ? 1 : 0, [a compare:a] == OrderedSame ? 1 : 0); Log(@"%d %d", [a isEqual:b] ? 1 : 0, [a isEqual:a] ? 1 : 0);
+    ComparisonResultValue *none = [a bySide:b]; [a setSide:1]; [b setSide:2]; ComparisonResultValue *some = [a bySide:b]; if (some) { Log(@"%d %d %d", none ? 1 : 0, [some value] == OrderedAscending ? 1 : 0, [b byNumber:a] == OrderedDescending ? 1 : 0); }
+    Word *w = [Word withText:@"ab"]; Word *v = [Word withText:@"cd"]; Log(@"%d %d", [w description], [w isEqual:v] ? 1 : 0);
+    return 0;
+}
+>> want.txt
+p. 3 紙 | p. 5 -
+p. 5 new
+p. 5 -
+0 it gives no reason
+9
+0
+1 0
+1 0 1
+1 1 1
+0 1
+0 1 1
+7 1
+$ wyvec bind api.rs --link sound --in crate::api -o sound.wyv && wyvec check sound.wyv
+ok: 0 kernel(s), contracts verified
+$ if command -v rustc >/dev/null; then rustc --edition 2021 --crate-type staticlib --crate-name sound -D warnings -A dead_code lib.rs 2>err || hew err; LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use | diff want.txt - && echo same; else echo same; fi
+same
+$ sed -n '/^[-+] .*[nN]o[nt]e/p; /^[-+] .*[sS]ide/p; /^[-+] .*other/p; /^[-+] .*description/p' sound.wyv
+- (StringValue *)note;
+- (ByteValue *)side;
++ (Page *)withNumber:(UInt32)number note:(String *)note;
+- (void)setNote:(String *)note;
+- (void)setNoteToNone;
+- (BOOL)setSide:(Byte)side;
+- (BOOL)setSideToNone;
+- (BOOL)setSideToNone;
+- (BOOL)betweenToNone;
+- (ComparisonResult)byNumber:(Page *)other;
+- (ComparisonResultValue *)bySide:(Page *)other;
+- (ComparisonResultValue *)bySide:(Page *)other;
+- (String *)description;
+- (BOOL)isEqual:(Page *)other;
+- (ComparisonResult)compare:(Page *)other;
+- (int)description;
+- (BOOL)isEqual:(Word *)other;

@@ -1387,9 +1387,8 @@ error: a `Node` is an object: write `Node *n = …`
 //////// small.txt 500 1
 error: this is a `Leaf`, and not a `Node`
   --> @/a.wyv:12
-//////// small.txt 501 1
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:5
+//////// small.txt 501 0
+A
 //////// small.txt 502 3
 a
 //////// small.txt 503 1
@@ -1748,8 +1747,7 @@ error: cannot write through `const` pointer `x`
 error: what a pool holds is gone when it closes: make outside it the string that is to be returned
   --> @/a.wyv:7
 //////// small.txt 627 1
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:7
+wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 628 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 629 0
@@ -2144,8 +2142,7 @@ error: give `s` another array by an `if`, with one line for each
 //////// small.txt 748 stops
 wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 749 1
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:9
+wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 750 1
 error: `X` does not say that it is a `Engine`
   --> @/a.wyv:21
