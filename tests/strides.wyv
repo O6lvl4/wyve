@@ -1,0 +1,95 @@
+// Loops that go on by so many at a time, where a place is there because the loop asked for all of them; and such where it is not, which still have to ask.
+@interface Strides
+@bounds(xs: n)
++ (UInteger)fours:(const UInteger *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)rest:(const int *)xs count:(UInteger)n;
+@bounds(xs: n, out: n)
++ (void)turned:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n)
++ (int)oneMore:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)after:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)twice:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)perhaps:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)inner:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)far:(const int *)xs count:(UInteger)n by:(UInteger)k;
++ (int)fewer:(MutableArray<int> *)xs;
+@end
+@implementation Strides
++ (UInteger)fours:(const UInteger *)xs count:(UInteger)n
+{
+    UInteger h = 7;
+    for (UInteger at = 0; at + 4 <= n; at += 4) { for (UInteger j = 0; j < 4; j++) { h = (h ^ xs[at + j]) & 1048575; } }
+    return h;
+}
++ (int)rest:(const int *)xs count:(UInteger)n
+{
+    int s = 0; UInteger at = 0;
+    while (n - at >= 3) { s ^= xs[at] ^ xs[at + 1] ^ xs[2 + at]; at += 3; }
+    while (at < n) { s ^= xs[at]; at += 1; }
+    return s;
+}
++ (void)turned:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    for (UInteger at = 0; at + 9 <= n; at += 9) { for (UInteger i = 0; i < 3; i++) { for (UInteger j = 0; j < 3; j++) { out[at + i * 3 + j] = xs[at + j * 3 + i]; } } }
+}
+// one more than was asked for
++ (int)oneMore:(const int *)xs count:(UInteger)n
+{
+    int s = 0; for (UInteger at = 0; at + 4 <= n; at += 4) { for (UInteger j = 0; j < 5; j++) { s ^= xs[at + j]; } }
+    return s;
+}
+// `at` has gone on by then
++ (int)after:(const int *)xs count:(UInteger)n
+{
+    int s = 0; UInteger at = 0;
+    while (at + 4 <= n) { s ^= xs[at + 3]; at += 4; s ^= xs[at + 3]; }
+    return s;
+}
+// `at` is in it twice
++ (int)twice:(const int *)xs count:(UInteger)n
+{
+    int s = 0; for (UInteger at = 0; at + 4 <= n; at += 4) { s ^= xs[at + at + 1]; }
+    return s;
+}
+// `at` has gone on in one of two ways
++ (int)perhaps:(const int *)xs count:(UInteger)n
+{
+    int s = 0; UInteger at = 0;
+    while (at + 4 <= n) { if (xs[at] > 0) { at += 1; } s ^= xs[at + 3]; at += 4; }
+    return s;
+}
+// `at` goes on in a loop inside
++ (int)inner:(const int *)xs count:(UInteger)n
+{
+    int s = 0; UInteger at = 0;
+    while (at + 4 <= n) { for (UInteger j = 0; j < 4; j++) { s ^= xs[at + 3]; at += 1; } }
+    return s;
+}
+// nobody knows how far
++ (int)far:(const int *)xs count:(UInteger)n by:(UInteger)k
+{
+    int s = 0; for (UInteger at = 0; at + 4 <= n; at += 4) { s ^= xs[at + k]; }
+    return s;
+}
+// there are fewer by then
++ (int)fewer:(MutableArray<int> *)xs
+{
+    int s = 0; for (UInteger at = 0; at + 4 <= xs.count; at += 4) { [xs removeLastObject]; s ^= xs[at + 3]; }
+    return s;
+}
+@end
+int main(void)
+{
+    UInteger n = 27; MutableArray<int> *xs = [MutableArray arrayWithLength:n]; MutableArray<int> *out = [MutableArray arrayWithLength:n]; MutableArray<UInteger> *w = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { xs[i] = (int)(i * 37 % 101) - 50; w[i] = i * 977; }
+    [Strides turned:xs into:out count:n]; int same = 0; for (UInteger i = 0; i < n; i++) { if (out[i] == xs[i / 9 * 9 + i % 3 * 3 + i / 3 % 3]) { same += 1; } }
+    Log(@"%d %lu %d", same, [Strides fours:w count:n], [Strides rest:xs count:n]);
+    MutableArray<int> *five = [MutableArray arrayWithLength:5]; five[3] = 8; Log(@"%d", [Strides fewer:five]);
+    return 0;
+}

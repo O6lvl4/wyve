@@ -1,0 +1,133 @@
+// Loops that go on by so many at a time: `for (at = 0; at + 4 <= n; at += 4)`. In such a round there are four elements from `at` on, so `xs[at + j]` with a
+// `j` below 4 is there, and that is not asked any more, nor whether the sum fits. Does what `chunks.rt` does, where more is told.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Spans.wyv"
+#import "Sweep.wyv"
+#import "Threads.wyv"
+
+/// There are `many` from `at` on, of `length` in all
+@interface Stride : Object
+@property (copy) String *at;
+@property UInt64 many;
+@property (copy) String *length;
+/// `at + k <= n` or `n - at >= k`, either way round; or `nil`
++ (Stride *)of:(Val *)c;
++ (Stride *)at:(Val *)at many:(Val *)k of:(Val *)n;
+/// `s` with these not asked. `f` is the function that it is of
++ (MutableArray<Code *> *)all:(Array<Code *> *)s in:(Fun *)f;
++ (MutableArray<Code *> *)walked:(Array<Code *> *)all fixed:(Array<String *> *)fixed;
++ (void)summands:(Val *)e into:(MutableArray<Val *> *)out;
+/// The same of a round. Gives whether `at` has not changed since it was asked; `holds` is whether it had not before
+- (BOOL)codes:(Array<Code *> *)all known:(Learnt *)known holds:(BOOL)holds into:(MutableArray<Code *> *)out;
+/// What these change is not known any more
+- (BOOL)forget:(Array<Code *> *)all known:(Learnt *)known holds:(BOOL)holds;
+/// The place `i` of `n` without a question, if it is one of those; or `nil`
+- (Val *)place:(Val *)i of:(String *)n known:(Learnt *)known holds:(BOOL)holds;
+- (BOOL)isAt:(Val *)e;
+- (Val *)value:(Val *)e known:(Learnt *)known holds:(BOOL)holds;
+@end
+@implementation Stride
++ (Stride *)at:(Val *)at many:(Val *)k of:(Val *)n
+{
+    if (at.kind != VarVal || k.kind != LitVal || n.kind != VarVal || [at.name isEqualToString:n.name]) { return nil; }
+    Stride *c = [[Stride alloc] init]; c.at = at.name; c.many = k.bits; c.length = n.name; return c;
+}
++ (Stride *)of:(Val *)c
+{
+    if (c.kind != CmpVal || c.type != UInt64Number || (c.op != LessEqual && c.op != GreaterEqual)) { return nil; }
+    Val *a = c.op == LessEqual ? c.parts[0] : c.parts[1]; Val *b = c.op == LessEqual ? c.parts[1] : c.parts[0];
+    if (a.kind == BinVal && a.type == UInt64Number && a.op == Add && b.kind == VarVal) {
+        Val *x = a.parts[0]; Val *k = a.parts[1]; return x.kind == VarVal ? [Stride at:x many:k of:b] : [Stride at:k many:x of:b];
+    }
+    if (a.kind == LitVal && b.kind == BinVal && b.type == UInt64Number && b.op == Sub) { return [Stride at:b.parts[1] many:a of:b.parts[0]]; }
+    return nil;
+}
++ (MutableArray<Code *> *)all:(Array<Code *> *)s in:(Fun *)f
+{
+    MutableArray<Typed> *set = [MutableArray array]; [Turns sets:s into:set]; MutableArray<String *> *fixed = [MutableArray array];
+    // a length that the function gets and never changes is what the arrays are held against
+    for (Param *p in f.params) {
+        BOOL isSet = NO; for (Typed t in set) { if ([t.name isEqualToString:p.name]) { isSet = YES; } }
+        if (!p.isPointer && p.number == UInt64Number && !isSet) { [fixed addObject:p.name]; }
+    }
+    return [Stride walked:s fixed:fixed];
+}
++ (MutableArray<Code *> *)walked:(Array<Code *> *)all fixed:(Array<String *> *)fixed
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
+        MutableArray<Code *> *body = [Stride walked:c.body fixed:fixed]; Stride *r = nil;
+        if (c.kind == WhileCode) { r = [Stride of:c.values[0]]; if (r && ![fixed containsObject:r.length]) { r = nil; } }
+        if (r) { Learnt *known = [[Learnt alloc] init]; [r codes:body known:known holds:YES into:new.body]; } else { [new.body addObjectsFromArray:body]; }
+        [new.otherwise addObjectsFromArray:[Stride walked:c.otherwise fixed:fixed]]; [out addObject:new];
+    }
+    return out;
+}
++ (void)summands:(Val *)e into:(MutableArray<Val *> *)out
+{
+    if (e.kind == BinVal && e.type == UInt64Number && e.op == Add) { [Stride summands:e.parts[0] into:out]; [Stride summands:e.parts[1] into:out]; } else { [out addObject:e]; }
+}
+- (BOOL)isAt:(Val *)e { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:self.at]; }
+- (BOOL)forget:(Array<Code *> *)all known:(Learnt *)known holds:(BOOL)holds
+{
+    MutableArray<Typed> *set = [MutableArray array]; [Turns sets:all into:set]; BOOL still = holds;
+    for (Typed t in set) { [known.all removeObjectForKey:t.name]; if ([t.name isEqualToString:self.at]) { still = NO; } }
+    return still;
+}
+- (BOOL)codes:(Array<Code *> *)all known:(Learnt *)known holds:(BOOL)had into:(MutableArray<Code *> *)out
+{
+    BOOL holds = had;
+    for (Code *c in all) {
+        if (c.kind == SetCode) {
+            Limits to = [Spans of:c.values[0] known:known]; [out addObject:[Code set:c.type name:c.name to:[self value:c.values[0] known:known holds:holds]]];
+            [known put:c.name type:c.type in:to]; if ([c.name isEqualToString:self.at]) { holds = NO; }
+            continue;
+        }
+        if (c.kind == StoreCode) {
+            Val *i = [self place:c.values[0] of:c.limit known:known holds:holds]; Val *e = [self value:c.values[1] known:known holds:holds];
+            if (i) { [out addObject:[Code store:c.type into:c.name length:@"#within" at:i value:e]]; }
+            else { [out addObject:[Code store:c.type into:c.name length:c.limit at:[self value:c.values[0] known:known holds:holds] value:e]]; }
+            continue;
+        }
+        if (c.kind != IfCode && c.kind != WhileCode) { MutableArray<Code *> *one = [MutableArray array]; [one addObject:c]; holds = [self forget:one known:known holds:holds]; [out addObject:c]; continue; }
+        if (c.kind == WhileCode) { holds = [self forget:c.body known:known holds:holds]; }
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObject:[self value:c.values[0] known:known holds:holds]]; Learnt *other = [known another];
+        if (c.kind == IfCode) {
+            BOOL a = [self codes:c.body known:known holds:holds into:new.body]; BOOL b = [self codes:c.otherwise known:other holds:holds into:new.otherwise];
+            [known join:other]; holds = a && b; [out addObject:new]; continue;
+        }
+        Val *q = new.values[0];
+        if (q.kind == CmpVal && q.type == UInt64Number && q.op == Less && q.parts[0].kind == VarVal && q.parts[1].kind == LitVal) {
+            UInt64 k = q.parts[1].bits; [other put:q.parts[0].name type:UInt64Number in:[Spans from:[Edges of:0] to:[Edges of:k > 0 ? k - 1 : 0]]];
+        }
+        [self codes:c.body known:other holds:holds into:new.body]; [out addObject:new];
+    }
+    return holds;
+}
+- (Val *)place:(Val *)i of:(String *)n known:(Learnt *)known holds:(BOOL)holds
+{
+    if (!holds || ![n isEqualToString:self.length]) { return nil; }
+    MutableArray<Val *> *parts = [MutableArray array]; [Stride summands:i into:parts]; UInteger times = 0; Edge most = [Edges of:0];
+    for (Val *p in parts) { if ([self isAt:p]) { times += 1; } else { Limits l = [Spans of:p known:known]; most = [Edges sum:most and:l.most]; } }
+    if (times != 1 || ![Edges is:most below:[Edges of:self.many]]) { return nil; }
+    Learnt *all = [known another]; [all put:self.at type:UInt64Number in:[Spans from:[Edges of:0] to:[Edges of:18446744073709551615 - self.many]]];
+    return [Spans bare:i known:all];
+}
+- (Val *)value:(Val *)e known:(Learnt *)known holds:(BOOL)holds
+{
+    if (e.kind == LoadVal) {
+        Val *i = [self place:e.parts[0] of:e.limit known:known holds:holds];
+        if (i) { return [Val load:e.type from:e.name length:@"#within" at:i]; }
+        return [Val load:e.type from:e.name length:e.limit at:[self value:e.parts[0] known:known holds:holds]];
+    }
+    if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal && e.kind != BitsVal && e.kind != FmaVal) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[self value:p known:known holds:holds]]; }
+    return new;
+}
+@end
