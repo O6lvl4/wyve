@@ -1178,6 +1178,32 @@ what was left out, and why: structs that are passed themselves or have more in t
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
 
+### From a header of C++
+
+`wyvec bind` takes one that ends in `.hpp`, `.hh` or `.hxx`, or any with `--cpp`. It makes two files: the interfaces, and functions in C++ that Wyve can call, which call the library:
+
+```console
+$ wyvec bind sound.hpp --link sound,c++ -o Sound.wyv -- -I include
+$ clang++ -std=c++20 -O2 -I include -c Sound.cpp                # on Linux it is `--link sound,stdc++`
+```
+
+```objc
+Gain *gain = [Gain withGain:2.0f];                              // `sound::Gain(float gain)`
+if (!gain) { Log(@"%@", [Sound error]); return; }               // what it threw
+[gain apply:xs count:xs.count];                                 // `void apply(std::span<float> xs) const`
+```
+
+- A class is a [`CObject`](#objects-of-c), which is closed where the scope of its variable ends. A constructor is `+ with…:`, or `+ make` without parameters, and a field that all may see is `n` and `setN:`. The
+  functions of the namespace are in an interface by its name, and an `enum` is constants: `WaveSaw`.
+- Passed are numbers, `enum`s, strings, classes of the header, `std::vector` and `std::span` of numbers, and `std::vector` of strings and of classes, which is an object with `count`, `at:` and `add:`. A class that comes
+  back is a copy, or what a `std::unique_ptr` had. Parameters with defaults can be left out, all of them together.
+- **An exception** in a function that gives an object makes that `nil`, and `[Sound error]` says why; with no exception that is empty. In any other function the program stops with the reason, as a 0 would say
+  nothing. It stops as well where a number does not fit what C++ has for it, and where a string from C++ has a 0 in it.
+- A class that has pointers, views or references, and no `~` of its own, may look at what it was made from. It gets copies of that, which stay as long as it does. A function that gives such an object is left out, as what
+  it looks at may be closed before: `--owned Look` says of a class that this cannot be.
+- Left out, with the reason at the end of the file: templates, operators, functions that are passed, what is deprecated, and what clang refuses in the functions in between, such as a copy of a class that has none.
+- **Nobody can check what C++ does** with a reference after the call, nor whether two names of one object are used on two threads.
+
 ### Objects of C
 
 What only C knows the inside of, as `sqlite3 *`, is an interface on `CObject`:
@@ -1265,7 +1291,7 @@ for (Node *n in node.children) { sum += n.key; }
 It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
 as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
 `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
-`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. `containsObject:`, `removeObject:`, `removeObjectsInArray:`, `indexOfObject:` and `isEqualToArray:` ask the `isEqual:` of the type, if it has its own, and else look for the same object. `[a isEqual:b]` of two arrays compares what is in them. In an array of `id<Shape>` that is refused if a type in it has its own: go through the array and ask each one. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. `containsObject:`, `removeObject:`, `removeObjectsInArray:`, `indexOfObject:` and `isEqualToArray:` ask the `isEqual:` of the type, if it has its own, and else look for the same object. `[a isEqual:b]` of two arrays compares what is in them. An array of `id<Shape>` does the same if the types say it of every `Shape`, as `- (BOOL)isEqual:(id<Shape>)other`; a type without one is equal only to itself. It is refused if one of them only takes its own type: go through the array and ask each one. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
 to search with a block, is not there yet.
 
 Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,

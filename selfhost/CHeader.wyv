@@ -120,6 +120,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 + (MutableArray<String *> *)parts:(String *)name;
 /// `small_db` as `smallDb`, or as `SmallDb`
 + (String *)camel:(String *)name isType:(BOOL)isType;
+/// The same for a name of C++, which has large letters of its own: `QRCode` stays as it is
++ (String *)camelKept:(String *)name;
 + (String *)plain:(String *)name;
 - (String *)bare:(String *)name;
 /// The function that closes an object of the struct, or `nil`
@@ -447,6 +449,12 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         String *low = p.lowercaseString; BOOL isSmall = isFirst && !isType; isFirst = NO;
         if (isSmall) { [s appendString:low]; } else { [s appendString:[low substringToIndex:1].uppercaseString]; [s appendString:[low substringFromIndex:1]]; }
     }
+    return [s copy];
+}
++ (String *)camelKept:(String *)name
+{
+    MutableString *s = [MutableString string]; BOOL isNext = YES;
+    for (UInteger i = 0; i < name.length; i++) { if (name[i] == '_') { isNext = YES; continue; } String *c = [name substringWithRange:MakeRange(i, 1)]; if (isNext) { c = c.uppercaseString; } [s appendString:c]; isNext = NO; }
     return [s copy];
 }
 + (String *)plain:(String *)name

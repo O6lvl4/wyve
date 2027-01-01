@@ -4,6 +4,7 @@
 #
 # The `wyvec` of the release before, which selfhost/before.txt names with its hashes, builds the first generation. That builds the second, and the second the
 # third. The first was made by another compiler and may differ. The second and the third have to be the same, byte for byte, and the second goes to OUT.
+# With WYVE_ONCE=1 the first goes there, which makes the same programs and is there three times as soon. It may be called in the folder of another commit.
 set -euo pipefail
 system=$1 out=$2; mkdir -p "$out"; out=$(cd "$out" && pwd); work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 version=$(head -1 selfhost/before.txt); sum=$(awk -v s="$system" '$1 == s { print $2 }' selfhost/before.txt); [ -n "$sum" ] || { echo "no hash for $system"; exit 1; }
@@ -22,6 +23,7 @@ for i in 1 2 3; do
   mkdir "$work/$i"; SECONDS=0
   WYVE_CACHE='' ${still[@]+"${still[@]}"} "$by" run selfhost/scripts/build.wyv --release -- "$by" "$work/$i/wyvec"
   by=$work/$i/wyvec; echo "generation $i: $("$by" --version), $SECONDS s"
+  if [ -n "${WYVE_ONCE:-}" ]; then cp "$by" "$out/wyvec"; exit 0; fi
 done
 if ! cmp "$work/2/wyvec" "$work/3/wyvec"; then
   echo "the second and the third generation differ"
