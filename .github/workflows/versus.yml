@@ -4,56 +4,16 @@ on:
 permissions:
   contents: read
 jobs:
-  make:
-    strategy:
-      matrix:
-        include: [{on: ubuntu-26.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
-    runs-on: ${{ matrix.on }}
-    steps:
-      - uses: actions/checkout@v4
-        with: {ref: "04a180f6b154fd1bb7a77d18a0ed870effc9ee66", path: src}
-      - uses: actions/checkout@v4
-        with: {ref: "d2d794b1284fa7633faa86dfbee4ae4d2abbfb06", path: tool}
-      - run: |
-          mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec"); ./wyvec exe tool/tests/scripts/watched.wyv -o watched
-      - uses: actions/upload-artifact@v4
-        with:
-          name: made-${{ matrix.arch }}
-          path: |
-            wyvec
-            watched
-  tests:
-    needs: make
+  watched:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {part: 1/6, on: ubuntu-26.04, arch: x86_64}
-          - {part: 2/6, on: ubuntu-26.04, arch: x86_64}
-          - {part: 3/6, on: ubuntu-26.04, arch: x86_64}
-          - {part: 4/6, on: ubuntu-26.04, arch: x86_64}
-          - {part: 5/6, on: ubuntu-26.04, arch: x86_64}
-          - {part: 6/6, on: ubuntu-26.04, arch: x86_64}
-          - {part: hashes, on: ubuntu-26.04, arch: x86_64}
-          - {part: hashes, on: ubuntu-24.04-arm, arch: arm64}
+        include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "04a180f6b154fd1bb7a77d18a0ed870effc9ee66"}
-      - uses: actions/checkout@v4
-        with: {ref: "d2d794b1284fa7633faa86dfbee4ae4d2abbfb06", path: tool}
-      - uses: actions/download-artifact@v4
-        with: {name: "made-${{ matrix.arch }}"}
-      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+        with: {ref: "383e37d61f75d1f5a5f3e6afa84a50b3c090d7fa"}
       - run: |
-          set +e; chmod +x wyvec watched; W=$PWD/wyvec; $W exe tests/scripts/programs.wyv -o programs; $W exe tests/scripts/hashes.wyv -o hashes
-          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tool/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
-          if [ ${{ matrix.part }} = hashes ]; then for k in 0 1 2; do WYVEC=$W timeout 900 ./hashes $k > o 2>&1; echo "Z hashes $k: exit $? $(head -c 300 o | tr '\n' '~')"; cat o >> out.txt; done
-          else timeout 2400 ./programs $W ${{ matrix.part }} > out.txt 2>&1; echo "Z ended $?"; fi
-          tail -3 out.txt | cut -c1-200; echo "Z asan: $(grep -c 'ERROR: AddressSanitizer' out.txt), missing: $(grep -c 'watched pools' out.txt), heap: $(grep -c 'watched heap' out.txt), took: $(grep -c 'MB, and may take' out.txt), not as they should: $(grep -cE '^-- (should give|is not so)' out.txt)"
-          grep -E 'ERROR: AddressSanitizer|watched pools|watched heap|MB, and may take' out.txt | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-200 | sort | uniq -c | sort -rn | head -20
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: "out-${{ strategy.job-index }}", path: out.txt}
+          set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
+          by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec"; build/wyvec exe tests/scripts/sessions.wyv -o sessions
+          time ./sessions "$PWD/build/wyvec" watched > o 2>&1; echo "Z ended $?"; sed 's/^/Z: /' o | cut -c1-260 | tail -90
