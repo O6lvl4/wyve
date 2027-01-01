@@ -4,52 +4,56 @@ on:
 permissions:
   contents: read
 jobs:
-  look:
+  make:
     strategy:
-      fail-fast: false
       matrix:
-        include:
-          - {on: ubuntu-26.04, arch: x86_64}
-          - {on: ubuntu-24.04-arm, arch: arm64}
+        include: [{on: ubuntu-26.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
+        with: {ref: "04a180f6b154fd1bb7a77d18a0ed870effc9ee66", path: src}
       - uses: actions/checkout@v4
-        with: {ref: "76b619a790d563a90e575a84f3b531139093995e", path: src}
+        with: {ref: "d2d794b1284fa7633faa86dfbee4ae4d2abbfb06", path: tool}
       - run: |
-          set +e
           mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec")
-          W=$PWD/wyvec; export WATCHED_BOOK=$PWD/src/tests/watched_heap.c WYVE_CACHE= MIS=$PWD/bench/w WATCHED=$PWD/watched; $W exe src/tests/scripts/watched.wyv -o watched || exit 1
-          cd bench/w; chmod +x mis.sh; clang -O1 -g -fsanitize=address -c keep.c -o keep.o
-          for far in 0 1 8 4096; do export FAR=$far; WYVE_CLANG=$PWD/mis.sh $W exe probe.wyv -o p > o 2>&1 || { echo "Z $far not made: $(head -c 900 o | tr '\n' '~')"; continue; }
-            for k in 0 1 2 3 4 5 6 7; do ASAN_OPTIONS=detect_leaks=0 timeout 30 ./p $k > o 2>&1; e=$?; echo "Z far $far kind $k: exit $e $(grep -m1 -oE 'AddressSanitizer: [a-z-]+|watched heap.*' o) $(grep -m1 -oE '(READ|WRITE) of size [0-9]+' o) $(grep -m1 -E '^[0-9]: ' o)"; done; done
-      - if: always() && matrix.arch == 'x86_64'
-        uses: actions/upload-artifact@v4
+          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec"); ./wyvec exe tool/tests/scripts/watched.wyv -o watched
+      - uses: actions/upload-artifact@v4
         with:
-          name: made
+          name: made-${{ matrix.arch }}
           path: |
             wyvec
             watched
   tests:
-    needs: look
-    if: always()
+    needs: make
     strategy:
       fail-fast: false
-      matrix: {part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]}
-    runs-on: ubuntu-26.04
+      matrix:
+        include:
+          - {part: 1/6, on: ubuntu-26.04, arch: x86_64}
+          - {part: 2/6, on: ubuntu-26.04, arch: x86_64}
+          - {part: 3/6, on: ubuntu-26.04, arch: x86_64}
+          - {part: 4/6, on: ubuntu-26.04, arch: x86_64}
+          - {part: 5/6, on: ubuntu-26.04, arch: x86_64}
+          - {part: 6/6, on: ubuntu-26.04, arch: x86_64}
+          - {part: hashes, on: ubuntu-26.04, arch: x86_64}
+          - {part: hashes, on: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "76b619a790d563a90e575a84f3b531139093995e"}
+        with: {ref: "04a180f6b154fd1bb7a77d18a0ed870effc9ee66"}
+      - uses: actions/checkout@v4
+        with: {ref: "d2d794b1284fa7633faa86dfbee4ae4d2abbfb06", path: tool}
       - uses: actions/download-artifact@v4
-        with: {name: made}
+        with: {name: "made-${{ matrix.arch }}"}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
-          set +e; chmod +x wyvec watched; export PATH=$PWD:$PATH; W=$PWD/wyvec; $W exe tests/scripts/programs.wyv -o programs || exit 1
-          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
-          timeout 2400 ./programs $W ${{ matrix.part }} > out.txt 2>&1; echo "Z ended $?"; tail -5 out.txt | cut -c1-300; echo "Z asan: $(grep -c 'ERROR: AddressSanitizer' out.txt), missing: $(grep -c 'watched pools' out.txt), heap: $(grep -c 'watched heap' out.txt)"
-          grep -E 'ERROR: AddressSanitizer|watched pools|watched heap' out.txt | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-200 | sort | uniq -c | sort -rn | head -30
+          set +e; chmod +x wyvec watched; W=$PWD/wyvec; $W exe tests/scripts/programs.wyv -o programs; $W exe tests/scripts/hashes.wyv -o hashes
+          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tool/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
+          if [ ${{ matrix.part }} = hashes ]; then for k in 0 1 2; do WYVEC=$W timeout 900 ./hashes $k > o 2>&1; echo "Z hashes $k: exit $? $(head -c 300 o | tr '\n' '~')"; cat o >> out.txt; done
+          else timeout 2400 ./programs $W ${{ matrix.part }} > out.txt 2>&1; echo "Z ended $?"; fi
+          tail -3 out.txt | cut -c1-200; echo "Z asan: $(grep -c 'ERROR: AddressSanitizer' out.txt), missing: $(grep -c 'watched pools' out.txt), heap: $(grep -c 'watched heap' out.txt), took: $(grep -c 'MB, and may take' out.txt), not as they should: $(grep -cE '^-- (should give|is not so)' out.txt)"
+          grep -E 'ERROR: AddressSanitizer|watched pools|watched heap|MB, and may take' out.txt | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-200 | sort | uniq -c | sort -rn | head -20
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "out-${{ strategy.job-index }}", path: out.txt}
