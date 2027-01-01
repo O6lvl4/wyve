@@ -1,30 +1,35 @@
 
-; what `eight_of` says, without a jump: how many of the eight slots are looked at does not depend on the key, so no processor has to
-; foresee it
-define internal i64 @wyve_eight(ptr nocapture readonly %s, i64 %h) nounwind alwaysinline {
-  %v = load <16 x i32>, ptr %s, align 8
-  %n = shufflevector <16 x i32> %v, <16 x i32> poison, <8 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14>
-  %g = shufflevector <16 x i32> %v, <16 x i32> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
-  %h1 = trunc i64 %h to i32
+; eight slots of a table for numbers, looked at together and without a jump: how many of them have to be looked at does not depend on the key,
+; so no processor has to foresee it. Each slot is taken apart from the lower half of `w`, bit by bit. Gives what is left of those where that is
+; no more than the upper half of `w`, put together, and 2^32 more if the last of the eight is empty. With 2^n slots the lower half is the
+; hash without its lower n bits, and the upper half 2^n - 1: then what is left is the number of a key whose hash has the same upper bits.
+; `Meaning.wyv` says the same.
+define internal i64 @wyve_eight(ptr nocapture readonly %s, i64 %w) nounwind alwaysinline {
+  %v = load <8 x i32>, ptr %s, align 4
+  %h1 = trunc i64 %w to i32
   %h2 = insertelement <8 x i32> poison, i32 %h1, i64 0
   %h3 = shufflevector <8 x i32> %h2, <8 x i32> poison, <8 x i32> zeroinitializer
-  %same = icmp eq <8 x i32> %g, %h3
-  %mask = sext <8 x i1> %same to <8 x i32>
-  %some = and <8 x i32> %n, %mask
+  %u = lshr i64 %w, 32
+  %l1 = trunc i64 %u to i32
+  %l2 = insertelement <8 x i32> poison, i32 %l1, i64 0
+  %l3 = shufflevector <8 x i32> %l2, <8 x i32> poison, <8 x i32> zeroinitializer
+  %far = xor <8 x i32> %v, %h3
+  %same = icmp ule <8 x i32> %far, %l3
+  %some = select <8 x i1> %same, <8 x i32> %far, <8 x i32> zeroinitializer
   %k = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %some)
-  %w = zext i32 %k to i64
-  %lp = getelementptr inbounds i64, ptr %s, i64 7
-  %last = load i64, ptr %lp, align 8
-  %empty = icmp eq i64 %last, 0
+  %z = zext i32 %k to i64
+  %lp = getelementptr inbounds i32, ptr %s, i64 7
+  %last = load i32, ptr %lp, align 4
+  %empty = icmp eq i32 %last, 0
   %end = select i1 %empty, i64 4294967296, i64 0
-  %r = or i64 %w, %end
+  %r = or i64 %z, %end
   ret i64 %r
 }
 
+; how many of the eight are taken
 define internal i64 @wyve_eight_taken(ptr nocapture readonly %s) nounwind alwaysinline {
-  %v = load <16 x i32>, ptr %s, align 8
-  %n = shufflevector <16 x i32> %v, <16 x i32> poison, <8 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14>
-  %taken = icmp ne <8 x i32> %n, zeroinitializer
+  %v = load <8 x i32>, ptr %s, align 4
+  %taken = icmp ne <8 x i32> %v, zeroinitializer
   %ones = zext <8 x i1> %taken to <8 x i32>
   %c = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> %ones)
   %r = zext i32 %c to i64

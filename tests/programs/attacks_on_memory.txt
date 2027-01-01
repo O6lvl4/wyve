@@ -15,21 +15,35 @@ int main(void)
 -- gives
 error[WVN050]: `v` is passed both as `a` and as `b`, and one is `restrict`
   --> @/alias_arguments.wyv:10
-== check 1 buffer_returned.wyv
+== run 0 buffer_returned.wyv
+// the string is a copy, so it stays as it was when the place of the buffer is used again
 @interface R
-+ (String *)make:(UInteger)n;
++ (String *)make:(UInteger)n of:(Byte)c;
++ (UInteger)over:(Byte)c;
 @end
 @implementation R
-+ (String *)make:(UInteger)n { Byte b[16]; for (UInteger i = 0; i < 16; i++) { b[i] = 65; } return [String stringWithBytes:b length:n]; }
++ (String *)make:(UInteger)n of:(Byte)c { Byte b[16]; for (UInteger i = 0; i < 16; i++) { b[i] = c; } return [String stringWithBytes:b length:n]; }
++ (UInteger)over:(Byte)c { Byte b[16]; for (UInteger i = 0; i < 16; i++) { b[i] = c; } UInteger s = 0; for (UInteger i = 0; i < 16; i++) { s += (UInteger)b[i]; } return s; }
 @end
 int main(void)
 {
-    String *a = [R make:5]; String *b = [R make:16]; Log(@"%@ %@", a, b);
+    String *a = [R make:5 of:65]; String *b = [R make:16 of:66]; UInteger s = [R over:67]; Log(@"%@ %@ %zu", a, b, s);
     return 0;
 }
 -- gives
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/buffer_returned.wyv:5
+AAAAA BBBBBBBBBBBBBBBB 1072
+== check 1 array_of_a_buffer_returned.wyv
+// the buffer itself cannot be given back
+@interface R
++ (Array<Byte> *)make;
+@end
+@implementation R
++ (Array<Byte> *)make { Byte b[16]; for (UInteger i = 0; i < 16; i++) { b[i] = 65; } return b; }
+@end
+int main(void) { Array<Byte> *a = [R make]; Log(@"%d", (int)a[3]); return 0; }
+-- gives
+error: `b` is a buffer, which is freed on return; use `arrayWithLength:`
+  --> @/array_of_a_buffer_returned.wyv:6
 == run 0 cycle_leaks.wyv
 @interface Node : Object
 @property int key;

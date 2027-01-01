@@ -39,7 +39,7 @@ stops
 $ for f in examples/life examples/route examples/account examples/csvsum tests/variables tests/written; do wyvec exe "$REPO/$f.wyv" --debug -o q; wyvec exe "$REPO/$f.wyv" -o r; ./q > a 2>&1; x=$?; ./r > b 2>&1; [ $x = $? ] || echo "$f ends otherwise"; cmp a b; done
 > for f in saxpy align stencil matmul transpose; do wyvec build "$REPO/examples/$f.wyv" --program --debug -o k.ll; clang -O0 -Wno-override-module -c k.ll -o k.o; done
 == `--debug`: programs that wait
-$ for f in waits waits_deep waits_texts; do wyvec exe "$REPO/tests/$f.wyv" --debug -o q && wyvec exe "$REPO/tests/$f.wyv" -o r; ./q > a; ./r > b; cmp a b; done
+$ for f in waits waits_deep waits_texts waits_data; do wyvec exe "$REPO/tests/$f.wyv" --debug -o q && wyvec exe "$REPO/tests/$f.wyv" -o r; ./q > a; ./r > b; cmp a b; done
 == mac: objects in LLDB
 >> team.wyv
 @interface Ball : Object

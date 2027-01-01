@@ -9,7 +9,7 @@
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
 #import "Mixed.wyv"
-#import "MixedKeys.wyv"
+#import "MixedGrows.wyv"
 
 /// How many are one program: a Mac looks at each new one for some seconds before it lets it run
 const UInteger together = 20;
@@ -106,7 +106,7 @@ const UInteger mostTime = 20;
 }
 - (void)one:(UInteger)seed
 {
-    Mixed *m = [MixedKeys program:seed]; String *at = [Shell quoted:self.folder];
+    Mixed *m = [MixedGrows program:seed]; String *at = [Shell quoted:self.folder];
     if (![self run:[m text]]) { Log(@"seed %zu", seed); self.wrong += 1; return; }
     String *own = [Programs read:[self.folder stringByAppendingString:@"/own.out"]]; String *other = [Programs read:[self.folder stringByAppendingString:@"/other.out"]];
     if ([self isOver]) { Log(@"seed %zu takes more than it may", seed); self.over += 1; return; }
@@ -126,7 +126,7 @@ const UInteger mostTime = 20;
 {
     if (seeds.count == 0) { return; }
     MutableString *text = [MutableString string];
-    for (int n in seeds) { [text appendString:[Mixed part:(UInteger)n of:[[MixedKeys program:(UInteger)n] text]]]; }
+    for (int n in seeds) { [text appendString:[Mixed part:(UInteger)n of:[[MixedGrows program:(UInteger)n] text]]]; }
     [text appendString:@"int main(void) {\n"]; for (int n in seeds) { [text appendFormat:@"    [S%dRun go];\n", n]; } [text appendString:@"    return 0;\n}\n"];
     BOOL isSame = NO;
     if ([self run:[text copy]]) { isSame = [[Programs read:[self.folder stringByAppendingString:@"/own.out"]] isEqualToString:[Programs read:[self.folder stringByAppendingString:@"/other.out"]]]; }
@@ -143,7 +143,7 @@ int main(void)
     a.folder = [Shell folder]; if (a.folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
     while (k < end) {
         MutableArray<int> *taken = [MutableArray array];
-        while (k < end && taken.count < together) { @autoreleasepool { if ([a isTaken:[MixedKeys program:k]]) { [taken addObject:(int)k]; } } k += 1; }
+        while (k < end && taken.count < together) { @autoreleasepool { if ([a isTaken:[MixedGrows program:k]]) { [taken addObject:(int)k]; } } k += 1; }
         @autoreleasepool { [a all:taken]; }
         Log(@"up to seed %zu: %zu the same, %zu different, %zu refused, %zu over the limit; to go on: %zu %zu", k - 1, a.same, a.differ.count, a.refused, a.over, end - k, k);
     }

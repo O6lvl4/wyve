@@ -143,7 +143,10 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (UInt64)sizeOf:(String *)type;
 - (void)add:(String *)name file:(String *)file type:(String *)type;
 - (Expr *)about:(Expr *)block in:(Near *)env;
-- (BOOL)anyTakes:(String *)selector;
+/// The type of what `to` is, where that is known, and otherwise nothing
+- (String *)typeOf:(Expr *)to in:(Near *)env;
+/// Has any type a `-` method of that name that takes a block? If what it is sent to is of a known type with such a method, it is about that one
+- (BOOL)anyTakes:(String *)selector of:(Expr *)to in:(Near *)env;
 - (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line;
 - (Runs *)block:(Expr *)block type:(String *)type at:(Site *)spot in:(Near *)env captures:(MutableArray<InReach *> *)captures;
 - (BOOL)does:(Expr *)block take:(Array<String *> *)types;
@@ -369,19 +372,29 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     }
     return new;
 }
-- (BOOL)anyTakes:(String *)selector
-{
-    for (Named *i in self.program.interfaces) { for (Sig *s in i.sigs) { if (s.isMethod && [s.selector isEqualToString:selector] && [Unblock takes:s]) { return YES; } } }
-    return NO;
-}
-/// The interface with the `-` method `s` that takes a block, for what it is sent to
-- (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line
+- (String *)typeOf:(Expr *)to in:(Near *)env
 {
     InReach *k = nil; String *known = @"";
     if (to.kind == VarExpr || to.kind == IndexExpr) { k = [env find:to.kind == VarExpr && [to.name isEqualToString:@"self"] ? @"this$" : to.name]; }
     if (k) { if (k.kind == ValueKept ? k.typeName.length > 0 : to.kind == IndexExpr && k.kind != BlockKept) { known = [k held]; } }
-    if ([known isEqualToString:@"Wyve$String"]) { known = @"WYVString_added"; }
-    String *one = @""; int many = 0;
+    return [known isEqualToString:@"Wyve$String"] ? @"WYVString_added" : known;
+}
+- (BOOL)anyTakes:(String *)selector of:(Expr *)to in:(Near *)env
+{
+    String *known = [self typeOf:to in:env]; BOOL any = NO; BOOL isThere = NO;
+    for (Named *i in self.program.interfaces) {
+        for (Sig *s in i.sigs) {
+            if (!s.isMethod || ![s.selector isEqualToString:selector]) { continue; }
+            BOOL takes = [Unblock takes:s]; any = any || takes;
+            if ([i.name isEqualToString:known]) { if (takes) { return YES; } isThere = YES; }
+        }
+    }
+    return any && !isThere;
+}
+/// The interface with the `-` method `s` that takes a block, for what it is sent to
+- (String *)sentTo:(Expr *)to selector:(String *)s in:(Near *)env line:(UInteger)line
+{
+    String *known = [self typeOf:to in:env]; String *one = @""; int many = 0;
     for (Named *i in self.program.interfaces) {
         BOOL has = NO;
         for (Sig *d in i.sigs) { if (d.isMethod && [d.selector isEqualToString:s] && [Unblock takes:d]) { has = YES; } }
@@ -717,7 +730,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     if (e.kind == SendExpr) {
         MutableArray<Expr *> *args = [MutableArray array];
         for (UInteger i = 1; i < e.parts.count; i++) { [args addObject:e.parts[i]]; }
-        if ([Unblock anyBlock:args] || [self anyTakes:e.selector]) {
+        if ([Unblock anyBlock:args] || [self anyTakes:e.selector of:e.parts[0] in:env]) {
             String *of = [self sentTo:e.parts[0] selector:e.selector in:env line:line];
             if ([self failed]) { return e; }
             Expr *made = [self version:of to:e.parts[0] selector:e.selector args:args at:spot in:env line:line];
@@ -792,7 +805,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     if ([x isEqualToString:@"Wyve$Parallel"] && ![self.program interfaceNamed:x]) { [self add:@"#parallel" file:@"parallel.wyv" type:@""]; if ([self failed]) { return nil; } }
     BOOL takes = NO; Named *of = [self.program interfaceNamed:x]; BOOL has = [Unblock anyBlock:e.parts];
     if (of) { for (Sig *d in of.sigs) { if ([d.selector isEqualToString:s] && [Unblock takes:d]) { takes = YES; } } }
-    if ((k || [x isEqualToString:@"self"] || [x containsString:@"."]) && (has || [self anyTakes:s])) {
+    if ((k || [x isEqualToString:@"self"] || [x containsString:@"."]) && (has || [self anyTakes:s of:[Ways variable:x] in:env])) {
         Expr *to = [Ways variable:x]; String *type = [self sentTo:to selector:s in:env line:line];
         if ([self failed]) { return nil; }
         return [self version:type to:to selector:s args:e.parts at:spot in:env line:line];

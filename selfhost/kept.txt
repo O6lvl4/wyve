@@ -1387,9 +1387,8 @@ error: a `Node` is an object: write `Node *n = …`
 //////// small.txt 500 1
 error: this is a `Leaf`, and not a `Node`
   --> @/a.wyv:12
-//////// small.txt 501 1
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:5
+//////// small.txt 501 0
+A
 //////// small.txt 502 3
 a
 //////// small.txt 503 1
@@ -1748,8 +1747,7 @@ error: cannot write through `const` pointer `x`
 error: what a pool holds is gone when it closes: make outside it the string that is to be returned
   --> @/a.wyv:7
 //////// small.txt 627 1
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:7
+wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 628 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 629 0
@@ -1841,9 +1839,8 @@ error: `q` may still be on its way: `await q` is what it gives
   --> @/a.wyv:19
 //////// small.txt 662 0
 5 3
-//////// small.txt 663 3
-unsupported: `await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It
-  --> @/a.wyv:19
+//////// small.txt 663 0
+
 //////// small.txt 664 0
 5 2
 //////// small.txt 665 0
@@ -2144,8 +2141,7 @@ error: give `s` another array by an `if`, with one line for each
 //////// small.txt 748 stops
 wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 749 1
-error: a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it
-  --> @/a.wyv:9
+wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 750 1
 error: `X` does not say that it is a `Engine`
   --> @/a.wyv:21
@@ -15782,15 +15778,13 @@ error: this is there already: `await` is for what an `@async` method gives
 //////// aimed-waits.txt 10 1
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
-//////// aimed-waits.txt 11 3
-unsupported: `await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 11 0
+
 //////// aimed-waits.txt 12 3
 unsupported: `await` after `?`, where it may not be needed: use `if`. It
   --> @/a.wyv:29
-//////// aimed-waits.txt 13 3
-unsupported: `await` in the condition of a loop: call it in the loop, and leave with `break`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 13 0
+
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
   --> @/a.wyv:29
@@ -15819,10 +15813,10 @@ unsupported: `@async` over a method with `-`, as `- m`,
 unsupported: contract `@noalias` is not implemented yet
   --> @/a.wyv:16
 //////// aimed-waits.txt 24 3
-unsupported: passing `x` to an `@async` method, other than a number, a string or a struct of numbers,
+unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 3
-unsupported: returning anything but a number, a string or a struct of those from an `@async` method, as `+ m:`,
+unsupported: returning anything but a number, a string, `Data` or a struct of those from an `@async` method, as `+ m:`,
   --> @/a.wyv:16
 //////// aimed-waits.txt 26 1
 error: `@async` belongs on the @interface declaration

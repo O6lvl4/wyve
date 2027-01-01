@@ -385,6 +385,16 @@
     switch (s.kind) {
         case DeclareStmt: {
             if (![self isFresh:s.name]) { return; }
+            Expr *given = s.exprs[0];
+            // one letter of a format that is wanted as a byte, see `Lettered.wyv`
+            if (s.number == ByteNumber && given.kind == CallExpr && [given.name isEqualToString:@"Wyve$Format"]) {
+                Extent e = [self mark]; Expr *left = [self ahead:given.parts[0] into:out];
+                if (self.later || [self failed]) { return; }
+                [self spell:[Spelling of:@"c"] of:left in:s.name into:out]; [self back:e];
+                if (self.later || [self failed]) { return; }
+                [self.seen declare:s.name type:ByteNumber free:YES];
+                return;
+            }
             [self put:[Fit fit:s.exprs[0] to:s.number] as:s.number in:s.name into:out];
             [self.seen declare:s.name type:s.number free:YES];
             return;

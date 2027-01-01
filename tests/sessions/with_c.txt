@@ -233,3 +233,27 @@ same, and stopped
 == strings at the edge of memory are told apart without a look at what lies beyond
 $ wyvec lib "$REPO/tests/strings_at_edges.wyv" -o s.o; clang -O1 -Wall "$REPO/tests/strings_at_edges.c" s.o -o s && ./s
 6018012 comparisons, 0 wrong
+== a string and a block for C at once, with as many numbers from around as there may be: what is taken of the stack comes before every call
+>> each.c
+int each_letter(const char *s, void (*f)(void *, int), void *u) { int n = 0; for (; *s; s++, n++) f(u, *s); return n; }
+>> main.wyv
+@interface C : CLibrary
+@link("each")
+@symbol("each_letter")
+@context(f)
++ (int)each:(String *)s f:(NS_NOESCAPE void (^)(int x))f;
+@end
+int main(void)
+{
+    int a = 1, b = 2; Int64 c = 3;
+    Log(@"%d", [C each:@"abc" f:^(int x) { Log(@"%d", x); }]);
+    Log(@"%d", [C each:@"de" f:^(int x) { Log(@"%d", x + a); }]);
+    Log(@"%d", [C each:@"fg" f:^(int x) { Log(@"%lld", (Int64)(x + a) + c); }]);
+    Log(@"%d", [C each:@"hi" f:^(int x) { Log(@"%lld", (Int64)(x + a * b) + c); }]);
+    return 0;
+}
+$ clang -O2 -c each.c && ar rcs libeach.a each.o; export LIBRARY_PATH=. WYVE_CACHE=; . "$REPO/tests/scripts/taken_first.sh"
+> for how in "" --quick --debug; do wyvec exe main.wyv $how -o a && ./a | tr '\n' ' '; echo; done; for how in "" "--program" "--program --debug"; do wyvec build main.wyv $how -o a.ll; late a.ll; odd a.ll; done
+97 98 99 3 101 102 2 106 107 2 109 110 2 
+97 98 99 3 101 102 2 106 107 2 109 110 2 
+97 98 99 3 101 102 2 106 107 2 109 110 2 
