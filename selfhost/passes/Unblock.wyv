@@ -1035,11 +1035,14 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         Named *n = p.implementations[at]; Named *out = [Named called:n.name line:n.line]; [done addObject:out];
         for (Method *m in n.methods) { if (![Unblock takes:m.sig]) { [out.methods addObject:m]; } }
     }
+    // said once in a program, above whatever function of C
+    MutableArray<String *> *linked = [MutableArray array];
     for (Named *i in p.interfaces) {
         MutableArray<Sig *> *left = [MutableArray array];
-        for (Sig *s in i.sigs) { if (![Unblock takes:s]) { [left addObject:s]; } }
+        for (Sig *s in i.sigs) { if (![Unblock takes:s]) { [left addObject:s]; } else if (s.contracts.link.length > 0) { [linked addObject:s.contracts.link]; } }
         i.sigs = left;
     }
+    for (String *x in linked) { [self unknown:BoolNumber]; Named *any = [p interfaceNamed:@"C$any"]; Sig *d = [Sig named:[@"link" stringByAppendingString:x] line:0]; d.first = d.selector; d.contracts.symbol = @"wyve_any_link"; d.contracts.link = x; [any.sigs addObject:d]; }
     for (Added *a in self.made) { Named *i = [p interfaceNamed:a.type]; if (i) { [i.sigs addObject:[a.method.sig copied]]; } [done[a.at].methods addObject:a.method]; }
     p.implementations = done;
 }
