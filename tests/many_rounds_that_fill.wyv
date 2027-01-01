@@ -1,0 +1,112 @@
+// Hundreds of thousands of rounds in which something from outside gets longer or changes, while each round makes things of its own: strings, arrays, dictionaries,
+// JSON, `Data` and objects. Such a loop gives back what its rounds made only now and then, and nothing that can still be seen may go with it.
+@interface Node : Object
+@property (strong) Node *next;
+@property (weak) Node *before;
+@property (copy) String *name;
+@property (strong) MutableArray<UInteger> *numbers;
+@end
+@implementation Node
+@end
+@interface F
++ (String *)word:(UInteger)i;
++ (UInteger)strings:(UInteger)n;
++ (UInteger)arrays:(UInteger)n;
++ (UInteger)dictionaries:(UInteger)n;
++ (UInteger)json:(UInteger)n;
++ (UInteger)data:(UInteger)n;
++ (UInteger)objects:(UInteger)n;
++ (UInteger)nodes:(UInteger)n;
+@end
+@implementation F
++ (String *)word:(UInteger)i { return [String stringWithFormat:@"w%zu-%zu", i % 977, i * 31 % 89]; }
+// every 1000th string stays, and all of them are read again at the end
++ (UInteger)strings:(UInteger)n
+{
+    MutableArray<String *> *kept = [MutableArray array]; MutableArray<UInteger> *lengths = [MutableArray array]; MutableString *text = [MutableString string]; UInteger wrong = 0;
+    for (UInteger i = 0; i < n; i++) {
+        String *w = [F word:i]; String *u = [[w uppercaseString] stringByAppendingString:@"!"];
+        if (i % 1000 == 0) { [kept addObject:u]; [text appendString:w]; }
+        if (i % 7 == 3) { continue; }
+        [lengths addObject:u.length];
+        if (i % 50000 == 49999) { for (UInteger k = 0; k < kept.count; k++) { if (![kept[k] hasPrefix:[[F word:k * 1000] uppercaseString]]) { wrong += 1; } } }
+    }
+    UInteger s = text.length * 3 + kept.count; for (UInteger x in lengths) { s += x; }
+    for (UInteger k = 0; k < kept.count; k++) { if (![kept[k] isEqualToString:[[[F word:k * 1000] uppercaseString] stringByAppendingString:@"!"]]) { wrong += 1; } }
+    return s * 10 + (wrong == 0 ? 1 : 0);
+}
++ (UInteger)arrays:(UInteger)n
+{
+    MutableArray<UInteger> *all = [MutableArray array]; MutableArray<double> *some = [MutableArray array]; UInteger s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        MutableArray<UInteger> *own = [MutableArray array]; for (UInteger k = 0; k < 5 + i % 60; k++) { [own addObject:k * i]; }
+        if (i % 3 == 0) { [all addObject:own[own.count - 1]]; } else { [some addObject:(double)own.count / 2]; }
+        if (i % 100000 == 77) { [all removeAllObjects]; }
+        s += own[2] & 15;
+    }
+    for (UInteger x in all) { s += x & 1023; } for (double x in some) { s += (UInteger)x; } return s;
+}
++ (UInteger)dictionaries:(UInteger)n
+{
+    MutableDictionary<String *, UInteger> *counts = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *last = [MutableDictionary dictionary]; UInteger s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        String *w = [F word:i * 7]; counts[w] += 1; if (i % 11 == 0) { last[w] = [String stringWithFormat:@"%zu", i]; }
+        MutableDictionary<String *, UInteger> *own = [MutableDictionary dictionary]; own[w] = i; own[@"x"] = 1; s += own[w] & 3;
+        if (i % 1000 == 999) { [counts removeObjectForKey:w]; }
+    }
+    for (String *k in counts) { s += counts[k] * k.length; } for (String *k in last) { String *v = last[k]; s += v.length + (UInteger)v[0]; } return s + counts.count;
+}
++ (UInteger)json:(UInteger)n
+{
+    MutableArray<UInteger> *sizes = [MutableArray array]; UInteger s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        JSON *o = [JSON object]; [o setInteger:(Integer)i forKey:@"id"]; [o setString:[F word:i] forKey:@"name"]; String *t = [o JSONString];
+        Result<JSON *> *r = [JSON JSONWithString:t]; if (!r.ok) { return 0; }
+        s += (UInteger)[[r.value integerForKey:@"id"] valueOr:0] & 7; [sizes addObject:t.length];
+    }
+    for (UInteger x in sizes) { s += x; } return s;
+}
++ (UInteger)data:(UInteger)n
+{
+    MutableArray<Byte> *all = [MutableArray array]; Data *kept = [Data data]; UInteger s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        MutableArray<Byte> *b = [MutableArray arrayWithLength:20 + i % 30]; for (UInteger k = 0; k < b.count; k++) { b[k] = (Byte)((i + k * 3) & 255); }
+        String *t = [[Data dataWithBytes:b length:b.count] base64EncodedString]; Result<Data *> *back = [Data dataWithBase64EncodedString:t]; if (!back.ok) { return 0; }
+        [all addObject:back.value.bytes[i % 20]]; s += t.length; if (i == n / 2) { kept = back.value; }
+    }
+    for (Byte x in all) { s += (UInteger)x; } for (Byte x in kept.bytes) { s += (UInteger)x * 1000; } return s;
+}
+// objects go at the same time as ever: each pool that is written ends with none of them
++ (UInteger)objects:(UInteger)n
+{
+    MutableArray<Node *> *kept = [MutableArray array]; Node *watch = [[Node alloc] init]; UInteger s = 0; UInteger gone = 0;
+    for (UInteger i = 0; i < n; i++) {
+        @autoreleasepool {
+            Node *a = [[Node alloc] init]; a.name = [F word:i]; Node *b = [[Node alloc] init]; b.before = a; a.next = b; b.numbers = [MutableArray array]; [b.numbers addObject:i]; watch.before = b;
+            if (i % 500 == 0) { [kept addObject:a]; }
+            s += a.name.length + a.next.numbers[0] % 3;
+        }
+        if (watch.before == nil) { gone += 1; }
+    }
+    for (UInteger k = 0; k < kept.count; k++) { if ([kept[k].name isEqualToString:[F word:k * 500]] && kept[k].next.numbers[0] == k * 500 && kept[k].next.before == kept[k]) { s += 1000; } }
+    return s + gone * 7;
+}
+// no pool is written here, and a list and an array of an object get longer
++ (UInteger)nodes:(UInteger)n
+{
+    Node *first = [[Node alloc] init]; first.numbers = [MutableArray array]; Node *end = first; UInteger s = 0; UInteger many = 0;
+    for (UInteger i = 0; i < n; i++) {
+        String *w = [F word:i]; [first.numbers addObject:w.length];
+        if (i % 300 == 0) { Node *x = [[Node alloc] init]; x.name = w; end.next = x; x.before = end; end = x; }
+    }
+    for (UInteger x in first.numbers) { s += x; }
+    for (Node *x = first.next; x != nil; x = x.next) { if ([x.name isEqualToString:[F word:many * 300]]) { s += 100; } many += 1; }
+    return s + many;
+}
+@end
+int main(void)
+{
+    Log(@"strings %zu", [F strings:1000000]); Log(@"arrays %zu", [F arrays:500000]); Log(@"dictionaries %zu", [F dictionaries:500000]); Log(@"JSON %zu", [F json:300000]);
+    Log(@"Data %zu", [F data:500000]); Log(@"objects %zu", [F objects:500000]); Log(@"nodes %zu", [F nodes:1000000]);
+    return 0;
+}

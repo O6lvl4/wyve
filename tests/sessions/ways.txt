@@ -666,3 +666,13 @@ $ # after about 100,000 of them the heap looks for memory that it can give back
 193800000
 80588890
 13500000
+== many rounds in which a list or a dictionary gets longer
+$ # a loop like that gives back what its rounds made only now and then, and nothing that can still be seen
+> wyvec exe "$REPO/tests/many_rounds_that_fill.wyv" -o a && ./a
+strings 66855981
+arrays 26164376
+dictionaries 6793681
+JSON 9871340
+Data 92288908
+objects 8380499
+nodes 7111734
