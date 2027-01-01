@@ -1508,6 +1508,22 @@ fn is_read(code: &[Instr], o: &Opnd) -> bool {
     }
 }
 
+/// Does it start a loop of at most four rounds, by what it asks?
+fn starts_few(b: &Block) -> bool {
+    match (&b.end, b.code.last()) {
+        (End::Branch(Opnd::Reg(_, c), _, _), Some(Instr::Cmp(Number::UInt64 | Number::Int | Number::Int64, Op::Lt, d, _, Opnd::Lit(_, k)))) => d == c && (1..=4).contains(k),
+        _ => false,
+    }
+}
+
+/// Does it look at a place in an array that is not known to be there?
+fn asks_place(b: &Block) -> bool {
+    b.code.iter().any(|i| match i {
+        Instr::Load(_, _, _, n, _) | Instr::Store(_, _, n, _, _) => n != crate::parallel::WITHIN && n != ALONE,
+        _ => false,
+    })
+}
+
 /// `if (c == ',')`: that something is the very number that is asked for is rare, and LLVM would take both ways for as
 /// likely. Then the digits of a list jumped over what a comma does, each of them: up to 1.4 times the time on lists of
 /// 12 bytes. Not so for what is worked out, as `n % 2 == 1`, nor for 0. `Some(true)` if it is rare, `Some(false)` for
@@ -1616,6 +1632,13 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
         if alone && (on.x86 || !inside.iter().any(has_long_product)) {
             refs.push_str(&format!(", !{}, !{}", knobs + 9, knobs + 10));
             told.group = Some(knobs + 8);
+        }
+        // A loop of at most four rounds with others in it, as the rows of a product of 4 by 4, is written out whatever LLVM's limit says, which
+        // is there for loops of ten to twenty: that product took 2.2 to 3.1 times as long as in C on x86. The mark is at the question, too, as
+        // that is where the loop turns when LLVM has turned it round. Where places are still asked for, LLVM may not know how many rounds there are
+        if !is_inner && starts_few(&blocks[l.0]) && !inside.iter().any(asks_place) {
+            refs.push_str(", !{!\"llvm.loop.unroll.full\"}");
+            told.ends.push((blocks[l.0].label, format!(", !llvm.loop !{}", md + k)));
         }
         told.marks.push(format!("distinct !{{{refs}}}"));
         told.ends.push((blocks[l.1].label, format!(", !llvm.loop !{}", md + k)));

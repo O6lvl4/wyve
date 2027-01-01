@@ -258,6 +258,16 @@
     Calling *c = job.call; Sig *s = job.sig; String *selector = job.selector; String *type = job.type;
     Param *p = s.params[i]; Expr *a = job.given[i];
     if (p.number == NoNumber) { self.later = YES; return NO; }
+    // what goes into a property of an object has the type of that, which `Heap` says: the function that writes 64 bits is the same for a `UInteger` and a `UInt64`
+    if (a.kind == CastExpr && a.number == 1) {
+        Val *v = [self value:a.parts[0] as:a.type]; [c.args addObject:[Argument of:v type:p.number]];
+        return ![self failed];
+    }
+    // and the library's own functions count with 64 bits, so that there the two are one
+    if (!self.narrow && self.program.narrow && (p.number == UInt64Number || p.number == WideNumber)) {
+        Number own = [self typeOf:a]; Val *v = [self value:a as:own == WideNumber ? WideNumber : UInt64Number]; [c.args addObject:[Argument of:v type:p.number]];
+        return ![self failed];
+    }
     // the system takes all 64 bits of a number, whatever the program calls it, and so does what the library has for arrays and dictionaries of them
     if (self.narrow && p.number == UInt64Number && ([selector containsString:@"Wyve$Wide"] || [type containsString:@"Wyve$Wide"] || [Bringing isSystem:type])) {
         if (a.kind == CastExpr && a.type == UInt64Number) { a = a.parts[0]; }

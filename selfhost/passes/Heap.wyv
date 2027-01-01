@@ -318,6 +318,8 @@
 @property (strong) Changing *changing;
 /// Which methods see an array where it is
 @property (strong) Seeing *seeing;
+/// The same for the strings of objects
+@property (strong) Seeing *reading;
 /// The variables, the last one of a name counts
 @property (strong) MutableArray<Sees> *env;
 // what holds in the method, or in the block of it, that is read
@@ -431,6 +433,8 @@
 - (String *)unnamed:(Expr *)e line:(UInteger)line;
 - (String *)loses:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given selector:(String *)selector to:(Expr *)to line:(UInteger)line;
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
+- (void)shown:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given;
++ (BOOL)isCopiedText:(Expr *)e;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 /// `q.first.cost` as `[q first].cost`, where the method `first` of the object `q` gives a struct. Nil for any other name
 - (Expr *)asking:(String *)x;
@@ -769,6 +773,7 @@
             return [Worth of:[Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"allKeys"] || [p.name isEqualToString:@"allObjects"] ? @"in:keys:" : @"in:values:" with:@[from, [self made:p.type]]] type:p.type];
         }
         Expr *e = [Ways call:[Rows methodsFor:p.by] selector:[p.name isEqualToString:@"lastObject"] ? @"last:" : @"first:" with:@[from]];
+        if ([Rows hasValues:p.by] && [[Rows heldBy:p.by] isEqualToString:@"Wyve$Wide"]) { Expr *wide = [Expr make:CastExpr of:e]; wide.type = WideNumber; e = wide; }
         return [Worth of:e type:p.holds == WeakSeat ? [Rows heldBy:p.by] : @""];
     }
     String *type = [p isObject] ? p.type : @"";
@@ -789,6 +794,8 @@
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
     if (p.holds == TextSeat) { return [Things ask:@"giveAt:offset:string:" with:@[to, at, e]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"write%@:at:offset:", [Kind wordFor:p.number]];
+    // where an address has 32 bits the check has to know which of the two the property is
+    if (self.program.narrow && p.holds == NumberSeat && (p.number == UInt64Number || p.number == WideNumber)) { Expr *own = [Expr make:CastExpr of:e]; own.type = p.number; own.number = 1; return [Things ask:how with:@[own, to, at]]; }
     return [Things ask:how with:@[e, to, at]];
 }
 /// Is an `Engine` or `id<Engine>` an `id<Named>` too?
@@ -953,7 +960,10 @@
     if ([Rows isKeyed:t] && i.kind == VarExpr && [i.name hasPrefix:@".each."]) { return [Worth of:[Ways call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:@""]; }
     if ([Rows isSet:t]) { [self wrong:@"a set has no `[…]`: `[s containsObject:x]` says whether it has one" line:line]; }
     BOOL keyed = [Rows isKeyed:t]; Expr *at = keyed ? [self plain:i line:line] : [self placeIn:i line:line];
-    return [Worth of:[Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]] type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
+    Expr *got = [Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]];
+    // the library gives all 64 bits as its own number
+    if ([Rows hasValues:t] && [[Rows heldBy:t] isEqualToString:@"Wyve$Wide"]) { got = [Expr make:CastExpr of:got]; got.type = WideNumber; }
+    return [Worth of:got type:[Rows hasValues:t] ? @"" : [Rows heldBy:t]];
 }
 /// Where `field` of an element is, so that it is read alone and not with all that the element has. Empty is for a number or a string.
 - (FoundSeat *)spot:(Expr *)list type:(String *)t field:(String *)field at:(Expr *)i line:(UInteger)line
@@ -1678,6 +1688,16 @@
     for (UInteger i = from; i < all.count; i++) { if (![seeing isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
     for (UInteger i in at) { given[i].e = given[i].e.parts[0]; [which addObject:[String stringWithFormat:@"%zu", i]]; }
 }
+/// A string of an object is given where it is, and not as a copy, to a method that only reads it, if nothing changes it until that is over.
+- (void)shown:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given
+{
+    if (!self.reading || ![selector isEqualToString:s.selector]) { return; }
+    BOOL has = NO; for (Worth *w in given) { if ([Heap isCopiedText:w.e]) { has = YES; } }
+    if (!has || ![self.reading onlyReads:s]) { return; }
+    for (UInteger i = from; i < all.count; i++) { if (![self.reading isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
+    for (Worth *w in given) { if ([Heap isCopiedText:w.e]) { w.e = [Things ask:@"textAt:offset:" with:@[w.e.parts[0], w.e.parts[1]]]; } }
+}
++ (BOOL)isCopiedText:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Objects"] && [e.selector isEqualToString:@"stringAt:offset:"]; }
 /// The variable `x` is an array or a dictionary of structs, if the last word of its type is one
 - (void)holds:(String *)x type:(String *)t
 {
@@ -1927,7 +1947,7 @@
 - (String *)version:(String *)of sig:(Sig *)s selector:(String *)selector all:(Array<Expr *> *)all from:(UInteger)from given:(Array<Worth *> *)given line:(UInteger)line
 {
     MutableArray<String *> *which = [MutableArray array];
-    if (s && of.length > 0) { [self seen:all from:from by:s of:of selector:selector given:given into:which]; }
+    if (s && of.length > 0) { [self shown:all from:from by:s selector:selector given:given]; [self seen:all from:from by:s of:of selector:selector given:given into:which]; }
     for (UInteger i = 0; i < given.count; i++) {
         String *t = given[i].type; String *takes = @"";
         if (s) { if (i < s.params.count) { takes = s.params[i].typeName; } }
@@ -3515,6 +3535,7 @@
     if (self.elements.count > 0) { [p.interfaces addObject:[Named called:@"sent$" line:1]]; [self.sigs addObject:[Named called:@"sent$" line:1]]; [written addObject:[Named called:@"sent$" line:1]]; }
     self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
     if (!self.isParallel) { [self.seeing look:written]; }
+    if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; [self.reading look:written]; }
     self.written = written; self.senders = [Named called:@"sent$" line:1]; self.waiting = [MutableArray array]; self.versionsDone = 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
     [p.implementations addObject:self.senders]; [self settleSent];
