@@ -6,11 +6,12 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
-    runs-on: ubuntu-26.04
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6], on: [ubuntu-26.04], include: [{turn: 7, on: ubuntu-24.04-arm}, {turn: 8, on: ubuntu-24.04-arm}]}}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
-          grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
-          clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=x86-64-v3 -w -c -x ir b.ll -o b.o; clang -O3 -march=x86-64-v3 -w c.c m.c b.o -lm -o b && ./b
+          grep -m1 'model name' /proc/cpuinfo || echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1 | sed 's/^/row /'
+          f=x86; m=-march=x86-64-v3; [ $(uname -m) = aarch64 ] && f=arm && m=-mcpu=native
+          for u in 150 200 250 300 400; do clang -O3 -mllvm -unroll-threshold=$u -mllvm -inlinehint-threshold=700 $m -w -c -x ir $f.ll -o s.o; clang -O3 -ffp-contract=off -fno-math-errno $m -w sm.c sm_m.c s.o -lm -o s && ./s $u; done
