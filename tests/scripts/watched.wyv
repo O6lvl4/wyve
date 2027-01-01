@@ -5,14 +5,75 @@
 //     WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c wyvec exe a.wyv -o a && ./a
 //
 // - Each function of the heap tells `tests/watched_heap.c` what it is asked for, and that compares it with a book of its own.
-// - The strings and arrays that objects have are from `malloc`, which clang's AddressSanitizer watches. Those in a pool are not watched yet: a pool is one large place for it, so
-//   it does not see where one of them ends.
+// - The strings and arrays that objects have are from `malloc`, which clang's AddressSanitizer watches. Of those in a pool `tests/watched_pool.c` tells it where each ends, and
+//   that none is there any more when its pool has closed. Not watched: an array that grew to more than 512 KB, or 32 KB on a Mac, which has a place of its own, and what is behind the last element
+//   of an array that has room for more.
 // - A function that is in more than one part has to be the same in all of them. If it is not, the program is not linked.
 //
 // `WATCHED_HUNGRY=1`: the heap looks for memory to give back at every new piece, and not first after 32 MB.
 
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
+
+/// A call that goes after a line of a function, or before it
+@interface Hook : Struct
+@property String *name;
+@property String *line;
+@property BOOL isBefore;
+@property String *call;
+@end
+
+/// The calls into the functions of a pool, which `tests/watched_pool.c` has
+@interface PoolWatch
++ (Array<Hook> *)all;
+/// The text with them in it. If a function is there and the line is not, `missing` gets to know it: the call would be left out, and nothing would say so
++ (String *)watched:(String *)text missing:(MutableArray<String *> *)missing;
+@end
+@implementation PoolWatch
++ (Array<Hook> *)all
+{
+    MutableArray<Hook> *out = [MutableArray array]; String *open = @"  call void @wyve_watch_open(ptr %";
+    for (String *f in @[@"wyve_pool_alloc", @"wyve_pool_alloc_raw"]) {
+        [out addObject:(Hook){.name = f, .line = @"  store ptr %next, ptr %s", .isBefore = NO, .call = [open stringByAppendingString:@"cur, i64 %up)\n"]}];
+        [out addObject:(Hook){.name = f, .line = @"  ret ptr %cur", .isBefore = YES, .call = @"  call void @wyve_watch_trim(ptr %cur, i64 %bytes, i64 %up)\n"}];
+        [out addObject:(Hook){.name = f, .line = @"  ret ptr %new", .isBefore = YES, .call = @"  call void @wyve_watch_trim(ptr %new, i64 %bytes, i64 %up)\n"}];
+    }
+    [out addObject:(Hook){.name = @"wyve_pool_grow", .line = @"  %must = and i1 %used, %zeroed", .isBefore = NO, .call = [open stringByAppendingString:@"at, i64 %up)\n"]}];
+    [out addObject:(Hook){.name = @"wyve_pool_stretch", .line = @"  store ptr %next, ptr %s", .isBefore = NO, .call = [open stringByAppendingString:@"from, i64 %up)\n"]}];
+    for (String *to in @[@"from", @"to"]) {
+        [out addObject:(Hook){.name = @"wyve_pool_stretch", .line = [@"  ret ptr %" stringByAppendingString:to], .isBefore = YES, .call = [String stringWithFormat:@"  call void @wyve_watch_trim(ptr %%%@, i64 %%bytes, i64 %%up)\n", to]}];
+    }
+    [out addObject:(Hook){.name = @"wyve_pool_close", .line = @"here:", .isBefore = NO, .call = @"  call void @wyve_watch_shut(ptr %cur, ptr %came)\n"}];
+    [out addObject:(Hook){.name = @"wyve_pool_close", .line = @"  call void @wyve_pool_keep(ptr %c)", .isBefore = YES, .call = @"  call void @wyve_watch_chunk(ptr %c, ptr %until)\n"}];
+    [out addObject:(Hook){.name = @"wyve_pool_close", .line = @"  store ptr %end, ptr %s.end", .isBefore = NO, .call = @"  call void @wyve_watch_shut(ptr %cur, ptr %end)\n"}];
+    // the pool copies all of its 16 bytes, also of an array that has fewer
+    [out addObject:(Hook){.name = @"wyve_pool_copy", .line = @"fill:", .isBefore = NO, .call = @"  call void @wyve_watch_allow(ptr %from, i64 %up)\n"}];
+    [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %copy, i64 %up, i1 false)", .isBefore = YES, .call = @"  call void @wyve_watch_allow(ptr %to, i64 %up)\n"}];
+    [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @free(ptr %copy)", .isBefore = YES, .call = @"  call void @wyve_watch_trim(ptr %to, i64 %bytes, i64 %up)\n"}];
+    [out addObject:(Hook){.name = @"wyve_pool_hold", .line = @"  store ptr %end, ptr %s", .isBefore = NO, .call = [String stringWithFormat:@"%@now, i64 %%up)\n  call void @wyve_watch_trim(ptr %%now, i64 %%bytes, i64 %%up)\n", open]}];
+    return [out copy];
+}
++ (String *)watched:(String *)text missing:(MutableArray<String *> *)missing
+{
+    Array<Hook> *all = [PoolWatch all]; MutableString *out = [MutableString string]; MutableArray<Hook> *here = [MutableArray array]; MutableArray<int> *seen = [MutableArray array]; BOOL has = NO;
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        String *begins = [Watch named:l];
+        if (begins.length > 0) {
+            [here removeAllObjects]; [seen removeAllObjects];
+            for (Hook h in all) { if ([h.name isEqualToString:begins]) { [here addObject:h]; [seen addObject:0]; has = YES; } }
+        }
+        for (UInteger i = 0; i < here.count; i++) { if (here[i].isBefore && [here[i].line isEqualToString:l]) { [out appendString:here[i].call]; seen[i] += 1; } }
+        [out appendString:l]; [out appendString:@"\n"];
+        for (UInteger i = 0; i < here.count; i++) { if (!here[i].isBefore && [here[i].line isEqualToString:l]) { [out appendString:here[i].call]; seen[i] += 1; } }
+        if ([l isEqualToString:@"}"]) {
+            for (UInteger i = 0; i < here.count; i++) { if (seen[i] != 1) { [missing addObject:[String stringWithFormat:@"%@: `%@`, %d times", here[i].name, here[i].line, seen[i]]]; } }
+            [here removeAllObjects]; [seen removeAllObjects];
+        }
+    }
+    if (has) { [out appendString:@"declare void @wyve_watch_open(ptr, i64)\ndeclare void @wyve_watch_allow(ptr, i64)\ndeclare void @wyve_watch_trim(ptr, i64, i64)\ndeclare void @wyve_watch_shut(ptr, ptr)\ndeclare void @wyve_watch_chunk(ptr, ptr)\n"]; }
+    return [out copy];
+}
+@end
 
 @interface Watch
 + (String *)setting:(String *)name;
@@ -132,7 +193,10 @@
         if ([w isEqualToString:@"-o"] && i + 1 < words.count) { to = words[i + 1]; }
         if ([w hasSuffix:@".o"]) { [objects addObject:w]; }
         if ([w hasSuffix:@".ll"]) {
-            isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; if (![[Watch watched:text] writeToFile:w]) { return 1; }
+            isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; MutableArray<String *> *missing = [MutableArray array];
+            String *watched = [PoolWatch watched:[Watch watched:text] missing:missing];
+            if (missing.count > 0) { Log(@"watched pools: a function has changed, and its call has no line to go to: %@", [missing componentsJoinedByString:@"; "]); return 1; }
+            if (![watched writeToFile:w]) { return 1; }
             if (to.length > 0) { if (![[Watch shared:text] writeToFile:[to stringByAppendingString:@".shared"]]) { return 1; } }
         }
         [line appendFormat:@" %@", [Shell quoted:w]];
