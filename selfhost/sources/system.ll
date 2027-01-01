@@ -191,11 +191,15 @@ define weak_odr i64 @Wyve$System_textAt_into_count_(i64 %address, ptr %into, i64
   br i1 %there, label %take, label %none
 take:
   %from = inttoptr i64 %address to ptr
+  %asks = icmp eq i64 %count, 0
+  br i1 %asks, label %measure, label %copy
+measure:
   %length = call i64 @strlen(ptr %from)
-  %some = icmp ult i64 %count, %length
-  %n = select i1 %some, i64 %count, i64 %length
-  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %n, i1 false)
   ret i64 %length
+copy:
+  ; whoever says how long it is has asked before
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)
+  ret i64 %count
 none:
   ret i64 -1
 }
