@@ -646,11 +646,13 @@ stopped
 9 198 0 6
 == numbers of objects in loops
 $ # a loop that fills an array keeps the number in a register: LLVM knows that no array has it. Nothing is said of what a list holds
-> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A6 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A6 'define.*Heap_readInt32' a.ll | grep -c tbaa || true
+> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A6 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A6 'define.*Heap_readInt32' a.ll | grep -c tbaa; sed -n '/^define.*@Fill_add/,/^}/p' a.ll | grep -c 'wyve_pool_stretch(.*tbaa'
 1 99 1669077128 1000
 559 40 2
 0 40 40
 80 136 10.0 0
 196 216 40 38
+5000 3397 2158904668 6000
 1
 0
+1
