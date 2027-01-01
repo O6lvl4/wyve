@@ -269,7 +269,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     Contracts *n = [Contracts none];
     n.hasEffect = c.hasEffect; n.vectorizes = c.vectorizes; n.width = c.width; n.interleave = c.interleave; n.airborne = c.airborne; n.accel = c.accel; n.threads = c.threads;
     n.peak = c.peak; n.peakSize = c.peakSize; n.peakLine = c.peakLine; n.reassoc = c.reassoc; n.interrupts = c.interrupts; n.interrupt = c.interrupt; n.interruptAt = c.interruptAt;
-    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace; n.calls = c.calls;
+    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace; n.givesText = c.givesText; n.calls = c.calls;
     [n.contexts addObjectsFromArray:c.contexts]; [n.order addObjectsFromArray:c.order];
     [n.reads addObjectsFromArray:c.reads]; [n.writes addObjectsFromArray:c.writes]; [n.objects addObjectsFromArray:c.objects]; [n.seen addObjectsFromArray:c.seen];
     for (NamePair b in c.bounds) { [n.bounds addObject:b]; }
