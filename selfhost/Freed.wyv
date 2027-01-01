@@ -134,8 +134,9 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 @implementation Counts
 + (Counts *)of:(Val *)c
 {
-    if (c.kind != CmpVal || c.type != UInt64Number || c.op != Less) { return nil; }
-    Val *a = c.parts[0]; Counts *t = [[Counts alloc] init]; t.end = c.parts[1]; t.counter = @"";
+    if (c.kind != CmpVal || c.type != UInt64Number || (c.op != Less && c.op != LessEqual)) { return nil; }
+    // `i <= m` is `i < m + 1`: whether that fits is asked with the rest, before the loop
+    Val *a = c.parts[0]; Counts *t = [[Counts alloc] init]; t.end = c.op == Less ? c.parts[1] : [Val make:Add of:c.parts[1] and:[Val count:1]]; t.counter = @"";
     if (a.kind == BinVal && a.type == UInt64Number && (a.op == Add || a.op == WrapAdd)) {
         Val *k = a.parts[1];
         if (k.kind != LitVal || k.type != UInt64Number || k.bits >= 4294967296) { return nil; }
