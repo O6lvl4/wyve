@@ -8,7 +8,7 @@
 - (Card *)first;
 @end
 @implementation Card
-// what is assigned was read before this, or it is read after it, but never in between
+// what is assigned is read after this
 - (Card *)renamed { self.times += 1; self.name = [String stringWithFormat:@"renamed %d times, with a text that is longer", self.times]; return self; }
 - (Card *)first { return self; }
 @end
@@ -33,7 +33,7 @@ int main(void)
     a.name = @"from the first"; a.next.next.name = a.name; a.name = a.next.next.name; [Told of:a.next.next];
     // a call finds the place, and changes what is read
     Card *c = [[Card alloc] init]; c.name = @"short"; c.more = @"x";
-    [c renamed].more = c.name; Log(@"%d", c.times); BOOL isOne = [c.more isEqualToString:@"short"] || [c.more isEqualToString:c.name]; Log(@"%@ %lu", isOne ? @"whole" : @"broken", c.name.length);
+    [c renamed].more = c.name; Log(@"%d %@", c.times, c.more);
     [c first].name = c.more; BOOL isSame = [c.name isEqualToString:c.more]; Log(@"%@", isSame ? @"same" : @"other");
     // many of them, of many lengths
     Card *from = [[Card alloc] init]; Card *to = [[Card alloc] init]; UInteger all = 0;

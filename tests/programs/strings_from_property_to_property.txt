@@ -10,8 +10,7 @@
 [one] [] 3 0
 [one] [one] 3 3
 [from the first] [one] 14 3
-1
-whole 43
+1 renamed 1 times, with a text that is longer
 same
 94890
 == run 0 tests/strings_from_property_to_property.wyv
@@ -25,7 +24,6 @@ same
 [one] [] 3 0
 [one] [one] 3 3
 [from the first] [one] 14 3
-1
-whole 43
+1 renamed 1 times, with a text that is longer
 same
 94890

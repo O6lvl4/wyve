@@ -810,8 +810,8 @@
     if (p.by.length > 0) { return [Ways call:p.by selector:[Ways setterOf:p.name] with:@[[Things sure:to type:p.by], e]]; }
     Expr *at = [Things number:p.offset];
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
-    // of a string that another object has, or this one, one copy is enough: the old one goes after that. But the place to go to is found behind it, and
-    // a call there could change what is read
+    // of a string that another object has, or this one, one copy is enough: the old one goes after that. A call that finds the
+    // place to go to comes before this is read, and could change it otherwise. That order is not promised here, so with a call it is copied as before
     if (p.holds == TextSeat) { Expr *text = [Heap isCopiedText:e] && [Heap isOnlyRead:to] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; return [Things ask:@"giveAt:offset:string:" with:@[to, at, text]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"writeOwn%@:at:offset:", [Kind wordFor:p.number]];
     // where an address has 32 bits the check has to know which of the two the property is
