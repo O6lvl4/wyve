@@ -306,3 +306,13 @@ declare i8 @llvm.cttz.i8(i8, i1 immarg)
 declare <16 x i8> @llvm.aarch64.neon.addp.v16i8(<16 x i8>, <16 x i8>)
 ;;;; @llvm.aarch64.neon.umaxp.v16i8
 declare <16 x i8> @llvm.aarch64.neon.umaxp.v16i8(<16 x i8>, <16 x i8>)
+;;;; @pipe
+declare i32 @pipe(ptr)
+;;;; @fcntl
+declare i32 @fcntl(i32, i32, ...)
+;;;; @poll
+declare i32 @poll(ptr, i64, i32)
+;;;; @__error
+declare ptr @__error()
+;;;; @__errno_location
+declare ptr @__errno_location()

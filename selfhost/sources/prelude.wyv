@@ -77,6 +77,8 @@
 // Work that waits, by the numbers that stand for it: see `waits.rt`.
 @interface Wyve$Async
 + (Wyve$UInt64)sleepForTimeInterval:(double)seconds;
+// A file, by a thread that only does that. 0 reads it, 1 writes the text, 2 adds it at the end. Gives a byte that is 0, or 1 if it failed, and what was read.
++ (Wyve$UInt64)workOf:(Wyve$UInt64)kind path:(Wyve$String *)path text:(Wyve$String *)text;
 + (void)waitFor:(Wyve$UInt64)task;
 + (void)drop:(Wyve$UInt64)task;
 + (void)giveAt:(Wyve$UInt64)place string:(Wyve$String *)text;

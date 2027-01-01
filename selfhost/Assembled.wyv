@@ -538,6 +538,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (String *)placed:(String *)t;
 + (String *)held:(String *)t;
 - (String *)places;
+- (String *)waitsForFiles:(BOOL)prints;
 - (void)language:(Section *)q;
 - (void)system:(Section *)q;
 - (void)ends:(Section *)q;
@@ -665,11 +666,22 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     String *copy = @"some:\n  %c = call ptr @wyve_pool_copy("; String *moves = @"some:\n  %own = call i1 @wyve_pool_place_out(ptr %now)\n  br i1 %own, label %none, label %copy\ncopy:\n  %c = call ptr @wyve_pool_copy(";
     return [[t stringByReplacingOccurrencesOfString:copy withString:moves] stringByReplacingOccurrencesOfString:@"  store ptr %end, ptr %s\n" withString:own];
 }
+/// What the numbers for `open` are, and where C keeps its last error, goes by the system
+- (String *)waitsForFiles:(BOOL)prints
+{
+    String *t = [[self source:@"async_work.ll"] stringByReplacingOccurrencesOfString:@"FLUSH" withString:prints ? @"call void @wyve_out_flush()" : @""]; BOOL isMac = self.isMac;
+    t = [[t stringByReplacingOccurrencesOfString:@"ERRNO" withString:isMac ? @"__error" : @"__errno_location"] stringByReplacingOccurrencesOfString:@"i32 READ" withString:isMac ? @"i32 16777216" : @"i32 524288"];
+    return [[t stringByReplacingOccurrencesOfString:@"i32 ADD" withString:isMac ? @"i32 16777737" : @"i32 525377"] stringByReplacingOccurrencesOfString:@"i32 WRITE" withString:isMac ? @"i32 16778753" : @"i32 524865"];
+}
 - (void)language:(Section *)q
 {
     if ([self hasAny:@"wyve_async_"] || [self hasAny:@"Wyve$Async_"]) {
         String *t = [[self source:@"async.ll"] stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"];
+        // files for tasks: then to wait is to wait for those, too
+        BOOL works = [self has:@"Wyve$Async_workOf_path_text_"]; String *turn = @"  %jobs = load i64, ptr @wyve_work_busy\n  %no.jobs = icmp eq i64 %jobs, 0\n  br i1 %no.jobs, label %alone, label %files\nfiles:\n  call void @wyve_work_turn()\n  br label %ask\nalone:\n";
+        t = [t stringByReplacingOccurrencesOfString:@"WORK" withString:works ? turn : @""];
         [self add:[t stringByReplacingOccurrencesOfString:@"FLUSH" withString:q.prints ? @"call void @wyve_out_flush()" : @""]];
+        if (works) { [self add:[self waitsForFiles:q.prints]]; }
     }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
     if ([self hasAny:@"wyve_pool_"]) {
