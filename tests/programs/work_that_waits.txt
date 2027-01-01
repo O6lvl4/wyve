@@ -246,32 +246,6 @@ int main(void) { Async<P> *q = [T f:1]; await q; return 0; }
 -- gives
 error: this gives an `Async<int> *`, and not an `Async<P> *`
   --> @/a.wyv:19
-== check 3 a.wyv
-+ (int)plain:(int)n;
-@end
-@implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)plain:(int)n { return n; }
-@end
-int main(void) { BOOL c = YES; if (c && await [T f:1] == 1) { } return 0; }
--- gives
-unsupported: `await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It
-  --> @/a.wyv:19
-== check 3 a.wyv
-+ (int)plain:(int)n;
-@end
-@implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)plain:(int)n { return n; }
-@end
-int main(void) { while (await [T f:1] == 1) { } return 0; }
--- gives
-unsupported: `await` in the condition of a loop: call it in the loop, and leave with `break`. It
-  --> @/a.wyv:19
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end

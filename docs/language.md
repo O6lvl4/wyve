@@ -2061,8 +2061,8 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
 - **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
   that nobody waits for is an error, and it cannot be returned.
 - Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
-- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
-  after `&&`, `||` and `?`, and in a block, it is refused.
+- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
+  in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.

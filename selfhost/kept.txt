@@ -1841,9 +1841,8 @@ error: `q` may still be on its way: `await q` is what it gives
   --> @/a.wyv:19
 //////// small.txt 662 0
 5 3
-//////// small.txt 663 3
-unsupported: `await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It
-  --> @/a.wyv:19
+//////// small.txt 663 0
+
 //////// small.txt 664 0
 5 2
 //////// small.txt 665 0
@@ -15782,15 +15781,13 @@ error: this is there already: `await` is for what an `@async` method gives
 //////// aimed-waits.txt 10 1
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
-//////// aimed-waits.txt 11 3
-unsupported: `await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 11 0
+
 //////// aimed-waits.txt 12 3
 unsupported: `await` after `?`, where it may not be needed: use `if`. It
   --> @/a.wyv:29
-//////// aimed-waits.txt 13 3
-unsupported: `await` in the condition of a loop: call it in the loop, and leave with `break`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 13 0
+
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
   --> @/a.wyv:29

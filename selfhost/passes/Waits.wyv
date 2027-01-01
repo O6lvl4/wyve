@@ -54,8 +54,11 @@
 - (Expr *)text:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)number:(Number)n place:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)waited:(Expr *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+/// `a && await b`, and the same with `||`: what is on the right starts only if it is asked for.
+- (Expr *)either:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)expression:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)kept:(String *)what gives:(Sig *)s value:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)waiting:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (BOOL)record:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)i out:(MutableArray<Stmt *> *)out;
 - (void)returns:(Stmt *)s out:(MutableArray<Stmt *> *)out;
@@ -253,7 +256,7 @@
         return e;
     }
     if (e.kind == BinaryExpr && (e.op == And || e.op == Or)) {
-        if ([Waits hasAwait:e.parts[1]]) { [p unsupported:@"`await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It" line:line]; return e; }
+        if ([Waits hasAwait:e.parts[1]]) { return [self either:e line:line out:out]; }
     }
     if (e.kind == CondExpr) {
         if ([Waits hasAwait:e.parts[1]] || [Waits hasAwait:e.parts[2]]) { [p unsupported:@"`await` after `?`, where it may not be needed: use `if`. It" line:line]; return e; }
@@ -275,6 +278,38 @@
         if (to.kind == VarExpr && [to.name hasPrefix:@".got"]) { return [Ways variable:[to.name stringByAppendingString:e.selector]]; }
     }
     return [Ways rebuilt:e parts:parts];
+}
+- (Expr *)either:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *x = [self name:@".either"]; BOOL isAnd = e.op == And; [out addObject:[Stmt declare:BoolNumber name:x of:[Expr make:BoolExpr number:isAnd ? 0 : 1] line:line]];
+    // as an `if`, so that what the left side has asked is known on the right, as for a result
+    Stmt *when = [Stmt when:[self expression:e.parts[0] line:line out:out] line:line]; MutableArray<Stmt *> *then = isAnd ? when.body : when.other;
+    Expr *right = [self expression:e.parts[1] line:line out:then]; Stmt *isSo = [Stmt when:right line:line];
+    [isSo.body addObject:[Stmt set:x to:[Expr make:BoolExpr number:1] line:line]]; [isSo.other addObject:[Stmt set:x to:[Expr make:BoolExpr number:0] line:line]];
+    [then addObject:isSo]; [out addObject:when];
+    // and it stays known where this is asked: `if (r.ok && await …) { … r.value … }`. What calls nothing can be asked again.
+    Expr *all = [Ways variable:x]; MutableArray<Expr *> *left = [MutableArray array]; [left addObject:e.parts[0]];
+    while (left.count > 0) {
+        Expr *a = left[left.count - 1]; [left removeLastObject];
+        if (a.kind == BinaryExpr && a.op == e.op) { [left addObject:a.parts[0]]; [left addObject:a.parts[1]]; continue; }
+        if (![Bodies any:a is:^BOOL(Expr *p) { return p.kind == CallExpr || p.kind == SendExpr || p.kind == BlockExpr; }]) { all = [Expr make:e.op of:a and:all]; }
+    }
+    return all;
+}
+/// A loop that waits in its condition: each round waits first, and leaves if that is how it ends.
+- (void)waiting:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    UInteger line = s.line; UInteger known = [self.scope count]; Expr *test = s.exprs[0]; Stmt *round = [[Stmt make:WhileStmt name:@"" line:line] with:[Expr make:BoolExpr number:1]];
+    MutableArray<Stmt *> *step = [MutableArray array]; [step addObjectsFromArray:s.other]; MutableArray<Stmt *> *all = [MutableArray array];
+    if (s.kind == LoopStmt) {
+        // it asks for its end in each round, as in C
+        Expr *i = [Ways variable:s.name]; [all addObject:[Stmt declare:UInt64Number name:s.name of:[Expr make:IntExpr number:s.low] line:line]]; [self.scope add:s.name as:@""];
+        test = [Expr make:Less of:s.sub == 0 ? i : [Expr make:Add of:i and:[Expr make:IntExpr number:s.sub]] and:test];
+        [step addObject:[Stmt set:s.name to:[Expr make:Add of:i and:[Expr make:IntExpr number:1]] line:line]];
+    }
+    Stmt *ends = [Stmt when:[self expression:test line:line out:round.body] line:line]; [ends.other addObject:[Stmt leave:NO line:line]]; [round.body addObject:ends];
+    [self statements:s.body inside:self.open.count out:round.body]; [self statements:step inside:self.open.count out:round.other];
+    [self.scope forget:known]; [all addObject:round]; [out addObject:[Flow block:all line:line]];
 }
 /// The task: it does the same as the method for who waits at once, and then gives the values to who waits.
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out
@@ -349,7 +384,7 @@
         if (s.kind == LeaveStmt) { [self dropFrom:inside line:line out:out]; }
         if (s.kind == ReturnStmt) { [self returns:s out:out]; continue; }
         BOOL isLoop = s.kind == WhileStmt || s.kind == LoopStmt;
-        if (isLoop) { if ([Waits hasAwait:s.exprs[0]]) { [p unsupported:@"`await` in the condition of a loop: call it in the loop, and leave with `break`. It" line:line]; return; } }
+        if (isLoop) { if ([Waits hasAwait:s.exprs[0]]) { [self waiting:s out:out]; continue; } }
         Stmt *new = [Walk copy:s]; UInteger here = [scope count];
         for (Expr *e in s.exprs) { Expr *made = [self expression:e line:line out:out]; [new.exprs addObject:made]; }
         if (s.kind == LoopStmt) { [scope add:s.name as:@""]; }
