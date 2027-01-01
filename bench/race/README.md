@@ -49,7 +49,7 @@ Wyve took at most 1.01 times as long as either in any case that counts. For 0.15
 
 ## Did a change make it faster?
 
-    RATTLE=/path/to/rattle build/wyvec run bench/race/versus.wyv -- develop my-branch
+    build/wyvec run bench/race/versus.wyv -- develop my-branch
 
 This builds both and races them against each other in turns. Two runs of `speed.wyv` do not tell,
 unless they are on the same quiet machine. For Linux, start the workflow `versus`, which does it
