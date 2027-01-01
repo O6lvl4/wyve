@@ -1,0 +1,110 @@
+# A loop that makes a list or a dictionary longer gives back what its rounds made: all that can still be seen stays
+== run 0 a.wyv
+@interface Box : Object
+@property (strong) MutableArray<String *> *names;
+@property (copy) String *last;
+@property (weak) Box *other;
+@end
+@implementation Box
+@end
+@interface R
++ (String *)word:(UInteger)i;
++ (UInteger)leave:(UInteger)n at:(UInteger)stop;
++ (void)fill:(MutableArray<UInteger> *)xs upTo:(UInteger)n;
++ (UInteger)nested:(UInteger)n;
++ (UInteger)chars:(UInteger)n;
++ (UInteger)growing:(UInteger)n;
++ (UInteger)stepping:(UInteger)n;
+@end
+@implementation R
++ (String *)word:(UInteger)i { return [String stringWithFormat:@"word-%zu-%zu", i, i * 7919 % 1000]; }
+// left in the middle, after a list got longer
++ (UInteger)leave:(UInteger)n at:(UInteger)stop
+{
+    MutableArray<UInteger> *all = [MutableArray array];
+    for (UInteger i = 0; i < n; i++) {
+        String *w = [R word:i]; [all addObject:w.length + i];
+        if (i % 3 == 1) { continue; }
+        if (i == stop) { UInteger s = 0; for (UInteger x in all) { s += x; } return s + w.length; }
+        if (i == stop + 5000) { break; }
+        [all addObject:(UInteger)w[5]];
+    }
+    UInteger t = 0; for (UInteger x in all) { t += x; } return t;
+}
++ (void)fill:(MutableArray<UInteger> *)xs upTo:(UInteger)n { for (UInteger i = 0; i < n; i++) { String *w = [R word:i]; [xs addObject:w.length * 1000 + (UInteger)w[w.length - 1]]; } }
+// short loops in a long one, and a list of each round
++ (UInteger)nested:(UInteger)n
+{
+    MutableArray<UInteger> *all = [MutableArray array]; UInteger s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        MutableArray<UInteger> *own = [MutableArray array]; String *head = [R word:i];
+        for (UInteger k = 0; k < i % 9; k++) { String *w = [R word:i + k]; [own addObject:w.length]; [all addObject:(UInteger)w[w.length - 1] + (UInteger)head[5]]; }
+        for (UInteger x in own) { s += x; }
+        @autoreleasepool { String *w = [R word:i * 3]; [all addObject:w.length]; s += (UInteger)head[head.length - 1]; }
+    }
+    for (UInteger x in all) { s += x; } return s;
+}
+// bytes: a large place of its own, and large ones of each round
++ (UInteger)chars:(UInteger)n
+{
+    MutableArray<Byte> *all = [MutableArray array]; UInteger s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        MutableArray<Byte> *large = [MutableArray array]; for (UInteger k = 0; k < 40000; k++) { [large addObject:(Byte)((k + i) & 255)]; }
+        String *w = [R word:i]; for (UInteger k = 0; k < w.length; k++) { [all addObject:w[k]]; }
+        s += (UInteger)large[39999] + (UInteger)large[i];
+    }
+    for (Byte b in all) { s += (UInteger)b; } return s;
+}
+// two lists and a dictionary get longer by turns
++ (UInteger)growing:(UInteger)n
+{
+    MutableArray<UInteger> *a = [MutableArray array]; MutableArray<double> *b = [MutableArray array]; MutableDictionary<String *, UInteger> *d = [MutableDictionary dictionary];
+    for (UInteger i = 0; i < n; i++) {
+        String *w = [R word:i % 700]; d[w] += i;
+        if (i % 2 == 0) { [a addObject:w.length]; } else { [b addObject:(double)w.length / 2]; }
+        if (i % 500 == 499) { [a removeLastObject]; }
+    }
+    UInteger s = d.count + d[@"word-3-757"]; for (UInteger x in a) { s += x; } for (double x in b) { s += (UInteger)x; } return s;
+}
+// what the loop asks, and its step, make strings too
++ (UInteger)stepping:(UInteger)n
+{
+    MutableArray<UInteger> *all = [MutableArray array]; UInteger i = 0;
+    while ([[R word:i] length] < 20 && i < n) { String *w = [R word:i]; [all addObject:w.length]; i += 1; }
+    for (UInteger k = 0; k < n; k += [R word:k].length) { String *w = [R word:k]; [all addObject:(UInteger)w[5]]; }
+    UInteger s = 0; for (UInteger x in all) { s += x; } return s;
+}
+@end
+int main(void)
+{
+    Log(@"%zu %zu %zu", [R leave:20000 at:9999], [R leave:20000 at:12000], [R leave:3 at:9]);
+    MutableArray<UInteger> *xs = [MutableArray array]; [xs addObject:1]; [R fill:xs upTo:20000]; UInteger s = 0; for (UInteger x in xs) { s += x; } Log(@"%zu %zu", s, xs.count);
+    Log(@"%zu %zu %zu %zu", [R nested:3000], [R chars:60], [R growing:30000], [R stepping:9000]);
+    // strings that stay: in a list, in a dictionary, and in an object, from rounds long ago
+    MutableArray<String *> *names = [MutableArray array]; MutableDictionary<String *, String *> *by = [MutableDictionary dictionary]; Box *box = [[Box alloc] init]; box.names = [MutableArray array];
+    String *early = [R word:12345]; MutableString *text = [MutableString string];
+    for (UInteger i = 0; i < 9000; i++) {
+        String *w = [R word:i]; [names addObject:w]; if (i % 4 == 0) { by[w] = [w uppercaseString]; }
+        if (i % 5 == 0) { [box.names addObject:w]; box.last = w; }
+        if (i % 1000 == 0) { [text appendString:w]; }
+    }
+    BOOL all = YES; for (UInteger i = 0; i < 9000; i++) { if (![names[i] isEqualToString:[R word:i]]) { all = NO; } if (i % 4 == 0 && ![by[[R word:i]] isEqualToString:[[R word:i] uppercaseString]]) { all = NO; } }
+    for (UInteger i = 0; i < 1800; i++) { if (![box.names[i] isEqualToString:[R word:i * 5]]) { all = NO; } }
+    Log(@"%@ %@ %@ %@", all ? @"all there" : @"something is gone", early, box.last, text);
+    // a block, and when an object goes
+    MutableArray<UInteger> *got = [MutableArray array]; UInteger gone = 0; Box *stays = [[Box alloc] init];
+    for (UInteger i = 0; i < 6000; i++) {
+        String *w = [R word:i]; UInteger (^more)(UInteger) = ^(UInteger k) { return w.length + k; };
+        [got addObject:more(i)];
+        @autoreleasepool { Box *b = [[Box alloc] init]; b.last = w; stays.other = b; if (![stays.other.last isEqualToString:w]) { return 1; } }
+        if (stays.other == nil) { gone += 1; }
+    }
+    UInteger t = 0; for (UInteger x in got) { t += x; } Log(@"%zu %zu", t, gone);
+    return 0;
+}
+-- gives
+50476103 72580269 129
+267740001 20001
+1583099 55889 894668 153424
+all there word-12345-55 word-8995-405 word-0-0word-1000-0word-2000-0word-3000-0word-4000-0word-5000-0word-6000-0word-7000-0word-8000-0
+18073230 6000

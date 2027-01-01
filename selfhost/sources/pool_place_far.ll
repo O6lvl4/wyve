@@ -69,7 +69,7 @@ made:
   store atomic ptr @wyve_pool_leave_some, ptr @wyve_pool_leaver monotonic, align 8
   %cur.next = getelementptr i8, ptr %cur, i64 16
   store ptr %cur.next, ptr %s
-  %to = getelementptr i8, ptr %n, i64 64
+TELL  %to = getelementptr i8, ptr %n, i64 64
   call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %had, i1 false)
   ret ptr %to
 no:
