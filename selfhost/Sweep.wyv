@@ -396,8 +396,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         Distance *d = [Distance from:began by:by.bits]; d.isDown = NO;
         return d;
     }
-    // With a known number beside it: one that is taken away may go round, and is no place then. Only one, as with a second the first may go round and back
-    if ((at.op != Add && at.op != Sub && at.op != WrapSub) || ![Loop isKnown:k] || (a.kind == BinVal && (a.op == Add || a.op == Sub))) { return nil; }
+    // With a known number beside it, or one that stays and is taken away: that may go round, and is no place then. Only one, as with a second the first may go round and back
+    if ((at.op != Add && at.op != Sub && at.op != WrapSub) || (![Loop isKnown:k] && !(k.kind == VarVal && k.type == UInt64Number && at.op != Add)) || (a.kind == BinVal && (a.op == Add || a.op == Sub))) { return nil; }
     Distance *d = [Loop farFrom:a];
     if (!d) { return nil; }
     if (![Swept is:d.base word:@".began"]) { return nil; }

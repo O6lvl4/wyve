@@ -255,3 +255,12 @@ under: 0 wrong; many have no room, many lie together
 many: 0 wrong; many have no room, many lie together
 3
 without a jump
+== a table that is filled from places some steps away in it is the same for steps of every size, and stops where it has to
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/filled_by_steps.wyv" -o d.o; clang -O1 -w "$REPO/tests/filled_by_steps.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/filled_by_steps.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3

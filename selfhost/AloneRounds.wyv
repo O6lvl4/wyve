@@ -119,7 +119,7 @@
         if ([Telling isMark:c]) { [out addObject:c]; continue; }
         Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.kind == StoreCode ? @"#alone" : c.limit;
         for (Val *v in c.values) { [new.values addObject:[AloneRounds value:v]]; }
-        [new.body addObjectsFromArray:[AloneRounds marked:c.body]]; [out addObject:new];
+        [new.body addObjectsFromArray:[AloneRounds marked:c.body]]; [new.otherwise addObjectsFromArray:[AloneRounds marked:c.otherwise]]; [out addObject:new];
     }
     return out;
 }

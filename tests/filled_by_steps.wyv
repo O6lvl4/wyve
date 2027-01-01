@@ -1,0 +1,37 @@
+// Tables where each place is worked out of one some steps away in the same table.
+@interface Filled
+@bounds(out: m)
++ (void)down:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from;
+@bounds(out: m)
++ (void)above:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from;
+@bounds(out: m)
++ (void)up:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from;
+@bounds(out: m)
++ (void)ahead:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from;
+@bounds(out: m)
++ (void)both:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from;
+@end
+
+@implementation Filled
++ (void)down:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from
+{
+    if (w == 0) { return; }
+    for (UInteger j = from; j >= w; j--) { out[j] = MAX(out[j], out[j - w] + v); }
+}
++ (void)above:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from
+{
+    for (UInteger j = from; j > w; j--) { out[j] = MIN(out[j], out[j - w] - v); }
+}
++ (void)up:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from
+{
+    for (UInteger j = w; j < from; j++) { out[j] = out[j] + out[j - w]; }
+}
++ (void)ahead:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from
+{
+    for (UInteger j = 0; j < from; j++) { out[j] = out[w + j] - v; }
+}
++ (void)both:(int *)out size:(UInteger)m step:(UInteger)w value:(int)v from:(UInteger)from
+{
+    for (UInteger j = w; j < from; j++) { out[j] = MAX(out[w + j], out[j - w]) + v; }
+}
+@end
