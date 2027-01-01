@@ -802,6 +802,7 @@
     MutableArray<Code *> *longs = [MutableArray array];
     if (![Sweeping find:w longSumsIn:all into:longs]) { return nil; }
     for (Code *s in set) { if (s.type == UInt32Number && [Sweeping isSumAlone:s in:all from:from]) { [w.plain addObject:s.name]; } }
+    if (w.totals.count == 0) { for (Code *s in set) { if (s.type == IntNumber && ([Swept isOnly:Most of:s.name in:all] || [Swept isOnly:Least of:s.name in:all])) { [w.sought addObject:s.name]; } } }
     if (set.count == 1 && w.totals.count == 0 && longs.count == 0) { if ([Sweeping isBig:set[0] in:all from:from]) { w.big = set[0].name; } }
     MutableArray<Code *> *body = [w body:all brought:from];
     if (!body) { return nil; }
