@@ -1193,7 +1193,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"store %@ %%.%@%@.%@, ptr %%.%@.%zu.%@", ty, what, tag, x.name, what, c.level, x.name]];
         }
     }
-    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_open()", tag]];
+    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_%@()", tag, [c.name isEqualToString:@"turn"] ? @"again" : @"open"]];
     [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
 }
 - (String *)apart:(Val *)v

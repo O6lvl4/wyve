@@ -44,3 +44,22 @@ found:
   %far = phi i1 [ false, %each ], [ true, %more ]
   ret i1 %far
 }
+; The pool of such a loop once more, after it has closed. What a loop makes until the next time goes into one chunk, which stays: four small ones would go back
+; to the system and come again each time.
+define weak_odr hidden {ptr, ptr} @wyve_pool_again() nounwind noinline {
+  %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
+  %cur = load ptr, ptr %s
+  %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
+  %end = load ptr, ptr %s.end
+  %a = ptrtoint ptr %cur to i64
+  %b = ptrtoint ptr %end to i64
+  %left = sub i64 %b, %a
+  %few = icmp ult i64 %left, 327680
+  br i1 %few, label %more, label %open
+more:
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 0, i64 524288, i1 false)
+  br label %open
+open:
+  %m = call {ptr, ptr} @wyve_pool_open()
+  ret {ptr, ptr} %m
+}
