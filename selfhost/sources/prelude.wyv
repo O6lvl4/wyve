@@ -78,6 +78,11 @@
 @interface Wyve$Async
 + (Wyve$UInt64)sleepForTimeInterval:(double)seconds;
 + (void)waitFor:(Wyve$UInt64)task;
+// Many tasks that are one to who stops them
++ (Wyve$UInt64)group;
++ (void)add:(Wyve$UInt64)task to:(Wyve$UInt64)group;
++ (Wyve$UInteger)countOf:(Wyve$UInt64)group;
++ (Wyve$UInt64)at:(Wyve$UInteger)i of:(Wyve$UInt64)group;
 + (void)drop:(Wyve$UInt64)task;
 + (void)giveAt:(Wyve$UInt64)place string:(Wyve$String *)text;
 @bounds(into: count)

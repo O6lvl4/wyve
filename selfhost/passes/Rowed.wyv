@@ -384,6 +384,12 @@
         Row *r = [self at:e.name];
         if (!r) { return e; }
         if ([Rowed isCount:[e.name substringFromIndex:r.name.length]]) { return r.isView ? r.many : [Rowed count:[Rowed starts:r.name]]; }
+        // `g.lastObject.count` is `g[g.count - 1].count`, and `g.lastObject.lastObject` likewise
+        String *rest = [e.name substringFromIndex:r.name.length]; BOOL isFirst = [rest hasPrefix:@".firstObject."];
+        if (!r.isView && (isFirst || [rest hasPrefix:@".lastObject."])) {
+            Expr *nth = isFirst ? [Expr make:IntExpr number:0] : [Subscripts minus:[Rowed count:r.name] and:[Expr make:IntExpr number:1]];
+            return [self expression:[Rowed index:[r.name stringByAppendingString:[rest substringFromIndex:isFirst ? 12 : 11]] at:nth] line:line];
+        }
         return [self wrong:[String stringWithFormat:@"`%@` cannot be used like this: %@", r.name, r.isView ? [Rowed ofRow] : [Rowed ofRows]] line:line of:e];
     }
     if (e.kind == IndexExpr) { return [self index:e line:line]; }
@@ -395,6 +401,15 @@
         Row *r = [self whole:to.name]; BOOL isRow = NO;
         if (r) { isRow = !r.isView; }
         if (isRow) { return [Rowed index:[Rowed counts:r.name] at:[self expression:to.parts[0] line:line]]; }
+    }
+    // `[g[1] lastObject]` is `g[1].lastObject`, and `[g[1] objectAtIndex:j]` is `g[1][j]`
+    BOOL isEnd = e.parts.count == 1 && ([e.selector isEqualToString:@"firstObject"] || [e.selector isEqualToString:@"lastObject"]);
+    BOOL isNth = e.parts.count == 2 && [e.selector isEqualToString:@"objectAtIndex:"];
+    if (to.kind == IndexExpr && (isEnd || isNth) && ![Rowed isAt:to.parts[0]]) {
+        Row *r = [self whole:to.name]; BOOL isRow = NO;
+        if (r) { isRow = !r.isView; }
+        if (isRow && isEnd) { return [self index:[Rowed index:[String stringWithFormat:@"%@.%@", r.name, e.selector] at:to.parts[0]] line:line]; }
+        if (isRow) { return [self index:[Rowed index:r.name at:[[[Expr call:@"#at" selector:@""] with:to.parts[0]] with:e.parts[1]]] line:line]; }
     }
     Expr *new = [Expr send:e.selector to:[self expression:to line:line]]; [self arguments:e into:new line:line];
     return new;
