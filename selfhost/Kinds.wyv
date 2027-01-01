@@ -122,16 +122,20 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 /// The text of the interface with what is done with such an array
 - (String *)methods;
 /// Those of a dictionary with these for its values, made of `text`, which are those of a dictionary of objects. What it has nothing for is 0 or an empty string
-- (String *)keyed:(String *)text;
+- (String *)keyed:(String *)text by:(String *)key;
++ (String *)with:(String *)key in:(String *)text;
 @end
 
 /// Arrays and dictionaries that are objects, by the names that the parser gives them: `list$Node` is `MutableArray<Node *> *` and `kept$Node` an
 /// `Array`, `vals$int` and `fixv$int` are the same of numbers, strings and structs, and `dict$Node` and `dicf$Node` are dictionaries,
-/// whose values are numbers or strings in `keyv$int` and `keyw$int`. `keyv$$member` and `keyw$$member` are sets of strings, held as dictionaries of `BOOL`. Only a property of an object is one with numbers, strings or structs: a variable gets a copy.
+/// whose values are numbers or strings in `keyv$int` and `keyw$int`. `keyv$$member` and `keyw$$member` are sets of strings, held as dictionaries of `BOOL`.
+/// With numbers for keys these say so first: `keyv$int$by$Node`, `keyv$int$by$$member`. Only a property of an object is one with numbers, strings or structs: a variable gets a copy.
 @interface Rows
 /// What it holds; empty if it is none of these
 + (String *)heldBy:(String *)t;
 + (BOOL)isKeyed:(String *)t;
+/// The type of its keys if these are numbers, or an empty string
++ (String *)keyOf:(String *)t;
 + (BOOL)isSet:(String *)t;
 + (BOOL)hasValues:(String *)t;
 + (BOOL)doesChange:(String *)t;
@@ -146,22 +150,32 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 + (String *)heldBy:(String *)t
 {
     if (t.length < 5) { return @""; }
-    return [@[@"list$", @"kept$", @"vals$", @"fixv$", @"dict$", @"dicf$", @"keyv$", @"keyw$"] containsObject:[t substringToIndex:5]] ? [t substringFromIndex:5] : @"";
+    if (![@[@"list$", @"kept$", @"vals$", @"fixv$", @"dict$", @"dicf$", @"keyv$", @"keyw$"] containsObject:[t substringToIndex:5]]) { return @""; }
+    String *key = [Rows keyOf:t]; return [t substringFromIndex:key.length > 0 ? key.length + 9 : 5];
+}
++ (String *)keyOf:(String *)t
+{
+    if (![t hasPrefix:@"key"]) { return @""; }
+    for (UInteger i = 5; i + 4 <= t.length; i++) { if (t[i] == '$' && [[t substringFrom:i length:4] isEqualToString:@"$by$"]) { return [t substringFrom:5 length:i - 5]; } }
+    return @"";
 }
 + (BOOL)isKeyed:(String *)t { return [t hasPrefix:@"dict$"] || [t hasPrefix:@"dicf$"] || [t hasPrefix:@"keyv$"] || [t hasPrefix:@"keyw$"]; }
-+ (BOOL)isSet:(String *)t { return [t isEqualToString:@"keyv$$member"] || [t isEqualToString:@"keyw$$member"]; }
++ (BOOL)isSet:(String *)t { return [t hasPrefix:@"key"] && [t hasSuffix:@"$$member"]; }
 + (BOOL)hasValues:(String *)t { return [t hasPrefix:@"vals$"] || [t hasPrefix:@"fixv$"] || [t hasPrefix:@"keyv$"] || [t hasPrefix:@"keyw$"]; }
 + (BOOL)doesChange:(String *)t { return [t hasPrefix:@"list$"] || [t hasPrefix:@"vals$"] || [t hasPrefix:@"dict$"] || [t hasPrefix:@"keyv$"]; }
 + (String *)kind:(String *)t changes:(BOOL)changes
 {
     BOOL values = [Rows hasValues:t];
     String *start = [Rows isKeyed:t] ? (values ? (changes ? @"keyv$" : @"keyw$") : changes ? @"dict$" : @"dicf$") : values ? (changes ? @"vals$" : @"fixv$") : changes ? @"list$" : @"kept$";
-    return [start stringByAppendingString:[Rows heldBy:t]];
+    return [start stringByAppendingString:[t substringFromIndex:5]];
 }
 + (String *)methodsFor:(String *)t
 {
     BOOL keyed = [Rows isKeyed:t];
-    if ([Rows isSet:t]) { return @"Wyve$Keyed$BOOL"; }
+    if (keyed && [Rows hasValues:t]) {
+        String *key = [Rows keyOf:t]; String *of = [Rows isSet:t] ? @"BOOL" : [[Rows heldBy:t] stringByReplacingOccurrencesOfString:@"$" withString:@"_"];
+        return key.length > 0 ? [String stringWithFormat:@"Wyve$Keyed$%@_by_%@", key, of] : [@"Wyve$Keyed$" stringByAppendingString:of];
+    }
     if (![Rows hasValues:t]) { return keyed ? @"Wyve$Keyed" : @"Wyve$List"; }
     return [(keyed ? @"Wyve$Keyed$" : @"Wyve$List$") stringByAppendingString:[[Rows heldBy:t] stringByReplacingOccurrencesOfString:@"$" withString:@"_"]];
 }
@@ -216,11 +230,28 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     }
     return [all componentsJoinedByString:@" "];
 }
-- (String *)keyed:(String *)text
+/// What is written for strings as keys, for numbers of the type `key`
++ (String *)with:(String *)key in:(String *)text
+{
+    String *t = [text stringByReplacingOccurrencesOfString:@"(Wyve$String *)key" withString:[String stringWithFormat:@"(%@)key", key]];
+    t = [t stringByReplacingOccurrencesOfString:@"for (Wyve$String *k in" withString:[String stringWithFormat:@"for (%@ k in", key]];
+    t = [t stringByReplacingOccurrencesOfString:@"Dictionary<" withString:[String stringWithFormat:@"Dictionary<%@, ", key]];
+    for (String *s in @[@"Wyve$Array<", @"Set<"]) { t = [t stringByReplacingOccurrencesOfString:[s stringByAppendingString:@"Wyve$String *>"] withString:[String stringWithFormat:@"%@%@>", s, key]]; }
+    return t;
+}
+- (String *)keyed:(String *)text by:(String *)key
 {
     String *name = [self.name stringByReplacingOccurrencesOfString:@"$" withString:@"_"]; BOOL hasTexts = [self hasTexts]; BOOL isText = [self.name isEqualToString:@"Wyve$String"]; BOOL isBool = [self.name isEqualToString:@"BOOL"]; BOOL isOne = [self isOne];
-    String *of = isText ? @"Wyve$String *" : self.name; String *whose = [@"Wyve$Keyed$" stringByAppendingString:name]; String *values = [@"Wyve$List$" stringByAppendingString:name];
-    String *all = [text stringByReplacingOccurrencesOfString:@"Wyve$Keyed" withString:whose];
+    String *of = isText ? @"Wyve$String *" : self.name; String *whose = [Rows methodsFor:[String stringWithFormat:@"keyv$%@%@%@", key, key.length > 0 ? @"$by$" : @"", self.name]]; String *values = [@"Wyve$List$" stringByAppendingString:name];
+    String *all = text; Number n = [Numbers named:key];
+    if (key.length > 0) {
+        String *hash = @"Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); h = (h ^ (h >> 32)) & 0xFFFFFFFF;";
+        if (n == IntNumber || n == ByteNumber || n == UInt32Number) { hash = @"Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; h = h ^ (h >> 16);"; }
+        all = [all stringByReplacingOccurrencesOfString:@"HASH" withString:hash];
+        all = [all stringByReplacingOccurrencesOfString:@"Wyve$List$TYPE" withString:[@"Wyve$List$" stringByAppendingString:[key stringByReplacingOccurrencesOfString:@"$" withString:@"_"]]];
+        all = [all stringByReplacingOccurrencesOfString:@"TYPE" withString:key];
+    }
+    all = [all stringByReplacingOccurrencesOfString:@"Wyve$Keyed" withString:whose];
     // a value is moved as it is, and one whose key goes has nothing to give back but a string
     String *moves = hasTexts ? [String stringWithFormat:@"for (Wyve$UInt64 w = 0; w < %llu; w++) { [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:(i * %llu + w) * 8] at:values offset:(to * %llu + w) * 8]; }", self.size / 8, self.size / 8, self.size / 8]
         : @"[Wyve$List in:other at:to put:[Wyve$List in:other at:i]];";
@@ -268,8 +299,10 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     }
     MutableString *more = [MutableString string]; MutableString *bodies = [MutableString string];
     for (UInteger i = 0; i < heads.count; i++) { [more appendFormat:@"+ %@;\n", heads[i]]; [bodies appendFormat:@"+ %@ { %@ }\n", heads[i], does[i]]; }
+    String *says = [more copy]; String *is = [bodies copy];
+    if (key.length > 0) { says = [Element with:key in:says]; is = [Element with:key in:is]; }
     Array<String *> *halves = [all componentsSeparatedByString:@"\n@end\n"];
-    return [String stringWithFormat:@"%@\n%@@end\n%@\n%@@end\n", halves[0], [more copy], halves[1], [bodies copy]];
+    return [String stringWithFormat:@"%@\n%@@end\n%@\n%@@end\n", halves[0], says, halves[1], is];
 }
 - (String *)methods
 {

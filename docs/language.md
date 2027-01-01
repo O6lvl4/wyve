@@ -1219,7 +1219,10 @@ And so can sets of strings, `@property (strong) MutableSet<String *> *tags;`, wi
 The values can be structs, too, `@property (strong) MutableDictionary<String *, Player> *players;`, if these have nothing but numbers, strings and such structs in them.
 `game.players[name].score += 1`, `game.players[name].name = @"Ann"` and `[game.players[name] win]` change the one in the dictionary, and make it first if there is none.
 
-Not yet: dictionaries of arrays in an object, sets of numbers in an object, whole numbers as the keys of a dictionary that an object has, structs in an object, objects in a struct, and in an `@async` method.
+The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
+takes the place of one that goes.
+
+Not yet: dictionaries of arrays in an object, whole numbers as the keys of a dictionary of objects, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
