@@ -1,0 +1,43 @@
+// Two tasks have a pool each, and one of the pools ends while the other task still uses what it made. So nothing may go at once here: see `heap_at_once.ll`
+@interface Node : Object
+@property int k;
+@property (copy) String *name;
+@property (strong) Node *next;
+@end
+@implementation Node
+@end
+@interface Work
+@async + (int)long:(int)n;
+@async + (int)short:(int)n;
+@end
+@implementation Work
++ (int)long:(int)n
+{
+    int s = 0;
+    @autoreleasepool {
+        Node *a = [[Node alloc] init]; a.k = n; a.name = [String stringWithFormat:@"long %d", n];
+        a.next = [[Node alloc] init]; a.next.k = n * 2; a.next.name = @"next";
+        await [Async sleepForTimeInterval:0.02];
+        s = a.k + a.next.k + (int)a.name.length; Log(@"%@ %@ %d", a.name, a.next.name, a.next.k);
+    }
+    return s;
+}
++ (int)short:(int)n
+{
+    int s = 0;
+    for (int i = 0; i < 3; i++) {
+        @autoreleasepool {
+            Node *b = [[Node alloc] init]; b.k = 1000 + i; b.name = [String stringWithFormat:@"short %d", i];
+            await [Async sleepForTimeInterval:0.003]; s += b.k;
+        }
+        @autoreleasepool { Node *c = [[Node alloc] init]; c.k = -7; c.name = @"other"; s += c.k; }
+    }
+    return s;
+}
+@end
+int main(void)
+{
+    int s = 0;
+    @autoreleasepool { auto x = [Work short:1]; auto y = [Work long:5]; auto z = [Work short:2]; s = (await y) + (await x) + (await z); }
+    Log(@"%d", s); return 0;
+}

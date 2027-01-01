@@ -19,6 +19,9 @@
 ; One may be noted twice, or be another by then: whatever has no owner when a pool ends is seen by no variable, or it is held.
 %wyve.heap = type { ptr, i64, i64, [256 x %wyve.kind], ptr, i64, i64, i64, i64 }
 @wyve_heap = linkonce_odr thread_local global %wyve.heap zeroinitializer
+; The kinds that have a piece: how many, and which. Every part of a program notes them, whether there is a pool in that part or not: parts are compiled by
+; themselves, and one of them knows nothing of another.
+@wyve_heap_used = linkonce_odr thread_local global {i64, [256 x ptr]} zeroinitializer
 
 ; Its place among those. Libraries that were compiled apart may meet here, so it goes by what they have in common.
 define linkonce_odr ptr @wyve_heap_find(i64 %start, i64 %key) nounwind noinline cold {
@@ -62,7 +65,15 @@ define linkonce_odr void @wyve_heap_piece(ptr %k, i64 %size, i64 %strong) nounwi
   %k.more = getelementptr %wyve.kind, ptr %k, i64 0, i32 5
   %now = load ptr, ptr %k.piece
   %first = icmp eq ptr %now, null
-  br i1 %first, label %new, label %again
+  br i1 %first, label %use, label %again
+use:
+  %u = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap_used)
+  %u.many = load i64, ptr %u
+  %u.at = getelementptr {i64, [256 x ptr]}, ptr %u, i64 0, i32 1, i64 %u.many
+  store ptr %k, ptr %u.at
+  %u.more = add i64 %u.many, 1
+  store i64 %u.more, ptr %u
+  br label %new
 again:
   %now.free.at = getelementptr %wyve.piece, ptr %now, i64 0, i32 2
   %now.free = load ptr, ptr %now.free.at
@@ -76,6 +87,8 @@ next:
   %more.next.at = getelementptr %wyve.piece, ptr %more, i64 0, i32 5
   %more.next = load ptr, ptr %more.next.at
   store ptr %more.next, ptr %k.more
+  ; behind it, until it has free places again, is the one that was in use before
+  store ptr %now, ptr %more.next.at
   br label %take
 take:
   %t = phi ptr [ %now, %again ], [ %more, %next ]
@@ -138,6 +151,8 @@ fine:
   %end = getelementptr i8, ptr %o, i64 %bytes
   %p.end = getelementptr %wyve.piece, ptr %p, i64 0, i32 6
   store ptr %end, ptr %p.end
+  %p.before = getelementptr %wyve.piece, ptr %p, i64 0, i32 5
+  store ptr %now, ptr %p.before
   store ptr %p, ptr %k.piece
   store ptr %o, ptr %k.at
   store ptr %end, ptr %k.end

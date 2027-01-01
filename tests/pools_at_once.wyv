@@ -1,0 +1,37 @@
+// No pool here has an object in sight from before, so nothing is counted, and all that were made in one go at once at its end: with their strings, arrays and
+// weak references, in pools inside of pools, and where a round is left early. See `heap_at_once.ll`.
+@interface Leaf : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Leaf *> *under;
+@property (strong) MutableArray<int> *numbers;
+@property (weak) Leaf *over;
++ (Leaf *)make:(int)depth number:(int)n;
+- (int)sum;
+@end
+@implementation Leaf
++ (Leaf *)make:(int)depth number:(int)n
+{
+    Leaf *l = [[Leaf alloc] init]; l.name = [String stringWithFormat:@"leaf %d of %d", n, depth]; l.under = [MutableArray array]; l.numbers = [MutableArray array];
+    for (int i = 0; i < n % 7; i++) { [l.numbers addObject:i * n]; }
+    if (depth > 0) { for (int i = 0; i < 3; i++) { Leaf *c = [Leaf make:depth - 1 number:n + i]; c.over = l; [l.under addObject:c]; } }
+    return l;
+}
+- (int)sum
+{
+    int s = (int)self.name.length; for (int i in self.numbers) { s += i; } for (Leaf *c in self.under) { s += [c sum]; if (c.over == self) { s += 1; } }
+    return s;
+}
+@end
+@interface Inner
++ (int)nested:(int)n;
+@end
+@implementation Inner
++ (int)nested:(int)n { int s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { s += [[Leaf make:2 number:i] sum]; } if (s > 1000000) { s -= 1000000; } } return s; }
+@end
+int main(void)
+{
+    int total = 0;
+    for (int r = 0; r < 40; r++) { @autoreleasepool { total += [Inner nested:r % 5]; total += [[Leaf make:r % 7 number:r] sum]; total += [Inner nested:3]; if (r == 20) { continue; } total += [[Leaf make:1 number:2] sum]; } total = total % 1000003; }
+    // what it gives where each object is counted and goes by itself
+    Log(@"%d", total); return total == 294144 ? 0 : 1;
+}

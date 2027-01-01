@@ -28,6 +28,8 @@
 /// Is `g[0]` lent as well? Outside of blocks another pass does that.
 @property BOOL lendsRows;
 + (BOOL)isSingle:(String *)type;
+/// `[+int]` for an array in a dictionary and a row of strings, which have types of their own, if they can change. Another type as it is
++ (String *)row:(String *)type;
 - (String *)end:(String *)x ways:(UInteger)ways;
 - (Lent *)lent:(Expr *)e of:(String *)of place:(UInteger)place;
 - (Stmt *)borrow:(Lent *)l of:(String *)of as:(String *)t line:(UInteger)line out:(MutableArray<Stmt *> *)out;
@@ -38,6 +40,14 @@
 @end
 @implementation Lender
 + (BOOL)isSingle:(String *)type { return ![type hasPrefix:@"[]"] && ![type hasPrefix:@"dictionary "]; }
++ (String *)row:(String *)type
+{
+    for (String *start in @[@"Wyve$Group_", @"Wyve$Line_"]) {
+        if (![type hasPrefix:start]) { continue; }
+        String *of = [type substringFromIndex:start.length]; return [String stringWithFormat:@"[+%@]", [of isEqualToString:@"String"] ? @"Wyve$String" : of];
+    }
+    return type;
+}
 /// The type at the end of a way, which has so many subscripts. Empty: it does not have that many.
 - (String *)end:(String *)x ways:(UInteger)ways
 {
@@ -71,9 +81,9 @@
     String *head = [Walk head:x];
     BOOL isRow = head.length == x.length;
     if (isRow && !(self.lendsRows && l.ways.count == 1)) { return nil; }
-    String *type = [self end:x ways:l.ways.count]; l.head = head; l.path = isRow ? @"" : [x substringFromIndex:head.length + 1];
+    String *type = [self end:x ways:l.ways.count]; if (isRow) { type = [Lender row:type]; } l.head = head; l.path = isRow ? @"" : [x substringFromIndex:head.length + 1];
     BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"]; BOOL fits = NO;
-    if ([of isEqualToString:@"Wyve$String"]) { fits = isTexts; }
+    if ([of isEqualToString:@"Wyve$String"]) { fits = isTexts || [type isEqualToString:@"[+Wyve$String]"]; }
     else { fits = [type isEqualToString:[String stringWithFormat:@"[+%@]", of]] || [type isEqualToString:[@"[+" stringByAppendingString:of]]; }
     return fits ? l : nil;
 }
@@ -106,12 +116,12 @@
     if ((e.kind != CallExpr && e.kind != SendExpr) || ![e.selector hasPrefix:@"sort"]) { return nil; }
     Expr *to = e.kind == CallExpr ? [Ways variable:e.name] : e.parts[0]; String *x = to.name; UInteger many = 0;
     if (to.kind != VarExpr) { Way *w = [Ways of:to]; if (!w) { return nil; } x = w.name; many = w.subscripts.count; }
-    String *type = [self end:x ways:many]; BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
+    String *type = [self end:x ways:many]; if (self.lendsRows && ![x containsString:@"."]) { type = [Lender row:type]; } BOOL isTexts = [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
     if (!isTexts && ![type hasPrefix:@"[+"]) { return nil; }
     String *of = isTexts ? @"Wyve$String" : [Ways held:type]; Lent *l = [self lent:to of:of place:0];
     if (!l) { return nil; }
     // strings are put in order where they are
-    if (isTexts && [e.selector isEqualToString:@"sort"]) { return nil; }
+    if ([of isEqualToString:@"Wyve$String"] && [e.selector isEqualToString:@"sort"]) { return nil; }
     self.count += 1;
     String *t = [String stringWithFormat:@"lent$%llu", (UInt64)self.count]; Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line];
     Stmt *back = [self borrow:l of:of as:t line:line out:all.body];
