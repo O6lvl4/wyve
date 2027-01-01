@@ -1,0 +1,20 @@
+// Which of several that are the same to the block comes first is not promised, but it stays what it is: the one that lies first in the heap. And queues
+// of each length up to 30, in which the last children of a place are one, two, three or four.
+@interface Item : Struct
+@property int rank;
+@property int number;
+@end
+@implementation Item
+@end
+int main(void)
+{
+    UInt32 st = 9;
+    for (int n = 1; n <= 30; n++) {
+        PriorityQueue<Item> *q = [PriorityQueue priorityQueueWithComparator:^(Item a, Item b) { return a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0; }]; MutableString *said = [MutableString string];
+        for (int i = 0; i < n; i++) { st = st ^ (st << 13); st = st ^ (st >> 17); st = st ^ (st << 5); [q addObject:(Item){.rank = (int)(st % 4), .number = i}]; }
+        int before = 0;
+        while (q.count > 0) { Item x = [q removeFirstObject]; if (x.rank < before) { Log(@"wrong"); } before = x.rank; [said appendFormat:@" %d:%d", x.rank, x.number]; }
+        Log(@"%d%@", n, said);
+    }
+    return 0;
+}
