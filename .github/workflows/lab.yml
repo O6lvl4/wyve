@@ -14,5 +14,5 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo || echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1 | sed 's/^/row /'
           f=x86; m=-march=x86-64-v3; [ $(uname -m) = aarch64 ] && f=arm && m=-mcpu=native
-          b() { clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 $m -Wno-override-module -c -x ir $f.$1.ll -o s.o; clang -O3 -ffp-contract=off -fno-math-errno $m -w sm.c sm_m.c s.o -lm -o s && ./s $1; echo "row $1 size $(size -A s.o | awk '/^.text/{s+=$2} END{print s}') 0"; }
+          b() { for k in sm tw; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 $m -Wno-override-module -c -x ir $f.$k.$1.ll -o $k.o; done; clang -O3 -ffp-contract=off -fno-math-errno $m -w sm.c sm_m.c sm.o -lm -o s && ./s $1; clang -O2 -w tw_m.c tw.o -lm -o t && ./t $1; echo "row $1 size $(size -A sm.o tw.o | awk '/^.text/{s+=$2} END{print s}') 0"; }
           for u in before after before after; do b $u; done
