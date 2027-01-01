@@ -23,13 +23,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: counts-in-tables, path: wyve }
+        with: { ref: bytes-in-16-bits, path: wyve }
       - run: |
           grep -m1 'model name' /proc/cpuinfo || lscpu | grep -m1 'Model name'
           curl -fsSL "https://github.com/wyve-lang/wyve/releases/download/v0.8.1/wyvec-$NAME.tar.xz" | tar -xJ
           old="$PWD/wyvec-$NAME/wyvec"
           (cd wyve && mkdir -p out && "$old" run selfhost/scripts/build.wyv -- "$old" out/wyvec)
-          "$old" lib Often.wyv -o old.o && wyve/out/wyvec lib Often.wyv -o new.o
+          "$old" lib Shape.wyv -o old.o && wyve/out/wyvec lib Shape.wyv -o new.o
           objcopy --prefix-symbols=old_ old.o && objcopy --prefix-symbols=new_ new.o
           for v in old new; do for s in $(nm -u $v.o | awk '{print $2}'); do objcopy --redefine-sym "$s=${s#${v}_}" $v.o; done; done
-          clang -O2 race.c old.o new.o -o race && ./race
+          clang -O3 shapes.c old.o new.o -o shapes && ./shapes
