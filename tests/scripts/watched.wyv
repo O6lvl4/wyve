@@ -240,14 +240,16 @@
     // machine code to be looked at, and not to be run
     if ([words containsObject:@"-S"]) { MutableString *as = [MutableString stringWithString:@"clang"]; for (String *w in words) { [as appendFormat:@" %@", [Shell quoted:w]]; } return [Watch run:[as copy]]; }
     MutableString *line = [MutableString stringWithString:@"clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; BOOL isText = NO; String *to = @"";
+    for (UInteger i = 0; i + 1 < words.count; i++) { if ([words[i] isEqualToString:@"-o"]) { to = words[i + 1]; } }
     for (UInteger i = 0; i < words.count; i++) {
         String *w = words[i]; if ([w isEqualToString:@"-c"]) { compiles = YES; }
         // the linker is not called without us
         if ([w isEqualToString:@"-###"]) { return 1; }
-        if ([w isEqualToString:@"-o"] && i + 1 < words.count) { to = words[i + 1]; }
         if ([w hasSuffix:@".o"]) { [objects addObject:w]; }
         if ([w hasSuffix:@".ll"]) {
-            isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; MutableArray<String *> *missing = [MutableArray array];
+            isText = YES; String *text = [Programs read:w];
+            // the same text may be compiled to several files at once
+            w = [String stringWithFormat:@"%@.%zu.watched.ll", to.length > 0 ? to : w, i]; MutableArray<String *> *missing = [MutableArray array];
             String *watched = [PoolWatch watched:[PoolWatch tight:[PoolWatch apart:[Watch watched:text] missing:missing] missing:missing] missing:missing];
             if (missing.count > 0) { Log(@"watched pools: a function has changed, and its call has no line to go to: %@", [missing componentsJoinedByString:@"; "]); return 1; }
             if (![watched writeToFile:w]) { return 1; }
