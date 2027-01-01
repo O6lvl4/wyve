@@ -875,8 +875,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     Val *held = [Val make:MathVal type:f]; held.name = @"#held"; [held.parts addObject:x];
     return [Val from:f to:t of:held];
 }
-/// A whole number in a type that may be too small for it. How far it is from the least that fits, and how far that is from the most: one of these is below 0
-/// just if it does not fit.
+/// A whole number in a type that may be too small for it. What fits is from 0 to 2^k - 1, once the least is taken away from it, so all of them fit just if none has a
+/// higher bit: that is one `|` in each round, and one question at the end.
 - (Val *)calmFit:(Val *)e
 {
     Number t = e.type; Number to = e.to; BOOL isInt = t == IntNumber;
@@ -887,11 +887,18 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     x = [self named:t of:x]; UInt64 far = to == ByteNumber ? 255 : to == IntNumber ? 2147483647 : to == UInt32Number ? 4294967295 : INT64_MAX; Val *from = x;
     if (t == Int64Number && to == IntNumber) { from = [self named:t of:[Swept make:t op:WrapAdd of:x and:[Swept number:t is:2147483648]]]; far = 4294967295; }
     // what is not below 0 fits in a type without a sign that is as large, and the other way round
-    BOOL isAll = (isInt && to != ByteNumber) || to == Int64Number || to == UInt64Number || (t == UInt32Number && to == IntNumber);
-    Val *odd = isAll ? from : [Swept make:t op:BitOr of:from and:[Swept make:t op:WrapSub of:[Swept number:t is:far] and:from]]; self.notes += 1;
-    if (isInt) { self.note = YES; [self note:IntNumber name:@".note" with:odd]; } else { [self noted:t odd:odd]; }
+    if (isInt && to != ByteNumber) { far = 2147483647; }
+    if (t == UInt32Number && to != ByteNumber) { far = to == IntNumber ? 2147483647 : 4294967295; }
+    String *note = [String stringWithFormat:@".fits.%d.%llu", (int)t, far]; Val *most = [Swept number:t is:(isInt || t == UInt32Number ? 4294967295 : UINT64_MAX) ^ far]; Val *none = [Swept number:t is:0];
+    Code *start = [Code set:t name:note to:none]; self.notes += 1;
+    if (![self starts:start]) {
+        [self.starts addObject:start]; Val *high = [Swept make:t op:BitAnd of:[Val var:t name:note] and:most];
+        [self.ends addObject:[Swept when:[Val compare:t with:NotEqual of:high and:none] then:@[[Swept stop]] otherwise:@[]]];
+    }
+    [self note:t name:note with:from];
     // the mask changes nothing if it fits, and tells LLVM so
     BOOL isLess = !(t == Int64Number && to == IntNumber) && (to == ByteNumber || to == IntNumber || to == Int64Number || (to == UInt32Number && !isInt));
+    if (t == Int64Number && to == IntNumber) { x = [Swept make:t op:WrapSub of:[Swept make:t op:BitAnd of:from and:[Swept number:t is:far]] and:[Swept number:t is:2147483648]]; }
     return [Val from:t to:to of:isLess ? [Swept make:t op:BitAnd of:x and:[Swept number:t is:far]] : x];
 }
 - (BOOL)isRound:(Val *)e { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:self.i]; }

@@ -1,0 +1,98 @@
+# Conversions in loops to a type that may be too small: what fits is there, and what does not stops the program, wherever it is
+== run 0 a.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)bytes:(Byte *)p from:(const int *)q count:(UInteger)n;
+@bounds(p: n, q: n)
++ (void)ints:(int *)p from:(const Int64 *)q count:(UInteger)n;
+@bounds(p: n, q: n)
++ (void)plain:(UInt32 *)p from:(const UInt64 *)q count:(UInteger)n;
+@bounds(p: n)
++ (void)fill:(Byte *)p count:(UInteger)n by:(int)r;
+@end
+@implementation T
++ (void)bytes:(Byte *)p from:(const int *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (Byte)q[i]; } }
++ (void)ints:(int *)p from:(const Int64 *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (int)q[i]; } }
++ (void)plain:(UInt32 *)p from:(const UInt64 *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (UInt32)q[i]; } }
++ (void)fill:(Byte *)p count:(UInteger)n by:(int)r { for (UInteger i = 0; i < n; i++) { p[i] = (Byte)(((int)i + r) % 256); } }
+@end
+int main(void)
+{
+    int a[100]; Int64 b[100]; UInt64 c[100]; Byte x[100]; int y[100]; UInt32 z[100]; int wrong = 0;
+    for (int i = 0; i < 100; i++) { a[i] = i % 2 == 0 ? 255 - i : i; b[i] = i % 2 == 0 ? (Int64)-2147483648 + i : (Int64)2147483647 - i; c[i] = (UInt64)4294967295 - (UInt64)i; }
+    for (int n = 0; n <= 100; n++) {
+        [T bytes:x from:a count:(UInteger)n]; [T ints:y from:b count:(UInteger)n]; [T plain:z from:c count:(UInteger)n];
+        for (int i = 0; i < n; i++) { if ((int)x[i] != a[i] || (Int64)y[i] != b[i] || (UInt64)z[i] != c[i]) { wrong += 1; } }
+        [T fill:x count:(UInteger)n by:n * 7]; for (int i = 0; i < n; i++) { if ((int)x[i] != (i + n * 7) % 256) { wrong += 1; } }
+    }
+    Log(@"%d %d %d %u %d", wrong, y[0], y[1], z[0], (int)x[99]);
+    return 0;
+}
+-- gives
+0 -2147483648 2147483646 4294967295 31
+== run stops low.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)all:(Byte *)p from:(const int *)q count:(UInteger)n;
+@end
+@implementation T
++ (void)all:(Byte *)p from:(const int *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (Byte)q[i]; } }
+@end
+int main(void) { int a[64]; Byte b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[41] = -1; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops high.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)all:(Byte *)p from:(const int *)q count:(UInteger)n;
+@end
+@implementation T
++ (void)all:(Byte *)p from:(const int *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (Byte)q[i]; } }
+@end
+int main(void) { int a[64]; Byte b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[63] = 256; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops less.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)all:(int *)p from:(const Int64 *)q count:(UInteger)n;
+@end
+@implementation T
++ (void)all:(int *)p from:(const Int64 *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (int)q[i]; } }
+@end
+int main(void) { Int64 a[64]; int b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[0] = (Int64)-2147483649; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops more.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)all:(int *)p from:(const Int64 *)q count:(UInteger)n;
+@end
+@implementation T
++ (void)all:(int *)p from:(const Int64 *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (int)q[i]; } }
+@end
+int main(void) { Int64 a[64]; int b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[30] = 2147483648; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops wide.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)all:(UInt32 *)p from:(const UInt64 *)q count:(UInteger)n;
+@end
+@implementation T
++ (void)all:(UInt32 *)p from:(const UInt64 *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (UInt32)q[i]; } }
+@end
+int main(void) { UInt64 a[64]; UInt32 b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[17] = 4294967296; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops sign.wyv
+@interface T
+@bounds(p: n, q: n)
++ (void)all:(UInt64 *)p from:(const Int64 *)q count:(UInteger)n;
+@end
+@implementation T
++ (void)all:(UInt64 *)p from:(const Int64 *)q count:(UInteger)n { for (UInteger i = 0; i < n; i++) { p[i] = (UInt64)q[i]; } }
+@end
+int main(void) { Int64 a[64]; UInt64 b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[5] = -1; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
