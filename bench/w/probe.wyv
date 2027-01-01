@@ -1,0 +1,34 @@
+@interface Keeper : CLibrary
+@symbol("keep_it")
+@bounds(xs: n)
++ (void)keep:(const int *)xs count:(UInteger)n;
+@symbol("look_again")
++ (int)again:(int)far;
+@end
+@interface Probe
++ (int)read:(Array<int> *)xs at:(UInteger)i;
++ (void)write:(MutableArray<int> *)xs at:(UInteger)i;
++ (int)byte:(String *)s at:(UInteger)i;
++ (int)data:(Data *)d at:(UInteger)i;
+@end
+@implementation Probe
++ (int)read:(Array<int> *)xs at:(UInteger)i { return xs[i]; }
++ (void)write:(MutableArray<int> *)xs at:(UInteger)i { xs[i] = 7; }
++ (int)byte:(String *)s at:(UInteger)i { return (int)s[i]; }
++ (int)data:(Data *)d at:(UInteger)i { return (int)d.bytes[i]; }
+@end
+int main(void)
+{
+    Array<String *> *a = ProcessInfo.arguments; int kind = a[1].intValue; int n = 10 + a.count > 50 ? 1 : 0; n = (int)a.count + 8; int r = 0;
+    MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; }
+    Array<int> *fixed = [xs copy]; MutableArray<int> *own = [xs mutableCopy];
+    if (kind == 0) { r = [Probe read:fixed at:fixed.count - 1]; }
+    if (kind == 1) { MutableArray<int> *g = [MutableArray array]; while (g.count < 1024) { [g addObject:(int)g.count]; } [Probe write:g at:g.count - 1]; r = g[0] + own[0]; }
+    if (kind == 2) { String *s = [String stringWithFormat:@"number %d of them", n]; r = [Probe byte:s at:s.length - 1]; }
+    if (kind == 3) { String *s = [String stringWithFormat:@"bytes %d of it", n]; Data *d = [s dataUsingEncoding:UTF8StringEncoding]; r = [Probe data:d at:d.length - 1]; }
+    if (kind == 4) { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < 1000; i++) { d[i * 7] = i; } for (int i = 0; i < 1000; i++) { if ([d containsKey:i * 7]) { r += 1; } } }
+    if (kind == 5) { MutableSet<int> *d = [MutableSet set]; for (int i = 0; i < 1000; i++) { [d addObject:i * 7]; } for (int i = 0; i < 1000; i++) { if ([d containsObject:i * 7]) { r += 1; } } }
+    if (kind == 6) { MutableArray<int> *g = [MutableArray array]; while (g.count < 1024) { [g addObject:(int)g.count]; } r = [Probe read:g at:g.count - 1]; }
+    if (kind == 7) { @autoreleasepool { Array<int> *gone = [xs copy]; [Keeper keep:gone count:gone.count]; } r = [Keeper again:0]; }
+    Log(@"%d: %d", kind, r); return 0;
+}

@@ -15,18 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {ref: "6d1ba6d3d1c2bc1127dc0744502b3b0deb4e0174", path: src}
+        with: {ref: "05ad61880b34fa89eea86a8ec1becb30919b9a4c", path: src}
       - run: |
           set +e
           mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec")
-          W=$PWD/wyvec; cd bench/asan
-          $W exe d.wyv -o plain && echo "Z plain: $(./plain)"
-          for c in "" native; do
-            WYVE_CPU=$c $W build d.wyv -o d.ll; echo "Z the method: $(grep -oE '^define [^(]*D_all[^(]*\(' d.ll | head -2 | tr '\n' ' ')"; sed -E '/^define /s/ \{$/ sanitize_address {/' d.ll > s.ll; echo "Z functions looked at: $(grep -c 'sanitize_address {' s.ll) of $(grep -c '^define ' s.ll)"
-            m=; [ "$c$(uname -m)" = nativex86_64 ] && m=-march=native; [ "$c$(uname -m)" = nativeaarch64 ] && m=-mcpu=native
-            clang -O1 -g $m -Wno-override-module -fsanitize=address main.c s.ll -lm -lpthread -o san && { ASAN_OPTIONS=detect_leaks=0 ./san > o 2>&1; e=$?; echo "Z sanitized '$c': exit $e: $(head -c 600 o | tr '\n' '~')"; }
-            for far in 8 64 1024 4096 16384; do sed -E "s/(%v = load <8 x i32>, ptr )%s, align 4/%bad = getelementptr i32, ptr %s, i64 $far\n  \1%bad, align 4/" s.ll > w.ll; grep -c '%bad = getelementptr' w.ll
-              clang -O1 $m -Wno-override-module -fsanitize=address main.c w.ll -lm -lpthread -o bad; clang -O1 $m -Wno-override-module main.c w.ll -lm -lpthread -o loose
-              ASAN_OPTIONS=detect_leaks=0 timeout 20 ./bad > o 2>&1; e=$?; timeout 20 ./loose > o2 2>&1; u=$?; echo "Z $far slots too far, looked at: exit $e $(grep -m1 ERROR o | cut -c1-90) | not looked at: exit $u $(head -c 80 o2 | tr '\n' ' ')"; done
-          done
+          W=$PWD/wyvec; export WATCHED_BOOK=$PWD/src/tests/watched_heap.c WYVE_CACHE= MIS=$PWD/bench/w WATCHED=$PWD/watched; $W exe src/tests/scripts/watched.wyv -o watched || exit 1
+          cd bench/w; chmod +x mis.sh; clang -O1 -g -fsanitize=address -c keep.c -o keep.o
+          for far in 0 1 8 4096; do export FAR=$far; WYVE_CLANG=$PWD/mis.sh $W exe probe.wyv -o p > o 2>&1 || { echo "Z $far not made: $(head -c 900 o | tr '\n' '~')"; continue; }
+            for k in 0 1 2 3 4 5 6 7; do ASAN_OPTIONS=detect_leaks=0 timeout 30 ./p $k > o 2>&1; e=$?; echo "Z far $far kind $k: exit $e $(grep -m1 -oE 'AddressSanitizer: [a-z-]+|watched heap.*' o) $(grep -m1 -oE '(READ|WRITE) of size [0-9]+' o) $(grep -m1 -E '^[0-9]: ' o)"; done; done
