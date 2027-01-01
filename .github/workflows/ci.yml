@@ -197,18 +197,30 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
+  # What is made for the Arm of servers alone: the order and the equality of strings. It builds its own compiler, as that of `itself` is for x86.
+  arm:
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/generations.sh linux-arm64 bin
+      - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "strings at the edge"
+      - run: bin/wyvec run tests/ordered_strings.wyv && bin/wyvec run tests/ordered_strings.wyv --release && bin/wyvec oracle tests/compare.wyv
+
   # One name for all of them, which passed.sh looks for. It has another one where some were left out, and the branch
   # that this goes into has not passed them either: then they still have to run on develop.
   all-tests:
     name: ${{ needs.asked.outputs.whole == 'false' && 'all-tests, in part' || 'all-tests' }}
-    needs: [asked, part, steps, race, bare, wasi, kept, itself]
+    needs: [asked, part, steps, race, bare, wasi, arm, kept, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.asked.result }} ${{ needs.asked.outputs.passed }} ${{ needs.asked.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
-            "success false false success success success success success success success") ;;
-            "success false true skipped skipped skipped skipped skipped success success") echo "Only that it builds itself, and the small programs." ;;
-            "success true "*" skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.asked.result }} ${{ needs.asked.outputs.passed }} ${{ needs.asked.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.arm.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
+            "success false false success success success success success success success success") ;;
+            "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only that it builds itself, and the small programs." ;;
+            "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
