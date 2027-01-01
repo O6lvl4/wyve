@@ -302,3 +302,7 @@ declare <8 x i32> @llvm.umax.v8i32(<8 x i32>, <8 x i32>)
 declare i1 @llvm.vector.reduce.or.v8i1(<8 x i1>)
 ;;;; @llvm.cttz.i8
 declare i8 @llvm.cttz.i8(i8, i1 immarg)
+;;;; @llvm.aarch64.neon.addp.v16i8
+declare <16 x i8> @llvm.aarch64.neon.addp.v16i8(<16 x i8>, <16 x i8>)
+;;;; @llvm.aarch64.neon.umaxp.v16i8
+declare <16 x i8> @llvm.aarch64.neon.umaxp.v16i8(<16 x i8>, <16 x i8>)
