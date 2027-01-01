@@ -12,10 +12,9 @@ define internal i64 @wyve_eight(ptr nocapture readonly %s, i64 %w) nounwind alwa
   %l2 = insertelement <8 x i32> poison, i32 %l1, i64 0
   %l3 = shufflevector <8 x i32> %l2, <8 x i32> poison, <8 x i32> zeroinitializer
   %far = xor <8 x i32> %v, %h3
-  %over = or <8 x i32> %far, %l3
-  %same = icmp eq <8 x i32> %over, %l3
-  %n = and <8 x i32> %v, %l3
-  %some = select <8 x i1> %same, <8 x i32> %n, <8 x i32> zeroinitializer
+  ; with the same bits above, nothing but the number is left
+  %same = icmp ule <8 x i32> %far, %l3
+  %some = select <8 x i1> %same, <8 x i32> %far, <8 x i32> zeroinitializer
   %k = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> %some)
   %z = zext i32 %k to i64
   %lp = getelementptr inbounds i32, ptr %s, i64 7

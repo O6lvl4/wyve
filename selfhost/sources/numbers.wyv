@@ -162,10 +162,15 @@
     Wyve$UInteger at = (hole + 1) & last;
     while (slots[at] != 0) {
         Wyve$UInt32 v = slots[at];
-        Wyve$UInteger n = v & last;
-        // the last key has the number `k` already, but still stands where it was
-        Wyve$UInt64 o = [Wyve$NumbersTYPE hash:keys[n == k ? count - 1 : n]];
-        if (((at + room - (o & last & 0xFFFFFFFFFFFFFFF8)) & last) >= ((at + room - hole) & last)) {
+        // one of the same eight as the hole does; of others, the hash says it
+        BOOL moves = at / 8 == hole / 8;
+        if (!moves) {
+            // the last key has the number `k` already, but still stands where it was
+            Wyve$UInteger n = v & last;
+            Wyve$UInt64 o = [Wyve$NumbersTYPE hash:keys[n == k ? count - 1 : n]];
+            moves = ((at + room - (o & last & 0xFFFFFFFFFFFFFFF8)) & last) >= ((at + room - hole) & last);
+        }
+        if (moves) {
             slots[hole] = v;
             hole = at;
         }
@@ -178,8 +183,8 @@
 + (Wyve$UInteger)where:(Wyve$UInt32)whole in:(const Wyve$UInt32 *)slots from:(Wyve$UInteger)at room:(Wyve$UInteger)room
 {
     if (at + 7 >= room) { return 8; }
-    Wyve$UInteger p = 8;
-    for (Wyve$UInteger i = 0; i < 8; i++) { p = slots[at + i] == whole ? i : p; }
+    Wyve$UInt32 p = 8;
+    for (Wyve$UInt32 i = 0; i < 8; i++) { p = slots[at + (Wyve$UInteger)i] == whole ? i : p; }
     return p;
 }
 // Which of the eight from `at` on belongs to the eight from `hole` on, or to others before them, or 8. Number `k` is that of the last key.
@@ -191,10 +196,9 @@
     Wyve$UInteger p = 8;
     for (Wyve$UInteger i = 0; i < 8; i++) {
         Wyve$UInt32 v = slots[at + i];
-        if (v == 0) { return p; }
         Wyve$UInteger n = v & last;
         Wyve$UInt64 o = [Wyve$NumbersTYPE hash:keys[n == k ? count - 1 : n]];
-        if (((at + room - (o & last & 0xFFFFFFFFFFFFFFF8)) & last) >= far) { return i; }
+        p = v != 0 && ((at + room - (o & last & 0xFFFFFFFFFFFFFFF8)) & last) >= far ? i : p;
     }
     return p;
 }
