@@ -7,8 +7,8 @@ static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);retu
 #define N 200000
 static unsigned char xs[N];
 // the value goes from step to step, as in collatz
-__attribute__((noinline)) long jump_chain(const unsigned char*x,long n){long s=12345;for(long i=0;i<n;i++){if(__builtin_expect_with_probability(x[i]&1,1,0.5)){if(s>=LIM)__builtin_trap();s=s*3+1;__asm__ volatile("");}else{s=(s>>1)+7;__asm__ volatile("");}}return s;}
-__attribute__((noinline)) long both_chain(const unsigned char*x,long n){long s=12345;for(long i=0;i<n;i++){long o=x[i]&1;if(__builtin_expect((s&-o)>=LIM,0))__builtin_trap();long a=s*3+1,b=(s>>1)+7;s=__builtin_unpredictable(o)?a:b;}return s;}
+__attribute__((noinline)) long jump_chain(const unsigned char*x,long n){long s=12345;for(long i=0;i<n;i++){if(__builtin_expect_with_probability(x[i]&1,1,0.5)){if(s>=LIM)__builtin_trap();s=s*3+1;__asm__ volatile("");}else{s=(s>>2)+7;__asm__ volatile("");}}return s;}
+__attribute__((noinline)) long both_chain(const unsigned char*x,long n){long s=12345;for(long i=0;i<n;i++){long o=x[i]&1;if(__builtin_expect((s&-o)>=LIM,0))__builtin_trap();long a=s*3+1,b=(s>>2)+7;s=__builtin_unpredictable(o)?a:b;}return s;}
 // the value does not: each is added to a sum
 __attribute__((noinline)) long jump_sum(const unsigned char*x,long n){long s=0;for(long i=0;i<n;i++){long v=x[i]*1000l+i;if(__builtin_expect_with_probability(x[i]&1,1,0.5)){if(v>=LIM)__builtin_trap();s+=v*3+1;__asm__ volatile("");}else{s+=v>>1;__asm__ volatile("");}}return s;}
 __attribute__((noinline)) long both_sum(const unsigned char*x,long n){long s=0;for(long i=0;i<n;i++){long v=x[i]*1000l+i,o=x[i]&1;if(__builtin_expect((v&-o)>=LIM,0))__builtin_trap();long a=v*3+1,b=v>>1;s+=__builtin_unpredictable(o)?a:b;__asm__ volatile("");}return s;}
