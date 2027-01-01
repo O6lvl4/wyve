@@ -206,6 +206,29 @@ int main(void) {
 }
 -- gives
 0
+== run 0 beside.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Q : Object <Shape>
+@end
+@implementation Q
+- (int)side { return 1; }
+@end
+@interface N : Object
+@property int k;
+@end
+@implementation N
+@end
+int main(void) {
+    // an array of any of a protocol beside it
+    MutableArray<id<Shape>> *s = [MutableArray array]; [s addObject:[[Q alloc] init]]; Log(@"%d", [s[0] side]);
+    MutableArray<N *> *w = [MutableArray array]; for (int i = 0; i < 3; i++) { N *n = [[N alloc] init]; n.k = -i; [w addObject:n]; }
+    [w sortUsingComparator:^(N *x, N *y) { return x.k - y.k; }]; Log(@"%d %d", w[0].k, w[2].k); return 0;
+}
+-- gives
+1
+-2 0
 == exe 90MB 0 many.wyv
 @interface Node : Object
 @property int k;

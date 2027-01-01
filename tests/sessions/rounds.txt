@@ -199,3 +199,12 @@ plain: many, some left out, 0 wrong
 under: many, some left out, 0 wrong
 many: many, some left out, 0 wrong
 3
+== numbers that go up and down by little give the same in each way, and stop where they do not fit
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/numbers_that_drift.wyv" -o d.o; clang -O1 -w "$REPO/tests/numbers_that_drift.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/numbers_that_drift.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: many, 0 wrong; 400 have to stop, 0 go on
+pairs: many, 0 wrong; 400 have to stop, 0 go on
+plain: many, 0 wrong; 400 have to stop, 0 go on
+under: many, 0 wrong; 400 have to stop, 0 go on
+many: many, 0 wrong; 400 have to stop, 0 go on
+3
