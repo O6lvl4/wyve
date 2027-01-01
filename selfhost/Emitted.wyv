@@ -814,7 +814,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)part:(Code *)c;
 - (void)note:(String *)what;
 /// What LLVM is told of an element of an array, after a load or store: it is never where a number of an object is, as no array can be had of those. So such
-/// a number can stay in a register while a loop fills an array. All else may be anywhere: what a list of an object holds is read as an array, too.
+/// a number can stay in a register while a loop fills an array. The same is said of a call that only finds room for elements. All else may be anywhere: what a list of an object holds is read as an array, too.
 - (String *)kindOfPlace;
 /// The same for a number of an object
 + (String *)kindOfOwn;
@@ -1128,7 +1128,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag];
             [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:n and:[String stringWithFormat:@"%zu", [self elementBytes:c.name type:c.type]] tag:[tag stringByAppendingString:@"y"]];
             String *base = [self.homes base:c.name]; BOOL isEmpty = [Emitted startsEmpty:base in:self.f];
-            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc%@(i64 %%.y%@)", tag, isEmpty ? @"_raw" : @"", tag]];
+            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc%@(i64 %%.y%@)%@", tag, isEmpty ? @"_raw" : @"", tag, [self kindOfPlace]]];
             [self keep:base start:[@"%.d" stringByAppendingString:tag] length:n];
             break;
         }
@@ -1138,7 +1138,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag]; String *n = [Spelled length:c.limit]; String *m = [Spelled length:c.other]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%%.y%@ = add i64 %@, %@", tag, n, m]];
             [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.y%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
-            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc_raw(i64 %%.y%@)", tag, tag]];
+            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc_raw(i64 %%.y%@)%@", tag, tag, [self kindOfPlace]]];
             [self line:[String stringWithFormat:@"%%.e%@ = getelementptr inbounds i8, ptr %%.d%@, i64 %@", tag, tag, n]];
             [self line:[String stringWithFormat:@"call void @llvm.memcpy.p0.p0.i64(ptr %%.d%@, ptr %%%@, i64 %@, i1 false)", tag, c.of, n]];
             [self line:[String stringWithFormat:@"call void @llvm.memcpy.p0.p0.i64(ptr %%.e%@, ptr %%%@, i64 %@, i1 false)", tag, c.with, m]];
@@ -1175,7 +1175,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.w%@ = icmp eq ptr %%.f%@, null", tag, tag]]; [self guard:[@"%.w" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"w"]];
     [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:[@"%.n" stringByAppendingString:tag] and:[String stringWithFormat:@"%zu", bytes] tag:[tag stringByAppendingString:@"y"]];
     [self line:[String stringWithFormat:@"%%.g%@ = mul i64 %%.h%@, %zu", tag, tag, bytes]];
-    [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false"]];
+    [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)%@", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false", [self kindOfPlace]]];
     [self keep:base start:[@"%.d" stringByAppendingString:tag] length:[@"%.n" stringByAppendingString:tag]];
 }
 - (void)open:(Code *)c

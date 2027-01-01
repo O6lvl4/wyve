@@ -155,7 +155,7 @@ plain: no
 3
 $ # what fits 32 bits is divided there with vectors of 32 bytes, and on every other machine in 64: here the one takes the place of the other
 > export WYVE_CACHE=0; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -oE 'call i64 @wyve_near_[su]rem\(' a.ll | wc -l | tr -d ' '; if grep -qF '@wyve_near_srem_short(i64 %a' a.ll; then echo "0 wrong, enough of both"; exit; fi
-> sed -E 's/(define internal i64 @wyve_near_[su]rem)\(/\1_long(/; s/rem\(i64 /rem_short(i64 /g' a.ll > s.ll; cat "$REPO/rattle/wyve/src/sources/near_rem_short.ll" >> s.ll; clang -O1 -w "$f.c" -x ir s.ll -o s; ./s
+> sed -E 's/(define internal i64 @wyve_near_[su]rem)\(/\1_long(/; s/rem\(i64 /rem_short(i64 /g' a.ll > s.ll; cat "$REPO/selfhost/sources/near_rem_short.ll" >> s.ll; clang -O1 -w "$f.c" -x ir s.ll -o s; ./s
 8
 0 wrong, enough of both
 == arrays that are filled
@@ -646,11 +646,13 @@ stopped
 9 198 0 6
 == numbers of objects in loops
 $ # a loop that fills an array keeps the number in a register: LLVM knows that no array has it. Nothing is said of what a list holds
-> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A6 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A6 'define.*Heap_readInt32' a.ll | grep -c tbaa || true
+> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A6 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A6 'define.*Heap_readInt32' a.ll | grep -c tbaa; sed -n '/^define.*@Fill_add/,/^}/p' a.ll | grep -c 'wyve_pool_stretch(.*tbaa'
 1 99 1669077128 1000
 559 40 2
 0 40 40
 80 136 10.0 0
 196 216 40 38
+5000 3397 2158904668 6000
 1
 0
+1
