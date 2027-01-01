@@ -6,6 +6,7 @@
 #import "Typed.wyv"
 #import "Spans.wyv"
 #import "Sweep.wyv"
+#import "Looping.wyv"
 #import "Threads.wyv"
 
 /// There are `many` from `at` on, of `length` in all
@@ -27,6 +28,8 @@
 /// The place `i` of `n` without a question, if it is one of those; or `nil`
 - (Val *)place:(Val *)i of:(String *)n known:(Learnt *)known holds:(BOOL)holds;
 - (BOOL)isAt:(Val *)e;
+/// Does `at` go on by one? Such rounds look at nearly the same elements, which other passes know from the form that they have
+- (BOOL)goesByOne:(Array<Code *> *)all;
 - (Val *)value:(Val *)e known:(Learnt *)known holds:(BOOL)holds;
 @end
 @implementation Stride
@@ -62,7 +65,7 @@
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
         Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
         MutableArray<Code *> *body = [Stride walked:c.body fixed:fixed]; Stride *r = nil;
-        if (c.kind == WhileCode) { r = [Stride of:c.values[0]]; if (r && ![fixed containsObject:r.length]) { r = nil; } }
+        if (c.kind == WhileCode) { r = [Stride of:c.values[0]]; if (r && (![fixed containsObject:r.length] || [r goesByOne:body])) { r = nil; } }
         if (r) { Learnt *known = [[Learnt alloc] init]; [r codes:body known:known holds:YES into:new.body]; } else { [new.body addObjectsFromArray:body]; }
         [new.otherwise addObjectsFromArray:[Stride walked:c.otherwise fixed:fixed]]; [out addObject:new];
     }
@@ -73,6 +76,16 @@
     if (e.kind == BinVal && e.type == UInt64Number && e.op == Add) { [Stride summands:e.parts[0] into:out]; [Stride summands:e.parts[1] into:out]; } else { [out addObject:e]; }
 }
 - (BOOL)isAt:(Val *)e { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:self.at]; }
+- (BOOL)goesByOne:(Array<Code *> *)all
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:all into:each];
+    for (Code *c in each) {
+        if (c.kind != SetCode || c.type != UInt64Number || ![c.name isEqualToString:self.at]) { continue; }
+        Val *e = c.values[0]; if (e.kind != BinVal || e.type != UInt64Number || e.op != Add) { continue; }
+        if (e.parts[0].kind == VarVal && [e.parts[0].name isEqualToString:self.at] && e.parts[1].kind == LitVal && e.parts[1].bits == 1) { return YES; }
+    }
+    return NO;
+}
 - (BOOL)forget:(Array<Code *> *)all known:(Learnt *)known holds:(BOOL)holds
 {
     MutableArray<Typed> *set = [MutableArray array]; [Turns sets:all into:set]; BOOL still = holds;

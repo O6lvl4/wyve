@@ -27,12 +27,22 @@ fn walked(s: &Code, fixed: &[String]) -> Code {
         Code::While(c, b) => {
             let b = walked(b, fixed);
             Code::While(c.clone(), Box::new(match chunk_of(c) {
-                Some(r) if fixed.contains(&r.n) => r.code(&b, &mut Ranges::new(), &mut true),
+                Some(r) if fixed.contains(&r.n) && !by_one(&b, &r.at) => r.code(&b, &mut Ranges::new(), &mut true),
                 _ => b,
             }))
         }
         s => s.clone(),
     }
+}
+
+/// Does `at` go on by one? Such rounds look at nearly the same elements, which other passes know from the form that they have.
+fn by_one(s: &Code, at: &str) -> bool {
+    let mut any = false;
+    s.each(&mut |s| any = any || match s {
+        Code::Set(WORD, x, Val::Bin(WORD, Op::Add, a, b)) => x == at && matches!((&**a, &**b), (Val::Var(_, y), Val::Lit(_, 1)) if y == at),
+        _ => false,
+    });
+    any
 }
 
 /// There are `many` from `at` on, of `n` in all.
