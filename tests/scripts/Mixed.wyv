@@ -59,7 +59,7 @@
     String *own = [String stringWithFormat:@"S%zu", seed]; String *t = text;
     for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder", @"Node", @"Top", @"Walks"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
     t = [t stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:[String stringWithFormat:@"@interface %@Run‹¦ : NSObject›\n+ (void)go;\n@end\n@implementation %@Run\n+ (void)go { @autoreleasepool {\n    Log(@\"seed %zu\");", own, own, seed]];
-    return [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} }\n@end"];
+    return [t stringByReplacingOccurrencesOfString:@"\n} return 0; }" withString:@"\n} }\n@end"];
 }
 /// What stands before the one in Objective-C
 + (String *)names
