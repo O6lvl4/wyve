@@ -228,3 +228,77 @@ int main(void) { MutableArray<id<S>> *xs = [MutableArray array]; A *a = [[A allo
 -- gives
 unsupported: `containsObject:` where `A` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object
   --> @/a.wyv:11
+== run 0 b.wyv
+// only a type says what is equal, and the protocol does not: each answer is that of Objective-C
+@protocol Shape
+- (int)size;
+@end
+@interface Sq : Object <Shape>
+@property int n;
+@end
+@implementation Sq
+- (int)size { return self.n; }
+- (BOOL)isEqual:(id<Shape>)o { return self.n == [o size]; }
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)size { return self.r; }
+@end
+@interface T
++ (id<Shape>)sq:(int)n;
+@end
+@implementation T
++ (id<Shape>)sq:(int)n { Sq *s = [[Sq alloc] init]; s.n = n; return s; }
+@end
+int main(void)
+{
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        Log(@"%d %d %d", [xs containsObject:q], [xs containsObject:r], [xs containsObject:m]);
+    }
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        Log(@"%zu %zu %zu", [[xs indexOfObject:q] valueOr:99], [[xs indexOfObject:r] valueOr:99], [[xs indexOfObject:m] valueOr:99]);
+    }
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        [xs removeObject:q]; Log(@"%zu", xs.count); [xs removeObject:r]; Log(@"%zu", xs.count); [xs removeObject:m]; Log(@"%zu", xs.count);
+    }
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        Log(@"%d", [xs isEqualToArray:ys]); [ys removeObjectAtIndex:3]; Log(@"%d", [xs isEqualToArray:ys]);
+    }
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        [ys removeObjectAtIndex:2]; [xs removeObjectsInArray:ys]; Log(@"%zu", xs.count);
+    }
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        [xs removeObjectsInArray:@[r]]; Log(@"%zu", xs.count);
+    }
+    {
+        MutableArray<id<Shape>> *xs = [MutableArray array]; Ci *c = [[Ci alloc] init]; c.r = 2; [xs addObject:[T sq:1]]; [xs addObject:c]; [xs addObject:[T sq:2]]; [xs addObject:[T sq:1]];
+        MutableArray<id<Shape>> *ys = [MutableArray array]; [ys addObject:[T sq:1]]; [ys addObject:c]; [ys addObject:[T sq:2]]; [ys addObject:[T sq:1]]; id<Shape> q = [T sq:1]; id<Shape> r = [T sq:2]; id<Shape> m = [T sq:7];
+        Log(@"%d %d %d", [q isEqual:xs[0]], [q isEqual:r], [r isEqual:c]);
+    }
+    return 0;
+}
+-- gives
+1 1 0
+0 1 99
+2
+0
+0
+1
+0
+1
+3
+1 0 1

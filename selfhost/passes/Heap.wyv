@@ -3528,7 +3528,9 @@
     [s appendFormat:@"%@\n{\nif (others == nil) { return NO; }\nif (all.count != others.count) { return NO; }\nfor (Wyve$UInteger i = 0; i < all.count; i++) {\nif (i >= others.count) { return NO; }\n", same];
     [s appendFormat:@"%@ *x = all[i];\n%@ *y = others[i];\nif (!(x == y%@)) { return NO; }\n}\nreturn YES;\n}\n", of, of, each];
     [s appendFormat:@"%@\n{\nif (others == nil) { return; }\nfor (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1]; BOOL gone = NO;\n", all, of];
-    [s appendFormat:@"for (%@ *y in others) { if (y == x%@) { gone = YES; break; } }\nif (gone && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n", of, each];
+    // with one to take out, Foundation asks what is in the array that changes, and with more of them these. Objects of two types may answer differently.
+    String *either = asks ? @" || (others.count == 1 ? [x isEqual:y] : [y isEqual:x])" : @"";
+    [s appendFormat:@"for (%@ *y in others) { if (y == x%@) { gone = YES; break; } }\nif (gone && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n", of, either];
     if (places) {
         [s appendFormat:@"%@\n{\nif (one == nil) { return (Wyve$Result_UInteger){1}; }\nfor (Wyve$UInteger i = 0; i < all.count; i++) {\n%@ *x = all[i];\n", index, of];
         [s appendFormat:@"if (x == one%@) { return (Wyve$Result_UInteger){0, i}; }\n}\nreturn (Wyve$Result_UInteger){1};\n}\n", ask];
