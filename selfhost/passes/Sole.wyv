@@ -44,6 +44,8 @@
 @implementation Sole
 + (void)run:(Flat *)p
 {
+    // A pool that is put in here can be one that a program must not have there: that is an error, and then all is read again. That time everything stays as it was written.
+    if (p.readsAll) { return; }
     BOOL isThere = NO; for (Named *n in p.interfaces) { if ([n.name isEqualToString:@"JSONWhole"]) { isThere = YES; } } if (!isThere) { return; }
     Sole *o = [[Sole alloc] init]; o.program = p; o.makers = [MutableSet set]; if (![o isPlain]) { return; }
     for (Named *n in p.implementations) {
