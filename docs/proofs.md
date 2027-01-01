@@ -63,7 +63,8 @@ The tests in [`tests/scripts`](../tests/scripts) run programs and refuse wrong o
 - That `[x addObject:]` and `x[i]` on such an array become the right statements.
 - Callers in other languages: `restrict` is true, `@bounds` and `@limit` are kept, and every
   `UInt64` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
-- The machine's stack, which has a limit. If memory for a buffer runs out, the
+- The machine's stack, which has a limit. With a system, a program that goes too deep is stopped by the page behind the stack: each page of a
+  frame is touched in turn (LLVM's `probe-stack`). With `--bare` and in WebAssembly there is no such page. If memory for a buffer runs out, the
   program traps.
 - That output is collected and written in order, and that the system passes it on. Nothing is said about the output of a run that traps or
   never ends.
