@@ -49,6 +49,8 @@
 /// Variables that are known here to leave no rest when divided by a power of two, and that power
 @property (strong) MutableArray<Typed> *even;
 @property (strong) MutableArray<UInt64> *powers;
+/// See `AtOnce`
+@property BOOL isShort;
 - (instancetype)init;
 - (Val *)named:(Number)t value:(Val *)v;
 - (Val *)yes:(Val *)v;
@@ -81,8 +83,10 @@
 /// Whether the inner loop asks apart if there is another round and if a number did not fit. That is faster on Arm, and on x86 one question
 /// for both is: there it takes vectors several steps to become one number.
 @property BOOL isApart;
+/// Whether `x * 3 + 1` and halves of even numbers are written shorter. An x86 without AVX2 is slower with that, and keeps each step as it is written
+@property BOOL isShort;
 /// The function with eight rounds at once where that can be, or `nil`, and then why not is in `out`
-+ (Fun *)of:(Fun *)f apart:(BOOL)apart why:(MutableArray<String *> *)out;
++ (Fun *)of:(Fun *)f apart:(BOOL)apart short:(BOOL)isShort why:(MutableArray<String *> *)out;
 /// How many loops are taken eight rounds at once
 + (UInteger)many:(Array<Code *> *)all;
 /// Does a round of the eight work out products of two numbers with 64 bits?
@@ -188,8 +192,10 @@
         Val *a = [self value:v.parts[0] on:on]; Val *x = [self named:UInt64Number value:a]; UInt64 most = v.to == IntNumber ? 2147483647 : 4294967295; [self limit:x by:Greater bits:most on:on];
         return [AtOnce convert:[Swept make:UInt64Number op:BitAnd of:x and:[Val count:most]] from:UInt64Number to:v.to];
     }
-    Val *quick = [self line:v on:on]; if (!quick) { quick = [self halved:v]; }
-    if (quick) { return quick; }
+    if (self.isShort) {
+        Val *quick = [self line:v on:on]; if (!quick) { quick = [self halved:v]; }
+        if (quick) { return quick; }
+    }
     Val *new = [Swept bare:v];
     for (Val *p in v.parts) { Val *q = [self value:p on:on]; [new.parts addObject:q]; }
     if (v.kind != BinVal || ![AtOnce isWhole:v.type] || (v.op != Add && v.op != Sub && v.op != Mul)) { return new; }
@@ -554,7 +560,7 @@
     LaneUses *a = [[LaneUses alloc] init]; [a codes:before]; LaneUses *z = [[LaneUses alloc] init]; [z codes:after]; LaneUses *b = [AtOnce inRound:round test:test];
     MutableArray<Code *> *known = [a.set mutableCopy]; [known addObject:[Code set:s.type name:@".v.i" to:own]];
     // what a round of the inner loop needs, what each has of its own when that starts, and what stays as it is for one that is done
-    MutableArray<Code *> *inner = [MutableArray array]; MutableArray<Code *> *held = [MutableArray array]; OneLane *lane = [[OneLane alloc] init]; lane.mask = UInt32Number;
+    MutableArray<Code *> *inner = [MutableArray array]; MutableArray<Code *> *held = [MutableArray array]; OneLane *lane = [[OneLane alloc] init]; lane.mask = UInt32Number; lane.isShort = self.isShort;
     for (Code *x in known) {
         BOOL isRound = [x.name isEqualToString:@".v.i"]; BOOL isAfter = [z.first containsObject:x.name] || [others containsObject:x.name]; BOOL isInner = [b.first containsObject:x.name] || ([b sets:x.name] && isAfter);
         if (isInner) { [inner addObject:x]; }
@@ -586,13 +592,15 @@
     // the marks are 0 here in any case, as the loop ends where they are not. But LLVM does not see that, and each round had to wait for the one before
     [rounds addObject:fine]; [rounds addObject:off]; [AtOnce each:lane.out into:rounds];
     Val *isBad = [Val compare:m with:NotEqual of:self.isApart ? bad : any and:none];
+    // whether `.v.any` is 1, but not with `==`: LLVM is told that two numbers are seldom equal, and here they are in nearly every round
+    Val *goes = self.isApart ? [Val compare:m with:NotEqual of:any and:none] : [Val compare:m with:Less of:[Swept make:m op:WrapSub of:any and:one] and:one];
     if (self.isApart) { Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop]; }
     // after it, one after the other
     MutableArray<Code *> *rest = [MutableArray array]; for (Code *x in held) { if ([lane.kept containsObject:x.name]) { [rest addObject:[AtOnce get:x.name type:x.type]]; } }
     [rest addObjectsFromArray:after]; [rest addObject:next]; Code *noRoom = [Code set:UInt64Number name:@".v.room" to:[Val count:0]]; Code *more = [Code when:[Val compare:s.type with:s.op of:i and:s.end]];
     [more.body addObject:[Code set:UInt64Number name:@".v.room" to:[Val make:WrapSub of:[AtOnce unsigned:s.end type:s.type] and:[AtOnce unsigned:i type:s.type]]]];
     MutableArray<Code *> *block = [MutableArray array]; [block addObject:start]; [AtOnce each:first into:block]; [block addObject:fine]; [block addObject:[Code set:m name:@".v.any" to:one]];
-    [block addObject:[Swept repeat:[Val compare:m with:Equal of:any and:one] body:rounds]]; Code *end = [Code when:isBad]; [end.body addObject:noRoom]; [end.otherwise addObject:start]; [AtOnce each:rest into:end.otherwise];
+    [block addObject:[Swept repeat:goes body:rounds]]; Code *end = [Code when:isBad]; [end.body addObject:noRoom]; [end.otherwise addObject:start]; [AtOnce each:rest into:end.otherwise];
     [end.otherwise addObject:[Code set:s.type name:s.i to:[Swept make:s.type op:WrapAdd of:i and:[Val lit:s.type bits:8]]]]; [end.otherwise addObject:noRoom]; [end.otherwise addObject:more]; [block addObject:end];
     for (Code *x in held) { [self buffer:x.name type:x.type]; }
     [self buffer:@".v.on" type:m]; [out addObject:noRoom]; [out addObject:more]; [out addObject:[Swept repeat:[Val compare:UInt64Number with:GreaterEqual of:[Swept word:@".v.room"] and:[Val count:8]] body:block]]; [out addObject:c];
@@ -615,9 +623,9 @@
     }
     return out;
 }
-+ (Fun *)of:(Fun *)f apart:(BOOL)apart why:(MutableArray<String *> *)out
++ (Fun *)of:(Fun *)f apart:(BOOL)apart short:(BOOL)isShort why:(MutableArray<String *> *)out
 {
-    AtOnce *l = [[AtOnce alloc] init]; l.f = f; l.isApart = apart; l.why = @""; l.buffers = [MutableArray array]; MutableArray<Code *> *body = [l walked:f.body];
+    AtOnce *l = [[AtOnce alloc] init]; l.f = f; l.isApart = apart; l.isShort = isShort; l.why = @""; l.buffers = [MutableArray array]; MutableArray<Code *> *body = [l walked:f.body];
     if (l.buffers.count == 0) { [out addObject:l.why.length > 0 ? l.why : @"there is no loop with another inside it"]; return nil; }
     Fun *g = [f copied]; g.body = body; [g.buffers addObjectsFromArray:l.buffers]; return g;
 }
