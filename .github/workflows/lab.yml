@@ -8,9 +8,15 @@ jobs:
   lab:
     strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04-arm]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          for v in own2 own3; do clang -O3 -w -Wno-override-module $v.ll sl.c -o $v && ./$v $v; done
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1; clang -O3 -w -c sl.c -o sl.o
+          F="-mllvm -aarch64-select-opt=false"
+          clang -O3 -w -Wno-override-module -c own3.ll -o a.o; clang -O3 -w -Wno-override-module $F -c own3.ll -o b.o; for v in a b; do clang sl.o $v.o -o $v; ./$v $v; done
+          gh release download v0.9.0 -R wyve-lang/wyve -p "wyvec-linux-arm64.tar.xz"; tar xf wyvec-linux-arm64.tar.xz; W=$PWD/$(find wyvec-linux-arm64 -name wyvec -type f)
+          git clone -q https://github.com/wyve-lang/wyve src; cd src; git checkout -q 526567ec5a0962c82d343a857e4a02fb640c9f72; mkdir -p build; "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec; export WYVE_CACHE= WYVEC=$PWD/build/wyvec
+          printf '#!/bin/sh\nexec clang -mllvm -aarch64-select-opt=false "$@"\n' > flagged.sh; chmod +x flagged.sh; ./flagged.sh --version | head -1
+          for go in 1 2; do build/wyvec run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/plain /'; WYVE_CLANG=$PWD/flagged.sh build/wyvec run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/flagged /'; done
