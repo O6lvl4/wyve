@@ -1,0 +1,393 @@
+# arrays of objects in order by a comparator: what is equal keeps its order, and `sortedArrayUsingComparator:` leaves the array as it is
+== run 0 sort.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int at;
+@property (copy) String *name;
+- (BOOL)isBefore:(Node *)o;
+@end
+@implementation Node
+- (int)side { return self.k; }
+- (BOOL)isBefore:(Node *)o { return self.k < o.k; }
+@end
+@interface Sq : Object <Shape>
+@property int s;
+@end
+@implementation Sq
+- (int)side { return self.s * 2; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<Node *> *all;
+@property int way;
+- (void)order;
+@end
+@implementation Box
+- (void)order { [self.all sortUsingComparator:^(Node *a, Node *b) { return self.way * (a.k - b.k); }]; }
+@end
+@interface R
++ (void)show:(Array<Node *> *)v;
+@end
+@implementation R
++ (void)show:(Array<Node *> *)v { for (Node *n in v) { Print(@"%d/%d ", n.k, n.at); } Print(@"\n"); }
+@end
+@interface All
++ (void)run0;
++ (void)run1;
++ (void)run2;
++ (void)run3;
++ (void)run4;
++ (void)run5;
++ (void)run6;
++ (void)run7;
++ (void)run8;
++ (void)run9;
++ (void)run10;
++ (void)run11;
++ (void)run12;
++ (void)run13;
++ (void)run14;
+@end
+@implementation All
++ (void)run0
+{
+    // number
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }]; [R show:v];
+}
++ (void)run1
+{
+    // if
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^(Node *a, Node *b) { if (a.k == b.k) { return b.at - a.at; } return a.k < b.k ? 1 : -1; }]; [R show:v];
+}
++ (void)run2
+{
+    // typed result
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^ComparisonResult(Node *a, Node *b) { if (a.k != b.k) { return a.k < b.k ? OrderedAscending : OrderedDescending; } return OrderedSame; }]; [R show:v];
+}
++ (void)run3
+{
+    // by string
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^(Node *a, Node *b) { return [a.name compare:b.name]; }]; [R show:v];
+}
++ (void)run4
+{
+    // typed by string
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^ComparisonResult(Node *a, Node *b) { return [a.name compare:b.name]; }]; [R show:v];
+}
++ (void)run5
+{
+    // method
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^(Node *a, Node *b) { return [a isBefore:b] ? -1 : [b isBefore:a] ? 1 : 0; }]; [R show:v];
+}
++ (void)run6
+{
+    // captures
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    int w = -1; Node *z = v[1]; [v sortUsingComparator:^(Node *a, Node *b) { return w * (a.k - b.k) * (z.k + 1); }]; [R show:v];
+}
++ (void)run7
+{
+    // named block
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    int (^by)(Node *, Node *) = ^(Node *a, Node *b) { return a.k - b.k; }; [v sortUsingComparator:by]; [R show:v];
+}
++ (void)run8
+{
+    // a property
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    Box *b = [[Box alloc] init]; b.all = v; [b.all sortUsingComparator:^(Node *x, Node *y) { return x.k - y.k; }]; [R show:v];
+}
++ (void)run9
+{
+    // in a method, self
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    Box *b = [[Box alloc] init]; b.all = v; b.way = -1; [b order]; [R show:v];
+}
++ (void)run10
+{
+    // sorted copy
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    Array<Node *> *u = [v sortedArrayUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }]; [R show:u]; [R show:v];
+}
++ (void)run11
+{
+    // sorted copy of a property
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    Box *b = [[Box alloc] init]; b.all = v; Array<Node *> *u = [b.all sortedArrayUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }]; [R show:u];
+}
++ (void)run12
+{
+    // sorted in a loop
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    for (Node *n in [v sortedArrayUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }]) { Print(@"%d ", n.k); } Print(@"\n");
+}
++ (void)run13
+{
+    // sorted for a property
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    Box *b = [[Box alloc] init]; b.all = [[v sortedArrayUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }] mutableCopy]; [R show:b.all];
+}
++ (void)run14
+{
+    // none and one
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    MutableArray<Node *> *e = [MutableArray array]; [e sortUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }]; [e addObject:v[0]]; [e sortUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }]; [R show:e];
+}
+@end
+int main(void) { @autoreleasepool { [All run0]; [All run1]; [All run2]; [All run3]; [All run4]; [All run5]; [All run6]; [All run7]; [All run8]; [All run9]; [All run10]; [All run11]; [All run12]; [All run13]; [All run14]; } return 0; }
+-- gives
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+2/4 2/1 1/5 1/2 0/6 0/3 0/0 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+2/1 2/4 1/2 1/5 0/0 0/3 0/6 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+2/1 2/4 1/2 1/5 0/0 0/3 0/6 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0/0 2/1 1/2 0/3 2/4 1/5 0/6 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0 0 0 1 1 2 2 
+0/0 0/3 0/6 1/2 1/5 2/1 2/4 
+0/0 
+== run 0 lengths.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int at;
+@property (copy) String *name;
+- (BOOL)isBefore:(Node *)o;
+@end
+@implementation Node
+- (int)side { return self.k; }
+- (BOOL)isBefore:(Node *)o { return self.k < o.k; }
+@end
+@interface Sq : Object <Shape>
+@property int s;
+@end
+@implementation Sq
+- (int)side { return self.s * 2; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<Node *> *all;
+@property int way;
+- (void)order;
+@end
+@implementation Box
+- (void)order { [self.all sortUsingComparator:^(Node *a, Node *b) { return self.way * (a.k - b.k); }]; }
+@end
+@interface R
++ (void)show:(Array<Node *> *)v;
+@end
+@implementation R
++ (void)show:(Array<Node *> *)v { for (Node *n in v) { Print(@"%d/%d ", n.k, n.at); } Print(@"\n"); }
+@end
+int main(void) {
+    UInt64 r = 7; int bad = 0;
+    for (int n = 0; n < 70; n++) { @autoreleasepool {
+        MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < n; i++) { r = (r * 1103515245 + 12345) % 2147483648; Node *x = [[Node alloc] init]; x.k = (int)(r / 65536 % 9); x.at = i; [v addObject:x]; }
+        Array<Node *> *u = [v sortedArrayUsingComparator:^(Node *a, Node *b) { return b.k - a.k; }]; for (int i = 0; i < n; i++) { if (v[i].at != i) { bad += 1; } }
+        [v sortUsingComparator:^(Node *a, Node *b) { return b.k - a.k; }]; if (v.count != (UInteger)n || ![v isEqualToArray:u]) { bad += 1; }
+        for (int i = 1; i < n; i++) { if (v[i - 1].k < v[i].k || (v[i - 1].k == v[i].k && v[i - 1].at > v[i].at)) { bad += 1; } }
+    } }
+    Log(@"%d", bad); return 0;
+}
+-- gives
+0
+== exe 90MB 0 many.wyv
+@interface Node : Object
+@property int k;
+@property int at;
+@end
+@implementation Node
+@end
+int main(void) { @autoreleasepool {
+    MutableArray<Node *> *v = [MutableArray array]; UInt64 r = 12345;
+    for (int i = 0; i < 1000000; i++) { r = (r * 1103515245 + 12345) % 2147483648; Node *n = [[Node alloc] init]; n.k = (int)(r / 65536); n.at = i; [v addObject:n]; }
+    [v sortUsingComparator:^(Node *a, Node *b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : 0; }];
+    int bad = 0;
+    for (UInteger i = 1; i < v.count; i++) { if (v[i - 1].k > v[i].k || (v[i - 1].k == v[i].k && v[i - 1].at > v[i].at)) { bad += 1; } }
+    Log(@"%d out of order", bad);
+} return 0; }
+-- gives
+0 out of order
+== check 1 a.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int at;
+@property (copy) String *name;
+- (BOOL)isBefore:(Node *)o;
+@end
+@implementation Node
+- (int)side { return self.k; }
+- (BOOL)isBefore:(Node *)o { return self.k < o.k; }
+@end
+@interface Sq : Object <Shape>
+@property int s;
+@end
+@implementation Sq
+- (int)side { return self.s * 2; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<Node *> *all;
+@property int way;
+- (void)order;
+@end
+@implementation Box
+- (void)order { [self.all sortUsingComparator:^(Node *a, Node *b) { return self.way * (a.k - b.k); }]; }
+@end
+@interface R
++ (void)show:(Array<Node *> *)v;
+@end
+@implementation R
++ (void)show:(Array<Node *> *)v { for (Node *n in v) { Print(@"%d/%d ", n.k, n.at); } Print(@"\n"); }
+@end
+int main(void) {
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    Array<Node *> *u = [v copy]; [u sortUsingComparator:^(Node *a, Node *b) { return a.k - b.k; }];
+    return 0;
+}
+-- gives
+error: an `Array<Node *> *` does not change: `MutableArray<Node *> *` is one that does
+  --> @/a.wyv:36
+== check 1 a.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int at;
+@property (copy) String *name;
+- (BOOL)isBefore:(Node *)o;
+@end
+@implementation Node
+- (int)side { return self.k; }
+- (BOOL)isBefore:(Node *)o { return self.k < o.k; }
+@end
+@interface Sq : Object <Shape>
+@property int s;
+@end
+@implementation Sq
+- (int)side { return self.s * 2; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<Node *> *all;
+@property int way;
+- (void)order;
+@end
+@implementation Box
+- (void)order { [self.all sortUsingComparator:^(Node *a, Node *b) { return self.way * (a.k - b.k); }]; }
+@end
+@interface R
++ (void)show:(Array<Node *> *)v;
+@end
+@implementation R
++ (void)show:(Array<Node *> *)v { for (Node *n in v) { Print(@"%d/%d ", n.k, n.at); } Print(@"\n"); }
+@end
+int main(void) {
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^(Sq *a, Sq *b) { return a.s - b.s; }];
+    return 0;
+}
+-- gives
+error: this block is a `^(Sq *, Sq *)`, and is passed where a `^(Node *, Node *)` is expected
+  --> @/a.wyv:36
+== check 1 a.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int at;
+@property (copy) String *name;
+- (BOOL)isBefore:(Node *)o;
+@end
+@implementation Node
+- (int)side { return self.k; }
+- (BOOL)isBefore:(Node *)o { return self.k < o.k; }
+@end
+@interface Sq : Object <Shape>
+@property int s;
+@end
+@implementation Sq
+- (int)side { return self.s * 2; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<Node *> *all;
+@property int way;
+- (void)order;
+@end
+@implementation Box
+- (void)order { [self.all sortUsingComparator:^(Node *a, Node *b) { return self.way * (a.k - b.k); }]; }
+@end
+@interface R
++ (void)show:(Array<Node *> *)v;
+@end
+@implementation R
++ (void)show:(Array<Node *> *)v { for (Node *n in v) { Print(@"%d/%d ", n.k, n.at); } Print(@"\n"); }
+@end
+int main(void) {
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    [v sortUsingComparator:^(Node *a) { return 1; }];
+    return 0;
+}
+-- gives
+error: this block is a `^(Node *)`, and is passed where a `^(Node *, Node *)` is expected
+  --> @/a.wyv:36
+== check 1 a.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int at;
+@property (copy) String *name;
+- (BOOL)isBefore:(Node *)o;
+@end
+@implementation Node
+- (int)side { return self.k; }
+- (BOOL)isBefore:(Node *)o { return self.k < o.k; }
+@end
+@interface Sq : Object <Shape>
+@property int s;
+@end
+@implementation Sq
+- (int)side { return self.s * 2; }
+@end
+@interface Box : Object
+@property (strong) MutableArray<Node *> *all;
+@property int way;
+- (void)order;
+@end
+@implementation Box
+- (void)order { [self.all sortUsingComparator:^(Node *a, Node *b) { return self.way * (a.k - b.k); }]; }
+@end
+@interface R
++ (void)show:(Array<Node *> *)v;
+@end
+@implementation R
++ (void)show:(Array<Node *> *)v { for (Node *n in v) { Print(@"%d/%d ", n.k, n.at); } Print(@"\n"); }
+@end
+int main(void) {
+    MutableArray<Node *> *v = [MutableArray array]; for (int i = 0; i < 7; i++) { Node *n = [[Node alloc] init]; n.k = i * 5 % 3; n.at = i; n.name = [String stringWithFormat:@"%d", i * 5 % 7]; [v addObject:n]; }
+    MutableArray<id<Shape>> *s = [MutableArray array]; for (Node *n in v) { [s addObject:n]; } Sq *q = [[Sq alloc] init]; q.s = 1; [s addObject:q]; [s sortUsingComparator:^(id<Shape> a, id<Shape> b) { return [a side] - [b side]; }]; for (id<Shape> x in s) { Print(@"%d ", [x side]); } Print(@"\n");
+    return 0;
+}
+-- gives
+error: an `id<Shape>` can be a parameter, `(id<Shape>)x`, or an object: a property of an `Object`, a variable, or what a method returns
+  --> @/a.wyv:36
