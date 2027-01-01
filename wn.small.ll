@@ -79,38 +79,44 @@ define double @W_across_of_count_(double %i, ptr noalias %v, i64 %n) nounwind al
   br i1 %.o8.10, label %.trap, label %.go8.10
 .go8.10:
   %.r8.10 = extractvalue {i64, i1} %.w8.10, 0
-  %.r8.11 = uitofp i64 %.r8.10 to double
-  %.r8.12 = fadd double %.r8.7, %.r8.11
-  %.r8.13 = load double, ptr %.s.double.i
-  %.r8.14 = load i64, ptr %.s.i64..at0
-  %.r8.15 = load i64, ptr %.s.i64..j0
-  %.w8.16 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.14, i64 %.r8.15)
-  %.o8.16 = extractvalue {i64, i1} %.w8.16, 1
-  br i1 %.o8.16, label %.trap, label %.go8.16
-.go8.16:
-  %.r8.16 = extractvalue {i64, i1} %.w8.16, 0
-  %.r8.17 = uitofp i64 %.r8.16 to double
-  %.r8.18 = fadd double %.r8.13, %.r8.17
-  %.r8.19 = fadd double %.r8.18, 0x4000000000000000
-  %.r8.20 = fmul double %.r8.12, %.r8.19
-  %.r8.21 = fmul double %.r8.20, 0x3FD0000000000000
-  %.r8.22 = load i64, ptr %.s.i64..at0
-  %.r8.23 = load i64, ptr %.s.i64..j0
-  %.w8.24 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.22, i64 %.r8.23)
-  %.o8.24 = extractvalue {i64, i1} %.w8.24, 1
-  br i1 %.o8.24, label %.trap, label %.go8.24
-.go8.24:
-  %.r8.24 = extractvalue {i64, i1} %.w8.24, 0
-  %.r8.25 = uitofp i64 %.r8.24 to double
-  %.r8.26 = fadd double %.r8.21, %.r8.25
-  %.r8.27 = fadd double %.r8.26, 0x4008000000000000
-  %.r8.28 = fdiv double %.r8.6, %.r8.27
-  %.r8.29 = fadd double %.r8.2, %.r8.28
-  %.o8.30 = icmp uge i64 %.r8.0, 64
-  br i1 %.o8.30, label %.trap, label %.go8.30
-.go8.30:
-  %.p8.30 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
-  store double %.r8.29, ptr %.p8.30, align 8
+  %.r8.11 = or i64 %.r8.10, 4841369599423283200
+  %.r8.12 = bitcast i64 %.r8.11 to double
+  %.r8.13 = fsub double %.r8.12, 0x4330000000000000
+  %.r8.14 = fadd double %.r8.7, %.r8.13
+  %.r8.15 = load double, ptr %.s.double.i
+  %.r8.16 = load i64, ptr %.s.i64..at0
+  %.r8.17 = load i64, ptr %.s.i64..j0
+  %.w8.18 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.16, i64 %.r8.17)
+  %.o8.18 = extractvalue {i64, i1} %.w8.18, 1
+  br i1 %.o8.18, label %.trap, label %.go8.18
+.go8.18:
+  %.r8.18 = extractvalue {i64, i1} %.w8.18, 0
+  %.r8.19 = or i64 %.r8.18, 4841369599423283200
+  %.r8.20 = bitcast i64 %.r8.19 to double
+  %.r8.21 = fsub double %.r8.20, 0x4330000000000000
+  %.r8.22 = fadd double %.r8.15, %.r8.21
+  %.r8.23 = fadd double %.r8.22, 0x3FF0000000000000
+  %.r8.24 = fmul double %.r8.14, %.r8.23
+  %.r8.25 = fmul double %.r8.24, 0x3FE0000000000000
+  %.r8.26 = load i64, ptr %.s.i64..at0
+  %.r8.27 = load i64, ptr %.s.i64..j0
+  %.w8.28 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.26, i64 %.r8.27)
+  %.o8.28 = extractvalue {i64, i1} %.w8.28, 1
+  br i1 %.o8.28, label %.trap, label %.go8.28
+.go8.28:
+  %.r8.28 = extractvalue {i64, i1} %.w8.28, 0
+  %.r8.29 = or i64 %.r8.28, 4841369599423283200
+  %.r8.30 = bitcast i64 %.r8.29 to double
+  %.r8.31 = fsub double %.r8.30, 0x4330000000000000
+  %.r8.32 = fadd double %.r8.25, %.r8.31
+  %.r8.33 = fadd double %.r8.32, 0x3FF0000000000000
+  %.r8.34 = fdiv double %.r8.6, %.r8.33
+  %.r8.35 = fadd double %.r8.2, %.r8.34
+  %.o8.36 = icmp uge i64 %.r8.0, 64
+  br i1 %.o8.36, label %.trap, label %.go8.36
+.go8.36:
+  %.p8.36 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
+  store double %.r8.35, ptr %.p8.36, align 8
   br label %.L9
 .L9:
   %.r9.0 = load i64, ptr %.s.i64..j0
@@ -663,22 +669,28 @@ define double @W_across_of_count_(double %i, ptr noalias %v, i64 %n) nounwind al
   %.r111.2 = load double, ptr %.p111.2, align 8
   %.r111.3 = load double, ptr %.s.double.i
   %.r111.4 = load i64, ptr %.s.i64..at0
-  %.r111.5 = uitofp i64 %.r111.4 to double
-  %.r111.6 = fadd double %.r111.3, %.r111.5
-  %.r111.7 = load double, ptr %.s.double.i
-  %.r111.8 = load i64, ptr %.s.i64..at0
-  %.r111.9 = uitofp i64 %.r111.8 to double
-  %.r111.10 = fadd double %.r111.7, %.r111.9
-  %.r111.11 = fadd double %.r111.10, 0x4000000000000000
-  %.r111.12 = fmul double %.r111.6, %.r111.11
-  %.r111.13 = fmul double %.r111.12, 0x3FD0000000000000
-  %.r111.14 = load i64, ptr %.s.i64..at0
-  %.r111.15 = uitofp i64 %.r111.14 to double
-  %.r111.16 = fadd double %.r111.13, %.r111.15
-  %.r111.17 = fadd double %.r111.16, 0x4008000000000000
-  %.r111.18 = fdiv double %.r111.2, %.r111.17
-  %.r111.19 = fadd double %.r111.0, %.r111.18
-  store double %.r111.19, ptr %.s.double.sum
+  %.r111.5 = or i64 %.r111.4, 4841369599423283200
+  %.r111.6 = bitcast i64 %.r111.5 to double
+  %.r111.7 = fsub double %.r111.6, 0x4330000000000000
+  %.r111.8 = fadd double %.r111.3, %.r111.7
+  %.r111.9 = load double, ptr %.s.double.i
+  %.r111.10 = load i64, ptr %.s.i64..at0
+  %.r111.11 = or i64 %.r111.10, 4841369599423283200
+  %.r111.12 = bitcast i64 %.r111.11 to double
+  %.r111.13 = fsub double %.r111.12, 0x4330000000000000
+  %.r111.14 = fadd double %.r111.9, %.r111.13
+  %.r111.15 = fadd double %.r111.14, 0x3FF0000000000000
+  %.r111.16 = fmul double %.r111.8, %.r111.15
+  %.r111.17 = fmul double %.r111.16, 0x3FE0000000000000
+  %.r111.18 = load i64, ptr %.s.i64..at0
+  %.r111.19 = or i64 %.r111.18, 4841369599423283200
+  %.r111.20 = bitcast i64 %.r111.19 to double
+  %.r111.21 = fsub double %.r111.20, 0x4330000000000000
+  %.r111.22 = fadd double %.r111.17, %.r111.21
+  %.r111.23 = fadd double %.r111.22, 0x3FF0000000000000
+  %.r111.24 = fdiv double %.r111.2, %.r111.23
+  %.r111.25 = fadd double %.r111.0, %.r111.24
+  store double %.r111.25, ptr %.s.double.sum
   br label %.L112
 .L112:
   %.r112.0 = load i64, ptr %.s.i64..at0
@@ -772,31 +784,35 @@ define double @W_weigh_of_count_(double %i, ptr noalias %v, i64 %n) nounwind ali
   br i1 %.o8.10, label %.trap, label %.go8.10
 .go8.10:
   %.r8.10 = extractvalue {i64, i1} %.w8.10, 0
-  %.r8.11 = uitofp i64 %.r8.10 to double
-  %.r8.12 = fadd double %.r8.7, %.r8.11
-  %.r8.13 = load double, ptr %.s.double.i
-  %.r8.14 = load i64, ptr %.s.i64..at0
-  %.r8.15 = load i64, ptr %.s.i64..j0
-  %.w8.16 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.14, i64 %.r8.15)
-  %.o8.16 = extractvalue {i64, i1} %.w8.16, 1
-  br i1 %.o8.16, label %.trap, label %.go8.16
-.go8.16:
-  %.r8.16 = extractvalue {i64, i1} %.w8.16, 0
-  %.r8.17 = uitofp i64 %.r8.16 to double
-  %.r8.18 = fadd double %.r8.13, %.r8.17
-  %.r8.19 = fadd double %.r8.18, 0x4000000000000000
-  %.r8.20 = fmul double %.r8.12, %.r8.19
-  %.r8.21 = fmul double %.r8.20, 0x3FD0000000000000
-  %.r8.22 = load double, ptr %.s.double.i
-  %.r8.23 = fadd double %.r8.21, %.r8.22
-  %.r8.24 = fadd double %.r8.23, 0x4008000000000000
-  %.r8.25 = fdiv double %.r8.6, %.r8.24
-  %.r8.26 = fadd double %.r8.2, %.r8.25
-  %.o8.27 = icmp uge i64 %.r8.0, 64
-  br i1 %.o8.27, label %.trap, label %.go8.27
-.go8.27:
-  %.p8.27 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
-  store double %.r8.26, ptr %.p8.27, align 8
+  %.r8.11 = or i64 %.r8.10, 4841369599423283200
+  %.r8.12 = bitcast i64 %.r8.11 to double
+  %.r8.13 = fsub double %.r8.12, 0x4330000000000000
+  %.r8.14 = fadd double %.r8.7, %.r8.13
+  %.r8.15 = load double, ptr %.s.double.i
+  %.r8.16 = load i64, ptr %.s.i64..at0
+  %.r8.17 = load i64, ptr %.s.i64..j0
+  %.w8.18 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r8.16, i64 %.r8.17)
+  %.o8.18 = extractvalue {i64, i1} %.w8.18, 1
+  br i1 %.o8.18, label %.trap, label %.go8.18
+.go8.18:
+  %.r8.18 = extractvalue {i64, i1} %.w8.18, 0
+  %.r8.19 = or i64 %.r8.18, 4841369599423283200
+  %.r8.20 = bitcast i64 %.r8.19 to double
+  %.r8.21 = fsub double %.r8.20, 0x4330000000000000
+  %.r8.22 = fadd double %.r8.15, %.r8.21
+  %.r8.23 = fadd double %.r8.22, 0x3FF0000000000000
+  %.r8.24 = fmul double %.r8.14, %.r8.23
+  %.r8.25 = fmul double %.r8.24, 0x3FE0000000000000
+  %.r8.26 = load double, ptr %.s.double.i
+  %.r8.27 = fadd double %.r8.25, %.r8.26
+  %.r8.28 = fadd double %.r8.27, 0x3FF0000000000000
+  %.r8.29 = fdiv double %.r8.6, %.r8.28
+  %.r8.30 = fadd double %.r8.2, %.r8.29
+  %.o8.31 = icmp uge i64 %.r8.0, 64
+  br i1 %.o8.31, label %.trap, label %.go8.31
+.go8.31:
+  %.p8.31 = getelementptr inbounds double, ptr %.lane0.sum, i64 %.r8.0
+  store double %.r8.30, ptr %.p8.31, align 8
   br label %.L9
 .L9:
   %.r9.0 = load i64, ptr %.s.i64..j0
@@ -1349,21 +1365,25 @@ define double @W_weigh_of_count_(double %i, ptr noalias %v, i64 %n) nounwind ali
   %.r111.2 = load double, ptr %.p111.2, align 8
   %.r111.3 = load double, ptr %.s.double.i
   %.r111.4 = load i64, ptr %.s.i64..at0
-  %.r111.5 = uitofp i64 %.r111.4 to double
-  %.r111.6 = fadd double %.r111.3, %.r111.5
-  %.r111.7 = load double, ptr %.s.double.i
-  %.r111.8 = load i64, ptr %.s.i64..at0
-  %.r111.9 = uitofp i64 %.r111.8 to double
-  %.r111.10 = fadd double %.r111.7, %.r111.9
-  %.r111.11 = fadd double %.r111.10, 0x4000000000000000
-  %.r111.12 = fmul double %.r111.6, %.r111.11
-  %.r111.13 = fmul double %.r111.12, 0x3FD0000000000000
-  %.r111.14 = load double, ptr %.s.double.i
-  %.r111.15 = fadd double %.r111.13, %.r111.14
-  %.r111.16 = fadd double %.r111.15, 0x4008000000000000
-  %.r111.17 = fdiv double %.r111.2, %.r111.16
-  %.r111.18 = fadd double %.r111.0, %.r111.17
-  store double %.r111.18, ptr %.s.double.sum
+  %.r111.5 = or i64 %.r111.4, 4841369599423283200
+  %.r111.6 = bitcast i64 %.r111.5 to double
+  %.r111.7 = fsub double %.r111.6, 0x4330000000000000
+  %.r111.8 = fadd double %.r111.3, %.r111.7
+  %.r111.9 = load double, ptr %.s.double.i
+  %.r111.10 = load i64, ptr %.s.i64..at0
+  %.r111.11 = or i64 %.r111.10, 4841369599423283200
+  %.r111.12 = bitcast i64 %.r111.11 to double
+  %.r111.13 = fsub double %.r111.12, 0x4330000000000000
+  %.r111.14 = fadd double %.r111.9, %.r111.13
+  %.r111.15 = fadd double %.r111.14, 0x3FF0000000000000
+  %.r111.16 = fmul double %.r111.8, %.r111.15
+  %.r111.17 = fmul double %.r111.16, 0x3FE0000000000000
+  %.r111.18 = load double, ptr %.s.double.i
+  %.r111.19 = fadd double %.r111.17, %.r111.18
+  %.r111.20 = fadd double %.r111.19, 0x3FF0000000000000
+  %.r111.21 = fdiv double %.r111.2, %.r111.20
+  %.r111.22 = fadd double %.r111.0, %.r111.21
+  store double %.r111.22, ptr %.s.double.sum
   br label %.L112
 .L112:
   %.r112.0 = load i64, ptr %.s.i64..at0
@@ -1397,7 +1417,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   store i64 0, ptr %.s.i64..at.k
   store double 0.0, ptr %.s.double..c0
   store double 0.0, ptr %.s.double.s
-  %.n.u = add i64 1800, 0
+  %.n.u = add i64 2000, 0
   %.b54 = icmp uge i64 %.n.u, 4611686018427387904
   br i1 %.b54, label %.trap, label %.gob54
 .gob54:
@@ -1406,7 +1426,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   %.e54 = icmp eq ptr %u, null
   br i1 %.e54, label %.trap, label %.goe54
 .goe54:
-  %.n.t = add i64 1800, 0
+  %.n.t = add i64 2000, 0
   %.b55 = icmp uge i64 %.n.t, 4611686018427387904
   br i1 %.b55, label %.trap, label %.gob55
 .gob55:
@@ -1425,7 +1445,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   store i64 0, ptr %.s.i64..fine
   br label %.L3
 .L3:
-  store i64 1800, ptr %.s.i64..until
+  store i64 2000, ptr %.s.i64..until
   br label %.L4
 .L4:
   %.r4.0 = load i64, ptr %.s.i64.i
@@ -1440,7 +1460,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   br i1 %.r6.3, label %.L8, label %.L9
 .L8:
   %.r8.0 = load i64, ptr %.s.i64..until
-  %.r8.1 = add i64 1800, 0
+  %.r8.1 = add i64 2000, 0
   %.r8.2 = icmp ule i64 %.r8.0, %.r8.1
   br i1 %.r8.2, label %.L10, label %.L11
 .L10:
@@ -1479,11 +1499,11 @@ define i32 @WYVProgram_main() nounwind align 64 {
   br label %.L16, !llvm.loop !36
 .L14:
   %.r14.0 = load i64, ptr %.s.i64.i
-  %.r14.1 = icmp ult i64 %.r14.0, 1800
+  %.r14.1 = icmp ult i64 %.r14.0, 2000
   br i1 %.r14.1, label %.L19, label %.L12
 .L19:
   %.r19.0 = load i64, ptr %.s.i64.i
-  %.o19.1 = icmp uge i64 %.r19.0, 1800
+  %.o19.1 = icmp uge i64 %.r19.0, 2000
   br i1 %.o19.1, label %.trap, label %.go19.1
 .go19.1:
   %.p19.1 = getelementptr inbounds double, ptr %u, i64 %.r19.0
@@ -1506,19 +1526,19 @@ define i32 @WYVProgram_main() nounwind align 64 {
   br label %.L24
 .L24:
   %.r24.0 = load i64, ptr %.s.i64.i
-  %.r24.1 = icmp ult i64 %.r24.0, 1800
+  %.r24.1 = icmp ult i64 %.r24.0, 2000
   br i1 %.r24.1, label %.L26, label %.L25
 .L26:
   %.r26.0 = load i64, ptr %.s.i64.i
   %.r26.1 = uitofp i64 %.r26.0 to double
   %.a26.1 = getelementptr inbounds double, ptr %u, i64 0
-  %.v26 = call double @W_weigh_of_count_(double %.r26.1, ptr %.a26.1, i64 1800)
+  %.v26 = call double @W_weigh_of_count_(double %.r26.1, ptr %.a26.1, i64 2000)
   store double %.v26, ptr %.s.double..c0
   br label %.L27
 .L27:
   %.r27.0 = load i64, ptr %.s.i64.i
   %.r27.1 = load double, ptr %.s.double..c0
-  %.o27.2 = icmp uge i64 %.r27.0, 1800
+  %.o27.2 = icmp uge i64 %.r27.0, 2000
   br i1 %.o27.2, label %.trap, label %.go27.2
 .go27.2:
   %.p27.2 = getelementptr inbounds double, ptr %t, i64 %.r27.0
@@ -1534,20 +1554,20 @@ define i32 @WYVProgram_main() nounwind align 64 {
   br label %.L29
 .L29:
   %.r29.0 = load i64, ptr %.s.i64.i
-  %.r29.1 = icmp ult i64 %.r29.0, 1800
+  %.r29.1 = icmp ult i64 %.r29.0, 2000
   br i1 %.r29.1, label %.L31, label %.L30
 .L31:
   %.r31.0 = load i64, ptr %.s.i64.i
   %.r31.1 = uitofp i64 %.r31.0 to double
   %.a31.1 = getelementptr inbounds double, ptr %t, i64 0
-  %.v31 = call double @W_across_of_count_(double %.r31.1, ptr %.a31.1, i64 1800)
+  %.v31 = call double @W_across_of_count_(double %.r31.1, ptr %.a31.1, i64 2000)
   store double %.v31, ptr %.s.double..c0
   br label %.L32
 .L32:
   %.r32.0 = load i64, ptr %.s.i64.i
   %.r32.1 = load double, ptr %.s.double..c0
   %.r32.2 = fadd double %.r32.1, 0x3FF0000000000000
-  %.o32.3 = icmp uge i64 %.r32.0, 1800
+  %.o32.3 = icmp uge i64 %.r32.0, 2000
   br i1 %.o32.3, label %.trap, label %.go32.3
 .go32.3:
   %.p32.3 = getelementptr inbounds double, ptr %u, i64 %.r32.0
@@ -1573,7 +1593,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   store i64 0, ptr %.s.i64..fine
   br label %.L36
 .L36:
-  store i64 1800, ptr %.s.i64..until
+  store i64 2000, ptr %.s.i64..until
   br label %.L37
 .L37:
   %.r37.0 = load i64, ptr %.s.i64.i
@@ -1588,7 +1608,7 @@ define i32 @WYVProgram_main() nounwind align 64 {
   br i1 %.r39.3, label %.L41, label %.L42
 .L41:
   %.r41.0 = load i64, ptr %.s.i64..until
-  %.r41.1 = add i64 1800, 0
+  %.r41.1 = add i64 2000, 0
   %.r41.2 = icmp ule i64 %.r41.0, %.r41.1
   br i1 %.r41.2, label %.L43, label %.L44
 .L43:
@@ -1630,12 +1650,12 @@ define i32 @WYVProgram_main() nounwind align 64 {
   br label %.L49, !llvm.loop !41
 .L47:
   %.r47.0 = load i64, ptr %.s.i64.i
-  %.r47.1 = icmp ult i64 %.r47.0, 1800
+  %.r47.1 = icmp ult i64 %.r47.0, 2000
   br i1 %.r47.1, label %.L52, label %.L45
 .L52:
   %.r52.0 = load double, ptr %.s.double.s
   %.r52.1 = load i64, ptr %.s.i64.i
-  %.o52.2 = icmp uge i64 %.r52.1, 1800
+  %.o52.2 = icmp uge i64 %.r52.1, 2000
   br i1 %.o52.2, label %.trap, label %.go52.2
 .go52.2:
   %.p52.2 = getelementptr inbounds double, ptr %u, i64 %.r52.1

@@ -14,5 +14,4 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1 | sed 's/^/row /'
           b() { n=$1; f=$2; shift 2; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 "$@" -w -c -x ir $f.ll -o n.o; clang -O2 -w m.c n.o -lm -o $n; ./$n $n; }
-          for w in wp wb; do echo "row == $w"; b small-v3 $w.small -march=x86-64-v3; b many-native $w.many -march=native; b small-native $w.small -march=native; b many-256 $w.many -march=native -mprefer-vector-width=256; b many-noslp $w.many -march=native -fno-slp-vectorize; done
-          clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -march=native -w -S -x ir wb.many.ll -o - | awk '/^WYVProgram_main:/{p=1} p{print} /Lfunc_end/{p=0}' | grep -vE '\.cfi|\.p2align' | sed 's/^/row S /' | head -400
+          for w in wc wn; do echo "row == $w"; b small-v3 $w.small -march=x86-64-v3; b many-native $w.many -march=native; b native-nogather $w.many -march=native -mno-gather; b many-v4 $w.many -march=x86-64-v4; b many-noslp $w.many -march=native -fno-slp-vectorize; done
