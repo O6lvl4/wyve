@@ -1,0 +1,55 @@
+# bytes that are compared with an int, in 16 bits
+== begins
+@interface Parted
+@bounds(x: n, out: n)
++ (void)below:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n;
+@bounds(x: n, out: n)
++ (void)sharp:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n;
+@bounds(x: n, out: n)
++ (void)between:(const Byte *)x from:(int)low to:(int)high into:(Byte *restrict)out count:(UInteger)n;
+/// This does not fit 16 bits
+@bounds(x: n, out: n)
++ (void)squares:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n;
+/// The limit changes in the loop
+@bounds(x: n, out: n)
++ (void)rising:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n;
+@end
+@implementation Parted
++ (void)below:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n { for (UInteger i = 0; i < n; i++) { out[i] = x[i] <= t ? 255 : 0; } }
++ (void)sharp:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 1; i + 1 < n; i++) { out[i] = ((int)x[i] * 4 - x[i - 1] - x[i + 1]) / 2 <= t ? 255 : 0; }
+}
++ (void)between:(const Byte *)x from:(int)low to:(int)high into:(Byte *restrict)out count:(UInteger)n { for (UInteger i = 0; i < n; i++) { int v = (int)x[i] * 2; out[i] = v >= low && v < high ? 255 : 0; } }
++ (void)squares:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n { for (UInteger i = 0; i < n; i++) { out[i] = (int)x[i] * x[i] <= t ? 255 : 0; } }
++ (void)rising:(const Byte *)x limit:(int)t into:(Byte *restrict)out count:(UInteger)n { for (UInteger i = 0; i < n; i++) { out[i] = x[i] <= t ? 255 : 0; if (t < 300) { t += 1; } } }
+@end
+== build 0 a.wyv
+// all of them are there, as there is no `main`
+-- gives
+in Parted_below…: 1+ icmp sle i16
+in Parted_sharp…: 1+ icmp sle i16
+in Parted_between…: 1+ icmp sge i16
+in Parted_between…: 1+ icmp slt i16
+in Parted_squares…: none icmp sle i16
+in Parted_rising…: none icmp sle i16
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Byte> *x = [MutableArray arrayWithLength:700]; UInt64 seed = 3; UInteger wrong = 0; UInteger tried = 0;
+    for (UInteger i = 0; i < 700; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; x[i] = (Byte)((seed >> 12) & 255); }
+    for (int t in @[INT_MIN, -65537, -32769, -32768, -32767, -256, -1, 0, 1, 100, 254, 255, 256, 510, 511, 32766, 32767, 32768, 65436, 65536, INT_MAX]) {
+        MutableArray<Byte> *a = [MutableArray arrayWithLength:700]; MutableArray<Byte> *b = [MutableArray arrayWithLength:700]; MutableArray<Byte> *c = [MutableArray arrayWithLength:700]; MutableArray<Byte> *d = [MutableArray arrayWithLength:700];
+        [Parted below:x limit:t into:a count:700]; [Parted sharp:x limit:t into:b count:700]; [Parted between:x from:t to:300 into:c count:700]; [Parted squares:x limit:t into:d count:700];
+        for (UInteger i = 0; i < 700; i++) {
+            Int64 v = x[i]; Int64 limit = t;
+            if ((a[i] == 255) != (v <= limit) || (c[i] == 255) != (v * 2 >= limit && v * 2 < 300) || (d[i] == 255) != (v * v <= limit)) { wrong += 1; }
+            if (i > 0 && i < 699) { Int64 s = (v * 4 - (Int64)x[i - 1] - (Int64)x[i + 1]) / 2; if ((b[i] == 255) != (s <= limit)) { wrong += 1; } }
+            tried += 1;
+        }
+    }
+    Log(@"%zu bytes, %zu wrong", tried, wrong);
+    return 0;
+}
+-- gives
+14700 bytes, 0 wrong
