@@ -14,6 +14,8 @@
 @property (strong) Shapes *shapes;
 /// The variables that are structs with a text, or arrays of them
 @property (strong) MutableArray<String *> *holders;
+/// Does the method give a string?
+@property BOOL givesText;
 /// The bodies of such loops, each in a `PoolStmt` with the flag, for as long as the texts are looked at. `NO`: there are none
 + (BOOL)mark:(Method *)m shapes:(Shapes *)shapes;
 /// May the method have such rounds?
@@ -25,6 +27,9 @@
 - (void)number:(Array<Stmt *> *)body;
 - (void)holds:(Array<Stmt *> *)body;
 - (BOOL)rounds:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// A `Data` with a name from `Left.wyv`, which only the statement after it asks for: how many statements from there on are the two and what is between, or 0. If
+/// it had its bytes in the text of the whole function, they would stay before all that come later.
+- (UInteger)short:(Array<Stmt *> *)body at:(UInteger)at;
 /// Has `body` a struct with a text, or an array of them? What is in a loop or a pool in it has been seen to.
 - (BOOL)makesOwn:(Array<Stmt *> *)body;
 /// May something that is not of this round get a text in `body`? It would have to be moved out of the pool each time.
@@ -40,7 +45,7 @@
 }
 + (BOOL)mark:(Method *)m shapes:(Shapes *)shapes
 {
-    RoundTexts *r = [[RoundTexts alloc] init]; r.shapes = shapes; r.holders = [MutableArray array]; [r.holders addObject:@"self"];
+    RoundTexts *r = [[RoundTexts alloc] init]; r.shapes = shapes; r.givesText = m.sig.gift == StringGiven; r.holders = [MutableArray array]; [r.holders addObject:@"self"];
     for (Param *p in m.sig.params) { if (p.typeName.length > 0) { if ([shapes hasText:[RoundTexts bare:p.typeName]]) { [r.holders addObject:p.name]; } } }
     [r holds:m.body];
     MutableArray<Stmt *> *out = [MutableArray array]; if (![r rounds:m.body out:out]) { return NO; }
@@ -54,10 +59,29 @@
         [self holds:s.body]; [self holds:s.other];
     }
 }
+- (UInteger)short:(Array<Stmt *> *)body at:(UInteger)at
+{
+    Stmt *s = body[at];
+    if (s.kind != RecordStmt || ![s.name hasPrefix:@"took$"] || ![self.shapes hasText:s.type]) { return 0; }
+    for (UInteger i = at + 1; i < body.count; i++) {
+        Stmt *t = body[i]; BOOL asks = NO;
+        for (Expr *e in t.exprs) { MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used]; if ([used containsObject:s.name]) { asks = YES; } }
+        if (!asks) { if (t.kind == IfStmt) { continue; } return 0; }
+        BOOL isText = (t.kind == RecordStmt && !t.flag && [t.type isEqualToString:@"Wyve$String"]) || (t.kind == ReturnStmt && self.givesText);
+        return isText ? i + 1 - at : 0;
+    }
+    return 0;
+}
 - (BOOL)rounds:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
 {
     BOOL found = NO;
-    for (Stmt *s in body) {
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i]; UInteger many = [self short:body at:i];
+        if (many > 0) {
+            // its text takes no place before it has something: the array that the `Data` takes the place of has to be the last one
+            Stmt *own = [Stmt make:PoolStmt name:@"empty" line:s.line]; own.flag = YES; for (UInteger k = i; k < i + many; k++) { [own.body addObject:body[k]]; }
+            [out addObject:own]; i += many - 1; found = YES; continue;
+        }
         Stmt *new = [Walk copy:s]; for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
         if ([self rounds:s.body out:new.body]) { found = YES; }
         // (what comes after a round is no part of it)
