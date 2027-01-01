@@ -1068,6 +1068,27 @@ trap:
   unreachable
 }
 
+; a string where it is, for as long as nothing changes or releases it
+define linkonce_odr {ptr, i64} @Wyve$Heap_textAt_offset_(i64 %place, i64 %offset) nounwind alwaysinline {
+  %none = icmp eq i64 %place, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %bytes = load ptr, ptr %p
+  %length = load i64, ptr %p.length
+  ; an empty one may have no address
+  %empty = icmp eq ptr %bytes, null
+  %from = select i1 %empty, ptr %p, ptr %bytes
+  %s = insertvalue {ptr, i64} undef, ptr %from, 0
+  %t = insertvalue {ptr, i64} %s, i64 %length, 1
+  ret {ptr, i64} %t
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
 define linkonce_odr i8 @Wyve$Heap_byte_at_offset_(i64 %index, i64 %place, i64 %offset) nounwind alwaysinline {
   %none = icmp eq i64 %place, 0
   br i1 %none, label %trap, label %fine
