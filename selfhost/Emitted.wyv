@@ -1053,7 +1053,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     Val *v = c.values[0];
     if (v.kind == CmpVal && v.op == Less && (v.type == UInt64Number || v.type == IntNumber || v.type == Int64Number) && v.parts[1].kind == LitVal) {
-        UInt64 most = v.parts[1].bits; if (c.kind == WhileCode && v.parts[0].kind == VarVal && ([v.parts[0].name isEqualToString:@".step"] || [v.parts[0].name isEqualToString:@".take.turn"])) { self.blocks[at].startsRow = YES; }
+        UInt64 most = v.parts[1].bits; if (c.kind == WhileCode && v.parts[0].kind == VarVal && ((!self.isX86 && [v.parts[0].name isEqualToString:@".step"]) || [v.parts[0].name isEqualToString:@".take.turn"])) { self.blocks[at].startsRow = YES; }
         self.blocks[at].startsFew = c.kind == WhileCode && most >= 1 && most <= 4;
     }
     if (v.kind != CmpVal || (v.op != Equal && v.op != NotEqual) || v.parts[1].kind != LitVal) { return; }
@@ -1737,7 +1737,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             isAlone = isAlone || own;
         }
         if (isAlone && (self.isX86 || !hasProduct)) { [refs appendFormat:@", !%zu, !%zu", knobs + 9, knobs + 10]; apart = YES; }
-        // a row is as long as a few vectors, and LLVM writes out its rounds before it looks for vectors
+        // A row is as long as a few vectors, and LLVM writes out its rounds before it looks for vectors. On x86 it finds them afterwards in rows of 16, which was quicker: 1.21 for 1.49
         if (isAlone && self.blocks[from[k]].startsRow) { [refs appendString:@", !{!\"llvm.loop.unroll.disable\"}"]; }
         // the loop around others of at most four rounds is written out whatever LLVM's limit says: see `told_of` in `emit.rt`
         BOOL isOuter = NO; for (UInteger m = 0; m < from.count; m++) { isOuter = isOuter || (m != k && from[m] >= from[k] && to[m] <= to[k]); }

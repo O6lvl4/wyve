@@ -30,6 +30,9 @@
 @interface Filters
 /// What goes before `while (c) b`, if that takes some of a list: it does all rounds but less than 32, and moves on; or `nil`
 + (Code *)taken:(Val *)c body:(Array<Code *> *)b for:(Fun *)f pairs:(BOOL)pairs;
+/// Does it read at a place before the one of the round, as `xs[i - 1]`?
++ (BOOL)looksBack:(Array<Code *> *)all;
++ (BOOL)isBack:(Val *)e;
 /// The places that are read in `e`, each once. Not if one of them is in `out`
 + (BOOL)places:(Val *)e but:(String *)out into:(MutableArray<Val *> *)all;
 + (BOOL)placesIn:(Array<Code *> *)code but:(String *)out into:(MutableArray<Val *> *)all;
@@ -66,6 +69,20 @@
 @end
 
 @implementation Filters
++ (BOOL)isBack:(Val *)e
+{
+    if (e.kind == LoadVal && e.parts[0].kind == BinVal && (e.parts[0].op == Sub || e.parts[0].op == WrapSub)) { return YES; }
+    for (Val *p in e.parts) { if ([Filters isBack:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)looksBack:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        for (Val *v in c.values) { if ([Filters isBack:v]) { return YES; } }
+        if ([Filters looksBack:c.body] || [Filters looksBack:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
 + (UInteger)bytesOf:(Number)t { return t == ByteNumber ? 1 : t == IntNumber || t == UInt32Number || t == FloatNumber ? 4 : 8; }
 + (BOOL)places:(Val *)e but:(String *)out into:(MutableArray<Val *> *)all
 {
@@ -118,7 +135,8 @@
     [some addObject:[Asking word:t.k to:[Val make:WrapAdd of:k and:[Val from:BoolNumber to:l of:test]]]]; [some addObject:next]; [some addObject:on];
     // `k` is at the place that was overwritten when they are through
     Val *last = [Val make:WrapAdd of:k and:[Swept make:l op:BitAnd of:[Val from:n to:l of:[Swept int:BitAnd of:count and:[Swept number:n is:31]]] and:[Val count:31]]]; Val *was = [Val var:type name:@".take.was"];
-    Array<Code *> *every = @[back, zero, [Swept repeat:going body:[AloneRounds marked:copy]], [Asking word:t.k to:[Val make:WrapAdd of:k and:many]]];
+    // Where LLVM makes vectors of a plain copy by itself, as on x86, to tell it more only took three registers, which short lists paid for
+    Array<Code *> *every = @[back, zero, [Swept repeat:going body:pairs || [Filters looksBack:b] ? [AloneRounds marked:copy] : copy], [Asking word:t.k to:[Val make:WrapAdd of:k and:many]]];
     Array<Code *> *one = @[[Code set:type name:@".take.was" to:[Val load:type from:out length:@"#within" at:last]], back, zero, [Swept repeat:going body:some], [Code store:type into:out length:@"#within" at:k value:was]];
     Code *which = [Swept when:[Val compare:n with:Equal of:count and:[Swept number:n is:32]] then:every otherwise:one];
     Array<Code *> *row = @[[Asking word:@".take.from" to:i], zero, [Asking whole:@".take.count" is:0], [Swept repeat:going body:tell],
