@@ -31,5 +31,5 @@ jobs:
           (cd wyve && mkdir -p out && "$old" run selfhost/scripts/build.wyv -- "$old" out/wyvec)
           "$old" lib Often.wyv -o old.o && wyve/out/wyvec lib Often.wyv -o new.o
           objcopy --prefix-symbols=old_ old.o && objcopy --prefix-symbols=new_ new.o
-          nm old.o new.o | grep ' U ' || true
+          for v in old new; do for s in $(nm -u $v.o | awk '{print $2}'); do objcopy --redefine-sym "$s=${s#${v}_}" $v.o; done; done
           clang -O2 race.c old.o new.o -o race && ./race
