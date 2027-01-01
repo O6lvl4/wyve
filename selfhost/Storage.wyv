@@ -112,30 +112,6 @@
 }
 @end
 
-/// The methods, by the name of the message
-@interface Selectors : Object
-@property (strong) MutableArray<Target *> *all;
-@property (strong) Places *places;
-- (instancetype)init;
-/// The first of an interface and a name counts: they come from the last one on.
-- (void)add:(Target *)t;
-- (Target *)find:(String *)selector of:(String *)iface method:(BOOL)isMethod;
-@end
-@implementation Selectors
-- (instancetype)init { self.all = [MutableArray array]; self.places = [[Places alloc] init]; return self; }
-- (void)add:(Target *)t { [self.all addObject:t]; [self.places add:t.selector]; }
-- (Target *)find:(String *)selector of:(String *)iface method:(BOOL)isMethod
-{
-    int at = [self.places find:selector];
-    while (at >= 0) {
-        Target *t = self.all[(UInteger)at];
-        if (t.isMethod == isMethod && [t.iface isEqualToString:iface]) { return t; }
-        at = [self.places next:at];
-    }
-    return nil;
-}
-@end
-
 /// The methods that make a text longer, by their keys, and the parameters that are only read, but lie where the method puts strings: the key, a space
 /// and the name
 @interface Grown : Object
@@ -156,6 +132,32 @@
 {
     if (self.together.count == 0) { return NO; }
     return [self.together containsObject:[String stringWithFormat:@"%@ %@", key, x]];
+}
+@end
+
+/// The methods, by the name of the message
+@interface Selectors : Object
+@property (strong) MutableArray<Target *> *all;
+@property (strong) Places *places;
+/// Those that always give a new string, as far as anybody looked: see `Fresh.wyv`
+@property (strong) Grown *fresh;
+- (instancetype)init;
+/// The first of an interface and a name counts: they come from the last one on.
+- (void)add:(Target *)t;
+- (Target *)find:(String *)selector of:(String *)iface method:(BOOL)isMethod;
+@end
+@implementation Selectors
+- (instancetype)init { self.all = [MutableArray array]; self.places = [[Places alloc] init]; self.fresh = [[Grown alloc] init]; return self; }
+- (void)add:(Target *)t { [self.all addObject:t]; [self.places add:t.selector]; }
+- (Target *)find:(String *)selector of:(String *)iface method:(BOOL)isMethod
+{
+    int at = [self.places find:selector];
+    while (at >= 0) {
+        Target *t = self.all[(UInteger)at];
+        if (t.isMethod == isMethod && [t.iface isEqualToString:iface]) { return t; }
+        at = [self.places next:at];
+    }
+    return nil;
 }
 @end
 

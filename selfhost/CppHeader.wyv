@@ -35,6 +35,8 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @property (copy) String *name;
 @property (copy) String *said;
 @property (strong) TypeOfCpp *type;
+/// Only of Rust: the lifetimes in its type, each with a space on both sides
+@property (copy) String *lives;
 @property BOOL hasDefault;
 @end
 @implementation ParamOfCpp
@@ -60,11 +62,19 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 /// How many of the parameters go along: one that has defaults is there twice
 @property UInteger many;
 @property (copy) String *selector;
+/// Only of Rust: the lifetimes in what it gives, that of `self`, and those that it declares itself
+@property (copy) String *lives;
+@property (copy) String *mine;
+@property (copy) String *known;
+/// Does it say that one lifetime is longer than another?
+@property BOOL isBound;
+/// The types that it is for, and after each what it asks of that
+@property (strong) MutableArray<String *> *asks;
 - (instancetype)init;
 - (FunctionOfCpp *)with:(UInteger)many;
 @end
 @implementation FunctionOfCpp
-- (instancetype)init { self.name = @""; self.about = @""; self.of = @""; self.scope = @""; self.said = @""; self.why = @""; self.field = @""; self.selector = @""; self.params = [MutableArray array]; return self; }
+- (instancetype)init { self.name = @""; self.about = @""; self.of = @""; self.scope = @""; self.said = @""; self.why = @""; self.field = @""; self.selector = @""; self.params = [MutableArray array]; self.lives = @""; self.mine = @""; self.known = @""; self.asks = [MutableArray array]; return self; }
 - (FunctionOfCpp *)with:(UInteger)many
 {
     FunctionOfCpp *f = [[FunctionOfCpp alloc] init]; f.name = self.name; f.about = self.about; f.of = self.of; f.scope = self.scope; f.said = self.said; f.gives = self.gives; f.makes = self.makes;
@@ -86,6 +96,10 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @property (strong) TypeOfCpp *element;
 @property (copy) String *why;
 @property BOOL isUsed;
+/// Only of Rust: how many lifetimes it has. With one it looks into something else
+@property UInteger lives;
+/// Only of Rust: what it gives may look into it, so it stays until that is closed as well
+@property BOOL isShared;
 - (instancetype)init;
 @end
 @implementation ClassOfCpp
@@ -150,7 +164,11 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 - (ClassOfCpp *)listOf:(TypeOfCpp *)element alias:(String *)alias;
 /// May an object of it point to what it does not own?
 - (BOOL)isView:(String *)name deep:(UInteger)deep;
+/// The names of what this may still look at after the call, though no copy is kept of it
+- (MutableArray<String *> *)keptBy:(FunctionOfCpp *)f names:(Array<String *> *)names;
 + (String *)plain:(String *)name;
+/// `Gain` of `sound::Gain`
++ (String *)endOf:(String *)name;
 + (BOOL)is:(FunctionOfCpp *)a like:(FunctionOfCpp *)b;
 + (BOOL)isFluent:(FunctionOfCpp *)f;
 - (ClassOfCpp *)listFor:(TypeOfCpp *)t;
@@ -441,6 +459,15 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
     }
     return NO;
 }
++ (String *)endOf:(String *)name { UInteger i = name.length; while (i > 0) { if (name[i - 1] == ':') { break; } i -= 1; } return [name substringFromIndex:i]; }
+- (MutableArray<String *> *)keptBy:(FunctionOfCpp *)f names:(Array<String *> *)names
+{
+    MutableArray<String *> *out = [MutableArray array]; if (f.of.length == 0 || (!f.makes && (f.isStatic || f.isConst))) { return out; } ClassOfCpp *c = [self classNamed:f.of]; if (!c) { return out; } if (c.isList) { return out; }
+    // a constructor of one without a `~` gets copies that stay. Of one with a `~` nobody knows, and the same goes for what is behind a pointer of its own
+    if (f.makes && [self isView:c.name deep:0]) { return out; } BOOL has = c.hasCloser; c.hasCloser = NO; BOOL looks = [self isView:c.name deep:0]; c.hasCloser = has; if (!looks && ![self.owned containsObject:[CppHeader endOf:c.name]]) { for (String *t in c.fields) { if ([t containsString:@"unique_ptr<"] || [t containsString:@"shared_ptr<"]) { looks = YES; } } } if (!looks) { return out; }
+    for (UInteger k = 0; k < f.many; k++) { TypeOfCpp *t = f.params[k].type; BOOL isSeen = (t.kind == TextCpp && t.how.length > 0) || (t.kind == ManyCpp && ![t.how isEqualToString:@"vector"]) || ((t.kind == ClassCpp || t.kind == ListCpp) && (t.stars > 0 || t.refers == 1) && !t.isConst); if (isSeen) { [out addObject:names[k]]; } }
+    return out;
+}
 + (String *)plain:(String *)name
 {
     String *s = name; if ([s containsString:@"_"]) { s = [CHeader camel:name isType:NO]; } if (s.length == 0) { return @"value"; }
@@ -455,7 +482,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
     Array<String *> *parts = [full componentsSeparatedByString:@"::"]; UInteger from = parts.count > 1 ? 1 : 0; MutableString *s = [MutableString string];
     for (UInteger i = from; i < parts.count; i++) { [s appendString:[CHeader camelKept:parts[i]]]; }
     String *own = [s copy]; BOOL isTaken = [Names isCore:own] || [Names isHelper:own] || [@[@"Error", @"Result", @"Data", @"Range", @"Environment", @"Random", @"Date", @"JSON", @"Regex", @"CharacterSet", @"Predicate", @"PriorityQueue", @"FileManager", @"Library"] containsObject:own] || [own isEqualToString:self.library];
-    if (isTaken) { own = [(parts.count > 1 ? [CHeader camelKept:parts[0]] : @"Cpp") stringByAppendingString:own]; }
+    if (isTaken) { own = [(parts.count > 1 ? [CHeader camelKept:parts[0]] : [self.speaks isEqualToString:@"Rust"] ? @"Rust" : @"Cpp") stringByAppendingString:own]; }
     String *name = own; UInteger n = 2; BOOL isFree = NO;
     while (!isFree) { isFree = YES; for (ClassOfCpp *c in self.classList) { if ([c.here isEqualToString:name]) { isFree = NO; } } if (!isFree) { name = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } }
     return name;
@@ -563,6 +590,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
         String *length = [names[k] stringByAppendingString:@"Count"]; if (isPlace) { length = names[[CppHeader lengthOf:k in:f]]; } [bounds addObject:[String stringWithFormat:@"%@: %@", names[k], length]];
     }
     [out appendFormat:@"@symbol(\"%@\")\n", symbol]; if (isGuessed) { [out appendString:@"// guessed by the names, as C++ does not say it\n"]; }
+    if (![self.speaks isEqualToString:@"Rust"]) { for (String *x in [self keptBy:f names:names]) { [out appendFormat:@"// look it up: if C++ keeps where `%@` is, and makes no copy, that is gone after the call\n", x]; } }
     if (bounds.count > 0) { [out appendFormat:@"@bounds(%@)\n", [bounds componentsJoinedByString:@", "]]; }
     String *gives = f.gives.here; KindOfCpp kind = f.gives.kind;
     if (f.makes) { ClassOfCpp *own = [self classNamed:f.of]; gives = [own.here stringByAppendingString:@" *"]; }

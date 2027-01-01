@@ -9,6 +9,7 @@
 #import "../Join.wyv"
 #import "../Shapes.wyv"
 #import "../Storage.wyv"
+#import "../Fresh.wyv"
 #import "../Rooms.wyv"
 #import "../Templates.wyv"
 #import "../RoundTexts.wyv"
@@ -229,7 +230,7 @@
         }
     }
     if (hasNew) { grown = [Texts growing:p shapes:shapes]; if (p.mistakes.count > 0) { return; } }
-    Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
+    Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; sigs.fresh = [Fresh in:p]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
     Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
