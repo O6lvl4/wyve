@@ -618,11 +618,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case LoadVal:
             [self index:t of:v.name length:v.limit at:a tag:tag];
             if (t == BoolNumber) {
-                [self line:[String stringWithFormat:@"%%.y%@ = load i8, ptr %%.p%@, align 1", tag, tag]];
+                [self line:[String stringWithFormat:@"%%.y%@ = load i8, ptr %%.p%@, align 1%@", tag, tag, [self kindOfPlace]]];
                 [self line:[String stringWithFormat:@"%@ = icmp ne i8 %%.y%@, 0", d, tag]];
             } else {
                 // nothing in an array is undefined: `emit.rt` says what comes of it if that is not said
-                String *said = [v.limit isEqualToString:@"#within"] || [v.limit isEqualToString:@"#alone"] ? @", !noundef !{}" : @""; if ([v.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; } [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@", d, ty, tag, [Spelled bytes:t], said]];
+                String *said = [v.limit isEqualToString:@"#within"] || [v.limit isEqualToString:@"#alone"] ? @", !noundef !{}" : @""; if ([v.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; } [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@%@", d, ty, tag, [Spelled bytes:t], said, [self kindOfPlace]]];
             }
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
@@ -813,6 +813,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)apart:(Val *)v;
 - (void)part:(Code *)c;
 - (void)note:(String *)what;
+/// What LLVM is told of an element of an array, after a load or store: it is never where a number of an object is, as no array can be had of those. So such
+/// a number can stay in a register while a loop fills an array. All else may be anywhere: what a list of an object holds is read as an array, too.
+- (String *)kindOfPlace;
+/// The same for a number of an object
++ (String *)kindOfOwn;
++ (String *)kind:(String *)name;
 - (void)noteOf:(Val *)v;
 - (void)noteRoom:(String *)x;
 - (void)hand:(Code *)c;
@@ -1090,8 +1096,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; if (self.f.isMarked) { [self note:[Telling isThere:c.name at:c.values[0]]]; } String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
             if (c.type == BoolNumber) {
                 [self line:[String stringWithFormat:@"%%.y%@ = zext i1 %@ to i8", tag, v]];
-                [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1", tag, tag]];
-            } else { if ([c.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; self.blocks[self.blocks.count - 1].isAlone = YES; } [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu", [Spelled type:c.type], v, tag, [Spelled bytes:c.type]]]; }
+                [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1%@", tag, tag, [self kindOfPlace]]];
+            } else { if ([c.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; self.blocks[self.blocks.count - 1].isAlone = YES; } [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu%@", [Spelled type:c.type], v, tag, [Spelled bytes:c.type], [self kindOfPlace]]]; }
             break;
         }
         case IfCode: {
@@ -1237,6 +1243,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (String *x in gone) { [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]]; }
 }
 /// What an instruction checks stands above it, for `wyvec why`.
++ (String *)kind:(String *)name { String *t = [String stringWithFormat:@"!{!\"%@\", !{!\"Wyve\"}, i64 0}", name]; return [String stringWithFormat:@", !tbaa !{%@, %@, i64 0}", t, t]; }
++ (String *)kindOfOwn { return [Emitted kind:@"a number of an object"]; }
+- (String *)kindOfPlace { return self.f.seesObjects ? [Emitted kind:@"an element"] : @""; }
 - (void)note:(String *)what { if (self.f.isMarked && !self.isQuiet) { [self line:[@"; ?" stringByAppendingString:what]]; } }
 - (void)noteOf:(Val *)v { if (self.f.isMarked) { [self note:[Telling asks:v]]; } }
 - (void)noteRoom:(String *)x { if (self.f.isMarked) { [self note:[String stringWithFormat:@"there is memory for `%@`", [Telling name:x]]]; } }
@@ -1545,7 +1554,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *before = [text substringToIndex:text.length - all.length - 8]; String *head = [all substringToIndex:all.length - rest.length - own.length - 1];
     String *gives = [head hasPrefix:@"weak_odr hidden "] ? [head substringFromIndex:16] : head; gives = [gives substringToIndex:gives.length - 1]; BOOL isVoid = [gives isEqualToString:@"void"];
     String *bare = [gives hasPrefix:@"zeroext "] || [gives hasPrefix:@"signext "] ? [gives substringFromIndex:8] : gives;
-    MutableString *s = [MutableString string]; [s appendFormat:@"%@\ndefine %@%@(%@) nounwind {\n.entry:\n", before, head, own, params];
+    MutableString *s = [MutableString string]; [s appendFormat:@"%@\ndefine %@%@(%@) nounwind %@{\n.entry:\n", before, head, own, params, [body hasPrefix:@"null_pointer_is_valid "] ? @"null_pointer_is_valid " : @""];
     [s appendString:@"  %.cpu = load i32, ptr getelementptr inbounds (i8, ptr @__cpu_model, i64 12), align 4\n  %.both = and i32 %.cpu, 197632\n  %.has = icmp eq i32 %.both, 197632\n"];
     [s appendString:@"  br i1 %.has, label %.wide, label %.plain\n"];
     for (String *way in @[@"wide", @"plain"]) {
@@ -1783,7 +1792,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints may be asked for by C as well.
     String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] || f.isHere ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
     String *list = [params componentsJoinedByString:@", "]; if (self.isLoose) { list = [list stringByReplacingOccurrencesOfString:@" zeroext %" withString:@" %"]; }
-    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, list, f.isTask ? @"presplitcoroutine " : @"",
+    [s appendFormat:@"define %@%@%@ @%@(%@) %@nounwind %@%@%@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, list, f.isTask ? @"presplitcoroutine " : @"",
+        f.seesObjects && !self.isAlone ? @"null_pointer_is_valid " : @"",
         // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
         f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read

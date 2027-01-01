@@ -1,0 +1,60 @@
+// Keys go and come at random in dictionaries that structs have, with numbers, strings, structs and arrays as values. A key that goes leaves its place empty
+// for a while: no loop, copy or search may see that. Plain arrays say what is right.
+@interface Pair : Struct
+@property Integer number;
+@property String *text;
+@end
+@interface All : Struct
+@property MutableDictionary<String *, Integer> *numbers;
+@property MutableDictionary<String *, String *> *texts;
+@property MutableDictionary<String *, Pair> *pairs;
+@end
+@interface Check
++ (UInteger)wrongIn:(All)a keys:(Array<String *> *)keys values:(Array<Integer> *)values;
+@end
+@implementation Check
++ (UInteger)wrongIn:(All)a keys:(Array<String *> *)keys values:(Array<Integer> *)values
+{
+    UInteger wrong = 0; UInteger n = keys.count; if (a.numbers.count != n || a.texts.count != n || a.pairs.count != n) { return 1; }
+    UInteger i = 0; for (String *k in a.numbers) { if (![k isEqualToString:keys[i]] || a.numbers[k] != values[i]) { wrong += 1; } i += 1; } if (i != n) { wrong += 1; }
+    i = 0; for (Integer v in a.numbers.allValues) { if (v != values[i]) { wrong += 1; } i += 1; } if (i != n) { wrong += 1; }
+    i = 0; for (String *k in a.texts) { if (![k isEqualToString:keys[i]] || ![a.texts[k] isEqualToString:[String stringWithFormat:@"%zd", values[i]]]) { wrong += 1; } i += 1; }
+    i = 0; for (String *k in a.pairs) { Pair p = a.pairs[k]; if (![k isEqualToString:keys[i]] || p.number != values[i] || ![p.text isEqualToString:k]) { wrong += 1; } i += 1; }
+    return wrong;
+}
+@end
+int main(void)
+{
+    UInteger wrong = 0; UInteger most = 0; Int64 st = 11;
+    for (int round = 0; round < 24; round++) { @autoreleasepool {
+        All a = {}; MutableArray<String *> *keys = [MutableArray array]; MutableArray<Integer> *values = [MutableArray array]; Int64 range = round % 3 == 0 ? 20 : round % 3 == 1 ? 90 : 700;
+        for (int step = 0; step < 1500; step++) { @autoreleasepool {
+            st = (st * 1103515245 + 12345) & 2147483647; Int64 what = (st >> 8) % 1000; Int64 which = (st >> 12) % range; BOOL isLong = which % 50 == 7;
+            String *key = which == 0 ? @"" : [String stringWithFormat:@"k%lld%@", which, isLong ? [@"" stringByPaddingToLength:400 withString:@"long " startingAtIndex:0] : @""];
+            UInteger at = keys.count; for (UInteger i = 0; i < keys.count; i++) { if ([keys[i] isEqualToString:key]) { at = i; break; } }
+            // the oldest goes each time for a while: then the empty places are all in front
+            if (step % 500 > 400 && keys.count > 0) { at = 0; key = [keys[0] copy]; what = 999; }
+            if (what < (step % 500 < 250 ? 800 : 250)) {
+                if (at == keys.count) { [keys addObject:key]; [values addObject:(Integer)step]; } else { values[at] = (Integer)step; }
+                a.numbers[key] = (Integer)step; a.texts[key] = [String stringWithFormat:@"%d", step]; a.pairs[key] = (Pair){.number = (Integer)step, .text = key};
+            } else if (what == 300 && step % 3 == 0) {
+                [keys removeAllObjects]; [values removeAllObjects]; [a.numbers removeAllObjects]; [a.texts removeAllObjects]; [a.pairs removeAllObjects];
+            } else {
+                if (at < keys.count) { [keys removeObjectAtIndex:at]; [values removeObjectAtIndex:at]; }
+                [a.numbers removeObjectForKey:key]; [a.texts removeObjectForKey:key]; [a.pairs removeObjectForKey:key];
+                if (a.numbers[key] != 0 || a.numbers.count != keys.count) { wrong += 1; }
+            }
+            if (keys.count > most) { most = keys.count; }
+            if (step % 11 != 0) { continue; }
+            wrong += [Check wrongIn:a keys:keys values:values];
+            // a copy goes its own way
+            All b = a; if (keys.count > 1) { [b.numbers removeObjectForKey:keys[0]]; b.numbers[@"one more"] = 5; if (b.numbers.count != keys.count || a.numbers[keys[0]] != values[0]) { wrong += 1; } }
+            wrong += [Check wrongIn:a keys:keys values:values];
+        } }
+    } }
+    // one comes and the oldest goes, for long: it neither gets larger nor slower
+    All q = {}; for (int i = 0; i < 200000; i++) { @autoreleasepool { q.numbers[[String stringWithFormat:@"%d", i]] = (Integer)i; if (i >= 5000) { [q.numbers removeObjectForKey:[String stringWithFormat:@"%d", i - 5000]]; } } }
+    UInteger next = 195000; for (String *k in q.numbers) { if (q.numbers[k] != (Integer)next) { wrong += 1; } next += 1; }
+    Log(@"%zu wrong, at most %zu keys, %zu left to %zu", wrong, most > 300 ? (UInteger)300 : most, q.numbers.count, next);
+    return wrong == 0 ? 0 : 1;
+}

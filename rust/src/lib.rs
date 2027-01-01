@@ -168,7 +168,7 @@ fn arm(name: &str, prog: &Prog, mac: bool) -> String {
     let main = lookup(prog, "WYVProgram_main").is_some();
     let part = Part {
         linked: false,
-        own: best(prog, on.asking),
+        own: best(prog, on.asking, on.x86 && !on.masked),
         copied: Vec::new(),
         declared: Vec::new(),
         reached: BTreeSet::new(),

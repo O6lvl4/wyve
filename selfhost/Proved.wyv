@@ -188,10 +188,12 @@
         if (k.kind != CallCode) { continue; }
         Calling *c = k.call; Callable *d = [self.program find:c.symbol]; Fun *g = nil;
         if (d) { g = d.made; }
-        if (!g) { for (String *a in c.names) { String *x = [c passed:a]; if ([Proved isField:x of:f]) { return NO; } } continue; }
-        for (Fields *q in g.records) {
+        MutableArray<Fields *> *records = [MutableArray array]; MutableArray<Param *> *params = [MutableArray array];
+        if (d) { [records addObjectsFromArray:g ? g.records : d.records]; [params addObjectsFromArray:d.params]; }
+        if (records.count == 0 && !g) { for (String *a in c.names) { String *x = [c passed:a]; if ([Proved isField:x of:f]) { return NO; } } continue; }
+        for (Fields *q in records) {
             BOOL isParam = NO;
-            for (Param *a in g.params) { if ([q has:a.name]) { isParam = YES; } }
+            for (Param *a in params) { if ([q has:a.name]) { isParam = YES; } }
             if (!isParam) { continue; }
             BOOL isPassed = NO;
             for (Fields *r in f.records) {
@@ -206,9 +208,9 @@
             if (!isPassed) { return NO; }
         }
         // no field goes anywhere by itself, unless it is an array of its own
-        for (Param *a in g.params) {
+        for (Param *a in params) {
             BOOL inStruct = NO;
-            for (Fields *q in g.records) { if ([q has:a.name]) { inStruct = YES; } }
+            for (Fields *q in records) { if ([q has:a.name]) { inStruct = YES; } }
             String *x = [c passed:a.name];
             if (!inStruct && [Proved isField:x of:f]) { return NO; }
         }

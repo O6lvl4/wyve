@@ -279,7 +279,7 @@ impl Round<'_> {
     }
 }
 
-fn sets_of(c: &Code, out: &mut Vec<(Number, String)>) {
+pub fn sets_of(c: &Code, out: &mut Vec<(Number, String)>) {
     c.each(&mut |c| match c {
         Code::Set(t, x, _) => out.push((*t, x.clone())),
         Code::Packed(p) => out.push((Number::UInt64, p.said.clone())),

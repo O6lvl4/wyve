@@ -105,3 +105,129 @@ wyvec: none.h: no such file
 $ wyvec bind t.hpp
 wyvec: t.hpp: `bind` reads headers of C, whose names end in `.h`
 ? 1
+== structs of numbers, which C gets by their place
+>> shape.h
+#include <stddef.h>
+#include <stdint.h>
+typedef struct { double x, y; } shape_point;
+typedef struct shape_box { uint8_t tag; shape_point at; int sizes[3]; int64_t far; } shape_box;
+typedef struct { int first, last; } range;
+struct shape_bits { int a : 3; };
+struct shape_text { const char *text; };
+double shape_sum(const shape_point *p);
+int shape_eat(shape_box *box);
+size_t shape_size(void);
+void shape_all(shape_point *ps, size_t n, double by);
+int shape_length(const range *r);
+void shape_few(shape_point *ps, int count);
+void shape_many(shape_point *points);
+void shape_bits(struct shape_bits *b);
+void shape_text(struct shape_text *t);
+shape_point shape_mid(shape_point a);
+>> shape.c
+#include "shape.h"
+double shape_sum(const shape_point *p) { return p->x + p->y; }
+int shape_eat(shape_box *b) { int s = b->tag + b->sizes[0] * 10 + b->sizes[2] * 100 + (b->far == -5000000000LL ? 1000 : 0); b->at.y = 7.5; b->sizes[1] = 42; b->tag = 200; b->far = 6000000000LL; return s; }
+size_t shape_size(void) { return sizeof(shape_box); }
+void shape_all(shape_point *ps, size_t n, double by) { for (size_t i = 0; i < n; i++) ps[i].x += by * (double)(i + 1); }
+int shape_length(const range *r) { return r->last - r->first; }
+>> use.wyv
+#import "Shape.wyv"
+int main(void)
+{
+    ShapePoint p = {1.5, 2.0}; RangeOfC r = {3, 10}; ShapeBox b = {5, {1.0, 2.0}, {1, 2, 3}, -5000000000};
+    Log(@"%.1f %d %d %zu", [Shape sum:&p], [Shape length:&r], [Shape eat:&b], [Shape size]);
+    Log(@"%d %.1f %.1f %d %d %lld", (int)b.tag, b.at.x, b.at.y, b.sizes[1], b.sizes[2], b.far);
+    MutableArray<ShapePoint> *ps = [MutableArray array]; for (int i = 0; i < 3; i++) { [ps addObject:(ShapePoint){1.0, 0.0}]; }
+    [Shape all:ps n:ps.count by:10.0]; Log(@"%.0f %.0f", ps[0].x, ps[2].x);
+    return 0;
+}
+$ wyvec bind shape.h --link shape -o Shape.wyv && clang -O2 -c shape.c -o shape.o && ar rcs libshape.a shape.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+3.5 7 1315 48
+200 1.0 7.5 42 3 6000000000
+11 31
+$ sed -n '/^typedef/p; /^+ /p; /guessed[: ]/p; /^@bounds/p; /^\/\/ Left/,$p' Shape.wyv
+typedef struct { double x; double y; } ShapePoint;
+typedef struct { Byte tag; ShapePoint at; int sizes[3]; Int64 far; } ShapeBox;
+typedef struct { int first; int last; } RangeOfC;
+// guessed: `p` is one struct and no array, as C does not say it
++ (double)sum:(const ShapePoint *)p;
+// guessed: `box` is one struct and no array, as C does not say it
++ (int)eat:(ShapeBox *)box;
++ (UInteger)size;
+// guessed by the names, as C does not say it
+@bounds(ps: n)
++ (void)all:(ShapePoint *)ps n:(UInteger)n by:(double)by;
+// guessed: `r` is one struct and no array, as C does not say it
++ (int)length:(const RangeOfC *)r;
+// Left out:
+//     shape_few: it does not say whether `ps` is one `struct shape_point` or several
+//     shape_many: it does not say whether `points` is one `struct shape_point` or several
+//     shape_bits: there is no type here for a `struct shape_bits *`: `a` is some bits of a number
+//     shape_text: there is no type here for a `struct shape_text *`: `text` is a `const char *`
+//     shape_mid: a `shape_point` itself is passed, and not its address
+== blocks that C calls
+>> bag.h
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+typedef struct bag bag;
+bag *bag_new(int n);
+void bag_free(bag *b);
+int bag_each(bag *b, int (*visit)(void *, int), void *user);
+void bag_later(bag *b, void (*then)(void *), void *user);
+int64_t bag_sum(size_t n, double (*of)(void *, double, uint8_t, bool), void *user, int more);
+int bag_names(const char *first, int (*visit)(void *, const char *, int), void *user);
+uint8_t bag_plain(uint8_t (*of)(uint8_t));
+void bag_odd(void (*visit)(void *, int *), void *user);
+>> bag.c
+#include "bag.h"
+#include <stdlib.h>
+struct bag { int n; };
+bag *bag_new(int n) { bag *b = malloc(sizeof *b); b->n = n; return b; }
+void bag_free(bag *b) { free(b); }
+int bag_each(bag *b, int (*f)(void *, int), void *u) { int s = 0; for (int i = 0; i < b->n; i++) s += f(u, i); return s; }
+int64_t bag_sum(size_t n, double (*f)(void *, double, uint8_t, bool), void *u, int k) { double s = 0; for (size_t i = 0; i < n; i++) s += f(u, i * 0.5, 250 + i, i & 1); return (int64_t)s + k; }
+int bag_names(const char *first, int (*f)(void *, const char *, int), void *u) { char b[8] = "b0"; int s = f(u, first, 1) + f(u, NULL, 2); for (int i = 0; i < 3; i++) { b[1] = '0' + i; s += f(u, b, 3); } return s; }
+uint8_t bag_plain(uint8_t (*f)(uint8_t)) { return f(200); }
+>> use.wyv
+#import "Bag.wyv"
+typedef struct { int a; double b; } Pair2;
+int main(void)
+{
+    Bag *bag = [BagLibrary theNew:4]; int low = 1; MutableArray<int> *found = [MutableArray array];
+    int s = [bag each:^int(int i) { if (i > low) { [found addObject:i * 10]; } return i * 2; }]; Log(@"%d %d %d", s, (int)found.count, found[1]);
+    Bag *large = [BagLibrary theNew:100000]; [large each:^int(int i) { [found addObject:i]; return 0; }]; Log(@"%d %d", (int)found.count, found[100001]);
+    Pair2 p = {3, 0.25}; Array<double> *ws = @[1.0, 2.0]; UInteger at = 1;
+    Log(@"%lld", [BagLibrary sum:4 of:^double(double x, Byte b, BOOL odd) { return x + p.b + ws[at] + (odd ? 100.0 : 0.0) + (double)b + (double)p.a; } more:7]);
+    MutableArray<String *> *names = [MutableArray array]; String *tail = @"!";
+    int n = [BagLibrary names:@"first" visit:^int(String *name, int k) { [names addObject:[name stringByAppendingString:tail]]; return k + (int)name.length; }]; Log(@"%d %@", n, [names componentsJoinedByString:@","]);
+    Byte small = 200; BOOL isOn = YES; BOOL isOff = NO; Log(@"%d", [bag each:^int(int i) { return (isOn ? 1 : 0) + (isOff ? 10 : 0) + (int)small; }]);
+    Log(@"%d", (int)[BagLibrary plain:^Byte(Byte x) { return (Byte)(x + 20); }]);
+    // three that grow, and a block in a block
+    MutableArray<int> *a = [MutableArray array]; MutableArray<double> *b = [MutableArray array]; MutableArray<Pair2> *c = [MutableArray array];
+    [bag each:^int(int i) { [a addObject:i]; [b addObject:0.5]; [b addObject:(double)i]; [c addObject:(Pair2){i, 1.5}]; return 0; }]; Log(@"%d %d %d %d %g", (int)a.count, (int)b.count, (int)c.count, c[3].a, b[7] + c[2].b);
+    [bag each:^int(int i) { [BagLibrary names:@"x" visit:^int(String *s, int k) { [a addObject:i * 10 + k]; return 0; }]; return 0; }]; Log(@"%d %d", (int)a.count, a[23]);
+    return 0;
+}
+$ wyvec bind bag.h --link bag --during bag_each,bag_sum,bag_names,bag_plain,bag_odd -o Bag.wyv && clang -O2 -c bag.c -o bag.o && ar rcs libbag.a bag.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use && LIBRARY_PATH=. wyvec exe use.wyv --debug -o used && ./used >two && ./use | cmp - two
+12 2 30
+100002 99999
+1237
+23 first!,!,b0!,b1!,b2!
+804
+220
+4 8 4 3 4.5
+24 33
+$ sed -n '/^@context/p; /^- /p; /^+ /p; /^\/\/  /p' Bag.wyv
+- (void)dealloc;
+@context(visit)
+- (int)each:(NS_NOESCAPE int (^)(int a1))visit;
++ (Bag *)theNew:(int)n;
+@context(of)
++ (Int64)sum:(UInteger)n of:(NS_NOESCAPE double (^)(double a1, Byte a2, BOOL a3))of more:(int)more;
+@context(visit)
++ (int)names:(String *)first visit:(NS_NOESCAPE int (^)(String *a1, int a2))visit;
++ (Byte)plain:(NS_NOESCAPE Byte (^)(Byte a1))of;
+//     bag_later: a function is passed
+//     bag_odd: no block here can be `void (*)(void *, int *)`
