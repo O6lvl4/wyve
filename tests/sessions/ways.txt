@@ -622,3 +622,13 @@ $ # LLVM puts a method that reads a property in the place of its call only where
 9 198 0 6
 stopped
 9 198 0 6
+== numbers of objects in loops
+$ # a loop that fills an array keeps the number in a register: LLVM knows that no array has it. Nothing is said of what a list holds
+> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A4 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A4 'define.*Heap_readInt32' a.ll | grep -c tbaa
+1 99 1669077128 1000
+559 40 2
+0 40 40
+80 136 10.0 0
+196 216 40 38
+1
+0

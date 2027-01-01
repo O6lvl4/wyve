@@ -613,11 +613,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case LoadVal:
             [self index:t of:v.name length:v.limit at:a tag:tag];
             if (t == BoolNumber) {
-                [self line:[String stringWithFormat:@"%%.y%@ = load i8, ptr %%.p%@, align 1", tag, tag]];
+                [self line:[String stringWithFormat:@"%%.y%@ = load i8, ptr %%.p%@, align 1%@", tag, tag, [self kindOfPlace]]];
                 [self line:[String stringWithFormat:@"%@ = icmp ne i8 %%.y%@, 0", d, tag]];
             } else {
                 // nothing in an array is undefined: `emit.rt` says what comes of it if that is not said
-                String *said = [v.limit isEqualToString:@"#within"] || [v.limit isEqualToString:@"#alone"] ? @", !noundef !{}" : @""; if ([v.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; } [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@", d, ty, tag, [Spelled bytes:t], said]];
+                String *said = [v.limit isEqualToString:@"#within"] || [v.limit isEqualToString:@"#alone"] ? @", !noundef !{}" : @""; if ([v.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; } [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu%@%@", d, ty, tag, [Spelled bytes:t], said, [self kindOfPlace]]];
             }
             break;
         case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
@@ -802,6 +802,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)apart:(Val *)v;
 - (void)part:(Code *)c;
 - (void)note:(String *)what;
+/// What LLVM is told of an element of an array, after a load or store: it is never where a number of an object is, as no array can be had of those. So such
+/// a number can stay in a register while a loop fills an array. All else may be anywhere: what a list of an object holds is read as an array, too.
+- (String *)kindOfPlace;
+/// The same for a number of an object
++ (String *)kindOfOwn;
++ (String *)kind:(String *)name;
 - (void)noteOf:(Val *)v;
 - (void)noteRoom:(String *)x;
 - (void)hand:(Code *)c;
@@ -1079,8 +1085,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; if (self.f.isMarked) { [self note:[Telling isThere:c.name at:c.values[0]]]; } String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
             if (c.type == BoolNumber) {
                 [self line:[String stringWithFormat:@"%%.y%@ = zext i1 %@ to i8", tag, v]];
-                [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1", tag, tag]];
-            } else { if ([c.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; self.blocks[self.blocks.count - 1].isAlone = YES; } [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu", [Spelled type:c.type], v, tag, [Spelled bytes:c.type]]]; }
+                [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1%@", tag, tag, [self kindOfPlace]]];
+            } else { if ([c.limit isEqualToString:@"#alone"]) { [self.alone addObject:self.lines.count]; self.blocks[self.blocks.count - 1].isAlone = YES; } [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu%@", [Spelled type:c.type], v, tag, [Spelled bytes:c.type], [self kindOfPlace]]]; }
             break;
         }
         case IfCode: {
@@ -1226,6 +1232,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (String *x in gone) { [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]]; }
 }
 /// What an instruction checks stands above it, for `wyvec why`.
++ (String *)kind:(String *)name { String *t = [String stringWithFormat:@"!{!\"%@\", !{!\"Wyve\"}, i64 0}", name]; return [String stringWithFormat:@", !tbaa !{%@, %@, i64 0}", t, t]; }
++ (String *)kindOfOwn { return [Emitted kind:@"a number of an object"]; }
+- (String *)kindOfPlace { return self.f.seesObjects ? [Emitted kind:@"an element"] : @""; }
 - (void)note:(String *)what { if (self.f.isMarked && !self.isQuiet) { [self line:[@"; ?" stringByAppendingString:what]]; } }
 - (void)noteOf:(Val *)v { if (self.f.isMarked) { [self note:[Telling asks:v]]; } }
 - (void)noteRoom:(String *)x { if (self.f.isMarked) { [self note:[String stringWithFormat:@"there is memory for `%@`", [Telling name:x]]]; } }
