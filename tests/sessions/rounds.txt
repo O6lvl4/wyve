@@ -235,3 +235,12 @@ plain: many, 0 wrong; 400 have to stop, 0 go on
 under: many, 0 wrong; 400 have to stop, 0 go on
 many: many, 0 wrong; 400 have to stop, 0 go on
 3
+== a number that goes on from round to round has to fit in each of them, also where the most or the least of it is taken next
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/goes_on.wyv" -o d.o; clang -O1 -w "$REPO/tests/goes_on.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/goes_on.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3

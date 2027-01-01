@@ -471,6 +471,9 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 @property BOOL isForApple;
 /// Of these only the most, or only the least, is looked for, and nothing in the loop reads them
 @property (strong) MutableArray<String *> *sought;
+/// `x`, `y` in turns, where `x` is not above `y` since `x = MIN(x, y)`; and where it is not below
+@property (strong) MutableArray<Val *> *under;
+@property (strong) MutableArray<Val *> *over;
 /// How many notes it takes, and which
 @property UInteger notes;
 @property BOOL note;
@@ -544,13 +547,17 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 - (MutableArray<Code *> *)setting:(Code *)c brought:(Array<String *> *)brought;
 - (BOOL)seek:(Code *)c;
 - (BOOL)starts:(Code *)c;
+/// Forgets what was known of `x`, and learns from `x = MIN(x, y)`
+- (void)learn:(String *)x from:(Val *)e;
+/// Is `a - b` known to be 0 or more, as one of them is the least or the most of both?
+- (BOOL)isOrdered:(Val *)a above:(Val *)b;
 @end
 @implementation Sweep
 - (instancetype)init
 {
     self.i = @""; self.set = [MutableArray array]; self.totals = [MutableArray array]; self.longs = [MutableArray array]; self.plain = [MutableArray array]; self.big = @"";
     self.beside = [MutableArray array]; self.ways = [MutableArray array]; self.counts = [MutableArray array]; self.before = [MutableArray array]; self.spans = [[Learnt alloc] init];
-    self.raised = [MutableArray array]; self.sought = [MutableArray array]; self.starts = [MutableArray array]; self.ends = [MutableArray array];
+    self.raised = [MutableArray array]; self.sought = [MutableArray array]; self.under = [MutableArray array]; self.over = [MutableArray array]; self.starts = [MutableArray array]; self.ends = [MutableArray array];
     return self;
 }
 - (BOOL)isSet:(String *)x { for (Code *c in self.set) { if ([c.name isEqualToString:x]) { return YES; } } return NO; }
@@ -851,6 +858,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         return r;
     }
     self.note = YES;
+    // what is 0 or more goes over just if it comes out below 0
+    if (op == Sub && [self isOrdered:e.parts[0] above:e.parts[1]]) { r = [self named:IntNumber of:r]; [self note:IntNumber name:@".note" with:r]; return r; }
     if (self.pairs && op == Add) {
         // half of the sum, as it really is, is from -2^30 to 2^30 if the sum fits
         Val *half = [Swept int:WrapAdd of:[Swept int:BitAnd of:a and:b] and:[Swept int:ShiftRight of:[Swept int:BitXor of:a and:b] and:[Swept number:IntNumber is:1]]];
@@ -977,7 +986,10 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 }
 - (MutableArray<Code *> *)statement:(Code *)c brought:(Array<String *> *)brought
 {
-    if (c.kind == IfCode) { return [self fork:c brought:brought]; }
+    if (c.kind == IfCode) {
+        self.under = [MutableArray array]; self.over = [MutableArray array]; MutableArray<Code *> *both = [self fork:c brought:brought];
+        self.under = [MutableArray array]; self.over = [MutableArray array]; return both;
+    }
     if (c.kind == SetCode) { return [self setting:c brought:brought]; }
     if (c.kind != StoreCode || self.totals.count > 0) { return nil; }
     Val *e = [self calm:c.values[1]];
@@ -985,6 +997,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     Val *at = [self spot:c.name length:c.limit at:c.values[0]];
     if (!at) { return nil; }
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Code store:c.type into:c.name length:@"#within" at:at value:e]];
+    self.under = [MutableArray array]; self.over = [MutableArray array];
     return out;
 }
 - (BOOL)does:(Val *)e readBesides:(Val *)test
@@ -1107,6 +1120,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (!test) { return nil; }
     BOOL was = self.inside; self.inside = YES; Learnt *known = [self.spans another]; MutableArray<Code *> *a = [self body:c.body brought:brought];
     if (!a) { return nil; }
+    self.under = [MutableArray array]; self.over = [MutableArray array];
     Learnt *then = self.spans; self.spans = known; MutableArray<Code *> *b = [self body:c.otherwise brought:brought];
     if (!b) { return nil; }
     [then join:self.spans]; self.spans = then; self.inside = was;
@@ -1118,6 +1132,21 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (!was && b.count == 0 && (self.isForApple || [Sweep looksFor:c.body] || (!self.pairs && [Sweep readsBytes:c.body])) && [self reads:c.body besides:c.values[0]]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept when:test then:a otherwise:b]];
     return out;
+}
+- (void)learn:(String *)x from:(Val *)e
+{
+    for (int way = 0; way < 2; way++) {
+        MutableArray<Val *> *was = way == 0 ? self.under : self.over; MutableArray<Val *> *now = [MutableArray array];
+        for (UInteger k = 0; k + 1 < was.count; k += 2) { if (![was[k].name isEqualToString:x] && ![Swept does:was[k + 1] read:x]) { [now addObject:was[k]]; [now addObject:was[k + 1]]; } }
+        if (e.type == IntNumber && e.kind == BinVal && e.op == (way == 0 ? Least : Most)) { for (Val *y in e.parts) { if (![Swept does:y read:x]) { [now addObject:[Swept whole:x]]; [now addObject:y]; } } }
+        if (way == 0) { self.under = now; } else { self.over = now; }
+    }
+}
+- (BOOL)isOrdered:(Val *)a above:(Val *)b
+{
+    for (UInteger k = 0; k + 1 < self.under.count; k += 2) { if ([self.under[k] isSame:b] && [self.under[k + 1] isSame:a]) { return YES; } }
+    for (UInteger k = 0; k + 1 < self.over.count; k += 2) { if ([self.over[k] isSame:a] && [self.over[k + 1] isSame:b]) { return YES; } }
+    return NO;
 }
 /// `x = MAX(x, y + 3)`: the most of `y` is looked for, and 3 is added to that once behind the loop. It fits there just if it did in each round.
 - (BOOL)seek:(Code *)c
@@ -1141,6 +1170,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 {
     MutableArray<Code *> *out = [MutableArray array]; Number t = c.type; String *x = c.name; Val *now = [Val var:t name:x]; Val *e = [Swept addedTo:x by:c.values[0]];
     BOOL isBig = self.big.length > 0 && [self.big isEqualToString:x]; Number l = Int64Number;
+    [self learn:x from:now];
     if (t == IntNumber && [self.totals containsObject:x]) {
         if (!e) { return nil; }
         // not with a known number, of which `sized:by:` takes no note
@@ -1215,6 +1245,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if ([Spans isWhole:t]) { [spans put:x type:t in:to]; }
     // LLVM would have to take one round after the other, but for the most and the least of what is worked out without `x`
     if (self.notes > notes && [brought containsObject:x] && ![Swept isMostOrLeast:c.values[0] of:x]) { return nil; }
+    [self learn:x from:c.values[0]];
     [out addObject:[Code set:t name:x to:v]];
     return out;
 }
