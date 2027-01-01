@@ -263,7 +263,7 @@
     for (String *t in p.sorts) {
         Module *m = [Templates readMuch:[self sort:t] in:p];
         if (p.mistakes.count > 0) { return; }
-        Flat *q = [[Flat alloc] init]; q.sources = p.sources; q.interfaces = m.interfaces; q.implementations = m.implementations; [Unblock run:q];
+        Flat *q = [[Flat alloc] init]; q.sources = p.sources; q.narrow = p.narrow; q.interfaces = m.interfaces; q.implementations = m.implementations; [Unblock run:q];
         if (q.mistakes.count > 0) { [p.mistakes addObject:q.mistakes[0]]; return; }
         // one interface, whatever the types
         Named *there = [p interfaceNamed:@"Wyve$Sort"];
