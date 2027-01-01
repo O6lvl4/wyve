@@ -507,7 +507,8 @@
     switch (p.letter) {
         case 'd': needs = @"an `int` or a `Wyve$Int64`"; known = isPlain || isWhole || has == BoolNumber; break;
         case 'u': needs = @"a `Wyve$UInteger`"; known = isPlain || has == UInt64Number || has == UInt32Number || has == WideNumber; break;
-        case 'c': needs = @"a `Wyve$Byte`"; known = isPlain || has == ByteNumber; break;
+        // C gives it an `int`, as `'a' + k` is one: whether that is a byte is asked when the program runs
+        case 'c': needs = @"a `Wyve$Byte`"; known = isPlain || isWhole || has == ByteNumber || has == UInt64Number || has == WideNumber; break;
         case 'f': case 'g': needs = @"a `float` or a `double`"; known = [Plainly isFloat:has]; break;
         case 'h': case 'H': needs = @"a whole number"; known = isPlain || isWhole || has == UInt64Number || has == WideNumber || has == ByteNumber; break;
         default: needs = @"a string: a name, or `@\"…\"`"; known = [self view:e] != nil; break;
@@ -544,7 +545,11 @@
     if (own == BoolNumber) {
         [out addObject:[Code set:BoolNumber name:part to:[self value:e as:BoolNumber]]]; Code *c = [Code when:[Val var:BoolNumber name:part]];
         [c.body addObject:[Code set:Int64Number name:x to:[Val lit:Int64Number bits:1]]]; [c.otherwise addObject:[Code set:Int64Number name:x to:[Val lit:Int64Number bits:0]]]; [out addObject:c];
-    } else { [out addObject:[Code set:t name:x to:[self value:[Fit cast:e to:t] as:t]]]; }
+    } else {
+        // what is made of letters and numbers alone is an `int` first
+        BOOL isMade = p.letter == 'c' && own == NoNumber && e.kind != IntExpr && e.kind != CastExpr;
+        [out addObject:[Code set:t name:x to:[self value:[Fit cast:isMade ? [Fit cast:e to:IntNumber] : e to:t] as:t]]];
+    }
     [self.seen declare:x type:t free:NO];
 }
 - (void)format:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out

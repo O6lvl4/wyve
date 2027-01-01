@@ -1488,7 +1488,7 @@ parameter keeps the string it was passed.
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%g`, `%.3g` | The same with 6 or so many digits at most, as in `0.1` and `1e+06` |
-| `%c` | `Byte` |
+| `%c` | `Byte`, or any whole number from 0 to 255, as `'a' + k`. Another one stops the program, where C takes it modulo 256 |
 
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
 `%-8.2f`, `%08x`. The widest is 999. A string takes a width and `-`, to put a table in columns: `%-8@`,
@@ -1562,6 +1562,7 @@ number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but f
 `Range` is a struct with a `location` and a `length`, and `MakeRange(7, 5)` makes one, for `[s substringWithRange:r]` and
 `[s stringByReplacingCharactersInRange:r withString:t]`. What `compare:` gives can be compared with `OrderedAscending`, `OrderedSame` and
 `OrderedDescending`, and kept in a `ComparisonResult`.
+`MaxRange(r)`, `LocationInRange(k, r)`, `EqualRanges(r, s)`, `UnionRange(r, s)` and `IntersectionRange(r, s)` are those of Foundation.
 
 What can fail returns a [`Result`](#results). `[s rangeOfString:@"World"]` is one with a `Range`.
 

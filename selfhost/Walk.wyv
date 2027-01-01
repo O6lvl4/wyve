@@ -20,9 +20,16 @@
 /// In how many pools is what is in `s`? A `PoolStmt` with the flag is the round of a loop (`RoundTexts.wyv`): each has another level, as there may be a pool for
 /// one and none for the next, and what has one name is in one pool. It is larger than that of all around it.
 + (UInteger)level:(UInteger)level in:(Stmt *)s;
+/// Why `x` cannot be set: it goes through a loop, or is a length
++ (String *)counts:(String *)x;
 @end
 
 @implementation Walk
++ (String *)counts:(String *)x
+{
+    if ([x containsString:@"."]) { return [String stringWithFormat:@"`%@` says how much is in there, and cannot be set", x]; }
+    return [String stringWithFormat:@"`%@` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can", x];
+}
 /// `balls` of `balls.at.x`
 + (String *)head:(String *)x
 {

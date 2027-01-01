@@ -52,7 +52,7 @@ int main(void)
 {
     String s = @"abc"; s.length = 2;
 -- gives
-error[WVN072]: cannot assign to loop variable `s.length`: induction variables are immutable
+error[WVN072]: `s.length` says how much is in there, and cannot be set
   --> @/a.wyv:9
 == run stops a.wyv
 + (String)f:(String)p { return p; }

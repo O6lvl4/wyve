@@ -1,0 +1,35 @@
+# Several Data of 17 MB and more, in variables, in an array, in pools and given back: each keeps what was in it, and a copy stays as it was
+== run 0 a.wyv
+@interface Pack : Struct
+@property MutableArray<Byte> *xs;
+@end
+@implementation Pack
+@end
+@interface T
++ (Data)make:(UInteger)n by:(int)k;
++ (int)wrong:(Data)d by:(int)k;
++ (int)inPool:(MutableArray<Data> *)all by:(int)k;
+@end
+@implementation T
++ (Data)make:(UInteger)n by:(int)k { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; for (UInteger i = 0; i < n; i += 511) { b[i] = (Byte)((i + (UInteger)k) % 251); } return [Data dataWithBytes:b length:n]; }
++ (int)wrong:(Data)d by:(int)k { int w = 0; for (UInteger i = 0; i < d.length; i += 511) { if (d.bytes[i] != (Byte)((i + (UInteger)k) % 251)) { w += 1; } } return w + (int)d.bytes[1]; }
++ (int)inPool:(MutableArray<Data> *)all by:(int)k { int w = 0; @autoreleasepool { Data own = [T make:18000000 by:k]; Data more = [T make:17000000 by:k + 1]; [all addObject:more]; w = [T wrong:own by:k] + [T wrong:more by:k + 1]; } return w; }
+@end
+int main(void)
+{
+    Data a = [T make:17000000 by:1]; Data b = [T make:20000000 by:2]; Data few = [T make:1000 by:3]; Data c = [T make:30000000 by:4];
+    Log(@"%d %d %d %d, %zu", [T wrong:a by:1], [T wrong:b by:2], [T wrong:few by:3], [T wrong:c by:4], a.length + b.length + few.length + c.length);
+    // a copy is a value of its own, also when what it was copied from gets longer
+    Pack p; for (UInteger i = 0; i < 17000000; i++) { [p.xs addObject:(Byte)(i % 251)]; } Pack q = p; for (UInteger i = 0; i < 1000; i++) { [q.xs addObject:9]; } q.xs[0] = 77; Log(@"%d %zu %d %zu %d", (int)p.xs[0], p.xs.count, (int)q.xs[0], q.xs.count, (int)q.xs[16999999]);
+    MutableArray<Data> *all = [MutableArray array]; int w = 0; for (int r = 0; r < 4; r++) { w += [T inPool:all by:10 * r]; } for (int r = 0; r < 4; r++) { w += [T wrong:all[r] by:10 * r + 1]; }
+    Log(@"%d %zu %d", w, all.count, [T wrong:c by:4]);
+    // memory that was used before is zero again
+    UInteger z = 0; for (int r = 0; r < 3; r++) { @autoreleasepool { Data e = [T make:19000000 by:r]; z += [T wrong:e by:r] == 0 ? 1 : 0; MutableArray<Byte> *m = [MutableArray arrayWithLength:18000000]; for (UInteger i = 0; i < m.count; i += 4093) { if (m[i] != 0) { z += 100; } } } }
+    Log(@"%zu", z);
+    return 0;
+}
+-- gives
+0 0 0 0, 67001000
+0 17000000 77 17001000 20
+0 4 0
+3
