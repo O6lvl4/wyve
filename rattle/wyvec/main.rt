@@ -85,7 +85,8 @@ fn level_of(quick: bool) -> Vec<String> {
 
 /// What is compiled for this machine.
 fn improved(p: &Prog) -> Prog {
-    best(p, Cpu::here(is_x86()).asking(is_x86()))
+    let cpu = Cpu::here(is_x86());
+    best(p, cpu.asking(is_x86()), is_x86() && !cpu.is_masked())
 }
 
 /// `narrow`: for WebAssembly or a Cortex-M, whatever this machine is

@@ -8,8 +8,14 @@
 @interface SmallPlaces
 /// The same, with these in loops made in two steps
 + (MutableArray<Code *> *)asDoubles:(Array<Code *> *)all;
-/// What is inside a loop
+/// What is inside a loop. `set` is all that changes in it
 + (MutableArray<Code *> *)round:(Array<Code *> *)all;
++ (MutableArray<Code *> *)round:(Array<Code *> *)all set:(Array<String *> *)set;
++ (void)sets:(Array<Code *> *)all into:(MutableArray<String *> *)out;
+/// Does it stay the same in the loop? Nothing is loaded in it
++ (BOOL)stays:(Val *)e set:(Array<String *> *)set;
+/// Is it the number of a place, of which one part stays the same and the other does not?
++ (BOOL)isSplit:(Val *)e in:(Array<Val *> *)known set:(Array<String *> *)set;
 /// Is there anything to do in it?
 + (BOOL)has:(Val *)e;
 + (BOOL)isFrom:(Val *)e;
@@ -27,7 +33,7 @@
 /// Is it one of `known`, or that and a little more?
 + (BOOL)isSmall:(Val *)e in:(Array<Val *> *)known;
 + (BOOL)is:(Val *)e in:(Array<Val *> *)known;
-+ (Val *)small:(Val *)e in:(Array<Val *> *)known;
++ (Val *)small:(Val *)e in:(Array<Val *> *)known set:(Array<String *> *)set;
 @end
 @implementation SmallPlaces
 + (MutableArray<Code *> *)asDoubles:(Array<Code *> *)all
@@ -40,18 +46,34 @@
     }
     return out;
 }
-+ (MutableArray<Code *> *)round:(Array<Code *> *)all
++ (MutableArray<Code *> *)round:(Array<Code *> *)all { MutableArray<String *> *set = [MutableArray array]; [SmallPlaces sets:all into:set]; return [SmallPlaces round:all set:set]; }
++ (void)sets:(Array<Code *> *)all into:(MutableArray<String *> *)out
+{
+    for (Code *c in all) { if (c.kind == SetCode) { [out addObject:c.name]; } [SmallPlaces sets:c.body into:out]; [SmallPlaces sets:c.otherwise into:out]; }
+}
++ (BOOL)stays:(Val *)e set:(Array<String *> *)set
+{
+    if (e.kind == VarVal) { return ![set containsObject:e.name]; }
+    return e.kind == BinVal && [SmallPlaces stays:e.parts[0] set:set] && [SmallPlaces stays:e.parts[1] set:set];
+}
++ (BOOL)isSplit:(Val *)e in:(Array<Val *> *)known set:(Array<String *> *)set
+{
+    if (e.kind != BinVal || e.type != UInt64Number || e.op != Add) { return NO; }
+    if ([SmallPlaces stays:e.parts[0] set:set] == [SmallPlaces stays:e.parts[1] set:set]) { return NO; }
+    return [SmallPlaces is:e in:known] && [SmallPlaces is:e.parts[0] in:known] && [SmallPlaces is:e.parts[1] in:known];
+}
++ (MutableArray<Code *> *)round:(Array<Code *> *)all set:(Array<String *> *)set
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (UInteger k = 0; k < all.count; k++) {
         Code *c = all[k];
-        if (c.kind == SetCode && [SmallPlaces has:c.values[0]]) { [out addObject:[Code set:c.type name:c.name to:[SmallPlaces small:c.values[0] in:[SmallPlaces around:all at:k]]]]; continue; }
+        if (c.kind == SetCode && [SmallPlaces has:c.values[0]]) { [out addObject:[Code set:c.type name:c.name to:[SmallPlaces small:c.values[0] in:[SmallPlaces around:all at:k] set:set]]]; continue; }
         if (c.kind == StoreCode && [SmallPlaces has:c.values[1]]) {
-            [out addObject:[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[SmallPlaces small:c.values[1] in:[SmallPlaces around:all at:k]]]]; continue;
+            [out addObject:[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[SmallPlaces small:c.values[1] in:[SmallPlaces around:all at:k] set:set]]]; continue;
         }
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
         Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
-        [new.body addObjectsFromArray:[SmallPlaces round:c.body]]; [new.otherwise addObjectsFromArray:[SmallPlaces round:c.otherwise]]; [out addObject:new];
+        [new.body addObjectsFromArray:c.kind == WhileCode ? [SmallPlaces round:c.body] : [SmallPlaces round:c.body set:set]]; [new.otherwise addObjectsFromArray:[SmallPlaces round:c.otherwise set:set]]; [out addObject:new];
     }
     return out;
 }
@@ -128,8 +150,14 @@
     if (b.kind == LitVal && b.bits >> 31 == 0) { return [SmallPlaces is:a in:known]; }
     return a.kind == LitVal && a.bits >> 31 == 0 && [SmallPlaces is:b in:known];
 }
-+ (Val *)small:(Val *)e in:(Array<Val *> *)known
++ (Val *)small:(Val *)e in:(Array<Val *> *)known set:(Array<String *> *)set
 {
+    if ([SmallPlaces isFrom:e] && [SmallPlaces isSplit:e.parts[0] in:known set:set]) {
+        // both are small, and so their sum is exact. As one number, LLVM worked out each outside of the vectors
+        Val *a = e.parts[0].parts[0]; Val *b = e.parts[0].parts[1];
+        a = [SmallPlaces small:[Val from:UInt64Number to:DoubleNumber of:a] in:known set:set]; b = [SmallPlaces small:[Val from:UInt64Number to:DoubleNumber of:b] in:known set:set];
+        return [Swept make:DoubleNumber op:Add of:a and:b];
+    }
     if ([SmallPlaces isFrom:e] && [SmallPlaces isSmall:e.parts[0] in:known]) {
         // the bits of 2^52 as a `double`
         const UInt64 far = 0x4330000000000000; Val *word = e.parts[0];
@@ -139,7 +167,7 @@
     }
     if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal && e.kind != FmaVal) { return e; }
     Val *new = [Swept bare:e];
-    for (Val *p in e.parts) { [new.parts addObject:[SmallPlaces small:p in:known]]; }
+    for (Val *p in e.parts) { [new.parts addObject:[SmallPlaces small:p in:known set:set]]; }
     return new;
 }
 @end
