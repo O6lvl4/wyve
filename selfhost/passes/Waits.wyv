@@ -55,6 +55,8 @@
 - (Expr *)expression:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)kept:(String *)what gives:(Sig *)s value:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+/// Does it give a `Result` with an object in it? The task holds that one until it goes itself.
+- (BOOL)hasObject:(Sig *)s;
 - (BOOL)record:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)i out:(MutableArray<Stmt *> *)out;
 - (void)returns:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (void)statements:(Array<Stmt *> *)body inside:(UInteger)inside out:(MutableArray<Stmt *> *)out;
@@ -262,6 +264,12 @@
     }
     return [Ways rebuilt:e parts:parts];
 }
+- (BOOL)hasObject:(Sig *)s
+{
+    if (s.gift != StructGiven || ![s.of hasPrefix:@"Wyve$Result_"]) { return NO; }
+    String *of = [s.of substringFromIndex:12]; for (Named *c in self.program.heap) { if ([c.name isEqualToString:of]) { return YES; } }
+    return NO;
+}
 /// The task: it does the same as the method for who waits at once, and then gives the values to who waits.
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
@@ -272,6 +280,7 @@
         [call.parts addObject:[q.typeName isEqualToString:@"Wyve$String"] ? [[Expr send:@"stringByAppendingString:" to:x] with:[Ways text:@""]] : x];
     }
     Expr *given = [w kept:@".given" gives:d value:call line:line out:out]; MutableArray<Four> *leaves = [MutableArray array]; UInt64 k = 0;
+    if (given && [self hasObject:d]) { [out addObject:[Stmt doing:[[Waits told:@"keepObject:"] with:[Ways variable:[given.name stringByAppendingString:@".value"]]] line:line]]; }
     if (given) {
         if (d.gift == StructGiven) { [self leaves:d.of way:given.name out:leaves]; }
         if (d.gift == NumberGiven) { [leaves addObject:(Four){.a = given.name, .b = [Numbers nameOf:d.number]}]; }

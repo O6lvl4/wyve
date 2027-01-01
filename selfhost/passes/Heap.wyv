@@ -463,6 +463,7 @@
 - (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)waits:(Stmt *)s;
+- (void)keeps:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
 - (BOOL)isOfLibrary:(String *)selector;
@@ -2323,6 +2324,13 @@
     [self each:@"hold:" of:around line:line out:out]; [out addObject:s]; [self each:@"release:" of:around line:line out:out];
     for (String *place in places) { [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:[Things number:0]]]; }
 }
+/// What is in the `Result` that a task gives, which is its address here: it stays in a place of the task, which lets it go when it goes itself
+- (void)keeps:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    UInteger line = s.line; Expr *x = s.exprs[0].parts[0];
+    self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+    [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:x]]; [out addObject:[Stmt doing:[Things ask:@"hold:" with:@[x]] line:line]];
+}
 /// Does it wait, or call what does?
 - (BOOL)waits:(Stmt *)s
 {
@@ -2659,6 +2667,7 @@
             case SetStmt: if ([self sets:s name:[@".new" stringByAppendingString:place] around:around out:out]) { continue; } break;
             case AssignStmt: if ([self assigns:s around:around out:out]) { continue; } break;
             case DoStmt: {
+                if (s.exprs[0].kind == CallExpr && [s.exprs[0].name isEqualToString:@"Wyve$Async"] && [s.exprs[0].selector isEqualToString:@"keepObject:"]) { [self keeps:s out:out]; continue; }
                 Expr *e = [self setter:s.exprs[0] line:l];
                 if ([self failed]) { return; }
                 if (!e) { Worth *w = [self typed:s.exprs[0] line:l]; e = w.e; }
