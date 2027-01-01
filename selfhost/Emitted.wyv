@@ -1937,7 +1937,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     MutableString *first = [MutableString string];
     if (f.accel == 3) { String *few = [Tiles smallGuard:tiled given:given onUnit:onUnit]; [first appendString:few]; }
     String *which = onUnit ? [Tiles unitGuard:tiled given:given] : [Tiles guard:tiled given:given]; [first appendString:which];
-    for (String *l in [first componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
+    // What it takes of the stack comes first, in the first block: anywhere else LLVM takes it for something whose size only shows as the program runs
+    Array<String *> *lines = [first componentsSeparatedByString:@"\n"];
+    for (String *l in lines) { if ([l containsString:@" = alloca "]) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
+    for (String *l in lines) { if (l.length > 0 && ![l containsString:@" = alloca "]) { [self line:[l hasPrefix:@"  "] ? [l substringFromIndex:2] : l]; } }
 }
 - (void)multiplySizes:(Fun *)f
 {

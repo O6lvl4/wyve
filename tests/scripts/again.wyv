@@ -3,10 +3,11 @@
 //
 //     WYVEC=build/wyvec wyvec run tests/scripts/again.wyv -- [COUNT [SEED [ROUNDS [FOLDER]]]]
 //
-// What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen by `objc.wyv`.
+// Every fourth is of JSON (`MixedJSON.wyv`). What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen by `objc.wyv`.
 
 #import "Mixed.wyv"
 #import "MixedKeys.wyv"
+#import "MixedJSON.wyv"
 #import "Rival.wyv"
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
@@ -54,15 +55,16 @@ int main(void)
     UInteger count = [Dice asked:1 or:40]; UInteger seed = [Dice asked:2 or:1]; UInteger rounds = [Dice asked:3 or:100000]; String *kept = [ProcessInfo argumentCount] > 4 ? [ProcessInfo argumentAtIndex:4] : @"";
     String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
     String *at = [Shell quoted:folder]; String *own = [folder stringByAppendingString:@"/a.wyv"]; UInteger fine = 0; UInteger refused = 0; UInteger wrong = 0;
+    if (![[Rival guard] writeToFile:[folder stringByAppendingString:@"/guard.sh"]]) { return 1; }
     // both ways to ask how much it took at most, in bytes on a Mac and in kilobytes on Linux
-    String *timed = @"case $(uname) in Darwin) /usr/bin/time -l sh -c './a; echo $? > ends' 2> took; m=$(awk '/maximum resident/ { print int($1 / 1048576) }' took);; *) /usr/bin/time -f %M sh -c './a; echo $? > ends' 2> took; m=$(tail -1 took | awk '{ print int($1 / 1024) }');; esac";
+    String *timed = @"case $(uname) in Darwin) /usr/bin/time -l sh -c 'sh guard.sh 2000 120 ./a; echo $? > ends' 2> took; m=$(awk '/maximum resident/ { print int($1 / 1048576) }' took);; *) /usr/bin/time -f %M sh -c 'sh guard.sh 2000 120 ./a; echo $? > ends' 2> took; m=$(tail -1 took | awk '{ print int($1 / 1024) }');; esac";
     for (UInteger k = seed; k < seed + count; k++) { @autoreleasepool {
-        String *text = [Again rounds:rounds of:[Mixed side:YES of:[[MixedKeys program:k] text]] alone:k / 5 % 2 == 0];
+        String *text = [Again rounds:rounds of:[Mixed side:YES of:[(k % 4 == 3 ? [MixedJSON program:k] : [MixedKeys program:k]) text]] alone:k / 6 % 2 == 0];
         if (![text writeToFile:own]) { Log(@"%@ cannot be written", own); return 1; }
         if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/a > /dev/null 2> %@/said", [Rival wyvec], at, at, at]]) {
             refused += 1; String *said = [Programs read:[folder stringByAppendingString:@"/said"]]; if (![said containsString:@"is not that of the protocol"]) { Log(@"seed %zu is refused: %@", k, said); } continue;
         }
-        BOOL isFine = [Shell run:[String stringWithFormat:@"cd %@ && { %@; } > out; [ \"$(cat ends)\" = 0 ] && [ \"$m\" -le %zu ] || { echo \"it ended with $(cat ends) and took $m MB\" >> out; false; }", at, timed, k % 5 < 2 || k % 5 == 4 ? most : mostInCircles]];
+        BOOL isFine = [Shell run:[String stringWithFormat:@"cd %@ && { %@; } > out; [ \"$(cat ends)\" = 0 ] && [ \"$m\" -le %zu ] || { echo \"it ended with $(cat ends) and took $m MB\" >> out; false; }", at, timed, k % 4 == 3 || (k % 6 != 2 && k % 6 != 3) ? most : mostInCircles]];
         if (isFine) { fine += 1; continue; }
         wrong += 1; Log(@"seed %zu: %@", k, [Programs read:[folder stringByAppendingString:@"/out"]]);
         if (kept.length > 0) { [Shell run:[String stringWithFormat:@"mkdir -p %@ && cp %@/a.wyv %@/%zu.wyv", [Shell quoted:kept], at, [Shell quoted:kept], k]]; }
