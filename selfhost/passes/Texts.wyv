@@ -24,6 +24,8 @@
 @property (strong) Places *selectors;
 @property BOOL isAll;
 + (Touched *)by:(Shapes *)shapes in:(Flat *)p;
+/// Those that can make a text longer, or join what they get with one. That needs a struct that has one, for strings as well
++ (Touched *)growing:(Shapes *)shapes in:(Flat *)p;
 - (BOOL)hasType:(String *)t;
 - (void)learn:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
 - (BOOL)isIn:(Expr *)e;
@@ -34,8 +36,14 @@
 @implementation Touched
 + (Touched *)by:(Shapes *)shapes in:(Flat *)p
 {
-    Touched *t = [[Touched alloc] init]; Places *types = [[Places alloc] init]; t.types = types; t.selectors = [[Places alloc] init]; t.isAll = shapes.elem.length == 0;
-    if (t.isAll) { return t; }
+    if (shapes.elem.length == 0) { Touched *all = [[Touched alloc] init]; all.types = [[Places alloc] init]; all.selectors = [[Places alloc] init]; all.isAll = YES; return all; }
+    return [Touched growing:shapes in:p];
+}
++ (Touched *)growing:(Shapes *)shapes in:(Flat *)p
+{
+    Touched *t = [[Touched alloc] init]; Places *types = [[Places alloc] init]; t.types = types; t.selectors = [[Places alloc] init];
+    // what a method is given from outside belongs to no struct
+    for (Four f in shapes.texts) { if ([f.a isEqualToString:@"$given"]) { t.isAll = YES; return t; } }
     for (Four f in shapes.texts) { [types add:f.a]; }
     if (shapes.elem.length > 0) { [types add:shapes.elem]; }
     BOOL more = YES;
@@ -142,7 +150,7 @@
 + (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes
 {
     Grown *grown = [[Grown alloc] init]; Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown];
-    Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
+    Touched *touched = [Touched growing:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     // after the first round, only what calls a method of which something was found in the last one can find more
     Places *news = nil;
     while (YES) {

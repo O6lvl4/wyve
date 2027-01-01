@@ -9,7 +9,8 @@
 + (BOOL)file:(String *)name hasWord:(String *)word;
 + (Array<String *> *)resultMethods;
 + (ResultType)resultOf:(String *)method;
-+ (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own;
+/// The files of the library that have one of the words in `ts`, but for those in `own`, in the order of `files`
++ (Array<String *> *)usedIn:(Array<Token> *)ts own:(Array<String *> *)own;
 + (String *)placeOf:(String *)type method:(String *)method;
 @end
 @implementation Library
@@ -52,10 +53,17 @@
     if ([name isEqualToString:@"RegularExpressions.wyv"]) { return [@[@"RegularExpression", @"RegularExpressionMatch", @"RegularExpressionMatches", @"RegularExpressionOptions"] containsObject:word]; }
     return NO;
 }
-+ (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own
++ (Array<String *> *)usedIn:(Array<Token> *)ts own:(Array<String *> *)own
 {
-    for (Token t in ts) { if (t.kind == WordToken && [Library file:name hasWord:t.text] && ![own containsObject:t.text]) { return YES; } }
-    return NO;
+    // a file has the same few words again and again, and each is looked for in all files of the library
+    MutableSet<String *> *seen = [MutableSet set]; MutableArray<String *> *words = [MutableArray array]; MutableArray<String *> *out = [MutableArray array];
+    for (Token t in ts) { if (t.kind == WordToken && ![seen containsObject:t.text]) { [seen addObject:t.text]; [words addObject:t.text]; } }
+    for (String *name in [Library files]) {
+        BOOL isUsed = NO;
+        for (String *w in words) { if (!isUsed && [Library file:name hasWord:w] && ![own containsObject:w]) { isUsed = YES; } }
+        if (isUsed) { [out addObject:name]; }
+    }
+    return out;
 }
 /// The methods of the library that return a result, by the first word of their names
 + (Array<String *> *)resultMethods
