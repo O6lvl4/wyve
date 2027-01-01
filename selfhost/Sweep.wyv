@@ -493,6 +493,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 - (Val *)calmLong:(Val *)e;
 - (Val *)calmTimes:(Val *)e;
 - (Val *)calmPoint:(Val *)e;
+- (Val *)calmFit:(Val *)e;
 - (BOOL)isLongSum:(Code *)c;
 /// Is it the number of the round?
 - (BOOL)isRound:(Val *)e;
@@ -738,6 +739,9 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
             if (t == IntNumber && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == IntNumber && [Swept intOf:k.bits] != 0 && [Swept intOf:k.bits] != -1) {
                 Val *a = [self calm:e.parts[0]]; return a ? [Swept int:e.op of:a and:k] : nil;
             }
+            if (isWide && (e.op == Div || e.op == Rem) && k.kind == LitVal && k.type == t && k.bits != 0 && !(t == Int64Number && k.bits == UINT64_MAX)) {
+                Val *a = [self calm:e.parts[0]]; return a ? [Swept make:t op:e.op of:a and:k] : nil;
+            }
             if (isPoint) { return [self calmParts:e]; }
             switch (e.op) { case WrapAdd: case WrapSub: case WrapMul: case BitAnd: case BitOr: case BitXor: case Least: case Most: return [self calmParts:e]; default: return nil; }
         }
@@ -761,7 +765,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
             fine = fine || (t == ByteNumber && (to == UInt32Number || to == UInt64Number)) || (t == UInt32Number && (to == Int64Number || to == UInt64Number)) || (t == FloatNumber && to == DoubleNumber);
             // the number of the round, once it is asked to be small
             fine = fine || (self.places && t == UInt64Number && to == Int64Number && [self isRound:e.parts[0]]);
-            return fine ? [self calmParts:e] : nil;
+            if (fine) { return [self calmParts:e]; }
+            return !goesBack && self.big.length == 0 ? [self calmFit:e] : nil;
         }
         default: return nil;
     }
@@ -869,6 +874,25 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     self.note = YES; [self note:IntNumber name:@".note" with:[Swept whole:odd]];
     Val *held = [Val make:MathVal type:f]; held.name = @"#held"; [held.parts addObject:x];
     return [Val from:f to:t of:held];
+}
+/// A whole number in a type that may be too small for it. How far it is from the least that fits, and how far that is from the most: one of these is below 0
+/// just if it does not fit.
+- (Val *)calmFit:(Val *)e
+{
+    Number t = e.type; Number to = e.to; BOOL isInt = t == IntNumber;
+    if (!isInt && t != Int64Number && t != UInt32Number && t != UInt64Number) { return nil; }
+    if (to != ByteNumber && to != IntNumber && to != Int64Number && to != UInt32Number && to != UInt64Number) { return nil; }
+    Val *x = [self calm:e.parts[0]];
+    if (!x) { return nil; }
+    x = [self named:t of:x]; UInt64 far = to == ByteNumber ? 255 : to == IntNumber ? 2147483647 : to == UInt32Number ? 4294967295 : INT64_MAX; Val *from = x;
+    if (t == Int64Number && to == IntNumber) { from = [self named:t of:[Swept make:t op:WrapAdd of:x and:[Swept number:t is:2147483648]]]; far = 4294967295; }
+    // what is not below 0 fits in a type without a sign that is as large, and the other way round
+    BOOL isAll = (isInt && to != ByteNumber) || to == Int64Number || to == UInt64Number || (t == UInt32Number && to == IntNumber);
+    Val *odd = isAll ? from : [Swept make:t op:BitOr of:from and:[Swept make:t op:WrapSub of:[Swept number:t is:far] and:from]]; self.notes += 1;
+    if (isInt) { self.note = YES; [self note:IntNumber name:@".note" with:odd]; } else { [self noted:t odd:odd]; }
+    // the mask changes nothing if it fits, and tells LLVM so
+    BOOL isLess = !(t == Int64Number && to == IntNumber) && (to == ByteNumber || to == IntNumber || to == Int64Number || (to == UInt32Number && !isInt));
+    return [Val from:t to:to of:isLess ? [Swept make:t op:BitAnd of:x and:[Swept number:t is:far]] : x];
 }
 - (BOOL)isRound:(Val *)e { return e.kind == VarVal && e.type == UInt64Number && [e.name isEqualToString:self.i]; }
 + (BOOL)is:(Limits)r within:(Limits)few
