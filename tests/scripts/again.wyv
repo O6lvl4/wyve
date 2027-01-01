@@ -44,7 +44,7 @@ const UInteger mostInCircles = 2000;
         UInteger end = [Again endOf:p]; [s appendFormat:@"said = [Sum of:said with:[String stringWithFormat:%@]]%@", [p substringToIndex:end], [p substringFromIndex:end + 1]];
     }
     String *t = [s stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:@"@interface Sum\n+ (UInt64)of:(UInt64)h with:(String *)s;\n+ (UInt64)go;\n@end\n@implementation Sum\n+ (UInt64)of:(UInt64)h with:(String *)s\n{\n    UInt64 n = h; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (UInt64)[s characterAtIndex:i] + 1) % 1000000007; } return n;\n}\n+ (UInt64)go\n{\n    UInt64 said = 7; {"];
-    t = [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} return said;\n}\n@end"];
+    t = [t stringByReplacingOccurrencesOfString:@"\n} return 0; }" withString:@"\n} return said;\n}\n@end"];
     if (isAlone) { t = [t stringByReplacingOccurrencesOfString:@"@autoreleasepool {" withString:@"{"]; }
     return [t stringByAppendingFormat:@"int main(void)\n{\n    UInt64 first = 0;\n    for (int i = 0; i < %zu; i++) { @autoreleasepool { UInt64 h = [Sum go]; if (i == 0) { first = h; } if (h != first) { Log(@\"round %%d says something else\", i); return 2; } } }\n    return 0;\n}\n", rounds];
 }
