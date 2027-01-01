@@ -4,13 +4,14 @@
 
 #import "Json.wyv"
 #import "Join.wyv"
+#import "Names.wyv"
 
 /// What a type of C is here. `AddressOfC`: one of something that has no type here, so that only `NULL` can be given
-typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, AddressOfC, OtherOfC } KindOfC;
+typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, RecordOfC, AddressOfC, OtherOfC } KindOfC;
 
 @interface TypeOfC : Struct
 @property KindOfC kind;
-/// `int`; of an array that of an element, and of an object the name of its struct in C. Of what cannot be taken it is why
+/// `int`; of an array that of an element, and of an object or a `RecordOfC`, a struct whose fields are known, the name of its struct in C. Of what cannot be taken it is why
 @property String *name;
 @property BOOL isConst;
 @end
@@ -18,6 +19,19 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 @interface ParamOfC : Struct
 @property String *name;
 @property TypeOfC type;
+@end
+
+/// A struct and what is in it
+@interface StructOfC : Object
+@property (copy) String *tag;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<String *> *types;
+/// Why it cannot lie here as it does in C, or nothing
+@property (copy) String *why;
+- (instancetype)init;
+@end
+@implementation StructOfC
+- (instancetype)init { self.tag = @""; self.why = @""; self.names = [MutableArray array]; self.types = [MutableArray array]; return self; }
 @end
 
 @interface FunctionOfC : Object
@@ -44,8 +58,15 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 /// What a `typedef` stands for
 @property (strong) NameTable *types;
 @property (strong) MutableArray<String *> *meanings;
-/// The structs whose fields are known, by `struct x`
+/// The structs whose fields are known, by `struct x`: which of `structs`
 @property (strong) NameTable *known;
+@property (strong) MutableArray<StructOfC *> *structs;
+/// Those that the functions take, each behind what is in it, and what they are called here
+@property (strong) MutableArray<String *> *used;
+@property (strong) MutableArray<String *> *usedAs;
+/// The last struct without a name, which the `typedef` around it gives one, and its number for clang
+@property (strong) StructOfC *nameless;
+@property (copy) String *namelessId;
 @property (strong) MutableArray<String *> *enums;
 @property (strong) MutableArray<String *> *taken;
 @property (strong) MutableArray<String *> *left;
@@ -58,6 +79,24 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 - (void)readConstants:(String *)said;
 + (Result<Integer> *)whole:(String *)text;
 - (void)take:(Json *)d;
+- (void)structure:(Json *)d;
+/// Gives the struct without a name the one of this `typedef`, if it is around it
+- (void)nameBy:(Json *)d;
+- (StructOfC *)structOf:(String *)tag;
+/// What is behind all `typedef`s
+- (String *)through:(String *)type;
+/// `int` of `int[3]`
++ (String *)element:(String *)type;
+/// `int` and 3 of `int[3]`; 0 for what is no array
++ (UInteger)many:(String *)type;
+/// Why it has no type here, or nothing
+- (String *)hides:(String *)tag;
+- (void)use:(String *)tag;
+- (String *)calledHere:(String *)tag;
+- (String *)structText:(String *)tag;
+/// Is there a number in it that may say how many there are of something?
++ (BOOL)counts:(FunctionOfC *)f;
++ (BOOL)isSeveral:(String *)name;
 - (void)function:(Json *)d;
 - (void)numbers:(Json *)d;
 - (TypeOfC)typeOf:(Json *)d;
@@ -96,7 +135,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 - (instancetype)init
 {
     self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
-    self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.enums = [MutableArray array]; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
+    self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
 }
 + (String *)text:(Json *)d of:(String *)key { Json *v = [d of:key]; return v ? v.text : @""; }
 + (Array<Json *> *)inside:(Json *)d { Json *v = [d of:@"inner"]; return v ? v.parts : [MutableArray array]; }
@@ -141,6 +180,10 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
         return t;
     }
     if ([base hasPrefix:@"struct "] && [self.known of:base] == 0) { t.kind = stars == 1 ? ObjectOfC : stars == 2 && !t.isConst ? PlaceOfC : AddressOfC; t.name = t.kind == AddressOfC ? [String stringWithFormat:@"there is no type here for a `%@`", said] : base; return t; }
+    if (stars == 1 && !isGiven && [base hasPrefix:@"struct "]) {
+        String *why = [self hides:base]; if (why.length == 0) { t.kind = RecordOfC; t.name = base; return t; }
+        t.kind = AddressOfC; t.name = [String stringWithFormat:@"there is no type here for a `%@`: %@", said, why]; return t;
+    }
     t.kind = isGiven ? OtherOfC : AddressOfC;
     if (stars == 1 && [base isEqualToString:@"char"]) {
         if (t.isConst) { t.kind = TextOfC; t.name = @"String *"; } else { t.name = isGiven ? @"it gives a `char *`, and does not say who frees it" : @"it writes to a `char *`"; }
@@ -180,7 +223,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
                         if (isType) {
                             Json *t = [d of:@"type"]; String *name = [CHeader text:d of:@"name"];
                             if (t && [self meaning:name].length == 0) { [self.meanings addObject:[CHeader text:t of:@"qualType"]]; [self.types set:name to:self.meanings.count]; }
-                        } else if (isRecord) { if ([CHeader is:d said:@"completeDefinition"]) { [self.known set:[String stringWithFormat:@"%@ %@", [CHeader text:d of:@"tagUsed"], [CHeader text:d of:@"name"]] to:1]; } }
+                            [self nameBy:d];
+                        } else if (isRecord) { if ([CHeader is:d said:@"completeDefinition"]) { [self structure:d]; } }
                         if (isOwn) { if ([kind isEqualToString:@"FunctionDecl"] || [kind isEqualToString:@"EnumDecl"]) { [self take:d]; } }
                     }
                 }
@@ -229,6 +273,108 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
     if (kept.count > 0) { [self.enums addObject:[String stringWithFormat:@"enum { %@ };", [kept componentsJoinedByString:@", "]]]; }
 }
 - (void)take:(Json *)d { if ([[CHeader text:d of:@"kind"] isEqualToString:@"EnumDecl"]) { [self numbers:d]; } else { [self function:d]; } }
+- (void)structure:(Json *)d
+{
+    StructOfC *s = [[StructOfC alloc] init]; String *name = [CHeader text:d of:@"name"]; s.tag = [String stringWithFormat:@"%@ %@", [CHeader text:d of:@"tagUsed"], name];
+    for (Json *c in [CHeader inside:d]) {
+        String *kind = [CHeader text:c of:@"kind"]; Json *t = [c of:@"type"];
+        if ([kind isEqualToString:@"PackedAttr"] || [kind isEqualToString:@"AlignedAttr"] || [kind isEqualToString:@"MaxFieldAlignmentAttr"]) { s.why = @"it says itself how it lies in memory"; }
+        if (![kind isEqualToString:@"FieldDecl"] || !t) { continue; }
+        String *own = [CHeader text:c of:@"name"]; if (own.length == 0) { s.why = @"a field has no name"; }
+        if ([CHeader is:c said:@"isBitfield"]) { s.why = [String stringWithFormat:@"`%@` is some bits of a number", own]; }
+        for (Json *a in [CHeader inside:c]) { if ([[CHeader text:a of:@"kind"] isEqualToString:@"AlignedAttr"]) { s.why = [String stringWithFormat:@"`%@` says itself where it lies", own]; } }
+        [s.names addObject:own]; [s.types addObject:[CHeader text:t of:@"qualType"]];
+    }
+    if (s.names.count == 0) { s.why = @"there is nothing in it"; }
+    [self.structs addObject:s];
+    if (name.length == 0) { self.nameless = s; self.namelessId = [CHeader text:d of:@"id"]; return; }
+    [self.known set:s.tag to:self.structs.count];
+}
+- (void)nameBy:(Json *)d
+{
+    StructOfC *s = self.nameless; if (!s) { return; }
+    for (Json *c in [CHeader inside:d]) {
+        Json *own = [c of:@"ownedTagDecl"]; if (!own) { own = [c of:@"decl"]; } if (!own) { continue; }
+        if (![[CHeader text:own of:@"id"] isEqualToString:self.namelessId] || ![s.tag isEqualToString:@"struct "]) { continue; }
+        s.tag = [s.tag stringByAppendingString:[CHeader text:d of:@"name"]];
+        for (UInteger i = 0; i < self.structs.count; i++) { if (self.structs[i] == s) { [self.known set:s.tag to:i + 1]; } }
+    }
+    self.nameless = nil;
+}
+- (StructOfC *)structOf:(String *)tag { UInteger k = [self.known of:tag]; return k > 0 ? self.structs[k - 1] : nil; }
+- (String *)through:(String *)type
+{
+    String *base = type; UInteger rounds = 0;
+    while (rounds < 32) {
+        rounds += 1; for (String *w in @[@"const ", @"volatile "]) { if ([base hasPrefix:w]) { base = [base substringFromIndex:w.length]; } }
+        if ([CHeader number:base].length > 0) { return base; }
+        String *next = [self meaning:base]; if (next.length == 0 || [next isEqualToString:base]) { return base; }
+        base = next;
+    }
+    return base;
+}
++ (UInteger)many:(String *)type
+{
+    UInteger open = 0; while (open < type.length) { if (type[open] == '[') { break; } open += 1; }
+    if (open + 2 > type.length || ![type hasSuffix:@"]"]) { return 0; }
+    Result<Integer> *n = [[type substringWithRange:MakeRange(open + 1, type.length - open - 2)] parseInteger]; if (!n.ok) { return 0; }
+    return n.value > 0 ? (UInteger)n.value : 0;
+}
++ (String *)element:(String *)type
+{
+    UInteger open = 0; while (open < type.length) { if (type[open] == '[') { break; } open += 1; }
+    return [[type substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet];
+}
+- (String *)hides:(String *)tag
+{
+    StructOfC *s = [self structOf:tag]; if (!s) { return @"what is in it is not known"; }
+    if (s.why.length > 0) { return s.why; }
+    for (UInteger i = 0; i < s.types.count; i++) {
+        String *type = s.types[i]; UInteger many = [CHeader many:type]; String *of = type;
+        if (many > 0) { of = [CHeader element:type]; }
+        of = [self through:of]; if (many > 16) { return [String stringWithFormat:@"`%@` has more than 16 elements", s.names[i]]; }
+        if ([CHeader number:of].length > 0) { continue; }
+        if (many == 0 && [of hasPrefix:@"struct "] && ![of hasSuffix:@"*"]) { String *why = [self hides:of]; if (why.length == 0) { continue; } return why; }
+        return [String stringWithFormat:@"`%@` is a `%@`", s.names[i], type];
+    }
+    return @"";
+}
+- (void)use:(String *)tag
+{
+    if ([self.used containsObject:tag]) { return; }
+    StructOfC *s = [self structOf:tag]; if (!s) { return; }
+    for (String *t in s.types) { String *of = [self through:t]; if ([of hasPrefix:@"struct "] && ![of hasSuffix:@"*"]) { [self use:of]; } }
+    String *own = [self nameOf:tag]; String *name = own; UInteger n = 2; if ([Names isCore:own] || [own isEqualToString:@"Range"]) { own = [own stringByAppendingString:@"OfC"]; name = own; }
+    while ([self.usedAs containsObject:name]) { name = [String stringWithFormat:@"%@%zu", own, n]; n += 1; }
+    [self.used addObject:tag]; [self.usedAs addObject:name];
+}
+- (String *)calledHere:(String *)tag { for (UInteger i = 0; i < self.used.count; i++) { if ([self.used[i] isEqualToString:tag]) { return self.usedAs[i]; } } return @""; }
+- (String *)structText:(String *)tag
+{
+    MutableString *out = [MutableString string]; StructOfC *s = [self structOf:tag]; if (!s) { return @""; }
+    [out appendString:@"typedef struct { "]; MutableArray<String *> *names = [MutableArray array];
+    for (UInteger i = 0; i < s.names.count; i++) {
+        String *own = [CHeader plain:s.names[i]]; String *x = own; UInteger n = 2; while ([names containsObject:x]) { x = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } [names addObject:x];
+        UInteger many = [CHeader many:s.types[i]]; String *of = many > 0 ? [CHeader element:s.types[i]] : s.types[i];
+        of = [self through:of]; String *number = [CHeader number:of]; if (number.length == 0) { number = [self typeHere:(TypeOfC){.kind = RecordOfC, .name = of, .isConst = NO}]; number = [number substringToIndex:number.length - 2]; }
+        [out appendFormat:@"%@ %@", number, x]; if (many > 0) { [out appendFormat:@"[%zu]", many]; } [out appendString:@"; "];
+    }
+    [out appendFormat:@"} %@;", [self calledHere:tag]]; return [out copy];
+}
++ (BOOL)counts:(FunctionOfC *)f
+{
+    for (ParamOfC p in f.params) {
+        if (p.type.kind != NumberOfC || [p.type.name isEqualToString:@"float"] || [p.type.name isEqualToString:@"double"] || [p.type.name isEqualToString:@"BOOL"]) { continue; }
+        if ([CHeader has:p.name word:@[@"n", @"count", @"length", @"len", @"num", @"number", @"size", @"sz", @"capacity", @"cap", @"max"]] || (p.name.length > 1 && p.name[0] == 'n')) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isSeveral:(String *)name
+{
+    if (name.length < 3 || ![name hasSuffix:@"s"]) { return NO; }
+    for (String *end in @[@"ss", @"us", @"is", @"os"]) { if ([name hasSuffix:end]) { return NO; } }
+    return YES;
+}
 - (void)numbers:(Json *)d
 {
     Int64 next = 0; MutableArray<String *> *names = [MutableArray array];
@@ -348,6 +494,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
             if (p.type.kind == PlaceOfC && ![CHeader has:f.name word:makes]) { return [String stringWithFormat:@"it does not say whether the `%@` that it gives is to be closed", p.type.name]; }
             if (f != closer && [CHeader has:f.name word:@[@"close", @"free", @"destroy", @"delete", @"release", @"finalize", @"dispose", @"unref"]]) { return [String stringWithFormat:@"`%@` closes a `%@` already, and it would be closed twice", closer.name, p.type.name]; }
         }
+        if (p.type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count && ([CHeader counts:f] || [CHeader isSeveral:p.name])) { return [String stringWithFormat:@"it does not say whether `%@` is one `%@` or several", p.name, p.type.name]; }
         if (p.type.kind == ArrayOfC) {
             UInteger j = [CHeader lengthOf:k in:f];
             if (j == f.params.count && !takesNull) { return [String stringWithFormat:@"it does not say how long `%@` is", p.name]; }
@@ -359,6 +506,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 {
     switch (t.kind) {
         case ArrayOfC: return [String stringWithFormat:@"%@%@ *", t.isConst ? @"const " : @"", t.name];
+        case RecordOfC: [self use:t.name]; return [String stringWithFormat:@"%@%@ *", t.isConst ? @"const " : @"", [self calledHere:t.name]];
         case ObjectOfC: return [[self nameOf:t.name] stringByAppendingString:@" *"];
         case PlaceOfC: return [[self nameOf:t.name] stringByAppendingString:@" **"];
         default: return t.name;
@@ -375,10 +523,11 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
     MutableArray<String *> *names = [MutableArray array];
     for (ParamOfC p in f.params) { String *x = [CHeader plain:p.name]; UInteger n = 2; String *own = x; while ([names containsObject:x]) { x = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } [names addObject:x]; }
     MutableArray<String *> *bounds = [MutableArray array];
-    for (UInteger k = 0; k < f.params.count; k++) { if (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] < f.params.count) { [bounds addObject:[String stringWithFormat:@"%@: %@", names[k], names[[CHeader lengthOf:k in:f]]]]; } }
+    for (UInteger k = 0; k < f.params.count; k++) { if ((f.params[k].type.kind == ArrayOfC || f.params[k].type.kind == RecordOfC) && [CHeader lengthOf:k in:f] < f.params.count) { [bounds addObject:[String stringWithFormat:@"%@: %@", names[k], names[[CHeader lengthOf:k in:f]]]]; } }
     if (self.link.length > 0) { [out appendFormat:@"@link(\"%@\")\n", self.link]; self.link = @""; }
     [out appendFormat:@"@symbol(\"%@\")\n", f.name];
     if (bounds.count > 0) { [out appendFormat:@"// guessed by the names, as C does not say it\n@bounds(%@)\n", [bounds componentsJoinedByString:@", "]]; }
+    for (UInteger k = 0; k < f.params.count; k++) { if (f.params[k].type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count) { [out appendFormat:@"// guessed: `%@` is one struct and no array, as C does not say it\n", names[k]]; } }
     if ([self.nulls containsObject:f.name]) { [out appendString:@"// a `UInteger` that ends in `OrNull` is an address that has no type here: give 0, and nothing else\n"]; }
     if (closes) { [out appendString:@"- (void)dealloc;\n\n"]; return; }
     TypeOfC g = [TypeOfC new]; g.kind = f.gives; g.name = f.givesName; MutableString *s = [MutableString string]; MutableString *selector = [MutableString string];
@@ -414,10 +563,12 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
     }
     String *file = self.path.lastPathComponent; String *name = [CHeader camel:[file hasSuffix:@".h"] ? [file substringToIndex:file.length - 2] : file isType:YES];
     for (String *t in tags) { if ([[self nameOf:t] isEqualToString:name]) { name = [name stringByAppendingString:@"Library"]; break; } }
+    if ([self.usedAs containsObject:name]) { name = [name stringByAppendingString:@"Library"]; }
     MutableString *out = [MutableString string];
     [out appendFormat:@"// Made by `%@`. Changes here will be lost.\n// %zu of the %zu functions of %@. Nothing can check what C does: look at the lines that say `guessed`.\n\n", command, made, self.all.count, file];
     for (String *e in self.enums) { [out appendFormat:@"%@\n", e]; }
     if (self.enums.count > 0) { [out appendString:@"\n"]; }
+    for (String *t in self.used) { [out appendFormat:@"/// `%@` of C\n%@\n\n", t, [self structText:t]]; }
     for (String *t in tags) { [out appendFormat:@"/// `%@` of C. It is closed where the scope of its variable ends\n@interface %@ : CObject\n\n%@@end\n\n", t, [self nameOf:t], bodies[t]]; }
     String *rest = [free copy]; if (rest.length > 0) { [out appendFormat:@"@interface %@ : CLibrary\n\n%@@end\n\n", name, rest]; }
     if (self.left.count > 0) { [out appendString:@"// Left out:\n"]; for (String *l in self.left) { [out appendFormat:@"//     %@\n", l]; } }
