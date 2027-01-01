@@ -13,6 +13,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo || echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1 | sed 's/^/row /'
-          [ $(uname -m) = aarch64 ] && exit 0
-          L="-O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
-          for x in "x86-64 plain" "x86-64-v3 small"; do set -- $x; echo "row == $1"; for f in before after; do clang $L -march=$1 -c -x ir $2.$f.ll -o r$f.o; done; clang -O3 -march=$1 -ffp-contract=off -w r.c rbefore.o rafter.o -lm -o r && ./r; done
+          f=x86; m=-march=x86-64-v3; [ $(uname -m) = aarch64 ] && f=arm && m=-mcpu=native
+          b() { clang -O3 -mllvm -unroll-threshold=$2 -mllvm -inlinehint-threshold=700 $m -w -c -x ir $3.ll -o s.o; clang -O3 -ffp-contract=off -fno-math-errno $m -w sm.c sm_m.c s.o -lm -o s && ./s $1; echo "row $1 size $(size -A s.o | awk '/^.text/{s+=$2} END{print s}') 0"; }
+          b 150 150 $f; b 300 300 $f; for k in 3 4 8; do b full$k 150 $f.f$k; done
