@@ -2055,6 +2055,16 @@ int main(void)
 }
 ```
 
+Any number of them go into an array:
+
+```objc
+MutableArray<Async<User> *> *users = [[MutableArray alloc] init];
+for (int i = 0; i < n; i++) { [users addObject:[Network userFor:i]]; }   // all start
+for (Async<User> *user in users) { Log(@"%d", (await user).id); }        // in the order of the array
+```
+
+Such an array has `addObject:`, `count`, `await users[i]` and the loop. It stays in the scope in which it was made.
+
 `@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
 which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
 
@@ -2070,7 +2080,7 @@ All of it runs on one thread, so between two `await`s nothing else changes what 
 A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`.
 
-**Not yet:** arrays other than `Data` as parameters and results, arrays of tasks, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+**Not yet:** arrays other than `Data` as parameters and results, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 
