@@ -25,6 +25,20 @@
 @property (strong) MutableArray<String *> *missing;
 - (instancetype)init;
 - (String *)adapt:(String *)ir;
+/// The same program with the loops that its `main` calls in functions of their own. An engine begins with machine code that is made fast and runs slowly, and
+/// goes over to better code when a function is called again. `main` is called once: what LLVM puts into it stays slow to its end.
++ (String *)withLoopsApart:(String *)ir;
+@end
+/// A function in the text, what it calls, and whether it goes round
+@interface Goer : Object
+@property BOOL loops;
+/// Has it been looked at what it calls?
+@property BOOL isKnown;
+@property (strong) MutableArray<String *> *calls;
+- (instancetype)init;
+@end
+@implementation Goer
+- (instancetype)init { self.calls = [MutableArray array]; return self; }
 @end
 
 /// The name of the function that a line declares, or an empty text
@@ -44,8 +58,54 @@
 
 @implementation Wasi
 - (instancetype)init { self.missing = [MutableArray array]; return self; }
-- (String *)adapt:(String *)ir
+/// The function that a line calls by its name, or an empty text
++ (String *)calledIn:(String *)line
 {
+    UInteger call = [Around find:@"call " in:line from:0]; if (call == line.length) { return @""; }
+    UInteger at = [Around find:@"@" in:line from:call]; if (at == line.length) { return @""; }
+    UInteger end = [Around find:@"(" in:line from:at]; return end == line.length ? @"" : [line substringFrom:at + 1 length:end - at - 1];
+}
++ (BOOL)loops:(String *)name among:(Array<Goer *> *)all at:(Dictionary<String *, UInteger> *)places
+{
+    if (places[name] == 0) { return NO; }
+    Goer *c = all[places[name] - 1];
+    if (c.loops || c.isKnown) { return c.loops; }
+    c.isKnown = YES;
+    for (String *x in c.calls) { if ([Wasi loops:x among:all at:places]) { c.loops = YES; return YES; } }
+    return NO;
+}
++ (String *)withLoopsApart:(String *)ir
+{
+    Array<String *> *lines = [ir componentsSeparatedByString:@"\n"]; MutableArray<Goer *> *all = [MutableArray array]; MutableDictionary<String *, UInteger> *places = [MutableDictionary dictionary];
+    BOOL inside = NO; UInteger from = 0; UInteger to = 0;
+    for (UInteger i = 0; i < lines.count; i++) {
+        String *l = lines[i];
+        if ([l hasPrefix:@"define "]) {
+            UInteger at = [Around find:@"@" in:l from:0]; String *name = [l substringFrom:at + 1 length:[Around find:@"(" in:l from:at] - at - 1];
+            [all addObject:[[Goer alloc] init]]; places[name] = all.count; inside = YES; if ([name isEqualToString:@"WYVProgram_main"]) { from = i; }
+        } else if ([l hasPrefix:@"}"]) { inside = NO; if (from > 0 && to == 0) { to = i; } }
+        else if (inside) {
+            Goer *c = all[all.count - 1]; String *name = [Wasi calledIn:l];
+            if (name.length > 0 && ![name hasPrefix:@"llvm."]) { [c.calls addObject:name]; }
+            if ([l containsString:@"!llvm.loop"]) { c.loops = YES; }
+        }
+    }
+    MutableString *out = [MutableString string];
+    for (UInteger i = 0; i < lines.count; i++) {
+        String *l = lines[i]; if (i > 0) { [out appendString:@"\n"]; }
+        String *name = i > from && i < to ? [Wasi calledIn:l] : @"";
+        if (name.length == 0) { [out appendString:l]; continue; }
+        if (![Wasi loops:name among:all at:places]) { [out appendString:l]; continue; }
+        // behind what it is passed
+        UInteger end = [Around find:[name stringByAppendingString:@"("] in:l from:0] + name.length + 1; UInteger open = 1;
+        while (end < l.length && open > 0) { if (l[end] == '(') { open += 1; } else if (l[end] == ')') { open -= 1; } end += 1; }
+        [out appendString:[l substringToIndex:end]]; [out appendString:@" noinline"]; [out appendString:[l substringFromIndex:end]];
+    }
+    return [out copy];
+}
+- (String *)adapt:(String *)given
+{
+    String *ir = [Wasi withLoopsApart:given];
     // what WASI's library has as it is elsewhere
     Array<String *> *alike = @[@"free", @"exit", @"isatty", @"getenv", @"pthread_mutex_lock", @"pthread_mutex_unlock", @"open", @"creat", @"close", @"lseek", @"access", @"remove", @"mkdir", @"opendir", @"readdir", @"closedir"];
     MutableArray<NamePair> *bridges = [MutableArray array]; [self.parts list:@"wasi.ll" into:bridges]; MutableArray<NamePair> *own = [MutableArray array]; [self.parts list:@"declarations.ll" into:own];

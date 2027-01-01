@@ -1,0 +1,54 @@
+// Queues of numbers, structs and objects against an array that is kept in order: the same is taken from both, whatever comes and goes
+@interface Visit : Struct
+@property int node;
+@property double cost;
+@property Int64 more;
+@end
+@implementation Visit
+@end
+@interface Job : Object
+@property (copy) String *name;
+@property int rank;
+@end
+@implementation Job
+@end
+@interface Trial
++ (BOOL)seed:(UInt32)seed steps:(int)steps kinds:(int)kinds;
+@end
+@implementation Trial
++ (BOOL)seed:(UInt32)seed steps:(int)steps kinds:(int)kinds
+{
+    PriorityQueue<int> *a = [PriorityQueue priorityQueueWithComparator:^(int x, int y) { return x < y ? OrderedAscending : x > y ? OrderedDescending : OrderedSame; }];
+    PriorityQueue<int> *b = [PriorityQueue priorityQueueWithComparator:^(int x, int y) { return x > y ? OrderedAscending : x < y ? OrderedDescending : OrderedSame; }];
+    PriorityQueue<Visit> *v = [PriorityQueue priorityQueueWithComparator:^(Visit x, Visit y) { return x.cost < y.cost ? -1 : x.cost > y.cost ? 1 : 0; }];
+    PriorityQueue<Job *> *j = [PriorityQueue priorityQueueWithComparator:^(Job *x, Job *y) { return x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : 0; }];
+    MutableArray<int> *all = [MutableArray array]; UInt32 st = seed; int up = 50;
+    for (int i = 0; i < steps; i++) {
+        st = st ^ (st << 13); st = st ^ (st >> 17); st = st ^ (st << 5);
+        if (i % 200 == 0) { up = 20 + (int)(st % 61); }
+        if (all.count == 0 || (int)((st >> 8) % 100) < up) {
+            int x = (int)((st >> 4) % (UInt32)kinds); UInteger at = 0; while (at < all.count && all[at] < x) { at += 1; }
+            [all insertObject:x atIndex:at]; [a addObject:x]; [b addObject:x]; [v addObject:(Visit){.node = x * 3, .cost = (double)x / 2.0, .more = (Int64)x}];
+            Job *n = [[Job alloc] init]; n.rank = x; n.name = [String stringWithFormat:@"j%d", x]; [j addObject:n];
+        } else {
+            int low = all[0]; int high = all[all.count - 1];
+            if (a.firstObject != low || b.firstObject != high || v.firstObject.node != low * 3) { return NO; }
+            Visit w = [v removeFirstObject]; Job *o = [j removeFirstObject]; if (w.cost != (double)low / 2.0 || w.more != (Int64)low || o.rank != low) { return NO; }
+            if (![o.name isEqualToString:[String stringWithFormat:@"j%d", low]]) { return NO; }
+            if ([a removeFirstObject] != low || [b removeFirstObject] != high) { return NO; }
+            [all removeObjectAtIndex:0];
+            // the other end went from `b`, so it goes from what is left there as well
+            if (all.count > 0) { [b addObject:high]; PriorityQueue<int> *rest = [PriorityQueue priorityQueueWithComparator:^(int x, int y) { return y - x; }]; for (int x in all) { [rest addObject:x]; } b = rest; } else { while (b.count > 0) { [b removeFirstObject]; } }
+        }
+        if (a.count != all.count || b.count != all.count || v.count != all.count || j.count != all.count) { return NO; }
+    }
+    return YES;
+}
+@end
+int main(void)
+{
+    int good = 0;
+    for (UInt32 s = 1; s <= 40; s++) { @autoreleasepool { if ([Trial seed:s * 7919 steps:600 kinds:s % 3 == 0 ? 5 : 1000]) { good += 1; } else { Log(@"seed %u differs", s); } } }
+    Log(@"%d of 40", good);
+    return 0;
+}
