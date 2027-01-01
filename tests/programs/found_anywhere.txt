@@ -1,0 +1,8 @@
+# a regular expression: WebAssembly gives the same
+== run 0 tests/found_anywhere.wyv
+-- gives
+abc-12 | abc | 12 at 0
+de-345 | de | 345 at 7
+long-9876 | long | 9876 at 19
+q-2027 | q | 2027 at 45
+4

@@ -204,7 +204,9 @@
             UInteger star = [Plainly star:b.second];
             if ([b.second isEqualToString:p.name] || (star > 0 && ([[b.second substringToIndex:star] isEqualToString:p.name] || [[b.second substringFromIndex:star + 1] isEqualToString:p.name]))) { isLength = YES; }
         }
-        [self.seen declare:p.name type:p.number free:!isLength && ![p.name containsString:@"."]];
+        // inside of the library what a program hands it as a `UInt64` is as its other numbers
+        Number own = p.number == WideNumber && [a.interface hasPrefix:@"Wyve$"] ? UInt64Number : p.number;
+        [self.seen declare:p.name type:own free:!isLength && ![p.name containsString:@"."]];
     }
     for (Fields *r in shape.structs) {
         BOOL isValue = NO;

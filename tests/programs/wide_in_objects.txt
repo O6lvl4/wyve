@@ -1,0 +1,4 @@
+# numbers above 2^32 in properties, arrays and dictionaries of objects: WebAssembly gives the same
+== run 0 tests/wide_in_objects.wyv
+-- gives
+5000000002 6000000002 11000000004 7000000003 7 5000000002 8000000004 9000000014 8

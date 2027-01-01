@@ -108,6 +108,9 @@
 /// Does it write to a place that no other round has to do with: see `AloneRounds`? And does it work out a product of two `Int64`, neither of which is in the program?
 @property BOOL isAlone;
 @property BOOL hasLongProduct;
+/// Does it start a loop of at most four rounds, by what it asks? And does it look at a place in an array that is not known to be there?
+@property BOOL startsFew;
+@property BOOL asksPlace;
 /// Does it note how large the factors of a sum in 64 bits are?
 @property BOOL multipliesLong;
 /// Is it of a loop over the eight of `AtOnce`, and of one that is a round of theirs?
@@ -486,6 +489,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 - (void)index:(Number)t of:(String *)x length:(String *)n at:(String *)i tag:(String *)tag
 {
+    if (![n isEqualToString:@"#within"] && ![n isEqualToString:@"#alone"] && self.blocks.count > 0) { self.blocks[self.blocks.count - 1].asksPlace = YES; }
     NamePair p = [self fetch:x length:n tag:tag];
     // a struct in memory is an array of one, and its place is known to be there
     if (![n isEqualToString:@"#within"] && ![n isEqualToString:@"#alone"] && ![Spelled is:i below:p.second]) {
@@ -1022,6 +1026,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         default: return;
     }
     Val *v = c.values[0];
+    if (v.kind == CmpVal && v.op == Less && (v.type == UInt64Number || v.type == IntNumber || v.type == Int64Number) && v.parts[1].kind == LitVal) {
+        UInt64 most = v.parts[1].bits; self.blocks[at].startsFew = c.kind == WhileCode && most >= 1 && most <= 4;
+    }
     if (v.kind != CmpVal || (v.op != Equal && v.op != NotEqual) || v.parts[1].kind != LitVal) { return; }
     Val *a = v.parts[0]; UInt64 k = v.parts[1].bits;
     // are they from 0 to 2^n?
@@ -1636,6 +1643,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             isAlone = isAlone || own;
         }
         if (isAlone && (self.isX86 || !hasProduct)) { [refs appendFormat:@", !%zu, !%zu", knobs + 9, knobs + 10]; apart = YES; }
+        // the loop around others of at most four rounds is written out whatever LLVM's limit says: see `told_of` in `emit.rt`
+        BOOL isOuter = NO; for (UInteger m = 0; m < from.count; m++) { isOuter = isOuter || (m != k && from[m] >= from[k] && to[m] <= to[k]); }
+        BOOL asks = NO; for (UInteger i = from[k]; i <= to[k]; i++) { asks = asks || self.blocks[i].asksPlace; }
+        if (isOuter && !asks && self.blocks[from[k]].startsFew) {
+            [refs appendString:@", !{!\"llvm.loop.unroll.full\"}"]; [self end:from[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]];
+        }
         [self.marks addObject:[String stringWithFormat:@"distinct !{%@}", refs]];
         [self end:to[k] with:[String stringWithFormat:@", !llvm.loop !%zu", self.first + k]]; hasEnd = YES;
     }
