@@ -623,10 +623,10 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
     MutableArray<FunctionOfCpp *> *all = [MutableArray array]; for (FunctionOfCpp *f in self.free) { [all addObject:f]; }
     for (UInteger i = 0; i < self.classList.count; i++) { ClassOfCpp *c = self.classList[i]; if (c.why.length > 0) { continue; } for (FunctionOfCpp *f in c.all) { [all addObject:f]; c.isUsed = YES; } }
     for (FunctionOfCpp *f in all) {
-        MutableArray<TypeOfCpp *> *types = [MutableArray array]; for (UInteger k = 0; k < f.many; k++) { [types addObject:f.params[k].type]; } if (!f.makes) { [types addObject:f.gives]; if (f.gives.kind == ManyCpp) { [self listFor:f.gives].isUsed = YES; } }
+        MutableArray<TypeOfCpp *> *types = [MutableArray array]; for (UInteger k = 0; k < f.many; k++) { [types addObject:f.params[k].type]; } if (!f.makes) { [types addObject:f.gives]; if (f.gives.kind == ManyCpp) { ClassOfCpp *l = [self listFor:f.gives]; l.isUsed = YES; } }
         for (TypeOfCpp *t in types) {
             if (t.kind == EnumCpp) { self.enumList[[self.enums of:t.cpp] - 1].isUsed = YES; }
-            if (t.kind == ClassCpp || t.kind == OwnedCpp || t.kind == ListCpp) { ClassOfCpp *c = [self classNamed:t.cpp]; c.isUsed = YES; if (c.isList) { if (c.element.kind == ClassCpp) { [self classNamed:c.element.cpp].isUsed = YES; } } }
+            if (t.kind == ClassCpp || t.kind == OwnedCpp || t.kind == ListCpp) { ClassOfCpp *c = [self classNamed:t.cpp]; c.isUsed = YES; if (c.isList) { if (c.element.kind == ClassCpp) { ClassOfCpp *e = [self classNamed:c.element.cpp]; e.isUsed = YES; } } }
         }
     }
 }
