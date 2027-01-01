@@ -1236,8 +1236,19 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     String *rare = @"!prof !{!\"branch_weights\", i32 1, i32 1000}";
     [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.ask%@, label %%.on%@, %@", tag, tag, tag, rare]];
     [self line:[String stringWithFormat:@".ask%@:", tag]];
+    // what would have to move out of the pool
+    MutableArray<KeptArray> *kept = [MutableArray array]; [self kept:c.kept into:kept]; String *sum = @"0";
+    for (UInteger i = 0; i < kept.count; i++) {
+        String *v = [String stringWithFormat:@"%@.%zu", tag, i]; String *x = kept[i].name;
+        [self line:[String stringWithFormat:@"%%.tp%@ = load ptr, ptr %%.ptr.%@", v, x]];
+        [self line:[String stringWithFormat:@"%%.tq%@ = load ptr, ptr %%.ptr.%zu.%@", v, k, x]];
+        [self line:[String stringWithFormat:@"%%.tl%@ = load i64, ptr %%.len.%@", v, x]];
+        [self line:[String stringWithFormat:@"%%.tb%@ = mul i64 %%.tl%@, %zu", v, v, kept[i].bytes]];
+        [self line:[String stringWithFormat:@"%%.tv%@ = call i64 @wyve_pool_moves(ptr %%.tp%@, ptr %%.tq%@, i64 %%.tb%@)", v, v, v, v]];
+        [self line:[String stringWithFormat:@"%%.tw%@ = add i64 %@, %%.tv%@", v, sum, v]]; sum = [@"%.tw" stringByAppendingString:v];
+    }
     [self line:[String stringWithFormat:@"%%.tm%@ = load {ptr, ptr}, ptr %%.mark.%zu", tag, k]];
-    [self line:[String stringWithFormat:@"%%.tn%@ = call ptr @wyve_pool_full({ptr, ptr} %%.tm%@)", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tn%@ = call ptr @wyve_pool_full({ptr, ptr} %%.tm%@, i64 %@)", tag, tag, sum]];
     [self line:[String stringWithFormat:@"store ptr %%.tn%@, ptr %%.from.%zu", tag, k]];
     [self line:[String stringWithFormat:@"%%.tg%@ = icmp eq ptr %%.tn%@, null", tag, tag]];
     [self line:[String stringWithFormat:@"br i1 %%.tg%@, label %%.turn%@, label %%.on%@", tag, tag, tag]];
