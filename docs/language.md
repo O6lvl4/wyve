@@ -1235,6 +1235,7 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // what it threw
   it looks at may be closed before: `--owned Look` says of a class that this cannot be.
 - Left out, with the reason at the end of the file: templates, operators, functions that are passed, what is deprecated, and what clang refuses in the functions in between, such as a copy of a class that has none.
 - A string or an array is there only during the call. Where a class has pointers or views, or hides what it has behind a `std::unique_ptr`, and may keep one, `look it up` stands above the line: **if it does keep it and makes no copy, do not call it**.
+  Nothing stands above a function of no class, a `static` one or a `const` one, though these can keep it as well, in a global for instance.
 - **Nobody can check what C++ does** with a reference after the call, nor whether two names of one object are used on two threads.
 
 ### From a file of Rust
