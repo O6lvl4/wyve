@@ -1206,6 +1206,8 @@ what was left out, and why: structs that are passed themselves or have more in t
 - Nor whether a `Point *` is one or several. It is one where nothing beside it looks like a count, and `guessed` stands above that, too.
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
+- Where C takes a function that frees what it gets, as `sqlite3_bind_text` does, **0 makes C keep where that is**, and it is gone after the call. Such a parameter is a `UInteger` with the names of the header for it, as
+  `SQLITE_TRANSIENT`, and without such a name the function is left out.
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
