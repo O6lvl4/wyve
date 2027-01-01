@@ -486,7 +486,6 @@ same
 21
 less than half
 2
-
 == wasi: with -Oz objects without strings and arrays stand in one row
 $ # only there: everywhere else a program is compiled in parts, and two ways to make an object must not meet. Trees larger than a part of the row, pools in pools, rounds left early
 >> run.js
