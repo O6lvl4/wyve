@@ -1,0 +1,136 @@
+# Many tasks at once, in an array: `MutableArray<Async<User> *> *`
+== run 0 a.wyv
+@interface User : Struct
+@property int id;
+@property String *name;
+@end
+@interface N
+@async
++ (User)userFor:(int)k after:(double)t;
+@async
++ (String *)all:(int)n;
+@async
++ (int)early:(int)n;
+@async
++ (void)note:(int)k;
+@async
++ (int)sum:(int)n;
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (User)userFor:(int)k after:(double)t { await [Async sleepForTimeInterval:t]; return (User){k, [String stringWithFormat:@"user %d", k]}; }
++ (String *)all:(int)n
+{
+    MutableArray<Async<User> *> *users = [[MutableArray alloc] init]; MutableString *s = [MutableString string];
+    for (int i = 0; i < n; i++) { [users addObject:[N userFor:i after:(double)(n - i) * 0.001]]; }
+    for (Async<User> *user in users) { [s appendString:(await user).name]; [s appendString:@","]; }
+    return [s copy];
+}
+// what is still on its way is stopped with the group, also if this one is stopped itself
++ (int)early:(int)n
+{
+    MutableArray<Async<int> *> *t = [MutableArray array]; for (int i = 0; i < 100; i++) { [t addObject:[N slow:i]]; }
+    if (n > 0) { return n; }
+    return await t[0];
+}
++ (void)note:(int)k { await [Async sleepForTimeInterval:0.001]; if (k == 2) { Log(@"noted %d", k); } }
++ (int)sum:(int)n
+{
+    int s = 0; MutableArray<Async<int> *> *t = [MutableArray array];
+    for (int i = 0; i < n; i++) { [t addObject:[N slow:i % 5 == 0 ? 0 : -1]]; }
+    for (UInteger i = 0; i < t.count; i++) { s += await t[i]; }
+    return s;
+}
++ (int)slow:(int)k { if (k >= 0) { await [Async sleepForTimeInterval:k == 0 ? 0.0 : 1000.0]; } return k < 0 ? 1 : 2; }
+@end
+int main(void)
+{
+    Log(@"%@", await [N all:5]); Log(@"%d %d", await [N early:7], await [N sum:10000]);
+    MutableArray<Async<User> *> *u = [[MutableArray alloc] init]; Log(@"%zu", u.count); for (auto x in u) { Log(@"%d", (await x).id); }
+    [u addObject:[N userFor:8 after:0.002]]; [u addObject:[N userFor:9 after:0.0]]; User second = await u[1]; Log(@"%@ %zu %zu", second.name, u.count, [u count]); Log(@"%@ %@", (await u[0]).name, (await u[1]).name);
+    for (int r = 0; r < 300; r++) { @autoreleasepool { auto a = [N early:0]; auto b = [N early:1]; if (await b != 1) { Log(@"wrong"); } if (r < 0) { Log(@"%d", await a); } } }
+    MutableArray<Async<int> *> *three = [MutableArray array]; for (int i = 0; i < 3; i++) { [three addObject:[N sum:i + 1]]; }
+    for (Async<int> *x in three) { if (await x == 2) { continue; } Log(@"%d", await x); break; }
+    Log(@"done"); return 0;
+}
+-- gives
+user 0,user 1,user 2,user 3,user 4,
+7 12000
+0
+user 9 2 2
+user 8 user 9
+3
+done
+== check 1 a.wyv
+@interface N
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (int)slow:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
+@end
+int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; [t addObject:[N slow:0]]; return 0; }
+-- gives
+error: nobody waits for what is in `t`: it would be stopped where this scope ends. Write `for (Async<…> *one in t) { await one; }`
+  --> @/a.wyv:8
+== check 1 a.wyv
+@interface N
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (int)slow:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
+@end
+int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; [t addObject:5]; Log(@"%d", await t[0]); return 0; }
+-- gives
+error: `t` takes what starts here, a call of an `@async` method
+  --> @/a.wyv:8
+== check 1 a.wyv
+@interface N
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (int)slow:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
+@end
+int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; for (Async<int> *x in t) { await x; [t addObject:[N slow:0]]; } return 0; }
+-- gives
+error: `t` cannot get longer while a loop goes through it
+  --> @/a.wyv:8
+== check 1 a.wyv
+@interface N
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (int)slow:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
+@end
+int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; for (Async<int> *x in t) { } return 0; }
+-- gives
+error: nobody waits for `x`: write `await x`
+  --> @/a.wyv:8
+== check 1 a.wyv
+@interface N
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (int)slow:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
+@end
+int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; [t addObject:[N slow:0]]; int y = t[0]; await t[0]; return 0; }
+-- gives
+error: `t[…]` may still be on its way: `await t[…]` is what it gives
+  --> @/a.wyv:8
+== check 1 a.wyv
+@interface N
+@async
++ (int)slow:(int)k;
+@end
+@implementation N
++ (int)slow:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
+@end
+int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; for (Async<double> *x in t) { await x; } return 0; }
+-- gives
+error: this is an `Async<int> *`, and not an `Async<double> *`
+  --> @/a.wyv:8

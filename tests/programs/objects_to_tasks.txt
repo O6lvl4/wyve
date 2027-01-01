@@ -1,0 +1,59 @@
+# Objects that are passed to tasks: they stay as long as the task needs them, and go with it if it is stopped
+== run 0 a.wyv
+@interface Box : Object
+@property int k;
+@property (strong) Box *next;
+@property (weak) Box *back;
+@property (strong) MutableArray<int> *list;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (int)read:(Box *)b after:(double)t;
+@async
++ (void)add:(int)n to:(Box *)b;
+@async
++ (int)through:(Box *)b depth:(int)d;
+@async
++ (int)both:(Box *)a and:(Box *)b name:(String *)s;
+@async
++ (int)never:(Box *)b;
+@async
++ (int)leaves:(Box *)b;
+@async
++ (BOOL)none:(Box *)b;
+@end
+@implementation N
++ (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.next = [Box new]; b.next.k = k * 10; b.next.back = b; b.list = [MutableArray array]; return b; }
++ (void)over { for (int i = 0; i < 40; i++) { Box *x = [N make:7000 + i]; x.k += 1; } }
++ (int)read:(Box *)b after:(double)t { await [Async sleepForTimeInterval:t]; int s = b.k + b.next.k; await [Async sleepForTimeInterval:t]; return s + (b.next.back == b ? 1 : 100000); }
++ (void)add:(int)n to:(Box *)b { await [Async sleepForTimeInterval:(double)(n % 3) * 0.0003]; b.k += n; [b.list addObject:n]; }
++ (int)through:(Box *)b depth:(int)d { if (d == 0) { await [Async sleepForTimeInterval:0.002]; return b.k; } return 1 + await [N through:b depth:d - 1]; }
++ (int)both:(Box *)a and:(Box *)b name:(String *)s { a.next = b; await [Async sleepForTimeInterval:0.001]; a.next = nil; await [Async sleepForTimeInterval:0.001]; return b.k + (int)s.length; }
++ (int)never:(Box *)b { await [Async sleepForTimeInterval:1000.0]; return b.k; }
++ (int)leaves:(Box *)b { MutableArray<Async<int> *> *t = [MutableArray array]; for (int i = 0; i < 10; i++) { [t addObject:[N never:[N make:i]]]; [t addObject:[N never:b]]; } await [Async sleepForTimeInterval:0.0]; if (b.k >= 0) { return b.k; } return await t[0]; }
++ (BOOL)none:(Box *)b { await [Async sleepForTimeInterval:0.0]; return b == nil; }
+@end
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        @autoreleasepool
+        {
+            // the variable is gone, or has another one, before the task reads
+            Box *x = [N make:i]; auto r = [N read:x after:0.0004]; x = [N make:500]; @autoreleasepool { await [N none:nil]; [N over]; } s += await r;
+            auto made = [N read:[N make:1] after:0.0002]; @autoreleasepool { [N over]; await [N none:x]; [N over]; } s += await made;
+        }
+    }
+    Box *all = [N make:0]; MutableArray<Async<int> *> *t = [MutableArray array];
+    for (int i = 0; i < 50; i++) { await [N add:i to:all]; [t addObject:[N read:all after:0.0001]]; } await t[0];
+    Log(@"%d %d %zu %d", s, all.k, all.list.count, await t[49]);
+    Log(@"%d %d %d", await [N through:[N make:4] depth:9], await [N both:[N make:1] and:[N make:2] name:@"abc"], (await [N none:nil]) ? 1 : 0);
+    for (int i = 0; i < 1000; i++) { @autoreleasepool { Box *b = [N make:i % 7]; s = (s + await [N leaves:b]) % 1000; } } Log(@"%d", s); return 0;
+}
+-- gives
+2350 1225 50 1226
+13 5 1
+347

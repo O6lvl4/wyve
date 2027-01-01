@@ -2092,22 +2092,33 @@ int main(void)
 }
 ```
 
+Any number of them go into an array:
+
+```objc
+MutableArray<Async<User> *> *users = [[MutableArray alloc] init];
+for (int i = 0; i < n; i++) { [users addObject:[Network userFor:i]]; }   // all start
+for (Async<User> *user in users) { Log(@"%d", (await user).id); }        // in the order of the array
+```
+
+Such an array has `addObject:`, `count`, `await users[i]` and the loop. It stays in the scope in which it was made.
+
 `@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
 which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
 
 - **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
   that nobody waits for is an error, and it cannot be returned.
 - Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
-- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
-  after `&&`, `||` and `?`, and in a block, it is refused.
+- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
+  in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
-A task gets a copy of the strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
-gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`.
+A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
+not copied: who started the task and the task have the same one, and it stays while the task needs it.
 
-**Not yet:** arrays as parameters and results, arrays of tasks, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+**Not yet:** arrays other than `Data` as parameters and results, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 
