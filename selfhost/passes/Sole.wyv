@@ -175,7 +175,12 @@
     for (UInteger i = k + 1; i < body.count; i++) { [rest addObject:body[i]]; } [Walk usesAll:rest into:later];
     for (UInteger i = 0; i < k; i++) { if (body[i].kind == PointerStmt && [self.all containsObject:body[i].name]) { [own addObject:body[i].name]; } }
     for (String *x in later) { [own removeObject:[Walk head:x]]; }
-    Expr *v = e.parts[0]; BOOL isIt = [self isNew:v]; MutableSet<String *> *in = [MutableSet set];
+    Expr *v = e.parts[0];
+    if (e.parts.count == 1 && v.kind == CallExpr && [v.name isEqualToString:@"JSON"] && v.parts.count == 1 && ([v.selector isEqualToString:@"valueWithString:"] || [v.selector isEqualToString:@"valueWithInteger:"])) {
+        // no value has to be made for that
+        e.selector = [v.selector isEqualToString:@"valueWithString:"] ? @"addText:" : @"addWhole:"; e.parts = v.parts; return k + 1;
+    }
+    BOOL isIt = [self isNew:v]; MutableSet<String *> *in = [MutableSet set];
     if (v.kind == VarExpr && [self isFree:v.name own:own names:in]) {
         // what it was at first, and it was never set to anything else
         MutableArray<String *> *set = [MutableArray array]; [Walk sets:body into:set]; UInteger count = 0;
@@ -196,7 +201,7 @@
     UInteger from = [Sole isPut:e] && e.parts[0].kind == VarExpr ? 1 : 0;
     for (UInteger i = from; i < e.parts.count; i++) { if (![self isBuilt:name by:e.parts[i]]) { return NO; } }
     if (e.kind != CallExpr || ![[Walk head:e.name] isEqualToString:name]) { return YES; }
-    return [e.name isEqualToString:name] && [@[@"addSole:", @"setSole:forKey:", @"setInteger:forKey:", @"setString:forKey:", @"setBool:forKey:", @"setDouble:forKey:", @"JSONString", @"count", @"letGo"] containsObject:e.selector];
+    return [e.name isEqualToString:name] && [@[@"addSole:", @"setSole:forKey:", @"addText:", @"addWhole:", @"setInteger:forKey:", @"setString:forKey:", @"setBool:forKey:", @"setDouble:forKey:", @"JSONString", @"count", @"letGo"] containsObject:e.selector];
 }
 - (BOOL)isBuilt:(String *)name in:(Array<Stmt *> *)body
 {
