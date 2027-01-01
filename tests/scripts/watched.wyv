@@ -15,6 +15,8 @@
 // A library from `wyvec lib` has the calls in it and not what they go to. Who makes a program of it says `-fsanitize=address tests/watched_heap.c`. For scripts that call clang by
 // themselves: `CCC_OVERRIDE_OPTIONS="# +-fsanitize=address +book.o"`, with `book.o` from `tests/watched_heap.c`.
 //
+// The sanitizer keeps 256 MB of what was given back, so a program that looks at how much memory it takes needs `ASAN_OPTIONS=quarantine_size_mb=1`.
+//
 // `WATCHED_HUNGRY=1`: the heap looks for memory to give back at every new piece, and not first after 32 MB.
 
 #import "../../selfhost/scripts/Shell.wyv"
@@ -258,7 +260,7 @@
 {
     // machine code to be looked at, and not to be run
     if ([words containsObject:@"-S"]) { MutableString *as = [MutableString stringWithString:@"clang"]; for (String *w in words) { [as appendFormat:@" %@", [Shell quoted:w]]; } return [Watch run:[as copy]]; }
-    MutableString *line = [MutableString stringWithString:@"CCC_OVERRIDE_OPTIONS= clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; BOOL isText = NO; String *to = @"";
+    MutableString *line = [MutableString stringWithString:@"env -u CCC_OVERRIDE_OPTIONS clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; BOOL isText = NO; String *to = @"";
     for (UInteger i = 0; i + 1 < words.count; i++) { if ([words[i] isEqualToString:@"-o"]) { to = words[i + 1]; } }
     for (UInteger i = 0; i < words.count; i++) {
         String *w = words[i]; if ([w isEqualToString:@"-c"]) { compiles = YES; }
