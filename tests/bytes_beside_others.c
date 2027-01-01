@@ -1,4 +1,4 @@
-// What side_by_side.wyv says, against the same in C. The bytes end where memory ends that may be read, so that one too far stops this program.
+// What bytes_beside_others.wyv says, against the same in C. The bytes end where memory ends that may be read, so that one too far stops this program.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>

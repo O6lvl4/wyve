@@ -1019,6 +1019,8 @@
         if (r.beside.kind == FarBeside) {
             Val *base = w.beside[r.beside.at]; if (base.kind != BinVal || base.op != WrapSub || base.parts[1].kind != VarVal) { return nil; }
         }
+        // `xs[i + 1]`: no row of whole vectors fits in between, and where neighbours are read again there is a way for that
+        else if ((r.beside.kind == MoreBeside || r.beside.kind == UnderBeside) && w.beside[r.beside.at].kind == LitVal) { return nil; }
         // how far, on either side of it
         [out addObject:[Val make:Least of:[Val make:WrapSub of:x and:from] and:[Val make:WrapSub of:from and:x]]];
     }
