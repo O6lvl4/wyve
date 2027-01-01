@@ -1,0 +1,74 @@
+# the tool that watches the memory of a program, tests/scripts/watched.wyv: does it find a mistake that is put in?
+== linux: what is read or written 1 and 8 places behind an array, a string, a dictionary or a set in a pool, or after its pool has closed, is found
+>> keep.c
+#include <stddef.h>
+static const int *kept; static size_t many;
+void keep_it(const int *xs, size_t n) { kept = xs; many = n; }
+int look_again(int far) { return kept[many - 1 + far]; }
+>> far.sh
+# a clang that puts the mistake into the text, and then goes on as the watched one: in the functions of `Probe`, and where eight slots of a table are loaded
+all=(); for w in "$@"; do case "$w" in *.ll)
+  sed -E -e '/^define [^@]*@Probe_/,/^}/ s/^  (%[^ ]+) = (getelementptr inbounds (i8|i32), ptr [^ ]+, i64 )(%[^ ]+)$/  \1.far = add i64 \4, '$FAR'\n  \1 = \2\1.far/' -e '/^define [^@]*@wyve_eight/,/^}/ s/^(  %v = load <[0-9]+ x i32>, ptr )%s(, align [0-9]+)$/  %s.far = getelementptr i32, ptr %s, i64 '$FAR'\n\1%s.far\2/' "$w" > "$w.far.ll"; w="$w.far.ll";; esac; all+=("$w"); done
+case " ${all[*]} " in *" -c "*) ;; *) all+=("$PWD/keep.o");; esac
+exec "$PWD/watched" "${all[@]}"
+>> probe.wyv
+@interface Keeper : CLibrary
+@symbol("keep_it")
+@bounds(xs: n)
++ (void)keep:(const int *)xs count:(UInteger)n;
+@symbol("look_again")
++ (int)again:(int)far;
+@end
+@interface Probe
++ (int)read:(Array<int> *)xs at:(UInteger)i;
++ (void)write:(MutableArray<int> *)xs at:(UInteger)i;
++ (int)byte:(String *)s at:(UInteger)i;
+@end
+@implementation Probe
++ (int)read:(Array<int> *)xs at:(UInteger)i { return xs[i]; }
++ (void)write:(MutableArray<int> *)xs at:(UInteger)i { xs[i] = 7; }
++ (int)byte:(String *)s at:(UInteger)i { return (int)s[i]; }
+@end
+int main(void)
+{
+    Array<String *> *a = ProcessInfo.arguments; int kind = a[1].intValue; int n = (int)a.count + 8; int r = 0;
+    MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; }
+    Array<int> *fixed = [xs copy]; MutableArray<int> *own = [xs mutableCopy];
+    if (kind == 0) { r = [Probe read:fixed at:fixed.count - 1]; }
+    if (kind == 1) { MutableArray<int> *g = [MutableArray array]; while (g.count < 1024) { [g addObject:(int)g.count]; } [Probe write:g at:g.count - 1]; r = g[0] + own[0]; }
+    if (kind == 2) { String *s = [String stringWithFormat:@"number %d of them", n]; r = [Probe byte:s at:s.length - 1]; }
+    if (kind == 3) { MutableDictionary<int, int> *d = [MutableDictionary dictionary]; for (int i = 0; i < 1000; i++) { d[i * 7] = i; } for (int i = 0; i < 1000; i++) { if ([d containsKey:i * 7]) { r += 1; } } }
+    if (kind == 4) { MutableSet<int> *d = [MutableSet set]; for (int i = 0; i < 1000; i++) { [d addObject:i * 7]; } for (int i = 0; i < 1000; i++) { if ([d containsObject:i * 7]) { r += 1; } } }
+    if (kind == 5) { MutableArray<int> *g = [MutableArray array]; while (g.count < 1024) { [g addObject:(int)g.count]; } r = [Probe read:g at:g.count - 1]; }
+    if (kind == 6) { @autoreleasepool { Array<int> *gone = [xs copy]; [Keeper keep:gone count:gone.count]; } r = [Keeper again:0]; }
+    Log(@"%d: %d", kind, r); return 0;
+}
+$ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; clang -O1 -fsanitize=address -c keep.c -o keep.o; printf '#!/bin/bash\n. "%s/far.sh"\n' "$PWD" > far; chmod +x far
+$ export WYVE_CACHE= WYVE_CLANG=$PWD/far WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; for FAR in 0 1 8; do export FAR; wyvec exe probe.wyv -o p; for k in 0 1 2 3 4 5 6; do ./p $k > o 2>&1; echo "$FAR: $(grep -oE '^[0-9]: [0-9]+$|ERROR: AddressSanitizer: [a-z-]+' o | head -1)"; done; done
+0: 0: 9
+0: 1: 0
+0: 2: 109
+0: 3: 1000
+0: 4: 1000
+0: 5: 1023
+0: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+1: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+8: ERROR: AddressSanitizer: use-after-poison
+== linux: if a function of the pool has changed, so that a call has no line to go to, no program is made
+>> a.wyv
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 9; i++) { [xs addObject:i]; } Log(@"%d", xs[8]); return 0; }
+$ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; printf '#!/bin/bash\nall=(); for w in "$@"; do case "$w" in *.ll) sed "s/^  ret ptr %%cur$/  ret ptr  %%cur/" "$w" > "$w.b.ll"; w="$w.b.ll";; esac; all+=("$w"); done; exec "%s/watched" "${all[@]}"\n' "$PWD" > other; chmod +x other
+$ export WYVE_CACHE= WYVE_CLANG=$PWD/other WATCHED_BOOK=$REPO/tests/watched_heap.c; wyvec exe a.wyv -o a 2>&1 | grep -o 'watched pools: [a-z ]*' | head -1; ls a 2>/dev/null
+watched pools: a function has changed
