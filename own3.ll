@@ -950,11 +950,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br i1 %.r9.5, label %.L11, label %.L12
 .L11:
   %.r11.0 = load i64, ptr %.s.i64.i
-  %.o11.1 = icmp uge i64 %.r11.0, %n
-  br i1 %.o11.1, label %.trap, label %.go11.1
-.go11.1:
   %.p11.1 = getelementptr inbounds i8, ptr %list, i64 %.r11.0
-  %.r11.1 = load i8, ptr %.p11.1, align 1
+  %.r11.1 = load i8, ptr %.p11.1, align 1, !noundef !{}
   %.r11.2 = icmp eq i8 %.r11.1, 44
   br i1 %.r11.2, label %.L14, label %.L15, !prof !46
 .L14:
@@ -968,11 +965,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L13
 .L15:
   %.r15.0 = load i64, ptr %.s.i64.i
-  %.o15.1 = icmp uge i64 %.r15.0, %n
-  br i1 %.o15.1, label %.trap, label %.go15.1
-.go15.1:
   %.p15.1 = getelementptr inbounds i8, ptr %list, i64 %.r15.0
-  %.r15.1 = load i8, ptr %.p15.1, align 1
+  %.r15.1 = load i8, ptr %.p15.1, align 1, !noundef !{}
   %.r15.2 = zext i8 %.r15.1 to i32
   %.r15.3 = sub i32 %.r15.2, 48
   store i32 %.r15.3, ptr %.s.i32.digit
@@ -992,11 +986,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L18
 .L18:
   %.r18.0 = load i64, ptr %.s.i64.i
-  %.o18.1 = icmp uge i64 %.r18.0, %n
-  br i1 %.o18.1, label %.trap, label %.go18.1
-.go18.1:
   %.p18.1 = getelementptr inbounds i8, ptr %list, i64 %.r18.0
-  %.r18.1 = load i8, ptr %.p18.1, align 1
+  %.r18.1 = load i8, ptr %.p18.1, align 1, !noundef !{}
   %.r18.2 = icmp eq i8 %.r18.1, 44
   br i1 %.r18.2, label %.L20, label %.L21, !prof !46
 .L20:
@@ -1010,11 +1001,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L19
 .L21:
   %.r21.0 = load i64, ptr %.s.i64.i
-  %.o21.1 = icmp uge i64 %.r21.0, %n
-  br i1 %.o21.1, label %.trap, label %.go21.1
-.go21.1:
   %.p21.1 = getelementptr inbounds i8, ptr %list, i64 %.r21.0
-  %.r21.1 = load i8, ptr %.p21.1, align 1
+  %.r21.1 = load i8, ptr %.p21.1, align 1, !noundef !{}
   %.r21.2 = zext i8 %.r21.1 to i32
   %.r21.3 = sub i32 %.r21.2, 48
   store i32 %.r21.3, ptr %.s.i32.digit
@@ -1034,11 +1022,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L24
 .L24:
   %.r24.0 = load i64, ptr %.s.i64.i
-  %.o24.1 = icmp uge i64 %.r24.0, %n
-  br i1 %.o24.1, label %.trap, label %.go24.1
-.go24.1:
   %.p24.1 = getelementptr inbounds i8, ptr %list, i64 %.r24.0
-  %.r24.1 = load i8, ptr %.p24.1, align 1
+  %.r24.1 = load i8, ptr %.p24.1, align 1, !noundef !{}
   %.r24.2 = icmp eq i8 %.r24.1, 44
   br i1 %.r24.2, label %.L26, label %.L27, !prof !46
 .L26:
@@ -1052,11 +1037,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L25
 .L27:
   %.r27.0 = load i64, ptr %.s.i64.i
-  %.o27.1 = icmp uge i64 %.r27.0, %n
-  br i1 %.o27.1, label %.trap, label %.go27.1
-.go27.1:
   %.p27.1 = getelementptr inbounds i8, ptr %list, i64 %.r27.0
-  %.r27.1 = load i8, ptr %.p27.1, align 1
+  %.r27.1 = load i8, ptr %.p27.1, align 1, !noundef !{}
   %.r27.2 = zext i8 %.r27.1 to i32
   %.r27.3 = sub i32 %.r27.2, 48
   store i32 %.r27.3, ptr %.s.i32.digit
@@ -1076,11 +1058,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L30
 .L30:
   %.r30.0 = load i64, ptr %.s.i64.i
-  %.o30.1 = icmp uge i64 %.r30.0, %n
-  br i1 %.o30.1, label %.trap, label %.go30.1
-.go30.1:
   %.p30.1 = getelementptr inbounds i8, ptr %list, i64 %.r30.0
-  %.r30.1 = load i8, ptr %.p30.1, align 1
+  %.r30.1 = load i8, ptr %.p30.1, align 1, !noundef !{}
   %.r30.2 = icmp eq i8 %.r30.1, 44
   br i1 %.r30.2, label %.L32, label %.L33, !prof !46
 .L32:
@@ -1094,11 +1073,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L31
 .L33:
   %.r33.0 = load i64, ptr %.s.i64.i
-  %.o33.1 = icmp uge i64 %.r33.0, %n
-  br i1 %.o33.1, label %.trap, label %.go33.1
-.go33.1:
   %.p33.1 = getelementptr inbounds i8, ptr %list, i64 %.r33.0
-  %.r33.1 = load i8, ptr %.p33.1, align 1
+  %.r33.1 = load i8, ptr %.p33.1, align 1, !noundef !{}
   %.r33.2 = zext i8 %.r33.1 to i32
   %.r33.3 = sub i32 %.r33.2, 48
   store i32 %.r33.3, ptr %.s.i32.digit
@@ -1118,11 +1094,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L36
 .L36:
   %.r36.0 = load i64, ptr %.s.i64.i
-  %.o36.1 = icmp uge i64 %.r36.0, %n
-  br i1 %.o36.1, label %.trap, label %.go36.1
-.go36.1:
   %.p36.1 = getelementptr inbounds i8, ptr %list, i64 %.r36.0
-  %.r36.1 = load i8, ptr %.p36.1, align 1
+  %.r36.1 = load i8, ptr %.p36.1, align 1, !noundef !{}
   %.r36.2 = icmp eq i8 %.r36.1, 44
   br i1 %.r36.2, label %.L38, label %.L39, !prof !46
 .L38:
@@ -1136,11 +1109,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L37
 .L39:
   %.r39.0 = load i64, ptr %.s.i64.i
-  %.o39.1 = icmp uge i64 %.r39.0, %n
-  br i1 %.o39.1, label %.trap, label %.go39.1
-.go39.1:
   %.p39.1 = getelementptr inbounds i8, ptr %list, i64 %.r39.0
-  %.r39.1 = load i8, ptr %.p39.1, align 1
+  %.r39.1 = load i8, ptr %.p39.1, align 1, !noundef !{}
   %.r39.2 = zext i8 %.r39.1 to i32
   %.r39.3 = sub i32 %.r39.2, 48
   store i32 %.r39.3, ptr %.s.i32.digit
@@ -1160,11 +1130,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L42
 .L42:
   %.r42.0 = load i64, ptr %.s.i64.i
-  %.o42.1 = icmp uge i64 %.r42.0, %n
-  br i1 %.o42.1, label %.trap, label %.go42.1
-.go42.1:
   %.p42.1 = getelementptr inbounds i8, ptr %list, i64 %.r42.0
-  %.r42.1 = load i8, ptr %.p42.1, align 1
+  %.r42.1 = load i8, ptr %.p42.1, align 1, !noundef !{}
   %.r42.2 = icmp eq i8 %.r42.1, 44
   br i1 %.r42.2, label %.L44, label %.L45, !prof !46
 .L44:
@@ -1178,11 +1145,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L43
 .L45:
   %.r45.0 = load i64, ptr %.s.i64.i
-  %.o45.1 = icmp uge i64 %.r45.0, %n
-  br i1 %.o45.1, label %.trap, label %.go45.1
-.go45.1:
   %.p45.1 = getelementptr inbounds i8, ptr %list, i64 %.r45.0
-  %.r45.1 = load i8, ptr %.p45.1, align 1
+  %.r45.1 = load i8, ptr %.p45.1, align 1, !noundef !{}
   %.r45.2 = zext i8 %.r45.1 to i32
   %.r45.3 = sub i32 %.r45.2, 48
   store i32 %.r45.3, ptr %.s.i32.digit
@@ -1202,11 +1166,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L48
 .L48:
   %.r48.0 = load i64, ptr %.s.i64.i
-  %.o48.1 = icmp uge i64 %.r48.0, %n
-  br i1 %.o48.1, label %.trap, label %.go48.1
-.go48.1:
   %.p48.1 = getelementptr inbounds i8, ptr %list, i64 %.r48.0
-  %.r48.1 = load i8, ptr %.p48.1, align 1
+  %.r48.1 = load i8, ptr %.p48.1, align 1, !noundef !{}
   %.r48.2 = icmp eq i8 %.r48.1, 44
   br i1 %.r48.2, label %.L50, label %.L51, !prof !46
 .L50:
@@ -1220,11 +1181,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L49
 .L51:
   %.r51.0 = load i64, ptr %.s.i64.i
-  %.o51.1 = icmp uge i64 %.r51.0, %n
-  br i1 %.o51.1, label %.trap, label %.go51.1
-.go51.1:
   %.p51.1 = getelementptr inbounds i8, ptr %list, i64 %.r51.0
-  %.r51.1 = load i8, ptr %.p51.1, align 1
+  %.r51.1 = load i8, ptr %.p51.1, align 1, !noundef !{}
   %.r51.2 = zext i8 %.r51.1 to i32
   %.r51.3 = sub i32 %.r51.2, 48
   store i32 %.r51.3, ptr %.s.i32.digit
@@ -1244,11 +1202,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L54
 .L54:
   %.r54.0 = load i64, ptr %.s.i64.i
-  %.o54.1 = icmp uge i64 %.r54.0, %n
-  br i1 %.o54.1, label %.trap, label %.go54.1
-.go54.1:
   %.p54.1 = getelementptr inbounds i8, ptr %list, i64 %.r54.0
-  %.r54.1 = load i8, ptr %.p54.1, align 1
+  %.r54.1 = load i8, ptr %.p54.1, align 1, !noundef !{}
   %.r54.2 = icmp eq i8 %.r54.1, 44
   br i1 %.r54.2, label %.L56, label %.L57, !prof !46
 .L56:
@@ -1262,11 +1217,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L55
 .L57:
   %.r57.0 = load i64, ptr %.s.i64.i
-  %.o57.1 = icmp uge i64 %.r57.0, %n
-  br i1 %.o57.1, label %.trap, label %.go57.1
-.go57.1:
   %.p57.1 = getelementptr inbounds i8, ptr %list, i64 %.r57.0
-  %.r57.1 = load i8, ptr %.p57.1, align 1
+  %.r57.1 = load i8, ptr %.p57.1, align 1, !noundef !{}
   %.r57.2 = zext i8 %.r57.1 to i32
   %.r57.3 = sub i32 %.r57.2, 48
   store i32 %.r57.3, ptr %.s.i32.digit
@@ -1434,11 +1386,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br i1 %.r7.3, label %.L75, label %.L76
 .L75:
   %.r75.0 = load i64, ptr %.s.i64.i
-  %.o75.1 = icmp uge i64 %.r75.0, %n
-  br i1 %.o75.1, label %.trap, label %.go75.1
-.go75.1:
   %.p75.1 = getelementptr inbounds i8, ptr %list, i64 %.r75.0
-  %.r75.1 = load i8, ptr %.p75.1, align 1
+  %.r75.1 = load i8, ptr %.p75.1, align 1, !noundef !{}
   %.r75.2 = icmp eq i8 %.r75.1, 44
   br i1 %.r75.2, label %.L78, label %.L79, !prof !46
 .L78:
@@ -1452,11 +1401,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L77
 .L79:
   %.r79.0 = load i64, ptr %.s.i64.i
-  %.o79.1 = icmp uge i64 %.r79.0, %n
-  br i1 %.o79.1, label %.trap, label %.go79.1
-.go79.1:
   %.p79.1 = getelementptr inbounds i8, ptr %list, i64 %.r79.0
-  %.r79.1 = load i8, ptr %.p79.1, align 1
+  %.r79.1 = load i8, ptr %.p79.1, align 1, !noundef !{}
   %.r79.2 = zext i8 %.r79.1 to i32
   %.r79.3 = sub i32 %.r79.2, 48
   store i32 %.r79.3, ptr %.s.i32.digit
@@ -1476,11 +1422,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L82
 .L82:
   %.r82.0 = load i64, ptr %.s.i64.i
-  %.o82.1 = icmp uge i64 %.r82.0, %n
-  br i1 %.o82.1, label %.trap, label %.go82.1
-.go82.1:
   %.p82.1 = getelementptr inbounds i8, ptr %list, i64 %.r82.0
-  %.r82.1 = load i8, ptr %.p82.1, align 1
+  %.r82.1 = load i8, ptr %.p82.1, align 1, !noundef !{}
   %.r82.2 = icmp eq i8 %.r82.1, 44
   br i1 %.r82.2, label %.L84, label %.L85, !prof !46
 .L84:
@@ -1494,11 +1437,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L83
 .L85:
   %.r85.0 = load i64, ptr %.s.i64.i
-  %.o85.1 = icmp uge i64 %.r85.0, %n
-  br i1 %.o85.1, label %.trap, label %.go85.1
-.go85.1:
   %.p85.1 = getelementptr inbounds i8, ptr %list, i64 %.r85.0
-  %.r85.1 = load i8, ptr %.p85.1, align 1
+  %.r85.1 = load i8, ptr %.p85.1, align 1, !noundef !{}
   %.r85.2 = zext i8 %.r85.1 to i32
   %.r85.3 = sub i32 %.r85.2, 48
   store i32 %.r85.3, ptr %.s.i32.digit
@@ -1518,11 +1458,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L88
 .L88:
   %.r88.0 = load i64, ptr %.s.i64.i
-  %.o88.1 = icmp uge i64 %.r88.0, %n
-  br i1 %.o88.1, label %.trap, label %.go88.1
-.go88.1:
   %.p88.1 = getelementptr inbounds i8, ptr %list, i64 %.r88.0
-  %.r88.1 = load i8, ptr %.p88.1, align 1
+  %.r88.1 = load i8, ptr %.p88.1, align 1, !noundef !{}
   %.r88.2 = icmp eq i8 %.r88.1, 44
   br i1 %.r88.2, label %.L90, label %.L91, !prof !46
 .L90:
@@ -1536,11 +1473,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L89
 .L91:
   %.r91.0 = load i64, ptr %.s.i64.i
-  %.o91.1 = icmp uge i64 %.r91.0, %n
-  br i1 %.o91.1, label %.trap, label %.go91.1
-.go91.1:
   %.p91.1 = getelementptr inbounds i8, ptr %list, i64 %.r91.0
-  %.r91.1 = load i8, ptr %.p91.1, align 1
+  %.r91.1 = load i8, ptr %.p91.1, align 1, !noundef !{}
   %.r91.2 = zext i8 %.r91.1 to i32
   %.r91.3 = sub i32 %.r91.2, 48
   store i32 %.r91.3, ptr %.s.i32.digit
@@ -1560,11 +1494,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L94
 .L94:
   %.r94.0 = load i64, ptr %.s.i64.i
-  %.o94.1 = icmp uge i64 %.r94.0, %n
-  br i1 %.o94.1, label %.trap, label %.go94.1
-.go94.1:
   %.p94.1 = getelementptr inbounds i8, ptr %list, i64 %.r94.0
-  %.r94.1 = load i8, ptr %.p94.1, align 1
+  %.r94.1 = load i8, ptr %.p94.1, align 1, !noundef !{}
   %.r94.2 = icmp eq i8 %.r94.1, 44
   br i1 %.r94.2, label %.L96, label %.L97, !prof !46
 .L96:
@@ -1578,11 +1509,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L95
 .L97:
   %.r97.0 = load i64, ptr %.s.i64.i
-  %.o97.1 = icmp uge i64 %.r97.0, %n
-  br i1 %.o97.1, label %.trap, label %.go97.1
-.go97.1:
   %.p97.1 = getelementptr inbounds i8, ptr %list, i64 %.r97.0
-  %.r97.1 = load i8, ptr %.p97.1, align 1
+  %.r97.1 = load i8, ptr %.p97.1, align 1, !noundef !{}
   %.r97.2 = zext i8 %.r97.1 to i32
   %.r97.3 = sub i32 %.r97.2, 48
   store i32 %.r97.3, ptr %.s.i32.digit
@@ -1602,11 +1530,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L100
 .L100:
   %.r100.0 = load i64, ptr %.s.i64.i
-  %.o100.1 = icmp uge i64 %.r100.0, %n
-  br i1 %.o100.1, label %.trap, label %.go100.1
-.go100.1:
   %.p100.1 = getelementptr inbounds i8, ptr %list, i64 %.r100.0
-  %.r100.1 = load i8, ptr %.p100.1, align 1
+  %.r100.1 = load i8, ptr %.p100.1, align 1, !noundef !{}
   %.r100.2 = icmp eq i8 %.r100.1, 44
   br i1 %.r100.2, label %.L102, label %.L103, !prof !46
 .L102:
@@ -1620,11 +1545,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L101
 .L103:
   %.r103.0 = load i64, ptr %.s.i64.i
-  %.o103.1 = icmp uge i64 %.r103.0, %n
-  br i1 %.o103.1, label %.trap, label %.go103.1
-.go103.1:
   %.p103.1 = getelementptr inbounds i8, ptr %list, i64 %.r103.0
-  %.r103.1 = load i8, ptr %.p103.1, align 1
+  %.r103.1 = load i8, ptr %.p103.1, align 1, !noundef !{}
   %.r103.2 = zext i8 %.r103.1 to i32
   %.r103.3 = sub i32 %.r103.2, 48
   store i32 %.r103.3, ptr %.s.i32.digit
@@ -1644,11 +1566,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L106
 .L106:
   %.r106.0 = load i64, ptr %.s.i64.i
-  %.o106.1 = icmp uge i64 %.r106.0, %n
-  br i1 %.o106.1, label %.trap, label %.go106.1
-.go106.1:
   %.p106.1 = getelementptr inbounds i8, ptr %list, i64 %.r106.0
-  %.r106.1 = load i8, ptr %.p106.1, align 1
+  %.r106.1 = load i8, ptr %.p106.1, align 1, !noundef !{}
   %.r106.2 = icmp eq i8 %.r106.1, 44
   br i1 %.r106.2, label %.L108, label %.L109, !prof !46
 .L108:
@@ -1662,11 +1581,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L107
 .L109:
   %.r109.0 = load i64, ptr %.s.i64.i
-  %.o109.1 = icmp uge i64 %.r109.0, %n
-  br i1 %.o109.1, label %.trap, label %.go109.1
-.go109.1:
   %.p109.1 = getelementptr inbounds i8, ptr %list, i64 %.r109.0
-  %.r109.1 = load i8, ptr %.p109.1, align 1
+  %.r109.1 = load i8, ptr %.p109.1, align 1, !noundef !{}
   %.r109.2 = zext i8 %.r109.1 to i32
   %.r109.3 = sub i32 %.r109.2, 48
   store i32 %.r109.3, ptr %.s.i32.digit
@@ -1686,11 +1602,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L112
 .L112:
   %.r112.0 = load i64, ptr %.s.i64.i
-  %.o112.1 = icmp uge i64 %.r112.0, %n
-  br i1 %.o112.1, label %.trap, label %.go112.1
-.go112.1:
   %.p112.1 = getelementptr inbounds i8, ptr %list, i64 %.r112.0
-  %.r112.1 = load i8, ptr %.p112.1, align 1
+  %.r112.1 = load i8, ptr %.p112.1, align 1, !noundef !{}
   %.r112.2 = icmp eq i8 %.r112.1, 44
   br i1 %.r112.2, label %.L114, label %.L115, !prof !46
 .L114:
@@ -1704,11 +1617,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L113
 .L115:
   %.r115.0 = load i64, ptr %.s.i64.i
-  %.o115.1 = icmp uge i64 %.r115.0, %n
-  br i1 %.o115.1, label %.trap, label %.go115.1
-.go115.1:
   %.p115.1 = getelementptr inbounds i8, ptr %list, i64 %.r115.0
-  %.r115.1 = load i8, ptr %.p115.1, align 1
+  %.r115.1 = load i8, ptr %.p115.1, align 1, !noundef !{}
   %.r115.2 = zext i8 %.r115.1 to i32
   %.r115.3 = sub i32 %.r115.2, 48
   store i32 %.r115.3, ptr %.s.i32.digit
@@ -1728,11 +1638,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L118
 .L118:
   %.r118.0 = load i64, ptr %.s.i64.i
-  %.o118.1 = icmp uge i64 %.r118.0, %n
-  br i1 %.o118.1, label %.trap, label %.go118.1
-.go118.1:
   %.p118.1 = getelementptr inbounds i8, ptr %list, i64 %.r118.0
-  %.r118.1 = load i8, ptr %.p118.1, align 1
+  %.r118.1 = load i8, ptr %.p118.1, align 1, !noundef !{}
   %.r118.2 = icmp eq i8 %.r118.1, 44
   br i1 %.r118.2, label %.L120, label %.L121, !prof !46
 .L120:
@@ -1746,11 +1653,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L119
 .L121:
   %.r121.0 = load i64, ptr %.s.i64.i
-  %.o121.1 = icmp uge i64 %.r121.0, %n
-  br i1 %.o121.1, label %.trap, label %.go121.1
-.go121.1:
   %.p121.1 = getelementptr inbounds i8, ptr %list, i64 %.r121.0
-  %.r121.1 = load i8, ptr %.p121.1, align 1
+  %.r121.1 = load i8, ptr %.p121.1, align 1, !noundef !{}
   %.r121.2 = zext i8 %.r121.1 to i32
   %.r121.3 = sub i32 %.r121.2, 48
   store i32 %.r121.3, ptr %.s.i32.digit
@@ -1776,11 +1680,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br i1 %.r124.3, label %.L125, label %.L126
 .L125:
   %.r125.0 = load i64, ptr %.s.i64.i
-  %.o125.1 = icmp uge i64 %.r125.0, %n
-  br i1 %.o125.1, label %.trap, label %.go125.1
-.go125.1:
   %.p125.1 = getelementptr inbounds i8, ptr %list, i64 %.r125.0
-  %.r125.1 = load i8, ptr %.p125.1, align 1
+  %.r125.1 = load i8, ptr %.p125.1, align 1, !noundef !{}
   %.r125.2 = icmp eq i8 %.r125.1, 44
   br i1 %.r125.2, label %.L128, label %.L129, !prof !46
 .L128:
@@ -1794,11 +1695,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L127
 .L129:
   %.r129.0 = load i64, ptr %.s.i64.i
-  %.o129.1 = icmp uge i64 %.r129.0, %n
-  br i1 %.o129.1, label %.trap, label %.go129.1
-.go129.1:
   %.p129.1 = getelementptr inbounds i8, ptr %list, i64 %.r129.0
-  %.r129.1 = load i8, ptr %.p129.1, align 1
+  %.r129.1 = load i8, ptr %.p129.1, align 1, !noundef !{}
   %.r129.2 = zext i8 %.r129.1 to i32
   %.r129.3 = sub i32 %.r129.2, 48
   store i32 %.r129.3, ptr %.s.i32.digit
@@ -1818,11 +1716,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L132
 .L132:
   %.r132.0 = load i64, ptr %.s.i64.i
-  %.o132.1 = icmp uge i64 %.r132.0, %n
-  br i1 %.o132.1, label %.trap, label %.go132.1
-.go132.1:
   %.p132.1 = getelementptr inbounds i8, ptr %list, i64 %.r132.0
-  %.r132.1 = load i8, ptr %.p132.1, align 1
+  %.r132.1 = load i8, ptr %.p132.1, align 1, !noundef !{}
   %.r132.2 = icmp eq i8 %.r132.1, 44
   br i1 %.r132.2, label %.L134, label %.L135, !prof !46
 .L134:
@@ -1836,11 +1731,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L133
 .L135:
   %.r135.0 = load i64, ptr %.s.i64.i
-  %.o135.1 = icmp uge i64 %.r135.0, %n
-  br i1 %.o135.1, label %.trap, label %.go135.1
-.go135.1:
   %.p135.1 = getelementptr inbounds i8, ptr %list, i64 %.r135.0
-  %.r135.1 = load i8, ptr %.p135.1, align 1
+  %.r135.1 = load i8, ptr %.p135.1, align 1, !noundef !{}
   %.r135.2 = zext i8 %.r135.1 to i32
   %.r135.3 = sub i32 %.r135.2, 48
   store i32 %.r135.3, ptr %.s.i32.digit
@@ -1860,11 +1752,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L138
 .L138:
   %.r138.0 = load i64, ptr %.s.i64.i
-  %.o138.1 = icmp uge i64 %.r138.0, %n
-  br i1 %.o138.1, label %.trap, label %.go138.1
-.go138.1:
   %.p138.1 = getelementptr inbounds i8, ptr %list, i64 %.r138.0
-  %.r138.1 = load i8, ptr %.p138.1, align 1
+  %.r138.1 = load i8, ptr %.p138.1, align 1, !noundef !{}
   %.r138.2 = icmp eq i8 %.r138.1, 44
   br i1 %.r138.2, label %.L140, label %.L141, !prof !46
 .L140:
@@ -1878,11 +1767,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L139
 .L141:
   %.r141.0 = load i64, ptr %.s.i64.i
-  %.o141.1 = icmp uge i64 %.r141.0, %n
-  br i1 %.o141.1, label %.trap, label %.go141.1
-.go141.1:
   %.p141.1 = getelementptr inbounds i8, ptr %list, i64 %.r141.0
-  %.r141.1 = load i8, ptr %.p141.1, align 1
+  %.r141.1 = load i8, ptr %.p141.1, align 1, !noundef !{}
   %.r141.2 = zext i8 %.r141.1 to i32
   %.r141.3 = sub i32 %.r141.2, 48
   store i32 %.r141.3, ptr %.s.i32.digit
@@ -1902,11 +1788,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L144
 .L144:
   %.r144.0 = load i64, ptr %.s.i64.i
-  %.o144.1 = icmp uge i64 %.r144.0, %n
-  br i1 %.o144.1, label %.trap, label %.go144.1
-.go144.1:
   %.p144.1 = getelementptr inbounds i8, ptr %list, i64 %.r144.0
-  %.r144.1 = load i8, ptr %.p144.1, align 1
+  %.r144.1 = load i8, ptr %.p144.1, align 1, !noundef !{}
   %.r144.2 = icmp eq i8 %.r144.1, 44
   br i1 %.r144.2, label %.L146, label %.L147, !prof !46
 .L146:
@@ -1920,11 +1803,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L145
 .L147:
   %.r147.0 = load i64, ptr %.s.i64.i
-  %.o147.1 = icmp uge i64 %.r147.0, %n
-  br i1 %.o147.1, label %.trap, label %.go147.1
-.go147.1:
   %.p147.1 = getelementptr inbounds i8, ptr %list, i64 %.r147.0
-  %.r147.1 = load i8, ptr %.p147.1, align 1
+  %.r147.1 = load i8, ptr %.p147.1, align 1, !noundef !{}
   %.r147.2 = zext i8 %.r147.1 to i32
   %.r147.3 = sub i32 %.r147.2, 48
   store i32 %.r147.3, ptr %.s.i32.digit
@@ -1944,11 +1824,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L150
 .L150:
   %.r150.0 = load i64, ptr %.s.i64.i
-  %.o150.1 = icmp uge i64 %.r150.0, %n
-  br i1 %.o150.1, label %.trap, label %.go150.1
-.go150.1:
   %.p150.1 = getelementptr inbounds i8, ptr %list, i64 %.r150.0
-  %.r150.1 = load i8, ptr %.p150.1, align 1
+  %.r150.1 = load i8, ptr %.p150.1, align 1, !noundef !{}
   %.r150.2 = icmp eq i8 %.r150.1, 44
   br i1 %.r150.2, label %.L152, label %.L153, !prof !46
 .L152:
@@ -1962,11 +1839,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L151
 .L153:
   %.r153.0 = load i64, ptr %.s.i64.i
-  %.o153.1 = icmp uge i64 %.r153.0, %n
-  br i1 %.o153.1, label %.trap, label %.go153.1
-.go153.1:
   %.p153.1 = getelementptr inbounds i8, ptr %list, i64 %.r153.0
-  %.r153.1 = load i8, ptr %.p153.1, align 1
+  %.r153.1 = load i8, ptr %.p153.1, align 1, !noundef !{}
   %.r153.2 = zext i8 %.r153.1 to i32
   %.r153.3 = sub i32 %.r153.2, 48
   store i32 %.r153.3, ptr %.s.i32.digit
@@ -1986,11 +1860,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L156
 .L156:
   %.r156.0 = load i64, ptr %.s.i64.i
-  %.o156.1 = icmp uge i64 %.r156.0, %n
-  br i1 %.o156.1, label %.trap, label %.go156.1
-.go156.1:
   %.p156.1 = getelementptr inbounds i8, ptr %list, i64 %.r156.0
-  %.r156.1 = load i8, ptr %.p156.1, align 1
+  %.r156.1 = load i8, ptr %.p156.1, align 1, !noundef !{}
   %.r156.2 = icmp eq i8 %.r156.1, 44
   br i1 %.r156.2, label %.L158, label %.L159, !prof !46
 .L158:
@@ -2004,11 +1875,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L157
 .L159:
   %.r159.0 = load i64, ptr %.s.i64.i
-  %.o159.1 = icmp uge i64 %.r159.0, %n
-  br i1 %.o159.1, label %.trap, label %.go159.1
-.go159.1:
   %.p159.1 = getelementptr inbounds i8, ptr %list, i64 %.r159.0
-  %.r159.1 = load i8, ptr %.p159.1, align 1
+  %.r159.1 = load i8, ptr %.p159.1, align 1, !noundef !{}
   %.r159.2 = zext i8 %.r159.1 to i32
   %.r159.3 = sub i32 %.r159.2, 48
   store i32 %.r159.3, ptr %.s.i32.digit
@@ -2028,11 +1896,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L162
 .L162:
   %.r162.0 = load i64, ptr %.s.i64.i
-  %.o162.1 = icmp uge i64 %.r162.0, %n
-  br i1 %.o162.1, label %.trap, label %.go162.1
-.go162.1:
   %.p162.1 = getelementptr inbounds i8, ptr %list, i64 %.r162.0
-  %.r162.1 = load i8, ptr %.p162.1, align 1
+  %.r162.1 = load i8, ptr %.p162.1, align 1, !noundef !{}
   %.r162.2 = icmp eq i8 %.r162.1, 44
   br i1 %.r162.2, label %.L164, label %.L165, !prof !46
 .L164:
@@ -2046,11 +1911,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L163
 .L165:
   %.r165.0 = load i64, ptr %.s.i64.i
-  %.o165.1 = icmp uge i64 %.r165.0, %n
-  br i1 %.o165.1, label %.trap, label %.go165.1
-.go165.1:
   %.p165.1 = getelementptr inbounds i8, ptr %list, i64 %.r165.0
-  %.r165.1 = load i8, ptr %.p165.1, align 1
+  %.r165.1 = load i8, ptr %.p165.1, align 1, !noundef !{}
   %.r165.2 = zext i8 %.r165.1 to i32
   %.r165.3 = sub i32 %.r165.2, 48
   store i32 %.r165.3, ptr %.s.i32.digit
@@ -2070,11 +1932,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L168
 .L168:
   %.r168.0 = load i64, ptr %.s.i64.i
-  %.o168.1 = icmp uge i64 %.r168.0, %n
-  br i1 %.o168.1, label %.trap, label %.go168.1
-.go168.1:
   %.p168.1 = getelementptr inbounds i8, ptr %list, i64 %.r168.0
-  %.r168.1 = load i8, ptr %.p168.1, align 1
+  %.r168.1 = load i8, ptr %.p168.1, align 1, !noundef !{}
   %.r168.2 = icmp eq i8 %.r168.1, 44
   br i1 %.r168.2, label %.L170, label %.L171, !prof !46
 .L170:
@@ -2088,11 +1947,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L169
 .L171:
   %.r171.0 = load i64, ptr %.s.i64.i
-  %.o171.1 = icmp uge i64 %.r171.0, %n
-  br i1 %.o171.1, label %.trap, label %.go171.1
-.go171.1:
   %.p171.1 = getelementptr inbounds i8, ptr %list, i64 %.r171.0
-  %.r171.1 = load i8, ptr %.p171.1, align 1
+  %.r171.1 = load i8, ptr %.p171.1, align 1, !noundef !{}
   %.r171.2 = zext i8 %.r171.1 to i32
   %.r171.3 = sub i32 %.r171.2, 48
   store i32 %.r171.3, ptr %.s.i32.digit
@@ -2817,11 +2673,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br i1 %.r285.5, label %.L287, label %.L288
 .L287:
   %.r287.0 = load i64, ptr %.s.i64.i
-  %.o287.1 = icmp uge i64 %.r287.0, %n
-  br i1 %.o287.1, label %.trap, label %.go287.1
-.go287.1:
   %.p287.1 = getelementptr inbounds i8, ptr %list, i64 %.r287.0
-  %.r287.1 = load i8, ptr %.p287.1, align 1
+  %.r287.1 = load i8, ptr %.p287.1, align 1, !noundef !{}
   %.r287.2 = icmp eq i8 %.r287.1, 44
   br i1 %.r287.2, label %.L290, label %.L291, !prof !46
 .L290:
@@ -2835,11 +2688,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L289
 .L291:
   %.r291.0 = load i64, ptr %.s.i64.i
-  %.o291.1 = icmp uge i64 %.r291.0, %n
-  br i1 %.o291.1, label %.trap, label %.go291.1
-.go291.1:
   %.p291.1 = getelementptr inbounds i8, ptr %list, i64 %.r291.0
-  %.r291.1 = load i8, ptr %.p291.1, align 1
+  %.r291.1 = load i8, ptr %.p291.1, align 1, !noundef !{}
   %.r291.2 = zext i8 %.r291.1 to i32
   %.r291.3 = sub i32 %.r291.2, 48
   store i32 %.r291.3, ptr %.s.i32.digit
@@ -2859,11 +2709,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L294
 .L294:
   %.r294.0 = load i64, ptr %.s.i64.i
-  %.o294.1 = icmp uge i64 %.r294.0, %n
-  br i1 %.o294.1, label %.trap, label %.go294.1
-.go294.1:
   %.p294.1 = getelementptr inbounds i8, ptr %list, i64 %.r294.0
-  %.r294.1 = load i8, ptr %.p294.1, align 1
+  %.r294.1 = load i8, ptr %.p294.1, align 1, !noundef !{}
   %.r294.2 = icmp eq i8 %.r294.1, 44
   br i1 %.r294.2, label %.L296, label %.L297, !prof !46
 .L296:
@@ -2877,11 +2724,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L295
 .L297:
   %.r297.0 = load i64, ptr %.s.i64.i
-  %.o297.1 = icmp uge i64 %.r297.0, %n
-  br i1 %.o297.1, label %.trap, label %.go297.1
-.go297.1:
   %.p297.1 = getelementptr inbounds i8, ptr %list, i64 %.r297.0
-  %.r297.1 = load i8, ptr %.p297.1, align 1
+  %.r297.1 = load i8, ptr %.p297.1, align 1, !noundef !{}
   %.r297.2 = zext i8 %.r297.1 to i32
   %.r297.3 = sub i32 %.r297.2, 48
   store i32 %.r297.3, ptr %.s.i32.digit
@@ -2901,11 +2745,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L300
 .L300:
   %.r300.0 = load i64, ptr %.s.i64.i
-  %.o300.1 = icmp uge i64 %.r300.0, %n
-  br i1 %.o300.1, label %.trap, label %.go300.1
-.go300.1:
   %.p300.1 = getelementptr inbounds i8, ptr %list, i64 %.r300.0
-  %.r300.1 = load i8, ptr %.p300.1, align 1
+  %.r300.1 = load i8, ptr %.p300.1, align 1, !noundef !{}
   %.r300.2 = icmp eq i8 %.r300.1, 44
   br i1 %.r300.2, label %.L302, label %.L303, !prof !46
 .L302:
@@ -2919,11 +2760,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L301
 .L303:
   %.r303.0 = load i64, ptr %.s.i64.i
-  %.o303.1 = icmp uge i64 %.r303.0, %n
-  br i1 %.o303.1, label %.trap, label %.go303.1
-.go303.1:
   %.p303.1 = getelementptr inbounds i8, ptr %list, i64 %.r303.0
-  %.r303.1 = load i8, ptr %.p303.1, align 1
+  %.r303.1 = load i8, ptr %.p303.1, align 1, !noundef !{}
   %.r303.2 = zext i8 %.r303.1 to i32
   %.r303.3 = sub i32 %.r303.2, 48
   store i32 %.r303.3, ptr %.s.i32.digit
@@ -2943,11 +2781,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L306
 .L306:
   %.r306.0 = load i64, ptr %.s.i64.i
-  %.o306.1 = icmp uge i64 %.r306.0, %n
-  br i1 %.o306.1, label %.trap, label %.go306.1
-.go306.1:
   %.p306.1 = getelementptr inbounds i8, ptr %list, i64 %.r306.0
-  %.r306.1 = load i8, ptr %.p306.1, align 1
+  %.r306.1 = load i8, ptr %.p306.1, align 1, !noundef !{}
   %.r306.2 = icmp eq i8 %.r306.1, 44
   br i1 %.r306.2, label %.L308, label %.L309, !prof !46
 .L308:
@@ -2961,11 +2796,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L307
 .L309:
   %.r309.0 = load i64, ptr %.s.i64.i
-  %.o309.1 = icmp uge i64 %.r309.0, %n
-  br i1 %.o309.1, label %.trap, label %.go309.1
-.go309.1:
   %.p309.1 = getelementptr inbounds i8, ptr %list, i64 %.r309.0
-  %.r309.1 = load i8, ptr %.p309.1, align 1
+  %.r309.1 = load i8, ptr %.p309.1, align 1, !noundef !{}
   %.r309.2 = zext i8 %.r309.1 to i32
   %.r309.3 = sub i32 %.r309.2, 48
   store i32 %.r309.3, ptr %.s.i32.digit
@@ -2985,11 +2817,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L312
 .L312:
   %.r312.0 = load i64, ptr %.s.i64.i
-  %.o312.1 = icmp uge i64 %.r312.0, %n
-  br i1 %.o312.1, label %.trap, label %.go312.1
-.go312.1:
   %.p312.1 = getelementptr inbounds i8, ptr %list, i64 %.r312.0
-  %.r312.1 = load i8, ptr %.p312.1, align 1
+  %.r312.1 = load i8, ptr %.p312.1, align 1, !noundef !{}
   %.r312.2 = icmp eq i8 %.r312.1, 44
   br i1 %.r312.2, label %.L314, label %.L315, !prof !46
 .L314:
@@ -3003,11 +2832,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L313
 .L315:
   %.r315.0 = load i64, ptr %.s.i64.i
-  %.o315.1 = icmp uge i64 %.r315.0, %n
-  br i1 %.o315.1, label %.trap, label %.go315.1
-.go315.1:
   %.p315.1 = getelementptr inbounds i8, ptr %list, i64 %.r315.0
-  %.r315.1 = load i8, ptr %.p315.1, align 1
+  %.r315.1 = load i8, ptr %.p315.1, align 1, !noundef !{}
   %.r315.2 = zext i8 %.r315.1 to i32
   %.r315.3 = sub i32 %.r315.2, 48
   store i32 %.r315.3, ptr %.s.i32.digit
@@ -3027,11 +2853,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L318
 .L318:
   %.r318.0 = load i64, ptr %.s.i64.i
-  %.o318.1 = icmp uge i64 %.r318.0, %n
-  br i1 %.o318.1, label %.trap, label %.go318.1
-.go318.1:
   %.p318.1 = getelementptr inbounds i8, ptr %list, i64 %.r318.0
-  %.r318.1 = load i8, ptr %.p318.1, align 1
+  %.r318.1 = load i8, ptr %.p318.1, align 1, !noundef !{}
   %.r318.2 = icmp eq i8 %.r318.1, 44
   br i1 %.r318.2, label %.L320, label %.L321, !prof !46
 .L320:
@@ -3045,11 +2868,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L319
 .L321:
   %.r321.0 = load i64, ptr %.s.i64.i
-  %.o321.1 = icmp uge i64 %.r321.0, %n
-  br i1 %.o321.1, label %.trap, label %.go321.1
-.go321.1:
   %.p321.1 = getelementptr inbounds i8, ptr %list, i64 %.r321.0
-  %.r321.1 = load i8, ptr %.p321.1, align 1
+  %.r321.1 = load i8, ptr %.p321.1, align 1, !noundef !{}
   %.r321.2 = zext i8 %.r321.1 to i32
   %.r321.3 = sub i32 %.r321.2, 48
   store i32 %.r321.3, ptr %.s.i32.digit
@@ -3069,11 +2889,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L324
 .L324:
   %.r324.0 = load i64, ptr %.s.i64.i
-  %.o324.1 = icmp uge i64 %.r324.0, %n
-  br i1 %.o324.1, label %.trap, label %.go324.1
-.go324.1:
   %.p324.1 = getelementptr inbounds i8, ptr %list, i64 %.r324.0
-  %.r324.1 = load i8, ptr %.p324.1, align 1
+  %.r324.1 = load i8, ptr %.p324.1, align 1, !noundef !{}
   %.r324.2 = icmp eq i8 %.r324.1, 44
   br i1 %.r324.2, label %.L326, label %.L327, !prof !46
 .L326:
@@ -3087,11 +2904,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L325
 .L327:
   %.r327.0 = load i64, ptr %.s.i64.i
-  %.o327.1 = icmp uge i64 %.r327.0, %n
-  br i1 %.o327.1, label %.trap, label %.go327.1
-.go327.1:
   %.p327.1 = getelementptr inbounds i8, ptr %list, i64 %.r327.0
-  %.r327.1 = load i8, ptr %.p327.1, align 1
+  %.r327.1 = load i8, ptr %.p327.1, align 1, !noundef !{}
   %.r327.2 = zext i8 %.r327.1 to i32
   %.r327.3 = sub i32 %.r327.2, 48
   store i32 %.r327.3, ptr %.s.i32.digit
@@ -3111,11 +2925,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L330
 .L330:
   %.r330.0 = load i64, ptr %.s.i64.i
-  %.o330.1 = icmp uge i64 %.r330.0, %n
-  br i1 %.o330.1, label %.trap, label %.go330.1
-.go330.1:
   %.p330.1 = getelementptr inbounds i8, ptr %list, i64 %.r330.0
-  %.r330.1 = load i8, ptr %.p330.1, align 1
+  %.r330.1 = load i8, ptr %.p330.1, align 1, !noundef !{}
   %.r330.2 = icmp eq i8 %.r330.1, 44
   br i1 %.r330.2, label %.L332, label %.L333, !prof !46
 .L332:
@@ -3129,11 +2940,8 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br label %.L331
 .L333:
   %.r333.0 = load i64, ptr %.s.i64.i
-  %.o333.1 = icmp uge i64 %.r333.0, %n
-  br i1 %.o333.1, label %.trap, label %.go333.1
-.go333.1:
   %.p333.1 = getelementptr inbounds i8, ptr %list, i64 %.r333.0
-  %.r333.1 = load i8, ptr %.p333.1, align 1
+  %.r333.1 = load i8, ptr %.p333.1, align 1, !noundef !{}
   %.r333.2 = zext i8 %.r333.1 to i32
   %.r333.3 = sub i32 %.r333.2, 48
   store i32 %.r333.3, ptr %.s.i32.digit
