@@ -28,12 +28,12 @@ static unsigned seed = 3;
 static unsigned any(void) { seed = seed * 1664525 + 1013904223; return seed >> 7; }
 int main(void)
 {
-    static int a[400], b[400]; int wrong = 0, stops = 0, goes = 0;
+    static int a[2000], b[2000]; int wrong = 0, stops = 0, goes = 0;
     signal(SIGILL, stopped); signal(SIGTRAP, stopped);
     for (int turn = 0; turn < 100000; turn++) {
-        int f = turn % 5; m = any() % 300 + 1; U w = any() % 4 == 0 ? any() % 8 : any() % 4 == 0 ? 12 + any() % 8 : any() % (m + 2), from = any() % 8 == 0 ? any() % (m + 3) : f < 2 ? m - 1 : f == 2 ? m : m > w ? m - w : 0;
+        int f = turn % 5; m = any() % 10 == 0 ? any() % 1900 + 1 : any() % 300 + 1; U w = any() % 4 == 0 ? any() % 8 : any() % 4 == 0 ? 12 + any() % 8 : any() % (m + 2), from = any() % 8 == 0 ? any() % (m + 3) : f < 2 ? m - 1 : f == 2 ? m : m > w ? m - w : 0;
         int large = any() % 6 == 0, v = large ? (int)(any() * 64) : (int)(any() % 200) - 50;
-        for (int i = 0; i < 400; i++) a[i] = large && any() % 8 == 0 ? (int)(any() * 64) : f == 2 ? (int)(any() % 3) : (int)(any() % 2000) - 1000;
+        for (int i = 0; i < 2000; i++) a[i] = large && any() % 8 == 0 ? (int)(any() * 64) : f == 2 ? (int)(any() % 3) : (int)(any() % 2000) - 1000;
         memcpy(b, a, sizeof a); bad = 0; t = a; meant(f, w, v, from);
         if (sigsetjmp(back, 1)) { if (bad) stops++; else wrong++; continue; }
         all[f](b, m, w, v, from);
