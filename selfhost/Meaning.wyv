@@ -121,7 +121,8 @@
 @end
 /// How long an array is by its name: a constant 1, or one or two arguments multiplied, each counted from 1
 @interface Length : Struct
-@property BOOL isOne;
+/// A number that is known, or 0
+@property UInt64 known;
 @property UInteger a;
 @property UInteger b;
 @end
@@ -521,7 +522,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
 }
 + (Length)length:(String *)n in:(Array<String *> *)names kinds:(Array<Param *> *)params
 {
-    Length l = [Length new]; if ([n isEqualToString:@"1"]) { l.isOne = YES; return l; }
+    Length l = [Length new]; if ([Spelled isNumber:n]) { l.known = [Spelled number:n]; return l; }
     NamePair two = [Ready factors:n]; BOOL isProduct = two.second.length > 0; String *a = isProduct ? two.first : n;
     for (UInteger i = 0; i < names.count; i++) {
         if (params.count > i) { if ([Spelled isValue:params[i]] ? params[i].number != UInt64Number : YES) { continue; } }
@@ -654,7 +655,7 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
 }
 + (UInt64)measure:(Length)l in:(Array<PassedOn> *)all from:(UInteger)first
 {
-    if (l.isOne) { return 1; }
+    if (l.known > 0) { return l.known; }
     if (l.a == 0) { return 0; }
     UInt64 a = all[first + l.a - 1].value; if (l.b == 0) { return a; }
     // a product too large for 64 bits counts as the largest number

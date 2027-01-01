@@ -37,6 +37,8 @@ The same lines build in both languages, and give another result.
 | `i < u` for an `int i` of -1 and an unsigned `u` of 1 | `NO`: C makes a very large number of the -1 | `YES` |
 | `int a;` in a method | anything | 0 |
 | `[s hasPrefix:@""]` | `NO` | `YES` |
+| `[xs removeObjectsInArray:ys]` with two or more in `ys`, of a type with its own `isEqual:` and no `hash` | takes out only the same objects, as it looks by the `hash` first | takes out those that are equal. There is no `hash` |
+| An `isEqual:` that changes the array in which `containsObject:`, `removeObject:` and the like are looking | may end with an exception | goes on with what is there then |
 
 ### Arrays are copied
 

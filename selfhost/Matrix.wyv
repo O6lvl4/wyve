@@ -220,7 +220,7 @@
     if (f.body.count != 3 || f.hands.count > 0 || f.givesArray != NoNumber || f.gives != UInt64Number || f.buffers.count > 0) { return NO; }
     Counting *i = [Counting in:f.body at:0]; Code *last = f.body[2];
     if (!i) { return NO; }
-    if (last.kind != GiveCode || [i.counter isEqualToString:i.end] || [i.end isEqualToString:@"1"] || [Ready factors:i.end].second.length > 0) { return NO; }
+    if (last.kind != GiveCode || [i.counter isEqualToString:i.end] || [Ready known:i.end] > 0 || [Ready factors:i.end].second.length > 0) { return NO; }
     MutableArray<Code *> *all = [MutableArray array]; [Counting make:i.counter to:i.end of:i.inside into:all]; Code *none = [Code make:GiveCode]; none.type = UInt64Number; [none.values addObject:[Matrix size:i.end]]; [all addObject:none];
     return [Matrix is:f.body same:all] && [Matrix tests:i.inside of:f counter:i.counter to:i.end];
 }
@@ -281,7 +281,7 @@
     Code *first = f.body[0]; Code *last = f.body[3]; Counting *i = [Counting in:f.body at:1];
     if (!i || first.kind != SetCode || first.values[0].kind != LitVal || first.values[0].bits != 0 || last.kind != GiveCode || last.type != t) { return NO; }
     String *m = first.name; String *n = i.end;
-    if ([i.counter isEqualToString:n] || [n isEqualToString:@"1"] || [Ready factors:n].second.length > 0 || [i.counter isEqualToString:m] || [n isEqualToString:m]) { return NO; }
+    if ([i.counter isEqualToString:n] || [Ready known:n] > 0 || [Ready factors:n].second.length > 0 || [i.counter isEqualToString:m] || [n isEqualToString:m]) { return NO; }
     for (Param *p in f.params) { if ([p.name isEqualToString:m] || [p.name isEqualToString:i.counter]) { return NO; } }
     MutableArray<Code *> *all = [MutableArray array]; [all addObject:first]; [Counting make:i.counter to:n of:i.inside into:all]; Code *none = [Code make:GiveCode]; none.type = t; [none.values addObject:[Val var:t name:m]]; [all addObject:none];
     return [Matrix is:f.body same:all] && [Matrix marks:i.inside into:m type:t of:f counter:i.counter to:n];
