@@ -1,0 +1,25 @@
+// Small objects, texts and arrays that are made and dropped again and again: after about 100,000 rounds the heap looks for memory that it can give back, and that
+// must not touch anything else
+@interface S
++ (Integer)run:(int)kind rounds:(int)n;
+@end
+@implementation S
++ (Integer)run:(int)kind rounds:(int)n
+{
+    Integer sum = 0; String *t = @"{\"id\":17,\"name\":\"user_17\",\"tags\":[\"a\",\"b\"],\"meta\":{\"score\":629,\"active\":false,\"ratio\":0.25}}";
+    String *big = @"{\"id\":17,\"name\":\"user_17\",\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tags\":[\"a\",\"b\",{\"q\":1}],\"meta\":{\"score\":629,\"active\":false,\"ratio\":0.25},\"n\":[1,2,3,4,5,6,7,8]}";
+    for (int i = 0; i < n; i++) {
+        @autoreleasepool {
+            if (kind == 0) { JSON *o = [JSON object]; [o setInteger:i forKey:@"id"]; [o setString:@"user" forKey:@"name"]; [o setBool:YES forKey:@"ok"]; sum += (Integer)[o JSONString].length; }
+            else if (kind == 1) { JSON *o = [JSON object]; [o setInteger:i forKey:@"id"]; JSON *a = [JSON array]; [a addValue:[JSON valueWithInteger:i]]; [a addValue:[JSON valueWithString:@"x"]]; [o setValue:a forKey:@"a"]; [o setInteger:[[o integerForKey:@"id"] valueOr:0] + 1 forKey:@"id"]; sum += (Integer)[o JSONString].length; }
+            else if (kind == 2) { Result<JSON *> *r = [JSON JSONWithString:t]; if (r.ok) { sum += [[r.value integerForKey:@"id"] valueOr:0]; } }
+            else if (kind == 3) { Result<JSON *> *r = [JSON JSONWithString:t]; if (r.ok) { Result<JSON *> *m = [r.value valueForKey:@"meta"]; if (m.ok) { sum += [[m.value integerForKey:@"score"] valueOr:0]; } sum += (Integer)[r.value JSONString].length; } }
+            else if (kind == 4) { Result<JSON *> *r = [JSON JSONWithString:big]; if (r.ok) { Result<JSON *> *m = [r.value valueForKey:@"meta"]; if (m.ok) { sum += [[m.value integerForKey:@"score"] valueOr:0]; } sum += [[r.value integerForKey:@"id"] valueOr:0]; } }
+            else if (kind == 5) { Result<JSON *> *r = [JSON JSONWithString:big]; if (r.ok) { for (String *k in [r.value allKeys]) { sum += (Integer)k.length; } [r.value setInteger:i forKey:@"id"]; sum += (Integer)[r.value JSONString].length; } }
+            else { JSON *a = [JSON array]; for (int k = 0; k < 10; k++) { [a addValue:[JSON valueWithInteger:k]]; } for (UInteger k = 0; k < a.count; k++) { Result<JSON *> *r = [a valueAtIndex:k]; if (r.ok) { sum += [[r.value asInteger] valueOr:0]; } } }
+        }
+    }
+    return sum;
+}
+@end
+int main(void) { for (int kind = 0; kind < 7; kind++) { Log(@"%zd", [S run:kind rounds:300000]); } return 0; }

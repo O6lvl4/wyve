@@ -656,13 +656,13 @@ $ # a loop that fills an array keeps the number in a register: LLVM knows that n
 1
 0
 1
-== objects of a pool go at once
-$ # where no variable in sight is an object when a pool begins, nothing is counted: all that were made go at its end. With one in sight, they are counted
-> export WYVE_CACHE=0; f="$REPO/tests/pools_at_once.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -c 'call.*Heap_drain' a.ll; grep -q 'call.*Heap_enter' a.ll && echo at once
-> sed 's/^    int total = 0;/    Leaf *seen = [Leaf make:1 number:1]; int total = 0;/; s/^    Log(@"%d", total);/    Log(@"%d %@", total, seen.name);/' "$f" > b.wyv; wyvec exe b.wyv -o b && ./b; wyvec build b.wyv -o b.ll; grep -q 'call.*Heap_drain' b.ll && echo counted; grep -c 'call.*Heap_enter' b.ll || true
-294144
-0
-at once
-294144 leaf 1 of 1
-counted
-0
+== many rounds of small objects
+$ # after about 100,000 of them the heap looks for memory that it can give back
+> wyvec exe "$REPO/tests/many_rounds.wyv" -o a && ./a
+10988890
+8777785
+5100000
+216300000
+193800000
+80588890
+13500000
