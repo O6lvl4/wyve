@@ -30,6 +30,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @property (strong) JSON *source;
 @property UInt64 number;
 - (void)open;
+// It is this one of its source. From another class, WebAssembly does not let a number of 64 bits be set: see #911
+- (void)isPart:(UInt64)k of:(JSON *)all;
 // The value of a key to be read at once, for `integerForKey:` and the like. In a small object that was not asked yet it is taken from the text, and nothing else is made.
 - (Result<JSON *> *)glanceForKey:(String *)key;
 + (Result<JSON *> *)JSONWithString:(String *)text;
@@ -162,6 +164,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     }
     return e;
 }
+- (void)isPart:(UInt64)k of:(JSON *)all { self.source = all; self.number = k; }
 - (void)open
 {
     if (self.source == nil) { return; }
@@ -510,7 +513,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (c == '{' || c == '[') {
         // what is in it is left for later
         UInteger k = self.number; UInteger end = (UInteger)self.source.slots[k] - self.before;
-        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; later.source = self.source; later.number = (UInt64)k;
+        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:(UInt64)k of:self.source];
         later.text = [s substringWithRange:MakeRange(i, end - i)]; self.at = end; self.number = (UInteger)self.source.elements[0].slots[k]; return later;
     }
     if (c == '"') { JSON *v = [[JSON alloc] init]; v.type = JSONTypeString; v.text = [self string:s]; return v; }
