@@ -11,14 +11,12 @@
 #import "../Scope.wyv"
 #import "../Walk.wyv"
 #import "../Ways.wyv"
+#import "../Leaks.wyv"
 
 @interface Left
 + (void)run:(Flat *)p;
 /// The array that the statement makes a `Data` of, or an empty name
 + (String *)takenBy:(Stmt *)s;
-/// May `x` get another name in `e`, or go into something?
-+ (BOOL)leaks:(String *)x in:(Expr *)e;
-+ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
 + (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
 + (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body;
 + (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line;
@@ -28,9 +26,6 @@
 /// The same in what is worked out, also in a result that has it
 + (String *)takenIn:(Expr *)e;
 + (String *)returnedBy:(Stmt *)s of:(Array<Stmt *> *)whole;
-+ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body;
-/// Is it an array with a room of its own? One of `@[1, 2, 3]` only has a mark with its name.
-+ (BOOL)isMade:(Stmt *)s;
 /// `[[Data dataWithBytes:b length:n] base64EncodedString]`: what is worked out first in `e`, if it is such a `Data`, or `nil`
 + (Expr *)firstIn:(Expr *)e;
 /// `e` with the variable `x` in the place of that
@@ -65,33 +60,6 @@
     Expr *new = [Expr call:x selector:e.selector]; new.line = e.line; for (UInteger i = 1; i < e.parts.count; i++) { [new.parts addObject:e.parts[i]]; }
     return new;
 }
-+ (BOOL)leaks:(String *)x in:(Expr *)e
-{
-    if (e.kind == VarExpr) { return [e.name isEqualToString:x]; }
-    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
-    BOOL isCall = (e.kind == CallExpr || e.kind == SendExpr) && ![e.name hasPrefix:@"#"] && ![e.name hasPrefix:@"^"] && ![e.selector hasPrefix:@"#"];
-    for (Expr *a in e.parts) {
-        if (isCall && a.kind == VarExpr) { continue; }
-        if ([Left leaks:x in:a]) { return YES; }
-    }
-    return NO;
-}
-+ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to
-{
-    for (UInteger i = from; i < to; i++) {
-        Stmt *s = body[i];
-        // nothing comes after that
-        if (s.kind == ReturnStmt) { continue; }
-        // what a method gives back may be what it got
-        BOOL names = s.kind == PointerStmt || s.kind == RecordsStmt;
-        for (Expr *e in s.exprs) {
-            if ([Left leaks:x in:e]) { return YES; }
-            if (names) { MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used]; if ([used containsObject:x]) { return YES; } }
-        }
-        if ([Left leaksAny:x in:s.body from:0 to:s.body.count] || [Left leaksAny:x in:s.other from:0 to:s.other.count]) { return YES; }
-    }
-    return NO;
-}
 + (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
 {
     MutableArray<Stmt *> *rest = [MutableArray array]; for (UInteger i = from; i < body.count; i++) { [rest addObject:body[i]]; }
@@ -105,8 +73,8 @@
         Stmt *s = body[i - 1];
         if (![s.name isEqualToString:x]) { continue; }
         if (s.kind != GrowingStmt) { continue; }
-        if (![Left isMade:s]) { return NO; }
-        return ![Left leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
+        if (![Leaks isMade:s]) { return NO; }
+        return ![Leaks leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
     }
     return NO;
 }
@@ -114,13 +82,6 @@
 + (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line
 {
     Stmt *s = [Stmt when:[Expr make:GreaterEqual of:count and:[Expr make:IntExpr number:4096]] line:line]; [s.body addObject:[Stmt doing:e line:line]]; return s;
-}
-+ (BOOL)isMade:(Stmt *)s { return s.kind == GrowingStmt && ![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]; }
-+ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body
-{
-    UInteger n = 0;
-    for (Stmt *s in body) { if ([s.name isEqualToString:x] && s.kind == GrowingStmt) { n += [Left isMade:s] ? 1 : 2; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
-    return n;
 }
 + (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body
 {
@@ -168,8 +129,8 @@
 {
     if (s.kind != ReturnStmt || s.exprs.count != 1) { return @""; }
     String *x = [Left takenIn:s.exprs[0]];
-    if (x.length == 0 || [Left declared:x in:whole] != 1) { return @""; }
-    return [Left leaksAny:x in:whole from:0 to:whole.count] ? @"" : x;
+    if (x.length == 0 || [Leaks declared:x in:whole] != 1) { return @""; }
+    return [Leaks leaksAny:x in:whole from:0 to:whole.count] ? @"" : x;
 }
 + (void)run:(Flat *)p
 {
