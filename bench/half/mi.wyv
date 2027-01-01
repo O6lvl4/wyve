@@ -1,0 +1,13 @@
+int main(void)
+{
+    double best[5]; for (UInteger i = 0; i < 5; i++) { best[i] = 1e9; } Integer r = 0;
+    for (int k = 0; k < 9; k++) { @autoreleasepool {
+        double a = ProcessInfo.systemUptime; double s = a;
+        MutableDictionary<Integer, Integer> *m = [MutableDictionary dictionaryWithCapacity:1000000]; double b = ProcessInfo.systemUptime; best[0] = MIN(best[0], b - a);
+        for (Integer i = 0; i < 1000000; i++) { m[(i * 2654435761) & 2147483647] = i * 3 + 7; } a = ProcessInfo.systemUptime; best[1] = MIN(best[1], a - b);
+        Integer acc = 0; for (Integer i = 0; i < 1000000; i++) { acc += m[(i * 2654435761) & 2147483647]; } b = ProcessInfo.systemUptime; best[2] = MIN(best[2], b - a);
+        for (Integer i = 0; i < 500000; i++) { [m removeObjectForKey:(i * 2654435761) & 2147483647]; } a = ProcessInfo.systemUptime; best[3] = MIN(best[3], a - b); best[4] = MIN(best[4], a - s);
+        r += acc + (Integer)m.count;
+    } }
+    Log(@"make %.1f put %.1f ask %.1f take %.1f all %.1f (%zd)", best[0] * 1e3, best[1] * 1e3, best[2] * 1e3, best[3] * 1e3, best[4] * 1e3, r); return 0;
+}

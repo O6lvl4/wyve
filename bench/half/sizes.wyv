@@ -1,0 +1,31 @@
+@interface S
++ (Integer)grow:(Integer)n of:(Integer)g to:(MutableDictionary<Integer, Integer> *)d;
++ (Integer)ask:(Integer)n of:(Integer)g in:(Dictionary<Integer, Integer> *)d;
++ (Integer)take:(Integer)n of:(Integer)g from:(MutableDictionary<Integer, Integer> *)d;
+@end
+@implementation S
++ (Integer)grow:(Integer)n of:(Integer)g to:(MutableDictionary<Integer, Integer> *)d { for (Integer i = 0; i < n; i++) { d[(i * 2654435761 + g) & 4294967295] = i; } return (Integer)d.count; }
++ (Integer)ask:(Integer)n of:(Integer)g in:(Dictionary<Integer, Integer> *)d { Integer s = 0; for (Integer i = 0; i < n; i++) { s += d[(i * 2654435761 + g) & 4294967295]; } return s; }
++ (Integer)take:(Integer)n of:(Integer)g from:(MutableDictionary<Integer, Integer> *)d { for (Integer i = 0; i < n; i++) { [d removeObjectForKey:(i * 2654435761 + g) & 4294967295]; } return (Integer)d.count; }
+@end
+int main(void)
+{
+    Array<String *> *a = ProcessInfo.arguments; Integer most = a.count > 1 ? a[1].integerValue : 1000000; Array<Integer> *sizes = @[1, 3, 10, 30, 100, 1000, 10000, 100000, 1000000, 4000000, 16000000, 64000000];
+    for (Integer n in sizes) {
+        if (n > most) { break; }
+        Integer again = MAX(300000 / n, 1); int turns = n > 1000000 ? 2 : 25; MutableArray<double> *b = [@[1e9, 1e9, 1e9, 1e9, 1e9] mutableCopy]; Integer r = 0;
+        for (int q = 0; q < turns; q++) {
+            MutableArray<double> *t = [@[0, 0, 0, 0, 0] mutableCopy];
+            for (Integer g = 0; g < again; g++) { @autoreleasepool {
+                MutableDictionary<Integer, Integer> *d = [MutableDictionary dictionary]; double t0 = ProcessInfo.systemUptime; r += [S grow:n of:g to:d]; double t1 = ProcessInfo.systemUptime;
+                r += [S ask:n of:g in:d]; double t2 = ProcessInfo.systemUptime; r += [S ask:n of:g + 1000003 in:d]; double t3 = ProcessInfo.systemUptime;
+                r += [S take:n / 2 + 1 of:g from:d]; double t4 = ProcessInfo.systemUptime; r += [S grow:n / 2 + 1 of:g to:d]; double t5 = ProcessInfo.systemUptime;
+                t[0] += t1 - t0; t[1] += t2 - t1; t[2] += t3 - t2; t[3] += t4 - t3; t[4] += t5 - t4;
+            } }
+            for (UInteger k = 0; k < 5; k++) { b[k] = MIN(b[k], t[k]); }
+        }
+        double per = 1e9 / (double)(again * n); double half = 1e9 / (double)(again * (n / 2 + 1));
+        Log(@"@ %zd: grow %.2f ask %.2f none %.2f take %.2f again %.2f (%zd)", n, b[0] * per, b[1] * per, b[2] * per, b[3] * half, b[4] * half, r);
+    }
+    return 0;
+}

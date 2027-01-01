@@ -4,23 +4,43 @@ on:
 permissions:
   contents: read
 jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {on: ubuntu-26.04, arch: x86_64, name: dev, at: 590c0657a12d5745681ce1a650ac0f1b92fbb0c0}
+          - {on: ubuntu-26.04, arch: x86_64, name: new, at: 32d3c213a66834e011dfd7061833bd56a1d9d4b8}
+          - {on: ubuntu-24.04-arm, arch: arm64, name: dev, at: 590c0657a12d5745681ce1a650ac0f1b92fbb0c0}
+          - {on: ubuntu-24.04-arm, arch: arm64, name: new, at: 32d3c213a66834e011dfd7061833bd56a1d9d4b8}
+    runs-on: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: "${{ matrix.at }}", path: src}
+      - run: |
+          mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
+          by="$PWD/$(find by -name wyvec -type f)"; n=${{ matrix.name }}; mkdir out; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../out/wyvec-$n")
+          cd bench/half; for c in v3 plain; do m=x86-64-v3; [ $(uname -m) = aarch64 ] && m=native; [ $c = plain ] && m=; WYVE_CPU=$m ../../out/wyvec-$n exe sizes.wyv -o ../../out/s-$c-$n; WYVE_CPU=$m ../../out/wyvec-$n exe mi.wyv -o ../../out/mi-$c-$n; done; rm ../../out/wyvec-$n
+      - uses: actions/upload-artifact@v4
+        with: {name: "made-${{ matrix.arch }}-${{ matrix.name }}", path: out}
   versus:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {machine: 1, on: ubuntu-26.04}
-          - {machine: 2, on: ubuntu-26.04}
-          - {machine: 3, on: ubuntu-26.04}
-          - {machine: 4, on: ubuntu-26.04}
-          - {machine: 5, on: ubuntu-26.04}
-          - {machine: 8, on: ubuntu-26.04}
-          - {machine: 6, on: ubuntu-24.04-arm}
-          - {machine: 7, on: ubuntu-24.04-arm}
+          - {machine: 1, on: ubuntu-26.04, arch: x86_64}
+          - {machine: 2, on: ubuntu-26.04, arch: x86_64}
+          - {machine: 3, on: ubuntu-26.04, arch: x86_64}
+          - {machine: 4, on: ubuntu-26.04, arch: x86_64}
+          - {machine: 5, on: ubuntu-26.04, arch: x86_64}
+          - {machine: 6, on: ubuntu-24.04-arm, arch: arm64}
+          - {machine: 7, on: ubuntu-24.04-arm, arch: arm64}
     runs-on: ${{ matrix.on }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: "made-${{ matrix.arch }}-*", merge-multiple: true}
       - run: |
-          lscpu | grep -m1 'Model name'; cd bench/slots; [ "$(uname -m)" = x86_64 ] && a="-march=x86-64-v3" || a="-mcpu=native"
-          for f in 0 2; do clang -O3 $a -D_GNU_SOURCE -DFORM=$f -DCHECK grc.c -o h$f; clang -O3 $a -D_GNU_SOURCE -DFORM=$f grc.c -o n$f; done
-          for r in 1 2 3; do for f in h0 h2 n0 n2; do echo "@ $f $(./$f)"; done; done
+          lscpu | grep -m1 'Model name'; chmod +x s-* mi-*
+          for i in 1 2; do for c in v3 plain; do for n in dev new; do ./s-$c-$n 1000000 | sed "s/^/$c-$n /"; echo "M $c-$n $(./mi-$c-$n)"; done; done; done
+          for n in dev new; do ./s-v3-$n 16000000 | tail -2 | sed "s/^/big-$n /"; done; free -g | head -2
