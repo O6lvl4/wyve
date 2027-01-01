@@ -1,0 +1,185 @@
+# two places of an array of objects changed with each other, and who is asked when several are taken out; as Foundation does, which was asked with one `hash` for all
+== run 0 exchange.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface Node : Object <Shape>
+@property int k;
+@property int asked;
+@end
+@implementation Node
+- (BOOL)isEqual:(Node *)o { Log(@"  %d asks %d", self.k, o.k); return self.k <= o.k; }
+- (int)side { return self.k; }
+@end
+@interface Plain : Object <Shape>
+@property int k;
+@end
+@implementation Plain
+- (int)side { return self.k; }
+@end
+@interface Box : Object
+@property MutableArray<Node *> *all;
+@property MutableArray<int> *numbers;
+@property MutableArray<String *> *names;
+@end
+@implementation Box
+@end
+@interface T
++ (Node *)node:(int)k;
+@end
+@implementation T
++ (Node *)node:(int)k { Node *n = [[Node alloc] init]; n.k = k; return n; }
+@end
+int main(void) {
+    MutableArray<Node *> *v = [MutableArray array];
+    for (int i = 0; i < 4; i++) { [v addObject:[T node:i]]; }
+    [v exchangeObjectAtIndex:0 withObjectAtIndex:3]; [v exchangeObjectAtIndex:1 withObjectAtIndex:1];
+    for (Node *n in v) { Log(@"%d", n.k); }
+    Array<Node *> *one = @[[T node:2]]; Array<Node *> *two = @[[T node:2], [T node:1]];
+    MutableArray<Node *> *w = [v mutableCopy];
+    Log(@"one"); [w removeObjectsInArray:one]; for (Node *n in w) { Log(@"%d", n.k); }
+    Log(@"two"); [v removeObjectsInArray:two]; for (Node *n in v) { Log(@"%d", n.k); }
+    MutableArray<id<Shape>> *s = [MutableArray array];
+    Plain *p = [[Plain alloc] init]; p.k = 9; [s addObject:p]; [s addObject:[T node:5]];
+    [s exchangeObjectAtIndex:0 withObjectAtIndex:1]; Log(@"%d %d", [s[0] side], [s[1] side]);
+    Box *b = [[Box alloc] init]; b.all = [MutableArray array]; b.numbers = [MutableArray array]; b.names = [MutableArray array];
+    for (int i = 0; i < 3; i++) { [b.all addObject:[T node:i]]; [b.numbers addObject:i]; [b.names addObject:[String stringWithFormat:@"n%d", i]]; }
+    [b.all exchangeObjectAtIndex:0 withObjectAtIndex:2]; [b.numbers exchangeObjectAtIndex:0 withObjectAtIndex:2]; [b.names exchangeObjectAtIndex:1 withObjectAtIndex:2];
+    Log(@"%d %d %d", b.all[0].k, b.all[1].k, b.all[2].k); Log(@"%d %d", b.numbers[0], b.numbers[2]); Log(@"%@ %@ %@", b.names[0], b.names[1], b.names[2]);
+    return 0;
+}
+-- gives
+3
+1
+2
+0
+one
+  0 asks 2
+  2 asks 2
+  1 asks 2
+  3 asks 2
+3
+two
+  2 asks 0
+  1 asks 0
+  2 asks 2
+  2 asks 1
+  1 asks 1
+  2 asks 3
+0
+5 9
+2 1 0
+2 0
+n0 n2 n1
+== run 0 values.wyv
+@interface Mark : Struct
+@property int n;
+@property String *name;
+@property double w;
+@end
+@implementation Mark
+@end
+@interface Pair : Struct
+@property int a;
+@property double b;
+@end
+@implementation Pair
+@end
+@interface Node : Object
+@property int k;
+@end
+@implementation Node
+@end
+@interface Box : Object
+@property MutableArray<Mark> *marks;
+@property MutableArray<Pair> *pairs;
+@property MutableArray<BOOL> *flags;
+@property (weak) Node *first;
+@property MutableArray<Node *> *nodes;
+@end
+@implementation Box
+@end
+int main(void) {
+    Box *b = [[Box alloc] init]; b.marks = [MutableArray array]; b.pairs = [MutableArray array]; b.flags = [MutableArray array]; b.nodes = [MutableArray array];
+    for (int i = 0; i < 3; i++) { @autoreleasepool {
+        Mark m; m.n = i; m.name = [String stringWithFormat:@"a name that is long enough %d", i]; m.w = i * 0.5; [b.marks addObject:m];
+        Pair p; p.a = i; p.b = i * 1.5; [b.pairs addObject:p]; [b.flags addObject:i == 0];
+        Node *n = [[Node alloc] init]; n.k = i; if (i == 0) { b.first = n; } [b.nodes addObject:n];
+    } }
+    [b.marks exchangeObjectAtIndex:0 withObjectAtIndex:2]; [b.marks exchangeObjectAtIndex:1 withObjectAtIndex:1]; [b.pairs exchangeObjectAtIndex:2 withObjectAtIndex:1]; [b.flags exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    for (Mark m in b.marks) { Log(@"%d %@ %g", m.n, m.name, m.w); }
+    for (Pair p in b.pairs) { Log(@"%d %g", p.a, p.b); }
+    Log(@"%d %d", b.flags[0], b.flags[1]);
+    // each is still held once: it goes with its place
+    @autoreleasepool { [b.nodes exchangeObjectAtIndex:0 withObjectAtIndex:2]; [b.nodes removeObjectAtIndex:0]; }
+    @autoreleasepool { Log(@"%d", b.first == nil); [b.nodes removeLastObject]; }
+    Log(@"%d", b.first == nil);
+    return 0;
+}
+-- gives
+2 a name that is long enough 2 1
+1 a name that is long enough 1 0.5
+0 a name that is long enough 0 0
+0 0
+2 3
+1 1.5
+0 1
+0
+1
+== run stops a.wyv
+@interface N : Object
+@end
+@implementation N
+@end
+int main(void) { MutableArray<N *> *v = [MutableArray array]; [v addObject:[[N alloc] init]]; [v exchangeObjectAtIndex:0 withObjectAtIndex:1]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+@interface N : Object
+@end
+@implementation N
+@end
+int main(void) { MutableArray<N *> *v = [MutableArray array]; [v addObject:[[N alloc] init]]; [v exchangeObjectAtIndex:1 withObjectAtIndex:0]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops b.wyv
+@interface B : Object
+@property MutableArray<String *> *v;
+@end
+@implementation B
+@end
+int main(void) { B *b = [[B alloc] init]; b.v = [MutableArray array]; [b.v addObject:@"a"]; [b.v exchangeObjectAtIndex:0 withObjectAtIndex:1]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops b.wyv
+@interface B : Object
+@property MutableArray<String *> *v;
+@end
+@implementation B
+@end
+int main(void) { B *b = [[B alloc] init]; b.v = [MutableArray array]; [b.v addObject:@"a"]; [b.v exchangeObjectAtIndex:1 withObjectAtIndex:0]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+@interface N : Object
+@end
+@implementation N
+@end
+int main(void) { Array<N *> *v = @[[[N alloc] init]]; [v exchangeObjectAtIndex:0 withObjectAtIndex:0]; return 0; }
+-- gives
+error: an `Array<N *> *` does not change: `MutableArray<N *> *` is one that does
+  --> @/a.wyv:5
+== check 3 a.wyv
+@protocol Shape
+- (int)side;
+@end
+@interface N : Object <Shape>
+@end
+@implementation N
+- (int)side { return 1; }
+- (BOOL)isEqual:(N *)o { return YES; }
+@end
+int main(void) { N *n = [[N alloc] init]; MutableArray<id<Shape>> *v = [MutableArray array]; [v addObject:n]; return (int)[[v indexOfObject:n] valueOr:0]; }
+-- gives
+unsupported: `indexOfObject:` where `N` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object
+  --> @/a.wyv:10

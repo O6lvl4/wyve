@@ -3,7 +3,7 @@
 //     WYVEC=build/wyvec wyvec run tests/scripts/objc.wyv -- [COUNT [SEED [FOLDER]]]
 //
 // 300 programs take some minutes. Three things are counted apart: the same, different, and refused by wyvec, which is no wrong answer. Those that are different stay in
-// FOLDER, as SEED.wyv, SEED.m and what each printed. Where it was stopped it says with which SEED to go on. What is different on purpose: `objc.txt`.
+// FOLDER, as SEED.wyv, SEED.m and what each printed, and as SEED.small.wyv and SEED.small.m without the lines that it is different without: for the first three, as that takes minutes. Where it was stopped it says with which SEED to go on. What is different on purpose: `objc.txt`.
 
 #import "Rival.wyv"
 #import "../../selfhost/scripts/Shell.wyv"
@@ -28,6 +28,11 @@ const UInteger together = 20;
 + (void)show:(Dictionary<String *, int> *)all;
 /// What the program `text` prints, and how it ends, with both. NO if one of them does not take it
 - (BOOL)run:(String *)text;
+- (BOOL)run:(String *)text quiet:(BOOL)isQuiet;
+/// Do both take the program of these lines, and is what they print not the same?
+- (BOOL)isDifferent:(Array<String *> *)lines;
+/// As few of the lines as are needed for that: what can go goes, many at once first
+- (Array<String *> *)fewest:(Array<String *> *)lines;
 /// Is that one taken by wyvec? If not, the reason is counted
 - (BOOL)isTaken:(Mixed *)m;
 /// These, as one program; each by itself if that is different
@@ -46,15 +51,38 @@ const UInteger together = 20;
     return [out copy];
 }
 + (void)show:(Dictionary<String *, int> *)all { for (String *k in all) { Log(@"  %5d  %@", all[k], k); } }
-- (BOOL)run:(String *)text
+- (BOOL)run:(String *)text { return [self run:text quiet:NO]; }
+- (BOOL)run:(String *)text quiet:(BOOL)isQuiet
 {
     String *at = [Shell quoted:self.folder]; String *ends = @"case $? in 0) echo ended;; *) echo stopped;; esac";
     BOOL ok = [[Mixed side:YES of:text] writeToFile:[self.folder stringByAppendingString:@"/a.wyv"]] && [[[Mixed names] stringByAppendingString:[Mixed side:NO of:text]] writeToFile:[self.folder stringByAppendingString:@"/a.m"]];
     if (!ok) { Log(@"the programs cannot be written"); return NO; }
-    if (![Shell run:[String stringWithFormat:@"cd %@ && clang -fobjc-arc -w -O1 a.m -framework Foundation -o other 2> said", at]]) { Log(@"clang does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
-    if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/own 2> %@/said", [Rival wyvec], at, at, at]]) { Log(@"wyvec does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
+    if (![Shell run:[String stringWithFormat:@"cd %@ && clang -fobjc-arc -w -O1 a.m -framework Foundation -o other 2> said", at]]) { if (isQuiet) { return NO; } Log(@"clang does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
+    if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/own 2> %@/said", [Rival wyvec], at, at, at]]) { if (isQuiet) { return NO; } Log(@"wyvec does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
     for (String *x in @[@"own", @"other"]) { [Shell run:[String stringWithFormat:@"cd %@ && { ./%@ 2>/dev/null; %@; } > %@.out 2>/dev/null", at, x, ends, x]]; }
     return YES;
+}
+- (BOOL)isDifferent:(Array<String *> *)lines
+{
+    if (![self run:[lines componentsJoinedByString:@"\n"] quiet:YES]) { return NO; }
+    return ![[Programs read:[self.folder stringByAppendingString:@"/own.out"]] isEqualToString:[Programs read:[self.folder stringByAppendingString:@"/other.out"]]];
+}
+- (Array<String *> *)fewest:(Array<String *> *)lines
+{
+    MutableArray<String *> *left = [lines mutableCopy]; UInteger many = left.count / 2; BOOL isLess = NO;
+    while (many > 0) {
+        UInteger from = 0; isLess = NO;
+        while (from < left.count) {
+            @autoreleasepool {
+                MutableArray<String *> *fewer = [MutableArray array];
+                for (UInteger i = 0; i < left.count; i++) { if (i < from || i >= from + many) { [fewer addObject:left[i]]; } }
+                if ([self isDifferent:fewer]) { [left setArray:fewer]; isLess = YES; } else { from += many; }
+            }
+        }
+        // one line may have needed another that has gone since
+        if (many > 1) { many = many / 2; } else if (!isLess) { many = 0; }
+    }
+    return left;
 }
 - (BOOL)isTaken:(Mixed *)m
 {
@@ -69,9 +97,15 @@ const UInteger together = 20;
     String *own = [Programs read:[self.folder stringByAppendingString:@"/own.out"]]; String *other = [Programs read:[self.folder stringByAppendingString:@"/other.out"]];
     if ([own isEqualToString:other]) { self.same += 1; return; }
     [self.differ addObject:(int)seed]; Log(@"seed %zu is different. By wyvec:\n%@By clang:\n%@", seed, own, other);
-    if (self.kept.length == 0) { return; }
-    String *to = [Shell quoted:[String stringWithFormat:@"%@/%zu", self.kept, seed]];
-    [Shell run:[String stringWithFormat:@"mkdir -p %@ && cp %@/a.wyv %@.wyv && cp %@/a.m %@.m && cp %@/own.out %@.own && cp %@/other.out %@.other", [Shell quoted:self.kept], at, to, at, to, at, to, at, to]];
+    BOOL isKept = self.kept.length > 0; String *to = [Shell quoted:[String stringWithFormat:@"%@/%zu", self.kept, seed]];
+    if (isKept) { [Shell run:[String stringWithFormat:@"mkdir -p %@ && cp %@/a.wyv %@.wyv && cp %@/a.m %@.m && cp %@/own.out %@.own && cp %@/other.out %@.other", [Shell quoted:self.kept], at, to, at, to, at, to, at, to]]; }
+    // some minutes for each, as a Mac looks at every new program
+    if (self.differ.count > 3) { return; }
+    Array<String *> *few = [self fewest:m.lines];
+    // the last one that was tried is another one
+    if (![self isDifferent:few]) { Log(@"it is not different each time"); return; }
+    Log(@"%zu lines of %zu are enough:\n%@", few.count, m.lines.count, [Programs read:[self.folder stringByAppendingString:@"/a.wyv"]]);
+    if (isKept) { [Shell run:[String stringWithFormat:@"cp %@/a.wyv %@.small.wyv && cp %@/a.m %@.small.m", at, to, at, to]]; }
 }
 - (void)all:(Array<int> *)seeds
 {
