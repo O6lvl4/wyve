@@ -3,7 +3,7 @@
 //     sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a `String *` that was taken from here has no others
 //     sums.ends    where key `i` is in there, times 2^28, plus how long it is; key 0 is none, and 0
 //     sums.values  the value of key `i`; that of none is 0
-//     sums.slots   the hash table: for each slot, a key's number, or 0
+//     sums.slots   the hash table: for each slot, a key's number, or 0. With numbers as keys a slot has 32 bits, see `sources/numbers.wyv`
 //
 // An array of strings is the first two of these. In a dictionary of structs the values are `sums$values`, an array of those, as any that a program has;
 // key 0 has one with zeros in it. Does what `measured` and `tabled` in `tables.rt` do.
