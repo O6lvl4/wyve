@@ -1,5 +1,5 @@
 `v * 3 + 1` is looked at once for eight rounds at once: the last number that fits goes through, and with the next one the program stops. Halves of even numbers below 0
-== run WYVE_CACHE=0 0 fitsp.wyv
+== run WYVE_CACHE= 0 fitsp.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -73,7 +73,7 @@ int main(void)
 36
 28
 96
-== run WYVE_CACHE=0 0 evenp.wyv
+== run WYVE_CACHE= 0 evenp.wyv
 @interface E
 @vectorize(require, width: 8)
 + (Int64)up:(Int64)n from:(Int64)from;
@@ -98,7 +98,7 @@ int main(void) { Log(@"%lld %lld %lld", [E up:1003 from:0 - 500], [E up:1003 fro
 -- gives
 1269492891433 -8039974709144997770 -393582497572
 26396 -367163
-== run WYVE_CACHE=0 stops aabovep.wyv
+== run WYVE_CACHE= stops aabovep.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -143,7 +143,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops abelowp.wyv
+== run WYVE_CACHE= stops abelowp.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -188,7 +188,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops babovep.wyv
+== run WYVE_CACHE= stops babovep.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -233,7 +233,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops bbelowp.wyv
+== run WYVE_CACHE= stops bbelowp.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -278,7 +278,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops cabovep.wyv
+== run WYVE_CACHE= stops cabovep.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -323,7 +323,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops cbelowp.wyv
+== run WYVE_CACHE= stops cbelowp.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -368,7 +368,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops dabovep.wyv
+== run WYVE_CACHE= stops dabovep.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -413,7 +413,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_CACHE=0 stops dbelowp.wyv
+== run WYVE_CACHE= stops dbelowp.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -458,7 +458,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 0 fitss.wyv
+== run WYVE_ASK=small WYVE_CACHE= 0 fitss.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -532,7 +532,7 @@ int main(void)
 36
 28
 96
-== run WYVE_ASK=small WYVE_CACHE=0 0 evens.wyv
+== run WYVE_ASK=small WYVE_CACHE= 0 evens.wyv
 @interface E
 @vectorize(require, width: 8)
 + (Int64)up:(Int64)n from:(Int64)from;
@@ -557,7 +557,7 @@ int main(void) { Log(@"%lld %lld %lld", [E up:1003 from:0 - 500], [E up:1003 fro
 -- gives
 1269492891433 -8039974709144997770 -393582497572
 26396 -367163
-== run WYVE_ASK=small WYVE_CACHE=0 stops aaboves.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops aaboves.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -602,7 +602,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops abelows.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops abelows.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -647,7 +647,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops baboves.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops baboves.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -692,7 +692,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops bbelows.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops bbelows.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -737,7 +737,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops caboves.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops caboves.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -782,7 +782,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops cbelows.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops cbelows.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -827,7 +827,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops daboves.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops daboves.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
@@ -872,7 +872,7 @@ int main(void)
 -- gives
 before
 wyvec: the program was stopped by one of its run-time checks
-== run WYVE_ASK=small WYVE_CACHE=0 stops dbelows.wyv
+== run WYVE_ASK=small WYVE_CACHE= stops dbelows.wyv
 @interface O
 @vectorize(require, width: 8)
 + (Int64)a:(Int64)from;
