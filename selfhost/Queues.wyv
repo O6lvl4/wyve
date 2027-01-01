@@ -1,0 +1,146 @@
+// `PriorityQueue<T> *` as the name of an interface of objects, one for each `T` that a program asks for, as `Results.wyv` does for results. The block
+// of `priorityQueueWithComparator:` becomes a method of it, and a queue keeps the number of its own. So a queue can be passed, returned and kept as any object.
+
+#import "Lexer.wyv"
+#import "Scan.wyv"
+
+/// The block that one `priorityQueueWithComparator:` has: for which type, the names of its two, and what is in its braces
+@interface QueueOrder : Object
+@property (copy) String *type;
+@property BOOL star;
+@property (copy) String *first;
+@property (copy) String *second;
+@property (strong) MutableArray<Token> *body;
+@property UInteger line;
+@end
+@implementation QueueOrder
+@end
+
+/// What is in a queue, and whether it has a `*`
+@interface QueueType : Struct
+@property String *name;
+@property BOOL star;
+@end
+
+@interface Queuer : Object
+@property (strong) MutableArray<QueueType> *found;
+@property (strong) MutableArray<QueueOrder *> *orders;
+@property (copy) String *why;
+@property UInteger whyLine;
+- (instancetype)init;
+/// The method that makes one, without its `:`
++ (String *)maker;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (void)find:(String *)name star:(BOOL)star;
+/// The tokens with these interfaces come into `out`. If it gives NO, `why` says what is wrong.
+- (BOOL)read:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+/// `[PriorityQueue priorityQueueWithComparator:^(Visit a, Visit b) { … }`, which begins at `i`: where it ends, or 0
+- (UInteger)order:(Array<Token> *)ts at:(UInteger)i into:(MutableArray<Token> *)out;
+/// The interfaces, on `line` but for the blocks
+- (void)source:(UInteger)line into:(MutableArray<Token> *)out;
+- (void)source:(QueueType)t line:(UInteger)line into:(MutableArray<Token> *)out;
+@end
+@implementation Queuer
++ (String *)maker { return @"priorityQueueWithComparator"; }
+- (instancetype)init { self.found = [MutableArray array]; self.orders = [MutableArray array]; self.why = @""; return self; }
+- (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
+- (void)find:(String *)name star:(BOOL)star
+{
+    for (QueueType f in self.found) { if ([f.name isEqualToString:name]) { return; } }
+    QueueType f = [QueueType new]; f.name = name; f.star = star; [self.found addObject:f];
+}
+- (BOOL)read:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i]; UInteger line = t.line;
+        if ([t isWord:@"PriorityQueue"] && [Scan is:@"<" in:ts at:i + 1]) {
+            if (![Scan hasWord:ts at:i + 2]) { return [self wrong:@"expected a type after `PriorityQueue<`" line:line]; }
+            String *name = ts[i + 2].text; BOOL star = [Scan is:@"*" in:ts at:i + 3]; UInteger e = star ? i + 4 : i + 3;
+            if (![Scan is:@">" in:ts at:e] || ![Scan is:@"*" in:ts at:e + 1]) {
+                return [self wrong:[String stringWithFormat:@"a queue is written `PriorityQueue<%@%@> *`, of numbers, strings, structs or objects", name, star || [name isEqualToString:@"String"] ? @" *" : @""] line:line];
+            }
+            [self find:name star:star]; [out addObject:[Scan word:[@"PriorityQueue$" stringByAppendingString:name] line:line]];
+            i = e + 1; continue;
+        }
+        if ([t isSymbol:@"["] && [Scan isWord:@"PriorityQueue" in:ts at:i + 1]) {
+            UInteger end = [self order:ts at:i into:out];
+            if (end == 0) { return NO; }
+            i = end; continue;
+        }
+        if ([t isWord:@"PriorityQueue"]) { return [self wrong:@"a queue says what is in it: `PriorityQueue<int> *`" line:line]; }
+        [out addObject:t]; i += 1;
+    }
+    return YES;
+}
+- (UInteger)order:(Array<Token> *)ts at:(UInteger)i into:(MutableArray<Token> *)out
+{
+    UInteger line = ts[i].line; String *how = [String stringWithFormat:@"a queue is made by `[PriorityQueue %@:^(int a, int b) { … }]`, with the block written there", [Queuer maker]];
+    if (![Scan isWord:[Queuer maker] in:ts at:i + 2] || ![Scan is:@":" in:ts at:i + 3] || ![Scan is:@"^" in:ts at:i + 4]) { [self wrong:how line:line]; return 0; }
+    UInteger k = i + 5;
+    // what it returns may stand there
+    if ([Scan hasWord:ts at:k]) { k += 1; }
+    if (![Scan is:@"(" in:ts at:k] || ![Scan hasWord:ts at:k + 1]) { [self wrong:how line:line]; return 0; }
+    QueueOrder *o = [[QueueOrder alloc] init]; o.type = ts[k + 1].text; o.star = [Scan is:@"*" in:ts at:k + 2]; o.line = line; o.body = [MutableArray array];
+    UInteger a = o.star ? k + 3 : k + 2; UInteger b = o.star ? a + 4 : a + 3;
+    BOOL fits = [Scan hasWord:ts at:a] && [Scan is:@"," in:ts at:a + 1] && [Scan isWord:o.type in:ts at:a + 2] && [Scan hasWord:ts at:b] && [Scan is:@")" in:ts at:b + 1] && [Scan is:@"{" in:ts at:b + 2];
+    if (fits && o.star) { fits = [Scan is:@"*" in:ts at:a + 3]; }
+    if (!fits) { [self wrong:how line:line]; return 0; }
+    o.first = ts[a].text; o.second = ts[b].text; UInteger deep = 0; k = b + 2;
+    while (k < ts.count) {
+        Token t = ts[k]; k += 1; [o.body addObject:t];
+        if ([t isSymbol:@"{"]) { deep += 1; }
+        if ([t isSymbol:@"}"]) { deep -= 1; if (deep == 0) { break; } }
+    }
+    if (deep > 0 || ![Scan is:@"]" in:ts at:k]) { [self wrong:how line:line]; return 0; }
+    UInteger way = 0;
+    for (QueueOrder *other in self.orders) { if ([other.type isEqualToString:o.type]) { way += 1; } }
+    [self find:o.type star:o.star]; [self.orders addObject:o];
+    [out addObject:ts[i]]; [out addObject:[Scan word:[@"PriorityQueue$" stringByAppendingString:o.type] line:line]];
+    [Scan put:@"way :" line:line into:out]; [out addObject:[Scan number:(UInt64)way line:line]];
+    return k;
+}
+- (void)source:(UInteger)line into:(MutableArray<Token> *)out
+{
+    if (self.found.count == 0) { return; }
+    // they go before the end of the file
+    while (out.count > 0 && out[out.count - 1].kind == EndToken) { [out removeLastObject]; }
+    for (QueueType t in self.found) { [self source:t line:line into:out]; }
+    [out addObject:(Token){.kind = EndToken, .text = @"", .line = line}];
+}
+- (void)source:(QueueType)t line:(UInteger)line into:(MutableArray<Token> *)out
+{
+    MutableArray<QueueOrder *> *ways = [MutableArray array];
+    for (QueueOrder *o in self.orders) { if ([o.type isEqualToString:t.name]) { [ways addObject:o]; } }
+    String *n = [@"PriorityQueue$" stringByAppendingString:t.name]; String *of = t.star ? [t.name stringByAppendingString:@" *"] : t.name;
+    MutableString *said = [MutableString string]; MutableString *up = [MutableString string]; MutableString *down = [MutableString string];
+    [said appendFormat:@"@interface %@ : Object\n@property (strong) MutableArray<%@> *tree;\n@property UInteger order;\n+ (%@ *)way:(UInteger)k;\n", n, of, n];
+    [said appendFormat:@"- (void)addObject:(%@)x;\n- (%@)removeFirstObject;\n- (%@)firstObject;\n- (UInteger)count;\n", of, of, of];
+    // the loops stand in the two methods themselves, and how many there are is asked before one comes or goes: with a method of their own, which
+    // has to ask again, a small queue takes a tenth longer
+    for (UInteger k = 0; k < ways.count; k++) {
+        [said appendFormat:@"+ (int)order$%lu:(%@)a with:(%@)b;\n", k, of, of];
+        // which of them it is asks only once for each that comes or goes
+        String *asks = k + 1 < ways.count ? [String stringWithFormat:@"if (self.order == %lu) ", k] : @"";
+        [up appendFormat:@"%@{\nUInteger i = last;\nwhile (i > 0) { UInteger p = (i - 1) / 4; if ([%@ order$%lu:x with:self.tree[p]] >= 0) { break; } self.tree[i] = self.tree[p]; i = p; }\n", asks, n, k];
+        [up appendString:@"self.tree[i] = x; return;\n}\n"];
+        [down appendFormat:@"%@{\nUInteger i = 0; UInteger c = 1;\nwhile (c < n) {\nUInteger m = c; UInteger end = c + 4 < n ? c + 4 : n;\n", asks];
+        [down appendFormat:@"for (UInteger j = c + 1; j < end; j++) { if ([%@ order$%lu:self.tree[j] with:self.tree[m]] < 0) { m = j; } }\n", n, k];
+        [down appendFormat:@"if ([%@ order$%lu:self.tree[m] with:x] >= 0) { break; }\nself.tree[i] = self.tree[m]; i = m; c = 4 * i + 1;\n}\nself.tree[i] = x; return top;\n}\n", n, k];
+    }
+    // one that nothing makes has no order, and nothing comes into it
+    if (ways.count == 0) { [down appendString:@"return top;\n"]; }
+    [said appendFormat:@"@end\n@implementation %@\n+ (%@ *)way:(UInteger)k { %@ *q = [[%@ alloc] init]; q.order = k; q.tree = [MutableArray array]; return q; }\n", n, n, n, n];
+    [said appendFormat:@"- (UInteger)count { return self.tree.count; }\n- (%@)firstObject { return self.tree[0]; }\n- (void)addObject:(%@)x { UInteger last = self.tree.count; [self.tree addObject:x];\n%@}\n", of, of, up];
+    [said appendFormat:@"- (%@)removeFirstObject\n{\n%@ top = self.tree[0]; UInteger n = self.tree.count - 1; %@ x = self.tree[n]; [self.tree removeLastObject];\nif (n == 0) { return top; }\n%@}\n", of, of, of, down];
+    Lexer lexer = [Lexer new]; lexer.text = [said copy]; lexer.line = 1; lexer.inside = YES;
+    if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
+    for (Token q in lexer.tokens) { if (q.kind != EndToken) { Token at = q; at.line = line; [out addObject:at]; } }
+    for (UInteger k = 0; k < ways.count; k++) {
+        QueueOrder *o = ways[k]; String *star = o.star ? @"* " : @"";
+        [Scan put:[String stringWithFormat:@"+ ( int ) order$%lu : ( %@ %@) %@ with : ( %@ %@) %@", k, o.type, star, o.first, o.type, star, o.second] line:o.line into:out];
+        for (Token b in o.body) { [out addObject:b]; }
+    }
+    [out addObject:(Token){.kind = AtToken, .text = @"end", .line = line}];
+}
+@end
