@@ -1,5 +1,5 @@
 // The texts of the library that a finished `wyvec` has inside. Here there are none, and a folder has to be named: `scripts/build.wyv` puts another file in
-// the place of this one, made of `rattle/wyve/src/sources`, for the program that it builds.
+// the place of this one, made of `selfhost/sources`, for the program that it builds.
 
 @interface TextsInside
 + (BOOL)hasTexts;

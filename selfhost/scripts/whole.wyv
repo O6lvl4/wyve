@@ -86,11 +86,11 @@ const UInteger each = 24;
         @autoreleasepool {
             String *before = [String stringWithFormat:@"%@/%zu.module.before", here, i]; String *after = [String stringWithFormat:@"%@/%zu.module.after", here, i]; String *made = [String stringWithFormat:@"%@/%zu.made", here, i];
             if (![File fileExistsAtPath:before]) { continue; }
-            [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources %@ > %@ 2>&1", [Shell program:self.whole], [Shell quoted:before], [Shell quoted:made]]];
+            [Shell run:[String stringWithFormat:@"%@ selfhost/sources %@ > %@ 2>&1", [Shell program:self.whole], [Shell quoted:before], [Shell quoted:made]]];
             String *text = [Programs read:made]; MutableArray<String *> *mine = [MutableArray array]; [Pieces of:text into:mine]; MutableArray<String *> *right = [MutableArray array]; [Pieces of:[Programs read:after] into:right];
             if (self.own.length > 0 && (i + n) % 6 == 0) {
                 String *from = [String stringWithFormat:@"%@/%zu.own", here, i];
-                [Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources --pieces=%zu %@ > %@ 2>&1", [Shell program:self.own], i, [Shell quoted:files[i]], [Shell quoted:from]]];
+                [Shell run:[String stringWithFormat:@"%@ selfhost/sources --pieces=%zu %@ > %@ 2>&1", [Shell program:self.own], i, [Shell quoted:files[i]], [Shell quoted:from]]];
                 String *o = [Programs read:from];
                 if (![o hasPrefix:@"not written in Wyve yet"] && ![o isEqualToString:text]) {
                     [self says:[String stringWithFormat:@"%@, as number %zu: from the file on, other pieces than from the checked program, %@", files[i], i, [Programs difference:o and:text]] of:name]; return;
@@ -111,7 +111,7 @@ const UInteger each = 24;
 {
     String *f = [Pieces programs][n]; String *base = [String stringWithFormat:@"%@/made%zu", self.folder, n]; String *q = [Shell quoted:base]; String *name = [String stringWithFormat:@"made%zu.wrong", n];
     String *aim = @"$(case $(uname -s) in (Darwin) echo mac;; (*) echo linux;; esac)-$(case $(uname -m) in (arm64|aarch64) echo arm;; (*) echo x86;; esac)";
-    if (![Shell run:[String stringWithFormat:@"%@ rattle/wyve/src/sources --ir=%@ %@.wyv > %@.ll 2> %@.why", [Shell program:self.own], aim, f, q, q]]) {
+    if (![Shell run:[String stringWithFormat:@"%@ selfhost/sources --ir=%@ %@.wyv > %@.ll 2> %@.why", [Shell program:self.own], aim, f, q, q]]) {
         [self says:[String stringWithFormat:@"%@: %@%@", f, [Programs read:[base stringByAppendingString:@".ll"]], [Programs read:[base stringByAppendingString:@".why"]]] of:name]; return;
     }
     if (![Shell run:[String stringWithFormat:@"clang -O1 -Wno-override-module %@.ll -o %@.a -lm -lpthread 2> %@.why && %@ exe %@.wyv -o %@.b > %@.why 2>&1", q, q, q, [Shell program:self.there], f, q, q]]) {

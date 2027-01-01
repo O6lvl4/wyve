@@ -1,4 +1,4 @@
-// The numbers in `Wyve$Math` (rattle/wyve/src/sources/math.wyv): the polynomials that are the closest to each function on its range, by the exchange method of Remez,
+// The numbers in `Wyve$Math` (selfhost/sources/math.wyv): the polynomials that are the closest to each function on its range, by the exchange method of Remez,
 // and the tables of `pow`. Prints them; nothing reads this when building.
 //
 //     wyvec run bench/math/make.wyv

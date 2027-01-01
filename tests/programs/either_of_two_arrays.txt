@@ -1,0 +1,539 @@
+# either of two arrays as an argument (#566)
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Log(@"%d %d", [T add:y ? a : b], [T add:n ? a : b]);
+    return 0;
+}
+-- gives
+3 10
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Log(@"%d %d", [T add:y ? p.xs : q.xs], [T add:n ? p.xs : q.xs]);
+    return 0;
+}
+-- gives
+3 9
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    MutableArray<P> *one = [MutableArray array]; [one addObject:q]; Log(@"%d %d", [T all:y ? ps : one], [T all:n ? ps : one]);
+    return 0;
+}
+-- gives
+3 2
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Array<String *> *u = @[@"q"]; Log(@"%d %d", [T texts:y ? p.ss : u], [T texts:n ? p.ss : u]);
+    return 0;
+}
+-- gives
+3 1
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    int k = [T add:y ? a : p.xs and:y ? 1 : 2]; Log(@"%d", k); if ([T add:n ? a : b] > 5) { Log(@"more"); } return [T add:y ? a : b] - 3;
+    return 0;
+}
+-- gives
+4
+more
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    MutableArray<int> *m = [a mutableCopy]; MutableArray<int> *o = [b mutableCopy]; [T push:y ? m : o]; Log(@"%lu %lu", m.count, o.count);
+    return 0;
+}
+-- gives
+3 1
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Log(@"%d", [T keys:y ? p.d : q.d]);
+    return 0;
+}
+-- gives
+11
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Log(@"%d", [T add:y ? @[@7] : a]);
+    return 0;
+}
+-- gives
+7
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Log(@"%d", [T add:(p.k == 1 ? NO : YES) ? a : b and:p.k]);
+    return 0;
+}
+-- gives
+11
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    int k = [T add:y ? @[@7] : a]; Log(@"%d", k); if ([T add:n ? @[@7] : a] == 3) { Log(@"three"); } else if ([T texts:y ? p.ss : q.ss] == 3) { Log(@"no"); }
+    return 0;
+}
+-- gives
+7
+three
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    void (^go)(BOOL) = ^(BOOL z) { Log(@"%d %d", [T add:z ? a : b], [T add:z ? b : a and:1]); }; go(y); go(n);
+    return 0;
+}
+-- gives
+3 11
+10 4
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    int i = 0; while ([T add:i < 2 ? a : b] < 5) { i += 1; } Log(@"%d", i); for (int j = 0; j < 2; j++) { Log(@"%d", [T all:j == 0 ? ps : ps]); }
+    return 0;
+}
+-- gives
+2
+3
+3
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Log(@"%d %d %d", [T add:y ? a : b], [T texts:y ? p.ss : q.ss], [T all:n ? ps : ps]); p.k = [T texts:n ? p.ss : q.ss]; Log(@"%d", p.k); ps[0].k = [T keys:y ? p.d : q.d]; Log(@"%d", ps[0].k);
+    return 0;
+}
+-- gives
+3 3 3
+1
+11
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+@interface Box : Object
+@property int n;
+- (void)take:(Array<int> *)xs;
+- (int)sum:(Array<String *> *)ss times:(int)k;
++ (Box *)with:(Array<int> *)xs;
+@end
+@implementation Box
+- (void)take:(Array<int> *)xs { self.n += (int)xs.count; }
+- (int)sum:(Array<String *> *)ss times:(int)k { return (int)ss.count * k + self.n; }
++ (Box *)with:(Array<int> *)xs { Box *b = [[Box alloc] init]; [b take:xs]; return b; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Box *x = [[Box alloc] init]; [x take:y ? a : b]; [x take:n ? a : b]; Box *z = [Box with:y ? a : b]; Log(@"%d %d %d", x.n, [x sum:y ? p.ss : q.ss times:3], z.n); Box *c = y ? x : z; Log(@"%d", c.n);
+    return 0;
+}
+-- gives
+3 6 2
+3
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (Array<int> *)same:(Array<int> *)xs { return [xs mutableCopy]; }
++ (String *)name:(Array<int> *)xs { return [String stringWithFormat:@"n%lu", xs.count]; }
++ (P)first:(Array<P> *)ps { return ps[0]; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    Array<int> *r = [T same:y ? a : b]; Log(@"%lu", r.count);
+    return 0;
+}
+-- gives
+2
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (Array<int> *)same:(Array<int> *)xs { return [xs mutableCopy]; }
++ (String *)name:(Array<int> *)xs { return [String stringWithFormat:@"n%lu", xs.count]; }
++ (P)first:(Array<P> *)ps { return ps[0]; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    String *r = [T name:y ? a : b]; Log(@"%@ %@", r, [T name:n ? a : b]);
+    return 0;
+}
+-- gives
+n2 n1
+== run 0 a.wyv
+@interface P : Struct
+@property int k;
+@property MutableDictionary<String *, int> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableDictionary<String *, String *> *s;
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@end
+@implementation P
+@end
+@interface T : Struct
+@property int z;
+@end
+@implementation T
++ (int)add:(Array<int> *)xs { int n = 0; for (int x in xs) { n += x; } return n; }
++ (int)add:(Array<int> *)xs and:(int)k { return [T add:xs] + k; }
++ (int)all:(Array<P> *)ps { int n = 0; for (P p in ps) { n += p.k; } return n; }
++ (int)texts:(Array<String *> *)ss { int n = 0; for (String *s in ss) { n += (int)s.length; } return n; }
++ (Array<int> *)same:(Array<int> *)xs { return [xs mutableCopy]; }
++ (String *)name:(Array<int> *)xs { return [String stringWithFormat:@"n%lu", xs.count]; }
++ (P)first:(Array<P> *)ps { return ps[0]; }
++ (void)push:(MutableArray<int> *)xs { [xs addObject:100]; }
++ (int)keys:(Dictionary<String *, int> *)d { int n = 0; for (String *k in d.allKeys) { n += d[k]; } return n; }
+@end
+int main(void) {
+    P p; p.k = 1; p.d[@"a"] = 5; p.d[@"b"] = 6; p.e[7] = 8; p.s[@"x"] = @"y"; [p.xs addObject:3]; [p.ss addObject:@"abc"]; P q; q.k = 2; [q.xs addObject:4]; [q.xs addObject:5]; [q.ss addObject:@"z"];
+    MutableDictionary<String *, P> *dp = [MutableDictionary dictionary]; dp[@"k"] = p; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; [ps addObject:q]; Array<int> *a = @[@1, @2]; Array<int> *b = @[@10]; BOOL y = p.k == 1; BOOL n = !y;
+    P r = [T first:y ? ps : ps]; Log(@"%d", r.k);
+    return 0;
+}
+-- gives
+1

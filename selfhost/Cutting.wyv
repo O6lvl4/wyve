@@ -117,7 +117,7 @@
         [seen set:x to:1]; Emittable *d = [self find:x]; if (!d) { continue; }
         BOOL isFun = d.kind == FunDefinition; UInt64 accel = isFun ? d.made.accel : 0; BOOL onUnit = accel == 1 || accel == 2 || accel == 3;
         if (![d isOwn] || (isFun && d.made.isHere)) { [q.own addObject:d]; }
-        else if (d.weight <= 150 && !onUnit && !(isFun && d.made.isTask)) { [q.copied addObject:d]; }
+        else if (d.weight <= 150 && !onUnit && !(isFun && (d.made.isTask || d.made.viaC))) { [q.copied addObject:d]; }
         else { [q.declared addObject:d]; continue; }
         for (UInteger k = d.calls.count; k > 0; k--) { [todo addObject:d.calls[k - 1]]; }
     }

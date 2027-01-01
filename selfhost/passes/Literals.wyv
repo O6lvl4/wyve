@@ -22,6 +22,8 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 @end
 
 @interface Literals : Object
+/// The methods of the program by their selectors, see `isOwn:`
+@property (strong) MutableDictionary<String *, Sig *> *own;
 @property (strong) Flat *program;
 @property (strong) Scope *scope;
 /// The arrays that got a name here
@@ -179,6 +181,8 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
     Flat *p = self.program; MutableArray<Sig *> *all = [MutableArray array]; String *first = @"";
     for (Named *i in p.interfaces) { if (type.length == 0 || [i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { [all addObject:s]; } } } }
     for (Named *i in p.extensions) { if (type.length == 0 || [i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { [all addObject:s]; } } } }
+    // one that no `@interface` has is only declared later
+    if (all.count == 0) { for (Named *i in p.implementations) { if (type.length == 0 || [i.name isEqualToString:type]) { for (Method *m in i.methods) { if ([m.sig.selector isEqualToString:selector]) { [all addObject:m.sig]; } } } } }
     for (UInteger n = 0; n < all.count; n++) {
         Sig *s = all[n]; String *held = k < s.params.count ? [Scope holding:[s.params[k] type]] : @"";
         if (held.length == 0 || (n > 0 && ![held isEqualToString:first])) { return @""; }
@@ -265,10 +269,13 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
 }
 - (BOOL)isOwn:(String *)selector
 {
-    Flat *p = self.program;
-    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return YES; } } }
-    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return YES; } } }
-    return NO;
+    if (!self.own) {
+        Flat *p = self.program; self.own = [MutableDictionary dictionary];
+        for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { self.own[s.selector] = s; } }
+        for (Named *i in p.extensions) { for (Sig *s in i.sigs) { self.own[s.selector] = s; } }
+        for (Named *i in p.implementations) { for (Method *m in i.methods) { self.own[m.sig.selector] = m.sig; } }
+    }
+    return self.own[selector] != nil;
 }
 /// May working it out do more than read? A block may do anything, and so may a method of the program or one that asks the system.
 - (BOOL)calls:(Expr *)e

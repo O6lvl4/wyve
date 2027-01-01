@@ -366,7 +366,7 @@ error: a `CObject` has no properties: only C knows what is in a `D`
 error: `Bal` is not a type: what `b` returns is `void`, a number, `String`, `Array<…> *`, or a struct
   --> @/a.wyv:2
 //////// small.txt 122 1
-error[WVN072]: cannot assign to loop variable `i`: induction variables are immutable
+error[WVN072]: `i` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can
   --> @/a.wyv:1
 //////// small.txt 123 1
 error: `f` needs a block, `^(…) { … }`
@@ -494,7 +494,7 @@ error: `@import` needs a `Package.wyv` in this folder or one above it, to say wh
 error: `-x` is no name of a library: without `lib` before it and without what comes after, as in `@link("sqlite3")`
   --> @/a.wyv:2
 //////// small.txt 165 3
-unsupported: passing `s` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `s` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:3
 //////// small.txt 166 1
 error: there is no @interface R that this could extend
@@ -1513,7 +1513,7 @@ error: expected `,`, found `)`
 //////// small.txt 545 0
 5
 //////// small.txt 546 1
-error[WVN072]: cannot assign to loop variable `x.count`: induction variables are immutable
+error[WVN072]: `x.count` says how much is in there, and cannot be set
   --> @/a.wyv:6
 //////// small.txt 547 0
 //////// small.txt 548 1
@@ -3590,7 +3590,7 @@ unsupported: a call of a method with an `@autoreleasepool` beside a result witho
 //////// small.txt 1305 0
 250 62500
 //////// small.txt 1306 1
-error[WVN072]: cannot assign to loop variable `i`: induction variables are immutable
+error[WVN072]: `i` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can
   --> @/a.wyv:31
 //////// small.txt 1307 0
 one 3 1one 2two 3three 1:one 2:two 3:three
@@ -11181,10 +11181,10 @@ error: `t` belongs to who called this: only its own `Thing *` can be filled
 //////// aimed-closed.txt 75 0
 //////// aimed-closed.txt 76 0
 //////// aimed-closed.txt 77 3
-unsupported: passing `p` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `p` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:25
 //////// aimed-closed.txt 78 3
-unsupported: passing `p` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `p` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:25
 //////// aimed-closed.txt 79 3
 unsupported: to get anything but a number, a string or a `CObject` from C is not implemented yet

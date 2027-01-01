@@ -72,7 +72,7 @@ const UInteger each = 300;
 - (void)plan
 {
     MutableArray<Run *> *all = [MutableArray array]; self.runs = all; self.files = [MutableArray array]; self.library = [MutableArray array]; self.lots = [MutableArray array]; UInteger n = self.many;
-    [Programs files:self.files]; [Shell below:@"rattle/wyve/src/sources" end:@".wyv" without:@[] into:self.library]; UInteger p = self.files.count;
+    [Programs files:self.files]; [Shell below:@"selfhost/sources" end:@".wyv" without:@[] into:self.library]; UInteger p = self.files.count;
     [all addObject:[Run of:@"programs" part:@"tokens" options:@"" texts:@"" count:p]]; [all addObject:[Run of:@"programs, with the names" part:@"tokens" options:@"--names" texts:@"" count:p]];
     [all addObject:[Run of:@"programs, for 32 bits" part:@"tokens" options:@"--names --narrow --own Object --own Set" texts:@"" count:p]]; [all addObject:[Run of:@"what comes before the parser" part:@"passes" options:@"" texts:@"" count:p]];
     [all addObject:[Run of:@"with all that they import" part:@"loads" options:@"" texts:@"" count:p]]; [all addObject:[Run of:@"the same for 32 bits" part:@"loads" options:@"--narrow" texts:@"" count:p / 9]];
@@ -123,7 +123,7 @@ const UInteger each = 300;
 {
     MutableString *names = [MutableString string]; for (String *f in files) { [names appendFormat:@" %@", [Shell quoted:f]]; }
     BOOL needsSources = [run.part isEqualToString:@"passes"] || [run.part isEqualToString:@"loads"] || [run.part isEqualToString:@"joined"]; String *mine = [here stringByAppendingString:@"/mine"]; String *right = [here stringByAppendingString:@"/right"];
-    String *own = [String stringWithFormat:@"%@%@%@ %@%@ > %@ 2> %@.said", before, [Shell program:[String stringWithFormat:@"%@/%@", self.programs, run.part]], needsSources ? [@" " stringByAppendingString:[Shell quoted:[self.root stringByAppendingString:@"rattle/wyve/src/sources"]]] : @"", run.options, [names copy], [Shell quoted:mine], [Shell quoted:mine]];
+    String *own = [String stringWithFormat:@"%@%@%@ %@%@ > %@ 2> %@.said", before, [Shell program:[String stringWithFormat:@"%@/%@", self.programs, run.part]], needsSources ? [@" " stringByAppendingString:[Shell quoted:[self.root stringByAppendingString:@"selfhost/sources"]]] : @"", run.options, [names copy], [Shell quoted:mine], [Shell quoted:mine]];
     BOOL ended = [Shell run:own]; [Shell run:[String stringWithFormat:@"%@%@ %@ %@%@ > %@ 2> /dev/null", before, [Shell program:self.dump], run.part, run.options, [names copy], [Shell quoted:right]]];
     String *a = [Programs read:mine]; String *b = [Programs read:right];
     if (!ended) { return [String stringWithFormat:@"%@: the one in Wyve stopped: %@", run.what, [Programs read:[mine stringByAppendingString:@".said"]]]; }

@@ -64,6 +64,7 @@
 - (Gives)gift;
 - (Sig *)sig:(Contracts *)contracts;
 - (void)checkC:(Sig *)s object:(BOOL)object;
+- (void)checkBlocks:(Sig *)s;
 - (void)checkNotC:(Array<Sig *> *)sigs;
 // properties
 - (void)fieldLine:(MutableArray<Field> *)out;
@@ -284,6 +285,7 @@
     // that it was seen is all there is to know
     if ([name isEqualToString:@"interruptible"]) { return; }
     if ([name isEqualToString:@"outer"] || [name isEqualToString:@"transpose"] || [name isEqualToString:@"product"] || [name isEqualToString:@"scan"]) { [self accel:c name:name line:line]; return; }
+    if ([name isEqualToString:@"context"]) { [self expect:@"("]; [c.contexts addObject:[self name:@"the name of a block"]]; [self expect:@")"]; return; }
     BOOL isInterrupt = [name isEqualToString:@"interrupt"]; BOOL isSymbol = [name isEqualToString:@"symbol"]; BOOL isLink = [name isEqualToString:@"link"];
     BOOL isFp = [name isEqualToString:@"fp"];
     if (!isInterrupt && !isSymbol && !isLink && !isFp && ![name isEqualToString:@"profile"]) { [self unsupported:[String stringWithFormat:@"contract `@%@`", name] line:line]; }
@@ -321,8 +323,9 @@
 /// A parameter. Its name goes to `fixed` if it is a value that is `const`.
 - (Param *)param:(MutableArray<String *> *)fixed
 {
-    Type type = [Type new];
+    Type type = [Type new]; UInteger line = [self ahead:0].line;
     [self expect:@"("];
+    BOOL isLent = [self isWord:@"NS_NOESCAPE"]; if (isLent) { [self skip:1]; }
     Token t = [self ahead:0];
     if (t.kind == AtToken) {
         if ([t.text isEqualToString:@"noalias"]) { [self wrong:@"write `restrict` for `@noalias`, after the `*` as in C: `(float *restrict)x`" line:t.line]; }
@@ -337,7 +340,8 @@
         if ([self is:@"*"]) { [self wrong:[String stringWithFormat:@"an `id<%@>` has no `*`: `(id<%@>)x`", all[0], all[0]] line:t.line]; }
         type.name = [@"id " stringByAppendingString:all[0]]; type.isConst = isConst;
     } else { type = [self type]; }
-    Param *p = [Param of:type]; p.noalias = [self isWord:@"restrict"];
+    if (isLent && ![type.name hasPrefix:@"^"]) { [self wrong:@"`NS_NOESCAPE` is for a block: it is called before the function returns, and not later" line:line]; }
+    Param *p = [Param of:type]; p.isLent = isLent; p.noalias = [self isWord:@"restrict"];
     if (p.noalias) { [self skip:1]; }
     [self expect:@")"];
     if (p.noalias && !p.isPointer) { [self wrong:@"`restrict` applies to pointers only" line:t.line]; }
@@ -407,7 +411,7 @@
     if (k.symbol.length == 0) { [self wrong:[String stringWithFormat:@"which function of C is `%@`? Say it above, as `@symbol(\"write\")`", s.selector] line:s.line]; }
     if (s.isMethod && !object) { [self wrong:[String stringWithFormat:@"a function of C has no `self`: write `%@` with `+`", s.selector] line:s.line]; }
     for (String *c in k.seen) {
-        if (![c isEqualToString:@"symbol"] && ![c isEqualToString:@"bounds"] && ![c isEqualToString:@"link"]) { [self wrong:[String stringWithFormat:@"@%@ is about what a method does, and nobody here can check what C does", c] line:s.line]; }
+        if (![c isEqualToString:@"symbol"] && ![c isEqualToString:@"bounds"] && ![c isEqualToString:@"link"] && ![c isEqualToString:@"context"]) { [self wrong:[String stringWithFormat:@"@%@ is about what a method does, and nobody here can check what C does", c] line:s.line]; }
     }
     for (Param *p in s.params) {
         if (p.number == NoNumber || !p.isPointer) { continue; }
@@ -415,12 +419,34 @@
         for (NamePair b in k.bounds) { if ([b.first isEqualToString:p.name]) { found = YES; } }
         if (!found) { [self wrong:[String stringWithFormat:@"how long has `%@` to be? C does not say, so it is said here: `@bounds(%@: count)`", p.name, p.name] line:s.line]; }
     }
+    [self checkBlocks:s];
     BOOL fits = s.gift == NothingGiven || s.gift == NumberGiven || s.gift == StringGiven || (s.gift == StructGiven && [s.of hasPrefix:@"* "]);
     if (!fits) { [self unsupported:@"to get anything but a number, a string or a `CObject` from C" line:s.line]; }
+}
+/// A block that C calls: with numbers and strings, and before the function returns
+- (void)checkBlocks:(Sig *)s
+{
+    UInteger many = 0;
+    for (Param *p in s.params) {
+        if (![p.typeName hasPrefix:@"^"]) { continue; }
+        many += 1; if (many > 1) { [self unsupported:@"more than one block for a function of C" line:s.line]; }
+        if (!p.isLent) { [self unsupported:[String stringWithFormat:@"a block that C may call later: if it calls `%@` only before `%@` returns, say so with `(NS_NOESCAPE …)%@`. Anything else", p.name, s.selector, p.name] line:s.line]; }
+        UInteger at = 0;
+        for (String *t in [[p.typeName substringFromIndex:1] componentsSeparatedByString:@"|"]) {
+            BOOL isFirst = at == 0; at += 1; if (t.length == 0) { continue; }
+            BOOL isFine = [Numbers named:t] != NoNumber || [t isEqualToString:isFirst ? @"void" : @"Wyve$String"];
+            if (!isFine) { [self unsupported:[String stringWithFormat:@"a block that C calls and that %@ a `%@`, other than numbers%@,", isFirst ? @"returns" : @"gets", t, isFirst ? @"" : @" and strings"] line:s.line]; }
+        }
+    }
+    for (String *x in s.contracts.contexts) {
+        BOOL found = NO; for (Param *p in s.params) { if ([p.name isEqualToString:x] && [p.typeName hasPrefix:@"^"]) { found = YES; } }
+        if (!found) { [self wrong:[String stringWithFormat:@"@context names `%@`, which is no block that this takes", x] line:s.line]; }
+    }
 }
 - (void)checkNotC:(Array<Sig *> *)sigs
 {
     for (Sig *s in sigs) {
+        if (s.contracts.contexts.count > 0) { [self wrong:@"@context is for the functions of C, in an `@interface` on `CLibrary` or `CObject`" line:s.line]; }
         if (s.contracts.symbol.length > 0 || s.contracts.link.length > 0) { [self wrong:@"@symbol is for the functions of C, in an `@interface` on `CLibrary` or `CObject`" line:s.line]; }
     }
 }
@@ -1050,7 +1076,6 @@
         }
         Sig *s = [self sig:c];
         if (!s.isMethod) { [self unsupported:@"a `+` method in a protocol" line:s.line]; }
-        for (Param *p in s.params) { if ([p.typeName hasPrefix:@"id "]) { [self unsupported:@"an `id<…>` in a method of a protocol" line:s.line]; } }
         for (Sig *o in all.sigs) { if ([o.selector isEqualToString:s.selector]) { [self wrong:[String stringWithFormat:@"`- %@` is twice in the protocol `%@`", s.selector, all.name] line:s.line note:[Files otherAt:o.line]]; } }
         if (isOptional) { NamePair o = [NamePair new]; o.first = s.selector; o.line = s.line; [m.optional addObject:o]; }
         [all.sigs addObject:s]; [self expect:@";"];

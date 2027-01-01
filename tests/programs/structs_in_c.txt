@@ -1,0 +1,219 @@
+# structs that C gets by their place
+== run 0 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+@interface Spec (More)
+- (BOOL)isSet;
+@end
+@implementation Spec (More)
+- (BOOL)isSet { return _seconds > 1000000; }
+@end
+@interface Times
++ (Spec)now;
++ (Spec)after:(Spec)given;
+@end
+@implementation Times
++ (Spec)now { Spec s; if ([Clock of:0 into:&s] != 0) { s.seconds = -1; } return s; }
++ (Spec)after:(Spec)given { Spec own = given; [Clock of:0 into:&own]; return own; }
+@end
+int main(void)
+{
+    Spec s = {5, 7}; int bad = [Clock of:0 into:&s];
+    Log(@"%d %d %d", bad, [s isSet] ? 1 : 0, s.rest >= 0 && s.rest < 1000000000 ? 1 : 0);
+    // a copy is its own, and what is put into it later is there
+    Spec before = s; s.seconds = 1; s.rest += 2; Log(@"%lld %d", s.seconds, [before isSet] ? 1 : 0);
+    s = before; Log(@"%d", [s isSet] ? 1 : 0);
+    // C refuses such a clock, and touches nothing
+    s = (Spec){3, 4}; Log(@"%d %lld %lld", [Clock of:99 into:&s] == 0 ? 1 : 0, s.seconds, s.rest);
+    int rounds = 0; while ([Clock of:0 into:&s] == 0) { rounds++; if (rounds == 3 || s.seconds < 9) { break; } } Log(@"%d", rounds);
+    Log(@"%d %d", [[Times now] isSet] ? 1 : 0, [[Times after:(Spec){1, 1}] isSet] ? 1 : 0);
+    Spec little = {0, 1000}; Log(@"%d", [Clock sleep:&little left:0]);
+    MutableArray<Spec> *all = [MutableArray array]; for (int i = 0; i < 3; i++) { [all addObject:(Spec){i, i}]; }
+    [Clock of:0 first:all count:all.count]; Log(@"%d %lld", [all[0] isSet] ? 1 : 0, all[2].seconds);
+    Array<int> *xs = @[1, 2]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Spec t = {x, 0}; [Clock of:0 into:&t]; Log(@"%d", [t isSet] ? x : 0); }];
+    return 0;
+}
+-- gives
+0 1 1
+1 1
+1
+0 3 4
+3
+1 1
+0
+1 2
+1
+2
+== run stops a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { MutableArray<Spec> *all = [MutableArray array]; [all addObject:(Spec){1, 1}]; [Clock of:0 first:all count:2]; return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { Spec s = {1, 2}; [Clock of:0 into:s]; return 0; }
+-- gives
+error: C gets the place of one `Spec` here: give `&x`, with a variable `Spec x`
+  --> @/a.wyv:11
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { MutableArray<Spec> *s = [MutableArray array]; [Clock of:0 into:s]; return 0; }
+-- gives
+error: C gets the place of one `Spec` here: give `&x`, with a variable `Spec x`
+  --> @/a.wyv:11
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { Spec s = {1, 2}; [Clock of:0 first:&s count:1]; return 0; }
+-- gives
+error: C gets an array here, and `&s` is the place of one variable: give an array
+  --> @/a.wyv:11
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { const Spec s = {1, 2}; [Clock of:0 into:&s]; return 0; }
+-- gives
+error: `s` is `const`, and has no place that C could be given
+  --> @/a.wyv:11
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { auto s = (Spec){1, 2}; [Clock of:0 into:&s]; return 0; }
+-- gives
+error: C gets the place of one `Spec` here, and `s` is no variable that is declared as `Spec s`
+  --> @/a.wyv:11
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+@interface K
++ (void)f:(Spec)s;
+@end
+@implementation K
++ (void)f:(Spec)s { [Clock of:0 into:&s]; }
+@end
+int main(void) { return 0; }
+-- gives
+error: `s` comes from outside of this method or block: for `&`, put it into a variable of its own first, `Spec own = s;`
+  --> @/a.wyv:15
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+int main(void) { Spec s = {1, 2}; Array<int> *xs = @[1]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { [Clock of:x into:&s]; }]; return 0; }
+-- gives
+error: `s` comes from outside of this method or block: for `&`, put it into a variable of its own first, `Spec own = s;`
+  --> @/a.wyv:11
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+typedef struct { String *name; int n; } Named;
+@interface Q : CLibrary
+@symbol("q")
++ (void)q:(Named *)x;
+@end
+int main(void) { return 0; }
+-- gives
+error: C cannot have `x` as it lies in memory: `name` is a string
+  --> @/a.wyv:14
+== check 1 a.wyv
+typedef struct { Int64 seconds; Int64 rest; } Spec;
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;
+@symbol("clock_gettime")
+@bounds(all: count)
++ (int)of:(int)which first:(Spec *)all count:(UInteger)count;
+@symbol("nanosleep")
++ (int)sleep:(const Spec *)time left:(UInteger)none;
+@end
+@layout(columns) typedef struct { float x, y; } Column;
+@interface Q : CLibrary
+@symbol("q")
++ (void)q:(Column *)x;
+@end
+int main(void) { return 0; }
+-- gives
+error: C cannot have `x` as it lies in memory: `Column` lies in columns
+  --> @/a.wyv:14

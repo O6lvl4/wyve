@@ -25,6 +25,11 @@
 - (Reach *)typesIn:(String *)name of:(Sig *)s;
 - (void)versions:(Sig *)s into:(MutableArray<Sig *> *)out;
 - (void)inPlace:(MutableArray<Sig *> *)sigs;
+- (void)openProtocols;
+- (void)findEqual:(String *)protocol;
+- (void)giveEqual:(Sig *)s of:(String *)protocol;
+- (BOOL)does:(String *)type keep:(String *)protocol;
++ (void)open:(Sig *)s;
 - (void)checkKeeps;
 - (void)keepMore;
 - (void)add:(Named *)q to:(Named *)n;
@@ -103,6 +108,62 @@
     MutableArray<Sig *> *all = [MutableArray array];
     for (Sig *s in sigs) { if ([Answers isGeneral:s]) { [self versions:s into:all]; } else { [all addObject:s]; } }
     [sigs removeAllObjects]; [sigs addObjectsFromArray:all];
+}
+- (BOOL)does:(String *)type keep:(String *)protocol { for (Four k in self.program.keeps) { if ([k.a isEqualToString:type] && [k.b isEqualToString:protocol]) { return YES; } } return NO; }
++ (void)open:(Sig *)s { for (Param *p in s.params) { if ([Answers isAny:p.typeName]) { p.typeName = [@"any$" stringByAppendingString:[Answers only:p.typeName]]; p.isPointer = YES; } } }
+/// An `id<Shape>` in a method that a protocol asks for. Who calls it through the protocol does not know which version to call, so there is only one, and what
+/// it gets is an object of which the protocol is known.
+- (void)openProtocols
+{
+    Flat *f = self.program;
+    for (Four a in f.anys) { if ([self protocol:a.a]) { [self findEqual:a.a]; } }
+    for (Named *q in f.protocols) {
+        for (Sig *s in q.sigs) {
+            if (![Answers isGeneral:s]) { continue; }
+            for (Param *p in s.params) {
+                if (![Answers isAny:p.typeName]) { continue; }
+                String *of = [Answers only:p.typeName]; if (![self protocol:of]) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", of] line:s.line]; return; }
+                for (Four k in f.keeps) {
+                    if ([k.b isEqualToString:of] && [f structNamed:k.a]) { [self.program unsupported:[String stringWithFormat:@"an `id<%@>` in a method of a protocol, where a struct is one, as `%@`,", of, k.a] line:s.line]; return; }
+                }
+                [f.anys addObject:(Four){.a = of, .line = s.line}];
+            }
+            for (Named *n in f.interfaces) { if ([self does:n.name keep:q.name]) { for (Sig *d in n.sigs) { if (d.isMethod && [d.selector isEqualToString:s.selector]) { [Answers open:d]; } } } }
+            for (Named *n in f.extensions) { if ([self does:n.name keep:q.name]) { for (Sig *d in n.sigs) { if (d.isMethod && [d.selector isEqualToString:s.selector]) { [Answers open:d]; } } } }
+            for (Named *n in f.implementations) { if ([self does:n.name keep:q.name]) { for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:s.selector]) { [Answers open:m.sig]; } } } }
+        }
+    }
+    for (Named *q in f.protocols) { for (Sig *s in q.sigs) { [Answers open:s]; } }
+    for (Named *q in f.protocols) { for (Sig *s in q.sigs) { if ([s.selector isEqualToString:@"isEqual:"] && s.params.count == 1 && [s.params[0].typeName hasPrefix:@"any$"]) { [self giveEqual:s of:q.name]; } } }
+}
+/// If a type of this protocol says of any other one whether it is equal, all can be asked, also where the protocol does not say so: the class of all objects does.
+- (void)findEqual:(String *)protocol
+{
+    Flat *f = self.program; Named *to = nil; Sig *found = nil;
+    for (Named *q in f.protocols) { if ([q.name isEqualToString:protocol]) { to = q; } } if (!to) { return; }
+    for (Sig *s in to.sigs) { if ([s.selector isEqualToString:@"isEqual:"]) { return; } }
+    for (Four k in f.keeps) { if ([k.b isEqualToString:protocol] && [f structNamed:k.a]) { return; } }
+    for (Named *n in f.implementations) {
+        if (![self does:n.name keep:protocol] || ![self heapNamed:n.name]) { continue; }
+        for (Method *m in n.methods) {
+            if (found || !m.sig.isMethod || ![m.sig.selector isEqualToString:@"isEqual:"] || m.sig.params.count != 1) { continue; }
+            String *t = m.sig.params[0].typeName; String *only = [Answers isAny:t] ? [Answers only:t] : @""; if ([only isEqualToString:protocol] || (only.length > 0 && [self does:protocol keep:only])) { found = m.sig; }
+        }
+    }
+    if (found) { [to.sigs addObject:[found copied]]; }
+}
+/// Every object can be asked `isEqual:`. One of a type that does not say what is equal is equal only to itself.
+- (void)giveEqual:(Sig *)s of:(String *)protocol
+{
+    Flat *f = self.program;
+    for (Named *c in f.heap) {
+        if (![self does:c.name keep:protocol]) { continue; }
+        Named *to = nil; BOOL has = NO;
+        for (Named *n in f.implementations) { if ([n.name isEqualToString:c.name]) { if (!to) { to = n; } for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:s.selector]) { has = YES; } } } }
+        Named *declared = [f interfaceNamed:c.name]; if (has || !to || !declared) { continue; }
+        Method *m = [[Method alloc] init]; m.sig = [s copied]; m.body = [MutableArray array]; [m.body addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Expr make:Equal of:[Ways variable:m.sig.params[0].name] and:[Ways variable:@"self"]]]];
+        [to.methods addObject:m]; if (![Answers like:s in:declared.sigs]) { [declared.sigs addObject:[s copied]]; }
+    }
 }
 /// Is there each protocol that something keeps, and can what keeps it be a value?
 - (void)checkKeeps
@@ -400,6 +461,7 @@
     [self allKnown]; if ([self failed]) { return; }
     if (f.protocols.count == 0) { if (f.keeps.count > 0) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", f.keeps[0].b] line:f.keeps[0].line]; } return; }
     [self whole]; if ([self failed]) { return; }
+    [self openProtocols]; if ([self failed]) { return; }
     [self allKept]; if ([self failed]) { return; }
     // one of `Engine` can be passed on as one of `Named`, if that is what `Engine` takes in
     MutableArray<Four> *more = [MutableArray array];

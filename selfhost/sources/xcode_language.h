@@ -75,6 +75,11 @@ typedef UInt64 UInteger;
 typedef bool BOOL;
 typedef struct { UInteger location; UInteger length; } Range;
 static inline Range MakeRange(UInteger location, UInteger length) { return (Range){location, length}; }
+UInteger MaxRange(Range range);
+BOOL LocationInRange(UInteger location, Range range);
+BOOL EqualRanges(Range one, Range other);
+Range UnionRange(Range one, Range other);
+Range IntersectionRange(Range one, Range other);
 typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex } Error;
 typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
@@ -90,6 +95,7 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define WYV_CONTRACT property(class, readonly) int WYV_JOIN(_wyv_contract_, __COUNTER__);
 #define effect(...) WYV_CONTRACT
 #define bounds(...) WYV_CONTRACT
+#define context(...) WYV_CONTRACT
 #define vectorize(...) WYV_CONTRACT
 #define limit(...) WYV_CONTRACT
 #define align(...) WYV_CONTRACT

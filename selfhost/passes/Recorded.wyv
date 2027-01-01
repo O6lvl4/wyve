@@ -77,6 +77,8 @@
 - (String *)named:(Stmt *)s rest:(Array<Stmt *> *)body from:(UInteger)from out:(MutableArray<Stmt *> *)out;
 - (BOOL)loop:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (BOOL)give:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+/// `@[…]` of planes and the like, which `out` gets, as a variable
+- (Expr *)written:(Expr *)e held:(String *)held line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (BOOL)plane:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (BOOL)assign:(Stmt *)s out:(MutableArray<Stmt *> *)out;
@@ -427,14 +429,18 @@
     if (s.kind != SetStmt || s.flag || ![e.name isEqualToString:@"#list"]) { return NO; }
     String *held = [self wholeName:s.name];
     if (held.length == 0) { return NO; }
-    String *rows = [self next:@"rows$"]; Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line];
-    [all.body addObject:[Stmt make:GrowingStmt type:held name:rows of:[Expr make:IntExpr number:e.parts.count] line:s.line]];
-    for (Expr *a in e.parts) {
-        Expr *one = [self made:held of:a line:s.line first:all.body];
-        [all.body addObject:[Stmt doing:[[Expr call:rows selector:@"addObject:"] with:one] line:s.line]];
-    }
-    [all.body addObject:[Stmt set:s.name to:[Ways variable:rows] line:s.line]]; [out addObject:all];
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line]; Expr *rows = [self written:e held:held line:s.line out:all.body];
+    [all.body addObject:[Stmt set:s.name to:rows line:s.line]]; [out addObject:all];
     return YES;
+}
+- (Expr *)written:(Expr *)e held:(String *)held line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *rows = [self next:@"rows$"]; [out addObject:[Stmt make:GrowingStmt type:held name:rows of:[Expr make:IntExpr number:e.parts.count] line:line]];
+    for (Expr *a in e.parts) {
+        Expr *one = [self made:held of:a line:line first:out];
+        [out addObject:[Stmt doing:[[Expr call:rows selector:@"addObject:"] with:one] line:line]];
+    }
+    return [Ways variable:rows];
 }
 - (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out
 {
@@ -466,9 +472,16 @@
 - (BOOL)plane:(Stmt *)s out:(MutableArray<Stmt *> *)out
 {
     Expr *at = s.exprs[0]; Expr *e = s.exprs[1]; Planes *p = [self planesIn:s.name];
-    if (![Recorded isInside:at] || !p) { return NO; }
-    UInteger ways = at.parts.count;
-    if (ways <= p.before) { return NO; }
+    if (!p) { return NO; }
+    UInteger ways = [Recorded isInside:at] ? at.parts.count : 1;
+    // `v[i].cubes = @[…]`
+    if (ways == p.before && [Ways isList:e] && !s.flag) {
+        Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line]; Expr *rows = [self written:e held:p.held line:s.line out:all.body];
+        Stmt *set = [Walk copy:s]; [set.exprs addObject:ways == 1 ? [self expression:at] : [self parts:at]]; [set.exprs addObject:rows];
+        [all.body addObject:set]; [out addObject:all];
+        return YES;
+    }
+    if (![Recorded isInside:at] || ways <= p.before) { return NO; }
     MutableArray<Stmt *> *first = [MutableArray array]; Stmt *new = [Walk copy:s]; [new.exprs addObject:[self parts:at]];
     if (ways == p.before + 1) { [new.exprs addObject:[self made:p.held of:e line:s.line first:first]]; }
     else {
