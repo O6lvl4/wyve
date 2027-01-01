@@ -1,6 +1,7 @@
 // The text of a module for LLVM: its definitions, and what they need of the parts of the language that are written in LLVM's own words. Does what the
 // second half of `emit.rt` does, for a program that no optimizer has seen. There is always a system here: no WebAssembly, and no bare processor.
 
+#import "Reaching.wyv"
 #import "SourceTexts.wyv"
 #import "Lexer.wyv"
 #import "Tree.wyv"
@@ -156,6 +157,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (BOOL)is:(String *)mark at:(UInteger)i in:(String *)text;
 /// Where `mark` is in `text` from `from` on, or how long that is
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from;
+/// The function `symbol`, which reads or writes a number of an object, made from the one in `heap.ll` for any place
++ (String *)own:(String *)symbol from:(String *)text;
 @end
 @implementation Around
 + (String *)few:(String *)text x86:(BOOL)x86
@@ -201,6 +204,16 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (i + mark.length > text.length) { return NO; }
     for (UInteger k = 0; k < mark.length; k++) { if (text[i + k] != mark[k]) { return NO; } }
     return YES;
+}
++ (String *)own:(String *)symbol from:(String *)text
+{
+    String *head = [String stringWithFormat:@"@%@(", [symbol stringByReplacingOccurrencesOfString:@"Own" withString:@""]]; UInteger from = [Around find:head in:text from:0]; if (from >= text.length) { return @""; }
+    while (from > 0 && text[from - 1] != '\n') { from -= 1; }
+    UInteger to = [Around find:@"\n}\n" in:text from:from]; String *f = [[text substringToIndex:to + 3] substringFromIndex:from];
+    f = [f stringByReplacingOccurrencesOfString:head withString:[String stringWithFormat:@"@%@(", symbol]]; String *kind = [Emitted kindOfOwn];
+    MutableString *s = [MutableString string];
+    for (String *l in [f componentsSeparatedByString:@"\n"]) { BOOL goes = [l hasPrefix:@"  store "] || [l containsString:@" = load "]; [s appendString:@"\n"]; [s appendString:l]; if (goes) { [s appendString:kind]; } }
+    return [s copy];
 }
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from
 {
@@ -536,7 +549,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @implementation Assembled
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources
 {
-    Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
+    [Reaching mark:all]; Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
     a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
 }
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
@@ -699,6 +712,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
         if (says && trap < t.length) { t = [String stringWithFormat:@"%@call void @wyve_heap_nothing(i32 0)%@", [t substringToIndex:trap], [t substringFromIndex:trap + 22]]; }
         [self add:t];
+        for (String *x in self.names.names) { if (([x hasPrefix:@"Wyve$Heap_readOwn"] || [x hasPrefix:@"Wyve$Heap_writeOwn"]) && [self has:x]) { [self add:[Around own:x from:t]]; } }
         if (says) {
             // a program that prints nothing has nothing to bring out first
             String *n = [self source:@"heap_nothing.ll"]; if (!q.prints) { n = [[n stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""] stringByReplacingOccurrencesOfString:@"call void @wyve_stop()" withString:@"call void @llvm.trap()"]; }

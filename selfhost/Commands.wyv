@@ -155,7 +155,7 @@
 }
 + (int)startWith:(Array<String *> *)all
 {
-    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.8.1"); return 0; } }
+    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.9.0"); return 0; } }
     if (all.count == 2) { if ([all[1] isEqualToString:@"fetch"]) { return [Shelf fetch]; } }
     if (all.count > 2) { if ([all[1] isEqualToString:@"bind"]) { return [Commands bind:all]; } }
     if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"add"]) { return [Shelf add:all[2] version:all.count == 4 ? all[3] : @""]; } }
@@ -350,7 +350,7 @@
     // a smaller number is for tests: with 1, every function is a piece
     t.weight = total / 64 > 1500 ? total / 64 : 1500; Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return nil; }
-    if (self.isQuick) { [b improveOnce]; } else { [b improve:t.how]; } return [b pieces:t sources:[Host sources] file:self.path];
+    if (self.isQuick) { [b improveOnce]; } else { [b improve:t]; } return [b pieces:t sources:[Host sources] file:self.path];
 }
 - (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run
 {
@@ -633,7 +633,7 @@
 + (BOOL)waits:(Flat *)p { return p.interrupts.count > 0; }
 - (int)buildFile:(Judged *)r
 {
-    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; if (b.why.length == 0) { [b improve:t.how]; }
+    Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; if (b.why.length == 0) { [b improve:t]; }
     Sheet *sheet = [[Sheet alloc] init]; if (b.why.length == 0) { if (![sheet open:self.to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; } }
     if (b.why.length == 0) { [b whole:t assembled:[Assembled of:b.all sources:[Host sources]] hasMain:self.isProgram && [self hasMain:r] isQuiet:NO file:self.path to:sheet]; }
     BOOL ok = [sheet close]; if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return 1; }
@@ -645,7 +645,7 @@
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return 1; }
     // the program as it was checked is done with
     BOOL isMain = self.isProgram && [self hasMain:r]; r.checked = nil;
-    [b improve:t.how]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; Sheet *to = [[Sheet alloc] init]; to.parts = [MutableArray array]; BOOL ok = [to open:self.to];
+    [b improve:t]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; Sheet *to = [[Sheet alloc] init]; to.parts = [MutableArray array]; BOOL ok = [to open:self.to];
     if (ok) { [b whole:t assembled:a hasMain:isMain isQuiet:NO file:self.path to:to]; ok = [to close]; }
     if (!ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return 1; }
@@ -662,7 +662,7 @@
         // without any vectors, eight rounds at once are only more work
         for (Emittable *d in b.all) { if (d.made) { d.made.inLanes = NO; } }
     }
-    [b improve:t.how alone:isWasm || self.isBare]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; a.isWasm = isWasm; a.isBare = self.isBare; a.isThumb = isThumb; a.isRiscV = isRiscV; a.emitted.isAlone = isWasm || self.isBare;
+    [b improve:t alone:isWasm || self.isBare]; Assembled *a = [Assembled of:b.all sources:[Host sources]]; a.isWasm = isWasm; a.isBare = self.isBare; a.isThumb = isThumb; a.isRiscV = isRiscV; a.emitted.isAlone = isWasm || self.isBare;
     String *text = [b whole:t assembled:a hasMain:(isWasm || self.isBare || self.isProgram) && [self hasMain:r] isQuiet:self.isBare file:self.path];
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
     if (self.isBare) { return [self bareText:r assembled:a text:text]; }
