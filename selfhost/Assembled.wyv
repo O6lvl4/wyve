@@ -592,9 +592,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
         // large arrays that grow get places of their own, which go with the pool. Not where tasks change pools, nor without a system that gives memory late
         BOOL places = moves && !self.isBare && ![self has:@"wyve_async_pool_swap"];
-        if (places) {
-            // of two libraries in one program each has its own: one that makes no large arrays would leave the places of the other
-            t = [t stringByReplacingOccurrencesOfString:@"define weak_odr void @wyve_pool_close(" withString:@"define internal void @wyve_pool_close("];
+        // where there is one module only, nobody else has such places
+        BOOL leaves = places || (!self.isWasm && !self.isBare && ![self has:@"wyve_async_pool_swap"]);
+        if (leaves) {
             t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"];
         }
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
@@ -605,6 +605,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             if (self.isWasm || self.isBare) { move = [move stringByReplacingOccurrencesOfString:@"%times = shl i64 %up, 2" withString:@"%times = shl i64 %up, 0"]; }
             [self add:places ? [self placed:move] : move];
         }
+        if (leaves) { [self add:[self source:@"pool_leave.ll"]]; }
         if (places) { [self add:[self places]]; }
         if (keeps) { String *k = [self source:@"pool_keep.ll"]; [self add:places ? [Assembled held:k] : k]; }
         if (left) { [self add:[self source:@"pool_left.ll"]]; }
