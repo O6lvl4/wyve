@@ -117,6 +117,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (Result<JSON *> *)partFrom:(UInteger)a number:(UInteger)k forKey:(String *)key;
 // these bytes are a whole number without a point
 + (BOOL)isWhole:(String *)s from:(UInteger)a to:(UInteger)b;
+// `true`, `false` and `null` by their first letter, and what they stand for
++ (String *)word:(Byte)c;
++ (JSON *)ofWord:(Byte)c;
 + (JSON *)numberIn:(String *)s from:(UInteger)a to:(UInteger)b;
 + (Result<JSON *> *)JSONWithString:(String *)text;
 + (JSONError)errorInString:(String *)text;
@@ -290,6 +293,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 + (JSON *)newObject { return [JSON newOf:JSONTypeObject]; }
 + (JSON *)valueWithString:(String *)s { JSON *v = [[JSON alloc] init]; v.type = JSONTypeString; v.text = s; return v; }
 + (JSON *)valueWithInteger:(Integer)n { JSON *v = [[JSON alloc] init]; v.type = JSONTypeNumber; Int64 m = (Int64)n; if (m > -1000000000000000000 && m < 1000000000000000000) { v.truth = m < 0; v.number = (UInt64)(m < 0 ? -m : m); } else { v.text = [String stringWithFormat:@"%zd", n]; } return v; }
++ (String *)word:(Byte)c { return c == 't' ? @"true" : c == 'f' ? @"false" : c == 'n' ? @"null" : @""; }
++ (JSON *)ofWord:(Byte)c { JSON *v = [JSON null]; if (c != 'n') { v.type = JSONTypeBool; v.truth = c == 't'; } return v; }
 + (BOOL)isWhole:(String *)s from:(UInteger)a to:(UInteger)b
 {
     UInteger i = a; if (i < b && s[i] == '-') { i += 1; if (i < b && s[i] == '0') { return NO; } }
@@ -516,9 +521,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (self.type != JSONTypeObject) { return [Result error:WrongType]; }
     Wyve$JSONPlace at = [self seek:key]; if (at.how == 2) { return [self openedForKey:key]; } if (at.how == 0) { return [Result error:NotFound]; }
     JSONWhole *whole = self.inside.whole; Byte c = [whole at:at.from]; if (c == '{' || c == '[') { return [self partFrom:at.from number:at.number forKey:key]; }
-    if (c == 't') { return [Result value:[JSON valueWithBool:YES]]; }
-    if (c == 'f') { return [Result value:[JSON valueWithBool:NO]]; }
-    if (c == 'n') { return [Result value:[JSON null]]; }
+    if (c == 't' || c == 'f' || c == 'n') { return [Result value:[JSON ofWord:c]]; }
     if (c == '"') { return [Result value:[JSON valueWithString:[whole from:at.from + 1 to:at.to - 1]]]; }
     String *s = [whole from:at.from to:at.to]; return [Result value:[JSON numberIn:s from:0 to:s.length]];
 }
@@ -712,9 +715,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
             [whole.table addObject:0]; [whole.table addObject:0]; i += 1; continue;
         }
         want = 4;
-        if (c == 't') { if (i + 4 > n || b[i + 1] != 'r' || b[i + 2] != 'u' || b[i + 3] != 'e') { return NO; } i += 4; continue; }
-        if (c == 'n') { if (i + 4 > n || b[i + 1] != 'u' || b[i + 2] != 'l' || b[i + 3] != 'l') { return NO; } i += 4; continue; }
-        if (c == 'f') { if (i + 5 > n || b[i + 1] != 'a' || b[i + 2] != 'l' || b[i + 3] != 's' || b[i + 4] != 'e') { return NO; } i += 5; continue; }
+        String *w = [JSON word:c]; if (w.length > 0) { for (UInteger j = 0; j < w.length; j++) { if (i + j >= n || b[i + j] != w[j]) { return NO; } } i += w.length; continue; }
         if (c == '-') { i += 1; }
         UInteger first = i; while (i < n && b[i] >= '0' && b[i] <= '9') { i += 1; }
         if (i == first || (i > first + 1 && b[first] == '0')) { return NO; }
@@ -760,9 +761,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (c == '[') { return [self elements:s into:[JSON array] depth:depth]; }
     if (c == '"') { return [JSON valueWithString:[self string:s]]; }
     if (c == '-' || (c >= '0' && c <= '9')) { return [self number:s]; }
-    if (c == 't') { return [self word:@"true" in:s as:[JSON valueWithBool:YES]]; }
-    if (c == 'f') { return [self word:@"false" in:s as:[JSON valueWithBool:NO]]; }
-    if (c == 'n') { return [self word:@"null" in:s as:[JSON null]]; }
+    String *w = [JSON word:c]; if (w.length > 0) { return [self word:w in:s as:[JSON ofWord:c]]; }
     return [self wrong:@"a value is expected here"];
 }
 - (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(MutableArray<JSON *> *)out
