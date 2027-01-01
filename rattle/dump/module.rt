@@ -58,7 +58,7 @@ pub fn written(folder: &str, n: usize, path: &str) {
     // with the last check: what that refuses is never written for LLVM
     let Ok(p) = p.checked_here() else { return };
     let how = [Asking::Small, Asking::Pairs, Asking::Plain, Asking::Under, Asking::Many][n % 5];
-    let p = if n % 7 < 5 { wyve::opt::best(&p, how) } else { p };
+    let p = if n % 7 < 5 { wyve::opt::best(&p, how, n % 2 == 1 && n % 5 != 3) } else { p };
     let scatter = [Scatter::Free, Scatter::One, Scatter::Four][n % 3];
     let on = Machine { sme: n % 6 == 4, x86: n % 2 == 1, masked: n % 5 == 3, full: n % 4 == 3, asking: Asking::Plain, scatter, mac: n % 5 < 2, bare: false, wasm: false, thumb: false, riscv: false };
     let (full, many) = ([1_000_000, 400, 3000][n % 7 % 3], [1, 4, 2][n % 11 % 3]);
