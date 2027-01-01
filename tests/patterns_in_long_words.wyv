@@ -1,0 +1,13 @@
+// A word of many letters that the pattern takes, and then no digit: the search goes over it once, and not from each of its letters again
+int main(void)
+{
+    MutableString *text = [MutableString string]; for (int i = 0; i < 100000; i++) { [text appendString:@"ab"]; }
+    [text appendString:@" ab1 \"c\\n\" x22y3"];
+    for (String *p in @[@"[a-z]+[0-9]+", @"[a-z]+[0-9]", @"\"[^\"]*\"", @"[^ ]+ab1", @"[a-z]+(?=[0-9])", @"a+b+1", @"([a-z]+)[0-9]"]) {
+        Result<RegularExpression *> *r = [RegularExpression regularExpressionWithPattern:p]; if (!r.ok) { return 1; }
+        Result<RegularExpressionMatches *> *all = [r.value matchesInString:text]; if (!all.ok) { Log(@"%@: too complex", p); continue; }
+        MutableString *out = [MutableString string]; for (RegularExpressionMatch *m in all.value.matches) { [out appendFormat:@" %@", [m substringAtIndex:0]]; }
+        Log(@"%@:%@", p, out);
+    }
+    return 0;
+}
