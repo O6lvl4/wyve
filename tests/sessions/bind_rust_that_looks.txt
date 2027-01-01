@@ -1,0 +1,163 @@
+# structs of Rust that look into something else
+== what is looked into stays as long
+>> api.rs
+use std::borrow::Cow;
+use std::sync::atomic::{AtomicI32, Ordering};
+static ALIVE: AtomicI32 = AtomicI32::new(0);
+
+/// A text, which is no `Clone`
+pub struct Page { text: String }
+/// A word of a page
+#[derive(Clone, Copy)]
+pub struct Word<'a> { s: &'a str, pub at: usize }
+pub struct Words<'p, 'n> { page: &'p Page, not: &'n str, at: usize }
+pub struct Both<'a, 'b: 'a> { a: &'a str, b: &'b str }
+pub struct Pen<'a> { all: Vec<&'a str> }
+pub struct Any<'a, T> { x: &'a T }
+pub struct Never { s: &'static str }
+pub trait Mark { fn mark(&self) -> String; }
+impl<'a> Mark for &'a str { fn mark(&self) -> String { format!("<{self}>") } }
+impl Mark for i32 { fn mark(&self) -> String { format!("<{self}>") } }
+
+impl Drop for Page { fn drop(&mut self) { ALIVE.fetch_sub(1, Ordering::SeqCst); self.text.clear(); self.text.push_str("gone"); } }
+impl Page {
+    pub fn new(text: &str) -> Page { ALIVE.fetch_add(1, Ordering::SeqCst); Page { text: text.to_string() } }
+    pub fn words<'p, 'n>(&'p self, not: &'n str) -> Words<'p, 'n> { Words { page: self, not, at: 0 } }
+    pub fn first(&self) -> Option<Word<'_>> { self.words("").next() }
+    pub fn longest<'t>(&self, other: &'t str) -> Word<'t> { Word { s: other.split(' ').max_by_key(|w| w.len()).unwrap_or(""), at: 0 } }
+    pub fn checked<'t>(&self, other: &'t str) -> Result<Word<'t>, String> { if other.is_empty() { Err("nothing in it".into()) } else { Ok(self.longest(other)) } }
+    pub fn set(&mut self, text: &str) { self.text = text.to_string() }
+    pub fn cut(&mut self) -> Word<'_> { self.text.truncate(3); Word { s: &self.text, at: 0 } }
+    pub fn len(&self) -> usize { self.text.len() }
+    pub fn plain(&self) -> Cow<'_, str> { Cow::Borrowed(&self.text) }
+    pub fn marked<M: Mark>(&self, m: M) -> String { m.mark() + &self.text }
+    pub fn with<'t>(&self, other: &'t Page) -> Word<'t> { Word { s: &other.text, at: 0 } }
+}
+impl<'a> Word<'a> {
+    pub fn new(s: &'a str) -> Self { Word { s, at: 7 } }
+    pub fn text(&self) -> &'a str { self.s }
+    pub fn start(self, n: usize) -> Word<'a> { Word { s: &self.s[..n], at: self.at } }
+    pub fn rest(&self) -> Option<Word<'a>> { self.s.get(1..).filter(|s| !s.is_empty()).map(|s| Word { s, at: self.at + 1 }) }
+}
+impl<'p, 'n> Iterator for Words<'p, 'n> {
+    type Item = Word<'p>;
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let left = &self.page.text[self.at..]; if left.is_empty() { return None; }
+            let end = left.find(' ').unwrap_or(left.len()); let w = Word { s: &left[..end], at: self.at }; self.at += end + usize::from(end < left.len());
+            if w.s == "panic" { panic!("a word that is none"); } if w.s != self.not { return Some(w); }
+        }
+    }
+}
+impl<'a> Pen<'a> {
+    pub fn new() -> Pen<'a> { Pen { all: vec![] } }
+    pub fn add(&mut self, s: &'a str) { self.all.push(s) }
+    pub fn joined(&self, with: &str) -> String { self.all.join(with) }
+}
+impl<'a, 'b: 'a> Both<'a, 'b> { pub fn new(a: &'a str, b: &'b str) -> Self { Both { a, b } } pub fn both(&self) -> String { format!("{}{}", self.a, self.b) } }
+impl Never { pub fn new(s: &'static str) -> Never { Never { s } } pub fn s(&self) -> &'static str { self.s } }
+impl Word<'static> { pub fn lasting(&self) -> String { self.s.into() } }
+pub fn keep<T>(x: T) -> T where T: Into<String> + 'static { x }
+pub fn numbers<'x>(xs: &'x [i32]) -> Most<'x> { Most { xs } }
+pub struct Most<'x> { xs: &'x [i32] }
+impl Most<'_> { pub fn top(&self) -> Option<i32> { self.xs.iter().copied().max() } }
+pub fn alive() -> i32 { ALIVE.load(Ordering::SeqCst) }
+>> lib.rs
+mod api;
+mod sound;
+>> use.wyv
+#import "sound.wyv"
+@interface Show
++ (void)all;
+@end
+@implementation Show
++ (void)all
+{
+    Page *p = [Page withText:@"one two and three and four"]; Words *ws = [p words:[String stringWithFormat:@"%@", @"and"]];
+    while (YES) { Word *w = [ws next]; if (!w) { break; } Word *r = [w rest]; if (r) { Log(@"%lu %@ %lu %@", [w at], [w text], [r at], [r text]); } }
+    Word *l = [p longest:[String stringWithFormat:@"a long%@ text %d", @"er", 5]]; for (int i = 0; i < 100; i++) { String *other = [String stringWithFormat:@"another text here %d", i]; if (other.length == 0) { Log(@"no"); } }
+    Word *s = [l start:4]; Log(@"%@ %@", [l text], [s text]);
+    Word *no = [p checked:@""]; if (!no) { Log(@"none: %@", [Sound error]); }
+    Word *made = [Word withS:[String stringWithFormat:@"made %d", 1]]; Log(@"%@ %lu", [made text], [made at]);
+    Word *f = [p first]; if (f) { Log(@"%@", [f text]); } Log(@"%@ | %@", [p plain], [p marked:@"m"]);
+    Both *b = [Both withA:@"x" b:@"y"]; Log(@"%@", [b both]);
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; [xs addObject:9]; Most *m = [Sound numbers:xs count:xs.count]; xs[1] = 0; IntValue *t = [m top]; if (t) { Log(@"%d", [t value]); }
+    Page *q = [Page withText:@"a panic b"]; [q set:@"b panic c"]; Words *bad = [q words:@""]; Word *one = [bad next]; Word *two = [bad next]; if (one && !two) { Log(@"%@, then: %@", [one text], [Sound error]); }
+    Log(@"%d alive", [Sound alive]);
+}
+@end
+int main(int argc, char **argv)
+{
+    if (argc > 1) { Page *p = [Page withText:@"a b"]; Words *w = [p words:@""]; [p set:@"gone"]; Word *x = [w next]; if (x) { Log(@"%@", [x text]); } return 0; }
+    [Show all]; Log(@"%d alive", [Sound alive]); return 0;
+}
+>> want.txt
+0 one 1 ne
+4 two 5 wo
+12 three 13 hree
+22 four 23 our
+longer long
+none: nothing in it
+made 1 7
+one
+one two and three and four | <m>one two and three and four
+xy
+9
+b, then: a word that is none
+2 alive
+0 alive
+wyve: Rust in `Page::set`: it changes something that another object looks into
+$ wyvec bind api.rs --link sound --in crate::api -o sound.wyv && wyvec check sound.wyv
+ok: 0 kernel(s), contracts verified
+$ if command -v rustc >/dev/null; then rustc --edition 2021 --crate-type staticlib --crate-name sound -D warnings -A dead_code lib.rs 2>err || cat err; LIBRARY_PATH=. wyvec exe use.wyv -o use && { ./use 2>err; ./use x 2>&1 >/dev/null | grep wyve:; } | diff want.txt - && echo same; else echo same; fi
+same
+$ sed -n '/^@interface/p; /^[-+] /p; /^\/\/ Left/,$p' sound.wyv
+@interface Page : CObject
+- (void)dealloc;
++ (Page *)withText:(String *)text;
+- (Words *)words:(String *)not;
+- (Word *)first;
+- (Word *)longest:(String *)other;
+- (Word *)checked:(String *)other;
+- (void)set:(String *)text;
+- (UInteger)len;
+- (String *)plain;
+- (String *)marked:(String *)m;
+@interface Word : CObject
+- (void)dealloc;
+- (UInteger)at;
+- (void)setAt:(UInteger)x;
++ (Word *)withS:(String *)s;
+- (String *)text;
+- (Word *)start:(UInteger)n;
+- (Word *)rest;
+@interface Words : CObject
+- (void)dealloc;
+- (Word *)next;
+@interface Both : CObject
+- (void)dealloc;
++ (Both *)withA:(String *)a b:(String *)b;
+- (String *)both;
+@interface Pen : CObject
+- (void)dealloc;
++ (Pen *)make;
+- (String *)joined:(String *)with;
+@interface Never : CObject
+- (void)dealloc;
+- (String *)s;
+@interface Most : CObject
+- (void)dealloc;
+- (IntValue *)top;
+@interface IntValue : CObject
+- (void)dealloc;
+- (int)value;
+@interface Sound : CLibrary
++ (String *)error;
++ (Most *)numbers:(const int *)xs count:(UInteger)xsCount;
++ (int)alive;
+// Left out:
+//     Page::cut: what it gives looks into the `Page`, and may change it
+//     Page::with: what it gives looks into `other`, which may change or be closed before
+//     Pen::add: it may keep what it gets, which can be gone by then
+//     Never::new: what it gets has to stay for ever, `'static`
+//     keep: what it gets has to stay for ever, `'static`

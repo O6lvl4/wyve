@@ -35,6 +35,8 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @property (copy) String *name;
 @property (copy) String *said;
 @property (strong) TypeOfCpp *type;
+/// Only of Rust: the lifetimes in its type, each with a space on both sides
+@property (copy) String *lives;
 @property BOOL hasDefault;
 @end
 @implementation ParamOfCpp
@@ -60,11 +62,19 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 /// How many of the parameters go along: one that has defaults is there twice
 @property UInteger many;
 @property (copy) String *selector;
+/// Only of Rust: the lifetimes in what it gives, that of `self`, and those that it declares itself
+@property (copy) String *lives;
+@property (copy) String *mine;
+@property (copy) String *known;
+/// Does it say that one lifetime is longer than another?
+@property BOOL isBound;
+/// The types that it is for, and after each what it asks of that
+@property (strong) MutableArray<String *> *asks;
 - (instancetype)init;
 - (FunctionOfCpp *)with:(UInteger)many;
 @end
 @implementation FunctionOfCpp
-- (instancetype)init { self.name = @""; self.about = @""; self.of = @""; self.scope = @""; self.said = @""; self.why = @""; self.field = @""; self.selector = @""; self.params = [MutableArray array]; return self; }
+- (instancetype)init { self.name = @""; self.about = @""; self.of = @""; self.scope = @""; self.said = @""; self.why = @""; self.field = @""; self.selector = @""; self.params = [MutableArray array]; self.lives = @""; self.mine = @""; self.known = @""; self.asks = [MutableArray array]; return self; }
 - (FunctionOfCpp *)with:(UInteger)many
 {
     FunctionOfCpp *f = [[FunctionOfCpp alloc] init]; f.name = self.name; f.about = self.about; f.of = self.of; f.scope = self.scope; f.said = self.said; f.gives = self.gives; f.makes = self.makes;
@@ -86,6 +96,10 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @property (strong) TypeOfCpp *element;
 @property (copy) String *why;
 @property BOOL isUsed;
+/// Only of Rust: how many lifetimes it has. With one it looks into something else
+@property UInteger lives;
+/// Only of Rust: what it gives may look into it, so it stays until that is closed as well
+@property BOOL isShared;
 - (instancetype)init;
 @end
 @implementation ClassOfCpp
@@ -455,7 +469,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
     Array<String *> *parts = [full componentsSeparatedByString:@"::"]; UInteger from = parts.count > 1 ? 1 : 0; MutableString *s = [MutableString string];
     for (UInteger i = from; i < parts.count; i++) { [s appendString:[CHeader camelKept:parts[i]]]; }
     String *own = [s copy]; BOOL isTaken = [Names isCore:own] || [Names isHelper:own] || [@[@"Error", @"Result", @"Data", @"Range", @"Environment", @"Random", @"Date", @"JSON", @"Regex", @"CharacterSet", @"Predicate", @"PriorityQueue", @"FileManager", @"Library"] containsObject:own] || [own isEqualToString:self.library];
-    if (isTaken) { own = [(parts.count > 1 ? [CHeader camelKept:parts[0]] : @"Cpp") stringByAppendingString:own]; }
+    if (isTaken) { own = [(parts.count > 1 ? [CHeader camelKept:parts[0]] : [self.speaks isEqualToString:@"Rust"] ? @"Rust" : @"Cpp") stringByAppendingString:own]; }
     String *name = own; UInteger n = 2; BOOL isFree = NO;
     while (!isFree) { isFree = YES; for (ClassOfCpp *c in self.classList) { if ([c.here isEqualToString:name]) { isFree = NO; } } if (!isFree) { name = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } }
     return name;
