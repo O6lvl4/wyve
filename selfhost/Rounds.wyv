@@ -80,7 +80,10 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 + (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
 /// Eight rounds after the question whether the numbers are small, where eight are left; `nil` if that is not faster
 - (Code *)sureEight:(Array<Code *> *)b while:(Val *)c numbers:(Array<String *> *)l;
+/// The `int`s that get a value by several checks in a row
 + (void)ints:(Code *)c into:(MutableArray<String *> *)out;
+/// Is the `int` `x` set to a small number that is written there, in some way through `b`?
++ (BOOL)isReset:(String *)x in:(Array<Code *> *)b;
 /// The same for `int`, four rounds: what is below 2^16 has room for four more digits. In place of a round where four are left
 + (Code *)sureFour:(Array<Code *> *)b while:(Val *)c slow:(Array<Code *> *)slow;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known;
@@ -328,6 +331,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     MutableArray<String *> *l = [MutableArray array];
     for (Code *x in b) { [Rounds ints:x into:l]; }
     if (l.count == 0 || l.count > 3) { return nil; }
+    // one that never starts again is mostly large, and the question is asked for nothing: loops of that kind took up to 1.2 times as long
+    for (String *x in l) { if (![Rounds isReset:x in:b]) { return nil; } }
     Learnt *known = [Learnt all:l type:IntNumber in:[Spans from:[Edges minus:(UInt64)1 << 16] to:[Edges of:((UInt64)1 << 16) - 1]]];
     MutableArray<Code *> *four = [Rounds sure:4 of:b while:c known:known];
     if (![Spans isClear:four on:l]) { return nil; }
@@ -339,7 +344,14 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     Val *small = [Val compare:Int64Number with:Equal of:[Facts long:ShiftRight of:all and:[Val lit:Int64Number bits:17]] and:[Val lit:Int64Number bits:0]];
     return [Rounds when:[Rounds left:c atLeast:4] then:@[[Rounds when:small then:four otherwise:slow]] otherwise:slow];
 }
-/// The `int`s that get a value by several checks in a row
++ (BOOL)isReset:(String *)x in:(Array<Code *> *)b
+{
+    for (Code *c in b) {
+        if (c.kind == IfCode) { if ([Rounds isReset:x in:c.body] || [Rounds isReset:x in:c.otherwise]) { return YES; } }
+        if (c.kind == SetCode && c.type == IntNumber && [c.name isEqualToString:x]) { Val *v = c.values[0]; if (v.kind == LitVal && v.bits < 65536) { return YES; } }
+    }
+    return NO;
+}
 + (void)ints:(Code *)c into:(MutableArray<String *> *)out
 {
     if (c.kind == IfCode) { for (Code *x in c.body) { [Rounds ints:x into:out]; } for (Code *x in c.otherwise) { [Rounds ints:x into:out]; } }
