@@ -10,19 +10,23 @@ jobs:
       matrix:
         include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "21216c5267848bffb6958458ce90cd7c5c1ef523"}
+        with: {ref: "2a1741a43deb3aed06b972bd45598d46d77f368b"}
       - uses: actions/checkout@v4
-        with: {ref: "4fcf76575e9fe1d5084de3806b7890e66ad772ce", path: tool}
+        with: {ref: "1f2378ab4f5bff3979db58e93bbd34cab264de5d", path: tool}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -5; W=$PWD/build/wyvec
-          sed -i "s/^const UInteger width = 6;/const UInteger width = 3;/" tests/scripts/programs.wyv
-          $W exe tests/scripts/programs.wyv -o programs; $W exe tool/tests/scripts/watched.wyv -o watched
-          ls tests/programs | grep -E 'task|wait|pool' | sed 's/^/Z there is /'
-          (cd tool && $W exe tests/scripts/sessions.wyv -o sessions && ./sessions $W watched 2>&1 | head -c 1500 | sed 's/^/Z mistakes put in: /')
+          sed -i "s/^const UInteger together = 4;/const UInteger together = 2;/" tests/scripts/sessions.wyv
+          $W exe tests/scripts/sessions.wyv -o sessions; $W exe tool/tests/scripts/watched.wyv -o watched
+          ./sessions $W > plain 2>&1; echo "Z plain: exit $?, $(tail -1 plain | cut -c1-150)"; grep -hE '^[a-z_0-9]+\.txt: == ' plain | sort -u | cut -c1-150 | sed 's/^/Z plain differs: /'
           export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tool/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
-          for h in "" 1; do export WATCHED_HUNGRY=$h; for n in tasks wait pools; do ./programs $W $n > o 2>&1; echo "Z hungry=$h $n: exit $? $(tail -1 o | cut -c1-160) reports: $(grep -cE 'ERROR: Addr|watched heap|watched pools' o)"; grep -hE '^[a-z_0-9]+\.txt: == |ERROR: Addr|watched (heap|pools)' o | cut -c1-200 | sed 's/^/Z    /'; done; done
+          timeout 1200 ./sessions $W > seen 2>&1; echo "Z watched: exit $?, $(tail -1 seen | cut -c1-150)"; head -c 400 seen | sed 's/^/Z begins: /'; echo
+          grep -hE '^[a-z_0-9]+\.txt' seen | sort -u | cut -c1-150 | sed 's/^/Z differs: /'
+          grep -hE 'ERROR: Addr|watched (heap|pools)|undefined reference|SUMMARY' seen | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-220 | sort | uniq -c | sort -rn | head -30 | sed 's/^/Z /'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "seen-${{ matrix.arch }}", path: seen}
