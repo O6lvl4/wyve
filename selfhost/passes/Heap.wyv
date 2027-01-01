@@ -1507,6 +1507,8 @@
 - (Sig *)called:(String *)to selector:(String *)selector
 {
     self.unclear = NO;
+    // a type of the library, which may come later: a method of the program with the same name is not meant
+    if ([to hasPrefix:@"Wyve$"]) { return [self declared:to selector:selector isMethod:NO]; }
     if (to.length > 0) {
         String *t = [self structOf:to];
         if (t.length > 0) { Sig *s = [self declared:t selector:selector isMethod:YES]; if (s) { return s; } }

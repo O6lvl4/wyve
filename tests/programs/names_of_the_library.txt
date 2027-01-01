@@ -1,45 +1,45 @@
-# names of the library
+# Methods of the program with the names of some that the library calls: `close:` of a file, `waitFor:` of a task
 == run 0 a.wyv
-@interface Arguments : Object
-@property int n;
+@interface Box : Object
+@property int k;
 @end
-@implementation Arguments
+@implementation Box
 @end
-@interface Folders : Object
-@property int n;
+@interface Door
++ (int)close:(Box *)b;
++ (int)openToRead:(Box *)b;
++ (int)drop:(Box *)b;
++ (int)leftIn:(Box *)b;
 @end
-@implementation Folders
+@implementation Door
++ (int)close:(Box *)b { return b.k; }
++ (int)openToRead:(Box *)b { return b.k + 1; }
++ (int)drop:(Box *)b { return b.k + 2; }
++ (int)leftIn:(Box *)b { return b.k + 3; }
 @end
-@interface Sets : Object
-@property int n;
-@end
-@implementation Sets
-@end
-@interface MutableStrings : Object
-@property int n;
-@end
-@implementation MutableStrings
-@end
-@interface Uptime : Object
-@property int n;
-@end
-@implementation Uptime
-@end
-@interface Random : Object
-@property int n;
-@end
-@implementation Random
-@end
-int main(int argc, const char *argv[])
+int main(void)
 {
-    @autoreleasepool {
-        int n = 0; Arguments *a0 = [[Arguments alloc] init]; a0.n = 0; n += a0.n; Folders *a1 = [[Folders alloc] init]; a1.n = 1; n += a1.n; Sets *a2 = [[Sets alloc] init]; a2.n = 2; n += a2.n; MutableStrings *a3 = [[MutableStrings alloc] init]; a3.n = 3; n += a3.n; Uptime *a4 = [[Uptime alloc] init]; a4.n = 4; n += a4.n; Random *a5 = [[Random alloc] init]; a5.n = 5; n += a5.n; 
-        Array<String *> *all = ProcessInfo.arguments; Result<Array<String *> *> *in = [File contentsOfDirectoryAtPath:@"/nowhere/at/all"];
-        MutableString *s = [@"ab" mutableCopy]; [s insertString:@"x" atIndex:1]; Set<String *> *one = [Set setWithArray:@[@"a", @"b"]]; Set<String *> *two = [Set setWithArray:@[@"b", @"a"]];
-        BOOL later = ProcessInfo.systemUptime > 0; BOOL small = arc4random_uniform(3) < 3;
-        Log(@"%d %zu %d %d %@ %d %d %d", n, all.count, argc, in.ok, s, [one isEqualToSet:two], later, small);
-    }
-    return 0;
+    Box *b = [Box new]; b.k = 3; Result<String *> *t = [String stringWithContentsOfFile:@"/dev/null"]; if (!t.ok) { return 1; }
+    Result<Data *> *d = [Data dataWithContentsOfFile:@"/dev/null"]; if (!d.ok) { return 1; }
+    Log(@"%d %d %d %d %zu %zu", [Door close:b], [Door openToRead:b], [Door drop:b], [Door leftIn:b], t.value.length, d.value.length); return 0;
 }
 -- gives
-15 1 1 0 axb 1 1 1
+3 4 5 6 0 0
+== run 0 a.wyv
+@interface Box : Object
+@property int k;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (int)f:(int)b;
++ (int)waitFor:(Box *)b;
+@end
+@implementation N
++ (int)waitFor:(Box *)b { return b.k; }
++ (int)f:(int)b { await [Async sleepForTimeInterval:0.001]; return b; }
+@end
+int main(void) { Box *b = [Box new]; b.k = 3; auto a = [N f:4]; Log(@"%d %d", await a, [N waitFor:b]); return 0; }
+-- gives
+4 3
