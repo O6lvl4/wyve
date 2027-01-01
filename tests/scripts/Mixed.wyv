@@ -24,6 +24,7 @@
 - (String *)type;
 - (String *)number;
 - (String *)thing;
+- (BOOL)isUneven;
 - (void)protocol;
 /// May an array of any of the protocol be searched by what is equal? wyvec refuses that where a type takes only its own, so there it is tried just now and then
 - (BOOL)canSearch:(BOOL)isOwn;
@@ -76,6 +77,12 @@
     for (int how in self.equals) { if (how == 2) { return [self.r in:2]; } }
     return YES;
 }
+/// Does one type say what is equal and another not? Then `a` may be equal to `b` and not `b` to `a`, and what a set of Foundation finds is up to their addresses
+- (BOOL)isUneven
+{
+    BOOL says = NO; BOOL not = NO; for (int how in self.equals) { if (how == 0) { not = YES; } else { says = YES; } }
+    return says && not;
+}
 - (void)protocol
 {
     [self line:@"@protocol Shape‹¦ <NSObject>›\n- (int)size;\n- (int)plus:(int)n;\n@end"];
@@ -122,6 +129,7 @@
 {
     String *other = isOwn ? @"zs" : @"ys"; String *i = [self number]; UInteger what = [self.r below:13];
     if ((what == 5 || what == 11) && ![self canSearch:isOwn]) { what = what == 5 ? 6 : 10; }
+    if (what == 11 && !isOwn && [self isUneven]) { what = 10; }
     switch (what) {
         case 0: case 1: case 2: case 3: [self use:@"addObject:" line:[String stringWithFormat:@"    [%@ addObject:%@];", xs, x]]; break;
         case 4: [self use:@"insertObject:atIndex:" line:[String stringWithFormat:@"    if (%@.count >= %@) { [%@ insertObject:%@ atIndex:%@]; }", xs, i, xs, x, i]]; break;
