@@ -1,0 +1,38 @@
+// What reads or writes a property of an object, by itself or by what it calls. The machine stops the program where there is no object, so LLVM is told with
+// `null_pointer_is_valid` that such an address may be one. It does not put a function with that mark in the place of a call in one without it. So all that
+// call one have it, too: else a method that reads a property would stay a call, however small it is.
+
+#import "Assembled.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+
+@interface Reaching
+/// Notes it in each function of `all`, which are all of a program
++ (void)mark:(Array<Emittable *> *)all;
+/// Is it a method of the language that reads or writes at a place in an object?
++ (BOOL)isPlace:(String *)symbol;
+@end
+@implementation Reaching
++ (BOOL)isPlace:(String *)symbol { return [symbol hasPrefix:@"Wyve$Heap_"] && [symbol hasSuffix:@"offset_"]; }
++ (void)mark:(Array<Emittable *> *)all
+{
+    NameTable *places = [[NameTable alloc] init]; for (UInteger i = 0; i < all.count; i++) { [places set:all[i].symbol to:i + 1]; }
+    BOOL isMore = YES;
+    for (Emittable *d in all) { if (d.made) { d.made.seesObjects = NO; } }
+    while (isMore) {
+        isMore = NO;
+        // what is called mostly comes first
+        for (Emittable *d in all) {
+            if (!d.made) { continue; }
+            if (d.made.seesObjects) { continue; }
+            BOOL sees = NO;
+            for (String *x in d.calls) {
+                if ([Reaching isPlace:x]) { sees = YES; break; }
+                UInteger k = [places of:x]; if (k == 0) { continue; }
+                Fun *g = all[k - 1].made; if (g) { if (g.seesObjects) { sees = YES; break; } }
+            }
+            if (sees) { d.made.seesObjects = YES; isMore = YES; }
+        }
+    }
+}
+@end

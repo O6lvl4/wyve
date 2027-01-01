@@ -113,7 +113,7 @@
         MutableArray<String *> *says = [MutableArray array]; for (Four m in o.program.mistakes) { [says addObject:m.a]; }
         [Host tell:[String stringWithFormat:@"wyvec: `why` could not mark this program (a bug in wyvec): %@\n", [says componentsJoinedByString:@"; "]]]; return NO;
     }
-    Aim *t = [Host aim]; t.hasUnit = [Host hasUnit]; Building *real = r.made; [real improve:t.how]; Building *marked = [Building marked:o]; [marked improveMarked:t.how];
+    Aim *t = [Host aim]; t.hasUnit = [Host hasUnit]; Building *real = r.made; [real improve:t]; Building *marked = [Building marked:o]; [marked improveMarked:t];
     // without its marks it has to be the program that is compiled
     MutableArray<Fun *> *kept = [MutableArray array]; MutableArray<Emittable *> *all = marked.all;
     for (UInteger i = 0; i < all.count; i++) { if (all[i].made) { Fun *f = all[i].made; [kept addObject:f]; Fun *plain = [f copied]; plain.body = [Telling unmarked:f.body]; plain.isMarked = NO; all[i].made = plain; } }
