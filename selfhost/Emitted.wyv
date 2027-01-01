@@ -1209,7 +1209,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger k = 0; k < c.values.count; k++) { Val *v = c.values[k]; String *x = [self value:k < c.level ? v.parts[0] : v]; [all addObject:x]; }
     String *tag = [self tag];
     for (UInteger k = 0; k < c.level; k++) {
-        Val *v = c.values[k]; String *at = [String stringWithFormat:@"%@.%zu", tag, k]; [self index:[c.of hasPrefix:@"often"] ? v.type : t of:v.name length:v.limit at:all[k] tag:at]; [args addObject:[@"ptr %.p" stringByAppendingString:at]];
+        Val *v = c.values[k]; String *at = [String stringWithFormat:@"%@.%zu", tag, k]; [self index:[c.of hasPrefix:@"often"] || [c.of hasPrefix:@"apart"] ? v.type : t of:v.name length:v.limit at:all[k] tag:at]; [args addObject:[@"ptr %.p" stringByAppendingString:at]];
     }
     for (UInteger k = c.level; k < all.count; k++) { [args addObject:[String stringWithFormat:@"%@ %@", k + 1 == all.count ? @"i64" : [Spelled type:t], all[k]]]; }
     [self line:[String stringWithFormat:@"%%.y%@ = call i64 @wyve_packed_%@(%@)", tag, c.of, [args componentsJoinedByString:@", "]]];

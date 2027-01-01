@@ -244,3 +244,14 @@ plain: 0 wrong; many have to stop, 0 go on
 under: 0 wrong; many have to stop, 0 go on
 many: 0 wrong; many have to stop, 0 go on
 3
+== a loop that takes some of a list leaves all behind them as it was, wherever the lists lie, and stops where there is no room
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/some_of_a_list.wyv" -o d.o; clang -O1 -w "$REPO/tests/some_of_a_list.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/some_of_a_list.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+> wyvec build "$REPO/tests/some_of_a_list.wyv" | grep -c 'store i32 0, ptr %.s.i32..take.count$' | awk '{ print ($1 >= 7 ? "without a jump" : "with one") }'
+small: 0 wrong; many have no room, many lie together
+pairs: 0 wrong; many have no room, many lie together
+plain: 0 wrong; many have no room, many lie together
+under: 0 wrong; many have no room, many lie together
+many: 0 wrong; many have no room, many lie together
+3
+without a jump
