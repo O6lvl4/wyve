@@ -15,6 +15,7 @@
 #import "EmittedKernel.wyv"
 #import "EmittedPacked.wyv"
 #import "EmittedPlaces.wyv"
+#import "Tallies.wyv"
 
 /// A function of C
 @interface Foreign : Object
@@ -603,7 +604,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasPrefix:@"often"]) { [self add:[Tallies written:how from:[self source:@"often.ll"] mac:self.isMac x86:x86]]; continue; } if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
         BOOL isSome = [how hasPrefix:@"tall_s"]; String *of = isSome ? @"tall_some" : how; String *t = [self source:[of stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]];
         [self add:isSome ? [t stringByReplacingOccurrencesOfString:@"WHERE" withString:[how substringFromIndex:5]] : t]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }

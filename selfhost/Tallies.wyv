@@ -1,0 +1,165 @@
+// Counts how often each value of a byte is there: `for (…) { counts[xs[i] >> 3] += 1; }`. Where the same value comes again soon, each round waits for what the one before
+// has stored. So most of the rounds are counted in four or eight tables in turns, which are added up at the end: see `often.ll`. That takes as long for any bytes.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Packing.wyv"
+
+/// A place in `counts`: the byte that says which, and how far it is shifted
+@interface Tally : Object
+@property (strong) Val *byte;
+@property UInt64 shift;
+@end
+@implementation Tally
+@end
+
+@interface Tallies
+/// What goes before `while (c) b`, if that counts bytes: it takes most of the rounds, and moves on; or `nil`. The last round is always left to the loop, which sets what it sets
++ (Code *)counted:(Val *)c body:(Array<Code *> *)b;
+/// `e` as a byte that is shifted, where `sets` come first; or `nil`
++ (Tally *)of:(Val *)e after:(Array<Code *> *)sets;
+/// What `x` is set to there, or `nil`
++ (Val *)set:(String *)x in:(Array<Code *> *)sets;
+/// `i`, or a sum of it and what stays the same: that, or 0 for the first; `nil` if it is neither
++ (Val *)base:(Val *)at of:(String *)i after:(Array<Code *> *)sets;
++ (BOOL)stays:(Val *)e but:(String *)i after:(Array<Code *> *)sets;
+/// From how many rounds on it may be worth it, for so many values: the function asks again, as it goes by the machine
++ (UInt64)enough:(UInt64)keys;
+/// From how many rounds on four tables are quicker than one, whether the bytes are all alike, in runs or in no order: measured on an M4, and on the x86 machines and the Neoverse N2 of GitHub
++ (UInt64)enough:(UInt64)keys mac:(BOOL)isMac x86:(BOOL)isX86;
+/// The same for eight, which help where all bytes are alike; 0 is never
++ (UInt64)enoughForEight:(UInt64)keys mac:(BOOL)isMac x86:(BOOL)isX86;
+/// The functions for `often3_int`, where `text` is `often.ll`. Numbers of 16 bits are quicker on a Mac; some x86 take twice as long for them as for those of 32
++ (String *)written:(String *)how from:(String *)text mac:(BOOL)isMac x86:(BOOL)isX86;
++ (String *)written:(String *)how in:(UInteger)tables from:(String *)text bits:(UInteger)bits;
+@end
+
+@implementation Tallies
++ (Val *)set:(String *)x in:(Array<Code *> *)sets
+{
+    Val *e = nil;
+    for (Code *s in sets) { if ([s.name isEqualToString:x]) { e = s.values[0]; } }
+    return e;
+}
++ (Tally *)of:(Val *)e after:(Array<Code *> *)sets
+{
+    if (e.kind == VarVal) { Val *is = [Tallies set:e.name in:sets]; return is ? [Tallies of:is after:sets] : nil; }
+    if (e.kind == LoadVal) {
+        if (e.type != ByteNumber) { return nil; }
+        Tally *t = [[Tally alloc] init]; t.byte = e; return t;
+    }
+    // no byte is changed by a wider type
+    if (e.kind == ConvVal) {
+        BOOL isWide = e.to == IntNumber || e.to == UInt32Number || e.to == Int64Number || e.to == UInt64Number;
+        return isWide ? [Tallies of:e.parts[0] after:sets] : nil;
+    }
+    if (e.kind != BinVal || e.op != ShiftRight) { return nil; }
+    Val *k = e.parts[1];
+    if (k.kind != LitVal || k.bits > 7) { return nil; }
+    Tally *t = [Tallies of:e.parts[0] after:sets];
+    if (!t) { return nil; }
+    t.shift += k.bits;
+    return t.shift < 8 ? t : nil;
+}
++ (BOOL)stays:(Val *)e but:(String *)i after:(Array<Code *> *)sets
+{
+    if (e.type != UInt64Number) { return NO; }
+    if (e.kind == LitVal) { return YES; }
+    return e.kind == VarVal && ![e.name isEqualToString:i] && ![Tallies set:e.name in:sets];
+}
++ (Val *)base:(Val *)at of:(String *)i after:(Array<Code *> *)sets
+{
+    if ([Swept is:at word:i]) { return [Val count:0]; }
+    if (at.kind != BinVal || at.type != UInt64Number || (at.op != Add && at.op != WrapAdd)) { return nil; }
+    for (UInteger k = 0; k < 2; k++) { if ([Swept is:at.parts[k] word:i] && [Tallies stays:at.parts[1 - k] but:i after:sets]) { return at.parts[1 - k]; } }
+    return nil;
+}
++ (UInt64)enough:(UInt64)keys { return MAX(keys * 3, 64); }
++ (Code *)counted:(Val *)c body:(Array<Code *> *)b
+{
+    Until *u = [Until of:c];
+    if (!u) { return nil; }
+    if (u.less != 0) { return nil; }
+    MutableArray<Code *> *all = [Swept withoutStep:b of:u.i];
+    if (!all) { return nil; }
+    MutableArray<Code *> *sets = [Asking doing:all];
+    if (sets.count == 0) { return nil; }
+    Code *store = sets[sets.count - 1]; [sets removeLastObject];
+    if (store.kind != StoreCode || (store.type != IntNumber && store.type != UInt32Number && store.type != Int64Number && store.type != UInt64Number)) { return nil; }
+    for (Code *s in sets) {
+        // each variable once, so that it is the same wherever it is read
+        UInteger times = 0; for (Code *o in sets) { if ([o.name isEqualToString:s.name]) { times += 1; } }
+        if (s.kind != SetCode || times != 1 || [s.name isEqualToString:u.i] || [Swept does:s.values[0] read:s.name]) { return nil; }
+    }
+    // `counts[k] + 1`, where that is read from the place to which it goes
+    Val *sum = store.values[1]; Val *place = store.values[0];
+    if (sum.kind != BinVal || sum.type != store.type || sum.op != Add) { return nil; }
+    Val *was = sum.parts[0]; Val *one = sum.parts[1];
+    if (was.kind == VarVal) { was = [Tallies set:was.name in:sets]; if (!was) { return nil; } }
+    if (one.kind != LitVal || one.bits != 1 || was.kind != LoadVal || was.type != store.type || ![was.name isEqualToString:store.name] || ![was.parts[0] isSame:place]) { return nil; }
+    Tally *t = [Tallies of:place after:sets];
+    if (!t) { return nil; }
+    // nothing else may be read, as it could stop the program
+    for (Code *s in sets) { Val *e = s.values[0]; if (e != was && ![Tallies of:e after:sets]) { return nil; } }
+    // where it is known already that all are there, `counts` was asked for less than all bytes
+    if ([store.limit hasPrefix:@"#"]) { return nil; }
+    Val *from = [Tallies base:t.byte.parts[0] of:u.i after:sets]; Val *h = u.end;
+    if (!from || ![Tallies stays:h but:u.i after:sets]) { return nil; }
+    UInt64 keys = (UInt64)256 >> t.shift; Val *i = [Swept word:u.i]; Val *one64 = [Val count:1]; Val *many = [Swept word:@".tally.many"]; Val *far = [Val count:(UInt64)1 << 40];
+    String *type = store.type == IntNumber ? @"int" : store.type == UInt32Number ? @"uint" : store.type == Int64Number ? @"long" : @"ulong";
+    Val *to = [Val load:store.type from:store.name length:@"#within" at:[Val count:0]]; Val *first = [Val load:ByteNumber from:t.byte.name length:@"#within" at:[Val make:WrapAdd of:i and:from]];
+    Code *run = [Packing code:[String stringWithFormat:@"often%llu_%@", t.shift, type] to:to from:@[first] with:@[] count:many]; run.name = @".tally.done";
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:run]; [out addObject:[Asking word:u.i to:[Val make:WrapAdd of:i and:[Swept word:@".tally.done"]]]];
+    // the last place. None of these is so large that this goes round
+    Val *last = [Val make:WrapAdd of:[Val make:WrapSub of:h and:one64] and:from];
+    Val *there = [t.byte.limit hasPrefix:@"#"] ? [Asking is:i below:h] : [Asking is:last below:[Val size:t.byte.name length:t.byte.limit]];
+    Array<Val *> *asks = @[[Asking is:h below:far], [Asking is:from below:far], there, [Asking is:[Val count:keys - 1] below:[Val size:store.name length:store.limit]]];
+    for (UInteger k = asks.count; k > 0; k--) { Code *q = [Asking when:asks[k - 1] then:out]; [Asking only:q in:out]; }
+    // what is added up in 32 bits has to be less than 2^31 rounds
+    Val *enough = [Asking is:[Val make:WrapSub of:many and:[Val count:[Tallies enough:keys]]] below:[Val count:(UInt64)1 << 30]];
+    Code *q = [Asking when:enough then:out]; MutableArray<Code *> *some = [MutableArray array];
+    [some addObject:[Asking word:@".tally.many" to:[Val make:WrapSub of:[Val make:WrapSub of:h and:i] and:one64]]]; [some addObject:q];
+    return [Asking when:c then:some];
+}
++ (UInt64)enough:(UInt64)keys mac:(BOOL)isMac x86:(BOOL)isX86 { return isMac ? [Tallies enough:keys] : MAX(keys * (isX86 ? 8 : 16), 256); }
++ (UInt64)enoughForEight:(UInt64)keys mac:(BOOL)isMac x86:(BOOL)isX86
+{
+    if (keys > 32 || (!isMac && !isX86)) { return 0; }
+    return isMac ? MAX(keys * 6, 128) : MAX(keys * 32, 512);
+}
++ (String *)written:(String *)how from:(String *)text mac:(BOOL)isMac x86:(BOOL)isX86
+{
+    UInt64 keys = (UInt64)256 >> (UInt64)(how[5] - '0'); UInt64 eight = [Tallies enoughForEight:keys mac:isMac x86:isX86]; MutableString *s = [MutableString string];
+    [s appendFormat:@"\ndefine internal i64 @wyve_packed_%@(ptr %%o, ptr nocapture readonly %%x, i64 %%n) nounwind alwaysinline {\n  %%enough = icmp uge i64 %%n, %llu\n  br i1 %%enough, label %%some, label %%none\n", how, [Tallies enough:keys mac:isMac x86:isX86]];
+    [s appendString:@"none:\n  ret i64 0\nsome:\n"];
+    if (eight > 0) { [s appendFormat:@"  %%many = icmp uge i64 %%n, %llu\n  br i1 %%many, label %%eight, label %%four\neight:\n  %%e = call i64 @wyve_%@_8(ptr %%o, ptr %%x, i64 %%n)\n  ret i64 %%e\nfour:\n", eight, how]; }
+    [s appendFormat:@"  %%f = call i64 @wyve_%@_4(ptr %%o, ptr %%x, i64 %%n)\n  ret i64 %%f\n}\n", how];
+    [s appendString:[Tallies written:how in:4 from:text bits:isMac ? 16 : 32]]; if (eight > 0) { [s appendString:[Tallies written:how in:8 from:text bits:isMac ? 16 : 32]]; }
+    return [s copy];
+}
++ (String *)written:(String *)how in:(UInteger)tables from:(String *)text bits:(UInteger)bits
+{
+    UInteger shift = (UInteger)(how[5] - '0'); String *type = [how substringFromIndex:7]; BOOL isLong = [type hasSuffix:@"long"]; UInteger keys = (UInteger)256 >> shift;
+    String *table = [String stringWithFormat:@"getelementptr inbounds [%zu x [%zu x BITS]], ptr %%t, i64 0, i64", tables, keys]; MutableString *steps = [MutableString string]; MutableString *sums = [MutableString string];
+    for (UInteger k = 0; k < 8; k++) {
+        [steps appendFormat:@"  %%q%zu = getelementptr inbounds i8, ptr %%p, i64 %zu\n  %%b%zu = load i8, ptr %%q%zu, align 1\n  %%s%zu = lshr i8 %%b%zu, %zu\n  %%k%zu = zext i8 %%s%zu to i64\n", k, k, k, k, k, k, shift, k, k];
+        [steps appendFormat:@"  %%a%zu = %@ %zu, i64 %%k%zu\n  %%v%zu = load BITS, ptr %%a%zu, align 2\n  %%w%zu = add BITS %%v%zu, 1\n  store BITS %%w%zu, ptr %%a%zu, align 2\n", k, table, k % tables, k, k, k, k, k, k, k];
+    }
+    for (UInteger k = 0; k < tables; k++) {
+        if (k > 0) { [sums appendFormat:@"  %%f%zu = %@ %zu, i64 %%f\n", k, table, k]; }
+        [sums appendFormat:@"  %%g%zu = load BITS, ptr %%f%zu, align 2\n", k, k];
+        if (k > 0) { [sums appendFormat:@"  %%%@ = add BITS %%%@, %%g%zu\n", k + 1 == tables ? @"sum" : [String stringWithFormat:@"h%zu", k], k == 1 ? @"g0" : [String stringWithFormat:@"h%zu", k - 1], k]; }
+    }
+    String *s = [[text stringByReplacingOccurrencesOfString:@"STEPS\n" withString:[steps copy]] stringByReplacingOccurrencesOfString:@"\nSUMS\n" withString:[@"\n" stringByAppendingString:[sums copy]]];
+    // a count of 32 bits is what is added to one
+    BOOL isWider = isLong || bits == 16;
+    Array<String *> *words = @[@"HOW", @"KEYS", @"SHIFT", @"TABLES", @"LAST", @"ALL", @"LESS", @"WIDE", @" TO_TYPE", @"BITS", @"TYPE"];
+    Array<String *> *become = @[[String stringWithFormat:@"%@_%zu", how, tables], [String stringWithFormat:@"%zu", keys], [String stringWithFormat:@"%zu", shift], [String stringWithFormat:@"%zu", tables], [String stringWithFormat:@"%zu", tables - 1],
+                                [String stringWithFormat:@"%zu", keys * tables], [type hasPrefix:@"u"] ? @"ult" : @"slt", isWider ? @"zext" : @"or", isWider ? @" to TYPE" : @", 0", bits == 16 ? @"i16" : @"i32", isLong ? @"i64" : @"i32"];
+    for (UInteger k = 0; k < words.count; k++) { s = [s stringByReplacingOccurrencesOfString:words[k] withString:become[k]]; }
+    return s;
+}
+@end
