@@ -325,7 +325,7 @@ $ . ./f.sh; one() { f=$1; mkdir -p "$2/a" "$2/b"; AT=$2; cd "$2"; cp ../run.js .
 > cmp here other > /dev/null || { echo "$f"; diff here other | head -9; }; }
 > i=0; root=$PWD; for f in "$REPO"/tests/*.wyv "$REPO"/examples/*.wyv; do grep -q 'int main(' "$f" || continue; case $f in */notes.wyv|*/things.wyv) continue;; esac; case "$f" in *"${ONLY:-}"*) ;; *) continue;; esac
 > i=$((i + 1)); (one "$f" "$root/w$i" 2>&1; rm -rf "$root/w$i") & [ $((i % 4)) = 0 ] && wait; done; wait
-== arrays grow there by what they need: all that is taken counts, whether something was written to it or not
+== wasi: arrays grow there by what they need: all that is taken counts, whether something was written to it or not
 >> run.js
 const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
 const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." }, returnOnExit: true });
