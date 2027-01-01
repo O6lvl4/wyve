@@ -1,0 +1,8 @@
+What the random programs of `objc.wyv` leave out, as Wyve is another one there on purpose, or as nobody can rely on it in Objective-C either.
+Nothing else is passed over: what is different and not here is a mistake.
+
+- An `isEqual:` by which an object is not equal to itself, or `a` to `b` but not `b` to `a`. Who asks whom is not said in Foundation, and differs from one method
+  to the next: `removeObjectsInArray:` asks the other way round there, as with `[o size] >= [self size]`.
+- `hash`. Wyve has none. In Objective-C each type with an `isEqual:` gets one that is the same for all, or Foundation would not find what is equal.
+- `indexOfObject:` gives a `Result` in Wyve and `NSNotFound` in Foundation. Both are written as -1.
+- A subscript past the end, and a message to `nil`. Wyve stops at both. Foundation ends the first with an exception, and the second gives 0.

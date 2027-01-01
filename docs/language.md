@@ -1234,6 +1234,7 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // what it threw
 - A class that has pointers, views or references, and no `~` of its own, may look at what it was made from. It gets copies of that, which stay as long as it does. A function that gives such an object is left out, as what
   it looks at may be closed before: `--owned Look` says of a class that this cannot be.
 - Left out, with the reason at the end of the file: templates, operators, functions that are passed, what is deprecated, and what clang refuses in the functions in between, such as a copy of a class that has none.
+- A string or an array is there only during the call. Where a class has pointers or views, or hides what it has behind a `std::unique_ptr`, and may keep one, `look it up` stands above the line: **if it does keep it and makes no copy, do not call it**.
 - **Nobody can check what C++ does** with a reference after the call, nor whether two names of one object are used on two threads.
 
 ### From a file of Rust
@@ -1268,7 +1269,14 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // "below 0"
   `Result<(), E>` is a `BOOL`. An `E` has to be `Display`.
 - **A panic** is as an `Err` where there can be one, and stops the program elsewhere. So does a number that does not fit, and a string with a 0 in it or that is no UTF-8.
 - What is `&mut` in Rust must not be anywhere else. The same array or object given twice, to a function that writes to one of them, stops the program.
-- Left out, with the reason at the end of the file: what has parameters of its own (`<T>`), closures, tuples, `unsafe` and `async`. The module of the file is taken from its path below `src`; `--in crate::api` says another one.
+- A struct with a lifetime, as `Match<'h>`, **looks into something else**. Strings and arrays that it may look into are copied for it, and go when it is closed. An object that it may look into stays until then, too, and stops the
+  program if it is changed meanwhile. The functions in between say so in lifetimes, which `rustc` checks. An `Iterator` has `next`, which is `nil` at the end.
+- A parameter of any type with a trait of the file, `<R: Replacer>`, is a string if the file has that trait for `&str`.
+- **Who owns a string:** each side its own. Rust sees that of Wyve only during the call, or gets a copy, and Wyve copies what comes back at once. So what has to stay for ever, `&'static str`, is left out.
+- **Nothing unwinds into Wyve:** each function in between catches a panic itself. With `panic = "abort"` in `Cargo.toml` every panic ends the program.
+- **`unsafe`** is only in the functions in between, which take the pointers of Wyve. What is `unsafe` in the file itself is left out, as nobody here could say that it is used as it asks.
+- Left out, with the reason at the end of the file: what has parameters of its own (`<T>`), closures, tuples, `async`, and what would keep something that may be gone. The module of the file is taken from its path below `src`; `--in crate::api` says another one.
+- A published crate goes the same way, with the name of the crate: `wyvec bind regex/src/regex/string.rs --link rx --in regex -o Rx.wyv`, in a crate of your own that depends on it.
 
 ### Objects of C
 
