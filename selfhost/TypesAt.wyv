@@ -1,0 +1,64 @@
+// The type of what a name, a property or an element is, as far as the names that are declared say so. Nothing if that is not known.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Ways.wyv"
+
+@interface TypesAt : Object
+@property (strong) Flat *program;
+/// The names that are there now
+@property (strong) Scope *names;
+- (String *)follow:(String *)fields from:(String *)type;
+/// Of a name, and of `a.b.c`
+- (String *)typeOf:(String *)x;
+/// Of an element, of a field of one, and of a text
+- (String *)typeAt:(Expr *)e;
+@end
+@implementation TypesAt
+- (String *)follow:(String *)fields from:(String *)type
+{
+    String *ty = type; Flat *p = self.program;
+    for (String *f in [fields componentsSeparatedByString:@"."]) { ty = [p partOf:ty field:f]; if (ty.length == 0) { return @""; } }
+    return ty;
+}
+- (String *)typeOf:(String *)x
+{
+    String *head = [Walk head:x]; String *ty = [self.names held:head];
+    if (ty.length == 0 || head.length == x.length) { return ty; }
+    return [self follow:[x substringFromIndex:head.length + 1] from:ty];
+}
+- (String *)typeAt:(Expr *)e
+{
+    if (e.kind == TextExpr) { return @"Wyve$String"; }
+    if (e.kind == SendExpr) {
+        BOOL isField = [e.selector hasPrefix:@"."] && e.parts.count == 1;
+        if (!isField && ![e.selector isEqualToString:@"#character:"]) { return @""; }
+        String *ty = [self typeAt:e.parts[0]];
+        if (ty.length == 0) { return @""; }
+        // `v[i].leaves[j].names`, so many arrays down
+        if (isField) { return [self follow:[e.selector substringFromIndex:1] from:ty]; }
+        if (![ty hasPrefix:@"["]) { return @""; }
+        return [Ways held:ty];
+    }
+    if (e.kind != IndexExpr) { return @""; }
+    Array<String *> *way = [e.name componentsSeparatedByString:@"."]; String *ty = [self.names held:way[0]]; Flat *p = self.program;
+    if (ty.length == 0) { return @""; }
+    // the array that the subscript is for: the name itself, or a property on the way, as in `m.balls[i].sums`
+    BOOL inside = NO;
+    for (UInteger k = 0; k < way.count; k++) {
+        if (k > 0) { ty = [p partOf:ty field:way[k]]; if (ty.length == 0) { return @""; } }
+        if (inside || ![ty hasPrefix:@"["]) { continue; }
+        ty = [Ways held:ty]; inside = YES;
+        // `d[key].names`
+        if ([ty hasPrefix:@"dictionary "]) {
+            UInteger at = 11;
+            for (UInteger i = 11; i + 1 < ty.length; i++) { if (ty[i] == ',' && ty[i + 1] == ' ') { at = i + 2; break; } }
+            ty = [ty substringFromIndex:at];
+        }
+    }
+    return inside ? ty : @"";
+}
+@end

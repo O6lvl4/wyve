@@ -14,7 +14,7 @@
 #import "../Blocks.wyv"
 #import "../Written.wyv"
 #import "../Subscripts.wyv"
-#import "Handed.wyv"
+#import "../TypesAt.wyv"
 
 /// What a name is here: rows, or a part of an array
 @interface Row : Object
@@ -87,7 +87,7 @@
 @property (strong) MutableArray<Row *> *all;
 @property (strong) MutableArray<Taking *> *taking;
 /// Knows the types of the names, as methods of the same name in two classes can take different things
-@property (strong) Handed *types;
+@property (strong) TypesAt *types;
 + (void)run:(Flat *)p;
 // names and expressions
 + (String *)items:(String *)x;
@@ -1049,7 +1049,7 @@
 }
 + (void)run:(Flat *)p
 {
-    Rowed *r = [[Rowed alloc] init]; r.program = p; r.all = [MutableArray array]; r.taking = [MutableArray array]; r.types = [[Handed alloc] init]; r.types.program = p;
+    Rowed *r = [[Rowed alloc] init]; r.program = p; r.all = [MutableArray array]; r.taking = [MutableArray array]; r.types = [[TypesAt alloc] init]; r.types.program = p;
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [r take:s of:n.name]; } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [r take:s of:n.name]; } }
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [r take:m.sig of:n.name]; } }
