@@ -1,18 +1,6 @@
-# Races two versions of wyvec on the same machines. Started by hand, for a change that is about speed:
-# the race in ci.yml gets a different machine each time, so two runs of it cannot be compared.
 name: versus
 on:
   workflow_dispatch:
-    inputs:
-      before:
-        description: The commit or branch to compare with
-        default: develop
-      after:
-        description: The commit or branch with the change
-        required: true
-      scan:
-        description: "`steps` for the way of a CPU without masked loads, also where there are some"
-        default: ""
 permissions:
   contents: read
 jobs:
@@ -20,20 +8,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4]
-    runs-on: ubuntu-latest
-    env:
-      BEFORE: ${{ inputs.before }}
-      AFTER: ${{ inputs.after }}
-      WYVE_SCAN: ${{ inputs.scan }}
+        include:
+          - {machine: 1, on: ubuntu-26.04}
+          - {machine: 2, on: ubuntu-26.04}
+          - {machine: 3, on: ubuntu-26.04}
+          - {machine: 4, on: ubuntu-26.04}
+          - {machine: 5, on: ubuntu-26.04}
+          - {machine: 6, on: ubuntu-24.04-arm}
+          - {machine: 7, on: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - run: |
-          grep -m1 'model name' /proc/cpuinfo
-          grep -qm1 avx512bw /proc/cpuinfo && echo "with masked loads" || echo "without masked loads"
-          named() { git rev-parse --verify --quiet --end-of-options "origin/$1^{commit}" || git rev-parse --verify --end-of-options "$1^{commit}"; }
-          b=$(named "$BEFORE"); a=$(named "$AFTER")
-          WYVE_ONCE=1 .github/generations.sh linux-x86_64 "$RUNNER_TEMP/own"
-          "$RUNNER_TEMP/own/wyvec" run bench/race/versus.wyv -- "$b" "$a"
+          lscpu | grep -m1 'Model name'; cd bench/br; clang -O3 -D_GNU_SOURCE br.c -o br
+          for i in 1 2 3; do echo "@ $(./br)"; done
