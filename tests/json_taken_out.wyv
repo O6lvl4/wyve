@@ -1,0 +1,17 @@
+// What was taken out of an object and changed is the same one when it is asked for again, and in the text of the whole. Whole numbers of any length stay as they were.
+int main(void)
+{
+    MutableString *text = [MutableString string]; [text appendString:@"{\"a\":{\"in\":[1,2],\"n\":-7},\"b\":[3],\"c\":{\"d\":{\"e\":null}},\"name\":\"x\\ty\",\"yes\":true,\"n\":1,\"n\":12,\"long\":\""];
+    for (int i = 0; i < 300; i++) { [text appendString:@"z"]; }
+    [text appendString:@"\",\"whole\":[999999999999999999,1000000000000000000,-123456789012345678,123456789012345678901,-0,3.0,2147483647,2147483648,-2147483648]}"];
+    Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return 1; }
+    JSON *all = r.value; Log(@"%zd %d %@", [[all integerForKey:@"n"] valueOr:0], [[all boolForKey:@"yes"] valueOr:NO], [[all stringForKey:@"name"] valueOr:@""]);
+    Result<JSON *> *a = [all valueForKey:@"a"]; if (!a.ok) { return 2; } [a.value setInteger:5 forKey:@"n"];
+    Result<JSON *> *b = [all valueForKey:@"b"]; if (!b.ok) { return 3; } [b.value addValue:[JSON valueWithInteger:4]];
+    Result<JSON *> *d = [all valueForKeyPath:@"c.d"]; if (!d.ok) { return 4; } [d.value removeValueForKey:@"e"]; [d.value setBool:NO forKey:@"f"];
+    Result<JSON *> *again = [all valueForKey:@"a"]; if (!again.ok) { return 5; } Log(@"%@", [again.value JSONString]);
+    Result<JSON *> *whole = [all valueForKey:@"whole"]; if (!whole.ok) { return 6; }
+    for (JSON *n in [whole.value allValues]) { Result<double> *x = [n asDouble]; Log(@"%@ %.17g", [n JSONString], [x valueOr:0.5]); }
+    [all setString:@"" forKey:@"long"]; Log(@"%@", [all JSONString]);
+    return 0;
+}

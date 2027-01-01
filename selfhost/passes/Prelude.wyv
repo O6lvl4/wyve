@@ -74,7 +74,7 @@
     Flat *p = self.program; String *text = [self file:@"prelude.wyv"];
     // what only this compiler has: the one in Rattle reads the same `prelude.wyv`, and would look for these in vain
     String *byte = @"+ (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n";
-    text = [text stringByReplacingOccurrencesOfString:byte withString:[byte stringByAppendingString:@"+ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n"]];
+    text = [text stringByReplacingOccurrencesOfString:byte withString:[[byte stringByAppendingString:[self file:@"prelude_numbers.wyv"]] stringByAppendingString:@"+ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n"]];
     text = [text stringByAppendingString:[self file:@"prelude_own.wyv"]];
     if ([self hasMath]) { text = [text stringByAppendingString:[self file:@"math.wyv"]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
     if (p.x86) {
