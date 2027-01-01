@@ -22,11 +22,22 @@
 - (Proven *)outside:(Proven *)before;
 @end
 
+/// The methods with one selector: whose they are, and which of them return a result
+@interface Givers : Object
+@property (strong) MutableArray<String *> *types;
+@property (strong) MutableArray<BOOL> *gives;
+@property UInteger yes;
+@end
+@implementation Givers
+- (instancetype)init { self.types = [MutableArray array]; self.gives = [MutableArray array]; return self; }
+@end
+
 @interface Checked : Object
 @property (strong) Flat *program;
-/// The interface and the selector of each method, and whether it returns a result
-@property (strong) MutableArray<Four> *methods;
+/// By the selector, as each call asks
+@property (strong) MutableDictionary<String *, Givers *> *givers;
 - (instancetype)init;
+- (void)add:(String *)type selector:(String *)selector gives:(BOOL)gives;
 + (void)run:(Flat *)p;
 + (BOOL)gives:(Sig *)s;
 /// `x` of `x.error`, or `@""`
@@ -78,7 +89,12 @@
 @end
 
 @implementation Checked
-- (instancetype)init { self.methods = [MutableArray array]; return self; }
+- (instancetype)init { self.givers = [MutableDictionary dictionary]; return self; }
+- (void)add:(String *)type selector:(String *)selector gives:(BOOL)gives
+{
+    Givers *g = self.givers[selector]; if (!g) { g = [[Givers alloc] init]; self.givers[selector] = g; }
+    [g.types addObject:type]; [g.gives addObject:gives]; if (gives) { g.yes += 1; }
+}
 + (BOOL)gives:(Sig *)s { return s.gift == StructGiven && [s.of hasPrefix:@"Wyve$Result_"]; }
 + (String *)of:(Expr *)e asks:(String *)field
 {
@@ -108,8 +124,8 @@
 - (void)collect:(Array<Named *> *)all
 {
     for (Named *i in all) {
-        for (Sig *s in i.sigs) { [self.methods addObject:(Four){.a = i.name, .b = s.selector, .yes = [Checked gives:s]}]; }
-        for (Method *m in i.methods) { Sig *s = m.sig; [self.methods addObject:(Four){.a = i.name, .b = s.selector, .yes = [Checked gives:s]}]; }
+        for (Sig *s in i.sigs) { [self add:i.name selector:s.selector gives:[Checked gives:s]]; }
+        for (Method *m in i.methods) { Sig *s = m.sig; [self add:i.name selector:s.selector gives:[Checked gives:s]]; }
     }
 }
 /// A name with fields after it, where it is read
@@ -126,13 +142,10 @@
 - (BOOL)makes:(Expr *)e sure:(BOOL)sure
 {
     if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
-    UInteger count = 0; UInteger yes = 0;
-    for (Four m in self.methods) {
-        if (![m.b isEqualToString:e.selector]) { continue; }
-        if (e.kind == CallExpr && [m.a isEqualToString:e.name]) { return m.yes; }
-        count += 1; if (m.yes) { yes += 1; }
-    }
-    return yes > 0 && (!sure || yes == count);
+    Givers *g = self.givers[e.selector];
+    if (!g) { return NO; }
+    if (e.kind == CallExpr) { for (UInteger i = 0; i < g.types.count; i++) { if ([g.types[i] isEqualToString:e.name]) { return g.gives[i]; } } }
+    return g.yes > 0 && (!sure || g.yes == g.types.count);
 }
 - (void)block:(Expr *)e known:(Proven *)k line:(UInteger)line
 {
@@ -243,7 +256,7 @@
     }
     Checked *c = [[Checked alloc] init]; c.program = p; [c collect:p.interfaces]; [c collect:p.extensions]; [c collect:p.implementations];
     // it is made for each type of element that is asked for, and only later
-    [c.methods addObject:(Four){.a = @"Wyve$Find", .b = @"indexOfObject:", .yes = YES}];
+    [c add:@"Wyve$Find" selector:@"indexOfObject:" gives:YES];
     for (Named *i in p.implementations) {
         if ([i.name hasPrefix:@"Wyve$Result_"]) { continue; }
         for (Method *m in i.methods) {

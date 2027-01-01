@@ -56,7 +56,7 @@ $ . ./f.sh; wyvec build t.wyv --bare -o t.ll; wyvec build "$REPO/tests/devices.w
 1
 1
 == what hands out memory without a system, by itself
-$ { sed -E 's/define internal/define/; s/@wyve_bare_free = internal/@wyve_bare_free =/; s/@wyve_bare_free_\(/@own_free(/g; s/@wyve_bare_(malloc|calloc|realloc|posix_memalign)\(/@own_\1(/g' "$REPO/rattle/wyve/src/sources/bare_heap.ll"; printf '%s\n' 'declare i64 @llvm.umax.i64(i64, i64)' 'declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)' 'declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)' 'declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)' 'declare void @llvm.trap()'; } > h.ll
+$ { sed -E 's/define internal/define/; s/@wyve_bare_free = internal/@wyve_bare_free =/; s/@wyve_bare_free_\(/@own_free(/g; s/@wyve_bare_(malloc|calloc|realloc|posix_memalign)\(/@own_\1(/g' "$REPO/selfhost/sources/bare_heap.ll"; printf '%s\n' 'declare i64 @llvm.umax.i64(i64, i64)' 'declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)' 'declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)' 'declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)' 'declare void @llvm.trap()'; } > h.ll
 > clang -O2 -Wno-override-module h.ll "$REPO/tests/bare_heap.c" -o h; { ./h; } 2> /dev/null; [ $? -gt 128 ] && echo stops
 whole again
 stops

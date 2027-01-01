@@ -324,6 +324,8 @@
 @property (strong) Seeing *seeing;
 /// The same for the strings of objects
 @property (strong) Seeing *reading;
+/// See `named:`. `nil` where a method was added to `sigs` since
+@property (strong) MutableDictionary<String *, Owners *> *bySelector;
 /// The variables, the last one of a name counts
 @property (strong) MutableArray<Sees> *env;
 // what holds in the method, or in the block of it, that is read
@@ -408,6 +410,7 @@
 + (String *)returning:(String *)t;
 + (String *)taking:(Array<String *> *)all;
 // messages
+- (Owners *)named:(String *)selector;
 - (Sig *)called:(String *)to selector:(String *)selector;
 - (Sig *)ofObject:(Expr *)e selector:(String *)selector;
 - (Worth *)ofDictionary:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
@@ -1474,6 +1477,16 @@
     return [Worth of:new type:s ? [self givenBy:s] : @""];
 }
 
+/// All methods with this selector and whose they are, or `nil`. That is asked of each message, and there are thousands of methods.
+- (Owners *)named:(String *)selector
+{
+    if (!self.bySelector) {
+        MutableDictionary<String *, Owners *> *all = [MutableDictionary dictionary];
+        for (Named *n in self.sigs) { for (Sig *s in n.sigs) { Owners *o = all[s.selector]; if (!o) { o = [[Owners alloc] init]; all[s.selector] = o; } [o.types addObject:n.name]; [o.sigs addObject:s]; } }
+        self.bySelector = all;
+    }
+    return self.bySelector[selector];
+}
 /// The method of a struct that a message calls, if it has to do with objects. Where its type is not known here, there may be only one way to
 /// take it: later the objects are numbers, and nobody asks again. If there are more, `unclear` says so.
 - (Sig *)called:(String *)to selector:(String *)selector
@@ -1484,33 +1497,30 @@
         if (t.length > 0) { Sig *s = [self declared:t selector:selector isMethod:YES]; if (s) { return s; } }
     }
     Sig *first = nil;
-    for (Named *n in self.sigs) {
-        if (first) { break; }
-        if ([self kind:n.name]) { continue; }
-        for (Sig *s in n.sigs) {
-            if (![s.selector isEqualToString:selector]) { continue; }
-            BOOL about = [self givenBy:s].length > 0 || (s.gift == StructGiven && [self inResult:s.of].length > 0);
-            for (Param *p in s.params) {
-                if (p.typeName.length == 0) { continue; }
-                if ([self object:p.typeName].length > 0 || [self inResult:p.typeName].length > 0) { about = YES; }
-                if ([p.typeName hasPrefix:@"^"]) { if (![[self numbers:p.typeName] isEqualToString:p.typeName]) { about = YES; } }
-            }
-            if (about) { first = s; break; }
+    Owners *named = [self named:selector];
+    if (!named) { return nil; }
+    for (UInteger k = 0; k < named.sigs.count; k++) {
+        if ([self kind:named.types[k]]) { continue; }
+        Sig *s = named.sigs[k];
+        BOOL about = [self givenBy:s].length > 0 || (s.gift == StructGiven && [self inResult:s.of].length > 0);
+        for (Param *p in s.params) {
+            if (p.typeName.length == 0) { continue; }
+            if ([self object:p.typeName].length > 0 || [self inResult:p.typeName].length > 0) { about = YES; }
+            if ([p.typeName hasPrefix:@"^"]) { if (![[self numbers:p.typeName] isEqualToString:p.typeName]) { about = YES; } }
         }
+        if (about) { first = s; break; }
     }
     if (!first) { return nil; }
-    for (Named *n in self.sigs) {
-        if ([self kind:n.name]) { continue; }
-        for (Sig *s in n.sigs) {
-            if (![s.selector isEqualToString:selector]) { continue; }
-            BOOL same = s.gift == first.gift && s.number == first.number && [s.how isEqualToString:first.how] && [s.of isEqualToString:first.of] && s.params.count == first.params.count;
-            for (UInteger i = 0; i < s.params.count; i++) {
-                if (!same) { break; }
-                Param *p = s.params[i]; Param *q = first.params[i];
-                same = p.number == q.number && p.isPointer == q.isPointer && p.isConst == q.isConst && [p.typeName isEqualToString:q.typeName];
-            }
-            if (!same) { self.unclear = YES; return nil; }
+    for (UInteger k = 0; k < named.sigs.count; k++) {
+        if ([self kind:named.types[k]]) { continue; }
+        Sig *s = named.sigs[k];
+        BOOL same = s.gift == first.gift && s.number == first.number && [s.how isEqualToString:first.how] && [s.of isEqualToString:first.of] && s.params.count == first.params.count;
+        for (UInteger i = 0; i < s.params.count; i++) {
+            if (!same) { break; }
+            Param *p = s.params[i]; Param *q = first.params[i];
+            same = p.number == q.number && p.isPointer == q.isPointer && p.isConst == q.isConst && [p.typeName isEqualToString:q.typeName];
         }
+        if (!same) { self.unclear = YES; return nil; }
     }
     return first;
 }
@@ -2832,6 +2842,7 @@
     [self.senders.methods addObject:m]; [self.waiting addObject:m];
     for (Named *n in self.written) { if ([n.name isEqualToString:self.senders.name]) { [n.methods addObject:was]; } }
     for (Named *n in self.sigs) { if ([n.name isEqualToString:self.senders.name]) { [n.sigs addObject:[d copied]]; } }
+    self.bySelector = nil;
     for (Named *n in self.program.interfaces) { if ([n.name isEqualToString:self.senders.name]) { [n.sigs addObject:[d copied]]; } }
     if ([self.drains has:[String stringWithFormat:@"%@ %@", at.type, s.selector]]) { [self.drains add:[String stringWithFormat:@"%@ %@", self.senders.name, selector] by:[String stringWithFormat:@"%@ %@", at.type, s.selector]]; }
 }
@@ -3668,6 +3679,7 @@
     [self findDrains];
     self.changing = [Changing early:p];
     if (self.elements.count > 0) { [p.interfaces addObject:[Named called:@"sent$" line:1]]; [self.sigs addObject:[Named called:@"sent$" line:1]]; [written addObject:[Named called:@"sent$" line:1]]; }
+    self.bySelector = nil;
     self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
     if (!self.isParallel) { [self.seeing look:written]; }
     if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; [self.reading look:written]; }

@@ -1,0 +1,222 @@
+# A name for a string of an object, where that string changes in a block or further down, or the object goes
+== begins
+@interface R : Object
+@property (copy) String *text;
+@property (copy) String *other;
+@property UInteger at;
+@property (strong) R *next;
+@property (strong) MutableArray<String *> *kept;
+- (void)drop;
+- (void)swap;
+- (void)deep:(int)n;
++ (R *)named:(String *)s;
+@end
+@implementation R
+- (void)drop { self.next = nil; }
+- (void)swap { self.next = [[R alloc] init]; self.next.text = @"x"; self.next.other = @""; self.next.kept = [MutableArray array]; }
+- (void)deep:(int)n { if (n > 0) { [self deep:n - 1]; } else { self.text = @"deep change, and quite a bit longer than it was"; } }
++ (R *)named:(String *)s { R *r = [[R alloc] init]; r.text = s; r.other = @""; r.kept = [MutableArray array]; return r; }
+@end
+@interface U : Object
++ (UInteger)slashes:(String *)s;
++ (UInteger)change:(R *)r with:(String *)s;
++ (String *)same:(String *)s;
++ (UInteger)length:(R *)r;
+@end
+@implementation U
++ (UInteger)slashes:(String *)s { UInteger n = 0; for (UInteger i = 0; i < s.length; i++) { if (s[i] == '/') { n += 1; } } return n; }
++ (UInteger)change:(R *)r with:(String *)s { r.text = @"changed in here, and longer than it was before"; return s.length; }
++ (String *)same:(String *)s { return s; }
++ (UInteger)length:(R *)r { return r.text.length; }
+@end
+== ends
+int main(void) {
+    R *r = [[R alloc] init]; MutableString *m = [MutableString string]; for (int i = 0; i < 5; i++) { [m appendFormat:@"/part %d", i]; }
+    r.text = [m copy]; r.other = @"other"; r.kept = [MutableArray array]; r.next = [[R alloc] init]; r.next.text = @"/the next/one"; r.next.other = @""; r.next.kept = [MutableArray array];
+    MutableArray<String *> *all = [MutableArray array];
+    for (int round = 0; round < 3; round++) { r.next = [R named:[String stringWithFormat:@"/next/%d/of/it", round]]; [all addObject:[r go]]; for (int j = 0; j < 50; j++) { [all addObject:[String stringWithFormat:@"fill %d", j]]; } Log(@"%@|%@|%zu", r.text, r.other, r.at); }
+    for (UInteger i = 0; i < all.count; i += 51) { Log(@"%@", all[i]); }
+    return 0;
+}
+== run 0 append.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { String *t = self.text; self.text = [self.text stringByAppendingString:@"!!"]; return [String stringWithFormat:@"%zu", t.length]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4!!|other|0
+/part 0/part 1/part 2/part 3/part 4!!!!|other|0
+/part 0/part 1/part 2/part 3/part 4!!!!!!|other|0
+35
+37
+39
+== run 0 block_changes.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { R *r = self; String *t = r.text; void (^f)(void) = ^{ r.text = @"changed in a block, and longer than it was before"; }; f(); return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+@end
+-- gives
+changed in a block, and longer than it was before|other|0
+changed in a block, and longer than it was before|other|0
+changed in a block, and longer than it was before|other|0
+35 p
+49 h
+49 h
+== run 0 block_given.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { R *r = self; String *t = r.text; UInteger n = 0; [@[@1, @2] enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { r.text = @"changed"; }]; n += t.length; return [String stringWithFormat:@"%zu %c", n, t[1]]; }
+@end
+-- gives
+changed|other|0
+changed|other|0
+changed|other|0
+35 p
+7 h
+7 h
+== run 0 deep.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { String *t = self.text; [self deep:3]; return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+@end
+-- gives
+deep change, and quite a bit longer than it was|other|0
+deep change, and quite a bit longer than it was|other|0
+deep change, and quite a bit longer than it was|other|0
+35 p
+47 e
+47 e
+== run 0 dropped.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { String *t = self.next.text; [self drop]; for (int k = 0; k < 200; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+13 n
+13 n
+13 n
+== run 0 elements.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { MutableArray<R *> *rs = [MutableArray array]; [rs addObject:[R named:@"/in an array"]]; R *o = rs[0]; String *t = o.text; [rs removeAllObjects]; for (int k = 0; k < 200; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+12 i
+12 i
+12 i
+== run 0 in_pool.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { UInteger n = 0; for (int i = 0; i < 20; i++) { @autoreleasepool { R *o = [R named:[String stringWithFormat:@"/abc%d", i]]; String *t = o.text; o.at = 2; for (int k = 0; k < 20; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } n += t.length; if (t[1] == (Byte)97) { n += 1; } } } return [String stringWithFormat:@"%zu", n]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+130
+130
+130
+== run 0 loop_back.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { UInteger n = 0; R *o = self; for (int i = 0; i < 2; i++) { String *t = o.text; n += t.length; if (i == 0) { o = self.next; } n += t.length; } return [String stringWithFormat:@"%zu", n]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+96
+96
+96
+== run 0 pool_drop.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { R *o = self.next; String *t = o.text; @autoreleasepool { [self drop]; for (int k = 0; k < 200; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } } return [String stringWithFormat:@"%zu %c %c", t.length, t[1], t[6]]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+13 n 0
+13 n 1
+13 n 2
+== run 0 pool_nil.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { UInteger n = 0; R *o = [R named:@"/abcdefgh"]; String *t = o.text; @autoreleasepool { self.next = nil; for (int k = 0; k < 200; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } } n = t.length; return [String stringWithFormat:@"%zu %c", n, t[3]]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+9 c
+9 c
+9 c
+== run 0 swapped.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { R *o = self.next; String *t = o.text; [self swap]; for (int k = 0; k < 200; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } return [String stringWithFormat:@"%zu %c %c", t.length, t[1], t[6]]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+13 n 0
+13 n 1
+13 n 2
+== run 0 two_same.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { R *o = self; String *t = self.text; o.text = @"by another name of it, which is longer than the first"; return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+@end
+-- gives
+by another name of it, which is longer than the first|other|0
+by another name of it, which is longer than the first|other|0
+by another name of it, which is longer than the first|other|0
+35 p
+53 y
+53 y
+== run 0 weak_last.wyv
+@interface R (Go)
+- (String *)go;
+@end
+@implementation R (Go)
+- (String *)go { R *o = [R named:@"/only here"]; String *t = o.text; for (int k = 0; k < 200; k++) { R *w = [R named:[String stringWithFormat:@"waste %d %d %d", k, k, k]]; w.at = 1; } return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+@end
+-- gives
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4|other|0
+10 o
+10 o
+10 o
