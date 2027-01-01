@@ -135,7 +135,7 @@
     }
     for (String *s in @[@"place", @"hold", @"release:"]) { [all addObject:[@"Wyve$Memory " stringByAppendingString:s]]; }
     for (String *s in @[@"make:size:strong:", @"note:", @"there:", @"stop:", @"hold:", @"lose:", @"release:", @"own:at:offset:", @"see:at:offset:", @"seenAt:offset:", @"mark", @"drain:",
-                        @"drain:since:but:and:and:and:", @"grow:size:", @"giveAt:offset:string:", @"compareAt:offset:string:", @"byte:at:offset:", @"textAt:offset:", @"bytesAt:into:count:", @"put:at:", @"fit:bytes:"]) {
+                        @"drain:since:but:and:and:and:", @"grow:size:", @"giveAt:offset:string:", @"compareAt:offset:string:", @"byte:at:offset:", @"textAt:offset:", @"bytesAt:into:count:", @"put:at:", @"copy:to:count:", @"fit:bytes:"]) {
         [all addObject:[@"Wyve$Heap " stringByAppendingString:s]];
     }
     for (String *s in @[@"leave:count:", @"none", @"behind:count:of:count:", @"copy:to:count:"]) { [all addObject:[@"Wyve$Left " stringByAppendingString:s]]; }

@@ -155,6 +155,7 @@
 @bounds(into: count)
 + (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInt64)count;
 + (void)put:(Wyve$String *)text at:(Wyve$UInt64)address;
++ (void)copy:(Wyve$UInt64)from to:(Wyve$UInt64)to count:(Wyve$UInt64)count;
 + (void)fit:(Wyve$UInt64)list bytes:(Wyve$UInt64)bytes;
 + (BOOL)readBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)writeBool:(BOOL)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
@@ -177,6 +178,8 @@
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)list:(Wyve$UInt64)list append:(Wyve$String *)text;
++ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other;
++ (void)list:(Wyve$UInt64)list need:(Wyve$UInt64)need;
 + (void)emptyList:(Wyve$UInt64)list;
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
 + (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset from:(Wyve$UInteger)start length:(Wyve$UInteger)length;
@@ -859,11 +862,25 @@
 + (void)list:(Wyve$UInt64)list append:(Wyve$String *)text
 {
     Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
-    Wyve$UInt64 need = count + text.length; Wyve$UInt64 room = [Wyve$Heap readUInt64:list offset:24];
-    // a large one gets a fourth more: it may be most of what the program has
-    if (need > room) { Wyve$UInt64 more = room < 65536 ? room * 2 : room + room / 4; [Wyve$Heap fit:list bytes:more < need ? need : more]; }
+    [Wyve$Objects list:list need:count + text.length];
     [Wyve$Heap put:text at:[Wyve$Heap readUInt64:list offset:8] + count];
     [Wyve$Heap writeUInt64:count + text.length at:list offset:16];
+}
+
+// The same with what another one has
++ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16]; Wyve$UInt64 more = [Wyve$Heap readUInt64:other offset:16];
+    [Wyve$Objects list:list need:count + more];
+    [Wyve$Heap copy:[Wyve$Heap readUInt64:other offset:8] to:[Wyve$Heap readUInt64:list offset:8] + count count:more];
+    [Wyve$Heap writeUInt64:count + more at:list offset:16];
+}
+
++ (void)list:(Wyve$UInt64)list need:(Wyve$UInt64)need
+{
+    Wyve$UInt64 room = [Wyve$Heap readUInt64:list offset:24]; if (need <= room) { return; }
+    // a large one gets a fourth more: it may be most of what the program has
+    Wyve$UInt64 more = room < 65536 ? room * 2 : room + room / 4; [Wyve$Heap fit:list bytes:more < need ? need : more];
 }
 
 // Its memory goes back right away

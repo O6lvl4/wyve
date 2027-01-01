@@ -979,7 +979,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (v.type == JSONTypeNumber) { if (v.text.length > 0) { [out.letters Wyve$append:v.text]; } else { if (v.truth) { [out.letters addObject:'-']; } [Wyve$JSONWriter number:v.number into:out]; } return 0; }
     if (v.type == JSONTypeNull) { [out.letters Wyve$append:@"null"]; return 0; }
     if (v.type == JSONTypeBool) { [out.letters Wyve$append:v.truth ? @"true" : @"false"]; return 0; }
-    if (v.isPacked && options == 0 && v.inside.many > 0) { [out.letters Wyve$append:[v.inside.letters Wyve$text]]; [out.letters addObject:v.type == JSONTypeObject ? '}' : ']']; return v.inside.deep + 1; }
+    if (v.isPacked && options == 0 && v.inside.many > 0) { [out.letters Wyve$join:v.inside.letters]; [out.letters addObject:v.type == JSONTypeObject ? '}' : ']']; return v.inside.deep + 1; }
     [v open]; BOOL isObject = v.type == JSONTypeObject; UInteger n = v.inside.elements.count;
     // what is no UTF-8 would not be the same again, and a key may be
     if (sole && isObject) { if (v.text.length > 0) { return -1; } for (UInteger i = 0; i < v.inside.letters.count; i++) { if (v.inside.letters[i] >= 0x80) { return -1; } } }
