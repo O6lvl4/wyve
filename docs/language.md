@@ -2114,7 +2114,7 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
-A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+A task gets a copy of the strings, the `Data` and the arrays of numbers that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
 not copied: who started the task and the task have the same one, and it stays while the task needs it. One that a task gives, as an
 `Async<Box *> *`, stays as long as the task does, and `await` gives the same one each time.
@@ -2129,7 +2129,7 @@ An object can have such methods itself, and the task holds it meanwhile:
 int n = await [store load:3];
 ```
 
-**Not yet:** arrays other than `Data` as parameters and results, methods with `-` of a struct, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+**Not yet:** arrays of anything but numbers, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 

@@ -326,19 +326,19 @@ error: only an `@async` method and `main` can start `+ f:`, as somebody has to w
   --> @/a.wyv:17
 == check 3 a.wyv
 @async
-+ (Array<int> *)s:(int)n;
++ (Array<String *> *)s:(int)n;
 + (int)plain:(int)n;
 @end
 @implementation T
 + (int)f:(int)n { return n; }
 + (P)p:(int)n { return (P){n}; }
 + (void)v { }
-+ (Array<int> *)s:(int)n { return @[@1]; }
++ (Array<String *> *)s:(int)n { return @[@"1"]; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: returning anything but a number, a string, an object, `Data` or a struct of numbers and strings from an `@async` method, as `+ s:`,
+unsupported: returning anything but a number, a string, an object, `Data`, an array of numbers or a struct of numbers and strings from an `@async` method, as `+ s:`,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
@@ -354,7 +354,7 @@ unsupported: returning anything but a number, a string, an object, `Data` or a s
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: passing `n` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
+unsupported: passing `n` to an `@async` method, other than a number, a string, an object, `Data`, an array of numbers or a struct of numbers,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async

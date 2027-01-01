@@ -87,6 +87,37 @@
 + (void)giveAt:(Wyve$UInt64)place string:(Wyve$String *)text;
 @bounds(into: count)
 + (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
+// An array of numbers: where it is, and how many there are
+@bounds(values: count)
++ (void)giveInt32s:(const int *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)int32sAt:(Wyve$UInt64)address into:(int *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveUInt32s:(const Wyve$UInt32 *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)uint32sAt:(Wyve$UInt64)address into:(Wyve$UInt32 *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveUInt64s:(const Wyve$UInt64 *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)uint64sAt:(Wyve$UInt64)address into:(Wyve$UInt64 *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveFloats:(const float *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)floatsAt:(Wyve$UInt64)address into:(float *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveDoubles:(const double *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)doublesAt:(Wyve$UInt64)address into:(double *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveBytes:(const Wyve$Byte *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(values: count)
++ (void)giveInt64s:(const Wyve$Int64 *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)int64sAt:(Wyve$UInt64)address into:(Wyve$Int64 *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveBools:(const BOOL *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)boolsAt:(Wyve$UInt64)address into:(BOOL *)into count:(Wyve$UInteger)count;
 + (void)giveInt32:(int)value at:(Wyve$UInt64)place;
 + (int)takeInt32:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (void)giveUInt32:(Wyve$UInt32)value at:(Wyve$UInt64)place;
@@ -107,6 +138,14 @@
 
 @interface Wyve$Tasks
 + (Wyve$String *)stringAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<int> *)int32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$UInt32> *)uint32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$UInt64> *)uint64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<float> *)floatsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<double> *)doublesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$Byte> *)bytesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$Int64> *)int64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<BOOL> *)boolsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 @end
 
 // The registers of devices, one access for each call: see `devices.rt`.
@@ -859,6 +898,72 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Async bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
+}
+
+// The same for its arrays of numbers
++ (Wyve$Array<int> *)int32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    int *all = [Wyve$MutableArray<int> arrayWithLength:length];
+    [Wyve$Async int32sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$UInt32> *)uint32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$UInt32 *all = [Wyve$MutableArray<Wyve$UInt32> arrayWithLength:length];
+    [Wyve$Async uint32sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$UInt64> *)uint64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$UInt64 *all = [Wyve$MutableArray<Wyve$UInt64> arrayWithLength:length];
+    [Wyve$Async uint64sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<float> *)floatsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    float *all = [Wyve$MutableArray<float> arrayWithLength:length];
+    [Wyve$Async floatsAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<double> *)doublesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    double *all = [Wyve$MutableArray<double> arrayWithLength:length];
+    [Wyve$Async doublesAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$Byte> *)bytesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$Byte *all = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
+    [Wyve$Async bytesAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$Int64> *)int64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$Int64 *all = [Wyve$MutableArray<Wyve$Int64> arrayWithLength:length];
+    [Wyve$Async int64sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<BOOL> *)boolsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    BOOL *all = [Wyve$MutableArray<BOOL> arrayWithLength:length];
+    [Wyve$Async boolsAt:address into:all count:all.length];
+    return all;
 }
 
 @end
