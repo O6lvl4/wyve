@@ -55,6 +55,13 @@ int main(void)
         }
         while (keys.count > 0) { [m removeObjectForKey:keys[keys.count / 2]]; UInteger at = keys.count / 2; keys[at] = keys[keys.count - 1]; values[at] = values[values.count - 1]; [keys removeLastObject]; [values removeLastObject]; if (keys.count % 10 == 0) { wrong += [T sameAs:keys values:values in:m none:all]; } }
     } }
+    // the table grows with keys that are crowded before and after it
+    @autoreleasepool {
+        MutableArray<Int64> *all = [MutableArray array]; MutableArray<int> *values = [MutableArray array]; MutableDictionary<Int64, int> *m = [MutableDictionary dictionary];
+        for (Int64 k = 1; all.count < 1300; k++) { if (([T hash:k] & 1023) / 8 >= 100) { [all addObject:k]; [values addObject:(int)all.count * 3]; } }
+        for (UInteger i = 0; i < all.count; i++) { m[all[i]] = values[i]; m[all[i / 2]] = values[i / 2]; if (m.count != i + 1) { wrong += 1; } if (i % 100 == 99) { for (UInteger j = 0; j <= i; j++) { if (m[all[j]] != values[j]) { wrong += 1; } } } }
+        wrong += [T sameAs:all values:values in:m none:all];
+    }
     // as full as a table gets, with keys anywhere
     MutableDictionary<int, int> *s = [MutableDictionary dictionary]; MutableArray<int> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array];
     for (int step = 0; step < 60000; step++) {
