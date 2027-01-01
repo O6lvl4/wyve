@@ -12,8 +12,8 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The compiler is [written in Wyve](selfhost/README.md) and builds itself. It was carried over from one in [Rattle](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/README.md), of which a part is proven:
-[what is, and what is not](#what-is-proven-and-what-is-not).
+The compiler is [written in Wyve](selfhost/README.md) and builds itself. It was carried over from an earlier one in Rattle, of which a part was proven:
+[what was, and what is not](#what-was-proven-and-what-is-not).
 
 ```objc
 @interface Mix
@@ -154,9 +154,10 @@ are the same. Not kept are programs with packages, `@link`, `--static` or `--deb
 From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
 declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.
 
-## What is proven, and what is not
+## What was proven, and what is not
 
-Nothing of the code of this compiler, which is written in Wyve, is proven. It was carried over from one in Rattle, and the proofs are about that one. Up to
+Nothing of the code of this compiler, which is written in Wyve, is proven. It was carried over from an earlier one in Rattle, which is at the tag
+[`rattle-last`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/README.md), and the proofs are about that one. Up to
 0.8.1 CI held the two against each other, on all programs of the tests and on many that are made at random: they had to take and refuse the same ones, and to
 write the same LLVM IR. Since then they are not compared, and this one has changed.
 
