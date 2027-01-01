@@ -90,6 +90,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (Int64)simple:(Array<Code *> *)all;
 + (void)sets:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
 + (BOOL)does:(Val *)e read:(String *)x;
+/// Is it `MAX(x, …)` or `MIN(x, …)`, with no other `x` in it?
++ (BOOL)isMostOrLeast:(Val *)e of:(String *)x;
 /// Does `e` stay the same in all rounds, whatever it takes to work it out? `set` is what they set, and `i`. What it loads may change.
 + (BOOL)isStill:(Val *)e set:(Array<String *> *)set;
 /// `e` with a name for each `int` in it that is worked out anew in each round and stays the same. Not in subscripts, which are looked at by themselves.
@@ -145,6 +147,12 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (void)sets:(Array<Code *> *)all into:(MutableArray<Code *> *)out
 {
     for (Code *c in all) { if (c.kind == SetCode) { [out addObject:c]; } [Swept sets:c.body into:out]; [Swept sets:c.otherwise into:out]; }
+}
++ (BOOL)isMostOrLeast:(Val *)e of:(String *)x
+{
+    if (e.kind != BinVal || (e.op != Most && e.op != Least)) { return NO; }
+    Val *a = e.parts[0], *b = e.parts[1];
+    return (a.kind == VarVal && [a.name isEqualToString:x] && ![Swept does:b read:x]) || (b.kind == VarVal && [b.name isEqualToString:x] && ![Swept does:a read:x]);
 }
 + (BOOL)does:(Val *)e read:(String *)x
 {
@@ -1042,8 +1050,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     UInteger notes = self.notes; Learnt *spans = self.spans; Limits to = [Spans of:c.values[0] known:spans]; Val *v = [self calm:c.values[0]];
     if (!v) { return nil; }
     if ([Spans isWhole:t]) { [spans put:x type:t in:to]; }
-    // LLVM would have to take one round after the other
-    if (self.notes > notes && [brought containsObject:x]) { return nil; }
+    // LLVM would have to take one round after the other, but for the most and the least of what is worked out without `x`
+    if (self.notes > notes && [brought containsObject:x] && ![Swept isMostOrLeast:c.values[0] of:x]) { return nil; }
     [out addObject:[Code set:t name:x to:v]];
     return out;
 }
