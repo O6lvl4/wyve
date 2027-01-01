@@ -88,6 +88,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 @property UInteger level;
 /// All of the method
 @property (strong) MutableArray<Stmt *> *whole;
+/// The class of the method that is looked at, or nothing if it is one of an object: see `every:of:at:`
+@property (copy) String *owner;
 /// Of a selector and a place: 2 if `takes:at:` is so, 1 if not
 @property (strong) NameTable *taken;
 /// Those that a condition gave to a method and that have to be in order in what comes now
@@ -174,6 +176,9 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 /// Is argument `k` of `e` a dictionary with strings for keys that the method may change? Then keys that are gone may be in it, both when the method gets it
 /// and when it gives it back, and neither side has to put it in order for the other.
 - (BOOL)takes:(Expr *)e at:(UInteger)k;
+/// The same of a selector. Who calls and who is called have to say the same: where a class is named it is about the method of that one, and an object may be of any
+/// class that has such a method, so one that takes something else there speaks for all
+- (BOOL)every:(String *)selector of:(String *)name at:(UInteger)k;
 /// Does `e` give `x` to such a method?
 - (BOOL)does:(Expr *)e give:(String *)x;
 - (BOOL)is:(Stmt *)s giving:(String *)x;
@@ -952,13 +957,22 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 {
     if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
     UInteger of = e.kind == SendExpr ? 1 : 0; if (k < of) { return NO; }
-    String *key = [String stringWithFormat:@"%@ %zu", e.selector, k - of]; UInteger known = [self.taken of:key];
+    return [self every:e.selector of:e.kind == SendExpr ? @"" : e.name at:k - of];
+}
+- (BOOL)every:(String *)selector of:(String *)name at:(UInteger)k
+{
+    String *key = [String stringWithFormat:@"%@ %@ %zu", name, selector, k]; UInteger known = [self.taken of:key];
     if (known > 0) { return known == 2; }
+    BOOL isNamed = NO;
+    for (Named *n in self.program.interfaces) {
+        if ([n.name isEqualToString:name]) { for (Sig *s in n.sigs) { if (!s.isMethod && [s.selector isEqualToString:selector]) { isNamed = YES; } } }
+    }
     BOOL found = NO; BOOL all = YES;
     for (Named *n in self.program.interfaces) {
+        if (isNamed && ![n.name isEqualToString:name]) { continue; }
         for (Sig *s in n.sigs) {
-            if (![s.selector isEqualToString:e.selector]) { continue; }
-            found = YES; if (k - of >= s.params.count) { all = NO; } else if (![Tabled mayBeLoose:s.params[k - of] of:s]) { all = NO; }
+            if (![s.selector isEqualToString:selector]) { continue; }
+            found = YES; if (k >= s.params.count) { all = NO; } else if (![Tabled mayBeLoose:s.params[k] of:s]) { all = NO; }
         }
     }
     [self.taken set:key to:found && all ? 2 : 1]; return found && all;
@@ -1164,8 +1178,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (void)sig:(Sig *)s
 {
     MutableArray<Param *> *params = [MutableArray array]; MutableArray<Table *> *found = [MutableArray array];
-    for (Param *p in s.params) {
-        String *kind = [Tabled kind:p]; BOOL changes = !p.isConst;
+    for (UInteger at = 0; at < s.params.count; at++) {
+        Param *p = s.params[at]; String *kind = [Tabled kind:p]; BOOL changes = !p.isConst;
         if (kind.length == 0) { [params addObject:p]; continue; }
         String *held = [Holds valueIn:kind]; Number n = [Numbers named:held]; BOOL isStrings = [held isEqualToString:@"Wyve$String"];
         Table *t = [Table named:p.name kind:isStrings ? StringsTable : n != NoNumber ? ValuesTable : StructsTable changes:changes]; t.number = n; t.type = held; t.by = [Numbers named:[Holds keyIn:kind]];
@@ -1174,7 +1188,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         if (t.by == NoNumber) { [arrays addObject:(NamePair){.first = [t keys], .second = @"Wyve$Byte"}]; }
         [arrays addObject:(NamePair){.first = [t ends], .second = t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by]}];
         if (!isStrings) { [arrays addObject:(NamePair){.first = [t values], .second = held}]; [arrays addObject:(NamePair){.first = [t slots], .second = [t slotType]}]; }
-        t.line = s.line; t.isGiven = [Tabled mayBeLoose:p of:s]; [found addObject:t];
+        t.line = s.line; t.isGiven = [Tabled mayBeLoose:p of:s] && [self every:s.selector of:self.owner at:at]; [found addObject:t];
         for (NamePair a in arrays) {
             Param *new = [Param of:(Type){.number = NoNumber, .name = [String stringWithFormat:@"%@ %@", changes ? @"growing" : @"reading", a.second], .isPointer = YES, .isConst = !changes}];
             new.name = a.first; new.noalias = p.noalias; [params addObject:new];
@@ -1210,10 +1224,10 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *q in s.params) { if ([Tabled kind:q].length > 0) { has = YES; } } } }
     p.hasTables = has;
     if (!has) { return; }
-    Tabled *t = [[Tabled alloc] init]; t.program = p; t.shapes = [Shapes of:p]; t.taken = [[NameTable alloc] init]; t.waiting = [MutableArray array];
+    Tabled *t = [[Tabled alloc] init]; t.program = p; t.shapes = [Shapes of:p]; t.taken = [[NameTable alloc] init]; t.owner = @""; t.waiting = [MutableArray array];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
-            t.reuse = [MutableArray array]; t.level = 0; t.whole = m.body; [Reuse find:m.body params:m.sig.params into:t.reuse]; [t sig:m.sig];
+            t.reuse = [MutableArray array]; t.level = 0; t.whole = m.body; [Reuse find:m.body params:m.sig.params into:t.reuse]; t.owner = m.sig.isMethod ? @"" : n.name; [t sig:m.sig];
             MutableArray<Stmt *> *made = [MutableArray array];
             for (Table *d in t.all) {
                 if (!d.isGiven) { continue; }
