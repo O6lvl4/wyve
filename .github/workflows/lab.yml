@@ -8,8 +8,9 @@ jobs:
   lab:
     strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04-arm]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: bash place.sh
+      - run: |
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          for v in own2 own3; do clang -O3 -w -Wno-override-module $v.ll sl.c -o $v && ./$v $v; done
