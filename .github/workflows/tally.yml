@@ -1,4 +1,4 @@
-# Only for this branch: how many tables to count in, on x86 and Arm. Not to be merged.
+# Only for this branch: the compiler with counts in tables against the one before, on x86 and Arm. Not to be merged.
 name: tally
 on:
   push:
@@ -10,19 +10,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
-        n: [1, 2, 3, 4, 5]
-        exclude:
-          - { os: ubuntu-24.04, n: 5 }
-          - { os: ubuntu-24.04-arm, n: 1 }
-          - { os: ubuntu-24.04-arm, n: 2 }
-          - { os: ubuntu-24.04-arm, n: 3 }
-          - { os: ubuntu-24.04-arm, n: 4 }
+        include:
+          - { os: ubuntu-24.04, name: linux-x86_64, n: 1 }
+          - { os: ubuntu-24.04, name: linux-x86_64, n: 2 }
+          - { os: ubuntu-24.04, name: linux-x86_64, n: 3 }
+          - { os: ubuntu-24.04, name: linux-x86_64, n: 4 }
+          - { os: ubuntu-24.04-arm, name: linux-arm64, n: 1 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      NAME: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: counts-in-tables, path: wyve }
       - run: |
           grep -m1 'model name' /proc/cpuinfo || lscpu | grep -m1 'Model name'
-          clang --version | head -1
-          clang -O2 -Wno-override-module tally.c fns.ll -o tally && ./tally
+          curl -fsSL "https://github.com/wyve-lang/wyve/releases/download/v0.8.1/wyvec-$NAME.tar.xz" | tar -xJ
+          old="$PWD/wyvec-$NAME/wyvec"
+          (cd wyve && mkdir -p out && "$old" run selfhost/scripts/build.wyv -- "$old" out/wyvec)
+          "$old" lib Often.wyv -o old.o && wyve/out/wyvec lib Often.wyv -o new.o
+          objcopy --prefix-symbols=old_ old.o && objcopy --prefix-symbols=new_ new.o
+          nm old.o new.o | grep ' U ' || true
+          clang -O2 race.c old.o new.o -o race && ./race
