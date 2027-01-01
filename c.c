@@ -8,3 +8,4 @@ __attribute__((noinline)) int c_least(const int*restrict xs,int*restrict out,siz
 __attribute__((noinline)) int c_steps(const int*restrict xs,int*restrict out,size_t n,size_t from){int s = 0;for(size_t i=from;i<n;i++){if (i <= 1) { s += 100; } else { if (xs[i - 1] > xs[i - 2]) { s++; } }}return s;}
 __attribute__((noinline)) int c_both(const int*restrict xs,int*restrict out,size_t n,size_t from){int s = 0;for(size_t i=from;i<n;i++){if (i < 4 || (xs[i] > 0 && xs[i - 4] < 0)) { s += 2; }}return s;}
 __attribute__((noinline)) int c_late(const int*restrict xs,int*restrict out,size_t n,size_t from){int s = 0;for(size_t i=from;i<n;i++){if (i == 100) { s += 1000; } s += xs[i] & 3;}return s;}
+__attribute__((noinline)) int c_words(const uint8_t*restrict bs,const uint8_t*restrict cs,size_t n,int start){int k=start;for(size_t i=0;i < n;i++){if (bs[i] == 32 && (i == 0 || bs[i - 1] != 32)) { k++; }}return k;}
