@@ -70,5 +70,5 @@ $ export AT=$PWD WYVE_CACHE= WYVE_CLANG=$PWD/far WATCHED_BOOK=$REPO/tests/watche
 >> a.wyv
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 9; i++) { [xs addObject:i]; } Log(@"%d", xs[8]); return 0; }
 $ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; printf '#!/bin/bash\nall=(); for w in "$@"; do case "$w" in *.ll) sed "s/^  ret ptr %%cur$/  ret ptr  %%cur/" "$w" > "$w.b.ll"; w="$w.b.ll";; esac; all+=("$w"); done; exec "%s/watched" "${all[@]}"\n' "$PWD" > other; chmod +x other
-$ export WYVE_CACHE= WYVE_CLANG=$PWD/other WATCHED_BOOK=$REPO/tests/watched_heap.c; wyvec exe a.wyv -o a 2>&1 | grep -o 'watched pools: [a-z ]*' | head -1; ls a 2>/dev/null
+$ export WYVE_CACHE= WYVE_CLANG=$PWD/other WATCHED_BOOK=$REPO/tests/watched_heap.c; wyvec exe a.wyv -o a 2>&1 | grep -o 'watched pools: [a-z ]*' | head -1; ls a 2>/dev/null || true
 watched pools: a function has changed
