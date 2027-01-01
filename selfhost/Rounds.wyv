@@ -315,7 +315,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 }
 - (Code *)sureEight:(Array<Code *> *)b while:(Val *)c numbers:(Array<String *> *)l
 {
-    // On an M4, a Neoverse-N2 and a V3 lists of 60 bytes take 0.85 to 0.99 times as long so. On four x86 they took up to 1.3 times as long.
+    // On an M4, a Neoverse-N2 and a V3 lists of 60 bytes take 0.83 to 0.95 times as long so. On four x86 short lists took up to 1.6 times as long.
     if (self.how != PairsAsked || ![Rounds goesByOne:c body:b]) { return nil; }
     Learnt *known = [Learnt all:l type:Int64Number in:[self limits]]; return [Rounds when:[self eight:l] then:[Rounds sure:8 of:b while:c known:known] otherwise:b];
 }
