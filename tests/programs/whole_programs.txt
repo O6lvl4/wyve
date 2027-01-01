@@ -647,6 +647,9 @@ asked 28807 times, 0 wrong
 -- gives
 0 of 700 lengths are wrong
 0 of 51200 texts are taken for what they are not
+== run 0 tests/json_taken_apart.wyv
+-- gives
+300 of 600, 179400, 1
 == run 0 tests/checksums.wyv
 -- gives
 nothing: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 00000000
