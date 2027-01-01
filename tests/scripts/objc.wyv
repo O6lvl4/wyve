@@ -9,10 +9,13 @@
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
 #import "Mixed.wyv"
-#import "MixedKeys.wyv"
+#import "MixedGrows.wyv"
 
 /// How many are one program: a Mac looks at each new one for some seconds before it lets it run
 const UInteger together = 20;
+/// What one program may take, with each, in MB and seconds
+const UInteger mostMemory = 1000;
+const UInteger mostTime = 20;
 
 @interface Against : Object
 @property (copy) String *folder;
@@ -23,6 +26,9 @@ const UInteger together = 20;
 @property UInteger same;
 @property UInteger refused;
 @property UInteger wrong;
+/// Those that were ended, by either, as they took too long or too much memory: nothing is known of them
+@property UInteger over;
+- (BOOL)isOver;
 - (instancetype)init;
 /// The reason without the names in it, but with those of methods
 + (String *)plain:(String *)said;
@@ -55,17 +61,24 @@ const UInteger together = 20;
 - (BOOL)run:(String *)text { return [self run:text quiet:NO]; }
 - (BOOL)run:(String *)text quiet:(BOOL)isQuiet
 {
-    String *at = [Shell quoted:self.folder]; String *ends = @"case $? in 0) echo ended;; *) echo stopped;; esac";
+    String *at = [Shell quoted:self.folder]; String *ends = @"case $? in 0) echo ended;; 99) echo over the limit;; *) echo stopped;; esac";
     BOOL ok = [[Mixed side:YES of:text] writeToFile:[self.folder stringByAppendingString:@"/a.wyv"]] && [[[Mixed names] stringByAppendingString:[Mixed side:NO of:text]] writeToFile:[self.folder stringByAppendingString:@"/a.m"]];
+    if (ok) { ok = [[Rival guard] writeToFile:[self.folder stringByAppendingString:@"/guard.sh"]]; }
     if (!ok) { Log(@"the programs cannot be written"); return NO; }
     if (![Shell run:[String stringWithFormat:@"cd %@ && clang -fobjc-arc -w -O1 a.m -framework Foundation -o other 2> said", at]]) { if (isQuiet) { return NO; } Log(@"clang does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
     if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/own 2> %@/said", [Rival wyvec], at, at, at]]) { if (isQuiet) { return NO; } Log(@"wyvec does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
-    for (String *x in @[@"own", @"other"]) { [Shell run:[String stringWithFormat:@"cd %@ && { ./%@ 2>/dev/null; %@; } > %@.out 2>/dev/null", at, x, ends, x]]; }
+    for (String *x in @[@"own", @"other"]) { [Shell run:[String stringWithFormat:@"cd %@ && { sh guard.sh %zu %zu ./%@; %@; } > %@.out 2>/dev/null", at, mostMemory, mostTime, x, ends, x]]; }
     return YES;
+}
+- (BOOL)isOver
+{
+    for (String *x in @[@"/own.out", @"/other.out"]) { if ([[Programs read:[self.folder stringByAppendingString:x]] hasSuffix:@"over the limit\n"]) { return YES; } }
+    return NO;
 }
 - (BOOL)isDifferent:(Array<String *> *)lines
 {
     if (![self run:[lines componentsJoinedByString:@"\n"] quiet:YES]) { return NO; }
+    if ([self isOver]) { return NO; }
     return ![[Programs read:[self.folder stringByAppendingString:@"/own.out"]] isEqualToString:[Programs read:[self.folder stringByAppendingString:@"/other.out"]]];
 }
 - (Array<String *> *)fewest:(Array<String *> *)lines
@@ -93,9 +106,10 @@ const UInteger together = 20;
 }
 - (void)one:(UInteger)seed
 {
-    Mixed *m = [MixedKeys program:seed]; String *at = [Shell quoted:self.folder];
+    Mixed *m = [MixedGrows program:seed]; String *at = [Shell quoted:self.folder];
     if (![self run:[m text]]) { Log(@"seed %zu", seed); self.wrong += 1; return; }
     String *own = [Programs read:[self.folder stringByAppendingString:@"/own.out"]]; String *other = [Programs read:[self.folder stringByAppendingString:@"/other.out"]];
+    if ([self isOver]) { Log(@"seed %zu takes more than it may", seed); self.over += 1; return; }
     if ([own isEqualToString:other]) { self.same += 1; return; }
     [self.differ addObject:(int)seed]; Log(@"seed %zu is different. By wyvec:\n%@By clang:\n%@", seed, own, other);
     BOOL isKept = self.kept.length > 0; String *to = [Shell quoted:[String stringWithFormat:@"%@/%zu", self.kept, seed]];
@@ -112,11 +126,11 @@ const UInteger together = 20;
 {
     if (seeds.count == 0) { return; }
     MutableString *text = [MutableString string];
-    for (int n in seeds) { [text appendString:[Mixed part:(UInteger)n of:[[MixedKeys program:(UInteger)n] text]]]; }
+    for (int n in seeds) { [text appendString:[Mixed part:(UInteger)n of:[[MixedGrows program:(UInteger)n] text]]]; }
     [text appendString:@"int main(void) {\n"]; for (int n in seeds) { [text appendFormat:@"    [S%dRun go];\n", n]; } [text appendString:@"    return 0;\n}\n"];
     BOOL isSame = NO;
     if ([self run:[text copy]]) { isSame = [[Programs read:[self.folder stringByAppendingString:@"/own.out"]] isEqualToString:[Programs read:[self.folder stringByAppendingString:@"/other.out"]]]; }
-    if (isSame) { self.same += seeds.count; return; }
+    if (isSame && ![self isOver]) { self.same += seeds.count; return; }
     for (int n in seeds) { [self one:(UInteger)n]; }
 }
 @end
@@ -129,12 +143,12 @@ int main(void)
     a.folder = [Shell folder]; if (a.folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
     while (k < end) {
         MutableArray<int> *taken = [MutableArray array];
-        while (k < end && taken.count < together) { @autoreleasepool { if ([a isTaken:[MixedKeys program:k]]) { [taken addObject:(int)k]; } } k += 1; }
+        while (k < end && taken.count < together) { @autoreleasepool { if ([a isTaken:[MixedGrows program:k]]) { [taken addObject:(int)k]; } } k += 1; }
         @autoreleasepool { [a all:taken]; }
-        Log(@"up to seed %zu: %zu the same, %zu different, %zu refused; to go on: %zu %zu", k - 1, a.same, a.differ.count, a.refused, end - k, k);
+        Log(@"up to seed %zu: %zu the same, %zu different, %zu refused, %zu over the limit; to go on: %zu %zu", k - 1, a.same, a.differ.count, a.refused, a.over, end - k, k);
     }
     [Shell remove:a.folder];
-    Log(@"%zu programs from seed %zu: %zu the same, %zu different, %zu refused by wyvec, %zu that could not be run", count, seed, a.same, a.differ.count, a.refused, a.wrong);
+    Log(@"%zu programs from seed %zu: %zu the same, %zu different, %zu refused by wyvec, %zu over the limit, %zu that could not be run", count, seed, a.same, a.differ.count, a.refused, a.over, a.wrong);
     if (a.differ.count > 0) { Log(@"the first that is different: seed %d, the %zuth", a.differ[0], (UInteger)a.differ[0] - seed + 1); }
     if (a.refused > 0) { Log(@"why they were refused:"); [Against show:a.reasons]; }
     Log(@"what was done in those that ran:"); [Against show:a.used];

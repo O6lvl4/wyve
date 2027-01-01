@@ -4,6 +4,7 @@
 #import "MixedNodes.wyv"
 #import "MixedPools.wyv"
 #import "MixedBlocks.wyv"
+#import "MixedLoops.wyv"
 
 /// A dictionary or a set that has a name in the program
 @interface Held : Object
@@ -36,7 +37,7 @@
 @property (strong) Mixed *m;
 @property (strong) MutableArray<Held *> *all;
 + (void)make:(Mixed *)m;
-/// The one for `seed`: of arrays of objects, of these, of what objects have, of loops and pools, or of blocks and categories, in turn
+/// The one for `seed`: of arrays of objects, of these, of what objects have, of loops and pools, of blocks and categories, or of loops over numbers, in turn
 + (Mixed *)program:(UInteger)seed;
 - (String *)key:(Held *)h;
 - (String *)value:(Held *)h;
@@ -53,8 +54,8 @@
 @implementation MixedKeys
 + (Mixed *)program:(UInteger)seed
 {
-    if (seed % 5 == 0) { return [Mixed seed:seed]; }
-    Mixed *m = [Mixed bare:seed]; if (seed % 5 == 1) { [MixedKeys make:m]; } else if (seed % 5 == 2) { [MixedNodes make:m]; } else if (seed % 5 == 3) { [MixedPools make:m]; } else { [MixedBlocks make:m]; } return m;
+    if (seed % 6 == 0) { return [Mixed seed:seed]; }
+    Mixed *m = [Mixed bare:seed]; if (seed % 6 == 1) { [MixedKeys make:m]; } else if (seed % 6 == 2) { [MixedNodes make:m]; } else if (seed % 6 == 3) { [MixedPools make:m]; } else if (seed % 6 == 4) { [MixedBlocks make:m]; } else { [MixedLoops make:m]; } return m;
 }
 - (String *)key:(Held *)h
 {

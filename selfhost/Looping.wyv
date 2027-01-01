@@ -46,6 +46,9 @@
 + (BOOL)lengthensGiven:(Fun *)f;
 /// Have the arrays that are bound along the way names of their own, and one pool each?
 + (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each;
+/// Does this method of the library always give a string of its own, which is no part of what it got? `[String stringWithBytes:t length:n]` is an appended string
+/// here, of an array and nothing.
++ (BOOL)givesNew:(String *)symbol;
 /// Does no returned array lead into a buffer, which is freed on return, or into what the function may not hand back?
 + (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each;
 /// How much work a value is, about: what starts threads and what cuts the text into pieces go by the same numbers
@@ -97,7 +100,12 @@
 - (void)loop:(Stmt *)s into:(MutableArray<Code *> *)out;
 /// While `test`, does `body` and then `step`. What it asks is worked out into a variable ahead of each round, unless it is a plain expression.
 - (void)rounds:(Expr *)test body:(Array<Stmt *> *)body step:(Array<Code *> *)step into:(MutableArray<Code *> *)out;
-- (void)round:(Array<Stmt *> *)body into:(MutableArray<Code *> *)out;
+/// `may`: nothing else in the loop makes a string or an array, so the pool may be open from before the loop on. Then it gives what opens it there, or else `nil`.
+- (Code *)round:(Array<Stmt *> *)body late:(BOOL)may into:(MutableArray<Code *> *)out;
+/// Is nothing taken from a pool in these, and does no array get longer?
++ (BOOL)isQuiet:(Array<Code *> *)code;
+/// The loop, in its pool if there is one
+- (void)add:(Code *)loop in:(Code *)open to:(MutableArray<Code *> *)out;
 /// The same question for the two ways that a round has for its memory
 - (BOOL)makes:(Array<Code *> *)code;
 - (BOOL)lengthens:(Array<Code *> *)code;
@@ -167,7 +175,7 @@
             [out addObject:new]; continue;
         }
         if (c.kind != RetCode && c.kind != GiveCode && c.kind != HandCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:HandCode]; [new.arrays addObjectsFromArray:arrays]; new.gives = c.kind == GiveCode || c.gives; [new.kept addObjectsFromArray:c.kept];
+        Code *new = [Code make:HandCode]; [new.arrays addObjectsFromArray:arrays]; new.gives = c.kind == GiveCode || c.gives; if (c.kind == HandCode) { [new.kept addObjectsFromArray:c.kept]; }
         if (c.kind == GiveCode) { [out addObject:[Code set:c.type name:@".value" to:c.values[0]]]; [new.kept addObject:(Typed){.type = c.type, .name = @".value", .level = 0}]; }
         [out addObject:new];
     }
@@ -223,6 +231,7 @@
     }
     return YES;
 }
++ (BOOL)givesNew:(String *)symbol { return [@[@"Wyve$String__stringByAppendingString_", @"Wyve$String__uppercaseString", @"Wyve$String__lowercaseString"] containsObject:symbol]; }
 + (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each
 {
     MutableArray<String *> *returned = [MutableArray array]; MutableArray<Code *> *calls = [MutableArray array]; MutableArray<Code *> *named = [MutableArray array];
@@ -248,6 +257,7 @@
         for (Code *c in named) { if ([tied containsObject:c.of] && ![tied containsObject:c.name]) { [tied addObject:c.name]; more = YES; } }
         for (Code *k in calls) {
             Calling *c = k.call; MutableArray<Typed> *given = [MutableArray array];
+            if ([Coded givesNew:c.symbol]) { continue; }
             if (c.hasArray) { [given addObject:c.array[0]]; }
             UInteger first = given.count;
             for (Taken t in c.takes) { [given addObject:(Typed){.type = t.type, .name = t.name, .level = 0}]; }
@@ -485,7 +495,7 @@
     if (!jumps && p.names.count == 0) {
         [loop.values addObject:[self asked:test]];
         if ([self failed]) { return; }
-        self.depth += 1; self.jump = @""; [self round:body into:loop.body]; [self back:e]; [loop.body addObjectsFromArray:step]; [out addObject:loop];
+        self.depth += 1; self.jump = @""; Code *open = [self round:body late:[Context isQuiet:step] into:loop.body]; [self back:e]; [loop.body addObjectsFromArray:step]; [self add:loop in:open to:out];
         return;
     }
     MutableArray<Code *> *ask = [MutableArray array]; Expr *left = [self ahead:test into:ask];
@@ -495,24 +505,51 @@
     Code *none = [Code set:IntNumber name:j to:[Val lit:IntNumber bits:0]];
     if (jumps) { [out addObject:none]; [loop.body addObject:none]; }
     [out addObjectsFromArray:ask]; [loop.values addObject:[Val var:BoolNumber name:x]];
-    self.depth += 1; self.jump = jumps ? j : @""; [self round:body into:loop.body]; [self back:e];
+    BOOL isQuiet = [Context isQuiet:step] && [Context isQuiet:ask];
+    self.depth += 1; self.jump = jumps ? j : @""; Code *open = [self round:body late:isQuiet into:loop.body]; [self back:e];
     if (jumps) {
         // after a `break` neither the step nor what the loop asks is run
         Code *next = [Code when:[Val compare:IntNumber with:Equal of:[Val var:IntNumber name:j] and:[Val lit:IntNumber bits:1]]];
         [next.body addObject:[Code set:BoolNumber name:x to:[Val truth:NO]]]; [next.otherwise addObjectsFromArray:step]; [next.otherwise addObjectsFromArray:ask]; [loop.body addObject:next];
     } else { [loop.body addObjectsFromArray:step]; [loop.body addObjectsFromArray:ask]; }
+    [self add:loop in:open to:out];
+}
++ (BOOL)isQuiet:(Array<Code *> *)code
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each];
+    for (Code *c in each) {
+        if (c.kind == AllocCode || c.kind == JoinCode || c.kind == GrowCode || c.kind == BytesCode || c.kind == OpenCode) { return NO; }
+        if (c.kind == CallCode) { if (c.call.hasArray || c.call.takes.count > 0) { return NO; } }
+    }
+    return YES;
+}
+- (void)add:(Code *)loop in:(Code *)open to:(MutableArray<Code *> *)out
+{
+    if (open) { [out addObject:open]; }
     [out addObject:loop];
+    if (open) { Code *close = [Code make:CloseCode]; close.level = open.level; close.name = @"late"; [close.kept addObjectsFromArray:open.kept]; [out addObject:close]; }
 }
 /// What a round makes for itself goes with it, as with ARC: it has a pool then, if the language lets it have one there, which is if nothing of that is for later.
-- (void)round:(Array<Stmt *> *)body into:(MutableArray<Code *> *)out
+///
+/// Where an array from outside gets longer, that would have to move out of the pool each time. There the pool is open from before the loop on, and only when enough
+/// has come together it closes at the end of a round and opens again: a `CloseCode` and an `OpenCode` with the name `turn`, which `Emitted.wyv` asks
+/// `wyve_pool_full` about. When such a loop is over, or is left by a `return`, what it has made since then stays, as it did without a pool.
+- (Code *)round:(Array<Stmt *> *)body late:(BOOL)may into:(MutableArray<Code *> *)out
 {
-    Extent e = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:e];
-    if (self.later || [self failed]) { return; }
-    if (!self.byRounds || ![self makes:plain] || [self lengthens:plain]) { [out addObjectsFromArray:plain]; return; }
-    MutableArray<Code *> *all = [MutableArray array]; Code *open = [Code make:OpenCode]; open.level = e.pools; [all addObject:open]; self.pools += 1; [self statements:body from:0 into:all]; [self back:e];
-    if (self.later) { return; }
-    if ([self failed]) { [self.mistakes removeAllObjects]; [out addObjectsFromArray:plain]; return; }
-    Code *close = [Code make:CloseCode]; close.level = e.pools; [all addObject:close]; [Coded keep:all pool:e.pools]; [out addObjectsFromArray:all];
+    Extent e = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:e]; BOOL isLate = [self lengthens:plain];
+    if (self.later || [self failed]) { return nil; }
+    // that the pool is open longer takes code
+    if (!self.byRounds || ![self makes:plain] || (isLate && (!may || self.program.isSmallest))) { [out addObjectsFromArray:plain]; return nil; }
+    MutableArray<Code *> *all = [MutableArray array]; UInteger k = e.pools; Code *open = [Code make:OpenCode]; open.level = k;
+    if (isLate) { [self.late addObject:k]; open.name = @"late"; } else { [all addObject:open]; }
+    self.pools += 1; [self statements:body from:0 into:all]; [self back:e];
+    if (isLate) { [self.late removeLastObject]; }
+    if (self.later) { return nil; }
+    if ([self failed]) { [self.mistakes removeAllObjects]; [out addObjectsFromArray:plain]; return nil; }
+    Code *close = [Code make:CloseCode]; close.level = k; [all addObject:close];
+    if (isLate) { close.name = @"turn"; Code *again = [Code make:OpenCode]; again.level = k; again.name = @"turn"; [all addObject:again]; }
+    [Coded keep:all pool:k]; [open.kept removeAllObjects]; [open.kept addObjectsFromArray:close.kept]; [out addObjectsFromArray:all];
+    return isLate ? open : nil;
 }
 /// Does an array from outside get longer? It would have to move out of a pool there each time that this closes.
 - (BOOL)lengthens:(Array<Code *> *)code
@@ -535,6 +572,8 @@
     for (Code *c in each) {
         if ((c.kind == AllocCode || c.kind == JoinCode) && c.level == self.pools) { return YES; }
         if (c.kind == GrowCode && c.level == self.pools && [self.seen array:c.name] == 0) { return YES; }
+        // what such a loop in it has left
+        if (c.kind == OpenCode && c.level == self.pools && [c.name isEqualToString:@"late"]) { return YES; }
         if (c.kind != CallCode || !c.call.hasArray) { continue; }
         if (c.call.array[0].level != self.pools) { continue; }
         BOOL reads = NO;

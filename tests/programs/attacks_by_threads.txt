@@ -1,0 +1,168 @@
+# programs that try to let two threads, or two tasks, meet at one place: refused, or right
+== check 1 async_forgotten.wyv
+@interface J
+@async
++ (int)one:(int)n;
+@async
++ (String *)name:(int)n;
+@end
+@implementation J
++ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
+@end
+int main(void)
+{
+    auto a = [J one:3]; Log(@"x");
+    return 0;
+}
+-- gives
+error: nobody waits for `a`: it would be stopped where this scope ends. Write `await a`
+  --> @/async_forgotten.wyv:13
+== run 0 async_in_condition.wyv
+@interface J
+@async
++ (int)one:(int)n;
+@async
++ (String *)name:(int)n;
+@end
+@implementation J
++ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
+@end
+int main(void)
+{
+    int s = 0; while (await [J one:1] + s < 5) { s++; } Log(@"%d", s);
+    return 0;
+}
+-- gives
+4
+== run 0 async_string.wyv
+@interface J
+@async
++ (int)one:(int)n;
+@async
++ (String *)name:(int)n;
+@end
+@implementation J
++ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
+@end
+int main(void)
+{
+    String *s = @""; @autoreleasepool { auto a = [J name:4]; auto b = [J name:5]; Log(@"%@ %@", await a, await b); }
+    return 0;
+}
+-- gives
+task 4 task 5
+== run 0 async_together.wyv
+@interface J
+@async
++ (int)one:(int)n;
+@async
++ (String *)name:(int)n;
+@end
+@implementation J
++ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
+@end
+int main(void)
+{
+    auto a = [J one:3]; auto b = [J one:2]; int c = await [J one:1]; Log(@"%d %d %d", await a, await b, c);
+    return 0;
+}
+-- gives
+3 2 1
+== run stops past_end.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray arrayWithLength:100000]; UInteger n = v.count; [Parallel forCount:n + 1 body:^(UInteger i) { v[i] = 1; }]; Log(@"x");
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== check 1 race_by_index.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray arrayWithLength:100000]; UInteger n = v.count; MutableArray<int> *o = [MutableArray arrayWithLength:100000]; [Parallel forCount:n body:^(UInteger i) { v[(UInteger)o[i]] = (int)i; }];
+    return 0;
+}
+-- gives
+error: two rounds of this loop may meet in `v`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/race_by_index.wyv:3
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 race_neighbour.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray arrayWithLength:100000]; UInteger n = v.count; [Parallel forCount:n - 1 body:^(UInteger i) { v[i + 1] = v[i]; }];
+    return 0;
+}
+-- gives
+error: two rounds of this loop may meet in `v`: one writes there, and it is not shown that no other one reads the same place
+  --> @/race_neighbour.wyv:3
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 race_read_other.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray arrayWithLength:100000]; UInteger n = v.count; [Parallel forCount:n body:^(UInteger i) { v[i] = v[n - 1 - i]; }];
+    return 0;
+}
+-- gives
+error: two rounds of this loop may meet in `v`: one writes there, and it is not shown that no other one reads the same place
+  --> @/race_read_other.wyv:3
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
+== check 1 race_variable.wyv
+int main(void)
+{
+    MutableArray<int> *v = [MutableArray arrayWithLength:100000]; UInteger n = v.count; __block int sum = 0; [Parallel forCount:n body:^(UInteger i) { sum += v[i]; }]; Log(@"%d", sum);
+    return 0;
+}
+-- gives
+error: `__block` is for the blocks of `enumerateObjectsUsingBlock:` and the like: any other gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary
+  --> @/race_variable.wyv:3
+== run 0 shared_atomic.wyv
+@interface Seen : Shared
+@property (atomic) UInteger count;
+@property (nonatomic) UInteger x;
+@end
+int main(void)
+{
+    [Parallel forCount:1000000 body:^(UInteger i) { [Seen shared].count += 1; }]; Log(@"%lu", [Seen shared].count);
+    return 0;
+}
+-- gives
+1000000
+== check 1 shared_plain.wyv
+@interface Seen : Shared
+@property (atomic) UInteger count;
+@property (nonatomic) UInteger x;
+@end
+int main(void)
+{
+    [Parallel forCount:1000000 body:^(UInteger i) { [Seen shared].x += 1; }]; Log(@"%lu", [Seen shared].x);
+    return 0;
+}
+-- gives
+error: `x` is `nonatomic`: give `[Seen shared]` a name, and read it within `@synchronized` on that
+  --> @/shared_plain.wyv:7
+== check 1 shared_read_then_set.wyv
+@interface Seen : Shared
+@property (atomic) UInteger count;
+@property (nonatomic) UInteger x;
+@end
+int main(void)
+{
+    [Parallel forCount:1000000 body:^(UInteger i) { [Seen shared].count = [Seen shared].count + 1; }]; Log(@"%lu", [Seen shared].count);
+    return 0;
+}
+-- gives
+error: `count` of `Seen` is read and then written here, and an interrupt or another thread could change it in between
+  --> @/shared_read_then_set.wyv:7
+note: `+=`, `-=`, `++` and `--` are one step each
+== run stops sum_overflow.wyv
+int main(void)
+{
+    Int64 t = [Parallel sumInt64Count:1000000 body:^Int64(UInteger i) { return 9223372036854775807; }]; Log(@"%lld", t);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks

@@ -97,6 +97,7 @@ out:
 ; the threads, when there is something for them for the first time
 define weak_odr hidden i64 @wyve_loop_start() nounwind noinline cold {
 .entry:
+  %id = alloca ptr
   %said = call ptr @getenv(ptr @wyve_loop_setting)
   %none = icmp eq ptr %said, null
   br i1 %none, label %count, label %read
@@ -114,7 +115,6 @@ known:
   %many = select i1 %lots, i64 256, i64 %c1
   %r1 = call i32 @pthread_mutex_init(ptr @wyve_loop_lock, ptr null)
   %r2 = call i32 @pthread_cond_init(ptr @wyve_loop_bell, ptr null)
-  %id = alloca ptr
   br label %next
 next:
   %i = phi i64 [ 1, %known ], [ %i.next, %made ]

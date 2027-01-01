@@ -222,6 +222,8 @@
         Sized *a = [self calm:e.parts[0]]; if (a == nil) { return nil; }
         Sized *b = [self calm:e.parts[1]]; if (b == nil) { return nil; }
         BOOL isKnown = a.size != nil && b.size != nil; Largest *size = nil;
+        // what comes out may be anything beside one that is not known, but the other still has to fit
+        if ((e.op == Most || e.op == Least) && !isKnown) { if (a.size != nil) { [self demand:t size:a.size]; } if (b.size != nil) { [self demand:t size:b.size]; } }
         if (e.op == Most || e.op == Least) { if (isKnown) { size = [Largest larger:a.size or:b.size]; } return [Sized of:[Rounds make:t op:e.op of:a.value and:b.value] size:size]; }
         if (!isKnown) { return nil; }
         if (e.op == Mul) { size = [Largest product:a.size and:b.size]; } else { size = [Largest sum:a.size and:b.size]; }

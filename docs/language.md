@@ -291,7 +291,8 @@ Memory that lives longer comes from a pool:
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
-is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. There is no `alloc`, as nothing
+is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -340,7 +341,7 @@ Array<String *> *best = [sums keysSortedByValueUsingComparator:^(double a, doubl
 Such an array needs no name where it is used at once: `[[xs arrayByAddingObject:3] lastObject]`, `[T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]`. As with a
 literal, it has to have one where it would be made at another time.
 
-An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Of a row of an array of arrays there are `firstObject`, `lastObject` and `objectAtIndex:`, as in `[g[1] lastObject]`, and `g.lastObject.count` is the length of the last row; the other methods are not there yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
@@ -1025,7 +1026,8 @@ the program.
 ### Without a system
 
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
-need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
+need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU. Nothing stops it where its stack is full: with a system, a
+page that may not be touched lies behind a stack, and a large frame is taken page by page so that none begins behind that one.
 
 Such a program cannot run out of memory, as it takes none: strings, arrays, dictionaries and objects that are made as it runs are
 refused. With `--bare --heap` they are allowed, and come from between two names that the linker script gives:
@@ -1076,10 +1078,11 @@ $ wasmtime hello.wasm
 ```
 
 `-Oz` makes it smaller where that costs time, as with clang: `wyvec build hello.wyv --target wasm32-wasip1 -Oz -o hello.ll`. So far that is how an
-array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
+array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs. And a loop
+that fills a list or a dictionary keeps what its rounds made until the function returns, unless there is an `@autoreleasepool` around the body: up to 2 KB less.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
-stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
 For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
 `size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
@@ -1218,6 +1221,7 @@ what was left out, and why: structs that are passed themselves or have more in t
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - `--lend XML_Parse=XML_SetUserData,XML_SetElementHandler` is for functions that C is told of first, and calls later: see [below](#functions-that-c-keeps).
+- `--handle` and `--vary` are for a `void *` that C gives, and for functions with `...`: see [below](#handles-and-functions-with-).
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
 
 ### Functions that C keeps
@@ -1252,7 +1256,7 @@ $ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.
 
 ```objc
 Deflater *z = [Deflater make];
-[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+[z deflateInit:6 version:[Zlib zlibVersion] streamSize:[Deflater size]];
 int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
 UInteger made = output.count - (UInteger)[z availOut];
 ```
@@ -1262,6 +1266,36 @@ UInteger made = output.count - (UInteger)[z availOut];
 - A pointer with a number behind it, `next_in` and `avail_in`, is an array that is lent for one call. Afterwards the struct has no place of it, and `availIn` says how much was left. What belongs together, and that C only reads what has `in` in its
   name, is `guessed`.
 - Its numbers and strings can be read. What else it has stays 0: functions that allocate for it, for instance.
+
+### Handles, and functions with `...`
+
+Some libraries give a `void *` and nothing else, and have one function with `...` for all there is to set. Nothing in the header says what closes the one, or what goes into the other, so you say it:
+
+```console
+$ wyvec bind curl.h --link made,curl --handle CURL=curl_easy_init,curl_easy_cleanup \
+    --vary curl_easy_setopt=long,text,bytes --vary curl_easy_getinfo=getLong,getText -o Curl.wyv
+$ clang -O2 -I /usr/include/curl -c Curl.c && ar rcs libmade.a Curl.o
+```
+
+```objc
+CURL *c = [CURL make];
+[c setopt:CURLOPT_URL text:@"https://example.com/"];
+[c setopt:CURLOPT_TIMEOUT_MS long:5000];
+[c setopt:CURLOPT_WRITEFUNCTION bytesWith:CURLOPT_WRITEDATA];
+if ([c perform] == 0) {
+    MutableArray<Byte> *body = [MutableArray arrayWithLength:[c countOfBytes:CURLOPT_WRITEFUNCTION]];
+    [c copyBytes:CURLOPT_WRITEFUNCTION to:body count:body.count];
+    Log(@"%ld, %lu bytes", [c getinfoLong:CURLINFO_RESPONSE_CODE], body.count);
+}
+```
+
+- `--handle` has the name of the type in the header, what makes one, and what closes it. All functions that take one first are there, also those of other headers in the same folder.
+- `--vary` has the types that a function with `...` is there for: `long`, `double`, `text` and `bytes`, and where C writes to what it gets, `getLong`, `getDouble` and `getText`. It takes a handle and one number before the `...`.
+- **Nobody here can see which type goes with which number.** A `text` for a number that wants something else is as wrong as in C, and can do anything. Look it up.
+- A `text` is copied, and the copy stays until the next one for that number, or until the handle is closed. So it does no harm that `CURLOPT_POSTFIELDS` makes no copy.
+- `bytes` is for a function such as `fwrite`, `size_t (*)(char *, size_t, size_t, void *)`, which C calls with what it has. They are gathered, and `clearBytes:` begins again.
+- What gives a number other than 0 is taken to have gone wrong: `getLong` and the others then stop the program.
+- Left out is what takes a second handle, as C may keep that one, and what gives one.
 
 ### From a header of C++
 
@@ -1316,11 +1350,14 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // "below 0"
 [gain apply:xs count:xs.count];
 ```
 
-- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. No other file is read, so what is passed has to be declared in it. `new` is `+ with…:`, or `+ make` without parameters.
+- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. What is passed has to be declared in it. Of the other files that it names, `mod display;`, only the traits are read. `new` is `+ with…:`, or `+ make` without parameters.
 - Passed are numbers, `bool`, `&str` and `String`, slices and `Vec`s of numbers, structs of the file by `&`, `&mut`, and by value if they are `Clone`, `Vec`s of `String` and of structs that are `Clone`, and an `enum` whose members hold
   nothing.
 - `Option` and `Result` of a struct or a `Vec` give `nil` for `None` and `Err`, and then `[Sound error]` says why, or is empty. Of a number or a string there is an object with a `value`: `IntValue *n = [Sound parse:text]; if (n) { … [n value] … }`.
-  `Result<(), E>` is a `BOOL`. An `E` has to be `Display`.
+  `Result<(), E>` is a `BOOL`. An `E` that is no `Display` is said as `Debug` has it.
+- A function that is passed an `Option` is there twice: `[url setQuery:@"q=1"]` is `Some`, and `[url setQueryToNone]` is `None`. If it has other parameters, the one without the `Option` is `None`, as in
+  `[text find:@"a"]` beside `[text find:@"a" from:3]`. Of more than one, all are there or none.
+- Three traits have the names of Foundation: `Display` is `description`, `PartialEq` is `isEqual:`, and `Ord` is `compare:`, which gives a `ComparisonResult`, as every function does that gives an `Ordering` of `std::cmp`.
 - **A panic** is as an `Err` where there can be one, and stops the program elsewhere. So does a number that does not fit, and a string with a 0 in it or that is no UTF-8.
 - What is `&mut` in Rust must not be anywhere else. The same array or object given twice, to a function that writes to one of them, stops the program.
 - A struct with a lifetime, as `Match<'h>`, **looks into something else**. Strings and arrays that it may look into are copied for it, and go when it is closed. An object that it may look into stays until then, too, and stops the
@@ -2055,22 +2092,33 @@ int main(void)
 }
 ```
 
+Any number of them go into an array:
+
+```objc
+MutableArray<Async<User> *> *users = [[MutableArray alloc] init];
+for (int i = 0; i < n; i++) { [users addObject:[Network userFor:i]]; }   // all start
+for (Async<User> *user in users) { Log(@"%d", (await user).id); }        // in the order of the array
+```
+
+Such an array has `addObject:`, `count`, `await users[i]` and the loop. It stays in the scope in which it was made.
+
 `@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
 which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
 
 - **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
   that nobody waits for is an error, and it cannot be returned.
 - Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
-- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
-  after `&&`, `||` and `?`, and in a block, it is refused.
+- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
+  in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
 A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
-gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`.
+gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
+not copied: who started the task and the task have the same one, and it stays while the task needs it.
 
-**Not yet:** arrays other than `Data` as parameters and results, arrays of tasks, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+**Not yet:** arrays other than `Data` as parameters and results, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 

@@ -121,11 +121,13 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property (copy) String *amount;
 /// Which pool, from the outside
 @property UInteger level;
+/// (The `name` of an `OpenCode` or a `CloseCode` is empty, or `late` or `turn` for the pool of a loop that gives back only now and then: see `Looping.wyv`.)
 /// Is there something that a `HandCode` returns?
 @property BOOL gives;
 /// Nothing is put into this pool: where the code is written, it is neither opened nor closed. Asked only then, see `IdlePools.wyv`
 @property BOOL isIdle;
-/// The value; for a `StoreCode` the place comes first
+/// The value; for a `StoreCode` the place comes first. Of what follows, `bytes` is only there for a `BytesCode`, and `kept` and `arrays` for one that opens or closes a
+/// pool and for a `HandCode`: for others they are `nil`.
 @property (strong) MutableArray<Val *> *values;
 @property (strong) MutableArray<Code *> *body;
 @property (strong) MutableArray<Code *> *otherwise;
@@ -346,10 +348,15 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 - (instancetype)init
 {
     self.name = @""; self.of = @""; self.with = @""; self.limit = @""; self.other = @""; self.amount = @""; self.values = [MutableArray array]; self.body = [MutableArray array];
-    self.otherwise = [MutableArray array]; self.bytes = [MutableArray array]; self.kept = [MutableArray array]; self.arrays = [MutableArray array];
-    return self;
+    self.otherwise = [MutableArray array]; return self;
 }
-+ (Code *)make:(CodeKind)kind { Code *c = [[Code alloc] init]; c.kind = kind; return c; }
++ (Code *)make:(CodeKind)kind
+{
+    // these three are for few of them, and a large program has hundreds of thousands
+    Code *c = [[Code alloc] init]; c.kind = kind; if (kind == BytesCode) { c.bytes = [MutableArray array]; }
+    if (kind == OpenCode || kind == CloseCode || kind == HandCode) { c.kept = [MutableArray array]; c.arrays = [MutableArray array]; }
+    return c;
+}
 + (Code *)set:(Number)t name:(String *)x to:(Val *)v { Code *c = [Code make:SetCode]; c.type = t; c.name = x; [c.values addObject:v]; return c; }
 + (Code *)store:(Number)t into:(String *)a length:(String *)n at:(Val *)i value:(Val *)v
 {
