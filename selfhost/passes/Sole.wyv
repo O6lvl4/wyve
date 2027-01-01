@@ -35,6 +35,8 @@
 - (void)givenIn:(Expr *)e;
 /// Is `e` something that was made right there?
 - (BOOL)isNew:(Expr *)e;
+/// Behind the last use of a variable that alone has what was made for it, that one is told so
+- (void)letGo:(MutableArray<Stmt *> *)body;
 - (void)body:(MutableArray<Stmt *> *)body;
 /// If `s` is one that can change, it is changed, and this is where what it needs begins: no variable from there on is used behind it. Else a place behind it
 - (UInteger)statement:(Stmt *)s at:(UInteger)k in:(Array<Stmt *> *)body;
@@ -57,7 +59,7 @@
         for (Method *m in n.methods) {
             // who calls may have what it gives
             BOOL isIt = YES; for (Param *q in m.sig.params) { if ([Sole has:q.typeName]) { isIt = NO; } } if (!isIt) { continue; }
-            o.all = [MutableSet set]; o.given = [MutableSet set]; [o gather:m.body]; [o body:m.body];
+            o.all = [MutableSet set]; o.given = [MutableSet set]; [o gather:m.body]; [o letGo:m.body]; [o body:m.body];
         }
     }
 }
@@ -110,6 +112,19 @@
 {
     if (e.kind != CallExpr) { return NO; }
     return [self.makers containsObject:[String stringWithFormat:@"%@ %@", e.name, e.selector]];
+}
+- (void)letGo:(MutableArray<Stmt *> *)body
+{
+    MutableArray<String *> *set = [MutableArray array]; [Walk sets:body into:set];
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k]; if (s.kind != PointerStmt || ![self.all containsObject:s.name] || [self.given containsObject:s.name] || [set containsObject:s.name]) { continue; }
+        if (![self isNew:s.exprs[0]]) { continue; }
+        UInteger last = k;
+        for (UInteger i = k + 1; i < body.count; i++) { MutableArray<String *> *used = [MutableArray array]; [Walk usesAll:@[body[i]] into:used]; for (String *x in used) { if ([[Walk head:x] isEqualToString:s.name]) { last = i; } } }
+        // the end of the method comes right after it, or the same name stands for another one
+        if (last == k || last + 1 >= body.count || body[last].kind == ReturnStmt) { continue; }
+        [body insertObject:[Stmt doing:[Expr call:s.name selector:@"letGo"] line:body[last].line] atIndex:last + 1];
+    }
 }
 - (void)body:(MutableArray<Stmt *> *)body
 {

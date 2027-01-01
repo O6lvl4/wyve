@@ -1109,6 +1109,26 @@ trap:
   unreachable
 }
 
+; an array of bytes has room for just so many, and at least for one
+define linkonce_odr void @Wyve$Heap_fit_bytes_(i64 %object, i64 %bytes) nounwind noinline cold {
+  %list = inttoptr i64 %object to ptr
+  %p.all = getelementptr i8, ptr %list, i64 8
+  %p.room = getelementptr i8, ptr %list, i64 24
+  %all = load ptr, ptr %p.all
+  %none = icmp eq i64 %bytes, 0
+  %more = select i1 %none, i64 1, i64 %bytes
+  %new = call ptr @realloc(ptr %all, i64 %more)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fine
+fine:
+  store ptr %new, ptr %p.all
+  store i64 %more, ptr %p.room
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
 ; the bytes of a text go to an address that has room for them
 define linkonce_odr void @Wyve$Heap_put_at_(ptr %text.bytes, i64 %text.length, i64 %address) nounwind alwaysinline {
   %to = inttoptr i64 %address to ptr
