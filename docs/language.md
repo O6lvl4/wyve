@@ -1159,6 +1159,37 @@ Where C takes a function, such as `int list_each(list *l, int (*visit)(void *use
 - The block gets and returns numbers and `BOOL`, and gets strings; `NULL` is an empty one. One block for each function of C, called on the thread that called it.
 - All else is as with any [block](#blocks). If a check fails in it, the program stops, and C does not go on.
 
+### Called from C++ and Rust
+
+`wyvec lib` makes a library of a file, and `wyvec header` says how to call it: as C does with `-o mix.h`, and as C++ and Rust like it with `-o mix.hpp` and `-o mix.rs`.
+
+```objc
+@interface Mix
+@bounds(input: n, output: n)
++ (void)gain:(const float *)input by:(float)g to:(float *)output count:(UInteger)n;
++ (String *)join:(String *)a with:(String *)b;
+@end
+```
+
+```c++
+#include "mix.hpp"                                       // C++20
+Mix::gain_by_to(input, 2.0f, output);                    // from a vector, an array or a `std::span`
+std::string s = Mix::join_with("a", "b");
+```
+
+```rust
+mod mix;                                                 // Rust 1.82 or later, with the library linked
+use mix::Mix;
+Mix::gain_by_to(&input, 2.0, &mut output);               // `&[f32]` and `&mut [f32]`: no `unsafe`
+let s: String = Mix::join_with("a", "b");
+```
+
+- The name is made of the labels. What is only a length is left out, as the array knows it, and so is its label.
+- What `@bounds` and `@limit` ask for is checked before the call. Where it is not so, C++ gets a `std::invalid_argument`, and Rust panics. Two arrays of one length have to be just as long.
+- Strings and arrays that come back are copies. A `String *` that is no UTF-8 makes Rust panic.
+- A pointer without `@bounds` cannot be checked, so there is only the function for C, and the file says so at its end. The same goes for an `Array<String *> *` and for `-` methods of a struct.
+- If a check fails inside of Wyve, the whole program stops, which neither can catch.
+
 ### From a header
 
 `wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
@@ -1313,6 +1344,9 @@ lexer.lines = mine;                 // a copy
 From one property to another, `b.lines = a.lines;`, it is one array for both, and so is an array of objects everywhere.
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+The values can be arrays, `MutableDictionary<String *, MutableArray<int> *> *`. Each of these is an object of its own: after `b.d[@"x"] = b.d[@"y"];` both keys have the same array,
+and what is added by one is there by the other. What comes from a variable is copied. `[b.d[@"z"] addObject:3];` makes the array if there is none, `b.d[@"z"].count` is 0 then, and
+`b.d[@"z"] == nil` asks whether it is there.
 There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
 `mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came.
 
@@ -1331,7 +1365,7 @@ The values can be structs, too, `@property (strong) MutableDictionary<String *, 
 The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
 takes the place of one that goes.
 
-Not yet: dictionaries of arrays in an object, whole numbers as the keys of a dictionary of objects, structs in an object, objects in a struct, and in an `@async` method.
+Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once

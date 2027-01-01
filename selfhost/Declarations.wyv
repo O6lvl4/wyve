@@ -537,8 +537,16 @@
         UInteger comma = 0; while (comma + 1 < of.length && !(of[comma] == ',' && of[comma + 1] == ' ')) { comma += 1; }
         // the key of a dictionary with numbers for keys goes before what it holds
         String *by = @""; if (comma + 1 < of.length) { by = [[of substringToIndex:comma] stringByAppendingString:@"$by$"]; of = [of substringFromIndex:comma + 2]; }
-        if ([of hasPrefix:@"["] || ([of hasPrefix:@"Wyve$"] && [of containsString:@"_"])) { [self unsupported:@"a dictionary of arrays in an `Object`" line:line]; }
-        f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Dictionary"] ? @"keyw$" : @"keyv$", [by stringByAppendingString:of]];
+        // `Held.wyv` has made a struct of an array that a dictionary holds. In an object that array is an object, and the dictionary one of objects
+        BOOL grows = [of hasPrefix:@"Wyve$Group_"]; BOOL isKept = [of hasPrefix:@"Wyve$KeptGroup_"]; BOOL isFixed = [n isEqualToString:@"Wyve$Dictionary"];
+        if (grows || isKept) {
+            if (by.length > 0) { [self unsupported:@"a dictionary of arrays with numbers for keys in an `Object`" line:line]; }
+            String *held = [of substringFromIndex:grows ? 11 : 15]; if ([held isEqualToString:@"String"]) { held = @"Wyve$String"; }
+            f.of = [String stringWithFormat:@"%@ %@%@%@", isWeak ? @"weak" : @"strong", isFixed ? @"dicf$" : @"dict$", grows ? @"vals$" : @"fixv$", held];
+        } else {
+            if ([of hasPrefix:@"["] || ([of hasPrefix:@"Wyve$"] && [of containsString:@"_"])) { [self unsupported:@"a dictionary of arrays in an `Object`" line:line]; }
+            f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", isFixed ? @"keyw$" : @"keyv$", [by stringByAppendingString:of]];
+        }
     } else if (([n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) && [self is:@"<" on:1]) {
         [self skip:1];
         String *member = [self member:n]; UInteger comma = 0; while (comma < member.length && member[comma] != ',') { comma += 1; }

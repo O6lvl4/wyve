@@ -625,6 +625,9 @@ example.org 80 7 none
 -- gives
 25597 keys are left
 0 wrong
+== run 0 tests/dictionary_crowded.wyv
+-- gives
+0 wrong, 38530 taken out
 == run 0 tests/dictionary_numbers.wyv
 -- gives
 asked 28807 times, 0 wrong
