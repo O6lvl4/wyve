@@ -1,0 +1,26 @@
+@interface Make
++ (JSON *)one:(int)i kind:(int)kind;
+@end
+@implementation Make
++ (JSON *)one:(int)i kind:(int)kind
+{
+    JSON *o = [JSON object]; [o setInteger:(Integer)i * 10000001 % 2000000011 - 7 forKey:@"n"]; [o setBool:i % 3 == 0 forKey:@"q\"\n"]; [o setValue:[JSON null] forKey:@""];
+    Byte b[3]; b[0] = (Byte)(i % 128); b[1] = (Byte)((i * 7) % 128); b[2] = 'z'; [o setString:[String stringWithBytes:b length:3] forKey:@"s"];
+    if (kind == 1 && i == 90) { Byte c[2]; c[0] = (Byte)200; c[1] = 'z'; [o setString:[String stringWithBytes:c length:2] forKey:@"bad"]; }
+    if (kind == 2) { [o setString:@"é日本😀" forKey:@"utf"]; [o setDouble:(double)i / 7.0 forKey:@"d"]; }
+    if (kind == 3 && i == 20) { [o setString:@"x" forKey:@"é"]; }
+    JSON *a = [JSON array]; [a addValue:[JSON valueWithInteger:-i]]; [a addValue:[JSON array]]; [a addValue:[JSON object]]; [o setValue:a forKey:@"list"]; return o;
+}
+@end
+int main(void)
+{
+    for (int kind = 0; kind < 4; kind++) {
+        JSON *doc = [JSON array]; for (int i = 0; i < 200; i++) { [doc addValue:[Make one:i kind:kind]]; }
+        Log(@"%@", [doc JSONString]);
+    }
+    for (int kind = 0; kind < 4; kind++) {
+        JSON *doc = [JSON array]; for (int i = 0; i < 200; i++) { [doc addValue:[Make one:i kind:kind]]; }
+        Log(@"%@", [doc stringWithOptions:JSONWritingPrettyPrinted]); Result<JSON *> *v = [doc valueAtIndex:91]; if (v.ok) { Log(@"%@ %zu", [v.value JSONString], doc.count); }
+    }
+    return 0;
+}
