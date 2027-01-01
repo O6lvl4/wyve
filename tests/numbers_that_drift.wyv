@@ -14,6 +14,16 @@
 /// It doubles now and then, so no question before many rounds does
 @bounds(xs: n)
 + (int)doubled:(const Byte *)xs count:(UInteger)n from:(int)v;
+/// The least, which mostly begins at the end of the type: nothing is added to it, so that does not matter
+@bounds(xs: n)
++ (int)least:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)least;
+@bounds(xs: n)
++ (int)most:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)most;
+@bounds(xs: n)
++ (Int64)span:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)least most:(int)most;
+/// Here the number goes back to the least now and then, and something is added to that
+@bounds(xs: n)
++ (int)back:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)least;
 @end
 
 @implementation Drifting
@@ -58,6 +68,30 @@
 + (int)doubled:(const Byte *)xs count:(UInteger)n from:(int)v
 {
     for (UInteger i = 0; i < n; i++) { if (xs[i] == 0) { v = v + v; } else { v = v - 1; } }
+    return v;
+}
+
++ (int)least:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)least
+{
+    for (UInteger i = 0; i < n; i++) { v += (int)xs[i] - 128; least = MIN(least, v); }
+    return least;
+}
+
++ (int)most:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)most
+{
+    for (UInteger i = 0; i < n; i++) { v += (int)xs[i] - 128; if (v > most) { most = v; } }
+    return most;
+}
+
++ (Int64)span:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)least most:(int)most
+{
+    for (UInteger i = 0; i < n; i++) { v += (int)xs[i] - 128; if (v < least) { least = v; } if (v > most) { most = v; } }
+    return (Int64)most - (Int64)least;
+}
+
++ (int)back:(const Byte *)xs count:(UInteger)n from:(int)v start:(int)least
+{
+    for (UInteger i = 0; i < n; i++) { v += (int)xs[i] - 128; least = MIN(least, v); if (xs[i] == 7) { v = least; } }
     return v;
 }
 

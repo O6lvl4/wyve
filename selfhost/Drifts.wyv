@@ -26,6 +26,9 @@
 /// Those that go on from round to round, and those that are set anew in each before they are read
 @property (strong) MutableArray<String *> *names;
 @property (strong) MutableArray<String *> *fresh;
+/// Of the former, those that something is added to or taken from, and what these are set to. The others, as the least that was reached, may be anywhere: many begin
+/// at the end of the type
+@property (strong) MutableArray<String *> *moved;
 /// Of the latter, those that are not set yet where `settle` is: what they have there is from before the loop
 @property (strong) MutableArray<String *> *late;
 @property (strong) Learnt *known;
@@ -34,6 +37,8 @@
 - (BOOL)reads:(Val *)e from:(Array<String *> *)names;
 - (void)follow:(Array<Code *> *)all;
 - (void)others:(Array<Code *> *)all;
+- (void)move:(Array<Code *> *)all;
+- (void)move:(Val *)e within:(BOOL)within;
 /// Is every other number of the type that is set here set at the top, before it is read? What it can be is known then
 - (BOOL)settle:(Array<Code *> *)all top:(BOOL)top;
 - (Drift *)of:(Val *)e;
@@ -56,6 +61,19 @@
         if (c.kind != SetCode || c.type != self.type || [self.names containsObject:c.name]) { continue; }
         Array<String *> *own = @[c.name];
         if ([self reads:c.values[0] from:own] || [self reads:c.values[0] from:self.names]) { [self.names addObject:c.name]; }
+    }
+}
+- (void)move:(Val *)e within:(BOOL)within
+{
+    if (e.kind == VarVal && e.type == self.type && within && [self.names containsObject:e.name] && ![self.moved containsObject:e.name]) { [self.moved addObject:e.name]; }
+    BOOL steps = within || (e.kind == BinVal && e.type == self.type && (e.op == Add || e.op == Sub));
+    for (Val *a in e.parts) { [self move:a within:steps]; }
+}
+- (void)move:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [self move:c.body]; [self move:c.otherwise]; }
+        if (c.kind == SetCode && c.type == self.type && [self.names containsObject:c.name]) { [self move:c.values[0] within:[self.moved containsObject:c.name]]; }
     }
 }
 - (void)others:(Array<Code *> *)all
@@ -116,17 +134,19 @@
     do { had = d.names.count; [d follow:b]; } while (d.names.count > had);
     [d others:b];
     if (d.names.count == 0 || d.names.count > 4 || ![d settle:b top:YES]) { return nil; }
+    d.moved = [MutableArray array];
+    do { had = d.moved.count; [d move:b]; } while (d.moved.count > had);
     UInt64 step = [d round:b], half = (UInt64)1 << (t == IntNumber ? 30 : 61);
     if (step == 0 || step > (UInt64)1 << 22) { return nil; }
     // up to `half` at the beginning, and half of that again in all rounds after the question
     UInt64 end = half + half / 2; Learnt *known = [d.known another];
-    for (String *x in d.names) { [known put:x type:t in:[Spans from:[Edges minus:end] to:[Edges of:end]]]; }
+    for (String *x in d.moved) { [known put:x type:t in:[Spans from:[Edges minus:end] to:[Edges of:end]]]; }
     String *i = c.parts[0].name, *h = c.parts[1].name; Val *part = [Asking is:[Swept word:i] below:[Swept word:@".pick.to"]];
     MutableArray<BOOL> *past = [MutableArray array]; [past addObject:NO];
     MutableArray<Code *> *there = [Rounds thereIn:b at:i of:h past:past], *bare = [Rounds freed:there known:known];
     if (![Spans isClear:bare on:d.names]) { return nil; }
     Val *all = nil; UInteger bits = t == IntNumber ? 31 : 62;
-    for (String *x in d.names) {
+    for (String *x in d.moved) {
         Val *v = [Val var:t name:x], *wide = t == IntNumber ? [Val from:IntNumber to:Int64Number of:v] : v, *lift = [Facts long:WrapAdd of:wide and:[Val lit:Int64Number bits:half]];
         all = all ? [Facts long:BitOr of:lift and:all] : lift;
     }
