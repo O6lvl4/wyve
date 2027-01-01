@@ -156,6 +156,9 @@
 + (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @bounds(into: count)
 + (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInt64)count;
++ (void)put:(Wyve$String *)text at:(Wyve$UInt64)address;
++ (void)copy:(Wyve$UInt64)from to:(Wyve$UInt64)to count:(Wyve$UInt64)count;
++ (void)fit:(Wyve$UInt64)list bytes:(Wyve$UInt64)bytes;
 + (BOOL)readBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)writeBool:(BOOL)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$Byte)readByte:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
@@ -176,6 +179,11 @@
 
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text;
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text with:(Wyve$Byte)a and:(Wyve$Byte)b and:(Wyve$Byte)c and:(Wyve$Byte)d;
++ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other and:(Wyve$Byte)end;
++ (void)list:(Wyve$UInt64)list need:(Wyve$UInt64)need;
++ (void)emptyList:(Wyve$UInt64)list;
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
 + (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset from:(Wyve$UInteger)start length:(Wyve$UInteger)length;
 + (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset after:(Wyve$UInteger)start;
@@ -853,6 +861,46 @@
     return [Wyve$String stringWithBytes:text length:length];
 }
 
+// All bytes of a text at the end of an array of bytes that an object has, in one go
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    [Wyve$Objects list:list need:count + text.length];
+    [Wyve$Heap put:text at:[Wyve$Heap readUInt64:list offset:8] + count];
+    [Wyve$Heap writeUInt64:count + text.length at:list offset:16];
+}
+
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text with:(Wyve$Byte)a and:(Wyve$Byte)b and:(Wyve$Byte)c and:(Wyve$Byte)d
+{
+    // up to two bytes in front of it, and two behind: 0 is none
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16]; [Wyve$Objects list:list need:count + text.length + 4];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8]; Wyve$UInt64 at = all + count;
+    if (a != 0) { [Wyve$Heap writeByte:a at:at offset:0]; at += 1; } if (b != 0) { [Wyve$Heap writeByte:b at:at offset:0]; at += 1; }
+    [Wyve$Heap put:text at:at]; at += text.length;
+    if (c != 0) { [Wyve$Heap writeByte:c at:at offset:0]; at += 1; } if (d != 0) { [Wyve$Heap writeByte:d at:at offset:0]; at += 1; }
+    [Wyve$Heap writeUInt64:at - all at:list offset:16];
+}
+
+// What another one has, and one byte
++ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other and:(Wyve$Byte)end
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16]; Wyve$UInt64 more = [Wyve$Heap readUInt64:other offset:16];
+    [Wyve$Objects list:list need:count + more + 1];
+    [Wyve$Heap copy:[Wyve$Heap readUInt64:other offset:8] to:[Wyve$Heap readUInt64:list offset:8] + count count:more];
+    [Wyve$Heap writeByte:end at:[Wyve$Heap readUInt64:list offset:8] + count + more offset:0];
+    [Wyve$Heap writeUInt64:count + more + 1 at:list offset:16];
+}
+
++ (void)list:(Wyve$UInt64)list need:(Wyve$UInt64)need
+{
+    Wyve$UInt64 room = [Wyve$Heap readUInt64:list offset:24]; if (need <= room) { return; }
+    // a large one gets a fourth more: it may be most of what the program has
+    Wyve$UInt64 more = room < 65536 ? room * 2 : room + room / 4; [Wyve$Heap fit:list bytes:more < need ? need : more];
+}
+
+// Its memory goes back right away
++ (void)emptyList:(Wyve$UInt64)list { [Wyve$Heap writeUInt64:0 at:list offset:16]; [Wyve$Heap fit:list bytes:0]; }
+
 // Most that differ have another length.
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text
 {
@@ -893,9 +941,9 @@
 // C may change what it has there with the next call, so this is a copy. Where nothing is, it is empty.
 + (Wyve$String *)stringAt:(Wyve$UInt64)address
 {
-    Wyve$Byte *none = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:0];
+    Wyve$Byte none[1];
     Wyve$Int64 length = [Wyve$System textAt:address into:none count:0];
-    if (length < 0) { return @""; }
+    if (length <= 0) { return @""; }
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:(Wyve$UInteger)length];
     Wyve$Int64 got = [Wyve$System textAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:(Wyve$UInteger)got];

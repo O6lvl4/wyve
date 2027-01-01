@@ -4,6 +4,9 @@
 in Work_collatzBelow_: 1 4294967296
 in Work_collatzBelow_: 9 shl i64
 in Work_collatzBelow_: 1 umul.with.overflow
-in Work_sumOf_: 2 68719476736
-in Work_sumOf_: 36  mul i64
-in Work_sumOf_: 3 smul.with.overflow
+on x86: in Work_sumOf_: 2 68719476736
+on x86: in Work_sumOf_: 36  mul i64
+on x86: in Work_sumOf_: 3 smul.with.overflow
+elsewhere: in Work_sumOf_: 3 68719476736
+elsewhere: in Work_sumOf_: 45  mul i64
+elsewhere: in Work_sumOf_: 4 smul.with.overflow

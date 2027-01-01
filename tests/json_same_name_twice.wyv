@@ -1,0 +1,11 @@
+// Two variables of the same name: one is only written, and the other one is read too
+int main(void)
+{
+    for (int i = 0; i < 3; i++) {
+        if (i % 2 == 0) { JSON *o = [JSON object]; [o setInteger:i forKey:@"id"]; [o setString:@"a" forKey:@"name"]; Log(@"%@", [o JSONString]); }
+        else { JSON *o = [JSON object]; [o setInteger:i forKey:@"id"]; [o setInteger:[[o integerForKey:@"id"] valueOr:0] + 5 forKey:@"id"]; Log(@"%@", [o JSONString]); }
+    }
+    JSON *o = [JSON array]; [o addValue:[JSON valueWithInteger:1]];
+    { JSON *p = o; [p addValue:[JSON valueWithInteger:2]]; Log(@"%zu %@", p.count, [o JSONString]); }
+    return 0;
+}

@@ -685,3 +685,13 @@ $ # at every new piece in place of after 32 MB. What a pool remembers must not b
 > f="$REPO/tests/pools_of_all_kinds"; wyvec build "$f.wyv" -o a.ll; sed -e 's/call i64 @llvm.umax.i64(i64 %next, i64 32)/add i64 0, 0/' -e 's/^  %none = icmp eq i64 %left, 0$/  %none = icmp eq i64 0, 0/' a.ll > b.ll; diff a.ll b.ll | grep -c '^>'; clang -O1 -w b.ll "$f.c" -o b -lm; for k in 0 1 2 3 4 5 6; do ./b $k 20000; done | tr '\n' ' ' | sed 's/ $//'; echo
 2
 223564 247202 637373 709973 999598 412770 298997
+== JSON that is kept as text is written as before
+$ # the sums are those of the version that kept every value as an object
+$ wyvec run "$REPO/tests/json_written.wyv" | cksum
+800642625 48977
+$ wyvec run "$REPO/tests/json_read_in_all_ways.wyv" | cksum
+1016391403 921775
+$ wyvec run "$REPO/tests/json_written_at_once.wyv" | cksum
+3582299464 181076
+$ wyvec run "$REPO/tests/json_of_many_names.wyv" | cksum
+724128691 709513

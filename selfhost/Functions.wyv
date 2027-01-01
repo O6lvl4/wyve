@@ -303,7 +303,7 @@
     if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return NO; }
     // a copy with marks is for `wyvec why`, after the program itself was asked
     if (f.inLanes && ![self isMarked]) {
-        MutableArray<String *> *why = [MutableArray array]; Fun *g = [AtOnce of:f why:why];
+        MutableArray<String *> *why = [MutableArray array]; Fun *g = [AtOnce of:f apart:NO tight:NO short:YES why:why];
         if (!g) { [self wrong:@"the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for" note:why[0]]; return NO; }
     }
     if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel] code:@"WVN081"]; return NO; }

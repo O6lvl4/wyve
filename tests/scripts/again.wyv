@@ -1,0 +1,59 @@
+// The random programs of `objc.wyv`, each of them 100,000 times in a pool: does the last round say what the first did, does it stop on the way, and does it take more
+// and more memory? Nothing else is needed for that, so it runs on each system.
+//
+//     WYVEC=build/wyvec wyvec run tests/scripts/again.wyv -- [COUNT [SEED [ROUNDS [FOLDER]]]]
+//
+// What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen by `objc.wyv`.
+
+#import "Mixed.wyv"
+#import "MixedKeys.wyv"
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+/// What one program may take. A round of these needs some kilobytes. Objects that have each other by `strong` stay, as in Objective-C, so where there can be some it is more
+const UInteger most = 64;
+const UInteger mostInCircles = 2000;
+
+@interface Again
+/// The program with what it prints worked into a number, as a method, and a `main` that asks for it that many times
+/// `alone`: without a pool but the one around each round. Then objects may be let go in another way, as nothing in a pool can be seen from outside
++ (String *)rounds:(UInteger)rounds of:(String *)text alone:(BOOL)isAlone;
+@end
+@implementation Again
++ (String *)rounds:(UInteger)rounds of:(String *)text alone:(BOOL)isAlone
+{
+    MutableString *s = [MutableString string]; Array<String *> *parts = [text componentsSeparatedByString:@"Log("];
+    for (UInteger i = 0; i < parts.count; i++) {
+        String *p = parts[i]; if (i == 0) { [s appendString:p]; continue; }
+        [s appendString:@"said = [Sum of:said with:[String stringWithFormat:"]; BOOL isEnd = NO; Array<String *> *ends = [p componentsSeparatedByString:@");"];
+        for (UInteger k = 0; k < ends.count; k++) { if (k > 0) { [s appendString:isEnd ? @");" : @"]];"]; isEnd = YES; } [s appendString:ends[k]]; }
+    }
+    String *t = [s stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:@"@interface Sum\n+ (UInt64)of:(UInt64)h with:(String *)s;\n+ (UInt64)go;\n@end\n@implementation Sum\n+ (UInt64)of:(UInt64)h with:(String *)s\n{\n    UInt64 n = h; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (UInt64)[s characterAtIndex:i] + 1) % 1000000007; } return n;\n}\n+ (UInt64)go\n{\n    UInt64 said = 7; {"];
+    t = [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} return said;\n}\n@end"];
+    if (isAlone) { t = [t stringByReplacingOccurrencesOfString:@"@autoreleasepool {" withString:@"{"]; }
+    return [t stringByAppendingFormat:@"int main(void)\n{\n    UInt64 first = 0;\n    for (int i = 0; i < %zu; i++) { @autoreleasepool { UInt64 h = [Sum go]; if (i == 0) { first = h; } if (h != first) { Log(@\"round %%d says something else\", i); return 2; } } }\n    return 0;\n}\n", rounds];
+}
+@end
+
+int main(void)
+{
+    UInteger count = [Dice asked:1 or:40]; UInteger seed = [Dice asked:2 or:1]; UInteger rounds = [Dice asked:3 or:100000]; String *kept = [ProcessInfo argumentCount] > 4 ? [ProcessInfo argumentAtIndex:4] : @"";
+    String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    String *at = [Shell quoted:folder]; String *own = [folder stringByAppendingString:@"/a.wyv"]; UInteger fine = 0; UInteger refused = 0; UInteger wrong = 0;
+    // both ways to ask how much it took at most, in bytes on a Mac and in kilobytes on Linux
+    String *timed = @"case $(uname) in Darwin) /usr/bin/time -l sh -c './a; echo $? > ends' 2> took; m=$(awk '/maximum resident/ { print int($1 / 1048576) }' took);; *) /usr/bin/time -f %M sh -c './a; echo $? > ends' 2> took; m=$(tail -1 took | awk '{ print int($1 / 1024) }');; esac";
+    for (UInteger k = seed; k < seed + count; k++) { @autoreleasepool {
+        String *text = [Again rounds:rounds of:[Mixed side:YES of:[[MixedKeys program:k] text]] alone:k / 5 % 2 == 0];
+        if (![text writeToFile:own]) { Log(@"%@ cannot be written", own); return 1; }
+        if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/a > /dev/null 2> %@/said", [Rival wyvec], at, at, at]]) {
+            refused += 1; String *said = [Programs read:[folder stringByAppendingString:@"/said"]]; if (![said containsString:@"is not that of the protocol"]) { Log(@"seed %zu is refused: %@", k, said); } continue;
+        }
+        BOOL isFine = [Shell run:[String stringWithFormat:@"cd %@ && { %@; } > out; [ \"$(cat ends)\" = 0 ] && [ \"$m\" -le %zu ] || { echo \"it ended with $(cat ends) and took $m MB\" >> out; false; }", at, timed, k % 5 < 2 || k % 5 == 4 ? most : mostInCircles]];
+        if (isFine) { fine += 1; continue; }
+        wrong += 1; Log(@"seed %zu: %@", k, [Programs read:[folder stringByAppendingString:@"/out"]]);
+        if (kept.length > 0) { [Shell run:[String stringWithFormat:@"mkdir -p %@ && cp %@/a.wyv %@/%zu.wyv", [Shell quoted:kept], at, [Shell quoted:kept], k]]; }
+    } }
+    [Shell remove:folder];
+    Log(@"%zu programs from seed %zu, %zu rounds of each: %zu fine, %zu wrong, %zu refused by wyvec", count, seed, rounds, fine, wrong, refused); return wrong == 0 ? 0 : 1;
+}

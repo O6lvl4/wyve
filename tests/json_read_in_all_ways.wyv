@@ -1,0 +1,39 @@
+@interface Look
++ (void)at:(String *)t deep:(BOOL)deep;
++ (void)walk:(JSON *)v;
+@end
+@implementation Look
++ (void)walk:(JSON *)v
+{
+    Result<Integer> *i = [v asInteger]; Result<double> *d = [v asDouble]; Result<String *> *s = [v asString]; Result<BOOL> *b = [v asBool];
+    if (i.ok) { Print(@"i%zd ", i.value); } if (d.ok) { Print(@"d%.17g ", d.value); } if (s.ok) { Print(@"s%zu ", s.value.length); } if (b.ok) { Print(@"b%d ", b.value); }
+    Print(@"#%zu ", v.count);
+    for (String *k in [v allKeys]) { Result<JSON *> *x = [v valueForKey:k]; if (x.ok) { Print(@"%@=", k); [Look walk:x.value]; } Result<Integer> *n = [v integerForKey:k]; if (n.ok) { Print(@"n%zd ", n.value); } }
+    for (JSON *x in [v allValues]) { [Look walk:x]; }
+}
++ (void)at:(String *)t deep:(BOOL)deep
+{
+    Result<JSON *> *r = [JSON JSONWithString:t]; JSONError e = [JSON errorInString:t]; Print(@"%d %zu:%zu %@ ", r.ok, e.line, e.column, e.reason);
+    if (r.ok) { Result<JSON *> *m = [r.value valueForKey:@"m"]; if (m.ok) { Print(@"m%zu %@ ", m.value.count, [m.value JSONString]); } if (deep) { [Look walk:r.value]; } Print(@"%@", [r.value JSONString]); } Print(@"\n");
+}
+@end
+int main(void)
+{
+    Array<String *> *all = @[@"{\"a\":[1,-2.5e3,true,null],\"m\":{\"x\\n\":\"\\u00e9\\ud83d\\ude00\\/\\b\\f\\t\"},\"a\":false, \"z\" : 1e2 }", @"[ 0, -0, 12345678901234567890, 0.5, 2147483647, 2147483648, -2147483648, -2147483649, 3.0, 1E400, \"é日\", {}, [], [[[]]] ]",
+        @"{\"k0\":0,\"k1\":1,\"k2\":2,\"k3\":3,\"k4\":4,\"k5\":5,\"k6\":6,\"k7\":7,\"k8\":8,\"k9\":[9,{\"m\":[10]}],\"k3\":33,\"m\":[1,{\"q\":2}]}"];
+    String *letters = @"\"\\{}[]:,0-.eun x/";
+    for (String *t in all) {
+        [Look at:t deep:YES];
+        for (UInteger i = 0; i < t.length; i++) {
+            [Look at:[t substringToIndex:i] deep:NO];
+            for (UInteger j = 0; j < letters.length; j++) { MutableString *u = [MutableString string]; [u appendString:[t substringToIndex:i]]; [u appendString:[letters substringWithRange:MakeRange(j, 1)]]; if ((i + j) % 2 == 0) { [u appendString:[t substringFromIndex:i]]; } else { [u appendString:[t substringFromIndex:i + 1]]; } [Look at:u deep:(i * 7 + j) % 11 == 0]; }
+        }
+        // the same in a larger text, which is looked at first and read later
+        for (UInteger size = 1; size < 200; size = size * 5) {
+            MutableString *u = [MutableString stringWithString:@"{\"m\":"]; [u appendString:t]; for (UInteger i = 0; i < size; i++) { [u appendFormat:@",\n \"key %zu\" : ", i % 150]; [u appendString:t]; } [u appendString:@"}"]; [Look at:u deep:YES];
+            MutableString *w = [MutableString stringWithString:@"["]; [w appendString:t]; for (UInteger i = 0; i < size; i++) { [w appendString:i % 3 == 0 ? @", 17 ,\"a\\\"b\"," : @" , "]; [w appendString:t]; } [w appendString:@"]"]; [Look at:w deep:YES];
+            MutableString *x = [MutableString stringWithString:@"[1,"]; [x appendString:w]; [x appendString:@"]"]; [Look at:x deep:YES];
+        }
+    }
+    return 0;
+}

@@ -83,7 +83,7 @@ void list_free(struct list *l);
 struct list *list_first(struct list *l);
 int list_sort(struct list *l, int (*by)(int, int), void *more);
 const unsigned char *list_text(struct list *l);
-void list_fill(struct list *l, const int *xs, int n);
+void list_fill(struct list *l, const int *xs, int so);
 $ wyvec bind t.h | sed -n '/^- /p; /^+ /p; /^\/\/  /p'
 - (void)dealloc;
 + (List *)theNew;
@@ -160,8 +160,10 @@ typedef struct { int first; int last; } RangeOfC;
 + (void)all:(ShapePoint *)ps n:(UInteger)n by:(double)by;
 // guessed: `r` is one struct and no array, as C does not say it
 + (int)length:(const RangeOfC *)r;
+// guessed by the names, as C does not say it
+@bounds(ps: count)
++ (void)few:(ShapePoint *)ps count:(int)count;
 // Left out:
-//     shape_few: it does not say whether `ps` is one `struct shape_point` or several
 //     shape_many: it does not say whether `points` is one `struct shape_point` or several
 //     shape_bits: there is no type here for a `struct shape_bits *`: `a` is some bits of a number
 //     shape_text: there is no type here for a `struct shape_text *`: `text` is a `const char *`

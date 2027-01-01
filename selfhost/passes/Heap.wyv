@@ -899,6 +899,8 @@
 {
     String *what = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector; Expr *at = [Things number:p.offset];
     if (p.by.length == 0) {
+        // only the library says this, where nothing changes the object as long as the text is used
+        if ([selector isEqualToString:@"Wyve$view"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
         // see `lent:`
         if ([selector isEqualToString:@"#there"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
         if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, [Things number:p.offset + 8]]]; }
@@ -1647,6 +1649,16 @@
         [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
     if ([Rows isKeyed:ty]) { return [self ofDictionary:to selector:selector with:all line:line]; }
+    // only the library says these, to an array of bytes: a text is as long at the same places as such an array
+    if (n == 1 && [selector isEqualToString:@"Wyve$append:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:" with:@[to.e, [self plain:all[0] line:line]]] type:@""]; }
+    // the argument is such an array of an object, too
+    if (n == 2 && [selector isEqualToString:@"Wyve$join:and:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:join:and:" with:@[to.e, [self value:all[0] line:line].e, [self plain:all[1] line:line]]] type:@""]; }
+    if (n == 5 && [selector isEqualToString:@"Wyve$append:with:and:and:and:"]) {
+        MutableArray<Expr *> *with = [MutableArray array]; [with addObject:to.e]; for (Expr *a in all) { [with addObject:[self plain:a line:line]]; }
+        return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:with:and:and:and:" with:with] type:@""];
+    }
+    if (n == 0 && [selector isEqualToString:@"Wyve$empty"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"emptyList:" with:@[to.e]] type:@""]; }
+    if (n == 0 && [selector isEqualToString:@"Wyve$text"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[to.e, [Things number:8]]] type:@""]; }
     if (n == 1 && [@[@"#character:", @"#at:", @"objectAtIndex:"] containsObject:selector]) { return [self elementOf:to.e type:ty at:all[0] line:line]; }
     if (n == 1 && values && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
         BOOL isOne = NO;
@@ -2114,6 +2126,8 @@
     if ([Things isAny:ty] && [selector isEqualToString:@"respondsToSelector:"] && n > 0) {
         if (all[0].kind == TextExpr) { return [Worth of:[Ways call:ty selector:[Heap responding:all[0].name] with:@[to.e]] type:@""]; }
     }
+    // only the library asks this: how many strong properties and arrays have it, and the highest bit
+    if ([selector isEqualToString:@"Wyve$owners"]) { return [Worth of:[Things ask:@"readUInt32:offset:" with:@[to.e, [Things number:0]]] type:@""]; }
     Sig *s = [self declared:ty selector:selector isMethod:YES];
     if (s) {
         MutableArray<Worth *> *given = [MutableArray array]; [self arguments:all from:0 of:s line:line into:given];
