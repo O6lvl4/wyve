@@ -1,3 +1,0 @@
--- What the contracts are said in.
-pub mod Kernel
-pub mod Memory

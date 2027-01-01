@@ -4,10 +4,10 @@ First steps towards a compiler that is written in its own language. `wyvec` does
 
 | | Does what this does |
 |---|---|
-| [`lexer.wyv`](lexer.wyv) | [`lex.rt`](../../rattle/wyve/src/lex.rt) |
-| [`parser.wyv`](parser.wyv) | [`parse.rt`](../../rattle/wyve/src/parse.rt): a whole file, as a tree |
-| [`program.wyv`](program.wyv) | [`load.rt`](../../rattle/wyve/src/load.rt): the files that a program imports, and what a name in each stands for. Without packages |
-| [`constants.wyv`](constants.wyv) | [`constants.rt`](../../rattle/wyve/src/constants.rt): what `const int BYTES = 4 * WORDS;` comes to |
+| [`lexer.wyv`](lexer.wyv) | [`lex.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/lex.rt) |
+| [`parser.wyv`](parser.wyv) | [`parse.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/parse.rt): a whole file, as a tree |
+| [`program.wyv`](program.wyv) | [`load.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/load.rt): the files that a program imports, and what a name in each stands for. Without packages |
+| [`constants.wyv`](constants.wyv) | [`constants.rt`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/wyve/src/constants.rt): what `const int BYTES = 4 * WORDS;` comes to |
 
 They followed the compiler as it was in Lean, down to the words and lines of its error messages, and were held against it.
 That compiler and the scripts that compared them are gone (`a40ae89` has them). Grammar that came later is not here.
