@@ -1399,6 +1399,9 @@ fn made(p: &Prog, how: Asking, slow: bool) -> Prog {
             if slow && f.accel.is_none() {
                 f.body = crate::places::as_doubles(&f.body);
             }
+            if f.accel.is_none() {
+                f.body = crate::chunks::chunks(f, &f.body);
+            }
             f.body = improved(f, how);
         }
     }
@@ -1437,6 +1440,7 @@ pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
             f.marked = true;
             in_lanes(f, how);
             if f.accel.is_none() {
+                f.body = crate::chunks::chunks(f, &f.body);
                 f.body = briefs(&rounds(Some(&*f), how, &first(&f.body, true), &Vec::new()));
             }
         }
