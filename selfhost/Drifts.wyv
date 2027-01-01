@@ -136,6 +136,8 @@
     if (d.names.count == 0 || d.names.count > 4 || ![d settle:b top:YES]) { return nil; }
     d.moved = [MutableArray array];
     do { had = d.moved.count; [d move:b]; } while (d.moved.count > had);
+    // the least or the most alone has nothing that could get far
+    if (d.moved.count == 0) { return nil; }
     UInt64 step = [d round:b], half = (UInt64)1 << (t == IntNumber ? 30 : 61);
     if (step == 0 || step > (UInt64)1 << 22) { return nil; }
     // up to `half` at the beginning, and half of that again in all rounds after the question
