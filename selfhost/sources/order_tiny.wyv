@@ -5,7 +5,7 @@
 + (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(TYPE, TYPE))order;
 @end
 @implementation Wyve$Order
-// Where programs are small: for WebAssembly, which comes over the network, and a Cortex-M. What is in order
+// For `-Oz`: short, and several times slower for numbers and structs than the others. What is in order
 // is one element at first; then two and two become one.
 // Of two that are the same, the one that was first stays first.
 + (void)TYPE:(TYPE *)xs count:(Wyve$UInteger)n by:(int (^)(TYPE, TYPE))order

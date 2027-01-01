@@ -87,7 +87,7 @@
     for (FlatDevice *d in p.devices) { [c.devices addObject:d]; }
     for (FlatDevice *d in p.driven) { [c.driven addObject:d]; }
     for (FileValues *f in p.constants) { FileValues *v = [[FileValues alloc] init]; v.names = [f.names mutableCopy]; v.values = [f.values mutableCopy]; v.numbers = [f.numbers mutableCopy]; [c.constants addObject:v]; }
-    c.sources = p.sources; c.ownsStrings = p.ownsStrings; c.hasLetters = p.hasLetters; c.x86 = p.x86; c.masked = p.masked; c.narrow = p.narrow; c.isMarked = p.isMarked; c.isNamed = p.isNamed; c.readsAll = p.readsAll;
+    c.sources = p.sources; c.ownsStrings = p.ownsStrings; c.hasLetters = p.hasLetters; c.x86 = p.x86; c.masked = p.masked; c.narrow = p.narrow; c.isSmallest = p.isSmallest; c.isMarked = p.isMarked; c.isNamed = p.isNamed; c.readsAll = p.readsAll;
     c.hasTables = p.hasTables; c.mine = p.mine; c.written = p.written; c.answers = p.answers;
     return c;
 }
