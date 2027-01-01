@@ -1252,7 +1252,7 @@ $ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.
 
 ```objc
 Deflater *z = [Deflater make];
-[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+[z deflateInit:6 version:[Zlib zlibVersion] streamSize:[Deflater size]];
 int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
 UInteger made = output.count - (UInteger)[z availOut];
 ```
@@ -1527,6 +1527,9 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 `[xs sortUsingComparator:^(int a, int b) { return a - b; }]` puts an array in order, and `sortedArrayUsingComparator:` gives a copy in order to a new
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
+
+An array of objects is put in order in the same way, `[nodes sortUsingComparator:^(Node *a, Node *b) { return a.key - b.key; }]`, also where it is a property, and
+`sortedArrayUsingComparator:` gives another array of the same objects. The blocks cannot have an `id<…>` as a parameter yet.
 
 Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.

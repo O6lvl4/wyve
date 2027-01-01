@@ -1,0 +1,26 @@
+// One that is in two arrays or objects is the same one in both, also where nobody counts who has what
+@interface Two
++ (void)plain;
++ (void)nested;
++ (JSON *)twice:(int)n;
+@end
+@implementation Two
++ (void)plain
+{
+    JSON *a = [JSON array]; JSON *b = [JSON array]; JSON *v = [JSON object]; [v setInteger:1 forKey:@"n"]; [a addValue:v]; [b addValue:v];
+    Result<JSON *> *r = [a valueAtIndex:0]; if (r.ok) { [r.value setInteger:2 forKey:@"n"]; } Log(@"%@ %@", [a JSONString], [b JSONString]);
+}
++ (void)nested
+{
+    JSON *o = [JSON object]; JSON *in = [JSON array]; [in addValue:[JSON valueWithInteger:1]]; JSON *v = [JSON object]; [v setValue:in forKey:@"x"]; [v setValue:in forKey:@"y"]; [o setValue:v forKey:@"v"];
+    Result<JSON *> *r = [o valueForKeyPath:@"v.x"]; if (r.ok) { [r.value addValue:[JSON valueWithInteger:2]]; } Log(@"%@", [o JSONString]);
+}
++ (JSON *)twice:(int)n { JSON *p = [JSON array]; [p addValue:[JSON valueWithInteger:n]]; JSON *o = [JSON array]; [o addValue:p]; [o addValue:p]; return o; }
+@end
+int main(void)
+{
+    [Two plain]; [Two nested];
+    JSON *all = [JSON array]; [all addValue:[Two twice:3]]; Result<JSON *> *r = [all valueAtIndex:0];
+    if (r.ok) { Result<JSON *> *p = [r.value valueAtIndex:0]; if (p.ok) { [p.value addValue:[JSON valueWithInteger:4]]; } } Log(@"%@", [all JSONString]);
+    int sum = 0; for (int i = 0; i < 3; i++) { @autoreleasepool { [Two plain]; [Two nested]; sum += (int)[[Two twice:i] JSONString].length; } } Log(@"%d", sum); return 0;
+}

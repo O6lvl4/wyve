@@ -1,0 +1,114 @@
+// What a program can tell of `JSON` must not depend on how it is kept
+@interface Maker
++ (JSON *)one:(int)i;
++ (void)more:(JSON *)all from:(int)i;
+@end
+@implementation Maker
++ (JSON *)one:(int)i { JSON *t = [JSON array]; [t addValue:[JSON valueWithInteger:i]]; [t addValue:[JSON valueWithString:@"ä \" \\ \n \t z"]]; JSON *r = [JSON object]; [r setValue:t forKey:@"t"]; [r setDouble:(double)i / 7.0 forKey:@"d\"q"]; [r setBool:i % 3 == 0 forKey:@"b"]; [r setValue:[JSON null] forKey:@"n"]; return r; }
++ (void)more:(JSON *)all from:(int)i { for (int k = 0; k < 100; k++) { [all addValue:[Maker one:i + k]]; } }
+@end
+@interface Cases
++ (void)case0;
++ (void)case1;
++ (void)case2;
++ (void)case3;
++ (void)case4;
++ (void)case5;
++ (void)packed;
++ (void)within;
++ (void)read;
++ (void)manyNumbers;
++ (void)texts;
++ (void)mixed;
+@end
+@implementation Cases
++ (void)case0
+{
+    // the same, once with values that nobody has, and once with one that stays plain from the start
+    JSON *a = [JSON array]; JSON *b = [JSON array]; [Maker more:b from:0]; [Maker more:b from:100];
+    for (int i = 0; i < 200; i++) { [a addValue:[Maker one:i]]; }
+    Log(@"%zu %zu %d", a.count, b.count, [[a JSONString] isEqualToString:[b JSONString]]);
+    Log(@"%d", [[a stringWithOptions:JSONWritingPrettyPrinted | JSONWritingSortedKeys] isEqualToString:[b stringWithOptions:JSONWritingPrettyPrinted | JSONWritingSortedKeys]]);
+}
++ (void)case1
+{
+    // one that is asked for and changed is changed in the array, the same one each time
+    JSON *c = [JSON array]; for (int i = 0; i < 300; i++) { [c addValue:[Maker one:i]]; }
+    Result<JSON *> *x = [c valueAtIndex:150]; if (x.ok) { [x.value setInteger:-1 forKey:@"new"]; } Result<JSON *> *y = [c valueAtIndex:150]; if (y.ok) { Log(@"%@", [y.value JSONString]); }
+    for (int i = 0; i < 100; i++) { [c addValue:[Maker one:i]]; } Log(@"%zu %zu", c.count, [c JSONString].length);
+}
++ (void)case2
+{
+    // a variable that made it, and is changed later
+    JSON *d = [JSON array]; JSON *kept = [Maker one:7];
+    for (int i = 0; i < 100; i++) { [d addValue:[Maker one:i]]; if (i == 80) { [d addValue:kept]; } }
+    [kept setInteger:99 forKey:@"late"]; Result<JSON *> *z = [d valueAtIndex:81]; if (z.ok) { Log(@"%@", [z.value JSONString]); }
+}
++ (void)case3
+{
+    // a part that somebody has
+    JSON *e = [JSON array]; JSON *part = [JSON array];
+    for (int i = 0; i < 100; i++) { JSON *r = [JSON object]; [r setInteger:i forKey:@"i"]; if (i == 70) { [r setValue:part forKey:@"p"]; } [e addValue:r]; }
+    [part addValue:[JSON valueWithInteger:5]]; Result<JSON *> *w = [e valueAtIndex:70]; if (w.ok) { Log(@"%@", [w.value JSONString]); }
+}
++ (void)case4
+{
+    // made in the loop with a variable, used after it was added
+    JSON *f = [JSON array]; for (int i = 0; i < 100; i++) { JSON *r = [JSON object]; [f addValue:r]; [r setInteger:i forKey:@"after"]; } Result<JSON *> *v = [f valueAtIndex:99]; if (v.ok) { Log(@"%@", [v.value JSONString]); }
+    JSON *g = [JSON array]; for (int i = 0; i < 100; i++) { JSON *r = [JSON object]; JSON *s = [JSON array]; [r setValue:s forKey:@"s"]; [g addValue:r]; [s addValue:[JSON valueWithInteger:i]]; } Log(@"%@", [[g JSONString] substringToIndex:30]);
+}
++ (void)case5
+{
+    JSON *b = [JSON array]; [Maker more:b from:0];
+    // one of another array, and the same twice
+    JSON *h = [JSON array]; for (int i = 0; i < 100; i++) { Result<JSON *> *o = [b valueAtIndex:(UInteger)i]; if (o.ok) { [h addValue:o.value]; } } Result<JSON *> *p = [b valueAtIndex:90]; if (p.ok) { [p.value setInteger:1 forKey:@"both"]; } Result<JSON *> *q = [h valueAtIndex:90]; if (q.ok) { Log(@"%@", [q.value JSONString]); }
+    JSON *k = [JSON array]; for (int i = 0; i < 100; i++) { JSON *in = [JSON array]; for (int j = 0; j < 100; j++) { [in addValue:[JSON valueWithInteger:i * j]]; } [k addValue:in]; }
+    Log(@"%zu %zu", k.count, [k JSONString].length); Result<JSON *> *u = [k valueAtIndex:99]; if (u.ok) { Log(@"%zu", u.value.count); }
+
+}
++ (void)packed
+{
+    JSON *a = [JSON array]; for (int i = 0; i < 300; i++) { [a addValue:[Maker one:i]]; }
+    Log(@"%zu", a.count); String *t = [a stringWithOptions:JSONWritingPrettyPrinted | JSONWritingSortedKeys]; Log(@"%zu %@", t.length, [t substringToIndex:60]);
+    for (int i = 0; i < 300; i++) { [a addValue:[Maker one:i]]; } Log(@"%zu %zu", a.count, [a JSONString].length);
+}
++ (void)within
+{
+    JSON *a = [JSON array]; for (int i = 0; i < 300; i++) { [a addValue:[Maker one:i]]; } JSON *o = [JSON object]; [o setValue:a forKey:@"all"]; [o setInteger:1 forKey:@"n"]; Log(@"%zu", [o JSONString].length);
+    Result<JSON *> *r = [o valueForKeyPath:@"all"]; if (r.ok) { Result<JSON *> *e = [r.value valueAtIndex:299]; if (e.ok) { Log(@"%@", [e.value JSONString]); } }
+}
++ (void)read
+{
+    JSON *a = [JSON array]; for (int i = 0; i < 300; i++) { [a addValue:[Maker one:i]]; } String *t = [a JSONString]; Result<JSON *> *b = [JSON JSONWithString:t]; if (!b.ok) { Log(@"not read"); return; }
+    Log(@"%d %zu", [[b.value JSONString] isEqualToString:t], b.value.count); Result<JSON *> *e = [b.value valueAtIndex:200]; if (e.ok) { Result<JSON *> *p = [e.value valueForKey:@"t"]; if (p.ok) { [p.value addValue:[JSON valueWithInteger:42]]; } Log(@"%@", [e.value JSONString]); }
+    Log(@"%d %zu", [[b.value JSONString] isEqualToString:t], [b.value JSONString].length);
+}
++ (void)manyNumbers
+{
+    JSON *a = [JSON array]; for (int i = 0; i < 5000; i++) { [a addValue:[JSON valueWithInteger:i * 79 - 1000]]; } String *t = [a JSONString]; Log(@"%zu", t.length); Result<JSON *> *b = [JSON JSONWithString:t]; if (b.ok) { Integer s = 0; for (UInteger i = 0; i < b.value.count; i++) { Result<JSON *> *e = [b.value valueAtIndex:i]; if (e.ok) { s += [[e.value asInteger] valueOr:0]; } } Log(@"%zd", s); }
+}
++ (void)texts
+{
+    JSON *a = [JSON array]; for (int i = 0; i < 200; i++) { [a addValue:[JSON valueWithString:[String stringWithFormat:@"%d, \"[{%d}]\" \\", i, i]]]; } String *t = [a JSONString]; Log(@"%zu", t.length); Result<JSON *> *b = [JSON JSONWithString:[String stringWithFormat:@"[%@,%@]", t, t]]; if (b.ok) { Result<JSON *> *e = [b.value valueAtIndex:1]; if (e.ok) { Result<JSON *> *f = [e.value valueAtIndex:150]; if (f.ok) { Log(@"%@", [[f.value asString] valueOr:@"none"]); } Log(@"%zu", e.value.count); } }
+}
++ (void)mixed
+{
+    Result<JSON *> *b = [JSON JSONWithString:[String stringWithFormat:@"[{\"a\":1}, 5 ,\"x]\\\"y\" , [1,2],true,null,%@]", [@"" stringByPaddingToLength:5000 withString:@" " startingAtIndex:0].length > 0 ? @"{\"k\":\"v\"}" : @"0"]]; if (b.ok) { Log(@"%zu", b.value.count); Log(@"%@", [b.value JSONString]); } else { Log(@"no"); }
+}
+@end
+int main(void)
+{
+    [Cases case0];
+    [Cases case1];
+    [Cases case2];
+    [Cases case3];
+    [Cases case4];
+    [Cases case5];
+    [Cases packed];
+    [Cases within];
+    [Cases read];
+    [Cases manyNumbers];
+    [Cases texts];
+    [Cases mixed];
+    return 0;
+}
