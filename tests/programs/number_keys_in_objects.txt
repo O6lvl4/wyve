@@ -1,0 +1,126 @@
+# dictionaries and sets of an object with numbers for keys
+== begins
+@interface Man : Struct
+@property String *name;
+@property int age;
+- (void)older;
+@end
+@implementation Man
+- (void)older { self.age += 1; }
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<int, String *> *s;
+@property (strong) MutableDictionary<UInt64, int> *n;
+@property (strong) MutableDictionary<int, Man> *m;
+@property (strong) MutableSet<int> *i;
+@property (copy) Dictionary<Integer, double> *f;
+@property (strong) MutableDictionary<String *, String *> *t;
+- (instancetype)init;
+@end
+@implementation Box
+- (instancetype)init { self.s = [MutableDictionary dictionary]; self.n = [MutableDictionary dictionary]; self.m = [MutableDictionary dictionary]; self.i = [MutableSet set]; self.t = [MutableDictionary dictionary]; return self; }
+@end
+int main(void)
+{
+    Box *b = [[Box alloc] init]; Box *c = [[Box alloc] init]; Man p; p.name = @"Ann"; p.age = 30;
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    b.s[3] = @"c"; b.s[-1] = @"m"; b.s[3] = @"d"; Log(@"%@ %@ [%@] %zu", b.s[3], b.s[-1], b.s[7], b.s.count);
+-- gives
+d m [] 2
+== run 0 a.wyv
+    b.n[18446744073709551615] = 5; b.n[0] = 2; b.n[0] += 4; b.n[4294967296] += 1; Log(@"%d %d %d %zu", b.n[18446744073709551615], b.n[0], b.n[4294967296], b.n.count);
+-- gives
+5 6 1 3
+== run 0 a.wyv
+    b.s[3] = @"c"; b.s[1] = @"a"; b.s[2] = @"b"; [b.s removeObjectForKey:3]; for (int k in b.s) { Log(@"%d %@", k, b.s[k]); }
+-- gives
+2 b
+1 a
+== run 0 a.wyv
+    b.m[4] = p; b.m[4].age += 1; b.m[4].name = @"Bo"; [b.m[4] older]; [b.m[5] older]; Log(@"%@ %d %d %zu", b.m[4].name, b.m[4].age, b.m[5].age, b.m.count);
+-- gives
+Bo 32 1 2
+== run 0 a.wyv
+    [b.i addObject:5]; [b.i addObject:5]; [b.i addObjectsFromArray:@[@1, @2]]; [b.i removeObject:1]; Log(@"%zu %d %d", b.i.count, [b.i containsObject:5], [b.i containsObject:1]); for (int x in b.i) { Log(@"%d", x); } Array<int> *a = b.i.allObjects; Log(@"%zu", a.count);
+-- gives
+2 1 0
+5
+2
+2
+== run 0 a.wyv
+    c.s = b.s; c.s[1] = @"x"; Log(@"%zu", b.s.count); c.s = [b.s mutableCopy]; [c.s removeAllObjects]; c.s[2] = @"y"; Log(@"%zu %@", b.s.count, c.s[2]); c.i = b.i; [c.i addObject:9]; Log(@"%zu", b.i.count);
+-- gives
+1
+1 y
+1
+== run 0 a.wyv
+    MutableDictionary<int, String *> *v = [MutableDictionary dictionary]; v[8] = @"q"; b.s = v; v[9] = @"r"; Dictionary<int, String *> *w = b.s; b.s[10] = @"z"; Log(@"%zu %zu %@", b.s.count, w.count, w[8]); MutableSet<int> *z = [MutableSet set]; [z addObject:3]; b.i = z; Set<int> *y = b.i; MutableSet<int> *u = [b.i mutableCopy]; [u addObject:4]; Log(@"%zu %zu %zu", y.count, u.count, b.i.count);
+-- gives
+2 1 q
+1 2 1
+== run 0 a.wyv
+    b.f = @{@3: 1.5, @4: 2.5}; Log(@"%.1f %zu", b.f[4], b.f.count); b.i = [MutableSet setWithArray:@[@7, @7, @8]]; Log(@"%zu", b.i.count);
+-- gives
+2.5 2
+2
+== run 0 a.wyv
+    b.n[7] = 70; b.n[8] = 80; Array<UInt64> *k = b.n.allKeys; Array<int> *v = b.n.allValues; Log(@"%llu %d", k[1], v[1]);
+-- gives
+8 80
+== run 0 a.wyv
+    b.s[3] = @"c"; [b.s enumerateKeysAndObjectsUsingBlock:^(int k, String *v, BOOL *stop) { Log(@"%d %@", k, v); }];
+-- gives
+3 c
+== run 0 a.wyv
+    [b.s setObject:@"o" forKey:6]; Log(@"%@", [b.s objectForKey:6]); [b.s addEntriesFromDictionary:b.s]; Log(@"%zu", b.s.count);
+-- gives
+o
+1
+== check 1 a.wyv
+    b.s[@"a"] = @"b";
+-- gives
+error: a string cannot be used here
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.t[3] = @"b";
+-- gives
+error: the argument for `key` must be a string: a name, or `@"…"`
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.t = b.s;
+-- gives
+error: this is a `MutableDictionary<int, String *> *`, and not a `MutableDictionary<String *, String> *`
+  --> @/a.wyv:24
+== check 1 a.wyv
+    MutableDictionary<int, String *> *v = b.s; v[1] = @"";
+-- gives
+error: `v` would be a copy of a dictionary of an object, and what is changed in it would not be there: `[… mutableCopy]` says so
+  --> @/a.wyv:24
+== check 1 a.wyv
+    Dictionary<String *, String *> *v = b.s; Log(@"%zu", v.count);
+-- gives
+error: this is a `MutableDictionary<int, String *> *`, and `v` holds `String`
+  --> @/a.wyv:24
+== check 1 a.wyv
+    [b.i addObject:@"a"];
+-- gives
+error: a string cannot be used here
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.i = [MutableSet setWithArray:@[@"a"]];
+-- gives
+error: a string cannot be used here
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.f[3] = 1;
+-- gives
+error: a `Dictionary<Int64, double> *` does not change: `MutableDictionary<Int64, double> *` is one that does
+  --> @/a.wyv:24
+== check 1 a.wyv
+    UInteger u = 3; b.s[u] = @"a";
+-- gives
+error: `u` is UInteger, but int is needed here
+  --> @/a.wyv:24
