@@ -1188,6 +1188,7 @@ let s: String = Mix::join_with("a", "b");
 - Strings and arrays that come back are copies. A `String *` that is no UTF-8 makes Rust panic.
 - A pointer without `@bounds` cannot be checked, so there is only the function for C, and the file says so at its end. The same goes for an `Array<String *> *` and for `-` methods of a struct.
 - If a check fails inside of Wyve, the whole program stops, which neither can catch.
+- The library is linked as any other: `rustc use.rs -C link-arg=mix.o`. On Linux on Arm that needs `-C link-arg=-lgcc` after it.
 
 ### From a header
 
