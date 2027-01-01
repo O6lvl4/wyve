@@ -1,0 +1,171 @@
+// Loops that write, go over the rows or the columns of a table, add up what stands beside each other, count bytes, or halve a range, beside the same in C with 128 bits, as in
+// `fits.wyv`. For many of these there is a function of its own that does sixteen at a time after one question, so some of the numbers are large, some arrays are too short, and
+// what is written may lie over what is read.
+//
+//     WYVEC=build/wyvec wyvec run tests/scripts/writes.wyv -- [PROGRAMS [SEED [ROUNDS]]]
+//
+// Each program has 32 loops, and each of them is called ROUNDS times. With WYVE_CPU it is for that processor, as `wyvec exe`.
+
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+/// The same in Wyve and in C
+@interface Twin : Struct
+@property String *own;
+@property String *model;
+@end
+@implementation Twin
+@end
+
+@interface Writes : Object
+@property (strong) Chance *r;
++ (Twin)own:(String *)own model:(String *)model;
+/// `text` with `a` for each `‹a›`, and `b` for each `‹b›`
++ (String *)put:(String *)a and:(String *)b in:(String *)text;
++ (Twin)twin:(Twin)t with:(Twin)a and:(Twin)b;
+/// What one element of another array is worked out from. In C each step is asked whether it fits
+- (Twin)leaf;
+- (Twin)work:(int)deep;
+- (Twin)stores;
+- (Twin)rows;
+- (Twin)beside;
+- (Twin)counts;
+- (Twin)halves;
+- (Twin)sums;
+- (Twin)points;
+- (Twin)loop;
+@end
+@implementation Writes
++ (Twin)own:(String *)own model:(String *)model { return (Twin){.own = own, .model = model}; }
++ (String *)put:(String *)a and:(String *)b in:(String *)text { return [[text stringByReplacingOccurrencesOfString:@"‹a›" withString:a] stringByReplacingOccurrencesOfString:@"‹b›" withString:b]; }
++ (Twin)twin:(Twin)t with:(Twin)a and:(Twin)b { return [Writes own:[Writes put:a.own and:b.own in:t.own] model:[Writes put:a.model and:b.model in:t.model]]; }
+- (Twin)leaf
+{
+    switch ([self.r below:5]) {
+        case 0: case 1: return [Writes own:@"xs[i]" model:@"AT(xs, i)"];
+        case 2: return [Writes own:@"ys[i]" model:@"AT(ys, i)"];
+        case 3: return [Writes own:@"p" model:@"(Wide)p"];
+        default: { String *n = [self.r pick:@[@"0", @"1", @"2", @"3", @"5", @"7", @"100", @"127", @"1000", @"65536", @"2147480000", @"8421505"]]; return [Writes own:n model:[@"(Wide)" stringByAppendingString:n]]; }
+    }
+}
+- (Twin)work:(int)deep
+{
+    if (deep == 0 || [self.r in:20]) { return [self leaf]; }
+    Twin a = [self work:deep - 1]; Twin b = [self work:deep - 1]; Twin t;
+    switch ([self.r below:13]) {
+        case 0: case 1: case 2: t = [Writes own:@"(‹a› + ‹b›)" model:@"FIT(‹a› + ‹b›)"]; break;
+        case 3: case 4: t = [Writes own:@"(‹a› - ‹b›)" model:@"FIT(‹a› - ‹b›)"]; break;
+        case 5: case 6: t = [Writes own:@"(‹a› * ‹b›)" model:@"FIT(‹a› * ‹b›)"]; break;
+        case 7: t = [Writes own:@"(-(‹a›))" model:@"FIT(-(‹a›))"]; break;
+        case 8: t = [Writes own:@"abs(‹a›)" model:@"FIT(far(‹a›))"]; break;
+        case 9: t = [Writes own:@"MIN(‹a›, ‹b›)" model:@"least(‹a›, ‹b›)"]; break;
+        case 10: t = [Writes own:@"MAX(‹a›, ‹b›)" model:@"most(‹a›, ‹b›)"]; break;
+        default: { String *by = [self.r pick:@[@"/ 2", @"/ 3", @"/ 8", @"/ (-3)", @"% 3", @"% 7", @"% 8", @"% 100"]]; b = [Writes own:by model:by]; t = [Writes own:@"(‹a› ‹b›)" model:@"FIT(‹a› ‹b›)"]; break; }
+    }
+    return [Writes twin:t with:a and:b];
+}
+- (Twin)stores
+{
+    Twin e = [self work:1 + (int)[self.r below:3]];
+    if (![e.own containsString:@"[i]"]) { e = [Writes own:[String stringWithFormat:@"(%@ + xs[i])", e.own] model:[String stringWithFormat:@"FIT(%@ + AT(xs, i))", e.model]]; }
+    switch ([self.r below:4]) {
+        case 0: return [Writes twin:[Writes own:@"for (UInteger i = 0; i < m; i++) { zs[i] += ‹a›; } return 0;" model:@"for (Count i = 0; i < m; i++) { Wide v = FIT(AT(zs, i) + ‹a›); END zs[i] = v; } return 0;"] with:e and:e];
+        case 1: {
+            Twin some = [Writes own:[self.r pick:@[@"xs[i] > 2", @"xs[i] < ys[i]", @"xs[i] == 1"]] model:@""]; some.model = [[some.own stringByReplacingOccurrencesOfString:@"xs[i]" withString:@"AT(xs, i)"] stringByReplacingOccurrencesOfString:@"ys[i]" withString:@"AT(ys, i)"];
+            return [Writes twin:[Writes own:@"for (UInteger i = 0; i < m; i++) { if (‹b›) { zs[i] = ‹a›; } else { zs[i] = p; } } return 0;"
+                model:@"for (Count i = 0; i < m; i++) { Wide v = p; if (‹b›) { v = ‹a›; } END if (i >= n) { *over = 1; return 0; } zs[i] = v; } return 0;"] with:e and:some];
+        }
+        default: return [Writes twin:[Writes own:@"for (UInteger i = 0; i < m; i++) { zs[i] = ‹a›; } return 0;" model:@"for (Count i = 0; i < m; i++) { Wide v = ‹a›; if (i >= n) { *over = 1; } END zs[i] = v; } return 0;"] with:e and:e];
+    }
+}
+- (Twin)rows
+{
+    if ([self.r in:33]) {
+        return [Writes own:@"for (UInteger r = 0; r < h; r++) { for (UInteger c = 0; c < w; c++) { zs[c] += xs[r * w + c]; } } return 0;"
+            model:@"for (Count r = 0; r < h; r++) { for (Count c = 0; c < w; c++) { Wide v = FIT(AT(zs, c) + AT(xs, r * w + c)); END zs[c] = v; } } return 0;"];
+    }
+    Twin e = [Writes own:@"xs[r * w + c]" model:@"AT(xs, r * w + c)"];
+    switch ([self.r below:5]) {
+        case 0: e.own = @"xs[c + w * r]"; break;
+        case 1: e = [Writes own:@"bs[r * w + c]" model:@"AT(bs, r * w + c)"]; break;
+        case 2: e = [Writes own:@"xs[r * w + c] * 2" model:@"FIT(AT(xs, r * w + c) * 2)"]; break;
+        default: break;
+    }
+    String *from = [self.r pick:@[@"0", @"p"]];
+    return [Writes twin:[Writes own:@"for (UInteger r = 0; r < h; r++) { int s = ‹b›; for (UInteger c = 0; c < w; c++) { s += ‹a›; } zs[r] = s; } return 0;"
+        model:@"for (Count r = 0; r < h; r++) { Wide s = ‹b›; for (Count c = 0; c < w; c++) { s = FIT(s + ‹a›); END } if (r >= n) { *over = 1; return 0; } zs[r] = s; } return 0;"] with:e and:[Writes own:from model:from]];
+}
+- (Twin)beside
+{
+    String *many = [self.r pick:@[@"2", @"3", @"4", @"8", @"8", @"16"]]; String *a = [self.r pick:@[@"xs", @"xs", @"bs"]];
+    return [Writes twin:[Writes own:@"for (UInteger i = 0; i + ‹b› <= m; i++) { int s = 0; for (UInteger k = 0; k < ‹b›; k++) { s += ‹a›[i + k]; } zs[i] = s; } return 0;"
+        model:@"for (Count i = 0; i + ‹b› <= m; i++) { Wide s = 0; for (Count k = 0; k < ‹b›; k++) { s = FIT(s + AT(‹a›, i + k)); END } zs[i] = s; } return 0;"] with:[Writes own:a model:a] and:[Writes own:many model:many]];
+}
+- (Twin)counts
+{
+    String *by = [self.r pick:@[@"", @"", @" >> 1", @" >> 3", @" >> 4"]]; Twin more = [Writes own:@"1" model:@"1"];
+    if ([self.r in:30]) { more = [Writes own:@"p" model:@"p"]; } else if ([self.r in:20]) { more = [Writes own:@"xs[i]" model:@"AT(xs, i)"]; }
+    return [Writes twin:[Writes own:@"for (UInteger i = 0; i < m; i++) { zs[bs[i]‹b›] += ‹a›; } return 0;"
+        model:@"for (Count i = 0; i < m; i++) { Wide at = AT(bs, i)‹b›, v = FIT(AT(zs, at) + ‹a›); END zs[at] = v; } return 0;"] with:more and:[Writes own:by model:by]];
+}
+- (Twin)halves
+{
+    String *t = [self.r pick:@[@"UInteger", @"UInteger", @"int"]]; String *end = [self.r pick:@[@"m", @"n", @"m / 2"]]; String *is = [self.r pick:@[@"<", @"<=", @">"]];
+    Twin all = [Writes own:@"‹a› lo = 0; ‹a› hi = (‹a›)(‹b›); int s = 0; while (lo < hi) { ‹a› mid = lo + (hi - lo) / 2; if (xs[mid] # p) { lo = mid + 1; } else { hi = mid; } s += 1; } return (int)lo * 50 + s;"
+        model:@"Wide lo = 0, hi = ‹b›, s = 0; while (lo < hi) { Wide mid = lo + (hi - lo) / 2, v = AT(xs, mid); END if (v # p) { lo = mid + 1; } else { hi = mid; } s += 1; } return lo * 50 + s;"];
+    Twin made = [Writes twin:all with:[Writes own:t model:t] and:[Writes own:end model:end]];
+    return [Writes own:[made.own stringByReplacingOccurrencesOfString:@"#" withString:is] model:[made.model stringByReplacingOccurrencesOfString:@"#" withString:is]];
+}
+- (Twin)sums
+{
+    switch ([self.r below:5]) {
+        case 0: return [Writes own:@"int s = p; for (UInteger i = 0; i < m; i++) { s += xs[i]; zs[i] = s; } return s;" model:@"Wide s = p; for (Count i = 0; i < m; i++) { s = FIT(s + AT(xs, i)); END zs[i] = s; } return s;"];
+        case 1: return [Writes own:@"int s = 0; for (UInteger i = 0; i < m; i++) { s += xs[i] * ys[i]; } return s;" model:@"Wide s = 0; for (Count i = 0; i < m; i++) { s = FIT(s + FIT(AT(xs, i) * AT(ys, i))); END } return s;"];
+        case 2: return [Writes own:@"Int64 s = 0; for (UInteger i = 0; i < m; i++) { s += (Int64)xs[i] * ys[i]; } return (int)(s % 1000003);" model:@"Wide s = 0; for (Count i = 0; i < m; i++) { s = FIT_LONG(s + AT(xs, i) * AT(ys, i)); END } return s % 1000003;"];
+        default: return [Writes own:@"int s = 0; for (UInteger i = 0; i < m; i++) { s += xs[i]; } return s;" model:@"Wide s = 0; for (Count i = 0; i < m; i++) { s = FIT(s + AT(xs, i)); END } return s;"];
+    }
+}
+- (Twin)points
+{
+    Twin a = [Writes own:@"ps[i].x += ps[i].vx;" model:@"v = FIT((Wide)ps[i].x + ps[i].vx); END ps[i].x = v;"]; Twin b = [Writes own:@"ps[i].y += ps[i].vy;" model:@"v = FIT((Wide)ps[i].y + ps[i].vy); END ps[i].y = v;"];
+    if ([self.r in:40]) { b = [Writes own:@"ps[i].vx -= ps[i].y;" model:@"v = FIT((Wide)ps[i].vx - ps[i].y); END ps[i].vx = v;"]; } else if ([self.r in:20]) { b = [Writes own:@"" model:@""]; }
+    return [Writes twin:[Writes own:@"for (UInteger i = 0; i < m; i++) { ‹a› ‹b› } return 0;" model:@"for (Count i = 0; i < m; i++) { Wide v; if (i >= n) { *over = 1; return 0; } ‹a› ‹b› } return 0;"] with:a and:b];
+}
+- (Twin)loop
+{
+    switch ([self.r below:11]) {
+        case 0: case 1: case 2: case 3: return [self stores];
+        case 4: case 5: return [self rows];
+        case 6: return [self beside];
+        case 7: return [self counts];
+        case 8: return [self halves];
+        case 9: return [self sums];
+        default: return [self points];
+    }
+}
+@end
+
+int main(void)
+{
+    UInteger programs = [Dice asked:1 or:10]; UInteger seed = [Dice asked:2 or:1]; UInteger rounds = [Dice asked:3 or:1500]; String *folder = [Shell folder]; BOOL ok = YES;
+    if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    String *at = [Shell quoted:folder]; String *given = @"(const int *)xs ys:(const int *)ys bs:(const Byte *)bs zs:(int *)zs ps:(Spot *)ps count:(UInteger)n many:(UInteger)m wide:(UInteger)w high:(UInteger)h from:(int)p";
+    String *taken = @"const int *xs, const int *ys, const uint8_t *bs, int *zs, Point *ps, Count n, Count m, Count w, Count h, int p";
+    for (UInteger k = seed; k < seed + programs; k++) { @autoreleasepool {
+        Writes *x = [[Writes alloc] init]; x.r = [Chance seed:k]; MutableString *heads = [MutableString string]; MutableString *bodies = [MutableString string]; MutableString *made = [MutableString string];
+        MutableString *own = [MutableString string]; MutableString *model = [MutableString string];
+        for (int i = 0; i < 32; i++) {
+            Twin t = [x loop]; [heads appendFormat:@"@bounds(xs: n, ys: n, bs: n, zs: n, ps: n)\n+ (int)go%d:%@;\n", i, given]; [bodies appendFormat:@"+ (int)go%d:%@\n{\n    %@\n}\n", i, given, t.own];
+            [made appendFormat:@"int Writing_go%d_ys_bs_zs_ps_count_many_wide_high_from_(%@);\nstatic Wide m%d(%@, int *over)\n{\n    %@\n}\n", i, taken, i, taken, t.model];
+            [own appendFormat:@"Writing_go%d_ys_bs_zs_ps_count_many_wide_high_from_, ", i]; [model appendFormat:@"m%d, ", i];
+        }
+        [made appendFormat:@"static int (*const own[])(%@) = {%@};\nstatic Wide (*const model[])(%@, int *) = {%@};\n", taken, [own copy], taken, [model copy]];
+        String *all = [String stringWithFormat:@"@interface Spot : Struct\n@property int x;\n@property int y;\n@property int vx;\n@property int vy;\n@end\n@implementation Spot\n@end\n@interface Writing\n%@@end\n@implementation Writing\n%@@end\n", [heads copy], [bodies copy]];
+        if (![all writeToFile:[folder stringByAppendingString:@"/a.wyv"]] || ![[made copy] writeToFile:[folder stringByAppendingString:@"/made.h"]]) { return 1; }
+        // the model reads what it has written by another name
+        String *build = [String stringWithFormat:@"cp tests/scripts/writes.c %@/m.c && cd %@ && { %@ build a.wyv -o a.ll > said 2>&1 || { cat said; false; }; } && clang -O2 -fno-strict-aliasing ${WYVE_CPU:+-march=$WYVE_CPU} -w -Wno-override-module m.c a.ll -o m -lm && ./m %zu %zu", at, at, [Rival wyvec], k, rounds];
+        if (![Shell run:build]) { ok = NO; }
+    } }
+    [Shell remove:folder]; return ok ? 0 : 1;
+}
