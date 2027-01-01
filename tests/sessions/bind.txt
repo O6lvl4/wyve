@@ -102,8 +102,8 @@ wyvec: there is no function `nobody` in t.h
 $ wyvec bind none.h
 wyvec: none.h: no such file
 ? 1
-$ wyvec bind t.hpp
-wyvec: t.hpp: `bind` reads headers of C, whose names end in `.h`
+$ wyvec bind t.txt
+wyvec: t.txt: `bind` reads headers of C, whose names end in `.h`
 ? 1
 == structs of numbers, which C gets by their place
 >> shape.h

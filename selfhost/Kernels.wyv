@@ -399,7 +399,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
                     : [String stringWithFormat:@"@profile(airborne) requires a length for `%@`", t.name];
                 if ([told containsObject:why]) { continue; }
                 [told addObject:[Written message:why]];
-                [self add:why line:p.line note:n.length > 0 ? [String stringWithFormat:@"provable: `%@[%@ + c]` in a loop `%@ + s < %@` with 0 <= start + c and c <= s", t.name, i, i, n]
+                [self add:why line:p.line note:[Ready known:n] > 0 ? @"in a kernel the length is a parameter: `@bounds(x: n)`" : n.length > 0 ? [String stringWithFormat:@"provable: `%@[%@ + c]` in a loop `%@ + s < %@` with 0 <= start + c and c <= s", t.name, i, i, n]
                     : [String stringWithFormat:@"add @bounds(%@: <length parameter>)", t.name] code:n.length > 0 ? @"WVN070" : @"WVN080"];
             }
         }

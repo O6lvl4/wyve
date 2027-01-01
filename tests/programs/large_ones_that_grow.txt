@@ -41,3 +41,12 @@ int main(void)
 0 0
 0 0 9
 600003 3
+== build 0 small.wyv
+@interface A
++ (int)small:(int)k;
+@end
+@implementation A
++ (int)small:(int)k { int s = 0; @autoreleasepool { String *t = [String stringWithFormat:@"%d", k]; s = (int)t.length; } return s; }
+@end
+-- gives
+in wyve_pool_close: 1+ call …@wyve_pool_leave(

@@ -16,22 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rattle:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          rattle/linux/get.sh "$RUNNER_TEMP/rattle"
-          rattle/linux/cross.sh "$RUNNER_TEMP/rattle" aarch64-linux wyvec; tar -czf bin.tar.gz wyvec
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wyvec-arm
-          path: bin.tar.gz
-          retention-days: 3
-
   validate:
-    needs: rattle
     runs-on: ubuntu-24.04-arm   # the machine code checked is Arm's
     timeout-minutes: 60
     steps:
@@ -46,10 +31,7 @@ jobs:
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
-      - uses: actions/download-artifact@v4
-        with:
-          name: wyvec-arm
-      - run: mkdir -p build && tar -xzf bin.tar.gz -C build
+      - run: WYVE_ONCE=1 .github/generations.sh linux-arm64 build
       - run: clang --version
       - name: clang's output is right, and damaged output is refused
         run: |
