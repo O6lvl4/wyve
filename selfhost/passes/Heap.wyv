@@ -310,6 +310,8 @@
 @property (strong) MutableArray<Named *> *sigs;
 @property BOOL counts;
 @property (strong) Drains *drains;
+/// How many places there are for objects that a task has while it waits
+@property UInteger holds;
 @property BOOL isParallel;
 /// What arrays of objects hold that is a number or a struct
 @property (strong) MutableArray<Element *> *elements;
@@ -462,6 +464,7 @@
 /// `turns` is the mark from before the loop, or empty
 - (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
+- (BOOL)waits:(Stmt *)s;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
 - (BOOL)isOfLibrary:(String *)selector;
@@ -2316,7 +2319,25 @@
     [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:@"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
 }
 /// `s`, while what is `around` it stays
-- (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out { [self each:@"hold:" of:around line:s.line out:out]; [out addObject:s]; [self each:@"release:" of:around line:s.line out:out]; }
+- (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<String *> *places = [MutableArray array]; UInteger line = s.line;
+    // a task may be stopped in between, and then lets go what is in these: see `Waiting.wyv`
+    if (around.count > 0 && [self.method.selector hasSuffix:@"$here"] && [self waits:s]) {
+        for (Expr *x in around) {
+            self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+            [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:x]]; [places addObject:place];
+        }
+    }
+    [self each:@"hold:" of:around line:line out:out]; [out addObject:s]; [self each:@"release:" of:around line:line out:out];
+    for (String *place in places) { [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:[Things number:0]]]; }
+}
+/// Does it wait, or call what does?
+- (BOOL)waits:(Stmt *)s
+{
+    MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:s];
+    return [Bodies any:one from:0 is:^BOOL(Expr *e) { return (e.kind == CallExpr || e.kind == SendExpr) && ([e.selector hasSuffix:@"$here"] || [e.selector isEqualToString:@"waitFor:"]); }];
+}
 
 /// Has an element that is an `of` the number or the string `field`? With an empty one: any string
 - (BOOL)has:(String *)field in:(String *)of
@@ -3556,6 +3577,8 @@
     }
     [known sortUsingSelector:@selector(compare:)]; [self.drains.known addObjectsFromArray:known];
     self.counts = self.drains.all.count > 0 || inBlock; self.isParallel = parallel;
+    // while one waits others run, and each of them may close a pool: to wait is to call something with a pool
+    if (self.counts) { [self.drains add:@"Wyve$Async waitFor:" by:@""]; }
     while (YES) {
         MutableArray<String *> *more = [MutableArray array]; MutableArray<String *> *by = [MutableArray array];
         for (Named *n in self.program.implementations) {
