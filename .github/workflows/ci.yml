@@ -213,6 +213,7 @@ jobs:
       - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "strings at the edge"
       - run: bin/wyvec run tests/ordered_strings.wyv && bin/wyvec run tests/ordered_strings.wyv --release && bin/wyvec oracle tests/compare.wyv
       - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "taken page by page"
+      - run: ./sessions "$PWD/bin/wyvec" "a string and a block for C at once"
       - run: .github/frames.sh "$PWD/bin/wyvec"
       # some of them count what stands in the text for LLVM, which is not the same as on x86
       - run: sudo sysctl -w kernel.core_pattern=/dev/null

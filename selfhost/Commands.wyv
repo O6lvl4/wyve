@@ -712,7 +712,8 @@
     Building *b = [Building marked:o]; Aim *t = [Host aim]; t.hasUnit = NO; MutableArray<String *> *files = [MutableArray array]; for (Source *f in c.files.files) { [files addObject:f.real]; }
     MutableArray<Emittable *> *all = b.all; String *ir = @""; if (b.why.length == 0) { Assembled *a = [Assembled of:all sources:[Host sources]]; ir = [b whole:t assembled:a hasMain:[self hasMain:r] isQuiet:NO file:self.path]; }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
-    return [Debugging linesIn:ir all:all parts:parts of:o.program files:files];
+    // what a debugger is shown has places of its own on the stack
+    return [Sheet allTakenFirst:[Debugging linesIn:ir all:all parts:parts of:o.program files:files]];
 }
 - (int)makeDebugged:(Judged *)r
 {
