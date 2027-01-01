@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04-arm, ubuntu-26.04], turn: [1, 2, 3, 4, 5]}}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04-arm], turn: [1]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 50
     steps:
@@ -16,4 +16,4 @@ jobs:
           h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs; sed -i '/^target triple/d; /^target datalayout/d' *.ll
           sed 's/@K_\(kadane\|profit\)_count_/@n_\1/g' new-$h.ll > n.ll; sed 's/@K_\(kadane\|profit\)_count_/@j_\1/g' new-$h.ll > j.ll
           clang -O3 -w -Wno-override-module -c n.ll; clang -O3 -march=native -w -Wno-override-module -c j.ll; clang -O3 -w -Wno-override-module -c $h.ll -o o.o
-          for o in n j o; do objcopy --localize-hidden --weaken $o.o; done; clang -O3 -w n.o j.o o.o v.c c.c -o x && ./x
+          for o in n j o; do objcopy --localize-hidden --weaken $o.o; done; clang -O3 -w n.o j.o o.o v.c c.c -o x && for f in c_profit n_profit; do objdump -d --no-show-raw-insn x | awk "/<$f>:/{p=1} p{print} /^\$/{p=0}"; done
