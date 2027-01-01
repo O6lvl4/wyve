@@ -666,15 +666,13 @@ $ # after about 100,000 of them the heap looks for memory that it can give back
 193800000
 80588890
 13500000
-
 == JSON that is kept as text is written as before
 $ # the sums are those of the version that kept every value as an object
-> wyvec run "$REPO/tests/json_written.wyv" | cksum
+$ wyvec run "$REPO/tests/json_written.wyv" | cksum
 800642625 48977
-> wyvec run "$REPO/tests/json_read_in_all_ways.wyv" | cksum
+$ wyvec run "$REPO/tests/json_read_in_all_ways.wyv" | cksum
 1016391403 921775
-> wyvec run "$REPO/tests/json_written_at_once.wyv" | cksum
+$ wyvec run "$REPO/tests/json_written_at_once.wyv" | cksum
 3582299464 181076
-> wyvec run "$REPO/tests/json_of_many_names.wyv" | cksum
+$ wyvec run "$REPO/tests/json_of_many_names.wyv" | cksum
 724128691 709513
-
