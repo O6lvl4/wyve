@@ -336,7 +336,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (void)add:(String *)name file:(String *)file type:(String *)type
 {
     if ([self.orders containsObject:name] || [self failed]) { return; }
-    Flat *new = [[Flat alloc] init]; new.sources = self.program.sources; new.narrow = self.program.narrow; new.isSmallest = self.program.isSmallest;
+    Flat *new = [[Flat alloc] init]; new.sources = self.program.sources; new.isSmallest = self.program.isSmallest;
     [Templates add:[Templates file:file type:type in:new] to:new]; [self take:new];
     if ([self failed]) { return; }
     [self.orders addObject:name];
