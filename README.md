@@ -129,6 +129,7 @@ How to build it from its sources, with the release before, is in [`selfhost/`](s
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
+| `wyvec header f.wyv -o f.hpp`, or `f.rs` | The same for C++20 with `std::span`, and for [Rust](docs/language.md#called-from-c-and-rust) with slices, where lengths are checked |
 | `wyvec bind f.h --link f -o F.wyv` | Writes the [interfaces](docs/language.md#from-a-header) for the functions of a header of C |
 | `wyvec bind f.hpp --link f,c++ -o F.wyv` | The same for [C++](docs/language.md#from-a-header-of-c), with the functions in between in `F.cpp` |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |

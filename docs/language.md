@@ -1158,6 +1158,37 @@ Where C takes a function, such as `int list_each(list *l, int (*visit)(void *use
 - The block gets and returns numbers and `BOOL`, and gets strings; `NULL` is an empty one. One block for each function of C, called on the thread that called it.
 - All else is as with any [block](#blocks). If a check fails in it, the program stops, and C does not go on.
 
+### Called from C++ and Rust
+
+`wyvec lib` makes a library of a file, and `wyvec header` says how to call it: as C does with `-o mix.h`, and as C++ and Rust like it with `-o mix.hpp` and `-o mix.rs`.
+
+```objc
+@interface Mix
+@bounds(input: n, output: n)
++ (void)gain:(const float *)input by:(float)g to:(float *)output count:(UInteger)n;
++ (String *)join:(String *)a with:(String *)b;
+@end
+```
+
+```c++
+#include "mix.hpp"                                       // C++20
+Mix::gain_by_to(input, 2.0f, output);                    // from a vector, an array or a `std::span`
+std::string s = Mix::join_with("a", "b");
+```
+
+```rust
+mod mix;                                                 // Rust 1.82 or later, with the library linked
+use mix::Mix;
+Mix::gain_by_to(&input, 2.0, &mut output);               // `&[f32]` and `&mut [f32]`: no `unsafe`
+let s: String = Mix::join_with("a", "b");
+```
+
+- The name is made of the labels. What is only a length is left out, as the array knows it, and so is its label.
+- What `@bounds` and `@limit` ask for is checked before the call. Where it is not so, C++ gets a `std::invalid_argument`, and Rust panics. Two arrays of one length have to be just as long.
+- Strings and arrays that come back are copies. A `String *` that is no UTF-8 makes Rust panic.
+- A pointer without `@bounds` cannot be checked, so there is only the function for C, and the file says so at its end. The same goes for an `Array<String *> *` and for `-` methods of a struct.
+- If a check fails inside of Wyve, the whole program stops, which neither can catch.
+
 ### From a header
 
 `wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:

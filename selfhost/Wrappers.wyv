@@ -1,0 +1,294 @@
+// The functions of a program as C++ and Rust like to call them: `wyvec header f.wyv -o f.hpp` and `-o f.rs`. Below are the ones that C sees (`Header.wyv`), and above
+// those others that take a `std::span` or a `&[f32]`. Such a one knows how long it is, so what is only a length is no parameter any more, and what `@bounds` asks
+// for is checked before the call. Where that is not known there is none, and it is said why.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Walk.wyv"
+#import "Ways.wyv"
+#import "Kernels.wyv"
+#import "Assembled.wyv"
+#import "Header.wyv"
+#import "Flat.wyv"
+#import "Ready.wyv"
+
+typedef enum { NumberWrapped, SliceWrapped, TextWrapped, LengthWrapped } KindWrapped;
+
+/// A parameter of the function for C, and what it is for the caller
+@interface ArgWrapped : Object
+@property KindWrapped kind;
+/// Its name in Wyve, as `text.bytes`, and for the caller
+@property (copy) String *own;
+@property (copy) String *name;
+@property Number number;
+/// Of an array of structs
+@property (copy) String *of;
+@property BOOL isConst;
+/// How long it has to be: the parameters that are multiplied for that
+@property (strong) MutableArray<String *> *long_;
+@end
+@implementation ArgWrapped
+@end
+
+@interface FunctionWrapped : Object
+@property (strong) SeenFromC *seen;
+@property (copy) String *interface;
+/// The labels that are left, `gain` and `by`
+@property (strong) MutableArray<String *> *labels;
+@property (strong) MutableArray<ArgWrapped *> *args;
+@property BOOL givesText;
+@property (copy) String *why;
+@end
+@implementation FunctionWrapped
+@end
+
+@interface Wrappers
++ (FunctionWrapped *)of:(Emittable *)d texts:(Array<String *> *)texts;
+/// What gives a string, and not an array of bytes: the symbols
++ (MutableArray<String *> *)textsIn:(Flat *)p;
+/// The one that has this name in Wyve; `nil` if there is none
++ (ArgWrapped *)find:(String *)own in:(FunctionWrapped *)f;
+/// The first array whose length is this number, and nothing else
++ (ArgWrapped *)measured:(String *)own in:(FunctionWrapped *)f;
++ (MutableArray<FunctionWrapped *> *)allOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden texts:(Array<String *> *)texts;
++ (String *)snake:(String *)x;
++ (String *)rustWord:(String *)x;
++ (String *)rustNumber:(Number)t;
++ (String *)rustStruct:(Fields *)r;
+/// `input.len()` for `n`, or its own name
++ (String *)value:(String *)own in:(FunctionWrapped *)f isRust:(BOOL)isRust;
++ (String *)cpp:(FunctionWrapped *)f;
++ (String *)rust:(FunctionWrapped *)f;
++ (void)about:(FunctionWrapped *)f into:(MutableString *)s;
++ (String *)cppOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden texts:(Array<String *> *)texts file:(String *)file;
++ (String *)rustOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden texts:(Array<String *> *)texts file:(String *)file;
+@end
+
+@implementation Wrappers
++ (MutableArray<String *> *)textsIn:(Flat *)p
+{
+    MutableArray<String *> *out = [MutableArray array];
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { if (s.gift == StringGiven) { [out addObject:[Ready symbol:n.name method:s.isMethod selector:s.selector]]; } } }
+    return out;
+}
++ (ArgWrapped *)find:(String *)own in:(FunctionWrapped *)f { for (ArgWrapped *a in f.args) { if ([a.own isEqualToString:own]) { return a; } } return nil; }
++ (ArgWrapped *)measured:(String *)own in:(FunctionWrapped *)f
+{
+    for (ArgWrapped *a in f.args) { if (a.kind != SliceWrapped && a.kind != TextWrapped) { continue; } if (a.long_.count == 1) { if ([a.long_[0] isEqualToString:own]) { return a; } } }
+    return nil;
+}
++ (FunctionWrapped *)of:(Emittable *)d texts:(Array<String *> *)texts
+{
+    FunctionWrapped *f = [[FunctionWrapped alloc] init]; f.seen = [HeaderText seen:d]; f.labels = [MutableArray array]; f.args = [MutableArray array]; f.why = @""; f.givesText = [texts containsObject:d.symbol];
+    String *selector = d.kernel ? d.kernel.sig.selector : d.made.selector; f.interface = d.kernel ? d.kernel.interface : d.made.interface;
+    MutableArray<Param *> *params = [MutableArray array]; MutableArray<NamePair> *bounds = [MutableArray array]; if (d.kernel) { [params addObjectsFromArray:d.kernel.sig.params]; [bounds addObjectsFromArray:d.kernel.sig.contracts.bounds]; } else { [params addObjectsFromArray:d.made.params]; [bounds addObjectsFromArray:d.made.bounds]; }
+    MutableArray<Fields *> *records = [MutableArray array]; if (d.made) { for (Fields *r in d.made.records) { [records addObject:r]; } }
+    for (Param *p in params) {
+        ArgWrapped *a = [[ArgWrapped alloc] init]; a.own = p.name; a.number = p.number; a.isConst = p.isConst; a.of = @""; a.long_ = [MutableArray array]; a.name = [HeaderText word:p.name]; a.kind = NumberWrapped;
+        if ([[Walk head:p.name] isEqualToString:@"self"]) { f.why = @"it is sent to a struct"; return f; }
+        if (p.isPointer) {
+            a.kind = SliceWrapped; UInteger k = [HeaderText home:p.name in:records];
+            if (k < records.count) {
+                Fields *r = records[k]; if (![[r field:r.all[0].name] isEqualToString:p.name]) { continue; }
+                a.of = r.type; a.name = [HeaderText word:r.name];
+            }
+            for (NamePair b in bounds) { if ([b.first isEqualToString:p.name]) { for (String *x in [b.second componentsSeparatedByString:@"*"]) { [a.long_ addObject:x]; } } }
+            if (a.long_.count == 0) { f.why = [String stringWithFormat:@"nothing says how long `%@` is", a.name]; }
+            if ([p.name hasSuffix:@".bytes"]) { a.kind = TextWrapped; a.name = [HeaderText word:[p.name substringToIndex:p.name.length - 6]]; }
+            if ([p.name hasSuffix:@".keys"] || [p.name hasSuffix:@".ends"]) { f.why = @"it takes an array of strings"; }
+        }
+        [f.args addObject:a];
+    }
+    if (f.why.length > 0) { return f; }
+    for (ArgWrapped *a in f.args) {
+        for (String *x in a.long_) { ArgWrapped *n = [Wrappers find:x in:f]; BOOL isFine = NO; if (n) { isFine = n.kind != SliceWrapped && n.kind != TextWrapped && n.number == UInt64Number; } if (!isFine) { f.why = [String stringWithFormat:@"`%@` has to hold %@ elements", a.name, x]; return f; } }
+    }
+    for (ArgWrapped *a in f.args) { if (a.kind == NumberWrapped) { if ([Wrappers measured:a.own in:f]) { a.kind = LengthWrapped; } } }
+    // each label belongs to one parameter as it is written, which may be several here
+    Array<String *> *labels = [selector componentsSeparatedByString:@":"]; MutableArray<String *> *heads = [MutableArray array]; MutableArray<BOOL> *stays = [MutableArray array];
+    for (ArgWrapped *a in f.args) {
+        String *head = [Walk head:a.own]; if (heads.count > 0) { if ([heads[heads.count - 1] isEqualToString:head]) { if (a.kind != LengthWrapped) { stays[stays.count - 1] = YES; } continue; } }
+        [heads addObject:head]; [stays addObject:a.kind != LengthWrapped];
+    }
+    for (UInteger i = 0; i < labels.count; i++) { if (labels[i].length == 0) { continue; } if (i > 0 && heads.count + 1 == labels.count) { if (!stays[i]) { continue; } } [f.labels addObject:labels[i]]; }
+    return f;
+}
++ (MutableArray<FunctionWrapped *> *)allOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden texts:(Array<String *> *)texts
+{
+    MutableArray<FunctionWrapped *> *out = [MutableArray array];
+    for (Emittable *d in all) {
+        if ((!d.made && !d.kernel) || ![HeaderText isOurs:d.symbol] || [hidden containsObject:d.symbol]) { continue; }
+        if (d.made) { if ([HeaderText reason:d.made].length > 0) { continue; } }
+        [out addObject:[Wrappers of:d texts:texts]];
+    }
+    return out;
+}
++ (String *)snake:(String *)x
+{
+    MutableString *s = [MutableString string];
+    for (UInteger i = 0; i < x.length; i++) {
+        BOOL isLarge = x[i] >= 'A' && x[i] <= 'Z'; BOOL isAfter = NO; BOOL isBefore = NO; if (i > 0) { isAfter = x[i - 1] >= 'a' && x[i - 1] <= 'z'; } if (i > 0 && i + 1 < x.length) { isBefore = x[i - 1] >= 'A' && x[i - 1] <= 'Z' && x[i + 1] >= 'a' && x[i + 1] <= 'z'; }
+        if (isLarge && (isAfter || isBefore)) { [s appendString:@"_"]; }
+        String *c = [x substringWithRange:MakeRange(i, 1)]; [s appendString:c.lowercaseString];
+    }
+    return [s copy];
+}
++ (String *)rustWord:(String *)x
+{
+    String *s = [Wrappers snake:[HeaderText cleaned:x]];
+    Array<String *> *words = @[@"as", @"async", @"await", @"become", @"box", @"break", @"const", @"continue", @"crate", @"do", @"dyn", @"else", @"enum", @"extern", @"false", @"final", @"fn", @"for", @"gen", @"if", @"impl", @"in", @"let", @"loop", @"macro", @"match", @"mod", @"move",
+        @"mut", @"override", @"priv", @"pub", @"ref", @"return", @"self", @"static", @"struct", @"super", @"trait", @"true", @"try", @"type", @"typeof", @"unsafe", @"unsized", @"use", @"virtual", @"where", @"while", @"yield", @"abstract"];
+    if ([words containsObject:s]) { return [s stringByAppendingString:@"_"]; }
+    return s;
+}
++ (String *)rustNumber:(Number)t
+{
+    switch (t) {
+        case FloatNumber: return @"f32";
+        case IntNumber: return @"i32";
+        case UInt32Number: return @"u32";
+        case UInt64Number: return @"usize";
+        case WideNumber: return @"u64";
+        case ByteNumber: return @"u8";
+        case Int64Number: return @"i64";
+        case DoubleNumber: return @"f64";
+        case BoolNumber: return @"bool";
+        case NoNumber: return @"()";
+    }
+}
++ (String *)rustStruct:(Fields *)r
+{
+    String *name = [HeaderText cleaned:r.type]; MutableString *s = [MutableString string]; MutableString *held = [MutableString string]; UInt64 at = 0; UInt64 most = 1;
+    [s appendFormat:@"#[repr(C)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct %@ {\n", name];
+    for (UInteger k = 0; k < r.all.count; k++) {
+        Number t = r.all[k].type; UInt64 b = [HeaderText bytesOf:t]; String *x = [Wrappers rustWord:r.all[k].name];
+        if (r.hasLayout) {
+            UInt64 start = r.starts[k]; if ((at + b - 1) / b * b != start && start > at) { [s appendFormat:@"    pub room_%zu: [u8; %llu],\n", k, start - at]; }
+            at = start + b; if (b > most) { most = b; }
+            [held appendFormat:@"const _: () = assert!(core::mem::offset_of!(%@, %@) == %llu);\n", name, x, start];
+        }
+        [s appendFormat:@"    pub %@: %@,\n", x, [Wrappers rustNumber:t]];
+    }
+    if (r.hasLayout) {
+        if ((at + most - 1) / most * most != r.size && r.size > at) { [s appendFormat:@"    pub room_%zu: [u8; %llu],\n", r.all.count, r.size - at]; }
+        [held appendFormat:@"const _: () = assert!(core::mem::size_of::<%@>() == %llu);\n", name, r.size];
+    }
+    [s appendString:@"}\n"]; [s appendString:[held copy]]; return [s copy];
+}
++ (String *)value:(String *)own in:(FunctionWrapped *)f isRust:(BOOL)isRust
+{
+    ArgWrapped *by = [Wrappers measured:own in:f]; ArgWrapped *a = by ? by : [Wrappers find:own in:f]; if (!a) { return @"0"; } String *x = isRust ? [Wrappers rustWord:a.name] : a.name;
+    return by ? [x stringByAppendingString:isRust ? @".len()" : @".size()"] : x;
+}
++ (void)about:(FunctionWrapped *)f into:(MutableString *)s
+{
+    [s appendFormat:@"/// `%@`\n", f.seen.title];
+    for (String *n in f.seen.notes) { if (![n containsString:@"has to hold"] && ![n containsString:@"wyve_pool_open"] && ![n containsString:@"may be at most"]) { [s appendFormat:@"/// %@\n", n]; } }
+}
++ (String *)cpp:(FunctionWrapped *)f
+{
+    MutableString *s = [MutableString string]; [Wrappers about:f into:s]; MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; MutableString *asks = [MutableString string];
+    MutableArray<String *> *labels = [MutableArray array]; for (String *l in f.labels) { [labels addObject:l]; } String *name = [HeaderText word:[labels componentsJoinedByString:@"_"]]; String *shown = [String stringWithFormat:@"%@::%@", f.interface, name];
+    for (ArgWrapped *a in f.args) {
+        String *type = a.of.length > 0 ? [HeaderText word:a.of] : a.number == BoolNumber ? @"bool" : [HeaderText nameOf:a.number];
+        switch (a.kind) {
+            case NumberWrapped: [params addObject:[String stringWithFormat:@"%@ %@", type, a.name]]; [args addObject:a.name]; break;
+            case LengthWrapped: [args addObject:[Wrappers value:a.own in:f isRust:NO]]; break;
+            case TextWrapped: [params addObject:[@"std::string_view " stringByAppendingString:a.name]]; [args addObject:[String stringWithFormat:@"reinterpret_cast<const unsigned char *>(%@.data())", a.name]]; break;
+            case SliceWrapped: [params addObject:[String stringWithFormat:@"std::span<%@%@> %@", a.isConst ? @"const " : @"", type, a.name]]; [args addObject:[a.name stringByAppendingString:@".data()"]]; break;
+        }
+        if (a.kind != SliceWrapped && a.kind != TextWrapped) { continue; }
+        if (a.long_.count == 1) { if ([Wrappers measured:a.long_[0] in:f] == a) { continue; } }
+        MutableArray<String *> *values = [MutableArray array]; for (String *x in a.long_) { [values addObject:[Wrappers value:x in:f isRust:NO]]; }
+        [asks appendFormat:@"    wyve_fits(%@.size(), {%@}, \"%@: `%@` has another length than this asks for\");\n", a.name, [values componentsJoinedByString:@", "], shown, a.name];
+    }
+    for (Count l in f.seen.limits) { [asks appendFormat:@"    if (%@ > %llu) throw std::invalid_argument(\"%@: `%@` is more than %llu\");\n", [Wrappers value:l.name in:f isRust:NO], l.count, shown, l.name, l.count]; }
+    String *call = [String stringWithFormat:@"%@(%@)", f.seen.symbol, [args componentsJoinedByString:@", "]]; String *gives = f.seen.returns == BoolNumber ? @"bool" : [HeaderText nameOf:f.seen.returns];
+    if (f.seen.gives != NoNumber) { gives = f.givesText ? @"std::string" : [String stringWithFormat:@"std::vector<%@>", f.seen.gives == BoolNumber ? @"bool" : [HeaderText nameOf:f.seen.gives]]; }
+    [s appendFormat:@"inline %@ %@(%@) {\n%@", gives, name, [params componentsJoinedByString:@", "], [asks copy]];
+    if (f.seen.gives == NoNumber) { [s appendFormat:@"    %@%@;\n}\n", f.seen.returns == NoNumber ? @"" : @"return ", call]; }
+    else if (f.givesText) { [s appendFormat:@"    wyve_pool wyve_open; auto wyve_got = %@;\n    return std::string(reinterpret_cast<const char *>(wyve_got.data), wyve_got.length);\n}\n", call]; }
+    else { [s appendFormat:@"    wyve_pool wyve_open; auto wyve_got = %@;\n    return %@(wyve_got.data, wyve_got.data + wyve_got.length);\n}\n", call, gives]; }
+    return [s copy];
+}
++ (String *)rust:(FunctionWrapped *)f
+{
+    MutableString *s = [MutableString string]; MutableString *about = [MutableString string]; [Wrappers about:f into:about]; for (String *l in [[about copy] componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [s appendFormat:@"    %@\n", l]; } }
+    MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; MutableString *asks = [MutableString string];
+    for (ArgWrapped *a in f.args) {
+        String *type = a.of.length > 0 ? [HeaderText cleaned:a.of] : [Wrappers rustNumber:a.number]; String *x = [Wrappers rustWord:a.name];
+        switch (a.kind) {
+            case NumberWrapped: [params addObject:[String stringWithFormat:@"%@: %@", x, type]]; [args addObject:x]; break;
+            case LengthWrapped: [args addObject:[Wrappers value:a.own in:f isRust:YES]]; break;
+            case TextWrapped: [params addObject:[x stringByAppendingString:@": &str"]]; [args addObject:[x stringByAppendingString:@".as_ptr()"]]; break;
+            case SliceWrapped: [params addObject:[String stringWithFormat:@"%@: &%@[%@]", x, a.isConst ? @"" : @"mut ", type]]; [args addObject:[x stringByAppendingString:a.isConst ? @".as_ptr()" : @".as_mut_ptr()"]]; break;
+        }
+        if (a.kind != SliceWrapped && a.kind != TextWrapped) { continue; }
+        if (a.long_.count == 1) { if ([Wrappers measured:a.long_[0] in:f] == a) { continue; } }
+        MutableString *all = [MutableString string]; UInteger i = 0;
+        for (String *y in a.long_) { String *v = [Wrappers value:y in:f isRust:YES]; if (i == 0) { [all appendFormat:@"Some(%@)", v]; } else { [all appendFormat:@".and_then(|all| all.checked_mul(%@))", v]; } i += 1; }
+        [asks appendFormat:@"        assert!(Some(%@.len()) == %@, \"`%@` has another length than this asks for\");\n", x, [all copy], x];
+    }
+    for (Count l in f.seen.limits) { [asks appendFormat:@"        assert!(%@ <= %llu, \"`%@` is more than %llu\");\n", [Wrappers value:l.name in:f isRust:YES], l.count, [Wrappers rustWord:l.name], l.count]; }
+    MutableArray<String *> *names = [MutableArray array]; for (String *l in f.labels) { [names addObject:[Wrappers snake:[HeaderText cleaned:l]]]; }
+    String *call = [String stringWithFormat:@"raw::%@(%@)", f.seen.symbol, [args componentsJoinedByString:@", "]]; String *gives = f.seen.returns == NoNumber ? @"" : [@" -> " stringByAppendingString:[Wrappers rustNumber:f.seen.returns]];
+    if (f.seen.gives != NoNumber) { gives = f.givesText ? @" -> String" : [String stringWithFormat:@" -> Vec<%@>", [Wrappers rustNumber:f.seen.gives]]; }
+    if (f.givesText) { [s appendString:@"    /// Panics if the text is no UTF-8.\n"]; }
+    [s appendFormat:@"    pub fn %@(%@)%@ {\n%@", [Wrappers rustWord:[names componentsJoinedByString:@"_"]], [params componentsJoinedByString:@", "], gives, [asks copy]];
+    if (f.seen.gives == NoNumber) { [s appendFormat:@"        unsafe { %@ }\n    }\n", call]; }
+    else if (f.givesText) { [s appendFormat:@"        String::from_utf8(in_pool(|| unsafe { let r = %@; copied(r.data, r.length) })).expect(\"a text of Wyve that is no UTF-8\")\n    }\n", call]; }
+    else { [s appendFormat:@"        in_pool(|| unsafe { let r = %@; copied(r.data, r.length) })\n    }\n", call]; }
+    return [s copy];
+}
++ (String *)cppOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden texts:(Array<String *> *)texts file:(String *)file
+{
+    String *plain = [HeaderText of:all hidden:hidden file:file]; MutableArray<FunctionWrapped *> *seen = [Wrappers allOf:all hidden:hidden texts:texts]; MutableString *s = [MutableString string]; BOOL hasPool = NO;
+    UInteger at = 0; while (at < plain.length) { if ([[plain substringFromIndex:at] hasPrefix:@"#ifndef "]) { break; } at += 1; } UInteger end = at; while (end < plain.length) { if (plain[end] == '\n') { break; } end += 1; }
+    String *guard = [[plain substringWithRange:MakeRange(at + 8, end - at - 8)] stringByAppendingString:@"PP"];
+    for (FunctionWrapped *f in seen) { if (f.seen.gives != NoNumber) { hasPool = YES; } }
+    [s appendString:plain]; [s appendFormat:@"\n// The same for C++20\n#if defined(__cplusplus) && !defined(%@)\n#define %@\n#include <initializer_list>\n#include <span>\n#include <stdexcept>\n#include <string>\n#include <string_view>\n#include <vector>\n\n", guard, guard];
+    [s appendString:@"#ifndef WYVE_FITS\n#define WYVE_FITS\ninline void wyve_fits(size_t has, std::initializer_list<size_t> asks, const char *why) {\n    size_t all = 1; bool isZero = false; for (size_t n : asks) isZero = isZero || n == 0;\n"];
+    [s appendString:@"    if (isZero) all = 0; else for (size_t n : asks) { if (all > SIZE_MAX / n) throw std::invalid_argument(why); all *= n; }\n    if (has != all) throw std::invalid_argument(why);\n}\n#endif\n"];
+    if (hasPool) { [s appendString:@"#ifndef WYVE_POOL_SCOPE\n#define WYVE_POOL_SCOPE\nstruct wyve_pool { WYVPool pool = wyve_pool_open(); wyve_pool() = default; wyve_pool(const wyve_pool &) = delete; ~wyve_pool() { wyve_pool_close(pool); } };\n#endif\n"]; }
+    MutableArray<String *> *structs = [MutableArray array]; for (FunctionWrapped *f in seen) { for (Fields *r in f.seen.records) { if (![structs containsObject:r.type]) { [structs addObject:r.type]; } } } String *open = @"";
+    for (FunctionWrapped *f in seen) {
+        if (f.why.length > 0) { continue; } String *space = [HeaderText word:f.interface]; if ([structs containsObject:f.interface]) { space = [space stringByAppendingString:@"_"]; }
+        if (![space isEqualToString:open]) { if (open.length > 0) { [s appendFormat:@"} // %@\n", open]; } [s appendFormat:@"\nnamespace %@ {\n", space]; open = space; }
+        [s appendString:[Wrappers cpp:f]];
+    }
+    if (open.length > 0) { [s appendFormat:@"} // %@\n", open]; }
+    for (FunctionWrapped *f in seen) { if (f.why.length > 0) { [s appendFormat:@"// `%@` is only there as for C: %@.\n", f.seen.title, f.why]; } }
+    [s appendString:@"#endif\n"]; return [s copy];
+}
++ (String *)rustOf:(Array<Emittable *> *)all hidden:(Array<String *> *)hidden texts:(Array<String *> *)texts file:(String *)file
+{
+    MutableArray<FunctionWrapped *> *seen = [Wrappers allOf:all hidden:hidden texts:texts]; MutableString *s = [MutableString string]; BOOL hasPool = NO; MutableArray<String *> *known = [MutableArray array]; MutableArray<Number> *slices = [MutableArray array]; MutableString *raw = [MutableString string]; MutableString *types = [MutableString string];
+    Array<String *> *path = [file componentsSeparatedByString:@"/"];
+    [s appendFormat:@"// Made by `wyvec header` from %@. Changes here will be lost. For Rust 1.82 and later: `mod f;`, with the library of `wyvec lib` linked.\n#![allow(dead_code, non_snake_case, non_camel_case_types, clippy::all)]\n\n", path[path.count - 1]];
+    for (FunctionWrapped *f in seen) {
+        for (Fields *r in f.seen.records) { if (![known containsObject:r.type]) { [known addObject:r.type]; [s appendFormat:@"%@\n", [Wrappers rustStruct:r]]; } }
+        if (f.seen.gives != NoNumber) { hasPool = YES; if (![slices containsObject:f.seen.gives]) { [slices addObject:f.seen.gives]; [types appendFormat:@"    #[repr(C)]\n    pub struct %@ {\n        pub data: *mut %@,\n        pub length: usize,\n    }\n", [HeaderText slice:f.seen.gives], [Wrappers rustNumber:f.seen.gives]]; } }
+        [raw appendFormat:@"        pub fn %@(", f.seen.symbol]; UInteger i = 0;
+        for (ParamFromC p in f.seen.params) {
+            String *type = [Wrappers rustNumber:p.number]; if (p.isStruct) { String *t = p.type; if ([t hasPrefix:@"const "]) { t = [t substringFromIndex:6]; } type = [t substringToIndex:t.length - 1]; for (Fields *r in f.seen.records) { if ([[HeaderText word:r.type] isEqualToString:type]) { type = [HeaderText cleaned:r.type]; break; } } }
+            BOOL isConst = p.isStruct ? [p.type hasPrefix:@"const "] : p.isConst; [raw appendFormat:@"%@a%zu: %@%@", i > 0 ? @", " : @"", i, p.isPointer ? (isConst ? @"*const " : @"*mut ") : @"", type]; i += 1;
+        }
+        String *gives = f.seen.gives != NoNumber ? [HeaderText slice:f.seen.gives] : f.seen.returns != NoNumber ? [Wrappers rustNumber:f.seen.returns] : @""; [raw appendFormat:@")%@%@;\n", gives.length > 0 ? @" -> " : @"", gives];
+    }
+    if (hasPool) { [types appendString:@"    #[repr(C)]\n    pub struct WYVPool {\n        pub chunk: *mut core::ffi::c_void,\n        pub top: *mut core::ffi::c_void,\n    }\n"]; [raw appendString:@"        pub fn wyve_pool_open() -> WYVPool;\n        pub fn wyve_pool_close(pool: WYVPool);\n"]; }
+    [s appendFormat:@"/// The functions as C has them. Nothing is checked here.\npub mod raw {\n    #[allow(unused_imports)]\n    use super::*;\n%@    unsafe extern \"C\" {\n%@    }\n}\n", [types copy], [raw copy]];
+    if (hasPool) {
+        [s appendString:@"\n/// What Wyve makes in `f` is gone after it, so `f` copies what it gives.\nfn in_pool<T>(f: impl FnOnce() -> T) -> T {\n    struct Open(Option<raw::WYVPool>);\n    impl Drop for Open {\n        fn drop(&mut self) {\n            if let Some(pool) = self.0.take() {\n                unsafe { raw::wyve_pool_close(pool) }\n            }\n        }\n    }\n"];
+        [s appendString:@"    let _open = Open(Some(unsafe { raw::wyve_pool_open() }));\n    f()\n}\n\nunsafe fn copied<T: Clone>(data: *const T, length: usize) -> Vec<T> {\n    if length == 0 { Vec::new() } else { unsafe { core::slice::from_raw_parts(data, length) }.to_vec() }\n}\n"];
+    }
+    MutableArray<String *> *spaces = [MutableArray array]; for (FunctionWrapped *f in seen) { if (f.why.length == 0 && ![spaces containsObject:f.interface]) { [spaces addObject:f.interface]; } }
+    for (String *x in spaces) {
+        String *name = [HeaderText cleaned:x]; [s appendString:@"\n"]; if (![known containsObject:x]) { [s appendFormat:@"pub struct %@;\n", name]; } [s appendFormat:@"impl %@ {\n", name];
+        for (FunctionWrapped *f in seen) { if (f.why.length == 0 && [f.interface isEqualToString:x]) { [s appendString:[Wrappers rust:f]]; } } [s appendString:@"}\n"];
+    }
+    for (FunctionWrapped *f in seen) { if (f.why.length > 0) { [s appendFormat:@"// `%@` is only in `raw`: %@.\n", f.seen.title, f.why]; } }
+    for (Emittable *d in all) { if (!d.made || ![HeaderText isOurs:d.symbol] || [hidden containsObject:d.symbol]) { continue; } String *why = [HeaderText reason:d.made]; if (why.length > 0) { [s appendFormat:@"// `%@ %@` is not here: %@.\n", d.made.interface, [d.made.selector stringByReplacingOccurrencesOfString:@"__into:" withString:@""], why]; } }
+    return [s copy];
+}
+@end
