@@ -1,70 +1,105 @@
-// Bytes that are read only where another one is what was looked for
-@interface Beside
-@bounds(bs: n, cs: n)
-+ (int)three:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)two:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)other:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)either:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)added:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)least:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)near:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
-@bounds(bs: n, cs: n)
-+ (int)words:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start;
+// Loops in which a second variable goes along with the first: see side_by_side.c.
+@interface SideBySide
+@bounds(xs: n, ys: n)
++ (Int64)ends:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)from:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)copy:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)back:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)late:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)two:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)half:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)downTwo:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)some:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)both:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
+@bounds(xs: n, ys: n)
++ (Int64)kept:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b;
 @end
 
-@implementation Beside
-+ (int)three:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
+@implementation SideBySide
++ (Int64)ends:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i + 3 <= n; i++) { if (bs[i] == 97 && bs[i + 1] == 98 && bs[i + 2] == 99) { k++; } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = n; for (UInteger i = 0; i < n; i++) { j -= 1; s += xs[i] ^ xs[j]; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)two:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)from:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i + 2 <= n; i++) { if (bs[i] == 97 && bs[i + 1] == 98) { k++; } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = b; for (UInteger i = a; i < n; i++) { s += xs[i] - ys[j]; j += 1; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)other:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)copy:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i < n; i++) { if (bs[i] == 97 && cs[i] == 98) { k++; } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = b; for (UInteger i = a; i < to; i++) { ys[j] = xs[i]; j += 1; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)either:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)back:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i < n; i++) { if (bs[i] == 97 || cs[i] == 98) { k += 3; } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = to; for (UInteger i = a; i < to; i++) { j--; ys[j] = xs[i] + 1; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)added:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)late:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i + 1 < n; i++) { if (bs[i] < bs[i + 1]) { k += (int)cs[i] * 7; } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = n; for (UInteger i = 0; i < to; i++) { s += xs[j - 1]; j -= 1; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)least:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)two:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i + 1 < n; i++) { if (bs[i] == 97) { k = MIN(k, (int)cs[i + 1] - 100); } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = b; for (UInteger i = 0; i < n / 2; i++) { s += xs[j] - xs[j + 1]; j += 2; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)near:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)half:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i < n; i++) { if (bs[i] == 97) { if (cs[i] != 98) { k += (int)cs[i]; } } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = b; for (UInteger i = 0; i < to; i++) { ys[i] = xs[j]; j += 2; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
-+ (int)words:(const Byte *)bs and:(const Byte *)cs count:(UInteger)n from:(int)start
++ (Int64)downTwo:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
 {
-    int k = start;
-    for (UInteger i = 0; i < n; i++) { if (bs[i] == 32 && (i == 0 || bs[i - 1] != 32)) { k++; } }
-    return k;
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = to; for (UInteger i = 0; i < a + 40; i++) { j -= 2; s += xs[j]; } r = j;
+    return (Int64)s * 100000 + (Int64)r;
+}
++ (Int64)some:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = to; for (UInteger i = 0; i < n; i++) { j -= 1; if (xs[i] > 0) { s += ys[j]; } } r = j;
+    return (Int64)s * 100000 + (Int64)r;
+}
++ (Int64)both:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = b; UInteger k = n; for (UInteger i = 0; i < to; i++) { k--; s += xs[j] ^ xs[k]; j++; } r = j * 3 + k;
+    return (Int64)s * 100000 + (Int64)r;
+}
++ (Int64)kept:(int *)xs with:(int *)ys count:(UInteger)n to:(UInteger)to from:(UInteger)a and:(UInteger)b
+{
+    int s = 0;
+    UInteger r = 0;
+    UInteger j = b; for (UInteger i = 0; i < n; i++) { if (xs[i] > 0) { ys[j] = xs[i]; j += 1; } } r = j;
+    return (Int64)s * 100000 + (Int64)r;
 }
 @end

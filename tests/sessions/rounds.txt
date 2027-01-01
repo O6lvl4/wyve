@@ -218,8 +218,8 @@ under: 100000 lists, 0 wrong
 many: 100000 lists, 0 wrong
 3
 == bytes that count only beside others are the same in each way, and none behind the last is read
-$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/side_by_side.wyv" -o d.o; clang -O1 -w "$REPO/tests/side_by_side.c" d.o -o d && echo "$how: $(./d)"; done
-> WYVE_OWN=1 wyvec oracle "$REPO/tests/side_by_side.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/bytes_beside_others.wyv" -o d.o; clang -O1 -w "$REPO/tests/bytes_beside_others.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/bytes_beside_others.wyv" | grep -o bit-exact | wc -l | tr -d ' '
 small: many, 0 wrong; 300 have to stop, 0 go on
 pairs: many, 0 wrong; 300 have to stop, 0 go on
 plain: many, 0 wrong; 300 have to stop, 0 go on
