@@ -1,0 +1,15 @@
+# methods with the names of some that the library uses itself
+== run 0 a.wyv
+@interface Box
++ (int)copy:(int)x;
+@end
+@implementation Box
++ (int)copy:(int)x { return x; }
+@end
+int main(void)
+{
+    Result<JSON *> *r = [JSON JSONWithString:@"{\"a\": \"b\"}"]; if (!r.ok) { return 1; }
+    Log(@"%d %@", [Box copy:3], [r.value JSONString]); return 0;
+}
+-- gives
+3 {"a":"b"}
