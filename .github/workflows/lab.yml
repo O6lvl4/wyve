@@ -6,12 +6,13 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1], on: [ubuntu-26.04, ubuntu-26.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1], on: [ubuntu-24.04, ubuntu-24.04-arm, ubuntu-26.04-arm]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
-          h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs
-          sed -i '/^target triple/d; /^target datalayout/d' $h.ll; clang -O3 -w -Wno-override-module $h.ll h.c -o x && ./x | grep variance; clang -O3 -w -ffp-contract=off -Wno-override-module $h.ll h.c -o y && ./y | grep variance
+          sed -i '/^target triple/d; /^target datalayout/d' deep.ll deepp.ll; clang --version | head -1
+          for f in deep deepp; do clang -O2 -w -Wno-override-module $f.ll t.c -o $f -pthread; echo "row == $f"; ./$f; done
+          objdump -d deepp | grep -A14 '<Deep_down_at_>:' | head -16
