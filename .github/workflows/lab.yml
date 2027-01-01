@@ -6,11 +6,12 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2], on: [ubuntu-26.04-arm, ubuntu-24.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5], on: [ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
-          for v in f0 f8 f16 f24; do sed -i '/^target triple/d; /^target datalayout/d' $v.ll; clang -O3 -w -Wno-override-module $v.ll skew.c -o x && ./x $v; done
+          grep -q 7763 /proc/cpuinfo && h=under || h=many
+          for v in now A B; do sed -i '/^target triple/d; /^target datalayout/d' $h-$v.ll; clang -O3 -march=native -w -Wno-override-module $h-$v.ll -c -o w.o; clang -O3 -march=native -w w.o skew.c -o x && ./x $h-$v; done
