@@ -117,6 +117,7 @@
 - (BOOL)hasLateChoice:(Expr *)e late:(BOOL)late argument:(BOOL)isArgument;
 - (BOOL)asksLate:(Expr *)e;
 - (Expr *)opened:(Expr *)e late:(BOOL)late;
++ (BOOL)isStill:(Expr *)e;
 - (BOOL)isOwn:(String *)x;
 - (BOOL)acts:(Expr *)e;
 - (Number)number:(Expr *)e;
@@ -642,6 +643,16 @@
 }
 /// Of a choice between strings an `if` is made, see `one:out:`.
 - (BOOL)asksLate:(Expr *)e { return (e.kind == BinaryExpr && (e.op == And || e.op == Or)) || (e.kind == CondExpr && [self seen:e].length == 0); }
+/// Is it made of variables and written values alone, so that no call before it changes what it is?
++ (BOOL)isStill:(Expr *)e
+{
+    if (e.kind == VarExpr) { return ![e.name containsString:@"."]; }
+    if (e.kind == IntExpr || e.kind == BoolExpr || e.kind == FloatExpr || e.kind == DoubleExpr) { return YES; }
+    BOOL asks = e.kind == NotExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or || e.op == Less || e.op == LessEqual || e.op == Greater || e.op == GreaterEqual || e.op == Equal || e.op == NotEqual));
+    if (!asks) { return NO; }
+    for (Expr *a in e.parts) { if (![Surfaced isStill:a]) { return NO; } }
+    return YES;
+}
 /// `n > 1 && [s isEqualToString:b ? x : y]` is `n > 1 && (b ? [s isEqualToString:x] : [s isEqualToString:y])`: there is no place in front of the
 /// statement where the name for what is chosen could be. Where something would then happen in another order, it stays.
 - (Expr *)opened:(Expr *)e late:(BOOL)late
@@ -655,7 +666,7 @@
         Expr *choice = parts[k];
         if ([self isChoice:choice]) {
             if ([self acts:choice.parts[0]]) { return new; }
-            for (UInteger i = 0; i < k; i++) { if ([self acts:parts[i]]) { return new; } }
+            if (![Surfaced isStill:choice.parts[0]]) { for (UInteger i = 0; i < k; i++) { if ([self acts:parts[i]]) { return new; } } }
             Expr *both = [Expr make:CondExpr of:choice.parts[0]];
             for (UInteger i = 1; i < 3; i++) {
                 MutableArray<Expr *> *all = [parts mutableCopy]; all[k] = choice.parts[i];
@@ -821,6 +832,10 @@
         BOOL again = s.kind == WhileStmt || s.kind == LoopStmt; BOOL isLate = NO;
         for (Expr *e in s.exprs) { if ([self hasLateChoice:e late:again argument:NO]) { isLate = YES; } }
         if (isLate) { MutableArray<Expr *> *es = [MutableArray array]; for (Expr *e in s.exprs) { [es addObject:[self opened:e late:again]]; } s.exprs = es; }
+        if (isLate) {
+            BOOL isLeft = NO; for (Expr *e in s.exprs) { if ([self hasLateChoice:e late:again argument:NO]) { isLeft = YES; } }
+            if (isLeft) { [self.program wrong:@"give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and what comes before it could change the condition" line:s.line]; }
+        }
         BOOL takesChoice = s.kind == DoStmt && [Surfaced isCall:s.exprs[0]] && [Surfaced chosen:s.exprs[0]] < s.exprs[0].parts.count;
         if (!takesChoice && !again) {
             // `P p = {b ? [T name:1] : [T name:2], 1};`
@@ -866,5 +881,7 @@
 {
     Surfaced *s = [[Surfaced alloc] init]; s.program = p.written;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [s method:m of:n.name]; } }
+    // what is asked about the program is asked of how it was written, and a mistake is told to the program itself
+    if (p.mistakes.count == 0) { [p.mistakes addObjectsFromArray:s.program.mistakes]; }
 }
 @end
