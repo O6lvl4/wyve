@@ -74,6 +74,12 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 /// `n` rounds of `while (c) b`, or fewer if it ends before
 + (MutableArray<Code *> *)turns:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
 /// 48 rounds. After every twelve it asks whether those in `l` are below 2^23 again.
+/// Does each round of `while (i < n)` take `i` one further, and leave `n` as it is? Where eight are left, eight rounds then need not ask whether there is one
++ (BOOL)goesByOne:(Val *)c body:(Array<Code *> *)b;
+/// `n` rounds of `while (i < h)`, each of which is known to come: so there is an element at `i`, too
++ (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
+/// Eight rounds after the question whether the numbers are small, where eight are left; `nil` if that is not faster
+- (Code *)sureEight:(Array<Code *> *)b while:(Val *)c numbers:(Array<String *> *)l;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r;
 /// `k * x + d`: `x`, if there is a check to get rid of in it; empty for anything else
@@ -294,6 +300,25 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (n > 1) { [out addObject:[Rounds when:c then:[Rounds turns:n - 1 of:b while:c known:known] otherwise:@[]]]; }
     return out;
 }
++ (BOOL)goesByOne:(Val *)c body:(Array<Code *> *)b
+{
+    return [Facts isBelow:c] && [Spans isFlat:b] && [Facts rests:c.parts[1].name during:b] && [Rounds climbs:b of:c.parts[0].name] == 1;
+}
++ (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (UInteger k = 0; k < n; k++) {
+        MutableArray<BOOL> *past = [MutableArray array]; [past addObject:NO];
+        [out addObjectsFromArray:[Rounds thereIn:[Rounds freed:b known:known] at:c.parts[0].name of:c.parts[1].name past:past]];
+    }
+    return out;
+}
+- (Code *)sureEight:(Array<Code *> *)b while:(Val *)c numbers:(Array<String *> *)l
+{
+    // On an M4, a Neoverse-N2 and a V3 lists of 60 bytes take 0.85 to 0.99 times as long so. On four x86 they took up to 1.3 times as long.
+    if (self.how != PairsAsked || ![Rounds goesByOne:c body:b]) { return nil; }
+    Learnt *known = [Learnt all:l type:Int64Number in:[self limits]]; return [Rounds when:[self eight:l] then:[Rounds sure:8 of:b while:c known:known] otherwise:b];
+}
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known { return [Rounds again:b while:c small:l known:known from:1]; }
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r
 {
@@ -452,8 +477,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
             [q.body addObject:[Rounds when:[Rounds left:c atLeast:48] then:@[inside] otherwise:@[last]]]; return q;
         }
     }
-    MutableArray<Code *> *turn = [Rounds turns:8 of:b while:c known:[Learnt all:l type:t in:[self limits]]];
-    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[[Rounds when:[self eight:l] then:turn otherwise:b]] otherwise:b]]; return q;
+    Code *eight = [self sureEight:b while:c numbers:l];
+    if (!eight) { eight = [Rounds when:[self eight:l] then:[Rounds turns:8 of:b while:c known:[Learnt all:l type:t in:[self limits]]] otherwise:b]; }
+    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[eight] otherwise:b]]; return q;
 }
 + (MutableArray<Code *> *)free:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
@@ -828,7 +854,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     }
     MutableArray<Code *> *few = [MutableArray array]; MutableArray<Code *> *first = [Rounds free:c body:b known:known];
     if (first != nil) { [few addObject:[Rounds when:c then:first otherwise:@[]]]; }
-    [few addObject:[Facts repeat:c body:@[calm]]];
+    MutableArray<String *> *numbers = [MutableArray array]; [Rounds withSign:b into:numbers]; Code *eight = [self sureEight:b while:c numbers:numbers];
+    [few addObject:[Facts repeat:c body:@[eight ? [Rounds when:[Rounds left:c atLeast:8] then:@[eight] otherwise:@[calm]] : calm]]];
     Quicker *q = [self longer:c body:b];
     if (q == nil) { [out addObjectsFromArray:few]; } else { [out addObject:[Rounds when:q.test then:@[[Facts repeat:c body:q.body]] otherwise:few]]; }
     // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. On an M4 all of them got slower.
