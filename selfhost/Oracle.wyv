@@ -273,7 +273,7 @@
 }
 - (UInt64)total:(String *)n
 {
-    if ([n isEqualToString:@"1"]) { return 1; }
+    if ([Spelled isNumber:n]) { return [Spelled number:n]; }
     NamePair two = [Ready factors:n]; if (two.second.length == 0) { return [self length:n]; }
     return [self length:two.first] * [self length:two.second];
 }
