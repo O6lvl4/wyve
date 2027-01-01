@@ -164,7 +164,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
     self.given = @"";
     if (s) {
         // C may change it at any time, so the string is a copy
-        if (s.gift == StringGiven && s.contracts.symbol.length > 0) { return [[Expr call:@"Wyve$FromC" selector:@"stringAt:"] with:e]; }
+        if ((s.gift == StringGiven || s.contracts.givesText) && s.contracts.symbol.length > 0) { return [[Expr call:@"Wyve$FromC" selector:@"stringAt:"] with:e]; }
         if (s.gift == StructGiven && [s.of hasPrefix:@"* "]) { self.given = [s.of substringFromIndex:2]; }
     }
     return e;
@@ -196,6 +196,8 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
     }
     if (e.kind == CallExpr) {
         if ([e.name isEqualToString:@"#address"]) { [self noAddress:line]; return e; }
+        // done the first time
+        if ([e.name isEqualToString:@"Wyve$FromC"] && e.parts.count == 1 && e.parts[0].kind == CallExpr) { Expr *in = e.parts[0]; Expr *new = [Expr call:in.name selector:in.selector]; [self arguments:in.parts from:0 of:nil line:line into:new]; return [[Expr call:e.name selector:e.selector] with:new]; }
         return [self named:[self sent:e.name selector:e.selector with:e.parts from:0 line:line] line:line];
     }
     if (e.kind == SendExpr) {
@@ -342,7 +344,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
             [f unsupported:[String stringWithFormat:@"passing `%@` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,", p.name] line:s.line]; return;
         }
     }
-    BOOL place = s.gift == StringGiven && ofC;
+    BOOL place = s.gift == StringGiven && ofC; if (place) { s.contracts.givesText = YES; }
     if (s.gift == StructGiven && [s.of hasPrefix:@"* "]) {
         String *t = [s.of substringFromIndex:2];
         if (![self isObject:t]) { [f unsupported:[String stringWithFormat:@"return type `%@ *`", t] line:s.line]; return; }

@@ -1,0 +1,44 @@
+# strings that C gives, in blocks
+== printed, named, kept and compared
+>> c.c
+const char *name(int i) { return i ? "one" : "zero"; }
+void each(void (*f)(void *, int), void *x) { f(x, 0); f(x, 1); }
+>> use.wyv
+@interface C : CLibrary
+@link("named")
+@symbol("name")
++ (String *)name:(int)i;
+@symbol("each")
+@context(f)
++ (void)each:(NS_NOESCAPE void (^)(int i))f;
+@end
+@interface W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f;
+@end
+@implementation W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f { f(0); f(1); }
+@end
+int main(void)
+{
+    Log(@"%@ %@", [C name:0], [C name:1]);
+    [W twice:^(int i) { Log(@"%@", [C name:i]); }];
+    [C each:^(int i) { String *s = [C name:i]; Log(@"%@ %lu", s, s.length); }];
+    [W twice:^(int i) { [W twice:^(int j) { Log(@"%@ %@", [C name:i], [C name:j]); }]; }];
+    MutableArray<String *> *a = [MutableArray array];
+    [W twice:^(int i) { [a addObject:[C name:i]]; if ([[C name:i] isEqualToString:@"one"]) { Log(@"found"); } }];
+    for (String *s in a) { Log(@"%@", s); }
+    return 0;
+}
+$ clang -c c.c -o c.o && ar rcs libnamed.a c.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+zero one
+zero
+one
+zero 4
+one 3
+zero zero
+zero one
+one zero
+one one
+found
+zero
+one

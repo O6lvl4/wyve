@@ -269,7 +269,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     Contracts *n = [Contracts none];
     n.hasEffect = c.hasEffect; n.vectorizes = c.vectorizes; n.width = c.width; n.interleave = c.interleave; n.airborne = c.airborne; n.accel = c.accel; n.threads = c.threads;
     n.peak = c.peak; n.peakSize = c.peakSize; n.peakLine = c.peakLine; n.reassoc = c.reassoc; n.interrupts = c.interrupts; n.interrupt = c.interrupt; n.interruptAt = c.interruptAt;
-    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace; n.calls = c.calls;
+    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace; n.givesText = c.givesText; n.calls = c.calls;
     [n.contexts addObjectsFromArray:c.contexts]; [n.order addObjectsFromArray:c.order];
     [n.reads addObjectsFromArray:c.reads]; [n.writes addObjectsFromArray:c.writes]; [n.objects addObjectsFromArray:c.objects]; [n.seen addObjectsFromArray:c.seen];
     for (NamePair b in c.bounds) { [n.bounds addObject:b]; }
@@ -336,7 +336,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (void)add:(String *)name file:(String *)file type:(String *)type
 {
     if ([self.orders containsObject:name] || [self failed]) { return; }
-    Flat *new = [[Flat alloc] init]; new.sources = self.program.sources;
+    Flat *new = [[Flat alloc] init]; new.sources = self.program.sources; new.isSmallest = self.program.isSmallest;
     [Templates add:[Templates file:file type:type in:new] to:new]; [self take:new];
     if ([self failed]) { return; }
     [self.orders addObject:name];
@@ -825,6 +825,11 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         return [self version:@"Wyve$Order" to:nil selector:@"strings:by:" args:args at:spot in:env line:line];
     }
     [args addObject:[Ways variable:[x stringByAppendingString:@".#"]]]; [args addObject:by]; UInt64 size = [self sizeOf:type];
+    // one short sort for all of them, which is slower
+    if (self.program.isSmallest) {
+        [self add:type file:@"order_tiny.wyv" type:type]; if ([self failed]) { return nil; }
+        return [self version:@"Wyve$Order" to:nil selector:[type stringByAppendingString:@":count:by:"] args:args at:spot in:env line:line];
+    }
     [self add:type file:size > 32 ? @"order_wide.wyv" : size > 12 ? @"order_middle.wyv" : [Numbers named:type] != NoNumber ? @"order_numbers.wyv" : @"order_small.wyv" type:type];
     if ([self failed]) { return nil; }
     if (two) {
