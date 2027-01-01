@@ -4,16 +4,29 @@ on:
 permissions:
   contents: read
 jobs:
-  attacks:
+  some:
     strategy:
       fail-fast: false
       matrix:
-        include: [{on: ubuntu-24.04-arm, arch: arm64}, {on: ubuntu-24.04, arch: x86_64}]
+        include:
+          - {part: 0, on: ubuntu-24.04, arch: x86_64}
+          - {part: 1, on: ubuntu-24.04, arch: x86_64}
+          - {part: 0, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 1, on: ubuntu-24.04-arm, arch: arm64}
     runs-on: ${{ matrix.on }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "cac7fc7c5cedf6945e250fcab30d4ed4747dba34"}
+        with: {ref: "82289be4838c30c44f4a7365649655a290e3c998"}
+      - uses: actions/checkout@v4
+        with: {ref: "ba824979d33e1332cb7f0d80f003cd3c0c0fa4b6", path: tool}
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec"; build/wyvec exe tests/scripts/programs.wyv -o programs
-          for t in attacks_on_memory strings_of_c_arrays names_given_back; do ./programs "$PWD/build/wyvec" $t > o 2>&1; echo "Z $t: exit $? $(tail -4 o | tr '\n' '~' | cut -c1-300)"; done
+          by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec"; W=$PWD/build/wyvec; $W exe tests/scripts/programs.wyv -o programs; $W exe tests/scripts/hashes.wyv -o hashes; $W exe tool/tests/scripts/watched.wyv -o watched
+          (cd tool && $W exe tests/scripts/sessions.wyv -o sessions && ./sessions $W watched 2>&1 | sed 's/^/Z mistakes put in: /' | head -20)
+          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tool/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
+          LC_ALL=C grep -laE 'Dictionary<|Set<|@async|await|Async<' tests/programs/*.txt | sort | awk 'NR % 2 == ${{ matrix.part }}' > list; echo "Z files: $(wc -l < list)"
+          end=$((SECONDS + 2400)); ran=0; for f in $(cat list); do [ $SECONDS -lt $end ] || break; ran=$((ran+1)); n=$(basename $f .txt); ./programs $W $n > o 2>&1 || { echo "Z not through: $n: $(grep -m1 -E 'ERROR|watched|may take|error' o | cut -c1-160)"; }; cat o >> out.txt; done; echo "Z ran $ran of $(wc -l < list)"
+          [ ${{ matrix.part }} = 0 ] && for k in 0 1 2; do WYVEC=$W timeout 400 ./hashes $k > o 2>&1; echo "Z hashes $k: exit $?"; cat o >> out.txt; done
+          echo "Z programs: $(grep -oE '^[0-9]+ programs give' out.txt | awk '{n+=$1} END {print n}'), asan: $(grep -c 'ERROR: AddressSanitizer' out.txt), heap: $(grep -c 'watched heap' out.txt), pools: $(grep -c 'watched pools' out.txt)"
