@@ -7,6 +7,7 @@
 #import "Flat.wyv"
 #import "Written.wyv"
 #import "Ready.wyv"
+#import "Walk.wyv"
 
 /// A subscript: `i + size` where it `moves` with the loop, or `i - size` with `minus`, and else the number `size`. 0 has no minus.
 @interface Where : Struct
@@ -257,7 +258,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 {
     Put *p = [[Put alloc] init]; p.name = s.name; p.line = s.line; self.at = s.line;
     if (s.kind == SetStmt) {
-        if (self.counter.length > 0 && [self.counter isEqualToString:s.name]) { [self.program wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", s.name] line:self.at note:@"" code:@"WVN072"]; }
+        if (self.counter.length > 0 && [self.counter isEqualToString:s.name]) { [self.program wrong:[Walk counts:s.name] line:self.at note:@"" code:@"WVN072"]; }
         else if ([self param:s.name]) { [self wrong:[String stringWithFormat:@"cannot assign to parameter `%@`", s.name]]; }
         else { [self wrong:[String stringWithFormat:@"`%@` is not defined", s.name]]; }
         return p;

@@ -83,6 +83,7 @@
 - (void)names:(Array<Stmt *> *)body;
 - (BOOL)acts:(Expr *)e;
 - (BOOL)givesToChange:(Expr *)e;
+- (BOOL)isNumber:(String *)f at:(String *)x;
 - (BOOL)allAct:(Array<Stmt *> *)body;
 - (BOOL)isNoisy:(Caller *)c;
 /// Is nothing changed where `e` is worked out, with these variables?
@@ -285,13 +286,21 @@
     for (Expr *p in e.parts) { if ([self acts:p]) { is = YES; } }
     return is;
 }
+/// Is `f`, the last part of the way `x`, a number that an object has? To set one runs no method.
+- (BOOL)isNumber:(String *)f at:(String *)x
+{
+    String *t = [self way:[x substringToIndex:x.length - f.length - 1]];
+    Kind *k = self.kinds[t]; if (!k) { return NO; }
+    Seat *s = [k seat:f]; if (!s) { return NO; }
+    return s.holds == NumberSeat && s.by.length == 0;
+}
 - (BOOL)allAct:(Array<Stmt *> *)body
 {
     BOOL is = NO;
     for (Stmt *s in body) {
         if (s.kind == PoolStmt) { is = YES; }
         if (s.kind == SetStmt || s.kind == AssignStmt) {
-            if ([s.name containsString:@"."]) { String *f = [s.name componentsSeparatedByString:@"."].lastObject; [self call:[Ways setterOf:f] of:@"?"]; }
+            if ([s.name containsString:@"."]) { String *f = [s.name componentsSeparatedByString:@"."].lastObject; if (![self isNumber:f at:s.name]) { [self call:[Ways setterOf:f] of:@"?"]; } }
             if ([self isStrong:s.name]) { is = YES; }
         }
         for (Expr *e in s.exprs) { if ([self acts:e]) { is = YES; } }

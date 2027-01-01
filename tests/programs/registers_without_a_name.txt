@@ -1,0 +1,32 @@
+# a register of a device that has no name (#765)
+== check 0 a.wyv
+@interface Word : Device
+@property UInt32 value;
+@property (readonly) UInt32 state;
+@end
+@interface U : Struct
+@property int z;
+@end
+@implementation U
++ (void)set:(UInt64)place { [Word at:place].value = 3; [Word at:place + 8].value = [Word at:place].state; }
++ (UInt32)get:(UInt64)place { return [Word at:place].value + [Word at:place].state; }
+@end
+int main(void) { [U set:4096]; return 0; }
+-- gives
+ok: 0 kernel(s), contracts verified; 3 function(s), checked as they run
+== check 1 a.wyv
+@interface Word : Device
+@property UInt32 value;
+@property (readonly) UInt32 state;
+@end
+@interface U : Struct
+@property int z;
+@end
+@implementation U
++ (void)set:(UInt64)place { [Word at:place].state = 3; }
++ (UInt32)get:(UInt64)place { return 0; }
+@end
+int main(void) { [U set:4096]; return 0; }
+-- gives
+error: `state` of `Word` is `readonly`: the device takes no value there
+  --> @/a.wyv:9

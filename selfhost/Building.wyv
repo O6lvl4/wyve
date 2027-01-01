@@ -17,8 +17,11 @@
 #import "Opening.wyv"
 #import "Signs.wyv"
 #import "SmallPlaces.wyv"
+#import "Strides.wyv"
+#import "passes/Asked.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
+#import "Narrowed.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
 
@@ -85,15 +88,21 @@
 /// The optimizer, for functions that the matrix unit does not take: those are known by their shape
 /// Eight rounds at once where the program asks for that
 + (void)inLanes:(Callable *)c how:(Asked)how;
-- (void)improve:(Asked)how;
+- (void)improve:(Aim *)t;
 /// `isAlone`: for a program without a system, or for WebAssembly. What is known there of the CPU says nothing of its vectors
-- (void)improve:(Asked)how alone:(BOOL)isAlone;
+- (void)improve:(Aim *)t alone:(BOOL)isAlone;
 /// For a copy with marks, which the steps after the first keep as they are
-- (void)improveMarked:(Asked)how;
+- (void)improveMarked:(Aim *)t;
+/// Does the CPU make a `double` of a number of 64 bits only one at a time? Some hosts hide that one has AVX-512, which its model says
++ (BOOL)isSlow:(Aim *)t;
 /// One form of each loop, without what is only there to be faster: for a program that is built again and again
 - (void)improveOnce;
 - (void)weighAgain:(UInteger)before;
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow;
+/// What C has for a call with a block: in place of that a function that calls it, `symbol.by`, and where what it uses is
++ (Foreign *)calledBack:(Fun *)g narrow:(BOOL)narrow symbol:(String *)symbol;
+/// The parameter that C has for `p`: a struct that it gets by its place has one for all fields, which the first of them stands for. `nil` for the others
++ (Param *)whole:(Param *)p of:(Sig *)s;
 /// The pieces of a program, each as the text for LLVM. One is made when it is asked for, as all of them are much
 - (Pieces *)pieces:(Aim *)t sources:(String *)sources file:(String *)file;
 - (void)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file to:(Sheet *)sheet;
@@ -101,10 +110,30 @@
 - (String *)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file;
 @end
 @implementation Building
++ (Param *)whole:(Param *)p of:(Sig *)s
+{
+    if (!s.passed || !p.isPointer) { return p; }
+    for (NamePair r in s.passed.shape) {
+        if (r.second.length == 0 || ![p.name hasPrefix:[r.first stringByAppendingString:@"."]]) { continue; }
+        for (Param *o in s.params) { if ([o.name hasPrefix:[r.first stringByAppendingString:@"."]]) { if (o != p) { return nil; } break; } }
+        Param *q = [Param of:[p type]]; q.name = r.first; return q;
+    }
+    return p;
+}
++ (Foreign *)calledBack:(Fun *)g narrow:(BOOL)narrow symbol:(String *)symbol
+{
+    Foreign *f = [Building foreign:g.viaC narrow:narrow]; f.name = g.viaC.contracts.calls; MutableArray<Param *> *all = [MutableArray array];
+    for (String *x in g.viaC.contracts.order) {
+        if (![x hasPrefix:@"^"]) { for (Param *p in f.params) { if ([p.name isEqualToString:x] || [p.name hasPrefix:[x stringByAppendingString:@"."]]) { [all addObject:p]; } } continue; }
+        Param *q = [Param of:(Type){.number = NoNumber, .name = symbol, .isPointer = YES, .isConst = NO}]; q.name = x; [all addObject:q];
+    }
+    f.params = all; return f;
+}
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow
 {
     Foreign *f = [[Foreign alloc] init]; f.selector = s.selector; f.line = s.line; f.name = s.contracts.symbol; f.givesPlace = s.contracts.givesPlace; Gives g = [s gives]; f.gives = g.kind == NumberGiven ? g.number : NoNumber;
-    [f.params addObjectsFromArray:s.params]; [f.objects addObjectsFromArray:s.contracts.objects];
+    [f.objects addObjectsFromArray:s.contracts.objects];
+    for (Param *p in s.params) { Param *q = [Building whole:p of:s]; if (q) { [f.params addObject:q]; } }
     if (narrow) {
         // C's `size_t` has 32 bits there
         for (Param *p in s.params) { if (!p.isPointer && p.number == UInt64Number && ![p.name hasSuffix:@".length"] && ![f.objects containsObject:p.name]) { [f.sizes addObject:p.name]; } }
@@ -128,7 +157,12 @@
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
             case KernelMade: [l add:[Callable kernel:d.kernel symbol:d.symbol]]; break;
-            case SystemMade: case ForeignMade: { Gives g = [d.sig gives]; [l add:[Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol]]; break; }
+            case SystemMade: case ForeignMade: {
+                Gives g = [d.sig gives]; Callable *c = [Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol];
+                if (d.kind == ForeignMade) { [c.records addObjectsFromArray:[Overall shape:d.sig in:o.program].structs]; }
+                if (o.program.narrow) { [Wide declared:c]; }
+                [l add:c]; break;
+            }
             case LaterMade: b.why = d.symbol; return NO;
         }
     }
@@ -148,7 +182,7 @@
 {
     Building *b = self; Linked *l = self.linked; Flat *p = o.program;
     for (Callable *c in l.all) {
-        if (c.made) { [b.all addObject:[Emittable function:c.made symbol:c.symbol]]; continue; }
+        if (c.made) { Emittable *e = [Emittable function:c.made symbol:c.symbol]; if (c.made.viaC) { e.foreign = [Building calledBack:c.made narrow:p.narrow symbol:c.symbol]; } [b.all addObject:e]; continue; }
         UInteger k = [o.places of:c.symbol]; Definition *d = o.all[k - 1];
         if (d.kind == KernelMade) { [b.all addObject:[Emittable kernel:d.kernel symbol:c.symbol]]; }
         else if (d.kind == ForeignMade) { [b.all addObject:[Emittable foreign:[Building foreign:d.sig narrow:p.narrow] symbol:c.symbol]]; }
@@ -163,40 +197,43 @@
     if (!g) { return; }
     if ((how != PlainAsked && how != PairsAsked) || ![AtOnce hasLongProducts:g.body]) { c.made = g; }
 }
-- (void)improve:(Asked)how { [self improve:how alone:NO]; }
-- (void)improve:(Asked)how alone:(BOOL)isAlone
+- (void)improve:(Aim *)t { [self improve:t alone:NO]; }
+- (void)improve:(Aim *)t alone:(BOOL)isAlone
 {
-    // does the CPU make a `double` of a number of 64 bits only one at a time?
-    BOOL isSlow = !isAlone && (how == SmallAsked || how == PlainAsked || how == UnderAsked);
-    Linked *l = self.linked; UInteger before = l.all.count;
+    Asked how = t.how; BOOL isSlow = !isAlone && [Building isSlow:t]; Linked *l = self.linked; UInteger before = l.all.count;
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Stride all:f.body in:f]; f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
     }
     [Opening run:l];
     // the last, as what is known to be within by now has no question that could stand for the others
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; if (!isAlone) { f.body = [Narrowed of:f.body]; } }
     }
     [self weighAgain:before];
 }
-- (void)improveMarked:(Asked)how
++ (BOOL)isSlow:(Aim *)t
+{
+    if (t.how == ManyAsked) { return t.isX86 && !t.isMasked; }
+    return t.how == SmallAsked || t.how == PlainAsked || t.how == UnderAsked;
+}
+- (void)improveMarked:(Aim *)t
 {
     // the same steps as in `improve:`, or `why` has nothing to say: it compares the two
-    BOOL isSlow = how == SmallAsked || how == PlainAsked || how == UnderAsked; Linked *l = self.linked; UInteger before = l.all.count;
+    Asked how = t.how; BOOL isSlow = [Building isSlow:t]; Linked *l = self.linked; UInteger before = l.all.count;
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds marked:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Stride all:f.body in:f]; f.body = [Rounds marked:f.body how:how in:f]; }
     }
     [Opening run:l];
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Narrowed of:[AloneRounds of:[Signs of:f.body]]]; }
     }
     [self weighAgain:before];
 }
@@ -216,7 +253,7 @@
     for (UInteger i = 0; i < l.all.count; i++) {
         if (!l.all[i].made) { continue; }
         Emittable *new = [Emittable function:l.all[i].made symbol:l.all[i].symbol];
-        if (i < before) { self.all[i] = new; } else { [self.all addObject:new]; }
+        if (i < before) { new.foreign = self.all[i].foreign; self.all[i] = new; } else { [self.all addObject:new]; }
     }
 }
 - (void)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file to:(Sheet *)sheet

@@ -284,6 +284,7 @@
     [f.also addObjectsFromArray:shape.also]; f.hasEffect = k.hasEffect; [f.reads addObjectsFromArray:k.reads]; [f.writes addObjectsFromArray:k.writes];
     [f.bounds addObjectsFromArray:k.bounds]; f.threads = k.threads; f.line = a.line; f.accel = (UInt64)(int)k.accel; f.peak = k.peak; f.peakSize = k.peakSize; f.peakLine = k.peakLine;
     f.isTask = k.isTask; f.task = k.task; f.isHere = k.isHere; f.inLanes = [self isInLanes];
+    if (k.calls.length > 0) { f.viaC = self.sig; }
 }
 - (BOOL)isSmall:(Fun *)f
 {
@@ -441,7 +442,7 @@
     Local v = self.seen.locals[k - 1];
     if (!v.isFree) {
         if ([self isParam:x]) { [self wrong:[String stringWithFormat:@"`%@` is a length in @bounds, so it cannot change: use a variable of your own", x]]; return; }
-        [self wrong:[String stringWithFormat:@"cannot assign to loop variable `%@`: induction variables are immutable", x] code:@"WVN072"];
+        [self wrong:[Walk counts:x] code:@"WVN072"];
         return;
     }
     Extent e = [self mark]; Expr *left = [self ahead:[Fit fit:s.exprs[0] to:v.type] into:out];

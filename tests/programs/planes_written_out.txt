@@ -1,0 +1,114 @@
+# planes written out for an element
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<MutableArray<MutableArray<String *> *> *> *w;
+@property MutableArray<MutableArray<String *> *> *r;
+@property MutableArray<MutableArray<int> *> *n;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *m;
+@end
+@implementation P
+@end
+int main(void) {
+    P p; [p.r addObject:@[@"a", @"b"]]; [p.r addObject:@[@"c"]]; [p.w addObject:@[@[@"a", @"b"], @[@"c"]]]; [p.n addObject:@[@1, @2]]; [p.m addObject:@[@[@1, @2], @[@3]]]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; 
+    ps[0].w = @[@[@[@"x", @"y"]]]; Log(@"%@ %lu", ps[0].w[0][0][1], ps[0].w.count);
+    return 0;
+}
+-- gives
+y 1
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<MutableArray<MutableArray<String *> *> *> *w;
+@property MutableArray<MutableArray<String *> *> *r;
+@property MutableArray<MutableArray<int> *> *n;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *m;
+@end
+@implementation P
+@end
+int main(void) {
+    P p; [p.r addObject:@[@"a", @"b"]]; [p.r addObject:@[@"c"]]; [p.w addObject:@[@[@"a", @"b"], @[@"c"]]]; [p.n addObject:@[@1, @2]]; [p.m addObject:@[@[@1, @2], @[@3]]]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; 
+    ps[0].m = @[@[@[@7, @8]]]; Log(@"%d", ps[0].m[0][0][1]);
+    return 0;
+}
+-- gives
+8
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<MutableArray<MutableArray<String *> *> *> *w;
+@property MutableArray<MutableArray<String *> *> *r;
+@property MutableArray<MutableArray<int> *> *n;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *m;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@end
+@implementation Q
+@end
+@interface T
++ (void)f:(MutableArray<P> *)ps at:(int)i;
+@end
+@implementation T
++ (void)f:(MutableArray<P> *)ps at:(int)i { ps[i].w = @[@[@[@"m", @"n"], @[@"o"]], @[]]; ps[i].m = @[ps[i].m[0]]; }
+@end
+int main(void) {
+    P p; [p.r addObject:@[@"a", @"b"]]; [p.r addObject:@[@"c"]]; [p.w addObject:@[@[@"a", @"b"], @[@"c"]]]; [p.n addObject:@[@1, @2]]; [p.m addObject:@[@[@1, @2], @[@3]]]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; 
+    MutableArray<Q> *qs = [MutableArray array]; Q q; q.ps = ps; [qs addObject:q]; [qs addObject:q]; int k = 1; qs[k].ps[0].w = @[@[@[@"x", @"y"]], @[@[@"u"]]]; qs[k].ps[0].m = @[@[@[@7, @8]]]; Log(@"%@ %lu %d %@", qs[1].ps[0].w[1][0][0], qs[1].ps[0].w.count, qs[1].ps[0].m[0][0][1], qs[0].ps[0].w[0][0][1]);
+    return 0;
+}
+-- gives
+u 2 8 b
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<MutableArray<MutableArray<String *> *> *> *w;
+@property MutableArray<MutableArray<String *> *> *r;
+@property MutableArray<MutableArray<int> *> *n;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *m;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@end
+@implementation Q
+@end
+@interface T
++ (void)f:(MutableArray<P> *)ps at:(int)i;
+@end
+@implementation T
++ (void)f:(MutableArray<P> *)ps at:(int)i { ps[i].w = @[@[@[@"m", @"n"], @[@"o"]], @[]]; ps[i].m = @[ps[i].m[0]]; }
+@end
+int main(void) {
+    P p; [p.r addObject:@[@"a", @"b"]]; [p.r addObject:@[@"c"]]; [p.w addObject:@[@[@"a", @"b"], @[@"c"]]]; [p.n addObject:@[@1, @2]]; [p.m addObject:@[@[@1, @2], @[@3]]]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; 
+    ps[0].w = @[ps[0].w[0], @[@[@"new"]], ps[0].w[0]]; Log(@"%lu %@ %@ %@", ps[0].w.count, ps[0].w[0][0][1], ps[0].w[1][0][0], ps[0].w[2][1][0]);
+    return 0;
+}
+-- gives
+3 b new c
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<MutableArray<MutableArray<String *> *> *> *w;
+@property MutableArray<MutableArray<String *> *> *r;
+@property MutableArray<MutableArray<int> *> *n;
+@property MutableArray<MutableArray<MutableArray<int> *> *> *m;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@end
+@implementation Q
+@end
+@interface T
++ (void)f:(MutableArray<P> *)ps at:(int)i;
+@end
+@implementation T
++ (void)f:(MutableArray<P> *)ps at:(int)i { ps[i].w = @[@[@[@"m", @"n"], @[@"o"]], @[]]; ps[i].m = @[ps[i].m[0]]; }
+@end
+int main(void) {
+    P p; [p.r addObject:@[@"a", @"b"]]; [p.r addObject:@[@"c"]]; [p.w addObject:@[@[@"a", @"b"], @[@"c"]]]; [p.n addObject:@[@1, @2]]; [p.m addObject:@[@[@1, @2], @[@3]]]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; 
+    [T f:ps at:0]; Log(@"%lu %@ %lu %d %lu", ps[0].w.count, ps[0].w[0][0][1], ps[0].w[1].count, ps[0].m[0][0][1], ps[0].m.count);
+    return 0;
+}
+-- gives
+2 n 0 2 1

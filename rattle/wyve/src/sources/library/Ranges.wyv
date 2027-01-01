@@ -1,6 +1,32 @@
 // Parts of a text by where they start and how long they are.
 typedef struct { UInteger location; UInteger length; } Range;
 
+// `MaxRange(r)`, `LocationInRange(k, r)`, `EqualRanges(r, s)`, `UnionRange(r, s)` and `IntersectionRange(r, s)`
+@interface Wyve$Ranges
++ (UInteger)end:(Range)r;
++ (BOOL)is:(UInteger)k in:(Range)r;
++ (BOOL)is:(Range)r like:(Range)s;
++ (Range)of:(Range)r with:(Range)s;
++ (Range)of:(Range)r cut:(Range)s;
+@end
+@implementation Wyve$Ranges
++ (UInteger)end:(Range)r { return r.location + r.length; }
++ (BOOL)is:(UInteger)k in:(Range)r { return k >= r.location && k - r.location < r.length; }
++ (BOOL)is:(Range)r like:(Range)s { return r.location == s.location && r.length == s.length; }
++ (Range)of:(Range)r with:(Range)s
+{
+    UInteger from = MIN(r.location, s.location); UInteger to = MAX(r.location + r.length, s.location + s.length);
+    return (Range){from, to - from};
+}
++ (Range)of:(Range)r cut:(Range)s
+{
+    // neither begins in the other. One of no length can begin in there, and then it is where it was, as in Foundation
+    if (![Wyve$Ranges is:s.location in:r] && ![Wyve$Ranges is:r.location in:s]) { return (Range){0, 0}; }
+    UInteger from = MAX(r.location, s.location); UInteger to = MIN(r.location + r.length, s.location + s.length);
+    return (Range){from, to - from};
+}
+@end
+
 @interface String (Ranges)
 - (String *)substringWithRange:(Range)range;
 - (String *)stringByReplacingCharactersInRange:(Range)range withString:(String *)other;
