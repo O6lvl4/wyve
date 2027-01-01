@@ -1,0 +1,121 @@
+// Objects that C shows nothing of but a `void *`, as the `CURL *` of curl: `wyvec bind curl.h --handle CURL=curl_easy_init,curl_easy_cleanup --vary curl_easy_setopt=long,text -o Curl.wyv`.
+// Here each is a `CObject`. In between stands a file of C with a struct around it, which has what C was given and may look at later: that goes after the handle, and not before.
+// A function that takes `...` is there once for each type that was asked for, as only C can call it.
+
+#import "CHeader.wyv"
+#import "LentCalls.wyv"
+#import "HeldStructs.wyv"
+
+@interface HandlesOfC : Object
+/// Where what is made goes to
+@property (strong) LentCalls *to;
+/// `curl_easy_setopt=long,text`
+@property (strong) MutableArray<String *> *varied;
+/// Those of `varied` that belonged to a handle, and all functions that stand here and nowhere else
+@property (strong) MutableArray<String *> *used;
+@property (strong) MutableArray<String *> *done;
+- (instancetype)init;
+/// `CURL *` if that is what the handle is called, or `CURL` if that is a pointer itself
++ (BOOL)is:(String *)said handle:(String *)name;
+/// The functions that were named, and the handles: what a header beside this one says of them is taken, too
++ (void)note:(String *)said isHandle:(BOOL)isHandle in:(CHeader *)h;
+/// What the names of both begin with, up to a `_`
++ (String *)stemOf:(String *)a and:(String *)b;
+- (void)handle:(String *)said;
+/// One function that takes `...`, for each of the types
+- (void)vary:(FunctionOfC *)f as:(Array<String *> *)kinds base:(String *)base verb:(String *)verb c:(MutableString *)c o:(MutableString *)o;
+/// Says so if one of `varied` belonged to no handle
+- (void)finish;
++ (String *)shared;
+@end
+
+@implementation HandlesOfC
+- (instancetype)init { self.varied = [MutableArray array]; self.used = [MutableArray array]; self.done = [MutableArray array]; return self; }
++ (BOOL)is:(String *)said handle:(String *)name { String *s = [said stringByTrimmingWhitespace]; return [s isEqualToString:name] || [s isEqualToString:[name stringByAppendingString:@" *"]]; }
++ (void)note:(String *)said isHandle:(BOOL)isHandle in:(CHeader *)h
+{
+    Array<String *> *halves = [said componentsSeparatedByString:@"="]; if (halves.count != 2) { return; }
+    if (!isHandle) { [h.wanted addObject:halves[0]]; return; }
+    [h.handles addObject:halves[0]]; for (String *f in [halves[1] componentsSeparatedByString:@","]) { [h.wanted addObject:f]; }
+}
++ (String *)stemOf:(String *)a and:(String *)b
+{
+    UInteger n = 0; UInteger last = 0; while (n < a.length && n < b.length) { if (a[n] != b[n]) { break; } n += 1; if (a[n - 1] == '_') { last = n; } } return [a substringToIndex:last];
+}
+- (void)handle:(String *)said
+{
+    LentCalls *l = self.to; CHeader *h = l.h; Array<String *> *halves = [said componentsSeparatedByString:@"="]; BOOL isRight = halves.count == 2; Array<String *> *words = [(isRight ? halves[1] : @"") componentsSeparatedByString:@","]; if (isRight) { isRight = halves[0].length > 0 && words.count == 2; }
+    if (!isRight) { l.why = @"`--handle` says what the header calls it, what makes one, and what closes it: `CURL=curl_easy_init,curl_easy_cleanup`"; return; }
+    String *name = halves[0]; String *opens = words[0]; String *closes = words[1]; FunctionOfC *maker = [l named:opens]; FunctionOfC *closer = [l named:closes];
+    if (!maker) { l.why = [String stringWithFormat:@"there is no function `%@`", opens]; return; } if (!closer) { l.why = [String stringWithFormat:@"there is no function `%@`", closes]; return; }
+    BOOL isCloser = NO; if (closer.params.count == 1) { isCloser = [HandlesOfC is:closer.params[0].type.said handle:name]; } if (!isCloser) { l.why = [String stringWithFormat:@"`%@` is no function that takes a `%@`, and nothing else", closes, name]; return; }
+    String *type = closer.params[0].type.said; String *stem = [HandlesOfC stemOf:opens and:closes]; String *base = [@"handle_" stringByAppendingString:name]; MutableString *c = [MutableString string]; MutableString *o = [MutableString string]; MutableArray<String *> *left = [MutableArray array]; MutableArray<String *> *taken = [MutableArray array]; UInteger k = 0;
+    [c appendFormat:@"\nstruct %@ { %@ it; struct handle_kept *kept; };\nvoid %@_close(struct %@ *h) { if (h) { (void)%@(h->it); handle_drop(h->kept); free(h); } }\n", base, type, base, base, closes];
+    [o appendFormat:@"/// A `%@` of C. Where the scope of its variable ends, `%@` is called for it\n@interface %@ : CObject\n\n@symbol(\"%@_close\")\n- (void)dealloc;\n\n", name, closes, name, base];
+    [self.done addObject:opens]; [self.done addObject:closes];
+    for (FunctionOfC *f in h.all) {
+        BOOL isMaker = f == maker; BOOL isOf = NO; if (f.params.count > 0) { isOf = [HandlesOfC is:f.params[0].type.said handle:name]; } if (f == closer || (!isMaker && !isOf)) { continue; }
+        String *bare = f.name; if (stem.length > 0 && [bare hasPrefix:stem]) { bare = [bare substringFromIndex:stem.length]; } else { bare = [h bare:bare]; } String *verb = [CHeader plain:bare];
+        // `...`
+        String *kinds = @""; for (String *v in self.varied) { if ([v hasPrefix:[f.name stringByAppendingString:@"="]]) { kinds = [v substringFromIndex:f.name.length + 1]; [self.used addObject:v]; } }
+        if (kinds.length > 0) {
+            BOOL isPlain = f.params.count == 2; if (isPlain) { isPlain = f.params[1].type.kind == NumberOfC; } if (isMaker || !isPlain || ![f.why containsString:@"(`...`)"] || (f.gives != NumberOfC && f.gives != NothingOfC)) { l.why = [String stringWithFormat:@"`%@` has to take a `%@`, one number and `...`, and to give a number or nothing", f.name, name]; return; }
+            [self vary:f as:[kinds componentsSeparatedByString:@","] base:base verb:verb c:c o:o]; if (l.why.length > 0) { return; } [self.done addObject:f.name]; continue;
+        }
+        String *why = f.why; if (!isMaker && why.length == 0 && f.gives != NumberOfC && f.gives != NothingOfC && f.gives != TextOfC) { why = f.givesName; }
+        MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; MutableArray<String *> *bounds = [MutableArray array]; MutableString *own = [MutableString string]; if (!isMaker) { [params addObject:[String stringWithFormat:@"struct %@ *h", base]]; [args addObject:@"h->it"]; } UInteger first = isMaker ? 0 : 1;
+        for (UInteger i = first; i < f.params.count; i++) {
+            ParamOfC p = f.params[i]; TypeOfC t = p.type; BOOL isOther = NO; for (String *n in h.handles) { if ([HandlesOfC is:t.said handle:n]) { isOther = YES; } } BOOL isFine = !isOther && (t.kind == NumberOfC || t.kind == TextOfC || (t.kind == ArrayOfC && [CHeader lengthOf:i in:f] < f.params.count));
+            if (!isFine && why.length == 0) { why = isOther ? [String stringWithFormat:@"it takes another handle, `%@`, which it may keep", p.name] : t.kind == ArrayOfC ? [String stringWithFormat:@"it does not say how long `%@` is", p.name] : t.name; } if (!isFine) { continue; }
+            String *x = [CHeader plain:p.name]; if (t.kind == ArrayOfC) { [bounds addObject:[String stringWithFormat:@"%@: %@", x, [CHeader plain:f.params[[CHeader lengthOf:i in:f]].name]]]; }
+            [params addObject:[String stringWithFormat:@"%@ a%zu", t.said, i]]; [args addObject:[String stringWithFormat:@"a%zu", i]]; [own appendFormat:@"%@:(%@)%@", i == first ? @"" : [@" " stringByAppendingString:x], [h typeHere:t], x];
+        }
+        String *call = [String stringWithFormat:@"%@(%@)", f.name, [args componentsJoinedByString:@", "]]; String *limits = bounds.count > 0 ? [String stringWithFormat:@"// guessed by the names, as C does not say it\n@bounds(%@)\n", [bounds componentsJoinedByString:@", "]] : @"";
+        if (isMaker) {
+            if (why.length > 0) { l.why = [String stringWithFormat:@"`%@`: %@", f.name, why]; return; }
+            [c appendFormat:@"struct %@ *%@_make(%@) { %@ it = %@; if (!it) return 0; struct %@ *h = calloc(1, sizeof *h); if (!h) abort(); h->it = it; return h; }\n", base, base, params.count > 0 ? [params componentsJoinedByString:@", "] : @"void", type, call, base];
+            [o appendFormat:@"/// `%@`. It is `nil` if C gives none\n@symbol(\"%@_make\")\n%@+ (%@ *)make%@;\n\n", f.name, base, limits, name, [own copy]]; continue;
+        }
+        [self.done addObject:f.name]; if (why.length == 0 && [taken containsObject:verb]) { why = @"another one has the same name here"; } if (why.length > 0) { [left addObject:[String stringWithFormat:@"%@: %@", f.name, why]]; continue; } [taken addObject:verb];
+        BOOL isNothing = f.gives == NothingOfC; String *gives = isNothing ? @"void" : f.gives == TextOfC ? @"const char *" : [HeldStructs givenBy:f];
+        [c appendFormat:@"%@ %@_%zu(%@) { %@%@; }\n", gives, base, k, [params componentsJoinedByString:@", "], isNothing ? @"" : [String stringWithFormat:@"return (%@)", gives], call];
+        [o appendFormat:@"/// `%@`\n@symbol(\"%@_%zu\")\n%@- (%@)%@%@;\n\n", f.name, base, k, limits, isNothing ? @"void" : f.gives == TextOfC ? @"String *" : f.givesName, verb, [own copy]]; k += 1;
+    }
+    [o appendString:@"@end\n\n"]; if (left.count > 0) { [o appendFormat:@"// Left out of %@:\n", name]; for (String *x in left) { [o appendFormat:@"//     %@\n", x]; } [o appendString:@"\n"]; }
+    l.inC = [l.inC stringByAppendingString:[c copy]]; l.here = [l.here stringByAppendingString:[o copy]];
+}
+- (void)vary:(FunctionOfC *)f as:(Array<String *> *)kinds base:(String *)base verb:(String *)verb c:(MutableString *)c o:(MutableString *)o
+{
+    LentCalls *l = self.to; ParamOfC p = f.params[1]; String *type = p.type.said; String *here = p.type.name; String *x = [CHeader plain:p.name]; if ([@[@"text", @"number", @"place", @"to", @"count"] containsObject:x]) { x = @"which"; } BOOL isNothing = f.gives == NothingOfC; String *r = isNothing ? @"int r = 0; " : @"int r = (int)"; String *symbol = [String stringWithFormat:@"%@_%@", base, f.name]; MutableArray<String *> *seen = [MutableArray array];
+    for (String *kind in kinds) {
+        if ([seen containsObject:kind]) { continue; } [seen addObject:kind]; String *head = [String stringWithFormat:@"struct %@ *h, %@ a", base, type]; [o appendFormat:@"/// `%@` with a `%@`. Whether that is what goes with this `%@` nobody can see here: look it up\n", f.name, kind, x];
+        if ([@[@"long", @"double"] containsObject:kind]) {
+            [c appendFormat:@"int %@_%@(%@, %@ x) { %@%@(h->it, a, x); return r; }\n", symbol, kind, head, kind, r, f.name];
+            [o appendFormat:@"@symbol(\"%@_%@\")\n- (int)%@:(%@)%@ %@:(%@)number;\n\n", symbol, kind, verb, here, x, kind, [kind isEqualToString:@"long"] ? @"Integer" : @"double"];
+        } else if ([kind isEqualToString:@"text"]) {
+            // C may look at it until the next one comes, or the handle is closed
+            [c appendFormat:@"int %@_text(%@, const char *s) { char *x = handle_copy(s); %@%@(h->it, a, x); handle_keep(&h->kept, \"%@\", (int64_t)a, x, r == 0); return r; }\n", symbol, head, r, f.name, f.name];
+            [o appendFormat:@"@symbol(\"%@_text\")\n- (int)%@:(%@)%@ text:(String *)text;\n\n", symbol, verb, here, x];
+        } else if ([kind isEqualToString:@"bytes"]) {
+            // the place first: with the function and without it, C would take the place of its own for ours
+            [c appendFormat:@"int %@_bytes(%@, %@ b) { struct handle_kept *k = handle_find(&h->kept, \"gathered\", (int64_t)a); %@%@(h->it, b, (void *)k); if (r) return r; %@%@(h->it, a, handle_gather); if (r) { %@(h->it, b, (void *)0); } return r; }\n", symbol, head, type, r, f.name, isNothing ? @"" : @"r = (int)", f.name, f.name];
+            [c appendFormat:@"size_t %@_count(%@) { return handle_find(&h->kept, \"gathered\", (int64_t)a)->n; }\nvoid %@_copy(%@, unsigned char *to, size_t n) { struct handle_kept *k = handle_find(&h->kept, \"gathered\", (int64_t)a); if (n != k->n) handle_stop(\"the array is not as long as what C gave\"); if (n) memcpy(to, k->p, n); }\nvoid %@_clear(%@) { handle_find(&h->kept, \"gathered\", (int64_t)a)->n = 0; }\n", symbol, head, symbol, head, symbol, head];
+            [o appendFormat:@"/// C calls a function, `size_t (*)(char *, size_t, size_t, void *)`, with the bytes that it has. They are gathered here. `place` is the number for that `void *`\n@symbol(\"%@_bytes\")\n- (int)%@:(%@)%@ bytesWith:(%@)place;\n\n/// How many there are\n@symbol(\"%@_count\")\n- (UInteger)countOfBytes:(%@)%@;\n\n/// `count` has to be that\n@symbol(\"%@_copy\")\n@bounds(to: count)\n- (void)copyBytes:(%@)%@ to:(Byte *)to count:(UInteger)count;\n\n/// Without this, what comes next goes behind them\n@symbol(\"%@_clear\")\n- (void)clearBytes:(%@)%@;\n\n", symbol, verb, here, x, here, symbol, here, x, symbol, here, x, symbol, here, x];
+        } else if ([@[@"getLong", @"getDouble", @"getText"] containsObject:kind]) {
+            String *own = [kind isEqualToString:@"getLong"] ? @"long" : [kind isEqualToString:@"getDouble"] ? @"double" : @"const char *"; BOOL isText = [kind isEqualToString:@"getText"];
+            [c appendFormat:@"%@ %@_%@(%@) { %@ x = 0; %@%@(h->it, a, &x); if (r) handle_refused(\"%@\", (int64_t)a, r); return x%@; }\n", own, symbol, kind, head, own, r, f.name, f.name, isText ? @" ? x : \"\"" : @""];
+            [o appendFormat:@"/// It stops the program if C gives anything but 0, which is taken for an error\n@symbol(\"%@_%@\")\n- (%@)%@%@:(%@)%@;\n\n", symbol, kind, isText ? @"String *" : [kind isEqualToString:@"getLong"] ? @"Integer" : @"double", verb, [kind substringFromIndex:3], here, x];
+        } else { l.why = [String stringWithFormat:@"there is no `%@` for `--vary`: it knows `long`, `double`, `text`, `bytes`, `getLong`, `getDouble` and `getText`", kind]; return; }
+    }
+}
+- (void)finish
+{
+    for (String *v in self.varied) { if (![self.used containsObject:v]) { self.to.why = [String stringWithFormat:@"`--vary %@`: no `--handle` is what that function takes first", v]; return; } }
+    CHeader *h = self.to.h; MutableArray<FunctionOfC *> *rest = [MutableArray array]; for (FunctionOfC *f in h.all) { if (![self.done containsObject:f.name]) { [rest addObject:f]; } } h.all = rest;
+    if (self.done.count > 0) { self.to.inC = [[HandlesOfC shared] stringByAppendingString:self.to.inC]; }
+}
++ (String *)shared
+{
+    return @"/* What C was given and may look at later, and the bytes that it gave */\nstruct handle_kept { struct handle_kept *next; const char *of; int64_t key; char *s; unsigned char *p; size_t n, room; };\nstatic inline void handle_stop(const char *why) { fprintf(stderr, \"wyve: %s\\n\", why); abort(); }\nstatic inline void handle_refused(const char *of, int64_t key, int r) { fprintf(stderr, \"wyve: `%s` gives %d for %lld\\n\", of, r, (long long)key); abort(); }\nstatic inline char *handle_copy(const char *s) { size_t n = strlen(s) + 1; char *x = malloc(n); if (!x) abort(); memcpy(x, s, n); return x; }\nstatic inline struct handle_kept *handle_add(struct handle_kept **all, const char *of, int64_t key) { struct handle_kept *k = calloc(1, sizeof *k); if (!k) abort(); k->of = of; k->key = key; k->next = *all; *all = k; return k; }\nstatic inline struct handle_kept *handle_find(struct handle_kept **all, const char *of, int64_t key) { for (struct handle_kept *k = *all; k; k = k->next) if (k->key == key && !strcmp(k->of, of)) return k; return handle_add(all, of, key); }\n/* If C took the new one, it has forgotten the one before. If not, nobody knows, and both stay */\nstatic inline void handle_keep(struct handle_kept **all, const char *of, int64_t key, char *s, int isTaken) { struct handle_kept *k = isTaken ? handle_find(all, of, key) : handle_add(all, \"refused\", key); free(k->s); k->s = s; }\nstatic inline void handle_drop(struct handle_kept *k) { while (k) { struct handle_kept *next = k->next; free(k->s); free(k->p); free(k); k = next; } }\nstatic size_t handle_gather(char *p, size_t size, size_t many, void *to) {\n    struct handle_kept *k = to; if (size && many > SIZE_MAX / 4 / size) return 0;\n    size_t n = size * many; if (n > SIZE_MAX / 4 - k->n) return 0;\n    if (k->n + n > k->room) { size_t room = (k->n + n) * 2; unsigned char *x = realloc(k->p, room); if (!x) return 0; k->p = x; k->room = room; }\n    if (n) memcpy(k->p + k->n, p, n);\n    k->n += n; return n;\n}\n";
+}
+@end
