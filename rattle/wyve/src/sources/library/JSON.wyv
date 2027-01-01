@@ -66,8 +66,6 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @property UInteger many;
 @property int deep;
 @property UInt64 hashes;
-// see `part`: the one that was given to somebody already
-@property (strong) JSON *given;
 @end
 
 @interface JSON : Object
@@ -77,6 +75,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @property BOOL truth;
 @property UInt64 number;
 @property (strong) JSONContents *inside;
+// see `part`: the one in this one that was given to somebody already
+@property (strong) JSON *given;
 // An array or an object that was read and not asked yet has no more than the `number` that it has in the whole text. `inside` is
 // one for all of these, and has the `whole`. `open` makes what is in it.
 @property BOOL isLater;
@@ -96,7 +96,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // Adds it to the text. NO if somebody else has it, or the text cannot have it: nothing is added then
 - (BOOL)pack:(JSON *)value key:(String *)key;
 - (void)unpack;
-// The lower half of `number`. If a part of one that is later was given to somebody already, it has an `inside` of its own with that in `given`,
+// The lower half of `number`. If a part of one that is later was given to somebody already, that is in `given`,
 // and the upper half is the number of that and one more: it has to be the same one later.
 - (UInteger)part;
 // It is this one of a whole text. From another class, WebAssembly does not let a number of 64 bits be set: see #911
@@ -333,7 +333,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (!_isLater) { if (_isPacked) { [self unpack]; } return; }
     JSONContents *all = self.inside; JSONWhole *whole = all.whole; if (self.truth) { self.truth = NO; whole.opened += 1; }
     Wyve$JSONReader *r = [Wyve$JSONReader reader];
-    UInteger number = [self part]; UInteger begin = [whole begin:number]; UInteger end = [whole end:number]; UInteger given = (UInteger)(_number >> 32); JSON *known = given > 0 ? all.given : self;
+    UInteger number = [self part]; UInteger begin = [whole begin:number]; UInteger end = [whole end:number]; UInteger given = (UInteger)(_number >> 32); JSON *known = self; if (given > 0) { known = self.given; self.given = nil; }
     JSONContents *in = [[JSONContents alloc] init]; self.inside = in; self.number = 0; self.isLater = NO;
     if (end - begin > 4096) {
         in.elements = [MutableArray arrayWithCapacity:[whole many:number]]; if (self.type == JSONTypeObject) { in.letters = [MutableArray arrayWithCapacity:32]; }
@@ -517,10 +517,10 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // An array or object in this one, which is not opened for it
 - (Result<JSON *> *)partFrom:(UInteger)a number:(UInteger)k forKey:(String *)key
 {
-    UInteger given = (UInteger)(_number >> 32); if (given == k + 1) { JSON *was = self.inside.given; return [Result value:was]; }
+    UInteger given = (UInteger)(_number >> 32); if (given == k + 1) { JSON *was = self.given; return [Result value:was]; }
     if (given > 0) { return [self openedForKey:key]; }
     JSON *one = [JSON null]; one.type = [self.inside.whole at:a] == '{' ? JSONTypeObject : JSONTypeArray; [one isPart:(UInt64)k of:self.inside]; one.isShared = YES;
-    JSONContents *in = [[JSONContents alloc] init]; in.whole = self.inside.whole; in.given = one; self.inside = in; _number = _number | (UInt64)(k + 1) << 32; return [Result value:one];
+    self.given = one; _number = _number | (UInt64)(k + 1) << 32; return [Result value:one];
 }
 - (Wyve$JSONPlace)seek:(String *)key
 {
