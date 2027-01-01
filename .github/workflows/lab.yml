@@ -6,15 +6,12 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04-arm], turn: [1, 2, 3, 4, 5]}}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04], turn: [1, 2, 3, 4, 5, 6]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
-          for f in a-pairs b-pairs pairs; do sed -i '/^target triple/d; /^target datalayout/d' $f.ll; done
-          clang -O3 -w -Wno-override-module pairs.ll h.c -o x -lm && ./x
-          clang -O3 -march=native -w -Wno-override-module pairs.ll h.c -o x -lm && ./x | sed 's/^hunt/native/'
-          for f in a b; do clang -O3 -march=native -w -Wno-override-module -c $f-pairs.ll -o $f.o; objcopy --weaken $f.o; objcopy --localize-hidden $f.o; done
-          clang -O3 -march=native -w c.c m.c a.o b.o -o y -lm -pthread && ./y
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          h=many; grep -q 7763 /proc/cpuinfo && h=under; sed -i '/^target triple/d; /^target datalayout/d' $h.ll
+          clang -O3 -w -Wno-override-module $h.ll v.c c.c -o x && ./x
