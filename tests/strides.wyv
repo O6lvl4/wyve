@@ -61,14 +61,14 @@
 + (int)perhaps:(const int *)xs count:(UInteger)n
 {
     int s = 0; UInteger at = 0;
-    while (at + 4 <= n) { if (xs[at] > 0) { at += 1; } s ^= xs[at + 3]; at += 4; }
+    while (at + 4 <= n) { if (xs[at] > 0) { at += 2; } s ^= xs[at + 3]; at += 4; }
     return s;
 }
 // `at` goes on in a loop inside
 + (int)inner:(const int *)xs count:(UInteger)n
 {
     int s = 0; UInteger at = 0;
-    while (at + 4 <= n) { for (UInteger j = 0; j < 4; j++) { s ^= xs[at + 3]; at += 1; } }
+    while (at + 4 <= n) { for (UInteger j = 0; j < 4; j++) { s ^= xs[at + 3]; at += 2; } }
     return s;
 }
 // nobody knows how far
