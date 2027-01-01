@@ -121,6 +121,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property (copy) String *amount;
 /// Which pool, from the outside
 @property UInteger level;
+/// (The `name` of an `OpenCode` or a `CloseCode` is empty, or `late` or `turn` for the pool of a loop that gives back only now and then: see `Looping.wyv`.)
 /// Is there something that a `HandCode` returns?
 @property BOOL gives;
 /// Nothing is put into this pool: where the code is written, it is neither opened nor closed. Asked only then, see `IdlePools.wyv`

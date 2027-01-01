@@ -159,9 +159,7 @@ take:
   %used = icmp ult ptr %cur, %zero
   br i1 %used, label %clear, label %clean
 clear:
-  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %up, i1 false)
-  br label %clean
-clean:
+CLEARclean:
   ret ptr %cur
 grow:
   %new = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %up, i1 true)

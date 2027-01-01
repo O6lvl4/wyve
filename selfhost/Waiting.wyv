@@ -38,6 +38,8 @@
 - (void)started:(Fun *)f task:(String *)task gives:(String *)gives own:(String *)own given:(String *)args into:(MutableArray<String *> *)out;
 /// A line with a name in `known` for each `%x`, or else with `own` before `x`
 + (String *)named:(String *)l own:(String *)own known:(NameTable *)known as:(Array<String *> *)names;
+/// Is this the place of something that a task has to let go if it is stopped? `.task.1`: what it started. `.hold.1`: an object that it keeps while it waits, see `Heap.wyv`.
++ (BOOL)isLeft:(String *)place;
 + (void)line:(String *)l into:(MutableString *)s;
 /// The lines, cut where they wait. To return is to tell who waits. A pool belongs to a thread, and others would open and close theirs while this one
 /// waits. So it has one of its own, which takes the place of the thread's while it runs.
@@ -56,7 +58,7 @@
 {
     Waiting *w = [[Waiting alloc] init]; Emitted *other = [[Emitted alloc] init]; other.near = e.near; other.isX86 = e.isX86; other.isMasked = e.isMasked; other.isFull = e.isFull; other.scatter = e.scatter;
     w.writer = other; w.within = [MutableArray array]; [w.within addObject:f.symbol]; w.room = [MutableArray array]; w.places = [MutableArray array];
-    for (Buffer *b in f.buffers) { if ([b.name hasPrefix:@".task."]) { [w.places addObject:b.name]; } }
+    for (Buffer *b in f.buffers) { if ([Waiting isLeft:b.name]) { [w.places addObject:b.name]; } }
     MutableArray<String *> *all = [MutableArray array]; [w all:lines into:all]; if (w.fails) { return @""; }
     // does it make strings or arrays, or get some?
     BOOL isPooled = NO; for (String *l in all) { if ([l containsString:@"@wyve_pool_"] || [l containsString:@"{ptr, i64}"] || [l containsString:@"%.back."]) { isPooled = YES; break; } }
@@ -127,7 +129,7 @@
     [lines addObject:[own stringByAppendingString:@"back:"]]; self.length += lines.count;
     // where it is stopped before it comes here, there is nothing to stop yet
     for (Buffer *b in f.buffers) {
-        if (![b.name hasPrefix:@".task."]) { continue; }
+        if (![Waiting isLeft:b.name]) { continue; }
         String *x = [own stringByAppendingString:b.name]; [self.room addObject:[@"store i64 0, ptr %" stringByAppendingString:x]]; [self.places addObject:x];
     }
     [self.within addObject:f.symbol]; [self all:lines into:out]; [self.within removeLastObject];
@@ -154,6 +156,7 @@
     }
     [out addObject:[String stringWithFormat:@"call void @Wyve$Async_drop_(i64 %%%@h)", own]]; [out addObject:[@"store i64 0, ptr %" stringByAppendingString:place]];
 }
++ (BOOL)isLeft:(String *)place { return [place hasPrefix:@".task."] || [place hasPrefix:@".hold."]; }
 + (void)line:(String *)l into:(MutableString *)s { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
 - (void)cut:(Array<String *> *)lines pooled:(BOOL)isPooled into:(MutableString *)s
 {
@@ -176,7 +179,8 @@
     [s appendString:@"  %.over = call i8 @llvm.coro.suspend(token %.last, i1 true)\n  switch i8 %.over, label %.out [i8 0, label %.trap\n"];
     [s appendString:@"                                 i8 1, label %.clean]\n.clean:\n"];
     for (UInteger i = 0; i < self.places.count; i++) {
-        String *x = self.places[i]; [s appendFormat:@"  %%.left%zu = load i64, ptr %%%@\n  call void @Wyve$Async_drop_(i64 %%.left%zu)\n", i, x, i];
+        String *x = self.places[i]; String *ends = [x containsString:@".hold."] ? @"Wyve$Heap_release_" : @"Wyve$Async_drop_";
+        [s appendFormat:@"  %%.left%zu = load i64, ptr %%%@\n  call void @%@(i64 %%.left%zu)\n", i, x, ends, i];
     }
     if (isPooled) { [s appendString:@"  call void @wyve_async_pool_end(ptr %.pool)\n"]; }
     [s appendString:@"  %.frame = call ptr @llvm.coro.free(token %.id, ptr %.self)\n  %.bytes = call i64 @llvm.coro.size.i64()\n"];

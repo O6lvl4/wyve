@@ -310,6 +310,8 @@
 @property (strong) MutableArray<Named *> *sigs;
 @property BOOL counts;
 @property (strong) Drains *drains;
+/// How many places there are for objects that a task has while it waits
+@property UInteger holds;
 @property BOOL isParallel;
 /// What arrays of objects hold that is a number or a struct
 @property (strong) MutableArray<Element *> *elements;
@@ -439,6 +441,8 @@
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (void)shown:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given;
 + (BOOL)isCopiedText:(Expr *)e;
+/// A variable, or an object that is a property of one
++ (BOOL)isOnlyRead:(Expr *)e;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 /// `q.first.cost` as `[q first].cost`, where the method `first` of the object `q` gives a struct. Nil for any other name
 - (Expr *)asking:(String *)x;
@@ -460,6 +464,7 @@
 /// `turns` is the mark from before the loop, or empty
 - (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
+- (BOOL)waits:(Stmt *)s;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
 - (BOOL)isOfLibrary:(String *)selector;
@@ -808,7 +813,9 @@
     if (p.by.length > 0) { return [Ways call:p.by selector:[Ways setterOf:p.name] with:@[[Things sure:to type:p.by], e]]; }
     Expr *at = [Things number:p.offset];
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
-    if (p.holds == TextSeat) { return [Things ask:@"giveAt:offset:string:" with:@[to, at, e]]; }
+    // of a string that another object has, or this one, one copy is enough: the old one goes after that. A call that finds the
+    // place to go to comes before this is read, and could change it otherwise. That order is not promised here, so with a call it is copied as before
+    if (p.holds == TextSeat) { Expr *text = [Heap isCopiedText:e] && [Heap isOnlyRead:to] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; return [Things ask:@"giveAt:offset:string:" with:@[to, at, text]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"writeOwn%@:at:offset:", [Kind wordFor:p.number]];
     // where an address has 32 bits the check has to know which of the two the property is
     if (self.program.narrow && p.holds == NumberSeat && (p.number == UInt64Number || p.number == WideNumber)) { Expr *own = [Expr make:CastExpr of:e]; own.type = p.number; own.number = 1; return [Things ask:how with:@[own, to, at]]; }
@@ -1507,6 +1514,8 @@
 - (Sig *)called:(String *)to selector:(String *)selector
 {
     self.unclear = NO;
+    // a type of the library, which may come later: a method of the program with the same name is not meant
+    if ([to hasPrefix:@"Wyve$"]) { return [self declared:to selector:selector isMethod:NO]; }
     if (to.length > 0) {
         String *t = [self structOf:to];
         if (t.length > 0) { Sig *s = [self declared:t selector:selector isMethod:YES]; if (s) { return s; } }
@@ -1795,6 +1804,11 @@
     if (!has || ![self.reading onlyReads:s]) { return; }
     for (UInteger i = from; i < all.count; i++) { if (![self.reading isQuiet:all[i] env:self.env] || [self endsOne:all[i]]) { return; } }
     for (Worth *w in given) { if ([Heap isCopiedText:w.e]) { w.e = [Things ask:@"textAt:offset:" with:@[w.e.parts[0], w.e.parts[1]]]; } }
+}
++ (BOOL)isOnlyRead:(Expr *)e
+{
+    if (e.kind == VarExpr) { return YES; }
+    return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Heap"] && [e.selector isEqualToString:@"readUInt64:offset:"] && [Heap isOnlyRead:e.parts[0]];
 }
 + (BOOL)isCopiedText:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Objects"] && [e.selector isEqualToString:@"stringAt:offset:"]; }
 /// The variable `x` is an array or a dictionary of structs, if the last word of its type is one
@@ -2307,7 +2321,25 @@
     [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:@"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
 }
 /// `s`, while what is `around` it stays
-- (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out { [self each:@"hold:" of:around line:s.line out:out]; [out addObject:s]; [self each:@"release:" of:around line:s.line out:out]; }
+- (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<String *> *places = [MutableArray array]; UInteger line = s.line;
+    // a task may be stopped in between, and then lets go what is in these: see `Waiting.wyv`
+    if (around.count > 0 && [self.method.selector hasSuffix:@"$here"] && [self waits:s]) {
+        for (Expr *x in around) {
+            self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+            [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:x]]; [places addObject:place];
+        }
+    }
+    [self each:@"hold:" of:around line:line out:out]; [out addObject:s]; [self each:@"release:" of:around line:line out:out];
+    for (String *place in places) { [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:[Things number:0]]]; }
+}
+/// Does it wait, or call what does?
+- (BOOL)waits:(Stmt *)s
+{
+    MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:s];
+    return [Bodies any:one from:0 is:^BOOL(Expr *e) { return (e.kind == CallExpr || e.kind == SendExpr) && ([e.selector hasSuffix:@"$here"] || [e.selector isEqualToString:@"waitFor:"]); }];
+}
 
 /// Has an element that is an `of` the number or the string `field`? With an empty one: any string
 - (BOOL)has:(String *)field in:(String *)of
@@ -3547,6 +3579,8 @@
     }
     [known sortUsingSelector:@selector(compare:)]; [self.drains.known addObjectsFromArray:known];
     self.counts = self.drains.all.count > 0 || inBlock; self.isParallel = parallel;
+    // while one waits others run, and each of them may close a pool: to wait is to call something with a pool
+    if (self.counts) { [self.drains add:@"Wyve$Async waitFor:" by:@""]; }
     while (YES) {
         MutableArray<String *> *more = [MutableArray array]; MutableArray<String *> *by = [MutableArray array];
         for (Named *n in self.program.implementations) {
