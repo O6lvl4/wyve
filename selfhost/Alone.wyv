@@ -7,6 +7,7 @@
 #import "Typed.wyv"
 #import "Looping.wyv"
 #import "Linked.wyv"
+#import "Emitted.wyv"
 
 /// What the calls and the second names in a function say about its arrays, gathered once
 @interface NameUses : Object
@@ -17,6 +18,8 @@
 @property (strong) NameTable *passed;
 @property (strong) NameTable *held;
 + (NameUses *)of:(Array<Code *> *)body tasks:(NameTable *)tasks;
+/// The statements that may have run when `c` does: none that comes later, unless both are in one loop. Is `c` among them?
++ (BOOL)until:(Calling *)c in:(Array<Code *> *)body into:(MutableArray<Code *> *)out;
 /// Does nothing but the name `x` lead to its memory, but for who calls the function? What a call returns may be a part of what it was given, and a task
 /// goes on with that.
 - (BOOL)hasOneName:(String *)x;
@@ -57,6 +60,9 @@
 
 @interface Alone
 + (void)run:(Linked *)p;
+/// Says of each call which of the arrays that it is given the array that it returns is no part of
++ (void)fresh:(Linked *)p;
++ (BOOL)isNew:(Fun *)f not:(NameTable *)not;
 + (String *)array:(String *)x of:(String *)symbol;
 /// Which of the arrays that `c` passes are passed once. The fields of a struct lie together. So all that are passed have to go to the same array of
 /// structs, each to the field of its own name.
@@ -69,6 +75,24 @@
 @end
 
 @implementation NameUses
++ (BOOL)until:(Calling *)c in:(Array<Code *> *)body into:(MutableArray<Code *> *)out
+{
+    for (Code *s in body) {
+        if (s.kind == CallCode) { [out addObject:s]; if (s.call == c) { return YES; } continue; }
+        if (s.kind == WhileCode) {
+            MutableArray<Code *> *none = [MutableArray array]; [out addObject:s];
+            if ([NameUses until:c in:s.body into:none] || [NameUses until:c in:s.otherwise into:none]) { return YES; }
+            continue;
+        }
+        if (s.kind != IfCode) { [out addObject:s]; continue; }
+        MutableArray<Code *> *some = [MutableArray array];
+        if ([NameUses until:c in:s.body into:some]) { [out addObjectsFromArray:some]; return YES; }
+        [some removeAllObjects];
+        if ([NameUses until:c in:s.otherwise into:some]) { [out addObjectsFromArray:some]; return YES; }
+        [out addObject:s];
+    }
+    return NO;
+}
 + (NameUses *)of:(Array<Code *> *)body tasks:(NameTable *)tasks
 {
     NameUses *u = [[NameUses alloc] init]; u.begins = [[NameTable alloc] init]; u.parts = [[NameTable alloc] init]; u.passed = [[NameTable alloc] init]; u.held = [[NameTable alloc] init];
@@ -80,9 +104,9 @@
             if ([c.of isEqualToString:[@".in." stringByAppendingString:c.name]]) { [u.begins set:c.name to:[u.begins of:c.name] + 1]; }
         }
         if (c.kind != CallCode) { continue; }
-        BOOL holds = c.call.hasArray || [tasks of:c.call.symbol] > 0; BOOL any = NO;
-        for (Argument *a in c.call.args) { if (a.isPointer) { any = YES; [u.passed set:a.name to:1]; if (holds) { [u.held set:a.name to:1]; } } }
-        if (any && c.call.hasArray) { [u.held set:c.call.array[0].name to:1]; }
+        BOOL isTask = [tasks of:c.call.symbol] > 0; BOOL any = NO;
+        for (Argument *a in c.call.args) { if (a.isPointer) { if (c.call.hasArray && ![c.call.apart containsObject:a.name]) { any = YES; } [u.passed set:a.name to:1]; if (isTask || (c.call.hasArray && ![c.call.apart containsObject:a.name])) { [u.held set:a.name to:1]; } } }
+        if (any) { [u.held set:c.call.array[0].name to:1]; }
     }
     return u;
 }
@@ -137,13 +161,15 @@
 - (Sent *)sent:(Calling *)c by:(Callable *)d uses:(NameUses *)uses params:(NameTable *)params
 {
     MutableSet<String *> *once = [MutableSet set]; [Alone once:c of:d.made into:once];
+    NameUses *now = uses;
+    if (self.program.givesBack) { MutableArray<Code *> *before = [MutableArray array]; if ([NameUses until:c in:d.made.body into:before]) { now = [NameUses of:before tasks:self.tasks]; } }
     Sent *s = [[Sent alloc] init]; s.from = d.symbol; s.call = c; s.others = [MutableArray array]; s.on = [MutableArray array]; s.isTwice = [Alone isRooms:c.symbol] && ![Alone isRooms:d.symbol];
     for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
         Argument *a = c.args[i]; String *n = c.names[i];
         if (!a.isPointer) { continue; }
         String *to = [Alone array:[n hasPrefix:@".in."] ? [n substringFromIndex:4] : @"" of:c.symbol];
         if ([self.known of:to] == 0) { continue; }
-        if (![once containsObject:a.name] || ![uses hasOneName:a.name]) { [s.others addObject:to]; continue; }
+        if (![once containsObject:a.name] || !([uses hasOneName:a.name] || [now hasOneName:a.name])) { [s.others addObject:to]; continue; }
         if ([params of:a.name] > 0 || [params of:[@".in." stringByAppendingString:a.name]] > 0) { [s.on addObject:(NamePair){.first = [Alone array:a.name of:d.symbol], .second = to}]; }
     }
     return s;
@@ -221,8 +247,57 @@
         for (Typed t in r.all) { String *x = [r field:t.name]; if ([times of:x] > 0) { [seen set:x to:1]; } }
     }
 }
+/// What is returned may be a part of an array that was passed, and then that has a second name. Not if it is new memory, as a string that was joined, and not if
+/// their elements have other sizes. Asked only where an old place is given back at once.
++ (void)fresh:(Linked *)p
+{
+    NameTable *not = [[NameTable alloc] init]; MutableArray<Callable *> *all = [MutableArray array];
+    for (Callable *d in p.all) {
+        BOOL may = NO;
+        if (d.made) { Fun *f = d.made; may = f.givesArray != NoNumber && !f.isTask; }
+        if (may) { [all addObject:d]; } else { [not set:d.symbol to:1]; }
+    }
+    MutableDictionary<String *, Fun *> *made = [MutableDictionary dictionary]; for (Callable *d in all) { made[d.symbol] = d.made; }
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Callable *d in all) { if ([not of:d.symbol] == 0) { if (![Alone isNew:d.made not:not]) { [not set:d.symbol to:1]; more = YES; } } }
+    }
+    for (Callable *d in p.all) {
+        if (!d.made) { continue; }
+        MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:d.made.body into:calls];
+        for (Calling *c in calls) {
+            Fun *g = c.hasArray ? made[c.symbol] : nil;
+            if (!g) { continue; }
+            MutableSet<String *> *kept = [MutableSet set]; BOOL isNew = [not of:c.symbol] == 0;
+            for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) {
+                if (!c.args[i].isPointer || isNew) { continue; }
+                // a part of an array has elements as large as it has
+                BOOL isApart = NO; for (Param *q in g.params) { if ([q.name isEqualToString:c.names[i]]) { isApart = [Spelled bytes:q.number] != [Spelled bytes:g.givesArray]; } }
+                if (!isApart) { [kept addObject:c.args[i].name]; }
+            }
+            for (Argument *a in c.args) { if (a.isPointer) { if (![kept containsObject:a.name]) { [c.apart addObject:a.name]; } } }
+        }
+    }
+}
+/// Is all that `f` returns an array of its own? `not` are the functions of which that is not known.
++ (BOOL)isNew:(Fun *)f not:(NameTable *)not
+{
+    NameTable *own = [[NameTable alloc] init]; MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    for (Code *c in each) {
+        if (c.kind == AllocCode || c.kind == JoinCode || c.kind == BytesCode) { if ([own of:c.name] == 0) { [own set:c.name to:1]; } }
+        if (c.kind == NameCode) { [own set:c.name to:2]; }
+        if (c.kind != CallCode) { continue; }
+        if (c.call.hasArray) { if ([not of:c.call.symbol] > 0) { [own set:c.call.array[0].name to:2]; } else if ([own of:c.call.array[0].name] == 0) { [own set:c.call.array[0].name to:1]; } }
+        // what a call was given to make it longer comes back, under the name that it has here
+    }
+    for (Param *q in f.params) { if (q.isPointer) { [own set:q.name to:2]; } }
+    for (Code *c in each) { if (c.kind == HandCode) { return NO; } if (c.kind == PartCode) { if ([own of:c.name] != 1) { return NO; } } }
+    return YES;
+}
 + (void)run:(Linked *)p
 {
+    if (p.givesBack) { [Alone fresh:p]; }
     Loners *all = [Loners in:p];
     if (![all guess]) { return; }
     [all gather]; [all settle];

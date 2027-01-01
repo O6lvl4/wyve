@@ -1,0 +1,151 @@
+# an `isEqual:` that empties, fills, makes longer or replaces the array that is searched: nothing that is still in use is given away
+== run 0 any.wyv
+@protocol Shape
+- (int)size;
+@end
+@class Sq;
+@interface Box : Object
+@property (strong) MutableArray<id<Shape>> *all;
+@property (strong) MutableArray<id<Shape>> *others;
+@property (strong) MutableArray<Sq *> *fill;
+@property int how;
+@property int at;
+@property int asked;
+@property int bad;
+@end
+@implementation Box
+@end
+@interface Sq : Object <Shape>
+@property int n;
+@property (copy) String *name;
+@property (weak) Box *box;
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)size { return self.r; }
+@end
+@interface Make
++ (Sq *)sq:(int)n in:(Box *)b;
++ (void)fill:(Box *)b;
++ (void)change:(Box *)b;
++ (void)change:(Box *)b array:(MutableArray<id<Shape>> *)all;
+@end
+@implementation Sq
+- (int)size { return self.n; }
+- (BOOL)isEqual:(id<Shape>)o
+{
+    Box *b = self.box; if (b == nil) { return self.n == [o size]; }
+    int mine = self.n; int his = [o size]; b.asked += 1;
+    if (b.how > 0 && b.asked == b.at) { @autoreleasepool { [Make change:b]; } }
+    // both are still what they were, though nothing else may have them any more
+    if (self.n != mine || [o size] != his || ![self.name isEqualToString:[String stringWithFormat:@"a name that is long enough %d", mine]]) { b.bad += 1; }
+    return mine == his;
+}
+@end
+@implementation Make
++ (Sq *)sq:(int)n in:(Box *)b { Sq *s = [[Sq alloc] init]; s.n = n; s.name = [String stringWithFormat:@"a name that is long enough %d", n]; s.box = b; return s; }
++ (void)fill:(Box *)b { for (int i = 0; i < 100; i++) { [b.fill addObject:[Make sq:-1000 - i in:nil]]; } }
++ (void)change:(Box *)b { if (b.how == 6 || b.how == 7) { b.all = [MutableArray array]; } else if (b.how == 8 || b.how == 9) { b.others = [MutableArray array]; } else if (b.how < 10) { [Make change:b array:b.all]; } else { b.how -= 10; [Make change:b array:b.others]; } if (b.how == 7 || b.how == 9) { b.all = nil; b.others = nil; b.all = [MutableArray array]; b.others = [MutableArray array]; } [Make fill:b]; }
++ (void)change:(Box *)b array:(MutableArray<id<Shape>> *)all
+{
+    if (b.how == 1) { [all removeAllObjects]; }
+    if (b.how == 2) { [all removeAllObjects]; for (int i = 0; i < 3; i++) { [all addObject:[Make sq:-i - 50 in:nil]]; } }
+    if (b.how == 3) { for (int i = 0; i < 700; i++) { [all addObject:[Make sq:-i - 50 in:nil]]; } }
+    if (b.how == 4) { [all removeLastObject]; if (all.count > 0) { [all removeObjectAtIndex:0]; } }
+    if (b.how == 5) { [all removeAllObjects]; for (int i = 0; i < 700; i++) { [all addObject:[Make sq:-i - 50 in:nil]]; } }
+}
+@end
+int main(void)
+{
+    int bad = 0; int asked = 0; int runs = 0; int changed = 0;
+    for (int method = 0; method < 6; method++) { for (int how = 0; how < 16; how++) { for (int at = 1; at < 8; at += 3) { for (int wanted = 0; wanted < 8; wanted += 3) { @autoreleasepool {
+        Box *b = [[Box alloc] init]; b.all = [MutableArray array]; b.others = [MutableArray array]; b.fill = [MutableArray array]; b.how = how; b.at = at;
+        for (int i = 0; i < 6; i++) { [b.all addObject:[Make sq:i in:b]]; if (i == 2) { Ci *c = [[Ci alloc] init]; c.r = 3; [b.all addObject:c]; } }
+        for (int i = 0; i < 6; i++) { [b.others addObject:[Make sq:method == 3 || method == 5 ? i : i + 3 in:b]]; if (i == 2) { Ci *c = [[Ci alloc] init]; c.r = 4; [b.others addObject:c]; } }
+        id<Shape> q = [Make sq:wanted in:b];
+        if (method == 0) { [b.all containsObject:q]; } if (method == 1) { Result<UInteger> *r = [b.all indexOfObject:q]; if (r.ok) { if (r.value > 90000) { bad += 1; } } } if (method == 2) { [b.all removeObject:q]; }
+        if (method == 3) { [b.all isEqualToArray:b.others]; } if (method == 4) { [b.all removeObjectsInArray:b.others]; } if (method == 5) { [b.all isEqual:b.others]; }
+        for (id<Shape> x in b.all) { if ([x size] > 100) { b.bad += 1; } }
+        bad += b.bad; asked += b.asked; runs += 1; if (b.fill.count > 0) { changed += 1; }
+    } } } } }
+    Log(@"%d runs, changed in %d, asked %d times, %d bad", runs, changed, asked, bad); return bad == 0 ? 0 : 1;
+}
+-- gives
+864 runs, changed in 540, asked 15448 times, 0 bad
+== run 0 one.wyv
+@protocol Shape
+- (int)size;
+@end
+@class Sq;
+@interface Box : Object
+@property (strong) MutableArray<Sq *> *all;
+@property (strong) MutableArray<Sq *> *others;
+@property (strong) MutableArray<Sq *> *fill;
+@property int how;
+@property int at;
+@property int asked;
+@property int bad;
+@end
+@implementation Box
+@end
+@interface Sq : Object <Shape>
+@property int n;
+@property (copy) String *name;
+@property (weak) Box *box;
+@end
+@interface Ci : Object <Shape>
+@property int r;
+@end
+@implementation Ci
+- (int)size { return self.r; }
+@end
+@interface Make
++ (Sq *)sq:(int)n in:(Box *)b;
++ (void)fill:(Box *)b;
++ (void)change:(Box *)b;
++ (void)change:(Box *)b array:(MutableArray<Sq *> *)all;
+@end
+@implementation Sq
+- (int)size { return self.n; }
+- (BOOL)isEqual:(Sq *)o
+{
+    Box *b = self.box; if (b == nil) { return self.n == [o size]; }
+    int mine = self.n; int his = [o size]; b.asked += 1;
+    if (b.how > 0 && b.asked == b.at) { @autoreleasepool { [Make change:b]; } }
+    // both are still what they were, though nothing else may have them any more
+    if (self.n != mine || [o size] != his || ![self.name isEqualToString:[String stringWithFormat:@"a name that is long enough %d", mine]]) { b.bad += 1; }
+    return mine == his;
+}
+@end
+@implementation Make
++ (Sq *)sq:(int)n in:(Box *)b { Sq *s = [[Sq alloc] init]; s.n = n; s.name = [String stringWithFormat:@"a name that is long enough %d", n]; s.box = b; return s; }
++ (void)fill:(Box *)b { for (int i = 0; i < 100; i++) { [b.fill addObject:[Make sq:-1000 - i in:nil]]; } }
++ (void)change:(Box *)b { if (b.how == 6 || b.how == 7) { b.all = [MutableArray array]; } else if (b.how == 8 || b.how == 9) { b.others = [MutableArray array]; } else if (b.how < 10) { [Make change:b array:b.all]; } else { b.how -= 10; [Make change:b array:b.others]; } if (b.how == 7 || b.how == 9) { b.all = nil; b.others = nil; b.all = [MutableArray array]; b.others = [MutableArray array]; } [Make fill:b]; }
++ (void)change:(Box *)b array:(MutableArray<Sq *> *)all
+{
+    if (b.how == 1) { [all removeAllObjects]; }
+    if (b.how == 2) { [all removeAllObjects]; for (int i = 0; i < 3; i++) { [all addObject:[Make sq:-i - 50 in:nil]]; } }
+    if (b.how == 3) { for (int i = 0; i < 700; i++) { [all addObject:[Make sq:-i - 50 in:nil]]; } }
+    if (b.how == 4) { [all removeLastObject]; if (all.count > 0) { [all removeObjectAtIndex:0]; } }
+    if (b.how == 5) { [all removeAllObjects]; for (int i = 0; i < 700; i++) { [all addObject:[Make sq:-i - 50 in:nil]]; } }
+}
+@end
+int main(void)
+{
+    int bad = 0; int asked = 0; int runs = 0; int changed = 0;
+    for (int method = 0; method < 6; method++) { for (int how = 0; how < 16; how++) { for (int at = 1; at < 8; at += 3) { for (int wanted = 0; wanted < 8; wanted += 3) { @autoreleasepool {
+        Box *b = [[Box alloc] init]; b.all = [MutableArray array]; b.others = [MutableArray array]; b.fill = [MutableArray array]; b.how = how; b.at = at;
+        for (int i = 0; i < 6; i++) { [b.all addObject:[Make sq:i in:b]];  }
+        for (int i = 0; i < 6; i++) { [b.others addObject:[Make sq:method == 3 || method == 5 ? i : i + 3 in:b]];  }
+        Sq *q = [Make sq:wanted in:b];
+        if (method == 0) { [b.all containsObject:q]; } if (method == 1) { Result<UInteger> *r = [b.all indexOfObject:q]; if (r.ok) { if (r.value > 90000) { bad += 1; } } } if (method == 2) { [b.all removeObject:q]; }
+        if (method == 3) { [b.all isEqualToArray:b.others]; } if (method == 4) { [b.all removeObjectsInArray:b.others]; } if (method == 5) { [b.all isEqual:b.others]; }
+        for (Sq *x in b.all) { if ([x size] > 100) { b.bad += 1; } }
+        bad += b.bad; asked += b.asked; runs += 1; if (b.fill.count > 0) { changed += 1; }
+    } } } } }
+    Log(@"%d runs, changed in %d, asked %d times, %d bad", runs, changed, asked, bad); return bad == 0 ? 0 : 1;
+}
+-- gives
+864 runs, changed in 555, asked 61004 times, 0 bad
