@@ -66,6 +66,7 @@ made:
   store ptr %cur, ptr %n.pos
   store ptr %n, ptr %l
   %one.more = atomicrmw add ptr @wyve_pool_placed, i64 1 monotonic
+  store atomic ptr @wyve_pool_leave_some, ptr @wyve_pool_leaver monotonic, align 8
   %cur.next = getelementptr i8, ptr %cur, i64 16
   store ptr %cur.next, ptr %s
   %to = getelementptr i8, ptr %n, i64 64
