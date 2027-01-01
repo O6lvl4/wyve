@@ -13,4 +13,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          for v in own2 own3; do clang -O3 -w -Wno-override-module $v.ll sl.c -o $v && ./$v $v; done
+          for v in own2 own3 a_under a_many; do clang -O3 -w -Wno-override-module $v.ll sl.c -o $v && ./$v $v; done
