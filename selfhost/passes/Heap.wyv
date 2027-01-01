@@ -469,6 +469,7 @@
 - (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)waits:(Stmt *)s;
+- (void)hands:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (BOOL)waitsIn:(Array<Stmt *> *)body;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
@@ -1386,6 +1387,11 @@
         }
         [self apart:e.parts after:given line:line];
         return [Worth of:new type:types.count > 0 ? [self object:types[0]] : @""];
+    }
+    // what a task has given: see `Waits.wyv`
+    if ([to isEqualToString:@"Wyve$Async"] && [selector hasPrefix:@"takeObject$"]) {
+        Expr *take = [Expr call:to selector:@"takeUInt64:of:"]; for (Expr *p in e.parts) { [take.parts addObject:p]; }
+        return [Worth of:take type:[selector substringFrom:11 length:selector.length - 15]];
     }
     if ([to isEqualToString:@"any$"] && [selector hasPrefix:@"#as$"]) { return [Worth of:[Things address:[Ways variable:@"self$"] type:@"any$"] type:[selector substringFromIndex:4]]; }
     Worth *object = [self receiver:to line:line];
@@ -2345,6 +2351,17 @@
     [self each:@"hold:" of:around line:line out:out]; [out addObject:s]; [self each:@"release:" of:around line:line out:out];
     for (String *place in places) { [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:[Things number:0]]]; }
 }
+/// An object that a task gives: it stays in a place of the task, which lets it go when it goes itself. Until then whoever waits may take it.
+- (void)hands:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    UInteger line = s.line; BOOL gives = s.exprs[0].parts.count > 1;
+    // what is in a `Result` is its address here
+    Worth *w = gives ? [self typed:s.exprs[0].parts[0] line:line] : [Worth of:s.exprs[0].parts[0] type:@""]; if ([self failed]) { return; }
+    self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+    [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:w.e]]; [out addObject:[Stmt doing:[Things ask:@"hold:" with:@[w.e]] line:line]];
+    if (!gives) { return; }
+    [out addObject:[Stmt doing:[[[Expr call:@"Wyve$Async" selector:@"giveUInt64:at:"] with:w.e] with:s.exprs[0].parts[1]] line:line]];
+}
 /// Does it wait, or call what does?
 - (BOOL)waits:(Stmt *)s
 {
@@ -2686,6 +2703,7 @@
             case SetStmt: if ([self sets:s name:[@".new" stringByAppendingString:place] around:around out:out]) { continue; } break;
             case AssignStmt: if ([self assigns:s around:around out:out]) { continue; } break;
             case DoStmt: {
+                if (s.exprs[0].kind == CallExpr && [s.exprs[0].name isEqualToString:@"Wyve$Async"] && ([s.exprs[0].selector isEqualToString:@"giveObject:at:"] || [s.exprs[0].selector isEqualToString:@"keepObject:"])) { [self hands:s out:out]; continue; }
                 Expr *e = [self setter:s.exprs[0] line:l];
                 if ([self failed]) { return; }
                 if (!e) { Worth *w = [self typed:s.exprs[0] line:l]; e = w.e; }
