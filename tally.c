@@ -27,7 +27,7 @@ int main(void) {
   for (int s = 0; s <= 3; s += 3) for (int k = 0; k < 5; k++) {
     srand(1); int v = 40; for (size_t i = 0; i < sizeof x; i++) { if (k == 0) v = rand() >> 8; else if (k == 1) { if (rand() % 6 == 0) v = rand() >> 8; } else if (k == 3) v = "  eeeetttaaooinnsshrdlucmfw"[rand() % 27]; else if (k == 4) { v += rand() % 9 - 4; if (v < 0) v = 0; if (v > 255) v = 255; } x[i] = v; }
     printf("shift %d %s\n      n", s, kind[k]); for (int j = 0; j < M; j++) printf("%8s", name[j]); puts("");
-    for (size_t n = 64; n <= 1 << 16; n *= 4) { printf("%7zu", n);
+    static const size_t ns[2][6] = {{1024, 1536, 2048, 3072, 4096, 6144}, {96, 128, 192, 240, 320, 512}}; for (int z = 0; z < 6; z++) { size_t n = ns[s > 0][z]; printf("%7zu", n);
       for (int j = 0; j < M; j++) { double best = 1e99; int reps = 1 + 40000 / n;
         memset(want, 0, sizeof want); plain(want, x, n, s); memset(c, 0, sizeof c); f[j](c, x, n, s); if (memcmp(c, want, sizeof c)) { puts("WRONG"); return 1; }
         for (int r = 0; r < 200; r++) { size_t off = (r * 64) % (sizeof x - n + 1); memset(c, 0, sizeof c); double t = now(); for (int q = 0; q < reps; q++) f[j](c, x + off, n, s); t = (now() - t) / reps / n; if (t < best) best = t; }
