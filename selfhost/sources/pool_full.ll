@@ -1,5 +1,7 @@
 ; A loop that makes an array from outside longer does not close a pool in each round: what grew would have to move out of it each time. Its pool opens once,
-; before the loop. Has so much come together since then that it is worth it? Of a chunk that came later only what is in that counts.
+; before the loop. Has so much come together since then that it is worth it? It is if
+; a whole chunk was filled since. In the one that came after the mark what is in it counts: a loop whose mark is near the end of a chunk would otherwise give
+; one back and take it again in each round.
 define weak_odr hidden i1 @wyve_pool_full({ptr, ptr} %m) nounwind {
   %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
   %cur = load ptr, ptr %s
@@ -13,5 +15,11 @@ define weak_odr hidden i1 @wyve_pool_full({ptr, ptr} %m) nounwind {
   %a = ptrtoint ptr %from to i64
   %b = ptrtoint ptr %cur to i64
   %used = sub i64 %b, %a
-  %is = icmp ugt i64 %used, 65536
+  %much = icmp ugt i64 %used, 65536
+  ; a chunk begins with the one before it
+  %before = load ptr, ptr %c
+  %next = icmp eq ptr %before, %chunk
+  %close = or i1 %same, %next
+  %far = xor i1 %close, true
+  %is = or i1 %much, %far
 OUTSIDE}
