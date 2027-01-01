@@ -1,0 +1,35 @@
+// A method that reads and writes a property goes into who calls it, also where that one has nothing to do with objects itself; and a function of numbers only
+// stays as it is.
+@interface Counter : Object
+@property int n;
+- (int)next;
+@end
+@implementation Counter
+- (int)next { self.n = (self.n * 5 + 3) % 1000; return self.n; }
+@end
+
+@interface Callers
++ (int)sum:(Counter *)c count:(UInteger)n;
+/// Calls only what calls it
++ (int)twice:(Counter *)c count:(UInteger)n;
+/// Each calls the other
++ (int)even:(Counter *)c left:(int)n;
++ (int)odd:(Counter *)c left:(int)n;
+@bounds(xs: n)
++ (int)plain:(const int *)xs count:(UInteger)n;
+@end
+@implementation Callers
++ (int)sum:(Counter *)c count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s ^= [c next]; } return s; }
++ (int)twice:(Counter *)c count:(UInteger)n { return [Callers sum:c count:n] ^ [Callers sum:c count:n + 1]; }
++ (int)even:(Counter *)c left:(int)n { return n <= 0 ? 0 : [Callers odd:c left:n - 1]; }
++ (int)odd:(Counter *)c left:(int)n { int k = [c next]; return n <= 0 ? k : [Callers even:c left:n - 1]; }
++ (int)plain:(const int *)xs count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s ^= xs[i]; } return s; }
+@end
+int main(int argc, const char *argv[])
+{
+    Counter *c = [[Counter alloc] init]; MutableArray<int> *xs = [MutableArray arrayWithLength:9]; xs[4] = 6;
+    Log(@"%d %d %d %d", [Callers sum:c count:10], [Callers twice:c count:5], [Callers even:c left:8], [Callers plain:xs count:xs.count]);
+    if (argc < 2) { return 0; }
+    Counter *none = nil; int k = [Callers twice:none count:1]; Log(@"not reached %d", k);
+    return 0;
+}

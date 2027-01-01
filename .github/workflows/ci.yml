@@ -195,11 +195,11 @@ jobs:
           compression-level: 0
           retention-days: 3
       - run: bin/wyvec exe selfhost/scripts/rooms.wyv -o rooms && ./rooms selfhost/passes
-      - run: bin/wyvec exe selfhost/scripts/bindings.wyv -o bindings && ./bindings rattle/wyve/src/sources tests/*.wyv examples/*.wyv selfhost/main.wyv
+      - run: bin/wyvec exe selfhost/scripts/bindings.wyv -o bindings && ./bindings selfhost/sources tests/*.wyv examples/*.wyv selfhost/main.wyv
       - run: bin/wyvec exe selfhost/scripts/updating.wyv -o updating && ./updating $PWD/bin/wyvec
       # in kilobytes: its own source is the largest program there is, and takes 1.9 GB on a Mac
       - run: /usr/bin/time -f %M -o memory bin/wyvec build selfhost/main.wyv -o x.ll; read -r most < memory; echo "$most kB"; test -s x.ll && test "$most" -lt 2000000
-      - run: bin/wyvec run tests/numbers_of_64_bits.wyv && bin/wyvec check tests/numbers_of_64_bits.wyv --target wasm32-wasip1 && bin/wyvec check tests/json_taken_apart.wyv --target wasm32-wasip1 && bin/wyvec check tests/found_anywhere.wyv --target wasm32-wasip1 && bin/wyvec check tests/wide_in_objects.wyv --target wasm32-wasip1
+      - run: bin/wyvec run tests/numbers_of_64_bits.wyv && bin/wyvec check tests/numbers_of_64_bits.wyv --target wasm32-wasip1 && bin/wyvec check tests/json_taken_apart.wyv --target wasm32-wasip1 && bin/wyvec check tests/json_taken_out.wyv --target wasm32-wasip1 && bin/wyvec check tests/found_anywhere.wyv --target wasm32-wasip1 && bin/wyvec check tests/wide_in_objects.wyv --target wasm32-wasip1
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH

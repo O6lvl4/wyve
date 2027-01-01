@@ -1,0 +1,619 @@
+// A header of C as interfaces on `CLibrary` and `CObject`: `wyvec bind`. clang reads the header and says what is in it, so that what is written here has the types that C has.
+// What C does not say is whether an array is as long as some parameter, and whether what is given has to be closed. Where the names tell, it is taken from them and said so; where
+// they do not, the function is left out with the reason. A wrong guess would be found by nobody.
+
+#import "Json.wyv"
+#import "Join.wyv"
+#import "Names.wyv"
+
+/// What a type of C is here. `AddressOfC`: one of something that has no type here, so that only `NULL` can be given
+typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, RecordOfC, AddressOfC, OtherOfC } KindOfC;
+
+@interface TypeOfC : Struct
+@property KindOfC kind;
+/// `int`; of an array that of an element, and of an object or a `RecordOfC`, a struct whose fields are known, the name of its struct in C. Of what cannot be taken it is why
+@property String *name;
+@property BOOL isConst;
+/// Of a function that is passed: `int (*)(void *, int)`
+@property String *calls;
+@end
+
+@interface ParamOfC : Struct
+@property String *name;
+@property TypeOfC type;
+@end
+
+/// A struct and what is in it
+@interface StructOfC : Object
+@property (copy) String *tag;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<String *> *types;
+/// Why it cannot lie here as it does in C, or nothing
+@property (copy) String *why;
+- (instancetype)init;
+@end
+@implementation StructOfC
+- (instancetype)init { self.tag = @""; self.why = @""; self.names = [MutableArray array]; self.types = [MutableArray array]; return self; }
+@end
+
+@interface FunctionOfC : Object
+@property (copy) String *name;
+@property (copy) String *about;
+@property (strong) MutableArray<ParamOfC> *params;
+@property (copy) String *why;
+@property KindOfC gives;
+@property (copy) String *givesName;
+- (instancetype)init;
+@end
+@implementation FunctionOfC
+- (instancetype)init { self.params = [MutableArray array]; self.name = @""; self.about = @""; self.why = @""; self.givesName = @""; return self; }
+@end
+
+@interface CHeader : Object
+@property (copy) String *path;
+@property (copy) String *link;
+/// The functions that take `NULL` for what has no type here. C does not say which do, so whoever asks for this says it
+@property (strong) MutableArray<String *> *nulls;
+/// The same for those that give a text as `const unsigned char *`, which may be any bytes
+@property (strong) MutableArray<String *> *texts;
+/// And for those that call what they are passed only before they return
+@property (strong) MutableArray<String *> *during;
+@property (strong) MutableArray<FunctionOfC *> *all;
+/// What a `typedef` stands for
+@property (strong) NameTable *types;
+@property (strong) MutableArray<String *> *meanings;
+/// The structs whose fields are known, by `struct x`: which of `structs`
+@property (strong) NameTable *known;
+@property (strong) MutableArray<StructOfC *> *structs;
+/// Those that the functions take, each behind what is in it, and what they are called here
+@property (strong) MutableArray<String *> *used;
+@property (strong) MutableArray<String *> *usedAs;
+/// The last struct without a name, which the `typedef` around it gives one, and its number for clang
+@property (strong) StructOfC *nameless;
+@property (copy) String *namelessId;
+@property (strong) MutableArray<String *> *enums;
+@property (strong) MutableArray<String *> *taken;
+@property (strong) MutableArray<String *> *left;
+/// What all names begin with, as `sqlite3_`
+@property (copy) String *prefix;
+- (instancetype)init;
+/// What `clang -ast-dump=json` says of the header at `path`
+- (void)read:(String *)said;
+/// What `clang -E -dD` says of it: `#define` with a whole number
+- (void)readConstants:(String *)said;
++ (Result<Integer> *)whole:(String *)text;
+- (void)take:(Json *)d;
+- (void)structure:(Json *)d;
+/// Gives the struct without a name the one of this `typedef`, if it is around it
+- (void)nameBy:(Json *)d;
+- (StructOfC *)structOf:(String *)tag;
+/// What is behind all `typedef`s
+- (String *)through:(String *)type;
+/// `int` of `int[3]`
++ (String *)element:(String *)type;
+/// `int` and 3 of `int[3]`; 0 for what is no array
++ (UInteger)many:(String *)type;
+/// Why it has no type here, or nothing
+- (String *)hides:(String *)tag;
+- (void)use:(String *)tag;
+- (String *)calledHere:(String *)tag;
+- (String *)structText:(String *)tag;
+/// Is there a number in it that may say how many there are of something?
++ (BOOL)counts:(FunctionOfC *)f;
++ (BOOL)isSeveral:(String *)name;
+- (void)function:(Json *)d;
+- (void)numbers:(Json *)d;
+- (TypeOfC)typeOf:(Json *)d;
+/// What `name` stands for, or an empty text
+- (String *)meaning:(String *)name;
+- (TypeOfC)type:(String *)said isGiven:(BOOL)isGiven;
+/// The type here for a number of C, or an empty text
++ (String *)number:(String *)c;
++ (String *)text:(Json *)d of:(String *)key;
+/// The declarations in it, and whether `key` is `true`
++ (Array<Json *> *)inside:(Json *)d;
++ (BOOL)is:(Json *)d said:(String *)key;
+/// The words above a declaration
++ (void)words:(Json *)d into:(MutableArray<String *> *)out;
++ (BOOL)has:(String *)name word:(Array<String *> *)words;
+/// The words of a name in C: `small_add` and `smallAdd` have two
++ (MutableArray<String *> *)parts:(String *)name;
+/// `small_db` as `smallDb`, or as `SmallDb`
++ (String *)camel:(String *)name isType:(BOOL)isType;
++ (String *)plain:(String *)name;
+- (String *)bare:(String *)name;
+/// The function that closes an object of the struct, or `nil`
+- (FunctionOfC *)closerOf:(String *)tag;
+- (String *)nameOf:(String *)tag;
+/// Says why not, or nothing
+- (String *)reason:(FunctionOfC *)f;
+/// The parameter that says how long number `k` is, or the count of them
++ (UInteger)lengthOf:(UInteger)k in:(FunctionOfC *)f;
+/// The block for the function that is passed as number `k`, or nothing if it gets or returns what a block of ours cannot
+- (String *)blockFor:(UInteger)k of:(FunctionOfC *)f;
+/// Is number `k` the `void *` that goes with the function in front of it?
+- (BOOL)isContext:(UInteger)k of:(FunctionOfC *)f;
+- (Array<String *> *)givenTo:(String *)calls;
+- (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)out;
+- (String *)typeHere:(TypeOfC)t;
+/// The interfaces
+- (String *)written:(String *)command;
+@end
+
+@implementation CHeader
+- (instancetype)init
+{
+    self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
+    self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.during = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
+}
++ (String *)text:(Json *)d of:(String *)key { Json *v = [d of:key]; return v ? v.text : @""; }
++ (Array<Json *> *)inside:(Json *)d { Json *v = [d of:@"inner"]; return v ? v.parts : [MutableArray array]; }
++ (BOOL)is:(Json *)d said:(String *)key { return [[CHeader text:d of:key] isEqualToString:@"true"]; }
++ (String *)number:(String *)c
+{
+    if ([@[@"int", @"signed int", @"int32_t"] containsObject:c]) { return @"int"; }
+    if ([@[@"unsigned int", @"unsigned", @"uint32_t"] containsObject:c]) { return @"UInt32"; }
+    if ([@[@"size_t", @"uintptr_t", @"unsigned long"] containsObject:c]) { return @"UInteger"; }
+    if ([@[@"ssize_t", @"ptrdiff_t", @"intptr_t", @"long"] containsObject:c]) { return @"Integer"; }
+    if ([@[@"long long", @"int64_t"] containsObject:c]) { return @"Int64"; }
+    if ([@[@"unsigned long long", @"uint64_t"] containsObject:c]) { return @"UInt64"; }
+    if ([@[@"unsigned char", @"uint8_t"] containsObject:c]) { return @"Byte"; }
+    if ([@[@"_Bool", @"bool"] containsObject:c]) { return @"BOOL"; }
+    if ([c isEqualToString:@"float"] || [c isEqualToString:@"double"]) { return c; }
+    return [c hasPrefix:@"enum "] ? @"int" : @"";
+}
+- (String *)meaning:(String *)name { UInteger k = [self.types of:name]; return k > 0 ? self.meanings[k - 1] : @""; }
+- (TypeOfC)type:(String *)said isGiven:(BOOL)isGiven
+{
+    TypeOfC t = [TypeOfC new]; t.kind = OtherOfC; String *base = said; UInteger stars = 0; UInteger rounds = 0;
+    // `small_db **`, through what a `typedef` stands for
+    while (rounds < 32) {
+        rounds += 1; base = [base stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet];
+        if ([base containsString:@"(*"] || [base containsString:@"(^"]) { t.kind = AddressOfC; t.name = @"a function is passed"; t.calls = base; return t; }
+        if ([base hasSuffix:@"*const"]) { base = [base substringToIndex:base.length - 5]; continue; }
+        if ([base hasSuffix:@"*restrict"]) { base = [base substringToIndex:base.length - 8]; continue; }
+        if ([base hasSuffix:@" _Nonnull"] || [base hasSuffix:@" _Nullable"]) { base = [base substringToIndex:base.length - ([base hasSuffix:@" _Nonnull"] ? 9 : 10)]; continue; }
+        if ([base hasSuffix:@"*"]) { stars += 1; base = [base substringToIndex:base.length - 1]; continue; }
+        if ([base hasPrefix:@"const "]) { if (stars > 0) { t.isConst = YES; } base = [base substringFromIndex:6]; continue; }
+        if ([base hasPrefix:@"volatile "]) { base = [base substringFromIndex:9]; continue; }
+        if ([CHeader number:base].length > 0 || [self meaning:base].length == 0) { break; }
+        String *next = [self meaning:base]; if ([next isEqualToString:base]) { break; }
+        base = next;
+    }
+    String *number = [CHeader number:base];
+    if (stars == 0) {
+        if ([base isEqualToString:@"void"]) { t.kind = NothingOfC; t.name = @"void"; }
+        else if (number.length > 0) { t.kind = NumberOfC; t.name = number; }
+        else if ([base hasPrefix:@"struct "] || [base hasPrefix:@"union "]) { t.name = [String stringWithFormat:@"a `%@` itself is passed, and not its address", said]; }
+        else { t.name = [String stringWithFormat:@"there is no type here for a `%@`", said]; }
+        return t;
+    }
+    if ([base hasPrefix:@"struct "] && [self.known of:base] == 0) { t.kind = stars == 1 ? ObjectOfC : stars == 2 && !t.isConst ? PlaceOfC : AddressOfC; t.name = t.kind == AddressOfC ? [String stringWithFormat:@"there is no type here for a `%@`", said] : base; return t; }
+    if (stars == 1 && !isGiven && [base hasPrefix:@"struct "]) {
+        String *why = [self hides:base]; if (why.length == 0) { t.kind = RecordOfC; t.name = base; return t; }
+        t.kind = AddressOfC; t.name = [String stringWithFormat:@"there is no type here for a `%@`: %@", said, why]; return t;
+    }
+    t.kind = isGiven ? OtherOfC : AddressOfC;
+    if (stars == 1 && [base isEqualToString:@"char"]) {
+        if (t.isConst) { t.kind = TextOfC; t.name = @"String *"; } else { t.name = isGiven ? @"it gives a `char *`, and does not say who frees it" : @"it writes to a `char *`"; }
+        return t;
+    }
+    if (stars == 1 && !isGiven && ([base isEqualToString:@"void"] || (number.length > 0 && ![number isEqualToString:@"BOOL"]))) { t.kind = ArrayOfC; t.name = number.length > 0 ? number : @"Byte"; return t; }
+    t.name = [String stringWithFormat:@"%@ a `%@`", isGiven ? @"it gives" : @"there is no type here for", said];
+    return t;
+}
+- (TypeOfC)typeOf:(Json *)d
+{
+    Json *t = [d of:@"type"]; if (!t) { return [self type:@"?" isGiven:NO]; }
+    return [self type:[CHeader text:t of:@"qualType"] isGiven:NO];
+}
+- (void)read:(String *)said
+{
+    // One declaration at a time: of most headers nearly all is what they include. clang names a file only where it is another one than before, in the order of the text
+    String *file = @""; BOOL isIncluded = NO; BOOL isIn = NO; BOOL isOwn = NO; BOOL isType = NO; BOOL isRecord = NO; BOOL isPlaced = NO; UInteger start = 0; UInteger at = 0; UInteger from = 0;
+    while (from < said.length) {
+        UInteger end = from; while (end < said.length) { if (said[end] == '\n') { break; } end += 1; }
+        String *line = [said substringWithRange:MakeRange(from, end - from)];
+        if ([line isEqualToString:@"    {"]) { isIn = YES; start = from; isOwn = NO; isType = NO; isRecord = NO; isPlaced = NO; }
+        else if (isIn) {
+            if ([line hasPrefix:@"      \"kind\": \"TypedefDecl\""]) { isType = YES; }
+            if ([line hasPrefix:@"      \"kind\": \"RecordDecl\""]) { isRecord = YES; }
+            String *bare = [line stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet];
+            if ([bare hasPrefix:@"\"file\": \""] && !isIncluded) { file = [bare substringWithRange:MakeRange(9, bare.length - ([bare hasSuffix:@","] ? 11 : 10))]; }
+            isIncluded = [bare hasPrefix:@"\"includedFrom\": {"];
+            // its own place comes first, and what is inside it may be elsewhere
+            if (!isPlaced && ([line isEqualToString:@"      },"] || [line isEqualToString:@"      \"loc\": {},"])) { isPlaced = YES; isOwn = [line isEqualToString:@"      },"] && [file isEqualToString:self.path]; }
+            if ([line isEqualToString:@"    }"] || [line isEqualToString:@"    },"]) {
+                isIn = NO; at += 1;
+                if (isOwn || isType || isRecord) {
+                    JsonReader *reader = [[JsonReader alloc] init]; Json *d = [JsonReader read:[said substringWithRange:MakeRange(start, from + 5 - start)] by:reader];
+                    if (d) {
+                        String *kind = [CHeader text:d of:@"kind"];
+                        if (isType) {
+                            Json *t = [d of:@"type"]; String *name = [CHeader text:d of:@"name"];
+                            if (t && [self meaning:name].length == 0) { [self.meanings addObject:[CHeader text:t of:@"qualType"]]; [self.types set:name to:self.meanings.count]; }
+                            [self nameBy:d];
+                        } else if (isRecord) { if ([CHeader is:d said:@"completeDefinition"]) { [self structure:d]; } }
+                        if (isOwn) { if ([kind isEqualToString:@"FunctionDecl"] || [kind isEqualToString:@"EnumDecl"]) { [self take:d]; } }
+                    }
+                }
+            }
+        }
+        from = end + 1;
+    }
+}
++ (Result<Integer> *)whole:(String *)text
+{
+    // `(-1)`, `0x10`, `42UL`; what is worked out of others is left to C
+    String *s = [text stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet];
+    while ([s hasPrefix:@"("] && [s hasSuffix:@")"] && s.length > 2) { s = [s substringWithRange:MakeRange(1, s.length - 2)]; }
+    while ([s hasSuffix:@"U"] || [s hasSuffix:@"u"] || [s hasSuffix:@"L"] || [s hasSuffix:@"l"]) { s = [s substringToIndex:s.length - 1]; }
+    if (![s hasPrefix:@"0x"] && ![s hasPrefix:@"0X"]) {
+        // with a 0 in front it is octal
+        if (s.length > 1 && [s hasPrefix:@"0"]) { return [@"no" parseInteger]; }
+        return [s parseInteger];
+    }
+    Integer n = 0; if (s.length < 3 || s.length > 10) { return [@"no" parseInteger]; }
+    String *digits = [s substringFromIndex:2];
+    for (Byte c in digits) {
+        int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; if (digit < 0) { return [@"no" parseInteger]; }
+        n = n * 16 + digit;
+    }
+    return [[String stringWithFormat:@"%lld", (Int64)n] parseInteger];
+}
+- (void)readConstants:(String *)said
+{
+    BOOL isOwn = NO; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *gone = [MutableArray array]; String *mark = [String stringWithFormat:@"\"%@\"", self.path];
+    for (String *line in [said componentsSeparatedByString:@"\n"]) {
+        // `# 12 "small.h" 2`
+        if ([line hasPrefix:@"# "]) { isOwn = [line containsString:mark]; continue; }
+        if (!isOwn) { continue; }
+        if ([line hasPrefix:@"#undef "]) { [gone addObject:[line substringFromIndex:7]]; continue; }
+        if (![line hasPrefix:@"#define "]) { continue; }
+        String *rest = [line substringFromIndex:8]; UInteger n = 0; while (n < rest.length) { if (rest[n] == ' ' || rest[n] == '(') { break; } n += 1; }
+        if (n == 0 || n >= rest.length || [rest hasPrefix:@"_"]) { continue; }
+        if (rest[n] == '(') { continue; }
+        Result<Integer> *v = [CHeader whole:[rest substringFromIndex:n]]; if (!v.ok) { continue; }
+        if (v.value < INT_MIN || v.value > INT_MAX) { continue; }
+        [names addObject:[String stringWithFormat:@"%@ = %lld", [rest substringToIndex:n], (Int64)v.value]];
+    }
+    MutableArray<String *> *kept = [MutableArray array]; MutableSet<String *> *seen = [MutableSet set];
+    for (String *x in names) { String *own = [x componentsSeparatedByString:@" "][0]; if (![gone containsObject:own] && ![seen containsObject:own]) { [seen addObject:own]; [kept addObject:x]; } }
+    if (kept.count > 0) { [self.enums addObject:[String stringWithFormat:@"enum { %@ };", [kept componentsJoinedByString:@", "]]]; }
+}
+- (void)take:(Json *)d { if ([[CHeader text:d of:@"kind"] isEqualToString:@"EnumDecl"]) { [self numbers:d]; } else { [self function:d]; } }
+- (void)structure:(Json *)d
+{
+    StructOfC *s = [[StructOfC alloc] init]; String *name = [CHeader text:d of:@"name"]; s.tag = [String stringWithFormat:@"%@ %@", [CHeader text:d of:@"tagUsed"], name];
+    for (Json *c in [CHeader inside:d]) {
+        String *kind = [CHeader text:c of:@"kind"]; Json *t = [c of:@"type"];
+        if ([kind isEqualToString:@"PackedAttr"] || [kind isEqualToString:@"AlignedAttr"] || [kind isEqualToString:@"MaxFieldAlignmentAttr"]) { s.why = @"it says itself how it lies in memory"; }
+        if (![kind isEqualToString:@"FieldDecl"] || !t) { continue; }
+        String *own = [CHeader text:c of:@"name"]; if (own.length == 0) { s.why = @"a field has no name"; }
+        if ([CHeader is:c said:@"isBitfield"]) { s.why = [String stringWithFormat:@"`%@` is some bits of a number", own]; }
+        for (Json *a in [CHeader inside:c]) { if ([[CHeader text:a of:@"kind"] isEqualToString:@"AlignedAttr"]) { s.why = [String stringWithFormat:@"`%@` says itself where it lies", own]; } }
+        [s.names addObject:own]; [s.types addObject:[CHeader text:t of:@"qualType"]];
+    }
+    if (s.names.count == 0) { s.why = @"there is nothing in it"; }
+    [self.structs addObject:s];
+    if (name.length == 0) { self.nameless = s; self.namelessId = [CHeader text:d of:@"id"]; return; }
+    [self.known set:s.tag to:self.structs.count];
+}
+- (void)nameBy:(Json *)d
+{
+    StructOfC *s = self.nameless; if (!s) { return; }
+    for (Json *c in [CHeader inside:d]) {
+        Json *own = [c of:@"ownedTagDecl"]; if (!own) { own = [c of:@"decl"]; } if (!own) { continue; }
+        if (![[CHeader text:own of:@"id"] isEqualToString:self.namelessId] || ![s.tag isEqualToString:@"struct "]) { continue; }
+        s.tag = [s.tag stringByAppendingString:[CHeader text:d of:@"name"]];
+        for (UInteger i = 0; i < self.structs.count; i++) { if (self.structs[i] == s) { [self.known set:s.tag to:i + 1]; } }
+    }
+    self.nameless = nil;
+}
+- (StructOfC *)structOf:(String *)tag { UInteger k = [self.known of:tag]; return k > 0 ? self.structs[k - 1] : nil; }
+- (String *)through:(String *)type
+{
+    String *base = type; UInteger rounds = 0;
+    while (rounds < 32) {
+        rounds += 1; for (String *w in @[@"const ", @"volatile "]) { if ([base hasPrefix:w]) { base = [base substringFromIndex:w.length]; } }
+        if ([CHeader number:base].length > 0) { return base; }
+        String *next = [self meaning:base]; if (next.length == 0 || [next isEqualToString:base]) { return base; }
+        base = next;
+    }
+    return base;
+}
++ (UInteger)many:(String *)type
+{
+    UInteger open = 0; while (open < type.length) { if (type[open] == '[') { break; } open += 1; }
+    if (open + 2 > type.length || ![type hasSuffix:@"]"]) { return 0; }
+    Result<Integer> *n = [[type substringWithRange:MakeRange(open + 1, type.length - open - 2)] parseInteger]; if (!n.ok) { return 0; }
+    return n.value > 0 ? (UInteger)n.value : 0;
+}
++ (String *)element:(String *)type
+{
+    UInteger open = 0; while (open < type.length) { if (type[open] == '[') { break; } open += 1; }
+    return [[type substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet];
+}
+- (String *)hides:(String *)tag
+{
+    StructOfC *s = [self structOf:tag]; if (!s) { return @"what is in it is not known"; }
+    if (s.why.length > 0) { return s.why; }
+    for (UInteger i = 0; i < s.types.count; i++) {
+        String *type = s.types[i]; UInteger many = [CHeader many:type]; String *of = type;
+        if (many > 0) { of = [CHeader element:type]; }
+        of = [self through:of]; if (many > 16) { return [String stringWithFormat:@"`%@` has more than 16 elements", s.names[i]]; }
+        if ([CHeader number:of].length > 0) { continue; }
+        if (many == 0 && [of hasPrefix:@"struct "] && ![of hasSuffix:@"*"]) { String *why = [self hides:of]; if (why.length == 0) { continue; } return why; }
+        return [String stringWithFormat:@"`%@` is a `%@`", s.names[i], type];
+    }
+    return @"";
+}
+- (void)use:(String *)tag
+{
+    if ([self.used containsObject:tag]) { return; }
+    StructOfC *s = [self structOf:tag]; if (!s) { return; }
+    for (String *t in s.types) { String *of = [self through:t]; if ([of hasPrefix:@"struct "] && ![of hasSuffix:@"*"]) { [self use:of]; } }
+    String *own = [self nameOf:tag]; String *name = own; UInteger n = 2; if ([Names isCore:own] || [own isEqualToString:@"Range"]) { own = [own stringByAppendingString:@"OfC"]; name = own; }
+    while ([self.usedAs containsObject:name]) { name = [String stringWithFormat:@"%@%zu", own, n]; n += 1; }
+    [self.used addObject:tag]; [self.usedAs addObject:name];
+}
+- (String *)calledHere:(String *)tag { for (UInteger i = 0; i < self.used.count; i++) { if ([self.used[i] isEqualToString:tag]) { return self.usedAs[i]; } } return @""; }
+- (String *)structText:(String *)tag
+{
+    MutableString *out = [MutableString string]; StructOfC *s = [self structOf:tag]; if (!s) { return @""; }
+    [out appendString:@"typedef struct { "]; MutableArray<String *> *names = [MutableArray array];
+    for (UInteger i = 0; i < s.names.count; i++) {
+        String *own = [CHeader plain:s.names[i]]; String *x = own; UInteger n = 2; while ([names containsObject:x]) { x = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } [names addObject:x];
+        UInteger many = [CHeader many:s.types[i]]; String *of = many > 0 ? [CHeader element:s.types[i]] : s.types[i];
+        of = [self through:of]; String *number = [CHeader number:of]; if (number.length == 0) { number = [self typeHere:(TypeOfC){.kind = RecordOfC, .name = of, .isConst = NO}]; number = [number substringToIndex:number.length - 2]; }
+        [out appendFormat:@"%@ %@", number, x]; if (many > 0) { [out appendFormat:@"[%zu]", many]; } [out appendString:@"; "];
+    }
+    [out appendFormat:@"} %@;", [self calledHere:tag]]; return [out copy];
+}
++ (BOOL)counts:(FunctionOfC *)f
+{
+    for (ParamOfC p in f.params) {
+        if (p.type.kind != NumberOfC || [p.type.name isEqualToString:@"float"] || [p.type.name isEqualToString:@"double"] || [p.type.name isEqualToString:@"BOOL"]) { continue; }
+        if ([CHeader has:p.name word:@[@"n", @"count", @"length", @"len", @"num", @"number", @"size", @"sz", @"capacity", @"cap", @"max"]] || (p.name.length > 1 && p.name[0] == 'n')) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isSeveral:(String *)name
+{
+    if (name.length < 3 || ![name hasSuffix:@"s"]) { return NO; }
+    for (String *end in @[@"ss", @"us", @"is", @"os"]) { if ([name hasSuffix:end]) { return NO; } }
+    return YES;
+}
+- (void)numbers:(Json *)d
+{
+    Int64 next = 0; MutableArray<String *> *names = [MutableArray array];
+    for (Json *c in [CHeader inside:d]) {
+        if (![[CHeader text:c of:@"kind"] isEqualToString:@"EnumConstantDecl"]) { continue; }
+        for (Json *e in [CHeader inside:c]) { String *v = [CHeader text:e of:@"value"]; if (v.length > 0) { Result<Integer> *n = [v parseInteger]; if (n.ok) { next = n.value; } } }
+        if (next < INT_MIN || next > INT_MAX) { return; }
+        [names addObject:[String stringWithFormat:@"%@ = %lld", [CHeader text:c of:@"name"], next]]; next += 1;
+    }
+    if (names.count > 0) { [self.enums addObject:[String stringWithFormat:@"enum { %@ };", [names componentsJoinedByString:@", "]]]; }
+}
++ (void)words:(Json *)d into:(MutableArray<String *> *)out
+{
+    String *kind = [CHeader text:d of:@"kind"];
+    if ([kind isEqualToString:@"TextComment"]) {
+        // without the `*` that begins each line in C
+        for (String *w in [[CHeader text:d of:@"text"] componentsSeparatedByString:@" "]) { String *s = [w stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet]; if (s.length > 0 && ![s isEqualToString:@"*"] && ![s isEqualToString:@"**"]) { [out addObject:s]; } }
+        return;
+    }
+    if (![kind hasSuffix:@"Comment"]) { return; }
+    for (Json *c in [CHeader inside:d]) { [CHeader words:c into:out]; }
+}
+- (void)function:(Json *)d
+{
+    FunctionOfC *f = [[FunctionOfC alloc] init]; f.name = [CHeader text:d of:@"name"];
+    for (FunctionOfC *o in self.all) { if ([o.name isEqualToString:f.name]) { return; } }
+    if ([CHeader is:d said:@"variadic"]) { f.why = @"it takes any number of arguments (`...`)"; }
+    if ([[CHeader text:d of:@"storageClass"] isEqualToString:@"static"] || [CHeader is:d said:@"inline"]) { f.why = @"it is only in the header, and in no library"; }
+    Json *type = [d of:@"type"]; String *said = type ? [CHeader text:type of:@"qualType"] : @"";
+    // `double (const double *, size_t)`
+    UInteger open = 0; while (open < said.length) { if (said[open] == '(') { break; } open += 1; }
+    TypeOfC gives = [self type:[[said substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet] isGiven:YES]; f.gives = gives.kind; f.givesName = gives.name;
+    if (gives.kind == OtherOfC && [self.texts containsObject:f.name] && [gives.name containsString:@"`const unsigned char *`"]) { f.gives = TextOfC; f.givesName = @"String *"; }
+    if (gives.kind == ObjectOfC && gives.isConst) { f.gives = OtherOfC; f.givesName = @"what it gives is not to be closed"; }
+    MutableArray<String *> *about = [MutableArray array];
+        for (Json *c in [CHeader inside:d]) {
+            String *kind = [CHeader text:c of:@"kind"]; if ([kind isEqualToString:@"FullComment"]) { [CHeader words:c into:about]; }
+            if (![kind isEqualToString:@"ParmVarDecl"]) { continue; }
+            ParamOfC p = [ParamOfC new]; p.name = [CHeader text:c of:@"name"]; p.type = [self typeOf:c]; if (p.name.length == 0) { p.name = [String stringWithFormat:@"a%zu", f.params.count + 1]; }
+            [f.params addObject:p];
+        }
+    f.about = [about componentsJoinedByString:@" "]; [self.all addObject:f];
+}
++ (MutableArray<String *> *)parts:(String *)name
+{
+    MutableArray<String *> *out = [MutableArray array]; UInteger start = 0;
+    for (UInteger i = 0; i <= name.length; i++) {
+        BOOL isEnd = i == name.length; BOOL isGap = NO; BOOL isLarge = NO;
+        if (!isEnd) { isGap = name[i] == '_'; if (i > 0) { isLarge = name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] >= 'a' && name[i - 1] <= 'z'; } }
+        if (!isEnd && !isGap && !isLarge) { continue; }
+        if (i > start) { [out addObject:[name substringWithRange:MakeRange(start, i - start)]]; }
+        start = isGap ? i + 1 : i;
+    }
+    return out;
+}
++ (BOOL)has:(String *)name word:(Array<String *> *)words { for (String *p in [CHeader parts:name]) { if ([words containsObject:p.lowercaseString]) { return YES; } } return NO; }
++ (String *)camel:(String *)name isType:(BOOL)isType
+{
+    MutableString *s = [MutableString string]; BOOL isFirst = YES;
+    for (String *p in [CHeader parts:name]) {
+        String *low = p.lowercaseString; BOOL isSmall = isFirst && !isType; isFirst = NO;
+        if (isSmall) { [s appendString:low]; } else { [s appendString:[low substringToIndex:1].uppercaseString]; [s appendString:[low substringFromIndex:1]]; }
+    }
+    return [s copy];
+}
++ (String *)plain:(String *)name
+{
+    String *s = [CHeader camel:name isType:NO]; if (s.length == 0) { return @"value"; }
+    BOOL isTaken = [@[@"in", @"id", @"self", @"int", @"float", @"double", @"for", @"if", @"else", @"while", @"do", @"switch", @"case", @"default", @"return", @"break", @"continue", @"const", @"enum", @"typedef", @"auto", @"static", @"struct", @"new", @"copy", @"init", @"alloc", @"dealloc", @"nil", @"void", @"restrict"] containsObject:s];
+    return isTaken || (s[0] >= '0' && s[0] <= '9') ? [@"the" stringByAppendingString:[CHeader camel:name isType:YES]] : s;
+}
+- (String *)bare:(String *)name { return [name hasPrefix:self.prefix] && name.length > self.prefix.length ? [name substringFromIndex:self.prefix.length] : name; }
+- (String *)nameOf:(String *)tag
+{
+    String *s = [tag substringFromIndex:7];
+    for (String *end in @[@"_s", @"_t", @"_tag"]) { if ([s hasSuffix:end] && s.length > end.length) { s = [s substringToIndex:s.length - end.length]; break; } }
+    return [CHeader camel:s isType:YES];
+}
+- (FunctionOfC *)closerOf:(String *)tag
+{
+    FunctionOfC *found = nil;
+    for (FunctionOfC *f in self.all) {
+        if (f.params.count != 1 || f.why.length > 0 || (f.gives != NothingOfC && f.gives != NumberOfC)) { continue; }
+        if (f.params[0].type.kind != ObjectOfC || ![f.params[0].type.name isEqualToString:tag]) { continue; }
+        if (![CHeader has:f.name word:@[@"close", @"free", @"destroy", @"delete", @"release", @"finalize", @"finish", @"dispose", @"unref"]]) { continue; }
+        // the plain one: `sqlite3_close` and not `sqlite3_close_v2`
+        if (!found) { found = f; } else if (f.name.length < found.name.length) { found = f; }
+    }
+    return found;
+}
++ (UInteger)lengthOf:(UInteger)k in:(FunctionOfC *)f
+{
+    BOOL isOfBytes = [f.params[k].type.name isEqualToString:@"Byte"]; UInteger none = f.params.count;
+    for (UInteger j in @[k + 1, k == 0 ? none : k - 1]) {
+        if (j >= none) { continue; }
+        ParamOfC p = f.params[j]; if (p.type.kind != NumberOfC || ![p.type.name isEqualToString:@"UInteger"]) { continue; }
+        if ([@[@"n", @"len"] containsObject:p.name] || [CHeader has:p.name word:@[@"count", @"length", @"len", @"num", @"n"]] || (isOfBytes && [CHeader has:p.name word:@[@"size", @"bytes", @"nbytes", @"sz"]])) { return j; }
+    }
+    return none;
+}
+/// `void *` and `int` of `int (*)(void *, int)`
+- (Array<String *> *)givenTo:(String *)calls
+{
+    MutableArray<String *> *out = [MutableArray array]; UInteger at = 0; while (at + 1 < calls.length) { if (calls[at] == ')' && calls[at + 1] == '(') { break; } at += 1; }
+    if (at + 3 > calls.length) { return out; }
+    String *list = [calls substringWithRange:MakeRange(at + 2, calls.length - at - 3)]; if ([list isEqualToString:@"void"]) { return out; }
+    for (String *p in [list componentsSeparatedByString:@", "]) { [out addObject:p]; }
+    return out;
+}
+- (BOOL)isContext:(UInteger)k of:(FunctionOfC *)f
+{
+    if (k == 0 || ![self.during containsObject:f.name] || ![f.params[k].type.name isEqualToString:@"Byte"] || f.params[k].type.kind != ArrayOfC || f.params[k].type.isConst) { return NO; }
+    String *calls = f.params[k - 1].type.calls; if (calls.length == 0) { return NO; }
+    Array<String *> *given = [self givenTo:calls]; if (given.count == 0) { return NO; }
+    return [given[0] isEqualToString:@"void *"];
+}
+- (String *)blockFor:(UInteger)k of:(FunctionOfC *)f
+{
+    String *calls = f.params[k].type.calls; if (calls.length == 0 || ![self.during containsObject:f.name]) { return @""; }
+    UInteger open = 0; while (open < calls.length) { if (calls[open] == '(') { break; } open += 1; }
+    TypeOfC gives = [self type:[[calls substringToIndex:open] stringByTrimmingCharactersInSet:CharacterSet.whitespaceCharacterSet] isGiven:YES]; if (gives.kind != NothingOfC && gives.kind != NumberOfC) { return @""; }
+    MutableArray<String *> *out = [MutableArray array]; Array<String *> *given = [self givenTo:calls]; BOOL hasContext = k + 1 < f.params.count; if (hasContext) { hasContext = [self isContext:k + 1 of:f]; }
+    for (UInteger i = hasContext ? 1 : 0; i < given.count; i++) {
+        TypeOfC t = [self type:given[i] isGiven:NO]; if (t.kind != NumberOfC && t.kind != TextOfC) { return @""; }
+        [out addObject:[String stringWithFormat:@"%@%@a%zu", t.name, t.kind == TextOfC ? @"" : @" ", out.count + 1]];
+    }
+    return [String stringWithFormat:@"NS_NOESCAPE %@ (^)(%@)", gives.name, [out componentsJoinedByString:@", "]];
+}
+- (String *)reason:(FunctionOfC *)f
+{
+    if (f.why.length > 0) { return f.why; }
+    if (f.gives == OtherOfC || f.gives == AddressOfC) { return f.givesName; }
+    BOOL takesNull = [self.nulls containsObject:f.name];
+    Array<String *> *makes = @[@"open", @"create", @"new", @"init", @"alloc", @"make", @"dup", @"copy", @"clone", @"load", @"compile", @"prepare", @"start", @"parse"];
+    if (f.gives == ObjectOfC) {
+        if (![self closerOf:f.givesName]) { return [String stringWithFormat:@"nothing here closes a `%@`", f.givesName]; }
+        if (![CHeader has:f.name word:makes]) { return [String stringWithFormat:@"it does not say whether the `%@` that it gives is to be closed", f.givesName]; }
+    }
+    for (UInteger k = 0; k < f.params.count; k++) {
+        ParamOfC p = f.params[k];
+        if ([self isContext:k of:f]) { continue; }
+        if (p.type.calls.length > 0 && [self.during containsObject:f.name]) { if ([self blockFor:k of:f].length > 0) { continue; } return [String stringWithFormat:@"no block here can be `%@`", p.type.calls]; }
+        if (p.type.kind == OtherOfC || (p.type.kind == AddressOfC && !takesNull)) { return p.type.name; }
+        if (p.type.kind == ObjectOfC || p.type.kind == PlaceOfC) {
+            FunctionOfC *closer = [self closerOf:p.type.name];
+            if (!closer) { return [String stringWithFormat:@"nothing here closes a `%@`", p.type.name]; }
+            if (p.type.kind == PlaceOfC && ![CHeader has:f.name word:makes]) { return [String stringWithFormat:@"it does not say whether the `%@` that it gives is to be closed", p.type.name]; }
+            if (f != closer && [CHeader has:f.name word:@[@"close", @"free", @"destroy", @"delete", @"release", @"finalize", @"dispose", @"unref"]]) { return [String stringWithFormat:@"`%@` closes a `%@` already, and it would be closed twice", closer.name, p.type.name]; }
+        }
+        if (p.type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count && ([CHeader counts:f] || [CHeader isSeveral:p.name])) { return [String stringWithFormat:@"it does not say whether `%@` is one `%@` or several", p.name, p.type.name]; }
+        if (p.type.kind == ArrayOfC) {
+            UInteger j = [CHeader lengthOf:k in:f];
+            if (j == f.params.count && !takesNull) { return [String stringWithFormat:@"it does not say how long `%@` is", p.name]; }
+        }
+    }
+    return @"";
+}
+- (String *)typeHere:(TypeOfC)t
+{
+    switch (t.kind) {
+        case ArrayOfC: return [String stringWithFormat:@"%@%@ *", t.isConst ? @"const " : @"", t.name];
+        case RecordOfC: [self use:t.name]; return [String stringWithFormat:@"%@%@ *", t.isConst ? @"const " : @"", [self calledHere:t.name]];
+        case ObjectOfC: return [[self nameOf:t.name] stringByAppendingString:@" *"];
+        case PlaceOfC: return [[self nameOf:t.name] stringByAppendingString:@" **"];
+        default: return t.name;
+    }
+}
+- (void)write:(FunctionOfC *)f of:(String *)tag into:(MutableString *)out
+{
+    BOOL isMethod = tag.length > 0; BOOL closes = NO; FunctionOfC *closer = isMethod ? [self closerOf:tag] : nil; if (closer) { closes = closer == f; }
+    if (f.about.length > 0) {
+        // a letter may be several bytes
+        UInteger n = MIN(f.about.length, 200); while (n < f.about.length && n > 0) { if ((f.about[n] & 0xC0) != 0x80) { break; } n -= 1; }
+        [out appendFormat:@"/// %@%@\n", [f.about substringToIndex:n], n < f.about.length ? @" …" : @""];
+    }
+    MutableArray<String *> *names = [MutableArray array];
+    for (ParamOfC p in f.params) { String *x = [CHeader plain:p.name]; UInteger n = 2; String *own = x; while ([names containsObject:x]) { x = [String stringWithFormat:@"%@%zu", own, n]; n += 1; } [names addObject:x]; }
+    MutableArray<String *> *bounds = [MutableArray array];
+    for (UInteger k = 0; k < f.params.count; k++) { if ((f.params[k].type.kind == ArrayOfC || f.params[k].type.kind == RecordOfC) && [CHeader lengthOf:k in:f] < f.params.count) { [bounds addObject:[String stringWithFormat:@"%@: %@", names[k], names[[CHeader lengthOf:k in:f]]]]; } }
+    if (self.link.length > 0) { [out appendFormat:@"@link(\"%@\")\n", self.link]; self.link = @""; }
+    [out appendFormat:@"@symbol(\"%@\")\n", f.name];
+    if (bounds.count > 0) { [out appendFormat:@"// guessed by the names, as C does not say it\n@bounds(%@)\n", [bounds componentsJoinedByString:@", "]]; }
+    for (UInteger k = 0; k < f.params.count; k++) { if (f.params[k].type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count) { [out appendFormat:@"// guessed: `%@` is one struct and no array, as C does not say it\n", names[k]]; } }
+    if ([self.nulls containsObject:f.name]) { [out appendString:@"// a `UInteger` that ends in `OrNull` is an address that has no type here: give 0, and nothing else\n"]; }
+    for (UInteger k = 1; k < f.params.count; k++) { if ([self isContext:k of:f]) { [out appendFormat:@"@context(%@)\n", names[k - 1]]; } }
+    if (closes) { [out appendString:@"- (void)dealloc;\n\n"]; return; }
+    TypeOfC g = [TypeOfC new]; g.kind = f.gives; g.name = f.givesName; MutableString *s = [MutableString string]; MutableString *selector = [MutableString string];
+    String *first = [CHeader plain:[self bare:f.name]]; [s appendFormat:@"%@ (%@)%@", isMethod ? @"-" : @"+", [self typeHere:g], first]; [selector appendFormat:@"%@ %@", tag, first];
+    for (UInteger k = isMethod ? 1 : 0; k < f.params.count; k++) {
+        if ([self isContext:k of:f]) { continue; }
+        String *block = [self blockFor:k of:f]; BOOL isFirst = k == (isMethod ? 1 : 0); if (!isFirst) { [s appendFormat:@" %@", names[k]]; [selector appendString:names[k]]; }
+        if (block.length > 0) { [s appendFormat:@":(%@)%@", block, names[k]]; [selector appendString:@":"]; continue; }
+        BOOL isNull = f.params[k].type.kind == AddressOfC || (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] == f.params.count); String *own = isNull ? [names[k] stringByAppendingString:@"OrNull"] : names[k];
+        [s appendFormat:@":(%@)%@", isNull ? @"UInteger" : [self typeHere:f.params[k].type], own]; [selector appendString:@":"];
+    }
+    String *is = [selector copy];
+    if ([self.taken containsObject:is]) { [self.left addObject:[String stringWithFormat:@"%@: another one has the same name here", f.name]]; return; }
+    [self.taken addObject:is]; [out appendFormat:@"%@;\n\n", [s copy]];
+}
+- (String *)written:(String *)command
+{
+    // what nearly all begin with, up to a `_`
+    String *most = @""; UInteger times = 0;
+    for (FunctionOfC *f in self.all) {
+        UInteger n = 0; while (n < f.name.length) { if (f.name[n] == '_') { break; } n += 1; }
+        if (n == 0 || n >= f.name.length) { continue; }
+        String *p = [f.name substringToIndex:n + 1]; UInteger k = 0; for (FunctionOfC *o in self.all) { if ([o.name hasPrefix:p]) { k += 1; } }
+        if (k > times) { times = k; most = p; }
+    }
+    self.prefix = times * 2 > self.all.count ? most : @"";
+    MutableArray<String *> *tags = [MutableArray array]; MutableDictionary<String *> *bodies = [MutableDictionary dictionary]; MutableString *free = [MutableString string]; UInteger made = 0;
+    for (FunctionOfC *f in self.all) {
+        String *why = [self reason:f]; if (why.length > 0) { [self.left addObject:[String stringWithFormat:@"%@: %@", f.name, why]]; continue; }
+        String *tag = @""; if (f.params.count > 0) { if (f.params[0].type.kind == ObjectOfC) { tag = f.params[0].type.name; } }
+        made += 1;
+        if (tag.length == 0) { [self write:f of:tag into:free]; continue; }
+        if (![tags containsObject:tag]) { [tags addObject:tag]; bodies[tag] = @""; }
+        MutableString *one = [MutableString string]; [self write:f of:tag into:one]; bodies[tag] = [bodies[tag] stringByAppendingString:[one copy]];
+    }
+    String *file = self.path.lastPathComponent; String *name = [CHeader camel:[file hasSuffix:@".h"] ? [file substringToIndex:file.length - 2] : file isType:YES];
+    for (String *t in tags) { if ([[self nameOf:t] isEqualToString:name]) { name = [name stringByAppendingString:@"Library"]; break; } }
+    if ([self.usedAs containsObject:name]) { name = [name stringByAppendingString:@"Library"]; }
+    MutableString *out = [MutableString string];
+    [out appendFormat:@"// Made by `%@`. Changes here will be lost.\n// %zu of the %zu functions of %@. Nothing can check what C does: look at the lines that say `guessed`.\n\n", command, made, self.all.count, file];
+    for (String *e in self.enums) { [out appendFormat:@"%@\n", e]; }
+    if (self.enums.count > 0) { [out appendString:@"\n"]; }
+    for (String *t in self.used) { [out appendFormat:@"/// `%@` of C\n%@\n\n", t, [self structText:t]]; }
+    for (String *t in tags) { [out appendFormat:@"/// `%@` of C. It is closed where the scope of its variable ends\n@interface %@ : CObject\n\n%@@end\n\n", t, [self nameOf:t], bodies[t]]; }
+    String *rest = [free copy]; if (rest.length > 0) { [out appendFormat:@"@interface %@ : CLibrary\n\n%@@end\n\n", name, rest]; }
+    if (self.left.count > 0) { [out appendString:@"// Left out:\n"]; for (String *l in self.left) { [out appendFormat:@"//     %@\n", l]; } }
+    return [out copy];
+}
+@end

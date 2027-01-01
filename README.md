@@ -129,6 +129,7 @@ How to build it from its sources, with the release before, is in [`selfhost/`](s
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
+| `wyvec bind f.h --link f -o F.wyv` | Writes the [interfaces](docs/language.md#from-a-header) for the functions of a header of C |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
 | `wyvec clangd [folder]` | Sets up VS Code, Neovim and other editors that use clangd: [Editors](docs/editors.md) |
 | `wyvec add address` | Adds a package to `Package.wyv` |

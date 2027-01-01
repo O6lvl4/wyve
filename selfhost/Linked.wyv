@@ -22,6 +22,8 @@ typedef enum { FunctionCall, KernelCall, ForeignCall, SystemCall } CallKind;
 @property BOOL isCallable;
 /// `nil` if it is something else
 @property (strong) Fun *made;
+/// The structs that a function of C gets by their place. One of ours has them in `made`
+@property (strong) MutableArray<Fields *> *records;
 - (instancetype)init;
 + (Callable *)function:(Fun *)f symbol:(String *)symbol;
 + (Callable *)kernel:(Kernel *)k symbol:(String *)symbol;
@@ -48,7 +50,7 @@ typedef enum { FunctionCall, KernelCall, ForeignCall, SystemCall } CallKind;
 @implementation Callable
 - (instancetype)init
 {
-    self.symbol = @""; self.selector = @""; self.params = [MutableArray array]; self.bounds = [MutableArray array]; self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.isCallable = YES;
+    self.symbol = @""; self.selector = @""; self.params = [MutableArray array]; self.bounds = [MutableArray array]; self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.records = [MutableArray array]; self.isCallable = YES;
     return self;
 }
 + (Callable *)function:(Fun *)f symbol:(String *)symbol

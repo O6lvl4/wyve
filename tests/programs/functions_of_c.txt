@@ -32,7 +32,7 @@ error: a function of C has no `self`: write `f` with `+`
 @end
 int main(void) { return 0; }
 -- gives
-unsupported: passing `s` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `s` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:3
 == check 3 a.wyv
 @interface POSIX : CLibrary
@@ -112,3 +112,71 @@ error: what `POSIX` does is up to C, so it has no @implementation
 -- gives
 error: @symbol is for the functions of C, in an `@interface` on `CLibrary` or `CObject`
   --> @/a.wyv:3
+== check 3 a.wyv
+@interface L : CLibrary
+@symbol("f")
++ (void)f:(void (^)(int x))b;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: a block that C may call later: if it calls `b` only before `f:` returns, say so with `(NS_NOESCAPE …)b`. Anything else is not implemented yet
+  --> @/a.wyv:3
+== check 1 a.wyv
+@interface L : CLibrary
+@symbol("f")
+@context(c)
++ (void)f:(NS_NOESCAPE void (^)(int x))b;
+@end
+int main(void) { return 0; }
+-- gives
+error: @context names `c`, which is no block that this takes
+  --> @/a.wyv:4
+== check 1 a.wyv
+@interface L : CLibrary
+@symbol("f")
++ (void)f:(NS_NOESCAPE int)b;
+@end
+int main(void) { return 0; }
+-- gives
+error: `NS_NOESCAPE` is for a block: it is called before the function returns, and not later
+  --> @/a.wyv:3
+== check 3 a.wyv
+typedef struct { int n; } P;
+@interface L : CLibrary
+@symbol("f")
++ (void)f:(NS_NOESCAPE void (^)(P x))b;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: a block that C calls and that gets a `P`, other than numbers and strings, is not implemented yet
+  --> @/a.wyv:4
+== check 1 a.wyv
+@interface L : CLibrary
+@symbol("f")
++ (void)f:(NS_NOESCAPE void (^)(int x))b;
+@end
+int main(void) { int k = 1; [L f:^(int x) { Log(@"%d", x + k); }]; return 0; }
+-- gives
+error: C cannot hand on what this block uses from outside, `k`: a function that takes a `void *` for that right behind the block says `@context(b)`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface A
+@context(b)
++ (void)f:(void (^)(int x))b;
+@end
+@implementation A
++ (void)f:(void (^)(int x))b { b(1); }
+@end
+-- gives
+error: @context is for the functions of C, in an `@interface` on `CLibrary` or `CObject`
+  --> @/a.wyv:3
+== run 0 a.wyv
+@interface A
++ (void)f:(NS_NOESCAPE void (^)(int x))b;
+@end
+@implementation A
++ (void)f:(NS_NOESCAPE void (^)(int x))b { b(1); }
+@end
+int main(void) { [A f:^(int x) { Log(@"%d", x); }]; return 0; }
+-- gives
+1

@@ -173,7 +173,7 @@
     }
     if (!b) { return NO; }
     if (b.why.length > 0) { Log(@"not written in Wyve yet: %@", b.why); return NO; }
-    if (t.isImproved) { @autoreleasepool { [b improve:t.how]; } }
+    if (t.isImproved) { @autoreleasepool { [b improve:t]; } }
     Pieces *all = [b pieces:t sources:self.sources file:isTest ? @"program.wyv" : self.path];
     for (UInteger i = 0; i < all.all.count; i++) {
         @autoreleasepool {
