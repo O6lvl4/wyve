@@ -794,7 +794,7 @@
     if ([names containsObject:i]) { return nil; }
     [names addObject:i]; MutableArray<Val *> *still = [MutableArray array]; MutableArray<Code *> *all = [Swept heldIn:given set:names into:still]; [names removeLastObject];
     MutableArray<String *> *from = [MutableArray array]; MutableArray<String *> *known = [MutableArray array]; [Swept brought:all known:known set:names into:from];
-    Sweep *w = [Sweeping sweep:i set:set signs:signs pairs:pairs]; w.raised = [Swept raised:still];
+    Sweep *w = [Sweeping sweep:i set:set signs:signs pairs:pairs]; w.raised = [Swept raised:still]; if (f) { w.isForApple = f.isForApple; }
     [Sweeping find:w totalsIn:all brought:from];
     UInteger most = [Sweeping most:w.totals in:all];
     if (![w rests:h] || most > 4) { return nil; }

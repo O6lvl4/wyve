@@ -468,6 +468,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 @property BOOL pairs;
 /// Is it in a branch?
 @property BOOL inside;
+@property BOOL isForApple;
 /// Of these only the most, or only the least, is looked for, and nothing in the loop reads them
 @property (strong) MutableArray<String *> *sought;
 /// How many notes it takes, and which
@@ -1070,8 +1071,9 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     Learnt *then = self.spans; self.spans = known; MutableArray<Code *> *b = [self body:c.otherwise brought:brought];
     if (!b) { return nil; }
     [then join:self.spans]; self.spans = then; self.inside = was;
-    // A sum has a way of its own, which was faster on four of five servers: 1.35 to 1.74 of C on a Neoverse-V3 so
-    if (!was && b.count == 0 && ([Sweep looksFor:c.body] || [Sweep readsBytes:c.body]) && [self reads:c.body besides:c.values[0]]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
+    // A sum of wider numbers was slower so on servers, where they can be read in some places only: 1.35 to 1.74 of C on a Neoverse-V3. So was one of bytes on Arm,
+    // and on x86 it took 0.03 to 0.9
+    if (!was && b.count == 0 && (self.isForApple || [Sweep looksFor:c.body] || (!self.pairs && [Sweep readsBytes:c.body])) && [self reads:c.body besides:c.values[0]]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept when:test then:a otherwise:b]];
     return out;
 }
