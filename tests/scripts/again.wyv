@@ -19,15 +19,28 @@ const UInteger mostInCircles = 2000;
 /// The program with what it prints worked into a number, as a method, and a `main` that asks for it that many times
 /// `alone`: without a pool but the one around each round. Then objects may be let go in another way, as nothing in a pool can be seen from outside
 + (String *)rounds:(UInteger)rounds of:(String *)text alone:(BOOL)isAlone;
+/// Where the `)` is that closes what stands before `text`. What is in `"…"` is not looked at
++ (UInteger)endOf:(String *)text;
 @end
 @implementation Again
++ (UInteger)endOf:(String *)text
+{
+    int deep = 0; BOOL isText = NO; BOOL isPassed = NO;
+    for (UInteger i = 0; i < text.length; i++) {
+        int c = (int)[text characterAtIndex:i];
+        if (isPassed) { isPassed = NO; continue; }
+        if (isText) { if (c == '\\') { isPassed = YES; } else if (c == '"') { isText = NO; } continue; }
+        if (c == '"') { isText = YES; } else if (c == '(') { deep += 1; } else if (c == ')') { if (deep == 0) { return i; } deep -= 1; }
+    }
+    return text.length - 1;
+}
 + (String *)rounds:(UInteger)rounds of:(String *)text alone:(BOOL)isAlone
 {
     MutableString *s = [MutableString string]; Array<String *> *parts = [text componentsSeparatedByString:@"Log("];
     for (UInteger i = 0; i < parts.count; i++) {
         String *p = parts[i]; if (i == 0) { [s appendString:p]; continue; }
-        [s appendString:@"said = [Sum of:said with:[String stringWithFormat:"]; BOOL isEnd = NO; Array<String *> *ends = [p componentsSeparatedByString:@");"];
-        for (UInteger k = 0; k < ends.count; k++) { if (k > 0) { [s appendString:isEnd ? @");" : @"]];"]; isEnd = YES; } [s appendString:ends[k]]; }
+        // up to the `)` of its own, which may come after a block with statements in it
+        UInteger end = [Again endOf:p]; [s appendFormat:@"said = [Sum of:said with:[String stringWithFormat:%@]]%@", [p substringToIndex:end], [p substringFromIndex:end + 1]];
     }
     String *t = [s stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:@"@interface Sum\n+ (UInt64)of:(UInt64)h with:(String *)s;\n+ (UInt64)go;\n@end\n@implementation Sum\n+ (UInt64)of:(UInt64)h with:(String *)s\n{\n    UInt64 n = h; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (UInt64)[s characterAtIndex:i] + 1) % 1000000007; } return n;\n}\n+ (UInt64)go\n{\n    UInt64 said = 7; {"];
     t = [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} return said;\n}\n@end"];
@@ -55,5 +68,8 @@ int main(void)
         if (kept.length > 0) { [Shell run:[String stringWithFormat:@"mkdir -p %@ && cp %@/a.wyv %@/%zu.wyv", [Shell quoted:kept], at, [Shell quoted:kept], k]]; }
     } }
     [Shell remove:folder];
-    Log(@"%zu programs from seed %zu, %zu rounds of each: %zu fine, %zu wrong, %zu refused by wyvec", count, seed, rounds, fine, wrong, refused); return wrong == 0 ? 0 : 1;
+    Log(@"%zu programs from seed %zu, %zu rounds of each: %zu fine, %zu wrong, %zu refused by wyvec", count, seed, rounds, fine, wrong, refused);
+    // a test that runs nothing would say that all is well
+    if (refused * 10 > count) { Log(@"more than one of ten is refused: too little was looked at"); return 1; }
+    return wrong == 0 ? 0 : 1;
 }
