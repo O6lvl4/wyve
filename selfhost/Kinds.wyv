@@ -347,6 +347,14 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = ((n > 134217728 ? 134217728 : n) + 3) / 4; if (k * %llu > 8) { [Wyve$Heap grow:list size:k * %llu]; [Wyve$Heap writeUInt64:k * 4 at:list offset:24]; %@ } return list;", self.size, self.size, said]];
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(%@)e", of]];
     [does addObject:[String stringWithFormat:@"%@ %@", there, [self writing:@"i"]]];
+    [heads addObject:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i swap:(Wyve$UInt64)j"];
+    if (hasTexts) {
+        // strings go along as they are, word by word
+        String *swaps = [String stringWithFormat:@"for (Wyve$UInt64 k = 0; k < %llu; k++) { Wyve$UInt64 a = [Wyve$Heap readUInt64:all offset:(i * %llu + k) * 8]; [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:(j * %llu + k) * 8] at:all offset:(i * %llu + k) * 8]; [Wyve$Heap writeUInt64:a at:all offset:(j * %llu + k) * 8]; }", words, words, words, words, words];
+        [does addObject:[String stringWithFormat:@"%@ if (j >= %@) { [Wyve$Heap stop:0]; } %@", there, count, swaps]];
+    } else {
+        [does addObject:[String stringWithFormat:@"%@ a = [%@ in:list at:i]; [%@ in:list at:i put:[%@ in:list at:j]]; [%@ in:list at:j put:a];", of, whose, whose, whose, whose]];
+    }
     [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(%@)e", of]];
     if (hasTexts) {
         // strings go along as they are, word by word

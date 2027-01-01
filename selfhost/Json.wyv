@@ -36,6 +36,8 @@ typedef enum { WordJson, TextJson, ListJson, ObjectJson } JsonKind;
 - (Json *)wrong:(String *)what;
 - (String *)string;
 - (Json *)value;
+/// `count` bytes from there on, one by one: an older compiler copies the whole text before it takes a part of a property
+- (String *)part:(UInteger)from length:(UInteger)count;
 @end
 
 @implementation Json
@@ -91,6 +93,11 @@ typedef enum { WordJson, TextJson, ListJson, ObjectJson } JsonKind;
     while (self.at < self.text.length) { Byte c = self.text[self.at]; if (c != ' ' && c != '\n' && c != '\r' && c != '\t') { return; } self.at += 1; }
 }
 - (BOOL)took:(Byte)c { [self skip]; if (self.at < self.text.length) { if (self.text[self.at] == c) { self.at += 1; return YES; } } return NO; }
+- (String *)part:(UInteger)from length:(UInteger)count
+{
+    MutableArray<Byte> *all = [MutableArray array]; UInteger end = MIN(from + count, self.text.length); for (UInteger i = from; i < end; i++) { [all addObject:self.text[i]]; }
+    return [String stringWithBytes:all length:all.count];
+}
 /// After its first `"`
 - (String *)string
 {
@@ -98,11 +105,15 @@ typedef enum { WordJson, TextJson, ListJson, ObjectJson } JsonKind;
     while (self.at < self.text.length) {
         Byte c = self.text[self.at]; self.at += 1;
         if (c == '"') { return [s copy]; }
-        if (c != '\\') { UInteger k = self.at - 1; [s appendString:[self.text substringFrom:k length:1]]; continue; }
+        if (c != '\\') {
+            // all up to the next one that means something
+            UInteger from = self.at - 1; while (self.at < self.text.length) { Byte d = self.text[self.at]; if (d == '"' || d == '\\') { break; } self.at += 1; }
+            UInteger many = self.at - from; [s appendString:[self part:from length:many]]; continue;
+        }
         if (self.at == self.text.length) { break; }
         Byte e = self.text[self.at]; self.at += 1;
         if (e == 'n') { [s appendString:@"\n"]; } else if (e == 't') { [s appendString:@"\t"]; } else if (e == 'r') { [s appendString:@"\r"]; }
-        else if (e == '"' || e == '\\' || e == '/') { UInteger k = self.at - 1; [s appendString:[self.text substringFrom:k length:1]]; }
+        else if (e == '"' || e == '\\' || e == '/') { UInteger k = self.at - 1; [s appendString:[self part:k length:1]]; }
         else { [self wrong:@"an escape that is not read here"]; return @""; }
     }
     [self wrong:@"a string without an end"]; return @"";
@@ -133,6 +144,6 @@ typedef enum { WordJson, TextJson, ListJson, ObjectJson } JsonKind;
         self.at += 1;
     }
     if (self.at == from) { return [self wrong:@"expected a value"]; }
-    UInteger count = self.at - from; return [Json word:[self.text substringFrom:from length:count]];
+    UInteger count = self.at - from; return [Json word:[self part:from length:count]];
 }
 @end

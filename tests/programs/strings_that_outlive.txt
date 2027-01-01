@@ -1,0 +1,100 @@
+# A string or a Data stays what it is when the array that it was made of is changed, has another name, or is gone
+== run 0 a.wyv
+@interface Box : Object
+@property (strong) MutableArray<Byte> *bytes;
+@property (copy) String *text;
+@end
+@implementation Box
+@end
+@interface S
++ (String *)of:(UInteger)n with:(Byte)b;
++ (String *)held:(Box *)o;
++ (String *)pick:(UInteger)n;
++ (String *)same:(MutableArray<Byte> *)xs;
++ (String *)block:(UInteger)n;
++ (String *)inner:(UInteger)n;
++ (String *)deep:(UInteger)n;
+@end
+@implementation S
++ (String *)of:(UInteger)n with:(Byte)b
+{
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { t[i] = b; }
+    return [String stringWithBytes:t length:n];
+}
+// an object has the array too, and it is changed after the string was made
++ (String *)held:(Box *)o
+{
+    MutableArray<Byte> *t = [MutableArray array];
+    for (UInteger i = 0; i < 6; i++) { [t addObject:(Byte)(97 + i)]; }
+    o.bytes = t;
+    return [String stringWithBytes:t length:t.count];
+}
+// two names for one array
++ (String *)pick:(UInteger)n
+{
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { t[i] = 'a'; }
+    MutableArray<Byte> *u = t;
+    String *early = [String stringWithBytes:t length:n];
+    u[0] = 'b';
+    return [[String stringWithBytes:u length:n] stringByAppendingString:early];
+}
+// it belongs to the caller, who changes it afterwards
++ (String *)same:(MutableArray<Byte> *)xs { return [String stringWithBytes:xs length:xs.count]; }
++ (String *)block:(UInteger)n
+{
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:n];
+    void (^put)(UInteger, Byte) = ^(UInteger i, Byte b) { t[i] = b; };
+    for (UInteger i = 0; i < n; i++) { put(i, (Byte)(65 + i)); }
+    return [String stringWithBytes:t length:n];
+}
++ (String *)inner:(UInteger)n
+{
+        MutableArray<Byte> *t = [MutableArray arrayWithLength:n];
+        for (UInteger i = 0; i < n; i++) { t[i] = (Byte)(97 + i % 26); }
+        return [String stringWithBytes:t length:n];
+}
++ (String *)deep:(UInteger)n
+{
+    if (n == 0) { return [S of:2 with:'.']; }
+    String *less = [S deep:n - 1];
+    MutableArray<Byte> *t = [MutableArray arrayWithLength:less.length + 1];
+    for (UInteger i = 0; i < less.length; i++) { t[i] = less[i]; }
+    t[less.length] = (Byte)(48 + n);
+    return [String stringWithBytes:t length:t.count];
+}
+@end
+int main(void)
+{
+    Box *o = [[Box alloc] init];
+    String *a = [S held:o]; o.bytes[0] = 'Z'; [o.bytes addObject:'!'];
+    Log(@"%@ %@ %@ %@", a, [S pick:3], [S block:5], [S deep:4]);
+    MutableArray<Byte> *mine = [MutableArray arrayWithLength:3]; for (UInteger i = 0; i < 3; i++) { mine[i] = 'm'; }
+    String *b = [S same:mine]; mine[1] = 'n'; String *c = b; b = [S same:mine]; Log(@"%@ %@", b, c);
+    // what was there is overwritten by other strings of the same length
+    String *kept = [S inner:11]; for (UInteger k = 0; k < 4; k++) { @autoreleasepool { String *s = [S inner:10 + k]; o.text = s; } @autoreleasepool { String *x = [S of:40 with:'#']; if (x.length == 0) { return 1; } } }
+    String *more = [S of:40 with:'-']; Log(@"%@ %@ %zu", kept, o.text, more.length);
+    // the Data is gone before its letters are used, and before what was read from them
+    UInteger n = 6000; UInt32 sum = 0; UInt32 now = 0;
+        MutableArray<Byte> *bytes = [MutableArray arrayWithLength:n]; for (UInteger i = 0; i < n; i++) { bytes[i] = (Byte)(i * 31 & 255); sum += (UInt32)bytes[i]; }
+        String *letters = [[Data dataWithBytes:bytes length:n] base64EncodedString];
+    @autoreleasepool { String *x = [S of:9000 with:'#']; MutableArray<Byte> *y = [MutableArray arrayWithLength:9000]; y[1] = 1; if (x.length != y.count) { return 1; } }
+    Result<Data *> *back = [Data dataWithBase64EncodedString:letters]; if (!back.ok) { return 1; }
+    Data one = back.value; Data two = one; letters = [S of:8000 with:'%'];
+    MutableArray<Byte> *other = [MutableArray arrayWithLength:n]; String *zeros = [[Data dataWithBytes:other length:n] base64EncodedString];
+    for (Byte x in two.bytes) { now += (UInt32)x; } Log(@"%d %zu %@ %d", sum == now ? 1 : 0, zeros.length, [letters substringToIndex:4], [one isEqualToData:two] ? 1 : 0);
+    // the array goes on after the Data was made of it, and so does the Data
+    MutableArray<Byte> *both = [MutableArray arrayWithLength:5000]; Data *d = [Data dataWithBytes:both length:5000]; both[0] = 7; String *e = [d base64EncodedString]; both[0] = 8;
+    Log(@"%@ %d %d", [e substringToIndex:4], (int)d.bytes[0], (int)both[0]);
+    // what is wrong is refused as before
+    String *bad = [[S of:5999 with:'A'] stringByAppendingString:@"*"]; Result<Data *> *no = [Data dataWithBase64EncodedString:bad]; Log(@"%d", no.ok ? 1 : 0);
+    return 0;
+}
+-- gives
+abcdef baaaaa ABCDE ..1234
+mnm mmm
+abcdefghijk abcdefghijklm 40
+1 8000 %%%% 1
+AAAA 0 8
+0

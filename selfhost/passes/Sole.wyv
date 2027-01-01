@@ -120,6 +120,8 @@
 {
     if ([names containsObject:name]) { return YES; } [names addObject:name];
     if (![own containsObject:name] || [self.loose containsObject:name]) { return NO; }
+    // once: a program where nothing has to go before its end does not count who has an object, and so the library could not tell
+    UInteger times = 0; for (String *x in self.inner) { if ([x isEqualToString:name]) { times += 1; } } if (times > 1) { return NO; }
     for (UInteger i = 0; i < self.inner.count; i++) { if ([self.outer[i] isEqualToString:name] && ![self isFree:self.inner[i] own:own names:names]) { return NO; } }
     return YES;
 }

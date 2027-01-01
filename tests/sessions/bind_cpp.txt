@@ -209,3 +209,37 @@ $ sed -n '/^\/\/ Left/,$p' Plain.wyv
 $ wyvec bind plain.hpp
 wyvec: of a header of C++ two files are made, `F.wyv` and `F.cpp`: say where with `-o F.wyv`
 ? 2
+== what may be kept after the call
+>> keeps.hpp
+#pragma once
+#include <memory>
+#include <string>
+#include <string_view>
+namespace keeps {
+class Look { std::string_view s; public: explicit Look(std::string_view s) : s(s) {} void set(std::string_view x) { s = x; } int size() const { return (int)s.size(); } int among(std::string_view x) const { return (int)x.find(s); } };
+class Closes { const char *s; public: explicit Closes(const char *s) : s(s) {} ~Closes() {} };
+class Hidden { struct In; std::unique_ptr<In> in; public: explicit Hidden(std::string_view s); ~Hidden(); };
+class Owner { std::string s; public: explicit Owner(std::string_view x) : s(x) {} void set(std::string_view x) { s = x; } };
+}
+$ wyvec bind keeps.hpp --link keeps -o Keeps.wyv && grep '^@interface\|^[-+]\|^// look' Keeps.wyv
+@interface Look : CObject
+- (void)dealloc;
++ (Look *)withS:(String *)s;
+// look it up: if C++ keeps where `x` is, and makes no copy, that is gone after the call
+- (void)set:(String *)x;
+- (int)size;
+- (int)among:(String *)x;
+@interface Closes : CObject
+- (void)dealloc;
+// look it up: if C++ keeps where `s` is, and makes no copy, that is gone after the call
++ (Closes *)withS:(String *)s;
+@interface Hidden : CObject
+- (void)dealloc;
+// look it up: if C++ keeps where `s` is, and makes no copy, that is gone after the call
++ (Hidden *)withS:(String *)s;
+@interface Owner : CObject
+- (void)dealloc;
++ (Owner *)withX:(String *)x;
+- (void)set:(String *)x;
+@interface Keeps : CLibrary
++ (String *)error;

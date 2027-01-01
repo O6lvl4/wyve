@@ -1,0 +1,195 @@
+// The part of a program made at random that is about dictionaries and sets: see `Mixed.wyv`. Foundation promises no order, so what is asked of all of one is the same in any.
+
+#import "Mixed.wyv"
+
+/// A dictionary or a set that has a name in the program
+@interface Held : Object
+@property (copy) String *name;
+/// What is in it: "int", "String", "T0", or "" for a set
+@property (copy) String *of;
+/// Are the keys, or what is in a set, whole numbers?
+@property BOOL isByNumber;
+/// Is it a property of an object?
+@property BOOL isIn;
++ (Held *)name:(String *)name of:(String *)of byNumber:(BOOL)isByNumber in:(BOOL)isIn;
+- (BOOL)isSet;
+- (String *)type;
+@end
+@implementation Held
++ (Held *)name:(String *)name of:(String *)of byNumber:(BOOL)isByNumber in:(BOOL)isIn
+{
+    Held *h = [[Held alloc] init]; h.name = name; h.of = of; h.isByNumber = isByNumber; h.isIn = isIn; return h;
+}
+- (BOOL)isSet { return self.of.length == 0; }
+- (String *)type
+{
+    String *key = self.isByNumber ? @"‹int¦NSNumber *›" : @"String *";
+    if ([self isSet]) { return [String stringWithFormat:@"MutableSet<%@>", key]; }
+    return [String stringWithFormat:@"MutableDictionary<%@, %@>", key, [self.of isEqualToString:@"int"] ? @"‹int¦NSNumber *›" : [self.of stringByAppendingString:@" *"]];
+}
+@end
+
+@interface MixedKeys : Object
+@property (strong) Mixed *m;
+@property (strong) MutableArray<Held *> *all;
++ (void)make:(Mixed *)m;
+/// The one for `seed`: of arrays of objects if that is even, and of these if it is odd
++ (Mixed *)program:(UInteger)seed;
+- (String *)key:(Held *)h;
+- (String *)value:(Held *)h;
+/// What is there for `key`, as a number that both print the same
+- (String *)read:(Held *)h key:(String *)key;
+/// Another one of the same type, or nil
+- (Held *)beside:(Held *)h;
+- (void)ask:(Held *)h;
+- (void)change:(Held *)h;
+- (void)askSet:(Held *)h;
+- (void)changeSet:(Held *)h;
+- (void)end:(Held *)h;
+@end
+@implementation MixedKeys
++ (Mixed *)program:(UInteger)seed
+{
+    if (seed % 2 == 0) { return [Mixed seed:seed]; }
+    Mixed *m = [Mixed bare:seed]; [MixedKeys make:m]; return m;
+}
+- (String *)key:(Held *)h
+{
+    UInteger n = [self.m.r below:5];
+    if (h.isByNumber) { Array<int> *all = @[0, 7, -3, 100000, 16]; return [String stringWithFormat:@"‹%d¦@(%d)›", all[n], all[n]]; }
+    Array<String *> *all = @[@"@\"\"", @"@\"a\"", @"@\"bb\"", @"@\"a longer key than the others\"", @"@\"é\""]; return all[n];
+}
+- (String *)value:(Held *)h
+{
+    String *n = [self.m number];
+    if ([h.of isEqualToString:@"int"]) { return [String stringWithFormat:@"‹%@¦@%@›", n, n]; }
+    if ([h.of isEqualToString:@"String"]) { String *made = [String stringWithFormat:@"[String stringWithFormat:@\"n%%d\", %@]", n]; return [self.m.r pick:@[@"@\"x\"", @"@\"\"", @"@\"some words\"", made]]; }
+    return [self.m.r in:70] ? [@"p" stringByAppendingString:n] : [String stringWithFormat:@"[T0 of:%@]", n];
+}
+- (String *)read:(Held *)h key:(String *)key
+{
+    if ([h.of isEqualToString:@"int"]) { return [String stringWithFormat:@"‹¦[›%@[%@]‹¦ intValue]›", h.name, key]; }
+    if ([h.of isEqualToString:@"String"]) { return [String stringWithFormat:@"(int)%@[%@].length", h.name, key]; }
+    return [String stringWithFormat:@"(%@[%@] == nil ? -1 : %@[%@].a)", h.name, key, h.name, key];
+}
+- (Held *)beside:(Held *)h
+{
+    for (Held *o in self.all) { if (o != h && [o.of isEqualToString:h.of] && o.isByNumber == h.isByNumber) { return o; } }
+    return nil;
+}
+- (void)ask:(Held *)h
+{
+    Mixed *m = self.m; m.names += 1; UInteger n = m.names; String *d = h.name; String *k = [self key:h]; String *q = h.isByNumber ? @"‹int ¦NSNumber *›" : @"String *";
+    String *weight = h.isByNumber ? @"‹¦[›q‹¦ intValue]›" : @"([q isEqualToString:@\"é\"] ? 1 : (int)q.length)";
+    switch ([m.r below:8]) {
+        case 0: [m use:@"d[key]" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", %@);", n, [self read:h key:k]]]; break;
+        case 1: [m use:@"count of a dictionary" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", (int)%@.count);", n, d]]; break;
+        case 2: [m use:@"for in a dictionary" line:[String stringWithFormat:@"    { int n = 0; for (%@q in %@) { n += (%@ + 3) * (%@ + 1); } Log(@\"%zu %%d\", n); }", q, d, weight, [self read:h key:@"q"], n]]; break;
+        case 3: [m use:@"allKeys" line:[String stringWithFormat:@"    { int n = 0; for (%@q in %@.allKeys) { n += %@ + 3; } Log(@\"%zu %%d\", n); }", q, d, weight, n]]; break;
+        case 4: {
+            String *one = [h.of isEqualToString:@"int"] ? @"‹int ¦NSNumber *›" : [h.of stringByAppendingString:@" *"]; String *much = [h.of isEqualToString:@"int"] ? @"‹¦[›v‹¦ intValue]›" : [h.of isEqualToString:@"String"] ? @"(int)v.length" : @"v.a";
+            [m use:@"allValues" line:[String stringWithFormat:@"    { int n = 0; for (%@v in %@.allValues) { n += %@ + 2; } Log(@\"%zu %%d\", n); }", one, d, much, n]]; break;
+        }
+        case 5: {
+            String *is = [h.of isEqualToString:@"T0"] ? [String stringWithFormat:@"%@[%@] != nil", d, k] : [String stringWithFormat:@"‹[¦›%@‹ containsKey:¦[›%@‹]¦] != nil›", d, k];
+            [m use:@"is a key there" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", %@ ? 1 : 0);", n, is]]; break;
+        }
+        case 6: {
+            String *new = [self key:h];
+            [m use:@"mutableCopy of a dictionary" line:[String stringWithFormat:@"    { %@ *c = [%@ mutableCopy]; c[%@] = %@; [c removeObjectForKey:%@]; Log(@\"%zu %%d %%d\", (int)c.count, (int)%@.count); }", [h type], d, new, [self value:h], k, n, d]]; break;
+        }
+        default: {
+            if (![h.of isEqualToString:@"T0"]) { [m use:@"objectForKey:" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", %@);", n, [h.of isEqualToString:@"int"] ? [String stringWithFormat:@"‹¦[›[%@ objectForKey:%@]‹¦ intValue]›", d, k] : [String stringWithFormat:@"(int)[%@ objectForKey:%@].length", d, k]]]; break; }
+            [m use:@"d[key] ==" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", %@[%@] == p%@ ? 1 : 0);", n, d, k, [m number]]]; break;
+        }
+    }
+}
+- (void)change:(Held *)h
+{
+    Mixed *m = self.m; String *d = h.name; String *k = [self key:h]; String *v = [self value:h]; Held *o = [self beside:h]; UInteger what = [m.r below:12];
+    if (what == 9 && o == nil) { what = 0; }
+    if (what == 10 && (o == nil || !h.isIn)) { what = 1; }
+    switch (what) {
+        case 4: [m use:@"setObject:forKey:" line:[String stringWithFormat:@"    [%@ setObject:%@ forKey:%@];", d, v, k]]; break;
+        case 5: case 6: [m use:@"removeObjectForKey:" line:[String stringWithFormat:@"    [%@ removeObjectForKey:%@];", d, k]]; break;
+        case 7: {
+            if ([h.of isEqualToString:@"int"]) { [m use:@"d[key] +=" line:[String stringWithFormat:@"    %@[%@] ‹+= %@¦= @([%@[%@] intValue] + %@)›;", d, k, @"5", d, [Mixed side:NO of:k], @"5"]]; break; }
+            if ([h.of isEqualToString:@"T0"]) { [m use:@"d[key].a =" line:[String stringWithFormat:@"    if (%@[%@] != nil) { %@[%@].a += 10; }", d, k, d, k]]; break; }
+            [m use:@"d[key] = d[key]" line:[String stringWithFormat:@"    %@[%@] = [String stringWithFormat:@\"%%@+\", ‹¦(›%@[%@]‹¦ ?: @\"\")›];", d, k, d, k]]; break;
+        }
+        case 8: [m use:@"keys taken out in a loop" line:[String stringWithFormat:@"    for (%@q in %@.allKeys) { if (%@ > 1) { [%@ removeObjectForKey:q]; } }", h.isByNumber ? @"‹int ¦NSNumber *›" : @"String *", d, [self read:h key:@"q"], d]]; break;
+        case 9: [m use:@"addEntriesFromDictionary:" line:[String stringWithFormat:@"    [%@ addEntriesFromDictionary:%@];", d, o.name]]; break;
+        // a dictionary of objects is then one for both. The others are copied, which is on purpose: see `objc.txt`
+        case 10: [m use:@"a dictionary as a property" line:[h.of isEqualToString:@"T0"] ? [String stringWithFormat:@"    %@ = %@;", d, o.name] : [String stringWithFormat:@"    %@ = ‹¦[›%@‹¦ mutableCopy]›;", d, o.name]]; break;
+        case 11: {
+            if ([m.r in:30]) { [m use:@"removeAllObjects of a dictionary" line:[String stringWithFormat:@"    [%@ removeAllObjects];", d]]; break; }
+            [m use:@"another property of an object in it" line:[String stringWithFormat:@"    p%@.a += 1;", [m number]]]; break;
+        }
+        default: [m use:@"d[key] =" line:[String stringWithFormat:@"    %@[%@] = %@;", d, k, v]]; break;
+    }
+}
+- (void)askSet:(Held *)h
+{
+    Mixed *m = self.m; m.names += 1; UInteger n = m.names; String *d = h.name; Held *o = [self beside:h]; UInteger what = [m.r below:7];
+    if (what > 3 && (o == nil || h.isIn || o.isIn)) { what -= 4; }
+    String *q = h.isByNumber ? @"‹int ¦NSNumber *›" : @"String *"; String *weight = h.isByNumber ? @"‹¦[›q‹¦ intValue]›" : @"([q isEqualToString:@\"é\"] ? 1 : (int)q.length)";
+    switch (what) {
+        case 0: [m use:@"containsObject: of a set" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", [%@ containsObject:%@] ? 1 : 0);", n, d, [self key:h]]]; break;
+        case 1: [m use:@"count of a set" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", (int)%@.count);", n, d]]; break;
+        case 2: [m use:@"for in a set" line:[String stringWithFormat:@"    { int n = 0; for (%@q in %@) { n += %@ + 3; } Log(@\"%zu %%d\", n); }", q, d, weight, n]]; break;
+        case 3: [m use:@"allObjects" line:[String stringWithFormat:@"    { int n = 0; for (%@q in %@.allObjects) { n += %@ + 3; } Log(@\"%zu %%d\", n); }", q, d, weight, n]]; break;
+        case 4: [m use:@"isSubsetOfSet:" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", [%@ isSubsetOfSet:%@] ? 1 : 0);", n, d, o.name]]; break;
+        case 5: [m use:@"isEqualToSet:" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", [%@ isEqualToSet:%@] ? 1 : 0);", n, d, o.name]]; break;
+        default: [m use:@"intersectsSet:" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", [%@ intersectsSet:%@] ? 1 : 0);", n, d, o.name]]; break;
+    }
+}
+- (void)changeSet:(Held *)h
+{
+    Mixed *m = self.m; String *d = h.name; Held *o = [self beside:h]; UInteger what = [m.r below:10];
+    if (what > 6 && o == nil) { what = 0; }
+    if (what > 7 && h.isIn) { what = 7; }
+    switch (what) {
+        case 4: [m use:@"removeObject: of a set" line:[String stringWithFormat:@"    [%@ removeObject:%@];", d, [self key:h]]]; break;
+        case 5: [m use:@"addObjectsFromArray: of a set" line:[String stringWithFormat:@"    [%@ addObjectsFromArray:@[%@, %@]];", d, [self key:h], [self key:h]]]; break;
+        case 6: if ([m.r in:30]) { [m use:@"removeAllObjects of a set" line:[String stringWithFormat:@"    [%@ removeAllObjects];", d]]; } break;
+        case 7: [m use:@"unionSet:" line:[String stringWithFormat:@"    [%@ unionSet:%@];", d, o.name]]; break;
+        case 8: [m use:@"minusSet:" line:[String stringWithFormat:@"    [%@ minusSet:%@];", d, o.name]]; break;
+        case 9: [m use:@"intersectSet:" line:[String stringWithFormat:@"    [%@ intersectSet:%@];", d, o.name]]; break;
+        default: [m use:@"addObject: of a set" line:[String stringWithFormat:@"    [%@ addObject:%@];", d, [self key:h]]]; break;
+    }
+}
+- (void)end:(Held *)h
+{
+    MutableArray<String *> *parts = [MutableArray array]; MutableString *how = [MutableString string];
+    MutableArray<String *> *keys = [MutableArray array]; if (h.isByNumber) { [keys addObjectsFromArray:@[@"‹0¦@(0)›", @"‹7¦@(7)›", @"‹-3¦@(-3)›", @"‹100000¦@(100000)›", @"‹16¦@(16)›"]]; } else { [keys addObjectsFromArray:@[@"@\"\"", @"@\"a\"", @"@\"bb\"", @"@\"a longer key than the others\"", @"@\"é\""]]; }
+    for (String *k in keys) {
+        [how appendString:@" %d"];
+        [parts addObject:[h isSet] ? [String stringWithFormat:@"[%@ containsObject:%@] ? 1 : 0", h.name, k] : [self read:h key:k]];
+    }
+    [self.m line:[String stringWithFormat:@"    Log(@\"%@ %%d%@\", (int)%@.count, %@);", h.name, how, h.name, [parts componentsJoinedByString:@", "]]];
+}
++ (void)make:(Mixed *)m
+{
+    MixedKeys *x = [[MixedKeys alloc] init]; x.m = m; x.all = [MutableArray array];
+    Array<String *> *of = @[@"int", @"String", @"T0", @""]; Array<String *> *names = @[@"dn", @"ds", @"dp", @"sk"];
+    for (UInteger i = 0; i < 4; i++) {
+        [x.all addObject:[Held name:[names[i] stringByAppendingString:@"1"] of:of[i] byNumber:NO in:NO]];
+        [x.all addObject:[Held name:[@"h." stringByAppendingString:names[i]] of:of[i] byNumber:NO in:YES]];
+    }
+    [x.all addObject:[Held name:@"bn1" of:@"int" byNumber:YES in:NO]]; [x.all addObject:[Held name:@"bn2" of:@"int" byNumber:YES in:NO]];
+    [x.all addObject:[Held name:@"nk1" of:@"" byNumber:YES in:NO]]; [x.all addObject:[Held name:@"nk2" of:@"" byNumber:YES in:NO]]; [x.all addObject:[Held name:@"st1" of:@"" byNumber:NO in:NO]];
+    [m line:@"@interface T0 : Object\n@property int a;\n+ (T0 *)of:(int)n;\n@end\n@implementation T0\n+ (T0 *)of:(int)n { T0 *x = [[T0 alloc] init]; x.a = n; return x; }\n@end\n@interface Holder : Object"];
+    for (Held *h in x.all) { if (h.isIn) { [m line:[String stringWithFormat:@"@property (strong) %@ *%@;", [h type], [h.name substringFromIndex:2]]]; } }
+    [m line:@"@end\n@implementation Holder\n@end\nint main(void) { @autoreleasepool {\n    Holder *h = [[Holder alloc] init]; T0 *p0 = [T0 of:0]; T0 *p1 = [T0 of:1]; T0 *p2 = [T0 of:2]; T0 *p3 = [T0 of:3];"];
+    for (Held *h in x.all) { [m line:[String stringWithFormat:@"    %@%@ = [%@];", h.isIn ? @"" : [[h type] stringByAppendingString:@" *"], h.name, [h isSet] ? @"MutableSet set" : @"MutableDictionary dictionary"]]; }
+    // a few of them, so that more is done with each
+    MutableArray<Held *> *some = [MutableArray array]; for (UInteger i = 0; i < 2; i++) { Held *h = x.all[[m.r below:x.all.count]]; [some addObject:h]; Held *o = [x beside:h]; if (o != nil) { [some addObject:o]; } }
+    UInteger steps = 8 + [m.r below:14];
+    for (UInteger i = 0; i < steps; i++) {
+        Held *h = some[[m.r below:some.count]]; BOOL isChange = i < 4 || [m.r in:60];
+        if ([h isSet]) { if (isChange) { [x changeSet:h]; } else { [x askSet:h]; } } else if (isChange) { [x change:h]; } else { [x ask:h]; }
+    }
+    for (Held *h in some) { [x end:h]; }
+    [m line:@"} return 0; }"];
+}
+@end

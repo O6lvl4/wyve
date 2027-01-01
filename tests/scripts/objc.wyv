@@ -1,0 +1,142 @@
+// Programs made at random (`Mixed.wyv`), by wyvec and by clang with Foundation: do both print the same? It needs a Mac, and is run by hand.
+//
+//     WYVEC=build/wyvec wyvec run tests/scripts/objc.wyv -- [COUNT [SEED [FOLDER]]]
+//
+// 300 programs take some minutes. Three things are counted apart: the same, different, and refused by wyvec, which is no wrong answer. Those that are different stay in
+// FOLDER, as SEED.wyv, SEED.m and what each printed, and as SEED.small.wyv and SEED.small.m without the lines that it is different without: for the first three, as that takes minutes. Where it was stopped it says with which SEED to go on. What is different on purpose: `objc.txt`.
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "Mixed.wyv"
+#import "MixedKeys.wyv"
+
+/// How many are one program: a Mac looks at each new one for some seconds before it lets it run
+const UInteger together = 20;
+
+@interface Against : Object
+@property (copy) String *folder;
+@property (copy) String *kept;
+@property (strong) MutableDictionary<String *, int> *reasons;
+@property (strong) MutableDictionary<String *, int> *used;
+@property (strong) MutableArray<int> *differ;
+@property UInteger same;
+@property UInteger refused;
+@property UInteger wrong;
+- (instancetype)init;
+/// The reason without the names in it, but with those of methods
++ (String *)plain:(String *)said;
++ (void)show:(Dictionary<String *, int> *)all;
+/// What the program `text` prints, and how it ends, with both. NO if one of them does not take it
+- (BOOL)run:(String *)text;
+- (BOOL)run:(String *)text quiet:(BOOL)isQuiet;
+/// Do both take the program of these lines, and is what they print not the same?
+- (BOOL)isDifferent:(Array<String *> *)lines;
+/// As few of the lines as are needed for that: what can go goes, many at once first
+- (Array<String *> *)fewest:(Array<String *> *)lines;
+/// Is that one taken by wyvec? If not, the reason is counted
+- (BOOL)isTaken:(Mixed *)m;
+/// These, as one program; each by itself if that is different
+- (void)all:(Array<int> *)seeds;
+- (void)one:(UInteger)seed;
+@end
+@implementation Against
+- (instancetype)init
+{
+    self.folder = @""; self.kept = @""; self.reasons = [MutableDictionary dictionary]; self.used = [MutableDictionary dictionary]; self.differ = [MutableArray array]; return self;
+}
++ (String *)plain:(String *)said
+{
+    MutableString *out = [MutableString string]; Array<String *> *parts = [[said componentsSeparatedByString:@"\n"][0] componentsSeparatedByString:@"`"];
+    for (UInteger i = 0; i < parts.count; i++) { if (i % 2 == 0) { [out appendString:parts[i]]; } else { [out appendFormat:@"`%@`", [parts[i] hasSuffix:@":"] ? parts[i] : @"…"]; } }
+    return [out copy];
+}
++ (void)show:(Dictionary<String *, int> *)all { for (String *k in all) { Log(@"  %5d  %@", all[k], k); } }
+- (BOOL)run:(String *)text { return [self run:text quiet:NO]; }
+- (BOOL)run:(String *)text quiet:(BOOL)isQuiet
+{
+    String *at = [Shell quoted:self.folder]; String *ends = @"case $? in 0) echo ended;; *) echo stopped;; esac";
+    BOOL ok = [[Mixed side:YES of:text] writeToFile:[self.folder stringByAppendingString:@"/a.wyv"]] && [[[Mixed names] stringByAppendingString:[Mixed side:NO of:text]] writeToFile:[self.folder stringByAppendingString:@"/a.m"]];
+    if (!ok) { Log(@"the programs cannot be written"); return NO; }
+    if (![Shell run:[String stringWithFormat:@"cd %@ && clang -fobjc-arc -w -O1 a.m -framework Foundation -o other 2> said", at]]) { if (isQuiet) { return NO; } Log(@"clang does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
+    if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/own 2> %@/said", [Rival wyvec], at, at, at]]) { if (isQuiet) { return NO; } Log(@"wyvec does not take it: %@", [Programs read:[self.folder stringByAppendingString:@"/said"]]); return NO; }
+    for (String *x in @[@"own", @"other"]) { [Shell run:[String stringWithFormat:@"cd %@ && { ./%@ 2>/dev/null; %@; } > %@.out 2>/dev/null", at, x, ends, x]]; }
+    return YES;
+}
+- (BOOL)isDifferent:(Array<String *> *)lines
+{
+    if (![self run:[lines componentsJoinedByString:@"\n"] quiet:YES]) { return NO; }
+    return ![[Programs read:[self.folder stringByAppendingString:@"/own.out"]] isEqualToString:[Programs read:[self.folder stringByAppendingString:@"/other.out"]]];
+}
+- (Array<String *> *)fewest:(Array<String *> *)lines
+{
+    MutableArray<String *> *left = [lines mutableCopy]; UInteger many = left.count / 2; BOOL isLess = NO;
+    while (many > 0) {
+        UInteger from = 0; isLess = NO;
+        while (from < left.count) {
+            @autoreleasepool {
+                MutableArray<String *> *fewer = [MutableArray array];
+                for (UInteger i = 0; i < left.count; i++) { if (i < from || i >= from + many) { [fewer addObject:left[i]]; } }
+                if ([self isDifferent:fewer]) { [left setArray:fewer]; isLess = YES; } else { from += many; }
+            }
+        }
+        // one line may have needed another that has gone since
+        if (many > 1) { many = many / 2; } else if (!isLess) { many = 0; }
+    }
+    return left;
+}
+- (BOOL)isTaken:(Mixed *)m
+{
+    BOOL there = [[Mixed side:YES of:[m text]] writeToFile:[self.folder stringByAppendingString:@"/c.wyv"]]; String *at = [Shell quoted:self.folder];
+    if (there && [Shell run:[String stringWithFormat:@"%@ check %@/c.wyv > /dev/null 2> %@/said", [Rival wyvec], at, at]]) { for (String *u in m.used) { self.used[u] += 1; } return YES; }
+    String *why = [Against plain:[Programs read:[self.folder stringByAppendingString:@"/said"]]]; self.reasons[why] += 1; self.refused += 1; return NO;
+}
+- (void)one:(UInteger)seed
+{
+    Mixed *m = [MixedKeys program:seed]; String *at = [Shell quoted:self.folder];
+    if (![self run:[m text]]) { Log(@"seed %zu", seed); self.wrong += 1; return; }
+    String *own = [Programs read:[self.folder stringByAppendingString:@"/own.out"]]; String *other = [Programs read:[self.folder stringByAppendingString:@"/other.out"]];
+    if ([own isEqualToString:other]) { self.same += 1; return; }
+    [self.differ addObject:(int)seed]; Log(@"seed %zu is different. By wyvec:\n%@By clang:\n%@", seed, own, other);
+    BOOL isKept = self.kept.length > 0; String *to = [Shell quoted:[String stringWithFormat:@"%@/%zu", self.kept, seed]];
+    if (isKept) { [Shell run:[String stringWithFormat:@"mkdir -p %@ && cp %@/a.wyv %@.wyv && cp %@/a.m %@.m && cp %@/own.out %@.own && cp %@/other.out %@.other", [Shell quoted:self.kept], at, to, at, to, at, to, at, to]]; }
+    // some minutes for each, as a Mac looks at every new program
+    if (self.differ.count > 3) { return; }
+    Array<String *> *few = [self fewest:m.lines];
+    // the last one that was tried is another one
+    if (![self isDifferent:few]) { Log(@"it is not different each time"); return; }
+    Log(@"%zu lines of %zu are enough:\n%@", few.count, m.lines.count, [Programs read:[self.folder stringByAppendingString:@"/a.wyv"]]);
+    if (isKept) { [Shell run:[String stringWithFormat:@"cp %@/a.wyv %@.small.wyv && cp %@/a.m %@.small.m", at, to, at, to]]; }
+}
+- (void)all:(Array<int> *)seeds
+{
+    if (seeds.count == 0) { return; }
+    MutableString *text = [MutableString string];
+    for (int n in seeds) { [text appendString:[Mixed part:(UInteger)n of:[[MixedKeys program:(UInteger)n] text]]]; }
+    [text appendString:@"int main(void) {\n"]; for (int n in seeds) { [text appendFormat:@"    [S%dRun go];\n", n]; } [text appendString:@"    return 0;\n}\n"];
+    BOOL isSame = NO;
+    if ([self run:[text copy]]) { isSame = [[Programs read:[self.folder stringByAppendingString:@"/own.out"]] isEqualToString:[Programs read:[self.folder stringByAppendingString:@"/other.out"]]]; }
+    if (isSame) { self.same += seeds.count; return; }
+    for (int n in seeds) { [self one:(UInteger)n]; }
+}
+@end
+
+int main(void)
+{
+    if (![Shell run:@"[ \"$(uname)\" = Darwin ]"]) { Log(@"Foundation is not here: nothing was looked at"); return 0; }
+    UInteger count = [Dice asked:1 or:300]; UInteger seed = [Dice asked:2 or:1]; UInteger end = seed + count; UInteger k = seed;
+    Against *a = [[Against alloc] init]; a.kept = [ProcessInfo argumentCount] > 3 ? [ProcessInfo argumentAtIndex:3] : @"";
+    a.folder = [Shell folder]; if (a.folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+    while (k < end) {
+        MutableArray<int> *taken = [MutableArray array];
+        while (k < end && taken.count < together) { @autoreleasepool { if ([a isTaken:[MixedKeys program:k]]) { [taken addObject:(int)k]; } } k += 1; }
+        @autoreleasepool { [a all:taken]; }
+        Log(@"up to seed %zu: %zu the same, %zu different, %zu refused; to go on: %zu %zu", k - 1, a.same, a.differ.count, a.refused, end - k, k);
+    }
+    [Shell remove:a.folder];
+    Log(@"%zu programs from seed %zu: %zu the same, %zu different, %zu refused by wyvec, %zu that could not be run", count, seed, a.same, a.differ.count, a.refused, a.wrong);
+    if (a.differ.count > 0) { Log(@"the first that is different: seed %d, the %zuth", a.differ[0], (UInteger)a.differ[0] - seed + 1); }
+    if (a.refused > 0) { Log(@"why they were refused:"); [Against show:a.reasons]; }
+    Log(@"what was done in those that ran:"); [Against show:a.used];
+    return a.differ.count + a.wrong == 0 ? 0 : 1;
+}

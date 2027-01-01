@@ -1041,7 +1041,8 @@
     else if ([l isEqualToString:twice ? @"initWithLength" : @"arrayWithLength"]) {
         if (isRow || [type isEqualToString:@"Wyve$String"]) { [self unsupported:[String stringWithFormat:@"an array of `%@` that starts with a length", type] line:line]; }
         [self expect:@":"];
-        room = [[Expr call:@"#zeros" selector:@""] with:[self expression]];
+        // a name that no variable can have: the pass for objects has `#x` for a variable `x`
+        room = [[Expr call:@"#0" selector:@""] with:[self expression]];
     } else if (!isEmpty) { [self wrong:[@"expected " stringByAppendingString:how] line:m.line]; }
     [self expect:@"]"]; [self declared];
     [out addObject:[Stmt make:GrowingStmt type:type name:x of:room line:line]];
