@@ -11,6 +11,8 @@
 @property UInteger types;
 /// Which of the types say by themselves what is equal: 0 for none, 1 of any shape, 2 of their own type only
 @property (strong) MutableArray<int> *equals;
+/// What the `isEqual:` of each asks, or an empty string
+@property (strong) MutableArray<String *> *rules;
 @property UInteger names;
 + (Mixed *)seed:(UInteger)seed;
 /// Nothing is in it yet
@@ -39,7 +41,7 @@
 + (Mixed *)seed:(UInteger)seed { Mixed *m = [Mixed bare:seed]; [m make]; return m; }
 + (Mixed *)bare:(UInteger)seed
 {
-    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; return m;
+    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; m.rules = [MutableArray array]; return m;
 }
 + (String *)side:(BOOL)isWyve of:(String *)text
 {
@@ -54,14 +56,14 @@
 + (String *)part:(UInteger)seed of:(String *)text
 {
     String *own = [String stringWithFormat:@"S%zu", seed]; String *t = text;
-    for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
+    for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder", @"Node", @"Top", @"Walks"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
     t = [t stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:[String stringWithFormat:@"@interface %@Run‹¦ : NSObject›\n+ (void)go;\n@end\n@implementation %@Run\n+ (void)go { @autoreleasepool {\n    Log(@\"seed %zu\");", own, own, seed]];
     return [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} }\n@end"];
 }
 /// What stands before the one in Objective-C
 + (String *)names
 {
-    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableSet NSMutableSet\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
+    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableString NSMutableString\n#define MutableSet NSMutableSet\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
 }
 - (void)line:(String *)s { [self.lines addObject:s]; }
 - (String *)text { MutableString *s = [MutableString string]; for (String *l in self.lines) { [s appendString:l]; [s appendString:@"\n"]; } return [s copy]; }
@@ -80,11 +82,11 @@
     for (int how in self.equals) { if (how == 2) { return [self.r in:2]; } }
     return YES;
 }
-/// Does one type say what is equal and another not? Then `a` may be equal to `b` and not `b` to `a`, and what a set of Foundation finds is up to their addresses
+/// Do two types not say the same of what is equal, or only one of them anything? Then `a` may be equal to `b` and not `b` to `a`, and what a set of Foundation finds is up to their addresses
 - (BOOL)isUneven
 {
-    BOOL says = NO; BOOL not = NO; for (int how in self.equals) { if (how == 0) { not = YES; } else { says = YES; } }
-    return says && not;
+    for (String *r in self.rules) { if (![r isEqualToString:self.rules[0]]) { return YES; } }
+    return NO;
 }
 - (void)protocol
 {
@@ -98,11 +100,11 @@
     [self line:[String stringWithFormat:@"@end\n@implementation %@\n+ (%@ *)of:(int)n { %@ *x = [[%@ alloc] init]; x.a = n; return x; }", t, t, t, t]];
     [self line:[String stringWithFormat:@"- (int)size { return self.a%@; }", [self.r pick:@[@"", @" + 1", @" * 2", @" / 2", @" - 1"]]]];
     [self line:[String stringWithFormat:@"- (int)plus:(int)n { return %@; }", [self.r pick:@[@"self.a + n", @"[self size] * n", @"n - self.a"]]]];
-    if (equal == 0) { [self line:@"@end"]; return; }
+    if (equal == 0) { [self.rules addObject:@""]; [self line:@"@end"]; return; }
     // one is equal to itself, and two either way round, as is asked of each `isEqual:`: see `objc.txt`
     String *how = equal == 1 ? [self.r pick:@[@"[o size] == [self size]", @"[o size] % 2 == [self size] % 2", @"[o size] / 2 == [self size] / 2"]]
         : [self.r pick:@[@"o.a == self.a", @"o.a / 2 == self.a / 2", @"[o size] == [self size]"]];
-    [self line:[String stringWithFormat:@"- (BOOL)isEqual:(%@)o { return %@; }", given, how]];
+    [self.rules addObject:how]; [self line:[String stringWithFormat:@"- (BOOL)isEqual:(%@)o { return %@; }", given, how]];
     // Foundation puts some of what it compares into a set. Wyve has no `hash`, so all have the same one there
     [self line:@"‹¦- (NSUInteger)hash { return 1; }›\n@end"];
 }
