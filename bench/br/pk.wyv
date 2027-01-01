@@ -1,0 +1,68 @@
+@interface C
++ (Integer)chain:(Array<Integer> *)xs;
++ (Integer)chainTold:(Array<Integer> *)xs;
++ (Integer)sum:(Array<Integer> *)xs;
++ (Integer)sumTold:(Array<Integer> *)xs;
++ (int)small:(Array<int> *)xs;
++ (int)smallTold:(Array<int> *)xs;
++ (Integer)plain:(Integer)last;
++ (Integer)told:(Integer)last;
+@end
+@implementation C
++ (Integer)chain:(Array<Integer> *)xs
+{
+    Integer n = 1;
+    for (Integer x in xs) { if (x % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } n = n >> 2; n += x; }
+    return n;
+}
++ (Integer)chainTold:(Array<Integer> *)xs
+{
+    Integer n = 1;
+    for (Integer x in xs) { if (__builtin_unpredictable(x % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } n = n >> 2; n += x; }
+    return n;
+}
++ (Integer)sum:(Array<Integer> *)xs
+{
+    Integer s = 0;
+    for (Integer x in xs) { if (x % 2 == 0) { s += x; } else { s = s - x * 3; } }
+    return s;
+}
++ (Integer)sumTold:(Array<Integer> *)xs
+{
+    Integer s = 0;
+    for (Integer x in xs) { if (__builtin_unpredictable(x % 2 == 0)) { s += x; } else { s = s - x * 3; } }
+    return s;
+}
++ (int)small:(Array<int> *)xs
+{
+    int n = 1;
+    for (int x in xs) { if (x % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } n = n >> 2; n += x; }
+    return n;
+}
++ (int)smallTold:(Array<int> *)xs
+{
+    int n = 1;
+    for (int x in xs) { if (__builtin_unpredictable(x % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } n = n >> 2; n += x; }
+    return n;
+}
++ (Integer)plain:(Integer)last
+{
+    Integer total = 0;
+    for (Integer i = 0; i < last; i++) {
+        Integer n = i + 1; Integer steps = 0;
+        while (n != 1) { if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; } steps += 1; }
+        total += steps;
+    }
+    return total;
+}
++ (Integer)told:(Integer)last
+{
+    Integer total = 0;
+    for (Integer i = 0; i < last; i++) {
+        Integer n = i + 1; Integer steps = 0;
+        while (n != 1) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } steps += 1; }
+        total += steps;
+    }
+    return total;
+}
+@end
