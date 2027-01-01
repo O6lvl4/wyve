@@ -469,6 +469,7 @@
 - (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)waits:(Stmt *)s;
+- (BOOL)waitsIn:(Array<Stmt *> *)body;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
 - (BOOL)isOfLibrary:(String *)selector;
@@ -2346,8 +2347,11 @@
 /// Does it wait, or call what does?
 - (BOOL)waits:(Stmt *)s
 {
-    MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:s];
-    return [Bodies any:one from:0 is:^BOOL(Expr *e) { return (e.kind == CallExpr || e.kind == SendExpr) && ([e.selector hasSuffix:@"$here"] || [e.selector isEqualToString:@"waitFor:"]); }];
+    MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:s]; return [self waitsIn:one];
+}
+- (BOOL)waitsIn:(Array<Stmt *> *)body
+{
+    return [Bodies any:body from:0 is:^BOOL(Expr *e) { return (e.kind == CallExpr || e.kind == SendExpr) && ([e.selector hasSuffix:@"$here"] || [e.selector isEqualToString:@"waitFor:"]); }];
 }
 
 /// Has an element that is an `of` the number or the string `field`? With an empty one: any string
@@ -3585,10 +3589,13 @@
 /// What is made in a pool can only be seen from outside by way of something that was there when it began. So it is enough to look at the variables there: a
 /// function that is called in the pool has nothing but what it is given. Only objects with strings or arrays of their own are looked at one by one at the end,
 /// as those are somewhere else.
+///
+/// With tasks it is not enough. While one waits in a pool, another makes objects of its own, and those would go with that pool.
 - (BOOL)areAllApart
 {
     for (Named *n in self.program.implementations) {
         for (Method *m in n.methods) {
+            if ([m.sig.selector hasSuffix:@"$here"] || [self waitsIn:m.body]) { return NO; }
             if (![Things hasPool:m.body] || ![self.drains has:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]) { continue; }
             if (m.sig.isMethod || m.sig.gift == StructGiven) { return NO; }
             for (Param *p in m.sig.params) { if ([self mayHoldObjects:p.typeName]) { return NO; } }

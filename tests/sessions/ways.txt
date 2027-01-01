@@ -676,6 +676,12 @@ at once
 294144 leaf 1 of 1
 counted
 0
+== a pool that ends while another task waits
+$ # what other tasks made meanwhile stays, so objects are counted there
+> f="$REPO/tests/pools_while_others_wait.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -c 'call.*Heap_enter' a.ll || true
+long 5 next 10
+5985
+0
 == what a pool made goes, however many rounds
 $ # each kind of thing, with few rounds and with a million: the same answers as where objects are counted, and no more memory. The library is compiled in a part of its own here
 > wyvec exe "$REPO/tests/pools_of_all_kinds.wyv" -o a; cc "$REPO/tests/peak_of.c" -o peak_of; for k in 0 1 2 3 4 5 6; do ./peak_of ./a $k 2000 1000000; done | tr '\n' ' ' | sed 's/ $//'; echo
