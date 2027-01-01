@@ -942,10 +942,12 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br i1 %.r8.3, label %.L9, label %.L10
 .L9:
   %.r9.0 = load i64, ptr %.s.long.value
-  %.r9.1 = add i64 %.r9.0, 68719476736
-  %.r9.2 = ashr i64 %.r9.1, 37
-  %.r9.3 = icmp eq i64 %.r9.2, 0
-  br i1 %.r9.3, label %.L11, label %.L12
+  %.r9.1 = ashr i64 %.r9.0, 31
+  %.r9.2 = load i64, ptr %.s.long.sum
+  %.r9.3 = ashr i64 %.r9.2, 61
+  %.r9.4 = or i64 %.r9.1, %.r9.3
+  %.r9.5 = icmp eq i64 %.r9.4, 0
+  br i1 %.r9.5, label %.L11, label %.L12
 .L11:
   %.r11.0 = load i64, ptr %.s.i64.i
   %.o11.1 = icmp uge i64 %.r11.0, %n
@@ -958,11 +960,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L14:
   %.r14.0 = load i64, ptr %.s.long.sum
   %.r14.1 = load i64, ptr %.s.long.value
-  %.w14.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r14.0, i64 %.r14.1)
-  %.o14.2 = extractvalue {i64, i1} %.w14.2, 1
-  br i1 %.o14.2, label %.trap, label %.go14.2
-.go14.2:
-  %.r14.2 = extractvalue {i64, i1} %.w14.2, 0
+  %.r14.2 = add i64 %.r14.0, %.r14.1
   store i64 %.r14.2, ptr %.s.long.sum
   br label %.L16
 .L16:
@@ -1004,11 +1002,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L20:
   %.r20.0 = load i64, ptr %.s.long.sum
   %.r20.1 = load i64, ptr %.s.long.value
-  %.w20.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r20.0, i64 %.r20.1)
-  %.o20.2 = extractvalue {i64, i1} %.w20.2, 1
-  br i1 %.o20.2, label %.trap, label %.go20.2
-.go20.2:
-  %.r20.2 = extractvalue {i64, i1} %.w20.2, 0
+  %.r20.2 = add i64 %.r20.0, %.r20.1
   store i64 %.r20.2, ptr %.s.long.sum
   br label %.L22
 .L22:
@@ -1050,11 +1044,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L26:
   %.r26.0 = load i64, ptr %.s.long.sum
   %.r26.1 = load i64, ptr %.s.long.value
-  %.w26.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r26.0, i64 %.r26.1)
-  %.o26.2 = extractvalue {i64, i1} %.w26.2, 1
-  br i1 %.o26.2, label %.trap, label %.go26.2
-.go26.2:
-  %.r26.2 = extractvalue {i64, i1} %.w26.2, 0
+  %.r26.2 = add i64 %.r26.0, %.r26.1
   store i64 %.r26.2, ptr %.s.long.sum
   br label %.L28
 .L28:
@@ -1096,11 +1086,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L32:
   %.r32.0 = load i64, ptr %.s.long.sum
   %.r32.1 = load i64, ptr %.s.long.value
-  %.w32.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r32.0, i64 %.r32.1)
-  %.o32.2 = extractvalue {i64, i1} %.w32.2, 1
-  br i1 %.o32.2, label %.trap, label %.go32.2
-.go32.2:
-  %.r32.2 = extractvalue {i64, i1} %.w32.2, 0
+  %.r32.2 = add i64 %.r32.0, %.r32.1
   store i64 %.r32.2, ptr %.s.long.sum
   br label %.L34
 .L34:
@@ -1142,11 +1128,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L38:
   %.r38.0 = load i64, ptr %.s.long.sum
   %.r38.1 = load i64, ptr %.s.long.value
-  %.w38.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r38.0, i64 %.r38.1)
-  %.o38.2 = extractvalue {i64, i1} %.w38.2, 1
-  br i1 %.o38.2, label %.trap, label %.go38.2
-.go38.2:
-  %.r38.2 = extractvalue {i64, i1} %.w38.2, 0
+  %.r38.2 = add i64 %.r38.0, %.r38.1
   store i64 %.r38.2, ptr %.s.long.sum
   br label %.L40
 .L40:
@@ -1188,11 +1170,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L44:
   %.r44.0 = load i64, ptr %.s.long.sum
   %.r44.1 = load i64, ptr %.s.long.value
-  %.w44.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r44.0, i64 %.r44.1)
-  %.o44.2 = extractvalue {i64, i1} %.w44.2, 1
-  br i1 %.o44.2, label %.trap, label %.go44.2
-.go44.2:
-  %.r44.2 = extractvalue {i64, i1} %.w44.2, 0
+  %.r44.2 = add i64 %.r44.0, %.r44.1
   store i64 %.r44.2, ptr %.s.long.sum
   br label %.L46
 .L46:
@@ -1234,11 +1212,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L50:
   %.r50.0 = load i64, ptr %.s.long.sum
   %.r50.1 = load i64, ptr %.s.long.value
-  %.w50.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r50.0, i64 %.r50.1)
-  %.o50.2 = extractvalue {i64, i1} %.w50.2, 1
-  br i1 %.o50.2, label %.trap, label %.go50.2
-.go50.2:
-  %.r50.2 = extractvalue {i64, i1} %.w50.2, 0
+  %.r50.2 = add i64 %.r50.0, %.r50.1
   store i64 %.r50.2, ptr %.s.long.sum
   br label %.L52
 .L52:
@@ -1280,11 +1254,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L56:
   %.r56.0 = load i64, ptr %.s.long.sum
   %.r56.1 = load i64, ptr %.s.long.value
-  %.w56.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r56.0, i64 %.r56.1)
-  %.o56.2 = extractvalue {i64, i1} %.w56.2, 1
-  br i1 %.o56.2, label %.trap, label %.go56.2
-.go56.2:
-  %.r56.2 = extractvalue {i64, i1} %.w56.2, 0
+  %.r56.2 = add i64 %.r56.0, %.r56.1
   store i64 %.r56.2, ptr %.s.long.sum
   br label %.L58
 .L58:
@@ -2839,10 +2809,12 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
   br i1 %.r284.3, label %.L285, label %.L286
 .L285:
   %.r285.0 = load i64, ptr %.s.long.value
-  %.r285.1 = add i64 %.r285.0, 68719476736
-  %.r285.2 = ashr i64 %.r285.1, 37
-  %.r285.3 = icmp eq i64 %.r285.2, 0
-  br i1 %.r285.3, label %.L287, label %.L288
+  %.r285.1 = ashr i64 %.r285.0, 31
+  %.r285.2 = load i64, ptr %.s.long.sum
+  %.r285.3 = ashr i64 %.r285.2, 61
+  %.r285.4 = or i64 %.r285.1, %.r285.3
+  %.r285.5 = icmp eq i64 %.r285.4, 0
+  br i1 %.r285.5, label %.L287, label %.L288
 .L287:
   %.r287.0 = load i64, ptr %.s.i64.i
   %.o287.1 = icmp uge i64 %.r287.0, %n
@@ -2855,11 +2827,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L290:
   %.r290.0 = load i64, ptr %.s.long.sum
   %.r290.1 = load i64, ptr %.s.long.value
-  %.w290.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r290.0, i64 %.r290.1)
-  %.o290.2 = extractvalue {i64, i1} %.w290.2, 1
-  br i1 %.o290.2, label %.trap, label %.go290.2
-.go290.2:
-  %.r290.2 = extractvalue {i64, i1} %.w290.2, 0
+  %.r290.2 = add i64 %.r290.0, %.r290.1
   store i64 %.r290.2, ptr %.s.long.sum
   br label %.L292
 .L292:
@@ -2901,11 +2869,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L296:
   %.r296.0 = load i64, ptr %.s.long.sum
   %.r296.1 = load i64, ptr %.s.long.value
-  %.w296.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r296.0, i64 %.r296.1)
-  %.o296.2 = extractvalue {i64, i1} %.w296.2, 1
-  br i1 %.o296.2, label %.trap, label %.go296.2
-.go296.2:
-  %.r296.2 = extractvalue {i64, i1} %.w296.2, 0
+  %.r296.2 = add i64 %.r296.0, %.r296.1
   store i64 %.r296.2, ptr %.s.long.sum
   br label %.L298
 .L298:
@@ -2947,11 +2911,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L302:
   %.r302.0 = load i64, ptr %.s.long.sum
   %.r302.1 = load i64, ptr %.s.long.value
-  %.w302.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r302.0, i64 %.r302.1)
-  %.o302.2 = extractvalue {i64, i1} %.w302.2, 1
-  br i1 %.o302.2, label %.trap, label %.go302.2
-.go302.2:
-  %.r302.2 = extractvalue {i64, i1} %.w302.2, 0
+  %.r302.2 = add i64 %.r302.0, %.r302.1
   store i64 %.r302.2, ptr %.s.long.sum
   br label %.L304
 .L304:
@@ -2993,11 +2953,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L308:
   %.r308.0 = load i64, ptr %.s.long.sum
   %.r308.1 = load i64, ptr %.s.long.value
-  %.w308.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r308.0, i64 %.r308.1)
-  %.o308.2 = extractvalue {i64, i1} %.w308.2, 1
-  br i1 %.o308.2, label %.trap, label %.go308.2
-.go308.2:
-  %.r308.2 = extractvalue {i64, i1} %.w308.2, 0
+  %.r308.2 = add i64 %.r308.0, %.r308.1
   store i64 %.r308.2, ptr %.s.long.sum
   br label %.L310
 .L310:
@@ -3039,11 +2995,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L314:
   %.r314.0 = load i64, ptr %.s.long.sum
   %.r314.1 = load i64, ptr %.s.long.value
-  %.w314.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r314.0, i64 %.r314.1)
-  %.o314.2 = extractvalue {i64, i1} %.w314.2, 1
-  br i1 %.o314.2, label %.trap, label %.go314.2
-.go314.2:
-  %.r314.2 = extractvalue {i64, i1} %.w314.2, 0
+  %.r314.2 = add i64 %.r314.0, %.r314.1
   store i64 %.r314.2, ptr %.s.long.sum
   br label %.L316
 .L316:
@@ -3085,11 +3037,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L320:
   %.r320.0 = load i64, ptr %.s.long.sum
   %.r320.1 = load i64, ptr %.s.long.value
-  %.w320.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r320.0, i64 %.r320.1)
-  %.o320.2 = extractvalue {i64, i1} %.w320.2, 1
-  br i1 %.o320.2, label %.trap, label %.go320.2
-.go320.2:
-  %.r320.2 = extractvalue {i64, i1} %.w320.2, 0
+  %.r320.2 = add i64 %.r320.0, %.r320.1
   store i64 %.r320.2, ptr %.s.long.sum
   br label %.L322
 .L322:
@@ -3131,11 +3079,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L326:
   %.r326.0 = load i64, ptr %.s.long.sum
   %.r326.1 = load i64, ptr %.s.long.value
-  %.w326.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r326.0, i64 %.r326.1)
-  %.o326.2 = extractvalue {i64, i1} %.w326.2, 1
-  br i1 %.o326.2, label %.trap, label %.go326.2
-.go326.2:
-  %.r326.2 = extractvalue {i64, i1} %.w326.2, 0
+  %.r326.2 = add i64 %.r326.0, %.r326.1
   store i64 %.r326.2, ptr %.s.long.sum
   br label %.L328
 .L328:
@@ -3177,11 +3121,7 @@ define i64 @Race_sumOf_count_(ptr %list, i64 %n) nounwind {
 .L332:
   %.r332.0 = load i64, ptr %.s.long.sum
   %.r332.1 = load i64, ptr %.s.long.value
-  %.w332.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r332.0, i64 %.r332.1)
-  %.o332.2 = extractvalue {i64, i1} %.w332.2, 1
-  br i1 %.o332.2, label %.trap, label %.go332.2
-.go332.2:
-  %.r332.2 = extractvalue {i64, i1} %.w332.2, 0
+  %.r332.2 = add i64 %.r332.0, %.r332.1
   store i64 %.r332.2, ptr %.s.long.sum
   br label %.L334
 .L334:
