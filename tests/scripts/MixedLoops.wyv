@@ -1,0 +1,71 @@
+// The part of a program made at random that is about loops over arrays of numbers: see `Mixed.wyv`. Sums, the greatest and the least, counts, bits and arrays that are written,
+// of several types, with and without a question in the loop, for every length from none to more than four vectors. wyvec and clang do several at once in their own ways.
+
+#import "Mixed.wyv"
+
+@interface MixedLoops : Object
+@property (strong) Mixed *m;
+/// The type of `xs` and `ys`
+@property (copy) String *of;
++ (void)make:(Mixed *)m;
+/// A number of the type `int` worked out from `xs[i]`, `ys[i]` and `i`, between -20000 and 20000
+- (String *)worked;
+/// One of the elements as an `int`
+- (String *)element;
+- (String *)asked;
+/// The method with the number `k`
+- (void)method:(UInteger)k;
+@end
+@implementation MixedLoops
+- (String *)element { return [self.m.r pick:@[@"(int)xs[i]", @"(int)xs[i]", @"(int)ys[i]", @"(int)(i % 7)"]]; }
+- (String *)worked
+{
+    Mixed *m = self.m; String *a = [self element]; String *b = [self element]; String *n = [String stringWithFormat:@"%zu", 1 + [m.r below:9]];
+    switch ([m.r below:11]) {
+        case 0: case 1: return a;
+        case 2: return [String stringWithFormat:@"%@ * %@", a, b];
+        case 3: return [String stringWithFormat:@"(%@ - %@)", a, b];
+        case 4: return [String stringWithFormat:@"(%@ + %@)", a, n];
+        case 5: return [String stringWithFormat:@"(%@ > %@ ? %@ : %@)", a, b, a, b];
+        case 6: return [String stringWithFormat:@"(%@ < 0 ? -%@ : %@)", a, a, a];
+        case 7: return [String stringWithFormat:@"(%@ & %@)", a, n];
+        case 8: return [String stringWithFormat:@"(%@ ^ %@)", a, b];
+        case 9: return [String stringWithFormat:@"%@ / %@", a, n];
+        default: return [String stringWithFormat:@"%@ %% %@", a, n];
+    }
+}
+- (String *)asked { return [String stringWithFormat:@"%@ %@ %@", [self element], [self.m.r pick:@[@"<", @">", @"==", @"!=", @"<=", @">="]], [self.m.r in:50] ? [self element] : [self.m number]]; }
+- (void)method:(UInteger)k
+{
+    Mixed *m = self.m; String *t = self.of; String *from = [m.r pick:@[@"0", @"0", @"0", @"1", @"3"]]; String *step = [m.r in:80] ? @"i++" : [m.r pick:@[@"i += 2", @"i += 3"]];
+    String *loop = [String stringWithFormat:@"for (UInteger i = %@; i < n; %@)", from, step]; String *when = [m.r in:45] ? [String stringWithFormat:@"if (%@) ", [self asked]] : @"";
+    String *wide = [m.r pick:@[@"int", @"Int64"]]; String *body = @""; String *what = @"";
+    switch ([m.r below:10]) {
+        case 0: case 1: what = @"a sum"; body = [String stringWithFormat:@"%@ s = %@; %@ { %@{ s += %@; } } return (Int64)s;", wide, [m number], loop, when, [self worked]]; break;
+        case 2: what = @"the greatest"; body = [String stringWithFormat:@"%@ s = -30000; %@ { int v = %@; %@{ s = v > s ? v : s; } } return (Int64)s;", wide, loop, [self worked], when]; break;
+        case 3: what = @"the least"; body = [String stringWithFormat:@"%@ s = 30000; %@ { int v = %@; %@{ if (v < s) { s = v; } } } return (Int64)s;", wide, loop, [self worked], when]; break;
+        case 4: what = @"how many"; body = [String stringWithFormat:@"%@ s = 0; %@ { if (%@) { s += 1; } } return (Int64)s;", wide, loop, [self asked]]; break;
+        case 5: what = @"bits"; body = [String stringWithFormat:@"int s = %@; %@ { %@{ s %@ %@; } } return (Int64)s;", [m.r pick:@[@"0", @"255"]], loop, when, [m.r pick:@[@"^=", @"|=", @"&="]], [self worked]]; break;
+        case 6: what = @"the first"; body = [String stringWithFormat:@"%@ { if (%@) { return (Int64)i; } } return -1;", loop, [self asked]]; break;
+        case 7: what = @"two sums"; body = [String stringWithFormat:@"Int64 s = 0; int t = 0; %@ { s += %@; %@{ t += %@; } } return s * 3 + t;", loop, [self worked], when, [self worked]]; break;
+        case 8: what = @"an array is written"; body = [String stringWithFormat:@"int zs[80]; for (int i = 0; i < 80; i++) { zs[i] = 0; } %@ { %@{ zs[i] = %@; } } Int64 s = 0; for (int i = 0; i < 80; i++) { s = s * 3 %% 1000003 + zs[i]; } return s;", loop, when, [self worked]]; break;
+        default: what = @"a loop in a loop"; body = [String stringWithFormat:@"Int64 s = 0; for (UInteger j = 0; j < 4; j++) { int t = 0; %@ { %@{ t += %@; } } s = s * 5 + (Int64)t * (Int64)(j + 1); } return s;", loop, when, [self worked]]; break;
+    }
+    [m use:what line:[String stringWithFormat:@"+ (Int64)run%zu:(const %@ *)xs and:(const %@ *)ys count:(UInteger)n\n{\n    %@\n}", k, t, t, body]];
+}
++ (void)make:(Mixed *)m
+{
+    MixedLoops *x = [[MixedLoops alloc] init]; x.m = m; x.of = [m.r pick:@[@"int", @"int", @"Int64", @"Byte", @"float"]]; UInteger n = 2 + [m.r below:4]; String *t = x.of;
+    BOOL isByte = [t isEqualToString:@"Byte"]; MutableString *heads = [MutableString string];
+    for (UInteger k = 0; k < n; k++) { [heads appendFormat:@"‹@bounds(xs: n, ys: n)¦›\n+ (Int64)run%zu:(const %@ *)xs and:(const %@ *)ys count:(UInteger)n;\n", k, t, t]; }
+    [m line:[String stringWithFormat:@"@interface Walks‹¦ : NSObject›\n%@@end\n@implementation Walks", heads]];
+    for (UInteger k = 0; k < n; k++) { [x method:k]; }
+    [m line:@"@end"];
+    String *less = isByte ? @"" : @" - 100";
+    [m line:[String stringWithFormat:@"int main(void) { @autoreleasepool {\n    %@ xs[80]; %@ ys[80]; for (int i = 0; i < 80; i++) { xs[i] = (%@)(i * %zu %% 201%@); ys[i] = (%@)((i * i + %zu) %% 199%@); }", t, t, t, 1 + [m.r below:200], less, t, [m.r below:200], less]];
+    for (UInteger k = 0; k < n; k++) {
+        [m line:[String stringWithFormat:@"    { Int64 all = 0; for (UInteger n = 0; n <= 80; n++) { all = (all * 31 + [Walks run%zu:xs and:ys count:n]) %% 1000000007; } Log(@\"%zu %%lld %%lld\", all, [Walks run%zu:xs and:ys count:80]); }", k, k, k]];
+    }
+    [m line:@"} return 0; }"];
+}
+@end

@@ -1025,7 +1025,8 @@ the program.
 ### Without a system
 
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
-need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
+need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU. Nothing stops it where its stack is full: with a system, a
+page that may not be touched lies behind a stack, and a large frame is taken page by page so that none begins behind that one.
 
 Such a program cannot run out of memory, as it takes none: strings, arrays, dictionaries and objects that are made as it runs are
 refused. With `--bare --heap` they are allowed, and come from between two names that the linker script gives:
@@ -1079,7 +1080,7 @@ $ wasmtime hello.wasm
 array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
-stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
 For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
 `size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
@@ -1252,7 +1253,7 @@ $ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.
 
 ```objc
 Deflater *z = [Deflater make];
-[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+[z deflateInit:6 version:[Zlib zlibVersion] streamSize:[Deflater size]];
 int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
 UInteger made = output.count - (UInteger)[z availOut];
 ```
