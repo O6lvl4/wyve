@@ -5,4 +5,4 @@ target/
 .DS_Store
 __pycache__/
 # the runtime of every program is source
-!rattle/wyve/src/sources/*.ll
+!selfhost/sources/*.ll

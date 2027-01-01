@@ -43,9 +43,12 @@
 @interface Fill
 @bounds(out: n)
 + (void)fill:(UInt32 *)out with:(Dice *)d count:(UInteger)n;
+/// The array has to grow on the way, which is a call
++ (void)add:(MutableArray<UInt32> *)out with:(Dice *)d count:(UInteger)n;
 @end
 @implementation Fill
 + (void)fill:(UInt32 *)out with:(Dice *)d count:(UInteger)n { for (UInteger i = 0; i < n; i++) { out[i] = [d roll] >> 24; } }
++ (void)add:(MutableArray<UInt32> *)out with:(Dice *)d count:(UInteger)n { for (UInteger i = 0; i < n; i++) { [out addObject:[d roll] >> 24]; } }
 @end
 int main(void)
 {
@@ -53,5 +56,6 @@ int main(void)
     Box *b = [[Box alloc] init]; for (int i = 0; i < 20; i++) { [b.list addObject:i * 7 % 5]; } int s = [b follow:b.list]; Log(@"%d %d %d", s, b.n, b.list[19]); int f = [b first:b.list]; Log(@"%d %d %d", f, b.n, b.list[0]);
     MutableArray<int> *out = [MutableArray arrayWithLength:20]; [b count:b.list into:out]; Log(@"%d %d %.1f %d", out[0], out[19], b.all, b.isOdd);
     Box *c = [[Box alloc] init]; int same = [b both:b into:out]; int other = [b both:c into:out]; Log(@"%d %d %d %d", same, other, c.n, out[19]);
+    MutableArray<UInt32> *grown = [MutableArray array]; [Fill add:grown with:d count:5000]; UInt32 x = 0; for (UInt32 k in grown) { x = (x * 31 + k) & 65535; } Log(@"%lu %u %u %d", grown.count, x, d.x, d.rolls);
     return 0;
 }

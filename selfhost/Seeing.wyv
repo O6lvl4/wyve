@@ -19,6 +19,7 @@
 @interface Owners : Object
 @property (strong) MutableArray<String *> *types;
 @property (strong) MutableArray<Sig *> *sigs;
+- (instancetype)init;
 @end
 @implementation Owners
 - (instancetype)init { self.types = [MutableArray array]; self.sigs = [MutableArray array]; return self; }
