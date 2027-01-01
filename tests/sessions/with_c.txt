@@ -158,7 +158,7 @@ $ for at in "0 0" "16 0" "0 16"; do ./m $at || echo "wrong: $at"; done; for at i
 8 8 stops
 4 12 stops
 == products of a few rows and columns have a form of their own, with and without a matrix unit
-$ for cpu in "" native; do WYVE_CPU=$cpu wyvec build "$REPO/tests/product.wyv" -o p.ll; grep -q '\.small(' p.ll || echo "no such form"; [ "$cpu$(uname -m)" = nativex86_64 ] && m=-march=native || m=; clang -O2 $m -Wno-override-module "$REPO/tests/small_products.c" p.ll -lm -lpthread -o p && ./p; done
+$ for cpu in "" native; do WYVE_CPU=$cpu wyvec build "$REPO/tests/product.wyv" -o p.ll; grep -q '\.small(' p.ll || echo "no such form"; [ "$cpu$(uname -m)" = nativex86_64 ] && m="-march=native -w" || m=; clang -O2 $m -Wno-override-module "$REPO/tests/small_products.c" p.ll -lm -lpthread -o p && ./p; done
 5488 products
 5488 products
 == products of all shapes, with every function compiled by itself
