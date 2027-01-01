@@ -189,6 +189,6 @@
 - (String *)written
 {
     String *part = @"/* a text without a 0 at its end gets one */\nstatic char *lent_part(const char *s, int64_t n, char room[256]) {\n    char *to = n < 256 ? room : malloc((size_t)n + 1); if (!to || n < 0) abort();\n    if (n > 0 && memchr(s, 0, (size_t)n)) { fputs(\"wyve: a text that C gives has a 0 in it\\n\", stderr); abort(); }\n    if (n > 0) memcpy(to, s, (size_t)n);\n    to[n] = 0; return to;\n}\n";
-    return [String stringWithFormat:@"/* Made by `wyvec bind` from %@. Changes here will be lost. Compile it, and link it with the library. */\n#include \"%@\"\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n%@%@", self.h.path.lastPathComponent, self.h.path.lastPathComponent, [self.inC containsString:@"lent_part("] ? part : @"", self.inC];
+    return [String stringWithFormat:@"/* Made by `wyvec bind` from %@. Changes here will be lost. Compile it, and link it with the library. */\n#include \"%@\"\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n%@%@", self.h.path.lastPathComponent, self.h.path.lastPathComponent, [([self.inC containsString:@"lent_part("] ? part : @"") stringByAppendingString:([self.inC containsString:@"held_large("] ? @"static void held_large(void) { fputs(\"wyve: an array is larger than C can be told\\n\", stderr); abort(); }\n" : @"")], self.inC];
 }
 @end

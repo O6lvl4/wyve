@@ -1239,6 +1239,27 @@ int ok = [XmlParserStructParse parse:parser s:text isFinal:1
 - The blocks can change what is in an object, such as `depth.now`, and no variable outside, as all [blocks](#blocks) do.
 - Each string is a copy, which costs something where there are millions.
 
+### Structs that C works on
+
+A struct with pointers in it, such as the `z_stream` of zlib, cannot lie here. `--hold` leaves it in C, and makes a `CObject` of it:
+
+```console
+$ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.wyv      # and Zip.c, to be compiled and linked
+```
+
+```objc
+Deflater *z = [Deflater make];
+[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
+UInteger made = output.count - (UInteger)[z availOut];
+```
+
+- Said are its name here, the struct, the function that ends it, which is called when it is closed, and the functions that get its arrays. All others whose name begins as that of the one that ends it are there, too.
+- It is all 0 at first. The function that ends it is also called where none has begun it: **look up whether it bears that**, as those of zlib and bzlib do.
+- A pointer with a number behind it, `next_in` and `avail_in`, is an array that is lent for one call. Afterwards the struct has no place of it, and `availIn` says how much was left. What belongs together, and that C only reads what has `in` in its
+  name, is `guessed`.
+- Its numbers and strings can be read. What else it has stays 0: functions that allocate for it, for instance.
+
 ### From a header of C++
 
 `wyvec bind` takes one that ends in `.hpp`, `.hh` or `.hxx`, or any with `--cpp`. It makes two files: the interfaces, and functions in C++ that Wyve can call, which call the library:
