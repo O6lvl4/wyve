@@ -9,9 +9,12 @@ $ wyvec run "$REPO/tests/hints.wyv"; WYVE_OWN=1 wyvec oracle "$REPO/tests/hints.
 picked: !unpredictable !{}
 seldom: i32 1, i32 2000}
 mostly: i32 2000, i32 1}
+both: i32 1, i32 2000}
+both: !unpredictable !{}
+both: i32 1, i32 2000}
 both: !unpredictable !{}
 number: !unpredictable !{}
-2
+4
 $ # LLVM takes the words for what they are, or it would drop them without one
 > clang -O2 -Wno-override-module -S -emit-llvm -o - h.ll > o.ll; for w in '!unpredictable' '"branch_weights"'; do grep -qF "$w" o.ll || echo "no $w"; done
 == nobody calls the methods of a program from outside, so none that is put in place is kept. Those of a library stay

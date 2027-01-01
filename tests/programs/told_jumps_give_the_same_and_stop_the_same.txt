@@ -1,0 +1,370 @@
+An `if` with `__builtin_unpredictable` is worked out on both sides, and gives the same numbers as without that word, up to the last that fits. What the side that is not taken would have needed stops nothing
+== run WYVE_CACHE= 0 toldjumps.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"%zd %zd", [O a:1 told:YES], [O a:1 told:NO]);
+    Log(@"%zd %zd", [O a:2 told:YES], [O a:2 told:NO]);
+    Log(@"%zd %zd", [O a:-1 told:YES], [O a:-1 told:NO]);
+    Log(@"%zd %zd", [O a:-2 told:YES], [O a:-2 told:NO]);
+    Log(@"%zd %zd", [O a:-7 told:YES], [O a:-7 told:NO]);
+    Log(@"%zd %zd", [O a:3074457345618258601 told:YES], [O a:3074457345618258601 told:NO]);
+    Log(@"%zd %zd", [O a:-3074457345618258601 told:YES], [O a:-3074457345618258601 told:NO]);
+    Log(@"%zd %zd", [O a:9223372036854775806 told:YES], [O a:9223372036854775806 told:NO]);
+    Log(@"%zd %zd", [O a:INT64_MIN told:YES], [O a:INT64_MIN told:NO]);
+    Log(@"%zd %zd", [O a:0 told:YES], [O a:0 told:NO]);
+    Log(@"%d %d", [O b:1 with:2 told:YES], [O b:1 with:2 told:NO]);
+    Log(@"%d %d", [O b:2 with:1 told:YES], [O b:2 with:1 told:NO]);
+    Log(@"%d %d", [O b:-2147483647 with:0 told:YES], [O b:-2147483647 with:0 told:NO]);
+    Log(@"%d %d", [O b:2147483647 with:2147483647 told:YES], [O b:2147483647 with:2147483647 told:NO]);
+    Log(@"%d %d", [O b:-2147483647 with:-2147483647 told:YES], [O b:-2147483647 with:-2147483647 told:NO]);
+    Log(@"%d %d", [O b:1073741823 with:1073741824 told:YES], [O b:1073741823 with:1073741824 told:NO]);
+    Log(@"%d %d", [O b:0 with:0 told:YES], [O b:0 with:0 told:NO]);
+    Log(@"%zu %zu", [O c:0 told:YES], [O c:0 told:NO]);
+    Log(@"%zu %zu", [O c:10 told:YES], [O c:10 told:NO]);
+    Log(@"%zu %zu", [O c:11 told:YES], [O c:11 told:NO]);
+    Log(@"%zu %zu", [O c:UINT64_MAX told:YES], [O c:UINT64_MAX told:NO]);
+    Log(@"%zd %zd", [O d:0 told:YES], [O d:0 told:NO]);
+    Log(@"%zd %zd", [O d:-1 told:YES], [O d:-1 told:NO]);
+    Log(@"%zd %zd", [O d:-9223372036854775807 told:YES], [O d:-9223372036854775807 told:NO]);
+    Log(@"%zd %zd", [O d:5 told:YES], [O d:5 told:NO]);
+    Log(@"%zd %zd", [O d:9223372036854775806 told:YES], [O d:9223372036854775806 told:NO]);
+    return 0;
+}
+-- gives
+4 4
+1 1
+-2 -2
+-1 -1
+-20 -20
+9223372036854775804 9223372036854775804
+-9223372036854775802 -9223372036854775802
+4611686018427387903 4611686018427387903
+-4611686018427387904 -4611686018427387904
+0 0
+2 2
+-4 -4
+-2 -2
+-2 -2
+-2 -2
+2147483646 2147483646
+0 0
+0 0
+70 70
+1 1
+18446744073709551605 18446744073709551605
+1 1
+1 1
+9223372036854775807 9223372036854775807
+6 6
+9223372036854775807 9223372036854775807
+== run WYVE_CACHE= stops toldabove.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%zd", [O a:3074457345618258603 told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops toldbelow.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%zd", [O a:-3074457345618258603 told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops toldsum.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O b:1073741824 with:1073741825 told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops tolddifference.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O b:-2147483647 with:2 told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops toldlowest.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O b:(-2147483647 - 1) with:(-2147483647 - 1) told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops toldnegated.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%zd", [O d:INT64_MIN told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops toldonemore.wyv
+@interface O
++ (Integer)a:(Integer)n told:(BOOL)told;
++ (int)b:(int)n with:(int)m told:(BOOL)told;
++ (UInteger)c:(UInteger)n told:(BOOL)told;
++ (Integer)d:(Integer)n told:(BOOL)told;
+@end
+@implementation O
++ (Integer)a:(Integer)n told:(BOOL)told
+{
+    if (told) { if (__builtin_unpredictable(n % 2 == 0)) { n = n / 2; } else { n = n * 3 + 1; } return n; }
+    if (n % 2 == 0) { n = n / 2; } else { n = n * 3 + 1; }
+    return n;
+}
++ (int)b:(int)n with:(int)m told:(BOOL)told
+{
+    int k = 5;
+    if (told) { if (__builtin_unpredictable(n < m)) { k = m - n; n = n + m; } else { k = -n; } return k ^ n; }
+    if (n < m) { k = m - n; n = n + m; } else { k = -n; }
+    return k ^ n;
+}
++ (UInteger)c:(UInteger)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n > 10) ? n - 10 : n * 7; }
+    return n > 10 ? n - 10 : n * 7;
+}
++ (Integer)d:(Integer)n told:(BOOL)told
+{
+    if (told) { return __builtin_unpredictable(n < 0) ? -n : n + 1; }
+    return n < 0 ? -n : n + 1;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%zd", [O d:9223372036854775807 told:YES]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
