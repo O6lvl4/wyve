@@ -1,0 +1,94 @@
+// `while (a < h && b < h)` is `while (.w0)`, where `.w0` is worked out before the loop and at the end of each round. So nothing says in a round that `b < h`, and
+// `b + 1` is asked whether it fits. Here it is found out what is true whenever `.w0` is: what each place that sets it has in common.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+
+@interface Conditions : Object
+/// The variable that the loop asks
+@property (copy) String *w;
+/// How many of the places that set it were looked at
+@property UInteger seen;
+@property BOOL isUnknown;
+- (instancetype)initWithName:(String *)w;
+/// Two whole numbers that are compared, each a variable of the program or a literal
++ (BOOL)isPlain:(Val *)v;
++ (BOOL)is:(Val *)a like:(Val *)b;
+/// What is true after `all[0]` to `all[end - 1]` if the variable `x` is
++ (MutableArray<Val *> *)truth:(String *)x in:(Array<Code *> *)all end:(UInteger)end;
++ (MutableArray<Val *> *)implied:(Val *)v in:(Array<Code *> *)all end:(UInteger)end;
+/// Do these set nothing but variables of the compiler?
++ (BOOL)isOwn:(Array<Code *> *)all;
+/// What is true if `w` is after `all`
+- (MutableArray<Val *> *)after:(Array<Code *> *)all;
++ (UInteger)sets:(String *)x in:(Array<Code *> *)all;
+/// What is true in the loop `all[at]` where a round begins
++ (MutableArray<Val *> *)of:(Array<Code *> *)all at:(UInteger)at;
+@end
+@implementation Conditions
+- (instancetype)initWithName:(String *)w { self.w = w; self.seen = 0; self.isUnknown = NO; return self; }
++ (BOOL)isPlain:(Val *)v
+{
+    if (v.kind != CmpVal || v.type == FloatNumber || v.type == DoubleNumber || v.type == BoolNumber) { return NO; }
+    Val *a = v.parts[0]; Val *b = v.parts[1]; return a.kind == VarVal && ![a.name hasPrefix:@"."] && (b.kind == LitVal || (b.kind == VarVal && ![b.name hasPrefix:@"."]));
+}
++ (BOOL)is:(Val *)a like:(Val *)b
+{
+    if (a.kind != b.kind || a.type != b.type || a.op != b.op || a.bits != b.bits || a.parts.count != b.parts.count || ![a.name isEqualToString:b.name]) { return NO; }
+    for (UInteger i = 0; i < a.parts.count; i++) { if (![Conditions is:a.parts[i] like:b.parts[i]]) { return NO; } }
+    return YES;
+}
++ (BOOL)isOwn:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { if (![Conditions isOwn:c.body] || ![Conditions isOwn:c.otherwise]) { return NO; } continue; }
+        if (c.kind == AssumeCode) { continue; }
+        if (c.kind != SetCode || ![c.name hasPrefix:@"."]) { return NO; }
+    }
+    return YES;
+}
++ (MutableArray<Val *> *)implied:(Val *)v in:(Array<Code *> *)all end:(UInteger)end
+{
+    if (v.kind == VarVal && v.type == BoolNumber) { return [Conditions truth:v.name in:all end:end]; }
+    MutableArray<Val *> *out = [[MutableArray alloc] init]; if ([Conditions isPlain:v]) { [out addObject:v]; } return out;
+}
++ (MutableArray<Val *> *)truth:(String *)x in:(Array<Code *> *)all end:(UInteger)end
+{
+    MutableArray<Val *> *out = [[MutableArray alloc] init]; if (end == 0) { return out; }
+    Code *c = all[end - 1];
+    if (c.kind == SetCode && [c.name isEqualToString:x]) { return [Conditions implied:c.values[0] in:all end:end - 1]; }
+    // `if (x) { …; x = b; }`, which is how `x && b` is worked out
+    if (c.kind != IfCode || c.otherwise.count > 0 || c.values[0].kind != VarVal || ![c.values[0].name isEqualToString:x] || ![Conditions isOwn:c.body]) { return out; }
+    if (c.body.count == 0 || [Conditions sets:x in:c.body] == 0) { return out; }
+    for (Val *v in [Conditions truth:x in:all end:end - 1]) { [out addObject:v]; }
+    for (Val *v in [Conditions truth:x in:c.body end:c.body.count]) { [out addObject:v]; }
+    return out;
+}
++ (UInteger)sets:(String *)x in:(Array<Code *> *)all
+{
+    UInteger n = 0;
+    for (Code *c in all) { if ([c.name isEqualToString:x] && c.kind != AssumeCode) { n++; } if (c.kind == IfCode || c.kind == WhileCode) { n += [Conditions sets:x in:c.body] + [Conditions sets:x in:c.otherwise]; } }
+    return n;
+}
+- (MutableArray<Val *> *)after:(Array<Code *> *)all
+{
+    MutableArray<Val *> *out = [[MutableArray alloc] init]; if (all.count == 0) { self.isUnknown = YES; return out; }
+    Code *c = all[all.count - 1];
+    if (c.kind == SetCode && [c.name isEqualToString:self.w]) { self.seen++; return [Conditions implied:c.values[0] in:all end:all.count - 1]; }
+    // after a `break`: `if (.j0 == 1) { .w0 = NO; } else { …; .w0 = …; }`
+    if (c.kind != IfCode || c.body.count != 1 || c.body[0].kind != SetCode || ![c.body[0].name isEqualToString:self.w]) { self.isUnknown = YES; return out; }
+    Val *no = c.body[0].values[0]; if (no.kind != LitVal || no.bits != 0) { self.isUnknown = YES; return out; }
+    self.seen++; return [self after:c.otherwise];
+}
++ (MutableArray<Val *> *)of:(Array<Code *> *)all at:(UInteger)at
+{
+    MutableArray<Val *> *out = [[MutableArray alloc] init]; Code *loop = all[at]; Val *w = loop.values[0];
+    if (at == 0 || w.kind != VarVal || ![w.name hasPrefix:@".w"]) { return out; }
+    Code *before = all[at - 1]; if (before.kind != SetCode || ![before.name isEqualToString:w.name]) { return out; }
+    MutableArray<Val *> *first = [Conditions implied:before.values[0] in:all end:at - 1]; if (first.count == 0) { return out; }
+    Conditions *c = [[Conditions alloc] initWithName:w.name]; MutableArray<Val *> *later = [c after:loop.body];
+    if (c.isUnknown || c.seen != [Conditions sets:w.name in:loop.body]) { return out; }
+    for (Val *v in first) { for (Val *o in later) { if ([Conditions is:v like:o]) { [out addObject:v]; break; } } }
+    return out;
+}
+@end

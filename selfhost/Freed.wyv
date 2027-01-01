@@ -8,6 +8,7 @@
 #import "Looping.wyv"
 #import "Facts.wyv"
 #import "Rounds.wyv"
+#import "Telling.wyv"
 
 /// From where to where a number goes, each as something that is known before the loops, and with how many bits it surely fits
 @interface Going : Object
@@ -63,6 +64,13 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 /// The numbers that are known so far
 @property (strong) MutableArray<Going *> *known;
 @property (strong) MutableArray<Val *> *asks;
+/// Was the last loop one of which nobody knows when it ends?
+@property BOOL isOpen;
+/// Does it end by what is in an array, or may there be a `break`? Then it asks a variable
+@property BOOL isTold;
+/// How many places in and after such loops are still asked about: where the loop compares two numbers, and where it asks a variable
+@property UInteger left;
+@property UInteger told;
 @property UInteger freed;
 @property (strong) MutableArray<Visit *> *visits;
 /// How many rounds each loop has at most, in the order in which they stand. With 0 bits: nobody can say
@@ -106,10 +114,10 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 - (Code *)turns:(Val *)c body:(Array<Code *> *)b;
 /// `while (c) b` with a loop in it: what has to hold before it so that its places are within is in `asks`, and `out` gets the same loop without asking. `nil`
 /// if it is not for that
-+ (Freed *)nest:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
++ (Freed *)nest:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out;
 /// The same for a loop with none in it
 + (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
-+ (Freed *)known:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
++ (Freed *)known:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out;
 @end
 
 @implementation Going
@@ -307,6 +315,7 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
     if (e.kind == LoadVal) {
         Val *at = [self place:e.parts[0] type:e.type of:e.name length:e.limit writes:NO];
         if (at != nil) { return [Val load:e.type from:e.name length:@"#within" at:at]; }
+        if (self.isOpen) { if (self.isTold) { self.told += 1; } else { self.left += 1; } }
     }
     if (e.kind == ConvVal && e.type == UInt64Number && e.to == IntNumber) {
         Going *s = [self attempt:e.parts[0]];
@@ -337,7 +346,7 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
             if (s != nil) { [self.known addObject:[s named:c.name]]; }
             [out addObject:[Code set:c.type name:c.name to:v]];
         } else if (c.kind == StoreCode) {
-            Val *at = [self place:c.values[0] type:c.type of:c.name length:c.limit writes:YES]; String *n = c.limit; if (at == nil) { at = [self freedValue:c.values[0]]; } else { n = @"#within"; }
+            Val *at = [self place:c.values[0] type:c.type of:c.name length:c.limit writes:YES]; String *n = c.limit; if (at == nil) { at = [self freedValue:c.values[0]]; if (self.isOpen) { if (self.isTold) { self.told += 1; } else { self.left += 1; } } } else { n = @"#within"; }
             [out addObject:[Code store:c.type into:c.name length:n at:at value:[self freedValue:c.values[1]]]];
         } else if (c.kind == IfCode) {
             Code *new = [Code when:[self freedValue:c.values[0]]]; MutableArray<Going *> *was = [MutableArray array]; [was addObjectsFromArray:self.known];
@@ -345,7 +354,8 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
             [new.otherwise addObjectsFromArray:[self freedCodes:c.otherwise]]; [self.known removeAllObjects]; [self.known addObjectsFromArray:was];
             [self forget:[Freed sets:@[c]]]; [out addObject:new];
         } else if (c.kind == WhileCode) { [out addObject:[self turns:c.values[0] body:c.body]]; }
-        // what is told to LLVM belongs to the loops as they are written
+        // what is told to LLVM belongs to the loops as they are written, but for those of which nobody knows when they end: there it has nothing else
+        else if (c.kind == AssumeCode && self.isOpen && ![Telling isMark:c]) { [out addObject:c]; }
     }
     return out;
 }
@@ -359,6 +369,7 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
         if (![inside containsObject:t.counter] && ![Freed does:t.end read:gone]) { to = [self attempt:t.end]; }
     }
     [self forget:gone]; Code *new = [Code make:WhileCode];
+    self.isOpen = to == nil; self.isTold = c.kind == VarVal;
     if (to == nil) { [self.rounds addObject:[Going from:[Val count:0] to:[Val count:0] bits:0 value:nil]]; [new.values addObject:[self freedValue:c]]; [new.body addObjectsFromArray:[self freedCodes:b]]; [self forget:gone]; return new; }
     // the last round has `i + less + 1 == end`; where there is none this goes round, and is no place
     Val *last = [Freed plain:WrapSub of:to.most and:[Val count:t.less + 1]]; Val *i = [Val var:UInt64Number name:t.counter];
@@ -371,9 +382,9 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
     [new.body addObjectsFromArray:[self freedCodes:round]]; [self.around removeLastObject]; [self forget:gone];
     [new.body addObject:[Code set:UInt64Number name:t.counter to:[Val make:WrapAdd of:i and:[Val count:1]]]]; return new;
 }
-+ (Freed *)nest:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? [Freed known:c body:b into:out] : nil; }
-+ (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? nil : [Freed known:c body:b into:out]; }
-+ (Freed *)known:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out
++ (Freed *)nest:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? [Freed known:c body:b server:isServer into:out] : nil; }
++ (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? nil : [Freed known:c body:b server:NO into:out]; }
++ (Freed *)known:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out
 {
     // more than 48, and the loops would be long to have twice
     if ([Freed size:b] > 48) { return nil; }
@@ -383,6 +394,9 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
     [f.known addObject:[[Going from:start to:start bits:28 value:start] named:t.counter]]; [f.asks addObject:[Val compare:UInt64Number with:Less of:start and:[Val count:268435456]]];
     Code *all = [f turns:c body:b];
     if (f.freed == 0 || f.asks.count > 24) { return nil; }
+    // such a loop is most of the work, and LLVM finds more out about it where it is as it was written. An Arm in a server is better off with one question for
+    // many rounds (edit distance: 1.09 to 1.25 of C), any other with this (1.34 to 1.01 on an M4, 1.32 to 1.02 on a 9V74).
+    if (f.told > 0 || (f.left > 0 && !isServer)) { return nil; }
     [out addObject:all]; return f;
 }
 @end

@@ -16,6 +16,8 @@
 #import "Functions.wyv"
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
+#import "Both.wyv"
+#import "Conditions.wyv"
 #import "Worded.wyv"
 #import "Waiting.wyv"
 #import "Products.wyv"
@@ -179,6 +181,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// The block, and how many labels, instructions of the block and registers of it there are
 @property UInteger label;
 @property UInteger labels;
+/// What is true at the label `round`, where a round of a loop begins, and not said yet
+@property (strong) MutableArray<Val *> *told;
+@property UInteger round;
 @property UInteger count;
 @property UInteger registers;
 + (Emitted *)of:(Array<Fun *> *)all;
@@ -1038,6 +1043,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     [self ended]; self.label = label; self.count = 0; self.registers = 0; [self line:[String stringWithFormat:@".L%zu:", label]];
     Passage b = [Passage new]; b.label = label; b.isSimple = YES; b.said = @""; [self.blocks addObject:b];
+    if (label != self.round || self.told.count == 0) { return; }
+    for (Val *v in self.told) { String *is = [self value:v]; [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %@)", is]]; }
+    [self.told removeAllObjects];
 }
 - (void)ended { if (self.blocks.count > 0) { self.blocks[self.blocks.count - 1].line = self.lines.count - 1; } }
 - (void)ask:(Code *)c
@@ -1094,6 +1102,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger i = 0; i < all.count; i++) {
         UInteger next = e;
         if (i + 1 < all.count) { next = self.labels; self.labels += 1; }
+        if (all[i].kind == WhileCode && !self.f.isMarked) { [self.told removeAllObjects]; for (Val *v in [Conditions of:all at:i]) { [self.told addObject:v]; } }
         [self one:all[i] from:from to:next]; from = next;
     }
 }
@@ -1112,12 +1121,15 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         }
         case IfCode: {
             UInteger yes = self.labels; UInteger no = yes + 1; self.labels += 2; String *v = [self value:c.values[0]];
+            BOOL both = NO; if (!self.f.isMarked) { for (Val *w in [Both in:c]) { String *i = [self value:w.parts[0]]; [self index:w.type of:w.name length:w.limit at:i tag:[self tag]]; if (w.bits == 1) { both = YES; } } }
+            // what is stored is a choice then
+            if (both && self.blocks[self.blocks.count - 1].said.length == 0) { self.blocks[self.blocks.count - 1].said = @", !unpredictable !{}"; }
             [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu", v, yes, no]];
             [self put:c.body from:yes to:e]; [self put:c.otherwise from:no to:e];
             return;
         }
         case WhileCode: {
-            UInteger k = self.labels; self.labels += 1; String *v = [self value:c.values[0]];
+            UInteger k = self.labels; self.labels += 1; String *v = [self value:c.values[0]]; self.round = k;
             [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu", v, k, e]]; [self put:c.body from:k to:s];
             return;
         }
@@ -1431,7 +1443,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.alone = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
     self.binds = [MutableArray array]; self.bound = [[NameTable alloc] init]; self.elements = [[NameTable alloc] init]; self.kinds = [MutableArray array]; self.shared = [[NameTable alloc] init]; self.steady = [[NameTable alloc] init];
-    self.literals = [MutableArray array];
+    self.literals = [MutableArray array]; self.told = [MutableArray array]; self.round = 0;
     self.sizes = [[NameTable alloc] init]; self.amounts = [MutableArray array];
     for (Buffer *b in f.buffers) {
         [self holds:b.name type:b.type];
@@ -1877,7 +1889,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         // a program's own search that mostly ends soon is always put in place, for the same reason as `compare:`
         f.accel == 5 && ![Bare isPrelude:f.interface] ? @"alwaysinline " : f.accel == 5 || f.accel == 6 ? @"inlinehint " : @"", [Spelled inPlace:f.symbol],
         // a constant made in five steps, where it is needed once, takes longer than one that is read
-        onUnit ? @"\"target-features\"=\"+sme\" " : isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
+        // where two ways store into one place, LLVM makes a jump of the choice again for an Arm that it knows nothing of, if anything in the loop is asked
+        onUnit ? @"\"target-features\"=\"+sme\" " : isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : !self.isX86 && !f.isMarked && [Both isIn:f.body] ? @"\"target-features\"=\"-enable-select-opt\" " : @"",
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         self.isX86 ? @"align 64 " : @""];
 }
