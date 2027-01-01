@@ -15,6 +15,7 @@
 #import "EmittedKernel.wyv"
 #import "EmittedPacked.wyv"
 #import "EmittedPlaces.wyv"
+#import "Tallies.wyv"
 
 /// A function of C
 @interface Foreign : Object
@@ -550,15 +551,19 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
     if ([self hasAny:@"wyve_pool_"]) {
-        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL moves = keeps || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
+        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL left = [self hasAny:@"Wyve$Left_"]; BOOL moves = keeps || left || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
-        if (moves) { [self add:[self source:@"pool_move.ll"]]; }
+        if (moves) {
+            // four times of what is needed are only addresses elsewhere. Here they are memory.
+            String *move = [self source:@"pool_move.ll"]; [self add:self.isWasm || self.isBare ? [move stringByReplacingOccurrencesOfString:@"%times = shl i64 %up, 2" withString:@"%times = shl i64 %up, 0"] : move];
+        }
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
+        if (left) { [self add:[self source:@"pool_left.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
     if ([self has:@"wyve_near_srem"] || [self has:@"wyve_near_urem"]) { [self add:[self source:@"near_rem.ll"]]; }
@@ -603,7 +608,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasPrefix:@"often"]) { [self add:[Tallies written:how from:[self source:@"often.ll"] mac:self.isMac x86:x86]]; continue; } if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
         BOOL isSome = [how hasPrefix:@"tall_s"]; String *of = isSome ? @"tall_some" : how; String *t = [self source:[of stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]];
         [self add:isSome ? [t stringByReplacingOccurrencesOfString:@"WHERE" withString:[how substringFromIndex:5]] : t]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
