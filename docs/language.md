@@ -1099,7 +1099,7 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 
 - `@symbol` is the name in C. The parameters stand in C's order, with labels of your own.
 - There is no `@implementation`: what the function does is up to C.
-- It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
+- It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers and [structs](#structs-that-c-gets). For every array `@bounds` says how long it has to be,
   and it is not called with less.
 - An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, an `Integer` its `ssize_t`, a `Byte`
   its `uint8_t`. A `long` of C has 64 bits on macOS and Linux.
@@ -1114,6 +1114,50 @@ C returns `NULL`. Where C takes a pointer that you leave out, declare a `UIntege
 
 `@link("sqlite3")` above a function links the library that has it, as `-lsqlite3`; once in a program is enough.
 
+### Structs that C gets
+
+A struct lies in memory as in C. So C can have the place of one, which it reads or writes, as `&p`, and an array of them:
+
+```objc
+typedef struct { Int64 seconds; Int64 rest; } Spec;              // `struct timespec`
+
+@interface Clock : CLibrary
+@symbol("clock_gettime")
++ (int)of:(int)which into:(Spec *)now;                           // without `@bounds` it is one
+
+@symbol("body_move_all")
+@bounds(bodies: n)
++ (void)move:(Body *)bodies count:(UInteger)n by:(float)dt;      // and with it an array
+@end
+
+Spec now;
+if ([Clock of:0 into:&now] == 0) { Log(@"%lld", now.seconds); }
+```
+
+- The fields are numbers, arrays of them with a fixed length, and structs of those. They stand in the order that C has, with its types; the names are your own.
+- `&` is for a variable of this method that is declared with its type, and only where a function of C is called. With `const Spec *` C only reads it.
+- The place is good for the call, and no longer: **a function that keeps it, to write there later, cannot be used like this**, and nobody here can find that out.
+- A struct itself, as in `Point middle(Point a, Point b)`, cannot be passed to C or come from there yet.
+
+### Blocks that C calls
+
+Where C takes a function, such as `int list_each(list *l, int (*visit)(void *user, int value), void *user)`, a block can be passed:
+
+```objc
+@symbol("list_each")
+@context(visit)
+- (int)each:(NS_NOESCAPE int (^)(int value))visit;
+
+[list each:^int(int value) { [found addObject:value]; return 0; }];
+```
+
+- `NS_NOESCAPE` says, as in Objective-C, that the block is called before the function returns, and not later. **That is for you to know: nobody here can check it**, and a function that
+  keeps the block would find what it uses gone. Without the word the declaration is refused.
+- `@context(visit)` is the `void *` that C hands on: it stands right behind the function, and comes first in what that gets. Neither is written in Wyve. Without one, the block can use
+  nothing from outside.
+- The block gets and returns numbers and `BOOL`, and gets strings; `NULL` is an empty one. One block for each function of C, called on the thread that called it.
+- All else is as with any [block](#blocks). If a check fails in it, the program stops, and C does not go on.
+
 ### From a header
 
 `wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
@@ -1123,12 +1167,14 @@ $ wyvec bind /usr/include/sqlite3.h --link sqlite3 --null sqlite3_prepare_v2,sql
 ```
 
 A struct that only C knows the inside of becomes a [`CObject`](#objects-of-c) with the functions that take it first, and `#define`s of whole numbers and `enum`s become constants. At the end stands
-what was left out, and why: structs that are passed themselves, blocks and functions, `...`, `char` and `short`, and all that a header does not tell.
+what was left out, and why: structs that are passed themselves or have more in them than numbers, blocks and functions, `...`, `char` and `short`, and all that a header does not tell.
 
 - How long an array is, C does not say. Where a `size_t` beside it is called `n`, `count`, `len` or the like, that is taken, and `guessed` stands above it. **Look at those lines**: a wrong one is found by nobody.
+- Nor whether a `Point *` is one or several. It is one where nothing beside it looks like a count, and `guessed` stands above that, too.
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
 - `--text f` is for one that gives a text as `const unsigned char *`.
+- `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
 
 ### Objects of C

@@ -1762,7 +1762,7 @@ pub fn every_cpu(m: &Program, file: &str, on: emit::Machine) -> S<bool> {
         // that all of them are allowed was looked at before
         let p = one(m.clone().on(&has).checked_here())?;
         let ll = dir.file("cpu.ll");
-        said(fs::write(ll.as_str(), emit::opened(&emit::emit(file, &p, best(&p, on.asking), on))), &ll)?;
+        said(fs::write(ll.as_str(), emit::opened(&emit::emit(file, &p, best(&p, on.asking, on.x86 && !on.masked), on))), &ll)?;
         let mut failed = Vec::new();
         // all of them at the same time
         let file = |opt: &str, what: &str| dir.file(&format!("cpu{opt}{what}"));

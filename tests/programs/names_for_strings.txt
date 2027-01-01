@@ -1,0 +1,241 @@
+# `String *t = self.text;` is no copy where nobody can tell, and one where somebody can. In the second, 16 MB are read 160 times while an array from before the loop grows: 2.6 GB with copies
+== run 0 N.wyv
+@interface R : Object
+@property (copy) String *text;
+@property (copy) String *other;
+@property UInteger at;
+@property (strong) R *next;
+@property (strong) MutableArray<String *> *kept;
+- (String *)again;
+- (String *)appendWhile;
+- (String *)inBlock;
+- (String *)builds;
+- (String *)callChanges;
+- (String *)callGives;
+- (String *)callReads;
+- (String *)either;
+- (String *)keeps;
+- (String *)localObj;
+- (String *)shows;
+- (String *)inLoop;
+- (String *)loopOk;
+- (String *)moves;
+- (String *)nextText;
+- (String *)further;
+- (String *)partLater;
+- (String *)partOfPart;
+- (String *)inPool;
+- (String *)setsIt;
+- (String *)gives;
+- (String *)retPart;
+- (String *)retRange;
+- (String *)sendSelf;
+- (String *)setAfter;
+- (String *)setOther;
+- (String *)setUnder;
+- (String *)splits;
+- (String *)subAt;
+- (String *)bothOf;
+@end
+@implementation R
+- (String *)again { String *t = self.text; String *q = t; self.text = @"new text, rather long"; return q; }
+- (String *)appendWhile { String *t = self.text; MutableString *o = [MutableString string]; for (UInteger i = 0; i < t.length; i++) { [o appendFormat:@"%c", t[i]]; } self.other = [o copy]; return [o copy]; }
+- (String *)inBlock { String *t = self.text; int (^f)(int) = ^(int i) { return (int)t[(UInteger)i]; }; self.text = @"zzzzzzzzzzzzzzz"; return [String stringWithFormat:@"%d", f(1)]; }
+- (String *)builds { String *t = self.text; MutableString *o = [MutableString string]; [o appendString:t]; self.at += 1; return [o copy]; }
+- (String *)callChanges { String *t = self.text; UInteger n = [U change:self with:t]; return [String stringWithFormat:@"%zu %zu %c", n, t.length, t[1]]; }
+- (String *)callGives { String *t = self.text; String *q = [U same:t]; self.text = @"new text, rather long"; return q; }
+- (String *)callReads { String *t = self.text;  return [String stringWithFormat:@"%zu %zu", [U slashes:t], t.length]; }
+- (String *)either { String *t = self.text; String *q = self.at > 0 ? t : @"none"; self.at += 1; self.text = @"new text, rather long"; return q; }
+- (String *)keeps { String *t = self.text; [self.kept addObject:t]; self.at += t.length; return self.kept[0]; }
+- (String *)localObj { UInteger n = 0; for (int i = 0; i < 3; i++) { R *o = [[R alloc] init]; o.text = [String stringWithFormat:@"/abc %d/", i * 1000]; String *t = o.text; o.at = 3; n += t.length + [U slashes:t]; } return [String stringWithFormat:@"%zu", n]; }
+- (String *)shows { String *t = self.text; Log(@"%@ and %zu", t, t.length); self.at += 1; return @""; }
+- (String *)inLoop { UInteger n = 0; for (int i = 0; i < 4; i++) { String *t = self.text; n += t.length; self.text = [t stringByAppendingString:@"+"]; } return [String stringWithFormat:@"%zu", n]; }
+- (String *)loopOk { UInteger n = 0; for (int i = 0; i < 4; i++) { String *t = self.text; n += t.length; self.at += 1; if ([t hasPrefix:@"/p"] && [t containsString:@"2"] && [t isEqualToString:t]) { n += 1; } } return [String stringWithFormat:@"%zu", n]; }
+- (String *)moves { R *o = self; String *t = o.text; o = self.next; return [String stringWithFormat:@"%zu %c %zu", t.length, t[1], o.text.length]; }
+- (String *)nextText { String *t = self.next.text; self.next = [[R alloc] init]; self.next.text = @"n"; self.next.other = @""; self.next.kept = [MutableArray array]; return [String stringWithFormat:@"%zu", t.length]; }
+- (String *)further { String *q = @"";  { String *t = self.text; q = t; } self.text = @"new text, rather long"; return q; }
+- (String *)partLater { String *t = self.text; String *p = [t substringToIndex:5]; self.text = @"new text here, rather long indeed"; return p; }
+- (String *)partOfPart { String *t = self.text; String *p = [t substringToIndex:9]; String *q = [p substringFromIndex:2]; self.at += q.length; return q; }
+- (String *)inPool { String *t = self.text; UInteger n = 0; @autoreleasepool { R *o = [[R alloc] init]; o.text = @"abc"; n += o.text.length + t.length; } return [String stringWithFormat:@"%zu %zu", n, t.length]; }
+- (String *)setsIt { String *t = self.text; t = [t stringByAppendingString:@"!"]; return [String stringWithFormat:@"%zu", t.length]; }
+- (String *)gives { String *t = self.text; return t; }
+- (String *)retPart { String *t = self.text; return [t substringFromIndex:3]; }
+- (String *)retRange { String *t = self.text; return [t substringWithRange:MakeRange(1, 4)]; }
+- (String *)sendSelf { String *t = self.text; UInteger n = [U length:self]; return [String stringWithFormat:@"%zu %zu", n, t.length]; }
+- (String *)setAfter { String *t = self.text; self.text = @"new text that is longer than all others were"; return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+- (String *)setOther { String *t = self.text; self.other = @"o2"; return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+- (String *)setUnder { String *t = self.text; _text = @"new"; return [String stringWithFormat:@"%zu %c", t.length, t[1]]; }
+- (String *)splits { String *t = self.text; UInteger n = 0; for (String *p in [t componentsSeparatedByString:@"/"]) { n += p.length; } return [String stringWithFormat:@"%zu", n]; }
+- (String *)subAt { String *t = self.text; self.at += 3; return [t substringWithRange:MakeRange(self.at, 2)]; }
+- (String *)bothOf { String *t = self.text; String *o = self.other; self.at += 2; return [String stringWithFormat:@"%d %d", [t isEqualToString:o] ? 1 : 0, [o hasPrefix:[t substringToIndex:0]] ? 1 : 0]; }
+@end
+@interface U : Object
++ (UInteger)slashes:(String *)s;
++ (UInteger)change:(R *)r with:(String *)s;
++ (String *)same:(String *)s;
++ (UInteger)length:(R *)r;
+@end
+@implementation U
++ (UInteger)slashes:(String *)s { UInteger n = 0; for (UInteger i = 0; i < s.length; i++) { if (s[i] == '/') { n += 1; } } return n; }
++ (UInteger)change:(R *)r with:(String *)s { r.text = @"changed in here, and longer than it was before"; return s.length; }
++ (String *)same:(String *)s { return s; }
++ (UInteger)length:(R *)r { return r.text.length; }
+@end
+@interface Make : Object
++ (R *)one;
+@end
+@implementation Make
++ (R *)one
+{
+    R *r = [[R alloc] init]; MutableString *m = [MutableString string]; for (int i = 0; i < 5; i++) { [m appendFormat:@"/part %d", i]; }
+    r.text = [m copy]; r.other = @"other"; r.kept = [MutableArray array]; r.next = [[R alloc] init]; r.next.text = @"/the next/one"; r.next.other = @""; r.next.kept = [MutableArray array];
+    return r;
+}
+@end
+int main(void)
+{
+    R *r = nil; MutableArray<String *> *all = [MutableArray array];
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r again]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"again %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r appendWhile]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"appendWhile %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r inBlock]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"inBlock %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r builds]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"builds %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r callChanges]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"callChanges %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r callGives]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"callGives %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r callReads]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"callReads %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r either]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"either %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r keeps]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"keeps %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r localObj]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"localObj %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r shows]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"shows %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r inLoop]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"inLoop %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r loopOk]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"loopOk %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r moves]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"moves %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r nextText]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"nextText %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r further]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"further %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r partLater]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"partLater %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r partOfPart]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"partOfPart %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r inPool]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"inPool %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r setsIt]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"setsIt %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r gives]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"gives %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r retPart]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"retPart %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r retRange]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"retRange %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r sendSelf]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"sendSelf %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r setAfter]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"setAfter %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r setOther]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"setOther %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r setUnder]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"setUnder %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r splits]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"splits %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r subAt]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"subAt %@|%@|%zu", r.text, r.other, r.at);
+    r = [Make one]; for (int i = 0; i < 2; i++) { [all addObject:[r bothOf]]; [all addObject:[String stringWithFormat:@"fill %d", i]]; } Log(@"bothOf %@|%@|%zu", r.text, r.other, r.at);
+    for (UInteger i = 0; i < all.count; i += 2) { Log(@"%@", all[i]); }
+    return 0;
+}
+-- gives
+again new text, rather long|other|0
+appendWhile /part 0/part 1/part 2/part 3/part 4|/part 0/part 1/part 2/part 3/part 4|0
+inBlock zzzzzzzzzzzzzzz|other|0
+builds /part 0/part 1/part 2/part 3/part 4|other|2
+callChanges changed in here, and longer than it was before|other|0
+callGives new text, rather long|other|0
+callReads /part 0/part 1/part 2/part 3/part 4|other|0
+either new text, rather long|other|2
+keeps /part 0/part 1/part 2/part 3/part 4|other|70
+localObj /part 0/part 1/part 2/part 3/part 4|other|0
+/part 0/part 1/part 2/part 3/part 4 and 35
+/part 0/part 1/part 2/part 3/part 4 and 35
+shows /part 0/part 1/part 2/part 3/part 4|other|2
+inLoop /part 0/part 1/part 2/part 3/part 4++++++++|other|0
+loopOk /part 0/part 1/part 2/part 3/part 4|other|8
+moves /part 0/part 1/part 2/part 3/part 4|other|0
+nextText /part 0/part 1/part 2/part 3/part 4|other|0
+further new text, rather long|other|0
+partLater new text here, rather long indeed|other|0
+partOfPart /part 0/part 1/part 2/part 3/part 4|other|14
+inPool /part 0/part 1/part 2/part 3/part 4|other|0
+setsIt /part 0/part 1/part 2/part 3/part 4|other|0
+gives /part 0/part 1/part 2/part 3/part 4|other|0
+retPart /part 0/part 1/part 2/part 3/part 4|other|0
+retRange /part 0/part 1/part 2/part 3/part 4|other|0
+sendSelf /part 0/part 1/part 2/part 3/part 4|other|0
+setAfter new text that is longer than all others were|other|0
+setOther /part 0/part 1/part 2/part 3/part 4|o2|0
+setUnder new|other|0
+splits /part 0/part 1/part 2/part 3/part 4|other|0
+subAt /part 0/part 1/part 2/part 3/part 4|other|6
+bothOf /part 0/part 1/part 2/part 3/part 4|other|4
+/part 0/part 1/part 2/part 3/part 4
+new text, rather long
+/part 0/part 1/part 2/part 3/part 4
+/part 0/part 1/part 2/part 3/part 4
+112
+122
+/part 0/part 1/part 2/part 3/part 4
+/part 0/part 1/part 2/part 3/part 4
+35 35 p
+46 46 h
+/part 0/part 1/part 2/part 3/part 4
+new text, rather long
+5 35
+5 35
+none
+new text, rather long
+/part 0/part 1/part 2/part 3/part 4
+/part 0/part 1/part 2/part 3/part 4
+33
+33
+
+
+146
+162
+144
+144
+35 p 13
+35 p 13
+13
+1
+/part 0/part 1/part 2/part 3/part 4
+new text, rather long
+/part
+new t
+art 0/p
+art 0/p
+38 35
+38 35
+36
+36
+/part 0/part 1/part 2/part 3/part 4
+/part 0/part 1/part 2/part 3/part 4
+rt 0/part 1/part 2/part 3/part 4
+rt 0/part 1/part 2/part 3/part 4
+part
+part
+35 35
+35 35
+35 p
+44 e
+35 p
+35 p
+35 p
+3 e
+30
+30
+rt
+0/
+0 1
+0 1
+== exe 120MB 0 M.wyv
+@interface R : Object
+@property (copy) String *text;
+@property UInteger at;
+- (String *)next;
+@end
+@implementation R
+- (String *)next { String *t = self.text; self.at += 5; return [t substringWithRange:MakeRange(self.at, 5)]; }
+@end
+int main(void) {
+    MutableString *m = [MutableString string]; for (int i = 0; i < 1000000; i++) { [m appendString:@"/23456789abcdef/"]; }
+    R *r = [[R alloc] init]; r.text = [m copy];
+    MutableArray<String *> *xs = [MutableArray array]; UInteger s = 0;
+    for (int i = 0; i < 160; i++) { String *a = [r next]; s += a.length; [xs addObject:@"abc"]; }
+    Log(@"%zu %zu", s, xs.count); return 0;
+}
+-- gives
+800 160

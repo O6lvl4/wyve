@@ -1,6 +1,7 @@
 // The text of a module for LLVM: its definitions, and what they need of the parts of the language that are written in LLVM's own words. Does what the
 // second half of `emit.rt` does, for a program that no optimizer has seen. There is always a system here: no WebAssembly, and no bare processor.
 
+#import "Reaching.wyv"
 #import "SourceTexts.wyv"
 #import "Lexer.wyv"
 #import "Tree.wyv"
@@ -128,6 +129,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// The last word of a parameter, and the first
 + (String *)name:(String *)param;
 + (String *)kind:(String *)param;
+/// All but the last word: `i8 zeroext`, without which the rest of the register may be anything
++ (String *)how:(String *)param;
 /// `text` of a function that goes from one number to another, and in front of it, as `name`, the question whether all that its block touches is within
 /// the arrays: then the copy is called that does not ask any more. A sum over an array is made of vectors only so.
 + (String *)askedOnce:(Fun *)f name:(String *)name part:(String *)part params:(String *)params;
@@ -141,6 +144,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (String *)givenByC:(Foreign *)f isLoose:(BOOL)isLoose;
 + (String *)foreign:(Foreign *)f symbol:(String *)symbol isWasm:(BOOL)isWasm isLoose:(BOOL)isLoose;
 /// The declaration that goes with a definition's text
+/// The text of `f`, which stands for a call of C with a block, as that call: what the block uses goes to a place whose address C hands on, and a function that C can
+/// call takes it from there. An array that the block makes longer is put back each time. Nothing if that cannot be
++ (String *)called:(Fun *)f as:(Foreign *)c text:(String *)text isWasm:(BOOL)isWasm isLoose:(BOOL)isLoose;
++ (Array<String *> *)split:(String *)list;
 + (String *)declaration:(String *)text;
 /// The text of a definition that nothing outside of this text calls. LLVM leaves it out once it is in place wherever it is called.
 + (String *)inside:(String *)text symbol:(String *)symbol;
@@ -150,6 +157,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (BOOL)is:(String *)mark at:(UInteger)i in:(String *)text;
 /// Where `mark` is in `text` from `from` on, or how long that is
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from;
+/// The function `symbol`, which reads or writes a number of an object, made from the one in `heap.ll` for any place
++ (String *)own:(String *)symbol from:(String *)text;
 @end
 @implementation Around
 + (String *)few:(String *)text x86:(BOOL)x86
@@ -196,6 +205,16 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (UInteger k = 0; k < mark.length; k++) { if (text[i + k] != mark[k]) { return NO; } }
     return YES;
 }
++ (String *)own:(String *)symbol from:(String *)text
+{
+    String *head = [String stringWithFormat:@"@%@(", [symbol stringByReplacingOccurrencesOfString:@"Own" withString:@""]]; UInteger from = [Around find:head in:text from:0]; if (from >= text.length) { return @""; }
+    while (from > 0 && text[from - 1] != '\n') { from -= 1; }
+    UInteger to = [Around find:@"\n}\n" in:text from:from]; String *f = [[text substringToIndex:to + 3] substringFromIndex:from];
+    f = [f stringByReplacingOccurrencesOfString:head withString:[String stringWithFormat:@"@%@(", symbol]]; String *kind = [Emitted kindOfOwn];
+    MutableString *s = [MutableString string];
+    for (String *l in [f componentsSeparatedByString:@"\n"]) { BOOL goes = [l hasPrefix:@"  store "] || [l containsString:@" = load "]; [s appendString:@"\n"]; [s appendString:l]; if (goes) { [s appendString:kind]; } }
+    return [s copy];
+}
 + (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from
 {
     Byte first = mark[0];
@@ -210,6 +229,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     return h;
 }
 + (String *)name:(String *)param { UInteger i = param.length; while (i > 0 && param[i - 1] != ' ') { i -= 1; } return [param substringFromIndex:i]; }
++ (String *)how:(String *)param { UInteger i = param.length; while (i > 0 && param[i - 1] != ' ') { i -= 1; } return i > 0 ? [param substringToIndex:i - 1] : param; }
 + (String *)kind:(String *)param { UInteger i = 0; while (i < param.length && param[i] != ' ') { i += 1; } return [param substringToIndex:i]; }
 + (String *)askedOnce:(Fun *)f name:(String *)name part:(String *)part params:(String *)params
 {
@@ -282,6 +302,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     for (Param *p in f.params) {
         NamePair a = [NamePair new]; BOOL isValue = [Spelled isValue:p];
+        if ([p.name hasPrefix:@"^"]) { a.first = @"ptr"; a.second = p.name.length > 1 ? [String stringWithFormat:@"@%@.by", p.typeName] : @"%.ctx"; [out addObject:a]; continue; }
         if (!isValue && [p.name hasSuffix:@".bytes"]) {
             String *x = [p.name substringToIndex:p.name.length - 6]; a.first = @"ptr"; a.second = [@"%.c." stringByAppendingString:x];
             [before appendFormat:@"  %%.c.%@ = call ptr @wyve_c_text(ptr %%%@.bytes, i64 %%%@.length)\n", x, x, x]; [after appendFormat:@"  call void @free(ptr %%.c.%@)\n", x];
@@ -303,6 +324,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (String *)foreign:(Foreign *)f symbol:(String *)symbol isWasm:(BOOL)isWasm isLoose:(BOOL)isLoose
 {
     // until those that Wyve calls have got their names
+    // what stands for the unknown in the body of a function that is another one by now
+    if ([f.name hasPrefix:@"wyve_any_"]) { return @""; }
     String *name = isWasm && ![f.name hasPrefix:@"wyve_"] ? [@"c." stringByAppendingString:f.name] : f.name;
     MutableString *before = [MutableString string]; MutableString *after = [MutableString string]; MutableArray<NamePair> *given = [MutableArray array];
     [Around forC:f isWasm:isWasm before:before after:after into:given]; MutableArray<String *> *args = [MutableArray array]; MutableArray<String *> *list = [MutableArray array];
@@ -315,6 +338,65 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     else if (f.givesSize) { [s appendFormat:@"  %%.p = call i32 @%@(%@)\n%@  %%.r = zext i32 %%.p to i64\n  ret i64 %%.r", name, all, after]; }
     else { String *own = [Around givenByC:f isLoose:isLoose]; [s appendFormat:@"  %%.r = call %@ @%@(%@)\n%@  ret %@ %%.r", own, name, all, after, [Spelled type:f.gives]]; }
     [s appendString:@"\n}\n"]; return [s copy];
+}
++ (Array<String *> *)split:(String *)list { if (list.length == 0) { MutableArray<String *> *none = [MutableArray array]; return none; } return [list componentsSeparatedByString:@", "]; }
++ (String *)called:(Fun *)f as:(Foreign *)c text:(String *)text isWasm:(BOOL)isWasm isLoose:(BOOL)isLoose
+{
+    // the call of the block says how it is called, and the head of the text what comes along
+    String *block = @""; MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    for (Code *k in each) { if (k.kind == CallCode) { if (![k.call.symbol hasPrefix:@"C$any_"]) { block = k.call.symbol; } } }
+    String *own = [String stringWithFormat:@" @%@(", block]; UInteger at = [Around find:own in:text from:0]; if (block.length == 0 || at == text.length) { return @""; }
+    UInteger start = at; while (start > 0 && text[start - 1] != '\n') { start -= 1; }
+    UInteger word = [Around find:@"call " in:text from:start]; UInteger end = [Around find:@")\n" in:text from:at]; String *gives = [text substringFrom:word + 5 length:at - word - 5];
+    Array<String *> *into = [Around split:[text substringFrom:at + own.length length:end - at - own.length]]; Heading h = [Around of:text symbol:f.symbol]; Array<String *> *params = [Around split:h.params];
+    MutableArray<String *> *types = [MutableArray array]; for (String *x in f.viaC.contracts.order) { if (x.length > 1 && [x hasPrefix:@"^"]) { for (String *t in [[x substringFromIndex:1] componentsSeparatedByString:@"|"]) { [types addObject:t]; } } }
+    UInteger arity = 0; for (UInteger i = 1; i < types.count; i++) { if (types[i].length > 0) { arity += 1; } }
+    if (params.count + arity < into.count) { return @""; }
+    // `i32 %x`: what the block gets beside what C gives is the last of what comes along
+    UInteger many = into.count - arity; UInteger kept = params.count - many; MutableArray<String *> *holds = [MutableArray array]; UInteger hands = 0;
+    MutableString *put = [MutableString string]; MutableString *take = [MutableString string]; MutableString *back = [MutableString string]; MutableString *home = [MutableString string]; MutableArray<String *> *args = [MutableArray array]; MutableArray<UInteger> *grown = [MutableArray array];
+    MutableArray<String *> *gets = [MutableArray array];
+    for (UInteger i = 0; i < arity; i++) {
+        Number n = [Numbers named:types[i + 1]]; String *x = [String stringWithFormat:@"%%a%zu", i];
+        // C on Arm Linux leaves whatever there was in the rest of the register; on macOS and x86 it does not
+        if (n != NoNumber) { [gets addObject:[String stringWithFormat:@"%@ %@", isLoose ? [Spelled type:n] : [Spelled passed:n], x]]; [args addObject:[String stringWithFormat:@"%@ %@", [Around how:into[i]], x]]; continue; }
+        [gets addObject:[String stringWithFormat:@"ptr %@", x]]; [take appendFormat:@"  %@.at = ptrtoint ptr %@ to i64\n", x, x]; [args addObject:[String stringWithFormat:@"i64 %@.at", x]];
+    }
+    for (UInteger i = 0; i < many; i++) { String *t = [Around kind:params[kept + i]]; if (![t isEqualToString:[Around kind:into[arity + i]]]) { return @""; } [holds addObject:t]; }
+    String *box = many == 0 ? @"{ i64 }" : [String stringWithFormat:@"{ %@ }", [holds componentsJoinedByString:@", "]];
+    for (UInteger i = 0; i < many; i++) {
+        String *x = [Around name:params[kept + i]]; if ([x hasPrefix:@"%.in."]) { [grown addObject:i]; }
+        BOOL isHand = [x hasPrefix:@"%.hand."];
+        if (isHand && grown.count > 0) {
+            // place, room and how many there are
+            if (hands >= grown.count) { return @""; }
+            UInteger g = grown[hands]; [take appendFormat:@"  %%b%zu = alloca {ptr, i64, i64}\n", hands]; [args addObject:[String stringWithFormat:@"ptr %%b%zu", hands]];
+            for (UInteger j = 0; j < 3; j++) {
+                String *t = j == 0 ? @"ptr" : @"i64"; if (![holds[g + j] isEqualToString:t]) { return @""; }
+                [back appendFormat:@"  %%n%zu.%zu.p = getelementptr {ptr, i64, i64}, ptr %%b%zu, i64 0, i32 %zu\n  %%n%zu.%zu = load %@, ptr %%n%zu.%zu.p\n  store %@ %%n%zu.%zu, ptr %%p%zu\n", hands, j, hands, j, hands, j, t, hands, j, t, hands, j, g + j];
+                [home appendFormat:@"  %%.h%zu.%zu = load %@, ptr %%.c%zu\n  %%.h%zu.%zu.p = getelementptr {ptr, i64, i64}, ptr %@, i64 0, i32 %zu\n  store %@ %%.h%zu.%zu, ptr %%.h%zu.%zu.p\n", hands, j, t, g + j, hands, j, x, j, t, hands, j, hands, j];
+            }
+            hands += 1; continue;
+        }
+        [put appendFormat:@"  %%.c%zu = getelementptr %@, ptr %%.ctx, i64 0, i32 %zu\n  store %@ %@, ptr %%.c%zu\n", i, box, i, holds[i], x, i];
+        [take appendFormat:@"  %%p%zu = getelementptr %@, ptr %%ctx, i64 0, i32 %zu\n  %%v%zu = load %@, ptr %%p%zu\n", i, box, i, i, holds[i], i]; [args addObject:[String stringWithFormat:@"%@ %%v%zu", [Around how:into[arity + i]], i]];
+    }
+    if (hands != grown.count) { return @""; }
+    BOOL hasContext = [f.viaC.contracts.order containsObject:@"^"]; if (!hasContext && many > 0) { return @""; }
+    Number back1 = [Numbers named:types[0]]; String *result = back1 == NoNumber ? @"void" : [Spelled returned:back1]; BOOL isVoid = back1 == NoNumber;
+    if (hasContext) { [gets insertObject:@"ptr %ctx" atIndex:0]; }
+    MutableString *s = [MutableString string]; MutableString *by = [MutableString string];
+    [by appendFormat:@"\n; C calls this, and it the block\ndefine internal %@ @%@.by(%@) nounwind {\n.entry:\n%@", result, f.symbol, [gets componentsJoinedByString:@", "], take];
+    [by appendFormat:@"  %@call %@ @%@(%@)\n%@  ret %@\n}\n", isVoid ? @"" : @"%r = ", gives, block, [args componentsJoinedByString:@", "], back, isVoid ? @"void" : [[Spelled type:back1] stringByAppendingString:@" %r"]];
+    MutableString *before = [MutableString string]; MutableString *after = [MutableString string]; MutableArray<NamePair> *given = [MutableArray array]; [Around forC:c isWasm:isWasm before:before after:after into:given];
+    MutableArray<String *> *list = [MutableArray array]; for (NamePair a in given) { [list addObject:[String stringWithFormat:@"%@ %@", a.first, a.second]]; }
+    String *name = isWasm ? [@"c." stringByAppendingString:c.name] : c.name; String *all = [list componentsJoinedByString:@", "];
+    [s appendFormat:@"\n; C's `%@` with a block\ndefine %@@%@(%@) nounwind {\n.entry:\n%@  %%.ctx = alloca %@\n%@", c.name, h.head, f.symbol, h.params, before, box, put]; [after appendString:home];
+    if (c.gives == NoNumber) { [s appendFormat:@"  call void @%@(%@)\n%@  ret void", name, all, after]; }
+    else if (c.givesPlace || c.givesSize) { String *t = c.givesPlace ? @"ptr" : @"i32"; [s appendFormat:@"  %%.p = call %@ @%@(%@)\n%@  %%.r = %@ %@ %%.p to i64\n  ret i64 %%.r", t, name, all, after, c.givesPlace ? @"ptrtoint" : @"zext", t]; }
+    else { [s appendFormat:@"  %%.r = call %@ @%@(%@)\n%@  ret %@ %%.r", [Around givenByC:c isLoose:isLoose], name, all, after, [Spelled type:c.gives]]; }
+    // the one that is called from elsewhere comes first
+    [s appendString:@"\n}\n"]; [s appendString:by]; return [s copy];
 }
 + (String *)declaration:(String *)text
 {
@@ -467,7 +549,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @implementation Assembled
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources
 {
-    Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
+    [Reaching mark:all]; Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
     a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
 }
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
@@ -517,6 +599,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         case FunDefinition: break;
     }
     Fun *f = d.made; Emitted *e = self.emitted; String *text = @"";
+    if (f.viaC) { text = [Around called:f as:d.foreign text:[e text:f tells:NO] isWasm:self.isWasm isLoose:e.isLoose]; if (text.length == 0) { self.why = f.symbol; } return text; }
     if (f.isApart ? !self.isBare && !self.isWasm : f.within.count > 0) {
         text = [e text:f tells:NO]; if (text.length == 0) { self.why = f.symbol; return @""; }
         if (f.isApart && !self.isBare && !self.isWasm) { return [Around sharedOut:f text:text by:e]; }
@@ -629,6 +712,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
         if (says && trap < t.length) { t = [String stringWithFormat:@"%@call void @wyve_heap_nothing(i32 0)%@", [t substringToIndex:trap], [t substringFromIndex:trap + 22]]; }
         [self add:t];
+        for (String *x in self.names.names) { if (([x hasPrefix:@"Wyve$Heap_readOwn"] || [x hasPrefix:@"Wyve$Heap_writeOwn"]) && [self has:x]) { [self add:[Around own:x from:t]]; } }
         if (says) {
             // a program that prints nothing has nothing to bring out first
             String *n = [self source:@"heap_nothing.ll"]; if (!q.prints) { n = [[n stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""] stringByReplacingOccurrencesOfString:@"call void @wyve_stop()" withString:@"call void @llvm.trap()"]; }
@@ -710,7 +794,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (!self.isWasm) { for (NamePair k in known) { [declared addObject:[k.first substringFromIndex:1]]; } }
     for (int i = 0; i < 2; i++) {
         for (Emittable *d in i == 0 ? q.own : q.copied) {
-            if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name] || [d.foreign.name hasPrefix:@"wyve_"]) { continue; }
+            if (!d.foreign || [declared containsObject:d.foreign.name] || [d.foreign.name hasPrefix:@"wyve_"]) { continue; }
             Foreign *f = d.foreign; [declared addObject:f.name]; MutableArray<NamePair> *given = [MutableArray array]; MutableString *none = [MutableString string]; MutableString *nor = [MutableString string];
             [Around forC:f isWasm:self.isWasm before:none after:nor into:given]; MutableArray<String *> *types = [MutableArray array]; for (NamePair a in given) { [types addObject:a.first]; }
             String *gives = [Around givenByC:f isLoose:self.emitted.isLoose];
