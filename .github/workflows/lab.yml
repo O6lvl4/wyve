@@ -13,5 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo || echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1 | sed 's/^/row /'
-          f=x86; m=-march=x86-64-v3; [ $(uname -m) = aarch64 ] && f=arm && m=-mcpu=native
-          for u in 150 200 250 300 400; do clang -O3 -mllvm -unroll-threshold=$u -mllvm -inlinehint-threshold=700 $m -w -c -x ir $f.ll -o s.o; clang -O3 -ffp-contract=off -fno-math-errno $m -w sm.c sm_m.c s.o -lm -o s && ./s $u; done
+          [ $(uname -m) = aarch64 ] && exit 0
+          L="-O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
+          b() { clang $L -march=$3 -c -x ir $2.ll -o n.o; clang -O2 -w m.c n.o -lm -o p; ./p $1; }
+          for q in 1 2; do for f in before after; do b v3-$f v3.$f x86-64-v3; b native-$f nat.$f native; b hidden-$f hid.$f x86-64-v3; done; done
+          for f in before after; do clang $L -march=x86-64-v3 -S -x ir v3.$f.ll -o - | awk '/^W_across_of_count_:/{p=1} p{print} /Lfunc_end/{p=0}' | grep -vE '\.cfi|\.p2align' | sed "s/^/row S$f /" | head -120; done
