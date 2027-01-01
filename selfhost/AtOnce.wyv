@@ -518,7 +518,8 @@
     [lane.out addObject:[Code set:m name:@".v.on" to:stays]]; for (Code *x in inner) { if ([b sets:x.name]) { [lane.out addObject:[AtOnce put:x.name type:x.type]]; } }
     [lane.out addObject:[AtOnce put:@".v.on" type:m]]; [lane.out addObject:[Code set:m name:@".v.any" to:[Swept make:m op:BitOr of:any and:on]]];
     Val *isBad = [Val compare:m with:NotEqual of:[Val var:m name:@".v.bad"] and:none]; Code *off = [Code set:m name:@".v.any" to:none]; MutableArray<Code *> *rounds = [MutableArray array];
-    [rounds addObject:off]; [AtOnce each:lane.out into:rounds]; Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop];
+    // the mark is 0 here in any case, as the loop ends where it is not. But LLVM does not see that, and each round had to wait for the one before
+    [rounds addObject:[Code set:m name:@".v.bad" to:none]]; [rounds addObject:off]; [AtOnce each:lane.out into:rounds]; Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop];
     // after it, one after the other
     MutableArray<Code *> *rest = [MutableArray array]; for (Code *x in held) { if ([lane.kept containsObject:x.name]) { [rest addObject:[AtOnce get:x.name type:x.type]]; } }
     [rest addObjectsFromArray:after]; [rest addObject:next]; Code *noRoom = [Code set:UInt64Number name:@".v.room" to:[Val count:0]]; Code *more = [Code when:[Val compare:s.type with:s.op of:i and:s.end]];

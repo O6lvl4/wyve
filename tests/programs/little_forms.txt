@@ -1,0 +1,61 @@
+# a written array for the array of a struct, and a property right after parentheses
+== begins
+@interface I : Object
+@property int n;
+@end
+@implementation I
+@end
+@interface S : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+- (void)in;
+@end
+@implementation S
+- (void)in { [self.xs addObjectsFromArray:@[5, 6]]; [_xs addObjectsFromArray:@[(int)self.xs.count]]; }
+@end
+@interface O : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<I *> *all;
+@end
+@implementation O
+@end
+@interface T
++ (int)sum:(Array<int> *)a;
+@end
+@implementation T
++ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }
+@end
+int main(void) { S s; O *o = [O new]; o.xs = [MutableArray array]; o.names = [MutableArray array]; o.all = [MutableArray array]; I *i = [I new]; i.n = 4; MutableArray<int> *v = [MutableArray array]; BOOL c = YES; MutableArray<int> *w = [MutableArray array]; [w addObject:9];
+String *a = @"abc"; String *b = [String stringWithFormat:@"de"];
+== ends
+return 0; }
+== run 0 a.wyv
+    [s.xs addObjectsFromArray:@[1, 2]]; [s.xs addObjectsFromArray:@[(int)s.xs.count, (int)s.xs.count + 1]]; Log(@"%zu %d %d", s.xs.count, s.xs[2], s.xs[3]);
+-- gives
+4 2 3
+== run 0 a.wyv
+    [s in]; [s.xs addObjectsFromArray:@[@7]]; [s.xs addObjectsFromArray:@[]]; Log(@"%zu %d %d", s.xs.count, s.xs[2], s.xs[3]);
+-- gives
+4 2 7
+== run 0 a.wyv
+    [s.names addObjectsFromArray:@[@"a", @"b"]]; [o.xs addObjectsFromArray:@[1, 2]]; [o.all addObjectsFromArray:@[i, i]]; Log(@"%zu %zu %zu", s.names.count, o.xs.count, o.all.count);
+-- gives
+2 2 2
+== run 0 a.wyv
+    Log(@"%zu %zu %zu", (c ? a : b).length, (!c ? a : b).length, (c ? (!c ? a : b) : @"q").length);
+-- gives
+3 2 2
+== run 0 a.wyv
+    Log(@"%d %zu %zu", (c ? i : i).n, (c ? w : v).count, (!c ? w : v).count);
+-- gives
+4 1 0
+== run 0 a.wyv
+    [o.xs addObject:3]; Log(@"%zu %zu %zu", (c ? o : o).xs.count, ([a stringByAppendingString:b]).length, (a).length);
+-- gives
+1 5 3
+== check 1 a.wyv
+    Log(@"%d", (1 + 2).n);
+-- gives
+error: expected `)`, found `.`
+  --> @/a.wyv:29
