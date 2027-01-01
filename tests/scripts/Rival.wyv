@@ -23,6 +23,9 @@
 @interface Rival
 /// The compiler that is tested: WYVEC, or the one in build/
 + (String *)wyvec;
+/// A script, `sh guard.sh MB SECONDS PROGRAM`, that runs a program and ends it when it takes more than that. Then it ends with 99, and else as the program does.
+/// Programs made at random may need any amount, and have filled the memory of a Mac
++ (String *)guard;
 /// Runs a command, and tells what it said if it fails
 + (BOOL)must:(String *)command in:(String *)folder;
 /// Compiles `own` with wyvec, and `other` as `file` with `how`, which has `IN` and `OUT` in it, runs both, and tells up to eight lines that are not the same, each with
@@ -30,6 +33,11 @@
 + (Integer)hold:(String *)own against:(String *)other file:(String *)file how:(String *)how made:(Array<String *> *)made;
 @end
 @implementation Rival
++ (String *)guard
+{
+    return @"\"$3\" 2>/dev/null &\np=$!; n=0; over=0\nwhile true; do\n  s=$(ps -o stat=,rss= -p $p) || break\n  case \"$s\" in Z*|'') break;; esac\n  m=${s##* }\n"
+        @"  if [ \"$m\" -gt $(($1 * 1024)) ] || [ $n -ge $(($2 * 20)) ]; then kill -9 $p; over=1; break; fi\n  n=$((n + 1)); sleep 0.05\ndone\nwait $p 2>/dev/null; code=$?\n[ $over = 1 ] && exit 99\nexit $code\n";
+}
 + (String *)wyvec { Result<String *> *v = [Environment valueForName:@"WYVEC"]; String *path = @"build/wyvec"; if (v.ok) { if (v.value.length > 0) { path = v.value; } } return [Shell program:path]; }
 + (BOOL)must:(String *)command in:(String *)folder
 {
