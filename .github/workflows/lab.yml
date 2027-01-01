@@ -14,5 +14,6 @@ jobs:
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
           sed -i '/^target triple/d; /^target datalayout/d' deep.ll deepp.ll; clang --version | head -1
-          for f in deep deepp; do clang -O2 -w -Wno-override-module $f.ll t.c -o $f -pthread; echo "row == $f"; ./$f; done
+          clang -O2 -w -fno-shrink-wrap raw.c t.c -o raw -pthread 2>/dev/null || clang -O2 -w -mllvm -enable-shrink-wrap=false raw.c t.c -o raw -pthread; (ulimit -s 8192; echo "row == C with the same frame, which nothing sets to 0"; ./raw)
+          for f in deep deepp; do ulimit -s 8192; clang -O2 -w -Wno-override-module $f.ll t.c -o $f -pthread; echo "row == $f"; ./$f; done
           objdump -d deepp | grep -A14 '<Deep_down_at_>:' | head -16
