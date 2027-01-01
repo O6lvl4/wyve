@@ -2626,7 +2626,7 @@ define i32 @a_added(ptr %bs, ptr %cs, i64 %n, i32 %start) nounwind "probe-stack"
 }
 
 ; function Beside [least:and:count:from:]
-define i32 @a_least(ptr %bs, ptr %cs, i64 %n, i32 %start) nounwind "probe-stack"="inline-asm" {
+define i32 @a_leastbyte(ptr %bs, ptr %cs, i64 %n, i32 %start) nounwind "probe-stack"="inline-asm" {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i32.start = alloca i32
