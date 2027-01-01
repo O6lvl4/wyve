@@ -38,6 +38,7 @@
 #import "CHeader.wyv"
 #import "LentCalls.wyv"
 #import "HeldStructs.wyv"
+#import "HandlesOfC.wyv"
 #import "CppHeader.wyv"
 #import "RustSource.wyv"
 #import "scripts/Shell.wyv"
@@ -195,7 +196,14 @@
     Result<String *> *text = [String stringWithContentsOfFile:h.path]; if (!text.ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be read\n", h.path]]; return 1; }
     String *second = [[to substringToIndex:to.length - 4] stringByAppendingString:@".rs"]; if ([[Host realOf:second] isEqualToString:[Host realOf:h.path]] && [File fileExistsAtPath:second]) { [Host tell:[String stringWithFormat:@"wyvec: %@ would be written over: give another name with `-o`\n", h.path]]; return 1; }
     String *name = to.lastPathComponent; h.library = [CHeader camelKept:[name substringToIndex:name.length - 4]]; r.module = in.length > 0 ? in : [RustSource moduleOf:h.path];
-    [r read:text.value]; [r settle]; if (h.made == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@: there is no `pub fn` in it that can be called from here\n", h.path]]; for (String *l in h.left) { [Host tell:[String stringWithFormat:@"    %@\n", l]]; } return 1; }
+    [r read:text.value]; String *path = h.path; String *last = path.lastPathComponent; String *folder = [path substringToIndex:path.length - last.length];
+    if (![@[@"lib.rs", @"mod.rs", @"main.rs"] containsObject:last]) { folder = [[path substringToIndex:path.length - 3] stringByAppendingString:@"/"]; }
+    for (String *o in r.others) {
+        Result<String *> *one = [String stringWithContentsOfFile:[String stringWithFormat:@"%@%@.rs", folder, o]]; if (one.ok) { [r readTraits:one.value]; continue; }
+        Result<String *> *two = [String stringWithContentsOfFile:[String stringWithFormat:@"%@%@/mod.rs", folder, o]]; if (two.ok) { [r readTraits:two.value]; }
+    }
+
+    [r settle]; if (h.made == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@: there is no `pub fn` in it that can be called from here\n", h.path]]; for (String *l in h.left) { [Host tell:[String stringWithFormat:@"    %@\n", l]]; } return 1; }
     String *between = [r written]; String *out = [h interfaces:[String stringWithFormat:@"%@ %@", [said copy], h.path.lastPathComponent]];
     if (![Commands isFree:to] || ![Commands isFree:second]) { return 1; }
     if (![out writeToFile:to] || ![between writeToFile:second]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", to]]; return 1; }
@@ -257,7 +265,7 @@
     BOOL isCpp = NO; for (String *x in all) { if ([x isEqualToString:@"--cpp"] || [x hasSuffix:@".hpp"] || [x hasSuffix:@".hh"] || [x hasSuffix:@".hxx"]) { isCpp = YES; } }
     if (isCpp) { return [Commands bindCpp:all]; }
     for (String *x in all) { if ([x hasSuffix:@".rs"]) { return [Commands bindRust:all]; } }
-    CHeader *h = [[CHeader alloc] init]; MutableArray<String *> *lends = [MutableArray array]; MutableArray<String *> *holds = [MutableArray array]; String *to = @""; MutableString *more = [MutableString string]; MutableString *said = [MutableString stringWithString:@"wyvec bind"]; UInteger k = 2; BOOL isRight = YES; BOOL isMore = NO;
+    CHeader *h = [[CHeader alloc] init]; MutableArray<String *> *lends = [MutableArray array]; MutableArray<String *> *holds = [MutableArray array]; MutableArray<String *> *handles = [MutableArray array]; MutableArray<String *> *varied = [MutableArray array]; String *to = @""; MutableString *more = [MutableString string]; MutableString *said = [MutableString stringWithString:@"wyvec bind"]; UInteger k = 2; BOOL isRight = YES; BOOL isMore = NO;
     while (k < all.count) {
         String *x = all[k]; k += 1; BOOL hasNext = k < all.count;
         if (isMore) { [more appendFormat:@" %@", [Shell quoted:x]]; continue; }
@@ -265,6 +273,7 @@
         else if ([x isEqualToString:@"-o"] && hasNext) { to = all[k]; k += 1; }
         else if ([x isEqualToString:@"--link"] && hasNext) { h.link = all[k]; [said appendFormat:@" --link %@", all[k]]; k += 1; }
         else if ([x isEqualToString:@"--hold"] && hasNext) { [holds addObject:all[k]]; [said appendFormat:@" --hold %@", all[k]]; k += 1; }
+        else if (([x isEqualToString:@"--handle"] || [x isEqualToString:@"--vary"]) && hasNext) { BOOL isHandle = [x isEqualToString:@"--handle"]; if (isHandle) { [handles addObject:all[k]]; } else { [varied addObject:all[k]]; } [HandlesOfC note:all[k] isHandle:isHandle in:h]; [said appendFormat:@" %@ %@", x, all[k]]; k += 1; }
         else if ([x isEqualToString:@"--lend"] && hasNext) { [lends addObject:all[k]]; [said appendFormat:@" --lend %@", all[k]]; k += 1; }
         else if (([x isEqualToString:@"--null"] || [x isEqualToString:@"--text"] || [x isEqualToString:@"--during"]) && hasNext) {
             BOOL isNull = [x isEqualToString:@"--null"]; for (String *f in [all[k] componentsSeparatedByString:@","]) { if (isNull) { [h.nulls addObject:f]; } else if ([x isEqualToString:@"--during"]) { [h.during addObject:f]; } else { [h.texts addObject:f]; } }
@@ -287,10 +296,15 @@
     [h read:text.value]; if (h.all.count == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@: no function is declared in it. Those of a header that it includes are in that one\n", h.path]]; return 1; }
     MutableArray<String *> *asked = [h.nulls mutableCopy]; for (String *f in h.texts) { [asked addObject:f]; } for (String *f in h.during) { [asked addObject:f]; }
     for (String *f in asked) { BOOL isThere = NO; for (FunctionOfC *o in h.all) { if ([o.name isEqualToString:f]) { isThere = YES; } } if (!isThere) { [Host tell:[String stringWithFormat:@"wyvec: there is no function `%@` in %@\n", f, h.path]]; return 1; } }
+    LentCalls *l = [[LentCalls alloc] init]; l.h = h;
+    if (handles.count + varied.count > 0) {
+        HandlesOfC *s = [[HandlesOfC alloc] init]; s.to = l; for (String *x in varied) { [s.varied addObject:x]; }
+        for (String *x in handles) { [s handle:x]; if (l.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: --handle %@: %@\n", x, l.why]]; return 1; } } [s finish]; if (l.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: %@\n", l.why]]; return 1; }
+    }
     String *out = [h written:[String stringWithFormat:@"%@ %@", [said copy], h.path.lastPathComponent]];
-    if (lends.count + holds.count > 0) {
-        if (![to hasSuffix:@".wyv"]) { [Host tell:@"wyvec: with `--lend` and `--hold` it makes two files: say `-o Name.wyv`, and `Name.c` stands beside it\n"]; return 1; }
-        LentCalls *l = [[LentCalls alloc] init]; l.h = h; if (constants.ok) { [l take:constants.value]; } for (String *x in lends) { [l lend:x]; if (l.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: --lend %@: %@\n", x, l.why]]; return 1; } }
+    if (lends.count + holds.count + handles.count > 0) {
+        if (![to hasSuffix:@".wyv"]) { [Host tell:@"wyvec: with `--lend`, `--hold` and `--handle` it makes two files: say `-o Name.wyv`, and `Name.c` stands beside it\n"]; return 1; }
+        if (constants.ok) { [l take:constants.value]; } for (String *x in lends) { [l lend:x]; if (l.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: --lend %@: %@\n", x, l.why]]; return 1; } }
         HeldStructs *s = [[HeldStructs alloc] init]; s.to = l; for (String *x in holds) { [s hold:x]; if (l.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: --hold %@: %@\n", x, l.why]]; return 1; } }
         out = [out stringByAppendingString:[@"\n" stringByAppendingString:l.here]]; String *second = [[to substringToIndex:to.length - 4] stringByAppendingString:@".c"];
         if (![Commands isFree:to] || ![Commands isFree:second]) { return 1; }
@@ -698,7 +712,8 @@
     Building *b = [Building marked:o]; Aim *t = [Host aim]; t.hasUnit = NO; MutableArray<String *> *files = [MutableArray array]; for (Source *f in c.files.files) { [files addObject:f.real]; }
     MutableArray<Emittable *> *all = b.all; String *ir = @""; if (b.why.length == 0) { Assembled *a = [Assembled of:all sources:[Host sources]]; ir = [b whole:t assembled:a hasMain:[self hasMain:r] isQuiet:NO file:self.path]; }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
-    return [Debugging linesIn:ir all:all parts:parts of:o.program files:files];
+    // what a debugger is shown has places of its own on the stack
+    return [Sheet allTakenFirst:[Debugging linesIn:ir all:all parts:parts of:o.program files:files]];
 }
 - (int)makeDebugged:(Judged *)r
 {

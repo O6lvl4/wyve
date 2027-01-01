@@ -38,6 +38,8 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 /// Only of Rust: the lifetimes in its type, each with a space on both sides
 @property (copy) String *lives;
 @property BOOL hasDefault;
+/// Only of Rust: is it an `Option`, which has something here?
+@property BOOL isMaybe;
 @end
 @implementation ParamOfCpp
 @end
@@ -70,11 +72,14 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @property BOOL isBound;
 /// The types that it is for, and after each what it asks of that
 @property (strong) MutableArray<String *> *asks;
+/// Only of Rust: its name there, if it has another one here, and at which places it is given `None`
+@property (copy) String *inRust;
+@property (strong) MutableArray<UInteger> *nones;
 - (instancetype)init;
 - (FunctionOfCpp *)with:(UInteger)many;
 @end
 @implementation FunctionOfCpp
-- (instancetype)init { self.name = @""; self.about = @""; self.of = @""; self.scope = @""; self.said = @""; self.why = @""; self.field = @""; self.selector = @""; self.params = [MutableArray array]; self.lives = @""; self.mine = @""; self.known = @""; self.asks = [MutableArray array]; return self; }
+- (instancetype)init { self.name = @""; self.about = @""; self.of = @""; self.scope = @""; self.said = @""; self.why = @""; self.field = @""; self.selector = @""; self.params = [MutableArray array]; self.lives = @""; self.mine = @""; self.known = @""; self.asks = [MutableArray array]; self.inRust = @""; self.nones = [MutableArray array]; return self; }
 - (FunctionOfCpp *)with:(UInteger)many
 {
     FunctionOfCpp *f = [[FunctionOfCpp alloc] init]; f.name = self.name; f.about = self.about; f.of = self.of; f.scope = self.scope; f.said = self.said; f.gives = self.gives; f.makes = self.makes;
