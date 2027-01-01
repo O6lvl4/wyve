@@ -80,6 +80,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 + (MutableArray<Code *> *)sure:(UInteger)n of:(Array<Code *> *)b while:(Val *)c known:(Learnt *)known;
 /// Eight rounds after the question whether the numbers are small, where eight are left; `nil` if that is not faster
 - (Code *)sureEight:(Array<Code *> *)b while:(Val *)c numbers:(Array<String *> *)l;
++ (void)ints:(Code *)c into:(MutableArray<String *> *)out;
+/// The same for `int`, four rounds: what is below 2^16 has room for four more digits. In place of a round where four are left
++ (Code *)sureFour:(Array<Code *> *)b while:(Val *)c slow:(Array<Code *> *)slow;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known;
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r;
 /// `k * x + d`: `x`, if there is a check to get rid of in it; empty for anything else
@@ -318,6 +321,31 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     // On an M4, a Neoverse-N2 and a V3 lists of 60 bytes take 0.83 to 0.95 times as long so. On four x86 short lists took up to 1.6 times as long.
     if (self.how != PairsAsked || ![Rounds goesByOne:c body:b]) { return nil; }
     Learnt *known = [Learnt all:l type:Int64Number in:[self limits]]; return [Rounds when:[self eight:l] then:[Rounds sure:8 of:b while:c known:known] otherwise:b];
+}
++ (Code *)sureFour:(Array<Code *> *)b while:(Val *)c slow:(Array<Code *> *)slow
+{
+    if (![Rounds goesByOne:c body:b]) { return nil; }
+    MutableArray<String *> *l = [MutableArray array];
+    for (Code *x in b) { [Rounds ints:x into:l]; }
+    if (l.count == 0 || l.count > 3) { return nil; }
+    Learnt *known = [Learnt all:l type:IntNumber in:[Spans from:[Edges minus:(UInt64)1 << 16] to:[Edges of:((UInt64)1 << 16) - 1]]];
+    MutableArray<Code *> *four = [Rounds sure:4 of:b while:c known:known];
+    if (![Spans isClear:four on:l]) { return nil; }
+    Val *all = nil;
+    for (String *x in l) {
+        Val *lift = [Facts long:WrapAdd of:[Val from:IntNumber to:Int64Number of:[Val var:IntNumber name:x]] and:[Val lit:Int64Number bits:(UInt64)1 << 16]];
+        all = all ? [Facts long:BitOr of:lift and:all] : lift;
+    }
+    Val *small = [Val compare:Int64Number with:Equal of:[Facts long:ShiftRight of:all and:[Val lit:Int64Number bits:17]] and:[Val lit:Int64Number bits:0]];
+    return [Rounds when:[Rounds left:c atLeast:4] then:@[[Rounds when:small then:four otherwise:slow]] otherwise:slow];
+}
+/// The `int`s that get a value by several checks in a row
++ (void)ints:(Code *)c into:(MutableArray<String *> *)out
+{
+    if (c.kind == IfCode) { for (Code *x in c.body) { [Rounds ints:x into:out]; } for (Code *x in c.otherwise) { [Rounds ints:x into:out]; } }
+    if (c.kind != SetCode || c.type != IntNumber) { return; }
+    MutableArray<String *> *vars = [MutableArray array]; [vars addObject:c.name];
+    if ([Rounds checks:c.values[0] into:vars] >= 2) { for (String *x in vars) { [Rounds note:x in:out]; } }
 }
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known { return [Rounds again:b while:c small:l known:known from:1]; }
 + (MutableArray<Code *> *)again:(Array<Code *> *)b while:(Val *)c small:(Array<String *> *)l known:(Learnt *)known from:(UInteger)r
@@ -847,7 +875,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     }
     Code *calm = [self calmly:c body:b];
     if (calm == nil) {
-        MutableArray<Code *> *inside = [self all:b known:[[Learnt alloc] init]]; Code *whole = [Facts repeat:c body:[Rounds easy:inside]];
+        MutableArray<Code *> *inside = [self all:b known:[[Learnt alloc] init]]; MutableArray<Code *> *each = [Rounds easy:inside];
+        // On four x86 lists of 1000 bytes took 0.60 to 1.02 times as long so. On an M4 they took up to 1.9 times as long, and on a Neoverse-N2 1.4 times.
+        Code *four = self.how == PairsAsked ? nil : [Rounds sureFour:b while:c slow:each]; Code *whole = [Facts repeat:c body:four ? @[four] : each];
         Code *late = [Rounds late:c body:b type:IntNumber first:@[] slow:@[whole]];
         if (late == nil) { [out addObject:whole]; } else { [out addObject:late]; }
         return out;
