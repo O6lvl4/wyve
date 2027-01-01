@@ -64,7 +64,7 @@ IN int few(const char*a,const char*b,U n){
 // where it is known that one differs in the 128 from i on
 NI int where(const char*a,const char*b,U i){U m=bits(a,b,i,i+32,W);if(!m){i+=64;m=bits(a,b,i,i+32,W);}return at(a,b,i+__builtin_ctzll(m));}
 IN int diff128(const char*a,const char*b,U i){return some(vorrq_u8(any64(a+i,b+i),any64(a+i+64,b+i+64)));}
-NI int many(const char*a,const char*b,U n){uint8x16_t w=W;U m=bits(a,b,16,48,w);if(m)return at(a,b,16+__builtin_ctzll(m));
+NI int many(const char*a,const char*b,U n){uint8x16_t w=W;U m;if(n<=80){m=bits(a,b,n-64,n-32,w);return m?at(a,b,n-64+__builtin_ctzll(m)):0;}m=bits(a,b,16,48,w);if(m)return at(a,b,16+__builtin_ctzll(m));
  if(n<=144){m=bits(a,b,n-64,n-32,w);return m?at(a,b,n-64+__builtin_ctzll(m)):0;}
  m=bits(a,b,80,112,w);if(m)return at(a,b,80+__builtin_ctzll(m));
  U i=144;for(;i+128<n;i+=128)if(diff128(a,b,i))return where(a,b,i);

@@ -64,7 +64,7 @@ IN int few(const char*a,const char*b,U n){
 // where it is known that one differs in the 128 from i on
 NI int where(const char*a,const char*b,U i){U m=bits(a,b,i,i+32,W);if(!m){i+=64;m=bits(a,b,i,i+32,W);}return at(a,b,i+__builtin_ctzll(m));}
 IN int diff128(const char*a,const char*b,U i){return some(vorrq_u8(any64(a+i,b+i),any64(a+i+64,b+i+64)));}
-NI int many(const char*a,const char*b,U n){uint8x16_t w=W;U m=bits(a,b,16,48,w);if(m)return at(a,b,16+__builtin_ctzll(m));
+NI int many(const char*a,const char*b,U n){uint8x16_t w=W;U m;if(n<=80){m=bits(a,b,n-64,n-32,w);return m?at(a,b,n-64+__builtin_ctzll(m)):0;}m=bits(a,b,16,48,w);if(m)return at(a,b,16+__builtin_ctzll(m));
  if(n<=144){m=bits(a,b,n-64,n-32,w);return m?at(a,b,n-64+__builtin_ctzll(m)):0;}
  m=bits(a,b,80,112,w);if(m)return at(a,b,80+__builtin_ctzll(m));
  U i=144;for(;i+128<n;i+=128)if(diff128(a,b,i))return where(a,b,i);
@@ -77,4 +77,4 @@ NI int jump(const char*a,const char*b,U n){if(n<=16){if(n>=8){U x=ld(a),y=ld(b);
  if(n<=32){x=ld(a+n-16);y=ld(b+n-16);U p=ld(a+n-8),q=ld(b+n-8);int e=x==y;return ord(e?p:x,e?q:y);}
  if(n<=64)return upto64(a,b,n);return many(a,b,n);}
 NI int nowshort(const char*a,const char*b,U n){if(n>16)return vec(a,b,n,0);return few(a,b,n);}
-int main(void){char a[400],b[400];long bad=0,all=0;for(int o=0;o<3;o++)for(U n=0;n<=380;n++)for(int k=-1;k<(int)n+2;k++)for(int h=0;h<4;h++){memset(a,'x',400);memset(b,'x',400);if(k>=0){b[o+k]=h&1?200:3;if(h&2)for(U j=k+1;j<400-o;j++)b[o+j]=h&1?1:220;}int w=sys(a+o,b+o,n);all++;bad+=full(a+o,b+o,n)!=w;bad+=jump(a+o,b+o,n)!=w;}printf("row checked %ld wrong %ld\n",all,bad);return bad!=0;}
+int main(void){long bad=0,all=0;for(U n=0;n<=380;n++)for(int k=-1;k<(int)n;k++)for(int h=0;h<4;h++){char*a=malloc(n?n:1),*b=malloc(n?n:1);memset(a,'x',n);memset(b,'x',n);if(k>=0){b[k]=h&1?200:3;if(h&2)for(U j=k+1;j<n;j++)b[j]=h&1?1:220;}int w=sys(a,b,n);all++;bad+=full(a,b,n)!=w;bad+=jump(a,b,n)!=w;free(a);free(b);}printf("row checked %ld wrong %ld\n",all,bad);return bad!=0;}
