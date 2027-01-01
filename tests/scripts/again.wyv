@@ -55,8 +55,9 @@ int main(void)
     UInteger count = [Dice asked:1 or:40]; UInteger seed = [Dice asked:2 or:1]; UInteger rounds = [Dice asked:3 or:100000]; String *kept = [ProcessInfo argumentCount] > 4 ? [ProcessInfo argumentAtIndex:4] : @"";
     String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
     String *at = [Shell quoted:folder]; String *own = [folder stringByAppendingString:@"/a.wyv"]; UInteger fine = 0; UInteger refused = 0; UInteger wrong = 0;
+    if (![[Rival guard] writeToFile:[folder stringByAppendingString:@"/guard.sh"]]) { return 1; }
     // both ways to ask how much it took at most, in bytes on a Mac and in kilobytes on Linux
-    String *timed = @"case $(uname) in Darwin) /usr/bin/time -l sh -c './a; echo $? > ends' 2> took; m=$(awk '/maximum resident/ { print int($1 / 1048576) }' took);; *) /usr/bin/time -f %M sh -c './a; echo $? > ends' 2> took; m=$(tail -1 took | awk '{ print int($1 / 1024) }');; esac";
+    String *timed = @"case $(uname) in Darwin) /usr/bin/time -l sh -c 'sh guard.sh 2000 120 ./a; echo $? > ends' 2> took; m=$(awk '/maximum resident/ { print int($1 / 1048576) }' took);; *) /usr/bin/time -f %M sh -c 'sh guard.sh 2000 120 ./a; echo $? > ends' 2> took; m=$(tail -1 took | awk '{ print int($1 / 1024) }');; esac";
     for (UInteger k = seed; k < seed + count; k++) { @autoreleasepool {
         String *text = [Again rounds:rounds of:[Mixed side:YES of:[(k % 4 == 3 ? [MixedJSON program:k] : [MixedKeys program:k]) text]] alone:k / 6 % 2 == 0];
         if (![text writeToFile:own]) { Log(@"%@ cannot be written", own); return 1; }
