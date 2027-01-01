@@ -90,7 +90,9 @@
     String *times = @"@llvm.umul.with.overflow.i64(i64 "; String *plus = @"@llvm.uadd.with.overflow.i64(i64 ";
     for (UInteger i = 0; i < lines.count; i++) {
         String *l = lines[i]; String *begins = [Watch named:l]; if (begins.length > 0) { name = begins; made = [MutableSet set]; length = @""; }
-        if ([l hasPrefix:@"  %.n"] && [l containsString:@" = load i64, ptr %"] && [l hasSuffix:@".length"]) { Array<String *> *of = [l componentsSeparatedByString:@", ptr "]; length = of[1]; }
+        // in a function that was written into this one, `%.in1..n33.0`
+        BOOL isLength = [l hasPrefix:@"  %.n"] || ([l hasPrefix:@"  %.in"] && [l containsString:@"..n"]);
+        if (isLength && [l containsString:@" = load i64, ptr %"] && [l hasSuffix:@".length"]) { Array<String *> *of = [l componentsSeparatedByString:@", ptr "]; length = of[1]; }
         if ([l containsString:@" = call ptr @wyve_pool_stretch("] && ![name hasPrefix:@"wyve_pool_"] && ![made containsObject:length]) { [missing addObject:[String stringWithFormat:@"%@: an array gets longer by `%@`, which is made in another way", name, length]]; }
         if (adds == i && i > 0) { [out appendFormat:@"%@ %%tight.%zu.b)\n", [l substringToIndex:l.length - 3], done]; continue; }
         UInteger add = [l containsString:times] && [l hasSuffix:@", i64 2)"] ? [PoolWatch after:i within:8 in:lines with:plus end:@", i64 8)"] : 0;
