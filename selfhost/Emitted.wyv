@@ -136,6 +136,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
 /// not count on zeros there, and neither does who calls C.
 @property BOOL isLoose;
+/// Is it an Arm with Linux, as in a server? Strings are ordered in another way there: see `order_arm.ll`
+@property BOOL isServer;
 /// Has it a matrix unit?
 @property BOOL hasUnit;
 /// Does it load only the bytes that it is told to, as fast as any?
@@ -1491,6 +1493,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 + (String *)after:(String *)mark in:(String *)text;
 /// `orderOfFew:` with masked loads: see `few_text` in `emit.rt`
 + (String *)few;
+/// `compare:` and `orderBefore:` with the function of `order_arm.ll`. They mean what `prelude.wyv` says
++ (String *)ordered:(String *)symbol;
 /// `orderShort:` for a program that any x86 may run: with masked loads where there are some: see `at_start` in `emit.rt`
 + (String *)atStart:(String *)plain;
 + (String *)widths:(String *)text symbol:(String *)symbol;
@@ -1565,6 +1569,16 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [s appendFormat:@"}\n\ndefine internal %@ %@.wide(%@) nounwind noinline \"target-features\"=\"+avx2,+bmi,+bmi2\" %@", gives, own, params, [Copied inShort:body]];
     [s appendFormat:@"\ndefine internal %@ %@.plain(%@) nounwind %@", gives, own, params, body];
     return [s copy];
+}
++ (String *)ordered:(String *)symbol
+{
+    String *ask = @"call i32 @wyve_order(ptr %self.bytes, ptr %other.bytes, i64"; MutableString *s = [MutableString string];
+    if (![symbol isEqualToString:@"Wyve$String__compare_"]) {
+        // for two of the same length only
+        [s appendFormat:@"  %%.alike = icmp eq i64 %%self.length, %%other.length\n  br i1 %%.alike, label %%.there, label %%.none\n.there:\n  %%.r = %@ %%self.length)\n  ret i32 %%.r\n.none:\n  ret i32 0\n}\n", ask]; return [s copy];
+    }
+    [s appendFormat:@"  %%.fewer = icmp ult i64 %%self.length, %%other.length\n  %%.more = icmp ugt i64 %%self.length, %%other.length\n  %%.both = select i1 %%.fewer, i64 %%self.length, i64 %%other.length\n  %%.r = %@ %%.both)\n", ask];
+    [s appendString:@"  %.up = zext i1 %.more to i32\n  %.down = zext i1 %.fewer to i32\n  %.by = sub i32 %.up, %.down\n  %.same = icmp eq i32 %.r, 0\n  %.all = select i1 %.same, i32 %.by, i32 %.r\n  ret i32 %.all\n}\n"]; return [s copy];
 }
 + (String *)atStart:(String *)plain
 {
@@ -1746,6 +1760,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self head:f params:params onUnit:onUnit into:s];
     if (f.isTask) { String *b = [Waiting begins:f]; [s appendString:b]; }
     String *load = [Spelled wholeLoad:f.symbol]; if (load.length > 0) { [s appendString:load]; return [s copy]; }
+    if (self.isServer && ([f.symbol isEqualToString:@"Wyve$String__compare_"] || [f.symbol isEqualToString:@"Wyve$String__orderBefore_"])) { String *ordered = [Copied ordered:f.symbol]; [s appendString:ordered]; return [s copy]; }
     if (self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderOfFew_"]) { String *few = [Copied few]; [s appendString:few]; return [s copy]; }
     [self findHands]; [self placeLocals:f]; [self placePools];
     if (tiled) {
