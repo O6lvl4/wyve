@@ -322,7 +322,9 @@
     Four g = self.giving[k]; Kept want = [Handed kept:type]; String *given = [Handed whole:g.c];
     BOOL isAuto = [type isEqualToString:@"#auto"]; BOOL isFixed = [g.c isEqualToString:@"keys"] || [g.c isEqualToString:@"reading"];
     Flat *p = self.program;
-    if (!isAuto && (![given isEqualToString:want.kind] || ![g.d isEqualToString:want.of])) {
+    // with addresses of 32 bits the library says `UInt64` of what the program calls `Wyve$Wide`: both have 64 bits for each element
+    BOOL isSame = [g.d isEqualToString:want.of] || ([want.of isEqualToString:@"Wyve$Wide"] && [g.d isEqualToString:@"Wyve$UInt64"]);
+    if (!isAuto && (![given isEqualToString:want.kind] || !isSame)) {
         [p wrong:[String stringWithFormat:@"`%@` returns %@ %@, and `%@` is %@ %@", g.b, [Handed article:given], [Handed shown:given of:g.d], x, [Handed article:want.kind],
             [Handed shown:want.kind of:want.of]] line:line];
         return YES;
