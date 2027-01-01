@@ -3,7 +3,6 @@
 @property MutableArray<UInteger> *kEnds;
 @property MutableArray<HELD> *kValues;
 @property MutableArray<UInteger> *kSlots;
-@property MutableArray<UInteger> *kGone;
 EXTRA- (UInteger)many;
 - (UInteger)kFind:(TYPE)key;
 - (UInteger)place:(TYPE)key;
@@ -13,6 +12,7 @@ ADDS- (BOOL)containsKey:(TYPE)key;
 - (void)drop:(TYPE)key;
 - (void)close;
 - (UInteger)nth:(UInteger)i;
+- (UInteger)find:(UInteger)i;
 - (void)clear;
 - (String *)keyAtIndex:(UInteger)i;
 - (VALUE)valueAtIndex:(UInteger)i;
@@ -20,7 +20,11 @@ ADDS- (BOOL)containsKey:(TYPE)key;
 - (Array<VALUE> *)allValues;
 @end
 @implementation MAP
-KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n - 1 - self.kEnds[0]; }
+KEEPING- (UInteger)many {
+    UInteger n = self.kValues.count;
+    if (self.kEnds.count == n) { return n == 0 ? 0 : n - 1; }
+    return n - 1 - self.kEnds[0];
+}
 - (UInteger)kFind:(TYPE)key {
     if (self.kEnds.count == 0) { return 0; }
     return [Wyve$Table find:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:self.kEnds.count slots:self.kSlots room:self.kSlots.count];
@@ -35,23 +39,29 @@ KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n -
         [self.kValues addObject:none];
         for (int i = 0; i < 8; i++) { [self.kSlots addObject:0]; }
     }
-    UInteger gone = self.kEnds[0];
-    if (gone * 4 > self.kEnds.count && self.kEnds.count * 2 >= self.kSlots.count) { [self close]; }
-    k = self.kEnds.count;
+    UInteger room = self.kSlots.count;
+    UInteger least = self.kValues.count * 2 + 2;
+    if (least > room && self.kEnds.count > self.kValues.count) {
+        // a little room would soon be gone, and all this again
+        [self close];
+        least = self.kValues.count * 2 + room / 4;
+    }
+    k = self.kValues.count;
     UInteger start = key.length == 0 ? 0 : self.kBytes.count;
     for (UInteger i = 0; i < key.length; i++) { [self.kBytes addObject:key[i]]; }
-    [self.kEnds addObject:(start << 28) | key.length];
     [self.kValues addObject:none];
-    if (self.kGone.count > 0) {
-        // what the places say that lie in this one, and of which the last is the one before
+    if (self.kEnds.count < self.kValues.count) {
+        [self.kEnds addObject:(start << 28) | key.length];
+    } else {
+        self.kEnds[k] = (start << 28) | key.length;
+        // what those say that lie in this one, and of which the last is the one before
         UInteger sum = 0;
         UInteger low = k & (~k + 1);
-        for (UInteger step = 1; step < low; step *= 2) { sum += self.kGone[k - step]; }
-        [self.kGone addObject:sum];
+        for (UInteger step = 1; step < low; step *= 2) { sum += self.kEnds[room / 2 + k - step]; }
+        self.kEnds[room / 2 + k] = sum;
     }
     UInteger first = k;
-    UInteger room = self.kSlots.count;
-    if (self.kEnds.count * 2 > room) {
+    if (least > room) {
         for (UInteger i = 0; i < room; i++) { [self.kSlots addObject:0]; }
         first = 1;
     }
@@ -64,7 +74,6 @@ KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n -
     if (first == 1) { for (UInteger i = 0; i < self.kSlots.count; i++) { self.kSlots[i] = 0; } }
     for (UInteger j = first; j <= k; j++) {
         UInteger v = self.kEnds[j];
-        if ([Wyve$Table isGone:v]) { continue; }
         UInteger at = [Wyve$Table hash:[String stringWithBytes:self.kBytes + (v >> 28) length:v & 268435455]] & last;
         while (self.kSlots[at] != 0) { at = (at + 1) & last; }
         self.kSlots[at] = j;
@@ -74,33 +83,41 @@ KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n -
 - (void)put:(VALUE)v forKey:(TYPE)key { UInteger k = [self place:key]; PUT }
 ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
 // A key that goes leaves its place empty, and `kEnds[0]` counts these. The others close up once more than half of the places are empty, or of the characters
-// are of no use. Until then `kGone[j]` has how many are empty of the places up to `j`, as many as the lowest bit of `j` says: so each change and each
-// search takes as many steps as the number of places has bits. `kGone[0]` has the characters that are of no use.
+// are of no use. Until then `kEnds` is as long as `kSlots`, and its second half says for each place `j` how many are empty of those up to `j`, as many as the
+// lowest bit of `j` says: so each change and each search takes as many steps as the number of places has bits. The first of these has the characters that are
+// of no use. An array of its own for them would make every look for a key slower.
 - (void)drop:(TYPE)key {
-    if (self.kEnds.count == 0) { return; }
-    UInteger count = self.kEnds.count;
+    UInteger count = self.kValues.count;
+    if (count == 0) { return; }
     UInteger length = key.length;
-    UInteger k = [Wyve$Table lose:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:count slots:self.kSlots room:self.kSlots.count];
+    UInteger room = self.kSlots.count;
+    // without them, `kEnds[0]` may say anything
+    if (self.kEnds.count == count) { self.kEnds[0] = 0; }
+    UInteger k = [Wyve$Table lose:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:count slots:self.kSlots room:room];
     if (k == 0) { return; }
     if (count <= 32) { [self close]; return; }
     NONE
     self.kValues[k] = none;
-    if (self.kGone.count == 0) { for (UInteger i = 0; i < count; i++) { [self.kGone addObject:0]; } }
-    self.kGone[0] = self.kGone[0] + length;
-    for (UInteger j = k; j < count; j += j & (~j + 1)) { self.kGone[j] = self.kGone[j] + 1; }
-    if (self.kEnds[0] * 2 > count || self.kGone[0] * 2 > self.kBytes.count) { [self close]; }
+    UInteger half = room / 2;
+    if (self.kEnds.count == count) { for (UInteger i = count; i < room; i++) { [self.kEnds addObject:0]; } }
+    self.kEnds[half] = self.kEnds[half] + length;
+    for (UInteger j = k; j < count; j += j & (~j + 1)) { self.kEnds[half + j] = self.kEnds[half + j] + 1; }
+    if (self.kEnds[0] * 2 > count || self.kEnds[half] * 2 > self.kBytes.count) { [self close]; }
 }
 // The place of the key that is `i`th of those that are there
 - (UInteger)nth:(UInteger)i {
-    if (self.kEnds[0] == 0) { return i + 1; }
-    UInteger count = self.kEnds.count;
+    if (self.kEnds.count == self.kValues.count) { return i + 1; }
+    return [self find:i];
+}
+- (UInteger)find:(UInteger)i {
+    UInteger count = self.kValues.count;
+    UInteger half = self.kSlots.count / 2;
     UInteger at = 0;
     UInteger left = i;
-    UInteger step = 1;
-    while (step * 2 < count) { step *= 2; }
+    UInteger step = half / 2;
     while (step > 0) {
         if (at + step < count) {
-            UInteger here = step - self.kGone[at + step];
+            UInteger here = step - self.kEnds[half + at + step];
             if (here <= left) { at += step; left -= here; }
         }
         step /= 2;
@@ -109,7 +126,7 @@ ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
 }
 // No place is empty any more. The characters of the keys are one behind the other again: they are in the order of the keys.
 - (void)close {
-    UInteger count = self.kEnds.count;
+    UInteger count = self.kValues.count;
     UInteger to = 1;
     for (UInteger i = 1; i < count; i++) {
         if ([Wyve$Table isGone:self.kEnds[i]]) { continue; }
@@ -117,8 +134,9 @@ ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
         to += 1;
     }
     UInteger gone = [Wyve$Table pack:self.kEnds count:count slots:self.kSlots room:self.kSlots.count];
-    for (UInteger i = 0; i < gone; i++) { [self.kEnds removeLastObject]; [self.kValues removeLastObject]; }
-    [self.kGone removeAllObjects];
+    for (UInteger i = 0; i < gone; i++) { [self.kValues removeLastObject]; }
+    UInteger more = self.kEnds.count - self.kValues.count;
+    for (UInteger i = 0; i < more; i++) { [self.kEnds removeLastObject]; }
     UInteger used = 0;
     for (UInteger j = 1; j < self.kEnds.count; j++) { used += self.kEnds[j] & 268435455; }
     if (used * 2 > self.kBytes.count) { return; }
@@ -139,7 +157,6 @@ ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
     [self.kEnds removeAllObjects];
     [self.kValues removeAllObjects];
     [self.kSlots removeAllObjects];
-    [self.kGone removeAllObjects];
 CLEAR}
 - (String *)keyAtIndex:(UInteger)i {
     UInteger v = self.kEnds[[self nth:i]];
