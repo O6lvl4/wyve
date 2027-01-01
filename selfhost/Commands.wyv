@@ -195,7 +195,14 @@
     Result<String *> *text = [String stringWithContentsOfFile:h.path]; if (!text.ok) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be read\n", h.path]]; return 1; }
     String *second = [[to substringToIndex:to.length - 4] stringByAppendingString:@".rs"]; if ([[Host realOf:second] isEqualToString:[Host realOf:h.path]] && [File fileExistsAtPath:second]) { [Host tell:[String stringWithFormat:@"wyvec: %@ would be written over: give another name with `-o`\n", h.path]]; return 1; }
     String *name = to.lastPathComponent; h.library = [CHeader camelKept:[name substringToIndex:name.length - 4]]; r.module = in.length > 0 ? in : [RustSource moduleOf:h.path];
-    [r read:text.value]; [r settle]; if (h.made == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@: there is no `pub fn` in it that can be called from here\n", h.path]]; for (String *l in h.left) { [Host tell:[String stringWithFormat:@"    %@\n", l]]; } return 1; }
+    [r read:text.value]; String *path = h.path; String *last = path.lastPathComponent; String *folder = [path substringToIndex:path.length - last.length];
+    if (![@[@"lib.rs", @"mod.rs", @"main.rs"] containsObject:last]) { folder = [[path substringToIndex:path.length - 3] stringByAppendingString:@"/"]; }
+    for (String *o in r.others) {
+        Result<String *> *one = [String stringWithContentsOfFile:[String stringWithFormat:@"%@%@.rs", folder, o]]; if (one.ok) { [r readTraits:one.value]; continue; }
+        Result<String *> *two = [String stringWithContentsOfFile:[String stringWithFormat:@"%@%@/mod.rs", folder, o]]; if (two.ok) { [r readTraits:two.value]; }
+    }
+
+    [r settle]; if (h.made == 0) { [Host tell:[String stringWithFormat:@"wyvec: %@: there is no `pub fn` in it that can be called from here\n", h.path]]; for (String *l in h.left) { [Host tell:[String stringWithFormat:@"    %@\n", l]]; } return 1; }
     String *between = [r written]; String *out = [h interfaces:[String stringWithFormat:@"%@ %@", [said copy], h.path.lastPathComponent]];
     if (![Commands isFree:to] || ![Commands isFree:second]) { return 1; }
     if (![out writeToFile:to] || ![between writeToFile:second]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", to]]; return 1; }
