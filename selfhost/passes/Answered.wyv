@@ -25,6 +25,9 @@
 - (Reach *)typesIn:(String *)name of:(Sig *)s;
 - (void)versions:(Sig *)s into:(MutableArray<Sig *> *)out;
 - (void)inPlace:(MutableArray<Sig *> *)sigs;
+- (void)openProtocols;
+- (BOOL)does:(String *)type keep:(String *)protocol;
++ (void)open:(Sig *)s;
 - (void)checkKeeps;
 - (void)keepMore;
 - (void)add:(Named *)q to:(Named *)n;
@@ -103,6 +106,31 @@
     MutableArray<Sig *> *all = [MutableArray array];
     for (Sig *s in sigs) { if ([Answers isGeneral:s]) { [self versions:s into:all]; } else { [all addObject:s]; } }
     [sigs removeAllObjects]; [sigs addObjectsFromArray:all];
+}
+- (BOOL)does:(String *)type keep:(String *)protocol { for (Four k in self.program.keeps) { if ([k.a isEqualToString:type] && [k.b isEqualToString:protocol]) { return YES; } } return NO; }
++ (void)open:(Sig *)s { for (Param *p in s.params) { if ([Answers isAny:p.typeName]) { p.typeName = [@"any$" stringByAppendingString:[Answers only:p.typeName]]; p.isPointer = YES; } } }
+/// An `id<Shape>` in a method that a protocol asks for. Who calls it through the protocol does not know which version to call, so there is only one, and what
+/// it gets is an object of which the protocol is known.
+- (void)openProtocols
+{
+    Flat *f = self.program;
+    for (Named *q in f.protocols) {
+        for (Sig *s in q.sigs) {
+            if (![Answers isGeneral:s]) { continue; }
+            for (Param *p in s.params) {
+                if (![Answers isAny:p.typeName]) { continue; }
+                String *of = [Answers only:p.typeName]; if (![self protocol:of]) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", of] line:s.line]; return; }
+                for (Four k in f.keeps) {
+                    if ([k.b isEqualToString:of] && [f structNamed:k.a]) { [self.program unsupported:[String stringWithFormat:@"an `id<%@>` in a method of a protocol, where a struct is one, as `%@`,", of, k.a] line:s.line]; return; }
+                }
+                [f.anys addObject:(Four){.a = of, .line = s.line}];
+            }
+            for (Named *n in f.interfaces) { if ([self does:n.name keep:q.name]) { for (Sig *d in n.sigs) { if (d.isMethod && [d.selector isEqualToString:s.selector]) { [Answers open:d]; } } } }
+            for (Named *n in f.extensions) { if ([self does:n.name keep:q.name]) { for (Sig *d in n.sigs) { if (d.isMethod && [d.selector isEqualToString:s.selector]) { [Answers open:d]; } } } }
+            for (Named *n in f.implementations) { if ([self does:n.name keep:q.name]) { for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:s.selector]) { [Answers open:m.sig]; } } } }
+        }
+    }
+    for (Named *q in f.protocols) { for (Sig *s in q.sigs) { [Answers open:s]; } }
 }
 /// Is there each protocol that something keeps, and can what keeps it be a value?
 - (void)checkKeeps
@@ -400,6 +428,7 @@
     [self allKnown]; if ([self failed]) { return; }
     if (f.protocols.count == 0) { if (f.keeps.count > 0) { [self wrong:[String stringWithFormat:@"there is no `@protocol %@`", f.keeps[0].b] line:f.keeps[0].line]; } return; }
     [self whole]; if ([self failed]) { return; }
+    [self openProtocols]; if ([self failed]) { return; }
     [self allKept]; if ([self failed]) { return; }
     // one of `Engine` can be passed on as one of `Named`, if that is what `Engine` takes in
     MutableArray<Four> *more = [MutableArray array];

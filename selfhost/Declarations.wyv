@@ -1050,7 +1050,6 @@
         }
         Sig *s = [self sig:c];
         if (!s.isMethod) { [self unsupported:@"a `+` method in a protocol" line:s.line]; }
-        for (Param *p in s.params) { if ([p.typeName hasPrefix:@"id "]) { [self unsupported:@"an `id<…>` in a method of a protocol" line:s.line]; } }
         for (Sig *o in all.sigs) { if ([o.selector isEqualToString:s.selector]) { [self wrong:[String stringWithFormat:@"`- %@` is twice in the protocol `%@`", s.selector, all.name] line:s.line note:[Files otherAt:o.line]]; } }
         if (isOptional) { NamePair o = [NamePair new]; o.first = s.selector; o.line = s.line; [m.optional addObject:o]; }
         [all.sigs addObject:s]; [self expect:@";"];
