@@ -298,3 +298,35 @@ $ wyvec bind gz.h | sed -n '/^@interface/p; /^- /p; /^+ /p; /^@bounds/p; /^\/\/ 
 //     loose_use: there is no type here for a `struct loose *`: `text` is a `char *`
 $ wyvec bind gz.h --link z -o Gz.wyv && wyvec check Gz.wyv
 ok: 0 kernel(s), contracts verified
+== what is closed by `cleanup`, and two libraries
+>> web.h
+struct web; struct web *web_init(void); void web_cleanup(struct web *w); int web_go(struct web *w, int n);
+struct jar; struct jar *jar_new(void); void jar_free(struct jar *j); void jar_cleanup(struct jar *j);
+struct box; void box_cleanup(struct box *b); int box_size(struct box *b);
+int web_all(void);
+$ wyvec bind web.h --link web,net -o Web.wyv && wyvec check Web.wyv && sed -n '/^@/p; /^[-+] /p; /^\/\/  /p' Web.wyv
+ok: 0 kernel(s), contracts verified
+@interface Web : CObject
+@link("web")
+@symbol("web_cleanup")
+- (void)dealloc;
+@link("net")
+@symbol("web_go")
+- (int)webGo:(int)n;
+@end
+@interface Jar : CObject
+@symbol("jar_free")
+- (void)dealloc;
+@symbol("jar_cleanup")
+- (void)jarCleanup;
+@end
+@interface WebLibrary : CLibrary
+@symbol("web_init")
++ (Web *)webInit;
+@symbol("jar_new")
++ (Jar *)jarNew;
+@symbol("web_all")
++ (int)webAll;
+@end
+//     box_cleanup: nothing here closes a `struct box`
+//     box_size: nothing here closes a `struct box`

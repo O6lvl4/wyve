@@ -22,6 +22,9 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 @property (strong) Fun *made;
 /// The same with a pool of its own, where that may be of use
 @property (strong) Fun *own;
+/// Is `made` the one with a pool already? Where a function takes memory itself that is known at once, and then the other one is not kept: two of each are hundreds of
+/// megabytes for a large program.
+@property BOOL isPooled;
 /// In place of these if it is a kernel
 @property (strong) Kernel *kernel;
 /// How it is declared, if the system does it or it is written in C
@@ -132,6 +135,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
     if (c.later) { return [Definition named:symbol kind:LaterMade]; }
     if (c.made == nil) { p.mistakes = c.mistakes; return nil; }
     Definition *d = [Definition named:symbol kind:FunMade]; d.made = c.made; d.own = c.own;
+    if (d.own != nil && [Overall leaves:d.made given:[[NameTable alloc] init] in:self]) { d.made = d.own; d.own = nil; d.isPooled = YES; }
     return d;
 }
 - (void)ownMethods
@@ -180,6 +184,8 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
         }
     }
     for (UInteger at in made) { if (at > 0) { Definition *d = done[at - 2]; [self add:d]; } }
+    // nor are those that nothing calls, which are most of the library
+    for (Method *m in methods) { [m.body removeAllObjects]; }
 }
 - (void)reached
 {
@@ -220,12 +226,12 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
     while (more) {
         MutableArray<String *> *new = [MutableArray array];
         for (Definition *d in self.all) {
-            if (d.made == nil || d.own != nil || [leaving of:d.symbol] > 0) { continue; }
+            if (d.made == nil || d.own != nil || d.isPooled || [leaving of:d.symbol] > 0) { continue; }
             if ([Overall leaves:d.made given:leaving in:self]) { [new addObject:d.symbol]; }
         }
         for (String *x in new) { [leaving set:x to:1]; }
         more = new.count > 0;
     }
-    for (Definition *d in self.all) { if (d.own != nil && d.made != nil) { if ([Overall leaves:d.made given:leaving in:self]) { d.made = d.own; } } }
+    for (Definition *d in self.all) { if (d.own != nil && d.made != nil) { if ([Overall leaves:d.made given:leaving in:self]) { d.made = d.own; } d.own = nil; } }
 }
 @end

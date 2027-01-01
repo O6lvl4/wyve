@@ -51,6 +51,8 @@
 @property (strong) MutableArray<UInt64> *powers;
 /// See `AtOnce`
 @property BOOL isShort;
+/// Whether "from here to there" is one comparison, of the distance without a sign. Eight at once have none of that in one step
+@property BOOL isRange;
 - (instancetype)init;
 - (Val *)named:(Number)t value:(Val *)v;
 - (Val *)yes:(Val *)v;
@@ -69,6 +71,8 @@
 - (void)forget:(String *)x;
 /// Notes if `x` is above, or below, the number with these bits
 - (void)limit:(Val *)x by:(Op)op bits:(UInt64)bits on:(Val *)on;
+/// Notes if `x` is not from `low` to `high`
+- (void)keep:(Val *)x from:(Int64)low to:(Int64)high on:(Val *)on;
 - (void)multiply:(Val *)x type:(Number)t by:(UInt64)bits on:(Val *)on;
 - (void)add:(Val *)x type:(Number)t op:(Op)op by:(UInt64)bits on:(Val *)on;
 /// `within` is what the statement depends on in the round, or `nil`, and `on` whether this one of the eight does it
@@ -216,8 +220,7 @@
     Int64 low = isInt ? -2147483648 : INT64_MIN; Int64 high = isInt ? 2147483647 : INT64_MAX;
     if (by > 0) { high -= by; } else { low -= by; }
     Int64 above = high / k; Int64 below = low / k; Val *had = [self value:m.parts[0] on:on]; Val *x = [self named:v.type value:had];
-    [self limit:x by:Greater bits:isInt ? [Swept bitsOf:above] : [Swept wideBitsOf:above] on:on];
-    [self limit:x by:Less bits:isInt ? [Swept bitsOf:below] : [Swept wideBitsOf:below] on:on];
+    [self keep:x from:below to:above on:on];
     return [Swept make:v.type op:v.op == Add ? WrapAdd : WrapSub of:[Swept make:v.type op:WrapMul of:x and:m.parts[1]] and:c];
 }
 - (Val *)halved:(Val *)v
@@ -245,6 +248,16 @@
     for (UInteger i = 0; i < self.even.count; i++) { if ([self.even[i].name isEqualToString:x]) { self.powers[i] = 1; } }
 }
 - (void)limit:(Val *)x by:(Op)op bits:(UInt64)bits on:(Val *)on { [self note:[Val compare:x.type with:op of:x and:[Val lit:x.type bits:bits]] on:on]; }
+- (void)keep:(Val *)x from:(Int64)low to:(Int64)high on:(Val *)on
+{
+    BOOL isInt = x.type == IntNumber;
+    if (!self.isRange) {
+        [self limit:x by:Greater bits:isInt ? [Swept bitsOf:high] : [Swept wideBitsOf:high] on:on]; [self limit:x by:Less bits:isInt ? [Swept bitsOf:low] : [Swept wideBitsOf:low] on:on]; return;
+    }
+    UInt64 first = [Swept wideBitsOf:low]; UInt64 last = [Swept wideBitsOf:high]; UInt64 wide = last >= first ? last - first : last + (UINT64_MAX - first) + 1;
+    Val *far = [Swept make:UInt64Number op:WrapSub of:[AtOnce unsigned:x type:x.type] and:[Val count:first]];
+    [self note:[Val compare:UInt64Number with:Greater of:far and:[Val count:wide]] on:on];
+}
 - (void)multiply:(Val *)x type:(Number)t by:(UInt64)bits on:(Val *)on
 {
     if (bits == 0) { return; }
