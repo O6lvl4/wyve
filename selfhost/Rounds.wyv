@@ -177,6 +177,9 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 /// `while (c) b`, one round after the other
 - (MutableArray<Code *> *)looked:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known;
 /// `if ([all has:x]) { n += 1; }` as `n += [all has:x] ? 1 : 0`, which LLVM does without a jump
+/// The round `b`, in which what `a && b` came to begins as NO where it is set before it is read: then it does not go on from one round to the next, which LLVM cannot
+/// tell where it is not set on every way, and for which it takes one round after the other
++ (MutableArray<Code *> *)anew:(Array<Code *> *)b;
 + (MutableArray<Code *> *)counted:(Array<Code *> *)all;
 + (BOOL)does:(Val *)e ask:(String *)answer;
 /// What a function's body becomes. Without a function no sweep is tried
@@ -928,6 +931,15 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (e.kind != CmpVal) { return [Facts is:e variable:answer]; }
     Val *a = e.parts[0]; Val *b = e.parts[1]; return ([Facts is:a variable:answer] && b.kind == LitVal) || ([Facts is:b variable:answer] && a.kind == LitVal);
 }
++ (MutableArray<Code *> *)anew:(Array<Code *> *)b
+{
+    MutableArray<Code *> *out = [MutableArray array], *set = [MutableArray array]; MutableArray<String *> *names = [MutableArray array], *known = [MutableArray array], *from = [MutableArray array];
+    if ([Swept simple:b] > 0) { [Swept sets:b into:set]; }
+    for (Code *c in set) { if (c.type == BoolNumber && [c.name hasPrefix:@".c"] && ![names containsObject:c.name]) { [names addObject:c.name]; } }
+    if (names.count > 0) { [Swept brought:b known:known set:names into:from]; }
+    for (String *x in names) { if (![from containsObject:x]) { [out addObject:[Code set:BoolNumber name:x to:[Val lit:BoolNumber bits:0]]]; } }
+    [out addObjectsFromArray:b]; return out;
+}
 + (MutableArray<Code *> *)counted:(Array<Code *> *)all
 {
     // `answer`: the variable that has just got what a call answers
@@ -937,7 +949,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
         String *now = answer; answer = @"";
         if (c.kind == CallCode && c.call.hasResult) { answer = c.call.result[0].name; }
         if (c.kind == SetCode && c.type == BoolNumber) { if ([Rounds does:c.values[0] ask:now]) { answer = c.name; } }
-        if (c.kind == WhileCode) { [out addObject:[Facts repeat:c.values[0] body:[Rounds counted:c.body]]]; continue; }
+        if (c.kind == WhileCode) { [out addObject:[Facts repeat:c.values[0] body:[Rounds anew:[Rounds counted:c.body]]]]; continue; }
         if (c.kind != IfCode) { [out addObject:c]; continue; }
         Summing *a = nil;
         UInteger count = 0; Code *only = nil; for (Code *x in c.body) { if (![Telling isMark:x]) { count += 1; only = x; } }

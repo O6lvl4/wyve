@@ -535,6 +535,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 - (BOOL)does:(Val *)e readBesides:(Val *)test;
 /// Is each of `all` `x = MAX(x, …)` or `x = MIN(x, …)`, in conditions or not?
 + (BOOL)looksFor:(Array<Code *> *)all;
+/// Is each of `all` `x += k` with a known number? One that is 1 is left to LLVM.
++ (BOOL)counts:(Array<Code *> *)all;
 /// Is all that `all` reads bytes? What reads only some places at once is made for larger numbers.
 + (BOOL)readsBytes:(Array<Code *> *)all;
 + (BOOL)isOfBytes:(Val *)e;
@@ -1005,6 +1007,15 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     }
     return YES;
 }
++ (BOOL)counts:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        Val *e = c.kind == SetCode ? [Swept addedTo:c.name by:c.values[0]] : nil;
+        if (!e) { return NO; }
+        if (e.kind != LitVal || e.bits == 1 || (c.type != IntNumber && c.type != Int64Number)) { return NO; }
+    }
+    return all.count > 0;
+}
 + (BOOL)looksFor:(Array<Code *> *)all
 {
     for (Code *c in all) {
@@ -1062,7 +1073,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         if (c.kind != SetCode) { return nil; }
         Number t = c.type; String *x = c.name; Val *e = c.values[0];
         // of this round only
-        if ([x hasPrefix:@".swept."] || (t == BoolNumber && [x hasPrefix:@".c"])) { [out addObject:c]; continue; }
+        if ([x hasPrefix:@".swept."] || (t == BoolNumber && ([x hasPrefix:@".c"] || [x hasPrefix:@".when."]))) { [out addObject:c]; continue; }
         if ((t != IntNumber && t != Int64Number) || e.kind != BinVal || e.parts.count != 2) { return nil; }
         Val *now = e.parts[0], *by = e.parts[1];
         if (now.kind != VarVal || ![now.name isEqualToString:x] || [Swept does:by read:x]) {
@@ -1100,6 +1111,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (!b) { return nil; }
     [then join:self.spans]; self.spans = then; self.inside = was;
     MutableArray<Code *> *both = [Sweep answer:test then:a otherwise:b]; if (both) { return both; }
+    // LLVM makes one number of two out of `if (test) { s += 2; }`, the sum and what it was, and then takes it for no sum. With 2 or 0 that is added it is one.
+    if (b.count == 0 && [Sweep counts:c.body]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
     // A sum of wider numbers was slower so on servers, where they can be read in some places only: 1.35 to 1.74 of C on a Neoverse-V3. So was one of bytes on Arm,
     // and on x86 it took 0.03 to 0.9
     if (!was && b.count == 0 && (self.isForApple || [Sweep looksFor:c.body] || (!self.pairs && [Sweep readsBytes:c.body])) && [self reads:c.body besides:c.values[0]]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
