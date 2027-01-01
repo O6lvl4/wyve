@@ -231,18 +231,30 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
+  # What is made for the Arm of servers alone: the order and the equality of strings. It builds its own compiler, as that of `itself` is for x86.
+  arm:
+    needs: [rattle, itself]
+    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/generations.sh linux-arm64 bin
+      - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "strings at the edge"
+      - run: bin/wyvec run tests/ordered_strings.wyv && bin/wyvec run tests/ordered_strings.wyv --release && bin/wyvec oracle tests/compare.wyv
+
   # One name for all of them, which passed.sh looks for. It has another one where some were left out, and the branch
   # that this goes into has not passed them either: then they still have to run on develop.
   all-tests:
     name: ${{ needs.rattle.outputs.whole == 'false' && 'all-tests, in part' || 'all-tests' }}
-    needs: [rattle, part, steps, race, bare, wasi, crate, kept, itself]
+    needs: [rattle, part, steps, race, bare, wasi, arm, crate, kept, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
-            "success false false success success success success success success success success") ;;
-            "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only that it builds itself, and the small programs." ;;
-            "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.arm.result }} ${{ needs.crate.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
+            "success false false success success success success success success success success success") ;;
+            "success false true skipped skipped skipped skipped skipped skipped skipped success success") echo "Only that it builds itself, and the small programs." ;;
+            "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
