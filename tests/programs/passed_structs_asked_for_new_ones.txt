@@ -1,0 +1,60 @@
+# A struct with an array that does not change was passed, and is asked for another such struct: that is a new one, and not in the place of the first
+== run 0 c.wyv
+@interface D : Struct
+@property Array<int> *xs;
+@property int n;
+- (D)same;
+- (D)either:(BOOL)b;
+- (D)first:(UInteger)k;
+@end
+@implementation D
+- (D)same { return self; }
+- (D)first:(UInteger)k { MutableArray<int> *a = [MutableArray array]; for (UInteger i = 0; i < k; i++) { [a addObject:self.xs[i]]; } return (D){.xs = a, .n = 1}; }
+- (D)either:(BOOL)b { if (b) { return self; } Array<int> *ys = @[9, 8]; return (D){.xs = ys, .n = 2}; }
+@end
+@interface K : Struct
+@property D d;
++ (int)say:(D)d;
++ (D)pass:(D)d with:(D)o;
++ (K)hold:(D)d;
++ (int)each:(Array<D> *)ds;
+@end
+@implementation K
++ (int)say:(D)d { D h = [d first:1]; D s = [d same]; D e = [d either:YES]; D f = [d either:NO]; D g = [h either:YES]; return h.xs[0] + s.xs[1] * 10 + e.xs[1] * 100 + f.xs[0] * 1000 + g.xs[0] * 10000; }
++ (D)pass:(D)d with:(D)o { return d.n > 0 ? [o either:NO] : [d first:2]; }
++ (K)hold:(D)d { D x = [d first:2]; return (K){.d = x}; }
++ (int)each:(Array<D> *)ds { int s = 0; for (D d in ds) { D h = [d first:1]; s += h.xs[0]; } return s; }
+@end
+int main(void)
+{
+    Array<int> *zs = @[3, 4]; D d = (D){.xs = zs, .n = 0}; Log(@"%d", [K say:d]); D p = [K pass:d with:[d first:1]]; Log(@"%d %d", p.xs[0], p.xs[1]); D q = [K pass:p with:d]; Log(@"%d", q.xs[0]);
+    K k = [K hold:q]; MutableArray<D> *ds = [MutableArray array]; for (int i = 0; i < 20; i++) { [ds addObject:[d first:2]]; [ds addObject:[ds[0] either:i > 10]]; } Log(@"%d %d", k.d.xs[1], [K each:ds]);
+    return 0;
+}
+-- gives
+39443
+3 4
+9
+8 186
+== run 0 d.wyv
+@interface K
++ (Data)last:(Data)d;
++ (String *)hex:(Data)d;
++ (Data)twice:(Data)d;
++ (int)all:(Array<Data> *)ds;
+@end
+@implementation K
++ (Data)last:(Data)d { return [d subdataWithRange:(Range){d.length - 1, 1}]; }
++ (String *)hex:(Data)d { Data h = [d subdataWithRange:(Range){0, 2}]; Data e = d; Data f = [e subdataWithRange:(Range){1, 2}]; return [[h hexString] stringByAppendingString:[f hexString]]; }
++ (Data)twice:(Data)d { Data a = [d subdataWithRange:(Range){1, 2}]; Data b = [a subdataWithRange:(Range){0, 1}]; return b; }
++ (int)all:(Array<Data> *)ds { int s = 0; for (Data d in ds) { Data h = [d subdataWithRange:(Range){1, 1}]; s += (int)h.bytes[0]; } return s; }
+@end
+int main(void)
+{
+    Byte b[3] = {1, 2, 3}; Data d = [Data dataWithBytes:b length:3]; Data l = [K last:d]; Log(@"%@ %@ %@ %@", [l hexString], [K hex:d], [[K twice:d] hexString], [[K last:[K twice:d]] hexString]);
+    MutableArray<Data> *ds = [MutableArray array]; for (int i = 0; i < 9; i++) { b[1] = (Byte)i; [ds addObject:[Data dataWithBytes:b length:3]]; [ds addObject:[ds[0] subdataWithRange:(Range){0, 2}]]; } Log(@"%d", [K all:ds]);
+    return 0;
+}
+-- gives
+03 01020203 02 02
+36

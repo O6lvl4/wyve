@@ -609,6 +609,9 @@ example.org 80 7 none
 -- gives
 1 1; 1 0 | 89 55; 55 34
 0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50
+== run 0 tests/object_values_removed.wyv
+-- gives
+0 wrong, 175 left
 == run 0 tests/dictionary_removals.wyv
 -- gives
 16000 steps, up to 159 keys, 0 wrong
@@ -637,3 +640,7 @@ asked 28807 times, 0 wrong
 100003
 1600000
 3100000
+== run 0 tests/base64_many.wyv
+-- gives
+0 of 700 lengths are wrong
+0 of 51200 texts are taken for what they are not

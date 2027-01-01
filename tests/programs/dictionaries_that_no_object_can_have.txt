@@ -1,0 +1,30 @@
+# kinds of dictionaries that an object cannot have yet
+== check 3 a.wyv
+@interface Box : Object
+@property (strong) MutableDictionary<int, int> *d;
+@end
+-- gives
+unsupported: a dictionary with numbers for keys in an `Object` is not implemented yet
+  --> @/a.wyv:2
+== check 3 a.wyv
+@interface Box : Object
+@property (strong) MutableDictionary<String *, MutableArray<int> *> *d;
+@end
+-- gives
+unsupported: a dictionary of arrays in an `Object` is not implemented yet
+  --> @/a.wyv:2
+== check 3 a.wyv
+typedef struct { int x; } Spot;
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Spot> *d;
+@end
+-- gives
+unsupported: a dictionary of structs in an `Object` is not implemented yet
+  --> @/a.wyv:3
+== check 3 a.wyv
+@interface Box : Object
+@property (strong) MutableSet<int> *d;
+@end
+-- gives
+unsupported: a set of numbers in an `Object` is not implemented yet
+  --> @/a.wyv:2

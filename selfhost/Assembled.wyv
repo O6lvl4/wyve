@@ -302,7 +302,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (String *)foreign:(Foreign *)f symbol:(String *)symbol isWasm:(BOOL)isWasm isLoose:(BOOL)isLoose
 {
     // until those that Wyve calls have got their names
-    String *name = isWasm ? [@"c." stringByAppendingString:f.name] : f.name;
+    String *name = isWasm && ![f.name hasPrefix:@"wyve_"] ? [@"c." stringByAppendingString:f.name] : f.name;
     MutableString *before = [MutableString string]; MutableString *after = [MutableString string]; MutableArray<NamePair> *given = [MutableArray array];
     [Around forC:f isWasm:isWasm before:before after:after into:given]; MutableArray<String *> *args = [MutableArray array]; MutableArray<String *> *list = [MutableArray array];
     for (NamePair a in given) { [args addObject:[String stringWithFormat:@"%@ %@", a.first, a.second]]; }
@@ -612,6 +612,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         BOOL arm = !x86 && !self.isWasm && !self.isThumb && !self.isRiscV;
         [self add:arm ? [[few stringByReplacingOccurrencesOfString:@"@wyve_few_sum(" withString:@"@wyve_few_plain("] stringByAppendingString:[self source:@"narrow_sum.ll"]] : few];
     }
+    // what the processor has for Base64 in `Data.wyv`
+    if ([self hasAny:@"wyve_base64_"]) {
+        String *none = self.isWasm || self.isBare ? [self source:@"base64_none.ll"] : @""; BOOL isNarrow = self.isWasm || self.isThumb;
+        [self add:none.length > 0 ? isNarrow ? [none stringByReplacingOccurrencesOfString:@"i64" withString:@"i32"] : none : [self source:x86 ? @"base64_x86.ll" : @"base64_arm.ll"]];
+    }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
     if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }
 }
@@ -657,7 +662,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (!self.isWasm) { for (NamePair k in known) { [declared addObject:[k.first substringFromIndex:1]]; } }
     for (int i = 0; i < 2; i++) {
         for (Emittable *d in i == 0 ? q.own : q.copied) {
-            if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name]) { continue; }
+            if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name] || [d.foreign.name hasPrefix:@"wyve_"]) { continue; }
             Foreign *f = d.foreign; [declared addObject:f.name]; MutableArray<NamePair> *given = [MutableArray array]; MutableString *none = [MutableString string]; MutableString *nor = [MutableString string];
             [Around forC:f isWasm:self.isWasm before:none after:nor into:given]; MutableArray<String *> *types = [MutableArray array]; for (NamePair a in given) { [types addObject:a.first]; }
             String *gives = [Around givenByC:f isLoose:self.emitted.isLoose];
