@@ -135,6 +135,7 @@
 - (Expr *)sorted:(String *)method line:(UInteger)line;
 - (Expr *)selector;
 - (Expr *)fieldOf:(Expr *)made;
++ (Expr *)field:(String *)f of:(Expr *)e;
 - (Expr *)placeOf:(Expr *)made;
 @end
 @implementation Parser
@@ -534,6 +535,15 @@
     Expr *i = [self expression]; [self expect:@"]"];
     return [self fieldOf:[[Expr send:@"#character:" to:one] with:i]];
 }
+/// The property `f`, as `.name` or `.name.length`, of what stands in parentheses. Of a choice it is that of one or the other.
++ (Expr *)field:(String *)f of:(Expr *)e
+{
+    if (e.kind == VarExpr) { return [Expr make:VarExpr name:[e.name stringByAppendingString:f]]; }
+    if (e.kind == IndexExpr) { Expr *new = [Expr make:IndexExpr name:[e.name stringByAppendingString:f]]; [new.parts addObjectsFromArray:e.parts]; return new; }
+    if (e.kind == CondExpr) { return [[[Expr make:CondExpr of:e.parts[0]] with:[Parser field:f of:e.parts[1]]] with:[Parser field:f of:e.parts[2]]]; }
+    if (e.kind == SendExpr && [e.selector hasPrefix:@"."] && e.parts.count == 1) { return [Expr send:[e.selector stringByAppendingString:f] to:e.parts[0]]; }
+    return [Expr send:f to:e];
+}
 /// What begins with `(`
 - (Expr *)bracketed
 {
@@ -558,6 +568,9 @@
     Expr *e = [self expression]; [self expect:@")"];
     // `(await user).id`, and `((Add *)e).a`
     if ([self is:@"."] && e.kind == CallExpr && ([e.name isEqualToString:@"#await"] || [e.name isEqualToString:@"#as"])) { return [Expr send:[self fields:@""] to:e]; }
+    // `(b ? x : y).length`
+    BOOL isObject = e.kind == VarExpr || e.kind == IndexExpr || e.kind == CondExpr || e.kind == CallExpr || e.kind == SendExpr || e.kind == TextExpr;
+    if (isObject && [self is:@"."]) { return [Parser field:[self fields:@""] of:e]; }
     return e;
 }
 /// After a literal, if it is copied: ` mutableCopy]`
