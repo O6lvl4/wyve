@@ -1,6 +1,7 @@
 // The text of a module for LLVM: its definitions, and what they need of the parts of the language that are written in LLVM's own words. Does what the
 // second half of `emit.rt` does, for a program that no optimizer has seen. There is always a system here: no WebAssembly, and no bare processor.
 
+#import "Reaching.wyv"
 #import "SourceTexts.wyv"
 #import "Lexer.wyv"
 #import "Tree.wyv"
@@ -467,7 +468,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @implementation Assembled
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources
 {
-    Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
+    [Reaching mark:all]; Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
     a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
 }
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
