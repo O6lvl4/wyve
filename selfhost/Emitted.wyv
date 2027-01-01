@@ -1373,7 +1373,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
                 Calling *k = c.call;
                 if (k.hasArray) {
                     [self bind:k.array[0].name type:k.array[0].type level:k.array[0].level];
-                    for (Argument *a in k.args) { if (a.isPointer) { [self.shared set:a.name to:1]; } }
+                    for (Argument *a in k.args) { if (a.isPointer && ![k.apart containsObject:a.name]) { [self.shared set:a.name to:1]; } }
                 }
                 for (Taken t in k.takes) { [self bind:t.name type:t.type level:t.level]; }
                 Fun *g = self.near[k.symbol];

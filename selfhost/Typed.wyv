@@ -80,6 +80,8 @@ typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal,
 /// Is there a variable for the result, or an array for a returned one?
 @property BOOL hasResult;
 @property BOOL hasArray;
+/// Those passed of which the returned array is no part, as far as `Alone` has found out. It is only asked for WebAssembly
+@property (strong) MutableArray<String *> *apart;
 @property (strong) MutableArray<Typed> *result;
 @property (strong) MutableArray<Typed> *array;
 @property (copy) String *symbol;
@@ -326,7 +328,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 - (instancetype)init
 {
     self.symbol = @""; self.result = [MutableArray array]; self.array = [MutableArray array]; self.names = [MutableArray array]; self.args = [MutableArray array];
-    self.checks = [MutableArray array]; self.takes = [MutableArray array]; self.also = [MutableArray array];
+    self.checks = [MutableArray array]; self.takes = [MutableArray array]; self.also = [MutableArray array]; self.apart = [MutableArray array];
     return self;
 }
 - (String *)passed:(String *)x

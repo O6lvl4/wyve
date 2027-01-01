@@ -30,6 +30,8 @@ typedef enum { FunctionCall, KernelCall, ForeignCall, SystemCall } CallKind;
 @end
 
 @interface Linked : Object
+/// Is an old place given back as soon as an array has a larger one? So for WebAssembly, where addresses are memory
+@property BOOL givesBack;
 @property (strong) MutableArray<Callable *> *all;
 /// The first by a symbol, which is the one that is called
 @property (strong) MutableDictionary<String *, Callable *> *places;
