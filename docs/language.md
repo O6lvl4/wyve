@@ -1114,6 +1114,23 @@ C returns `NULL`. Where C takes a pointer that you leave out, declare a `UIntege
 
 `@link("sqlite3")` above a function links the library that has it, as `-lsqlite3`; once in a program is enough.
 
+### From a header
+
+`wyvec bind` writes these interfaces from a header of C, with the types that clang finds in it:
+
+```console
+$ wyvec bind /usr/include/sqlite3.h --link sqlite3 --null sqlite3_prepare_v2,sqlite3_exec --text sqlite3_column_text -o SQLite.wyv
+```
+
+A struct that only C knows the inside of becomes a [`CObject`](#objects-of-c) with the functions that take it first, and `#define`s of whole numbers and `enum`s become constants. At the end stands
+what was left out, and why: structs that are passed themselves, blocks and functions, `...`, `char` and `short`, and all that a header does not tell.
+
+- How long an array is, C does not say. Where a `size_t` beside it is called `n`, `count`, `len` or the like, that is taken, and `guessed` stands above it. **Look at those lines**: a wrong one is found by nobody.
+- Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
+- `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
+- `--text f` is for one that gives a text as `const unsigned char *`.
+- What stands after `--` goes to clang: `-- -I include -DSOME`.
+
 ### Objects of C
 
 What only C knows the inside of, as `sqlite3 *`, is an interface on `CObject`:
