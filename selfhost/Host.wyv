@@ -203,9 +203,6 @@
         String *said = [Host setting:@"WYVE_GATHER"]; OwnCpu *c = [OwnCpu here];
         if ([said isEqualToString:@"no"] || ![c gathers]) { [out appendString:@" -mno-gather"]; }
     }
-    // For the Arm of a server LLVM makes jumps of picks again at the very end, and in an inner loop also of those of which it is told that nobody can foresee
-    // them. Of 99 cases on Neoverse-N2 and V3 one got slower without that, a list in which each number has the same length, and some took down to 0.35 times as long
-    if (!isX86 && ![Host isMac] && !quick) { [out appendString:@" -mllvm -aarch64-select-opt=false"]; }
     // on Linux a shared library has to be made of code that can lie anywhere
     if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
     return [out copy];

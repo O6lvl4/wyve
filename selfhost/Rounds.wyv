@@ -326,7 +326,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked, Server
     Learnt *known = [Learnt all:l type:Int64Number in:[Rounds under:31]]; for (String *x in m) { [known put:x type:Int64Number in:[Rounds under:61]]; }
     MutableArray<Code *> *eight = [Rounds sure:8 of:b while:c known:known]; MutableArray<String *> *all = [l mutableCopy]; [all addObjectsFromArray:m];
     if (![Spans isClear:eight on:all]) { return nil; }
-    // LLVM picks without a jump then, but for the CPU of a server it makes jumps of that again within a loop, if it is not told that nobody can foresee them
+    // LLVM picks without a jump then, and is told that nobody can foresee which way it goes, or it makes jumps of that again at the very end
     Val *small = [Rounds under:31 all:l].parts[0]; Val *few = [Rounds under:61 all:m].parts[0];
     return [Rounds when:[Val compare:Int64Number with:Equal of:[Facts long:BitOr of:small and:few] and:[Val lit:Int64Number bits:0]] then:[Rounds unforeseen:eight] otherwise:b];
 }
