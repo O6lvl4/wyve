@@ -526,6 +526,10 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 /// What `if (test) { … }` does, without a jump: each number that goes on gets what changes nothing where `test` is not so. `nil` where that cannot be said.
 /// All that is read is known to be within, so it can be read in any case. LLVM does not know that, and takes one round after the other.
 - (MutableArray<Code *> *)flat:(Array<Code *> *)all when:(Val *)test;
+/// `if (test) { x = p; } else { x = q; }` with an `x` that is YES or NO, as `test && p` becomes: the two are joined, without a jump. `nil` if it is no such thing.
++ (MutableArray<Code *> *)answer:(Val *)test then:(Array<Code *> *)a otherwise:(Array<Code *> *)b;
+/// Does nothing in `all` but the last last longer than a round, and does that set a truth value?
++ (BOOL)isAnswer:(Array<Code *> *)all;
 /// Is something read in `all` at a place where `test` does not read?
 - (BOOL)reads:(Array<Code *> *)all besides:(Val *)test;
 - (BOOL)does:(Val *)e readBesides:(Val *)test;
@@ -1020,6 +1024,30 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     for (Code *c in all) { for (Val *v in c.values) { if ([self does:v readBesides:test]) { return YES; } } }
     return NO;
 }
++ (BOOL)isAnswer:(Array<Code *> *)all
+{
+    if (all.count == 0) { return NO; }
+    for (UInteger k = 0; k < all.count; k++) { if (all[k].kind != SetCode || (k + 1 < all.count && ![all[k].name hasPrefix:@".swept."])) { return NO; } }
+    return all[all.count - 1].type == BoolNumber;
+}
++ (MutableArray<Code *> *)answer:(Val *)test then:(Array<Code *> *)a otherwise:(Array<Code *> *)b
+{
+    // `x = p; if (x) { } else { x = q; }` is how `p || q` comes, and the other way round `p && q`
+    if (test.kind == VarVal && (a.count == 0 || b.count == 0)) {
+        Array<Code *> *all = a.count == 0 ? b : a; if (![Sweep isAnswer:all]) { return nil; }
+        Code *last = all[all.count - 1]; if (![last.name isEqualToString:test.name]) { return nil; }
+        MutableArray<Code *> *out = [MutableArray array]; for (UInteger k = 0; k + 1 < all.count; k++) { [out addObject:all[k]]; }
+        [out addObject:[Code set:BoolNumber name:test.name to:[Swept make:BoolNumber op:a.count == 0 ? BitOr : BitAnd of:test and:last.values[0]]]]; return out;
+    }
+    if (![Sweep isAnswer:a] || ![Sweep isAnswer:b] || ![a[a.count - 1].name isEqualToString:b[b.count - 1].name]) { return nil; }
+    String *x = a[a.count - 1].name; Val *p = a[a.count - 1].values[0], *q = b[b.count - 1].values[0]; Number t = BoolNumber;
+    if ([Swept does:test read:x]) { return nil; }
+    Val *not = [Swept make:t op:BitXor of:test and:[Val lit:t bits:1]];
+    Val *first = p.kind == LitVal ? (p.bits != 0 ? test : nil) : [Swept make:t op:BitAnd of:test and:p], *second = q.kind == LitVal ? (q.bits != 0 ? not : nil) : [Swept make:t op:BitAnd of:not and:q];
+    MutableArray<Code *> *out = [MutableArray array]; for (UInteger k = 0; k + 1 < a.count; k++) { [out addObject:a[k]]; } for (UInteger k = 0; k + 1 < b.count; k++) { [out addObject:b[k]]; }
+    Val *is = first && second ? [Swept make:t op:BitOr of:first and:second] : first ? first : second ? second : [Val lit:t bits:0];
+    [out addObject:[Code set:t name:x to:is]]; return out;
+}
 - (MutableArray<Code *> *)flat:(Array<Code *> *)given when:(Val *)test
 {
     // It stays one bit for as long as it can: LLVM takes as many at once as fit the widest number, and a mask of 32 bits for each byte is four times as wide
@@ -1034,7 +1062,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         if (c.kind != SetCode) { return nil; }
         Number t = c.type; String *x = c.name; Val *e = c.values[0];
         // of this round only
-        if ([x hasPrefix:@".swept."]) { [out addObject:c]; continue; }
+        if ([x hasPrefix:@".swept."] || (t == BoolNumber && [x hasPrefix:@".c"])) { [out addObject:c]; continue; }
         if ((t != IntNumber && t != Int64Number) || e.kind != BinVal || e.parts.count != 2) { return nil; }
         Val *now = e.parts[0], *by = e.parts[1];
         if (now.kind != VarVal || ![now.name isEqualToString:x] || [Swept does:by read:x]) {
@@ -1071,6 +1099,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     Learnt *then = self.spans; self.spans = known; MutableArray<Code *> *b = [self body:c.otherwise brought:brought];
     if (!b) { return nil; }
     [then join:self.spans]; self.spans = then; self.inside = was;
+    MutableArray<Code *> *both = [Sweep answer:test then:a otherwise:b]; if (both) { return both; }
     // A sum of wider numbers was slower so on servers, where they can be read in some places only: 1.35 to 1.74 of C on a Neoverse-V3. So was one of bytes on Arm,
     // and on x86 it took 0.03 to 0.9
     if (!was && b.count == 0 && (self.isForApple || [Sweep looksFor:c.body] || (!self.pairs && [Sweep readsBytes:c.body])) && [self reads:c.body besides:c.values[0]]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }

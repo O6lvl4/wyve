@@ -1,0 +1,99 @@
+// Loops whose first rounds are not like the others, as `if (i == 0 || xs[i] != xs[i - 1])` and `if (i >= 8) { sum -= xs[i - 8]; }`. Those are done first, as they
+// are written. In the others the question has one answer, and `i - 1` is no less than 0.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Facts.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+
+@interface Firsts : Object
+@property (copy) String *i;
+/// How many rounds come first: from then on each question whether `i` is less than a known number has the same answer
+@property UInt64 count;
+/// Truth values that are known by now: YES, and NO
+@property (strong) MutableArray<String *> *yes;
+@property (strong) MutableArray<String *> *no;
+- (void)forget:(String *)x;
++ (MutableArray<String *> *)copy:(Array<String *> *)all;
+- (instancetype)init;
+/// From which `i` on is the answer of `e` the same? 0 if it is no such question
+- (UInt64)settled:(Val *)e;
+- (void)look:(Array<Code *> *)all;
+- (void)lookIn:(Val *)e;
+- (Val *)later:(Val *)e;
+/// `all` as it is in the other rounds
+- (MutableArray<Code *> *)laterAll:(Array<Code *> *)all;
+/// For `while (i < h) b`; `nil` if all rounds are alike
++ (Firsts *)in:(Val *)c body:(Array<Code *> *)b;
+/// What does the first rounds
+- (MutableArray<Code *> *)before:(Val *)c body:(Array<Code *> *)b;
+@end
+@implementation Firsts
+- (instancetype)init { self.i = @""; self.yes = [MutableArray array]; self.no = [MutableArray array]; return self; }
++ (MutableArray<String *> *)copy:(Array<String *> *)all { MutableArray<String *> *out = [MutableArray array]; for (String *x in all) { [out addObject:x]; } return out; }
+- (void)forget:(String *)x
+{
+    MutableArray<String *> *yes = [MutableArray array], *no = [MutableArray array];
+    for (String *y in self.yes) { if (![y isEqualToString:x]) { [yes addObject:y]; } } for (String *y in self.no) { if (![y isEqualToString:x]) { [no addObject:y]; } }
+    self.yes = yes; self.no = no;
+}
+- (UInt64)settled:(Val *)e
+{
+    if (e.kind != CmpVal || e.type != UInt64Number || ![Swept is:e.parts[0] word:self.i] || e.parts[1].kind != LitVal) { return 0; }
+    UInt64 k = e.parts[1].bits;
+    if (k > 64) { return 0; }
+    switch (e.op) {
+        case Equal: case NotEqual: case LessEqual: case Greater: return k + 1;
+        case Less: case GreaterEqual: return k;
+        default: return 0;
+    }
+}
+- (void)lookIn:(Val *)e { UInt64 k = [self settled:e]; self.count = MAX(self.count, k); for (Val *p in e.parts) { [self lookIn:p]; } }
+- (void)look:(Array<Code *> *)all { for (Code *c in all) { for (Val *v in c.values) { [self lookIn:v]; } [self look:c.body]; [self look:c.otherwise]; } }
+- (Val *)later:(Val *)e
+{
+    if ([self settled:e] > 0) { return [Val lit:BoolNumber bits:e.op == NotEqual || e.op == Greater || e.op == GreaterEqual ? 1 : 0]; }
+    if (e.kind == VarVal && e.type == BoolNumber) {
+        if ([self.yes containsObject:e.name]) { return [Val lit:BoolNumber bits:1]; }
+        if ([self.no containsObject:e.name]) { return [Val lit:BoolNumber bits:0]; }
+    }
+    if (e.parts.count == 0) { return e; }
+    Val *new = [Swept bare:e]; for (Val *p in e.parts) { [new.parts addObject:[self later:p]]; } return new;
+}
+- (MutableArray<Code *> *)laterAll:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == SetCode) {
+            Val *v = [self later:c.values[0]]; [out addObject:[Code set:c.type name:c.name to:v]];
+            if (c.type == BoolNumber) { [self forget:c.name]; if (v.kind == LitVal) { if (v.bits != 0) { [self.yes addObject:c.name]; } else { [self.no addObject:c.name]; } } }
+        }
+        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[self later:c.values[0]] value:[self later:c.values[1]]]]; }
+        else if (c.kind == IfCode) {
+            Val *test = [self later:c.values[0]];
+            if (test.kind == LitVal) { [out addObjectsFromArray:[self laterAll:test.bits != 0 ? c.body : c.otherwise]]; }
+            else {
+                // what either way sets is known in that way only
+                Array<String *> *yes = [Firsts copy:self.yes], *no = [Firsts copy:self.no]; MutableArray<Code *> *a = [self laterAll:c.body];
+                self.yes = [Firsts copy:yes]; self.no = [Firsts copy:no]; MutableArray<Code *> *b = [self laterAll:c.otherwise]; self.yes = [Firsts copy:yes]; self.no = [Firsts copy:no];
+                MutableArray<Code *> *set = [MutableArray array]; [Swept sets:@[c] into:set]; for (Code *s in set) { [self forget:s.name]; }
+                [out addObject:[Swept when:test then:a otherwise:b]];
+            }
+        } else { [out addObject:c]; }
+    }
+    return out;
+}
++ (Firsts *)in:(Val *)c body:(Array<Code *> *)b
+{
+    if (![Facts isBelow:c] || ![Facts rests:c.parts[1].name during:b]) { return nil; }
+    Int64 size = [Swept simple:b]; if (size <= 0 || size > 12) { return nil; }
+    Firsts *f = [[Firsts alloc] init]; f.i = c.parts[0].name; [f look:b]; return f.count > 0 ? f : nil;
+}
+- (MutableArray<Code *> *)before:(Val *)c body:(Array<Code *> *)b
+{
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".first.to" to:[Val make:Least of:c.parts[1] and:[Val count:self.count]]]];
+    [out addObject:[Facts repeat:[Asking is:[Swept word:self.i] below:[Swept word:@".first.to"]] body:b]]; return out;
+}
+@end

@@ -25,6 +25,7 @@
 #import "Telling.wyv"
 #import "Tallies.wyv"
 #import "Drifts.wyv"
+#import "Firsts.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
 typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked;
@@ -729,6 +730,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 }
 - (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
+    Firsts *f = self.f ? [Firsts in:c body:b] : nil;
+    if (f && [Rounds climbs:b of:f.i] == 1) {
+        MutableArray<Code *> *out = [f before:c body:b]; Learnt *none = [[Learnt alloc] init];
+        [out addObjectsFromArray:[self loop:c body:[f laterAll:b] known:none]]; return out;
+    }
     MutableArray<Code *> *other = [self taken:c body:b known:known];
     if (other) { return other; }
     return [self looked:c body:b known:known];
