@@ -49,6 +49,8 @@
 + (BOOL)keepsSelf:(Sig *)s;
 + (Expr *)index:(String *)x at:(Expr *)i;
 + (Expr *)number:(UInt64)n;
+/// Is it a length that has 32 bits in C?
++ (BOOL)isShort:(String *)p of:(Sig *)s;
 @end
 
 @interface Context (Handover)
@@ -57,6 +59,7 @@
 /// The arrays or fields of a struct that is passed as `p`
 - (void)pass:(Expr *)a as:(String *)p struct:(Fields *)r value:(BOOL)isValue into:(MutableArray<Expr *> *)out;
 - (Expr *)given:(String *)n of:(Sig *)s in:(Array<Expr *> *)all;
+- (Expr *)widened:(Expr *)a as:(String *)p of:(Sig *)s;
 
 /// The steps of `call:`. First each argument finds its parameter. An array that can grow goes along with its size, and comes back.
 - (BOOL)match:(Array<Expr *> *)args in:(Handover *)job;
@@ -113,6 +116,7 @@
 }
 + (BOOL)keepsSelf:(Sig *)s { for (Param *p in s.params) { if (p.isPointer && p.isConst && [p.name hasPrefix:@"self."]) { return YES; } } return NO; }
 + (Expr *)index:(String *)x at:(Expr *)i { Expr *e = [Expr make:IndexExpr name:x]; [e.parts addObject:i]; return e; }
++ (BOOL)isShort:(String *)p of:(Sig *)s { for (String *x in s.contracts.shorts) { if ([x hasSuffix:[@" " stringByAppendingString:p]]) { return YES; } } return NO; }
 + (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
 @end
 
@@ -259,6 +263,8 @@
     Calling *c = job.call; Sig *s = job.sig; String *selector = job.selector; String *type = job.type;
     Param *p = s.params[i]; Expr *a = job.given[i];
     if (p.number == NoNumber) { self.later = YES; return NO; }
+    // a negative one is larger than any array, and stops where that is asked
+    a = [self widened:a as:p.name of:s];
     // what goes into a property of an object has the type of that, which `Heap` says: the function that writes 64 bits is the same for a `UInteger` and a `UInt64`
     if (a.kind == CastExpr && a.number == 1) {
         Val *v = [self value:a.parts[0] as:a.type]; [c.args addObject:[Argument of:v type:p.number]];
@@ -466,7 +472,13 @@
 - (Expr *)given:(String *)n of:(Sig *)s in:(Array<Expr *> *)all
 {
     if ([Ready known:n] > 0) { return [Bringing number:[Ready known:n]]; }
-    for (UInteger i = 0; i < MIN(s.params.count, all.count); i++) { if ([s.params[i].name isEqualToString:n]) { return all[i]; } }
+    for (UInteger i = 0; i < MIN(s.params.count, all.count); i++) { if ([s.params[i].name isEqualToString:n]) { return [self widened:all[i] as:n of:s]; } }
     return [Bringing number:0];
+}
+/// What is given for a length that has 32 bits in C, as a `UInteger`
+- (Expr *)widened:(Expr *)a as:(String *)p of:(Sig *)s
+{
+    if (![Bringing isShort:p of:s]) { return a; } Number own = [self typeOf:a]; if (own != IntNumber && own != UInt32Number) { return a; }
+    Expr *wide = [Expr make:CastExpr of:a]; wide.type = UInt64Number; return wide;
 }
 @end
