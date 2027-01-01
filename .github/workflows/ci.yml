@@ -76,6 +76,8 @@ jobs:
         with:
           name: wyve-bin
       - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
+      # and others a hundred thousand times each, as what was let go is only tidied up after many
+      - run: bin/wyvec exe tests/scripts/again.wyv -o again && WYVEC=$PWD/bin/wyvec ./again 80
 
   # Programs without an operating system, started in QEMU.
   bare:
