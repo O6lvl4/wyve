@@ -2031,6 +2031,8 @@
     if ([Things isAny:ty] && [selector isEqualToString:@"respondsToSelector:"] && n > 0) {
         if (all[0].kind == TextExpr) { return [Worth of:[Ways call:ty selector:[Heap responding:all[0].name] with:@[to.e]] type:@""]; }
     }
+    // only the library asks this: how many strong properties and arrays have it, and the highest bit
+    if ([selector isEqualToString:@"Wyve$owners"]) { return [Worth of:[Things ask:@"readUInt32:offset:" with:@[to.e, [Things number:0]]] type:@""]; }
     Sig *s = [self declared:ty selector:selector isMethod:YES];
     if (s) {
         MutableArray<Worth *> *given = [MutableArray array]; [self arguments:all from:0 of:s line:line into:given];
