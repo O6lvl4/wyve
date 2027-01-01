@@ -54,6 +54,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property (copy) String *link;
 /// The functions that take `NULL` for what has no type here. C does not say which do, so whoever asks for this says it
 @property (strong) MutableArray<String *> *nulls;
+/// Names that the header has for what stands in the place of a function that frees something, as `SQLITE_TRANSIENT`: all but those for 0
+@property (strong) MutableArray<String *> *freers;
 /// The same for those that give a text as `const unsigned char *`, which may be any bytes
 @property (strong) MutableArray<String *> *texts;
 /// And for those that call what they are passed only before they return
@@ -81,6 +83,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (void)read:(String *)said;
 /// What `clang -E -dD` says of it: `#define` with a whole number
 - (void)readConstants:(String *)said;
+- (void)readFreers:(String *)said;
 + (Result<Integer> *)whole:(String *)text;
 - (void)take:(Json *)d;
 - (void)structure:(Json *)d;
@@ -128,6 +131,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (FunctionOfC *)closerOf:(String *)tag;
 - (String *)nameOf:(String *)tag;
 /// Says why not, or nothing
+- (BOOL)isFreer:(UInteger)k of:(FunctionOfC *)f;
+- (BOOL)isPlainFreer:(UInteger)k of:(FunctionOfC *)f;
 - (String *)reason:(FunctionOfC *)f;
 /// The parameter that says how long number `k` is, or the count of them
 + (UInteger)lengthOf:(UInteger)k in:(FunctionOfC *)f;
@@ -146,7 +151,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (instancetype)init
 {
     self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
-    self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.during = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
+    self.nulls = [MutableArray array]; self.freers = [MutableArray array]; self.texts = [MutableArray array]; self.during = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
 }
 + (String *)text:(Json *)d of:(String *)key { Json *v = [d of:key]; return v ? v.text : @""; }
 + (Array<Json *> *)inside:(Json *)d { Json *v = [d of:@"inner"]; return v ? v.parts : [MutableArray array]; }
@@ -263,8 +268,23 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     }
     return [[String stringWithFormat:@"%lld", (Int64)n] parseInteger];
 }
+- (void)readFreers:(String *)said
+{
+    // `typedef void (*freer)(void*);` and `#define COPY ((freer)-1)`
+    MutableArray<String *> *types = [MutableArray array]; MutableArray<String *> *plain = [MutableArray array];
+    for (String *line in [said componentsSeparatedByString:@"\n"]) { if ([line containsString:@"(*"] || [line hasPrefix:@"#define "]) { [plain addObject:line]; } }
+    for (String *line in plain) {
+        if (![line hasPrefix:@"typedef void"]) { continue; } String *l = [line stringByReplacingOccurrencesOfString:@" " withString:@""]; if (![l hasPrefix:@"typedefvoid(*"] || ![l hasSuffix:@")(void*);"]) { continue; }
+        UInteger many = l.length - 13 - 9; [types addObject:[l substringWithRange:MakeRange(13, many)]];
+    }
+    for (String *line in plain) {
+        if (![line hasPrefix:@"#define "]) { continue; } UInteger end = 8; while (end < line.length) { if (line[end] == ' ' || line[end] == '(') { break; } end += 1; } String *name = [line substringWithRange:MakeRange(8, end - 8)];
+        String *is = [[line substringFromIndex:end] stringByReplacingOccurrencesOfString:@" " withString:@""]; for (String *t in types) { BOOL isOne = [is isEqualToString:[String stringWithFormat:@"((%@)-1)", t]]; if (isOne && ![self.freers containsObject:name]) { [self.freers addObject:name]; } }
+    }
+}
 - (void)readConstants:(String *)said
 {
+    [self readFreers:said];
     BOOL isOwn = NO; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *gone = [MutableArray array]; String *mark = [String stringWithFormat:@"\"%@\"", self.path];
     for (String *line in [said componentsSeparatedByString:@"\n"]) {
         // `# 12 "small.h" 2`
@@ -520,6 +540,16 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     }
     return [String stringWithFormat:@"NS_NOESCAPE %@ (^)(%@)", gives.name, [out componentsJoinedByString:@", "]];
 }
+/// May it be a function that frees the text or the array beside it? It gets a pointer to bytes or to anything, and one thing more at most, and gives nothing. With 0 in its place C keeps
+/// where that is, which is gone after the call here
+- (BOOL)isFreer:(UInteger)k of:(FunctionOfC *)f
+{
+    String *calls = [f.params[k].type.calls stringByReplacingOccurrencesOfString:@"const " withString:@""]; if (![calls hasPrefix:@"void (*)("] || [self.during containsObject:f.name]) { return NO; }
+    Array<String *> *given = [self givenTo:calls]; if (given.count == 0 || given.count > 2) { return NO; } if (![@[@"void *", @"char *", @"unsigned char *"] containsObject:given[0]]) { return NO; }
+    for (UInteger i = 0; i < f.params.count; i++) { KindOfC is = f.params[i].type.kind; if (is == TextOfC || (is == ArrayOfC && [CHeader lengthOf:i in:f] < f.params.count)) { return YES; } } return NO;
+}
+/// Can it be one of `freers`, which are `void (*)(void *)`?
+- (BOOL)isPlainFreer:(UInteger)k of:(FunctionOfC *)f { return self.freers.count > 0 && [f.params[k].type.calls isEqualToString:@"void (*)(void *)"]; }
 - (String *)reason:(FunctionOfC *)f
 {
     if (f.why.length > 0) { return f.why; }
@@ -534,6 +564,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         ParamOfC p = f.params[k];
         if ([self isContext:k of:f]) { continue; }
         if (p.type.calls.length > 0 && [self.during containsObject:f.name]) { if ([self blockFor:k of:f].length > 0) { continue; } return [String stringWithFormat:@"no block here can be `%@`", p.type.calls]; }
+        if ([self isFreer:k of:f]) { if ([self isPlainFreer:k of:f]) { continue; } return [String stringWithFormat:@"`%@` may free what it gets, and without it C keeps where that is, which is gone after the call", p.name]; }
         if (p.type.kind == OtherOfC || (p.type.kind == AddressOfC && !takesNull)) { return p.type.name; }
         if (p.type.kind == ObjectOfC || p.type.kind == PlaceOfC) {
             FunctionOfC *closer = [self closerOf:p.type.name];
@@ -575,7 +606,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     [out appendFormat:@"@symbol(\"%@\")\n", f.name];
     if (bounds.count > 0) { [out appendFormat:@"// guessed by the names, as C does not say it\n@bounds(%@)\n", [bounds componentsJoinedByString:@", "]]; }
     for (UInteger k = 0; k < f.params.count; k++) { if (f.params[k].type.kind == RecordOfC && [CHeader lengthOf:k in:f] == f.params.count) { [out appendFormat:@"// guessed: `%@` is one struct and no array, as C does not say it\n", names[k]]; } }
-    if ([self.nulls containsObject:f.name]) { [out appendString:@"// a `UInteger` that ends in `OrNull` is an address that has no type here: give 0, and nothing else\n"]; }
+    MutableArray<String *> *freers = [MutableArray array]; for (String *x in self.freers) { [freers addObject:x]; } BOOL hasNull = NO; for (UInteger k = 0; k < f.params.count; k++) { if ([self isFreer:k of:f]) { [out appendFormat:@"// `%@` says how C frees what it gets: give %@, if the library makes a copy then. Never 0: C would keep where that is, which is gone after the call\n", names[k], [freers componentsJoinedByString:@" or "]]; } else if (f.params[k].type.kind == AddressOfC || (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] == f.params.count)) { hasNull = YES; } }
+    if (hasNull && [self.nulls containsObject:f.name]) { [out appendString:@"// a `UInteger` that ends in `OrNull` is an address that has no type here: give 0, and nothing else\n"]; }
     for (UInteger k = 1; k < f.params.count; k++) { if ([self isContext:k of:f]) { [out appendFormat:@"@context(%@)\n", names[k - 1]]; } }
     if (closes) { [out appendString:@"- (void)dealloc;\n\n"]; return; }
     TypeOfC g = [TypeOfC new]; g.kind = f.gives; g.name = f.givesName; MutableString *s = [MutableString string]; MutableString *selector = [MutableString string];
@@ -584,7 +616,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
         if ([self isContext:k of:f]) { continue; }
         String *block = [self blockFor:k of:f]; BOOL isFirst = k == (isMethod ? 1 : 0); if (!isFirst) { [s appendFormat:@" %@", names[k]]; [selector appendString:names[k]]; }
         if (block.length > 0) { [s appendFormat:@":(%@)%@", block, names[k]]; [selector appendString:@":"]; continue; }
-        BOOL isNull = f.params[k].type.kind == AddressOfC || (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] == f.params.count); String *own = isNull ? [names[k] stringByAppendingString:@"OrNull"] : names[k];
+        BOOL isNull = f.params[k].type.kind == AddressOfC || (f.params[k].type.kind == ArrayOfC && [CHeader lengthOf:k in:f] == f.params.count); String *own = isNull && ![self isFreer:k of:f] ? [names[k] stringByAppendingString:@"OrNull"] : names[k];
         [s appendFormat:@":(%@)%@", isNull ? @"UInteger" : [self typeHere:f.params[k].type], own]; [selector appendString:@":"];
     }
     String *is = [selector copy];
@@ -617,6 +649,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     MutableString *out = [MutableString string];
     [out appendFormat:@"// Made by `%@`. Changes here will be lost.\n// %zu of the %zu functions of %@. Nothing can check what C does: look at the lines that say `guessed`.\n\n", command, made, self.all.count, file];
     for (String *e in self.enums) { [out appendFormat:@"%@\n", e]; }
+    for (String *x in self.freers) { [out appendFormat:@"const UInteger %@ = UIntegerMax;\n", x]; }
     if (self.enums.count > 0) { [out appendString:@"\n"]; }
     for (String *t in self.used) { [out appendFormat:@"/// `%@` of C\n%@\n\n", t, [self structText:t]]; }
     for (String *t in tags) { [out appendFormat:@"/// `%@` of C. It is closed where the scope of its variable ends\n@interface %@ : CObject\n\n%@@end\n\n", t, [self nameOf:t], bodies[t]]; }
