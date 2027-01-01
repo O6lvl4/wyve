@@ -840,10 +840,12 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     // it stops where a number is large, and `r` may be anywhere after that
     Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
     if (!first && !self.isAlone) { first = [Tallies counted:c body:b]; }
-    if (!first && !self.isAlone) { first = [Filters taken:c body:b for:self.f pairs:self.how == PairsAsked]; }
+    BOOL isSome = NO; if (!first && !self.isAlone) { first = [Filters taken:c body:b for:self.f pairs:self.how == PairsAsked]; isSome = first ? YES : NO; }
     if (!first && self.how == PairsAsked) { first = [Windows windowed:c body:b]; }
     // where it did not ask for enough, the loop as it is does it
-    MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b];
+    MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b]; Until *u = isSome ? [Until of:c] : nil;
+    // `i` is no less than before, which LLVM does not see where two ways come together: what begins at 1 would be asked in each round whether it is 0
+    if (u) { [out insertObject:[Asking word:@".take.start" to:[Swept word:u.i]] atIndex:0]; Code *told = [Code make:AssumeCode]; told.name = @".take.start"; told.of = u.i; [out addObject:told]; }
     if (!out) { return [self eachWay:c body:b known:known]; }
     Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *then = [self eachWay:c body:b known:none];
     if (then) { [out addObjectsFromArray:then]; } else { [out addObjectsFromArray:[self looked:c body:b known:none]]; }
