@@ -83,6 +83,7 @@ jobs:
       - run: bin/wyvec exe tests/scripts/again.wyv -o again && WYVEC=$PWD/bin/wyvec ./again 80
       # and loops over numbers stop where one does not fit, also where they go several rounds at once
       - run: bin/wyvec exe tests/scripts/fits.wyv -o fits && export WYVEC=$PWD/bin/wyvec && ./fits 40 && WYVE_CPU=x86-64-v3 ./fits 40 2
+      - run: bin/wyvec exe tests/scripts/writes.wyv -o writes && export WYVEC=$PWD/bin/wyvec && ./writes 10 && WYVE_CPU=x86-64-v3 ./writes 10 101
 
   # Programs without an operating system, started in QEMU.
   bare:
