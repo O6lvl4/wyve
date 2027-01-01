@@ -170,6 +170,14 @@ one:
   %first = getelementptr i8, ptr %o, i64 8
   br i1 %is.list, label %list, label %texts
 list:
+  ; the objects in an array are not counted, and may have gone just before. So only the place of the elements goes
+  %has.objects = icmp eq i64 %many, 65535
+  br i1 %has.objects, label %elements, label %words
+elements:
+  %all.at = load ptr, ptr %first
+  call void @free(ptr %all.at)
+  br label %next
+words:
   call void @wyve_heap_list_gone(ptr %first, i64 %many)
   br label %next
 texts:
