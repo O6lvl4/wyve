@@ -2,7 +2,9 @@
 == `__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result
 >> of.sh
 of() { sed -n "/^define[^@]*@Hints_$1[A-Za-z0-9_]*(/,/^}/p" h.ll | grep '^  br i1' | grep -oE '(!unpredictable !\{\}|i32 1, i32 2000\}|i32 2000, i32 1\})$' | sed "s/^/$1: /"; }
-$ wyvec run "$REPO/tests/hints.wyv"; WYVE_OWN=1 wyvec oracle "$REPO/tests/hints.wyv" > said || cat said; wyvec build "$REPO/tests/hints.wyv" -o h.ll; . ./of.sh; for f in picked seldom mostly both number; do of $f; done
+# a loop may be written more than once, and then each copy has to say it: the jumps on `== 3` that do not
+bare() { sed -n "/^define[^@]*@Hints_$1[A-Za-z0-9_]*(/,/^}/p" h.ll | awk '/ = icmp (eq|ne) i32 .*, 3$/ { split($1, a, "."); on["%." a[2] "."] = 1; seen++ } /^  br i1/ { split($3, b, "."); if (("%." b[2] ".") in on && !/branch_weights/) print "bare:", $0 } END { if (!seen) print "no question" }'; }
+$ wyvec run "$REPO/tests/hints.wyv"; WYVE_OWN=1 wyvec oracle "$REPO/tests/hints.wyv" > said || cat said; wyvec build "$REPO/tests/hints.wyv" -o h.ll; . ./of.sh; for f in picked seldom mostly both number; do of $f | uniq; done; of both | grep -c .; bare seldom; bare mostly
 30 206 6 22
 picked: !unpredictable !{}
 seldom: i32 1, i32 2000}
@@ -12,6 +14,7 @@ both: !unpredictable !{}
 both: i32 1, i32 2000}
 both: !unpredictable !{}
 number: !unpredictable !{}
+4
 $ # LLVM takes the words for what they are, or it would drop them without one
 > clang -O2 -Wno-override-module -S -emit-llvm -o - h.ll > o.ll; for w in '!unpredictable' '"branch_weights"'; do grep -qF "$w" o.ll || echo "no $w"; done
 == nobody calls the methods of a program from outside, so none that is put in place is kept. Those of a library stay
