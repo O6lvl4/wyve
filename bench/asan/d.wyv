@@ -10,6 +10,7 @@
 + (Integer)key:(Integer)i;
 + (Integer)turn:(Integer)n from:(Integer)g;
 + (Integer)held:(Integer)n;
++ (Integer)all;
 @end
 @implementation D
 + (Integer)key:(Integer)i { Integer x = (i * 2654435761) & 4294967295; x ^= x >> 15; x = (x * 1540483477) & 4294967295; return x ^ (x >> 13); }
@@ -37,10 +38,11 @@
     } }
     return wrong;
 }
-@end
-int main(void)
++ (Integer)all
 {
     Integer wrong = 0; Array<Integer> *sizes = @[1, 7, 8, 9, 100, 511, 512, 513, 1000, 1024, 5000, 70000];
     for (Integer n in sizes) { for (Integer g = 0; g < (n < 2000 ? 40 : 2); g++) { @autoreleasepool { wrong += [D turn:n from:g * 100000]; } } }
-    wrong += [D held:1500]; Log(@"%zd wrong", wrong); return 0;
+    @autoreleasepool { wrong += [D held:1500]; } return wrong;
 }
+@end
+int main(void) { Log(@"%zd wrong", [D all]); return 0; }

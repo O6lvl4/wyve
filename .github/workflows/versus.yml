@@ -17,16 +17,17 @@ jobs:
       - uses: actions/checkout@v4
         with: {ref: "6d1ba6d3d1c2bc1127dc0744502b3b0deb4e0174", path: src}
       - run: |
+          set +e
           mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec")
           W=$PWD/wyvec; cd bench/asan
           $W exe d.wyv -o plain && echo "Z plain: $(./plain)"
           for c in "" native; do
-            WYVE_CPU=$c $W build d.wyv -o d.ll; sed -E '/^define /s/ \{$/ sanitize_address {/' d.ll > s.ll; echo "Z functions looked at: $(grep -c 'sanitize_address {' s.ll) of $(grep -c '^define ' s.ll)"
+            WYVE_CPU=$c $W build d.wyv -o d.ll; echo "Z the method: $(grep -oE '^define [^(]*D_all[^(]*\(' d.ll | head -2 | tr '\n' ' ')"; sed -E '/^define /s/ \{$/ sanitize_address {/' d.ll > s.ll; echo "Z functions looked at: $(grep -c 'sanitize_address {' s.ll) of $(grep -c '^define ' s.ll)"
             m=; [ "$c$(uname -m)" = nativex86_64 ] && m=-march=native; [ "$c$(uname -m)" = nativeaarch64 ] && m=-mcpu=native
-            clang -O1 -g $m -Wno-override-module -fsanitize=address s.ll -lm -lpthread -o san && { ASAN_OPTIONS=detect_leaks=0 ./san > o 2>&1; e=$?; echo "Z sanitized '$c': exit $e: $(head -c 600 o | tr '\n' '~')"; }
+            clang -O1 -g $m -Wno-override-module -fsanitize=address main.c s.ll -lm -lpthread -o san && { ASAN_OPTIONS=detect_leaks=0 ./san > o 2>&1; e=$?; echo "Z sanitized '$c': exit $e: $(head -c 600 o | tr '\n' '~')"; }
             # does it see a mistake at all? the same with the eight slots read from one further on
-            sed -E 's/(%v = load <8 x i32>, ptr )%s, align 4/%bad = getelementptr i32, ptr %s, i64 1000000\n  \1%bad, align 4/' s.ll > w.ll; clang -O1 $m -Wno-override-module -fsanitize=address w.ll -lm -lpthread -o bad && { ASAN_OPTIONS=detect_leaks=0 ./bad > o 2>&1; e=$?; echo "Z a wrong one: exit $e: $(grep -m1 ERROR o | cut -c1-120)"; }
+            sed -E 's/(%v = load <8 x i32>, ptr )%s, align 4/%bad = getelementptr i32, ptr %s, i64 1000000\n  \1%bad, align 4/' s.ll > w.ll; clang -O1 $m -Wno-override-module -fsanitize=address main.c w.ll -lm -lpthread -o bad && { ASAN_OPTIONS=detect_leaks=0 ./bad > o 2>&1; e=$?; echo "Z a wrong one: exit $e: $(grep -m1 ERROR o | cut -c1-120)"; }
           done
           cp -R ../../src/selfhost/sources lib; grep -c '2147483648 - more' lib/numbers.wyv; sed -i 's/2147483648 - more/1024 - more/' lib/numbers.wyv
           WYVE_SOURCES=$PWD/lib $W exe most.wyv -o most; for n in 1000 1023 1024 1025 5000; do ./most $n > o 2>&1; e=$?; echo "Z limit of 1,024 slots to grow from, $n keys: exit $e $(head -2 o | tr '\n' '~')"; done
