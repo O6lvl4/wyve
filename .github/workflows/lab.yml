@@ -12,4 +12,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; h=w; grep -q 7763 /proc/cpuinfo && h=w; sed -i '/^target triple/d; /^target datalayout/d' w.ll; clang -O3 -march=native -w -Wno-override-module m.c w.ll -o x -pthread -lm && ./x
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; h=w; grep -q 7763 /proc/cpuinfo && h=w; sed -i '/^target triple/d; /^target datalayout/d' w.ll old.ll; for f in w old; do clang -O3 -march=native -w -Wno-override-module -c $f.ll -o $f.o; objcopy --localize-hidden --weaken $f.o; done; clang -O3 -march=native -w m.c w.o old.o -o x -pthread -lm && ./x

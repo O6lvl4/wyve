@@ -619,6 +619,52 @@ define weak_odr hidden zeroext i1 @Wyve$Bytes_manySame_and_count_(ptr %a, ptr %b
   ret i1 %.same
 }
 
+; function Wyve$Bytes [fewSame:and:count:]
+define weak_odr hidden zeroext i1 @Wyve$Bytes_fewSame_and_count_(ptr %a, ptr %b, i64 %n) nounwind "min-legal-vector-width"="0" alwaysinline align 64 {
+.entry:
+  %.by = sub i64 %n, 8
+  %.few = icmp ule i64 %.by, 24
+  br i1 %.few, label %.short, label %.other
+.other:
+  %.d = call i64 @Wyve$Bytes_differenceOf_and_count_(ptr %a, ptr %b, i64 %n)
+  %.whole = icmp eq i64 %.d, %n
+  ret i1 %.whole
+.short:
+  %.most = call i64 @llvm.umax.i64(i64 %.by, i64 8)
+  %.back = sub i64 %n, %.most
+  %.on = sub i64 %.most, 8
+  %.ap0 = getelementptr i8, ptr %a, i64 0
+  %.a0 = load i64, ptr %.ap0, align 1
+  %.ap1 = getelementptr i8, ptr %a, i64 %.by
+  %.a1 = load i64, ptr %.ap1, align 1
+  %.ap2 = getelementptr i8, ptr %a, i64 %.back
+  %.a2 = load i64, ptr %.ap2, align 1
+  %.ap3 = getelementptr i8, ptr %a, i64 %.on
+  %.a3 = load i64, ptr %.ap3, align 1
+  %.ah0 = insertelement <2 x i64> poison, i64 %.a0, i64 0
+  %.av0 = insertelement <2 x i64> %.ah0, i64 %.a1, i64 1
+  %.ah1 = insertelement <2 x i64> poison, i64 %.a2, i64 0
+  %.av1 = insertelement <2 x i64> %.ah1, i64 %.a3, i64 1
+  %.bp0 = getelementptr i8, ptr %b, i64 0
+  %.b0 = load i64, ptr %.bp0, align 1
+  %.bp1 = getelementptr i8, ptr %b, i64 %.by
+  %.b1 = load i64, ptr %.bp1, align 1
+  %.bp2 = getelementptr i8, ptr %b, i64 %.back
+  %.b2 = load i64, ptr %.bp2, align 1
+  %.bp3 = getelementptr i8, ptr %b, i64 %.on
+  %.b3 = load i64, ptr %.bp3, align 1
+  %.bh0 = insertelement <2 x i64> poison, i64 %.b0, i64 0
+  %.bv0 = insertelement <2 x i64> %.bh0, i64 %.b1, i64 1
+  %.bh1 = insertelement <2 x i64> poison, i64 %.b2, i64 0
+  %.bv1 = insertelement <2 x i64> %.bh1, i64 %.b3, i64 1
+  %.x0 = xor <2 x i64> %.av0, %.bv0
+  %.x1 = xor <2 x i64> %.av1, %.bv1
+  %.x = or <2 x i64> %.x0, %.x1
+  %.bits = bitcast <2 x i64> %.x to i128
+  %.same = icmp eq i128 %.bits, 0
+  ret i1 %.same
+}
+
 ; function Wyve$Bytes [restSame:and:count:]
 define weak_odr hidden preserve_mostcc zeroext i1 @Wyve$Bytes_restSame_and_count_(ptr %a, ptr %b, i64 %n) nounwind "probe-stack"="inline-asm" noinline align 64 {
 .entry:
@@ -1376,6 +1422,7 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.s.i64.self.length = alloca i64
   %.s.i64.other.length = alloca i64
   %.s.i64.n = alloca i64
+  %.s.i1..c0 = alloca i1
   %.s.i64..c0 = alloca i64
   %.s.i64..c1 = alloca i64
   %.s.i64..c2.0.bytes.length = alloca i64
@@ -1406,7 +1453,6 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.s.i64..c27 = alloca i64
   %.s.i64..c28.0.bytes.length = alloca i64
   %.s.i64..c29 = alloca i64
-  %.s.i1..c0 = alloca i1
   %.s.i64.last = alloca i64
   %.s.i1..c0.if = alloca i1
   %.s.i64.most = alloca i64
@@ -1416,6 +1462,7 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   store i64 %self.length, ptr %.s.i64.self.length
   store i64 %other.length, ptr %.s.i64.other.length
   store i64 0, ptr %.s.i64.n
+  store i1 false, ptr %.s.i1..c0
   store i64 0, ptr %.s.i64..c0
   store i64 0, ptr %.s.i64..c1
   store i64 0, ptr %.s.i64..c2.0.bytes.length
@@ -1446,7 +1493,6 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   store i64 0, ptr %.s.i64..c27
   store i64 0, ptr %.s.i64..c28.0.bytes.length
   store i64 0, ptr %.s.i64..c29
-  store i1 false, ptr %.s.i1..c0
   store i64 0, ptr %.s.i64.last
   store i1 false, ptr %.s.i1..c0.if
   store i64 0, ptr %.s.i64.most
@@ -1508,81 +1554,51 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   br i1 %.r3.1, label %.L7, label %.L8
 .L7:
   %.r7.0 = load i64, ptr %.s.i64.n
-  %.r7.1 = icmp ugt i64 %.r7.0, 32
+  %.r7.1 = icmp ule i64 %.r7.0, 32
   br i1 %.r7.1, label %.L10, label %.L11
 .L10:
   %.r10.0 = load i64, ptr %.s.i64.n
-  %.r10.1 = icmp ule i64 %.r10.0, 64
-  br i1 %.r10.1, label %.L13, label %.L14
-.L13:
-  %.r13.0 = load i64, ptr %.s.i64.self.length
-  %.g13.q0 = icmp ugt i64 %.r13.0, %self.length
-  br i1 %.g13.q0, label %.trap, label %.go13.q0b
-.go13.q0b:
-  %.a13.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v13 = call i64 @Wyve$String__eight(ptr %.a13.0, i64 %.r13.0)
-  store i64 %.v13, ptr %.s.i64..c0
-  br label %.L15
-.L15:
-  %.r15.0 = load i64, ptr %.s.i64.other.length
-  %.g15.q0 = icmp ugt i64 %.r15.0, %other.length
-  br i1 %.g15.q0, label %.trap, label %.go15.q0b
-.go15.q0b:
-  %.a15.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v15 = call i64 @Wyve$String__eight(ptr %.a15.0, i64 %.r15.0)
-  store i64 %.v15, ptr %.s.i64..c1
-  br label %.L16
-.L16:
-  %.r16.0 = load i64, ptr %.s.i64.self.length
-  %.g16.q0 = icmp ugt i64 %.r16.0, %self.length
-  br i1 %.g16.q0, label %.trap, label %.go16.q0b
-.go16.q0b:
-  %.a16.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v16 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a16.0, i64 %.r16.0, i64 8)
-  %.vp16 = extractvalue {ptr, i64} %.v16, 0
-  %.vn16 = extractvalue {ptr, i64} %.v16, 1
-  store ptr %.vp16, ptr %.ptr..c2.0.bytes
-  store i64 %.vn16, ptr %.len..c2.0.bytes
-  store i64 %.vn16, ptr %.s.i64..c2.0.bytes.length
-  br label %.L17
+  %.g10.q0 = icmp ugt i64 %.r10.0, %self.length
+  br i1 %.g10.q0, label %.trap, label %.go10.q0b
+.go10.q0b:
+  %.g10.q1 = icmp ugt i64 %.r10.0, %other.length
+  br i1 %.g10.q1, label %.trap, label %.go10.q1b
+.go10.q1b:
+  %.a10.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.a10.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v10 = call zeroext i1 @Wyve$Bytes_fewSame_and_count_(ptr %.a10.0, ptr %.a10.1, i64 %.r10.0)
+  store i1 %.v10, ptr %.s.i1..c0
+  br label %.L12
+.L12:
+  %.r12.0 = load i1, ptr %.s.i1..c0
+  ret i1 %.r12.0
+.L11:
+  br label %.L9
+.L9:
+  %.r9.0 = load i64, ptr %.s.i64.n
+  %.r9.1 = icmp ugt i64 %.r9.0, 32
+  br i1 %.r9.1, label %.L14, label %.L15
+.L14:
+  %.r14.0 = load i64, ptr %.s.i64.n
+  %.r14.1 = icmp ule i64 %.r14.0, 64
+  br i1 %.r14.1, label %.L17, label %.L18
 .L17:
-  %.r17.0 = load i64, ptr %.s.i64..c2.0.bytes.length
-  %.d17.q0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z17.q0 = load i64, ptr %.len..c2.0.bytes
-  %.g17.q0 = icmp ugt i64 %.r17.0, %.z17.q0
+  %.r17.0 = load i64, ptr %.s.i64.self.length
+  %.g17.q0 = icmp ugt i64 %.r17.0, %self.length
   br i1 %.g17.q0, label %.trap, label %.go17.q0b
 .go17.q0b:
-  %.d17.p0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z17.p0 = load i64, ptr %.len..c2.0.bytes
-  %.a17.0 = getelementptr inbounds i8, ptr %.d17.p0, i64 0
+  %.a17.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
   %.v17 = call i64 @Wyve$String__eight(ptr %.a17.0, i64 %.r17.0)
-  store i64 %.v17, ptr %.s.i64..c3
-  br label %.L18
-.L18:
-  %.r18.0 = load i64, ptr %.s.i64.other.length
-  %.g18.q0 = icmp ugt i64 %.r18.0, %other.length
-  br i1 %.g18.q0, label %.trap, label %.go18.q0b
-.go18.q0b:
-  %.a18.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v18 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a18.0, i64 %.r18.0, i64 8)
-  %.vp18 = extractvalue {ptr, i64} %.v18, 0
-  %.vn18 = extractvalue {ptr, i64} %.v18, 1
-  store ptr %.vp18, ptr %.ptr..c4.0.bytes
-  store i64 %.vn18, ptr %.len..c4.0.bytes
-  store i64 %.vn18, ptr %.s.i64..c4.0.bytes.length
+  store i64 %.v17, ptr %.s.i64..c0
   br label %.L19
 .L19:
-  %.r19.0 = load i64, ptr %.s.i64..c4.0.bytes.length
-  %.d19.q0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z19.q0 = load i64, ptr %.len..c4.0.bytes
-  %.g19.q0 = icmp ugt i64 %.r19.0, %.z19.q0
+  %.r19.0 = load i64, ptr %.s.i64.other.length
+  %.g19.q0 = icmp ugt i64 %.r19.0, %other.length
   br i1 %.g19.q0, label %.trap, label %.go19.q0b
 .go19.q0b:
-  %.d19.p0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z19.p0 = load i64, ptr %.len..c4.0.bytes
-  %.a19.0 = getelementptr inbounds i8, ptr %.d19.p0, i64 0
+  %.a19.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
   %.v19 = call i64 @Wyve$String__eight(ptr %.a19.0, i64 %.r19.0)
-  store i64 %.v19, ptr %.s.i64..c5
+  store i64 %.v19, ptr %.s.i64..c1
   br label %.L20
 .L20:
   %.r20.0 = load i64, ptr %.s.i64.self.length
@@ -1590,25 +1606,25 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   br i1 %.g20.q0, label %.trap, label %.go20.q0b
 .go20.q0b:
   %.a20.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v20 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a20.0, i64 %.r20.0, i64 16)
+  %.v20 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a20.0, i64 %.r20.0, i64 8)
   %.vp20 = extractvalue {ptr, i64} %.v20, 0
   %.vn20 = extractvalue {ptr, i64} %.v20, 1
-  store ptr %.vp20, ptr %.ptr..c6.0.bytes
-  store i64 %.vn20, ptr %.len..c6.0.bytes
-  store i64 %.vn20, ptr %.s.i64..c6.0.bytes.length
+  store ptr %.vp20, ptr %.ptr..c2.0.bytes
+  store i64 %.vn20, ptr %.len..c2.0.bytes
+  store i64 %.vn20, ptr %.s.i64..c2.0.bytes.length
   br label %.L21
 .L21:
-  %.r21.0 = load i64, ptr %.s.i64..c6.0.bytes.length
-  %.d21.q0 = load ptr, ptr %.ptr..c6.0.bytes
-  %.z21.q0 = load i64, ptr %.len..c6.0.bytes
+  %.r21.0 = load i64, ptr %.s.i64..c2.0.bytes.length
+  %.d21.q0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z21.q0 = load i64, ptr %.len..c2.0.bytes
   %.g21.q0 = icmp ugt i64 %.r21.0, %.z21.q0
   br i1 %.g21.q0, label %.trap, label %.go21.q0b
 .go21.q0b:
-  %.d21.p0 = load ptr, ptr %.ptr..c6.0.bytes
-  %.z21.p0 = load i64, ptr %.len..c6.0.bytes
+  %.d21.p0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z21.p0 = load i64, ptr %.len..c2.0.bytes
   %.a21.0 = getelementptr inbounds i8, ptr %.d21.p0, i64 0
   %.v21 = call i64 @Wyve$String__eight(ptr %.a21.0, i64 %.r21.0)
-  store i64 %.v21, ptr %.s.i64..c7
+  store i64 %.v21, ptr %.s.i64..c3
   br label %.L22
 .L22:
   %.r22.0 = load i64, ptr %.s.i64.other.length
@@ -1616,25 +1632,25 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   br i1 %.g22.q0, label %.trap, label %.go22.q0b
 .go22.q0b:
   %.a22.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v22 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a22.0, i64 %.r22.0, i64 16)
+  %.v22 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a22.0, i64 %.r22.0, i64 8)
   %.vp22 = extractvalue {ptr, i64} %.v22, 0
   %.vn22 = extractvalue {ptr, i64} %.v22, 1
-  store ptr %.vp22, ptr %.ptr..c8.0.bytes
-  store i64 %.vn22, ptr %.len..c8.0.bytes
-  store i64 %.vn22, ptr %.s.i64..c8.0.bytes.length
+  store ptr %.vp22, ptr %.ptr..c4.0.bytes
+  store i64 %.vn22, ptr %.len..c4.0.bytes
+  store i64 %.vn22, ptr %.s.i64..c4.0.bytes.length
   br label %.L23
 .L23:
-  %.r23.0 = load i64, ptr %.s.i64..c8.0.bytes.length
-  %.d23.q0 = load ptr, ptr %.ptr..c8.0.bytes
-  %.z23.q0 = load i64, ptr %.len..c8.0.bytes
+  %.r23.0 = load i64, ptr %.s.i64..c4.0.bytes.length
+  %.d23.q0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z23.q0 = load i64, ptr %.len..c4.0.bytes
   %.g23.q0 = icmp ugt i64 %.r23.0, %.z23.q0
   br i1 %.g23.q0, label %.trap, label %.go23.q0b
 .go23.q0b:
-  %.d23.p0 = load ptr, ptr %.ptr..c8.0.bytes
-  %.z23.p0 = load i64, ptr %.len..c8.0.bytes
+  %.d23.p0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z23.p0 = load i64, ptr %.len..c4.0.bytes
   %.a23.0 = getelementptr inbounds i8, ptr %.d23.p0, i64 0
   %.v23 = call i64 @Wyve$String__eight(ptr %.a23.0, i64 %.r23.0)
-  store i64 %.v23, ptr %.s.i64..c9
+  store i64 %.v23, ptr %.s.i64..c5
   br label %.L24
 .L24:
   %.r24.0 = load i64, ptr %.s.i64.self.length
@@ -1642,25 +1658,25 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   br i1 %.g24.q0, label %.trap, label %.go24.q0b
 .go24.q0b:
   %.a24.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v24 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a24.0, i64 %.r24.0, i64 24)
+  %.v24 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a24.0, i64 %.r24.0, i64 16)
   %.vp24 = extractvalue {ptr, i64} %.v24, 0
   %.vn24 = extractvalue {ptr, i64} %.v24, 1
-  store ptr %.vp24, ptr %.ptr..c10.0.bytes
-  store i64 %.vn24, ptr %.len..c10.0.bytes
-  store i64 %.vn24, ptr %.s.i64..c10.0.bytes.length
+  store ptr %.vp24, ptr %.ptr..c6.0.bytes
+  store i64 %.vn24, ptr %.len..c6.0.bytes
+  store i64 %.vn24, ptr %.s.i64..c6.0.bytes.length
   br label %.L25
 .L25:
-  %.r25.0 = load i64, ptr %.s.i64..c10.0.bytes.length
-  %.d25.q0 = load ptr, ptr %.ptr..c10.0.bytes
-  %.z25.q0 = load i64, ptr %.len..c10.0.bytes
+  %.r25.0 = load i64, ptr %.s.i64..c6.0.bytes.length
+  %.d25.q0 = load ptr, ptr %.ptr..c6.0.bytes
+  %.z25.q0 = load i64, ptr %.len..c6.0.bytes
   %.g25.q0 = icmp ugt i64 %.r25.0, %.z25.q0
   br i1 %.g25.q0, label %.trap, label %.go25.q0b
 .go25.q0b:
-  %.d25.p0 = load ptr, ptr %.ptr..c10.0.bytes
-  %.z25.p0 = load i64, ptr %.len..c10.0.bytes
+  %.d25.p0 = load ptr, ptr %.ptr..c6.0.bytes
+  %.z25.p0 = load i64, ptr %.len..c6.0.bytes
   %.a25.0 = getelementptr inbounds i8, ptr %.d25.p0, i64 0
   %.v25 = call i64 @Wyve$String__eight(ptr %.a25.0, i64 %.r25.0)
-  store i64 %.v25, ptr %.s.i64..c11
+  store i64 %.v25, ptr %.s.i64..c7
   br label %.L26
 .L26:
   %.r26.0 = load i64, ptr %.s.i64.other.length
@@ -1668,95 +1684,85 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   br i1 %.g26.q0, label %.trap, label %.go26.q0b
 .go26.q0b:
   %.a26.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v26 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a26.0, i64 %.r26.0, i64 24)
+  %.v26 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a26.0, i64 %.r26.0, i64 16)
   %.vp26 = extractvalue {ptr, i64} %.v26, 0
   %.vn26 = extractvalue {ptr, i64} %.v26, 1
-  store ptr %.vp26, ptr %.ptr..c12.0.bytes
-  store i64 %.vn26, ptr %.len..c12.0.bytes
-  store i64 %.vn26, ptr %.s.i64..c12.0.bytes.length
+  store ptr %.vp26, ptr %.ptr..c8.0.bytes
+  store i64 %.vn26, ptr %.len..c8.0.bytes
+  store i64 %.vn26, ptr %.s.i64..c8.0.bytes.length
   br label %.L27
 .L27:
-  %.r27.0 = load i64, ptr %.s.i64..c12.0.bytes.length
-  %.d27.q0 = load ptr, ptr %.ptr..c12.0.bytes
-  %.z27.q0 = load i64, ptr %.len..c12.0.bytes
+  %.r27.0 = load i64, ptr %.s.i64..c8.0.bytes.length
+  %.d27.q0 = load ptr, ptr %.ptr..c8.0.bytes
+  %.z27.q0 = load i64, ptr %.len..c8.0.bytes
   %.g27.q0 = icmp ugt i64 %.r27.0, %.z27.q0
   br i1 %.g27.q0, label %.trap, label %.go27.q0b
 .go27.q0b:
-  %.d27.p0 = load ptr, ptr %.ptr..c12.0.bytes
-  %.z27.p0 = load i64, ptr %.len..c12.0.bytes
+  %.d27.p0 = load ptr, ptr %.ptr..c8.0.bytes
+  %.z27.p0 = load i64, ptr %.len..c8.0.bytes
   %.a27.0 = getelementptr inbounds i8, ptr %.d27.p0, i64 0
   %.v27 = call i64 @Wyve$String__eight(ptr %.a27.0, i64 %.r27.0)
-  store i64 %.v27, ptr %.s.i64..c13
+  store i64 %.v27, ptr %.s.i64..c9
   br label %.L28
 .L28:
   %.r28.0 = load i64, ptr %.s.i64.self.length
-  %.r28.1 = load i64, ptr %.s.i64.n
-  %.o28.2 = icmp ult i64 %.r28.1, 32
-  br i1 %.o28.2, label %.trap, label %.go28.2
-.go28.2:
-  %.r28.2 = sub nuw i64 %.r28.1, 32
   %.g28.q0 = icmp ugt i64 %.r28.0, %self.length
   br i1 %.g28.q0, label %.trap, label %.go28.q0b
 .go28.q0b:
   %.a28.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v28 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a28.0, i64 %.r28.0, i64 %.r28.2)
+  %.v28 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a28.0, i64 %.r28.0, i64 24)
   %.vp28 = extractvalue {ptr, i64} %.v28, 0
   %.vn28 = extractvalue {ptr, i64} %.v28, 1
-  store ptr %.vp28, ptr %.ptr..c14.0.bytes
-  store i64 %.vn28, ptr %.len..c14.0.bytes
-  store i64 %.vn28, ptr %.s.i64..c14.0.bytes.length
+  store ptr %.vp28, ptr %.ptr..c10.0.bytes
+  store i64 %.vn28, ptr %.len..c10.0.bytes
+  store i64 %.vn28, ptr %.s.i64..c10.0.bytes.length
   br label %.L29
 .L29:
-  %.r29.0 = load i64, ptr %.s.i64..c14.0.bytes.length
-  %.d29.q0 = load ptr, ptr %.ptr..c14.0.bytes
-  %.z29.q0 = load i64, ptr %.len..c14.0.bytes
+  %.r29.0 = load i64, ptr %.s.i64..c10.0.bytes.length
+  %.d29.q0 = load ptr, ptr %.ptr..c10.0.bytes
+  %.z29.q0 = load i64, ptr %.len..c10.0.bytes
   %.g29.q0 = icmp ugt i64 %.r29.0, %.z29.q0
   br i1 %.g29.q0, label %.trap, label %.go29.q0b
 .go29.q0b:
-  %.d29.p0 = load ptr, ptr %.ptr..c14.0.bytes
-  %.z29.p0 = load i64, ptr %.len..c14.0.bytes
+  %.d29.p0 = load ptr, ptr %.ptr..c10.0.bytes
+  %.z29.p0 = load i64, ptr %.len..c10.0.bytes
   %.a29.0 = getelementptr inbounds i8, ptr %.d29.p0, i64 0
   %.v29 = call i64 @Wyve$String__eight(ptr %.a29.0, i64 %.r29.0)
-  store i64 %.v29, ptr %.s.i64..c15
+  store i64 %.v29, ptr %.s.i64..c11
   br label %.L30
 .L30:
   %.r30.0 = load i64, ptr %.s.i64.other.length
-  %.r30.1 = load i64, ptr %.s.i64.n
-  %.o30.2 = icmp ult i64 %.r30.1, 32
-  br i1 %.o30.2, label %.trap, label %.go30.2
-.go30.2:
-  %.r30.2 = sub nuw i64 %.r30.1, 32
   %.g30.q0 = icmp ugt i64 %.r30.0, %other.length
   br i1 %.g30.q0, label %.trap, label %.go30.q0b
 .go30.q0b:
   %.a30.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v30 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a30.0, i64 %.r30.0, i64 %.r30.2)
+  %.v30 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a30.0, i64 %.r30.0, i64 24)
   %.vp30 = extractvalue {ptr, i64} %.v30, 0
   %.vn30 = extractvalue {ptr, i64} %.v30, 1
-  store ptr %.vp30, ptr %.ptr..c16.0.bytes
-  store i64 %.vn30, ptr %.len..c16.0.bytes
-  store i64 %.vn30, ptr %.s.i64..c16.0.bytes.length
+  store ptr %.vp30, ptr %.ptr..c12.0.bytes
+  store i64 %.vn30, ptr %.len..c12.0.bytes
+  store i64 %.vn30, ptr %.s.i64..c12.0.bytes.length
   br label %.L31
 .L31:
-  %.r31.0 = load i64, ptr %.s.i64..c16.0.bytes.length
-  %.d31.q0 = load ptr, ptr %.ptr..c16.0.bytes
-  %.z31.q0 = load i64, ptr %.len..c16.0.bytes
+  %.r31.0 = load i64, ptr %.s.i64..c12.0.bytes.length
+  %.d31.q0 = load ptr, ptr %.ptr..c12.0.bytes
+  %.z31.q0 = load i64, ptr %.len..c12.0.bytes
   %.g31.q0 = icmp ugt i64 %.r31.0, %.z31.q0
   br i1 %.g31.q0, label %.trap, label %.go31.q0b
 .go31.q0b:
-  %.d31.p0 = load ptr, ptr %.ptr..c16.0.bytes
-  %.z31.p0 = load i64, ptr %.len..c16.0.bytes
+  %.d31.p0 = load ptr, ptr %.ptr..c12.0.bytes
+  %.z31.p0 = load i64, ptr %.len..c12.0.bytes
   %.a31.0 = getelementptr inbounds i8, ptr %.d31.p0, i64 0
   %.v31 = call i64 @Wyve$String__eight(ptr %.a31.0, i64 %.r31.0)
-  store i64 %.v31, ptr %.s.i64..c17
+  store i64 %.v31, ptr %.s.i64..c13
   br label %.L32
 .L32:
   %.r32.0 = load i64, ptr %.s.i64.self.length
   %.r32.1 = load i64, ptr %.s.i64.n
-  %.o32.2 = icmp ult i64 %.r32.1, 24
+  %.o32.2 = icmp ult i64 %.r32.1, 32
   br i1 %.o32.2, label %.trap, label %.go32.2
 .go32.2:
-  %.r32.2 = sub nuw i64 %.r32.1, 24
+  %.r32.2 = sub nuw i64 %.r32.1, 32
   %.g32.q0 = icmp ugt i64 %.r32.0, %self.length
   br i1 %.g32.q0, label %.trap, label %.go32.q0b
 .go32.q0b:
@@ -1764,30 +1770,30 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.v32 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a32.0, i64 %.r32.0, i64 %.r32.2)
   %.vp32 = extractvalue {ptr, i64} %.v32, 0
   %.vn32 = extractvalue {ptr, i64} %.v32, 1
-  store ptr %.vp32, ptr %.ptr..c18.0.bytes
-  store i64 %.vn32, ptr %.len..c18.0.bytes
-  store i64 %.vn32, ptr %.s.i64..c18.0.bytes.length
+  store ptr %.vp32, ptr %.ptr..c14.0.bytes
+  store i64 %.vn32, ptr %.len..c14.0.bytes
+  store i64 %.vn32, ptr %.s.i64..c14.0.bytes.length
   br label %.L33
 .L33:
-  %.r33.0 = load i64, ptr %.s.i64..c18.0.bytes.length
-  %.d33.q0 = load ptr, ptr %.ptr..c18.0.bytes
-  %.z33.q0 = load i64, ptr %.len..c18.0.bytes
+  %.r33.0 = load i64, ptr %.s.i64..c14.0.bytes.length
+  %.d33.q0 = load ptr, ptr %.ptr..c14.0.bytes
+  %.z33.q0 = load i64, ptr %.len..c14.0.bytes
   %.g33.q0 = icmp ugt i64 %.r33.0, %.z33.q0
   br i1 %.g33.q0, label %.trap, label %.go33.q0b
 .go33.q0b:
-  %.d33.p0 = load ptr, ptr %.ptr..c18.0.bytes
-  %.z33.p0 = load i64, ptr %.len..c18.0.bytes
+  %.d33.p0 = load ptr, ptr %.ptr..c14.0.bytes
+  %.z33.p0 = load i64, ptr %.len..c14.0.bytes
   %.a33.0 = getelementptr inbounds i8, ptr %.d33.p0, i64 0
   %.v33 = call i64 @Wyve$String__eight(ptr %.a33.0, i64 %.r33.0)
-  store i64 %.v33, ptr %.s.i64..c19
+  store i64 %.v33, ptr %.s.i64..c15
   br label %.L34
 .L34:
   %.r34.0 = load i64, ptr %.s.i64.other.length
   %.r34.1 = load i64, ptr %.s.i64.n
-  %.o34.2 = icmp ult i64 %.r34.1, 24
+  %.o34.2 = icmp ult i64 %.r34.1, 32
   br i1 %.o34.2, label %.trap, label %.go34.2
 .go34.2:
-  %.r34.2 = sub nuw i64 %.r34.1, 24
+  %.r34.2 = sub nuw i64 %.r34.1, 32
   %.g34.q0 = icmp ugt i64 %.r34.0, %other.length
   br i1 %.g34.q0, label %.trap, label %.go34.q0b
 .go34.q0b:
@@ -1795,30 +1801,30 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.v34 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a34.0, i64 %.r34.0, i64 %.r34.2)
   %.vp34 = extractvalue {ptr, i64} %.v34, 0
   %.vn34 = extractvalue {ptr, i64} %.v34, 1
-  store ptr %.vp34, ptr %.ptr..c20.0.bytes
-  store i64 %.vn34, ptr %.len..c20.0.bytes
-  store i64 %.vn34, ptr %.s.i64..c20.0.bytes.length
+  store ptr %.vp34, ptr %.ptr..c16.0.bytes
+  store i64 %.vn34, ptr %.len..c16.0.bytes
+  store i64 %.vn34, ptr %.s.i64..c16.0.bytes.length
   br label %.L35
 .L35:
-  %.r35.0 = load i64, ptr %.s.i64..c20.0.bytes.length
-  %.d35.q0 = load ptr, ptr %.ptr..c20.0.bytes
-  %.z35.q0 = load i64, ptr %.len..c20.0.bytes
+  %.r35.0 = load i64, ptr %.s.i64..c16.0.bytes.length
+  %.d35.q0 = load ptr, ptr %.ptr..c16.0.bytes
+  %.z35.q0 = load i64, ptr %.len..c16.0.bytes
   %.g35.q0 = icmp ugt i64 %.r35.0, %.z35.q0
   br i1 %.g35.q0, label %.trap, label %.go35.q0b
 .go35.q0b:
-  %.d35.p0 = load ptr, ptr %.ptr..c20.0.bytes
-  %.z35.p0 = load i64, ptr %.len..c20.0.bytes
+  %.d35.p0 = load ptr, ptr %.ptr..c16.0.bytes
+  %.z35.p0 = load i64, ptr %.len..c16.0.bytes
   %.a35.0 = getelementptr inbounds i8, ptr %.d35.p0, i64 0
   %.v35 = call i64 @Wyve$String__eight(ptr %.a35.0, i64 %.r35.0)
-  store i64 %.v35, ptr %.s.i64..c21
+  store i64 %.v35, ptr %.s.i64..c17
   br label %.L36
 .L36:
   %.r36.0 = load i64, ptr %.s.i64.self.length
   %.r36.1 = load i64, ptr %.s.i64.n
-  %.o36.2 = icmp ult i64 %.r36.1, 16
+  %.o36.2 = icmp ult i64 %.r36.1, 24
   br i1 %.o36.2, label %.trap, label %.go36.2
 .go36.2:
-  %.r36.2 = sub nuw i64 %.r36.1, 16
+  %.r36.2 = sub nuw i64 %.r36.1, 24
   %.g36.q0 = icmp ugt i64 %.r36.0, %self.length
   br i1 %.g36.q0, label %.trap, label %.go36.q0b
 .go36.q0b:
@@ -1826,30 +1832,30 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.v36 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a36.0, i64 %.r36.0, i64 %.r36.2)
   %.vp36 = extractvalue {ptr, i64} %.v36, 0
   %.vn36 = extractvalue {ptr, i64} %.v36, 1
-  store ptr %.vp36, ptr %.ptr..c22.0.bytes
-  store i64 %.vn36, ptr %.len..c22.0.bytes
-  store i64 %.vn36, ptr %.s.i64..c22.0.bytes.length
+  store ptr %.vp36, ptr %.ptr..c18.0.bytes
+  store i64 %.vn36, ptr %.len..c18.0.bytes
+  store i64 %.vn36, ptr %.s.i64..c18.0.bytes.length
   br label %.L37
 .L37:
-  %.r37.0 = load i64, ptr %.s.i64..c22.0.bytes.length
-  %.d37.q0 = load ptr, ptr %.ptr..c22.0.bytes
-  %.z37.q0 = load i64, ptr %.len..c22.0.bytes
+  %.r37.0 = load i64, ptr %.s.i64..c18.0.bytes.length
+  %.d37.q0 = load ptr, ptr %.ptr..c18.0.bytes
+  %.z37.q0 = load i64, ptr %.len..c18.0.bytes
   %.g37.q0 = icmp ugt i64 %.r37.0, %.z37.q0
   br i1 %.g37.q0, label %.trap, label %.go37.q0b
 .go37.q0b:
-  %.d37.p0 = load ptr, ptr %.ptr..c22.0.bytes
-  %.z37.p0 = load i64, ptr %.len..c22.0.bytes
+  %.d37.p0 = load ptr, ptr %.ptr..c18.0.bytes
+  %.z37.p0 = load i64, ptr %.len..c18.0.bytes
   %.a37.0 = getelementptr inbounds i8, ptr %.d37.p0, i64 0
   %.v37 = call i64 @Wyve$String__eight(ptr %.a37.0, i64 %.r37.0)
-  store i64 %.v37, ptr %.s.i64..c23
+  store i64 %.v37, ptr %.s.i64..c19
   br label %.L38
 .L38:
   %.r38.0 = load i64, ptr %.s.i64.other.length
   %.r38.1 = load i64, ptr %.s.i64.n
-  %.o38.2 = icmp ult i64 %.r38.1, 16
+  %.o38.2 = icmp ult i64 %.r38.1, 24
   br i1 %.o38.2, label %.trap, label %.go38.2
 .go38.2:
-  %.r38.2 = sub nuw i64 %.r38.1, 16
+  %.r38.2 = sub nuw i64 %.r38.1, 24
   %.g38.q0 = icmp ugt i64 %.r38.0, %other.length
   br i1 %.g38.q0, label %.trap, label %.go38.q0b
 .go38.q0b:
@@ -1857,30 +1863,30 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.v38 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a38.0, i64 %.r38.0, i64 %.r38.2)
   %.vp38 = extractvalue {ptr, i64} %.v38, 0
   %.vn38 = extractvalue {ptr, i64} %.v38, 1
-  store ptr %.vp38, ptr %.ptr..c24.0.bytes
-  store i64 %.vn38, ptr %.len..c24.0.bytes
-  store i64 %.vn38, ptr %.s.i64..c24.0.bytes.length
+  store ptr %.vp38, ptr %.ptr..c20.0.bytes
+  store i64 %.vn38, ptr %.len..c20.0.bytes
+  store i64 %.vn38, ptr %.s.i64..c20.0.bytes.length
   br label %.L39
 .L39:
-  %.r39.0 = load i64, ptr %.s.i64..c24.0.bytes.length
-  %.d39.q0 = load ptr, ptr %.ptr..c24.0.bytes
-  %.z39.q0 = load i64, ptr %.len..c24.0.bytes
+  %.r39.0 = load i64, ptr %.s.i64..c20.0.bytes.length
+  %.d39.q0 = load ptr, ptr %.ptr..c20.0.bytes
+  %.z39.q0 = load i64, ptr %.len..c20.0.bytes
   %.g39.q0 = icmp ugt i64 %.r39.0, %.z39.q0
   br i1 %.g39.q0, label %.trap, label %.go39.q0b
 .go39.q0b:
-  %.d39.p0 = load ptr, ptr %.ptr..c24.0.bytes
-  %.z39.p0 = load i64, ptr %.len..c24.0.bytes
+  %.d39.p0 = load ptr, ptr %.ptr..c20.0.bytes
+  %.z39.p0 = load i64, ptr %.len..c20.0.bytes
   %.a39.0 = getelementptr inbounds i8, ptr %.d39.p0, i64 0
   %.v39 = call i64 @Wyve$String__eight(ptr %.a39.0, i64 %.r39.0)
-  store i64 %.v39, ptr %.s.i64..c25
+  store i64 %.v39, ptr %.s.i64..c21
   br label %.L40
 .L40:
   %.r40.0 = load i64, ptr %.s.i64.self.length
   %.r40.1 = load i64, ptr %.s.i64.n
-  %.o40.2 = icmp ult i64 %.r40.1, 8
+  %.o40.2 = icmp ult i64 %.r40.1, 16
   br i1 %.o40.2, label %.trap, label %.go40.2
 .go40.2:
-  %.r40.2 = sub nuw i64 %.r40.1, 8
+  %.r40.2 = sub nuw i64 %.r40.1, 16
   %.g40.q0 = icmp ugt i64 %.r40.0, %self.length
   br i1 %.g40.q0, label %.trap, label %.go40.q0b
 .go40.q0b:
@@ -1888,30 +1894,30 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.v40 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a40.0, i64 %.r40.0, i64 %.r40.2)
   %.vp40 = extractvalue {ptr, i64} %.v40, 0
   %.vn40 = extractvalue {ptr, i64} %.v40, 1
-  store ptr %.vp40, ptr %.ptr..c26.0.bytes
-  store i64 %.vn40, ptr %.len..c26.0.bytes
-  store i64 %.vn40, ptr %.s.i64..c26.0.bytes.length
+  store ptr %.vp40, ptr %.ptr..c22.0.bytes
+  store i64 %.vn40, ptr %.len..c22.0.bytes
+  store i64 %.vn40, ptr %.s.i64..c22.0.bytes.length
   br label %.L41
 .L41:
-  %.r41.0 = load i64, ptr %.s.i64..c26.0.bytes.length
-  %.d41.q0 = load ptr, ptr %.ptr..c26.0.bytes
-  %.z41.q0 = load i64, ptr %.len..c26.0.bytes
+  %.r41.0 = load i64, ptr %.s.i64..c22.0.bytes.length
+  %.d41.q0 = load ptr, ptr %.ptr..c22.0.bytes
+  %.z41.q0 = load i64, ptr %.len..c22.0.bytes
   %.g41.q0 = icmp ugt i64 %.r41.0, %.z41.q0
   br i1 %.g41.q0, label %.trap, label %.go41.q0b
 .go41.q0b:
-  %.d41.p0 = load ptr, ptr %.ptr..c26.0.bytes
-  %.z41.p0 = load i64, ptr %.len..c26.0.bytes
+  %.d41.p0 = load ptr, ptr %.ptr..c22.0.bytes
+  %.z41.p0 = load i64, ptr %.len..c22.0.bytes
   %.a41.0 = getelementptr inbounds i8, ptr %.d41.p0, i64 0
   %.v41 = call i64 @Wyve$String__eight(ptr %.a41.0, i64 %.r41.0)
-  store i64 %.v41, ptr %.s.i64..c27
+  store i64 %.v41, ptr %.s.i64..c23
   br label %.L42
 .L42:
   %.r42.0 = load i64, ptr %.s.i64.other.length
   %.r42.1 = load i64, ptr %.s.i64.n
-  %.o42.2 = icmp ult i64 %.r42.1, 8
+  %.o42.2 = icmp ult i64 %.r42.1, 16
   br i1 %.o42.2, label %.trap, label %.go42.2
 .go42.2:
-  %.r42.2 = sub nuw i64 %.r42.1, 8
+  %.r42.2 = sub nuw i64 %.r42.1, 16
   %.g42.q0 = icmp ugt i64 %.r42.0, %other.length
   br i1 %.g42.q0, label %.trap, label %.go42.q0b
 .go42.q0b:
@@ -1919,588 +1925,650 @@ define weak_odr hidden zeroext i1 @Wyve$String__isEqualToString_(ptr %self.bytes
   %.v42 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a42.0, i64 %.r42.0, i64 %.r42.2)
   %.vp42 = extractvalue {ptr, i64} %.v42, 0
   %.vn42 = extractvalue {ptr, i64} %.v42, 1
-  store ptr %.vp42, ptr %.ptr..c28.0.bytes
-  store i64 %.vn42, ptr %.len..c28.0.bytes
-  store i64 %.vn42, ptr %.s.i64..c28.0.bytes.length
+  store ptr %.vp42, ptr %.ptr..c24.0.bytes
+  store i64 %.vn42, ptr %.len..c24.0.bytes
+  store i64 %.vn42, ptr %.s.i64..c24.0.bytes.length
   br label %.L43
 .L43:
-  %.r43.0 = load i64, ptr %.s.i64..c28.0.bytes.length
-  %.d43.q0 = load ptr, ptr %.ptr..c28.0.bytes
-  %.z43.q0 = load i64, ptr %.len..c28.0.bytes
+  %.r43.0 = load i64, ptr %.s.i64..c24.0.bytes.length
+  %.d43.q0 = load ptr, ptr %.ptr..c24.0.bytes
+  %.z43.q0 = load i64, ptr %.len..c24.0.bytes
   %.g43.q0 = icmp ugt i64 %.r43.0, %.z43.q0
   br i1 %.g43.q0, label %.trap, label %.go43.q0b
 .go43.q0b:
-  %.d43.p0 = load ptr, ptr %.ptr..c28.0.bytes
-  %.z43.p0 = load i64, ptr %.len..c28.0.bytes
+  %.d43.p0 = load ptr, ptr %.ptr..c24.0.bytes
+  %.z43.p0 = load i64, ptr %.len..c24.0.bytes
   %.a43.0 = getelementptr inbounds i8, ptr %.d43.p0, i64 0
   %.v43 = call i64 @Wyve$String__eight(ptr %.a43.0, i64 %.r43.0)
-  store i64 %.v43, ptr %.s.i64..c29
+  store i64 %.v43, ptr %.s.i64..c25
   br label %.L44
 .L44:
-  %.r44.0 = load i64, ptr %.s.i64..c0
-  %.r44.1 = load i64, ptr %.s.i64..c1
-  %.r44.2 = xor i64 %.r44.0, %.r44.1
-  %.r44.3 = load i64, ptr %.s.i64..c3
-  %.r44.4 = load i64, ptr %.s.i64..c5
-  %.r44.5 = xor i64 %.r44.3, %.r44.4
-  %.r44.6 = or i64 %.r44.2, %.r44.5
-  %.r44.7 = load i64, ptr %.s.i64..c7
-  %.r44.8 = load i64, ptr %.s.i64..c9
-  %.r44.9 = xor i64 %.r44.7, %.r44.8
-  %.r44.10 = or i64 %.r44.6, %.r44.9
-  %.r44.11 = load i64, ptr %.s.i64..c11
-  %.r44.12 = load i64, ptr %.s.i64..c13
-  %.r44.13 = xor i64 %.r44.11, %.r44.12
-  %.r44.14 = or i64 %.r44.10, %.r44.13
-  %.r44.15 = load i64, ptr %.s.i64..c15
-  %.r44.16 = load i64, ptr %.s.i64..c17
-  %.r44.17 = xor i64 %.r44.15, %.r44.16
-  %.r44.18 = or i64 %.r44.14, %.r44.17
-  %.r44.19 = load i64, ptr %.s.i64..c19
-  %.r44.20 = load i64, ptr %.s.i64..c21
-  %.r44.21 = xor i64 %.r44.19, %.r44.20
-  %.r44.22 = or i64 %.r44.18, %.r44.21
-  %.r44.23 = load i64, ptr %.s.i64..c23
-  %.r44.24 = load i64, ptr %.s.i64..c25
-  %.r44.25 = xor i64 %.r44.23, %.r44.24
-  %.r44.26 = or i64 %.r44.22, %.r44.25
-  %.r44.27 = load i64, ptr %.s.i64..c27
-  %.r44.28 = load i64, ptr %.s.i64..c29
-  %.r44.29 = xor i64 %.r44.27, %.r44.28
-  %.r44.30 = or i64 %.r44.26, %.r44.29
-  %.r44.31 = icmp eq i64 %.r44.30, 0
-  ret i1 %.r44.31
-.L14:
-  br label %.L12
-.L12:
-  %.r12.0 = load i64, ptr %.s.i64.n
-  %.r12.1 = icmp ugt i64 %.r12.0, 128
-  br i1 %.r12.1, label %.L46, label %.L47
-.L46:
-  %.r46.0 = load i64, ptr %.s.i64.n
-  %.g46.q0 = icmp ugt i64 %.r46.0, %self.length
-  br i1 %.g46.q0, label %.trap, label %.go46.q0b
-.go46.q0b:
-  %.g46.q1 = icmp ugt i64 %.r46.0, %other.length
-  br i1 %.g46.q1, label %.trap, label %.go46.q1b
-.go46.q1b:
-  %.a46.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.a46.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v46 = call zeroext i1 @Wyve$Bytes_manySame_and_count_(ptr %.a46.0, ptr %.a46.1, i64 %.r46.0)
-  store i1 %.v46, ptr %.s.i1..c0
-  br label %.L48
-.L48:
-  %.r48.0 = load i1, ptr %.s.i1..c0
-  ret i1 %.r48.0
-.L47:
+  %.r44.0 = load i64, ptr %.s.i64.self.length
+  %.r44.1 = load i64, ptr %.s.i64.n
+  %.o44.2 = icmp ult i64 %.r44.1, 8
+  br i1 %.o44.2, label %.trap, label %.go44.2
+.go44.2:
+  %.r44.2 = sub nuw i64 %.r44.1, 8
+  %.g44.q0 = icmp ugt i64 %.r44.0, %self.length
+  br i1 %.g44.q0, label %.trap, label %.go44.q0b
+.go44.q0b:
+  %.a44.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v44 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a44.0, i64 %.r44.0, i64 %.r44.2)
+  %.vp44 = extractvalue {ptr, i64} %.v44, 0
+  %.vn44 = extractvalue {ptr, i64} %.v44, 1
+  store ptr %.vp44, ptr %.ptr..c26.0.bytes
+  store i64 %.vn44, ptr %.len..c26.0.bytes
+  store i64 %.vn44, ptr %.s.i64..c26.0.bytes.length
   br label %.L45
 .L45:
-  %.r45.0 = load i64, ptr %.s.i64.n
-  %.g45.q0 = icmp ugt i64 %.r45.0, %self.length
+  %.r45.0 = load i64, ptr %.s.i64..c26.0.bytes.length
+  %.d45.q0 = load ptr, ptr %.ptr..c26.0.bytes
+  %.z45.q0 = load i64, ptr %.len..c26.0.bytes
+  %.g45.q0 = icmp ugt i64 %.r45.0, %.z45.q0
   br i1 %.g45.q0, label %.trap, label %.go45.q0b
 .go45.q0b:
-  %.g45.q1 = icmp ugt i64 %.r45.0, %other.length
-  br i1 %.g45.q1, label %.trap, label %.go45.q1b
-.go45.q1b:
-  %.a45.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.a45.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v45 = call preserve_mostcc zeroext i1 @Wyve$Bytes_same_and_count_(ptr %.a45.0, ptr %.a45.1, i64 %.r45.0)
-  store i1 %.v45, ptr %.s.i1..c0
-  br label %.L49
-.L49:
-  %.r49.0 = load i1, ptr %.s.i1..c0
-  ret i1 %.r49.0
-.L11:
-  br label %.L9
-.L9:
-  %.r9.0 = load i64, ptr %.s.i64.n
-  %.o9.1 = icmp ult i64 %.r9.0, 8
-  br i1 %.o9.1, label %.trap, label %.go9.1
-.go9.1:
-  %.r9.1 = sub nuw i64 %.r9.0, 8
-  store i64 %.r9.1, ptr %.s.i64.last
-  br label %.L50
+  %.d45.p0 = load ptr, ptr %.ptr..c26.0.bytes
+  %.z45.p0 = load i64, ptr %.len..c26.0.bytes
+  %.a45.0 = getelementptr inbounds i8, ptr %.d45.p0, i64 0
+  %.v45 = call i64 @Wyve$String__eight(ptr %.a45.0, i64 %.r45.0)
+  store i64 %.v45, ptr %.s.i64..c27
+  br label %.L46
+.L46:
+  %.r46.0 = load i64, ptr %.s.i64.other.length
+  %.r46.1 = load i64, ptr %.s.i64.n
+  %.o46.2 = icmp ult i64 %.r46.1, 8
+  br i1 %.o46.2, label %.trap, label %.go46.2
+.go46.2:
+  %.r46.2 = sub nuw i64 %.r46.1, 8
+  %.g46.q0 = icmp ugt i64 %.r46.0, %other.length
+  br i1 %.g46.q0, label %.trap, label %.go46.q0b
+.go46.q0b:
+  %.a46.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v46 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a46.0, i64 %.r46.0, i64 %.r46.2)
+  %.vp46 = extractvalue {ptr, i64} %.v46, 0
+  %.vn46 = extractvalue {ptr, i64} %.v46, 1
+  store ptr %.vp46, ptr %.ptr..c28.0.bytes
+  store i64 %.vn46, ptr %.len..c28.0.bytes
+  store i64 %.vn46, ptr %.s.i64..c28.0.bytes.length
+  br label %.L47
+.L47:
+  %.r47.0 = load i64, ptr %.s.i64..c28.0.bytes.length
+  %.d47.q0 = load ptr, ptr %.ptr..c28.0.bytes
+  %.z47.q0 = load i64, ptr %.len..c28.0.bytes
+  %.g47.q0 = icmp ugt i64 %.r47.0, %.z47.q0
+  br i1 %.g47.q0, label %.trap, label %.go47.q0b
+.go47.q0b:
+  %.d47.p0 = load ptr, ptr %.ptr..c28.0.bytes
+  %.z47.p0 = load i64, ptr %.len..c28.0.bytes
+  %.a47.0 = getelementptr inbounds i8, ptr %.d47.p0, i64 0
+  %.v47 = call i64 @Wyve$String__eight(ptr %.a47.0, i64 %.r47.0)
+  store i64 %.v47, ptr %.s.i64..c29
+  br label %.L48
+.L48:
+  %.r48.0 = load i64, ptr %.s.i64..c0
+  %.r48.1 = load i64, ptr %.s.i64..c1
+  %.r48.2 = xor i64 %.r48.0, %.r48.1
+  %.r48.3 = load i64, ptr %.s.i64..c3
+  %.r48.4 = load i64, ptr %.s.i64..c5
+  %.r48.5 = xor i64 %.r48.3, %.r48.4
+  %.r48.6 = or i64 %.r48.2, %.r48.5
+  %.r48.7 = load i64, ptr %.s.i64..c7
+  %.r48.8 = load i64, ptr %.s.i64..c9
+  %.r48.9 = xor i64 %.r48.7, %.r48.8
+  %.r48.10 = or i64 %.r48.6, %.r48.9
+  %.r48.11 = load i64, ptr %.s.i64..c11
+  %.r48.12 = load i64, ptr %.s.i64..c13
+  %.r48.13 = xor i64 %.r48.11, %.r48.12
+  %.r48.14 = or i64 %.r48.10, %.r48.13
+  %.r48.15 = load i64, ptr %.s.i64..c15
+  %.r48.16 = load i64, ptr %.s.i64..c17
+  %.r48.17 = xor i64 %.r48.15, %.r48.16
+  %.r48.18 = or i64 %.r48.14, %.r48.17
+  %.r48.19 = load i64, ptr %.s.i64..c19
+  %.r48.20 = load i64, ptr %.s.i64..c21
+  %.r48.21 = xor i64 %.r48.19, %.r48.20
+  %.r48.22 = or i64 %.r48.18, %.r48.21
+  %.r48.23 = load i64, ptr %.s.i64..c23
+  %.r48.24 = load i64, ptr %.s.i64..c25
+  %.r48.25 = xor i64 %.r48.23, %.r48.24
+  %.r48.26 = or i64 %.r48.22, %.r48.25
+  %.r48.27 = load i64, ptr %.s.i64..c27
+  %.r48.28 = load i64, ptr %.s.i64..c29
+  %.r48.29 = xor i64 %.r48.27, %.r48.28
+  %.r48.30 = or i64 %.r48.26, %.r48.29
+  %.r48.31 = icmp eq i64 %.r48.30, 0
+  ret i1 %.r48.31
+.L18:
+  br label %.L16
+.L16:
+  %.r16.0 = load i64, ptr %.s.i64.n
+  %.r16.1 = icmp ugt i64 %.r16.0, 128
+  br i1 %.r16.1, label %.L50, label %.L51
 .L50:
-  %.r50.0 = load i64, ptr %.s.i64.last
-  %.r50.1 = icmp ult i64 %.r50.0, 8
-  store i1 %.r50.1, ptr %.s.i1..c0.if
-  br label %.L51
-.L51:
-  %.r51.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r51.0, label %.L53, label %.L54
-.L53:
-  store i64 8, ptr %.s.i64..c0
-  br label %.L52
-.L54:
-  %.r54.0 = load i64, ptr %.s.i64.last
-  store i64 %.r54.0, ptr %.s.i64..c0
+  %.r50.0 = load i64, ptr %.s.i64.n
+  %.g50.q0 = icmp ugt i64 %.r50.0, %self.length
+  br i1 %.g50.q0, label %.trap, label %.go50.q0b
+.go50.q0b:
+  %.g50.q1 = icmp ugt i64 %.r50.0, %other.length
+  br i1 %.g50.q1, label %.trap, label %.go50.q1b
+.go50.q1b:
+  %.a50.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.a50.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v50 = call zeroext i1 @Wyve$Bytes_manySame_and_count_(ptr %.a50.0, ptr %.a50.1, i64 %.r50.0)
+  store i1 %.v50, ptr %.s.i1..c0
   br label %.L52
 .L52:
-  %.r52.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r52.0, ptr %.s.i64.most
+  %.r52.0 = load i1, ptr %.s.i1..c0
+  ret i1 %.r52.0
+.L51:
+  br label %.L49
+.L49:
+  %.r49.0 = load i64, ptr %.s.i64.n
+  %.g49.q0 = icmp ugt i64 %.r49.0, %self.length
+  br i1 %.g49.q0, label %.trap, label %.go49.q0b
+.go49.q0b:
+  %.g49.q1 = icmp ugt i64 %.r49.0, %other.length
+  br i1 %.g49.q1, label %.trap, label %.go49.q1b
+.go49.q1b:
+  %.a49.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.a49.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v49 = call preserve_mostcc zeroext i1 @Wyve$Bytes_same_and_count_(ptr %.a49.0, ptr %.a49.1, i64 %.r49.0)
+  store i1 %.v49, ptr %.s.i1..c0
+  br label %.L53
+.L53:
+  %.r53.0 = load i1, ptr %.s.i1..c0
+  ret i1 %.r53.0
+.L15:
+  br label %.L13
+.L13:
+  %.r13.0 = load i64, ptr %.s.i64.n
+  %.o13.1 = icmp ult i64 %.r13.0, 8
+  br i1 %.o13.1, label %.trap, label %.go13.1
+.go13.1:
+  %.r13.1 = sub nuw i64 %.r13.0, 8
+  store i64 %.r13.1, ptr %.s.i64.last
+  br label %.L54
+.L54:
+  %.r54.0 = load i64, ptr %.s.i64.last
+  %.r54.1 = icmp ult i64 %.r54.0, 8
+  store i1 %.r54.1, ptr %.s.i1..c0.if
   br label %.L55
 .L55:
-  %.r55.0 = load i64, ptr %.s.i64.self.length
-  %.g55.q0 = icmp ugt i64 %.r55.0, %self.length
-  br i1 %.g55.q0, label %.trap, label %.go55.q0b
-.go55.q0b:
-  %.a55.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v55 = call i64 @Wyve$String__eight(ptr %.a55.0, i64 %.r55.0)
-  store i64 %.v55, ptr %.s.i64..c0
+  %.r55.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r55.0, label %.L57, label %.L58
+.L57:
+  store i64 8, ptr %.s.i64..c0
+  br label %.L56
+.L58:
+  %.r58.0 = load i64, ptr %.s.i64.last
+  store i64 %.r58.0, ptr %.s.i64..c0
   br label %.L56
 .L56:
-  %.r56.0 = load i64, ptr %.s.i64.other.length
-  %.g56.q0 = icmp ugt i64 %.r56.0, %other.length
-  br i1 %.g56.q0, label %.trap, label %.go56.q0b
-.go56.q0b:
-  %.a56.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v56 = call i64 @Wyve$String__eight(ptr %.a56.0, i64 %.r56.0)
-  store i64 %.v56, ptr %.s.i64..c1
-  br label %.L57
-.L57:
-  %.r57.0 = load i64, ptr %.s.i64.self.length
-  %.r57.1 = load i64, ptr %.s.i64.n
-  %.r57.2 = load i64, ptr %.s.i64.most
-  %.o57.3 = icmp ult i64 %.r57.1, %.r57.2
-  br i1 %.o57.3, label %.trap, label %.go57.3
-.go57.3:
-  %.r57.3 = sub nuw i64 %.r57.1, %.r57.2
-  %.g57.q0 = icmp ugt i64 %.r57.0, %self.length
-  br i1 %.g57.q0, label %.trap, label %.go57.q0b
-.go57.q0b:
-  %.a57.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v57 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a57.0, i64 %.r57.0, i64 %.r57.3)
-  %.vp57 = extractvalue {ptr, i64} %.v57, 0
-  %.vn57 = extractvalue {ptr, i64} %.v57, 1
-  store ptr %.vp57, ptr %.ptr..c2.0.bytes
-  store i64 %.vn57, ptr %.len..c2.0.bytes
-  store i64 %.vn57, ptr %.s.i64..c2.0.bytes.length
-  br label %.L58
-.L58:
-  %.r58.0 = load i64, ptr %.s.i64..c2.0.bytes.length
-  %.d58.q0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z58.q0 = load i64, ptr %.len..c2.0.bytes
-  %.g58.q0 = icmp ugt i64 %.r58.0, %.z58.q0
-  br i1 %.g58.q0, label %.trap, label %.go58.q0b
-.go58.q0b:
-  %.d58.p0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z58.p0 = load i64, ptr %.len..c2.0.bytes
-  %.a58.0 = getelementptr inbounds i8, ptr %.d58.p0, i64 0
-  %.v58 = call i64 @Wyve$String__eight(ptr %.a58.0, i64 %.r58.0)
-  store i64 %.v58, ptr %.s.i64..c3
+  %.r56.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r56.0, ptr %.s.i64.most
   br label %.L59
 .L59:
-  %.r59.0 = load i64, ptr %.s.i64.other.length
-  %.r59.1 = load i64, ptr %.s.i64.n
-  %.r59.2 = load i64, ptr %.s.i64.most
-  %.o59.3 = icmp ult i64 %.r59.1, %.r59.2
-  br i1 %.o59.3, label %.trap, label %.go59.3
-.go59.3:
-  %.r59.3 = sub nuw i64 %.r59.1, %.r59.2
-  %.g59.q0 = icmp ugt i64 %.r59.0, %other.length
+  %.r59.0 = load i64, ptr %.s.i64.self.length
+  %.g59.q0 = icmp ugt i64 %.r59.0, %self.length
   br i1 %.g59.q0, label %.trap, label %.go59.q0b
 .go59.q0b:
-  %.a59.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v59 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a59.0, i64 %.r59.0, i64 %.r59.3)
-  %.vp59 = extractvalue {ptr, i64} %.v59, 0
-  %.vn59 = extractvalue {ptr, i64} %.v59, 1
-  store ptr %.vp59, ptr %.ptr..c4.0.bytes
-  store i64 %.vn59, ptr %.len..c4.0.bytes
-  store i64 %.vn59, ptr %.s.i64..c4.0.bytes.length
+  %.a59.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v59 = call i64 @Wyve$String__eight(ptr %.a59.0, i64 %.r59.0)
+  store i64 %.v59, ptr %.s.i64..c0
   br label %.L60
 .L60:
-  %.r60.0 = load i64, ptr %.s.i64..c4.0.bytes.length
-  %.d60.q0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z60.q0 = load i64, ptr %.len..c4.0.bytes
-  %.g60.q0 = icmp ugt i64 %.r60.0, %.z60.q0
+  %.r60.0 = load i64, ptr %.s.i64.other.length
+  %.g60.q0 = icmp ugt i64 %.r60.0, %other.length
   br i1 %.g60.q0, label %.trap, label %.go60.q0b
 .go60.q0b:
-  %.d60.p0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z60.p0 = load i64, ptr %.len..c4.0.bytes
-  %.a60.0 = getelementptr inbounds i8, ptr %.d60.p0, i64 0
+  %.a60.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
   %.v60 = call i64 @Wyve$String__eight(ptr %.a60.0, i64 %.r60.0)
-  store i64 %.v60, ptr %.s.i64..c5
+  store i64 %.v60, ptr %.s.i64..c1
   br label %.L61
 .L61:
   %.r61.0 = load i64, ptr %.s.i64.self.length
-  %.r61.1 = load i64, ptr %.s.i64.most
+  %.r61.1 = load i64, ptr %.s.i64.n
+  %.r61.2 = load i64, ptr %.s.i64.most
+  %.o61.3 = icmp ult i64 %.r61.1, %.r61.2
+  br i1 %.o61.3, label %.trap, label %.go61.3
+.go61.3:
+  %.r61.3 = sub nuw i64 %.r61.1, %.r61.2
   %.g61.q0 = icmp ugt i64 %.r61.0, %self.length
   br i1 %.g61.q0, label %.trap, label %.go61.q0b
 .go61.q0b:
   %.a61.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v61 = call {ptr, i64} @Wyve$String__substringToIndex_(ptr %.a61.0, i64 %.r61.0, i64 %.r61.1)
+  %.v61 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a61.0, i64 %.r61.0, i64 %.r61.3)
   %.vp61 = extractvalue {ptr, i64} %.v61, 0
   %.vn61 = extractvalue {ptr, i64} %.v61, 1
-  store ptr %.vp61, ptr %.ptr..c6.0.bytes
-  store i64 %.vn61, ptr %.len..c6.0.bytes
-  store i64 %.vn61, ptr %.s.i64..c6.0.bytes.length
+  store ptr %.vp61, ptr %.ptr..c2.0.bytes
+  store i64 %.vn61, ptr %.len..c2.0.bytes
+  store i64 %.vn61, ptr %.s.i64..c2.0.bytes.length
   br label %.L62
 .L62:
-  %.r62.0 = load i64, ptr %.s.i64..c6.0.bytes.length
-  %.r62.1 = load i64, ptr %.s.i64.most
-  %.o62.2 = icmp ult i64 %.r62.1, 8
-  br i1 %.o62.2, label %.trap, label %.go62.2
-.go62.2:
-  %.r62.2 = sub nuw i64 %.r62.1, 8
-  %.d62.q0 = load ptr, ptr %.ptr..c6.0.bytes
-  %.z62.q0 = load i64, ptr %.len..c6.0.bytes
+  %.r62.0 = load i64, ptr %.s.i64..c2.0.bytes.length
+  %.d62.q0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z62.q0 = load i64, ptr %.len..c2.0.bytes
   %.g62.q0 = icmp ugt i64 %.r62.0, %.z62.q0
   br i1 %.g62.q0, label %.trap, label %.go62.q0b
 .go62.q0b:
-  %.d62.p0 = load ptr, ptr %.ptr..c6.0.bytes
-  %.z62.p0 = load i64, ptr %.len..c6.0.bytes
+  %.d62.p0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z62.p0 = load i64, ptr %.len..c2.0.bytes
   %.a62.0 = getelementptr inbounds i8, ptr %.d62.p0, i64 0
-  %.v62 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a62.0, i64 %.r62.0, i64 %.r62.2)
-  %.vp62 = extractvalue {ptr, i64} %.v62, 0
-  %.vn62 = extractvalue {ptr, i64} %.v62, 1
-  store ptr %.vp62, ptr %.ptr..c7.0.bytes
-  store i64 %.vn62, ptr %.len..c7.0.bytes
-  store i64 %.vn62, ptr %.s.i64..c7.0.bytes.length
+  %.v62 = call i64 @Wyve$String__eight(ptr %.a62.0, i64 %.r62.0)
+  store i64 %.v62, ptr %.s.i64..c3
   br label %.L63
 .L63:
-  %.r63.0 = load i64, ptr %.s.i64..c7.0.bytes.length
-  %.d63.q0 = load ptr, ptr %.ptr..c7.0.bytes
-  %.z63.q0 = load i64, ptr %.len..c7.0.bytes
-  %.g63.q0 = icmp ugt i64 %.r63.0, %.z63.q0
+  %.r63.0 = load i64, ptr %.s.i64.other.length
+  %.r63.1 = load i64, ptr %.s.i64.n
+  %.r63.2 = load i64, ptr %.s.i64.most
+  %.o63.3 = icmp ult i64 %.r63.1, %.r63.2
+  br i1 %.o63.3, label %.trap, label %.go63.3
+.go63.3:
+  %.r63.3 = sub nuw i64 %.r63.1, %.r63.2
+  %.g63.q0 = icmp ugt i64 %.r63.0, %other.length
   br i1 %.g63.q0, label %.trap, label %.go63.q0b
 .go63.q0b:
-  %.d63.p0 = load ptr, ptr %.ptr..c7.0.bytes
-  %.z63.p0 = load i64, ptr %.len..c7.0.bytes
-  %.a63.0 = getelementptr inbounds i8, ptr %.d63.p0, i64 0
-  %.v63 = call i64 @Wyve$String__eight(ptr %.a63.0, i64 %.r63.0)
-  store i64 %.v63, ptr %.s.i64..c8
+  %.a63.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v63 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a63.0, i64 %.r63.0, i64 %.r63.3)
+  %.vp63 = extractvalue {ptr, i64} %.v63, 0
+  %.vn63 = extractvalue {ptr, i64} %.v63, 1
+  store ptr %.vp63, ptr %.ptr..c4.0.bytes
+  store i64 %.vn63, ptr %.len..c4.0.bytes
+  store i64 %.vn63, ptr %.s.i64..c4.0.bytes.length
   br label %.L64
 .L64:
-  %.r64.0 = load i64, ptr %.s.i64.other.length
-  %.r64.1 = load i64, ptr %.s.i64.most
-  %.g64.q0 = icmp ugt i64 %.r64.0, %other.length
+  %.r64.0 = load i64, ptr %.s.i64..c4.0.bytes.length
+  %.d64.q0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z64.q0 = load i64, ptr %.len..c4.0.bytes
+  %.g64.q0 = icmp ugt i64 %.r64.0, %.z64.q0
   br i1 %.g64.q0, label %.trap, label %.go64.q0b
 .go64.q0b:
-  %.a64.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v64 = call {ptr, i64} @Wyve$String__substringToIndex_(ptr %.a64.0, i64 %.r64.0, i64 %.r64.1)
-  %.vp64 = extractvalue {ptr, i64} %.v64, 0
-  %.vn64 = extractvalue {ptr, i64} %.v64, 1
-  store ptr %.vp64, ptr %.ptr..c9.0.bytes
-  store i64 %.vn64, ptr %.len..c9.0.bytes
-  store i64 %.vn64, ptr %.s.i64..c9.0.bytes.length
+  %.d64.p0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z64.p0 = load i64, ptr %.len..c4.0.bytes
+  %.a64.0 = getelementptr inbounds i8, ptr %.d64.p0, i64 0
+  %.v64 = call i64 @Wyve$String__eight(ptr %.a64.0, i64 %.r64.0)
+  store i64 %.v64, ptr %.s.i64..c5
   br label %.L65
 .L65:
-  %.r65.0 = load i64, ptr %.s.i64..c9.0.bytes.length
+  %.r65.0 = load i64, ptr %.s.i64.self.length
   %.r65.1 = load i64, ptr %.s.i64.most
-  %.o65.2 = icmp ult i64 %.r65.1, 8
-  br i1 %.o65.2, label %.trap, label %.go65.2
-.go65.2:
-  %.r65.2 = sub nuw i64 %.r65.1, 8
-  %.d65.q0 = load ptr, ptr %.ptr..c9.0.bytes
-  %.z65.q0 = load i64, ptr %.len..c9.0.bytes
-  %.g65.q0 = icmp ugt i64 %.r65.0, %.z65.q0
+  %.g65.q0 = icmp ugt i64 %.r65.0, %self.length
   br i1 %.g65.q0, label %.trap, label %.go65.q0b
 .go65.q0b:
-  %.d65.p0 = load ptr, ptr %.ptr..c9.0.bytes
-  %.z65.p0 = load i64, ptr %.len..c9.0.bytes
-  %.a65.0 = getelementptr inbounds i8, ptr %.d65.p0, i64 0
-  %.v65 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a65.0, i64 %.r65.0, i64 %.r65.2)
+  %.a65.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v65 = call {ptr, i64} @Wyve$String__substringToIndex_(ptr %.a65.0, i64 %.r65.0, i64 %.r65.1)
   %.vp65 = extractvalue {ptr, i64} %.v65, 0
   %.vn65 = extractvalue {ptr, i64} %.v65, 1
-  store ptr %.vp65, ptr %.ptr..c10.0.bytes
-  store i64 %.vn65, ptr %.len..c10.0.bytes
-  store i64 %.vn65, ptr %.s.i64..c10.0.bytes.length
+  store ptr %.vp65, ptr %.ptr..c6.0.bytes
+  store i64 %.vn65, ptr %.len..c6.0.bytes
+  store i64 %.vn65, ptr %.s.i64..c6.0.bytes.length
   br label %.L66
 .L66:
-  %.r66.0 = load i64, ptr %.s.i64..c10.0.bytes.length
-  %.d66.q0 = load ptr, ptr %.ptr..c10.0.bytes
-  %.z66.q0 = load i64, ptr %.len..c10.0.bytes
+  %.r66.0 = load i64, ptr %.s.i64..c6.0.bytes.length
+  %.r66.1 = load i64, ptr %.s.i64.most
+  %.o66.2 = icmp ult i64 %.r66.1, 8
+  br i1 %.o66.2, label %.trap, label %.go66.2
+.go66.2:
+  %.r66.2 = sub nuw i64 %.r66.1, 8
+  %.d66.q0 = load ptr, ptr %.ptr..c6.0.bytes
+  %.z66.q0 = load i64, ptr %.len..c6.0.bytes
   %.g66.q0 = icmp ugt i64 %.r66.0, %.z66.q0
   br i1 %.g66.q0, label %.trap, label %.go66.q0b
 .go66.q0b:
-  %.d66.p0 = load ptr, ptr %.ptr..c10.0.bytes
-  %.z66.p0 = load i64, ptr %.len..c10.0.bytes
+  %.d66.p0 = load ptr, ptr %.ptr..c6.0.bytes
+  %.z66.p0 = load i64, ptr %.len..c6.0.bytes
   %.a66.0 = getelementptr inbounds i8, ptr %.d66.p0, i64 0
-  %.v66 = call i64 @Wyve$String__eight(ptr %.a66.0, i64 %.r66.0)
-  store i64 %.v66, ptr %.s.i64..c11
+  %.v66 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a66.0, i64 %.r66.0, i64 %.r66.2)
+  %.vp66 = extractvalue {ptr, i64} %.v66, 0
+  %.vn66 = extractvalue {ptr, i64} %.v66, 1
+  store ptr %.vp66, ptr %.ptr..c7.0.bytes
+  store i64 %.vn66, ptr %.len..c7.0.bytes
+  store i64 %.vn66, ptr %.s.i64..c7.0.bytes.length
   br label %.L67
 .L67:
-  %.r67.0 = load i64, ptr %.s.i64.self.length
-  %.r67.1 = load i64, ptr %.s.i64.last
-  %.g67.q0 = icmp ugt i64 %.r67.0, %self.length
+  %.r67.0 = load i64, ptr %.s.i64..c7.0.bytes.length
+  %.d67.q0 = load ptr, ptr %.ptr..c7.0.bytes
+  %.z67.q0 = load i64, ptr %.len..c7.0.bytes
+  %.g67.q0 = icmp ugt i64 %.r67.0, %.z67.q0
   br i1 %.g67.q0, label %.trap, label %.go67.q0b
 .go67.q0b:
-  %.a67.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v67 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a67.0, i64 %.r67.0, i64 %.r67.1)
-  %.vp67 = extractvalue {ptr, i64} %.v67, 0
-  %.vn67 = extractvalue {ptr, i64} %.v67, 1
-  store ptr %.vp67, ptr %.ptr..c12.0.bytes
-  store i64 %.vn67, ptr %.len..c12.0.bytes
-  store i64 %.vn67, ptr %.s.i64..c12.0.bytes.length
+  %.d67.p0 = load ptr, ptr %.ptr..c7.0.bytes
+  %.z67.p0 = load i64, ptr %.len..c7.0.bytes
+  %.a67.0 = getelementptr inbounds i8, ptr %.d67.p0, i64 0
+  %.v67 = call i64 @Wyve$String__eight(ptr %.a67.0, i64 %.r67.0)
+  store i64 %.v67, ptr %.s.i64..c8
   br label %.L68
 .L68:
-  %.r68.0 = load i64, ptr %.s.i64..c12.0.bytes.length
-  %.d68.q0 = load ptr, ptr %.ptr..c12.0.bytes
-  %.z68.q0 = load i64, ptr %.len..c12.0.bytes
-  %.g68.q0 = icmp ugt i64 %.r68.0, %.z68.q0
+  %.r68.0 = load i64, ptr %.s.i64.other.length
+  %.r68.1 = load i64, ptr %.s.i64.most
+  %.g68.q0 = icmp ugt i64 %.r68.0, %other.length
   br i1 %.g68.q0, label %.trap, label %.go68.q0b
 .go68.q0b:
-  %.d68.p0 = load ptr, ptr %.ptr..c12.0.bytes
-  %.z68.p0 = load i64, ptr %.len..c12.0.bytes
-  %.a68.0 = getelementptr inbounds i8, ptr %.d68.p0, i64 0
-  %.v68 = call i64 @Wyve$String__eight(ptr %.a68.0, i64 %.r68.0)
-  store i64 %.v68, ptr %.s.i64..c13
+  %.a68.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v68 = call {ptr, i64} @Wyve$String__substringToIndex_(ptr %.a68.0, i64 %.r68.0, i64 %.r68.1)
+  %.vp68 = extractvalue {ptr, i64} %.v68, 0
+  %.vn68 = extractvalue {ptr, i64} %.v68, 1
+  store ptr %.vp68, ptr %.ptr..c9.0.bytes
+  store i64 %.vn68, ptr %.len..c9.0.bytes
+  store i64 %.vn68, ptr %.s.i64..c9.0.bytes.length
   br label %.L69
 .L69:
-  %.r69.0 = load i64, ptr %.s.i64.other.length
-  %.r69.1 = load i64, ptr %.s.i64.last
-  %.g69.q0 = icmp ugt i64 %.r69.0, %other.length
+  %.r69.0 = load i64, ptr %.s.i64..c9.0.bytes.length
+  %.r69.1 = load i64, ptr %.s.i64.most
+  %.o69.2 = icmp ult i64 %.r69.1, 8
+  br i1 %.o69.2, label %.trap, label %.go69.2
+.go69.2:
+  %.r69.2 = sub nuw i64 %.r69.1, 8
+  %.d69.q0 = load ptr, ptr %.ptr..c9.0.bytes
+  %.z69.q0 = load i64, ptr %.len..c9.0.bytes
+  %.g69.q0 = icmp ugt i64 %.r69.0, %.z69.q0
   br i1 %.g69.q0, label %.trap, label %.go69.q0b
 .go69.q0b:
-  %.a69.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v69 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a69.0, i64 %.r69.0, i64 %.r69.1)
+  %.d69.p0 = load ptr, ptr %.ptr..c9.0.bytes
+  %.z69.p0 = load i64, ptr %.len..c9.0.bytes
+  %.a69.0 = getelementptr inbounds i8, ptr %.d69.p0, i64 0
+  %.v69 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a69.0, i64 %.r69.0, i64 %.r69.2)
   %.vp69 = extractvalue {ptr, i64} %.v69, 0
   %.vn69 = extractvalue {ptr, i64} %.v69, 1
-  store ptr %.vp69, ptr %.ptr..c14.0.bytes
-  store i64 %.vn69, ptr %.len..c14.0.bytes
-  store i64 %.vn69, ptr %.s.i64..c14.0.bytes.length
+  store ptr %.vp69, ptr %.ptr..c10.0.bytes
+  store i64 %.vn69, ptr %.len..c10.0.bytes
+  store i64 %.vn69, ptr %.s.i64..c10.0.bytes.length
   br label %.L70
 .L70:
-  %.r70.0 = load i64, ptr %.s.i64..c14.0.bytes.length
-  %.d70.q0 = load ptr, ptr %.ptr..c14.0.bytes
-  %.z70.q0 = load i64, ptr %.len..c14.0.bytes
+  %.r70.0 = load i64, ptr %.s.i64..c10.0.bytes.length
+  %.d70.q0 = load ptr, ptr %.ptr..c10.0.bytes
+  %.z70.q0 = load i64, ptr %.len..c10.0.bytes
   %.g70.q0 = icmp ugt i64 %.r70.0, %.z70.q0
   br i1 %.g70.q0, label %.trap, label %.go70.q0b
 .go70.q0b:
-  %.d70.p0 = load ptr, ptr %.ptr..c14.0.bytes
-  %.z70.p0 = load i64, ptr %.len..c14.0.bytes
+  %.d70.p0 = load ptr, ptr %.ptr..c10.0.bytes
+  %.z70.p0 = load i64, ptr %.len..c10.0.bytes
   %.a70.0 = getelementptr inbounds i8, ptr %.d70.p0, i64 0
   %.v70 = call i64 @Wyve$String__eight(ptr %.a70.0, i64 %.r70.0)
-  store i64 %.v70, ptr %.s.i64..c15
+  store i64 %.v70, ptr %.s.i64..c11
   br label %.L71
 .L71:
-  %.r71.0 = load i64, ptr %.s.i64..c0
-  %.r71.1 = load i64, ptr %.s.i64..c1
-  %.r71.2 = xor i64 %.r71.0, %.r71.1
-  %.r71.3 = load i64, ptr %.s.i64..c3
-  %.r71.4 = load i64, ptr %.s.i64..c5
-  %.r71.5 = xor i64 %.r71.3, %.r71.4
-  %.r71.6 = or i64 %.r71.2, %.r71.5
-  %.r71.7 = load i64, ptr %.s.i64..c8
-  %.r71.8 = load i64, ptr %.s.i64..c11
-  %.r71.9 = xor i64 %.r71.7, %.r71.8
-  %.r71.10 = or i64 %.r71.6, %.r71.9
-  %.r71.11 = load i64, ptr %.s.i64..c13
-  %.r71.12 = load i64, ptr %.s.i64..c15
-  %.r71.13 = xor i64 %.r71.11, %.r71.12
-  %.r71.14 = or i64 %.r71.10, %.r71.13
-  %.r71.15 = icmp eq i64 %.r71.14, 0
-  ret i1 %.r71.15
+  %.r71.0 = load i64, ptr %.s.i64.self.length
+  %.r71.1 = load i64, ptr %.s.i64.last
+  %.g71.q0 = icmp ugt i64 %.r71.0, %self.length
+  br i1 %.g71.q0, label %.trap, label %.go71.q0b
+.go71.q0b:
+  %.a71.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v71 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a71.0, i64 %.r71.0, i64 %.r71.1)
+  %.vp71 = extractvalue {ptr, i64} %.v71, 0
+  %.vn71 = extractvalue {ptr, i64} %.v71, 1
+  store ptr %.vp71, ptr %.ptr..c12.0.bytes
+  store i64 %.vn71, ptr %.len..c12.0.bytes
+  store i64 %.vn71, ptr %.s.i64..c12.0.bytes.length
+  br label %.L72
+.L72:
+  %.r72.0 = load i64, ptr %.s.i64..c12.0.bytes.length
+  %.d72.q0 = load ptr, ptr %.ptr..c12.0.bytes
+  %.z72.q0 = load i64, ptr %.len..c12.0.bytes
+  %.g72.q0 = icmp ugt i64 %.r72.0, %.z72.q0
+  br i1 %.g72.q0, label %.trap, label %.go72.q0b
+.go72.q0b:
+  %.d72.p0 = load ptr, ptr %.ptr..c12.0.bytes
+  %.z72.p0 = load i64, ptr %.len..c12.0.bytes
+  %.a72.0 = getelementptr inbounds i8, ptr %.d72.p0, i64 0
+  %.v72 = call i64 @Wyve$String__eight(ptr %.a72.0, i64 %.r72.0)
+  store i64 %.v72, ptr %.s.i64..c13
+  br label %.L73
+.L73:
+  %.r73.0 = load i64, ptr %.s.i64.other.length
+  %.r73.1 = load i64, ptr %.s.i64.last
+  %.g73.q0 = icmp ugt i64 %.r73.0, %other.length
+  br i1 %.g73.q0, label %.trap, label %.go73.q0b
+.go73.q0b:
+  %.a73.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v73 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a73.0, i64 %.r73.0, i64 %.r73.1)
+  %.vp73 = extractvalue {ptr, i64} %.v73, 0
+  %.vn73 = extractvalue {ptr, i64} %.v73, 1
+  store ptr %.vp73, ptr %.ptr..c14.0.bytes
+  store i64 %.vn73, ptr %.len..c14.0.bytes
+  store i64 %.vn73, ptr %.s.i64..c14.0.bytes.length
+  br label %.L74
+.L74:
+  %.r74.0 = load i64, ptr %.s.i64..c14.0.bytes.length
+  %.d74.q0 = load ptr, ptr %.ptr..c14.0.bytes
+  %.z74.q0 = load i64, ptr %.len..c14.0.bytes
+  %.g74.q0 = icmp ugt i64 %.r74.0, %.z74.q0
+  br i1 %.g74.q0, label %.trap, label %.go74.q0b
+.go74.q0b:
+  %.d74.p0 = load ptr, ptr %.ptr..c14.0.bytes
+  %.z74.p0 = load i64, ptr %.len..c14.0.bytes
+  %.a74.0 = getelementptr inbounds i8, ptr %.d74.p0, i64 0
+  %.v74 = call i64 @Wyve$String__eight(ptr %.a74.0, i64 %.r74.0)
+  store i64 %.v74, ptr %.s.i64..c15
+  br label %.L75
+.L75:
+  %.r75.0 = load i64, ptr %.s.i64..c0
+  %.r75.1 = load i64, ptr %.s.i64..c1
+  %.r75.2 = xor i64 %.r75.0, %.r75.1
+  %.r75.3 = load i64, ptr %.s.i64..c3
+  %.r75.4 = load i64, ptr %.s.i64..c5
+  %.r75.5 = xor i64 %.r75.3, %.r75.4
+  %.r75.6 = or i64 %.r75.2, %.r75.5
+  %.r75.7 = load i64, ptr %.s.i64..c8
+  %.r75.8 = load i64, ptr %.s.i64..c11
+  %.r75.9 = xor i64 %.r75.7, %.r75.8
+  %.r75.10 = or i64 %.r75.6, %.r75.9
+  %.r75.11 = load i64, ptr %.s.i64..c13
+  %.r75.12 = load i64, ptr %.s.i64..c15
+  %.r75.13 = xor i64 %.r75.11, %.r75.12
+  %.r75.14 = or i64 %.r75.10, %.r75.13
+  %.r75.15 = icmp eq i64 %.r75.14, 0
+  ret i1 %.r75.15
 .L8:
   br label %.L6
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.n
   %.r6.1 = icmp uge i64 %.r6.0, 8
-  br i1 %.r6.1, label %.L73, label %.L74
-.L73:
-  %.r73.0 = load i64, ptr %.s.i64.self.length
-  %.g73.q0 = icmp ugt i64 %.r73.0, %self.length
-  br i1 %.g73.q0, label %.trap, label %.go73.q0b
-.go73.q0b:
-  %.a73.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v73 = call i64 @Wyve$String__eight(ptr %.a73.0, i64 %.r73.0)
-  store i64 %.v73, ptr %.s.i64..c0
-  br label %.L75
-.L75:
-  %.r75.0 = load i64, ptr %.s.i64.other.length
-  %.g75.q0 = icmp ugt i64 %.r75.0, %other.length
-  br i1 %.g75.q0, label %.trap, label %.go75.q0b
-.go75.q0b:
-  %.a75.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v75 = call i64 @Wyve$String__eight(ptr %.a75.0, i64 %.r75.0)
-  store i64 %.v75, ptr %.s.i64..c1
-  br label %.L76
-.L76:
-  %.r76.0 = load i64, ptr %.s.i64.self.length
-  %.r76.1 = load i64, ptr %.s.i64.n
-  %.o76.2 = icmp ult i64 %.r76.1, 8
-  br i1 %.o76.2, label %.trap, label %.go76.2
-.go76.2:
-  %.r76.2 = sub nuw i64 %.r76.1, 8
-  %.g76.q0 = icmp ugt i64 %.r76.0, %self.length
-  br i1 %.g76.q0, label %.trap, label %.go76.q0b
-.go76.q0b:
-  %.a76.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v76 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a76.0, i64 %.r76.0, i64 %.r76.2)
-  %.vp76 = extractvalue {ptr, i64} %.v76, 0
-  %.vn76 = extractvalue {ptr, i64} %.v76, 1
-  store ptr %.vp76, ptr %.ptr..c2.0.bytes
-  store i64 %.vn76, ptr %.len..c2.0.bytes
-  store i64 %.vn76, ptr %.s.i64..c2.0.bytes.length
-  br label %.L77
+  br i1 %.r6.1, label %.L77, label %.L78
 .L77:
-  %.r77.0 = load i64, ptr %.s.i64..c2.0.bytes.length
-  %.d77.q0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z77.q0 = load i64, ptr %.len..c2.0.bytes
-  %.g77.q0 = icmp ugt i64 %.r77.0, %.z77.q0
+  %.r77.0 = load i64, ptr %.s.i64.self.length
+  %.g77.q0 = icmp ugt i64 %.r77.0, %self.length
   br i1 %.g77.q0, label %.trap, label %.go77.q0b
 .go77.q0b:
-  %.d77.p0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z77.p0 = load i64, ptr %.len..c2.0.bytes
-  %.a77.0 = getelementptr inbounds i8, ptr %.d77.p0, i64 0
+  %.a77.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
   %.v77 = call i64 @Wyve$String__eight(ptr %.a77.0, i64 %.r77.0)
-  store i64 %.v77, ptr %.s.i64..c3
-  br label %.L78
-.L78:
-  %.r78.0 = load i64, ptr %.s.i64.other.length
-  %.r78.1 = load i64, ptr %.s.i64.n
-  %.o78.2 = icmp ult i64 %.r78.1, 8
-  br i1 %.o78.2, label %.trap, label %.go78.2
-.go78.2:
-  %.r78.2 = sub nuw i64 %.r78.1, 8
-  %.g78.q0 = icmp ugt i64 %.r78.0, %other.length
-  br i1 %.g78.q0, label %.trap, label %.go78.q0b
-.go78.q0b:
-  %.a78.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v78 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a78.0, i64 %.r78.0, i64 %.r78.2)
-  %.vp78 = extractvalue {ptr, i64} %.v78, 0
-  %.vn78 = extractvalue {ptr, i64} %.v78, 1
-  store ptr %.vp78, ptr %.ptr..c4.0.bytes
-  store i64 %.vn78, ptr %.len..c4.0.bytes
-  store i64 %.vn78, ptr %.s.i64..c4.0.bytes.length
+  store i64 %.v77, ptr %.s.i64..c0
   br label %.L79
 .L79:
-  %.r79.0 = load i64, ptr %.s.i64..c4.0.bytes.length
-  %.d79.q0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z79.q0 = load i64, ptr %.len..c4.0.bytes
-  %.g79.q0 = icmp ugt i64 %.r79.0, %.z79.q0
+  %.r79.0 = load i64, ptr %.s.i64.other.length
+  %.g79.q0 = icmp ugt i64 %.r79.0, %other.length
   br i1 %.g79.q0, label %.trap, label %.go79.q0b
 .go79.q0b:
-  %.d79.p0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z79.p0 = load i64, ptr %.len..c4.0.bytes
-  %.a79.0 = getelementptr inbounds i8, ptr %.d79.p0, i64 0
+  %.a79.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
   %.v79 = call i64 @Wyve$String__eight(ptr %.a79.0, i64 %.r79.0)
-  store i64 %.v79, ptr %.s.i64..c5
+  store i64 %.v79, ptr %.s.i64..c1
   br label %.L80
 .L80:
-  %.r80.0 = load i64, ptr %.s.i64..c0
-  %.r80.1 = load i64, ptr %.s.i64..c1
-  %.r80.2 = xor i64 %.r80.0, %.r80.1
-  %.r80.3 = load i64, ptr %.s.i64..c3
-  %.r80.4 = load i64, ptr %.s.i64..c5
-  %.r80.5 = xor i64 %.r80.3, %.r80.4
-  %.r80.6 = or i64 %.r80.2, %.r80.5
-  %.r80.7 = icmp eq i64 %.r80.6, 0
-  ret i1 %.r80.7
-.L74:
-  br label %.L72
-.L72:
-  %.r72.0 = load i64, ptr %.s.i64.n
-  %.r72.1 = icmp uge i64 %.r72.0, 4
-  br i1 %.r72.1, label %.L82, label %.L83
+  %.r80.0 = load i64, ptr %.s.i64.self.length
+  %.r80.1 = load i64, ptr %.s.i64.n
+  %.o80.2 = icmp ult i64 %.r80.1, 8
+  br i1 %.o80.2, label %.trap, label %.go80.2
+.go80.2:
+  %.r80.2 = sub nuw i64 %.r80.1, 8
+  %.g80.q0 = icmp ugt i64 %.r80.0, %self.length
+  br i1 %.g80.q0, label %.trap, label %.go80.q0b
+.go80.q0b:
+  %.a80.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v80 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a80.0, i64 %.r80.0, i64 %.r80.2)
+  %.vp80 = extractvalue {ptr, i64} %.v80, 0
+  %.vn80 = extractvalue {ptr, i64} %.v80, 1
+  store ptr %.vp80, ptr %.ptr..c2.0.bytes
+  store i64 %.vn80, ptr %.len..c2.0.bytes
+  store i64 %.vn80, ptr %.s.i64..c2.0.bytes.length
+  br label %.L81
+.L81:
+  %.r81.0 = load i64, ptr %.s.i64..c2.0.bytes.length
+  %.d81.q0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z81.q0 = load i64, ptr %.len..c2.0.bytes
+  %.g81.q0 = icmp ugt i64 %.r81.0, %.z81.q0
+  br i1 %.g81.q0, label %.trap, label %.go81.q0b
+.go81.q0b:
+  %.d81.p0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z81.p0 = load i64, ptr %.len..c2.0.bytes
+  %.a81.0 = getelementptr inbounds i8, ptr %.d81.p0, i64 0
+  %.v81 = call i64 @Wyve$String__eight(ptr %.a81.0, i64 %.r81.0)
+  store i64 %.v81, ptr %.s.i64..c3
+  br label %.L82
 .L82:
-  %.r82.0 = load i64, ptr %.s.i64.self.length
-  %.g82.q0 = icmp ugt i64 %.r82.0, %self.length
+  %.r82.0 = load i64, ptr %.s.i64.other.length
+  %.r82.1 = load i64, ptr %.s.i64.n
+  %.o82.2 = icmp ult i64 %.r82.1, 8
+  br i1 %.o82.2, label %.trap, label %.go82.2
+.go82.2:
+  %.r82.2 = sub nuw i64 %.r82.1, 8
+  %.g82.q0 = icmp ugt i64 %.r82.0, %other.length
   br i1 %.g82.q0, label %.trap, label %.go82.q0b
 .go82.q0b:
-  %.a82.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v82 = call i64 @Wyve$String__fourInOrder(ptr %.a82.0, i64 %.r82.0)
-  store i64 %.v82, ptr %.s.i64..c0
+  %.a82.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v82 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a82.0, i64 %.r82.0, i64 %.r82.2)
+  %.vp82 = extractvalue {ptr, i64} %.v82, 0
+  %.vn82 = extractvalue {ptr, i64} %.v82, 1
+  store ptr %.vp82, ptr %.ptr..c4.0.bytes
+  store i64 %.vn82, ptr %.len..c4.0.bytes
+  store i64 %.vn82, ptr %.s.i64..c4.0.bytes.length
+  br label %.L83
+.L83:
+  %.r83.0 = load i64, ptr %.s.i64..c4.0.bytes.length
+  %.d83.q0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z83.q0 = load i64, ptr %.len..c4.0.bytes
+  %.g83.q0 = icmp ugt i64 %.r83.0, %.z83.q0
+  br i1 %.g83.q0, label %.trap, label %.go83.q0b
+.go83.q0b:
+  %.d83.p0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z83.p0 = load i64, ptr %.len..c4.0.bytes
+  %.a83.0 = getelementptr inbounds i8, ptr %.d83.p0, i64 0
+  %.v83 = call i64 @Wyve$String__eight(ptr %.a83.0, i64 %.r83.0)
+  store i64 %.v83, ptr %.s.i64..c5
   br label %.L84
 .L84:
-  %.r84.0 = load i64, ptr %.s.i64.other.length
-  %.g84.q0 = icmp ugt i64 %.r84.0, %other.length
-  br i1 %.g84.q0, label %.trap, label %.go84.q0b
-.go84.q0b:
-  %.a84.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v84 = call i64 @Wyve$String__fourInOrder(ptr %.a84.0, i64 %.r84.0)
-  store i64 %.v84, ptr %.s.i64..c1
+  %.r84.0 = load i64, ptr %.s.i64..c0
+  %.r84.1 = load i64, ptr %.s.i64..c1
+  %.r84.2 = xor i64 %.r84.0, %.r84.1
+  %.r84.3 = load i64, ptr %.s.i64..c3
+  %.r84.4 = load i64, ptr %.s.i64..c5
+  %.r84.5 = xor i64 %.r84.3, %.r84.4
+  %.r84.6 = or i64 %.r84.2, %.r84.5
+  %.r84.7 = icmp eq i64 %.r84.6, 0
+  ret i1 %.r84.7
+.L78:
+  br label %.L76
+.L76:
+  %.r76.0 = load i64, ptr %.s.i64.n
+  %.r76.1 = icmp uge i64 %.r76.0, 4
+  br i1 %.r76.1, label %.L86, label %.L87
+.L86:
+  %.r86.0 = load i64, ptr %.s.i64.self.length
+  %.g86.q0 = icmp ugt i64 %.r86.0, %self.length
+  br i1 %.g86.q0, label %.trap, label %.go86.q0b
+.go86.q0b:
+  %.a86.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v86 = call i64 @Wyve$String__fourInOrder(ptr %.a86.0, i64 %.r86.0)
+  store i64 %.v86, ptr %.s.i64..c0
+  br label %.L88
+.L88:
+  %.r88.0 = load i64, ptr %.s.i64.other.length
+  %.g88.q0 = icmp ugt i64 %.r88.0, %other.length
+  br i1 %.g88.q0, label %.trap, label %.go88.q0b
+.go88.q0b:
+  %.a88.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v88 = call i64 @Wyve$String__fourInOrder(ptr %.a88.0, i64 %.r88.0)
+  store i64 %.v88, ptr %.s.i64..c1
+  br label %.L89
+.L89:
+  %.r89.0 = load i64, ptr %.s.i64.self.length
+  %.r89.1 = load i64, ptr %.s.i64.n
+  %.o89.2 = icmp ult i64 %.r89.1, 4
+  br i1 %.o89.2, label %.trap, label %.go89.2
+.go89.2:
+  %.r89.2 = sub nuw i64 %.r89.1, 4
+  %.g89.q0 = icmp ugt i64 %.r89.0, %self.length
+  br i1 %.g89.q0, label %.trap, label %.go89.q0b
+.go89.q0b:
+  %.a89.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
+  %.v89 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a89.0, i64 %.r89.0, i64 %.r89.2)
+  %.vp89 = extractvalue {ptr, i64} %.v89, 0
+  %.vn89 = extractvalue {ptr, i64} %.v89, 1
+  store ptr %.vp89, ptr %.ptr..c2.0.bytes
+  store i64 %.vn89, ptr %.len..c2.0.bytes
+  store i64 %.vn89, ptr %.s.i64..c2.0.bytes.length
+  br label %.L90
+.L90:
+  %.r90.0 = load i64, ptr %.s.i64..c2.0.bytes.length
+  %.d90.q0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z90.q0 = load i64, ptr %.len..c2.0.bytes
+  %.g90.q0 = icmp ugt i64 %.r90.0, %.z90.q0
+  br i1 %.g90.q0, label %.trap, label %.go90.q0b
+.go90.q0b:
+  %.d90.p0 = load ptr, ptr %.ptr..c2.0.bytes
+  %.z90.p0 = load i64, ptr %.len..c2.0.bytes
+  %.a90.0 = getelementptr inbounds i8, ptr %.d90.p0, i64 0
+  %.v90 = call i64 @Wyve$String__fourInOrder(ptr %.a90.0, i64 %.r90.0)
+  store i64 %.v90, ptr %.s.i64..c3
+  br label %.L91
+.L91:
+  %.r91.0 = load i64, ptr %.s.i64.other.length
+  %.r91.1 = load i64, ptr %.s.i64.n
+  %.o91.2 = icmp ult i64 %.r91.1, 4
+  br i1 %.o91.2, label %.trap, label %.go91.2
+.go91.2:
+  %.r91.2 = sub nuw i64 %.r91.1, 4
+  %.g91.q0 = icmp ugt i64 %.r91.0, %other.length
+  br i1 %.g91.q0, label %.trap, label %.go91.q0b
+.go91.q0b:
+  %.a91.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v91 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a91.0, i64 %.r91.0, i64 %.r91.2)
+  %.vp91 = extractvalue {ptr, i64} %.v91, 0
+  %.vn91 = extractvalue {ptr, i64} %.v91, 1
+  store ptr %.vp91, ptr %.ptr..c4.0.bytes
+  store i64 %.vn91, ptr %.len..c4.0.bytes
+  store i64 %.vn91, ptr %.s.i64..c4.0.bytes.length
+  br label %.L92
+.L92:
+  %.r92.0 = load i64, ptr %.s.i64..c4.0.bytes.length
+  %.d92.q0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z92.q0 = load i64, ptr %.len..c4.0.bytes
+  %.g92.q0 = icmp ugt i64 %.r92.0, %.z92.q0
+  br i1 %.g92.q0, label %.trap, label %.go92.q0b
+.go92.q0b:
+  %.d92.p0 = load ptr, ptr %.ptr..c4.0.bytes
+  %.z92.p0 = load i64, ptr %.len..c4.0.bytes
+  %.a92.0 = getelementptr inbounds i8, ptr %.d92.p0, i64 0
+  %.v92 = call i64 @Wyve$String__fourInOrder(ptr %.a92.0, i64 %.r92.0)
+  store i64 %.v92, ptr %.s.i64..c5
+  br label %.L93
+.L93:
+  %.r93.0 = load i64, ptr %.s.i64..c0
+  %.r93.1 = load i64, ptr %.s.i64..c1
+  %.r93.2 = xor i64 %.r93.0, %.r93.1
+  %.r93.3 = load i64, ptr %.s.i64..c3
+  %.r93.4 = load i64, ptr %.s.i64..c5
+  %.r93.5 = xor i64 %.r93.3, %.r93.4
+  %.r93.6 = or i64 %.r93.2, %.r93.5
+  %.r93.7 = icmp eq i64 %.r93.6, 0
+  ret i1 %.r93.7
+.L87:
   br label %.L85
 .L85:
-  %.r85.0 = load i64, ptr %.s.i64.self.length
-  %.r85.1 = load i64, ptr %.s.i64.n
-  %.o85.2 = icmp ult i64 %.r85.1, 4
-  br i1 %.o85.2, label %.trap, label %.go85.2
-.go85.2:
-  %.r85.2 = sub nuw i64 %.r85.1, 4
+  %.r85.0 = load i64, ptr %.s.i64.n
   %.g85.q0 = icmp ugt i64 %.r85.0, %self.length
   br i1 %.g85.q0, label %.trap, label %.go85.q0b
 .go85.q0b:
+  %.g85.q1 = icmp ugt i64 %.r85.0, %other.length
+  br i1 %.g85.q1, label %.trap, label %.go85.q1b
+.go85.q1b:
   %.a85.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.v85 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a85.0, i64 %.r85.0, i64 %.r85.2)
-  %.vp85 = extractvalue {ptr, i64} %.v85, 0
-  %.vn85 = extractvalue {ptr, i64} %.v85, 1
-  store ptr %.vp85, ptr %.ptr..c2.0.bytes
-  store i64 %.vn85, ptr %.len..c2.0.bytes
-  store i64 %.vn85, ptr %.s.i64..c2.0.bytes.length
-  br label %.L86
-.L86:
-  %.r86.0 = load i64, ptr %.s.i64..c2.0.bytes.length
-  %.d86.q0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z86.q0 = load i64, ptr %.len..c2.0.bytes
-  %.g86.q0 = icmp ugt i64 %.r86.0, %.z86.q0
-  br i1 %.g86.q0, label %.trap, label %.go86.q0b
-.go86.q0b:
-  %.d86.p0 = load ptr, ptr %.ptr..c2.0.bytes
-  %.z86.p0 = load i64, ptr %.len..c2.0.bytes
-  %.a86.0 = getelementptr inbounds i8, ptr %.d86.p0, i64 0
-  %.v86 = call i64 @Wyve$String__fourInOrder(ptr %.a86.0, i64 %.r86.0)
-  store i64 %.v86, ptr %.s.i64..c3
-  br label %.L87
-.L87:
-  %.r87.0 = load i64, ptr %.s.i64.other.length
-  %.r87.1 = load i64, ptr %.s.i64.n
-  %.o87.2 = icmp ult i64 %.r87.1, 4
-  br i1 %.o87.2, label %.trap, label %.go87.2
-.go87.2:
-  %.r87.2 = sub nuw i64 %.r87.1, 4
-  %.g87.q0 = icmp ugt i64 %.r87.0, %other.length
-  br i1 %.g87.q0, label %.trap, label %.go87.q0b
-.go87.q0b:
-  %.a87.0 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v87 = call {ptr, i64} @Wyve$String__substringFromIndex_(ptr %.a87.0, i64 %.r87.0, i64 %.r87.2)
-  %.vp87 = extractvalue {ptr, i64} %.v87, 0
-  %.vn87 = extractvalue {ptr, i64} %.v87, 1
-  store ptr %.vp87, ptr %.ptr..c4.0.bytes
-  store i64 %.vn87, ptr %.len..c4.0.bytes
-  store i64 %.vn87, ptr %.s.i64..c4.0.bytes.length
-  br label %.L88
-.L88:
-  %.r88.0 = load i64, ptr %.s.i64..c4.0.bytes.length
-  %.d88.q0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z88.q0 = load i64, ptr %.len..c4.0.bytes
-  %.g88.q0 = icmp ugt i64 %.r88.0, %.z88.q0
-  br i1 %.g88.q0, label %.trap, label %.go88.q0b
-.go88.q0b:
-  %.d88.p0 = load ptr, ptr %.ptr..c4.0.bytes
-  %.z88.p0 = load i64, ptr %.len..c4.0.bytes
-  %.a88.0 = getelementptr inbounds i8, ptr %.d88.p0, i64 0
-  %.v88 = call i64 @Wyve$String__fourInOrder(ptr %.a88.0, i64 %.r88.0)
-  store i64 %.v88, ptr %.s.i64..c5
-  br label %.L89
-.L89:
-  %.r89.0 = load i64, ptr %.s.i64..c0
-  %.r89.1 = load i64, ptr %.s.i64..c1
-  %.r89.2 = xor i64 %.r89.0, %.r89.1
-  %.r89.3 = load i64, ptr %.s.i64..c3
-  %.r89.4 = load i64, ptr %.s.i64..c5
-  %.r89.5 = xor i64 %.r89.3, %.r89.4
-  %.r89.6 = or i64 %.r89.2, %.r89.5
-  %.r89.7 = icmp eq i64 %.r89.6, 0
-  ret i1 %.r89.7
-.L83:
-  br label %.L81
-.L81:
-  %.r81.0 = load i64, ptr %.s.i64.n
-  %.g81.q0 = icmp ugt i64 %.r81.0, %self.length
-  br i1 %.g81.q0, label %.trap, label %.go81.q0b
-.go81.q0b:
-  %.g81.q1 = icmp ugt i64 %.r81.0, %other.length
-  br i1 %.g81.q1, label %.trap, label %.go81.q1b
-.go81.q1b:
-  %.a81.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
-  %.a81.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v81 = call preserve_mostcc zeroext i1 @Wyve$Bytes_same_and_count_(ptr %.a81.0, ptr %.a81.1, i64 %.r81.0)
-  store i1 %.v81, ptr %.s.i1..c0
-  br label %.L90
-.L90:
-  %.r90.0 = load i1, ptr %.s.i1..c0
-  ret i1 %.r90.0
+  %.a85.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
+  %.v85 = call preserve_mostcc zeroext i1 @Wyve$Bytes_same_and_count_(ptr %.a85.0, ptr %.a85.1, i64 %.r85.0)
+  store i1 %.v85, ptr %.s.i1..c0
+  br label %.L94
+.L94:
+  %.r94.0 = load i1, ptr %.s.i1..c0
+  ret i1 %.r94.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -2647,6 +2715,7 @@ define weak_odr hidden i64 @Wyve$String__fourInOrder(ptr %self.bytes, i64 %self.
 
 declare void @llvm.trap()
 declare void @llvm.assume(i1)
+declare i64 @llvm.umax.i64(i64, i64)
 declare i32 @llvm.bswap.i32(i32)
 declare i64 @llvm.cttz.i64(i64, i1 immarg)
 
