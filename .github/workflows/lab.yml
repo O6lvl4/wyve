@@ -13,4 +13,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
-          clang -O2 -w chk.c -o chk && ./chk; clang -O3 -w v.c -o v; for i in 1 2 3; do ./v; done; (sudo apt-get install -y -qq clang-19 >/dev/null 2>&1 && clang-19 -O3 -w v.c -o v9 && for i in 1 2; do ./v9 | sed "s/^row /row k19-/"; done) || echo "note no clang 19"
+          for c in clang clang-19; do command -v $c >/dev/null || sudo apt-get install -y -qq $c >/dev/null 2>&1; $c -O3 -w -Wno-override-module -x ir t.ll -c -o t.o; $c -O1 -w -fsanitize=address chk.c t.o -o chk && ./chk; $c -O3 -w v.c t.o -o v; for i in 1 2 3; do ./v | sed "s/^row /row $c-/"; done; done

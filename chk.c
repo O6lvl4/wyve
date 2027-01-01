@@ -73,8 +73,8 @@ NI int full(const char*a,const char*b,U n){if(n<=16)return few(a,b,n);U x=ld(a),
  if(n<=32){x=ld(a+n-16);y=ld(b+n-16);p=ld(a+n-8);q=ld(b+n-8);int e=x==y;return ord(e?p:x,e?q:y);}
  if(n<=64)return upto64(a,b,n);return many(a,b,n);}
 // ... and with a jump where C has one
-NI int jump(const char*a,const char*b,U n){if(n<=16){if(n>=8){U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);return ord(ld(a+n-8),ld(b+n-8));}return few(a,b,n);}U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);x=ld(a+8),y=ld(b+8);if(x!=y)return ord(x,y);
+int wyve_order(const char*,const char*,U);NI int jump_(const char*a,const char*b,U n){if(n<=16){if(n>=8){U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);return ord(ld(a+n-8),ld(b+n-8));}return few(a,b,n);}U x=ld(a),y=ld(b);if(x!=y)return ord(x,y);x=ld(a+8),y=ld(b+8);if(x!=y)return ord(x,y);
  if(n<=32){x=ld(a+n-16);y=ld(b+n-16);U p=ld(a+n-8),q=ld(b+n-8);int e=x==y;return ord(e?p:x,e?q:y);}
  if(n<=64)return upto64(a,b,n);return many(a,b,n);}
 NI int nowshort(const char*a,const char*b,U n){if(n>16)return vec(a,b,n,0);return few(a,b,n);}
-int main(void){long bad=0,all=0;for(U n=0;n<=380;n++)for(int k=-1;k<(int)n;k++)for(int h=0;h<4;h++){char*a=malloc(n?n:1),*b=malloc(n?n:1);memset(a,'x',n);memset(b,'x',n);if(k>=0){b[k]=h&1?200:3;if(h&2)for(U j=k+1;j<n;j++)b[j]=h&1?1:220;}int w=sys(a,b,n);all++;bad+=full(a,b,n)!=w;bad+=jump(a,b,n)!=w;free(a);free(b);}printf("row checked %ld wrong %ld\n",all,bad);return bad!=0;}
+int main(void){long bad=0,all=0;for(U n=0;n<=380;n++)for(int k=-1;k<(int)n;k++)for(int h=0;h<4;h++){char*a=malloc(n?n:1),*b=malloc(n?n:1);memset(a,'x',n);memset(b,'x',n);if(k>=0){b[k]=h&1?200:3;if(h&2)for(U j=k+1;j<n;j++)b[j]=h&1?1:220;}int w=sys(a,b,n);all++;bad+=full(a,b,n)!=w;bad+=wyve_order(a,b,n)!=w;free(a);free(b);}printf("row checked %ld wrong %ld\n",all,bad);return bad!=0;}
