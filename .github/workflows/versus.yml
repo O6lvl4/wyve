@@ -21,6 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          lscpu | grep -m1 'Model name'; mkdir -p "$RUNNER_TEMP/by"; [ "$(uname -m)" = x86_64 ] && a=x86_64 || a=arm64
-          curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-$a.tar.xz | tar -xJ -C "$RUNNER_TEMP/by"
-          "$(find "$RUNNER_TEMP/by" -name wyvec -type f)" exe bench/queue_short.wyv -o race; ./race; ./race
+          lscpu | grep -m1 'Model name'; cd bench/slots; [ "$(uname -m)" = x86_64 ] && a="-march=x86-64-v3" || a="-mcpu=native"
+          for f in 0 2; do clang -O3 $a -D_GNU_SOURCE -DFORM=$f -DCHECK grc.c -o h$f; clang -O3 $a -D_GNU_SOURCE -DFORM=$f grc.c -o n$f; done
+          for r in 1 2 3; do for f in h0 h2 n0 n2; do echo "@ $f $(./$f)"; done; done
