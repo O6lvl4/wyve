@@ -396,7 +396,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 + (String *)inPlace:(String *)symbol
 {
     for (String *w in @[@"Wyve$String__isEqualToString_", @"Wyve$String__compare_", @"Wyve$String__orderBefore_", @"Wyve$String__orderShort_", @"Wyve$String__orderOfFew_",
-                        @"Wyve$Bytes_manySame_and_count_", @"Wyve$Bytes_nearDifferenceOf_and_count_"]) { if ([symbol isEqualToString:w]) { return @"alwaysinline "; } }
+                        @"Wyve$Bytes_manySame_and_count_", @"Wyve$Bytes_fewSame_and_count_", @"Wyve$Bytes_nearDifferenceOf_and_count_"]) { if ([symbol isEqualToString:w]) { return @"alwaysinline "; } }
     for (String *w in @[@"Wyve$String__orderUneven_", @"Wyve$Bytes_same_and_count_", @"Wyve$Bytes_restSame_and_count_"]) { if ([symbol isEqualToString:w]) { return @"noinline "; } }
     // what is for large dictionaries alone would cost the small ones registers
     if ([symbol hasPrefix:@"Wyve$Numbers"] && [symbol containsString:@"_dropFar_"]) { return @"noinline "; }
@@ -782,7 +782,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.f%@ = icmp uge i64 %@, %@", tag, i, p.second]];
     [self line:[String stringWithFormat:@"%%.h%@ = icmp uge i64 %%.e%@, %@", tag, tag, p.second]];
     [self line:[String stringWithFormat:@"%@ = or i1 %%.f%@, %%.h%@", bad, tag, tag]]; [self guard:bad tag:tag];
-    String *at = [self address:@"i64" of:v.name from:p.first at:i]; [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
+    String *at = [self address:@"i32" of:v.name from:p.first at:i]; [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
     if (h.length > 0) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight(ptr %%.p%@, i64 %@)", d, tag, h]]; }
     else { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight_taken(ptr %%.p%@)", d, tag]]; }
 }
@@ -1837,6 +1837,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // on vectors, with the marks that the loop would have
     if (f.accel > 3 && [Matrix isScan:f] && ![Matrix isMarks:f]) {
         Scanned *u = [Scanned of:f by:self]; String *body = [u text]; String *rest = [u rest]; [s appendString:body]; [s appendString:@"}\n"]; [s appendString:rest]; return [s copy];
+    }
+    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_fewSame_and_count_"]) {
+        Scanned *u = [Scanned differenceBy:self]; String *body = [u fewSame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
     }
     if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
         Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];

@@ -1,0 +1,28 @@
+# a method of a struct that takes a block, beside one of the same name of another struct that takes none
+== begins
+@interface Runs : Struct
+@property int own;
+- (int)go:(int (^)(int))p;
+@end
+@implementation Runs
+- (int)go:(int (^)(int))p { return p(self.own); }
+@end
+@interface Adds : Struct
+@property int own;
+- (int)go:(int)p;
+@end
+@implementation Adds
+- (int)go:(int)p { self.own += p; return self.own; }
+@end
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    Runs r; r.own = 2; Adds a; a.own = 1; int w = 5; int (^v)(int) = ^(int x) { return x * 3 + w; };
+    Log(@"%d %d %d", [r go:v], [a go:4], [r go:^(int x) { return x + 1; }]); [a go:10];
+    MutableArray<Adds> *all = [MutableArray array]; [all addObject:a]; [all[0] go:5]; Log(@"%d %d", a.own, [all[0] go:0]);
+-- gives
+11 5 3
+15 20
