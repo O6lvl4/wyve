@@ -132,7 +132,7 @@
 @interface Loader : Object
 @property (strong) MutableArray<Source *> *files;
 @property (strong) MutableArray<Package *> *packages;
-/// The folder with what the compiler has in Wyve, `rattle/wyve/src/sources`
+/// The folder with what the compiler has in Wyve, `selfhost/sources`
 @property (copy) String *sources;
 /// Where fetched packages are kept, if there is such a place, and what `Package.lock` says of them
 @property (copy) String *store;
