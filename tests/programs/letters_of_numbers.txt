@@ -13,8 +13,12 @@ int main(void) { Byte b = 'a'; Log(@"%c", b + 1); return 0; }
 b
 == run stops a.wyv
 int main(void) { int k = 300; Log(@"%c", k); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void) { int k = -1; Log(@"%c", k); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
 == check 1 a.wyv
 int main(void) { Log(@"%c", 2.5); return 0; }
 -- gives
