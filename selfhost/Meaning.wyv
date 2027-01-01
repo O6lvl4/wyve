@@ -745,8 +745,8 @@ typedef enum { NothingBack, ValueBack, ArrayBack, ManyBack } BackKind;
             for (UInt64 j = 0; j < 8; j++) {
                 MemoryPlace l = [self spot:n.slot size:n.size at:[Cells add:from to:j]]; if (c.wrong) { return 0; }
                 if (![self.memory has:l]) { return [c trap]; }
-                UInt64 v = [self.memory at:l]; if ((v & 0xffffffff) != 0) { many += 1; }
-                if (v >> 32 == (h & 0xffffffff)) { out |= v & 0xffffffff; }
+                UInt64 v = [self.memory at:l]; if (v != 0) { many += 1; }
+                UInt64 far = (v ^ h) & 0xffffffff; if (far <= h >> 32) { out |= far; }
                 if (j == 7 && v == 0) { out |= 0x100000000; }
             }
             return n.b > 0 ? out : many;
