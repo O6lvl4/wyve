@@ -3,10 +3,11 @@
 //
 //     WYVEC=build/wyvec wyvec run tests/scripts/again.wyv -- [COUNT [SEED [ROUNDS [FOLDER]]]]
 //
-// Every fourth is of JSON (`MixedJSON.wyv`). What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen by `objc.wyv`.
+// Every fourth is of JSON (`MixedJSON.wyv`), and one of ten of tasks (`MixedTasks.wyv`). What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen by `objc.wyv`.
 
 #import "Mixed.wyv"
 #import "MixedKeys.wyv"
+#import "MixedTasks.wyv"
 #import "MixedJSON.wyv"
 #import "Rival.wyv"
 #import "../../selfhost/scripts/Shell.wyv"
@@ -44,7 +45,7 @@ const UInteger mostInCircles = 2000;
         UInteger end = [Again endOf:p]; [s appendFormat:@"said = [Sum of:said with:[String stringWithFormat:%@]]%@", [p substringToIndex:end], [p substringFromIndex:end + 1]];
     }
     String *t = [s stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:@"@interface Sum\n+ (UInt64)of:(UInt64)h with:(String *)s;\n+ (UInt64)go;\n@end\n@implementation Sum\n+ (UInt64)of:(UInt64)h with:(String *)s\n{\n    UInt64 n = h; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (UInt64)[s characterAtIndex:i] + 1) % 1000000007; } return n;\n}\n+ (UInt64)go\n{\n    UInt64 said = 7; {"];
-    t = [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} return said;\n}\n@end"];
+    t = [t stringByReplacingOccurrencesOfString:@"\n} return 0; }" withString:@"\n} return said;\n}\n@end"];
     if (isAlone) { t = [t stringByReplacingOccurrencesOfString:@"@autoreleasepool {" withString:@"{"]; }
     return [t stringByAppendingFormat:@"int main(void)\n{\n    UInt64 first = 0;\n    for (int i = 0; i < %zu; i++) { @autoreleasepool { UInt64 h = [Sum go]; if (i == 0) { first = h; } if (h != first) { Log(@\"round %%d says something else\", i); return 2; } } }\n    return 0;\n}\n", rounds];
 }
@@ -59,7 +60,8 @@ int main(void)
     // both ways to ask how much it took at most, in bytes on a Mac and in kilobytes on Linux
     String *timed = @"case $(uname) in Darwin) /usr/bin/time -l sh -c 'sh guard.sh 2000 120 ./a; echo $? > ends' 2> took; m=$(awk '/maximum resident/ { print int($1 / 1048576) }' took);; *) /usr/bin/time -f %M sh -c 'sh guard.sh 2000 120 ./a; echo $? > ends' 2> took; m=$(tail -1 took | awk '{ print int($1 / 1024) }');; esac";
     for (UInteger k = seed; k < seed + count; k++) { @autoreleasepool {
-        String *text = [Again rounds:rounds of:[Mixed side:YES of:[(k % 4 == 3 ? [MixedJSON program:k] : [MixedKeys program:k]) text]] alone:k / 6 % 2 == 0];
+        // those with tasks have rounds of their own, and look at themselves
+        String *text = k % 10 == 8 ? [[MixedTasks program:k] text] : [Again rounds:rounds of:[Mixed side:YES of:[(k % 4 == 3 ? [MixedJSON program:k] : [MixedKeys program:k]) text]] alone:k / 6 % 2 == 0];
         if (![text writeToFile:own]) { Log(@"%@ cannot be written", own); return 1; }
         if (![Shell run:[String stringWithFormat:@"%@ exe %@/a.wyv -o %@/a > /dev/null 2> %@/said", [Rival wyvec], at, at, at]]) {
             refused += 1; String *said = [Programs read:[folder stringByAppendingString:@"/said"]]; if (![said containsString:@"is not that of the protocol"]) { Log(@"seed %zu is refused: %@", k, said); } continue;

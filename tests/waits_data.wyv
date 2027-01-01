@@ -1,0 +1,49 @@
+// `Data` that goes to tasks and comes from them, by itself, in a struct and in a result.
+@interface Pack : Struct
+@property int number;
+@property Data *body;
+@property String *name;
+@property Data *more;
+@end
+@interface N
+@async
++ (Data *)make:(int)k count:(UInteger)n after:(double)t;
+@async
++ (Data *)twice:(Data *)d;
+@async
++ (Pack)pack:(int)k;
+@async
++ (Result<Data *> *)maybe:(int)k;
+@async
++ (Data *)deep:(int)k;
+@async
++ (UInteger)length:(Data *)d name:(String *)s;
+@async
++ (int)early:(int)k;
+@end
+@implementation N
++ (Data *)make:(int)k count:(UInteger)n after:(double)t
+{
+    MutableArray<Byte> *b = [MutableArray array]; for (UInteger i = 0; i < n; i++) { [b addObject:(Byte)((UInteger)k + i & 255)]; }
+    await [Async sleepForTimeInterval:t];
+    return [Data dataWithBytes:b length:b.count];
+}
++ (Data *)twice:(Data *)d { await [Async sleepForTimeInterval:0.002]; MutableArray<Byte> *b = [MutableArray array]; [b addObjectsFromArray:d.bytes]; [b addObjectsFromArray:d.bytes]; return [Data dataWithBytes:b length:b.count]; }
++ (Pack)pack:(int)k { auto a = [N make:k count:4 after:0.002]; auto b = [N make:k + 9 count:2 after:0.001]; return (Pack){.number = k, .body = await a, .name = [String stringWithFormat:@"p%d", k], .more = await b}; }
++ (Result<Data *> *)maybe:(int)k { await [Async sleepForTimeInterval:0.0]; if (k > 1) { return [Result error:NotReadable]; } return [Result value:await [N make:k count:3 after:0.0]]; }
++ (Data *)deep:(int)k { if (k == 0) { return await [N make:1 count:1 after:0.0]; } Data *d = await [N deep:k - 1]; return await [N twice:d]; }
++ (UInteger)length:(Data *)d name:(String *)s { await [Async sleepForTimeInterval:0.001]; return d.length * 10 + s.length; }
++ (int)early:(int)k { auto slow = [N make:k count:100000 after:1000.0]; if (k > 0) { return k; } return (int)(await slow).length; }
+@end
+int main(void)
+{
+    auto a = [N make:1 count:5 after:0.003]; auto b = [N make:200 count:100000 after:0.001];
+    Data *x = await b; Data *y = await a; Log(@"%@ %zu %@", [y hexString], x.length, [[x subdataWithRange:MakeRange(99990, 10)] hexString]);
+    MutableArray<Byte> *m = [MutableArray arrayWithLength:3]; m[0] = 7; auto t = [N twice:[Data dataWithBytes:m length:3]]; m[0] = 99; Log(@"%@", [(await t) hexString]);
+    Pack p = await [N pack:3]; auto q = [N pack:30]; Pack r = await q; Log(@"%d %@ %@ %@, %@ %@", p.number, [p.body hexString], p.name, [p.more hexString], [r.body hexString], [r.more hexString]);
+    Result<Data *> *g = await [N maybe:1]; if (!g.ok) { return 1; } Log(@"%@", [g.value hexString]); Result<Data *> *h = await [N maybe:2]; Log(@"%d %d", h.ok ? 1 : 0, h.error == NotReadable ? 1 : 0);
+    Log(@"%zu %zu %d", (await [N deep:12]).length, await [N length:x name:@"abc"], await [N early:4]);
+    Data *none = await [N make:0 count:0 after:0.0]; Log(@"%zu", none.length);
+    UInteger all = 0; for (int i = 0; i < 20000; i++) { @autoreleasepool { Data *d = await [N make:i count:50 after:0.0]; all += (UInteger)d.bytes[49]; } } Log(@"%zu", all);
+    return 0;
+}

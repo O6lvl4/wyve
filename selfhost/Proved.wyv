@@ -59,7 +59,7 @@
 - (void)value:(Val *)v
 {
     if (v.kind == LoadVal || v.kind == EightVal) {
-        [self.reads addObject:(NamePair){.first = v.name, .second = v.limit}]; [self.touches addObject:(Typed){.type = v.kind == LoadVal ? v.type : UInt64Number, .name = v.name, .level = 0}];
+        [self.reads addObject:(NamePair){.first = v.name, .second = v.limit}]; [self.touches addObject:(Typed){.type = v.kind == LoadVal ? v.type : UInt32Number, .name = v.name, .level = 0}];
     }
     for (Val *p in v.parts) { [self value:p]; }
 }

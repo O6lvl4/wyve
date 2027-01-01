@@ -246,32 +246,6 @@ int main(void) { Async<P> *q = [T f:1]; await q; return 0; }
 -- gives
 error: this gives an `Async<int> *`, and not an `Async<P> *`
   --> @/a.wyv:19
-== check 3 a.wyv
-+ (int)plain:(int)n;
-@end
-@implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)plain:(int)n { return n; }
-@end
-int main(void) { BOOL c = YES; if (c && await [T f:1] == 1) { } return 0; }
--- gives
-unsupported: `await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It
-  --> @/a.wyv:19
-== check 3 a.wyv
-+ (int)plain:(int)n;
-@end
-@implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)plain:(int)n { return n; }
-@end
-int main(void) { while (await [T f:1] == 1) { } return 0; }
--- gives
-unsupported: `await` in the condition of a loop: call it in the loop, and leave with `break`. It
-  --> @/a.wyv:19
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
@@ -364,7 +338,7 @@ error: only an `@async` method and `main` can start `+ f:`, as somebody has to w
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: returning anything but a number, a string or a struct of those from an `@async` method, as `+ s:`,
+unsupported: returning anything but a number, a string, `Data` or a struct of those from an `@async` method, as `+ s:`,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
@@ -380,7 +354,7 @@ unsupported: returning anything but a number, a string or a struct of those from
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: passing `n` to an `@async` method, other than a number, a string or a struct of numbers,
+unsupported: passing `n` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
@@ -430,3 +404,13 @@ int main(void) {  return 0; }
 -- gives
 unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method
   --> @/a.wyv:19
+== run 0 tests/waits_data.wyv
+-- gives
+0102030405 100000 5e5f6061626364656667
+070000070000
+3 03040506 p3 0c0d, 1e1f2021 2728
+010203
+0 1
+4096 1000003 4
+0
+2547984

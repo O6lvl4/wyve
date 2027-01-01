@@ -468,7 +468,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// The number that the system has for the file, or 0
 @property int file;
 @property BOOL failed;
-/// For x86, what came since the last function began: what is said of its width comes behind its name
+/// What came since the last function began: what is said of it comes behind its name, and what it takes of the stack comes first
 @property (copy) String *waiting;
 /// NO if it cannot be written
 - (BOOL)open:(String *)path;
@@ -476,23 +476,64 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// NO if something could not be written
 - (BOOL)close;
 - (void)write:(String *)text;
+- (void)function:(String *)text;
 /// `text` with what LLVM needs to touch each page. It does so only in functions whose frame is larger than one.
 + (String *)guarded:(String *)text;
+/// The function `f` with all that it takes of the stack in front of everything else it does. Behind a call it is not enough to be in the first block: where that is put
+/// in place, the block comes apart. LLVM then takes it for something whose size only shows as the program runs, and with `probe-stack` it moves the stack by
+/// that size as it is, and not by a multiple of 16. An Arm stops there.
++ (String *)takenFirst:(String *)f;
+/// The same for each function in `text`
++ (String *)allTakenFirst:(String *)text;
++ (UInteger)lineAfter:(UInteger)at in:(String *)text;
 @end
 @implementation Sheet
++ (UInteger)lineAfter:(UInteger)at in:(String *)text { UInteger end = [Around find:@"\n" in:text from:at]; return end < text.length ? end + 1 : text.length; }
++ (String *)takenFirst:(String *)f
+{
+    // where the first is that is neither a name of a block nor takes anything
+    UInteger head = [Sheet lineAfter:1 in:f], at = head;
+    while (at < f.length) {
+        UInteger next = [Sheet lineAfter:at in:f]; String *l = [f substringFrom:at length:next - at];
+        if (at == head && [l hasSuffix:@":\n"]) { head = next; } else if (![l hasPrefix:@"  %"] || ![l containsString:@" = alloca "]) { break; }
+        at = next;
+    }
+    // what comes behind the function may have these words in a string
+    UInteger over = [Around find:@"\n}" in:f from:head - 1], late = [Around find:@" = alloca " in:f from:at]; if (late >= over) { return f; }
+    MutableString *first = [MutableString string], *rest = [MutableString string]; UInteger from = at;
+    while (late < over) {
+        UInteger line = late; while (f[line - 1] != '\n') { line -= 1; }
+        UInteger next = [Sheet lineAfter:late in:f]; String *l = [f substringFrom:line length:next - line];
+        [rest appendString:[f substringFrom:from length:line - from]]; from = next;
+        // None has such a size so far. This is no text for LLVM, so the program is not built: the stack would not be kept at a multiple of 16
+        if ([l containsString:@", i64 %"] || [l containsString:@", i32 %"]) { [first appendString:@"  what is taken of the stack has a size that only shows as the program runs:\n"]; }
+        [first appendString:l]; late = [Around find:@" = alloca " in:f from:next];
+    }
+    [rest appendString:[f substringFromIndex:from]];
+    return [[f substringToIndex:head] stringByAppendingString:[first stringByAppendingString:[[f substringFrom:head length:at - head] stringByAppendingString:rest]]];
+}
++ (String *)allTakenFirst:(String *)text
+{
+    MutableString *s = [MutableString string]; UInteger at = [text hasPrefix:@"define "] ? 0 : [Around find:@"\ndefine " in:text from:0]; [s appendString:[text substringToIndex:at]];
+    while (at < text.length) {
+        UInteger next = [Around find:@"\ndefine " in:text from:at + 1]; [s appendString:[Sheet takenFirst:[text substringFrom:at length:next - at]]]; at = next;
+    }
+    return [s copy];
+}
 + (String *)guarded:(String *)text
 {
-    MutableString *s = [MutableString string]; UInteger at = 0, next = [text hasPrefix:@"define "] ? 0 : [Around find:@"\ndefine " in:text from:0];
-    while (next < text.length) {
-        UInteger end = [Around find:@"\n" in:text from:next + 1]; String *head = [text substringFrom:next length:end - next];
+    MutableString *s = [MutableString string]; UInteger at = [text hasPrefix:@"define "] ? 0 : [Around find:@"\ndefine " in:text from:0]; [s appendString:[text substringToIndex:at]];
+    while (at < text.length) {
+        UInteger next = [Around find:@"\ndefine " in:text from:at + 1]; String *f = [Sheet takenFirst:[text substringFrom:at length:next - at]];
+        UInteger end = [Around find:@"\n" in:f from:1]; String *head = [f substringToIndex:end];
         // what is put in place everywhere has no frame of its own
-        if (![head containsString:@" alwaysinline"]) {
+        if ([head containsString:@" alwaysinline"]) { [s appendString:f]; } else {
             UInteger word = [Around find:@" nounwind" in:head from:0], place = word < head.length ? word + 9 : [Around find:@" {" in:head from:0];
-            [s appendString:[text substringFrom:at length:next + place - at]]; [s appendString:@" \"probe-stack\"=\"inline-asm\""]; at = next + place;
+            [s appendString:[f substringToIndex:place]]; [s appendString:@" \"probe-stack\"=\"inline-asm\""]; [s appendString:[f substringFromIndex:place]];
         }
-        next = [Around find:@"\ndefine " in:text from:end];
+        at = next;
     }
-    [s appendString:[text substringFromIndex:at]]; return [s copy];
+    return [s copy];
 }
 - (BOOL)open:(String *)path { self.file = [SheetCalls create:path mode:420]; if (self.file < 0) { self.file = 0; self.failed = YES; return NO; } return YES; }
 - (void)write:(String *)given
@@ -501,14 +542,15 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if (self.file == 0) { [self.parts addObject:text]; return; }
     UInteger at = 0; while (at < text.length && !self.failed) { String *rest = at == 0 ? text : [text substringFromIndex:at]; Integer n = [SheetCalls file:self.file write:rest count:rest.length]; if (n <= 0) { self.failed = YES; } else { at += (UInteger)n; } }
 }
+- (void)function:(String *)text { [self write:self.isX86 ? [Around anyWidth:text] : text]; }
 - (void)put:(String *)text
 {
-    if (!self.isX86) { [self write:text]; return; }
+    if (!self.isX86 && !self.hasGuard) { [self write:text]; return; }
     String *all = [self.waiting stringByAppendingString:text]; UInteger at = 0; UInteger next = [Around find:@"\ndefine " in:all from:0]; if (next == 0) { next = [Around find:@"\ndefine " in:all from:1]; }
-    while (next < all.length) { [self write:[Around anyWidth:[all substringFrom:at length:next - at]]]; at = next; next = [Around find:@"\ndefine " in:all from:at + 1]; }
+    while (next < all.length) { [self function:[all substringFrom:at length:next - at]]; at = next; next = [Around find:@"\ndefine " in:all from:at + 1]; }
     self.waiting = [all substringFromIndex:at];
 }
-- (BOOL)close { if (self.waiting.length > 0) { [self write:[Around anyWidth:self.waiting]]; self.waiting = @""; } if (self.file > 0) { if ([SheetCalls close:self.file] != 0) { self.failed = YES; } self.file = 0; } return !self.failed; }
+- (BOOL)close { if (self.waiting.length > 0) { [self function:self.waiting]; self.waiting = @""; } if (self.file > 0) { if ([SheetCalls close:self.file] != 0) { self.failed = YES; } self.file = 0; } return !self.failed; }
 @end
 
 /// A text of the language's own for WebAssembly: how a file is to be opened is said by other numbers there, and there is no `dup`, with which the
@@ -534,6 +576,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL isMac;
 /// For WebAssembly, for a machine without a system, or for a Cortex-M, which is one of those
 @property BOOL isWasm;
+/// Is it to be small, also where that costs time?
+@property BOOL isSmallest;
 @property BOOL isBare;
 @property BOOL isThumb;
 /// A RISC-V with 64 bits, in the mode of a kernel
@@ -690,10 +734,14 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         String *t = [[self source:@"async.ll"] stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"];
         [self add:[t stringByReplacingOccurrencesOfString:@"FLUSH" withString:q.prints ? @"call void @wyve_out_flush()" : @""]];
     }
+    if ([self has:@"Wyve$Async_group"]) { [self add:[self source:@"async_group.ll"]]; }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
     if ([self hasAny:@"wyve_pool_"]) {
         BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL left = [self hasAny:@"Wyve$Left_"]; BOOL moves = keeps || left || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
+        // a call is smaller, and only that counts there
+        String *plain = @"  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %up, i1 false)\n  br label %clean\n";
+        t = [t stringByReplacingOccurrencesOfString:@"CLEAR" withString:self.isSmallest || self.isBare ? plain : [self source:@"pool_clear.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
@@ -713,7 +761,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             [self add:places ? [self placed:move] : move];
         }
         if (leaves) { [self add:[self source:@"pool_leave.ll"]]; }
-        if (places) { [self add:[self places]]; }
+        BOOL turns = [self has:@"wyve_pool_full"];
+        if (places) { [self add:[[self places] stringByReplacingOccurrencesOfString:@"TELL" withString:turns ? @"  call void @wyve_pool_tell(ptr %s, i64 %up)\n" : @""]]; }
+        if (turns) { [self add:[[self source:@"pool_full.ll"] stringByReplacingOccurrencesOfString:@"OWN" withString:places ? [self source:@"pool_own.ll"] : @"  br label %yes\n"]]; if (places) { [self add:[self source:@"pool_tell.ll"]]; } }
         if (keeps) { String *k = [self source:@"pool_keep.ll"]; [self add:places ? [Assembled held:k] : k]; }
         if (left) { [self add:[self source:@"pool_left.ll"]]; }
     }

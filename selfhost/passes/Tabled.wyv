@@ -3,7 +3,7 @@
 //     sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a `String *` that was taken from here has no others
 //     sums.ends    where key `i` is in there, times 2^28, plus how long it is; key 0 is none, and 0
 //     sums.values  the value of key `i`; that of none is 0
-//     sums.slots   the hash table: for each slot, a key's number, or 0
+//     sums.slots   the hash table: for each slot, a key's number, or 0. With numbers as keys a slot has 32 bits, see `sources/numbers.wyv`
 //
 // An array of strings is the first two of these. In a dictionary of structs the values are `sums$values`, an array of those, as any that a program has;
 // key 0 has one with zeros in it. Does what `measured` and `tabled` in `tables.rt` do.
@@ -56,6 +56,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (String *)keys;
 - (String *)ends;
 - (String *)slots;
+/// What a slot is: with numbers as keys it has 32 bits
+- (String *)slotType;
 - (String *)values;
 @end
 
@@ -86,6 +88,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 @property UInteger level;
 /// All of the method
 @property (strong) MutableArray<Stmt *> *whole;
+/// The class of the method that is looked at, or nothing if it is one of an object: see `every:of:at:`
+@property (copy) String *owner;
 /// Of a selector and a place: 2 if `takes:at:` is so, 1 if not
 @property (strong) NameTable *taken;
 /// Those that a condition gave to a method and that have to be in order in what comes now
@@ -172,6 +176,9 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 /// Is argument `k` of `e` a dictionary with strings for keys that the method may change? Then keys that are gone may be in it, both when the method gets it
 /// and when it gives it back, and neither side has to put it in order for the other.
 - (BOOL)takes:(Expr *)e at:(UInteger)k;
+/// The same of a selector. Who calls and who is called have to say the same: where a class is named it is about the method of that one, and an object may be of any
+/// class that has such a method, so one that takes something else there speaks for all
+- (BOOL)every:(String *)selector of:(String *)name at:(UInteger)k;
 /// Does `e` give `x` to such a method?
 - (BOOL)does:(Expr *)e give:(String *)x;
 - (BOOL)is:(Stmt *)s giving:(String *)x;
@@ -246,6 +253,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (String *)keys { return [self part:@"keys"]; }
 - (String *)ends { return [self part:@"ends"]; }
 - (String *)slots { return [self part:@"slots"]; }
+- (String *)slotType { return self.by == NoNumber ? @"Wyve$UInt64" : @"Wyve$UInt32"; }
 /// The name for structs has no point in it, as what follows one is a field.
 - (String *)values { return self.kind == StructsTable ? [self.name stringByAppendingString:@"$values"] : [self part:@"values"]; }
 @end
@@ -822,7 +830,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         for (String *a in @[[t ends], [t values]]) { [out addObject:[Stmt make:GrowingStmt type:[a isEqualToString:[t ends]] ? ends : held name:a of:[Tabled var:want] line:line]]; }
         String *room = [t part:@"room"]; [out addObject:[Tabled declare:room of:[[Tabled table:@"slotsFor:"] with:[Tabled var:want]] line:line]]; slots = [Tabled var:room];
     } else { [out addObject:[Tabled grow:[t ends] of:ends room:8 line:line]]; [out addObject:[Tabled grow:[t values] of:held room:8 line:line]]; }
-    [out addObject:[Stmt make:GrowingStmt type:@"Wyve$UInt64" name:[t slots] of:slots line:line]];
+    [out addObject:[Stmt make:GrowingStmt type:[t slotType] name:[t slots] of:slots line:line]];
     [out addObject:[Tabled push:[Tabled number:0] to:[t ends] line:line]]; [out addObject:[Tabled push:[self none:t] to:[t values] line:line]];
     Stmt *each = [Tabled loop:slots line:line]; [each.body addObject:[Tabled push:[Tabled number:0] to:[t slots] line:line]]; [out addObject:each];
 }
@@ -949,13 +957,22 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 {
     if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
     UInteger of = e.kind == SendExpr ? 1 : 0; if (k < of) { return NO; }
-    String *key = [String stringWithFormat:@"%@ %zu", e.selector, k - of]; UInteger known = [self.taken of:key];
+    return [self every:e.selector of:e.kind == SendExpr ? @"" : e.name at:k - of];
+}
+- (BOOL)every:(String *)selector of:(String *)name at:(UInteger)k
+{
+    String *key = [String stringWithFormat:@"%@ %@ %zu", name, selector, k]; UInteger known = [self.taken of:key];
     if (known > 0) { return known == 2; }
+    BOOL isNamed = NO;
+    for (Named *n in self.program.interfaces) {
+        if ([n.name isEqualToString:name]) { for (Sig *s in n.sigs) { if (!s.isMethod && [s.selector isEqualToString:selector]) { isNamed = YES; } } }
+    }
     BOOL found = NO; BOOL all = YES;
     for (Named *n in self.program.interfaces) {
+        if (isNamed && ![n.name isEqualToString:name]) { continue; }
         for (Sig *s in n.sigs) {
-            if (![s.selector isEqualToString:e.selector]) { continue; }
-            found = YES; if (k - of >= s.params.count) { all = NO; } else if (![Tabled mayBeLoose:s.params[k - of] of:s]) { all = NO; }
+            if (![s.selector isEqualToString:selector]) { continue; }
+            found = YES; if (k >= s.params.count) { all = NO; } else if (![Tabled mayBeLoose:s.params[k] of:s]) { all = NO; }
         }
     }
     [self.taken set:key to:found && all ? 2 : 1]; return found && all;
@@ -1161,8 +1178,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (void)sig:(Sig *)s
 {
     MutableArray<Param *> *params = [MutableArray array]; MutableArray<Table *> *found = [MutableArray array];
-    for (Param *p in s.params) {
-        String *kind = [Tabled kind:p]; BOOL changes = !p.isConst;
+    for (UInteger at = 0; at < s.params.count; at++) {
+        Param *p = s.params[at]; String *kind = [Tabled kind:p]; BOOL changes = !p.isConst;
         if (kind.length == 0) { [params addObject:p]; continue; }
         String *held = [Holds valueIn:kind]; Number n = [Numbers named:held]; BOOL isStrings = [held isEqualToString:@"Wyve$String"];
         Table *t = [Table named:p.name kind:isStrings ? StringsTable : n != NoNumber ? ValuesTable : StructsTable changes:changes]; t.number = n; t.type = held; t.by = [Numbers named:[Holds keyIn:kind]];
@@ -1170,8 +1187,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         MutableArray<NamePair> *arrays = [MutableArray array];
         if (t.by == NoNumber) { [arrays addObject:(NamePair){.first = [t keys], .second = @"Wyve$Byte"}]; }
         [arrays addObject:(NamePair){.first = [t ends], .second = t.by == NoNumber ? @"Wyve$UInt64" : [Numbers nameOf:t.by]}];
-        if (!isStrings) { [arrays addObject:(NamePair){.first = [t values], .second = held}]; [arrays addObject:(NamePair){.first = [t slots], .second = @"Wyve$UInt64"}]; }
-        t.line = s.line; t.isGiven = [Tabled mayBeLoose:p of:s]; [found addObject:t];
+        if (!isStrings) { [arrays addObject:(NamePair){.first = [t values], .second = held}]; [arrays addObject:(NamePair){.first = [t slots], .second = [t slotType]}]; }
+        t.line = s.line; t.isGiven = [Tabled mayBeLoose:p of:s] && [self every:s.selector of:self.owner at:at]; [found addObject:t];
         for (NamePair a in arrays) {
             Param *new = [Param of:(Type){.number = NoNumber, .name = [String stringWithFormat:@"%@ %@", changes ? @"growing" : @"reading", a.second], .isPointer = YES, .isConst = !changes}];
             new.name = a.first; new.noalias = p.noalias; [params addObject:new];
@@ -1207,10 +1224,10 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *q in s.params) { if ([Tabled kind:q].length > 0) { has = YES; } } } }
     p.hasTables = has;
     if (!has) { return; }
-    Tabled *t = [[Tabled alloc] init]; t.program = p; t.shapes = [Shapes of:p]; t.taken = [[NameTable alloc] init]; t.waiting = [MutableArray array];
+    Tabled *t = [[Tabled alloc] init]; t.program = p; t.shapes = [Shapes of:p]; t.taken = [[NameTable alloc] init]; t.owner = @""; t.waiting = [MutableArray array];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
-            t.reuse = [MutableArray array]; t.level = 0; t.whole = m.body; [Reuse find:m.body params:m.sig.params into:t.reuse]; [t sig:m.sig];
+            t.reuse = [MutableArray array]; t.level = 0; t.whole = m.body; [Reuse find:m.body params:m.sig.params into:t.reuse]; t.owner = m.sig.isMethod ? @"" : n.name; [t sig:m.sig];
             MutableArray<Stmt *> *made = [MutableArray array];
             for (Table *d in t.all) {
                 if (!d.isGiven) { continue; }
