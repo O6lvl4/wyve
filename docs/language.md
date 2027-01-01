@@ -1312,6 +1312,9 @@ lexer.lines = mine;                 // a copy
 From one property to another, `b.lines = a.lines;`, it is one array for both, and so is an array of objects everywhere.
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
+The values can be arrays, `MutableDictionary<String *, MutableArray<int> *> *`. Each of these is an object of its own: after `b.d[@"x"] = b.d[@"y"];` both keys have the same array,
+and what is added by one is there by the other. What comes from a variable is copied. `[b.d[@"z"] addObject:3];` makes the array if there is none, `b.d[@"z"].count` is 0 then, and
+`b.d[@"z"] == nil` asks whether it is there.
 There are `d[key] = n`, `objectForKey:`, `setObject:forKey:`, `removeObjectForKey:`, `removeAllObjects`, `addEntriesFromDictionary:`, `count`, `allKeys`, `allValues`, `copy`,
 `mutableCopy`, `@{@"a": n}` and `for (String *key in d)`. The keys stay in the order in which they came.
 
@@ -1330,7 +1333,7 @@ The values can be structs, too, `@property (strong) MutableDictionary<String *, 
 The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
 takes the place of one that goes.
 
-Not yet: dictionaries of arrays in an object, whole numbers as the keys of a dictionary of objects, structs in an object, objects in a struct, and in an `@async` method.
+Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once

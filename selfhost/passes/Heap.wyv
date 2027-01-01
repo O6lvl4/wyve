@@ -381,6 +381,7 @@
 // values
 - (Worth *)typed:(Expr *)e line:(UInteger)line;
 - (Expr *)plain:(Expr *)e line:(UInteger)line;
++ (Worth *)orNothing:(Worth *)w;
 - (Expr *)asked:(Expr *)e line:(UInteger)line;
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line;
 - (Expr *)list:(String *)t value:(Expr *)e line:(UInteger)line;
@@ -1046,7 +1047,13 @@
     return w.e;
 }
 /// As a condition: is it there?
-- (Expr *)asked:(Expr *)e line:(UInteger)line { Worth *w = [self typed:e line:line]; return w.type.length > 0 ? [Things isThere:[Things address:w.e type:w.type]] : w.e; }
+/// Where it is asked whether `d[key]` is there, an array that is not is nothing, and not an empty one
++ (Worth *)orNothing:(Worth *)w
+{
+    if (w.e.kind != CallExpr || ![w.e.selector isEqualToString:@"in:seen:"]) { return w; }
+    return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"in:get:" with:w.e.parts] type:w.type];
+}
+- (Expr *)asked:(Expr *)e line:(UInteger)line { Worth *w = [Heap orNothing:[self typed:e line:line]]; return w.type.length > 0 ? [Things isThere:[Things address:w.e type:w.type]] : w.e; }
 /// An object of the type `t`
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line
 {
@@ -1274,6 +1281,7 @@
         if (![x.type isEqualToString:y.type]) { [self wrong:@"both ways of `? :` have to give the same type" line:line]; }
         return [Worth of:[Ways rebuilt:e parts:@[c, x.e, y.e]] type:x.type];
     }
+    x = [Heap orNothing:x]; y = [Heap orNothing:y];
     String *s = x.type; String *t = y.type;
     if (s.length > 0 && t.length > 0 && ([Things isAny:s] || [Things isAny:t])) {
         BOOL both = [Things isAny:s] && [Things isAny:t];
