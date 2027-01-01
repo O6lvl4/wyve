@@ -1,0 +1,104 @@
+# Objects that are seen across an `await`, while others close their pools (#1062)
+== run 0 a.wyv
+// Objects that a task, or the one that waits, has while others run and close their pools. What is gone is written over at once by others of the same size.
+@interface Box : Object
+@property int k;
+@property (strong) Box *next;
+@property (weak) Box *back;
+@property (strong) MutableArray<Box *> *all;
+@property (copy) String *name;
+- (void)add:(int)n;
+- (int)sum;
+@end
+@implementation Box
+- (void)add:(int)n { self.k += n; }
+- (int)sum { int s = self.k + (int)self.name.length; if (self.next != nil) { s += self.next.k * 10; } for (Box *b in self.all) { s += b.k * 100; } return s; }
+@end
+@interface N
++ (Box *)make:(int)k;
++ (void)over;
+@async
++ (int)quick:(int)k;
+@async
++ (int)slow:(int)k;
+@async
++ (int)closes:(int)k;
+@async
++ (int)nested:(int)k;
+@async
++ (int)inner:(int)k;
+@async
++ (int)deep:(int)k;
+@async
++ (int)lists:(int)k;
+@async
++ (int)blocks:(int)k;
+@async
++ (int)never:(int)k;
+@async
++ (int)starts:(int)k;
+@end
+@implementation N
++ (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.name = @"ab"; b.next = [Box new]; b.next.k = k; b.all = [MutableArray array]; Box *c = [Box new]; c.k = k; c.back = b; [b.all addObject:c]; return b; }
++ (void)over { for (int i = 0; i < 40; i++) { Box *x = [N make:7000 + i]; x.name = @"written over"; } }
++ (int)quick:(int)k { await [Async sleepForTimeInterval:0.0005]; return k; }
++ (int)slow:(int)k
+{
+    await [Async sleepForTimeInterval:0.001]; Box *c = [N make:k]; await [Async sleepForTimeInterval:0.006];
+    [c add:await [N quick:1]]; int s = [c sum]; Box *back = c.all[0].back; return s + (back == c ? 0 : 100000);
+}
+// the one that closes a pool is another task
++ (int)closes:(int)k { int s = 0; for (int i = 0; i < 8; i++) { @autoreleasepool { Box *b = [N make:k]; await [Async sleepForTimeInterval:0.0005]; [N over]; s += b.k; } } return s; }
++ (int)nested:(int)k
+{
+    Box *a = [N make:k]; int s = 0;
+    @autoreleasepool { Box *b = [N make:k + 1]; @autoreleasepool { Box *c = [N make:k + 2]; await [Async sleepForTimeInterval:0.002]; s += [c sum]; } await [N quick:0]; s += [b sum]; }
+    await [Async sleepForTimeInterval:0.002]; return s + [a sum];
+}
++ (int)inner:(int)k { Box *b = [N make:k]; await [Async sleepForTimeInterval:0.002]; return [b sum]; }
++ (int)deep:(int)k { Box *b = [N make:k]; int s = k == 0 ? 0 : 1; if (k > 0) { s = await [N deep:k - 1]; } else { await [Async sleepForTimeInterval:0.003]; } return s + [b sum]; }
++ (int)lists:(int)k
+{
+    MutableArray<Box *> *all = [MutableArray array]; MutableDictionary<String *, Box *> *by = [MutableDictionary dictionary]; int s = 0;
+    for (int i = 0; i < 3; i++) { [all addObject:[N make:k + i]]; by[@"x"] = [N make:k]; }
+    for (Box *b in all) { await [Async sleepForTimeInterval:0.001]; s += [b sum]; }
+    Box *first = all[0]; [all removeAllObjects]; await [N quick:0]; Box *x = by[@"x"]; if (x != nil) { s += [x sum]; } return s + [first sum];
+}
++ (int)blocks:(int)k { Box *b = [N make:k]; int (^f)(void) = ^{ return [b sum]; }; await [Async sleepForTimeInterval:0.003]; return f() + [b sum]; }
++ (int)never:(int)k { Box *b = [N make:k]; for (int i = 0; i < 50; i++) { [b.all addObject:[N make:i]]; } await [Async sleepForTimeInterval:1000.0]; return [b sum]; }
++ (int)starts:(int)k { Box *b = [N make:k]; auto x = [N never:k]; auto y = [N never:k + 1]; await [N quick:0]; if (k >= 0) { return [b sum]; } return await x + await y; }
+@end
+int main(void)
+{
+    auto a = [N slow:1]; auto b = [N closes:2]; auto c = [N nested:3]; auto d = [N inner:4]; auto e = [N deep:6]; auto f = [N lists:1]; auto g = [N blocks:5]; int s = 0;
+    Box *own = [N make:9];
+    for (int i = 0; i < 30; i++) { @autoreleasepool { Box *in = [N make:i]; s += await [N quick:1]; [N over]; s += [in sum] - [N make:i].sum; } }
+    Log(@"%d %d %d %d %d %d %d, %d %d", await a, await b, await c, await d, await e, await f, await g, s, [own sum]);
+    for (int i = 0; i < 300; i++) { @autoreleasepool { s = (s + await [N starts:i % 7]) % 1000; } } Log(@"%d", s);
+    return 0;
+}
+-- gives
+114 16 1338 446 2345 898 1114, 30 1001
+197
+== run 0 a.wyv
+// the one that waits has made an object after the task opened its pool
+@interface Box : Object
+@property int k;
+@property (strong) Box *next;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (int)closes:(int)k;
+@end
+@implementation N
++ (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.next = [Box new]; b.next.k = k * 10; return b; }
++ (int)closes:(int)k { int s = 0; @autoreleasepool { Box *b = [N make:k]; s += b.k; await [Async sleepForTimeInterval:0.002]; } for (int i = 0; i < 50; i++) { Box *x = [N make:7000 + i]; s += x.k > 0 ? 0 : 1; } return s; }
+@end
+int main(void)
+{
+    auto a = [N closes:1]; Box *own = [N make:1]; int s = await a; Log(@"%d %d", own.k + own.next.k, s); return 0;
+}
+-- gives
+11 1

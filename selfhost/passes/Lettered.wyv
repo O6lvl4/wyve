@@ -117,6 +117,11 @@
         if (hasName) { [add.parts addObject:e]; [out addObject:[Stmt doing:add line:line]]; return YES; }
         self.made += 1;
         String *name = [String stringWithFormat:@".added%llu", (UInt64)self.made];
+        // `[s appendFormat:@"%c", c]` adds the byte itself, without a string of one letter in between
+        if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Format"] && [e.selector isEqualToString:@"c:"]) {
+            [out addObject:[Stmt declare:ByteNumber name:name of:e line:line]]; Expr *one = [Expr call:was.name selector:@"addObject:"]; [one.parts addObject:[Ways variable:name]]; [out addObject:[Stmt doing:one line:line]];
+            return YES;
+        }
         [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:name of:e line:line]];
         [add.parts addObject:[Ways variable:name]]; [out addObject:[Stmt doing:add line:line]];
         return YES;

@@ -291,7 +291,8 @@ Memory that lives longer comes from a pool:
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
-is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. There is no `alloc`, as nothing
+is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -1077,7 +1078,8 @@ $ wasmtime hello.wasm
 ```
 
 `-Oz` makes it smaller where that costs time, as with clang: `wyvec build hello.wyv --target wasm32-wasip1 -Oz -o hello.ll`. So far that is how an
-array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
+array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs. And a loop
+that fills a list or a dictionary keeps what its rounds made until the function returns, unless there is an `@autoreleasepool` around the body: up to 2 KB less.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
@@ -1219,6 +1221,7 @@ what was left out, and why: structs that are passed themselves or have more in t
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - `--lend XML_Parse=XML_SetUserData,XML_SetElementHandler` is for functions that C is told of first, and calls later: see [below](#functions-that-c-keeps).
+- `--handle` and `--vary` are for a `void *` that C gives, and for functions with `...`: see [below](#handles-and-functions-with-).
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
 
 ### Functions that C keeps
@@ -1263,6 +1266,36 @@ UInteger made = output.count - (UInteger)[z availOut];
 - A pointer with a number behind it, `next_in` and `avail_in`, is an array that is lent for one call. Afterwards the struct has no place of it, and `availIn` says how much was left. What belongs together, and that C only reads what has `in` in its
   name, is `guessed`.
 - Its numbers and strings can be read. What else it has stays 0: functions that allocate for it, for instance.
+
+### Handles, and functions with `...`
+
+Some libraries give a `void *` and nothing else, and have one function with `...` for all there is to set. Nothing in the header says what closes the one, or what goes into the other, so you say it:
+
+```console
+$ wyvec bind curl.h --link made,curl --handle CURL=curl_easy_init,curl_easy_cleanup \
+    --vary curl_easy_setopt=long,text,bytes --vary curl_easy_getinfo=getLong,getText -o Curl.wyv
+$ clang -O2 -I /usr/include/curl -c Curl.c && ar rcs libmade.a Curl.o
+```
+
+```objc
+CURL *c = [CURL make];
+[c setopt:CURLOPT_URL text:@"https://example.com/"];
+[c setopt:CURLOPT_TIMEOUT_MS long:5000];
+[c setopt:CURLOPT_WRITEFUNCTION bytesWith:CURLOPT_WRITEDATA];
+if ([c perform] == 0) {
+    MutableArray<Byte> *body = [MutableArray arrayWithLength:[c countOfBytes:CURLOPT_WRITEFUNCTION]];
+    [c copyBytes:CURLOPT_WRITEFUNCTION to:body count:body.count];
+    Log(@"%ld, %lu bytes", [c getinfoLong:CURLINFO_RESPONSE_CODE], body.count);
+}
+```
+
+- `--handle` has the name of the type in the header, what makes one, and what closes it. All functions that take one first are there, also those of other headers in the same folder.
+- `--vary` has the types that a function with `...` is there for: `long`, `double`, `text` and `bytes`, and where C writes to what it gets, `getLong`, `getDouble` and `getText`. It takes a handle and one number before the `...`.
+- **Nobody here can see which type goes with which number.** A `text` for a number that wants something else is as wrong as in C, and can do anything. Look it up.
+- A `text` is copied, and the copy stays until the next one for that number, or until the handle is closed. So it does no harm that `CURLOPT_POSTFIELDS` makes no copy.
+- `bytes` is for a function such as `fwrite`, `size_t (*)(char *, size_t, size_t, void *)`, which C calls with what it has. They are gathered, and `clearBytes:` begins again.
+- What gives a number other than 0 is taken to have gone wrong: `getLong` and the others then stop the program.
+- Left out is what takes a second handle, as C may keep that one, and what gives one.
 
 ### From a header of C++
 
@@ -1317,11 +1350,14 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // "below 0"
 [gain apply:xs count:xs.count];
 ```
 
-- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. No other file is read, so what is passed has to be declared in it. `new` is `+ with…:`, or `+ make` without parameters.
+- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. What is passed has to be declared in it. Of the other files that it names, `mod display;`, only the traits are read. `new` is `+ with…:`, or `+ make` without parameters.
 - Passed are numbers, `bool`, `&str` and `String`, slices and `Vec`s of numbers, structs of the file by `&`, `&mut`, and by value if they are `Clone`, `Vec`s of `String` and of structs that are `Clone`, and an `enum` whose members hold
   nothing.
 - `Option` and `Result` of a struct or a `Vec` give `nil` for `None` and `Err`, and then `[Sound error]` says why, or is empty. Of a number or a string there is an object with a `value`: `IntValue *n = [Sound parse:text]; if (n) { … [n value] … }`.
-  `Result<(), E>` is a `BOOL`. An `E` has to be `Display`.
+  `Result<(), E>` is a `BOOL`. An `E` that is no `Display` is said as `Debug` has it.
+- A function that is passed an `Option` is there twice: `[url setQuery:@"q=1"]` is `Some`, and `[url setQueryToNone]` is `None`. If it has other parameters, the one without the `Option` is `None`, as in
+  `[text find:@"a"]` beside `[text find:@"a" from:3]`. Of more than one, all are there or none.
+- Three traits have the names of Foundation: `Display` is `description`, `PartialEq` is `isEqual:`, and `Ord` is `compare:`, which gives a `ComparisonResult`, as every function does that gives an `Ordering` of `std::cmp`.
 - **A panic** is as an `Err` where there can be one, and stops the program elsewhere. So does a number that does not fit, and a string with a 0 in it or that is no UTF-8.
 - What is `&mut` in Rust must not be anywhere else. The same array or object given twice, to a function that writes to one of them, stops the program.
 - A struct with a lifetime, as `Match<'h>`, **looks into something else**. Strings and arrays that it may look into are copied for it, and go when it is closed. An object that it may look into stays until then, too, and stops the
