@@ -782,7 +782,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.f%@ = icmp uge i64 %@, %@", tag, i, p.second]];
     [self line:[String stringWithFormat:@"%%.h%@ = icmp uge i64 %%.e%@, %@", tag, tag, p.second]];
     [self line:[String stringWithFormat:@"%@ = or i1 %%.f%@, %%.h%@", bad, tag, tag]]; [self guard:bad tag:tag];
-    String *at = [self address:@"i64" of:v.name from:p.first at:i]; [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
+    String *at = [self address:@"i32" of:v.name from:p.first at:i]; [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
     if (h.length > 0) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight(ptr %%.p%@, i64 %@)", d, tag, h]]; }
     else { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight_taken(ptr %%.p%@)", d, tag]]; }
 }
