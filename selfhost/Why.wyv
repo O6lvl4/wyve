@@ -184,7 +184,7 @@
     if (asked) { for (Fate f in r.fates) { if (f.left == 0) { [self say:[@"  gone   " stringByAppendingString:[Report told:f]]]; } } }
     // an array that can grow is always passed by a program in Wyve, which has all of its parts right
     for (String *p in r.promises) {
-        BOOL isOwn = [p hasPrefix:@"`.in."]; for (String *k in @[@".kBytes`", @".kEnds`", @".kValues`", @".kSlots`", @".kText`", @".kLimit`"]) { if ([p containsString:k]) { isOwn = YES; } }
+        BOOL isOwn = [p hasPrefix:@"`.in."]; for (String *k in @[@".kBytes`", @".kEnds`", @".kValues`", @".kSlots`", @".kGone`", @".kText`", @".kLimit`"]) { if ([p containsString:k]) { isOwn = YES; } }
         if (!isOwn) { Log(@"%@", [Said plain:[@"  the caller sees to it that " stringByAppendingString:p]]); }
     }
 }
