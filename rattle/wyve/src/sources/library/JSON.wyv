@@ -95,6 +95,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (void)letGo;
 // Adds it to the text. NO if somebody else has it, or the text cannot have it: nothing is added then
 - (BOOL)pack:(JSON *)value key:(String *)key;
+// All before the value, which is written next, and what comes behind it. The place where it began and one more, or 0: then it has to be done in the other way.
+- (UInteger)begin:(String *)key;
+- (BOOL)end:(int)deep from:(UInteger)before;
 - (void)unpack;
 // The lower half of `number`. If a part of one that is later was given to somebody already, that is in `given`,
 // and the upper half is the number of that and one more: it has to be the same one later.
@@ -571,22 +574,27 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 }
 - (BOOL)pack:(JSON *)value key:(String *)key
 {
-    BOOL isObject = self.type == JSONTypeObject; UInteger many = _inside.many; UInt64 mark = 0;
+    UInteger before = [self begin:key]; return before > 0 && [self end:[Wyve$JSONWriter write:value options:0 sole:YES depth:0 into:_inside] from:before];
+}
+- (UInteger)begin:(String *)key
+{
+    BOOL isObject = self.type == JSONTypeObject; UInteger many = _inside.many; UInteger before = many == 0 ? 0 : _inside.letters.count; if (before > 1000000000) { return 0; }
     if (isObject) {
-        if (many >= 8) { return NO; }
+        if (many >= 8) { return 0; }
         // another key with the same hash may be the same key: that is left to `setValue:forKey:`
-        mark = (UInt64)([JSON hash:key] & 0x7FFF) + 1; UInt64 first = _number; UInt64 more = _inside.hashes;
-        while (first != 0 || more != 0) { if ((first & 0xFFFF) == mark || (more & 0xFFFF) == mark) { return NO; } first = first >> 16; more = more >> 16; }
-    }
+        UInt64 mark = (UInt64)([JSON hash:key] & 0x7FFF) + 1; UInt64 first = _number; UInt64 more = _inside.hashes;
+        while (first != 0 || more != 0) { if ((first & 0xFFFF) == mark || (more & 0xFFFF) == mark) { return 0; } first = first >> 16; more = more >> 16; }
+        if (many < 4) { _number = _number | mark << (16 * many); } else { _inside.hashes = _inside.hashes | mark << (16 * (many - 4)); }
+    } else if (key.length > 0) { return 0; }
     if (many == 0) { _inside.letters = [MutableArray arrayWithCapacity:64]; }
-    UInteger before = _inside.letters.count; if (before > 1000000000) { return NO; }
-    [_inside.letters addObject:many > 0 ? ',' : isObject ? '{' : '[']; BOOL isFine = YES;
-    if (isObject) { isFine = [Wyve$JSONWriter quote:key into:_inside]; [_inside.letters addObject:':']; }
-    int deep = isFine ? [Wyve$JSONWriter write:value options:0 sole:YES depth:0 into:_inside] : -1;
+    [_inside.letters addObject:many > 0 ? ',' : isObject ? '{' : '[']; if (!isObject) { return before + 1; }
+    BOOL isFine = [Wyve$JSONWriter quote:key into:_inside]; [_inside.letters addObject:':']; if (!isFine) { [self end:-1 from:before + 1]; return 0; } return before + 1;
+}
+- (BOOL)end:(int)deep from:(UInteger)before
+{
     // no deeper than what can be read again
-    if (deep < 0 || deep > 64) { while (_inside.letters.count > before) { [_inside.letters removeLastObject]; } return NO; }
-    if (isObject) { if (many < 4) { _number = _number | mark << (16 * many); } else { _inside.hashes = _inside.hashes | mark << (16 * (many - 4)); } }
-    if (deep > _inside.deep) { _inside.deep = deep; } _inside.many = many + 1; return YES;
+    if (deep < 0 || deep > 64) { while (_inside.letters.count >= before) { [_inside.letters removeLastObject]; } [self unpack]; return NO; }
+    if (deep > _inside.deep) { _inside.deep = deep; } _inside.many += 1; return YES;
 }
 // As if it had been read
 - (void)unpack
@@ -606,8 +614,19 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (self.inside.slots != nil) { if (self.inside.slots.count >= 2 * _inside.elements.count) { [self note:i]; } }
     return YES;
 }
-- (BOOL)setString:(String *)s forKey:(String *)key { return [self setSole:[JSON valueWithString:s] forKey:key]; }
-- (BOOL)setInteger:(Integer)n forKey:(String *)key { return [self setSole:[JSON valueWithInteger:n] forKey:key]; }
+- (BOOL)setString:(String *)s forKey:(String *)key
+{
+    if (_isPacked) { UInteger before = [self begin:key]; if (before > 0 && [self end:[Wyve$JSONWriter quote:s into:_inside] ? 0 : -1 from:before]) { return YES; } }
+    return [self setValue:[JSON valueWithString:s] forKey:key];
+}
+- (BOOL)setInteger:(Integer)n forKey:(String *)key
+{
+    Int64 m = (Int64)n;
+    if (_isPacked && m > -1000000000000000000 && m < 1000000000000000000) {
+        UInteger before = [self begin:key]; if (before > 0) { if (m < 0) { [_inside.letters addObject:'-']; m = -m; } [Wyve$JSONWriter number:(UInt64)m into:_inside]; return [self end:0 from:before]; }
+    }
+    return [self setValue:[JSON valueWithInteger:n] forKey:key];
+}
 - (BOOL)setDouble:(double)x forKey:(String *)key { return [self setSole:[JSON valueWithDouble:x] forKey:key]; }
 - (BOOL)setBool:(BOOL)b forKey:(String *)key { return [self setSole:[JSON valueWithBool:b] forKey:key]; }
 - (BOOL)removeValueForKey:(String *)key
@@ -639,20 +658,14 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     int want = 0;
     while (YES) {
         if (i >= n) { return want == 4 && depth == 0; }
-        Byte c = b[i]; if (c == ' ' || c == '\n' || c == '\t' || c == '\r') { i += 1; continue; }
-        if (want == 4 && c == ',') { if (depth == 0) { return NO; } i += 1; many += 1; want = inObject ? 3 : 0; continue; }
-        // the end of one: behind a value, or right behind its begin
-        if ((want == 4 && depth > 0 && c == (inObject ? '}' : ']')) || (want == 2 && c == '}') || (want == 1 && c == ']')) {
-            i += 1; if (want == 4) { many += 1; } depth -= 1; UInteger k = 4 * (UInteger)open[depth]; whole.table[k + 1] = (int)i; whole.table[k + 2] = (int)(whole.table.count / 4); whole.table[k + 3] = many;
-            many = had[depth]; inObject = depth > 0 && b[(UInteger)whole.table[4 * (UInteger)open[depth - 1]]] == '{'; want = 4; continue;
-        }
-        if (want == 4) { return NO; }
+        // the most frequent comes first
+        Byte c = b[i];
         if (c == '"') {
+            if (want == 4) { return NO; }
             i += 1;
             while (YES) {
-                while (i < n && plain[b[i]] == 1) { i += 1; }
                 if (i >= n) { return NO; }
-                Byte e = b[i]; if (e == '"') { break; }
+                Byte e = b[i]; if (plain[e] == 1) { i += 1; continue; } if (e == '"') { break; }
                 if (e < 0x20) { return NO; }
                 if (e >= 0x80) { UInteger m = [Wyve$JSONWriter letterOf:text at:i]; if (m == 0) { return NO; } i += m; continue; }
                 if (i + 1 >= n) { return NO; }
@@ -668,10 +681,17 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
             }
             i += 1;
             if (want < 2) { want = 4; continue; }
-            while (i < n && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t' || b[i] == '\r')) { i += 1; }
+            while (i < n && b[i] <= ' ') { if (b[i] != ' ' && b[i] != '\n' && b[i] != '\t' && b[i] != '\r') { return NO; } i += 1; }
             if (i >= n || b[i] != ':') { return NO; }
             i += 1; want = 0; continue;
         }
+        if (want == 4 && c == ',') { if (depth == 0) { return NO; } i += 1; many += 1; want = inObject ? 3 : 0; continue; }
+        // the end of one: behind a value, or right behind its begin
+        if ((want == 4 && depth > 0 && c == (inObject ? '}' : ']')) || (want == 2 && c == '}') || (want == 1 && c == ']')) {
+            i += 1; if (want == 4) { many += 1; } depth -= 1; UInteger k = 4 * (UInteger)open[depth]; whole.table[k + 1] = (int)i; whole.table[k + 2] = (int)(whole.table.count / 4); whole.table[k + 3] = many;
+            many = had[depth]; inObject = depth > 0 && b[(UInteger)whole.table[4 * (UInteger)open[depth - 1]]] == '{'; want = 4; continue;
+        }
+        if (c == ' ' || c == '\n' || c == '\t' || c == '\r') { i += 1; continue; }
         if (want > 1) { return NO; }
         if (c == '{' || c == '[') {
             if (depth >= 512) { return NO; }
