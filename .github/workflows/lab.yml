@@ -9,7 +9,7 @@ jobs:
     strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-24.04-arm, ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 40
-    env: {VS: 'b4fa34f0b b14e34d9e 3e59fc341'}
+    env: {VS: '3e59fc341 0be6259c3'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -19,7 +19,7 @@ jobs:
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1
           K=arm64; [ $(uname -m) = x86_64 ] && K=x86_64; gh release download v0.8.1 -R wyve-lang/wyve -p "wyvec-linux-$K.tar.xz"; tar xf wyvec-linux-$K.tar.xz; W=$PWD/$(find wyvec-linux-$K -name wyvec -type f)
           git clone -q https://github.com/wyve-lang/wyve src; mkdir -p jobs; cp bench/arena/jobs/Squeeze.wyv bench/arena/jobs/Kit.wyv jobs/
-          for v in $VS; do (cd src && git checkout -q $v && mkdir -p build && "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec && mv build/wyvec ../w-$v); WYVE_CACHE= ./w-$v exe sq.wyv -o p-$v; WYVE_CACHE= ./w-$v exe fill.wyv -o f-$v; WYVE_CACHE= ./w-$v build sq.wyv -o $v.ll; done
+          for v in $VS; do (cd src && git checkout -q $v && mkdir -p build && "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec && mv build/wyvec ../w-$v); WYVE_CACHE= ./w-$v exe sq.wyv -o p-$v; WYVE_CACHE= ./w-$v exe add.wyv -o f-$v; WYVE_CACHE= ./w-$v build sq.wyv -o $v.ll; done
           b=; for v in $VS; do [ -n "$b" ] && echo "note $v: $(diff $b.ll $v.ll | grep -c '^[<>]') lines differ from $b"; b=$v; done
-          for i in 1 2 3 4 5; do for v in $VS; do echo "row $v fill $(./f-$v | awk '{printf "%d", $3*10000}')"; echo "row $v squeeze $(./p-$v | awk '{printf "%d", $3*10000}')"; done; done
+          for i in 1 2 3 4 5; do for v in $VS; do echo "row $v add $(./f-$v | awk '{printf "%d", $3*10000}')"; echo "row $v squeeze $(./p-$v | awk '{printf "%d", $3*10000}')"; done; done
           for v in $VS; do perf --version >/dev/null 2>&1 || true; /usr/bin/time -f "row $v faults %R0" ./p-$v >/dev/null; done 2>&1 | grep ^row
