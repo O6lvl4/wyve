@@ -1209,6 +1209,9 @@ what was left out, and why: structs that are passed themselves or have more in t
 - How long an array is, C does not say. Where a `size_t`, an `unsigned` or an `int` beside it is called `n`, `count`, `len` or the like, that is taken, and `guessed` stands above it. **Look at those lines**: a wrong one is found by nobody.
 - Nor whether a `Point *` is one or several. It is one where nothing beside it looks like a count, and `guessed` stands above that, too.
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
+- Nor whether C keeps a string or an array after the call, where it is gone. Most functions make a copy, and `curl_easy_setopt` does for all but `CURLOPT_POSTFIELDS`: look it up.
+- An object is closed by the function that is called `free`, `close` or the like. If there is none, it is one called `cleanup`, if the header also makes such objects.
+- `--link a,b` is for two libraries, in the order that the linker needs.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.
 - Where C takes a function that frees what it gets, as `sqlite3_bind_text` does, **0 makes C keep where that is**, and it is gone after the call. Such a parameter is a `UInteger` with the names of the header for it, as
   `SQLITE_TRANSIENT`, and without such a name the function is left out.
