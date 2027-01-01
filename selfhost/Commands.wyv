@@ -32,6 +32,8 @@
 #import "Holding.wyv"
 #import "Header.wyv"
 #import "Host.wyv"
+#import "Unchanged.wyv"
+#import "Paths.wyv"
 #import "scripts/Shell.wyv"
 
 @interface Commands : Object
@@ -60,6 +62,9 @@
 @property (strong) MutableArray<String *> *given;
 /// Where to write which files the program is made of, as `make` reads it. Empty for nowhere
 @property (copy) String *listed;
+/// What is known of an earlier run of the same command, or `nil` if its program is not to be kept
+@property (strong) Unchanged *before;
+@property (strong) Loader *read;
 /// For `oracle`: texts for LLVM from elsewhere
 @property (strong) MutableArray<String *> *texts;
 - (instancetype)init;
@@ -79,7 +84,8 @@
 - (BOOL)hasMain:(Judged *)r;
 /// The libraries of C that `@link` asks for, for the linker
 - (String *)librariesOf:(Judged *)r;
-- (void)noteGoals:(Judged *)r;
+/// NO if there was something to say, which would have to be said again
+- (BOOL)noteGoals:(Judged *)r;
 /// The text for LLVM, in pieces that are compiled at the same time. `nil` after telling why there is none
 - (Pieces *)piecesOf:(Judged *)r isProgram:(BOOL)isProgram;
 /// Each to an object by its number, or one that an earlier run made of the very same text with the same compiler and flags
@@ -131,6 +137,12 @@
 /// Has clang make a program or a library of it. The status
 - (int)make:(Judged *)r at:(String *)place isProgram:(BOOL)isProgram;
 - (int)runProgram:(Judged *)r;
+/// Runs it with what was given after `--`. The status
+- (int)start:(String *)exe;
+/// `exe` and `run`: is the program there, as nothing has changed? Then it is done, with a status; or -1
+- (int)again;
+/// Once there are many files in the cache, the oldest go
++ (void)clear:(String *)cache;
 @end
 @implementation Commands
 - (instancetype)init { self.name = @""; self.path = @""; self.only = @""; self.to = @""; self.listed = @""; self.target = @""; self.given = [MutableArray array]; self.texts = [MutableArray array]; self.askers = [MutableArray array]; return self; }
@@ -186,13 +198,14 @@
 {
     Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isLikeClang = self.isLikeClang; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target];
     if (self.isWhole && [Host isMac]) { [Host tell:@"wyvec: `--static` is for Linux: macOS has its system library only as a shared one\n"]; return 1; }
-    Judged *r = [c reachAll]; self.askers = c.askers;
+    int known = [self again]; if (known >= 0) { return known; }
+    Judged *r = [c reachAll]; self.askers = c.askers; self.read = c.files;
     // also where something is wrong: it may be in a file that is new
     if (self.listed.length > 0) { if (![self list:c.files]) { return 1; } }
     if (!r) { return c.isUnsupported ? 3 : 1; }
     Array<Four> *wrong = r.checked.program.mistakes;
     if (wrong.count > 0) { [c tell:wrong]; return c.isUnsupported ? 3 : 1; }
-    if (![@[@"run", @"header", @"oracle", @"xcode", @"talk", @"peak"] containsObject:self.name]) { [self noteGoals:r]; }
+    if (![@[@"run", @"header", @"oracle", @"xcode", @"talk", @"peak"] containsObject:self.name]) { if (![self noteGoals:r]) { self.before = nil; } }
     if (!self.isBare && ![@[@"check", @"header"] containsObject:self.name]) {
         BOOL waits = [Commands waits:r.checked.program]; for (Emittable *d in r.made.all) { if ([d.symbol isEqualToString:@"Wyve$Processor_waitForInterrupt"]) { waits = YES; } }
         if (waits) { [Host tell:[String stringWithFormat:@"wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build %@ --bare -o <out.ll>`\n", self.path]]; return 1; }
@@ -271,7 +284,7 @@
     if (tested.count > 0) { Log(@"note: %@ may differ with the CPU, which is not proven: `wyvec oracle` compares", [tested componentsJoinedByString:@", "]); }
     return 0;
 }
-- (void)noteGoals:(Judged *)r
+- (BOOL)noteGoals:(Judged *)r
 {
     MutableArray<String *> *goals = [MutableArray array];
     for (Definition *d in r.checked.all) { 
@@ -279,6 +292,7 @@
         if (has) { [goals addObject:d.symbol]; }
     }
     if (goals.count > 0) { [Host tell:[String stringWithFormat:@"note: @peak of %@ is not looked at here: only `wyvec peak` measures it\n", [goals componentsJoinedByString:@", "]]]; }
+    return goals.count == 0;
 }
 - (String *)librariesOf:(Judged *)r
 {
@@ -646,15 +660,23 @@
     String *links = [self librariesOf:r]; Pieces *texts = [self piecesOf:r isProgram:isProgram]; if (!texts) { return 1; }
     String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the files on the way\n"]; return 1; }
     BOOL isObject = !isProgram && [place hasSuffix:@".o"]; String *flags = [Host flags:self.isQuick isProgram:isProgram]; String *at = [Shell quoted:folder]; BOOL ok = YES;
+    // what is kept is made where nobody else writes: another program may be on its way to the same place. And a library may become another one without a word to us.
+    Unchanged *keeps = isProgram && links.length == 0 ? self.before : nil; String *name = [Path name:place]; if (name.length == 0) { keeps = nil; } String *out = place;
+    if (keeps) { String *apart = [folder stringByAppendingString:@"/made"]; if ([File createDirectoryAtPath:apart]) { out = [Path join:apart with:name]; } else { keeps = nil; } }
     MutableString *s = [MutableString string]; if (texts.all.count == 1) { [s appendString:flags]; [s appendString:@" "]; }
     if (isObject) { [s appendString:texts.all.count == 1 ? @"-c " : @"-r -nostdlib "]; } else if (!isProgram) { [s appendString:@"-shared "]; }
-    [s appendFormat:@"-o %@", [Shell quoted:place]]; for (UInteger i = 0; i < texts.all.count; i++) { [s appendFormat:@" %@/%zu.%@", at, i, texts.all.count == 1 ? @"ll" : @"o"]; }
+    [s appendFormat:@"-o %@", [Shell quoted:out]]; for (UInteger i = 0; i < texts.all.count; i++) { [s appendFormat:@" %@/%zu.%@", at, i, texts.all.count == 1 ? @"ll" : @"o"]; }
     // an object file is linked by who uses it
     if (!isObject) { [s appendString:@" -lm"]; [s appendString:links]; }
     String *last = [s copy]; BOOL isLinked = NO;
     if (texts.all.count > 1) { ok = [self compilePieces:texts flags:flags linking:last in:folder]; if (ok) { isLinked = [Commands linkAsSaid:folder]; } }
     else if (![[texts text:0] writeToFile:[folder stringByAppendingString:@"/0.ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@/0.ll: it cannot be written\n", folder]]; ok = NO; }
     if (ok && !isLinked) { ok = [Host compile:last in:folder]; }
+    if (ok && keeps) {
+        // where that cannot be done, the linker says why, or can
+        if (![keeps keep:out of:self.read in:folder at:place]) { ok = [Host compile:[last stringByReplacingOccurrencesOfString:[@"-o " stringByAppendingString:[Shell quoted:out]] withString:[@"-o " stringByAppendingString:[Shell quoted:place]]] in:folder]; }
+        if (texts.all.count == 1) { [Commands clear:keeps.cache]; }
+    }
     [Shell remove:folder]; return ok ? 0 : 1;
 }
 + (String *)cache
@@ -674,7 +696,7 @@
 - (BOOL)compilePieces:(Pieces *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
 {
     String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
-    String *how = cache.length > 0 ? [Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
+    String *how = self.before ? self.before.clang : cache.length > 0 ? [Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
     // each file appears whole or not at all, the text last; a cache that cannot be written is no error
     [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.all.count - 1, [Host compiler], linking];
     [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",
@@ -703,25 +725,42 @@
         BOOL isMissing = NO; if (code.ok) { isMissing = [code.value isEqualToString:@"127\n"]; }
         [Shell run:[String stringWithFormat:@"mv %@ %@", [Shell quoted:[base stringByAppendingString:@".err"]], [Shell quoted:[folder stringByAppendingString:@"/err"]]]]; [Host explain:isMissing ? 127 : 1 in:folder]; return NO;
     }
+    if (isMade && cache.length > 0) { [Commands clear:cache]; }
+    return YES;
+}
++ (void)clear:(String *)cache
+{
     // Forget the oldest ones while all together take more than 2 GB, until 1.5 are left: else the next run would do it all again. And once there are
     // many, those that are more than a week old.
-    if (isMade && cache.length > 0) {
-        [Shell run:[String stringWithFormat:@"cd %@ && n=$(ls | wc -l) && if [ $n -ge 500 ]; then ls -lnt | awk 'substr($1,1,1)==\"-\" {s[n]=$5; f[n++]=$NF; t+=$5} END {if (t>2147483648) for (i=0;i<n;i++) {l+=s[i]; if (l>1610612736) print f[i]}}' | xargs rm -f; if [ $n -ge 4000 ]; then find . -maxdepth 1 -type f -mtime +7 -exec rm -f {} +; fi; fi 2>/dev/null", [Shell quoted:cache]]];
-    }
-    return YES;
+    [Shell run:[String stringWithFormat:@"cd %@ 2>/dev/null && n=$(ls | wc -l) && if [ $n -ge 500 ]; then ls -lnt | awk 'substr($1,1,1)==\"-\" {s[n]=$5; f[n++]=$NF; t+=$5} END {if (t>2147483648) for (i=0;i<n;i++) {l+=s[i]; if (l>1610612736) print f[i]}}' | xargs rm -f; if [ $n -ge 4000 ]; then find . -maxdepth 1 -type f -mtime +7 -exec rm -f {} +; fi; fi 2>/dev/null", [Shell quoted:cache]]];
+}
+- (int)again
+{
+    BOOL isRun = [self.name isEqualToString:@"run"]; if ((!isRun && ![self.name isEqualToString:@"exe"]) || self.isDebugged || self.isWhole) { return -1; }
+    // macOS signs a program with its name
+    Array<String *> *command = @[self.name, self.path, self.isQuick ? @"quick" : @"", isRun ? @"" : [Path name:self.to]];
+    self.before = [Unchanged cache:[Commands cache] command:command]; if (!self.before) { return -1; }
+    if (!isRun) { return [self.before giveTo:self.to] ? 0 : -1; }
+    String *folder = [Shell folder]; if (folder.length == 0) { return -1; }
+    String *exe = [folder stringByAppendingString:@"/p"]; BOOL isThere = [self.before giveTo:exe]; int code = isThere ? [self start:exe] : -1;
+    if (isThere) { [Shell remove:folder]; } else { [File removeItemAtPath:folder]; }
+    return code;
 }
 - (int)runProgram:(Judged *)r
 {
     String *folder = [Shell folder]; if (folder.length == 0) { [Host tell:@"wyvec: there is no place for the program\n"]; return 1; }
     String *exe = [folder stringByAppendingString:@"/p"]; int code = [self make:r at:exe isProgram:YES];
-    if (code == 0) {
-        // in the place of the shell, which would say something of its own where the program is stopped
-        MutableString *command = [MutableString string]; [command appendString:@"exec "]; [command appendString:[Shell quoted:exe]];
-        for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
-        code = [Host status:[command copy]];
-        // an illegal instruction, or a trap
-        if (code == 132 || code == 133) { [Host tell:@"wyvec: the program was stopped by one of its run-time checks\n"]; }
-    }
+    if (code == 0) { code = [self start:exe]; }
     [Shell remove:folder]; return code;
+}
+- (int)start:(String *)exe
+{
+    // in the place of the shell, which would say something of its own where the program is stopped
+    MutableString *command = [MutableString string]; [command appendString:@"exec "]; [command appendString:[Shell quoted:exe]];
+    for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
+    int code = [Host status:[command copy]];
+    // an illegal instruction, or a trap
+    if (code == 132 || code == 133) { [Host tell:@"wyvec: the program was stopped by one of its run-time checks\n"]; }
+    return code;
 }
 @end
