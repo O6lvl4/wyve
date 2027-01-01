@@ -1565,7 +1565,7 @@ before it ends or a check stops it. If something else ends it, such as a signal 
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
 called from other languages, output is written at once. A function that prints cannot have an `@effect`. For C, a string is a
 pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. `substringFrom:length:`, `substringToIndex:`, `substringFromIndex:` and `stringByTrimmingWhitespace` give a part of a string, and copy nothing. `[text intValue]` and `[text doubleValue]` read the number at the start, after any spaces, or give 0; the second is
-the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](../rattle/wyve/src/sources/prelude.wyv).
+the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](../selfhost/sources/prelude.wyv).
 
 `containsString:`, `indexOfString:`, `hasPrefix:` and `hasSuffix:` look for a string, and "" is in every one.
 `stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
@@ -1612,7 +1612,7 @@ What can fail returns a [`Result`](#results). `[s rangeOfString:@"World"]` is on
 A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppendingPathComponent:`, `stringByDeletingPathExtension` and
 `stringByDeletingLastPathComponent` do what they do in Foundation, but that `a//b` stays as it is.
 
-All of these are written in Wyve ([`library/`](../rattle/wyve/src/sources/library/)). A program has them without an `#import`, and
+All of these are written in Wyve ([`library/`](../selfhost/sources/library/)). A program has them without an `#import`, and
 one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
 
 ## Regular expressions
