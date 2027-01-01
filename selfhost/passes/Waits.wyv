@@ -113,7 +113,7 @@
         case ByteNumber: return @"Byte"; case Int64Number: return @"Int64"; case BoolNumber: return @"Bool"; default: return @"Int32";
     }
 }
-+ (String *)shown:(Sig *)s { return [(s.isMethod ? @"- " : @"+ ") stringByAppendingString:s.selector]; }
++ (String *)shown:(Sig *)s { if ([s.selector hasPrefix:@"on$:"]) { return [@"- " stringByAppendingString:[s.selector substringFromIndex:4]]; } return [(s.isMethod ? @"- " : @"+ ") stringByAppendingString:s.selector]; }
 + (String *)typeOf:(Sig *)s
 {
     switch (s.gift) { case NumberGiven: return [Numbers nameOf:s.number]; case StructGiven: return s.of; case StringGiven: return @"Wyve$String"; default: return @"void"; }
@@ -562,7 +562,7 @@
             Sig *task = [w taskOf:i.name selector:d.selector isMethod:d.isMethod];
             if (!task && c.isTask) { [p wrong:@"`@async` belongs in the @interface, like the other contracts" line:d.line]; return; }
             for (UInteger k = d.params.count; k > 0; k--) { [scope add:d.params[k - 1].name as:@""]; }
-            w.scope = scope; w.may = task || [d.selector isEqualToString:@"main"]; w.gives = d;
+            w.scope = scope; w.may = task || (d.isMethod && [d.selector hasSuffix:@"$here"]) || [d.selector isEqualToString:@"main"]; w.gives = d;
             MutableArray<Stmt *> *made = [MutableArray array]; [w statements:m.body inside:0 out:made]; m.body = made;
             if (p.mistakes.count > 0) { return; }
             if (!task) { continue; }
