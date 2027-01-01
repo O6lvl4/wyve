@@ -50,6 +50,7 @@ $ wyvec run selfhost/scripts/build.wyv --release -- wyvec out/wyvec
 | [`Flat.wyv`](Flat.wyv) | `Program` in [`program.rt`](../rattle/wyve/src/program.rt), which the passes work on, and how it is written down and read back |
 | [`Ways.wyv`](Ways.wyv), [`Scope.wyv`](Scope.wyv) | what many passes use: `way_of`, `with_field`, `declare`, `renamed_all`, `any_expr` and the like |
 | [`Bindings.wyv`](Bindings.wyv) | nothing there: a number for each declaration of a method, and which one each use of a name means. No pass uses it yet; [`scripts/bindings.wyv`](scripts/bindings.wyv) tests it |
+| [`Syntax.wyv`](Syntax.wyv) | nothing there: expressions, statements, types, methods and declarations as data that does not change, with the numbers of `Bindings`. They are read from the tree, copied with new numbers, and built into a tree again. No pass uses it yet; [`scripts/syntax.wyv`](scripts/syntax.wyv) tests it |
 | [`passes/`](passes) | the passes of [`flatten.rt`](../rattle/wyve/src/flatten.rt), a file for each |
 
 [`scripts/compare.wyv`](scripts/compare.wyv) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
