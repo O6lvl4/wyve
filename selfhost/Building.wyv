@@ -21,6 +21,7 @@
 #import "passes/Asked.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
+#import "Picked.wyv"
 #import "Narrowed.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
@@ -204,7 +205,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Stride all:f.body in:f]; f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Picked of:[Stride all:f.body in:f]]; f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
     }
     [Opening run:l];
     // the last, as what is known to be within by now has no question that could stand for the others
@@ -227,7 +228,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Stride all:f.body in:f]; f.body = [Rounds marked:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Picked of:[Stride all:f.body in:f]]; f.body = [Rounds marked:f.body how:how in:f]; }
     }
     [Opening run:l];
     for (Callable *c in l.all) {
