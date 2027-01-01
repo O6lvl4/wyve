@@ -499,8 +499,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked, Server
         }
     }
     MutableArray<Code *> *turn = [Rounds turns:8 of:b while:c known:[Learnt all:l type:t in:[self limits]]];
-    Code *each = self.how == ServerAsked && [Rounds goesByOne:c body:b] ? [Rounds calmEight:b while:c] : nil; if (!each) { each = [Rounds when:[self eight:l] then:turn otherwise:b]; }
-    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[each] otherwise:b]]; return q;
+    [q.body addObject:[Rounds when:[Rounds left:c atLeast:8] then:@[[Rounds when:[self eight:l] then:turn otherwise:b]] otherwise:b]]; return q;
 }
 + (MutableArray<Code *> *)free:(Val *)c body:(Array<Code *> *)b known:(Learnt *)known
 {
@@ -882,7 +881,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked, Server
         if (eights) { [few removeAllObjects]; [few addObject:eights]; }
         [few addObject:[Facts repeat:c body:@[[Rounds when:[Rounds left:c atLeast:8] then:@[each] otherwise:@[calm]]]]];
     } else { [few addObject:[Facts repeat:c body:@[calm]]]; }
-    Quicker *q = [self longer:c body:b];
+    // without a jump a long list is done as a short one
+    Quicker *q = each ? nil : [self longer:c body:b];
     if (q == nil) { [out addObjectsFromArray:few]; } else { [out addObject:[Rounds when:q.test then:@[[Facts repeat:c body:q.body]] otherwise:few]]; }
     // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. On an M4 all of them got slower.
     if (self.how != UnderAsked && self.how != ManyAsked) { return out; }
