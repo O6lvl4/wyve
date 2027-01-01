@@ -11,22 +11,25 @@
 #import "../Scope.wyv"
 #import "../Walk.wyv"
 #import "../Ways.wyv"
+#import "../Leaks.wyv"
 
 @interface Left
 + (void)run:(Flat *)p;
 /// The array that the statement makes a `Data` of, or an empty name
 + (String *)takenBy:(Stmt *)s;
-/// May `x` get another name in `e`, or go into something?
-+ (BOOL)leaks:(String *)x in:(Expr *)e;
-+ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to;
 + (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
 + (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body;
 + (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line;
+/// The statement that makes the `Data` in `s` which takes the place of an array, if there is one: it can stand before `s`.
++ (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body;
 + (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole;
 /// The same in what is worked out, also in a result that has it
 + (String *)takenIn:(Expr *)e;
 + (String *)returnedBy:(Stmt *)s of:(Array<Stmt *> *)whole;
-+ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body;
+/// `[[Data dataWithBytes:b length:n] base64EncodedString]`: what is worked out first in `e`, if it is such a `Data`, or `nil`
++ (Expr *)firstIn:(Expr *)e;
+/// `e` with the variable `x` in the place of that
++ (Expr *)named:(String *)x in:(Expr *)e;
 @end
 @implementation Left
 + (String *)takenBy:(Stmt *)s
@@ -44,32 +47,18 @@
     for (Expr *a in e.parts) { String *x = [Left takenIn:a]; if (x.length > 0) { return x; } }
     return @"";
 }
-+ (BOOL)leaks:(String *)x in:(Expr *)e
++ (Expr *)firstIn:(Expr *)e
 {
-    if (e.kind == VarExpr) { return [e.name isEqualToString:x]; }
-    if (e.kind == BlockExpr) { return [Bodies block:e says:x]; }
-    BOOL isCall = (e.kind == CallExpr || e.kind == SendExpr) && ![e.name hasPrefix:@"#"] && ![e.name hasPrefix:@"^"] && ![e.selector hasPrefix:@"#"];
-    for (Expr *a in e.parts) {
-        if (isCall && a.kind == VarExpr) { continue; }
-        if ([Left leaks:x in:a]) { return YES; }
-    }
-    return NO;
+    if (e.kind != SendExpr) { return nil; }
+    Expr *to = e.parts[0];
+    return to.kind == CallExpr && [to.selector isEqualToString:@"dataWithBytes:length:"] && [Left takenIn:to].length > 0 ? to : [Left firstIn:to];
 }
-+ (BOOL)leaksAny:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from to:(UInteger)to
++ (Expr *)named:(String *)x in:(Expr *)e
 {
-    for (UInteger i = from; i < to; i++) {
-        Stmt *s = body[i];
-        // nothing comes after that
-        if (s.kind == ReturnStmt) { continue; }
-        // what a method gives back may be what it got
-        BOOL names = s.kind == PointerStmt || s.kind == RecordsStmt;
-        for (Expr *e in s.exprs) {
-            if ([Left leaks:x in:e]) { return YES; }
-            if (names) { MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used]; if ([used containsObject:x]) { return YES; } }
-        }
-        if ([Left leaksAny:x in:s.body from:0 to:s.body.count] || [Left leaksAny:x in:s.other from:0 to:s.other.count]) { return YES; }
-    }
-    return NO;
+    Expr *to = e.parts[0];
+    if (to.kind == SendExpr) { MutableArray<Expr *> *parts = [MutableArray array]; [parts addObject:[Left named:x in:to]]; for (UInteger i = 1; i < e.parts.count; i++) { [parts addObject:e.parts[i]]; } return [Ways rebuilt:e parts:parts]; }
+    Expr *new = [Expr call:x selector:e.selector]; new.line = e.line; for (UInteger i = 1; i < e.parts.count; i++) { [new.parts addObject:e.parts[i]]; }
+    return new;
 }
 + (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
 {
@@ -84,7 +73,8 @@
         Stmt *s = body[i - 1];
         if (![s.name isEqualToString:x]) { continue; }
         if (s.kind != GrowingStmt) { continue; }
-        return ![Left leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
+        if (![Leaks isMade:s]) { return NO; }
+        return ![Leaks leaksAny:x in:body from:i to:at] && ![Left isUsed:x in:body from:at + 1];
     }
     return NO;
 }
@@ -93,17 +83,30 @@
 {
     Stmt *s = [Stmt when:[Expr make:GreaterEqual of:count and:[Expr make:IntExpr number:4096]] line:line]; [s.body addObject:[Stmt doing:e line:line]]; return s;
 }
-+ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body
++ (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body
 {
-    UInteger n = 0;
-    for (Stmt *s in body) { if ([s.name isEqualToString:x] && s.kind == GrowingStmt) { n += 1; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
-    return n;
+    if (s.exprs.count != 1 || (s.kind != RecordStmt && s.kind != SetStmt && s.kind != ReturnStmt && s.kind != DoStmt)) { return nil; }
+    Expr *made = [Left firstIn:s.exprs[0]];
+    if (!made) { return nil; }
+    String *x = [Left takenIn:made]; String *name = [String stringWithFormat:@"took$%@$%zu", x, s.line];
+    // what is worked out after it may not ask for the array
+    Stmt *rest = [Stmt doing:[Left named:name in:s.exprs[0]] line:s.line];
+    if (![Left mayLeave:x at:at in:body] || [Left isUsed:x in:@[rest] from:0]) { return nil; }
+    return [Stmt make:RecordStmt type:made.name name:name of:made line:s.line];
 }
 + (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole
 {
     MutableArray<Stmt *> *out = [MutableArray array];
     for (UInteger i = 0; i < body.count; i++) {
-        Stmt *s = body[i]; Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+        Stmt *s = body[i];
+        Stmt *first = [Left split:s at:i in:body];
+        if (first) {
+            // by a name, so that it can take the place of the array
+            Expr *e = s.exprs[0]; Stmt *later = [Walk copy:s]; [later.exprs addObject:[Left named:first.name in:e]]; Expr *many = [Ways variable:[[Left takenBy:first] stringByAppendingString:@".count"]]; MutableArray<Expr *> *nothing = [MutableArray array];
+            [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"leave:count:" with:@[[Ways variable:[Left takenBy:first]], many]] line:s.line]];
+            [out addObject:first]; [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"none" with:nothing] line:s.line]]; [out addObject:later]; continue;
+        }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
         [new.body addObjectsFromArray:[Left statements:s.body of:whole]]; [new.other addObjectsFromArray:[Left statements:s.other of:whole]];
         String *r = [Left returnedBy:s of:whole];
         if (r.length > 0) {
@@ -126,11 +129,11 @@
 {
     if (s.kind != ReturnStmt || s.exprs.count != 1) { return @""; }
     String *x = [Left takenIn:s.exprs[0]];
-    if (x.length == 0 || [Left declared:x in:whole] != 1) { return @""; }
-    return [Left leaksAny:x in:whole from:0 to:whole.count] ? @"" : x;
+    if (x.length == 0 || [Leaks declared:x in:whole] != 1) { return @""; }
+    return [Leaks leaksAny:x in:whole from:0 to:whole.count] ? @"" : x;
 }
 + (void)run:(Flat *)p
 {
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0 || s.kind == ReturnStmt; }]) { m.body = [Left statements:m.body of:m.body]; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0 || s.kind == ReturnStmt || (s.exprs.count == 1 && [Left firstIn:s.exprs[0]] != nil); }]) { m.body = [Left statements:m.body of:m.body]; } } }
 }
 @end
