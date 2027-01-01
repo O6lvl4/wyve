@@ -148,4 +148,4 @@ int main(void)
     Log(@"%d runs, changed in %d, asked %d times, %d bad", runs, changed, asked, bad); return bad == 0 ? 0 : 1;
 }
 -- gives
-864 runs, changed in 555, asked 61004 times, 0 bad
+864 runs, changed in 555, asked 12938 times, 0 bad

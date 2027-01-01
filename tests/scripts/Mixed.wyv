@@ -24,7 +24,10 @@
 - (String *)type;
 - (String *)number;
 - (String *)thing;
+- (BOOL)isUneven;
 - (void)protocol;
+/// May an array of any of the protocol be searched by what is equal? wyvec refuses that where a type takes only its own, so there it is tried just now and then
+- (BOOL)canSearch:(BOOL)isOwn;
 - (void)type:(UInteger)k;
 - (void)search:(String *)xs for:(String *)x own:(BOOL)isOwn;
 - (void)change:(String *)xs with:(String *)x own:(BOOL)isOwn;
@@ -68,6 +71,18 @@
     if ([self.r in:70]) { return [String stringWithFormat:@"o%zu", [self.r below:5]]; }
     return [String stringWithFormat:@"[%@ of:%@]", [self type], [self number]];
 }
+- (BOOL)canSearch:(BOOL)isOwn
+{
+    if (isOwn) { return YES; }
+    for (int how in self.equals) { if (how == 2) { return [self.r in:2]; } }
+    return YES;
+}
+/// Does one type say what is equal and another not? Then `a` may be equal to `b` and not `b` to `a`, and what a set of Foundation finds is up to their addresses
+- (BOOL)isUneven
+{
+    BOOL says = NO; BOOL not = NO; for (int how in self.equals) { if (how == 0) { not = YES; } else { says = YES; } }
+    return says && not;
+}
 - (void)protocol
 {
     [self line:@"@protocol Shape‹¦ <NSObject>›\n- (int)size;\n- (int)plus:(int)n;\n@end"];
@@ -92,7 +107,10 @@
 - (void)search:(String *)xs for:(String *)x own:(BOOL)isOwn
 {
     self.names += 1; String *n = [String stringWithFormat:@"%zu", self.names]; String *other = isOwn ? @"zs" : @"ys";
-    switch ([self.r below:12]) {
+    // 0, 1, 2, 7 and 10 ask what is equal
+    Array<int> *others = @[3, 4, 5, 6, 8, 9, 11]; UInteger what = [self.r below:12];
+    if ((what < 3 || what == 7 || what == 10) && ![self canSearch:isOwn]) { what = (UInteger)others[[self.r below:7]]; }
+    switch (what) {
         case 0: [self use:@"containsObject:" line:[String stringWithFormat:@"    Log(@\"%@ %%d\", [%@ containsObject:%@] ? 1 : 0);", n, xs, x]]; break;
         case 1: [self use:@"indexOfObject:" line:[String stringWithFormat:@"    { ‹Result<UInteger> *i = [%@ indexOfObject:%@]; Log(@\"%@ %%d\", i.ok ? (int)i.value : -1);¦NSUInteger i = [%@ indexOfObject:%@]; Log(@\"%@ %%d\", i != NSNotFound ? (int)i : -1);› }", xs, x, n, xs, x, n]]; break;
         case 2: [self use:@"isEqualToArray:" line:[String stringWithFormat:@"    Log(@\"%@ %%d\", [%@ isEqualToArray:%@] ? 1 : 0);", n, xs, other]]; break;
@@ -102,7 +120,7 @@
         case 6: [self use:@"for in" line:[String stringWithFormat:@"    { int n = 0; for (%@ x in %@) { n = n * 3 + [x size]; } Log(@\"%@ %%d\", n); }", isOwn ? @"T0 *" : @"id<Shape>", xs, n]]; break;
         case 7: [self use:@"isEqual: of an object" line:[String stringWithFormat:@"    if (%@.count > 0) { Log(@\"%@ %%d\", [%@[0] isEqual:%@] ? 1 : 0); }", xs, n, xs, x]]; break;
         case 8: [self use:@"==" line:[String stringWithFormat:@"    if (%@.count > 0) { Log(@\"%@ %%d\", %@.lastObject == %@ ? 1 : 0); }", xs, n, xs, x]]; break;
-        case 9: [self use:@"isKindOfClass:" line:[String stringWithFormat:@"    for (%@ x in %@) { Log(@\"%@ %%d\", [x isKindOfClass:[%@ class]] ? 1 : 0); }", isOwn ? @"T0 *" : @"id<Shape>", xs, n, [self type]]]; break;
+        case 9: [self use:@"isKindOfClass:" line:[String stringWithFormat:@"    for (%@ x in %@) { Log(@\"%@ %%d\", [x isKindOfClass:[%@ class]] ? 1 : 0); }", isOwn ? @"T0 *" : @"id<Shape>", xs, n, isOwn && [self.r in:98] ? @"T0" : [self type]]]; break;
         case 10: [self use:@"isEqual: of an array" line:[String stringWithFormat:@"    Log(@\"%@ %%d\", [%@ isEqual:%@] ? 1 : 0);", n, xs, other]]; break;
         default: [self use:@"objectAtIndex:" line:[String stringWithFormat:@"    if (%@.count > %@) { Log(@\"%@ %%d\", [[%@ objectAtIndex:%@] size]); }", xs, @"1", n, xs, @"1"]]; break;
     }
@@ -110,8 +128,8 @@
 - (void)change:(String *)xs with:(String *)x own:(BOOL)isOwn
 {
     String *other = isOwn ? @"zs" : @"ys"; String *i = [self number]; UInteger what = [self.r below:13];
-    // wyvec refuses this of objects: now and then, to see when it does not any more
-    if (what == 12 && [self.r in:90]) { what = 0; }
+    if ((what == 5 || what == 11) && ![self canSearch:isOwn]) { what = what == 5 ? 6 : 10; }
+    if (what == 11 && !isOwn && [self isUneven]) { what = 10; }
     switch (what) {
         case 0: case 1: case 2: case 3: [self use:@"addObject:" line:[String stringWithFormat:@"    [%@ addObject:%@];", xs, x]]; break;
         case 4: [self use:@"insertObject:atIndex:" line:[String stringWithFormat:@"    if (%@.count >= %@) { [%@ insertObject:%@ atIndex:%@]; }", xs, i, xs, x, i]]; break;
