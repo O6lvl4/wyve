@@ -72,6 +72,10 @@
 - (String *)own
 {
     Flat *p = self.program; String *text = [self file:@"prelude.wyv"];
+    // what only this compiler has: the one in Rattle reads the same `prelude.wyv`, and would look for these in vain
+    String *byte = @"+ (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n";
+    text = [text stringByReplacingOccurrencesOfString:byte withString:[byte stringByAppendingString:@"+ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n"]];
+    text = [text stringByAppendingString:[self file:@"prelude_own.wyv"]];
     if ([self hasMath]) { text = [text stringByAppendingString:[self file:@"math.wyv"]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
     if (p.x86) {
         // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the end. The flag of the text gives a
@@ -232,7 +236,13 @@
         BOOL atOnce = [Numbers named:t] != NoNumber && ![t isEqualToString:@"BOOL"]; String *add = atOnce ? @"[text addObjectsFromArray:xs];" : [String stringWithFormat:@"for (%@ one in xs) { [text addObject:one]; }", t];
         String *sig = [String stringWithFormat:@"+ (Wyve$UInteger)put%@:(Wyve$Array<%@> *)xs into:(Wyve$MutableArray<%@> *)text", t, t, t]; [text appendString:sig]; [text appendString:@";\n"]; [bodies appendString:sig];
         [bodies appendString:@"\n{\n    Wyve$UInteger n = xs.count;\n    if (n == 0) { return 0; }\n    Wyve$UInteger at = text.count;\n"];
-        [bodies appendString:@"    Wyve$UInteger a = 268435455 - n;\n    Wyve$UInteger b = 68719476735 - at;\n    "]; [bodies appendString:add]; [bodies appendString:@"\n    return (at << 28) | n;\n}\n"];
+        [bodies appendString:@"    Wyve$UInteger a = 268435455 - n;\n    Wyve$UInteger b = 68719476735 - at;\n    "];
+        // a large one that was left: the place grows over it if it can, and it is copied onto itself, which takes no time
+        if ([t isEqualToString:@"Wyve$Byte"]) {
+            [bodies appendString:@"if (n >= 4096) {\n        Wyve$UInteger gap = [Wyve$Left behind:text count:at of:xs count:n];\n        if (gap > 0) {\n            [text add$room:gap - 1 + n];\n"];
+            [bodies appendString:@"            at = at + gap - 1;\n            [Wyve$Left copy:xs to:text + at count:n];\n            return (at << 28) | n;\n        }\n    }\n    "];
+        }
+        [bodies appendString:add]; [bodies appendString:@"\n    return (at << 28) | n;\n}\n"];
     }
     [text appendString:@"@end\n@implementation Wyve$Lists\n"]; [text appendString:[bodies copy]]; [text appendString:@"@end\n"];
     return [text copy];

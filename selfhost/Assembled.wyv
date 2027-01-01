@@ -551,15 +551,19 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
     if ([self hasAny:@"wyve_pool_"]) {
-        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL moves = keeps || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
+        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL left = [self hasAny:@"Wyve$Left_"]; BOOL moves = keeps || left || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
-        if (moves) { [self add:[self source:@"pool_move.ll"]]; }
+        if (moves) {
+            // four times of what is needed are only addresses elsewhere. Here they are memory.
+            String *move = [self source:@"pool_move.ll"]; [self add:self.isWasm || self.isBare ? [move stringByReplacingOccurrencesOfString:@"%times = shl i64 %up, 2" withString:@"%times = shl i64 %up, 0"] : move];
+        }
         if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
+        if (left) { [self add:[self source:@"pool_left.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
     if ([self has:@"wyve_near_srem"] || [self has:@"wyve_near_urem"]) { [self add:[self source:@"near_rem.ll"]]; }

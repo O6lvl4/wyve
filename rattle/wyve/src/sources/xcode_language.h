@@ -341,6 +341,13 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)minusSet:(Set<T> *)other;
 - (void)intersectSet:(Set<T> *)other;
 @end
+@interface PriorityQueue<T> : Struct
++ (instancetype)priorityQueueWithComparator:(id)comparator;
+- (void)addObject:(T)object;
+- (T)removeFirstObject;
+@property(readonly) T firstObject;
+@property(readonly) UInteger count;
+@end
 // what `@[…]` and `@{…}` are
 @interface NSArray<T> : MutableArray<T>
 + (instancetype)arrayWithObjects:(const T[])objects count:(UInteger)count;
