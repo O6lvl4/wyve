@@ -53,7 +53,7 @@
 }
 + (BOOL)isOne:(Param *)a of:(Sig *)s
 {
-    if (s.contracts.symbol.length == 0 || !a.isPointer || a.typeName.length == 0 || [a.typeName hasPrefix:@"& "]) { return NO; }
+    if (s.contracts.symbol.length == 0 || !a.isPointer || a.typeName.length == 0 || [a.typeName containsString:@" "]) { return NO; }
     for (NamePair b in s.contracts.bounds) { if ([b.first isEqualToString:a.name]) { return NO; } }
     return YES;
 }
@@ -175,7 +175,7 @@
         for (Sig *s in n.sigs) {
             if (s.contracts.symbol.length == 0) { continue; }
             for (Param *a in s.params) {
-                if (!a.isPointer || a.typeName.length == 0 || [a.typeName hasPrefix:@"& "] || [p.objects containsObject:a.typeName]) { continue; }
+                if (!a.isPointer || a.typeName.length == 0 || [a.typeName containsString:@" "] || [p.objects containsObject:a.typeName]) { continue; }
                 String *why = [Addressed hides:a.typeName in:p];
                 if (why.length > 0) { [p wrong:[String stringWithFormat:@"C cannot have `%@` as it lies in memory: %@", a.name, why] line:s.line]; return; }
                 isAsked = YES;
