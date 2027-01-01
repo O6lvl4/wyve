@@ -6,19 +6,11 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-26.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04-arm]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          K=arm64; S=db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387; [ $(uname -m) = x86_64 ] && K=x86_64 && S=634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
-          mkdir blood; curl -fsSL -o b.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-$K.tar.gz; echo "$S  b.tar.gz" | sha256sum -c -; tar xzf b.tar.gz -C blood
-          gh release download v0.9.0 -R wyve-lang/wyve -p "wyvec-linux-$K.tar.xz"; tar xf wyvec-linux-$K.tar.xz
-          W=$PWD/$(find wyvec-linux-$K -name wyvec -type f); git clone -q https://github.com/wyve-lang/wyve src; cd src; git checkout -q fc61c21a3; mkdir -p build; "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec
+      - uses: actions/checkout@v4
       - run: |
-          cd src; B=$(find ../blood -name blood -type f | head -1); B=$(realpath "$B"); echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1; rustc --version; "$B" --version
-          sudo apt-get install -y -qq clang-19 >/dev/null 2>&1
-          BLOOD="$B" WYVEC=$PWD/build/wyvec build/wyvec run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/race /'
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') with clang 19"; mkdir -p ../c19; ln -s $(command -v clang-19) ../c19/clang; export PATH=$(realpath ../c19):$PATH; clang --version | head -1
-          WYVEC=$PWD/build/wyvec WYVE_CACHE= build/wyvec run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/race /'
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          for v in own2 own3; do clang -O3 -w -Wno-override-module $v.ll sl.c -o $v && ./$v $v; done
