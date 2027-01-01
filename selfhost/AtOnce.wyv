@@ -46,6 +46,9 @@
 @property Number mask;
 /// What is used after the inner loop, and so stays as it is for one that is done
 @property (strong) MutableArray<String *> *kept;
+/// Variables that are known here to leave no rest when divided by a power of two, and that power
+@property (strong) MutableArray<Typed> *even;
+@property (strong) MutableArray<UInt64> *powers;
 - (instancetype)init;
 - (Val *)named:(Number)t value:(Val *)v;
 - (Val *)yes:(Val *)v;
@@ -54,6 +57,14 @@
 /// The value, where what does not fit is noted if `on` is not 0
 - (Val *)value:(Val *)v on:(Val *)on;
 - (Val *)whole:(Number)t op:(Op)op of:(Val *)a and:(Val *)b on:(Val *)on;
+/// `x * k + c`, with one look at `x` for both, or `nil` if it is not that
+- (Val *)line:(Val *)v on:(Val *)on;
+/// `x / k` without what a number below 0 needs, where it leaves no rest, or `nil`
+- (Val *)halved:(Val *)v;
+/// Notes what holds where `q` does, if it says that a variable leaves no rest. NO if it says nothing of that
+- (BOOL)learn:(Val *)q is:(Op)op;
+/// Nothing is known any more of a variable that is set
+- (void)forget:(String *)x;
 /// Notes if `x` is above, or below, the number with these bits
 - (void)limit:(Val *)x by:(Op)op bits:(UInt64)bits on:(Val *)on;
 - (void)multiply:(Val *)x type:(Number)t by:(UInt64)bits on:(Val *)on;
@@ -151,7 +162,11 @@
 @end
 
 @implementation OneLane
-- (instancetype)init { self.out = [MutableArray array]; self.kept = [MutableArray array]; return self; }
+- (instancetype)init
+{
+    self.out = [MutableArray array]; self.kept = [MutableArray array]; self.even = [MutableArray array]; self.powers = [MutableArray array];
+    return self;
+}
 - (Val *)named:(Number)t value:(Val *)v { self.count += 1; String *x = [String stringWithFormat:@".v.%zu", self.count]; [self.out addObject:[Code set:t name:x to:v]]; return [Val var:t name:x]; }
 - (Val *)yes:(Val *)v { return [self named:self.mask value:[AtOnce convert:v from:BoolNumber to:self.mask]]; }
 - (Val *)both:(Val *)a and:(Val *)b { return [self named:self.mask value:[Swept make:self.mask op:BitAnd of:a and:b]]; }
@@ -170,10 +185,52 @@
         Val *a = [self value:v.parts[0] on:on]; Val *x = [self named:UInt64Number value:a]; UInt64 most = v.to == IntNumber ? 2147483647 : 4294967295; [self limit:x by:Greater bits:most on:on];
         return [AtOnce convert:[Swept make:UInt64Number op:BitAnd of:x and:[Val count:most]] from:UInt64Number to:v.to];
     }
+    Val *quick = [self line:v on:on]; if (!quick) { quick = [self halved:v]; }
+    if (quick) { return quick; }
     Val *new = [Swept bare:v];
     for (Val *p in v.parts) { Val *q = [self value:p on:on]; [new.parts addObject:q]; }
     if (v.kind != BinVal || ![AtOnce isWhole:v.type] || (v.op != Add && v.op != Sub && v.op != Mul)) { return new; }
     return [self whole:v.type op:v.op of:new.parts[0] and:new.parts[1] on:on];
+}
+- (Val *)line:(Val *)v on:(Val *)on
+{
+    if (v.kind != BinVal || (v.op != Add && v.op != Sub) || (v.type != IntNumber && v.type != Int64Number)) { return nil; }
+    Val *m = v.parts[0]; Val *c = v.parts[1];
+    if (m.kind != BinVal || m.op != Mul || m.type != v.type || m.parts[1].kind != LitVal || c.kind != LitVal) { return nil; }
+    BOOL isInt = v.type == IntNumber; Int64 k = isInt ? [Swept intOf:m.parts[1].bits] : [Swept wideIntOf:m.parts[1].bits]; Int64 by = isInt ? [Swept intOf:c.bits] : [Swept wideIntOf:c.bits];
+    if (k < 2 || by > 1073741824 || by < -1073741824) { return nil; }
+    if (v.op == Sub) { by = 0 - by; }
+    // both the product and the sum have to fit, and the one that is further out decides
+    Int64 low = isInt ? -2147483648 : INT64_MIN; Int64 high = isInt ? 2147483647 : INT64_MAX;
+    if (by > 0) { high -= by; } else { low -= by; }
+    Int64 above = high / k; Int64 below = low / k; Val *had = [self value:m.parts[0] on:on]; Val *x = [self named:v.type value:had];
+    [self limit:x by:Greater bits:isInt ? [Swept bitsOf:above] : [Swept wideBitsOf:above] on:on];
+    [self limit:x by:Less bits:isInt ? [Swept bitsOf:below] : [Swept wideBitsOf:below] on:on];
+    return [Swept make:v.type op:v.op == Add ? WrapAdd : WrapSub of:[Swept make:v.type op:WrapMul of:x and:m.parts[1]] and:c];
+}
+- (Val *)halved:(Val *)v
+{
+    if (v.kind != BinVal || v.op != Div || v.parts[0].kind != VarVal || v.parts[1].kind != LitVal) { return nil; }
+    UInt64 k = v.parts[1].bits; if (k < 2 || (k & (k - 1)) != 0) { return nil; }
+    for (UInteger i = 0; i < self.even.count; i++) {
+        if (![self.even[i].name isEqualToString:v.parts[0].name] || self.even[i].type != v.type || self.powers[i] < k) { continue; }
+        UInt64 n = 0; while ((UInt64)1 << n < k) { n += 1; }
+        return [Swept make:v.type op:ShiftRight of:v.parts[0] and:[Val lit:v.type bits:n]];
+    }
+    return nil;
+}
+- (BOOL)learn:(Val *)q is:(Op)op
+{
+    if (q.kind != CmpVal || q.op != op || q.parts[1].kind != LitVal || q.parts[1].bits != 0) { return NO; }
+    Val *r = q.parts[0]; if (r.kind != BinVal || r.op != Rem || (r.type != IntNumber && r.type != Int64Number) || r.parts[0].kind != VarVal || r.parts[1].kind != LitVal) { return NO; }
+    // not the lowest number, which is a power of two only without a sign
+    UInt64 k = r.parts[1].bits; if (k < 2 || k > 1073741824 || (k & (k - 1)) != 0) { return NO; }
+    [self.even addObject:(Typed){.type = r.type, .name = r.parts[0].name}]; [self.powers addObject:k];
+    return YES;
+}
+- (void)forget:(String *)x
+{
+    for (UInteger i = 0; i < self.even.count; i++) { if ([self.even[i].name isEqualToString:x]) { self.powers[i] = 1; } }
 }
 - (void)limit:(Val *)x by:(Op)op bits:(UInt64)bits on:(Val *)on { [self note:[Val compare:x.type with:op of:x and:[Val lit:x.type bits:bits]] on:on]; }
 - (void)multiply:(Val *)x type:(Number)t by:(UInt64)bits on:(Val *)on
@@ -221,7 +278,7 @@
 - (void)code:(Code *)c within:(Val *)within on:(Val *)on
 {
     if (c.kind == SetCode) {
-        Val *v = [self value:c.values[0] on:on]; Val *asks = [self.kept containsObject:c.name] ? on : within;
+        Val *v = [self value:c.values[0] on:on]; [self forget:c.name]; Val *asks = [self.kept containsObject:c.name] ? on : within;
         if (!asks) { [self.out addObject:[Code set:c.type name:c.name to:v]]; return; }
         v = [self named:c.type value:v]; Code *when = [Code when:[Val compare:self.mask with:NotEqual of:asks and:[Val lit:self.mask bits:0]]];
         [when.body addObject:[Code set:c.type name:c.name to:v]]; [self.out addObject:when]; return;
@@ -235,7 +292,9 @@
         Val *inside = p;
         if (within) { inside = [self both:within and:p]; }
         Val *here = [self both:on and:p];
+        BOOL isEven = [self learn:c.values[0] is:k == 0 ? Equal : NotEqual];
         for (Code *d in all) { [self code:d within:inside on:here]; }
+        if (isEven) { [self.even removeLastObject]; [self.powers removeLastObject]; }
     }
 }
 @end
@@ -509,23 +568,24 @@
     [first addObject:[Code set:m name:@".v.on" to:by.length > 0 ? by1 : one]]; [first addObject:[AtOnce put:@".v.on" type:m]]; [first addObject:next];
     // a round of it
     for (Code *x in inner) { [lane.out addObject:[AtOnce get:x.name type:x.type]]; }
-    [lane.out addObject:[AtOnce get:@".v.on" type:m]]; Val *asked = on;
+    [lane.out addObject:[AtOnce get:@".v.on" type:m]]; [lane.out addObject:[Code set:m name:@".v.bad" to:none]]; Val *asked = on;
     if (by.length == 0) { Val *yes = [lane value:test on:on]; yes = [lane yes:yes]; asked = [lane both:on and:yes]; }
     [lane.out addObject:[Code set:m name:@".v.go" to:asked]]; for (Code *x in round) { [lane code:x within:nil on:go]; }
     Val *stays = go;
     if (s.left.length > 0) { stays = [Swept make:m op:BitAnd of:go and:[AtOnce convert:[Val compare:IntNumber with:NotEqual of:[Val var:IntNumber name:s.left] and:[Val lit:IntNumber bits:1]] from:BoolNumber to:m]]; }
     else if (by.length > 0) { stays = [Swept make:m op:BitAnd of:go and:by1]; }
     [lane.out addObject:[Code set:m name:@".v.on" to:stays]]; for (Code *x in inner) { if ([b sets:x.name]) { [lane.out addObject:[AtOnce put:x.name type:x.type]]; } }
-    [lane.out addObject:[AtOnce put:@".v.on" type:m]]; [lane.out addObject:[Code set:m name:@".v.any" to:[Swept make:m op:BitOr of:any and:on]]];
-    Val *isBad = [Val compare:m with:NotEqual of:[Val var:m name:@".v.bad"] and:none]; Code *off = [Code set:m name:@".v.any" to:none]; MutableArray<Code *> *rounds = [MutableArray array];
-    // the mark is 0 here in any case, as the loop ends where it is not. But LLVM does not see that, and each round had to wait for the one before
-    [rounds addObject:[Code set:m name:@".v.bad" to:none]]; [rounds addObject:off]; [AtOnce each:lane.out into:rounds]; Code *stop = [Code when:isBad]; [stop.body addObject:off]; [rounds addObject:stop];
+    // one question for two: 1 where a round is to follow, and 2 where a number did not fit, which ends it for all eight
+    Val *bad = [Val var:m name:@".v.bad"]; Val *said = [Swept make:m op:BitOr of:on and:[Swept make:m op:WrapAdd of:bad and:bad]];
+    [lane.out addObject:[AtOnce put:@".v.on" type:m]]; [lane.out addObject:[Code set:m name:@".v.any" to:[Swept make:m op:BitOr of:any and:said]]];
+    Val *isBad = [Val compare:m with:NotEqual of:any and:none]; MutableArray<Code *> *rounds = [MutableArray array];
+    [rounds addObject:[Code set:m name:@".v.any" to:none]]; [AtOnce each:lane.out into:rounds];
     // after it, one after the other
     MutableArray<Code *> *rest = [MutableArray array]; for (Code *x in held) { if ([lane.kept containsObject:x.name]) { [rest addObject:[AtOnce get:x.name type:x.type]]; } }
     [rest addObjectsFromArray:after]; [rest addObject:next]; Code *noRoom = [Code set:UInt64Number name:@".v.room" to:[Val count:0]]; Code *more = [Code when:[Val compare:s.type with:s.op of:i and:s.end]];
     [more.body addObject:[Code set:UInt64Number name:@".v.room" to:[Val make:WrapSub of:[AtOnce unsigned:s.end type:s.type] and:[AtOnce unsigned:i type:s.type]]]];
-    MutableArray<Code *> *block = [MutableArray array]; [block addObject:start]; [AtOnce each:first into:block]; [block addObject:[Code set:m name:@".v.bad" to:none]]; [block addObject:[Code set:m name:@".v.any" to:one]];
-    [block addObject:[Swept repeat:[Val compare:m with:NotEqual of:any and:none] body:rounds]]; Code *end = [Code when:isBad]; [end.body addObject:noRoom]; [end.otherwise addObject:start]; [AtOnce each:rest into:end.otherwise];
+    MutableArray<Code *> *block = [MutableArray array]; [block addObject:start]; [AtOnce each:first into:block]; [block addObject:[Code set:m name:@".v.any" to:one]];
+    [block addObject:[Swept repeat:[Val compare:m with:Equal of:any and:one] body:rounds]]; Code *end = [Code when:isBad]; [end.body addObject:noRoom]; [end.otherwise addObject:start]; [AtOnce each:rest into:end.otherwise];
     [end.otherwise addObject:[Code set:s.type name:s.i to:[Swept make:s.type op:WrapAdd of:i and:[Val lit:s.type bits:8]]]]; [end.otherwise addObject:noRoom]; [end.otherwise addObject:more]; [block addObject:end];
     for (Code *x in held) { [self buffer:x.name type:x.type]; }
     [self buffer:@".v.on" type:m]; [out addObject:noRoom]; [out addObject:more]; [out addObject:[Swept repeat:[Val compare:UInt64Number with:GreaterEqual of:[Swept word:@".v.room"] and:[Val count:8]] body:block]]; [out addObject:c];
