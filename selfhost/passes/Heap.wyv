@@ -1636,7 +1636,7 @@
     if (to.e.kind == CallExpr && [to.e.selector isEqualToString:@"in:seen:"] && [Seeing isChanging:selector]) { to = [Worth of:[Ways call:to.e.name selector:@"in:made:" with:to.e.parts] type:to.type]; }
     String *ty = to.type; String *of = [Rows heldBy:ty]; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; BOOL values = [Rows hasValues:ty];
     if (of.length == 0) { return nil; }
-    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
+    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:", @"sortUsingComparator:"] containsObject:selector]) {
         [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
     if ([Rows isKeyed:ty]) { return [self ofDictionary:to selector:selector with:all line:line]; }
@@ -1706,6 +1706,19 @@
             return [Worth of:[Ways call:of selector:selector with:@[one, to.e]] type:@""];
         }
         if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`%@` where `%@` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object", selector, own] line:line]; return none; }
+    }
+    BOOL isOrder = [selector isEqualToString:@"sortUsingComparator:"];
+    if (n == 1 && !values && (isOrder || [selector isEqualToString:@"sortedArrayUsingComparator:"])) {
+        // see `addOrders`
+        String *how = [of stringByAppendingString:isOrder ? @":order:" : @":ordered:"];
+        for (Named *i in self.sigs) {
+            for (Sig *s in i.sigs) {
+                if (s.isMethod || ![s.selector isEqualToString:how]) { continue; }
+                String *way = s.params[1].typeName; [self fits:all[0] wants:way line:line]; Expr *by = [self block:all[0] gives:@"" line:line];
+                [self apart:@[all[0], [Things number:0]] after:@[[Worth of:by type:@""], to] line:line];
+                return [Worth of:[Ways call:i.name selector:how with:@[to.e, by]] type:isOrder ? @"" : [Rows kind:ty changes:NO]];
+            }
+        }
     }
     Expr *new = [Ways call:[Rows methodsFor:ty] selector:@"" with:@[to.e]];
     if (n == 1 && [selector isEqualToString:@"addObject:"]) { new.selector = @"in:add:"; [new.parts addObject:[Things had:[self held:ty value:all[0] line:line]]]; }
@@ -3664,6 +3677,40 @@
         if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
     }
 }
+/// `[all sortUsingComparator:way]` of an array of `of`, as a method of `type`. `ordered:` gives another array. What is equal keeps its order, as with other arrays: two halves that are in order are
+/// put together, from short ones to long ones.
++ (String *)orderOf:(String *)of in:(String *)type
+{
+    MutableString *s = [MutableString string]; String *head = [String stringWithFormat:@"+ (void)%@:(list$%@ *)all order:(int (^)(%@ *x, %@ *y))way", of, of, of, of];
+    String *other = [String stringWithFormat:@"+ (kept$%@ *)%@:(kept$%@ *)all ordered:(int (^)(%@ *x, %@ *y))way", of, of, of, of, of];
+    [s appendFormat:@"@interface %@ : Wyve$Object\n%@;\n%@;\n@end\n@implementation %@\n", type, head, other, type];
+    [s appendFormat:@"%@\n{\nlist$%@ *made = [all mutableCopy]; [%@ %@:made order:way]; return made;\n}\n%@\n{\n", other, of, type, of, head];
+    [s appendFormat:@"Wyve$UInteger n = all.count;\nif (n < 2) { return; }\nlist$%@ *was = all;\nlist$%@ *now = [all mutableCopy];\n", of, of];
+    [s appendString:@"for (Wyve$UInteger wide = 1; wide < n; wide = wide * 2) {\nfor (Wyve$UInteger from = 0; from < n; from += 2 * wide) {\n"];
+    [s appendString:@"Wyve$UInteger i = from; Wyve$UInteger mid = from + wide < n ? from + wide : n; Wyve$UInteger j = mid; Wyve$UInteger end = from + 2 * wide < n ? from + 2 * wide : n;\n"];
+    [s appendString:@"for (Wyve$UInteger k = from; k < end; k++) {\nBOOL left = i < mid;\nif (left && j < end) { left = way(was[i], was[j]) <= 0; }\nif (left) { now[k] = was[i]; i += 1; } else { now[k] = was[j]; j += 1; }\n}\n}\n"];
+    // the two change places. In the end it has to be in the one that was given
+    [s appendFormat:@"list$%@ *next = was; was = now; now = next;\n}\nif (was != all) { for (Wyve$UInteger k = 0; k < n; k++) { all[k] = was[k]; } }\n}\n@end\n", of];
+    return s;
+}
+/// With these for each type of object of which there is an array, if one is put in order somewhere. Not for an `id<…>`: no block can have one as a parameter
+- (void)addOrders
+{
+    Flat *p = self.program; BOOL asked = NO; MutableArray<String *> *every = [MutableArray array];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!asked && ([Heap mentions:@"sortUsingComparator:" in:m.body] || [Heap mentions:@"sortedArrayUsingComparator:" in:m.body])) { asked = YES; } } }
+    if (!asked) { return; }
+    for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (of.length > 0 && ![Rows isKeyed:r.a] && ![Rows hasValues:r.a] && ![every containsObject:of]) { [every addObject:of]; } }
+    for (String *of in every) {
+        if ([Things isAny:of]) { continue; }
+        Named *own = nil; for (Named *n in p.implementations) { if (!own && [n.name isEqualToString:of]) { own = n; } }
+        if (!own || ![p interfaceNamed:own.name]) { continue; }
+        [self join:[Heap orderOf:of in:own.name] to:own]; if ([self failed]) { return; }
+        for (String *start in @[@"list$", @"kept$"]) {
+            String *t = [start stringByAppendingString:of]; BOOL there = NO; for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
+            if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
+        }
+    }
+}
 /// The searches in arrays of an `id<Shape>`, of which the type is `any$Shape`, as methods of one of the types. `asks`: with `isEqual:`, which the protocol has.
 /// Who is asked, and in which order, is as in Foundation.
 + (String *)anyOnes:(String *)of in:(String *)type asks:(BOOL)asks places:(BOOL)places
@@ -3747,6 +3794,8 @@
     Flat *p = self.program; [self addEqualOnes];
     if ([self failed]) { return; }
     [self addPlaces];
+    if ([self failed]) { return; }
+    [self addOrders];
     if ([self failed]) { return; }
     [self addAnyOnes];
     if ([self failed]) { return; }
