@@ -55,17 +55,17 @@
 {
     MixedNodes *x = [[MixedNodes alloc] init]; x.m = m;
     [m line:@"@interface Node : Object\n@property int k;\n@property (strong) Node *left;\n@property (strong) Node *right;\n@property (weak) Node *parent;\n@property (copy) String *name;\n@property (strong) MutableArray<Node *> *kids;\n+ (Node *)of:(int)k;"];
-    [m line:@"- (void)show:(int)deep;\n@end\n@implementation Node\n+ (Node *)of:(int)k { Node *n = [[Node alloc] init]; n.k = k; n.name = @\"\"; n.kids = [MutableArray array]; return n; }"];
-    [m line:@"- (void)show:(int)deep\n{\n    Log(@\"%d: %d %@ %d %d\", deep, self.k, self.name, self.parent == nil ? -1 : self.parent.k, (int)self.kids.count);\n    if (deep > 2) { return; }"];
-    [m line:@"    if (self.left != nil) { Log(@\"left\"); [self.left show:deep + 1]; }\n    if (self.right != nil) { Log(@\"right\"); [self.right show:deep + 1]; }\n    for (Node *n in self.kids) { [n show:deep + 1]; }\n}\n@end"];
-    [m line:@"@interface Top : Object\n@property (strong) Node *a;\n@property (strong) Node *b;\n@property (strong) Node *c;\n@property (strong) Node *d;\n@property (weak) Node *e;\n- (void)show;\n@end\n@implementation Top"];
-    [m line:@"- (void)show\n{\n    Log(@\"%d\", self.e == nil ? -1 : self.e.k);\n    if (self.a != nil) { Log(@\"a\"); [self.a show:0]; }\n    if (self.b != nil) { Log(@\"b\"); [self.b show:0]; }\n    if (self.c != nil) { Log(@\"c\"); [self.c show:0]; }\n    if (self.d != nil) { Log(@\"d\"); [self.d show:0]; }\n}\n@end"];
+    [m line:@"- (void)show:(int)deep in:(MutableString *)out;\n@end\n@implementation Node\n+ (Node *)of:(int)k { Node *n = [[Node alloc] init]; n.k = k; n.name = @\"\"; n.kids = [MutableArray array]; return n; }"];
+    [m line:@"- (void)show:(int)deep in:(MutableString *)out\n{\n    [out appendFormat:@\"%d: %d %@ %d %d\\n\", deep, self.k, self.name, self.parent == nil ? -1 : self.parent.k, (int)self.kids.count];\n    if (deep > 2) { return; }"];
+    [m line:@"    if (self.left != nil) { [out appendFormat:@\"left\\n\"]; [self.left show:deep + 1 in:out]; }\n    if (self.right != nil) { [out appendFormat:@\"right\\n\"]; [self.right show:deep + 1 in:out]; }\n    for (Node *n in self.kids) { [n show:deep + 1 in:out]; }\n}\n@end"];
+    [m line:@"@interface Top : Object\n@property (strong) Node *a;\n@property (strong) Node *b;\n@property (strong) Node *c;\n@property (strong) Node *d;\n@property (weak) Node *e;\n- (void)showIn:(MutableString *)out;\n@end\n@implementation Top"];
+    [m line:@"- (void)showIn:(MutableString *)out\n{\n    [out appendFormat:@\"%d\\n\", self.e == nil ? -1 : self.e.k];\n    if (self.a != nil) { [out appendFormat:@\"a\\n\"]; [self.a show:0 in:out]; }\n    if (self.b != nil) { [out appendFormat:@\"b\\n\"]; [self.b show:0 in:out]; }\n    if (self.c != nil) { [out appendFormat:@\"c\\n\"]; [self.c show:0 in:out]; }\n    if (self.d != nil) { [out appendFormat:@\"d\\n\"]; [self.d show:0 in:out]; }\n}\n@end"];
     [m line:@"int main(void) { @autoreleasepool {\n    Top *t = [[Top alloc] init];\n    @autoreleasepool { t.a = [Node of:1]; t.b = [Node of:2]; }"];
     UInteger steps = 8 + [m.r below:20];
     for (UInteger i = 0; i < steps; i++) {
         if ([m.r in:10]) { [m use:@"weak, which sees one go" line:[String stringWithFormat:@"    @autoreleasepool { t.e = %@; }", [x any]]]; }
-        [x step]; if ([m.r in:25]) { [m line:@"    @autoreleasepool { [t show]; }"]; }
+        [x step]; if ([m.r in:25]) { [m line:@"    @autoreleasepool { MutableString *out = [MutableString string]; [t showIn:out]; Log(@\"%@\", out); }"]; }
     }
-    [m line:@"    @autoreleasepool { [t show]; }\n} return 0; }"];
+    [m line:@"    @autoreleasepool { MutableString *out = [MutableString string]; [t showIn:out]; Log(@\"%@\", out); }\n} return 0; }"];
 }
 @end

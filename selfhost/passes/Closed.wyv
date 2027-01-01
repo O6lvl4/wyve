@@ -1,6 +1,7 @@
 // Objects of C: `Database *db` is one place for what C gave, which is closed where its scope ends. What is left is an array of one number, and
 // calls with that number. Does what `closed` in `objects.rt` does; the objects of the program itself are gone before.
 
+#import "../Lexer.wyv"
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
@@ -49,6 +50,11 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
 - (Expr *)named:(Expr *)e line:(UInteger)line;
 - (Expr *)asked:(Expr *)e line:(UInteger)line;
 - (Expr *)expression:(Expr *)e line:(UInteger)line;
+/// Does it give an object of C, or take one?
+- (BOOL)handles:(Sig *)s;
+/// What is in a block is read when an object is a number already, so one that is made or taken there is refused before
+- (void)block:(Expr *)e line:(UInteger)line;
+- (void)said:(Array<Stmt *> *)body line:(UInteger)line;
 - (Expr *)opened:(String *)type by:(Expr *)e line:(UInteger)line;
 - (void)start:(String *)x type:(String *)type of:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)closeFrom:(UInteger)from line:(UInteger)line out:(MutableArray<Stmt *> *)out;
@@ -181,6 +187,26 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
     Expr *number = [self handle:[self find:e.name]];
     return number ? [Closed isThere:number] : e;
 }
+- (BOOL)handles:(Sig *)s
+{
+    if (s.gift == StructGiven && [s.of hasPrefix:@"* "]) { String *of = [s.of substringFromIndex:2]; if ([self isObject:of]) { return YES; } }
+    for (Param *p in s.params) { if ([p.typeName hasPrefix:@"& "] || (p.typeName.length > 0 && [self isObject:p.typeName])) { return YES; } } return NO;
+}
+- (void)block:(Expr *)e line:(UInteger)line
+{
+    Array<Token> *all = [e.body copy];
+    for (UInteger i = 0; i < all.count; i++) {
+        Token t = all[i]; if (t.kind == AtToken && [t.text isEqualToString:@"#said"]) { Stmt *s = e.said[t.number]; [self said:s.body line:line]; continue; }
+        // `[Files open: …]`
+        if (i + 2 >= all.count || ![t.text isEqualToString:@"["]) { continue; } String *type = all[i + 1].text; String *first = all[i + 2].text; if (all[i + 1].kind != WordToken || all[i + 2].kind != WordToken) { continue; }
+        for (Named *n in self.program.interfaces) { if (![n.name isEqualToString:type] && ![type isEqualToString:@"self"]) { continue; } for (Sig *s in n.sigs) { if ([s.first isEqualToString:first] && [self handles:s]) { [self.program unsupported:@"an object of C in a block" line:t.line > 0 ? t.line : line]; return; } } }
+    }
+}
+- (void)said:(Array<Stmt *> *)body line:(UInteger)line
+{
+    BOOL has = [Bodies any:body from:0 is:^BOOL(Expr *e) { if (e.kind == BlockExpr) { [self block:e line:line]; return NO; } if (e.kind != CallExpr) { return NO; } Sig *s = [self declared:e.name selector:e.selector]; if (s) { return [self handles:s]; } return NO; }];
+    if (has) { [self.program unsupported:@"an object of C in a block" line:line]; }
+}
 - (Expr *)expression:(Expr *)e line:(UInteger)line
 {
     if (e.kind == VarExpr) {
@@ -192,6 +218,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
     }
     if (e.kind == BlockExpr) {
         for (Standing h in self.known) { if (h.holds != OtherValue) { if ([Bodies block:e says:h.name]) { [self.program unsupported:@"an object of C in a block" line:line]; } } }
+        [self block:e line:line];
         return e;
     }
     if (e.kind == CallExpr) {
