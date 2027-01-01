@@ -26,6 +26,10 @@
 /// The calls into the functions of a pool, which `tests/watched_pool.c` has
 @interface PoolWatch
 + (Array<Hook> *)all;
+/// Each piece of a pool takes 64 bytes more, which nobody may touch, so that a little too far is not the next array. All functions of the pool say in the same way how much a piece takes
++ (String *)apart:(String *)text missing:(MutableArray<String *> *)missing;
+/// In how many lines of this function that is said
++ (int)sizes:(String *)name;
 /// An array that is full gets room for twice as many and 8 more, and the sanitizer cannot know that nobody has put anything there yet. So up to 4,096 it gets longer by one
 + (String *)tight:(String *)text missing:(MutableArray<String *> *)missing;
 /// Where within the `few` lines after `i` there is one with `part` in it that ends so, or 0
@@ -55,6 +59,22 @@
     [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %copy, i64 %up, i1 false)", .isBefore = YES, .call = @"  call void @wyve_watch_allow(ptr %to, i64 %up)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @free(ptr %copy)", .isBefore = YES, .call = @"  call void @wyve_watch_trim(ptr %to, i64 %bytes, i64 %up)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_hold", .line = @"  store ptr %end, ptr %s", .isBefore = NO, .call = [String stringWithFormat:@"%@now, i64 %%up)\n  call void @wyve_watch_trim(ptr %%now, i64 %%bytes, i64 %%up)\n", open]}];
+    return [out copy];
+}
++ (int)sizes:(String *)name
+{
+    if ([name isEqualToString:@"wyve_pool_stretch"]) { return 2; }
+    return [@[@"wyve_pool_alloc", @"wyve_pool_alloc_raw", @"wyve_pool_hold", @"wyve_pool_copy", @"wyve_pool_back", @"Wyve$Left_behind_count_of_count_"] containsObject:name] ? 1 : 0;
+}
++ (String *)apart:(String *)text missing:(MutableArray<String *> *)missing
+{
+    MutableString *out = [MutableString string]; String *name = @""; int left = 0;
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        String *begins = [Watch named:l]; if (begins.length > 0) { name = begins; left = [PoolWatch sizes:name]; }
+        if (left > 0 && [l hasSuffix:@", 15"] && [l containsString:@"more = add i64 %"]) { left -= 1; [out appendFormat:@"%@79\n", [l substringToIndex:l.length - 2]]; continue; }
+        if ([l isEqualToString:@"}"] && left != 0) { [missing addObject:[name stringByAppendingString:@" says in another way how much a piece takes"]]; left = 0; }
+        [out appendString:l]; [out appendString:@"\n"];
+    }
     return [out copy];
 }
 + (UInteger)after:(UInteger)i within:(UInteger)few in:(Array<String *> *)lines with:(String *)part end:(String *)end
@@ -221,7 +241,7 @@
         if ([w hasSuffix:@".o"]) { [objects addObject:w]; }
         if ([w hasSuffix:@".ll"]) {
             isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; MutableArray<String *> *missing = [MutableArray array];
-            String *watched = [PoolWatch watched:[PoolWatch tight:[Watch watched:text] missing:missing] missing:missing];
+            String *watched = [PoolWatch watched:[PoolWatch tight:[PoolWatch apart:[Watch watched:text] missing:missing] missing:missing] missing:missing];
             if (missing.count > 0) { Log(@"watched pools: a function has changed, and its call has no line to go to: %@", [missing componentsJoinedByString:@"; "]); return 1; }
             if (![watched writeToFile:w]) { return 1; }
             if (to.length > 0) { if (![[Watch shared:text] writeToFile:[to stringByAppendingString:@".shared"]]) { return 1; } }
