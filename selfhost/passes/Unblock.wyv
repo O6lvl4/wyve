@@ -158,6 +158,11 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (BOOL)let:(Sig *)sig give:(String *)ret;
 - (BOOL)write:(Array<Stmt *> *)body of:(Expr *)block as:(Sig *)sig with:(Near *)brought at:(Site *)spot in:(Near *)env;
 - (Expr *)version:(String *)x to:(Expr *)to selector:(String *)s args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
+/// What nobody knows, as a number of this type: what C gives to a block. It is only there for the check
+- (Expr *)unknown:(Number)n;
+/// The interface for the calls of C with a block, which are functions of ours
+- (UInteger)placeFor:(String *)type;
+- (BOOL)byC:(Passed *)b of:(Sig *)callee as:(Sig *)sig at:(UInteger)at type:(String *)type line:(UInteger)line;
 - (Expr *)expression:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line;
 - (Expr *)single:(BOOL)isShort of:(Expr *)e;
 - (Expr *)function:(String *)f args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
@@ -264,7 +269,8 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     Contracts *n = [Contracts none];
     n.hasEffect = c.hasEffect; n.vectorizes = c.vectorizes; n.width = c.width; n.interleave = c.interleave; n.airborne = c.airborne; n.accel = c.accel; n.threads = c.threads;
     n.peak = c.peak; n.peakSize = c.peakSize; n.peakLine = c.peakLine; n.reassoc = c.reassoc; n.interrupts = c.interrupts; n.interrupt = c.interrupt; n.interruptAt = c.interruptAt;
-    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace;
+    n.symbol = c.symbol; n.link = c.link; n.isTask = c.isTask; n.isCounted = c.isCounted; n.task = c.task; n.isHere = c.isHere; n.givesPlace = c.givesPlace; n.calls = c.calls;
+    [n.contexts addObjectsFromArray:c.contexts]; [n.order addObjectsFromArray:c.order];
     [n.reads addObjectsFromArray:c.reads]; [n.writes addObjectsFromArray:c.writes]; [n.objects addObjectsFromArray:c.objects]; [n.seen addObjectsFromArray:c.seen];
     for (NamePair b in c.bounds) { [n.bounds addObject:b]; }
     for (Count l in c.limits) { [n.limits addObject:l]; }
@@ -616,16 +622,28 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     }
     MutableArray<String *> *which = [MutableArray array];
     for (Passed *b in blocks) { [which addObject:[String stringWithFormat:@"%@_%@", b.runs.type, b.runs.selector]]; }
-    String *first = [String stringWithFormat:@"%@$%@", [Unblock stem:callee], [which componentsJoinedByString:@"_"]];
+    String *first = [String stringWithFormat:@"%@$%@", [Unblock stem:callee], [which componentsJoinedByString:@"_"]]; BOOL isC = callee.contracts.symbol.length > 0; String *home = isC ? [x stringByAppendingString:@"$c"] : x;
     for (Expr *b in brought) { [out addObject:b]; }
     Expr *call = nil;
-    if (!to) { call = [Expr call:x selector:first]; }
+    if (!to) { call = [Expr call:home selector:first]; }
     else if (to.kind == VarExpr) { call = [Expr call:to.name selector:first]; }
     else { Expr *made = [self expression:to at:spot in:env line:line]; if ([self failed]) { return nil; } call = [Expr send:first to:made]; }
     for (Expr *o in out) { [call.parts addObject:o]; }
     for (NamePair v in self.versions) { if ([v.first isEqualToString:x] && [v.second isEqualToString:first]) { return call; } }
     [self.versions addObject:(NamePair){.first = x, .second = first}];
     UInteger at = 0; Method *found = nil;
+    if (isC) {
+        Passed *b = blocks[0]; BOOL hasContext = [callee.contracts.contexts containsObject:b.name];
+        if (b.with.count > 0 && !hasContext) {
+            [self wrong:[String stringWithFormat:@"C cannot hand on what this block uses from outside, `%@`: a function that takes a `void *` for that right behind the block says `@context(%@)`", [b.with[0].name componentsSeparatedByString:@"$"][0], b.name] line:line]; return nil;
+        }
+        Sig *own = [callee copied]; own.selector = first; own.first = first; own.contracts = [Unblock copy:callee.contracts]; own.contracts.calls = callee.contracts.symbol; own.contracts.symbol = @"";
+        [own.contracts.contexts removeAllObjects]; [own.contracts.order removeAllObjects];
+        for (Param *p in callee.params) { [own.contracts.order addObject:[Unblock isBlockType:p.typeName] ? p.typeName : p.name]; if ([Unblock isBlockType:p.typeName] && hasContext) { [own.contracts.order addObject:@"^"]; } }
+        [own.params removeAllObjects]; for (Param *p in kept) { [own.params addObject:p]; }
+        for (InReach *k in b.with) { [k params:own.params]; [k bounds:own.contracts]; }
+        return [self byC:b of:callee as:own at:[self placeFor:home] type:home line:line] ? call : nil;
+    }
     for (UInteger i = 0; i < self.program.implementations.count; i++) {
         Named *n = self.program.implementations[i];
         if (found || ![n.name isEqualToString:x]) { continue; }
@@ -644,6 +662,51 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     if ([self failed]) { return nil; }
     Added *a = [[Added alloc] init]; a.at = at; a.type = x; a.method = [Method with:sig]; [Unblock self:callee in:body out:a.method.body]; [self.made addObject:a];
     return call;
+}
+- (Expr *)unknown:(Number)n
+{
+    Named *any = [self.program interfaceNamed:@"C$any"]; String *s = [String stringWithFormat:@"a%d", (int)n];
+    if (!any) { any = [Named called:@"C$any" line:0]; [self.program.interfaces addObject:any]; }
+    BOOL isThere = NO; for (Sig *d in any.sigs) { if ([d.selector isEqualToString:s]) { isThere = YES; } }
+    if (!isThere) { Sig *d = [Sig named:s line:0]; d.first = s; d.gift = NumberGiven; d.number = n; d.contracts.symbol = [@"wyve_any_" stringByAppendingString:s]; [any.sigs addObject:d]; }
+    return [Expr call:@"C$any" selector:s];
+}
+- (UInteger)placeFor:(String *)type
+{
+    for (UInteger i = 0; i < self.program.implementations.count; i++) { if ([self.program.implementations[i].name isEqualToString:type]) { return i; } }
+    [self.program.interfaces addObject:[Named called:type line:0]]; [self.program.implementations addObject:[Named called:type line:0]]; return self.program.implementations.count - 1;
+}
+/// C may call the block as often as it likes, with whatever it likes, and gives what it likes: `while (…) { block(…); } return …;`. `Around` writes the call in place of that.
+- (BOOL)byC:(Passed *)b of:(Sig *)callee as:(Sig *)sig at:(UInteger)at type:(String *)type line:(UInteger)line
+{
+    String *is = @""; for (Param *p in callee.params) { if ([Unblock isBlockType:p.typeName]) { is = p.typeName; } }
+    MutableArray<String *> *types = [MutableArray array]; [Unblock types:is into:types]; Number gives = [Numbers named:types[0]]; BOOL hasText = [types containsObject:@"Wyve$String"];
+    String *to = b.runs.type; String *selector = b.runs.selector;
+    if (hasText) {
+        // one more in between, which makes strings of the places that C gives, and lets go of them
+        Sig *step = [Sig named:[sig.selector stringByAppendingString:@"$step"] line:line]; step.first = step.selector; step.gift = gives == NoNumber ? NothingGiven : NumberGiven; step.number = gives; Expr *one = [Expr call:to selector:selector];
+        for (UInteger i = 1; i < types.count; i++) {
+            if (types[i].length == 0) { continue; }
+            Number n = [Numbers named:types[i]]; String *x = [String stringWithFormat:@"a%zu$", i]; Param *q = [Param of:(Type){.number = n == NoNumber ? UInt64Number : n, .name = @"", .isPointer = NO, .isConst = NO}]; q.name = x; [step.params addObject:q];
+            Expr *v = [Ways variable:x]; [one.parts addObject:n == NoNumber ? [[Expr call:@"Wyve$FromC" selector:@"stringAt:"] with:v] : v];
+        }
+        for (InReach *k in b.with) { [k params:step.params]; [k bounds:step.contracts]; [k args:one.parts]; }
+        Method *m = [Method with:step]; Stmt *pool = [Stmt make:PoolStmt name:@"" line:line];
+        if (gives == NoNumber) { [pool.body addObject:[Stmt doing:one line:line]]; [m.body addObject:pool]; }
+        else {
+            [m.body addObject:[Stmt declare:gives name:@"r$" of:gives == BoolNumber ? [Expr make:BoolExpr number:0] : [Expr make:CastExpr of:[Expr make:IntExpr number:0]] line:line]];
+            if (gives != BoolNumber) { m.body[0].exprs[0].type = gives; }
+            [pool.body addObject:[Stmt set:@"r$" to:one line:line]]; [m.body addObject:pool]; [m.body addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Ways variable:@"r$"]]];
+        }
+        Added *a = [[Added alloc] init]; a.at = at; a.type = type; a.method = m; [self.made addObject:a]; to = type; selector = step.selector;
+    }
+    Expr *one = [Expr call:to selector:selector];
+    for (UInteger i = 1; i < types.count; i++) { if (types[i].length > 0) { Number n = [Numbers named:types[i]]; [one.parts addObject:[self unknown:n == NoNumber ? UInt64Number : n]]; } }
+    for (InReach *k in b.with) { [k args:one.parts]; }
+    Method *m = [Method with:sig]; Stmt *loop = [[Stmt make:WhileStmt name:@"" line:line] with:[self unknown:BoolNumber]];
+    [loop.body addObject:gives == NoNumber ? [Stmt doing:one line:line] : [Stmt declare:gives name:@"r$" of:one line:line]]; [m.body addObject:loop];
+    if (sig.gift == NumberGiven) { [m.body addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[self unknown:sig.number]]]; }
+    Added *a = [[Added alloc] init]; a.at = at; a.type = type; a.method = m; [self.made addObject:a]; return YES;
 }
 /// After a mistake it gives back what it got.
 - (Expr *)expression:(Expr *)e at:(Site *)spot in:(Near *)env line:(UInteger)line
