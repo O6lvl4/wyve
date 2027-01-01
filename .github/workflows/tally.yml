@@ -25,4 +25,4 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo || lscpu | grep -m1 'Model name'
           clang --version | head -1
-          clang -O3 tally.c -o tally && ./tally
+          clang -O2 -Wno-override-module tally.c fns.ll -o tally && ./tally
