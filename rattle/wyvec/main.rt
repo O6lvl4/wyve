@@ -25,7 +25,7 @@ use wyve::wasi;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
-const VERSION: &str = "0.8.1";
+const VERSION: &str = "0.9.0";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 23] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "bare-riscv", "bare-riscv-heap", "wasi", "check-narrow"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release] [-- argument …]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi | riscv64gc-unknown-none-elf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
