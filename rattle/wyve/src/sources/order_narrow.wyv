@@ -1,42 +1,24 @@
 @interface Wyve$Order
 @bounds(xs: n)
 + (void)TYPE:(TYPE *)xs count:(Wyve$UInteger)n by:(int (^)(TYPE, TYPE))order;
-@bounds(xs: n)
-+ (void)TYPERuns:(TYPE *)xs count:(Wyve$UInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, other: n)
 + (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(TYPE, TYPE))order;
 @end
 @implementation Wyve$Order
-// Where programs are small: for WebAssembly, which comes over the network, and a Cortex-M. Short runs are put in order one by one, and then two and two become one.
+// Where programs are small: for WebAssembly, which comes over the network, and a Cortex-M. What is in order
+// is one element at first; then two and two become one.
 // Of two that are the same, the one that was first stays first.
 + (void)TYPE:(TYPE *)xs count:(Wyve$UInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    [Wyve$Order TYPERuns:xs count:n by:order];
-    if (n <= 8) { return; }
+    if (n < 2) { return; }
     TYPE other[n];
-    for (Wyve$UInteger size = 8; size < n; size += size) {
+    for (Wyve$UInteger size = 1; size < n; size += size) {
         Wyve$UInteger from = 0;
         while (n - from > size) {
             Wyve$UInteger all = MIN(n - from, size + size);
             [Wyve$Order TYPEZip:xs + from with:other count:all mid:size by:order];
             from += all;
         }
-    }
-}
-+ (void)TYPERuns:(TYPE *)xs count:(Wyve$UInteger)n by:(int (^)(TYPE, TYPE))order
-{
-    for (Wyve$UInteger i = 1; i < n; i++) {
-        if (i % 8 == 0) { continue; }
-        TYPE x = xs[i];
-        Wyve$UInteger j = i;
-        while (j % 8 != 0) {
-            TYPE y = xs[j - 1];
-            int which = order(y, x);
-            if (which <= 0) { break; }
-            xs[j] = y;
-            j -= 1;
-        }
-        xs[j] = x;
     }
 }
 + (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(TYPE, TYPE))order
