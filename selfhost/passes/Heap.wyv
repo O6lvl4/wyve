@@ -3347,12 +3347,10 @@
     return YES;
 }
 /// What is made in a pool can only be seen from outside by way of something that was there when it began. So it is enough to look at the variables there: a
-/// function that is called in the pool has nothing but what it is given. Objects with strings or arrays of their own would have to be looked at one by one at
-/// the end, as those are somewhere else: such programs stay as they are.
+/// function that is called in the pool has nothing but what it is given. Only objects with strings or arrays of their own are looked at one by one at the end,
+/// as those are somewhere else.
 - (BOOL)areAllApart
 {
-    for (Kind *k in self.kinds) { if (k.strong >= 65536) { return NO; } }
-    if (self.elements.count > 0 || self.program.rows.count > 0 || self.program.anys.count > 0) { return NO; }
     for (Named *n in self.program.implementations) {
         for (Method *m in n.methods) {
             if (![Things hasPool:m.body] || ![self.drains has:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]) { continue; }
