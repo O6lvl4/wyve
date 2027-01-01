@@ -27,7 +27,8 @@
 @property (copy) String *counter;
 @property UInt64 less;
 @property (strong) Val *end;
-+ (Counts *)of:(Val *)c;
+/// `isWith`: `i <= m` is one as well
++ (Counts *)of:(Val *)c with:(BOOL)isWith;
 /// The body without its last statement, if that is `i++`; or `nil`
 + (MutableArray<Code *> *)round:(Array<Code *> *)b counter:(String *)i;
 @end
@@ -68,6 +69,8 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 @property BOOL isOpen;
 /// Does it end by what is in an array, or may there be a `break`? Then it asks a variable
 @property BOOL isTold;
+/// Is `i <= m` known, too?
+@property BOOL isWith;
 /// How many places in and after such loops are still asked about: where the loop compares two numbers, and where it asks a variable
 @property UInteger left;
 @property UInteger told;
@@ -114,10 +117,10 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 - (Code *)turns:(Val *)c body:(Array<Code *> *)b;
 /// `while (c) b` with a loop in it: what has to hold before it so that its places are within is in `asks`, and `out` gets the same loop without asking. `nil`
 /// if it is not for that
-+ (Freed *)nest:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out;
++ (Freed *)nest:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer with:(BOOL)isWith into:(MutableArray<Code *> *)out;
 /// The same for a loop with none in it
 + (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out;
-+ (Freed *)known:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out;
++ (Freed *)known:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer with:(BOOL)isWith into:(MutableArray<Code *> *)out;
 @end
 
 @implementation Going
@@ -132,9 +135,9 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 @end
 
 @implementation Counts
-+ (Counts *)of:(Val *)c
++ (Counts *)of:(Val *)c with:(BOOL)isWith
 {
-    if (c.kind != CmpVal || c.type != UInt64Number || (c.op != Less && c.op != LessEqual)) { return nil; }
+    if (c.kind != CmpVal || c.type != UInt64Number || (c.op != Less && (c.op != LessEqual || !isWith))) { return nil; }
     // `i <= m` is `i < m + 1`: whether that fits is asked with the rest, before the loop
     Val *a = c.parts[0]; Counts *t = [[Counts alloc] init]; t.end = c.op == Less ? c.parts[1] : [Val make:Add of:c.parts[1] and:[Val count:1]]; t.counter = @"";
     if (a.kind == BinVal && a.type == UInt64Number && (a.op == Add || a.op == WrapAdd)) {
@@ -362,7 +365,7 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
 }
 - (Code *)turns:(Val *)c body:(Array<Code *> *)b
 {
-    MutableArray<String *> *gone = [Freed sets:b]; Counts *t = [Counts of:c]; MutableArray<Code *> *round = [MutableArray array]; Going *from = nil; Going *to = nil;
+    MutableArray<String *> *gone = [Freed sets:b]; Counts *t = [Counts of:c with:self.isWith]; MutableArray<Code *> *round = [MutableArray array]; Going *from = nil; Going *to = nil;
     if (t != nil) { MutableArray<Code *> *r = [Counts round:b counter:t.counter]; if (r != nil) { [round addObjectsFromArray:r]; from = [self knownOf:t.counter]; } }
     if (from != nil) {
         // where it ends may not change on the way
@@ -383,15 +386,15 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
     [new.body addObjectsFromArray:[self freedCodes:round]]; [self.around removeLastObject]; [self forget:gone];
     [new.body addObject:[Code set:UInt64Number name:t.counter to:[Val make:WrapAdd of:i and:[Val count:1]]]]; return new;
 }
-+ (Freed *)nest:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? [Freed known:c body:b server:isServer into:out] : nil; }
-+ (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? nil : [Freed known:c body:b server:NO into:out]; }
-+ (Freed *)known:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer into:(MutableArray<Code *> *)out
++ (Freed *)nest:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer with:(BOOL)isWith into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? [Freed known:c body:b server:isServer with:isWith into:out] : nil; }
++ (Freed *)single:(Val *)c body:(Array<Code *> *)b into:(MutableArray<Code *> *)out { return [Freed hasLoop:b] ? nil : [Freed known:c body:b server:NO with:NO into:out]; }
++ (Freed *)known:(Val *)c body:(Array<Code *> *)b server:(BOOL)isServer with:(BOOL)isWith into:(MutableArray<Code *> *)out
 {
     // more than 48, and the loops would be long to have twice
     if ([Freed size:b] > 48) { return nil; }
-    Counts *t = [Counts of:c];
+    Counts *t = [Counts of:c with:isWith];
     if (t == nil) { return nil; }
-    Freed *f = [[Freed alloc] init]; f.set = [Freed sets:b]; Val *start = [Val var:UInt64Number name:t.counter];
+    Freed *f = [[Freed alloc] init]; f.isWith = isWith; f.set = [Freed sets:b]; Val *start = [Val var:UInt64Number name:t.counter];
     [f.known addObject:[[Going from:start to:start bits:28 value:start] named:t.counter]]; [f.asks addObject:[Val compare:UInt64Number with:Less of:start and:[Val count:268435456]]];
     Code *all = [f turns:c body:b];
     if (f.freed == 0 || f.asks.count > 24) { return nil; }
