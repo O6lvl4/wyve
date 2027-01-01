@@ -169,3 +169,41 @@ stops
 stops
 $ dd if=/dev/null of=large bs=1048576 seek=256 2> /dev/null; echo 'int main(void) { Result<Data *> *r = [Data dataWithContentsOfFile:@"large"]; Log(@"%d", r.error == TooComplex); return 0; }' > a.wyv; wyvec run a.wyv
 1
+== a frame that is larger than a page is taken page by page, in a program, a library, and all that the language adds to them
+>> deep.wyv
+@interface Deep
+@bounds(at: 3)
++ (int)down:(int)n at:(const int *)at;
+@end
+@implementation Deep
++ (int)down:(int)n at:(const int *)at
+{
+    int r = at[2] + n;
+    if (n < 0) { Byte aa[4000]; Byte bb[4000]; Byte cc[4000]; Byte dd[4000]; Byte ee[4000]; Byte ff[4000]; Byte gg[4000]; Byte hh[4000]; Byte ii[4000]; Byte jj[4000]; Byte kk[4000]; Byte ll[4000]; Byte mm[4000]; Byte nn[4000]; Byte oo[4000]; Byte pp[4000]; Byte qq[4000]; Byte rr[4000]; Byte ss[4000]; Byte tt[4000]; aa[at[0]] = (Byte)(n & 7); bb[at[0]] = (Byte)(n & 7); cc[at[0]] = (Byte)(n & 7); dd[at[0]] = (Byte)(n & 7); ee[at[0]] = (Byte)(n & 7); ff[at[0]] = (Byte)(n & 7); gg[at[0]] = (Byte)(n & 7); hh[at[0]] = (Byte)(n & 7); ii[at[0]] = (Byte)(n & 7); jj[at[0]] = (Byte)(n & 7); kk[at[0]] = (Byte)(n & 7); ll[at[0]] = (Byte)(n & 7); mm[at[0]] = (Byte)(n & 7); nn[at[0]] = (Byte)(n & 7); oo[at[0]] = (Byte)(n & 7); pp[at[0]] = (Byte)(n & 7); qq[at[0]] = (Byte)(n & 7); rr[at[0]] = (Byte)(n & 7); ss[at[0]] = (Byte)(n & 7); tt[at[0]] = (Byte)(n & 7); [Deep down:n - 100000 at:at]; r += (int)aa[at[1]]; r += (int)bb[at[1]]; r += (int)cc[at[1]]; r += (int)dd[at[1]]; r += (int)ee[at[1]]; r += (int)ff[at[1]]; r += (int)gg[at[1]]; r += (int)hh[at[1]]; r += (int)ii[at[1]]; r += (int)jj[at[1]]; r += (int)kk[at[1]]; r += (int)ll[at[1]]; r += (int)mm[at[1]]; r += (int)nn[at[1]]; r += (int)oo[at[1]]; r += (int)pp[at[1]]; r += (int)qq[at[1]]; r += (int)rr[at[1]]; r += (int)ss[at[1]]; r += (int)tt[at[1]]; return r; }
+    return n == 0 ? r : [Deep down:n - 1 at:at] + 1;
+}
+@end
+>> main.wyv
+#import "deep.wyv"
+int main(void)
+{
+    MutableArray<int> *all = [MutableArray arrayWithLength:20000]; const int at[] = {0, 1, 2};
+    [Parallel forCount:all.count body:^(UInteger i) { all[i] = [Deep down:(int)(i % 4) at:at]; }];
+    BOOL wrote = [@"a line" writeToFile:@"said"];
+    Log(@"%d %d %d", all[3], all[4], wrote ? 1 : 0);
+    return 0;
+}
+$ export WYVE_CACHE=; . "$REPO/tests/scripts/far.sh"; for how in "" --quick --debug; do wyvec exe main.wyv $how -o a && ./a && far a && pages a; done
+5 2 1
+by pages
+5 2 1
+by pages
+5 2 1
+by pages
+$ . "$REPO/tests/scripts/far.sh"; wyvec lib deep.wyv -o a.o; far a.o; pages a.o; for f in cores hints; do wyvec exe "$REPO/tests/$f.wyv" -o a 2> said || cat said; far a; done
+by pages
+$ # An `alloca` behind the first block is one whose size LLVM does not know beforehand. With this, one of 8 bytes moved the stack by 8 on Arm, where it has to be 16
+> for f in main.wyv "$REPO"/tests/{cores,parallel,product,matrix}.wyv; do wyvec build "$f" -o c.ll 2> said || cat said; awk '/^define/ { f = $0; b = 0 } /^[-a-zA-Z0-9_.$"]+:/ { b++ } / = alloca / { if (b > 1) print "late:", f, $0 }' c.ll; done
+$ # without it, this would be seen
+> . "$REPO/tests/scripts/far.sh"; wyvec build main.wyv -o a.ll; sed 's/ "probe-stack"="inline-asm"//' a.ll > b.ll; clang -O2 -Wno-override-module -c b.ll -o b.o; far b.o | sed 's/:.*/: seen/' | sort -u
+far: seen
