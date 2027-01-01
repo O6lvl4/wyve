@@ -4,7 +4,7 @@ on:
 permissions:
   contents: read
 jobs:
-  ways:
+  attacks:
     strategy:
       fail-fast: false
       matrix:
@@ -12,14 +12,8 @@ jobs:
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "a3023c4d4115cb51b540ae8116ddd8d5b4e7c836", path: src}
-      - uses: actions/checkout@v4
-        with: {ref: "383e37d61f75d1f5a5f3e6afa84a50b3c090d7fa", path: old}
-      - uses: actions/checkout@v4
-        with: {ref: "ba824979d33e1332cb7f0d80f003cd3c0c0fa4b6", path: tool}
+        with: {ref: "cac7fc7c5cedf6945e250fcab30d4ed4747dba34"}
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec"); W=$PWD/wyvec; for t in old tool; do $W exe $t/tests/scripts/watched.wyv -o watched-$t; done
-          (cd tool && $W exe tests/scripts/sessions.wyv -o sessions && ./sessions $W watched 2>&1 | sed 's/^/Z the tool: /' | head -20); AT=$PWD; cd src; export WYVE_CACHE= ASAN_OPTIONS=detect_leaks=0
-          n() { bad=0; for i in $(seq 1 $2); do $W oracle tests/available.wyv > o 2>&1 || { bad=$((bad + 1)); grep -m1 -E 'undefined|ERROR|FAILED|MISMATCH' o | cut -c1-160 | sed "s/^/Z   $1: /"; }; done; echo "Z $1: $bad of $2 went wrong"; }
-          n "not watched" 12; export WATCHED_BOOK=$AT/old/tests/watched_heap.c WYVE_CLANG=$AT/watched-old; n "tool before" 12; export WATCHED_BOOK=$AT/tool/tests/watched_heap.c WYVE_CLANG=$AT/watched-tool; n "tool now" 30
+          by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec"; build/wyvec exe tests/scripts/programs.wyv -o programs
+          for t in attacks_on_memory strings_of_c_arrays names_given_back; do ./programs "$PWD/build/wyvec" $t > o 2>&1; echo "Z $t: exit $? $(tail -4 o | tr '\n' '~' | cut -c1-300)"; done
