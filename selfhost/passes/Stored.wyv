@@ -1594,7 +1594,7 @@
         if ([self.used containsObject:h]) {
             MutableArray<String *> *used = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
             for (String *u in self.used) { if (![u isEqualToString:h]) { [used addObject:u]; } }
-            self.used = used; [body addObject:[Stmt make:GrowingStmt type:[self holding] name:h of:[Parts number:64] line:s.line]];
+            self.used = used; [body addObject:[Stmt make:GrowingStmt type:[self holding] name:h of:[Parts number:s.flag && [s.name isEqualToString:@"empty"] ? 0 : 64] line:s.line]];
             [body addObjectsFromArray:new.body]; new.body = body;
         }
         // (nobody wrote that one: it was for the text of a round)

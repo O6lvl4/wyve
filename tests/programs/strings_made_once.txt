@@ -23,6 +23,8 @@
 + (String *)first:(UInteger)n of:(UInteger)m;
 + (String *)early:(UInteger)n;
 + (String *)round:(UInteger)n;
++ (String *)code:(UInteger)n flip:(BOOL)flip;
++ (UInteger)lines:(UInteger)n;
 + (UInteger)count:(Array<Byte> *)xs;
 @end
 @implementation M
@@ -53,6 +55,27 @@
     MutableArray<Byte> *t = [MutableArray array];
     for (UInteger i = 0; i < m; i++) { [t addObject:(Byte)(48 + i % 10)]; }
     return [String stringWithBytes:t length:n];
+}
++ (String *)code:(UInteger)n flip:(BOOL)flip
+{
+    MutableArray<Byte> *b = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < n; i++) { b[i] = (Byte)(i & 127); }
+    if (flip) { b[0] = 200; return [[Data dataWithBytes:b length:n] hexString]; }
+    return [[Data dataWithBytes:b length:n] base64EncodedString];
+}
+// one that stays, and one of each round that goes
++ (UInteger)lines:(UInteger)n
+{
+    Data *stays = [Data data]; UInteger all = 0;
+    for (UInteger k = 0; k < n; k++) {
+        MutableArray<Byte> *b = [MutableArray arrayWithLength:4096 + k];
+        for (UInteger i = 0; i < b.count; i++) { b[i] = (Byte)((i + k) & 255); }
+        String *t = [[Data dataWithBytes:b length:b.count] base64EncodedString];
+        Result<Data *> *back = [Data dataWithBase64EncodedString:t];
+        if (!back.ok) { return 0; }
+        stays = back.value; all += t.length + (UInteger)stays.bytes[k];
+    }
+    return all + stays.length + (UInteger)stays.bytes[4000];
 }
 + (UInteger)count:(Array<Byte> *)xs { return xs.count; }
 + (String *)early:(UInteger)n
@@ -105,6 +128,7 @@ int main(void)
     String *two = [[Data dataWithBytes:kept length:3] base64EncodedString]; Log(@"%@ %@", one, two);
     MutableArray<Byte> *last = [MutableArray arrayWithLength:5000]; last[1] = 9;
     Log(@"%zu", [[[Data dataWithBytes:last length:5000] subdataWithRange:(Range){1, 3}] base64EncodedString].length + [[Data dataWithBytes:last length:6] base64EncodedString].length);
+    Log(@"%@ %@ %zu", [[M code:5000 flip:NO] substringToIndex:8], [[M code:5001 flip:YES] substringToIndex:8], [M lines:3]);
     return 0;
 }
 -- gives
@@ -119,3 +143,4 @@ xxxyxx 0123 ABC AB ddddddddddddddddddddd
 10928 1 8194 AQID
 AAAA /wAA
 12
+AAECAwQF c8010203 20658
