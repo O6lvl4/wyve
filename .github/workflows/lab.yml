@@ -8,7 +8,8 @@ jobs:
   lab:
     strategy: {fail-fast: false, matrix: {turn: [1, 2, 3]}}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 50
+    timeout-minutes: 40
+    env: {VS: 'c6fa03c84 669469fcc 3d429bb75 5b9bd9c03 cf502c99e deeeebd9d'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -17,14 +18,8 @@ jobs:
         run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1
           gh release download v0.8.1 -R wyve-lang/wyve -p 'wyvec-linux-arm64.tar.xz'; tar xf wyvec-linux-arm64.tar.xz; W=$PWD/$(find wyvec-linux-arm64 -name wyvec -type f)
-          git clone -q https://github.com/wyve-lang/wyve src
-          for v in 68820f007 76c9a92a7 8fe53f976 cf502c99e deeeebd9d; do (cd src && git checkout -q $v && mkdir -p build && "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec && mv build/wyvec ../w-$v); done
-      - run: |
-          P=$PWD; cd bench/arena; sed -i -e '/@"route"/d' -e '/Route\.wyv/d' -e '/@"digest"/d' -e '/Digest\.wyv/d' main.wyv; cp jobs/Lru.wyv /tmp/keep
-          for v in 68820f007 76c9a92a7 8fe53f976 cf502c99e deeeebd9d; do WYVE_CACHE= $P/w-$v check main.wyv || echo "row error $v"; done
-          t() { k=$1; v=$2; shift 2; a=$(date +%s%N); "$@" >/dev/null 2>/tmp/err || { echo "row error $v $k"; head -3 /tmp/err; }; echo "row $v $k $(( ($(date +%s%N) - a) / 100000 ))"; }
-          for i in 1 2 3 4 5 6 7; do for v in 68820f007 76c9a92a7 8fe53f976 cf502c99e deeeebd9d; do w=$P/w-$v
-            export WYVE_CACHE=; t check $v $w check main.wyv; t text $v $w build main.wyv -o /tmp/$v.ll; t quick $v $w exe main.wyv --quick -o /tmp/$v.q; t full $v $w exe main.wyv -o /tmp/$v.f
-            export WYVE_CACHE=/tmp/cache-$v; [ $i = 1 ] && $w exe main.wyv --quick -o /tmp/$v.q; cp /tmp/keep jobs/Lru.wyv; echo "// $i" >> jobs/Lru.wyv; t comment $v $w exe main.wyv --quick -o /tmp/$v.q; cp /tmp/keep jobs/Lru.wyv
-          done; done
-          for v in 68820f007 76c9a92a7 8fe53f976 cf502c99e deeeebd9d; do echo "row $v lines $(wc -l < /tmp/$v.ll)0"; echo "row $v size $(size /tmp/$v.f | awk 'NR==2{print $1}')0"; done
+          git clone -q https://github.com/wyve-lang/wyve src; mkdir -p jobs; cp bench/arena/jobs/Squeeze.wyv bench/arena/jobs/Kit.wyv jobs/
+          for v in $VS; do (cd src && git checkout -q $v && mkdir -p build && "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec && mv build/wyvec ../w-$v); WYVE_CACHE= ./w-$v exe sq.wyv -o p-$v; WYVE_CACHE= ./w-$v build sq.wyv -o $v.ll; done
+          b=; for v in $VS; do [ -n "$b" ] && echo "note $v: $(diff $b.ll $v.ll | grep -c '^[<>]') lines differ from $b"; b=$v; done
+          for i in 1 2 3 4 5; do for v in $VS; do echo "row $v squeeze $(./p-$v | awk '{printf "%d", $3*10000}')"; done; done
+          for v in $VS; do perf --version >/dev/null 2>&1 || true; /usr/bin/time -f "row $v faults %R0" ./p-$v >/dev/null; done 2>&1 | grep ^row
