@@ -2,8 +2,12 @@
 ; before the loop, and closes when 256 KB have come together, and four times of what has to move out. So little is copied for what is given back, and what
 ; stays is no more than a few times of what the loop needs anyway.
 ;
+; While the chunks are small it waits for 1 MB: to begin with it costs new memory, which a short loop should not have to pay for. And if the pool has come to a
+; large chunk by itself, as it does when an array there gets longer, it only begins anew from here: what lies in the small ones before it stays, once.
+;
 ; In each round the loop itself asks only whether the next free byte is further than 256 KB from where it began to count, as unsigned numbers: this is so in
-; another chunk, too. Then it asks here, and says how many bytes would move. Null: the pool is to close. Or else this is where to count from now on.
+; another chunk, too. Then it asks here, and says how many bytes would move. Null: the pool is to close. 1: it is to begin
+; from here, without that. Or else this is where to count from now on.
 @wyve_pool_due = weak_odr hidden thread_local global i1 false
 define weak_odr hidden ptr @wyve_pool_full({ptr, ptr} %m, i64 %moves) nounwind noinline cold {
   %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
@@ -38,8 +42,23 @@ first:
   %all = add i64 %sum, %rest
   %four = shl i64 %moves, 2
   %little = icmp uge i64 %all, %four
-  %much = icmp ugt i64 %all, 262144
+  %c.end.p = getelementptr i8, ptr %c, i64 8
+  %c.end = load ptr, ptr %c.end.p
+  %c.a = ptrtoint ptr %c to i64
+  %c.b = ptrtoint ptr %c.end to i64
+  %size = sub i64 %c.b, %c.a
+  %large = icmp uge i64 %size, 4194304
+  %roomy = icmp uge i64 %size, 524288
+  %least = select i1 %roomy, i64 262144, i64 1048576
+  %much = icmp ugt i64 %all, %least
   %enough = or i1 %much, %due
+  %other = icmp ne ptr %c, %chunk
+  %anew.0 = and i1 %large, %other
+  %anew = and i1 %anew.0, %enough
+  br i1 %anew, label %skip, label %ask
+skip:
+  ret ptr inttoptr (i64 1 to ptr)
+ask:
   %full = and i1 %enough, %little
   br i1 %full, label %yes, label %no
 yes:
