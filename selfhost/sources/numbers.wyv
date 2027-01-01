@@ -12,8 +12,7 @@
 @bounds(keys: count, slots: room)
 + (void)note:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 + (Wyve$UInteger)place:(TYPE)key keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots;
-+ (Wyve$UInteger)add:(TYPE)key hash:(Wyve$UInt64)h from:(Wyve$UInteger)from keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots;
-+ (void)grow:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots;
++ (Wyve$UInteger)grow:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots for:(Wyve$UInt64)h;
 @bounds(keys: count, slots: room)
 + (Wyve$UInteger)dropFar:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 @bounds(keys: count, slots: room)
@@ -99,22 +98,7 @@
             k = [Wyve$NumbersTYPE one:key in:keys count:keys.count slots:slots room:slots.count];
             if (k != 0) { return k; }
         }
-    }
-    return [Wyve$NumbersTYPE add:key hash:h from:at keys:keys slots:slots];
-}
-// A key that is not there yet. None from its own eight up to `from` is free; with few slots `from` itself is.
-+ (Wyve$UInteger)add:(TYPE)key hash:(Wyve$UInt64)h from:(Wyve$UInteger)from keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots
-{
-    Wyve$UInteger at = from;
-    // never more than half full, so that a search soon ends
-    if ((keys.count + 1) * 2 > slots.count) {
-        [Wyve$NumbersTYPE grow:keys slots:slots];
-        at = h & (slots.count - 1) & 0xFFFFFFFFFFFFFFF8;
-    }
-    Wyve$UInteger last = slots.count - 1;
-    if (last <= 1023) {
-        while (slots[at] != 0) { at = (at + 1) & last; }
-    } else {
+        // the search ended at the first eight that are not full, or there is another key with the same hash before them
         Wyve$UInteger n = [Wyve$Eight takenIn:slots from:at];
         while (n == 8) {
             at = (at + 8) & last;
@@ -122,18 +106,24 @@
         }
         at = at + n;
     }
+    // never more than half full, so that a search soon ends
+    if ((keys.count + 1) * 2 > slots.count) { at = [Wyve$NumbersTYPE grow:keys slots:slots for:h]; }
     slots[at] = h << 32 | keys.count;
     [keys addObject:key];
     return keys.count - 1;
 }
-// Twice as many slots
-+ (void)grow:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots
+// Twice as many slots, and which of them is free for a key with this hash
++ (Wyve$UInteger)grow:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots for:(Wyve$UInt64)h
 {
     Wyve$UInteger more = slots.count;
     // this stops a program with too many keys for their numbers
     Wyve$UInteger left = 4294967295 - keys.count;
     for (Wyve$UInteger i = 0; i < more; i++) { [slots addObject:0]; }
     [Wyve$NumbersTYPE note:keys count:keys.count slots:slots room:slots.count];
+    Wyve$UInteger last = slots.count - 1;
+    Wyve$UInteger at = h & last & 0xFFFFFFFFFFFFFFF8;
+    while (slots[at] != 0) { at = (at + 1) & last; }
+    return at;
 }
 // Takes a key out of the slots, and gives its number, or 0. The last key gets that number.
 + (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
