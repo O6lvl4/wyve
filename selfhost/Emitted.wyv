@@ -1919,7 +1919,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     UInteger pools = [Spelled pools:self.each];
     for (UInteger k = 0; k < pools; k++) {
-        [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; [self line:[String stringWithFormat:@"%%.from.%zu = alloca ptr", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
+        [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
+        // where the pool of a loop that gives back only now and then has begun
+        BOOL isLate = NO; for (Code *c in self.each) { isLate = isLate || (c.kind == OpenCode && c.level == k && [c.name isEqualToString:@"late"]); }
+        if (isLate) { [self line:[String stringWithFormat:@"%%.from.%zu = alloca ptr", k]]; }
         for (Code *c in self.each) { if (c.kind == OpenCode && c.level == k) { [self kept:c.kept into:kept]; } }
         for (KeptArray x in kept) { if (![held containsObject:x.name]) { [held addObject:x.name]; } }
         [held sortUsingSelector:@selector(compare:)];
