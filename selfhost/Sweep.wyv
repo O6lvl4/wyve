@@ -1152,6 +1152,18 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 - (BOOL)seek:(Code *)c
 {
     Val *all = c.values[0]; BOOL first = all.parts[0].kind == VarVal && [all.parts[0].name isEqualToString:c.name]; Val *e = first ? all.parts[1] : all.parts[0];
+    // The largest of differences that are 0 or more: taken without a sign, one that goes over stays the largest, and only the last of all has to be asked about
+    if (all.op == Most && e.kind == BinVal && e.type == IntNumber && e.op == Sub && [self isOrdered:e.parts[0] above:e.parts[1]]) {
+        Val *p = [self calm:e.parts[0]], *q = [self calm:e.parts[1]];
+        if (!p || !q) { return NO; }
+        Number l = Int64Number; String *far = [String stringWithFormat:@".far.%zu", self.names]; self.names += 1; self.notes += 1; Val *most = [Val var:l name:far];
+        // -1 says that there was none
+        [self.starts addObject:[Code set:l name:far to:[Swept number:l is:UINT64_MAX]]]; Val *d = [self named:IntNumber of:[Swept int:WrapSub of:p and:q]];
+        [self put:l name:far to:[Swept make:l op:Most of:most and:[Swept make:l op:BitAnd of:[Val from:IntNumber to:l of:d] and:[Swept number:l is:4294967295]]]];
+        Code *then = [Code set:IntNumber name:c.name to:[Swept int:Most of:[Swept whole:c.name] and:[Val from:l to:IntNumber of:most]]];
+        [self.ends addObject:[Swept when:[Val compare:l with:GreaterEqual of:most and:[Swept number:l is:0]] then:@[then] otherwise:@[]]];
+        return YES;
+    }
     if (e.kind != BinVal || e.type != IntNumber || (e.op != Add && e.op != Sub) || e.parts[1].kind != LitVal) { return NO; }
     // the other way the least would have to be known as well
     int up = [self signOf:e.parts[1]]; if (e.op == Sub) { up = -up; }
