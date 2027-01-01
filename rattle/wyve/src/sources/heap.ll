@@ -312,7 +312,7 @@ here:
   store i32 0, ptr %o
   %body = getelementptr i8, ptr %o, i64 8
   %rest = sub i64 %size, 8
-  call void @llvm.memset.p0.i64(ptr align 8 %body, i8 0, i64 %rest, i1 false)
+  call void @wyve_heap_clear(ptr %body, i64 %rest)
   %a = ptrtoint ptr %o to i64
   ret i64 %a
 piece:
@@ -1130,6 +1130,12 @@ trap:
 }
 
 ; the bytes of a text go to an address that has room for them
+; A new object has only zeroes. `n` is a multiple of 8
+define linkonce_odr void @wyve_heap_clear(ptr %p, i64 %n) nounwind alwaysinline {
+  call void @llvm.memset.p0.i64(ptr align 8 %p, i8 0, i64 %n, i1 false)
+  ret void
+}
+
 define linkonce_odr void @Wyve$Heap_copy_to_count_(i64 %from, i64 %to, i64 %n) nounwind alwaysinline {
   %a = inttoptr i64 %from to ptr
   %b = inttoptr i64 %to to ptr
