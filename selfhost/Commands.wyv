@@ -31,6 +31,7 @@
 #import "Oracle.wyv"
 #import "Holding.wyv"
 #import "Header.wyv"
+#import "Wrappers.wyv"
 #import "Host.wyv"
 #import "Unchanged.wyv"
 #import "Paths.wyv"
@@ -86,6 +87,8 @@
 - (BOOL)list:(Loader *)files;
 /// The methods that only their own file may call
 - (MutableArray<String *> *)hidden;
+/// The header for C++, or the file for Rust, by how its name ends
+- (int)wrapped:(Judged *)r;
 - (int)tellChecked:(Judged *)r;
 - (BOOL)hasMain:(Judged *)r;
 /// The libraries of C that `@link` asks for, for the linker
@@ -322,7 +325,7 @@
         if (text.length == 0) { return 1; }
         return [self put:text];
     }
-    if ([self.name isEqualToString:@"header"]) { MutableArray<String *> *hidden = [self hidden]; String *text = [HeaderText of:r.made.all hidden:hidden file:self.path]; return [self put:text]; }
+    if ([self.name isEqualToString:@"header"]) { if ([self.to hasSuffix:@".hpp"] || [self.to hasSuffix:@".rs"]) { return [self wrapped:r]; } MutableArray<String *> *hidden = [self hidden]; String *text = [HeaderText of:r.made.all hidden:hidden file:self.path]; return [self put:text]; }
     if ([self.name isEqualToString:@"lib"]) { return [self make:r at:self.to isProgram:NO]; }
     BOOL isRun = [self.name isEqualToString:@"run"];
     if (![self hasMain:r]) {
@@ -350,6 +353,14 @@
     if (self.to.length == 0) { Print(@"%@", text); return 0; }
     if (![text writeToFile:self.to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", self.to]]; return 1; }
     return 0;
+}
+- (int)wrapped:(Judged *)r
+{
+    Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; Flat *p = [c readProgram]; if (!p) { return 1; }
+    if (![Chain declareOn:p]) { return 1; }
+    MutableArray<String *> *hidden = [HeaderText hiddenIn:p]; MutableArray<String *> *texts = [Wrappers textsIn:p];
+    String *text = @""; if ([self.to hasSuffix:@".rs"]) { text = [Wrappers rustOf:r.made.all hidden:hidden texts:texts file:self.path]; } else { text = [Wrappers cppOf:r.made.all hidden:hidden texts:texts file:self.path]; }
+    return [self put:text];
 }
 - (MutableArray<String *> *)hidden
 {
