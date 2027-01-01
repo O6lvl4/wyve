@@ -14,4 +14,4 @@ jobs:
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
           h=many; grep -q 7763 /proc/cpuinfo && h=under
-          for v in i0 i4; do sed -i '/^target triple/d; /^target datalayout/d' $h-$v.ll; clang -O3 -w -Wno-override-module $h-$v.ll digits.c -o x && ./x $v && ./x $v mixed; done
+          for v in b0 b4; do sed -i '/^target triple/d; /^target datalayout/d' $h-$v.ll; clang -O3 -w -Wno-override-module $h-$v.ll b.c -o x && ./x $v; done
