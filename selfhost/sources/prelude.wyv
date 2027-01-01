@@ -891,9 +891,9 @@
 // C may change what it has there with the next call, so this is a copy. Where nothing is, it is empty.
 + (Wyve$String *)stringAt:(Wyve$UInt64)address
 {
-    Wyve$Byte *none = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:0];
+    Wyve$Byte none[1];
     Wyve$Int64 length = [Wyve$System textAt:address into:none count:0];
-    if (length < 0) { return @""; }
+    if (length <= 0) { return @""; }
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:(Wyve$UInteger)length];
     Wyve$Int64 got = [Wyve$System textAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:(Wyve$UInteger)got];

@@ -1,0 +1,112 @@
+// A struct with pointers in it that a library works on, such as the `z_stream` of zlib: `wyvec bind zlib.h --hold Deflater=z_stream,deflateEnd,deflate -o Zlib.wyv`. It lies in C, and here
+// it is a `CObject` that `deflateEnd` is called for when it is closed. Its arrays, `next_in` with `avail_in` behind it, are lent for one call of `deflate`, and the struct has
+// no place of them afterwards. Its numbers can be read.
+
+#import "CHeader.wyv"
+#import "LentCalls.wyv"
+
+/// A pointer in the struct and the number that says how much is there
+@interface LentField : Struct
+@property String *name;
+@property String *count;
+@property String *type;
+@property BOOL isIn;
+@end
+
+@interface HeldStructs : Object
+/// Where what is made goes to
+@property (strong) LentCalls *to;
+- (instancetype)init;
+/// `struct z_stream_s` for `z_streamp`, if that is the place of one
+- (String *)placeOf:(String *)said;
+- (String *)tagOf:(String *)name;
+- (StructOfC *)structNamed:(String *)tag;
+/// What the functions for it have in common: `deflate` of `deflateEnd`
++ (String *)stemOf:(String *)closer;
+- (MutableArray<LentField> *)fieldsOf:(StructOfC *)s;
+- (void)hold:(String *)said;
++ (String *)givenBy:(FunctionOfC *)f;
+@end
+
+@implementation HeldStructs
+- (instancetype)init { return self; }
+- (String *)tagOf:(String *)name
+{
+    String *s = [name stringByTrimmingWhitespace]; UInteger rounds = 0; while (rounds < 32 && ![s hasPrefix:@"struct "]) { String *next = [self.to.h meaning:s]; if (next.length == 0 || [next isEqualToString:s]) { return @""; } s = next; rounds += 1; } return s;
+}
+- (String *)placeOf:(String *)said
+{
+    String *s = [said stringByTrimmingWhitespace]; UInteger rounds = 0; while (rounds < 32 && ![s hasSuffix:@"*"]) { String *next = [self.to.h meaning:s]; if (next.length == 0 || [next isEqualToString:s]) { return @""; } s = next; rounds += 1; }
+    if (s.length < 2 || [s hasPrefix:@"const "]) { return @""; } return [self tagOf:[s substringToIndex:s.length - 1]];
+}
+- (StructOfC *)structNamed:(String *)tag { for (StructOfC *s in self.to.h.structs) { if ([s.tag isEqualToString:tag]) { return s; } } return nil; }
++ (String *)stemOf:(String *)closer
+{
+    for (String *w in @[@"_end", @"End", @"_free", @"Free", @"_close", @"Close", @"_destroy", @"Destroy", @"_finish", @"Finish", @"_cleanup", @"Cleanup"]) { if ([closer hasSuffix:w]) { return [closer substringToIndex:closer.length - w.length]; } } return @"";
+}
+- (MutableArray<LentField> *)fieldsOf:(StructOfC *)s
+{
+    MutableArray<LentField> *out = [MutableArray array];
+    for (UInteger i = 0; i + 1 < s.names.count; i++) {
+        TypeOfC t = [self.to.h type:s.types[i] isGiven:NO]; TypeOfC n = [self.to.h type:s.types[i + 1] isGiven:NO]; BOOL isBytes = NO; String *bare = [s.types[i] stringByReplacingOccurrencesOfString:@" " withString:@""]; isBytes = [bare isEqualToString:@"char*"];
+        if ((t.kind != ArrayOfC && !isBytes) || n.kind != NumberOfC || ![@[@"int", @"UInt32", @"UInteger"] containsObject:n.name]) { continue; }
+        if (![CHeader has:s.names[i + 1] word:@[@"avail", @"len", @"length", @"count", @"size", @"n", @"num", @"bytes", @"left"]]) { continue; }
+        LentField f = [LentField new]; f.name = s.names[i]; f.count = s.names[i + 1]; f.type = isBytes ? @"Byte" : t.name; f.isIn = t.isConst || [CHeader has:s.names[i] word:@[@"in", @"input", @"src", @"source"]]; [out addObject:f];
+    }
+    return out;
+}
+- (void)hold:(String *)said
+{
+    LentCalls *l = self.to; CHeader *h = l.h; Array<String *> *halves = [said componentsSeparatedByString:@"="]; BOOL isRight = halves.count == 2; Array<String *> *words = [(isRight ? halves[1] : @"") componentsSeparatedByString:@","]; if (isRight) { isRight = halves[0].length > 0 && words.count >= 2; }
+    if (!isRight) { l.why = @"`--hold` says what it is called here, the struct, what ends it, and what gets its arrays: `Deflater=z_stream,deflateEnd,deflate`"; return; }
+    String *name = halves[0]; String *tag = [self tagOf:words[0]]; StructOfC *s = tag.length > 0 ? [self structNamed:tag] : nil; if (!s) { l.why = [String stringWithFormat:@"the header does not show what is in a `%@`", words[0]]; return; }
+    String *closer = words[1]; FunctionOfC *end = [l named:closer]; BOOL ends = NO; if (end) { if (end.params.count == 1) { ends = [[self placeOf:end.params[0].type.said] isEqualToString:tag]; } } if (!ends) { l.why = [String stringWithFormat:@"`%@` is no function that takes the place of a `%@`, and nothing else", closer, words[0]]; return; }
+    MutableArray<LentField> *lent = [self fieldsOf:s]; String *stem = [HeldStructs stemOf:closer]; String *base = [@"held_" stringByAppendingString:name];
+    for (UInteger i = 2; i < words.count; i++) { FunctionOfC *f = [l named:words[i]]; BOOL isOf = NO; if (f) { if (f.params.count > 0) { isOf = [[self placeOf:f.params[0].type.said] isEqualToString:tag]; } } if (!isOf) { l.why = [String stringWithFormat:@"`%@` is no function that takes the place of a `%@` first", words[i], words[0]]; return; } if (lent.count == 0) { l.why = [String stringWithFormat:@"no array is seen in a `%@`: a pointer, and behind it how much is there", words[0]]; return; } }
+    MutableString *c = [MutableString string]; MutableString *o = [MutableString string]; MutableArray<String *> *taken = [MutableArray array]; MutableArray<String *> *left = [MutableArray array];
+    [c appendFormat:@"\nstruct %@ { %@ s; %@};\n", base, words[0], lent.count > 0 ? [String stringWithFormat:@"size_t left[%zu]; ", lent.count] : @""];
+    [c appendFormat:@"struct %@ *%@_make(void) { struct %@ *h = calloc(1, sizeof *h); if (!h) abort(); return h; }\nvoid %@_close(struct %@ *h) { if (h) { (void)%@(&h->s); free(h); } }\nint %@_size(void) { return (int)sizeof(%@); }\n", base, base, base, base, base, closer, base, words[0]];
+    [o appendFormat:@"/// A `%@` of C, all 0 at first. Where the scope of its variable ends, `%@` is called for it\n@interface %@ : CObject\n\n@symbol(\"%@_close\")\n- (void)dealloc;\n\n@symbol(\"%@_make\")\n+ (%@ *)make;\n\n/// How many bytes it has in C, which some functions ask for\n@symbol(\"%@_size\")\n+ (int)size;\n\n", words[0], closer, name, base, base, name, base];
+    [taken addObject:@"make"]; [taken addObject:@"size"]; [taken addObject:@"dealloc"]; UInteger k = 0;
+    for (FunctionOfC *f in h.all) {
+        if (f == end || f.params.count == 0 || ![f.name hasPrefix:stem]) { continue; } if (![[self placeOf:f.params[0].type.said] isEqualToString:tag]) { continue; }
+        BOOL gets = NO; for (UInteger i = 2; i < words.count; i++) { if ([words[i] isEqualToString:f.name]) { gets = YES; } } String *why = f.why; if (why.length == 0 && f.gives != NumberOfC && f.gives != NothingOfC && f.gives != TextOfC) { why = f.givesName; }
+        String *verb = [CHeader plain:[h bare:f.name]]; while ([verb hasSuffix:@"_"]) { verb = [verb substringToIndex:verb.length - 1]; }
+        MutableArray<String *> *params = [MutableArray array]; MutableArray<String *> *args = [MutableArray array]; MutableArray<String *> *bounds = [MutableArray array]; MutableString *own = [MutableString string]; BOOL isFirst = YES; [params addObject:[String stringWithFormat:@"struct %@ *h", base]]; [args addObject:@"&h->s"];
+        for (UInteger i = 1; i < f.params.count; i++) {
+            ParamOfC p = f.params[i]; TypeOfC t = p.type; BOOL isFine = t.kind == NumberOfC || t.kind == TextOfC || (t.kind == ArrayOfC && [CHeader lengthOf:i in:f] < f.params.count); if (!isFine && why.length == 0) { why = t.kind == ArrayOfC ? [String stringWithFormat:@"it does not say how long `%@` is", p.name] : t.name; }
+            String *x = [CHeader plain:p.name]; if (t.kind == ArrayOfC && isFine) { [bounds addObject:[String stringWithFormat:@"%@: %@", x, [CHeader plain:f.params[[CHeader lengthOf:i in:f]].name]]]; }
+            [params addObject:[String stringWithFormat:@"%@ a%zu", t.said, i]]; [args addObject:[String stringWithFormat:@"a%zu", i]]; if (isFine) { [own appendFormat:@"%@:(%@)%@", isFirst ? @"" : [@" " stringByAppendingString:x], [h typeHere:t], x]; } isFirst = NO;
+        }
+        if (why.length > 0) { [left addObject:[String stringWithFormat:@"%@: %@", f.name, why]]; continue; }
+        MutableString *before = [MutableString string]; MutableString *after = [MutableString string];
+        if (gets) {
+            for (UInteger i = 0; i < lent.count; i++) {
+                LentField q = lent[i]; String *x = [CHeader plain:q.name]; [params addObject:[String stringWithFormat:@"%@void *p%zu, size_t n%zu", q.isIn ? @"const " : @"", i, i]]; [bounds addObject:[String stringWithFormat:@"%@: %@Count", x, x]];
+                [own appendFormat:@"%@:(%@%@ *)%@ count:(UInteger)%@Count", isFirst ? @"" : [@" " stringByAppendingString:x], q.isIn ? @"const " : @"", q.type, x, x]; isFirst = NO;
+                [before appendFormat:@" h->s.%@ = (void *)p%zu; h->s.%@ = n%zu; if ((size_t)h->s.%@ != n%zu) held_large();", q.name, i, q.count, i, q.count, i]; [after appendFormat:@" h->left[%zu] = (size_t)h->s.%@; h->s.%@ = 0; h->s.%@ = 0;", i, q.count, q.name, q.count];
+            }
+        }
+        String *is = [String stringWithFormat:@"%@ %zu", verb, params.count]; if ([taken containsObject:is]) { [left addObject:[String stringWithFormat:@"%@: another one has the same name here", f.name]]; continue; } [taken addObject:is];
+        BOOL isNothing = f.gives == NothingOfC; String *gives = isNothing ? @"void" : f.gives == TextOfC ? @"const char *" : [HeldStructs givenBy:f]; String *call = [String stringWithFormat:@"%@(%@)", f.name, [args componentsJoinedByString:@", "]];
+        [c appendFormat:@"%@ %@_%zu(%@) {%@ %@%@;%@%@ }\n", gives, base, k, [params componentsJoinedByString:@", "], [before copy], isNothing ? @"" : [gives stringByAppendingString:@" r = "], call, [after copy], isNothing ? @"" : @" return r;"];
+        if (f.about.length > 0) { String *about = f.about; UInteger n = MIN(about.length, 200); while (n < about.length && n > 0) { if ((about[n] & 0xC0) != 0x80) { break; } n -= 1; } [o appendFormat:@"/// %@%@\n", [about substringToIndex:n], n < about.length ? @" …" : @""]; }
+        if (gets) { [o appendString:@"// guessed by the names, as C does not say it: which number of the struct belongs to which array, and what is only read\n"]; }
+        [o appendFormat:@"@symbol(\"%@_%zu\")\n%@- (%@)%@%@;\n\n", base, k, bounds.count > 0 ? [String stringWithFormat:@"@bounds(%@)\n", [bounds componentsJoinedByString:@", "]] : @"", isNothing ? @"void" : f.givesName, verb, [own copy]]; k += 1;
+    }
+    // what can be read of it
+    for (UInteger i = 0; i < s.names.count; i++) {
+        String *field = s.names[i]; TypeOfC t = [h type:s.types[i] isGiven:NO]; if (t.kind != NumberOfC && t.kind != TextOfC) { continue; } String *x = [CHeader plain:field]; if ([taken containsObject:x]) { continue; } [taken addObject:x];
+        String *value = [String stringWithFormat:@"h->s.%@", field]; for (UInteger j = 0; j < lent.count; j++) { if ([lent[j].count isEqualToString:field]) { value = [String stringWithFormat:@"(%@)h->left[%zu]", s.types[i], j]; } }
+        [c appendFormat:@"%@ %@_%zu(struct %@ *h) { return %@; }\n", s.types[i], base, k, base, value]; [o appendFormat:@"/// `%@`\n@symbol(\"%@_%zu\")\n- (%@)%@;\n\n", field, base, k, t.name, x]; k += 1;
+    }
+    [o appendString:@"@end\n\n"]; if (left.count > 0) { [o appendFormat:@"// Left out of %@:\n", name]; for (String *x in left) { [o appendFormat:@"//     %@\n", x]; } [o appendString:@"\n"]; }
+    l.inC = [l.inC stringByAppendingString:[c copy]]; l.here = [l.here stringByAppendingString:[o copy]];
+}
+/// The type of C for the number that it gives
++ (String *)givenBy:(FunctionOfC *)f
+{
+    Array<String *> *all = @[@"int", @"int", @"UInt32", @"uint32_t", @"UInteger", @"size_t", @"Integer", @"ptrdiff_t", @"Int64", @"int64_t", @"UInt64", @"uint64_t", @"Byte", @"uint8_t", @"BOOL", @"_Bool", @"float", @"float", @"double", @"double"];
+    for (UInteger i = 0; i + 1 < all.count; i += 2) { if ([all[i] isEqualToString:f.givesName]) { return all[i + 1]; } } return @"int";
+}
+@end
