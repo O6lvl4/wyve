@@ -1,0 +1,6 @@
+int main(void)
+{
+    MutableDictionary<Integer, Integer> *d = [MutableDictionary dictionary]; Integer n = ProcessInfo.arguments[1].integerValue;
+    for (Integer i = 0; i < n; i++) { d[i * 7919] = i; }
+    Log(@"%zd keys", (Integer)d.count); return 0;
+}

@@ -4,43 +4,30 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
-    strategy:
-      matrix:
-        include:
-          - {on: ubuntu-26.04, arch: x86_64, name: dev, at: 590c0657a12d5745681ce1a650ac0f1b92fbb0c0}
-          - {on: ubuntu-26.04, arch: x86_64, name: new, at: 32d3c213a66834e011dfd7061833bd56a1d9d4b8}
-          - {on: ubuntu-24.04-arm, arch: arm64, name: dev, at: 590c0657a12d5745681ce1a650ac0f1b92fbb0c0}
-          - {on: ubuntu-24.04-arm, arch: arm64, name: new, at: 32d3c213a66834e011dfd7061833bd56a1d9d4b8}
-    runs-on: ${{ matrix.on }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: {ref: "${{ matrix.at }}", path: src}
-      - run: |
-          mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; n=${{ matrix.name }}; mkdir out; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../out/wyvec-$n")
-          cd bench/half; for c in v3 plain; do m=x86-64-v3; [ $(uname -m) = aarch64 ] && m=native; [ $c = plain ] && m=; WYVE_CPU=$m ../../out/wyvec-$n exe sizes.wyv -o ../../out/s-$c-$n; WYVE_CPU=$m ../../out/wyvec-$n exe mi.wyv -o ../../out/mi-$c-$n; done; rm ../../out/wyvec-$n
-      - uses: actions/upload-artifact@v4
-        with: {name: "made-${{ matrix.arch }}-${{ matrix.name }}", path: out}
-  versus:
-    needs: build
+  look:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {machine: 1, on: ubuntu-26.04, arch: x86_64}
-          - {machine: 2, on: ubuntu-26.04, arch: x86_64}
-          - {machine: 3, on: ubuntu-26.04, arch: x86_64}
-          - {machine: 4, on: ubuntu-26.04, arch: x86_64}
-          - {machine: 5, on: ubuntu-26.04, arch: x86_64}
-          - {machine: 6, on: ubuntu-24.04-arm, arch: arm64}
-          - {machine: 7, on: ubuntu-24.04-arm, arch: arm64}
+          - {on: ubuntu-26.04, arch: x86_64}
+          - {on: ubuntu-24.04-arm, arch: arm64}
     runs-on: ${{ matrix.on }}
     steps:
-      - uses: actions/download-artifact@v4
-        with: {pattern: "made-${{ matrix.arch }}-*", merge-multiple: true}
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: "6d1ba6d3d1c2bc1127dc0744502b3b0deb4e0174", path: src}
       - run: |
-          lscpu | grep -m1 'Model name'; chmod +x s-* mi-*
-          for i in 1 2; do for c in v3 plain; do for n in dev new; do ./s-$c-$n 1000000 | sed "s/^/$c-$n /"; echo "M $c-$n $(./mi-$c-$n)"; done; done; done
-          for n in dev new; do ./s-v3-$n 16000000 | tail -2 | sed "s/^/big-$n /"; done; free -g | head -2
+          mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
+          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec")
+          W=$PWD/wyvec; cd bench/asan
+          $W exe d.wyv -o plain && echo "Z plain: $(./plain)"
+          for c in "" native; do
+            WYVE_CPU=$c $W build d.wyv -o d.ll; sed -E '/^define /s/ \{$/ sanitize_address {/' d.ll > s.ll; echo "Z functions looked at: $(grep -c 'sanitize_address {' s.ll) of $(grep -c '^define ' s.ll)"
+            m=; [ "$c$(uname -m)" = nativex86_64 ] && m=-march=native; [ "$c$(uname -m)" = nativeaarch64 ] && m=-mcpu=native
+            clang -O1 -g $m -Wno-override-module -fsanitize=address s.ll -lm -lpthread -o san && { ASAN_OPTIONS=detect_leaks=0 ./san > o 2>&1; e=$?; echo "Z sanitized '$c': exit $e: $(head -c 600 o | tr '\n' '~')"; }
+            # does it see a mistake at all? the same with the eight slots read from one further on
+            sed -E 's/(%v = load <8 x i32>, ptr )%s, align 4/%bad = getelementptr i32, ptr %s, i64 1000000\n  \1%bad, align 4/' s.ll > w.ll; clang -O1 $m -Wno-override-module -fsanitize=address w.ll -lm -lpthread -o bad && { ASAN_OPTIONS=detect_leaks=0 ./bad > o 2>&1; e=$?; echo "Z a wrong one: exit $e: $(grep -m1 ERROR o | cut -c1-120)"; }
+          done
+          cp -R ../../src/selfhost/sources lib; grep -c '2147483648 - more' lib/numbers.wyv; sed -i 's/2147483648 - more/1024 - more/' lib/numbers.wyv
+          WYVE_SOURCES=$PWD/lib $W exe most.wyv -o most; for n in 1000 1023 1024 1025 5000; do ./most $n > o 2>&1; e=$?; echo "Z limit of 1,024 slots to grow from, $n keys: exit $e $(head -2 o | tr '\n' '~')"; done
+          $W exe most.wyv -o most; echo "Z without that limit: $(./most 5000)"
