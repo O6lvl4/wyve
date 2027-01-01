@@ -6,16 +6,11 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04-arm, ubuntu-24.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2], on: [ubuntu-26.04-arm, ubuntu-24.04-arm]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"; clang --version | head -1
-          gh release download v0.9.0 -R wyve-lang/wyve -p "wyvec-linux-arm64.tar.xz"; tar xf wyvec-linux-arm64.tar.xz; W=$PWD/$(find wyvec-linux-arm64 -name wyvec -type f)
-          git clone -q https://github.com/wyve-lang/wyve src; cd src; export WYVE_CACHE=
-          for k in bdf8044798 19d6e9f5b7; do git checkout -q $k; "$W" run selfhost/scripts/build.wyv --release -- "$W" ../by-$k; ../by-$k build bench/race/race.wyv > ../$k.ll; clang -O3 -w -Wno-override-module ../$k.ll ../skew.c -o ../skew-$k; done
-          for go in 1 2; do ../skew-bdf8044798 before; ../skew-19d6e9f5b7 after; done
-          for go in 1 2; do git checkout -q bdf8044798; WYVEC=$PWD/../by-bdf8044798 ../by-bdf8044798 run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/plain /'; git checkout -q 19d6e9f5b7; WYVEC=$PWD/../by-19d6e9f5b7 ../by-19d6e9f5b7 run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/flagged /'; done
+      - run: |
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
+          for v in f0 f8 f16 f24; do sed -i '/^target triple/d; /^target datalayout/d' $v.ll; clang -O3 -w -Wno-override-module $v.ll skew.c -o x && ./x $v; done
