@@ -4,18 +4,22 @@ on:
 permissions:
   contents: read
 jobs:
-  mistakes:
+  ways:
     strategy:
       fail-fast: false
       matrix:
-        include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
+        include: [{on: ubuntu-24.04-arm, arch: arm64}, {on: ubuntu-24.04, arch: x86_64}]
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
         with: {ref: "a3023c4d4115cb51b540ae8116ddd8d5b4e7c836", path: src}
       - uses: actions/checkout@v4
-        with: {ref: "e3d0c1a517a9af7f4e16e424bb5ba86003c441cb", path: tool}
+        with: {ref: "383e37d61f75d1f5a5f3e6afa84a50b3c090d7fa", path: old}
+      - uses: actions/checkout@v4
+        with: {ref: "ba824979d33e1332cb7f0d80f003cd3c0c0fa4b6", path: tool}
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec"); W=$PWD/wyvec; cd tool; $W exe tests/scripts/sessions.wyv -o sessions
-          time ./sessions $W watched > o 2>&1; echo "Z ended $?"; sed 's/^/Z: /' o | cut -c1-260 | tail -70
+          by="$PWD/$(find by -name wyvec -type f)"; (cd src && "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/../wyvec"); W=$PWD/wyvec; for t in old tool; do $W exe $t/tests/scripts/watched.wyv -o watched-$t; done
+          (cd tool && $W exe tests/scripts/sessions.wyv -o sessions && ./sessions $W watched 2>&1 | sed 's/^/Z the tool: /' | head -20); AT=$PWD; cd src; export WYVE_CACHE= ASAN_OPTIONS=detect_leaks=0
+          n() { bad=0; for i in $(seq 1 $2); do $W oracle tests/available.wyv > o 2>&1 || { bad=$((bad + 1)); grep -m1 -E 'undefined|ERROR|FAILED|MISMATCH' o | cut -c1-160 | sed "s/^/Z   $1: /"; }; done; echo "Z $1: $bad of $2 went wrong"; }
+          n "not watched" 12; export WATCHED_BOOK=$AT/old/tests/watched_heap.c WYVE_CLANG=$AT/watched-old; n "tool before" 12; export WATCHED_BOOK=$AT/tool/tests/watched_heap.c WYVE_CLANG=$AT/watched-tool; n "tool now" 30
