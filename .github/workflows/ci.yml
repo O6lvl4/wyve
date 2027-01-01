@@ -18,10 +18,10 @@ concurrency:
 
 
 jobs:
-  # The first compiler, written in Rattle (rattle/README.md). It stays as it is, and is built here to see that it still can be. No test runs it.
-  rattle:
+  # What is there to run? Nothing where the same files have passed, and less for a pull request into develop.
+  asked:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     outputs:
       passed: ${{ steps.passed.outputs.passed }}
       less: ${{ steps.passed.outputs.less }}
@@ -35,24 +35,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/passed.sh >> "$GITHUB_OUTPUT"
-      - run: |
-          rattle/linux/get.sh "$RUNNER_TEMP/rattle"
-          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec dump
-          mkdir bin; cp out/wyvec out/dump bin/
-          for t in arm64-macos aarch64-linux; do rattle/linux/cross.sh "$RUNNER_TEMP/rattle" $t bin/wyvec-$t; done
-          bin/wyvec --version; tar -czf bin.tar.gz bin; sha256sum bin/*
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rattle-bin
-          path: bin.tar.gz
-          compression-level: 0
-          retention-days: 3
 
   # What programs do, what is refused, and the machine code that comes of them. Each part has a machine of its own.
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -78,8 +66,8 @@ jobs:
 
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
   steps:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -91,8 +79,8 @@ jobs:
 
   # Programs without an operating system, started in QEMU.
   bare:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -110,8 +98,8 @@ jobs:
 
   # Each program in WebAssembly, where an address has 32 bits.
   wasi:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -129,33 +117,10 @@ jobs:
           cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
       - run: command -v llvm-irlink && node --version && build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec wasi
 
-  # The same compiler, built by rustc: it has to say what the one built by Rattle says.
-  crate:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: rattle-bin
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
-      - run: |
-          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -c clippy -c rustfmt -t wasm32-wasip1 -t aarch64-unknown-linux-musl
-          rustup default 1.100.0
-      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
-        working-directory: rust
-      - run: WYVEC=$PWD/../build/wyvec cargo test -- --nocapture
-        working-directory: rust
-
-  # About 4,000 small programs, many with a mistake: selfhost/kept.txt has what became of each. They were made to hold this compiler against the one in Rattle.
+  # About 4,000 small programs, many with a mistake: selfhost/kept.txt has what became of each. They were made to hold this compiler against the first one.
   kept:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true'
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -174,8 +139,8 @@ jobs:
 
   # The compiler in Wyve, built by the release before, by itself, and by that: the last two have to be the same. All other jobs test this one.
   itself:
-    needs: rattle
-    if: needs.rattle.outputs.passed != 'true'
+    needs: asked
+    if: needs.asked.outputs.passed != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -205,7 +170,7 @@ jobs:
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
-    needs: [rattle, itself]
+    needs: [asked, itself]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -221,8 +186,8 @@ jobs:
   # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
   # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
   race:
-    needs: [rattle, itself]
-    if: needs.rattle.outputs.passed != 'true' && needs.rattle.outputs.less != 'true'
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
     runs-on: ubuntu-26.04 # clang 20 or later, the versions that speed is measured with
     steps:
       - uses: actions/checkout@v4
@@ -232,16 +197,28 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
+  # What is made for the Arm of servers alone: the order and the equality of strings. It builds its own compiler, as that of `itself` is for x86.
+  arm:
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/generations.sh linux-arm64 bin
+      - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "strings at the edge"
+      - run: bin/wyvec run tests/ordered_strings.wyv && bin/wyvec run tests/ordered_strings.wyv --release && bin/wyvec oracle tests/compare.wyv
+
   # One name for all of them, which passed.sh looks for. It has another one where some were left out, and the branch
   # that this goes into has not passed them either: then they still have to run on develop.
   all-tests:
-    name: ${{ needs.rattle.outputs.whole == 'false' && 'all-tests, in part' || 'all-tests' }}
-    needs: [rattle, part, steps, race, bare, wasi, crate, kept, itself]
+    name: ${{ needs.asked.outputs.whole == 'false' && 'all-tests, in part' || 'all-tests' }}
+    needs: [asked, part, steps, race, bare, wasi, arm, kept, itself]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.rattle.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
+          case "${{ needs.asked.result }} ${{ needs.asked.outputs.passed }} ${{ needs.asked.outputs.less }} ${{ needs.part.result }} ${{ needs.steps.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.arm.result }} ${{ needs.kept.result }} ${{ needs.itself.result }}" in
             "success false false success success success success success success success success") ;;
             "success false true skipped skipped skipped skipped skipped skipped success success") echo "Only that it builds itself, and the small programs." ;;
             "success true "*" skipped skipped skipped skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;

@@ -124,7 +124,7 @@ Mix::gain_by_to: `output` has another length than this asks for
 Mix::trace_rows_columns: `m` has another length than this asks for
 Mix::trace_rows_columns: `m` has another length than this asks for
 Mix::type_to: `n` is more than 1024
-$ wyvec header mix.wyv -o mix.rs; if command -v rustc >/dev/null && rustc --edition 2021 -O use.rs -C link-arg=mix.o -o uses 2>err; then ./uses | diff want.txt - && echo same; elif command -v rustc >/dev/null; then cat err; else echo same; fi
+$ wyvec header mix.wyv -o mix.rs; if command -v rustc >/dev/null && rustc --edition 2021 -O use.rs -C link-arg=mix.o $(test "$(uname -sm)" = "Linux aarch64" && echo "-C link-arg=-lgcc") -o uses 2>err; then ./uses | diff want.txt - && echo same; elif command -v rustc >/dev/null; then cat err; else echo same; fi
 same
 $ sed -n '/^inline/p; /only there as/p' mix.hpp
 inline void wyve_fits(size_t has, std::initializer_list<size_t> asks, const char *why) {
