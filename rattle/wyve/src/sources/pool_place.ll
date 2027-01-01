@@ -171,11 +171,11 @@ no:
 ; From 4 MB on Linux may give 2 MB at a time, which it is asked for less often. With less than that, each place would take 2 MB for a few KB.
 define weak_odr hidden void @wyve_pool_place_large(ptr %p, i64 %had, i64 %up) nounwind {
   ; by what was full: the new length may be four times that, and most of it stays empty
-  %large = icmp uge i64 %had, 4194304
+  %large = icmp uge i64 %had, 1048576
   br i1 %large, label %ask, label %done
 ask:
-  %more = add i64 %up, 4159
-  %whole = and i64 %more, -4096
+  %more = add i64 %up, 2097215
+  %whole = and i64 %more, -2097152
 MANY  br label %done
 done:
   ret void
