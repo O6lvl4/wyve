@@ -1,0 +1,36 @@
+// SHA-256 and CRC-32C: the examples of FIPS 180-4 and RFC 3720, every length from 0 to 300, and some that are longer than what is worked out at once
+@interface Known
++ (Data)of:(UInteger)n from:(UInteger)first by:(UInteger)step;
++ (Data)example:(int)k;
+@end
+@implementation Known
++ (Data)of:(UInteger)n from:(UInteger)first by:(UInteger)step
+{
+    MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; for (UInteger i = 0; i < n; i++) { b[i] = (Byte)((first + i * step) % 256); }
+    return [Data dataWithBytes:b length:n];
+}
++ (Data)example:(int)k
+{
+    if (k == 0) { return [Data data]; }
+    if (k == 1) { return [@"abc" dataUsingEncoding:UTF8StringEncoding]; }
+    if (k == 2) { return [@"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" dataUsingEncoding:UTF8StringEncoding]; }
+    if (k == 3) { return [@"123456789" dataUsingEncoding:UTF8StringEncoding]; }
+    if (k == 4) { return [Known of:32 from:0 by:0]; }
+    if (k == 5) { return [Known of:32 from:255 by:0]; }
+    if (k == 6) { return [Known of:32 from:0 by:1]; }
+    if (k == 7) { return [Known of:32 from:31 by:255]; }
+    return [Known of:1000000 from:97 by:0];
+}
+@end
+int main(void)
+{
+    Array<String *> *names = @[@"nothing", @"abc", @"two blocks", @"123456789", @"32 zeros", @"32 of 255", @"32 up", @"32 down", @"a million a"];
+    for (int k = 0; k < 9; k++) { @autoreleasepool { Data d = [Known example:k]; Data hash = [d SHA256Hash]; Log(@"%@: %@ %08x", names[(UInteger)k], [hash hexString], [d CRC32C]); } }
+    // the sums of the sums
+    MutableArray<Byte> *all = [MutableArray array]; UInt32 mixed = 0;
+    for (UInteger n = 0; n <= 300; n++) { @autoreleasepool { Data d = [Known of:n from:n by:7]; Data hash = [d SHA256Hash]; for (UInteger i = 0; i < 32; i++) { [all addObject:hash.bytes[i]]; } mixed = (mixed << 1 | mixed >> 31) ^ [d CRC32C]; } }
+    UInteger sizes[10] = {8191, 8192, 24575, 24576, 24577, 24583, 32768, 49152, 49153, 200003};
+    for (int k = 0; k < 10; k++) { @autoreleasepool { Data d = [Known of:sizes[k] from:3 by:11]; Data hash = [d SHA256Hash]; for (UInteger i = 0; i < 32; i++) { [all addObject:hash.bytes[i]]; } mixed = (mixed << 1 | mixed >> 31) ^ [d CRC32C]; } }
+    Data every = [Data dataWithBytes:all length:all.count]; Data hash = [every SHA256Hash]; Log(@"all: %@ %08x", [hash hexString], mixed);
+    return 0;
+}
