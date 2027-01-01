@@ -53,7 +53,7 @@ int main(void)
 2
 3
 3
-0
+1
 905 907 905 907 305 905 907 907 905 305 205 207 105 end
 == run 0 a.wyv
 @protocol Shape
@@ -108,7 +108,7 @@ int main(void)
 2
 3
 3
-0
+1
 905 907 905 907 305 905 907 907 905 305 205 207 105 end
 == run 0 a.wyv
 @protocol Shape
