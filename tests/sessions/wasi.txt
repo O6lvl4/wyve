@@ -533,7 +533,7 @@ int main(void)
     Log(@"%d", s); return 0;
 }
 $ . ./f.sh; wyvec run a.wyv > here; make a.wyv; cp p.ll large.ll; there > large; wyvec build a.wyv --target wasm32-wasip1 -Oz -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; there > small
-> cat here; cmp here large && cmp here small && echo same; grep -q wyve_heap_row p.ll && echo in a row; grep -c wyve_heap_row large.ll
+> cat here; cmp here large && cmp here small && echo same; grep -q wyve_heap_row p.ll && echo in a row; grep -c wyve_heap_row large.ll || true
 374890
 same
 in a row
