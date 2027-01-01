@@ -97,7 +97,19 @@ NI int chain(const char*a,const char*b,U n){if(n-8<=24)return c32(a,b,n);if(n<8)
 NI int apart(const char*a,const char*b,U n){if(n<=16)return few(a,b,n);if(n<=32)return q32(a,b,n);if(n<=64)return q64(a,b,n);return many0(a,b,n);}
 // the first 16 asked before the eight
 NI int early(const char*a,const char*b,U n){if(n-8<=24)return q32(a,b,n);if(n<8)return f7(a,b,n);P2 f=pr(a,b,0),g=pr(a,b,8);if(f.x!=f.y||g.x!=g.y)return fin(pick(f,g));if(n<=64)return q64(a,b,n);return many(a,b,n);}
-int main(void){static char l[8192],r[8192];enum{L=4096};static U st[L],ln[L];int(*f[])(const char*,const char*,U)={sys,nowshort,wyve_order,tree,chain,apart,early};const char*N[]={"c","old","new","tree","chain","apart","early"};
+
+#define REST if(n<8)return f7(a,b,n);if(n<=64)return q64(a,b,n);return many0(a,b,n);
+// fewer steps for the places: 0, k, l-k, l
+IN int s32(const char*a,const char*b,U n){U l=n-8,k=l<8?l:8;const char*c=a+l,*d=b+l;return fin(pick(pick(pr(a,b,0),pr(a,b,k)),pick(pr(c,d,-k),pr(c,d,0))));}
+// the place is picked, and the number there read again
+IN int r32(const char*a,const char*b,U n){U l=n-8,k=l<8?l:8,j=l-k;U o=ld(a+j)==ld(b+j)?l:j;o=ld(a+k)==ld(b+k)?o:k;o=ld(a)==ld(b)?o:0;return ord(ld(a+o),ld(b+o));}
+// 16 at 0 and 16 at the end for 16 on, by a pick of the halves
+IN int h32(const char*a,const char*b,U n){U l=n-8,k=l<8?l:8;const char*c=a+l,*d=b+l;P2 x=pr(a,b,0),y=pr(a,b,k),z=pr(c,d,-k),w=pr(c,d,0);P2 f=pick(x,y);P2 g=pick(z,w);return fin(pick(f,g));}
+NI int small(const char*a,const char*b,U n){if(n-8<=24)return s32(a,b,n);REST}
+NI int again(const char*a,const char*b,U n){if(n-8<=24)return r32(a,b,n);REST}
+// up to 16 asked last: only what is longer than 16 is looked at further on
+NI int lean(const char*a,const char*b,U n){if(n-8<=24){U l=n-8,k=l<8?l:8;P2 f=pick(pr(a,b,0),pr(a,b,k));if(__builtin_expect(f.x!=f.y,1))return fin(f);const char*c=a+l,*d=b+l;return fin(pick(pr(c,d,-k),pr(c,d,0)));}REST}
+int main(void){static char l[8192],r[8192];enum{L=4096};static U st[L],ln[L];int(*f[])(const char*,const char*,U)={sys,nowshort,wyve_order,tree,small,again,lean};const char*N[]={"c","old","new","tree","small","again","lean"};
 int S[][3]={{4,7,0},{8,16,0},{4,32,0},{0,16,1},{17,32,0},{33,64,0},{1000,1000,0},{65,130,0},{300,1000,1},{1000,1000,1}};
 for(int s=0;s<10;s++){srand(3);for(int i=0;i<8192;i++)l[i]=r[i]='a'+rand()%26;if(!S[s][2])for(int i=40;i<8192;i+=97)r[i]^=1;srand(7);for(U i=0;i<L;i++){st[i]=rand()%7000;ln[i]=S[s][0]+rand()%(S[s][1]-S[s][0]+1);}
 double best[7]={1e9,1e9,1e9,1e9,1e9,1e9,1e9};long w=0;for(int go=0;go<60;go++)for(int k=0;k<7;k++){long q=0;double t=now();for(U i=0;i<L;i++)q+=f[k](l+st[i],r+st[i],ln[i]);t=now()-t;if(t<best[k])best[k]=t;if(!k)w=q;else if(q!=w)printf("WRONG %s\n",N[k]);}
