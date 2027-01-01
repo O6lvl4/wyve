@@ -10,6 +10,8 @@
 //   of an array that has room for more: fewer than 8 in a new one, one that was asked for with more room than it needs, or more than 4,096 elements.
 // - A function that is in more than one part has to be the same in all of them. If it is not, the program is not linked.
 //
+// Each program takes up to 4 GB while it is made. All of `tests/programs` fits into a machine with 16 GB with `width` in `programs.wyv` at 3, in eight parts.
+//
 // `WATCHED_HUNGRY=1`: the heap looks for memory to give back at every new piece, and not first after 32 MB.
 
 #import "../../selfhost/scripts/Shell.wyv"
