@@ -59,6 +59,7 @@ work:
 ; give helper %t something to do; false if it cannot be had
 define weak_odr i1 @wyve_team_call(i64 %t) nounwind noinline {
 .entry:
+  %id = alloca ptr
   %me = getelementptr [8 x %wyve.helper], ptr @wyve_team, i64 0, i64 %t
   %there = getelementptr %wyve.helper, ptr %me, i64 0, i32 5
   %is = load i32, ptr %there
@@ -71,7 +72,6 @@ make:
   %bell0 = getelementptr %wyve.helper, ptr %me, i64 0, i32 8
   %r1 = call i32 @pthread_mutex_init(ptr %lock0, ptr null)
   %r2 = call i32 @pthread_cond_init(ptr %bell0, ptr null)
-  %id = alloca ptr
   %r3 = call i32 @pthread_create(ptr %id, ptr null, ptr @wyve_team_help, ptr %me)
   %bad = icmp ne i32 %r3, 0
   br i1 %bad, label %no, label %made

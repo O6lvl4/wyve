@@ -1025,7 +1025,8 @@ the program.
 ### Without a system
 
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
-need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
+need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU. Nothing stops it where its stack is full: with a system, a
+page that may not be touched lies behind a stack, and a large frame is taken page by page so that none begins behind that one.
 
 Such a program cannot run out of memory, as it takes none: strings, arrays, dictionaries and objects that are made as it runs are
 refused. With `--bare --heap` they are allowed, and come from between two names that the linker script gives:
@@ -1079,7 +1080,7 @@ $ wasmtime hello.wasm
 array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
-stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
 For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
 `size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
@@ -2231,6 +2232,22 @@ if (__builtin_expect(c == ',', NO)) { … }
 `__builtin_expect(…)` takes what the condition mostly is, `YES` or `NO`. Both go around the whole condition of an `if`
 or of `? :`, and nowhere else: elsewhere there is no jump of their own, and wyvec says so. The condition of a loop
 takes none.
+
+`__builtin_unpredictable(…)` also holds where a side has a sum or a product that may not fit, as `n * 3 + 1`: both sides are
+worked out, whether the one that is taken fits is asked once, and then one of the two is picked. Results are the same, and
+so is where the program stops. That is for sides which only set up to three variables each, from variables and numbers;
+a side that reads an element, or divides by something else than a power of two, keeps its jump.
+
+Say it only of what really comes in no order. Three loops with one such `if` in a round, in ns for a round:
+
+| how many go the other way | x86, not said | said | Arm (Neoverse N2), not said | said |
+|---|---|---|---|---|
+| none | 0.2–1.7 | 1.5–2.3 | 0.5–1.5 | 1.9–2.1 |
+| 10 in 100 | 0.9–1.8 | 1.5–2.3 | 1.0–1.5 | 1.9–2.1 |
+| 25 in 100 | 2.0–3.0 | 1.5–2.4 | 1.6–2.0 | 1.9–2.1 |
+| half of them | 3.4–4.5 | 1.5–2.3 | 2.3–2.8 | 1.9–2.1 |
+
+So below about one in five it makes a program slower, and wyvec does not do it unless you say so.
 
 They change no result, only how long it takes. **They are no orders:** LLVM may do the same as without them. So
 measure before and after.
