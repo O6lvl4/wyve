@@ -2113,7 +2113,8 @@ All of it runs on one thread, so between two `await`s nothing else changes what 
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
 A task gets a copy of the strings and the `Data` that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
-gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`.
+gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
+not copied: who started the task and the task have the same one, and it stays while the task needs it.
 
 **Not yet:** arrays other than `Data` as parameters and results, methods with `-`, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
