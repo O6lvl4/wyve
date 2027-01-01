@@ -6,11 +6,15 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-24.04-arm, ubuntu-26.04]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2], on: [ubuntu-24.04-arm, ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
-          clang -O3 -w k.c -o k; for i in 1 2 3; do ./k; done
+          K=arm64; [ $(uname -m) = x86_64 ] && K=x86_64; gh release download v0.9.0 -R wyve-lang/wyve -p "wyvec-linux-$K.tar.xz"; tar xf wyvec-linux-$K.tar.xz; W=$PWD/$(find wyvec-linux-$K -name wyvec -type f)
+          git clone -q https://github.com/wyve-lang/wyve src; (cd src && git checkout -q 294ba2abe && mkdir -p build && "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec)
+          WYVE_CACHE= ./src/build/wyvec exe b.wyv -o bw; clang -O3 -w b.c -o bc; for i in 1 2 3 4 5; do ./bw; ./bc; done
+          objdump -d --no-show-raw-insn bw | grep -A400 'Big_times_by_>:' | grep -B3 -A40 umulh | head -120 | sed 's/^/asm /'

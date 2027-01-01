@@ -1,0 +1,32 @@
+@interface Big
+@bounds(v: n)
++ (UInt64)grow:(UInt64 *)v count:(UInteger)n by:(UInt64)by;
++ (Array<UInt64> *)times:(Array<UInt64> *)a by:(Array<UInt64> *)b;
+@end
+@implementation Big
++ (UInt64)grow:(UInt64 *)v count:(UInteger)n by:(UInt64)by
+{
+    UInt64 carry = 0; for (UInteger k = 0; k < n; k++) { carry += v[k] * by; v[k] = carry % 1000000000; carry /= 1000000000; } return carry;
+}
++ (Array<UInt64> *)times:(Array<UInt64> *)a by:(Array<UInt64> *)b
+{
+    MutableArray<UInt64> *out = [MutableArray arrayWithLength:a.count + b.count];
+    for (UInteger i = 0; i < a.count; i++) {
+        UInt64 carry = 0;
+        for (UInteger j = 0; j < b.count; j++) { carry += out[i + j] + a[i] * b[j]; out[i + j] = carry % 1000000000; carry /= 1000000000; }
+        out[i + b.count] = carry;
+    }
+    return out;
+}
+@end
+int main(void)
+{
+    UInteger n = 200; MutableArray<UInt64> *a = [MutableArray arrayWithLength:n]; MutableArray<UInt64> *b = [MutableArray arrayWithLength:n]; UInt64 x = 12345;
+    for (UInteger i = 0; i < n; i++) { x = (x * 48271) % 2147483647; a[i] = x % 1000000000; x = (x * 48271) % 2147483647; b[i] = x % 1000000000; }
+    double t2 = 1e9, t3 = 1e9; UInt64 s = 0;
+    for (int r = 0; r < 300; r++) { @autoreleasepool {
+        MutableArray<UInt64> *o = [MutableArray arrayWithLength:2 * n]; double t = [ProcessInfo systemUptime]; Array<UInt64> *q = [Big times:a by:b]; t2 = MIN(t2, [ProcessInfo systemUptime] - t); s ^= q[n] ^ q[n + 1]; for (UInteger i = 0; i < 2 * n; i++) { o[i] = q[i]; }
+        t = [ProcessInfo systemUptime]; for (int k = 0; k < 100; k++) { s ^= [Big grow:o count:n by:4000000007]; } t3 = MIN(t3, [ProcessInfo systemUptime] - t);
+    } }
+    Log(@"row wyve multiply %.0f\nrow wyve grow %.0f", t2 * 1e13 / 40000.0, t3 * 1e13 / 20000.0); return 0;
+}
