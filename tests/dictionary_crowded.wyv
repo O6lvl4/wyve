@@ -39,6 +39,11 @@ int main(void)
         }
         // each two after each other have the same hash, all 32 bits of it
         [all addObjectsFromArray:@[@402958338279090, @872632601066862, @791020863229862, @964523986644150, @603299425201886, @1161690002135460, @860953487578886, @1258803362891412, @1102515270798900, @1264971779674680, @1086394345970682, @1444347363338886, @864617437368300, @1517437964301336, @1390140843752562, @1567602979838930, @623203626904152, @1567684598086110, @23115542926086, @1580743526934270, @512159003573762, @1584802967463750, @104991072986520, @1647726671929086]];
+        // those in a small table, where slots are looked at one by one
+        MutableDictionary<Int64, int> *small = [MutableDictionary dictionary]; MutableArray<Int64> *pairs = [MutableArray array]; MutableArray<int> *given = [MutableArray array];
+        for (UInteger i = 300; i < all.count; i++) { small[all[i]] = (int)i; [pairs addObject:all[i]]; [given addObject:(int)i]; }
+        wrong += [T sameAs:pairs values:given in:small none:all];
+        while (pairs.count > 0) { [small removeObjectForKey:pairs[pairs.count - 1]]; [pairs removeLastObject]; [given removeLastObject]; wrong += [T sameAs:pairs values:given in:small none:all]; }
         MutableDictionary<Int64, int> *m = [MutableDictionary dictionaryWithCapacity:1500]; MutableArray<Int64> *keys = [MutableArray array]; MutableArray<int> *values = [MutableArray array];
         for (int step = 0; step < 6000; step++) {
             r = (r * 25214903917 + 11) & 0xFFFFFFF; Int64 k = all[(UInteger)((r >> 8) % 324)]; BOOL isThere = NO;
