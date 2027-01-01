@@ -47,6 +47,7 @@
 #import "passes/Recorded.wyv"
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
+#import "passes/Sole.wyv"
 #import "passes/Surface.wyv"
 #import "passes/Tabled.wyv"
 #import "passes/Texts.wyv"
@@ -108,6 +109,7 @@
     if ([pass isEqualToString:@"rowed"]) { [Rowed run:p]; return YES; }
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
+    if ([pass isEqualToString:@"sole"]) { [Sole run:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
     if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
@@ -154,7 +156,7 @@
 + (void)allPassesOn:(Flat *)p
 {
     [Chain apart:p];
-    if (![Chain row:@[@"apart", @"computed", @"answered", @"finite", @"without_waits", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+    if (![Chain row:@[@"apart", @"computed", @"answered", @"finite", @"without_waits", @"sole", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
     Flat *declared = [Copies program:p bodies:NO];
