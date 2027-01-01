@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {ref: "05ad61880b34fa89eea86a8ec1becb30919b9a4c", path: src}
+        with: {ref: "b33e22bae7eb7d2c1088c94ceecaec1c91318601", path: src}
       - run: |
           set +e
           mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
