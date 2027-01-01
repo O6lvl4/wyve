@@ -656,3 +656,13 @@ $ # a loop that fills an array keeps the number in a register: LLVM knows that n
 1
 0
 1
+== many rounds of small objects
+$ # after about 100,000 of them the heap looks for memory that it can give back
+> wyvec exe "$REPO/tests/many_rounds.wyv" -o a && ./a
+10988890
+8777785
+5100000
+216300000
+193800000
+80588890
+13500000
