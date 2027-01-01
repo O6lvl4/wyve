@@ -1,16 +1,37 @@
 
-define weak_odr ptr @wyve_pool_stretch(ptr %from, i64 %had, i64 %bytes, i1 %alone) nounwind noinline cold {
+; what `pool_left.ll` keeps: the array that was left, and where the next one that is made longer begins and ends if it may grow over that
+%wyve.left = type { ptr, ptr, ptr }
+@wyve_pool_left = weak_odr hidden thread_local global %wyve.left zeroinitializer
+
+define weak_odr ptr @wyve_pool_stretch(ptr %from.0, i64 %had, i64 %bytes, i1 %alone.0) nounwind noinline cold {
   %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
   %more = add i64 %bytes, 15
   %bad = icmp ult i64 %more, %bytes
   br i1 %bad, label %trap, label %fine
 fine:
   %up = and i64 %more, -16
+  %l = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_left)
+  %l.base = getelementptr %wyve.left, ptr %l, i64 0, i32 1
+  %l.end = getelementptr %wyve.left, ptr %l, i64 0, i32 2
+  %base = load ptr, ptr %l.base
+  %l.to = load ptr, ptr %l.end
+  store ptr null, ptr %l.base
+  %l.a = ptrtoint ptr %base to i64
+  %l.b = ptrtoint ptr %l.to to i64
+  %l.has = sub i64 %l.b, %l.a
+  %l.is = icmp ne ptr %base, null
+  %l.fits = icmp uge i64 %up, %l.has
+  %over = and i1 %l.is, %l.fits
+  %from = select i1 %over, ptr %base, ptr %from.0
+  ; in another place nobody else has it yet
+  %l.new = icmp ne ptr %from, %from.0
+  %alone = or i1 %l.new, %alone.0
   ; its memory was zeroed up to here, whatever its length
   %had.more = add i64 %had, 15
   %had.up = and i64 %had.more, -16
-  %after = getelementptr i8, ptr %from, i64 %had.up
-  %rest = sub i64 %up, %had.up
+  %held = select i1 %over, i64 %l.has, i64 %had.up
+  %after = getelementptr i8, ptr %from, i64 %held
+  %rest = sub i64 %up, %held
   %cur = load ptr, ptr %s
   %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
   %end = load ptr, ptr %s.end
@@ -55,7 +76,7 @@ new:
   br label %copy
 copy:
   %to = phi ptr [ %h, %here ], [ %n, %new ]
-  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %had, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from.0, i64 %had, i1 false)
   ret ptr %to
 trap:
   call void @llvm.trap()
