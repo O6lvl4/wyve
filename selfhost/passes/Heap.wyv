@@ -874,6 +874,8 @@
 {
     String *what = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector; Expr *at = [Things number:p.offset];
     if (p.by.length == 0) {
+        // only the library says this, where nothing changes the object as long as the text is used
+        if ([selector isEqualToString:@"Wyve$view"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
         if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, [Things number:p.offset + 8]]]; }
         if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
         if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
