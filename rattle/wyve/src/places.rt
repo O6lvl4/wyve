@@ -7,8 +7,9 @@
 //!
 //! LLVM is told of the check that `i` is within, but does not use that for vectors.
 //!
-//! Of `at + j`, where `at` stays the same in the loop, each is made a `double` by itself: both are small, and so their sum is exact. As one
-//! number, LLVM worked out each `at + j` outside of the vectors and put them together there.
+//! Of `at + j`, where `at` stays the same in the loop, `2^52 + j` is made so, and `2^52 - at` is taken from it: all three are whole and less than
+//! 2^53, so that is exact. As one number, LLVM worked out each `at + j` outside of the vectors and put them together there, unless it knew how
+//! many rounds there are.
 
 use crate::sweep::reads;
 use crate::tree::{Number, Op};
@@ -181,18 +182,25 @@ fn stays(e: &Val, set: &[String]) -> bool {
     }
 }
 
+/// 2^52 and this more
+fn near(e: &Val) -> Val {
+    Val::Bits(WORD, D, Box::new(Val::Bin(WORD, Op::BitOr, Box::new(e.clone()), Box::new(u64_of(FAR)))))
+}
+
 fn small(e: &Val, known: &[Val], set: &[String]) -> Val {
     let of = |e: &Val| Box::new(small(e, known, set));
     let has = |e: &Val| known.iter().any(|k| is_same(k, e));
     match e {
         Val::Conv(WORD, D, s) if matches!(&**s, Val::Bin(WORD, Op::Add, a, b) if stays(a, set) != stays(b, set) && has(s) && has(a) && has(b)) => {
             let Val::Bin(_, _, a, b) = &**s else { return e.clone() };
-            Val::Bin(D, Op::Add, of(&Val::Conv(WORD, D, a.clone())), of(&Val::Conv(WORD, D, b.clone())))
+            let (still, other) = if stays(a, set) { (a, b) } else { (b, a) };
+            // 2^52 + j less 2^52 - at, which is worked out before the loop: no more steps than for one number
+            let far = Val::Bin(D, Op::Sub, Box::new(Val::Lit(D, FAR)), of(&Val::Conv(WORD, D, still.clone())));
+            Val::Bin(D, Op::Sub, Box::new(near(other)), Box::new(far))
         }
         Val::Conv(t @ (WORD | L), D, a) if is_small(a, known) => {
             let word = if *t == L { Val::Bits(L, WORD, a.clone()) } else { (**a).clone() };
-            let near = Val::Bits(WORD, D, Box::new(Val::Bin(WORD, Op::BitOr, Box::new(word), Box::new(u64_of(FAR)))));
-            Val::Bin(D, Op::Sub, Box::new(near), Box::new(Val::Lit(D, FAR)))
+            Val::Bin(D, Op::Sub, Box::new(near(&word)), Box::new(Val::Lit(D, FAR)))
         }
         Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
         Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),

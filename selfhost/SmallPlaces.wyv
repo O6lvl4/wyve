@@ -34,6 +34,10 @@
 + (BOOL)isSmall:(Val *)e in:(Array<Val *> *)known;
 + (BOOL)is:(Val *)e in:(Array<Val *> *)known;
 + (Val *)small:(Val *)e in:(Array<Val *> *)known set:(Array<String *> *)set;
+/// The bits of 2^52 as a `double`
++ (UInt64)far;
+/// 2^52 and this more
++ (Val *)near:(Val *)e;
 @end
 @implementation SmallPlaces
 + (MutableArray<Code *> *)asDoubles:(Array<Code *> *)all
@@ -150,20 +154,25 @@
     if (b.kind == LitVal && b.bits >> 31 == 0) { return [SmallPlaces is:a in:known]; }
     return a.kind == LitVal && a.bits >> 31 == 0 && [SmallPlaces is:b in:known];
 }
++ (UInt64)far { return 0x4330000000000000; }
++ (Val *)near:(Val *)e
+{
+    Val *near = [Val make:BitsVal type:UInt64Number]; near.to = DoubleNumber; [near.parts addObject:[Val make:BitOr of:e and:[Val count:[SmallPlaces far]]]];
+    return near;
+}
 + (Val *)small:(Val *)e in:(Array<Val *> *)known set:(Array<String *> *)set
 {
     if ([SmallPlaces isFrom:e] && [SmallPlaces isSplit:e.parts[0] in:known set:set]) {
-        // both are small, and so their sum is exact. As one number, LLVM worked out each outside of the vectors
-        Val *a = e.parts[0].parts[0]; Val *b = e.parts[0].parts[1];
-        a = [SmallPlaces small:[Val from:UInt64Number to:DoubleNumber of:a] in:known set:set]; b = [SmallPlaces small:[Val from:UInt64Number to:DoubleNumber of:b] in:known set:set];
-        return [Swept make:DoubleNumber op:Add of:a and:b];
+        // 2^52 + j less 2^52 - at, which is worked out before the loop. As one number, LLVM worked out each `at + j` outside of the vectors
+        Val *still = e.parts[0].parts[0]; Val *other = e.parts[0].parts[1];
+        if (![SmallPlaces stays:still set:set]) { still = e.parts[0].parts[1]; other = e.parts[0].parts[0]; }
+        Val *part = [SmallPlaces small:[Val from:UInt64Number to:DoubleNumber of:still] in:known set:set]; Val *all = [Val lit:DoubleNumber bits:[SmallPlaces far]];
+        return [Swept make:DoubleNumber op:Sub of:[SmallPlaces near:other] and:[Swept make:DoubleNumber op:Sub of:all and:part]];
     }
     if ([SmallPlaces isFrom:e] && [SmallPlaces isSmall:e.parts[0] in:known]) {
-        // the bits of 2^52 as a `double`
-        const UInt64 far = 0x4330000000000000; Val *word = e.parts[0];
+        Val *word = e.parts[0];
         if (e.type == Int64Number) { word = [Val make:BitsVal type:Int64Number]; word.to = UInt64Number; [word.parts addObject:e.parts[0]]; }
-        Val *near = [Val make:BitsVal type:UInt64Number]; near.to = DoubleNumber; [near.parts addObject:[Val make:BitOr of:word and:[Val count:far]]];
-        return [Swept make:DoubleNumber op:Sub of:near and:[Val lit:DoubleNumber bits:far]];
+        return [Swept make:DoubleNumber op:Sub of:[SmallPlaces near:word] and:[Val lit:DoubleNumber bits:[SmallPlaces far]]];
     }
     if (e.kind != BinVal && e.kind != CmpVal && e.kind != NegVal && e.kind != MathVal && e.kind != ConvVal && e.kind != FmaVal) { return e; }
     Val *new = [Swept bare:e];
