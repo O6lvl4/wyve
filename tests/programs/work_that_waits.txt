@@ -338,7 +338,7 @@ error: only an `@async` method and `main` can start `+ f:`, as somebody has to w
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: returning anything but a number, a string, `Data` or a struct of those from an `@async` method, as `+ s:`,
+unsupported: returning anything but a number, a string, an object, `Data` or a struct of numbers and strings from an `@async` method, as `+ s:`,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
@@ -370,7 +370,7 @@ unsupported: passing `n` to an `@async` method, other than a number, a string, a
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: `@async` over a method with `-`, as `- s:`,
+unsupported: `@async` over a method with `-` of a struct, as `- s:`,
   --> @/a.wyv:12
 == check 1 a.wyv
 @async

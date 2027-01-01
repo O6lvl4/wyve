@@ -1871,7 +1871,7 @@ error: expected `<`, found `*`
 //////// small.txt 674 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 675 3
-unsupported: `@async` over a method with `-`, as `- s:`,
+unsupported: `@async` over a method with `-` of a struct, as `- s:`,
   --> @/a.wyv:12
 //////// small.txt 676 1
 error: @outer, @transpose, @product and @scan exclude each other
@@ -15807,7 +15807,7 @@ error: only an `@async` method and `main` can wait: write `@async` over the decl
 error: only an `@async` method and `main` can start `+ one:`, as somebody has to wait for it: write `@async` over the declaration of this one too
   --> @/a.wyv:24
 //////// aimed-waits.txt 22 3
-unsupported: `@async` over a method with `-`, as `- m`,
+unsupported: `@async` over a method with `-` of a struct, as `- m`,
   --> @/a.wyv:16
 //////// aimed-waits.txt 23 3
 unsupported: contract `@noalias` is not implemented yet
@@ -15816,7 +15816,7 @@ unsupported: contract `@noalias` is not implemented yet
 unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 3
-unsupported: returning anything but a number, a string, `Data` or a struct of those from an `@async` method, as `+ m:`,
+unsupported: returning anything but a number, a string, an object, `Data` or a struct of numbers and strings from an `@async` method, as `+ m:`,
   --> @/a.wyv:16
 //////// aimed-waits.txt 26 1
 error: `@async` belongs on the @interface declaration
