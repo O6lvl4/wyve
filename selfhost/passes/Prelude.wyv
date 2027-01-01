@@ -86,7 +86,7 @@
         text = [text stringByReplacingOccurrencesOfString:@"!differ;" withString:@"other == 0;"];
         if (p.masked) { text = [text stringByReplacingOccurrencesOfString:@"    if (n != other.length) { return NO; }\n" withString:[self file:@"short_same.wyv"]]; }
         // telling whether two are the same goes one way for all of 8 to 32 bytes
-        else { text = [text stringByReplacingOccurrencesOfString:@"    if (n > 16) {\n        if (n > 32)" withString:@"    if (n >= 8) {\n        if (n > 32)"]; }
+        else { text = [text stringByReplacingOccurrencesOfString:@"    if (n > 16) {\n        if (n > 32)" withString:@"    if (n >= 8) {\n        if (n <= 32) { return [Wyve$Bytes fewSame:self.bytes and:other.bytes count:n]; }\n        if (n > 32)"]; }
     }
     // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or without masked loads for 8 to 32
     String *first = p.masked ? [self file:@"short_first.wyv"] : @"    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n";
