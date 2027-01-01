@@ -228,6 +228,8 @@
 @bounds(a: n, b: n)
 + (BOOL)manySame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
 @bounds(a: n, b: n)
++ (BOOL)fewSame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
+@bounds(a: n, b: n)
 + (BOOL)restSame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (Wyve$UInteger)differenceOf:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
@@ -283,6 +285,13 @@
     }
     // 32 of them once more: so many are passed over where the scan gets in line with the cache
     return [Wyve$Bytes restSame:a + 96 and:b + 96 count:n - 96];
+}
+
+// 8 to 32 on one way, which x86 takes for strings of so many. There it is made of two registers, each with eight bytes from two places.
++ (BOOL)fewSame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n
+{
+    for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
+    return YES;
 }
 
 // What comes after the first 96 bytes, with more than 160 left.
