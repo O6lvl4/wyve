@@ -19,6 +19,8 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @property (copy) String *cpp;
 /// What a `ManyCpp` is: `*`, `vector` or `span`
 @property (copy) String *how;
+/// Only of Rust: `Option` or `Result`
+@property (copy) String *wraps;
 @property BOOL isConst;
 /// 1 for `&`, and 2 for `&&`
 @property int refers;
@@ -26,7 +28,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 - (instancetype)init;
 @end
 @implementation TypeOfCpp
-- (instancetype)init { self.kind = OtherCpp; self.here = @""; self.cpp = @""; self.how = @""; return self; }
+- (instancetype)init { self.kind = OtherCpp; self.here = @""; self.cpp = @""; self.how = @""; self.wraps = @""; return self; }
 @end
 
 @interface ParamOfCpp : Object
@@ -99,6 +101,8 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @end
 
 @interface CppHeader : Object
+/// What the other side is written in: `C++`, or `Rust` for `RustSource.wyv`
+@property (copy) String *speaks;
 @property (copy) String *path;
 @property (strong) MutableArray<String *> *links;
 /// The classes of which the user says that what they point to is always there
@@ -178,7 +182,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 @implementation CppHeader
 - (instancetype)init
 {
-    self.path = @""; self.library = @""; self.links = [MutableArray array]; self.owned = [MutableArray array]; self.classes = [[NameTable alloc] init]; self.classList = [MutableArray array];
+    self.speaks = @"C++"; self.path = @""; self.library = @""; self.links = [MutableArray array]; self.owned = [MutableArray array]; self.classes = [[NameTable alloc] init]; self.classList = [MutableArray array];
     self.enums = [[NameTable alloc] init]; self.enumList = [MutableArray array]; self.aliases = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.places = [MutableArray array];
     self.free = [MutableArray array]; self.left = [MutableArray array]; self.taken = [MutableArray array]; self.lines = [MutableArray array]; self.lineOf = [MutableArray array]; return self;
 }
@@ -534,7 +538,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 }
 - (String *)symbolOf:(FunctionOfCpp *)f at:(UInteger)k
 {
-    String *all = [Scoped of:f.of.length > 0 ? f.of : f.scope and:f.makes ? @"make" : f.name]; MutableString *s = [MutableString stringWithString:@"cpp_"];
+    String *all = [Scoped of:f.of.length > 0 ? f.of : f.scope and:f.makes ? @"make" : f.name]; MutableString *s = [MutableString stringWithString:[self.speaks isEqualToString:@"Rust"] ? @"rust_" : @"cpp_"];
     for (Byte b in all) { BOOL isName = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9'); if (isName) { [s appendFormat:@"%c", b]; } else if (b != ':') { [s appendString:@"_"]; } else if (![[s copy] hasSuffix:@"_"]) { [s appendString:@"_"]; } }
     [s appendFormat:@"_%zu", k]; return [s copy];
 }
@@ -668,7 +672,7 @@ typedef enum { VoidCpp, NumberCpp, SmallCpp, EnumCpp, TextCpp, ManyCpp, ClassCpp
 - (String *)interfaces:(String *)command
 {
     MutableString *out = [MutableString string]; MutableString *links = [MutableString string]; String *file = self.path.lastPathComponent; String *base = [self symbolBase]; UInteger k = 0;
-    [out appendFormat:@"// Made by `%@`, as is the C++ beside it. Changes here will be lost.\n// %zu functions of %@, and %zu are left out. Nothing can check what C++ does: look at the lines that say `guessed`.\n\n", command, self.made, file, self.left.count];
+    [out appendFormat:@"// Made by `%@`, as is the %@ beside it. Changes here will be lost.\n// %zu functions of %@, and %zu are left out. Nothing can check what %@ does%@.\n\n", command, self.speaks, self.made, file, self.left.count, self.speaks, [self.speaks isEqualToString:@"C++"] ? @": look at the lines that say `guessed`" : @""];
     for (EnumOfCpp *e in self.enumList) { if (e.isUsed && e.members.count > 0) { MutableArray<String *> *names = [MutableArray array]; for (String *x in e.members) { [names addObject:x]; } [out appendFormat:@"/// `%@`\nenum { %@ };\n\n", e.name, [names componentsJoinedByString:@", "]]; } }
     for (ClassOfCpp *c in self.classList) {
         if (!c.isUsed) { continue; } String *own = [self symbolOfClass:c];

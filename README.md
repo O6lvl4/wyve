@@ -132,6 +132,7 @@ How to build it from its sources, with the release before, is in [`selfhost/`](s
 | `wyvec header f.wyv -o f.hpp`, or `f.rs` | The same for C++20 with `std::span`, and for [Rust](docs/language.md#called-from-c-and-rust) with slices, where lengths are checked |
 | `wyvec bind f.h --link f -o F.wyv` | Writes the [interfaces](docs/language.md#from-a-header) for the functions of a header of C |
 | `wyvec bind f.hpp --link f,c++ -o F.wyv` | The same for [C++](docs/language.md#from-a-header-of-c), with the functions in between in `F.cpp` |
+| `wyvec bind src/api.rs --link f -o src/f.wyv` | The same for [Rust](docs/language.md#from-a-file-of-rust), with the functions in between in `src/f.rs` |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
 | `wyvec clangd [folder]` | Sets up VS Code, Neovim and other editors that use clangd: [Editors](docs/editors.md) |
 | `wyvec add address` | Adds a package to `Package.wyv` |
