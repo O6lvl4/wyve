@@ -615,10 +615,17 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         BOOL arm = !x86 && !self.isWasm && !self.isThumb && !self.isRiscV;
         [self add:arm ? [[few stringByReplacingOccurrencesOfString:@"@wyve_few_sum(" withString:@"@wyve_few_plain("] stringByAppendingString:[self source:@"narrow_sum.ll"]] : few];
     }
-    // what the processor has for Base64 in `Data.wyv`
-    if ([self hasAny:@"wyve_base64_"]) {
-        String *none = self.isWasm || self.isBare ? [self source:@"base64_none.ll"] : @""; BOOL isNarrow = self.isWasm || self.isThumb;
-        [self add:none.length > 0 ? isNarrow ? [none stringByReplacingOccurrencesOfString:@"i64" withString:@"i32"] : none : [self source:x86 ? @"base64_x86.ll" : @"base64_arm.ll"]];
+    // what the processor has for the methods of `Data.wyv`
+    BOOL isNone = self.isWasm || self.isBare; BOOL sums = NO;
+    for (String *x in @[@"base64", @"sha256", @"crc32c"]) {
+        if (![self hasAny:[@"wyve_" stringByAppendingString:x]]) { continue; }
+        if (!isNone) { [self add:[self source:[x stringByAppendingString:x86 ? @"_x86.ll" : @"_arm.ll"]]]; if (![x isEqualToString:@"base64"]) { sums = YES; } continue; }
+        [self add:[[self source:[x stringByAppendingString:@"_none.ll"]] stringByReplacingOccurrencesOfString:@"size" withString:self.isWasm || self.isThumb ? @"i32" : @"i64"]];
+    }
+    // every Mac with Arm has those for the sums; Linux says it in the 16th of the values that a program is given
+    if (sums && !x86) {
+        [self add:self.isMac ? @"\ndefine internal i32 @wyve_arm_has(i32 %bit) nounwind alwaysinline {\n  ret i32 1\n}\n"
+            : @"\ndeclare i64 @getauxval(i64)\ndefine internal i32 @wyve_arm_has(i32 %bit) nounwind {\n  %all = call i64 @getauxval(i64 16)\n  %by = zext i32 %bit to i64\n  %down = lshr i64 %all, %by\n  %one = and i64 %down, 1\n  %r = trunc i64 %one to i32\n  ret i32 %r\n}\n"];
     }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
     if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }
