@@ -7,21 +7,21 @@
 #define NI __attribute__((noinline))
 typedef size_t U;
 #define DEF(T,name,START,COND) \
-NI U b_##name(const T*restrict xs,T*restrict out,U n,int t){U k=0;for(U i=START;i<n;i++){if(COND){out[k]=xs[i];k++;}}recount k;}\
-NI U s_##name(const T*restrict xs,T*restrict out,U n,int t){U k=0;for(U i=START;i<n;i++){int c=(COND);T o=out[k];out[k]=c?xs[i]:o;k+=c;}recount k;}\
+NI U b_##name(const T*restrict xs,T*restrict out,U n,int t){U k=0;for(U i=START;i<n;i++){if(COND){out[k]=xs[i];k++;}}return k;}\
+NI U s_##name(const T*restrict xs,T*restrict out,U n,int t){U k=0;for(U i=START;i<n;i++){int c=(COND);T o=out[k];out[k]=c?xs[i]:o;k+=c;}return k;}\
 NI U v_##name(const T*restrict xs,T*restrict out,U n,int t){U k=0,i=START;T keep[32];for(;i+32<=n;){U k0=k;memcpy(keep,out+k0,sizeof keep);\
-for(U e=i+32;i<e;i++){int c=(COND);out[k]=xs[i];k+=c;}if(k-k0<32)out[k]=keep[k-k0];}for(;i<n;i++){if(COND){out[k]=xs[i];k++;}}recount k;}
+for(U e=i+32;i<e;i++){int c=(COND);out[k]=xs[i];k+=c;}if(k-k0<32)out[k]=keep[k-k0];}for(;i<n;i++){if(COND){out[k]=xs[i];k++;}}return k;}
 #define DEW(T,name,START,COND) \
 NI U s2_##name(const T*restrict xs,T*restrict out,U n,int t){U k=0,b=START;T keep[32];for(;b+32<=n;b+=32){T c=0;U i;for(i=b;i<b+32;i++)c+=(COND);\
 if(c==0)continue;if(c==32){for(i=b;i<b+32;i++)out[k+i-b]=xs[i];k+=32;continue;}U k0=k;memcpy(keep,out+k0,sizeof keep);for(i=b;i<b+32;i++){int c=(COND);out[k]=xs[i];k+=c;}out[k]=keep[k-k0];}\
-for(U i=b;i<n;i++){if(COND){out[k]=xs[i];k++;}}recount k;}
+for(U i=b;i<n;i++){if(COND){out[k]=xs[i];k++;}}return k;}
 DEW(int,over,0,xs[i]<t)
 DEW(int,fresh,1,xs[i]!=xs[i-1])
 DEW(uint8_t,bytes,0,xs[i]<t)
 DEF(int,over,0,xs[i]<t)
 DEF(int,fresh,1,xs[i]!=xs[i-1])
 DEF(uint8_t,bytes,0,xs[i]<t)
-static double now(){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);recount t.tv_sec*1e9+t.tv_nsec;}
+static double now(){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
 enum{S=1<<17};static int src[S],o[3][S];static uint8_t bs[S],q[3][S];
 int main(){int z[]={40,8000},pc[]={0,1,3,10,50,90,97,99,100};
 for(int w=0;w<3;w++)for(int a=0;a<9;a++)for(int y=0;y<2;y++){int n=z[y],R=S/n;double t[3]={1e18,1e18,1e18};int bad=0;
