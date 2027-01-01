@@ -14,6 +14,7 @@
 #import "../Blocks.wyv"
 #import "../Written.wyv"
 #import "../Subscripts.wyv"
+#import "Handed.wyv"
 
 /// What a name is here: rows, or a part of an array
 @interface Row : Object
@@ -42,14 +43,15 @@
 }
 @end
 
-/// What a method takes, by its selector: which of the arguments are rows that it changes, and which have rows that it changes
+/// What a method of the class `owner` takes: which of the arguments are rows that it changes, and which have rows that it changes
 @interface Taking : Object
+@property (copy) String *owner;
 @property (copy) String *selector;
 @property (strong) MutableArray<UInteger> *rows;
 @property (strong) MutableArray<UInteger> *own;
 @end
 @implementation Taking
-- (instancetype)init { self.selector = @""; self.rows = [MutableArray array]; self.own = [MutableArray array]; return self; }
+- (instancetype)init { self.owner = @""; self.selector = @""; self.rows = [MutableArray array]; self.own = [MutableArray array]; return self; }
 @end
 
 /// An array that is to be copied: `list`, or by its name `items` with what comes `first`. `isPart`: it is a part of that, which starts at `.rowsfirst` and
@@ -84,6 +86,8 @@
 /// The last one of a name counts. It is never changed, but another one put in its place, so that a body can go back to that around it.
 @property (strong) MutableArray<Row *> *all;
 @property (strong) MutableArray<Taking *> *taking;
+/// Knows the types of the names, as methods of the same name in two classes can take different things
+@property (strong) Handed *types;
 + (void)run:(Flat *)p;
 // names and expressions
 + (String *)items:(String *)x;
@@ -119,7 +123,8 @@
 - (Row *)whole:(String *)path;
 - (Row *)holding:(String *)x;
 - (void)free:(String *)x line:(UInteger)line;
-- (Taking *)takes:(String *)selector;
+- (Taking *)takes:(Expr *)call;
+- (BOOL)is:(String *)selector in:(String *)name;
 // expressions
 - (Expr *)in:(Row *)r at:(Expr *)i line:(UInteger)line;
 - (Expr *)pure:(Expr *)e line:(UInteger)line;
@@ -174,7 +179,7 @@
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 // methods
 + (String *)rowsIn:(Param *)p;
-- (void)take:(Sig *)s;
+- (void)take:(Sig *)s of:(String *)owner;
 - (void)sig:(Sig *)s;
 @end
 
@@ -278,7 +283,30 @@
     Row *r = [self holding:x];
     if (r) { [self.program wrong:[String stringWithFormat:@"`%@` is a row of `%@`, so none can be taken out or replaced here", r.name, x] line:line]; }
 }
-- (Taking *)takes:(String *)selector { for (Taking *t in self.taking) { if ([t.selector isEqualToString:selector]) { return t; } } return nil; }
+/// What the method takes that is called, or what any of that name does where the class is not known
+- (Taking *)takes:(Expr *)call
+{
+    String *f = call.selector; BOOL isAny = NO;
+    for (Taking *t in self.taking) { if ([t.selector isEqualToString:f]) { isAny = YES; } }
+    if (!isAny) { return nil; }
+    String *of = call.kind == SendExpr ? [self.types typeAt:call.parts[0]] : [self.types typeOf:call.name];
+    if (call.kind != SendExpr && of.length == 0) { of = call.name; }
+    BOOL isKnown = [self is:f in:of]; Taking *all = nil;
+    for (Taking *t in self.taking) {
+        if (![t.selector isEqualToString:f] || (isKnown && ![t.owner isEqualToString:of])) { continue; }
+        if (!all) { all = [[Taking alloc] init]; all.owner = t.owner; all.selector = f; }
+        [all.rows addObjectsFromArray:t.rows]; [all.own addObjectsFromArray:t.own];
+    }
+    return all;
+}
+- (BOOL)is:(String *)selector in:(String *)name
+{
+    for (Named *n in self.program.interfaces) {
+        if (![n.name isEqualToString:name]) { continue; }
+        for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return YES; } }
+    }
+    return NO;
+}
 
 /// Subscript `i` of a row, checked, unless it is where a `for (… in x)` is, which goes no further than there are if that does not change
 - (Expr *)in:(Row *)r at:(Expr *)i line:(UInteger)line
@@ -317,7 +345,7 @@
 /// Those of `call`, behind what `new` has
 - (void)arguments:(Expr *)call into:(Expr *)new line:(UInteger)line
 {
-    UInteger from = call.kind == SendExpr ? 1 : 0; Taking *t = [self takes:call.selector];
+    UInteger from = call.kind == SendExpr ? 1 : 0; Taking *t = [self takes:call];
     if (t) {
         for (UInteger k = from; k < call.parts.count; k++) {
             Expr *a = call.parts[k]; Row *r = a.kind == VarExpr ? [self named:a.name] : nil;
@@ -475,7 +503,7 @@
     BOOL does = [all containsObject:e.selector]; UInteger from = e.kind == SendExpr ? 1 : 0;
     if (e.kind == CallExpr && [e.name isEqualToString:x]) { return does; }
     if (e.kind == SendExpr && rows && does) { Expr *to = e.parts[0]; return to.kind == IndexExpr && [to.name isEqualToString:x] && ![Rowed isAt:to.parts[0]]; }
-    Taking *t = [self takes:e.selector];
+    Taking *t = [self takes:e];
     if (!t) { return NO; }
     for (UInteger k = from; k < e.parts.count; k++) { if ([e.parts[k] isName:x] && ([t.rows containsObject:k - from] || [t.own containsObject:k - from])) { return YES; } }
     return NO;
@@ -977,9 +1005,9 @@
 }
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
 {
-    MutableArray<Row *> *around = self.all;
-    for (Stmt *s in body) { if (![self failed]) { [self statement:s out:out]; } }
-    self.all = around;
+    MutableArray<Row *> *around = self.all; Scope *names = self.types.names; UInteger before = [names count];
+    for (Stmt *s in body) { if (![self failed]) { [self statement:s out:out]; [names declare:s]; } }
+    self.all = around; [names forget:before];
 }
 
 /// The type of the rows in a parameter, `[int]` of `growing [int]`, or nothing
@@ -988,14 +1016,14 @@
     if (![p.typeName hasPrefix:@"growing ["] && ![p.typeName hasPrefix:@"reading ["]) { return @""; }
     return [p.typeName substringFromIndex:8];
 }
-- (void)take:(Sig *)s
+- (void)take:(Sig *)s of:(String *)owner
 {
     Taking *t = nil;
     for (UInteger k = 0; k < s.params.count; k++) {
         Param *p = s.params[k]; String *rows = [Rowed rowsIn:p]; BOOL grows = [p.typeName hasPrefix:@"growing "]; BOOL own = [Rowed rowsChange:rows];
         if (rows.length == 0) { continue; }
         if (own && !grows) { [self.program unsupported:@"rows that can change in an array that does not: `Wyve$MutableArray<Wyve$MutableArray<…> *> *` has both" line:s.line]; return; }
-        if (!t) { t = [[Taking alloc] init]; t.selector = s.selector; }
+        if (!t) { t = [[Taking alloc] init]; t.owner = owner; t.selector = s.selector; }
         if (grows) { [t.rows addObject:k]; }
         if (own) { [t.own addObject:k]; }
     }
@@ -1021,15 +1049,19 @@
 }
 + (void)run:(Flat *)p
 {
-    Rowed *r = [[Rowed alloc] init]; r.program = p; r.all = [MutableArray array]; r.taking = [MutableArray array];
-    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [r take:s]; } }
-    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [r take:s]; } }
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { [r take:m.sig]; } }
+    Rowed *r = [[Rowed alloc] init]; r.program = p; r.all = [MutableArray array]; r.taking = [MutableArray array]; r.types = [[Handed alloc] init]; r.types.program = p;
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [r take:s of:n.name]; } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [r take:s of:n.name]; } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [r take:m.sig of:n.name]; } }
     if ([r failed]) { return; }
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [r sig:s]; } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [r sig:s]; } }
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
+            // the first of a name counts, and `self` comes after the parameters
+            Scope *names = [[Scope alloc] init]; Scope *given = [Scope of:m.sig]; r.types.names = names;
+            if (m.sig.isMethod) { [names add:@"self" as:n.name]; }
+            for (NamePair x in given.all) { [names add:x.first as:x.second]; }
             [r sig:m.sig];
             // what comes to a block from around it is passed with how much is in it
             MutableArray<String *> *around = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array];
