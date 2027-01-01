@@ -30,8 +30,8 @@
 + (BOOL)isPut:(Expr *)e;
 /// Can nobody have `name`, or anything in it, but those in `own`?
 - (BOOL)isFree:(String *)name own:(MutableSet<String *> *)own names:(MutableSet<String *> *)names;
-/// An array or object of a variable that is only filled and written is text from the beginning
-- (void)build:(MutableArray<Stmt *> *)body in:(Array<Stmt *> *)all;
+/// An array or object of a variable that is only filled and written is text from the beginning. Only the block that has the variable is looked at: another one may have one of the same name
+- (void)build:(MutableArray<Stmt *> *)body;
 - (BOOL)isBuilt:(String *)name in:(Array<Stmt *> *)body;
 - (BOOL)isBuilt:(String *)name by:(Expr *)e;
 + (void)run:(Flat *)p;
@@ -75,7 +75,7 @@
             // who calls may have what it gives
             BOOL isIt = YES; for (Param *q in m.sig.params) { if ([Sole has:q.typeName]) { isIt = NO; } } if (!isIt) { continue; }
             o.all = [MutableSet set]; o.given = [MutableSet set]; o.loose = [MutableSet set]; o.inner = [MutableArray array]; o.outer = [MutableArray array];
-            [o gather:m.body]; [o letGo:m.body]; [o body:m.body isTop:YES]; [o build:m.body in:m.body];
+            [o gather:m.body]; [o letGo:m.body]; [o body:m.body isTop:YES]; [o build:m.body];
         }
     }
 }
@@ -214,12 +214,12 @@
     }
     return YES;
 }
-- (void)build:(MutableArray<Stmt *> *)body in:(Array<Stmt *> *)all
+- (void)build:(MutableArray<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        [self build:s.body in:all]; [self build:s.other in:all];
+        [self build:s.body]; [self build:s.other];
         if (s.kind != PointerStmt || ![self.all containsObject:s.name]) { continue; } Expr *e = s.exprs[0];
-        if (e.kind != CallExpr || ![e.name isEqualToString:@"JSON"] || !([e.selector isEqualToString:@"array"] || [e.selector isEqualToString:@"object"]) || ![self isBuilt:s.name in:all]) { continue; }
+        if (e.kind != CallExpr || ![e.name isEqualToString:@"JSON"] || !([e.selector isEqualToString:@"array"] || [e.selector isEqualToString:@"object"]) || ![self isBuilt:s.name in:body]) { continue; }
         e.selector = [e.selector isEqualToString:@"array"] ? @"newArray" : @"newObject";
     }
 }
