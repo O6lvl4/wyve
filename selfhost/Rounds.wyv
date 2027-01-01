@@ -24,6 +24,7 @@
 #import "Placed.wyv"
 #import "Telling.wyv"
 #import "Tallies.wyv"
+#import "Drifts.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
 typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked;
@@ -884,6 +885,13 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
         if (![Rounds hasSums:turn]) {
             [out addObject:[Facts repeat:c body:@[[Rounds when:[Val compare:UInt64Number with:Less of:[Rounds orOf:l] and:[Val count:4294967296]] then:turn otherwise:[Rounds easy:b]]]]]; return out;
         }
+    }
+    if (self.f) {
+        MutableArray<Code *> *drift = [Drifts loop:c body:b type:IntNumber slow:b];
+        if (drift) { return drift; }
+        // With 64 bits a list of less than 120 took up to 3 times as long so on an EPYC 9V45, where the other way has no jumps. On Arm nothing got faster.
+        MutableArray<Code *> *wide = self.how == PairsAsked ? nil : [Drifts loop:c body:b type:Int64Number slow:b];
+        if (wide) { [out addObject:[Rounds when:[Rounds left:c atLeast:120] then:wide otherwise:@[]]]; }
     }
     Code *calm = [self calmly:c body:b];
     if (calm == nil) {
