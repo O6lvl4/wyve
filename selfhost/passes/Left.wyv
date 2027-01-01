@@ -133,7 +133,7 @@
 {
     MutableArray<Stmt *> *out = [MutableArray array];
     for (UInteger i = 0; i < body.count; i++) {
-        Stmt *s = body[i]; 
+        Stmt *s = body[i];
         Stmt *first = [Left split:s at:i in:body];
         if (first) {
             // by a name, so that it can take the place of the array
