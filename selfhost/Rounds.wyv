@@ -862,9 +862,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (self.how != UnderAsked && self.how != ManyAsked) { return out; }
     MutableArray<Code *> *ahead = [Rounds unjumped:c body:b type:Int64Number];
     MutableArray<Code *> *tried = [MutableArray array]; if (ahead) { [tried addObject:[Rounds when:[Rounds left:c atLeast:16384] then:ahead otherwise:@[]]]; }
-    Code *late = [Rounds late:c body:b type:Int64Number first:tried slow:out];
-    if (late == nil) { return out; }
-    MutableArray<Code *> *one = [MutableArray array]; [one addObject:late]; return one;
+    [tried addObjectsFromArray:out]; return tried;
 }
 + (BOOL)does:(Val *)e ask:(String *)answer
 {
