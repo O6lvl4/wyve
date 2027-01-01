@@ -1,0 +1,47 @@
+# a choice between strings as an argument, where it may be that nobody asks for it
+== begins
+@interface T
++ (String *)last:(String *)x;
+@end
+@implementation T
++ (String *)last:(String *)x { Print(@"<%@>", x); return x; }
+@end
+@interface Box : Struct
+@property BOOL on;
+@property int n;
+- (String *)next;
+@end
+@implementation Box
+- (String *)next { self.on = !self.on; self.n += 1; return [String stringWithFormat:@"%d", self.n]; }
+@end
+int main(void)
+{
+    String *x = @"b"; BOOL a = NO; BOOL b = YES; int k = 3; Box q; q.on = NO; q.n = 0;
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    if (a || [[T last:x] isEqualToString:b ? @"b" : @"c"]) { Log(@"1"); } if (b && [[T last:x] isEqualToString:!b ? @"b" : @"c"]) { Log(@"2"); } if (b || [[T last:x] isEqualToString:b ? @"b" : @"c"]) { Log(@"3"); }
+-- gives
+<b>1
+<b>3
+== run 0 a.wyv
+    // the other side of the choice comes after what it is sent to
+    BOOL c = a || [[T last:@"one"] isEqualToString:k > 5 ? @"b" : [T last:@"two"]]; Log(@"%d", c); BOOL d = a || [[T last:@"b"] isEqualToString:k > 2 && b ? x : [T last:@"two"]]; Log(@"%d", d);
+-- gives
+<one><two>0
+<b>1
+== run 0 a.wyv
+    while (k > 0 && ![[T last:x] isEqualToString:k == 1 ? @"b" : @"c"]) { k -= 1; } Log(@"%d", k);
+-- gives
+<b><b><b>1
+== check 1 a.wyv
+    // the message changes what the condition asks for
+    if (a || [[q next] isEqualToString:q.on ? @"1" : @"c"]) { Log(@"1"); }
+-- gives
+error: give what is chosen here a name first, `String *s = c ? a : b;`: it stands where nobody may ask for it, and to choose first would change the order in which things happen
+  --> @/a.wyv:19
+== run 0 a.wyv
+    if ([[q next] isEqualToString:q.on ? @"1" : @"c"]) { Log(@"1"); }
+-- gives
+1

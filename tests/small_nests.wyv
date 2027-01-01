@@ -1,0 +1,46 @@
+// Products of matrices of 4 by 4 and of 3 by 3, and of whole numbers that may not fit: loops of at most four rounds, one inside the other, that LLVM
+// writes out and then takes several numbers at once.
+@interface Nests
+@bounds(a: n, b: n, c: n)
++ (void)fours:(const float *restrict)a by:(const float *restrict)b into:(float *restrict)c count:(UInteger)n;
+@bounds(a: n, b: n, c: n)
++ (void)threes:(const double *)a by:(const double *)b into:(double *)c count:(UInteger)n;
+@bounds(a: n, b: n, c: n)
++ (void)whole:(const int *restrict)a by:(const int *restrict)b into:(int *restrict)c count:(UInteger)n;
+@end
+@implementation Nests
++ (void)fours:(const float *restrict)a by:(const float *restrict)b into:(float *restrict)c count:(UInteger)n
+{
+    for (UInteger at = 0; at + 16 <= n; at += 16) {
+        for (UInteger i = 0; i < 4; i++) { for (UInteger j = 0; j < 4; j++) {
+            float s = 0.0f; for (UInteger k = 0; k < 4; k++) { s += a[at + i * 4 + k] * b[at + k * 4 + j]; } c[at + i * 4 + j] = s;
+        } }
+    }
+}
++ (void)threes:(const double *)a by:(const double *)b into:(double *)c count:(UInteger)n
+{
+    for (UInteger at = 0; at + 9 <= n; at += 9) {
+        for (UInteger i = 0; i < 3; i++) { for (UInteger j = 0; j < 3; j++) {
+            double s = 0.0; for (UInteger k = 0; k < 3; k++) { s += a[at + i * 3 + k] * b[at + k * 3 + j]; } c[at + i * 3 + j] = s;
+        } }
+    }
+}
++ (void)whole:(const int *restrict)a by:(const int *restrict)b into:(int *restrict)c count:(UInteger)n
+{
+    for (UInteger at = 0; at + 16 <= n; at += 16) {
+        for (UInteger i = 0; i < 4; i++) { for (UInteger j = 0; j < 4; j++) {
+            int s = 0; for (UInteger k = 0; k < 4; k++) { s += a[at + i * 4 + k] * b[at + k * 4 + j]; } c[at + i * 4 + j] = s;
+        } }
+    }
+}
+@end
+int main(void)
+{
+    MutableArray<float> *a = [MutableArray arrayWithLength:64]; MutableArray<float> *b = [MutableArray arrayWithLength:64]; MutableArray<float> *c = [MutableArray arrayWithLength:64];
+    MutableArray<int> *p = [MutableArray arrayWithLength:64]; MutableArray<int> *q = [MutableArray arrayWithLength:64];
+    for (int i = 0; i < 64; i++) { a[i] = (float)(i % 7); b[i] = (float)(i % 5); p[i] = i % 7; q[i] = i % 5; }
+    MutableArray<int> *r = [MutableArray arrayWithLength:64]; [Nests fours:a by:b into:c count:a.count]; [Nests whole:p by:q into:r count:p.count];
+    int wrong = 0; int all = 0;
+    for (int i = 0; i < 64; i++) { if (c[i] != (float)r[i]) { wrong += 1; } all += r[i]; }
+    Log(@"%d wrong, %d", wrong, all); return wrong;
+}
