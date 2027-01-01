@@ -1,0 +1,49 @@
+# Another name for an array or a dictionary that grows goes to a method that only reads it
+== run 0 a.wyv
+@interface Box : Object
+@property int k;
+- (int)add:(Array<int> *)x;
+@end
+@implementation Box
+- (int)add:(Array<int> *)x { for (int v in x) { self.k += v; } return self.k; }
+@end
+@interface T
++ (int)f:(Array<String *> *)x;
++ (int)g:(int)n with:(Array<int> *)x and:(Array<int> *)y;
++ (int)keys:(Dictionary<String *, int> *)d;
+@end
+@implementation T
++ (int)f:(Array<String *> *)x { int n = 0; for (String *s in x) { n += (int)s.length; } return n; }
++ (int)g:(int)n with:(Array<int> *)x and:(Array<int> *)y { return n + (int)x.count * 10 + y[0]; }
++ (int)keys:(Dictionary<String *, int> *)d { return (int)d.count; }
+@end
+int main(void)
+{
+    MutableArray<String *> *g = [MutableArray array]; [g addObject:@"a"]; Array<String *> *b = g; Log(@"%d", [T f:b]); [g addObject:@"bcd"]; Log(@"%d %zu", [T f:b], b.count);
+    MutableArray<int> *n = [@[1, 2] mutableCopy]; Array<int> *m = n; Log(@"%d", [T g:3 with:m and:m]); [n addObject:5]; n[0] = 7; Log(@"%d %d", [T g:3 with:m and:n], m[0]);
+    Box *o = [Box new]; Log(@"%d", [o add:m]); Log(@"%d", [o add:m]);
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"x"] = 1; Dictionary<String *, int> *e = d; Log(@"%d", [T keys:e]); d[@"y"] = 2; Log(@"%d", [T keys:e]);
+    for (int i = 0; i < 3; i++) { Array<int> *again = n; [n addObject:[T g:i with:again and:again]]; } Log(@"%zu %d", m.count, m[m.count - 1]);
+    return 0;
+}
+-- gives
+1
+4 2
+24
+40 7
+14
+28
+1
+2
+6 59
+== check 1 a.wyv
+@interface T
++ (void)f:(MutableArray<int> *)x;
+@end
+@implementation T
++ (void)f:(MutableArray<int> *)x { [x addObject:1]; }
+@end
+int main(void) { MutableArray<int> *g = [MutableArray array]; [g addObject:5]; Array<int> *b = g; [T f:b]; return (int)b.count; }
+-- gives
+error: `b` is an `Array`, which is only read, and `f:` takes a `MutableArray`: give it `g`
+  --> @/a.wyv:7

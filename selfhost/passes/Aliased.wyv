@@ -11,17 +11,33 @@
 @interface Aliased
 + (void)run:(Flat *)p;
 /// Can the variable of `s` be another name for `y` in what follows it?
-+ (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope;
-+ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
-+ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out;
++ (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope of:(Flat *)p;
++ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from of:(Flat *)p;
+/// Does every method of the program with this selector only read what it is given there? One that the language brings is not known here.
++ (BOOL)onlyReads:(String *)selector at:(UInteger)i of:(Flat *)p;
+/// The selector of a method of the program that `x` is given to and that changes it, or nothing
++ (String *)changing:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from of:(Flat *)p;
++ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out of:(Flat *)p;
 @end
 @implementation Aliased
++ (BOOL)onlyReads:(String *)selector at:(UInteger)i of:(Flat *)p
+{
+    BOOL any = NO;
+    MutableArray<Named *> *all = [p.interfaces mutableCopy]; [all addObjectsFromArray:p.extensions];
+    for (Named *n in all) { for (Sig *s in n.sigs) {
+        if (![s.selector isEqualToString:selector]) { continue; }
+        if (i >= s.params.count || !s.params[i].isConst || !([s.params[i].typeName hasPrefix:@"reading "] || [s.params[i].typeName hasPrefix:@"dictionary "])) { return NO; }
+        any = YES;
+    } }
+    return any;
+}
 /// Is `x`, which is declared as an `Array`, only read in these? Then it can be one that changes.
-+ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
++ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from of:(Flat *)p
 {
     BOOL changes = [Bodies any:body from:from is:^BOOL(Expr *e) {
         if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
-        for (UInteger i = e.kind == SendExpr ? 1 : 0; i < e.parts.count; i++) { if ([e.parts[i] isName:x]) { return YES; } }
+        UInteger first = e.kind == SendExpr ? 1 : 0;
+        for (UInteger i = first; i < e.parts.count; i++) { if ([e.parts[i] isName:x] && ![Aliased onlyReads:e.selector at:i - first of:p]) { return YES; } }
         if (e.kind == SendExpr || ![e.name isEqualToString:x]) { return NO; }
         Array<String *> *fine = @[@"firstObject", @"lastObject", @"containsObject:", @"indexOfObject:", @"objectAtIndex:"];
         return ([e.selector containsString:@"Object"] || [e.selector isEqualToString:@"addEntriesFromDictionary:"]) && ![fine containsObject:e.selector];
@@ -29,7 +45,16 @@
     if (changes) { return NO; }
     return ![Bodies anyStatement:body from:from is:^BOOL(Stmt *s) { return s.kind == AssignStmt && [s.name isEqualToString:x]; }];
 }
-+ (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope
++ (String *)changing:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from of:(Flat *)p
+{
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (UInteger i = 0; i < s.params.count; i++) {
+        if (![s.params[i].typeName hasPrefix:@"growing "]) { continue; }
+        String *selector = s.selector; String *of = n.name;
+        if ([Bodies any:body from:from is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:of] && [e.selector isEqualToString:selector] && i < e.parts.count && [e.parts[i] isName:x]; }]) { return selector; }
+    } } }
+    return @"";
+}
++ (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope of:(Flat *)p
 {
     String *x = s.name; String *a = [scope held:y];
     UInteger known = [scope count]; [scope declare:s]; String *b = [scope held:x]; [scope forget:known];
@@ -45,20 +70,20 @@
     if (taken) { return NO; }
     if ([Bodies any:body from:from is:^BOOL(Expr *e) { return e.kind == BlockExpr && ([Bodies block:e says:x] || [Bodies block:e says:y]); }]) { return NO; }
     // a dictionary does not say in its type whether it changes
-    if (isKeyed) { return [a isEqualToString:b] && ([s.type hasPrefix:@"dictionary "] || [Aliased reads:x in:body from:from]); }
+    if (isKeyed) { return [a isEqualToString:b] && ([s.type hasPrefix:@"dictionary "] || [Aliased reads:x in:body from:from of:p]); }
     BOOL aGrows = [a hasPrefix:@"[+"]; BOOL bGrows = [b hasPrefix:@"[+"];
     if (bGrows && !aGrows) { return NO; }
     if (![[a substringFromIndex:aGrows ? 2 : 1] isEqualToString:[b substringFromIndex:bGrows ? 2 : 1]]) { return NO; }
-    return aGrows == bGrows || [Aliased reads:x in:body from:from];
+    return aGrows == bGrows || [Aliased reads:x in:body from:from of:p];
 }
-+ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out
++ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope out:(MutableArray<Stmt *> *)out of:(Flat *)p
 {
     UInteger known = [scope count];
     for (UInteger k = 0; k < body.count; k++) {
         Stmt *s = body[k];
         if (s.kind == PointerStmt) {
             Expr *e = s.exprs[0];
-            if (e.kind == VarExpr) { if ([Aliased fits:s to:e.name in:body from:k + 1 scope:scope]) {
+            if (e.kind == VarExpr) { if ([Aliased fits:s to:e.name in:body from:k + 1 scope:scope of:p]) {
                 String *x = s.name; String *y = e.name; String *each = [String stringWithFormat:@".each.%@.", x];
                 MutableArray<Stmt *> *rest = [MutableArray array];
                 [Bodies rename:body from:k + 1 by:^String *(String *z) {
@@ -66,13 +91,18 @@
                     if ([z hasPrefix:each]) { return [String stringWithFormat:@".each.%@.%@", y, [z substringFromIndex:each.length]]; }
                     return z;
                 } loops:YES out:rest];
-                [Aliased statements:rest scope:scope out:out];
+                [Aliased statements:rest scope:scope out:out of:p];
                 [scope forget:known]; return;
-            } }
+            }
+                String *changing = [s.type hasPrefix:@"mutable "] ? @"" : [Aliased changing:s.name in:body from:k + 1 of:p];
+                if (changing.length > 0 && [[scope held:e.name] hasPrefix:@"[+"]) {
+                    [p wrong:[String stringWithFormat:@"`%@` is an `Array`, which is only read, and `%@` takes a `MutableArray`: give it `%@`", s.name, changing, e.name] line:s.line]; return;
+                }
+            }
         }
         Stmt *new = [Walk copy:s];
         for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
-        [Aliased statements:s.body scope:scope out:new.body]; [Aliased statements:s.other scope:scope out:new.other];
+        [Aliased statements:s.body scope:scope out:new.body of:p]; [Aliased statements:s.other scope:scope out:new.other of:p];
         [out addObject:new]; [scope declare:s];
     }
     [scope forget:known];
@@ -81,7 +111,7 @@
 {
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
-            MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] out:made];
+            MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] out:made of:p];
             [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
         }
     }
