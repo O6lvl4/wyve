@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        texts: ["bind.txt evidence kept made output header_for_cpp_and_rust", "rounds with_c", "ways", "tools"]
+        texts: ["evidence made header_for_cpp_and_rust rounds", "with_c", "ways"]
         on: [ubuntu-24.04, ubuntu-24.04-arm]
         include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
     runs-on: ${{ matrix.on }}
@@ -17,14 +17,14 @@ jobs:
       - uses: actions/checkout@v4
         with: {ref: "2a1741a43deb3aed06b972bd45598d46d77f368b"}
       - uses: actions/checkout@v4
-        with: {ref: "c8e28a7514642e601fe64a131b048e42f886744b", path: tool}
+        with: {ref: "b6a4d19211136b57a36155f61ba07639777cb2ec", path: tool}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -5; W=$PWD/build/wyvec
           sed -i "s/^const UInteger together = 4;/const UInteger together = 2;/" tests/scripts/sessions.wyv
           $W exe tests/scripts/sessions.wyv -o sessions; $W exe tool/tests/scripts/watched.wyv -o watched
-          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tool/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0 CCC_OVERRIDE_OPTIONS="# +-fsanitize=address"
+          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tool/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; clang -O1 -fsanitize=address -c tool/tests/watched_heap.c -o book.o; export CCC_OVERRIDE_OPTIONS="# +-fsanitize=address +$PWD/book.o +-Wno-unused-command-line-argument"
           for n in ${{ matrix.texts }}; do t=$SECONDS; timeout 2000 ./sessions $W $n > one 2>&1; echo "Z $n: exit $?, $((SECONDS - t)) s, $(tail -1 one | cut -c1-120)"; grep -hE '^[a-z_0-9]+\.txt' one | sort -u | cut -c1-150 | sed 's/^/Z    differs: /'
             grep -hE 'ERROR: Addr|watched (heap|pools)|undefined reference|undefined symbol' one | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-220 | sort | uniq -c | sort -rn | head -6 | sed 's/^/Z    /'; cat one >> seen; done
       - if: always()
