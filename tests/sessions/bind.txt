@@ -1,0 +1,107 @@
+# a header of C as interfaces
+== a library of C
+>> small.h
+#ifndef SMALL_H
+#define SMALL_H
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+#define SMALL_MAX 42
+/// Adds two numbers.
+int small_add(int a, int b);
+/** The mean of `n` numbers. */
+double small_mean(const double *xs, size_t n);
+void small_fill(uint8_t *bytes, size_t count, uint8_t with);
+bool small_is_odd(unsigned long long x);
+const char *small_name(int which);
+typedef struct small_db small_db;
+int small_open(const char *path, small_db **out);
+void small_close(small_db *db);
+int small_count(small_db *db, unsigned flags);
+typedef struct { double x, y; } small_point;
+small_point small_mid(small_point a, small_point b);
+void small_each(small_db *db, int (*visit)(void *, int), void *user);
+int small_print(const char *format, ...);
+enum small_kind { SMALL_RED, SMALL_BLUE = 4 };
+enum small_kind small_kind_of(int x);
+static inline int small_twice(int x) { return x * 2; }
+long small_long(long x, char c);
+#endif
+>> small.c
+#include "small.h"
+#include <stdio.h>
+#include <stdlib.h>
+struct small_db { int n; };
+int small_add(int a, int b) { return a + b; }
+double small_mean(const double *xs, size_t n) { double s = 0; for (size_t i = 0; i < n; i++) s += xs[i]; return n ? s / n : 0; }
+void small_fill(uint8_t *b, size_t n, uint8_t with) { for (size_t i = 0; i < n; i++) b[i] = with; }
+bool small_is_odd(unsigned long long x) { return x & 1; }
+const char *small_name(int w) { return w == 1 ? "one" : NULL; }
+int small_open(const char *path, small_db **out) { *out = malloc(sizeof **out); (*out)->n = path[0]; return 0; }
+void small_close(small_db *db) { free(db); }
+int small_count(small_db *db, unsigned flags) { return db->n + flags; }
+enum small_kind small_kind_of(int x) { return x > 2 ? SMALL_BLUE : SMALL_RED; }
+>> use.wyv
+#import "Small.wyv"
+int main(void)
+{
+    Byte bs[3]; [Small fill:bs count:3 with:7]; SmallDb *db; int bad = [Small open:@"A" out:&db];
+    Log(@"%d %.1f %d %d%d [%@] [%@] %d %d %d", [Small add:2 b:3], [Small mean:@[1.0, 2.0, 6.0] n:3], bs[0] + bs[2], [Small isOdd:7] ? 1 : 0, [Small isOdd:4294967296] ? 1 : 0, [Small name:1], [Small name:2], bad, [db count:5], [Small kindOf:3] == SMALL_BLUE ? 1 : 0);
+    return 0;
+}
+$ wyvec bind small.h --link small -o Small.wyv && wyvec check Small.wyv
+ok: 0 kernel(s), contracts verified
+$ clang -O2 -c small.c -o small.o && ar rcs libsmall.a small.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+5 3.0 14 10 [one] [] 0 70 1
+$ sed -n '/^enum/p; /^- /p; /^+ /p; /guessed by/,/@bounds/p; /^\/\/ Left/,$p' Small.wyv
+enum { SMALL_MAX = 42 };
+enum { SMALL_RED = 0, SMALL_BLUE = 4 };
+- (void)dealloc;
+- (int)count:(UInt32)flags;
++ (int)add:(int)a b:(int)b;
+// guessed by the names, as C does not say it
+@bounds(xs: n)
++ (double)mean:(const double *)xs n:(UInteger)n;
+// guessed by the names, as C does not say it
+@bounds(bytes: count)
++ (void)fill:(Byte *)bytes count:(UInteger)count with:(Byte)with;
++ (BOOL)isOdd:(UInt64)x;
++ (String *)name:(int)which;
++ (int)open:(String *)path out:(SmallDb **)out;
++ (int)kindOf:(int)x;
+// Left out:
+//     small_mid: a `small_point` itself is passed, and not its address
+//     small_each: a function is passed
+//     small_print: it takes any number of arguments (`...`)
+//     small_twice: it is only in the header, and in no library
+//     small_long: there is no type here for a `char`
+== what takes NULL, and bytes that are a text
+>> t.h
+struct list;
+struct list *list_new(void);
+void list_free(struct list *l);
+struct list *list_first(struct list *l);
+int list_sort(struct list *l, int (*by)(int, int), void *more);
+const unsigned char *list_text(struct list *l);
+void list_fill(struct list *l, const int *xs, int n);
+$ wyvec bind t.h | sed -n '/^- /p; /^+ /p; /^\/\/  /p'
+- (void)dealloc;
++ (List *)theNew;
+//     list_first: it does not say whether the `struct list` that it gives is to be closed
+//     list_sort: a function is passed
+//     list_text: it gives a `const unsigned char *`
+//     list_fill: it does not say how long `xs` is
+$ wyvec bind t.h --null list_sort --text list_text | sed -n '/^- /p; /^+ /p'
+- (void)dealloc;
+- (int)sort:(UInteger)byOrNull more:(UInteger)moreOrNull;
+- (String *)text;
++ (List *)theNew;
+$ wyvec bind t.h --null nobody
+wyvec: there is no function `nobody` in t.h
+? 1
+$ wyvec bind none.h
+wyvec: none.h: no such file
+? 1
+$ wyvec bind t.hpp
+wyvec: t.hpp: `bind` reads headers of C, whose names end in `.h`
+? 1
