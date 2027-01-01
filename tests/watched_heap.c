@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "watched_pool.c"
 
 enum { PIECE = 65536, HEAD = 64, PLACES = (PIECE - HEAD) / 8, NEVER = 0, LIVE = 1, GONE = 2 };
 // A piece of the heap: how large its places are, what is in each of them, and as which object of the thread it was made
