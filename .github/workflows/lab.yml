@@ -15,6 +15,4 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo || echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1 | sed 's/^/row /'
           [ $(uname -m) = aarch64 ] && exit 0
           L="-O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
-          b() { clang $L -march=$3 -c -x ir $2.ll -o n.o; clang -O2 -w m.c n.o -lm -o p; ./p $1; }
-          for q in 1 2; do for k in known open; do for f in before split less; do b $k-$f $k.$f x86-64-v3; done; done; done
-          for f in less; do clang $L -march=x86-64-v3 -S -x ir open.$f.ll -o - | awk '/^W_across_of_count_:/{p=1} p{print} /Lfunc_end/{p=0}' | grep -vE '\.cfi|\.p2align' | sed "s/^/row S$f /" | head -120; done
+          for x in "x86-64 plain" "x86-64-v3 small"; do set -- $x; echo "row == $1"; for f in before after; do clang $L -march=$1 -c -x ir $2.$f.ll -o r$f.o; done; clang -O3 -march=$1 -ffp-contract=off -w r.c rbefore.o rafter.o -lm -o r && ./r; done
