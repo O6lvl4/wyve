@@ -186,7 +186,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (JSON *)wrong:(String *)reason;
 - (void)skip:(String *)s;
 - (JSON *)value:(String *)s depth:(UInteger)depth;
-- (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(MutableArray<JSON *> *)out;
+- (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(JSONContents *)out;
+- (UInteger)knownIn:(JSONWhole *)whole at:(UInteger)a to:(UInteger)b into:(JSONContents *)out;
+- (JSON *)laterOf:(Byte)c;
 - (JSON *)word:(String *)w in:(String *)s as:(JSON *)v;
 - (JSON *)number:(String *)s;
 - (UInteger)digits:(String *)s;
@@ -371,7 +373,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (end - begin > 4096) {
         // arrays and objects in an array are left for later, so its text is only looked at where it is: a variable for it would be a copy of all
         in.elements = [MutableArray arrayWithCapacity:[whole many:number]]; r.source = all;
-        if (!isObject && (first == '{' || first == '[')) { [r knownIn:whole from:begin + 1 to:end - 1 into:in.elements]; }
+        if (!isObject && (first == '{' || first == '[')) { [r knownIn:whole from:begin + 1 to:end - 1 into:in]; }
         else { if (isObject) { in.letters = [MutableArray arrayWithCapacity:32]; } r.at = begin; [r inside:[whole.text Wyve$view] into:self]; }
     } else {
         String *part = [whole from:begin to:end]; in.elements = [MutableArray arrayWithCapacity:8];
@@ -778,10 +780,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     [self skip:s]; if (self.at >= s.length) { return [self wrong:@"the text ends where a value is expected"]; }
     Byte c = s[self.at];
     if (self.source != nil && (c == '{' || c == '[')) {
-        // in a part of the text of a source, what is in this one is left for later
-        UInteger k = self.number; UInteger end = [self.source.whole end:k] - self.before;
-        JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:(UInt64)k of:self.source];
-        self.at = end; self.number = [self.source.whole next:k]; return later;
+        // in a part of the text of a source
+        JSON *later = [self laterOf:c]; self.at -= self.before; return later;
     }
     if (c == '{') { return [self members:s into:[JSON object] depth:depth]; }
     if (c == '[') { return [self elements:s into:[JSON array] depth:depth]; }
@@ -790,18 +790,19 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     String *w = [JSON word:c]; if (w.length > 0) { return [self word:w in:s as:[JSON ofWord:c]]; }
     return [self wrong:@"a value is expected here"];
 }
-- (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(MutableArray<JSON *> *)out
+- (void)knownIn:(JSONWhole *)whole from:(UInteger)a to:(UInteger)b into:(JSONContents *)out { UInteger i = a; while (i < b) { i = [self knownIn:whole at:i to:b into:out]; } }
+- (UInteger)knownIn:(JSONWhole *)whole at:(UInteger)a to:(UInteger)b into:(JSONContents *)out
 {
-    UInteger i = a;
-    while (i < b) {
-        Byte c = [whole at:i]; if (c == ',' || c == ' ' || c == '\n' || c == '\t' || c == '\r') { i += 1; continue; }
-        if (c == '{' || c == '[') {
-            UInteger k = self.number; JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:(UInt64)k of:self.source];
-            [out addObject:later]; i = [whole end:k]; self.number = [whole next:k]; continue;
-        }
-        UInteger j = i + 1; if (c == '"') { while ([whole at:j] != '"') { j += [whole at:j] == '\\' ? 2 : 1; } j += 1; } else { while (j < b && [whole at:j] != ',' && [whole at:j] > ' ') { j += 1; } }
-        self.at = 0; [out addObject:[self value:[whole from:i to:j] depth:0]]; i = j;
-    }
+    String *s = [whole.text Wyve$view]; UInteger i = a; while (i < b && (s[i] == ',' || s[i] <= ' ')) { i += 1; } if (i >= b) { return b; }
+    Byte c = s[i]; if (c == '{' || c == '[') { [out.elements addObject:[self laterOf:c]]; return self.at; }
+    UInteger j = i + 1; if (c == '"') { while (s[j] != '"') { j += s[j] == '\\' ? 2 : 1; } j += 1; } else { while (j < b && s[j] != ',' && s[j] > ' ') { j += 1; } }
+    self.at = 0; [out.elements addObject:[self value:[whole from:i to:j] depth:0]]; return j;
+}
+// What is in this one is left for later. `at` is behind it then, in the text of the source
+- (JSON *)laterOf:(Byte)c
+{
+    UInteger k = self.number; JSON *later = [JSON null]; later.type = c == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:(UInt64)k of:self.source];
+    self.at = [self.source.whole end:k]; self.number = [self.source.whole next:k]; return later;
 }
 - (JSON *)word:(String *)w in:(String *)s as:(JSON *)v
 {
