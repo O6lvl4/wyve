@@ -1380,9 +1380,10 @@ pub fn in_lanes(f: &mut Fun, how: Asking) {
     }
 }
 
-/// What is compiled.
-pub fn best(p: &Prog, how: Asking) -> Prog {
-    made(p, how, matches!(how, Asking::Small | Asking::Plain | Asking::Under))
+/// What is compiled. `hidden`: is it an x86 that should have AVX-512 by its model, but the system says that it has not? That is so on some
+/// hosts.
+pub fn best(p: &Prog, how: Asking, hidden: bool) -> Prog {
+    made(p, how, hidden && how == Asking::Many || matches!(how, Asking::Small | Asking::Plain | Asking::Under))
 }
 
 /// The same for a program without a system, or for WebAssembly: what is known there of the CPU says nothing of its vectors.

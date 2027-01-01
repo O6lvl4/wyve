@@ -6,6 +6,10 @@
 //! ones, and from that 2^52 is taken away again. Both are exact, so what comes out is the same to the last bit.
 //!
 //! LLVM is told of the check that `i` is within, but does not use that for vectors.
+//!
+//! Of `at + j`, where `at` stays the same in the loop, `2^52 + j` is made so, and `2^52 - at` is taken from it: all three are whole and less than
+//! 2^53, so that is exact. As one number, LLVM worked out each `at + j` outside of the vectors and put them together there, unless it knew how
+//! many rounds there are.
 
 use crate::sweep::reads;
 use crate::tree::{Number, Op};
@@ -40,14 +44,23 @@ fn listed<'a>(s: &'a Code, out: &mut Vec<&'a Code>) {
 
 /// What is inside a loop.
 fn round(b: &Code) -> Code {
+    let mut set = Vec::new();
+    b.each(&mut |c| if let Code::Set(_, x, _) = c {
+        set.push(x.clone());
+    });
+    in_round(b, &set)
+}
+
+/// `set` is all that changes in the loop.
+fn in_round(b: &Code, set: &[String]) -> Code {
     let mut all = Vec::new();
     listed(b, &mut all);
     let mut out: Vec<Code> = Vec::new();
     for (k, s) in all.iter().enumerate() {
         out.push(match s {
-            Code::Set(t, x, e) if has(e) => Code::Set(*t, x.clone(), small(e, &around(&all, k))),
-            Code::Store(t, a, n, at, e) if has(e) => Code::Store(*t, a.clone(), n.clone(), at.clone(), small(e, &around(&all, k))),
-            Code::If(c, a, b) => branch(c.clone(), round(a), round(b)),
+            Code::Set(t, x, e) if has(e) => Code::Set(*t, x.clone(), small(e, &around(&all, k), set)),
+            Code::Store(t, a, n, at, e) if has(e) => Code::Store(*t, a.clone(), n.clone(), at.clone(), small(e, &around(&all, k), set)),
+            Code::If(c, a, b) => branch(c.clone(), in_round(a, set), in_round(b, set)),
             Code::While(_, _) => as_doubles(s),
             s => (*s).clone(),
         });
@@ -160,13 +173,34 @@ fn is_small(e: &Val, known: &[Val]) -> bool {
     }
 }
 
-fn small(e: &Val, known: &[Val]) -> Val {
-    let of = |e: &Val| Box::new(small(e, known));
+/// Does it stay the same in the loop? Nothing is loaded in it.
+fn stays(e: &Val, set: &[String]) -> bool {
     match e {
+        Val::Var(_, x) => !set.contains(x),
+        Val::Bin(_, _, a, b) => stays(a, set) && stays(b, set),
+        _ => false,
+    }
+}
+
+/// 2^52 and this more
+fn near(e: &Val) -> Val {
+    Val::Bits(WORD, D, Box::new(Val::Bin(WORD, Op::BitOr, Box::new(e.clone()), Box::new(u64_of(FAR)))))
+}
+
+fn small(e: &Val, known: &[Val], set: &[String]) -> Val {
+    let of = |e: &Val| Box::new(small(e, known, set));
+    let has = |e: &Val| known.iter().any(|k| is_same(k, e));
+    match e {
+        Val::Conv(WORD, D, s) if matches!(&**s, Val::Bin(WORD, Op::Add, a, b) if stays(a, set) != stays(b, set) && has(s) && has(a) && has(b)) => {
+            let Val::Bin(_, _, a, b) = &**s else { return e.clone() };
+            let (still, other) = if stays(a, set) { (a, b) } else { (b, a) };
+            // 2^52 + j less 2^52 - at, which is worked out before the loop: no more steps than for one number
+            let far = Val::Bin(D, Op::Sub, Box::new(Val::Lit(D, FAR)), of(&Val::Conv(WORD, D, still.clone())));
+            Val::Bin(D, Op::Sub, Box::new(near(other)), Box::new(far))
+        }
         Val::Conv(t @ (WORD | L), D, a) if is_small(a, known) => {
             let word = if *t == L { Val::Bits(L, WORD, a.clone()) } else { (**a).clone() };
-            let near = Val::Bits(WORD, D, Box::new(Val::Bin(WORD, Op::BitOr, Box::new(word), Box::new(u64_of(FAR)))));
-            Val::Bin(D, Op::Sub, Box::new(near), Box::new(Val::Lit(D, FAR)))
+            Val::Bin(D, Op::Sub, Box::new(near(&word)), Box::new(Val::Lit(D, FAR)))
         }
         Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
         Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
