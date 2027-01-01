@@ -51,7 +51,7 @@ ABC abcd BCabc BCDEF 59999 OPQR 1234567 0
 + (Array<String *> *)list:(UInteger)n;
 + (Pair)pair:(UInteger)n;
 + (Box *)box:(UInteger)n;
-+ (void)fill:(Byte *)t count:(UInteger)n;
+@bounds(t: n) + (void)fill:(Byte *)t count:(UInteger)n;
 + (UInteger)over:(UInteger)n;
 @end
 @implementation K
