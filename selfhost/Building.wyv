@@ -19,6 +19,7 @@
 #import "SmallPlaces.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
+#import "Narrowed.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
 
@@ -179,7 +180,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; if (!isAlone) { f.body = [Narrowed of:f.body]; } }
     }
     [self weighAgain:before];
 }
@@ -196,7 +197,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Narrowed of:[AloneRounds of:[Signs of:f.body]]]; }
     }
     [self weighAgain:before];
 }
