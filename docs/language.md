@@ -291,7 +291,8 @@ Memory that lives longer comes from a pool:
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
-is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. There is no `alloc`, as nothing
+is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -1076,7 +1077,8 @@ $ wasmtime hello.wasm
 ```
 
 `-Oz` makes it smaller where that costs time, as with clang: `wyvec build hello.wyv --target wasm32-wasip1 -Oz -o hello.ll`. So far that is how an
-array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
+array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs. And a loop
+that fills a list or a dictionary keeps what its rounds made until the function returns, unless there is an `@autoreleasepool` around the body: up to 2 KB less.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that

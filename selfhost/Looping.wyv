@@ -533,7 +533,8 @@
 {
     Extent e = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:e]; BOOL isLate = [self lengthens:plain];
     if (self.later || [self failed]) { return nil; }
-    if (!self.byRounds || ![self makes:plain] || (isLate && !may)) { [out addObjectsFromArray:plain]; return nil; }
+    // that the pool is open longer takes code
+    if (!self.byRounds || ![self makes:plain] || (isLate && (!may || self.program.isSmallest))) { [out addObjectsFromArray:plain]; return nil; }
     MutableArray<Code *> *all = [MutableArray array]; UInteger k = e.pools; Code *open = [Code make:OpenCode]; open.level = k;
     if (isLate) { [self.late addObject:k]; open.name = @"late"; } else { [all addObject:open]; }
     self.pools += 1; [self statements:body from:0 into:all]; [self back:e];

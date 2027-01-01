@@ -510,6 +510,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL isMac;
 /// For WebAssembly, for a machine without a system, or for a Cortex-M, which is one of those
 @property BOOL isWasm;
+/// Is it to be small, also where that costs time?
+@property BOOL isSmallest;
 @property BOOL isBare;
 @property BOOL isThumb;
 /// A RISC-V with 64 bits, in the mode of a kernel
@@ -670,6 +672,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self hasAny:@"wyve_pool_"]) {
         BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL left = [self hasAny:@"Wyve$Left_"]; BOOL moves = keeps || left || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
+        // a call is smaller, and only that counts there
+        String *plain = @"  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %up, i1 false)\n  br label %clean\n";
+        t = [t stringByReplacingOccurrencesOfString:@"CLEAR" withString:self.isSmallest || self.isBare ? plain : [self source:@"pool_clear.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
