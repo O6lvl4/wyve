@@ -1,0 +1,90 @@
+# A method that only reads sees a string of an object where it is, and gets a copy if something could change it
+== run 0 a.wyv
+@protocol Seer
+- (int)see:(String *)s;
+@end
+@interface N : Object
+@property (copy) String *text;
+@property (strong) N *next;
+@property (strong) MutableArray<N *> *all;
+@property int k;
+- (void)change;
+- (int)own:(String *)s;
+- (int)far:(String *)s;
+- (int)deep:(String *)s by:(int)n;
+- (int)drop:(String *)s;
+- (int)empties:(String *)s;
+- (int)plain:(String *)s;
+- (int)again:(String *)s;
+- (int)blocks:(String *)s;
+- (int)pool:(String *)s;
+- (String *)same:(String *)s;
+- (int)two:(String *)a and:(String *)b;
+- (int)first:(int)x of:(String *)s;
+- (int)changed;
+@end
+@interface A : Object <Seer>
+@property (strong) N *n;
+@end
+@interface B : Object <Seer>
+@end
+@interface R
++ (int)letter:(String *)s;
++ (int)letter:(String *)s changing:(N *)n;
++ (int)seen:(id<Seer>)x by:(String *)s;
++ (String *)new:(int)i;
+@end
+@implementation R
++ (int)letter:(String *)s { return s.length > 0 ? (int)s[s.length - 1] : -1; }
++ (int)letter:(String *)s changing:(N *)n { n.text = [R new:9]; return [R letter:s]; }
++ (int)seen:(id<Seer>)x by:(String *)s { return [x see:s]; }
++ (String *)new:(int)i { return [String stringWithFormat:@"a text that is a little longer, with the number %d", i]; }
+@end
+@implementation A
+- (int)see:(String *)s { self.n.text = [R new:8]; return [R letter:s]; }
+@end
+@implementation B
+- (int)see:(String *)s { return [R letter:s]; }
+@end
+@implementation N
+- (void)change { self.text = [R new:self.k]; self.k += 1; }
+- (int)own:(String *)s { _text = [R new:7]; return [R letter:s]; }
+- (int)far:(String *)s { [self change]; return [R letter:s]; }
+- (int)deep:(String *)s by:(int)n { if (n == 0) { [self change]; return [R letter:s]; } return [self deep:s by:n - 1]; }
+- (int)drop:(String *)s { self.next = nil; N *m = [N new]; m.text = [R new:6]; return [R letter:s] + (int)m.text.length * 0; }
+- (int)empties:(String *)s { [self.all removeAllObjects]; N *m = [N new]; m.text = [R new:5]; return [R letter:s]; }
+- (int)plain:(String *)s { int n = 0; for (UInteger i = 0; i < s.length; i++) { n += (int)s[i]; } self.k += 0; return n; }
+- (int)again:(String *)s { String *t = s; if (t.length > 3) { t = [t substringFromIndex:2]; } return [R letter:t] + (int)t.length; }
+- (int)blocks:(String *)s { int (^f)(int) = ^int(int x) { [self change]; return x; }; int a = f(1); return a + [R letter:s]; }
+- (int)pool:(String *)s { int n = 0; for (int i = 0; i < 3; i++) { @autoreleasepool { N *m = [N new]; m.text = [R new:i]; n += [R letter:m.text]; } } return n + [R letter:s]; }
+- (String *)same:(String *)s { return s; }
+- (int)two:(String *)a and:(String *)b { return [R letter:a] * 1000 + [R letter:b]; }
+- (int)first:(int)x of:(String *)s { return x + [R letter:s]; }
+- (int)changed { [self change]; return 1; }
+@end
+int main(void)
+{
+    N *n = [N new]; n.text = [R new:1]; n.k = 2; n.all = [MutableArray array];
+    Log(@"%d %d %d", [n own:n.text], [n far:n.text], [n deep:n.text by:3]);
+    n.next = [N new]; n.next.text = [R new:3]; Log(@"%d", [n drop:n.next.text]);
+    for (int i = 0; i < 3; i++) { N *m = [N new]; m.text = [R new:i]; [n.all addObject:m]; } Log(@"%d %zu", [n empties:n.all[1].text], n.all.count);
+    Log(@"%d %d %d", [n plain:n.text], [n again:n.text], [n blocks:n.text]); Log(@"%d", [n pool:n.text]);
+    String *s = [n same:n.text]; [n change]; Log(@"%@ / %@", s, n.text);
+    Log(@"%d %d", [n two:n.text and:n.text], [n first:[n changed] of:n.text]); Log(@"%d", [R letter:n.text changing:n]);
+    A *a = [A new]; a.n = n; B *b = [B new]; n.text = [R new:4]; Log(@"%d %d", [R seen:b by:n.text], [R seen:a by:n.text]);
+    N *e = [N new]; Log(@"%d %d", [R letter:e.text], [e plain:e.text]);
+    Log(@"%d %d %.1f", [n.text containsString:@"number 8"] ? 1 : 0, [n.text containsString:n.text] ? 1 : 0, n.text.doubleValue);
+    return 0;
+}
+-- gives
+49 55 50
+51
+49 0
+4430 98 52
+199
+a text that is a little longer, with the number 4 / a text that is a little longer, with the number 5
+53053 55
+54
+52 52
+-1 0
+1 1 0.0

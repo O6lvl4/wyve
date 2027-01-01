@@ -608,3 +608,16 @@ pairs: 0 in two steps, 16 in one
 $ # by its model the CPU has it, but the system says that it has not: that is so on some hosts
 > [ "$(uname -m)" = x86_64 ] || { echo 9; exit; }; WYVE_CACHE=0 WYVE_ASK=many WYVE_SCAN=steps wyvec build "$REPO/tests/places_as_doubles.wyv" -o a.ll; grep -c ' or i64 .*4841369599423283200' a.ll
 9
+== linux: why knows of doubles of places
+$ # it makes the same steps as the compiler does, also where AVX-512 is hidden
+> for how in small many; do WYVE_ASK=$how WYVE_SCAN=steps wyvec why "$REPO/tests/places_as_doubles.wyv" > said 2>&1; echo "$how: $(grep -c 'bug in wyvec' said) $(grep -c 'checks\? written' said | sed 's/^[1-9].*/some/')"; done
+small: 0 some
+many: 0 some
+== rows of four by four
+$ # the outer loops of at most four rounds are told to be written out, and clang has nothing to say about that
+> export WYVE_CACHE=0; f="$REPO/tests/small_nests.wyv"; for how in pairs small plain; do WYVE_ASK=$how wyvec build "$f" -o a.ll; echo "$how: $(grep -c 'llvm.loop.unroll.full' a.ll)"; done; WYVE_ASK= wyvec exe "$f" -o a && ./a; wyvec oracle "$f" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '
+pairs: 10
+small: 9
+plain: 9
+0 wrong, 1504
+3

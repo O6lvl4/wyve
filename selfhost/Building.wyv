@@ -90,7 +90,9 @@
 /// `isAlone`: for a program without a system, or for WebAssembly. What is known there of the CPU says nothing of its vectors
 - (void)improve:(Aim *)t alone:(BOOL)isAlone;
 /// For a copy with marks, which the steps after the first keep as they are
-- (void)improveMarked:(Asked)how;
+- (void)improveMarked:(Aim *)t;
+/// Does the CPU make a `double` of a number of 64 bits only one at a time? Some hosts hide that one has AVX-512, which its model says
++ (BOOL)isSlow:(Aim *)t;
 /// One form of each loop, without what is only there to be faster: for a program that is built again and again
 - (void)improveOnce;
 - (void)weighAgain:(UInteger)before;
@@ -118,7 +120,7 @@
 + (Building *)marked:(Overall *)o
 {
     Building *b = [[Building alloc] init]; if (![Building link:o into:b]) { return b; }
-    [Alone run:b.linked]; [b gather:o]; for (Emittable *d in b.all) { if (d.made) { Fun *f = d.made; f.isMarked = YES; } } return b;
+    [Unused leaveOut:b.linked]; [Alone run:b.linked]; [b gather:o]; for (Emittable *d in b.all) { if (d.made) { Fun *f = d.made; f.isMarked = YES; } } return b;
 }
 + (BOOL)link:(Overall *)o into:(Building *)b
 {
@@ -167,13 +169,11 @@
 - (void)improve:(Aim *)t { [self improve:t alone:NO]; }
 - (void)improve:(Aim *)t alone:(BOOL)isAlone
 {
-    // does the CPU make a `double` of a number of 64 bits only one at a time? Some hosts hide that one has AVX-512, which its model says
-    Asked how = t.how; BOOL isHidden = how == ManyAsked && t.isX86 && !t.isMasked; BOOL isSlow = !isAlone && (isHidden || how == SmallAsked || how == PlainAsked || how == UnderAsked);
-    Linked *l = self.linked; UInteger before = l.all.count;
+    Asked how = t.how; BOOL isSlow = !isAlone && [Building isSlow:t]; Linked *l = self.linked; UInteger before = l.all.count;
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds of:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
     }
     [Opening run:l];
     // the last, as what is known to be within by now has no question that could stand for the others
@@ -184,14 +184,27 @@
     }
     [self weighAgain:before];
 }
-- (void)improveMarked:(Asked)how
++ (BOOL)isSlow:(Aim *)t
 {
-    for (Callable *c in self.linked.all) {
+    if (t.how == ManyAsked) { return t.isX86 && !t.isMasked; }
+    return t.how == SmallAsked || t.how == PlainAsked || t.how == UnderAsked;
+}
+- (void)improveMarked:(Aim *)t
+{
+    // the same steps as in `improve:`, or `why` has nothing to say: it compares the two
+    Asked how = t.how; BOOL isSlow = [Building isSlow:t]; Linked *l = self.linked; UInteger before = l.all.count;
+    for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; f.body = [Rounds marked:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Rounds marked:f.body how:how in:f]; }
     }
-    [self weighAgain:self.linked.all.count];
+    [Opening run:l];
+    for (Callable *c in l.all) {
+        if (!c.made) { continue; }
+        if (c.made.accel != 0) { continue; }
+        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+    }
+    [self weighAgain:before];
 }
 - (void)improveOnce
 {

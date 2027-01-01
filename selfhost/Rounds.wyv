@@ -22,6 +22,8 @@
 #import "Windows.wyv"
 #import "Fills.wyv"
 #import "Placed.wyv"
+#import "Telling.wyv"
+#import "Tallies.wyv"
 
 /// What a loop over numbers with a sign asks before it does several rounds without a check, as `Asking` in `opt.rt`
 typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked;
@@ -56,6 +58,8 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 
 @interface Rounds : Object
 @property Asked how;
+/// Is it for a program without a system, or for WebAssembly?
+@property BOOL isAlone;
 @property (strong) Fun *f;
 /// The numbers from 0 to 2^n
 + (Limits)under:(UInt64)n;
@@ -163,6 +167,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 + (BOOL)does:(Val *)e ask:(String *)answer;
 /// What a function's body becomes. Without a function no sweep is tried
 + (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f;
++ (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f alone:(BOOL)isAlone;
 /// The same for a copy that is for `why`
 + (MutableArray<Code *> *)marked:(Array<Code *> *)body how:(Asked)how in:(Fun *)f;
 @end
@@ -757,6 +762,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     if (!self.f) { return [self eachWay:c body:b known:known]; }
     // it stops where a number is large, and `r` may be anywhere after that
     Code *first = self.how == PairsAsked ? [RowSums tabled:c body:b] : nil;
+    if (!first && !self.isAlone) { first = [Tallies counted:c body:b]; }
     if (!first && self.how == PairsAsked) { first = [Windows windowed:c body:b]; }
     // where it did not ask for enough, the loop as it is does it
     MutableArray<Code *> *out = first ? [Asking one:first] : [Filling filled:c body:b];
@@ -844,28 +850,32 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     // `answer`: the variable that has just got what a call answers
     MutableArray<Code *> *out = [MutableArray array]; String *answer = @"";
     for (Code *c in all) {
+        if ([Telling isMark:c]) { [out addObject:c]; continue; }
         String *now = answer; answer = @"";
         if (c.kind == CallCode && c.call.hasResult) { answer = c.call.result[0].name; }
         if (c.kind == SetCode && c.type == BoolNumber) { if ([Rounds does:c.values[0] ask:now]) { answer = c.name; } }
         if (c.kind == WhileCode) { [out addObject:[Facts repeat:c.values[0] body:[Rounds counted:c.body]]]; continue; }
         if (c.kind != IfCode) { [out addObject:c]; continue; }
         Summing *a = nil;
-        if (c.body.count == 1 && c.otherwise.count == 0) { if ([Rounds does:c.values[0] ask:now]) { a = [Bitwise added:c.body[0]]; } }
+        UInteger count = 0; Code *only = nil; for (Code *x in c.body) { if (![Telling isMark:x]) { count += 1; only = x; } }
+        if (count == 1 && c.otherwise.count == 0) { if ([Rounds does:c.values[0] ask:now]) { a = [Bitwise added:only]; } }
         if (a != nil) { if (a.value.kind != LitVal) { a = nil; } }
         if (a == nil) { [out addObject:[Rounds when:c.values[0] then:[Rounds counted:c.body] otherwise:[Rounds counted:c.otherwise]]]; continue; }
         [out addObject:[Rounds when:c.values[0] then:@[[Code set:a.type name:@".counts" to:a.value]] otherwise:@[[Code set:a.type name:@".counts" to:[Val lit:a.type bits:0]]]]];
+        Code *line = [Telling lastMark:c.body]; if (line) { [out addObject:line]; }
         [out addObject:[Code set:a.type name:a.name to:[Rounds make:a.type op:Add of:[Val var:a.type name:a.name] and:[Val var:a.type name:@".counts"]]]];
     }
     return out;
 }
 + (MutableArray<Code *> *)marked:(Array<Code *> *)body how:(Asked)how in:(Fun *)f
 {
-    Rounds *r = [[Rounds alloc] init]; r.how = how; r.f = f; MutableArray<Code *> *told = [Facts of:body];
-    MutableArray<Code *> *all = [r all:told known:[[Learnt alloc] init]]; return [Rounds briefs:all];
-}
-+ (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f
-{
     Rounds *r = [[Rounds alloc] init]; r.how = how; r.f = f; MutableArray<Code *> *told = [Facts of:body]; MutableArray<Code *> *brisk = [Bitwise run:told];
+    MutableArray<Code *> *all = [r all:brisk known:[[Learnt alloc] init]]; MutableArray<Code *> *brief = [Rounds briefs:all]; return [Rounds counted:brief];
+}
++ (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f { return [Rounds of:body how:how in:f alone:NO]; }
++ (MutableArray<Code *> *)of:(Array<Code *> *)body how:(Asked)how in:(Fun *)f alone:(BOOL)isAlone
+{
+    Rounds *r = [[Rounds alloc] init]; r.how = how; r.f = f; r.isAlone = isAlone; MutableArray<Code *> *told = [Facts of:body]; MutableArray<Code *> *brisk = [Bitwise run:told];
     MutableArray<Code *> *all = [r all:brisk known:[[Learnt alloc] init]]; MutableArray<Code *> *brief = [Rounds briefs:all]; return [Rounds counted:brief];
 }
 @end

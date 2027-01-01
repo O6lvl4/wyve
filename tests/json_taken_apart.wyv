@@ -1,0 +1,22 @@
+// A text of JSON whose values are only made when they are asked for, with arrays and objects in each other and more than 4096 bytes.
+int main(void)
+{
+    JSON *doc = [JSON array];
+    for (int i = 0; i < 300; i++) {
+        JSON *one = [JSON object]; JSON *in = [JSON array]; [in addValue:[JSON valueWithInteger:i]]; [in addValue:[JSON valueWithString:@"x"]];
+        [one setInteger:i * 3 forKey:@"score"]; [one setValue:in forKey:@"in"]; [doc addValue:one];
+    }
+    JSON *outer = [JSON object]; [outer setValue:doc forKey:@"all"]; String *text = [outer JSONString];
+    Result<JSON *> *back = [JSON JSONWithString:text]; if (!back.ok) { return 1; }
+    Result<JSON *> *all = [back.value valueForKey:@"all"]; if (!all.ok) { return 2; }
+    Integer sum = 0; UInteger parts = 0;
+    for (UInteger i = 0; i < [all.value count]; i++) {
+        Result<JSON *> *one = [all.value valueAtIndex:i]; if (!one.ok) { return 3; }
+        sum += [[one.value integerForKey:@"score"] valueOr:-1];
+        Result<JSON *> *in = [one.value valueForKey:@"in"]; if (!in.ok) { return 4; }
+        parts += [in.value count]; Result<JSON *> *first = [in.value valueAtIndex:0]; if (!first.ok) { return 5; }
+        sum += [[first.value asInteger] valueOr:-1];
+    }
+    Log(@"%zu of %zu, %zd, %d", [all.value count], parts, sum, [[back.value JSONString] isEqualToString:text]);
+    return 0;
+}

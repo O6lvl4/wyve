@@ -15,6 +15,7 @@
 #import "EmittedKernel.wyv"
 #import "EmittedPacked.wyv"
 #import "EmittedPlaces.wyv"
+#import "Tallies.wyv"
 
 /// A function of C
 @interface Foreign : Object
@@ -447,6 +448,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// … into parts that follow each other: all of it at once is several times as much
 - (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet;
 - (void)definitions:(Section *)q;
+- (String *)placed:(String *)t;
++ (String *)held:(String *)t;
+- (String *)places;
 - (void)language:(Section *)q;
 - (void)system:(Section *)q;
 - (void)ends:(Section *)q;
@@ -542,6 +546,31 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     while (self.marks.count > known) { [self.marks removeLastObject]; }
     self.emitted.hasUnit = hasUnit;
 }
+/// What had to move goes to a place of its own if it is large. Linux fills new memory in small pages, which costs more there than copies in the pool,
+/// which has large ones: so not before 512 KB.
+- (String *)placed:(String *)t
+{
+    String *own = @"move:\n  %large = icmp uge i64 %up, LEAST\n  br i1 %large, label %place, label %plain\nplace:\n  %p.to = call ptr @wyve_pool_place(ptr %from.0, i64 %had, i64 %up, i1 %alone.0)\n";
+    own = [own stringByReplacingOccurrencesOfString:@"LEAST" withString:self.isMac ? @"32768" : @"524288"];
+    own = [own stringByAppendingString:@"  %p.no = icmp eq ptr %p.to, null\n  br i1 %p.no, label %plain, label %placed\nplaced:\n  ret ptr %p.to\nplain:\n"];
+    return [t stringByReplacingOccurrencesOfString:@"move:\n" withString:own];
+}
+- (String *)places
+{
+    // private memory without a file, and on Linux nothing is set aside for it
+    String *t = [[self source:@"pool_place.ll"] stringByReplacingOccurrencesOfString:@"FLAGS" withString:self.isMac ? @"4098" : @"16418"];
+    String *quiet = @"  %quiet = call i32 @madvise(ptr %n, i64 %most, i32 15)\n"; String *many = @"  %many = call i32 @madvise(ptr %p, i64 %whole, i32 14)\n";
+    t = [t stringByReplacingOccurrencesOfString:@"QUIET" withString:[self isLinux] ? quiet : @""];
+    return [t stringByReplacingOccurrencesOfString:@"MANY" withString:[self isLinux] ? many : @""];
+}
+/// One in a place of its own holds nothing of the pool.
++ (String *)held:(String *)t
+{
+    String *own = @"  %h.chunk.p = getelementptr %wyve.pool, ptr %s, i64 0, i32 2\n  %h.chunk = load ptr, ptr %h.chunk.p\n  %h.end.p = getelementptr %wyve.pool, ptr %s, i64 0, i32 1\n  %h.end = load ptr, ptr %h.end.p\n";
+    own = [own stringByAppendingString:@"  %h.a = icmp ugt ptr %now, %h.chunk\n  %h.b = icmp ult ptr %now, %h.end\n  %h.in = and i1 %h.a, %h.b\n  br i1 %h.in, label %hold.in, label %done\nhold.in:\n  store ptr %end, ptr %s\n"];
+    String *copy = @"some:\n  %c = call ptr @wyve_pool_copy("; String *moves = @"some:\n  %own = call i1 @wyve_pool_place_out(ptr %now)\n  br i1 %own, label %none, label %copy\ncopy:\n  %c = call ptr @wyve_pool_copy(";
+    return [[t stringByReplacingOccurrencesOfString:copy withString:moves] stringByReplacingOccurrencesOfString:@"  store ptr %end, ptr %s\n" withString:own];
+}
 - (void)language:(Section *)q
 {
     if ([self hasAny:@"wyve_async_"] || [self hasAny:@"Wyve$Async_"]) {
@@ -550,15 +579,23 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
     if ([self hasAny:@"wyve_pool_"]) {
-        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL moves = keeps || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
+        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL left = [self hasAny:@"Wyve$Left_"]; BOOL moves = keeps || left || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
         t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:![self isLinux] ? @"" : [self source:@"pool_large.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:[self source:self.isWasm || self.isBare ? @"pool_short.ll" : @"pool_long.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
+        // large arrays that grow get places of their own, which go with the pool. Not where tasks change pools, nor without a system that gives memory late
+        BOOL places = moves && !self.isWasm && !self.isBare && ![self has:@"wyve_async_pool_swap"];
+        if (places) { t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"]; }
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
-        if (moves) { [self add:[self source:@"pool_move.ll"]]; }
-        if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
+        if (moves) {
+            // four times of what is needed are only addresses elsewhere. Here they are memory.
+            String *move = [self source:@"pool_move.ll"]; [self add:self.isWasm || self.isBare ? [move stringByReplacingOccurrencesOfString:@"%times = shl i64 %up, 2" withString:@"%times = shl i64 %up, 0"] : places ? [self placed:move] : move];
+        }
+        if (places) { [self add:[self places]]; }
+        if (keeps) { String *k = [self source:@"pool_keep.ll"]; [self add:places ? [Assembled held:k] : k]; }
+        if (left) { [self add:[self source:@"pool_left.ll"]]; }
     }
     if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
     if ([self has:@"wyve_near_srem"] || [self has:@"wyve_near_urem"]) { [self add:[self source:@"near_rem.ll"]]; }
@@ -603,7 +640,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in self.names.names) { if ([x hasPrefix:@"wyve_packed_"] && [self has:x]) { [packed addObject:x]; } }
     [packed sortUsingSelector:@selector(compare:)];
     // the sum of long numbers is a text of its own: with the marks of Arm, and without for tests elsewhere
-    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
+    for (String *x in packed) { String *how = [x substringFromIndex:12]; BOOL isBare = self.isWasm || self.isThumb || self.isRiscV; if ([how hasPrefix:@"often"]) { [self add:[Tallies written:how from:[self source:@"often.ll"] mac:self.isMac x86:x86]]; continue; } if ([how hasSuffix:@"calm"]) { [self add:[self source:[how stringByAppendingString:isBare ? @"_none.ll" : @".ll"]]]; continue; } if ([how hasPrefix:@"tall"] || [how isEqualToString:@"table"]) {
         BOOL isSome = [how hasPrefix:@"tall_s"]; String *of = isSome ? @"tall_some" : how; String *t = [self source:[of stringByAppendingString:x86 || self.isWasm || self.isThumb || self.isRiscV ? @"_plain.ll" : @".ll"]];
         [self add:isSome ? [t stringByReplacingOccurrencesOfString:@"WHERE" withString:[how substringFromIndex:5]] : t]; continue; } [self add:[EmittedPlaces has:how] ? [EmittedPlaces of:how] : [PackedLines of:how arm:!x86 && !self.isWasm && !self.isThumb && !self.isRiscV x86:x86]]; }
     if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
@@ -612,10 +649,17 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         BOOL arm = !x86 && !self.isWasm && !self.isThumb && !self.isRiscV;
         [self add:arm ? [[few stringByReplacingOccurrencesOfString:@"@wyve_few_sum(" withString:@"@wyve_few_plain("] stringByAppendingString:[self source:@"narrow_sum.ll"]] : few];
     }
-    // what the processor has for Base64 in `Data.wyv`
-    if ([self hasAny:@"wyve_base64_"]) {
-        String *none = self.isWasm || self.isBare ? [self source:@"base64_none.ll"] : @""; BOOL isNarrow = self.isWasm || self.isThumb;
-        [self add:none.length > 0 ? isNarrow ? [none stringByReplacingOccurrencesOfString:@"i64" withString:@"i32"] : none : [self source:x86 ? @"base64_x86.ll" : @"base64_arm.ll"]];
+    // what the processor has for the methods of `Data.wyv`
+    BOOL isNone = self.isWasm || self.isBare; BOOL sums = NO;
+    for (String *x in @[@"base64", @"sha256", @"crc32c"]) {
+        if (![self hasAny:[@"wyve_" stringByAppendingString:x]]) { continue; }
+        if (!isNone) { [self add:[self source:[x stringByAppendingString:x86 ? @"_x86.ll" : @"_arm.ll"]]]; if (![x isEqualToString:@"base64"]) { sums = YES; } continue; }
+        [self add:[[self source:[x stringByAppendingString:@"_none.ll"]] stringByReplacingOccurrencesOfString:@"size" withString:self.isWasm || self.isThumb ? @"i32" : @"i64"]];
+    }
+    // every Mac with Arm has those for the sums; Linux says it in the 16th of the values that a program is given
+    if (sums && !x86) {
+        [self add:self.isMac ? @"\ndefine internal i32 @wyve_arm_has(i32 %bit) nounwind alwaysinline {\n  ret i32 1\n}\n"
+            : @"\ndeclare i64 @getauxval(i64)\ndefine internal i32 @wyve_arm_has(i32 %bit) nounwind {\n  %all = call i64 @getauxval(i64 16)\n  %by = zext i32 %bit to i64\n  %down = lshr i64 %all, %by\n  %one = and i64 %down, 1\n  %r = trunc i64 %one to i32\n  ret i32 %r\n}\n"];
     }
     if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
     if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }

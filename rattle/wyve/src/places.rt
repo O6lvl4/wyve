@@ -83,7 +83,8 @@ fn around(all: &[&Code], k: usize) -> Vec<Val> {
     for s in all[..k].iter().rev() {
         match s {
             Code::Set(_, x, _) => set.push(x),
-            Code::Store(_, _, _, _, _) | Code::Skip => {}
+            // a fact, or the mark of a line for `wyvec why`, changes nothing
+            Code::Store(_, _, _, _, _) | Code::Skip | Code::Assume(_, _) => {}
             _ => break,
         }
         add(s, &set, &mut out);
@@ -94,7 +95,7 @@ fn around(all: &[&Code], k: usize) -> Vec<Val> {
         set.push(x);
     }
     for s in all[k + 1..].iter() {
-        if !matches!(s, Code::Set(_, _, _) | Code::Store(_, _, _, _, _) | Code::Skip) {
+        if !matches!(s, Code::Set(_, _, _) | Code::Store(_, _, _, _, _) | Code::Skip | Code::Assume(_, _)) {
             break;
         }
         add(s, &set, &mut out);

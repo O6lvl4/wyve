@@ -95,7 +95,8 @@
     MutableArray<String *> *set = [MutableArray array];
     for (UInteger i = k; i > 0; i--) {
         Code *s = all[i - 1];
-        if (s.kind != SetCode && s.kind != StoreCode) { break; }
+        // a fact, or the mark of a line for `why`, changes nothing
+        if (s.kind != SetCode && s.kind != StoreCode && s.kind != AssumeCode) { break; }
         if (s.kind == SetCode) { [set addObject:s.name]; }
         [SmallPlaces add:s without:set into:out];
     }
@@ -104,7 +105,7 @@
     if (all[k].kind == SetCode) { [set addObject:all[k].name]; }
     for (UInteger i = k + 1; i < all.count; i++) {
         Code *s = all[i];
-        if (s.kind != SetCode && s.kind != StoreCode) { break; }
+        if (s.kind != SetCode && s.kind != StoreCode && s.kind != AssumeCode) { break; }
         [SmallPlaces add:s without:set into:out];
         if (s.kind == SetCode) { [set addObject:s.name]; }
     }

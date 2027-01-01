@@ -1,0 +1,56 @@
+# priority queue
+== run 0 tests/priority_queue.wyv
+-- gives
+1 9 6
+1 9
+2 8
+3 5
+5 3
+8 2
+9 1
+1.5
+0 0.0
+0 0.0
+5 0.0
+3 1.0
+1 2.0
+4 3.0
+2 4.0
+a
+a 1
+c 3
+apple
+fig
+pear
+0 2 4 4
+== run 0 tests/priority_queue_random.wyv
+-- gives
+40 of 40
+== check 1 a.wyv
+int main(void) {
+    int k = 3;
+    PriorityQueue<int> *q = [PriorityQueue priorityQueueWithComparator:^(int a, int b) { return a % k - b % k;
+    }];
+    [q addObject:1];
+    return 0;
+}
+-- gives
+error: `k` is not defined
+  --> @/a.wyv:3
+note: the block of a `PriorityQueue` has only its two arguments: put what it needs into what the queue holds
+== check 1 a.wyv
+int main(void) {
+    PriorityQueue *q = nil;
+    return 0;
+}
+-- gives
+error: a queue says what is in it: `PriorityQueue<int> *`
+  --> @/a.wyv:2
+== check 1 a.wyv
+int main(void) {
+    PriorityQueue<int> *q = [PriorityQueue priorityQueueWithComparator:nil];
+    return 0;
+}
+-- gives
+error: a queue is made by `[PriorityQueue priorityQueueWithComparator:^(int a, int b) { … }]`, with the block written there
+  --> @/a.wyv:2
