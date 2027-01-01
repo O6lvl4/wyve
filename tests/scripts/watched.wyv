@@ -34,6 +34,8 @@
 + (int)sizes:(String *)name;
 /// An array that is full gets room for twice as many and 8 more, and the sanitizer cannot know that nobody has put anything there yet. So up to 4,096 it gets longer by one
 + (String *)tight:(String *)text missing:(MutableArray<String *> *)missing;
+/// Where in the line the note for a debugger begins, `, !dbg !17`, which `--debug` puts behind each: its length if there is none
++ (UInteger)noteIn:(String *)line;
 /// Where within the `few` lines after `i` there is one with `part` in it that ends so, or 0
 + (UInteger)after:(UInteger)i within:(UInteger)few in:(Array<String *> *)lines with:(String *)part end:(String *)end;
 /// The text with them in it. If a function is there and the line is not, `missing` gets to know it: the call would be left out, and nothing would say so
@@ -79,6 +81,10 @@
     }
     return [out copy];
 }
++ (UInteger)noteIn:(String *)line
+{
+    Array<String *> *parts = [line componentsSeparatedByString:@", !dbg !"]; return parts[0].length;
+}
 + (UInteger)after:(UInteger)i within:(UInteger)few in:(Array<String *> *)lines with:(String *)part end:(String *)end
 {
     for (UInteger k = i + 1; k < lines.count && k <= i + few; k++) { if ([lines[k] hasSuffix:end] && [lines[k] containsString:part]) { return k; } }
@@ -86,7 +92,8 @@
 }
 + (String *)tight:(String *)text missing:(MutableArray<String *> *)missing
 {
-    Array<String *> *lines = [text componentsSeparatedByString:@"\n"]; MutableString *out = [MutableString string]; UInteger done = 0; UInteger adds = 0;
+    Array<String *> *whole = [text componentsSeparatedByString:@"\n"]; MutableArray<String *> *lines = [MutableArray array]; MutableString *out = [MutableString string]; UInteger done = 0; UInteger adds = 0;
+    for (String *l in whole) { [lines addObject:[l substringToIndex:[PoolWatch noteIn:l]]]; }
     // the lengths that are made so, and the one that was looked at last: the arrays of a list of structs have one between them
     MutableSet<String *> *made = [MutableSet set]; String *length = @""; String *name = @"";
     String *times = @"@llvm.umul.with.overflow.i64(i64 "; String *plus = @"@llvm.uadd.with.overflow.i64(i64 ";
@@ -96,16 +103,17 @@
         BOOL isLength = [l hasPrefix:@"  %.n"] || ([l hasPrefix:@"  %.in"] && [l containsString:@"..n"]);
         if (isLength && [l containsString:@" = load i64, ptr %"] && [l hasSuffix:@".length"]) { Array<String *> *of = [l componentsSeparatedByString:@", ptr "]; length = of[1]; }
         if ([l containsString:@" = call ptr @wyve_pool_stretch("] && ![name hasPrefix:@"wyve_pool_"] && ![made containsObject:length]) { [missing addObject:[String stringWithFormat:@"%@: an array gets longer by `%@`, which is made in another way", name, length]]; }
-        if (adds == i && i > 0) { [out appendFormat:@"%@ %%tight.%zu.b)\n", [l substringToIndex:l.length - 3], done]; continue; }
+        String *note = [whole[i] substringFromIndex:l.length];
+        if (adds == i && i > 0) { [out appendFormat:@"%@ %%tight.%zu.b)%@\n", [l substringToIndex:l.length - 3], done, note]; continue; }
         UInteger add = [l containsString:times] && [l hasSuffix:@", i64 2)"] ? [PoolWatch after:i within:8 in:lines with:plus end:@", i64 8)"] : 0;
         UInteger store = add > 0 ? [PoolWatch after:add within:6 in:lines with:@"  store i64 %" end:@".length"] : 0;
         if (store > 0) {
             Array<String *> *to = [lines[store] componentsSeparatedByString:@", ptr "]; [made addObject:to[1]];
             Array<String *> *two = [l componentsSeparatedByString:times]; String *room = [two[1] substringToIndex:two[1].length - 8]; done += 1; adds = add;
             [out appendFormat:@"  %%tight.%zu = icmp ult i64 %@, 4096\n  %%tight.%zu.a = select i1 %%tight.%zu, i64 1, i64 2\n  %%tight.%zu.b = select i1 %%tight.%zu, i64 1, i64 8\n", done, room, done, done, done, done];
-            [out appendFormat:@"%@ %%tight.%zu.a)\n", [l substringToIndex:l.length - 3], done]; continue;
+            [out appendFormat:@"%@ %%tight.%zu.a)%@\n", [l substringToIndex:l.length - 3], done, note]; continue;
         }
-        [out appendString:l]; [out appendString:@"\n"];
+        [out appendString:whole[i]]; [out appendString:@"\n"];
     }
     return [out copy];
 }
@@ -203,7 +211,9 @@
         String *begins = [Watch named:l];
         if (begins.length > 0) {
             name = begins; if ([name hasPrefix:@"Wyve$Heap_"]) { has = YES; }
-            BOOL plain = [l hasSuffix:@" {"]; [out appendString:plain ? [[l substringToIndex:l.length - 1] stringByAppendingString:@"sanitize_address {"] : l]; [out appendString:@"\n"]; [out appendString:[Watch before:name]]; continue;
+            // a note for a debugger has to be the last
+            BOOL plain = [l hasSuffix:@" {"]; BOOL noted = [l containsString:@" !dbg !"];
+            [out appendString:noted ? [l stringByReplacingOccurrencesOfString:@" !dbg !" withString:@" sanitize_address !dbg !"] : plain ? [[l substringToIndex:l.length - 1] stringByAppendingString:@"sanitize_address {"] : l]; [out appendString:@"\n"]; [out appendString:[Watch before:name]]; continue;
         }
         [Watch line:l in:name into:out]; if ([l isEqualToString:@"}"]) { name = @""; }
     }
