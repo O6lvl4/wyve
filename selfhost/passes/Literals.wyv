@@ -204,6 +204,8 @@ typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
     Array<String *> *whole = @[@"setArray:", @"removeObjectsInArray:", @"removeObjectsInRange:"];
     if (![scope knows:x] && ![made knows:x]) {
         if ([whole containsObject:s]) { String *of = [self inField:x]; return of.length > 0 ? [@"[" stringByAppendingString:of] : @""; }
+        // the array of a struct takes the numbers of one with a name, and strings by themselves
+        if ([s isEqualToString:@"addObjectsFromArray:"]) { String *of = [self inField:x]; return [Numbers named:of] != NoNumber ? [@"[" stringByAppendingString:of] : @""; }
         Named *own = [self.program interfaceNamed:x];
         return own ? [self takes:s of:x at:k] : @"";
     }

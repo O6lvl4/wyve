@@ -218,19 +218,20 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 }
 - (String *)keyed:(String *)text
 {
-    String *name = [self.name stringByReplacingOccurrencesOfString:@"$" withString:@"_"]; BOOL isText = [self hasTexts]; BOOL isBool = [self.name isEqualToString:@"BOOL"];
+    String *name = [self.name stringByReplacingOccurrencesOfString:@"$" withString:@"_"]; BOOL hasTexts = [self hasTexts]; BOOL isText = [self.name isEqualToString:@"Wyve$String"]; BOOL isBool = [self.name isEqualToString:@"BOOL"]; BOOL isOne = [self isOne];
     String *of = isText ? @"Wyve$String *" : self.name; String *whose = [@"Wyve$Keyed$" stringByAppendingString:name]; String *values = [@"Wyve$List$" stringByAppendingString:name];
     String *all = [text stringByReplacingOccurrencesOfString:@"Wyve$Keyed" withString:whose];
     // a value is moved as it is, and one whose key goes has nothing to give back but a string
-    String *moves = isText ? @"[Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 16] at:values offset:to * 16]; [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 16 + 8] at:values offset:to * 16 + 8];"
+    String *moves = hasTexts ? [String stringWithFormat:@"for (Wyve$UInt64 w = 0; w < %llu; w++) { [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:(i * %llu + w) * 8] at:values offset:(to * %llu + w) * 8]; }", self.size / 8, self.size / 8, self.size / 8]
         : @"[Wyve$List in:other at:to put:[Wyve$List in:other at:i]];";
     all = [all stringByReplacingOccurrencesOfString:@"[Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:values offset:i * 8] at:values offset:to * 8];" withString:moves];
-    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] leave:k - 1];" withString:isText ? @"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:@\"\"];" : @""];
+    all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] leave:k - 1];" withString:isText ? @"[Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:@\"\"];" : hasTexts ? [String stringWithFormat:@"%@ nobody; [Wyve$List in:[Wyve$Heap readUInt64:d offset:16] at:k - 1 put:nobody];", of] : @""];
     all = [all stringByReplacingOccurrencesOfString:@"[Wyve$List " withString:[String stringWithFormat:@"[%@ ", values]];
     all = [all stringByReplacingOccurrencesOfString:@"    [Wyve$Heap there:e & 72057594037927935];\n" withString:@""];
     all = [all stringByReplacingOccurrencesOfString:@"value:(Wyve$UInt64)e" withString:[String stringWithFormat:@"value:(%@)e", of]];
     all = [all stringByReplacingOccurrencesOfString:@"+ (Wyve$UInt64)in:(Wyve$UInt64)d get:" withString:[String stringWithFormat:@"+ (%@)in:(Wyve$UInt64)d get:", of]];
-    all = [all stringByReplacingOccurrencesOfString:@"return k == 0 ? 0 : [" withString:[String stringWithFormat:@"return k == 0 ? %@ : [", isText ? @"@\"\"" : isBool ? @"NO" : @"0"]];
+    String *none = isOne ? [String stringWithFormat:@"return k == 0 ? %@ : [", isText ? @"@\"\"" : isBool ? @"NO" : @"0"] : [String stringWithFormat:@"if (k == 0) { %@ nobody; return nobody; } return [", of];
+    all = [all stringByReplacingOccurrencesOfString:@"return k == 0 ? 0 : [" withString:none];
     all = [all stringByReplacingOccurrencesOfString:@"make:2 size:32 strong:4294901760" withString:[String stringWithFormat:@"make:2 size:%llu strong:%llu", [self kindSize], [self kindStrong]]];
     MutableArray<String *> *heads = [MutableArray array]; MutableArray<String *> *does = [MutableArray array];
     [heads addObject:[String stringWithFormat:@"(Wyve$UInt64)in:(Wyve$UInt64)d from:(Wyve$Dictionary<%@> *)xs", of]];
@@ -245,9 +246,25 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
         [heads addObject:@"(Wyve$MutableSet<Wyve$String *> *)members:(Wyve$UInt64)d"];
         [does addObject:[String stringWithFormat:@"Wyve$MutableSet<Wyve$String *> *made = [Wyve$MutableSet set]; Wyve$UInt64 n = [%@ count:d]; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:d at:i]]; } return made;", whose, whose]];
     }
-    if (!isText && !isBool) {
+    if (isOne && !isText && !isBool) {
         [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d add:(%@)e to:(Wyve$String *)key", of]];
         [does addObject:[String stringWithFormat:@"%@ old = [%@ in:d get:key]; old += e; [%@ in:d put:key value:old];", of, whose, whose]];
+    }
+    if (!isOne) {
+        // `d[key].x = e`: a key that is not there gets a struct of zeros first, as in the dictionary that a variable is
+        [heads addObject:@"(Wyve$UInt64)in:(Wyve$UInt64)d number:(Wyve$String *)key"];
+        [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = [%@ in:d find:key]; if (k != 0) { return k - 1; } %@ nobody; [%@ in:d put:key value:nobody]; return [%@ in:d find:key] - 1;", whose, of, whose, whose]];
+        MutableArray<NamePair> *fields = [MutableArray array];
+        for (Part p in self.pieces) { [fields addObject:(NamePair){.first = p.path, .second = p.type}]; }
+        for (NamePair p in self.inner) { [fields addObject:p]; }
+        for (NamePair p in fields) {
+            String *put = [Rows setter:p.first]; String *there = @"[Wyve$Heap readUInt64:d offset:16]";
+            [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d at:(Wyve$String *)key %@:(%@)e", put, p.second]];
+            [does addObject:[String stringWithFormat:@"Wyve$UInt64 i = [%@ in:d number:key]; [%@ in:%@ at:i %@:e];", whose, values, there, put]];
+            if ([Numbers named:p.second] == NoNumber || [p.second isEqualToString:@"BOOL"]) { continue; }
+            [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)d at:(Wyve$String *)key add%@:(%@)e", put, p.second]];
+            [does addObject:[String stringWithFormat:@"Wyve$UInt64 i = [%@ in:d number:key]; %@ was = [%@ in:%@ at:i]; %@ now = was.%@; now += e; [%@ in:%@ at:i %@:now];", whose, of, values, there, p.second, p.first, values, there, put]];
+        }
     }
     MutableString *more = [MutableString string]; MutableString *bodies = [MutableString string];
     for (UInteger i = 0; i < heads.count; i++) { [more appendFormat:@"+ %@;\n", heads[i]]; [bodies appendFormat:@"+ %@ { %@ }\n", heads[i], does[i]]; }
