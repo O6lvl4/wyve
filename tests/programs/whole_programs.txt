@@ -662,3 +662,12 @@ two blocks: 248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1 071
 32 down: 69c55c9002eb8c7a4e75d0b49629c4cf83d12cfb56670a8cd6e2db1491a996c4 113fdb5c
 a million a: cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0 436fe240
 all: f46ee64c310cd44e35ee44faa66f08fcf90dd3bebdbd973025e1351bf2947496 c844553a
+== run 0 tests/patterns_in_long_words.wyv
+-- gives
+[a-z]+[0-9]+: ab1 x22 y3
+[a-z]+[0-9]: ab1 x2 y3
+"[^"]*": "c\n"
+[^ ]+ab1: too complex
+[a-z]+(?=[0-9]): too complex
+a+b+1: ab1
+([a-z]+)[0-9]: ab1 x2 y3
