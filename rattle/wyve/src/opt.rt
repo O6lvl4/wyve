@@ -1380,9 +1380,14 @@ pub fn in_lanes(f: &mut Fun, how: Asking) {
     }
 }
 
-/// What is compiled.
-pub fn best(p: &Prog, how: Asking) -> Prog {
-    made(p, how, matches!(how, Asking::Small | Asking::Plain | Asking::Under))
+/// What is compiled. `hidden`: is it an x86 that should have AVX-512 by its model, but the system says that it has not? That is so on some
+/// hosts.
+pub fn best(p: &Prog, how: Asking, hidden: bool) -> Prog {
+    made(p, how, is_slow(how, hidden))
+}
+
+fn is_slow(how: Asking, hidden: bool) -> bool {
+    hidden && how == Asking::Many || matches!(how, Asking::Small | Asking::Plain | Asking::Under)
 }
 
 /// The same for a program without a system, or for WebAssembly: what is known there of the CPU says nothing of its vectors.
@@ -1433,12 +1438,15 @@ pub fn one_form(p: &Prog) -> Prog {
 }
 
 /// The same for a copy that is for `wyvec why`. The passes after the first keep marks as they are.
-pub fn opt_marked(p: &Prog, how: Asking) -> Prog {
+pub fn opt_marked(p: &Prog, how: Asking, hidden: bool) -> Prog {
     let mut out = p.clone();
     for (_, d) in out.iter_mut() {
         if let Def::Fun(f) = d {
             f.marked = true;
             in_lanes(f, how);
+            if is_slow(how, hidden) && f.accel.is_none() {
+                f.body = crate::places::as_doubles(&f.body);
+            }
             if f.accel.is_none() {
                 f.body = crate::chunks::chunks(f, &f.body);
                 f.body = briefs(&rounds(Some(&*f), how, &first(&f.body, true), &Vec::new()));

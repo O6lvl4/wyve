@@ -18,6 +18,7 @@
 #import "Signs.wyv"
 #import "SmallPlaces.wyv"
 #import "Strides.wyv"
+#import "passes/Asked.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
 #import "Narrowed.wyv"
@@ -87,11 +88,13 @@
 /// The optimizer, for functions that the matrix unit does not take: those are known by their shape
 /// Eight rounds at once where the program asks for that
 + (void)inLanes:(Callable *)c how:(Asked)how;
-- (void)improve:(Asked)how;
+- (void)improve:(Aim *)t;
 /// `isAlone`: for a program without a system, or for WebAssembly. What is known there of the CPU says nothing of its vectors
-- (void)improve:(Asked)how alone:(BOOL)isAlone;
+- (void)improve:(Aim *)t alone:(BOOL)isAlone;
 /// For a copy with marks, which the steps after the first keep as they are
-- (void)improveMarked:(Asked)how;
+- (void)improveMarked:(Aim *)t;
+/// Does the CPU make a `double` of a number of 64 bits only one at a time? Some hosts hide that one has AVX-512, which its model says
++ (BOOL)isSlow:(Aim *)t;
 /// One form of each loop, without what is only there to be faster: for a program that is built again and again
 - (void)improveOnce;
 - (void)weighAgain:(UInteger)before;
@@ -169,12 +172,10 @@
     if (!g) { return; }
     if ((how != PlainAsked && how != PairsAsked) || ![AtOnce hasLongProducts:g.body]) { c.made = g; }
 }
-- (void)improve:(Asked)how { [self improve:how alone:NO]; }
-- (void)improve:(Asked)how alone:(BOOL)isAlone
+- (void)improve:(Aim *)t { [self improve:t alone:NO]; }
+- (void)improve:(Aim *)t alone:(BOOL)isAlone
 {
-    // does the CPU make a `double` of a number of 64 bits only one at a time?
-    BOOL isSlow = !isAlone && (how == SmallAsked || how == PlainAsked || how == UnderAsked);
-    Linked *l = self.linked; UInteger before = l.all.count;
+    Asked how = t.how; BOOL isSlow = !isAlone && [Building isSlow:t]; Linked *l = self.linked; UInteger before = l.all.count;
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
@@ -189,10 +190,15 @@
     }
     [self weighAgain:before];
 }
-- (void)improveMarked:(Asked)how
++ (BOOL)isSlow:(Aim *)t
+{
+    if (t.how == ManyAsked) { return t.isX86 && !t.isMasked; }
+    return t.how == SmallAsked || t.how == PlainAsked || t.how == UnderAsked;
+}
+- (void)improveMarked:(Aim *)t
 {
     // the same steps as in `improve:`, or `why` has nothing to say: it compares the two
-    BOOL isSlow = how == SmallAsked || how == PlainAsked || how == UnderAsked; Linked *l = self.linked; UInteger before = l.all.count;
+    Asked how = t.how; BOOL isSlow = [Building isSlow:t]; Linked *l = self.linked; UInteger before = l.all.count;
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
