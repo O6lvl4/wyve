@@ -536,6 +536,7 @@ $ . ./f.sh; wyvec run a.wyv > here; make a.wyv; cp p.ll large.ll; there > large;
 374890
 same
 in a row
+0
 == wasi: with -Oz a loop that fills a list has no pool of its own
 >> a.wyv
 int main(void)
