@@ -6,15 +6,12 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-26.04]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5], on: [ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
+      - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
-          gh release download v0.9.0 -R wyve-lang/wyve -p "wyvec-linux-x86_64.tar.xz"; tar xf wyvec-linux-x86_64.tar.xz; W=$PWD/$(find wyvec-linux-x86_64 -name wyvec -type f)
-          git clone -q https://github.com/wyve-lang/wyve src; cd src; export WYVE_CACHE=
-          for k in a3cac0fa07 7f925f178a; do git checkout -q $k; "$W" run selfhost/scripts/build.wyv --release -- "$W" ../by-$k; done
-          for go in 1 2; do git checkout -q a3cac0fa07; WYVEC=$PWD/../by-a3cac0fa07 ../by-a3cac0fa07 run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/plain /'; git checkout -q 7f925f178a; WYVEC=$PWD/../by-7f925f178a ../by-7f925f178a run bench/race/speed.wyv -- --report 2>&1 | sed 's/^/flagged /'; done
+          h=many; grep -q 7763 /proc/cpuinfo && h=under
+          for v in i0 i4; do sed -i '/^target triple/d; /^target datalayout/d' $h-$v.ll; clang -O3 -w -Wno-override-module $h-$v.ll digits.c -o x && ./x $v && ./x $v mixed; done
