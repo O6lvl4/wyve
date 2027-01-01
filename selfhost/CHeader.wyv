@@ -3,6 +3,7 @@
 // they do not, the function is left out with the reason. A wrong guess would be found by nobody.
 
 #import "Json.wyv"
+#import "Join.wyv"
 
 /// What a type of C is here. `AddressOfC`: one of something that has no type here, so that only `NULL` can be given
 typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, AddressOfC, OtherOfC } KindOfC;
@@ -41,9 +42,10 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 @property (strong) MutableArray<String *> *texts;
 @property (strong) MutableArray<FunctionOfC *> *all;
 /// What a `typedef` stands for
-@property (strong) MutableDictionary<String *> *types;
+@property (strong) NameTable *types;
+@property (strong) MutableArray<String *> *meanings;
 /// The structs whose fields are known, by `struct x`
-@property (strong) MutableSet<String *> *known;
+@property (strong) NameTable *known;
 @property (strong) MutableArray<String *> *enums;
 @property (strong) MutableArray<String *> *taken;
 @property (strong) MutableArray<String *> *left;
@@ -93,7 +95,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
 @implementation CHeader
 - (instancetype)init
 {
-    self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [MutableDictionary dictionary]; self.known = [MutableSet set];
+    self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
     self.nulls = [MutableArray array]; self.texts = [MutableArray array]; self.enums = [MutableArray array]; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
 }
 + (String *)text:(Json *)d of:(String *)key { Json *v = [d of:key]; return v ? v.text : @""; }
@@ -112,7 +114,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
     if ([c isEqualToString:@"float"] || [c isEqualToString:@"double"]) { return c; }
     return [c hasPrefix:@"enum "] ? @"int" : @"";
 }
-- (String *)meaning:(String *)name { return self.types[name]; }
+- (String *)meaning:(String *)name { UInteger k = [self.types of:name]; return k > 0 ? self.meanings[k - 1] : @""; }
 - (TypeOfC)type:(String *)said isGiven:(BOOL)isGiven
 {
     TypeOfC t = [TypeOfC new]; t.kind = OtherOfC; String *base = said; UInteger stars = 0; UInteger rounds = 0;
@@ -138,7 +140,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
         else { t.name = [String stringWithFormat:@"there is no type here for a `%@`", said]; }
         return t;
     }
-    if ([base hasPrefix:@"struct "] && ![self.known containsObject:base]) { t.kind = stars == 1 ? ObjectOfC : stars == 2 && !t.isConst ? PlaceOfC : AddressOfC; t.name = t.kind == AddressOfC ? [String stringWithFormat:@"there is no type here for a `%@`", said] : base; return t; }
+    if ([base hasPrefix:@"struct "] && [self.known of:base] == 0) { t.kind = stars == 1 ? ObjectOfC : stars == 2 && !t.isConst ? PlaceOfC : AddressOfC; t.name = t.kind == AddressOfC ? [String stringWithFormat:@"there is no type here for a `%@`", said] : base; return t; }
     t.kind = isGiven ? OtherOfC : AddressOfC;
     if (stars == 1 && [base isEqualToString:@"char"]) {
         if (t.isConst) { t.kind = TextOfC; t.name = @"String *"; } else { t.name = isGiven ? @"it gives a `char *`, and does not say who frees it" : @"it writes to a `char *`"; }
@@ -177,8 +179,8 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Ad
                         String *kind = [CHeader text:d of:@"kind"];
                         if (isType) {
                             Json *t = [d of:@"type"]; String *name = [CHeader text:d of:@"name"];
-                            if (t && [self meaning:name].length == 0) { self.types[name] = [CHeader text:t of:@"qualType"]; }
-                        } else if (isRecord) { if ([CHeader is:d said:@"completeDefinition"]) { [self.known addObject:[String stringWithFormat:@"%@ %@", [CHeader text:d of:@"tagUsed"], [CHeader text:d of:@"name"]]]; } }
+                            if (t && [self meaning:name].length == 0) { [self.meanings addObject:[CHeader text:t of:@"qualType"]]; [self.types set:name to:self.meanings.count]; }
+                        } else if (isRecord) { if ([CHeader is:d said:@"completeDefinition"]) { [self.known set:[String stringWithFormat:@"%@ %@", [CHeader text:d of:@"tagUsed"], [CHeader text:d of:@"name"]] to:1]; } }
                         if (isOwn) { if ([kind isEqualToString:@"FunctionDecl"] || [kind isEqualToString:@"EnumDecl"]) { [self take:d]; } }
                     }
                 }
