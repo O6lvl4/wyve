@@ -180,3 +180,37 @@ wyvec: api.rs would be written over: give another name with `-o`
 ? 1
 $ mkdir -p src/deep && echo 'pub fn one() -> i32 { 1 }' > src/deep/more.rs && wyvec bind src/deep/more.rs -o One.wyv && grep -o 'crate::[a-z:]*' One.rs
 crate::deep::more::one
+== errors that are only `Debug`, and that are nothing
+>> api.rs
+#[derive(Debug)]
+pub struct TooLong { pub by: usize }
+pub struct Silent;
+pub fn short(text: &str) -> Result<(), TooLong> { if text.len() > 3 { Err(TooLong { by: text.len() - 3 }) } else { Ok(()) } }
+pub fn digit(text: &str) -> Result<u32, ()> { text.chars().next().and_then(|c| c.to_digit(10)).ok_or(()) }
+pub fn even(n: i32) -> Result<(), Silent> { if n % 2 == 0 { Ok(()) } else { Err(Silent) } }
+pub fn boxed(n: i32) -> Result<(), Box<dyn std::error::Error>> { if n > 0 { Ok(()) } else { Err("not above 0".into()) } }
+pub fn text(n: i32) -> Result<(), String> { if n > 0 { Ok(()) } else { Err(format!("{n} is no number of things")) } }
+>> lib.rs
+mod api;
+mod sound;
+>> use.wyv
+#import "sound.wyv"
+int main(void)
+{
+    BOOL a = [Sound short:@"abcde"]; Log(@"%d %@", a ? 1 : 0, [Sound error]); BOOL b = [Sound short:@"abc"]; Log(@"%d [%@]", b ? 1 : 0, [Sound error]);
+    UInt32Value *n = [Sound digit:@"x"]; if (!n) { Log(@"%@", [Sound error]); } UInt32Value *m = [Sound digit:@"7"]; if (m) { Log(@"%u", [m value]); }
+    if (![Sound even:3]) { Log(@"%@", [Sound error]); } if (![Sound boxed:0]) { Log(@"%@", [Sound error]); } if (![Sound text:0]) { Log(@"%@", [Sound error]); }
+    return 0;
+}
+>> want.txt
+0 TooLong { by: 2 }
+1 []
+it gives no reason
+7
+it gives no reason
+not above 0
+0 is no number of things
+$ wyvec bind api.rs --link sound --in crate::api -o sound.wyv && wyvec check sound.wyv
+ok: 0 kernel(s), contracts verified
+$ if command -v rustc >/dev/null; then rustc --edition 2021 --crate-type staticlib --crate-name sound -D warnings -A dead_code lib.rs 2>err || hew err; LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use | diff want.txt - && echo same; else echo same; fi
+same

@@ -1,0 +1,14 @@
+int main(void)
+{
+    JSON *doc = [JSON array];
+    for (int i = 0; i < 100; i++) {
+        JSON *v = [JSON object]; [v setInteger:i forKey:@"n"]; JSON *y = v;
+        [doc addValue:v]; [y setInteger:-i forKey:@"late"];
+    }
+    JSON *d2 = [JSON array];
+    for (int i = 0; i < 100; i++) {
+        JSON *v = [JSON object]; [v setInteger:i forKey:@"n"]; JSON *y = [JSON null]; if (i % 2 == 0) { y = v; }
+        [d2 addValue:v]; if (i % 2 == 0) { [y setInteger:-i forKey:@"late"]; }
+    }
+    Log(@"%@", [doc JSONString]); Log(@"%@", [d2 JSONString]); return 0;
+}

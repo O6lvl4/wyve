@@ -1,0 +1,13 @@
+int main(void)
+{
+    UInt64 sum = 0;
+    for (int i = 0; i < 2000000; i++) {
+        @autoreleasepool {
+            JSON *o = [JSON object]; [o setInteger:i forKey:@"id"]; JSON *a = [JSON array];
+            for (int k = 0; k < i % 5; k++) { JSON *e = [JSON object]; [e setInteger:k forKey:@"k"]; [e setString:@"v\n" forKey:@"s"]; [a addValue:e]; }
+            [o setValue:a forKey:@"a"]; String *t = [o JSONString]; for (UInteger j = 0; j < t.length; j++) { sum = (sum * 31 + (UInt64)t[j]) & 0xFFFFFFFFFF; }
+            if (i % 3 == 0) { Result<JSON *> *r = [JSON JSONWithString:t]; if (r.ok) { Result<JSON *> *b = [r.value valueForKey:@"a"]; if (b.ok) { sum += (UInt64)b.value.count; for (JSON *e in [b.value allValues]) { sum += (UInt64)[[e integerForKey:@"k"] valueOr:0]; } } } }
+        }
+    }
+    Log(@"%llu", sum); return 0;
+}
