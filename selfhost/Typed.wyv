@@ -224,6 +224,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property UInt64 peak;
 @property UInt64 peakSize;
 @property UInteger peakLine;
+/// Does it read or write a property of an object, or call what does? See `Reaching`
+@property BOOL seesObjects;
 @property BOOL isMarked;
 - (instancetype)init;
 /// Another one that says the same, with the same statements in it
