@@ -92,7 +92,7 @@ error: the argument for `key` must be a string: a name, or `@"…"`
 == check 1 a.wyv
     b.t = b.s;
 -- gives
-error: this is a `MutableDictionary<int, String> *`, and not a `MutableDictionary<String *, String> *`
+error: this is a `MutableDictionary<int, String *> *`, and not a `MutableDictionary<String *, String> *`
   --> @/a.wyv:24
 == check 1 a.wyv
     MutableDictionary<int, String *> *v = b.s; v[1] = @"";
@@ -102,7 +102,7 @@ error: `v` would be a copy of a dictionary of an object, and what is changed in 
 == check 1 a.wyv
     Dictionary<String *, String *> *v = b.s; Log(@"%zu", v.count);
 -- gives
-error: this is a `MutableDictionary<int, String> *`, and `v` holds `String`
+error: this is a `MutableDictionary<int, String *> *`, and `v` holds `String`
   --> @/a.wyv:24
 == check 1 a.wyv
     [b.i addObject:@"a"];
