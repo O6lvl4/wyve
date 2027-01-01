@@ -735,6 +735,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         String *t = [[self source:@"async.ll"] stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"];
         [self add:[t stringByReplacingOccurrencesOfString:@"FLUSH" withString:q.prints ? @"call void @wyve_out_flush()" : @""]];
     }
+    if ([self has:@"Wyve$Async_group"]) { [self add:[self source:@"async_group.ll"]]; }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
     if ([self hasAny:@"wyve_pool_"]) {
         BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL left = [self hasAny:@"Wyve$Left_"]; BOOL moves = keeps || left || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];

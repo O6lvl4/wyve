@@ -186,6 +186,7 @@
 - (Stmt *)change:(UInteger)line;
 - (Stmt *)available:(BOOL)not;
 - (void)steps:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)tasks:(UInteger)line into:(MutableArray<Stmt *> *)out;
 - (Stmt *)loop:(UInteger)line;
 - (Stmt *)constantLoop:(UInteger)line;
 - (Stmt *)loopOverMade:(UInteger)line;
@@ -536,6 +537,17 @@
     return [Flow block:out line:line];
 }
 /// What follows `for`. Counting up from a literal to something is a loop that a kernel can have; any other is a `while` with a step.
+/// `MutableArray<Async<User> *> *users = [[MutableArray alloc] init];`
+- (void)tasks:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:3]; String *type = [@"#tasks " stringByAppendingString:[self held:NO]]; [self expect:@"*"]; [self expect:@">"]; [self expect:@"*"];
+    String *x = [self name:@"a variable name"]; [self expect:@"="];
+    if ([self failed]) { return; }
+    MutableArray<String *> *said = [MutableArray array]; while (said.count < 9 && ![self is:@";"] && [self ahead:0].kind != EndToken) { [said addObject:[self next].text]; }
+    String *all = [said componentsJoinedByString:@" "];
+    if (![@[@"[ [ Wyve$MutableArray alloc ] init ]", @"[ Wyve$MutableArray array ]"] containsObject:all]) { [self wrong:@"an array of tasks begins empty: `[[MutableArray alloc] init]` or `[MutableArray array]`" line:line]; return; }
+    [self expect:@";"]; [out addObject:[Stmt make:GrowingStmt type:type name:x of:[Flow number:0] line:line]];
+}
 - (Stmt *)loop:(UInteger)line
 {
     if ([self is:@"("] && [self isWord:@"const" on:1] && [self isWord:@"in" on:4]) { return [self constantLoop:line]; }
@@ -546,6 +558,8 @@
     [self expect:@"("];
     Token t = [self ahead:0]; String *type = t.kind == WordToken ? t.text : @""; BOOL own = type.length > 0 && [Known mayBeStruct:type] && ![Known isKeyword:type];
     if (own && [self is:@"*" on:1] && [self isWord:@"in" on:3] && ![type hasPrefix:@"Wyve$"]) { return [self loopOverObjects:type line:line]; }
+    BOOL isTask = [type isEqualToString:@"Wyve$Async"] && [self is:@"<" on:1];
+    if (isTask) { [self skip:1]; type = [@"#async " stringByAppendingString:[self held:NO]]; if (![self is:@"*"]) { [self expect:@"*"]; return [Stmt make:LoopStmt name:@"" line:line]; } }
     if ([type isEqualToString:@"Wyve$Array"] || [type isEqualToString:@"Wyve$MutableArray"] || [type isEqualToString:@"Wyve$Dictionary"] || [type isEqualToString:@"Wyve$MutableDictionary"]) {
         return [self loopOverRows:type line:line];
     }
@@ -1442,6 +1456,7 @@
         return YES;
     }
     if ([n isEqualToString:@"await"]) { Expr *e = [self expression]; [self expect:@";"]; [out addObject:[Stmt doing:e line:line]]; return YES; }
+    if ([n isEqualToString:@"Wyve$MutableArray"] && [self is:@"<" on:1] && [self isWord:@"Wyve$Async" on:2]) { [self tasks:line into:out]; return YES; }
     if ([n isEqualToString:@"Wyve$Async"] && [self is:@"<" on:1]) {
         [self skip:1];
         String *type = [@"#async " stringByAppendingString:[self held:NO]]; [self expect:@"*"];
