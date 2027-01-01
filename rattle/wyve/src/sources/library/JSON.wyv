@@ -198,6 +198,17 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (Integer)hex:(String *)s at:(UInteger)i;
 @end
 
+// How far that is, see below
+@interface Wyve$JSONState : Object
+@property UInteger at;
+@property int want;
+@property UInteger depth;
+@property UInteger many;
+@property UInteger next;
+@property BOOL inObject;
+@property BOOL isDone;
+@end
+
 // Whether a text is JSON, without making anything of it but the two arrays of a source. It may say no where the reader above says yes, but never yes
 // where that says no: what it does not know is left to that.
 @interface Wyve$JSONGlance
@@ -206,6 +217,10 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 + (UInteger)behind:(UInteger)i at:(const Byte *)b count:(UInteger)n text:(String *)text;
 @bounds(b: n)
 + (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text into:(JSONWhole *)whole;
+// About a thousand bytes of it, from where `so` is. Engines for WebAssembly make a function quick when it is called again and again, and never while it runs: one loop over
+// all of a text would be slow to its end.
+@bounds(b: n, plain: 256, stack: 1536)
++ (BOOL)part:(const Byte *)b count:(UInteger)n plain:(const Byte *)plain stack:(UInteger *)stack text:(String *)text into:(JSONWhole *)whole so:(Wyve$JSONState *)so;
 @end
 
 @interface Wyve$JSONWriter
@@ -680,12 +695,21 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 + (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text into:(JSONWhole *)whole
 {
     Byte plain[256]; for (UInteger k = 0; k < 256; k++) { plain[k] = k >= 0x20 && k < 0x80 && k != 34 && k != 92 ? 1 : 0; }
-    // those that are open: their numbers, where they begin, and how many values the ones around them have so far, twice, and one more if that is an object
-    UInteger open[512]; UInteger begins[512]; UInteger had[512]; UInteger depth = 0; UInteger i = 0; UInteger many = 0; BOOL inObject = NO; UInteger next = 0;
+    UInteger stack[1536]; Wyve$JSONState *so = [[Wyve$JSONState alloc] init];
+    while (!so.isDone) { if (![Wyve$JSONGlance part:b count:n plain:plain stack:stack text:text into:whole so:so]) { return NO; } }
+    return YES;
+}
++ (BOOL)part:(const Byte *)b count:(UInteger)n plain:(const Byte *)plain stack:(UInteger *)stack text:(String *)text into:(JSONWhole *)whole so:(Wyve$JSONState *)so
+{
+    // the stack has those that are open: three numbers for each, its own, where it begins, and how many values the one around it has so far, twice, and one more if that is an object
+    UInteger i = so.at; UInteger depth = so.depth; UInteger many = so.many; UInteger next = so.next; BOOL inObject = so.inObject; UInteger stop = n - i > 1024 ? i + 1024 : n;
     // 0: a value, 1: a value or `]`, 2: a key or `}`, 3: a key, 4: what comes after a value
-    int want = 0;
+    int want = so.want;
     while (YES) {
-        if (i >= n) { return want == 4 && depth == 0; }
+        if (i >= stop) {
+            if (i >= n) { so.isDone = YES; return want == 4 && depth == 0; }
+            so.at = i; so.depth = depth; so.many = many; so.next = next; so.inObject = inObject; so.want = want; return YES;
+        }
         // the most frequent comes first
         Byte c = b[i];
         if (c == '"') {
@@ -705,15 +729,15 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (want == 4 && c == ',') { if (depth == 0) { return NO; } i += 1; many += 1; want = inObject ? 3 : 0; continue; }
         // the end of one: behind a value, or right behind its begin
         if ((want == 4 && depth > 0 && c == (inObject ? '}' : ']')) || (want == 2 && c == '}') || (want == 1 && c == ']')) {
-            i += 1; if (want == 4) { many += 1; } depth -= 1; UInteger k = 2 * open[depth];
-            whole.table[k] = (UInt64)begins[depth] << 32 | (UInt64)i; whole.table[k + 1] = (UInt64)next << 32 | (UInt64)many;
-            many = had[depth] / 2; inObject = had[depth] % 2 == 1; want = 4; continue;
+            i += 1; if (want == 4) { many += 1; } depth -= 1; UInteger k = 2 * stack[3 * depth]; UInteger had = stack[3 * depth + 2];
+            whole.table[k] = (UInt64)stack[3 * depth + 1] << 32 | (UInt64)i; whole.table[k + 1] = (UInt64)next << 32 | (UInt64)many;
+            many = had / 2; inObject = had % 2 == 1; want = 4; continue;
         }
         if (c == ' ' || c == '\n' || c == '\t' || c == '\r') { i += 1; continue; }
         if (want > 1) { return NO; }
         if (c == '{' || c == '[') {
             if (depth >= 512) { return NO; }
-            had[depth] = 2 * many + (inObject ? 1 : 0); open[depth] = next; begins[depth] = i; depth += 1; next += 1; many = 0; inObject = c == '{'; want = inObject ? 2 : 1;
+            stack[3 * depth] = next; stack[3 * depth + 1] = i; stack[3 * depth + 2] = 2 * many + (inObject ? 1 : 0); depth += 1; next += 1; many = 0; inObject = c == '{'; want = inObject ? 2 : 1;
             [whole.table addObject:0]; [whole.table addObject:0]; i += 1; continue;
         }
         want = 4;
