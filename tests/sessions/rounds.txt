@@ -273,3 +273,12 @@ plain: 0 wrong; many have to stop, many have not, 0 go on
 under: 0 wrong; many have to stop, many have not, 0 go on
 many: 0 wrong; many have to stop, many have not, 0 go on
 3
+== loops that go on while two things hold, and counters that only get less, do what is written, and stop where they have to
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/while_it_holds.wyv" -o d.o; clang -O1 -w "$REPO/tests/while_it_holds.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/while_it_holds.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
