@@ -1,0 +1,82 @@
+# a struct with pointers in it that C works on
+== it lies in C, and its arrays are lent for one call
+>> turn.h
+#include <stddef.h>
+typedef unsigned char Bytes;
+typedef struct turn_s { const Bytes *next_in; unsigned avail_in; size_t total; Bytes *next_out; unsigned avail_out; const char *msg; struct turn_state *state; void (*hook)(void *); int level; } turn_t;
+typedef turn_t *turn_p;
+typedef struct { char *src; int len; } loose;
+int turnInit(turn_p t, int level);
+int turn(turn_p t, int last);
+int turnEnd(turn_p t);
+int turnCopy(turn_p to, turn_p from);
+int turnKeep(turn_p t, const int *xs, size_t count);
+void turnReset(turn_p t);
+int turnAlive(void);
+int looseEnd(loose *l);
+int turnOther(int n);
+struct hidden; int hiddenEnd(struct hidden *h);
+>> turn.c
+#include "turn.h"
+#include <stdlib.h>
+struct turn_state { int sum; }; static int alive;
+int turnInit(turn_p t, int level) { if (level < 0) { t->msg = "a level below 0"; return -1; } t->state = calloc(1, sizeof *t->state); t->level = level; alive++; return 0; }
+int turn(turn_p t, int last) { if (!t->state) return -2; while (t->avail_in && t->avail_out) { *t->next_out++ = (Bytes)(*t->next_in++ + t->level); t->avail_in--; t->avail_out--; t->total++; } return last && !t->avail_in ? 1 : 0; }
+int turnEnd(turn_p t) { if (!t->state) return -2; free(t->state); t->state = 0; alive--; return 0; }
+int turnCopy(turn_p to, turn_p from) { *to = *from; return 0; }
+int turnKeep(turn_p t, const int *xs, size_t count) { int s = 0; for (size_t i = 0; i < count; i++) s += xs[i]; return s + (t->next_in || t->next_out || t->avail_in || t->avail_out ? 1000 : 0); }
+void turnReset(turn_p t) { t->total = 0; }
+int turnAlive(void) { return alive; }
+int looseEnd(loose *l) { return 0; }
+int turnOther(int n) { return n; }
+>> use.wyv
+#import "Lib.wyv"
+@interface Show
++ (void)all;
+@end
+@implementation Show
++ (void)all
+{
+    Turner *t = [Turner make]; if (!t) { return; } Log(@"%d", [t turnInit:-1]); Log(@"%@", [t msg]); Log(@"%d %d", [t turnInit:1], [Turn turnAlive]);
+    MutableArray<Byte> *in = [MutableArray array]; for (int i = 0; i < 10; i++) { [in addObject:(Byte)i]; } MutableArray<Byte> *out = [MutableArray arrayWithLength:10]; UInteger at = 0; UInteger put = 0; int rc = 0;
+    while (rc == 0) { UInteger n = MIN(in.count - at, 4); UInteger room = MIN(out.count - put, 3); rc = [t turn:at + n == in.count ? 1 : 0 nextIn:in + at count:n nextOut:out + put count:room]; at += n - (UInteger)[t availIn]; put += room - (UInteger)[t availOut]; Log(@"%d %lu %lu", rc, at, put); }
+    Log(@"%d %d %lu %d", (int)out[0], (int)out[9], [t total], [t level]); Array<int> *xs = @[1, 2, 3]; Log(@"%d", [t turnKeep:xs count:3]); [t turnReset]; Log(@"%lu", [t total]);
+}
+@end
+int main(void) { [Show all]; Log(@"%d alive", [Turn turnAlive]); return 0; }
+$ wyvec bind turn.h --link turn --hold Turner=turn_t,turnEnd,turn -o Lib.wyv && clang -Wall -Werror -Wno-unused-parameter -c turn.c Lib.c && ar rcs libturn.a turn.o Lib.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+-1
+a level below 0
+0 1
+0 3 3
+0 6 6
+0 9 9
+1 10 10
+1 10 10 1
+6
+0
+0 alive
+$ sed -n '/^@interface Turner/,$p' Lib.wyv | grep '^[-+@]\|^//  ' | grep -v '^@symbol'
+@interface Turner : CObject
+- (void)dealloc;
++ (Turner *)make;
++ (int)size;
+- (int)turnInit:(int)level;
+@bounds(nextIn: nextInCount, nextOut: nextOutCount)
+- (int)turn:(int)last nextIn:(const Byte *)nextIn count:(UInteger)nextInCount nextOut:(Byte *)nextOut count:(UInteger)nextOutCount;
+@bounds(xs: count)
+- (int)turnKeep:(const int *)xs count:(UInteger)count;
+- (void)turnReset;
+- (UInt32)availIn;
+- (UInteger)total;
+- (UInt32)availOut;
+- (String *)msg;
+- (int)level;
+@end
+//     turnCopy: there is no type here for a `turn_p`: `next_in` is a `const Bytes *`
+$ for x in Turner=turn_t Turner=nope,turnEnd Turner=turn_t,turnOther Turner=turn_t,turnEnd,turnOther; do wyvec bind turn.h --hold $x -o No.wyv; done
+wyvec: --hold Turner=turn_t: `--hold` says what it is called here, the struct, what ends it, and what gets its arrays: `Deflater=z_stream,deflateEnd,deflate`
+wyvec: --hold Turner=nope,turnEnd: the header does not show what is in a `nope`
+wyvec: --hold Turner=turn_t,turnOther: `turnOther` is no function that takes the place of a `turn_t`, and nothing else
+wyvec: --hold Turner=turn_t,turnEnd,turnOther: `turnOther` is no function that takes the place of a `turn_t` first
+? 1

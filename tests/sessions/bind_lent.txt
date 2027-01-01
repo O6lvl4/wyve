@@ -1,0 +1,110 @@
+# functions that C keeps, lent for one call
+== each is a block, and C forgets them after the call
+>> walk.h
+#include <stdbool.h>
+#include <stddef.h>
+typedef struct walk walk;
+typedef void (*walk_begin)(void *user, const char *name, const char **atts);
+typedef int (*walk_word)(void *user, const char *s, int len);
+typedef bool (*walk_ask)(void *user, unsigned left, bool isLast);
+typedef void (*walk_handler)(void *user);
+typedef void (*walk_tree)(void *user, struct tree *t);
+typedef void (*walk_bare)(const char *name);
+walk *walk_new(void);
+void walk_free(walk *w);
+void walk_set_user(walk *w, void *user);
+void walk_on(walk *w, walk_begin begin, walk_word word);
+void walk_set_ask(walk *w, walk_ask ask);
+void walk_set_end_handler(walk *w, walk_handler handler);
+void walk_set_tree(walk *w, walk_tree tree);
+void walk_set_bare(walk *w, walk_bare bare);
+void walk_set_depth(walk *w, int depth);
+void walk_set_plain(walk *w, void (*plain)(void *, const char *, int));
+int walk_run(walk *w, const char *text, int len, int times);
+int walk_again(walk *w);
+>> walk.c
+#include "walk.h"
+#include <stdlib.h>
+#include <string.h>
+struct walk { void *user; walk_begin begin; walk_word word; walk_ask ask; walk_handler end; };
+walk *walk_new(void) { return calloc(1, sizeof(walk)); }
+void walk_free(walk *w) { free(w); }
+void walk_set_user(walk *w, void *user) { w->user = user; }
+void walk_on(walk *w, walk_begin begin, walk_word word) { w->begin = begin; w->word = word; }
+void walk_set_ask(walk *w, walk_ask ask) { w->ask = ask; }
+void walk_set_end_handler(walk *w, walk_handler handler) { w->end = handler; }
+int walk_run(walk *w, const char *text, int len, int times) {
+    int words = 0;
+    for (int t = 0; t < times; t++) {
+        const char *atts[] = {"one", "1", "two", "二", NULL}; if (w->begin) w->begin(w->user, t ? "again" : "first", atts + (t ? 2 : 0));
+        int at = 0; while (at < len) { int n = 0; while (at + n < len && text[at + n] != ' ') n++; words++; if (w->word && w->word(w->user, text + at, n)) return -words; at += n + 1; }
+        if (w->ask && !w->ask(w->user, (unsigned)(times - t - 1), t + 1 == times)) break;
+    }
+    if (w->end) w->end(w->user); return words;
+}
+int walk_again(walk *w) { return (w->begin || w->word || w->ask || w->end || w->user) ? 1 : 0; }
+>> use.wyv
+#import "Lib.wyv"
+@interface Seen : Object
+@property int words;
+@property int stopAt;
+@end
+@implementation Seen
+@end
+int main(int argc, char **argv)
+{
+    Walk *w = [WalkLibrary theNew]; if (!w) { return 1; }
+    Seen *seen = [[Seen alloc] init]; seen.stopAt = 100; String *text = [String stringWithFormat:@"日本 %@ b", @"a"];
+    for (int round = 0; round < 2; round++) {
+        int n = [WalkRun run:w text:text times:2
+            begin:^(String *name, int attsCount) { Log(@"%@ %d %@", name, attsCount, [WalkRun item:1]); }
+            word:^int(String *s) { seen.words += 1; Log(@"  %@ %lu", s, s.length); return seen.words == seen.stopAt ? 1 : 0; }
+            ask:^BOOL(UInt32 left, BOOL isLast) { Log(@"  %u left, %@", left, isLast ? @"the last" : @"more"); return YES; }
+            end:^(void) { Log(@"end"); }];
+        Log(@"%d, and C knows %d of them", n, [w again]); seen.stopAt = seen.words + 2;
+    }
+    String *large = [@"" stringByPaddingToLength:1000 withString:@"x" startingAtIndex:0];
+    int n = [WalkRun run:w text:large times:1 begin:^(String *name, int attsCount) { } word:^int(String *s) { Log(@"%lu", s.length); return 0; } ask:^BOOL(UInt32 left, BOOL isLast) { return NO; } end:^(void) { }];
+    Log(@"%d", n);
+    if (argc > 1) { Log(@"%@", [WalkRun item:0]); }
+    return 0;
+}
+$ wyvec bind walk.h --link walk --lend walk_run=walk_set_user,walk_on,walk_set_ask,walk_set_end_handler -o Lib.wyv && clang -w -c walk.c Lib.c && ar rcs libwalk.a walk.o Lib.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+first 4 1
+  日本 6
+  a 1
+  b 1
+  1 left, more
+again 2 二
+  日本 6
+  a 1
+  b 1
+  0 left, the last
+end
+6, and C knows 0 of them
+first 4 1
+  日本 6
+  a 1
+-2, and C knows 0 of them
+1000
+1
+$ { ./use x; } 2>&1 | grep wyve:
+wyve: there is no such text in the list that C lends, or no call is going on
+$ sed -n '/^@interface WalkRun$/,/^@end/p' Lib.wyv
+@interface WalkRun
++ (int)run:(Walk *)w text:(String *)text times:(int)times begin:(NS_NOESCAPE void (^)(String *name, int attsCount))begin word:(NS_NOESCAPE int (^)(String *s))word ask:(NS_NOESCAPE BOOL (^)(UInt32 left, BOOL isLast))ask end:(NS_NOESCAPE void (^)(void))end;
+/// Number `i` of the texts that the block was told the count of, as long as it runs
++ (String *)item:(UInteger)i;
+@end
+$ for l in walk_run=walk_set_user,walk_set_tree walk_run=walk_set_user,walk_set_bare walk_run=walk_set_user,walk_set_depth walk_run=walk_set_user,walk_set_plain walk_run=walk_on walk_run nope=walk_on; do wyvec bind walk.h --lend $l -o No.wyv; done
+wyvec: --lend walk_run=walk_set_user,walk_set_tree: `t` of `tree` is a `struct tree *`, which no block here gets
+wyvec: --lend walk_run=walk_set_user,walk_set_bare: `bare` gets no `void *`, so nobody can say which block is meant
+wyvec: --lend walk_run=walk_set_user,walk_set_depth: `walk_set_depth` takes `depth` as well, which is neither a function nor the `void *` for one
+wyvec: --lend walk_run=walk_set_user,walk_set_plain: `plain` gets a text and then a number, and does not say whether that is how long it is
+wyvec: --lend walk_run=walk_on: none of them takes the `void *` that C hands on to `begin`, without which nobody can say which block is meant
+wyvec: --lend walk_run: `--lend` says for which function, and who tells C: `XML_Parse=XML_SetUserData,XML_SetElementHandler`
+wyvec: --lend nope=walk_on: there is no function `nope`
+? 1
+$ echo "int mine;" > mine.c; wyvec bind walk.h --lend walk_run=walk_set_user,walk_set_ask -o mine.wyv; cat mine.c
+wyvec: mine.c is there already, and `bind` has not made it: give another name with `-o`
+int mine;
