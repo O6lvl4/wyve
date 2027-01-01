@@ -490,6 +490,11 @@
 - (BOOL)points:(String *)t;
 - (void)noObjects:(Array<Stmt *> *)body;
 - (String *)ownEqual:(String *)of;
+/// The type that has the searches of `anyOnes:` for arrays of these, or an empty string
+- (String *)searching:(String *)of;
+- (BOOL)asksEqual:(String *)protocol;
++ (String *)anyOnes:(String *)of in:(String *)type asks:(BOOL)asks places:(BOOL)places;
+- (void)addAnyOnes;
 - (BOOL)keepsAny:(String *)type;
 - (void)keepersFirst;
 - (void)check;
@@ -1569,9 +1574,22 @@
     for (Named *n in self.sigs) {
         BOOL fits = [n.name isEqualToString:of]; if (!fits && [Things isAny:of] && ![Things isAny:n.name]) { fits = [self isKept:n.name as:of]; }
         if (!fits) { continue; }
-        for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:@"isEqual:"]) { return n.name; } }
+        // the second: one with an `id<…>` of another protocol, which is there for each type
+        for (Sig *s in n.sigs) { if (s.isMethod && ([s.selector isEqualToString:@"isEqual:"] || ([Things isAny:of] && [s.selector hasPrefix:@"isEqual$as_"]))) { return n.name; } }
     }
     return @"";
+}
+- (String *)searching:(String *)of
+{
+    if (![Things isAny:of]) { return @""; }
+    String *how = [String stringWithFormat:@"%@:same:", of]; for (Named *n in self.sigs) { for (Sig *s in n.sigs) { if (!s.isMethod && [s.selector isEqualToString:how]) { return n.name; } } }
+    return @"";
+}
+/// Does this protocol ask for `isEqual:`?
+- (BOOL)asksEqual:(String *)protocol
+{
+    for (Named *q in self.program.protocols) { if ([q.name isEqualToString:protocol]) { for (Sig *s in q.sigs) { if (s.isMethod && [s.selector isEqualToString:@"isEqual:"]) { return YES; } } } }
+    return NO;
 }
 /// `[xs addObject:e]` and the like, if `to` is an array of objects. Else nil
 - (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
@@ -1587,6 +1605,22 @@
         BOOL isOne = NO;
         for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { isOne = e.pieces[0].path.length == 0; } }
         if (!isOne) { [self unsupported:[String stringWithFormat:@"`%@` of an array of structs", selector] line:line]; return none; }
+    }
+    String *searches = n == 1 && !values ? [self searching:of] : @"";
+    if (searches.length > 0) {
+        // see `addAnyOnes`
+        String *what = @""; BOOL isOne = YES;
+        if ([selector isEqualToString:@"containsObject:"]) { what = @"has"; } else if ([selector isEqualToString:@"removeObject:"]) { what = @"remove"; }
+        else if ([selector isEqualToString:@"isEqualToArray:"] || [selector isEqualToString:@"isEqual:"]) { what = @"same"; isOne = NO; }
+        else if ([selector isEqualToString:@"removeObjectsInArray:"]) { what = @"removeIn"; isOne = NO; }
+        else if ([selector isEqualToString:@"indexOfObject:"]) { what = @"index"; }
+        String *how = [String stringWithFormat:@"%@:%@:", of, what]; BOOL isThere = NO;
+        for (Named *i in self.sigs) { if ([i.name isEqualToString:searches]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:how]) { isThere = YES; } } } }
+        if (what.length > 0 && isThere) {
+            Expr *other = isOne ? [self held:ty value:all[0] line:line] : [self of:[Rows kind:ty changes:NO] value:all[0] line:line];
+            [self apart:@[all[0], [Things number:0]] after:@[[Worth of:other type:isOne ? of : ty], to] line:line];
+            return [Worth of:[Ways call:searches selector:how with:@[to.e, other]] type:@""];
+        }
     }
     if (n == 1 && !values && ([selector isEqualToString:@"isEqualToArray:"] || [selector isEqualToString:@"isEqual:"])) {
         String *own = [self ownEqual:of]; BOOL asks = NO; String *how = @"isEqualToArray:to:";
@@ -3478,6 +3512,55 @@
         if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
     }
 }
+/// The searches in arrays of an `id<Shape>`, of which the type is `any$Shape`, as methods of one of the types. `asks`: with `isEqual:`, which the protocol has.
+/// Who is asked, and in which order, is as in Foundation.
++ (String *)anyOnes:(String *)of in:(String *)type asks:(BOOL)asks places:(BOOL)places
+{
+    MutableString *s = [MutableString string]; String *here = [String stringWithFormat:@"%@ : Wyve$Object\n", type];
+    String *has = [String stringWithFormat:@"+ (BOOL)%@:(kept$%@ *)all has:(%@ *)one", of, of, of]; String *remove = [String stringWithFormat:@"+ (void)%@:(list$%@ *)all remove:(%@ *)one", of, of, of];
+    String *same = [String stringWithFormat:@"+ (BOOL)%@:(kept$%@ *)all same:(kept$%@ *)others", of, of, of]; String *all = [String stringWithFormat:@"+ (void)%@:(list$%@ *)all removeIn:(kept$%@ *)others", of, of, of];
+    String *index = [String stringWithFormat:@"+ (Wyve$Result_UInteger)%@:(kept$%@ *)all index:(%@ *)one", of, of, of];
+    [s appendFormat:@"@interface %@%@;\n%@;\n%@;\n%@;\n", here, has, remove, same, all]; if (places) { [s appendFormat:@"%@;\n", index]; } [s appendFormat:@"@end\n@implementation %@\n", type];
+    String *ask = asks ? @" || [one isEqual:x]" : @""; String *each = asks ? @" || [x isEqual:y]" : @"";
+    [s appendFormat:@"%@\n{\nif (one == nil) { return NO; }\nfor (%@ *x in all) { if (x == one%@) { return YES; } }\nreturn NO;\n}\n", has, of, ask];
+    [s appendFormat:@"%@\n{\nif (one == nil) { return; }\nfor (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1];\n", remove, of];
+    [s appendFormat:@"if ((x == one%@) && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n", ask];
+    [s appendFormat:@"%@\n{\nif (others == nil) { return NO; }\nif (all.count != others.count) { return NO; }\nfor (Wyve$UInteger i = 0; i < all.count; i++) {\nif (i >= others.count) { return NO; }\n", same];
+    [s appendFormat:@"%@ *x = all[i];\n%@ *y = others[i];\nif (!(x == y%@)) { return NO; }\n}\nreturn YES;\n}\n", of, of, each];
+    [s appendFormat:@"%@\n{\nif (others == nil) { return; }\nfor (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1]; BOOL gone = NO;\n", all, of];
+    [s appendFormat:@"for (%@ *y in others) { if (y == x%@) { gone = YES; break; } }\nif (gone && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n", of, each];
+    if (places) {
+        [s appendFormat:@"%@\n{\nif (one == nil) { return (Wyve$Result_UInteger){1}; }\nfor (Wyve$UInteger i = 0; i < all.count; i++) {\n%@ *x = all[i];\n", index, of];
+        [s appendFormat:@"if (x == one%@) { return (Wyve$Result_UInteger){0, i}; }\n}\nreturn (Wyve$Result_UInteger){1};\n}\n", ask];
+    }
+    [s appendString:@"@end\n"]; return s;
+}
+/// With these for each protocol of which there is an array, if one of its types has its own `isEqual:` or a place is asked for
+- (void)addAnyOnes
+{
+    Flat *p = self.program; MutableArray<String *> *every = [MutableArray array]; BOOL places = NO;
+    for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (![Rows isKeyed:r.a] && [Things isAny:of] && ![every containsObject:of]) { [every addObject:of]; } }
+    if (every.count == 0) { return; }
+    if ([p interfaceNamed:@"Wyve$Result_UInteger"]) { for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!places && [Heap mentions:@"indexOfObject:" in:m.body]) { places = YES; } } } }
+    for (String *of in every) {
+        String *protocol = [of substringFromIndex:4]; Named *own = nil; BOOL equal = NO; BOOL asks = [self asksEqual:protocol];
+        for (Named *c in p.heap) {
+            BOOL keeps = NO; for (Four k in p.keeps) { if ([k.a isEqualToString:c.name] && [k.b isEqualToString:protocol]) { keeps = YES; } } if (!keeps) { continue; }
+            for (Named *n in p.implementations) {
+                if (![n.name isEqualToString:c.name]) { continue; }
+                if (!own) { own = n; }
+                for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:@"isEqual:"]) { equal = YES; } }
+            }
+        }
+        // where the protocol does not ask for it, nobody knows whom to ask, and that is said
+        if (!own || (equal && !asks) || (!equal && !places)) { continue; }
+        [self join:[Heap anyOnes:of in:own.name asks:asks places:places] to:own]; if ([self failed]) { return; }
+        for (String *start in @[@"list$", @"kept$"]) {
+            String *t = [start stringByAppendingString:of]; BOOL there = NO; for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
+            if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
+        }
+    }
+}
 /// With these for each type of object that has its own `isEqual:`
 - (void)addEqualOnes
 {
@@ -3510,6 +3593,8 @@
     Flat *p = self.program; [self addEqualOnes];
     if ([self failed]) { return; }
     [self addPlaces];
+    if ([self failed]) { return; }
+    [self addAnyOnes];
     if ([self failed]) { return; }
     [self keepersFirst];
     for (Named *c in p.heap) { [self.kinds addObject:[Kind of:c]]; }

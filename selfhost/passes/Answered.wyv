@@ -26,6 +26,8 @@
 - (void)versions:(Sig *)s into:(MutableArray<Sig *> *)out;
 - (void)inPlace:(MutableArray<Sig *> *)sigs;
 - (void)openProtocols;
+- (void)findEqual:(String *)protocol;
+- (void)giveEqual:(Sig *)s of:(String *)protocol;
 - (BOOL)does:(String *)type keep:(String *)protocol;
 + (void)open:(Sig *)s;
 - (void)checkKeeps;
@@ -114,6 +116,7 @@
 - (void)openProtocols
 {
     Flat *f = self.program;
+    for (Four a in f.anys) { if ([self protocol:a.a]) { [self findEqual:a.a]; } }
     for (Named *q in f.protocols) {
         for (Sig *s in q.sigs) {
             if (![Answers isGeneral:s]) { continue; }
@@ -131,6 +134,36 @@
         }
     }
     for (Named *q in f.protocols) { for (Sig *s in q.sigs) { [Answers open:s]; } }
+    for (Named *q in f.protocols) { for (Sig *s in q.sigs) { if ([s.selector isEqualToString:@"isEqual:"] && s.params.count == 1 && [s.params[0].typeName hasPrefix:@"any$"]) { [self giveEqual:s of:q.name]; } } }
+}
+/// If a type of this protocol says of any other one whether it is equal, all can be asked, also where the protocol does not say so: the class of all objects does.
+- (void)findEqual:(String *)protocol
+{
+    Flat *f = self.program; Named *to = nil; Sig *found = nil;
+    for (Named *q in f.protocols) { if ([q.name isEqualToString:protocol]) { to = q; } } if (!to) { return; }
+    for (Sig *s in to.sigs) { if ([s.selector isEqualToString:@"isEqual:"]) { return; } }
+    for (Four k in f.keeps) { if ([k.b isEqualToString:protocol] && [f structNamed:k.a]) { return; } }
+    for (Named *n in f.implementations) {
+        if (![self does:n.name keep:protocol] || ![self heapNamed:n.name]) { continue; }
+        for (Method *m in n.methods) {
+            if (found || !m.sig.isMethod || ![m.sig.selector isEqualToString:@"isEqual:"] || m.sig.params.count != 1) { continue; }
+            String *t = m.sig.params[0].typeName; String *only = [Answers isAny:t] ? [Answers only:t] : @""; if ([only isEqualToString:protocol] || (only.length > 0 && [self does:protocol keep:only])) { found = m.sig; }
+        }
+    }
+    if (found) { [to.sigs addObject:[found copied]]; }
+}
+/// Every object can be asked `isEqual:`. One of a type that does not say what is equal is equal only to itself.
+- (void)giveEqual:(Sig *)s of:(String *)protocol
+{
+    Flat *f = self.program;
+    for (Named *c in f.heap) {
+        if (![self does:c.name keep:protocol]) { continue; }
+        Named *to = nil; BOOL has = NO;
+        for (Named *n in f.implementations) { if ([n.name isEqualToString:c.name]) { if (!to) { to = n; } for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:s.selector]) { has = YES; } } } }
+        Named *declared = [f interfaceNamed:c.name]; if (has || !to || !declared) { continue; }
+        Method *m = [[Method alloc] init]; m.sig = [s copied]; m.body = [MutableArray array]; [m.body addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Expr make:Equal of:[Ways variable:m.sig.params[0].name] and:[Ways variable:@"self"]]]];
+        [to.methods addObject:m]; if (![Answers like:s in:declared.sigs]) { [declared.sigs addObject:[s copied]]; }
+    }
 }
 /// Is there each protocol that something keeps, and can what keeps it be a value?
 - (void)checkKeeps
