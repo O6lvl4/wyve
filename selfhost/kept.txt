@@ -494,7 +494,7 @@ error: `@import` needs a `Package.wyv` in this folder or one above it, to say wh
 error: `-x` is no name of a library: without `lib` before it and without what comes after, as in `@link("sqlite3")`
   --> @/a.wyv:2
 //////// small.txt 165 3
-unsupported: passing `s` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `s` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:3
 //////// small.txt 166 1
 error: there is no @interface R that this could extend
@@ -11181,10 +11181,10 @@ error: `t` belongs to who called this: only its own `Thing *` can be filled
 //////// aimed-closed.txt 75 0
 //////// aimed-closed.txt 76 0
 //////// aimed-closed.txt 77 3
-unsupported: passing `p` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `p` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:25
 //////// aimed-closed.txt 78 3
-unsupported: passing `p` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `p` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:25
 //////// aimed-closed.txt 79 3
 unsupported: to get anything but a number, a string or a `CObject` from C is not implemented yet

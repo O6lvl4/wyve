@@ -142,6 +142,7 @@
     for (String *s in @[@"sleepForTimeInterval:", @"waitFor:", @"drop:", @"giveAt:string:", @"bytesAt:into:count:"]) { [all addObject:[@"Wyve$Async " stringByAppendingString:s]]; }
     for (String *t in @[@"Bool", @"Byte", @"Int32", @"UInt32", @"Int64", @"UInt64", @"Float", @"Double"]) {
         [all addObject:[String stringWithFormat:@"Wyve$Heap read%@:offset:", t]]; [all addObject:[String stringWithFormat:@"Wyve$Heap write%@:at:offset:", t]];
+        [all addObject:[String stringWithFormat:@"Wyve$Heap readOwn%@:offset:", t]]; [all addObject:[String stringWithFormat:@"Wyve$Heap writeOwn%@:at:offset:", t]];
         [all addObject:[String stringWithFormat:@"Wyve$Async give%@:at:", t]]; [all addObject:[String stringWithFormat:@"Wyve$Async take%@:of:", t]];
     }
     return [all copy];

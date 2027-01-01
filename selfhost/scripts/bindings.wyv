@@ -1,6 +1,6 @@
 // Holds `selfhost/Bindings.wyv` against programs of which it is known what each name means, and against every program that it is given:
 //
-//     wyvec run selfhost/scripts/bindings.wyv -- rattle/wyve/src/sources tests/*.wyv
+//     wyvec run selfhost/scripts/bindings.wyv -- selfhost/sources tests/*.wyv
 //
 // Of these each use has to be of a declaration that is in reach there, a name that is found nowhere may not be that of a variable of the method, and a second time the same comes out.
 // The folder is the one with the library's texts. Prints what is wrong, and then ends with 1.

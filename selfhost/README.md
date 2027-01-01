@@ -144,17 +144,17 @@ arrays so that nothing in its rounds can stop the program, and LLVM can do sever
 
 ## The whole way
 
-[`wyvec.wyv`](wyvec.wyv) goes from the files to the checked functions, and needs nothing from Rattle but the texts of the library in `rattle/wyve/src/sources`. [`Parsed.wyv`](Parsed.wyv) makes the
+[`wyvec.wyv`](wyvec.wyv) goes from the files to the checked functions, and needs nothing from Rattle but the texts of the library in `selfhost/sources`. [`Parsed.wyv`](Parsed.wyv) makes the
 program for the passes of what the parser gave, [`Chain.wyv`](Chain.wyv) runs them in their order, and [`Overall.wyv`](Overall.wyv) checks all methods of the program, and of the library's those that
 are called. As in Rattle it first reads only what the program names of the library, and all of it if there is a mistake.
 
 A method with an `@autoreleasepool` needs a name that no other method has: whoever calls one by that name counts as calling a pool, and may not do so in the condition of a loop.
 
     rattle/dump checked <file>…                   what comes of each function, or the mistakes
-    wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
+    wyvec selfhost/sources <file>…         the same, from `wyvec.wyv`
     rattle/dump said <file>…                      only what is wrong, as `wyvec check` prints it
-    wyvec rattle/wyve/src/sources --said <file>…  the same, by `Said.wyv`
-    wyvec rattle/wyve/src/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
+    wyvec selfhost/sources --said <file>…  the same, by `Said.wyv`
+    wyvec selfhost/sources --ir=mac-arm <file>     the text for LLVM, of which `clang` makes a program; also mac-x86, linux-arm, linux-x86
     ./functions funs dump wyvec                   holds them against each other as well
 
 With `--said` and `--ir` a program that asks `@available` is looked at for each CPU on which it differs: [`Machines.wyv`](Machines.wyv) says which these are, and whether a method does the same there. For that both versions go through [`Facts.wyv`](Facts.wyv), the first step of the optimizer. [`Rounds.wyv`](Rounds.wyv) is the rest of `opt.rt`, with `bits.rt`, and [`Spans.wyv`](Spans.wyv) is `range.rt`. `--ir` uses all of it, and [`Opening.wyv`](Opening.wyv), which is `opened` in `parallel.rt`. `scripts/last.wyv` holds each against Rattle, `Rounds.wyv` against `improved` in `opt.rt`.

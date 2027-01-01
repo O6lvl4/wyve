@@ -155,7 +155,7 @@ plain: no
 3
 $ # what fits 32 bits is divided there with vectors of 32 bytes, and on every other machine in 64: here the one takes the place of the other
 > export WYVE_CACHE=0; f="$REPO/tests/near_remainders"; wyvec build "$f.wyv" -o a.ll; grep -oE 'call i64 @wyve_near_[su]rem\(' a.ll | wc -l | tr -d ' '; if grep -qF '@wyve_near_srem_short(i64 %a' a.ll; then echo "0 wrong, enough of both"; exit; fi
-> sed -E 's/(define internal i64 @wyve_near_[su]rem)\(/\1_long(/; s/rem\(i64 /rem_short(i64 /g' a.ll > s.ll; cat "$REPO/rattle/wyve/src/sources/near_rem_short.ll" >> s.ll; clang -O1 -w "$f.c" -x ir s.ll -o s; ./s
+> sed -E 's/(define internal i64 @wyve_near_[su]rem)\(/\1_long(/; s/rem\(i64 /rem_short(i64 /g' a.ll > s.ll; cat "$REPO/selfhost/sources/near_rem_short.ll" >> s.ll; clang -O1 -w "$f.c" -x ir s.ll -o s; ./s
 8
 0 wrong, enough of both
 == arrays that are filled
@@ -587,15 +587,15 @@ plain: no
 0 wrong, enough of both
 3
 == doubles of places
-$ export WYVE_CACHE=0; for how in small under plain many pairs; do export WYVE_ASK=$how; f="$REPO/tests/places_as_doubles"; wyvec build "$f.wyv" -o a.ll; echo "$how: $(grep -c ' or i64 .*4841369599423283200' a.ll) in two steps, $(grep -cE 'uitofp|sitofp i64' a.ll) in one"
-> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || hew said; grep -o bit-exact said | wc -l | tr -d ' '; done
-small: 8 in two steps, 8 in one
+$ export WYVE_CACHE=0 WYVE_SCAN=masked; for how in small under plain many pairs; do export WYVE_ASK=$how; f="$REPO/tests/places_as_doubles"; wyvec build "$f.wyv" -o a.ll; echo "$how: $(grep -c ' or i64 .*4841369599423283200' a.ll) in two steps, $(grep -cE 'uitofp|sitofp i64' a.ll) in one"
+> wyvec lib "$f.wyv" -o s.o; clang -O1 -w "$f.c" s.o -lm -o s; ./s; WYVE_OWN=1 wyvec oracle "$f.wyv" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; done
+small: 9 in two steps, 8 in one
 0 wrong, enough
 3
-under: 8 in two steps, 8 in one
+under: 9 in two steps, 8 in one
 0 wrong, enough
 3
-plain: 8 in two steps, 8 in one
+plain: 9 in two steps, 8 in one
 0 wrong, enough
 3
 many: 0 in two steps, 16 in one
@@ -604,11 +604,55 @@ many: 0 in two steps, 16 in one
 pairs: 0 in two steps, 16 in one
 0 wrong, enough
 3
+== linux: doubles of places where AVX-512 is hidden
+$ # by its model the CPU has it, but the system says that it has not: that is so on some hosts
+> [ "$(uname -m)" = x86_64 ] || { echo 9; exit; }; WYVE_CACHE=0 WYVE_ASK=many WYVE_SCAN=steps wyvec build "$REPO/tests/places_as_doubles.wyv" -o a.ll; grep -c ' or i64 .*4841369599423283200' a.ll
+9
+== linux: why knows of doubles of places
+$ # it makes the same steps as the compiler does, also where AVX-512 is hidden
+> for how in small many; do WYVE_ASK=$how WYVE_SCAN=steps wyvec why "$REPO/tests/places_as_doubles.wyv" > said 2>&1; echo "$how: $(grep -c 'bug in wyvec' said) $(grep -c 'checks\? written' said | sed 's/^[1-9].*/some/')"; done
+small: 0 some
+many: 0 some
 == rows of four by four
 $ # the outer loops of at most four rounds are told to be written out, and clang has nothing to say about that
 > export WYVE_CACHE=0; f="$REPO/tests/small_nests.wyv"; for how in pairs small plain; do WYVE_ASK=$how wyvec build "$f" -o a.ll; echo "$how: $(grep -c 'llvm.loop.unroll.full' a.ll)"; done; WYVE_ASK= wyvec exe "$f" -o a && ./a; wyvec oracle "$f" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '
-pairs: 10
-small: 9
-plain: 9
+pairs: 5
+small: 5
+plain: 5
 0 wrong, 1504
 3
+== so many at a time
+$ # in a loop that goes on by so many, what it asked for is not asked again; the places that it did not ask for are
+> export WYVE_CACHE=0; f="$REPO/tests/strides.wyv"; wyvec exe "$f" -o a && ./a; wyvec oracle "$f" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '; wyvec why "$f" | grep -o 'line .*there'
+27 21895 1
+8
+3
+line 44: `xs[at + j]` is there
+line 51: `xs[at + 3]` is there
+line 57: `xs[(at + at) + 1]` is there
+line 64: `xs[at + 3]` is there
+line 71: `xs[at + 3]` is there
+line 77: `xs[at + k]` is there
+line 83: `xs[(xs.count - 1) - ((xs.count - 1) - (at + 3))]` is there
+== small methods of objects
+$ # LLVM puts a method that reads a property in the place of its call only where the caller has the same mark; numbers alone need none
+> export WYVE_CACHE=0; f="$REPO/tests/small_methods.wyv"; wyvec build "$f" -o a.ll; grep -cE '^define .*@(Callers|Counter)_.*null_pointer_is_valid' a.ll; grep -cE '^define .*@Callers_plain.*null_pointer_is_valid' a.ll
+> clang -O3 -Wno-override-module -c a.ll -o a.o -Rpass-missed=inline 2>&1 | grep -c 'nullptr definitions'; wyvec exe "$f" -o a && ./a; { ./a none >said; } 2>/dev/null; [ $? = 0 ] || echo stopped; cat said
+5
+0
+0
+9 198 0 6
+stopped
+9 198 0 6
+== numbers of objects in loops
+$ # a loop that fills an array keeps the number in a register: LLVM knows that no array has it. Nothing is said of what a list holds
+> export WYVE_CACHE=0; f="$REPO/tests/own_numbers.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -A6 'define.*Heap_readOwnInt32' a.ll | grep -c 'tbaa.*a number of an object'; grep -A6 'define.*Heap_readInt32' a.ll | grep -c tbaa; sed -n '/^define.*@Fill_add/,/^}/p' a.ll | grep -c 'wyve_pool_stretch(.*tbaa'
+1 99 1669077128 1000
+559 40 2
+0 40 40
+80 136 10.0 0
+196 216 40 38
+5000 3397 2158904668 6000
+1
+0
+1
