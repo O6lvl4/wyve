@@ -1,0 +1,176 @@
+// Which declaration each use of a name means. A name alone does not say it: the `i` of one loop is not the `i` of the next, and `Visible` gives its places in
+// the list to others when a scope ends. Here each declaration of a method has a number that no other one gets, in the order of the source.
+//
+// It works on what the parser made, before the passes, and changes nothing. `[Expr isSame:]` goes on comparing the shape of two expressions; whether their
+// names mean the same is asked here. No pass uses this yet.
+//
+// A place is a number, too: each statement has one, what a loop asks has the next, then come those of its body, and the end of a list has one as well. What is
+// put at the place of a statement stands in front of it. So a declaration is in reach from one place to another, with no gap.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Walk.wyv"
+#import "Scope.wyv"
+#import "Inside.wyv"
+
+/// A declaration. Its number is its index in `all`, and 1.
+@interface Binding : Struct
+@property String *name;
+@property UInteger line;
+/// The places where it is in reach, both included. A block inside may have a variable with the same name, which is meant there.
+@property UInteger from;
+@property UInteger to;
+@end
+
+/// A use of a name, and the number of the declaration it means. 0 is none in the method: a constant, a type, a function, or a field as `_n`.
+@interface NameUse : Struct
+@property String *name;
+@property UInteger binding;
+@property UInteger place;
+@property UInteger line;
+@end
+
+@interface Bindings : Object
+@property (strong) MutableArray<Binding> *all;
+@property (strong) MutableArray<NameUse> *uses;
+/// The line of each place; at the end of a list, that of the last statement in it
+@property (strong) MutableArray<UInteger> *lines;
+/// While this goes through the method: the numbers of what is in reach, the innermost last, and the place it is at
+@property (strong) MutableArray<UInteger> *open;
+@property UInteger here;
+- (instancetype)init;
++ (Bindings *)of:(Method *)m;
+/// Are there statements in it, and more of them for an `else` or for after each round? They have places even if there are none.
++ (BOOL)hasBody:(Stmt *)s;
++ (BOOL)hasOther:(Stmt *)s;
+/// The number of what `name` means at a place, or 0
+- (UInteger)meaning:(String *)name at:(UInteger)place;
+/// The names in `e` that come from outside of it, each once: not those that a block in it declares
++ (MutableArray<String *> *)names:(Expr *)e;
+/// Why `e`, which stands at the place `from`, would mean something else at `to`, or `@""`
+- (String *)refuses:(Expr *)e from:(UInteger)from to:(UInteger)to;
+/// All of it, a line for each declaration and each use
+- (String *)written;
+
+/// Does `name`, maybe with fields after it, stand for the variable `x`?
++ (BOOL)is:(String *)name of:(String *)x;
+/// It is in reach from the next place on.
+- (void)declare:(String *)name line:(UInteger)line;
+- (void)use:(String *)name line:(UInteger)line;
+/// Goes to the next place
+- (void)step:(UInteger)line;
+/// What was declared since `count` were open ends at this place.
+- (void)close:(UInteger)count;
+- (void)expression:(Expr *)e line:(UInteger)line said:(Array<Stmt *> *)said;
+- (void)statement:(Stmt *)s said:(Array<Stmt *> *)said;
+- (void)statements:(Array<Stmt *> *)body line:(UInteger)line said:(Array<Stmt *> *)said;
+@end
+
+@implementation Bindings
+- (instancetype)init
+{
+    self.all = [MutableArray array]; self.uses = [MutableArray array]; self.lines = [MutableArray array]; self.open = [MutableArray array];
+    return self;
+}
++ (Bindings *)of:(Method *)m
+{
+    Bindings *b = [[Bindings alloc] init];
+    if (m.sig.isMethod) { [b declare:@"self" line:m.sig.line]; }
+    for (Param *p in m.sig.params) { [b declare:p.name line:m.sig.line]; }
+    [b statements:m.body line:m.sig.line said:@[]]; [b close:0];
+    return b;
+}
++ (BOOL)hasBody:(Stmt *)s { return s.kind == IfStmt || s.kind == WhileStmt || s.kind == LoopStmt || s.kind == PoolStmt; }
++ (BOOL)hasOther:(Stmt *)s { return s.kind == IfStmt || s.kind == WhileStmt; }
++ (BOOL)is:(String *)name of:(String *)x { return [name hasPrefix:x] && (name.length == x.length || name[x.length] == '.'); }
+- (UInteger)meaning:(String *)name at:(UInteger)place
+{
+    for (UInteger n = self.all.count; n > 0; n--) { Binding b = self.all[n - 1]; if (b.from <= place && place <= b.to && [Bindings is:name of:b.name]) { return n; } }
+    return 0;
+}
++ (MutableArray<String *> *)names:(Expr *)e
+{
+    Bindings *b = [[Bindings alloc] init]; MutableArray<String *> *out = [MutableArray array];
+    [b step:0]; [b expression:e line:0 said:@[]];
+    for (NameUse u in b.uses) { if (u.binding == 0 && ![out containsObject:u.name]) { [out addObject:u.name]; } }
+    return out;
+}
+- (String *)refuses:(Expr *)e from:(UInteger)from to:(UInteger)to
+{
+    if (from >= self.lines.count || to >= self.lines.count) { return @"there is no such place in the method"; }
+    UInteger there = self.lines[to] & 0xffffffff;
+    for (String *x in [Bindings names:e]) {
+        UInteger was = [self meaning:x at:from]; UInteger now = [self meaning:x at:to];
+        if (was == now) { continue; }
+        String *what = was == 0 ? @"is no variable of this method" : [String stringWithFormat:@"is declared at line %zu", self.all[was - 1].line & 0xffffffff];
+        if (now == 0) { return [String stringWithFormat:@"`%@` %@, and is not in reach at line %zu", x, what, there]; }
+        return [String stringWithFormat:@"`%@` %@, and is another one at line %zu, declared at line %zu", x, what, there, self.all[now - 1].line & 0xffffffff];
+    }
+    return @"";
+}
+- (String *)written
+{
+    MutableString *out = [MutableString string]; UInteger n = 0;
+    for (Binding b in self.all) { n += 1; [out appendString:[String stringWithFormat:@"%zu %@ line %zu places %zu-%zu\n", n, b.name, b.line & 0xffffffff, b.from, b.to]]; }
+    for (NameUse u in self.uses) { [out appendString:[String stringWithFormat:@"%@ -> %zu line %zu place %zu\n", u.name, u.binding, u.line & 0xffffffff, u.place]]; }
+    return [out copy];
+}
+
+- (void)step:(UInteger)line { self.here = self.lines.count; [self.lines addObject:line]; }
+- (void)declare:(String *)name line:(UInteger)line
+{
+    [self.all addObject:(Binding){.name = name, .line = line, .from = self.lines.count, .to = self.lines.count}]; [self.open addObject:self.all.count];
+}
+- (void)close:(UInteger)count
+{
+    while (self.open.count > count) { UInteger n = self.open[self.open.count - 1]; self.all[n - 1].to = self.lines.count - 1; [self.open removeLastObject]; }
+}
+- (void)use:(String *)name line:(UInteger)line
+{
+    // `^f` calls a block. `#field` and the like are the compiler's own words, and `.again1` is a variable that the parser made.
+    String *x = [name hasPrefix:@"^"] ? [name substringFromIndex:1] : name;
+    if (![x hasPrefix:@"."]) { x = [Walk head:x]; }
+    if (x.length == 0 || [x hasPrefix:@"#"]) { return; }
+    UInteger found = 0;
+    for (UInteger i = self.open.count; i > 0; i--) { UInteger n = self.open[i - 1]; if ([Bindings is:x of:self.all[n - 1].name]) { found = n; break; } }
+    [self.uses addObject:(NameUse){.name = found > 0 ? self.all[found - 1].name : x, .binding = found, .place = self.here, .line = line}];
+}
+- (void)expression:(Expr *)e line:(UInteger)line said:(Array<Stmt *> *)said
+{
+    if (e.kind == VarExpr || e.kind == IndexExpr || e.kind == CallExpr) { [self use:e.name line:line]; }
+    for (Expr *p in e.parts) { [self expression:p line:line said:said]; }
+    if (e.kind != BlockExpr) { return; }
+    UInteger known = self.open.count; MutableArray<Stmt *> *body = [MutableArray array];
+    // what cannot be read is told of when the block is
+    if (![Inside read:e said:said into:body]) { return; }
+    UInteger was = self.here;
+    for (BlockParam p in e.params) { [self declare:p.name line:e.line]; }
+    [self statements:body line:e.line said:[Inside said:e or:said]]; [self close:known]; self.here = was;
+}
+- (void)statement:(Stmt *)s said:(Array<Stmt *> *)said
+{
+    [self step:s.line];
+    if (s.kind == LoopStmt) {
+        // what it goes through may be in the name: `.each.balls.b`, but not in `.each.b`
+        if ([s.name hasPrefix:@".each."]) { String *rest = [s.name substringFromIndex:6]; if ([rest containsString:@"."]) { [self use:rest line:s.line]; } }
+        UInteger known = self.open.count; [self declare:s.name line:s.line]; [self step:s.line];
+        for (Expr *e in s.exprs) { [self expression:e line:s.line said:said]; }
+        [self statements:s.body line:s.line said:said]; [self close:known];
+        return;
+    }
+    String *new = [Scope declaredBy:s];
+    if (new.length == 0) { [self use:s.name line:s.line]; }
+    // a variable is not there yet in what it begins with
+    for (Expr *e in s.exprs) { [self expression:e line:s.line said:said]; }
+    if ([Bindings hasBody:s]) { [self statements:s.body line:s.line said:said]; }
+    if ([Bindings hasOther:s]) { [self statements:s.other line:s.line said:said]; }
+    if (new.length > 0) { [self declare:new line:s.line]; }
+}
+- (void)statements:(Array<Stmt *> *)body line:(UInteger)line said:(Array<Stmt *> *)said
+{
+    UInteger known = self.open.count; UInteger last = line;
+    for (Stmt *s in body) { [self statement:s said:said]; last = s.line; }
+    [self step:last]; [self close:known];
+}
+@end

@@ -108,7 +108,7 @@ error: a string has no `+=`: `[s stringByAppendingString:t]` makes one of two
 == check 1 a.wyv
     b.d[@"a"] = 1.0;
 -- gives
-error: an `Dictionary<String *, double> *` does not change: `MutableDictionary<String *, double> *` is one that does
+error: a `Dictionary<String *, double> *` does not change: `MutableDictionary<String *, double> *` is one that does
   --> @/a.wyv:28
 == check 1 a.wyv
     b.n[@"a"] = @"text";

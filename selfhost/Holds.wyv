@@ -164,7 +164,7 @@
             if (e.kind == VarExpr) { e = [[Expr make:IndexExpr name:e.name] with:ways[used]]; } else { e = [[Expr send:@"#character:" to:e] with:ways[used]]; }
             used += 1;
         }
-        type = [p partOf:type field:parts[k]];
+        type = [Holds typed:parts[k] in:type of:p];
         if (type.length == 0) { return nil; }
         e = [Ways field:parts[k] of:e];
     }

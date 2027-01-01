@@ -1,0 +1,143 @@
+# structs as the values of a dictionary that an object has
+== begins
+typedef struct { int x; double y; } Spot;
+@interface Man : Struct
+@property String *name;
+@property int age;
+@property Spot at;
+- (int)twice;
+- (void)older;
+@end
+@implementation Man
+- (int)twice { return self.age * 2; }
+- (void)older { self.age += 1; }
+@end
+@interface Box : Object
+@property (strong) MutableDictionary<String *, Spot> *s;
+@property (strong) MutableDictionary<String *, Man> *m;
+@property (copy) Dictionary<String *, Man> *f;
+@end
+@implementation Box
+- (instancetype)init { self.s = [MutableDictionary dictionary]; self.m = [MutableDictionary dictionary]; return self; }
+@end
+int main(void)
+{
+    Box *b = [[Box alloc] init]; Box *c = [[Box alloc] init]; Man p; p.name = @"Ann"; p.age = 30; p.at = (Spot){1, 2.5};
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    b.s[@"a"] = (Spot){3, 4}; Spot t = b.s[@"a"]; Log(@"%d %.1f %zu", t.x, t.y, b.s.count);
+-- gives
+3 4.0 1
+== run 0 a.wyv
+    Spot t = b.s[@"no"]; Man q = b.m[@"no"]; Log(@"%d %d [%@]", t.x, q.age, q.name);
+-- gives
+0 0 []
+== run 0 a.wyv
+    b.s[@"a"] = (Spot){3, 4}; Log(@"%d %.1f %d", b.s[@"a"].x, b.s[@"a"].y, b.s[@"no"].x);
+-- gives
+3 4.0 0
+== run 0 a.wyv
+    b.m[@"a"] = p; Log(@"%@ %d %d [%@]", b.m[@"a"].name, b.m[@"a"].age, b.m[@"a"].at.x, b.m[@"no"].name);
+-- gives
+Ann 30 1 []
+== run 0 a.wyv
+    b.m[@"a"] = p; b.m[@"a"].age = 5; b.m[@"a"].name = @"Bob"; b.m[@"a"].at.x = 9; Man q = b.m[@"a"]; Log(@"%@ %d %d", q.name, q.age, q.at.x);
+-- gives
+Bob 5 9
+== run 0 a.wyv
+    b.m[@"a"] = p; b.m[@"a"].age += 5; Man q = b.m[@"a"]; Log(@"%d", q.age);
+-- gives
+35
+== run 0 a.wyv
+    b.m[@"a"] = p; Log(@"%d", [b.m[@"a"] twice]);
+-- gives
+60
+== run 0 a.wyv
+    b.m[@"a"] = p; [b.m[@"a"] older]; Man q = b.m[@"a"]; Log(@"%d", q.age);
+-- gives
+31
+== run 0 a.wyv
+    b.m[@"a"] = p; p.name = @"Cy"; b.m[@"b"] = p; for (String *k in b.m) { Man q = b.m[k]; Log(@"%@ %@", k, q.name); }
+-- gives
+a Ann
+b Cy
+== run 0 a.wyv
+    b.m[@"a"] = p; b.m[@"b"] = p; [b.m removeObjectForKey:@"a"]; for (String *k in b.m) { Man q = b.m[k]; Log(@"%@ %@", k, q.name); } Log(@"%zu", b.m.count);
+-- gives
+b Ann
+1
+== run 0 a.wyv
+    c.m = b.m; c.m[@"z"] = p; Log(@"%zu", b.m.count); c.m = [b.m mutableCopy]; [c.m removeAllObjects]; Log(@"%zu %zu", b.m.count, c.m.count);
+-- gives
+1
+1 0
+== run 0 a.wyv
+    MutableDictionary<String *, Man> *v = [MutableDictionary dictionary]; v[@"q"] = p; b.m = v; MutableDictionary<String *, Man> *w = [b.m mutableCopy]; w[@"r"] = p; Man q = b.m[@"q"]; Log(@"%zu %zu %@", b.m.count, w.count, q.name);
+-- gives
+1 2 Ann
+== run 0 a.wyv
+    b.f = @{@"a": p}; Man q = b.f[@"a"]; Log(@"%@ %zu", q.name, b.f.count);
+-- gives
+Ann 1
+== run 0 a.wyv
+    b.m[@"a"] = p; Array<Man> *all = b.m.allValues; Log(@"%@", all[0].name);
+-- gives
+Ann
+== run 0 a.wyv
+    [b.m setObject:p forKey:@"k"]; Man q = [b.m objectForKey:@"k"]; Log(@"%@", q.name);
+-- gives
+Ann
+== check 1 a.wyv
+    b.m[@"a"] = 3;
+-- gives
+error: the argument for `e` must be a `Man`: a variable, or an element of an array
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.m[@"a"] = (Spot){1, 2};
+-- gives
+error: `.c1` is a `Spot`, but `e` expects a `Man`
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.s[@"a"] += 1;
+-- gives
+error: a `Spot` has no `+=`
+  --> @/a.wyv:24
+== check 1 a.wyv
+    b.f[@"a"] = p;
+-- gives
+error: a `Dictionary<String *, Man> *` does not change: `MutableDictionary<String *, Man> *` is one that does
+  --> @/a.wyv:24
+== run 0 a.wyv
+    b.m[@"a"] = p; [b.m enumerateKeysAndObjectsUsingBlock:^(String *k, Man one, BOOL *stop) { Log(@"%@ %@", k, one.name); }];
+-- gives
+a Ann
+== check 1 a.wyv
+    b.m[@"a"].name += @"x";
+-- gives
+error: `name` is no number, and has no `+=`
+  --> @/a.wyv:24
+== run 0 a.wyv
+    b.m[@"n"].age += 2; Log(@"%zu %d [%@]", b.m.count, b.m[@"n"].age, b.m[@"n"].name); [b.m[@"o"] older]; Log(@"%zu", b.m.count);
+-- gives
+1 2 []
+2
+== check 1 a.wyv
+    b.m[@"n"].foo = 2;
+-- gives
+error: `Man` has no property `foo`
+  --> @/a.wyv:24
+== run 0 a.wyv
+    b.m[@"n"].at = (Spot){7, 8}; b.m[@"n"].at.y += 1; Log(@"%d %.1f", b.m[@"n"].at.x, b.m[@"n"].at.y);
+-- gives
+7 9.0
+== run 0 a.wyv
+    for (int i = 0; i < 3; i++) { [b.m[[String stringWithFormat:@"%d", i]] older]; b.m[[String stringWithFormat:@"%d", i]].age += i; } Log(@"%zu %d", b.m.count, b.m[@"2"].age);
+-- gives
+3 3
+== check 1 a.wyv
+    b.f[@"a"].age = 1;
+-- gives
+error: a `Dictionary<String *, Man> *` does not change: `MutableDictionary<String *, Man> *` is one that does
+  --> @/a.wyv:24

@@ -1,0 +1,87 @@
+// Sorts of arrays in structs and rows inside of a block, and an array of strings that a block passes on (#593)
+@interface B : Struct
+@property int k;
+@property double w;
+@end
+@implementation B
+@end
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *ss;
+@property MutableArray<B> *bs;
+@property int n;
+@end
+@implementation P
+@end
+@interface T
++ (void)own;
++ (void)own2;
++ (void)texts;
++ (void)balls;
++ (void)row_in;
++ (void)row_sort;
++ (void)copy;
++ (void)in_if;
++ (void)two_rows;
+@end
+@implementation T
++ (void)own
+{
+    void (^go)(void) = ^{ P p; [p.xs addObject:3]; [p.xs addObject:1]; [p.xs addObject:2]; [p.xs sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; Log(@"%d %d %d", p.xs[0], p.xs[1], p.xs[2]); }; go();
+}
++ (void)own2
+{
+    int d = 3; void (^go)(void) = ^{ P p; [p.xs addObject:3]; [p.xs addObject:1]; [p.xs addObject:2]; [p.xs sortUsingComparator:^ComparisonResult(int a, int b) { return a % d < b % d ? OrderedAscending : a % d > b % d ? OrderedDescending : OrderedSame; }]; [p.xs addObject:9]; [p.xs sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; Log(@"%d %d %lu", p.xs[0], p.xs[3], p.xs.count); }; go(); go();
+}
++ (void)texts
+{
+    void (^go)(void) = ^{ P p; [p.ss addObject:@"b"]; [p.ss addObject:@"a"]; [p.ss sortUsingComparator:^ComparisonResult(String *a, String *b) { return [a compare:b]; }]; Log(@"%@ %@", p.ss[0], p.ss[1]); }; go();
+}
++ (void)balls
+{
+    void (^go)(void) = ^{ P p; [p.bs addObject:(B){.k = 2, .w = 0.5}]; [p.bs addObject:(B){.k = 1, .w = 1.5}]; [p.bs sortUsingComparator:^ComparisonResult(B a, B b) { return a.k < b.k ? OrderedAscending : a.k > b.k ? OrderedDescending : OrderedSame; }]; Log(@"%d %.1f", p.bs[0].k, p.bs[0].w); }; go();
+}
++ (void)row_in
+{
+    void (^go)(int) = ^(int i) { MutableArray<P> *ps = [MutableArray array]; P p; [p.xs addObject:3]; [p.xs addObject:1]; [p.xs addObject:2]; [ps addObject:p]; [ps[i].xs sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; Log(@"%d %d", ps[0].xs[0], ps[0].xs[2]); }; go(0);
+}
++ (void)row_sort
+{
+    P p; [p.xs addObject:3]; [p.xs addObject:1]; [p.xs addObject:2]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; void (^go)(int) = ^(int i) { [ps[i].xs sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; }; go(0); Log(@"%d %d", ps[0].xs[0], ps[0].xs[2]);
+}
++ (void)copy
+{
+    P p; [p.xs addObject:3]; [p.xs addObject:1]; [p.xs addObject:2]; void (^go)(void) = ^{ MutableArray<int> *a = [p.xs mutableCopy]; [a sortUsingComparator:^ComparisonResult(int a, int b) { return a % 3 < b % 3 ? OrderedAscending : a % 3 > b % 3 ? OrderedDescending : OrderedSame; }]; [a addObject:4]; Log(@"%d %lu", a[0], a.count); }; go(); Log(@"%d", p.xs[0]);
+}
++ (void)in_if
+{
+    void (^go)(int) = ^(int k) { P p; [p.xs addObject:3]; [p.xs addObject:1]; [p.xs addObject:2]; if (k > 0) { [p.xs sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; } else { for (int j = 0; j < 2; j++) { [p.xs sortUsingComparator:^ComparisonResult(int a, int b) { return a % 3 < b % 3 ? OrderedAscending : a % 3 > b % 3 ? OrderedDescending : OrderedSame; }]; } } Log(@"%d", p.xs[0]); }; go(1); go(0);
+}
++ (void)two_rows
+{
+    void (^go)(void) = ^{ MutableArray<MutableArray<int> *> *g = [MutableArray array]; [g addObject:[@[@3, @1] mutableCopy]]; [g[0] sortUsingComparator:^ComparisonResult(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame; }]; Log(@"%d", g[0][0]); }; go();
+}
+@end
+@interface L : Struct
+@property int k;
+@end
+@implementation L
++ (BOOL)is:(int)e among:(Array<String *> *)names { return e < (int)names.count; }
++ (BOOL)any:(Array<int> *)xs is:(BOOL (^)(int))f { for (int x in xs) { if (f(x)) { return YES; } } return NO; }
+@end
+int main(void) {
+    Array<int> *xs = @[@5, @1];
+    Array<String *> *names = @[@"a", @"b"];
+    BOOL r = [L any:xs is:^BOOL(int e) { return [L is:e among:names]; }];
+    Log(@"%d", r);
+    [T own];
+    [T own2];
+    [T texts];
+    [T balls];
+    [T row_in];
+    [T row_sort];
+    [T copy];
+    [T in_if];
+    [T two_rows];
+    return 0;
+}
