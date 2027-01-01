@@ -228,7 +228,10 @@
     if (c.names.count != d.params.count || c.args.count != c.names.count || c.gives != d.gives || !d.isCallable) { return NO; }
     for (UInteger i = 0; i < c.names.count; i++) { if (![c.names[i] isEqualToString:d.params[i].name]) { return NO; } }
     if (c.hasResult) { if (d.gives == NoNumber || d.gives != c.result[0].type) { return NO; } }
-    if (c.hasArray) { if (!g) { return NO; } if (g.givesArray == NoNumber || g.givesArray != c.array[0].type) { return NO; } }
+    // of what is not written in Wyve only this one gives an array: a string of an object, where it is (`heap.ll`)
+    BOOL isText = !g && [c.symbol isEqualToString:@"Wyve$Heap_textAt_offset_"];
+    if (c.hasArray && isText) { if (c.array[0].type != ByteNumber) { return NO; } }
+    else if (c.hasArray) { if (!g) { return NO; } if (g.givesArray == NoNumber || g.givesArray != c.array[0].type) { return NO; } }
     if (c.takes.count > 0) { if (!g) { return NO; } if (g.hands.count == 0) { return NO; } }
     for (NamePair b in d.bounds) {
         String *n = lengths[[c passed:b.first]]; BOOL isAsked = NO;

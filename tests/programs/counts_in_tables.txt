@@ -1,0 +1,100 @@
+# counts of bytes, which are made in several tables
+== begins
+@interface Often
+/// One after the other, and from the last on: that is not done in tables
+@bounds(xs: n, counts: keys)
++ (void)slowly:(const Byte *)xs count:(UInteger)n by:(int)shift into:(UInteger *)counts keys:(UInteger)keys;
+@bounds(xs: n, counts: keys)
++ (void)all:(const Byte *)xs count:(UInteger)n into:(int *)counts keys:(UInteger)keys;
+@bounds(xs: n, counts: keys)
++ (void)eighths:(const Byte *)xs count:(UInteger)n into:(UInteger *)counts keys:(UInteger)keys;
+@bounds(xs: w * h, counts: keys)
++ (void)picture:(const Byte *)xs wide:(UInteger)w high:(UInteger)h into:(UInt32 *)counts keys:(UInteger)keys;
+@bounds(xs: n, counts: keys)
++ (int)last:(const Byte *)xs count:(UInteger)n into:(Int64 *)counts keys:(UInteger)keys;
+@end
+@implementation Often
++ (void)slowly:(const Byte *)xs count:(UInteger)n by:(int)shift into:(UInteger *)counts keys:(UInteger)keys
+{
+    for (UInteger i = n; i > 0; i--) { counts[xs[i - 1] >> shift] += 1; }
+}
++ (void)all:(const Byte *)xs count:(UInteger)n into:(int *)counts keys:(UInteger)keys { for (UInteger i = 0; i < n; i++) { counts[xs[i]] += 1; } }
++ (void)eighths:(const Byte *)xs count:(UInteger)n into:(UInteger *)counts keys:(UInteger)keys { for (int i = 0; i < n; i++) { counts[xs[i] >> 3]++; } }
++ (void)picture:(const Byte *)xs wide:(UInteger)w high:(UInteger)h into:(UInt32 *)counts keys:(UInteger)keys
+{
+    for (UInteger y = 0; y < h; y++) { for (UInteger x = 0; x < w; x++) { counts[xs[y * w + x] >> 4] += 1; } }
+}
++ (int)last:(const Byte *)xs count:(UInteger)n into:(Int64 *)counts keys:(UInteger)keys
+{
+    int k = -1;
+    for (UInteger i = 0; i < n; i++) { k = xs[i]; counts[k] += 1; }
+    return k;
+}
+@end
+== build 0 a.wyv
+// all of them are there, as there is no `main`
+-- gives
+in Often_all…: 1 = call i64 @wyve_packed_often0_int(
+in Often_eighths…: 1 = call i64 @wyve_packed_often3_ulong(
+in Often_picture…: 1+ call i64 @wyve_packed_often4_uint(
+in Often_last…: 1 = call i64 @wyve_packed_often0_long(
+in Often_slowly…: none wyve_packed_often
+== run 0 a.wyv
+int main(void)
+{
+    UInteger wrong = 0; UInt64 seed = 7; UInteger tried = 0;
+    for (UInteger n in @[0, 1, 63, 96, 97, 191, 192, 255, 256, 511, 513, 769, 1025, 2047, 2049, 4095, 4097, 65528, 65529, 70001, 140000]) {
+        for (int kind = 0; kind < 3; kind++) {
+            // in no order, in runs, and all alike
+            MutableArray<Byte> *xs = [MutableArray arrayWithLength:n]; int now = 200;
+            for (UInteger i = 0; i < n; i++) {
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                if (kind == 0 || (kind == 1 && (seed >> 8) % 7 == 0)) { now = (int)((seed >> 12) & 255); }
+                xs[i] = (Byte)now;
+            }
+            UInteger want[256]; [Often slowly:xs count:n by:0 into:want keys:256]; UInteger few[32]; [Often slowly:xs count:n by:3 into:few keys:32];
+            int a[256]; for (int k = 0; k < 256; k++) { a[k] = k - 100; } [Often all:xs count:n into:a keys:256];
+            UInteger b[32]; [Often eighths:xs count:n into:b keys:32]; Int64 c[256]; int last = [Often last:xs count:n into:c keys:256];
+            for (UInteger k = 0; k < 256; k++) { if (a[k] + 100 - (int)k != (int)want[k] || c[k] != (Int64)want[k]) { wrong += 1; } }
+            for (UInteger k = 0; k < 32; k++) { if (b[k] != few[k]) { wrong += 1; } }
+            if (last != (n > 0 ? (int)xs[n - 1] : -1)) { wrong += 1; }
+            UInteger w = 300; UInteger h = n / w; UInteger sum = 0; UInt32 d[16]; [Often picture:xs wide:w high:h into:d keys:16]; UInteger most[16]; [Often slowly:xs count:w * h by:4 into:most keys:16];
+            for (UInteger k = 0; k < 16; k++) { if (d[k] != (UInt32)most[k]) { wrong += 1; } sum += most[k]; }
+            if (sum != w * h) { wrong += 1; }
+            tried += 1;
+        }
+    }
+    Log(@"%zu kinds, %zu wrong", tried, wrong);
+    return 0;
+}
+-- gives
+63 kinds, 0 wrong
+== run 0 a.wyv
+int main(void)
+{
+    // as many as just fit
+    MutableArray<Byte> *xs = [MutableArray arrayWithLength:70000]; int counts[256]; counts[0] = INT_MAX - 70000;
+    [Often all:xs count:70000 into:counts keys:256]; Log(@"%d", INT_MAX - counts[0]);
+    return 0;
+}
+-- gives
+0
+== run stops a.wyv
+int main(void)
+{
+    MutableArray<Byte> *xs = [MutableArray arrayWithLength:70000]; int counts[256]; counts[0] = INT_MAX - 69999;
+    [Often all:xs count:70000 into:counts keys:256]; Log(@"%d", INT_MAX - counts[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void)
+{
+    // there is no place for 200
+    MutableArray<Byte> *xs = [MutableArray arrayWithLength:5000]; xs[4000] = 200; int counts[200];
+    [Often all:xs count:5000 into:counts keys:200]; Log(@"%d", counts[0]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks

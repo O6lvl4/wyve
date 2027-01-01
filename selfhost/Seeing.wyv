@@ -61,6 +61,8 @@
 /// The selectors that change a struct, also one in an array of an object; or any may
 @property (strong) MutableArray<String *> *changers;
 @property BOOL anyChanges;
+/// Are the strings of objects meant, too? What sets or changes one of them counts as well then.
+@property BOOL isForTexts;
 + (Seeing *)of:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs;
 - (instancetype)init;
 - (void)look:(Array<Named *> *)written;
@@ -95,6 +97,9 @@
 - (BOOL)givenOn:(String *)x of:(Element *)of depth:(UInteger)depth in:(Expr *)e;
 - (BOOL)sees:(String *)x of:(Element *)of depth:(UInteger)depth body:(Array<Stmt *> *)body;
 - (BOOL)does:(String *)of selector:(String *)s isMethod:(BOOL)isMethod see:(UInteger)k;
+/// May the method `s` see a string of an object where it is? It gives back a number at most, gets nothing that it could put it into, and sets no string.
+- (BOOL)onlyReads:(Sig *)s;
++ (Seeing *)texts:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs;
 @end
 @implementation Seeing
 - (instancetype)init
@@ -111,6 +116,19 @@
         for (Sig *m in n.sigs) { Owners *o = s.owners[m.selector]; if (!o) { o = [[Owners alloc] init]; s.owners[m.selector] = o; } [o.types addObject:n.name]; [o.sigs addObject:m]; }
     }
     return s;
+}
++ (Seeing *)texts:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs
+{
+    Seeing *s = [Seeing of:p kinds:kinds elements:elements sigs:sigs]; s.isForTexts = YES;
+    for (Kind *k in kinds) { for (Seat *a in k.seats) { if (a.holds == TextSeat) { s.strong[a.name] = k; } } }
+    return s;
+}
+- (BOOL)onlyReads:(Sig *)s
+{
+    if (self.noisy.count == 0 || !self.owners[s.selector] || self.noisy[[@"? " stringByAppendingString:s.selector]]) { return NO; }
+    if ((s.gift != NumberGiven && s.gift != NothingGiven) || ![s.contracts isNone]) { return NO; }
+    for (Param *p in s.params) { if (p.isPointer || [p.typeName hasPrefix:@"growing "]) { return NO; } }
+    return YES;
 }
 /// Is it a name for what changes an array or a dictionary, or a property?
 + (BOOL)isChanging:(String *)s
@@ -258,6 +276,7 @@
         BOOL sets = NO;
         if (s.length > 4 && [s hasPrefix:@"set"] && [s hasSuffix:@":"]) { sets = [self isStrong:[String stringWithFormat:@".%@%@", [[s substringFrom:3 length:1] lowercaseString], [s substringFrom:4 length:s.length - 5]]]; }
         if ([x hasPrefix:@"^"] || [x hasPrefix:@"Wyve$Task"] || [x hasPrefix:@"Wyve$Parallel"] || sets || [self givesToChange:e]) { is = YES; }
+        if (self.isForTexts && ([s hasPrefix:@"append"] || [s hasPrefix:@"delete"]) && [self isStrong:x]) { is = YES; }
         if ([Seeing isChanging:s]) { if ([self isStrong:x] || (isObject && ![s hasPrefix:@"add"] && ![s hasPrefix:@"insert"])) { is = YES; } }
     }
     if (e.kind == CallExpr && ([e.name containsString:@".lastObject"] || [e.name containsString:@".firstObject"])) { if (self.anyChanges || [self.changers containsObject:s]) { is = YES; } }
@@ -377,7 +396,7 @@
 {
     BOOL has = NO;
     for (Element *e in self.elements) { if ([e hasTexts]) { has = YES; } }
-    if (!has) { return; }
+    if (!has && !self.isForTexts) { return; }
     Owners *mark = [[Owners alloc] init]; MutableArray<Caller *> *all = [MutableArray array]; MutableDictionary<String *, Owners *> *here = [MutableDictionary dictionary];
     for (Named *n in written) {
         for (Method *m in n.methods) {

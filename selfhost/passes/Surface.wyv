@@ -539,6 +539,7 @@
     if (e.kind != CallExpr) { return @""; }
     if ([Braced isMade:e] || ([e.selector isEqualToString:@"new"] && e.parts.count == 0)) { return [self held:e.name]; }
     // a string that an object has: the library is not among the interfaces yet
+    if ([e.name isEqualToString:@"Wyve$Heap"] && [e.selector isEqualToString:@"textAt:offset:"]) { return @"Wyve$String"; }
     if ([e.name isEqualToString:@"Wyve$Objects"] && [@[@"stringAt:offset:", @"at:offset:from:length:", @"at:offset:after:"] containsObject:e.selector]) { return @"Wyve$String"; }
     // `[String stringWithFormat:…]`, by now
     if ([e.name isEqualToString:@"Wyve$Format"]) { return @"Wyve$String"; }
