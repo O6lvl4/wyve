@@ -1249,7 +1249,7 @@ $ wyvec bind zlib.h --link z --hold Deflater=z_stream,deflateEnd,deflate -o Zip.
 
 ```objc
 Deflater *z = [Deflater make];
-[z deflateInit:6 version:[Zip zlibVersion] streamSize:[Deflater size]];
+[z deflateInit:6 version:[Zlib zlibVersion] streamSize:[Deflater size]];
 int rc = [z deflate:Z_FINISH nextIn:input count:input.count nextOut:output count:output.count];
 UInteger made = output.count - (UInteger)[z availOut];
 ```
