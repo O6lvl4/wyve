@@ -231,9 +231,10 @@
     if (!s) { s = alike; }
     if (!s) { [self.program wrong:[String stringWithFormat:@"kernel `%@` has no contract surface: no matching declaration in @interface %@", d.selector, n.name] line:d.line note:@"" code:@"WVN001"]; return; }
     BOOL isSame = s.isMethod == d.isMethod && s.gift == d.gift && s.number == d.number && [s.how isEqualToString:d.how] && [s.of isEqualToString:d.of] && s.params.count == d.params.count;
+    // the library declares what a program hands it as a `UInt64`, and counts with its own 64 bits: see `readOwn:`
     for (UInteger i = 0; isSame && i < s.params.count; i++) {
-        Param *a = s.params[i]; Param *b = d.params[i];
-        isSame = [a.name isEqualToString:b.name] && a.number == b.number && [a.typeName isEqualToString:b.typeName] && a.isPointer == b.isPointer && a.isConst == b.isConst && a.noalias == b.noalias;
+        Param *a = s.params[i]; Param *b = d.params[i]; BOOL isWide = a.number == WideNumber && b.number == UInt64Number && [n.name hasPrefix:@"Wyve$"];
+        isSame = [a.name isEqualToString:b.name] && (a.number == b.number || isWide) && [a.typeName isEqualToString:b.typeName] && a.isPointer == b.isPointer && a.isConst == b.isConst && a.noalias == b.noalias;
     }
     if (!isSame) {
         [p wrong:[String stringWithFormat:@"signature of `%@` does not match its declaration in @interface %@", d.selector, n.name] line:d.line note:[@"declared at " stringByAppendingString:[Ready line:s.line]] code:@"WVN002"];
