@@ -5,7 +5,8 @@
 //     WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c wyvec exe a.wyv -o a && ./a
 //
 // - Each function of the heap tells `tests/watched_heap.c` what it is asked for, and that compares it with a book of its own.
-// - Strings and arrays are watched by clang's AddressSanitizer.
+// - The strings and arrays that objects have are from `malloc`, which clang's AddressSanitizer watches. Those in a pool are not watched yet: a pool is one large place for it, so
+//   it does not see where one of them ends.
 // - A function that is in more than one part has to be the same in all of them. If it is not, the program is not linked.
 //
 // `WATCHED_HUNGRY=1`: the heap looks for memory to give back at every new piece, and not first after 32 MB.
