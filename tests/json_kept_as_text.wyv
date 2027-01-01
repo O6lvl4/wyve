@@ -15,7 +15,7 @@
 + (void)case4;
 + (void)case5;
 + (void)packed;
-+ (void)inside;
++ (void)within;
 + (void)read;
 + (void)manyNumbers;
 + (void)texts;
@@ -72,7 +72,7 @@
     Log(@"%zu", a.count); String *t = [a stringWithOptions:JSONWritingPrettyPrinted | JSONWritingSortedKeys]; Log(@"%zu %@", t.length, [t substringToIndex:60]);
     for (int i = 0; i < 300; i++) { [a addValue:[Maker one:i]]; } Log(@"%zu %zu", a.count, [a JSONString].length);
 }
-+ (void)inside
++ (void)within
 {
     JSON *a = [JSON array]; for (int i = 0; i < 300; i++) { [a addValue:[Maker one:i]]; } JSON *o = [JSON object]; [o setValue:a forKey:@"all"]; [o setInteger:1 forKey:@"n"]; Log(@"%zu", [o JSONString].length);
     Result<JSON *> *r = [o valueForKeyPath:@"all"]; if (r.ok) { Result<JSON *> *e = [r.value valueAtIndex:299]; if (e.ok) { Log(@"%@", [e.value JSONString]); } }
@@ -105,7 +105,7 @@ int main(void)
     [Cases case4];
     [Cases case5];
     [Cases packed];
-    [Cases inside];
+    [Cases within];
     [Cases read];
     [Cases manyNumbers];
     [Cases texts];
