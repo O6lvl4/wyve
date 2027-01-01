@@ -1156,12 +1156,14 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (all.op == Most && e.kind == BinVal && e.type == IntNumber && e.op == Sub && [self isOrdered:e.parts[0] above:e.parts[1]]) {
         Val *p = [self calm:e.parts[0]], *q = [self calm:e.parts[1]];
         if (!p || !q) { return NO; }
-        Number l = Int64Number; String *far = [String stringWithFormat:@".far.%zu", self.names]; self.names += 1; self.notes += 1; Val *most = [Val var:l name:far];
-        // -1 says that there was none
-        [self.starts addObject:[Code set:l name:far to:[Swept number:l is:UINT64_MAX]]]; Val *d = [self named:IntNumber of:[Swept int:WrapSub of:p and:q]];
-        [self put:l name:far to:[Swept make:l op:Most of:most and:[Swept make:l op:BitAnd of:[Val from:IntNumber to:l of:d] and:[Swept number:l is:4294967295]]]];
-        Code *then = [Code set:IntNumber name:c.name to:[Swept int:Most of:[Swept whole:c.name] and:[Val from:l to:IntNumber of:most]]];
-        [self.ends addObject:[Swept when:[Val compare:l with:GreaterEqual of:most and:[Swept number:l is:0]] then:@[then] otherwise:@[]]];
+        // in 32 bits: a Neoverse took 1.24 to 1.35 times as long to compare 64
+        Number l = Int64Number, u = UInt32Number; UInteger n = self.names; self.names += 1; self.notes += 1;
+        String *far = [String stringWithFormat:@".far.%zu", n], *seen = [String stringWithFormat:@".seen.%zu", n]; Val *most = [Val var:u name:far];
+        [self.starts addObject:[Code set:u name:far to:[Swept number:u is:0]]]; [self.starts addObject:[Code set:IntNumber name:seen to:[Swept number:IntNumber is:0]]];
+        Val *d = [self named:IntNumber of:[Swept int:WrapSub of:p and:q]]; Val *bits = [Swept make:l op:BitAnd of:[Val from:IntNumber to:l of:d] and:[Swept number:l is:4294967295]];
+        [self put:u name:far to:[Swept make:u op:Most of:most and:[Val from:l to:u of:bits]]]; [self note:IntNumber name:seen with:[Swept number:IntNumber is:4294967295]];
+        Code *then = [Code set:IntNumber name:c.name to:[Swept int:Most of:[Swept whole:c.name] and:[Val from:u to:IntNumber of:most]]];
+        [self.ends addObject:[Swept when:[Val compare:IntNumber with:NotEqual of:[Swept whole:seen] and:[Swept number:IntNumber is:0]] then:@[then] otherwise:@[]]];
         return YES;
     }
     if (e.kind != BinVal || e.type != IntNumber || (e.op != Add && e.op != Sub) || e.parts[1].kind != LitVal) { return NO; }
