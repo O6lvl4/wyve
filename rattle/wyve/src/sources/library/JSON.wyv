@@ -60,10 +60,12 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // for an object with more than eight keys: where each is, and one more, by its hash. Others have none.
 @property (strong) MutableArray<int> *slots;
 @property (strong) JSONWhole *whole;
-// An array of more than 64 values that nobody else has, nor anything in them, keeps them as text: `[` and the values in `letters`, without the last `]`. `many` is how many
-// they are. `isPlain` if somebody may have one of them, or has asked for one: then it has `elements` as any other.
+// An array or object that the compiler saw to be only filled and written keeps what it has as text: `[` or `{` and the values in `letters`, without the last `]` or `}`. `many`
+// is how many they are, and `deep` how many arrays and objects are in each other there. The keys of an object are at most eight, and for each there are 16 bits of its hash, in `number` and here.
+// With none there are no `letters` yet.
 @property UInteger many;
-@property BOOL isPlain;
+@property int deep;
+@property UInt64 hashes;
 // see `part`: the one that was given to somebody already
 @property (strong) JSON *given;
 @end
@@ -78,17 +80,21 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // An array or an object that was read and not asked yet has no more than the `number` that it has in the whole text. `inside` is
 // one for all of these, and has the `whole`. `open` makes what is in it.
 @property BOOL isLater;
-// An array that has its values as text, see `many`
+// It has what is in it as text, see `many`
 @property BOOL isPacked;
 // It was in an array or object when somebody asked for it, and so a variable may have it still
 @property BOOL isShared;
 - (void)open;
-// The compiler calls this in place of `addValue:` where no variable has the value any more, nor anything in it. How many arrays and objects have it is asked here.
+// The compiler calls these in place of `array` and `object`
++ (JSON *)newArray;
++ (JSON *)newObject;
+// The compiler calls these in place of `addValue:` and `setValue:forKey:` where no variable has the value any more, nor anything in it. How many arrays and objects have it is asked here.
 - (BOOL)addSole:(JSON *)value;
+- (BOOL)setSole:(JSON *)value forKey:(String *)key;
 // The compiler calls this behind the last use of a variable that nobody else can have this from. What is large goes back right away, and not at the end of a pool.
 - (void)letGo;
-// NO if somebody else has it: nothing is added then
-- (BOOL)pack:(JSON *)value owners:(UInt32)owners;
+// Adds it to the text. NO if somebody else has it, or the text cannot have it: nothing is added then
+- (BOOL)pack:(JSON *)value key:(String *)key;
 - (void)unpack;
 // The lower half of `number`. If a part of one that is later was given to somebody already, it has an `inside` of its own with that in `given`,
 // and the upper half is the number of that and one more: it has to be the same one later.
@@ -107,6 +113,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 + (JSON *)null;
 + (JSON *)array;
 + (JSON *)object;
++ (JSON *)newOf:(JSONType)type;
 + (JSON *)valueWithString:(String *)s;
 + (JSON *)valueWithInteger:(Integer)n;
 + (JSON *)valueWithDouble:(double)x;
@@ -188,9 +195,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @end
 
 @interface Wyve$JSONWriter
-// `owners`: how many arrays and objects have `v`, where all in it has to be here only. NO if anything in it is not, or cannot be read again as it was: then a part of it may be in `out`.
-// `0xFFFFFFFF` if that does not matter, and then it is always YES.
-+ (BOOL)write:(JSON *)v options:(int)options owners:(UInt32)owners depth:(UInteger)depth into:(JSONContents *)out;
+// How many arrays and objects are in each other there. `sole`: -1 if somebody else has `v` or anything in it, or it cannot be read again as it was: then a part of it may be in `out`.
+// No array or object has `v` itself then, but each in it is in one.
++ (int)write:(JSON *)v options:(int)options sole:(BOOL)sole depth:(UInteger)depth into:(JSONContents *)out;
 // an object, by the order of its keys
 + (void)sorted:(JSON *)v options:(int)options depth:(UInteger)depth into:(JSONContents *)out;
 + (void)line:(UInteger)depth into:(JSONContents *)out;
@@ -268,6 +275,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 + (JSON *)null { JSON *v = [[JSON alloc] init]; v.type = JSONTypeNull; v.text = @""; return v; }
 + (JSON *)array { JSON *v = [JSON null]; v.type = JSONTypeArray; JSONContents *in = [[JSONContents alloc] init]; in.elements = [MutableArray array]; v.inside = in; return v; }
 + (JSON *)object { JSON *v = [JSON null]; v.type = JSONTypeObject; JSONContents *in = [[JSONContents alloc] init]; in.elements = [MutableArray arrayWithCapacity:8]; in.letters = [MutableArray arrayWithCapacity:32]; v.inside = in; return v; }
++ (JSON *)newOf:(JSONType)type { JSON *v = [JSON null]; v.type = type; v.isPacked = YES; v.inside = [[JSONContents alloc] init]; return v; }
++ (JSON *)newArray { return [JSON newOf:JSONTypeArray]; }
++ (JSON *)newObject { return [JSON newOf:JSONTypeObject]; }
 + (JSON *)valueWithString:(String *)s { JSON *v = [[JSON alloc] init]; v.type = JSONTypeString; v.text = s; return v; }
 + (JSON *)valueWithInteger:(Integer)n { JSON *v = [[JSON alloc] init]; v.type = JSONTypeNumber; Int64 m = (Int64)n; if (m > -1000000000000000000 && m < 1000000000000000000) { v.truth = m < 0; v.number = (UInt64)(m < 0 ? -m : m); } else { v.text = [String stringWithFormat:@"%zd", n]; } return v; }
 + (BOOL)isWhole:(String *)s from:(UInteger)a to:(UInteger)b
@@ -366,7 +376,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 }
 - (Result<BOOL> *)asBool { if (self.type != JSONTypeBool) { return [Result error:WrongType]; } return [Result value:self.truth]; }
 - (UInteger)count { if (_isPacked) { return _inside.many; } if (self.isLater && self.type == JSONTypeArray) { return [self.inside.whole many:[self part]]; } [self open]; return self.type == JSONTypeArray || self.type == JSONTypeObject ? self.inside.elements.count : 0; }
-- (Array<JSON *> *)allValues { [self open]; MutableArray<JSON *> *all = [MutableArray array]; _inside.isPlain = YES; for (UInteger i = 0; i < [self count]; i++) { JSON *one = _inside.elements[i]; one.isShared = YES; [all addObject:one]; } return all; }
+- (Array<JSON *> *)allValues { [self open]; MutableArray<JSON *> *all = [MutableArray array]; for (UInteger i = 0; i < [self count]; i++) { JSON *one = _inside.elements[i]; one.isShared = YES; [all addObject:one]; } return all; }
 - (Array<String *> *)allKeys
 {
     MutableArray<String *> *all = [MutableArray array]; if (self.type != JSONTypeObject) { return all; }
@@ -385,7 +395,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (self.type != JSONTypeArray) { return [Result error:WrongType]; }
     [self open];
     if (i >= self.inside.elements.count) { return [Result error:NotFound]; }
-    _inside.isPlain = YES; JSON *one = _inside.elements[i]; one.isShared = YES; return [Result value:one];
+    JSON *one = _inside.elements[i]; one.isShared = YES; return [Result value:one];
 }
 // Where `key` is among the names, or their count. Up to eight are looked at one after the other.
 // whether the key that begins there in its own text is this part of `s`
@@ -551,38 +561,41 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     Result<JSON *> *r = [self valueForKey:key]; if (!r.ok) { return [Result error:r.error]; } return [r.value asBool];
 }
 - (Result<double> *)doubleForKey:(String *)key { Result<JSON *> *r = [self valueForKey:key]; if (!r.ok) { return [Result error:r.error]; } return [r.value asDouble]; }
-- (BOOL)addValue:(JSON *)value { if (self.type != JSONTypeArray) { return NO; } [self open]; _inside.isPlain = YES; [self.inside.elements addObject:value]; return YES; }
-- (BOOL)addSole:(JSON *)value
-{
-    if (self.type != JSONTypeArray) { return NO; }
-    if (_isLater || _inside.isPlain) { return [self addValue:value]; }
-    if (!_isPacked) {
-        // a small one is as it always was
-        [_inside.elements addObject:value]; UInteger n = _inside.elements.count; if (n < 64) { return YES; }
-        _inside.letters = [MutableArray arrayWithCapacity:4096]; [_inside.letters addObject:'[']; _inside.many = 0;
-        for (UInteger i = 0; i < n; i++) { if (![self pack:_inside.elements[i] owners:1]) { _inside.letters = nil; _inside.many = 0; _inside.isPlain = YES; return YES; } }
-        _inside.elements = [MutableArray array]; self.isPacked = YES; return YES;
-    }
-    if (_inside.letters.count > 1000000000 || ![self pack:value owners:0]) { return [self addValue:value]; }
-    return YES;
-}
+- (BOOL)addValue:(JSON *)value { if (self.type != JSONTypeArray) { return NO; } [self open]; [self.inside.elements addObject:value]; return YES; }
+- (BOOL)addSole:(JSON *)value { return (_isPacked && self.type == JSONTypeArray && [self pack:value key:@""]) || [self addValue:value]; }
+- (BOOL)setSole:(JSON *)value forKey:(String *)key { return (_isPacked && self.type == JSONTypeObject && [self pack:value key:key]) || [self setValue:value forKey:key]; }
 - (void)letGo
 {
-    if (!_isPacked || _isShared || ([self Wyve$owners] & 0x7FFFFFFF) != 0) { return; }
-    [_inside.letters Wyve$empty]; _inside.many = 0; self.isPacked = NO;
+    if (!_isPacked || _isShared || _inside.many == 0 || ([self Wyve$owners] & 0x7FFFFFFF) != 0) { return; }
+    [_inside.letters Wyve$empty]; _inside.many = 0; _inside.letters = nil;
 }
-- (BOOL)pack:(JSON *)value owners:(UInt32)owners
+- (BOOL)pack:(JSON *)value key:(String *)key
 {
-    UInteger before = _inside.letters.count; if (_inside.many > 0) { [_inside.letters addObject:',']; }
-    if (![Wyve$JSONWriter write:value options:0 owners:owners depth:0 into:_inside]) { while (_inside.letters.count > before) { [_inside.letters removeLastObject]; } return NO; }
-    _inside.many += 1; return YES;
+    BOOL isObject = self.type == JSONTypeObject; UInteger many = _inside.many; UInt64 mark = 0;
+    if (isObject) {
+        if (many >= 8) { return NO; }
+        // another key with the same hash may be the same key: that is left to `setValue:forKey:`
+        mark = (UInt64)([JSON hash:key] & 0x7FFF) + 1; UInt64 first = _number; UInt64 more = _inside.hashes;
+        while (first != 0 || more != 0) { if ((first & 0xFFFF) == mark || (more & 0xFFFF) == mark) { return NO; } first = first >> 16; more = more >> 16; }
+    }
+    if (many == 0) { _inside.letters = [MutableArray arrayWithCapacity:64]; }
+    UInteger before = _inside.letters.count; if (before > 1000000000) { return NO; }
+    [_inside.letters addObject:many > 0 ? ',' : isObject ? '{' : '[']; BOOL isFine = YES;
+    if (isObject) { isFine = [Wyve$JSONWriter quote:key into:_inside]; [_inside.letters addObject:':']; }
+    int deep = isFine ? [Wyve$JSONWriter write:value options:0 sole:YES depth:0 into:_inside] : -1;
+    // no deeper than what can be read again
+    if (deep < 0 || deep > 64) { while (_inside.letters.count > before) { [_inside.letters removeLastObject]; } return NO; }
+    if (isObject) { if (many < 4) { _number = _number | mark << (16 * many); } else { _inside.hashes = _inside.hashes | mark << (16 * (many - 4)); } }
+    if (deep > _inside.deep) { _inside.deep = deep; } _inside.many = many + 1; return YES;
 }
 // As if it had been read
 - (void)unpack
 {
-    [_inside.letters addObject:']']; String *text = [_inside.letters Wyve$text]; self.isPacked = NO; _inside.letters = nil; _inside.many = 0; _inside.isPlain = YES;
+    self.isPacked = NO; self.number = 0;
+    if (_inside.many == 0) { _inside.elements = [MutableArray arrayWithCapacity:8]; if (self.type == JSONTypeObject) { _inside.letters = [MutableArray arrayWithCapacity:32]; } return; }
+    [_inside.letters addObject:self.type == JSONTypeObject ? '}' : ']']; String *text = [_inside.letters Wyve$text]; _inside.letters = nil;
     // what was written here can be read
-    Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return; } JSON *all = r.value; [all open]; _inside.elements = all.inside.elements;
+    Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return; } JSON *all = r.value; [all open]; self.inside = all.inside; self.number = all.number; self.text = all.text;
 }
 - (BOOL)setValue:(JSON *)value forKey:(String *)key
 {
@@ -593,10 +606,10 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (self.inside.slots != nil) { if (self.inside.slots.count >= 2 * _inside.elements.count) { [self note:i]; } }
     return YES;
 }
-- (BOOL)setString:(String *)s forKey:(String *)key { return [self setValue:[JSON valueWithString:s] forKey:key]; }
-- (BOOL)setInteger:(Integer)n forKey:(String *)key { return [self setValue:[JSON valueWithInteger:n] forKey:key]; }
-- (BOOL)setDouble:(double)x forKey:(String *)key { return [self setValue:[JSON valueWithDouble:x] forKey:key]; }
-- (BOOL)setBool:(BOOL)b forKey:(String *)key { return [self setValue:[JSON valueWithBool:b] forKey:key]; }
+- (BOOL)setString:(String *)s forKey:(String *)key { return [self setSole:[JSON valueWithString:s] forKey:key]; }
+- (BOOL)setInteger:(Integer)n forKey:(String *)key { return [self setSole:[JSON valueWithInteger:n] forKey:key]; }
+- (BOOL)setDouble:(double)x forKey:(String *)key { return [self setSole:[JSON valueWithDouble:x] forKey:key]; }
+- (BOOL)setBool:(BOOL)b forKey:(String *)key { return [self setSole:[JSON valueWithBool:b] forKey:key]; }
 - (BOOL)removeValueForKey:(String *)key
 {
     if (self.type != JSONTypeObject) { return NO; }
@@ -611,8 +624,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (String *)JSONString { return [self stringWithOptions:0]; }
 - (String *)stringWithOptions:(int)options
 {
-    if (_isPacked && options == 0) { [_inside.letters addObject:']']; String *all = [_inside.letters Wyve$text]; [_inside.letters removeLastObject]; return all; }
-    JSONContents *out = [[JSONContents alloc] init]; out.letters = [MutableArray array]; [Wyve$JSONWriter write:self options:options owners:(UInt32)0xFFFFFFFF depth:0 into:out]; return [out.letters Wyve$text];
+    if (_isPacked && options == 0 && _inside.many > 0) { [_inside.letters addObject:self.type == JSONTypeObject ? '}' : ']']; String *all = [_inside.letters Wyve$text]; [_inside.letters removeLastObject]; return all; }
+    JSONContents *out = [[JSONContents alloc] init]; out.letters = [MutableArray array]; [Wyve$JSONWriter write:self options:options sole:NO depth:0 into:out]; return [out.letters Wyve$text];
 }
 @end
 
@@ -934,38 +947,36 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (i > 0) { [out.letters addObject:',']; }
         if (pretty) { [Wyve$JSONWriter line:depth + 1 into:out]; }
         [Wyve$JSONWriter quote:keys[i] into:out]; [out.letters addObject:':']; if (pretty) { [out.letters addObject:' ']; }
-        [Wyve$JSONWriter write:v.inside.elements[[v place:keys[i]]] options:options owners:(UInt32)0xFFFFFFFF depth:depth + 1 into:out];
+        [Wyve$JSONWriter write:v.inside.elements[[v place:keys[i]]] options:options sole:NO depth:depth + 1 into:out];
     }
     if (pretty) { [Wyve$JSONWriter line:depth into:out]; }
     [out.letters addObject:'}'];
 }
-+ (BOOL)write:(JSON *)v options:(int)options owners:(UInt32)owners depth:(UInteger)depth into:(JSONContents *)out
++ (int)write:(JSON *)v options:(int)options sole:(BOOL)sole depth:(UInteger)depth into:(JSONContents *)out
 {
-    BOOL sole = owners != (UInt32)0xFFFFFFFF;
-    // no deeper than what can be read again
-    if (sole && (v.isShared || v.isLater || v.isPacked || depth > 64 || ([v Wyve$owners] & 0x7FFFFFFF) != owners)) { return NO; }
-    if (v.type == JSONTypeString) { return [Wyve$JSONWriter quote:v.text into:out] || !sole; }
-    if (v.type == JSONTypeNumber) { if (v.text.length > 0) { [out.letters Wyve$append:v.text]; } else { if (v.truth) { [out.letters addObject:'-']; } [Wyve$JSONWriter number:v.number into:out]; } return YES; }
-    if (v.type == JSONTypeNull) { [out.letters Wyve$append:@"null"]; return YES; }
-    if (v.type == JSONTypeBool) { [out.letters Wyve$append:v.truth ? @"true" : @"false"]; return YES; }
-    if (v.isPacked && options == 0) { [out.letters Wyve$append:[v.inside.letters Wyve$text]]; [out.letters addObject:']']; return YES; }
+    if (sole && (v.isShared || v.isLater || depth > 64 || ([v Wyve$owners] & 0x7FFFFFFF) != (depth > 0 ? 1 : 0))) { return -1; }
+    if (v.type == JSONTypeString) { return [Wyve$JSONWriter quote:v.text into:out] || !sole ? 0 : -1; }
+    if (v.type == JSONTypeNumber) { if (v.text.length > 0) { [out.letters Wyve$append:v.text]; } else { if (v.truth) { [out.letters addObject:'-']; } [Wyve$JSONWriter number:v.number into:out]; } return 0; }
+    if (v.type == JSONTypeNull) { [out.letters Wyve$append:@"null"]; return 0; }
+    if (v.type == JSONTypeBool) { [out.letters Wyve$append:v.truth ? @"true" : @"false"]; return 0; }
+    if (v.isPacked && options == 0 && v.inside.many > 0) { [out.letters Wyve$append:[v.inside.letters Wyve$text]]; [out.letters addObject:v.type == JSONTypeObject ? '}' : ']']; return v.inside.deep + 1; }
     [v open]; BOOL isObject = v.type == JSONTypeObject; UInteger n = v.inside.elements.count;
     // what is no UTF-8 would not be the same again, and a key may be
-    if (sole && isObject) { if (v.text.length > 0) { return NO; } for (UInteger i = 0; i < v.inside.letters.count; i++) { if (v.inside.letters[i] >= 0x80) { return NO; } } }
-    if (n == 0) { [out.letters Wyve$append:isObject ? @"{}" : @"[]"]; return YES; }
+    if (sole && isObject) { if (v.text.length > 0) { return -1; } for (UInteger i = 0; i < v.inside.letters.count; i++) { if (v.inside.letters[i] >= 0x80) { return -1; } } }
+    if (n == 0) { [out.letters Wyve$append:isObject ? @"{}" : @"[]"]; return 1; }
     // one that is in itself would never end
-    if (depth >= 1024) { [out.letters Wyve$append:@"null"]; return YES; }
+    if (depth >= 1024) { [out.letters Wyve$append:@"null"]; return 0; }
     BOOL pretty = (options & JSONWritingPrettyPrinted) != 0;
     // only these need a list of the keys
-    if (isObject && (options & JSONWritingSortedKeys) != 0) { [Wyve$JSONWriter sorted:v options:options depth:depth into:out]; return YES; }
+    if (isObject && (options & JSONWritingSortedKeys) != 0) { [Wyve$JSONWriter sorted:v options:options depth:depth into:out]; return 1; }
     [out.letters addObject:isObject ? '{' : '['];
-    for (UInteger i = 0; i < n; i++) {
+    int deep = 0; for (UInteger i = 0; i < n; i++) {
         if (i > 0) { [out.letters addObject:',']; }
         if (pretty) { [Wyve$JSONWriter line:depth + 1 into:out]; }
         if (isObject) { [v writeKey:i into:out]; [out.letters addObject:':']; if (pretty) { [out.letters addObject:' ']; } }
-        if (![Wyve$JSONWriter write:v.inside.elements[i] options:options owners:sole ? 1 : (UInt32)0xFFFFFFFF depth:depth + 1 into:out]) { return NO; }
+        int below = [Wyve$JSONWriter write:v.inside.elements[i] options:options sole:sole depth:depth + 1 into:out]; if (below < 0) { return -1; } if (below > deep) { deep = below; }
     }
     if (pretty) { [Wyve$JSONWriter line:depth into:out]; }
-    [out.letters addObject:isObject ? '}' : ']']; return YES;
+    [out.letters addObject:isObject ? '}' : ']']; return deep + 1;
 }
 @end
