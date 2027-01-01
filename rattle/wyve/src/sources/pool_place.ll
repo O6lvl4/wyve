@@ -27,22 +27,32 @@ entry:
   %first = load ptr, ptr %newest
   br label %each
 each:
-  %p = load ptr, ptr %l
+  %link = phi ptr [ %l, %entry ], [ %p, %outside ], [ %link, %free ]
+  %p = load ptr, ptr %link
   %none = icmp eq ptr %p, null
   br i1 %none, label %done, label %ask
 ask:
   %p.chunk = getelementptr %wyve.place, ptr %p, i64 0, i32 2
+  %p.pos = getelementptr %wyve.place, ptr %p, i64 0, i32 3
   %c = load ptr, ptr %p.chunk
+  %pos = load ptr, ptr %p.pos
+  %goes = icmp eq ptr %pos, null
+  br i1 %goes, label %outside, label %stays
+outside:
+  ; its array belongs to a pool further outside, as if it had been made there just before this one opened
+  %just = getelementptr i8, ptr %cur, i64 -1
+  store ptr %just, ptr %p.pos
+  store ptr %chunk, ptr %p.chunk
+  br label %each
+stays:
   %same = icmp eq ptr %c, %chunk
   br i1 %same, label %here, label %look
 here:
-  %p.pos = getelementptr %wyve.place, ptr %p, i64 0, i32 3
-  %pos = load ptr, ptr %p.pos
   %inside = icmp uge ptr %pos, %cur
   br i1 %inside, label %free, label %done
 look:
   ; in a chunk that came after the mark, or in one before it?
-  %q = phi ptr [ %first, %ask ], [ %before, %next ]
+  %q = phi ptr [ %first, %stays ], [ %before, %next ]
   %at = icmp eq ptr %q, %chunk
   br i1 %at, label %done, label %is
 is:
@@ -54,11 +64,35 @@ next:
   br i1 %end, label %done, label %look
 free:
   %more = load ptr, ptr %p
-  store ptr %more, ptr %l
+  store ptr %more, ptr %link
   call void @wyve_pool_place_back(ptr %p)
   br label %each
 done:
   ret void
+}
+
+; An array from outside that got its place in the pool that is about to close: the place stays, and nothing is copied. NO if it has none.
+define weak_odr hidden i1 @wyve_pool_place_out(ptr %now) nounwind noinline cold {
+entry:
+  %l = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool_places)
+  br label %each
+each:
+  %link = phi ptr [ %l, %entry ], [ %p, %other ]
+  %p = load ptr, ptr %link
+  %none = icmp eq ptr %p, null
+  br i1 %none, label %no, label %is
+is:
+  %a = getelementptr i8, ptr %p, i64 64
+  %it = icmp eq ptr %a, %now
+  br i1 %it, label %yes, label %other
+other:
+  br label %each
+yes:
+  %p.pos = getelementptr %wyve.place, ptr %p, i64 0, i32 3
+  store ptr null, ptr %p.pos
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; where the array goes that has to have `up` bytes, or null if there is no such place
@@ -89,6 +123,7 @@ fits:
 stay:
   %u = getelementptr %wyve.place, ptr %p, i64 0, i32 4
   store i64 %up, ptr %u
+  call void @wyve_pool_place_large(ptr %p, i64 %had, i64 %up)
   ret ptr %from
 new:
   %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
@@ -117,6 +152,7 @@ made:
   store ptr %head, ptr %n
   %n.used = getelementptr %wyve.place, ptr %n, i64 0, i32 4
   store i64 %up, ptr %n.used
+  call void @wyve_pool_place_large(ptr %n, i64 %had, i64 %up)
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
   %chunk = load ptr, ptr %newest
   %n.chunk = getelementptr %wyve.place, ptr %n, i64 0, i32 2
@@ -132,6 +168,19 @@ made:
 no:
   ret ptr null
 }
+; From 4 MB on Linux may give 2 MB at a time, which it is asked for less often. With less than that, each place would take 2 MB for a few KB.
+define weak_odr hidden void @wyve_pool_place_large(ptr %p, i64 %had, i64 %up) nounwind {
+  ; by what was full: the new length may be four times that, and most of it stays empty
+  %large = icmp uge i64 %had, 4194304
+  br i1 %large, label %ask, label %done
+ask:
+  %more = add i64 %up, 4159
+  %whole = and i64 %more, -4096
+MANY  br label %done
+done:
+  ret void
+}
+
 ; an empty one. What `had` bytes are about to be written to is as it was.
 define weak_odr hidden ptr @wyve_pool_place_get(i64 %most, i64 %had, i64 %up) nounwind noinline cold {
 entry:
@@ -177,7 +226,8 @@ new:
   %empty = icmp eq i64 %n.a, -1
   br i1 %empty, label %no, label %made
 made:
-  %n.end = getelementptr %wyve.place, ptr %n, i64 0, i32 1
+  ; before the first byte is written: that would already take 2 MB
+QUIET  %n.end = getelementptr %wyve.place, ptr %n, i64 0, i32 1
   %limit = getelementptr i8, ptr %n, i64 %most
   store ptr %limit, ptr %n.end
   ret ptr %n
