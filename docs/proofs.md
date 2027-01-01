@@ -1,9 +1,8 @@
 # Proofs and trust
 
-There are two compilers. The `wyvec` of the releases is written in Wyve ([`selfhost/`](../selfhost/README.md)), since 0.7.0. The proofs are about the one in
-Rattle ([`rattle/`](../rattle/README.md)), from which it was carried over: `rattle/linux/proofs.sh` checks them, and CI runs it whenever that source changes.
-Nothing is proven of the code in Wyve. That it does the same is tested: CI has both compile every program of the tests, and many that are made at
-random, and they have to give the same LLVM IR or the same mistake.
+`wyvec` is written in Wyve ([`selfhost/`](../selfhost/README.md)) since 0.7.0, and nothing is proven of its code. The theorems here are about the compiler in
+Rattle from which it was carried over. That one is at the tag [`rattle-last`](https://github.com/wyve-lang/wyve/blob/rattle-last/rattle/README.md), and `rattle/linux/proofs.sh` there checks them.
+Up to 0.8.1 CI had both compile every program of the tests, and many that are made at random, and they had to give the same LLVM IR or the same mistake.
 
 Arithmetic is abstract in every theorem. No algebraic law is assumed, not even
 associativity, so the results hold for floats exactly.
@@ -50,13 +49,13 @@ The tests in [`tests/scripts`](../tests/scripts) run programs and refuse wrong o
   itself.
 - LLVM. That vectorizing an accepted kernel is allowed is proven; that LLVM did it correctly is not.
 - That the text of `exp` for LLVM works out what the oracle takes `exp` for. It compares the two bit by bit.
-- For the matrix unit: that SME does what `emit_sme.rt` takes it to do, and that the code runs on a
+- For the matrix unit: that SME does what `selfhost/Matrix.wyv` takes it to do, and that the code runs on a
   machine that has the unit (and SME2, for `@product`) if the one that built it did. If there is
   no memory for the copies that `@product` makes the program traps, which the loops would not.
 - For `threads:`: that threads which write apart from what the others touch do at once what they
   would do one after the other, and that `team.ll` runs every share once
   and waits for it. Tested with thousands of calls that sleep, wake and collide.
-- For `@scan`: that `emit_scan.rt` spells what it is meant to. `tests/scan.c` tries
+- For `@scan`: that `selfhost/EmittedScan.wyv` spells what it is meant to. `tests/scan.c` tries
   every length up to 200 and every place in it, next to memory that may not be read.
 - The memory behind pools: `pool.ll`, written in LLVM IR and tested.
   To the oracle an array that grows always moves. The compiled one stays in place if there is
