@@ -140,8 +140,8 @@ new:
   %may = and i1 %has, %not
   br i1 %may, label %ask, label %no
 ask:
-  ; whole pages, also of 64 KB
-  %four.0 = shl i64 %up, 2
+  ; whole pages, also of 64 KB, and so many addresses that it hardly ever has to move again
+  %four.0 = shl i64 %up, 6
   %four.1 = add i64 %four.0, 65535
   %four = and i64 %four.1, -65536
   %most = call i64 @llvm.umax.i64(i64 %four, i64 536870912)
@@ -170,8 +170,10 @@ no:
 }
 ; From 1 MB on Linux may give 2 MB at a time, which it is asked for less often. With less than that, each place would take 2 MB for a few KB.
 define weak_odr hidden void @wyve_pool_place_large(ptr %p, i64 %had, i64 %up) nounwind {
-  ; by what was full: the new length may be four times that, and most of it stays empty
-  %large = icmp uge i64 %had, 1048576
+  ; by what was full: the new length may be four times that, and most of it stays empty. Of 16 MB enough is filled in any case
+  %full = icmp uge i64 %had, 1048576
+  %much = icmp uge i64 %up, 16777216
+  %large = or i1 %full, %much
   br i1 %large, label %ask, label %done
 ask:
   %more = add i64 %up, 2097215
