@@ -1,0 +1,182 @@
+// `[T add:y ? a : b]` for two arrays or dictionaries is `y ? [T add:a] : [T add:b]`. An array is a name and no value, so there is none that could be
+// either of two, and the call is there once for each. What else is passed is worked out once, as only one of them is called. An array of structs or strings
+// can only be passed by a statement of its own, so there the whole statement is, in the two branches of an `if`.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+#import "../Scope.wyv"
+
+@interface Either : Object
+@property (strong) Flat *program;
+@property UInteger count;
++ (void)run:(Flat *)p;
+/// Does this take an array or a dictionary?
++ (BOOL)takesMany:(Param *)p;
+/// The argument of the call `e` that is a choice between two of those, as a place in its parts; one behind the last if there is none
+- (UInteger)choice:(Expr *)e;
+/// The methods of that name, of the type `name` or, if that is empty, of every one in the program
+- (Array<Sig *> *)named:(String *)selector of:(String *)name;
++ (Expr *)with:(Expr *)a for:(UInteger)place in:(Expr *)e;
+- (Expr *)expression:(Expr *)e;
+/// Can a call with `a` for that only stand in a statement?
+- (BOOL)isHeavy:(Expr *)e at:(UInteger)k;
+/// The first such call in `e`, and nil if there is none, or if what it asks could not be asked before all else in the statement
+- (Expr *)heavy:(Expr *)e top:(BOOL)top;
+/// `e` with `new` for the part `old` of it
++ (Expr *)put:(Expr *)new for:(Expr *)old in:(Expr *)e;
+/// `s` in both branches of an `if`. NO: there is no need, or it cannot be
+- (BOOL)split:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// A statement that only calls, as an `if` with one in each branch
+- (void)doing:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Either
++ (BOOL)takesMany:(Param *)p
+{
+    String *t = p.typeName;
+    for (String *s in @[@"reading ", @"growing ", @"mutable ", @"dictionary "]) { if ([t hasPrefix:s]) { return YES; } }
+    return p.isPointer && ![t isEqualToString:@"Wyve$String"] && ![t hasPrefix:@"* "] && ![t hasPrefix:@"^"];
+}
+- (Array<Sig *> *)named:(String *)selector of:(String *)name
+{
+    MutableArray<Sig *> *all = [MutableArray array];
+    for (Named *n in self.program.interfaces) {
+        if (name.length > 0 ? ![n.name isEqualToString:name] : [n.name containsString:@"$"]) { continue; }
+        for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { [all addObject:s]; } }
+    }
+    // one that no `@interface` has is only declared later
+    for (Named *n in self.program.implementations) {
+        if (name.length > 0 ? ![n.name isEqualToString:name] : [n.name containsString:@"$"]) { continue; }
+        for (Method *m in n.methods) { if ([m.sig.selector isEqualToString:selector]) { [all addObject:m.sig]; } }
+    }
+    return all;
+}
+- (UInteger)choice:(Expr *)e
+{
+    UInteger none = e.parts.count;
+    if (e.kind != CallExpr && e.kind != SendExpr) { return none; }
+    UInteger first = e.kind == SendExpr ? 1 : 0; BOOL any = NO;
+    for (UInteger k = first; k < none; k++) { if (e.parts[k].kind == CondExpr) { any = YES; } }
+    if (!any) { return none; }
+    for (UInteger k = first; k < none; k++) {
+        if (e.parts[k].kind != CondExpr) { continue; }
+        // of the interface that it names, or else whatever it is sent to: every method of that name in the program has to take one there
+        UInteger takes = 0; BOOL others = NO; BOOL isNamed = NO;
+        if (e.kind == CallExpr) { for (Named *n in self.program.implementations) { if ([n.name isEqualToString:e.name]) { isNamed = YES; } } }
+        for (Sig *s in [self named:e.selector of:isNamed ? e.name : @""]) {
+            if (k - first >= s.params.count) { continue; }
+            if ([Either takesMany:s.params[k - first]] && s.gift != NumberArray) { takes += 1; } else { others = YES; }
+        }
+        if (takes > 0 && !others) { return k; }
+    }
+    return none;
+}
++ (Expr *)with:(Expr *)a for:(UInteger)place in:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (UInteger k = 0; k < e.parts.count; k++) { [parts addObject:k == place ? a : e.parts[k]]; }
+    return [Ways rebuilt:e parts:parts];
+}
+- (Expr *)expression:(Expr *)e
+{
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [self expression:p]; [parts addObject:made]; }
+    Expr *new = [Ways rebuilt:e parts:parts]; UInteger k = [self choice:new];
+    if (k == new.parts.count) { return new; }
+    Expr *c = new.parts[k]; Expr *both = [Expr make:CondExpr of:c.parts[0]];
+    for (UInteger i = 1; i < 3; i++) { Expr *one = [self expression:[Either with:c.parts[i] for:k in:new]]; [both.parts addObject:one]; }
+    return both;
+}
+- (BOOL)isHeavy:(Expr *)e at:(UInteger)k
+{
+    Expr *c = e.parts[k]; UInteger at = e.kind == SendExpr ? k - 1 : k;
+    for (UInteger i = 1; i < 3; i++) { if ([Ways isList:c.parts[i]]) { return YES; } }
+    for (Sig *s in [self named:e.selector of:@""]) {
+        if (at >= s.params.count) { continue; }
+        String *t = s.params[at].typeName;
+        if (t.length > 0 && ([t hasPrefix:@"dictionary "] || [Numbers named:[Ways last:t]] == NoNumber)) { return YES; }
+    }
+    return NO;
+}
+- (Expr *)heavy:(Expr *)e top:(BOOL)top
+{
+    UInteger k = [self choice:e];
+    if (k < e.parts.count) { if ([self isHeavy:e at:k] && (top || [Ways isPure:e.parts[k].parts[0]])) { return e; } }
+    if (e.kind == BlockExpr) { return nil; }
+    for (Expr *p in e.parts) { Expr *found = [self heavy:p top:NO]; if (found) { return found; } }
+    return nil;
+}
++ (Expr *)put:(Expr *)new for:(Expr *)old in:(Expr *)e
+{
+    if (e == old) { return new; }
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [Either put:new for:old in:p]; [parts addObject:made]; }
+    return [Ways rebuilt:e parts:parts];
+}
+- (BOOL)split:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    BOOL isWhole = s.kind == SetStmt || s.kind == AssignStmt || s.kind == ReturnStmt || s.kind == LogStmt || s.kind == DoStmt;
+    BOOL isNumber = s.kind == DeclareStmt && s.number != NoNumber && s.exprs.count == 1;
+    if (!isWhole && !isNumber && s.kind != IfStmt) { return NO; }
+    Expr *call = nil;
+    for (Expr *e in s.exprs) { if (!call) { call = [self heavy:e top:s.exprs.count == 1]; } }
+    if (!call) { return NO; }
+    if (isNumber) {
+        [out addObject:[Stmt declare:s.number name:s.name of:[Expr make:s.number == BoolNumber ? BoolExpr : IntExpr number:0] line:s.line]];
+        Stmt *set = [Stmt set:s.name to:s.exprs[0] line:s.line]; return [self split:set out:out];
+    }
+    if (s.kind == IfStmt) {
+        self.count += 1; String *x = [String stringWithFormat:@"either$%lu", self.count]; MutableArray<Stmt *> *asks = [MutableArray array];
+        [asks addObject:[Stmt declare:BoolNumber name:x of:s.exprs[0] line:s.line]]; Stmt *then = [Walk copy:s]; [then.exprs addObject:[Ways variable:x]];
+        [then.body addObjectsFromArray:s.body]; [then.other addObjectsFromArray:s.other]; [asks addObject:then];
+        Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line]; [self statements:asks out:all.body]; [out addObject:all];
+        return YES;
+    }
+    UInteger k = [self choice:call]; Expr *c = call.parts[k]; Stmt *both = [Stmt when:c.parts[0] line:s.line];
+    for (UInteger i = 1; i < 3; i++) {
+        Expr *one = [Either with:c.parts[i] for:k in:call]; Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [Either put:one for:call in:e]; [new.exprs addObject:made]; }
+        MutableArray<Stmt *> *single = [MutableArray array]; [single addObject:new];
+        [self statements:single out:i == 1 ? both.body : both.other];
+    }
+    [out addObject:both];
+    return YES;
+}
+- (void)doing:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *p in e.parts) { Expr *made = [self expression:p]; [parts addObject:made]; }
+    Expr *new = parts.count == 0 ? e : [Ways rebuilt:e parts:parts]; UInteger k = [self choice:new];
+    if (k == new.parts.count) { [out addObject:[Stmt doing:new line:line]]; return; }
+    Expr *c = new.parts[k]; Stmt *asks = [Stmt when:c.parts[0] line:line];
+    [self doing:[Either with:c.parts[1] for:k in:new] line:line out:asks.body]; [self doing:[Either with:c.parts[2] for:k in:new] line:line out:asks.other];
+    [out addObject:asks];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if ([self split:s out:out]) { continue; }
+        if (s.kind == DoStmt) { [self doing:s.exprs[0] line:s.line out:out]; continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new];
+    }
+}
++ (void)run:(Flat *)p
+{
+    Either *c = [[Either alloc] init]; c.program = p;
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            BOOL any = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CondExpr; }];
+            if (!any) { continue; }
+            MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body out:made]; m.body = made;
+        }
+    }
+}
+@end
