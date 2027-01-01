@@ -28,6 +28,8 @@
 + (String *)shared:(String *)text;
 /// The names that do not mean the same in all of these parts, which have what they share beside them
 + (Array<String *> *)differing:(Array<String *> *)parts;
+/// How a command ends. What `system` of C says has that above the lowest 8 bits, and a signal in those
++ (int)run:(String *)command;
 /// What clang is to do with these words. The status
 + (int)clang:(Array<String *> *)words;
 @end
@@ -116,9 +118,10 @@
     }
     return [out copy];
 }
++ (int)run:(String *)command { int s = [System run:command]; return s == 0 ? 0 : s % 256 == 0 ? s / 256 % 256 : 1; }
 + (int)clang:(Array<String *> *)words
 {
-    MutableString *line = [MutableString stringWithString:@"clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; String *to = @"";
+    MutableString *line = [MutableString stringWithString:@"clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; BOOL isText = NO; String *to = @"";
     for (UInteger i = 0; i < words.count; i++) {
         String *w = words[i]; if ([w isEqualToString:@"-c"]) { compiles = YES; }
         // the linker is not called without us
@@ -126,18 +129,19 @@
         if ([w isEqualToString:@"-o"] && i + 1 < words.count) { to = words[i + 1]; }
         if ([w hasSuffix:@".o"]) { [objects addObject:w]; }
         if ([w hasSuffix:@".ll"]) {
-            String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; if (![[Watch watched:text] writeToFile:w]) { return 1; }
+            isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; if (![[Watch watched:text] writeToFile:w]) { return 1; }
             if (to.length > 0) { if (![[Watch shared:text] writeToFile:[to stringByAppendingString:@".shared"]]) { return 1; } }
         }
         [line appendFormat:@" %@", [Shell quoted:w]];
     }
-    if (compiles) { return [System run:[line stringByAppendingString:@" -fsanitize=address"]]; }
-    if (objects.count > 0) {
+    if (compiles) { return [Watch run:[line stringByAppendingString:@" -fsanitize=address"]]; }
+    // a small program is compiled and linked at once
+    if (objects.count > 0 || isText) {
         Array<String *> *two = [Watch differing:objects];
         if (two.count > 0) { Log(@"watched heap: these functions are not the same in all parts of the program: %@", [two componentsJoinedByString:@", "]); return 1; }
         [line appendFormat:@" %@ -fsanitize=address", [Shell quoted:[Watch setting:@"WATCHED_BOOK"]]];
     }
-    return [System run:line];
+    return [Watch run:[line copy]];
 }
 @end
 int main(void)
