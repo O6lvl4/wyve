@@ -46,6 +46,7 @@
     for (Field f in n.fields) { if (p.narrow && f.number == UInt64Number) { return [String stringWithFormat:@"`%@` has 64 bits here, and a `size_t` of C 32", f.name]; } }
     for (Four t in p.parts) {
         if (![t.a isEqualToString:type] || [t.c hasPrefix:@"Wyve$Fixed"]) { continue; }
+        if ([t.c isEqualToString:@"Wyve$String"]) { return [String stringWithFormat:@"`%@` is a string", t.b]; }
         String *why = [Addressed hides:t.c in:p]; if (why.length > 0) { return why; }
     }
     return @"";
@@ -75,7 +76,7 @@
     String *x = e.parts[0].name;
     for (Param *q in m.sig.params) {
         if (![q.name isEqualToString:x]) { continue; }
-        [self.program wrong:[String stringWithFormat:@"`%@` is what this method was given: for `&`, put it into a variable first, `%@ own = %@;`", x, t, x] line:line]; return;
+        [self.program wrong:[String stringWithFormat:@"`%@` comes from outside of this method or block: for `&`, put it into a variable of its own first, `%@ own = %@;`", x, t, x] line:line]; return;
     }
     BOOL isThere = [Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return s.kind == RecordStmt && [s.name isEqualToString:x] && [s.type isEqualToString:t]; }];
     if (!isThere) { [self.program wrong:[String stringWithFormat:@"C gets the place of one `%@` here, and `%@` is no variable that is declared as `%@ %@`", t, x, t, x] line:line]; return; }
