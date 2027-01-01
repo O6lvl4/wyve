@@ -46,6 +46,9 @@
 + (BOOL)lengthensGiven:(Fun *)f;
 /// Have the arrays that are bound along the way names of their own, and one pool each?
 + (BOOL)bindsWell:(Fun *)f each:(Array<Code *> *)each;
+/// Does this method of the library always give a string of its own, which is no part of what it got? `[String stringWithBytes:t length:n]` is an appended string
+/// here, of an array and nothing.
++ (BOOL)givesNew:(String *)symbol;
 /// Does no returned array lead into a buffer, which is freed on return, or into what the function may not hand back?
 + (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each;
 /// How much work a value is, about: what starts threads and what cuts the text into pieces go by the same numbers
@@ -228,6 +231,7 @@
     }
     return YES;
 }
++ (BOOL)givesNew:(String *)symbol { return [@[@"Wyve$String__stringByAppendingString_", @"Wyve$String__uppercaseString", @"Wyve$String__lowercaseString"] containsObject:symbol]; }
 + (BOOL)returnsWell:(Fun *)f each:(Array<Code *> *)each
 {
     MutableArray<String *> *returned = [MutableArray array]; MutableArray<Code *> *calls = [MutableArray array]; MutableArray<Code *> *named = [MutableArray array];
@@ -253,6 +257,7 @@
         for (Code *c in named) { if ([tied containsObject:c.of] && ![tied containsObject:c.name]) { [tied addObject:c.name]; more = YES; } }
         for (Code *k in calls) {
             Calling *c = k.call; MutableArray<Typed> *given = [MutableArray array];
+            if ([Coded givesNew:c.symbol]) { continue; }
             if (c.hasArray) { [given addObject:c.array[0]]; }
             UInteger first = given.count;
             for (Taken t in c.takes) { [given addObject:(Typed){.type = t.type, .name = t.name, .level = 0}]; }

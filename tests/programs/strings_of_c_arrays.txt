@@ -1,0 +1,35 @@
+# A string that is made of an array of C is a copy, so a method can give it back. The array itself it cannot, see `names_given_back`
+== run 0 a.wyv
+@interface K
++ (String *)plain:(UInteger)n;
++ (String *)named:(UInteger)n;
++ (String *)further:(UInteger)n;
++ (String *)large:(UInteger)n;
++ (String *)digits:(UInteger)x;
+@end
+@implementation K
++ (String *)plain:(UInteger)n { Byte t[6]; for (UInteger k = 0; k < 6; k++) { t[k] = (Byte)(65 + k); } return [String stringWithBytes:t length:n]; }
++ (String *)named:(UInteger)n { Byte t[6] = {97, 98, 99, 100, 101, 102}; String *s = [String stringWithBytes:t length:n]; t[0] = 48; return s; }
++ (String *)further:(UInteger)n
+{
+    Byte t[6]; for (UInteger k = 0; k < 6; k++) { t[k] = (Byte)(97 + k); }
+    String *s = [String stringWithBytes:t length:n]; String *u = [s uppercaseString]; t[0] = 48;
+    return [[u stringByAppendingString:[s lowercaseString]] substringFromIndex:1];
+}
+// this one does not lie on the stack
++ (String *)large:(UInteger)n { Byte t[60000]; for (UInteger k = 0; k < 60000; k++) { t[k] = (Byte)(65 + k % 26); } String *s = [String stringWithBytes:t + 1 length:n]; t[1] = 48; return s; }
++ (String *)digits:(UInteger)x
+{
+    Byte t[20]; UInteger at = 20;
+    do { at -= 1; t[at] = (Byte)(48 + x % 10); x /= 10; } while (x > 0);
+    return [String stringWithBytes:t + at length:20 - at];
+}
+@end
+int main(void)
+{
+    String *a = [K plain:3]; String *b = [K named:4]; String *c = [K further:3]; String *d = [K large:5]; String *e = [K large:59999]; String *f = [K digits:1234567]; String *g = [K digits:0];
+    Log(@"%@ %@ %@ %@ %zu %@ %@ %@", a, b, c, d, e.length, [e substringFromIndex:59995], f, g);
+    return 0;
+}
+-- gives
+ABC abcd BCabc BCDEF 59999 OPQR 1234567 0
