@@ -1,0 +1,99 @@
+// `out[i] = line[i] * 4 - line[i - 1] - line[i + 1] <= t ? 255 : 0;`: what is made of bytes fits 16 bits, but `t` is an `int`, so LLVM compares in 32 bits, and a vector
+// holds half as many. Here such comparisons are marked `#narrow`, and are done in 16 bits: see `Emitted.wyv`. What `t` is beyond 16 bits makes no difference to them.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Spans.wyv"
+#import "Sweep.wyv"
+#import "Rounds.wyv"
+
+@interface Narrowed
+/// The same, with these marked in loops over nothing but bytes. The last step, as no other knows the mark
++ (MutableArray<Code *> *)of:(Array<Code *> *)all;
+/// Does it only read and write bytes? `set` gets its variables, as often as they are set
++ (BOOL)isOfBytes:(Array<Code *> *)all set:(MutableArray<String *> *)set stores:(MutableArray<Code *> *)stores;
++ (BOOL)readsBytes:(Val *)e;
++ (MutableArray<Code *> *)marked:(Array<Code *> *)all set:(Array<String *> *)set known:(Learnt *)known inBranch:(BOOL)inBranch first:(MutableArray<String *> *)first;
++ (Val *)value:(Val *)e set:(Array<String *> *)set known:(Learnt *)known first:(MutableArray<String *> *)first;
+/// The variable that has `x` as 16 bits say it
++ (String *)ready:(String *)x;
+/// Is it surely from -32767 to 32766, and not the same in all rounds?
++ (BOOL)isSmall:(Val *)e set:(Array<String *> *)set known:(Learnt *)known;
+@end
+@implementation Narrowed
++ (String *)ready:(String *)x { return [@".narrow." stringByAppendingString:x]; }
++ (BOOL)readsBytes:(Val *)e
+{
+    if (e.kind == LoadVal && e.type != ByteNumber) { return NO; }
+    if (e.kind == EightVal || e.kind == RunVal || e.kind == ApartVal) { return NO; }
+    for (Val *p in e.parts) { if (![Narrowed readsBytes:p]) { return NO; } }
+    return YES;
+}
++ (BOOL)isOfBytes:(Array<Code *> *)all set:(MutableArray<String *> *)set stores:(MutableArray<Code *> *)stores
+{
+    for (Code *c in all) {
+        if (c.kind == AssumeCode) { continue; }
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode) { return NO; }
+        for (Val *v in c.values) { if (![Narrowed readsBytes:v]) { return NO; } }
+        if (c.kind == SetCode) { [set addObject:c.name]; }
+        if (c.kind == StoreCode) { if (c.type != ByteNumber) { return NO; } [stores addObject:c]; }
+        if (![Narrowed isOfBytes:c.body set:set stores:stores] || ![Narrowed isOfBytes:c.otherwise set:set stores:stores]) { return NO; }
+    }
+    return YES;
+}
++ (MutableArray<Code *> *)of:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values]; MutableArray<String *> *set = [MutableArray array]; MutableArray<Code *> *stores = [MutableArray array];
+        BOOL isPlain = c.kind == WhileCode && [Narrowed isOfBytes:c.body set:set stores:stores];
+        MutableArray<String *> *first = [MutableArray array];
+        if (isPlain && stores.count > 0) { Learnt *none = [[Learnt alloc] init]; [new.body addObjectsFromArray:[Narrowed marked:c.body set:set known:none inBranch:NO first:first]]; } else { [new.body addObjectsFromArray:[Narrowed of:c.body]]; }
+        for (String *x in first) { Val *ready = [Val make:MathVal type:IntNumber]; ready.name = @"#narrow"; [ready.parts addObject:[Val var:IntNumber name:x]]; [out addObject:[Code set:IntNumber name:[Narrowed ready:x] to:ready]]; }
+        [new.otherwise addObjectsFromArray:[Narrowed of:c.otherwise]]; [out addObject:new];
+    }
+    return out;
+}
++ (MutableArray<Code *> *)marked:(Array<Code *> *)all set:(Array<String *> *)set known:(Learnt *)known inBranch:(BOOL)inBranch first:(MutableArray<String *> *)first
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode) { [out addObject:c]; continue; }
+        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.limit;
+        for (Val *v in c.values) { [new.values addObject:[Narrowed value:v set:set known:known first:first]]; }
+        if (c.kind == IfCode) { [new.body addObjectsFromArray:[Narrowed marked:c.body set:set known:known inBranch:YES first:first]]; [new.otherwise addObjectsFromArray:[Narrowed marked:c.otherwise set:set known:known inBranch:YES first:first]]; }
+        // what is set in each round, and only there, is known from there on
+        if (c.kind == SetCode && !inBranch && c.type == IntNumber) {
+            UInteger times = 0; for (String *x in set) { if ([x isEqualToString:c.name]) { times += 1; } }
+            if (times == 1) { [known put:c.name type:IntNumber in:[Spans of:c.values[0] known:known]]; }
+        }
+        [out addObject:new];
+    }
+    return out;
+}
++ (BOOL)isSmall:(Val *)e set:(Array<String *> *)set known:(Learnt *)known
+{
+    if (e.kind == LitVal || (e.kind == VarVal && ![set containsObject:e.name])) { return NO; }
+    Limits r = [Spans of:e known:known]; Limits few = [Spans from:[Edges minus:32767] to:[Edges of:32766]];
+    return [Sweep is:r within:few];
+}
++ (Val *)value:(Val *)e set:(Array<String *> *)set known:(Learnt *)known first:(MutableArray<String *> *)first
+{
+    if (e.parts.count == 0) { return e; }
+    Val *new = [Swept bare:e];
+    for (Val *p in e.parts) { [new.parts addObject:[Narrowed value:p set:set known:known first:first]]; }
+    if (e.kind != CmpVal || e.type != IntNumber) { return new; }
+    for (UInteger k = 0; k < 2; k++) {
+        Val *t = e.parts[1 - k];
+        // the side that stays the same is made ready before the loop: in a branch LLVM could not take it out, and the loop would not go on vectors
+        if (t.kind == VarVal && ![set containsObject:t.name] && [Narrowed isSmall:e.parts[k] set:set known:known]) {
+            if (![first containsObject:t.name]) { [first addObject:t.name]; }
+            Val *ready = [Val var:IntNumber name:[Narrowed ready:t.name]]; Val *own = new.parts[k]; [new.parts removeAllObjects]; new.name = @"#narrow";
+            if (k == 0) { [new.parts addObject:own]; [new.parts addObject:ready]; } else { [new.parts addObject:ready]; [new.parts addObject:own]; }
+        }
+    }
+    return new;
+}
+@end

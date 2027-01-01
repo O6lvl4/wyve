@@ -21,7 +21,7 @@
 {
     if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex"] containsObject:word]; }
     if ([name isEqualToString:@"Orders.wyv"]) { return [@[@"ComparisonResult", @"OrderedAscending", @"OrderedSame", @"OrderedDescending"] containsObject:word]; }
-    if ([name isEqualToString:@"Ranges.wyv"]) { return [@[@"Range", @"MakeRange", @"substringWithRange", @"subarrayWithRange", @"stringByReplacingCharactersInRange"] containsObject:word]; }
+    if ([name isEqualToString:@"Ranges.wyv"]) { return [@[@"Range", @"MakeRange", @"MaxRange", @"LocationInRange", @"EqualRanges", @"UnionRange", @"IntersectionRange", @"substringWithRange", @"subarrayWithRange", @"stringByReplacingCharactersInRange"] containsObject:word]; }
     if ([name isEqualToString:@"Search.wyv"]) { return [@[@"rangeOfString"] containsObject:word]; }
     if ([name isEqualToString:@"Environment.wyv"]) { return [@[@"Environment"] containsObject:word]; }
     if ([name isEqualToString:@"Dates.wyv"]) { return [@[@"Date", @"TimeInterval"] containsObject:word]; }

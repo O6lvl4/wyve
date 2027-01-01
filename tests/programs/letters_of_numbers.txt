@@ -1,0 +1,26 @@
+# `%c` of an int (#905)
+== run 0 a.wyv
+int main(void) { UInteger u = 3; Int64 l = 66; UInt32 w = 67; Byte b = 250; Log(@"%c%c%c|%3c|%-3c|%c", u + 65, l, w, 97 + 1, (int)u + 70, 'z' - 1); return 0; }
+-- gives
+DBC|  b|I  |y
+== run 0 a.wyv
+int main(void) { int k = 2; MutableString *t = [MutableString string]; [t appendFormat:@"%c", 'a' + (Byte)k]; Log(@"%@", t); return 0; }
+-- gives
+c
+== run 0 a.wyv
+int main(void) { Byte b = 'a'; Log(@"%c", b + 1); return 0; }
+-- gives
+b
+== run stops a.wyv
+int main(void) { int k = 300; Log(@"%c", k); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void) { int k = -1; Log(@"%c", k); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+int main(void) { Log(@"%c", 2.5); return 0; }
+-- gives
+error: `%c` needs a `Byte`, not double
+  --> @/a.wyv:1

@@ -603,6 +603,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         case FmaVal: [self line:[String stringWithFormat:@"%@ = call %@ @llvm.fma.%@(%@ %@, %@ %@, %@ %@)", d, ty, t == FloatNumber ? @"f32" : @"f64", ty, a, ty, b, ty, c]]; break;
         case MathVal: [self math:t name:v.name to:d of:a tag:tag]; break;
         case CmpVal: {
+            if ([v.name isEqualToString:@"#narrow"]) {
+                // both fit 16 bits: see `Narrowed`
+                [self line:[String stringWithFormat:@"%%.m%@ = trunc i32 %@ to i16", tag, a]]; [self line:[String stringWithFormat:@"%%.n%@ = trunc i32 %@ to i16", tag, b]];
+                [self line:[String stringWithFormat:@"%@ = icmp %@%@ i16 %%.m%@, %%.n%@", d, v.op == Equal || v.op == NotEqual ? @"" : @"s", [Spelled name:v.op], tag, tag]]; break;
+            }
             BOOL same = v.op == Equal || v.op == NotEqual;
             String *how = [Spelled isFloat:t] ? (v.op == NotEqual ? @"fcmp u" : @"fcmp o") : same ? @"icmp " : [Spelled isSigned:t] ? @"icmp s" : @"icmp u";
             [self line:[String stringWithFormat:@"%@ = %@%@ %@ %@, %@", d, how, [Spelled name:v.op], ty, a, b]];
@@ -666,6 +671,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (void)math:(Number)t name:(String *)f to:(String *)d of:(String *)a tag:(String *)tag
 {
     String *ty = [Spelled type:t];
+    if ([f isEqualToString:@"#narrow"]) {
+        // the nearest number of 16 bits. LLVM must not see that it is that, or it would compare in 32 again
+        [self line:[String stringWithFormat:@"%%.l%@ = call i32 @llvm.smax.i32(i32 %@, i32 -32768)", tag, a]]; [self line:[String stringWithFormat:@"%%.h%@ = call i32 @llvm.smin.i32(i32 %%.l%@, i32 32767)", tag, tag]];
+        [self line:[String stringWithFormat:@"%%.c%@ = trunc i32 %%.h%@ to i16", tag, tag]]; [self line:[String stringWithFormat:@"%%.s%@ = call i16 asm \"\", \"=r,0\"(i16 %%.c%@)", tag, tag]];
+        [self line:[String stringWithFormat:@"%@ = sext i16 %%.s%@ to i32", d, tag]]; return;
+    }
     // LLVM puts sums in an order of its own, but not through this. It is no instruction
     if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
     if ([f isEqualToString:@"#clock"]) { [self line:[String stringWithFormat:@"%@ = call i64 @llvm.readcyclecounter()", d]]; return; }

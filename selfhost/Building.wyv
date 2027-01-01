@@ -19,6 +19,7 @@
 #import "SmallPlaces.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
+#import "Narrowed.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
 
@@ -128,7 +129,11 @@
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
             case KernelMade: [l add:[Callable kernel:d.kernel symbol:d.symbol]]; break;
-            case SystemMade: case ForeignMade: { Gives g = [d.sig gives]; [l add:[Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol]]; break; }
+            case SystemMade: case ForeignMade: {
+                Gives g = [d.sig gives]; Callable *c = [Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol];
+                if (o.program.narrow) { [Wide declared:c]; }
+                [l add:c]; break;
+            }
             case LaterMade: b.why = d.symbol; return NO;
         }
     }
@@ -179,7 +184,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; if (!isAlone) { f.body = [Narrowed of:f.body]; } }
     }
     [self weighAgain:before];
 }
@@ -196,7 +201,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { Fun *f = c.made; f.body = [AloneRounds of:[Signs of:f.body]]; }
+        @autoreleasepool { Fun *f = c.made; f.body = [Narrowed of:[AloneRounds of:[Signs of:f.body]]]; }
     }
     [self weighAgain:before];
 }
