@@ -1,0 +1,156 @@
+// A clang for tests that puts a watch on the heap of the program. Each part that wyvec gives to clang goes through here, and nothing of it is in a program that is made
+// without it:
+//
+//     wyvec exe tests/scripts/watched.wyv -o watched
+//     WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c wyvec exe a.wyv -o a && ./a
+//
+// - Each function of the heap tells `tests/watched_heap.c` what it is asked for, and that compares it with a book of its own.
+// - The strings and arrays that objects have are from `malloc`, which clang's AddressSanitizer watches. Those in a pool are not watched yet: a pool is one large place for it, so
+//   it does not see where one of them ends.
+// - A function that is in more than one part has to be the same in all of them. If it is not, the program is not linked.
+//
+// `WATCHED_HUNGRY=1`: the heap looks for memory to give back at every new piece, and not first after 32 MB.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface Watch
++ (String *)setting:(String *)name;
+/// The name of the function that begins in this line, or `@""`
++ (String *)named:(String *)line;
+/// What is put at the beginning of a function of the heap
++ (String *)before:(String *)name;
+/// How many bytes `read…` and `write…` of this name are about
++ (int)bytes:(String *)name;
+/// The line, with what is put around it
++ (void)line:(String *)l in:(String *)name into:(MutableString *)out;
++ (String *)watched:(String *)text;
+/// The functions of a part that others may have, too: a hash of the text and the name, one in a line
++ (String *)shared:(String *)text;
+/// The names that do not mean the same in all of these parts, which have what they share beside them
++ (Array<String *> *)differing:(Array<String *> *)parts;
+/// How a command ends. What `system` of C says has that above the lowest 8 bits, and a signal in those
++ (int)run:(String *)command;
+/// What clang is to do with these words. The status
++ (int)clang:(Array<String *> *)words;
+@end
+@implementation Watch
++ (String *)setting:(String *)name { Result<String *> *v = [Environment valueForName:name]; return v.ok ? v.value : @""; }
++ (String *)named:(String *)line
+{
+    if (![line hasPrefix:@"define "]) { return @""; }
+    Array<String *> *parts = [line componentsSeparatedByString:@"@"]; if (parts.count < 2) { return @""; }
+    Array<String *> *name = [parts[1] componentsSeparatedByString:@"("]; return name[0];
+}
++ (int)bytes:(String *)name
+{
+    if ([name containsString:@"Bool_"] || [name containsString:@"Byte_"]) { return 1; }
+    return [name containsString:@"Int32_"] || [name containsString:@"Float_"] ? 4 : 8;
+}
++ (String *)before:(String *)name
+{
+    if (![name hasPrefix:@"Wyve$Heap_"]) { return @""; }
+    String *s = [name substringFromIndex:10]; String *there = @"  call void @wyve_watch_there(i64 %object)\n"; String *in = @"  call void @wyve_watch_in(i64 %place, i64 %offset, i64 ";
+    if ([s isEqualToString:@"hold_"] || [s isEqualToString:@"note_"] || [s isEqualToString:@"there_"]) { return there; }
+    if ([s isEqualToString:@"lose_"] || [s isEqualToString:@"release_"]) { return @"  call void @wyve_watch_lose(i64 %object)\n"; }
+    if ([s isEqualToString:@"own_at_offset_"]) { return [String stringWithFormat:@"%@%@8)\n", there, in]; }
+    if ([s isEqualToString:@"see_at_offset_"]) { return [String stringWithFormat:@"%@%@16)\n", there, in]; }
+    if ([s isEqualToString:@"enter"]) { return @"  call void @wyve_watch_enter()\n"; }
+    if ([s isEqualToString:@"grow_size_"] || [s isEqualToString:@"fit_bytes_"]) { return @"  call void @wyve_watch_in(i64 %object, i64 8, i64 24)\n"; }
+    for (String *x in @[@"seenAt_offset_", @"giveAt_offset_string_", @"compareAt_offset_string_", @"textAt_offset_", @"byte_at_offset_"]) { if ([s isEqualToString:x]) { return [in stringByAppendingString:@"16)\n"]; } }
+    if ([s hasPrefix:@"read"] || [s hasPrefix:@"write"]) { return [String stringWithFormat:@"%@%d)\n", in, [Watch bytes:s]]; }
+    return @"";
+}
++ (void)line:(String *)l in:(String *)name into:(MutableString *)out
+{
+    BOOL drains = [name hasPrefix:@"Wyve$Heap_drain_"]; BOOL leaves = [name isEqualToString:@"Wyve$Heap_leave_"];
+    if ([name isEqualToString:@"Wyve$Heap_make_size_strong_"] && [l isEqualToString:@"  %a = ptrtoint ptr %o to i64"]) { [out appendString:@"  call void @wyve_watch_made(ptr %o, i64 %size, i64 %strong)\n"]; }
+    // only there: others have the same line, and mean something else
+    BOOL looks = [name hasPrefix:@"wyve_heap_"] && [l isEqualToString:@"  %none = icmp eq i64 %left, 0"] && [Watch setting:@"WATCHED_HUNGRY"].length > 0;
+    [out appendString:looks ? @"  %none = icmp eq i64 0, 0" : l]; [out appendString:@"\n"];
+    if (drains && [l isEqualToString:@"  %object = load i64, ptr %at"]) { [out appendString:@"  %watch.gone = getelementptr %wyve.heap, ptr %h, i64 0, i32 8\n  call void @wyve_watch_noted(i64 %object, ptr %watch.gone)\n"]; }
+    if (drains && [l isEqualToString:@"  store i32 -1, ptr %o"]) { [out appendString:@"  call void @wyve_watch_gone(ptr %o)\n"]; }
+    if ([name isEqualToString:@"wyve_heap_rest"] && [l isEqualToString:@"  %noted = load i64, ptr %n.at"]) { [out appendString:@"  call void @wyve_watch_noted(i64 %noted, ptr %gone)\n"]; }
+    if (leaves && [l isEqualToString:@"tidied:"]) { [out appendString:@"  call void @wyve_watch_range(ptr %start, ptr %until.here, i64 %size)\n"]; }
+    if (leaves && [l isEqualToString:@"out:"]) { [out appendString:@"  call void @wyve_watch_left()\n"]; }
+}
++ (String *)watched:(String *)text
+{
+    // AddressSanitizer moves what a function has on the stack out of its first block. With this, clang 21 then leaves the stack of an Arm beside a multiple of 16, and the program stops
+    String *all = [text stringByReplacingOccurrencesOfString:@" \"probe-stack\"=\"inline-asm\"" withString:@""];
+    if ([Watch setting:@"WATCHED_HUNGRY"].length > 0) {
+        all = [all stringByReplacingOccurrencesOfString:@"call i64 @llvm.umax.i64(i64 %next, i64 32)" withString:@"add i64 0, 0"];
+    }
+    MutableString *out = [MutableString string]; String *name = @""; BOOL has = NO;
+    for (String *l in [all componentsSeparatedByString:@"\n"]) {
+        String *begins = [Watch named:l];
+        if (begins.length > 0) {
+            name = begins; if ([name hasPrefix:@"Wyve$Heap_"]) { has = YES; }
+            BOOL plain = [l hasSuffix:@" {"]; [out appendString:plain ? [[l substringToIndex:l.length - 1] stringByAppendingString:@"sanitize_address {"] : l]; [out appendString:@"\n"]; [out appendString:[Watch before:name]]; continue;
+        }
+        [Watch line:l in:name into:out]; if ([l isEqualToString:@"}"]) { name = @""; }
+    }
+    if (has) {
+        [out appendString:@"declare void @wyve_watch_there(i64)\ndeclare void @wyve_watch_lose(i64)\ndeclare void @wyve_watch_in(i64, i64, i64)\ndeclare void @wyve_watch_enter()\ndeclare void @wyve_watch_left()\n"];
+        [out appendString:@"declare void @wyve_watch_made(ptr, i64, i64)\ndeclare void @wyve_watch_noted(i64, ptr)\ndeclare void @wyve_watch_gone(ptr)\ndeclare void @wyve_watch_range(ptr, ptr, i64)\n"];
+    }
+    return [out copy];
+}
++ (String *)shared:(String *)text
+{
+    MutableString *out = [MutableString string]; String *name = @""; UInt64 h = 0;
+    for (String *l in [text componentsSeparatedByString:@"\n"]) {
+        if ([l hasPrefix:@"define linkonce_odr "]) { name = [Watch named:l]; h = 7; }
+        if (name.length == 0) { continue; }
+        // where there is no object the program stops. Only the part with the program itself says why before that
+        if ([name isEqualToString:@"Wyve$Heap_there_"] && ([l isEqualToString:@"  call void @llvm.trap()"] || [l isEqualToString:@"  call void @wyve_heap_nothing(i32 0)"])) { continue; }
+        // notes for LLVM at the end of a line have numbers of their own in each part
+        Array<String *> *parts = [l componentsSeparatedByString:@", !"]; String *plain = parts[0];
+        for (UInteger i = 0; i < plain.length; i++) { h = (h * 257 + (UInt64)[plain characterAtIndex:i]) % 36028797018963913; }
+        if ([l isEqualToString:@"}"]) { [out appendFormat:@"%llu %@\n", h, name]; name = @""; }
+    }
+    return [out copy];
+}
++ (Array<String *> *)differing:(Array<String *> *)parts
+{
+    MutableDictionary<String *, String *> *known = [MutableDictionary dictionary]; MutableArray<String *> *out = [MutableArray array];
+    for (String *p in parts) {
+        for (String *l in [[Programs read:[p stringByAppendingString:@".shared"]] componentsSeparatedByString:@"\n"]) {
+            Array<String *> *two = [l componentsSeparatedByString:@" "]; if (two.count != 2) { continue; }
+            String *name = two[1]; if (![known containsKey:name]) { known[name] = two[0]; continue; }
+            String *was = known[name]; if (![was isEqualToString:two[0]] && ![out containsObject:name]) { [out addObject:name]; }
+        }
+    }
+    return [out copy];
+}
++ (int)run:(String *)command { int s = [System run:command]; return s == 0 ? 0 : s % 256 == 0 ? s / 256 % 256 : 1; }
++ (int)clang:(Array<String *> *)words
+{
+    MutableString *line = [MutableString stringWithString:@"clang"]; MutableArray<String *> *objects = [MutableArray array]; BOOL compiles = NO; BOOL isText = NO; String *to = @"";
+    for (UInteger i = 0; i < words.count; i++) {
+        String *w = words[i]; if ([w isEqualToString:@"-c"]) { compiles = YES; }
+        // the linker is not called without us
+        if ([w isEqualToString:@"-###"]) { return 1; }
+        if ([w isEqualToString:@"-o"] && i + 1 < words.count) { to = words[i + 1]; }
+        if ([w hasSuffix:@".o"]) { [objects addObject:w]; }
+        if ([w hasSuffix:@".ll"]) {
+            isText = YES; String *text = [Programs read:w]; w = [w stringByAppendingString:@".watched.ll"]; if (![[Watch watched:text] writeToFile:w]) { return 1; }
+            if (to.length > 0) { if (![[Watch shared:text] writeToFile:[to stringByAppendingString:@".shared"]]) { return 1; } }
+        }
+        [line appendFormat:@" %@", [Shell quoted:w]];
+    }
+    if (compiles) { return [Watch run:[line stringByAppendingString:@" -fsanitize=address"]]; }
+    // a small program is compiled and linked at once
+    if (objects.count > 0 || isText) {
+        Array<String *> *two = [Watch differing:objects];
+        if (two.count > 0) { Log(@"watched heap: these functions are not the same in all parts of the program: %@", [two componentsJoinedByString:@", "]); return 1; }
+        [line appendFormat:@" %@ -fsanitize=address", [Shell quoted:[Watch setting:@"WATCHED_BOOK"]]];
+    }
+    return [Watch run:[line copy]];
+}
+@end
+int main(void)
+{
+    MutableArray<String *> *words = [MutableArray array]; Array<String *> *all = ProcessInfo.arguments; for (UInteger i = 1; i < all.count; i++) { [words addObject:all[i]]; }
+    return [Watch clang:words];
+}
