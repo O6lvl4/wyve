@@ -239,7 +239,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
             if ([bare hasPrefix:@"\"file\": \""] && !isIncluded) { file = [bare substringWithRange:MakeRange(9, bare.length - ([bare hasSuffix:@","] ? 11 : 10))]; }
             isIncluded = [bare hasPrefix:@"\"includedFrom\": {"];
             // its own place comes first, and what is inside it may be elsewhere
-            if (!isPlaced && ([line isEqualToString:@"      },"] || [line isEqualToString:@"      \"loc\": {},"])) { isPlaced = YES; isOwn = [line isEqualToString:@"      },"] && [file isEqualToString:self.path]; if (!isOwn && self.wanted.count > 0 && [line isEqualToString:@"      },"]) { isBeside = [file isEqualToString:[folder stringByAppendingString:file.lastPathComponent]]; } }
+            if (!isPlaced && ([line isEqualToString:@"      },"] || [line isEqualToString:@"      \"loc\": {},"])) { isPlaced = YES; isOwn = [line isEqualToString:@"      },"] && [file isEqualToString:self.path]; if (!isOwn && self.wanted.count > 0 && [line isEqualToString:@"      },"]) { String *beside = [folder stringByAppendingString:file.lastPathComponent]; isBeside = [file isEqualToString:beside] || [file isEqualToString:[@"./" stringByAppendingString:beside]]; } }
             if ([line isEqualToString:@"    }"] || [line isEqualToString:@"    },"]) {
                 isIn = NO; at += 1;
                 if (isOwn || isBeside || isType || isRecord) {

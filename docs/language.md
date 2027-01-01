@@ -1218,6 +1218,7 @@ what was left out, and why: structs that are passed themselves or have more in t
 - `--text f` is for one that gives a text as `const unsigned char *`.
 - `--during f` is for one that is passed a function, and calls it only before it returns: it gets a [block](#blocks-that-c-calls). C does not say that, so look it up.
 - `--lend XML_Parse=XML_SetUserData,XML_SetElementHandler` is for functions that C is told of first, and calls later: see [below](#functions-that-c-keeps).
+- `--handle` and `--vary` are for a `void *` that C gives, and for functions with `...`: see [below](#handles-and-functions-with-).
 - What stands after `--` goes to clang: `-- -I include -DSOME`.
 
 ### Functions that C keeps
@@ -1262,6 +1263,36 @@ UInteger made = output.count - (UInteger)[z availOut];
 - A pointer with a number behind it, `next_in` and `avail_in`, is an array that is lent for one call. Afterwards the struct has no place of it, and `availIn` says how much was left. What belongs together, and that C only reads what has `in` in its
   name, is `guessed`.
 - Its numbers and strings can be read. What else it has stays 0: functions that allocate for it, for instance.
+
+### Handles, and functions with `...`
+
+Some libraries give a `void *` and nothing else, and have one function with `...` for all there is to set. Nothing in the header says what closes the one, or what goes into the other, so you say it:
+
+```console
+$ wyvec bind curl.h --link made,curl --handle CURL=curl_easy_init,curl_easy_cleanup \
+    --vary curl_easy_setopt=long,text,bytes --vary curl_easy_getinfo=getLong,getText -o Curl.wyv
+$ clang -O2 -I /usr/include/curl -c Curl.c && ar rcs libmade.a Curl.o
+```
+
+```objc
+CURL *c = [CURL make];
+[c setopt:CURLOPT_URL text:@"https://example.com/"];
+[c setopt:CURLOPT_TIMEOUT_MS long:5000];
+[c setopt:CURLOPT_WRITEFUNCTION bytesWith:CURLOPT_WRITEDATA];
+if ([c perform] == 0) {
+    MutableArray<Byte> *body = [MutableArray arrayWithLength:[c countOfBytes:CURLOPT_WRITEFUNCTION]];
+    [c copyBytes:CURLOPT_WRITEFUNCTION to:body count:body.count];
+    Log(@"%ld, %lu bytes", [c getinfoLong:CURLINFO_RESPONSE_CODE], body.count);
+}
+```
+
+- `--handle` has the name of the type in the header, what makes one, and what closes it. All functions that take one first are there, also those of other headers in the same folder.
+- `--vary` has the types that a function with `...` is there for: `long`, `double`, `text` and `bytes`, and where C writes to what it gets, `getLong`, `getDouble` and `getText`. It takes a handle and one number before the `...`.
+- **Nobody here can see which type goes with which number.** A `text` for a number that wants something else is as wrong as in C, and can do anything. Look it up.
+- A `text` is copied, and the copy stays until the next one for that number, or until the handle is closed. So it does no harm that `CURLOPT_POSTFIELDS` makes no copy.
+- `bytes` is for a function such as `fwrite`, `size_t (*)(char *, size_t, size_t, void *)`, which C calls with what it has. They are gathered, and `clearBytes:` begins again.
+- What gives a number other than 0 is taken to have gone wrong: `getLong` and the others then stop the program.
+- Left out is what takes a second handle, as C may keep that one, and what gives one.
 
 ### From a header of C++
 
