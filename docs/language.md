@@ -1238,7 +1238,10 @@ And so can sets of strings, `@property (strong) MutableSet<String *> *tags;`, wi
 The values can be structs, too, `@property (strong) MutableDictionary<String *, Player> *players;`, if these have nothing but numbers, strings and such structs in them.
 `game.players[name].score += 1`, `game.players[name].name = @"Ann"` and `[game.players[name] win]` change the one in the dictionary, and make it first if there is none.
 
-Not yet: dictionaries of arrays in an object, sets of numbers in an object, whole numbers as the keys of a dictionary that an object has, structs in an object, objects in a struct, and in an `@async` method.
+The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
+takes the place of one that goes.
+
+Not yet: dictionaries of arrays in an object, whole numbers as the keys of a dictionary of objects, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -1702,6 +1705,7 @@ BOOL wrote = [[Data dataWithBytes:m length:m.count] writeToFile:@"b.bin"];
 | `[text dataUsingEncoding:UTF8StringEncoding]` | The bytes of a string |
 | `[String stringWithData:d encoding:UTF8StringEncoding]` | A `Result<String *> *`, which is `NotValid` if that is no UTF-8 |
 | `[d base64EncodedString]`, `[Data dataWithBase64EncodedString:text]` | Base64, with `=` at the end. The second is a `Result<Data *> *`, and `NotValid` for any other character, also a line break |
+| `[d SHA256Hash]`, `[d CRC32C]` | The SHA-256 of its bytes, as a `Data` of 32 bytes: `[[d SHA256Hash] hexString]` writes it as `shasum -a 256` does. And CRC-32C as a `UInt32`, which tells of an accident but not of somebody who means to change it. Both use what the processor has for them |
 | `[d hexString]`, `[Data dataWithHexString:text]` | `00ff`, as above. Foundation does not have these |
 
 Two things are not as in Foundation. `d.bytes` is an `Array<Byte> *`, where it has a `const void *`: `d.bytes[i]` is what it is there after a cast to
