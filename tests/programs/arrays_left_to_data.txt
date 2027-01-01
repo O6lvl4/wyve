@@ -54,3 +54,46 @@ by a method 237245001188 255
 grown 39372154044 920869311052
 in a struct 761712170697 987299956624 427500662545
 zeros 0; all again 427500662545 987299956624 1067647798152 39372154044
+== run 0 returned.wyv
+@interface T
++ (Data)plain:(UInteger)n;
++ (Data)early:(UInteger)n when:(BOOL)b;
++ (Result<Data> *)maybe:(UInteger)n;
++ (Data)part:(UInteger)n;
++ (Data)of:(MutableArray<Byte> *)b;
++ (Data)inPool:(UInteger)n;
++ (Data)held:(UInteger)n;
++ (Data)loops:(UInteger)n;
++ (Data)after:(UInteger)n;
++ (UInteger)sum:(Data)d;
+@end
+@implementation T
++ (Data)plain:(UInteger)n { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[1] = 1; return [Data dataWithBytes:b length:n]; }
++ (Data)early:(UInteger)n when:(BOOL)w { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[2] = 2; if (w) { b[3] = 3; return [Data dataWithBytes:b length:n]; } b[4] = 4; return [Data dataWithBytes:b length:n - 1]; }
++ (Result<Data> *)maybe:(UInteger)n { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[5] = 5; if (n < 10) { return [Result error:NotFound]; } return [Result value:[Data dataWithBytes:b length:n]]; }
++ (Data)part:(UInteger)n { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[6] = 6; return [Data dataWithBytes:b length:100]; }
++ (Data)of:(MutableArray<Byte> *)b { return [Data dataWithBytes:b length:b.count]; }
++ (Data)inPool:(UInteger)n { @autoreleasepool { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[7] = 7; return [Data dataWithBytes:b length:n]; } }
++ (Data)held:(UInteger)n { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[8] = 8; int (^f)(int) = ^int(int i) { return (int)b[(UInteger)i]; }; if (f(8) != 8) { return [Data data]; } return [Data dataWithBytes:b length:n]; }
++ (Data)loops:(UInteger)n { for (int i = 0; i < 3; i++) { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[9] = (Byte)(i + 9); if (i == 1) { return [Data dataWithBytes:b length:n]; } } return [Data data]; }
++ (Data)after:(UInteger)n { MutableArray<Byte> *b = [MutableArray arrayWithLength:n]; b[10] = 10; String *s = [String stringWithFormat:@"made after it, with %zu", n]; b[11] = (Byte)s.length; return [Data dataWithBytes:b length:n]; }
++ (UInteger)sum:(Data)d { UInteger s = d.length; for (Byte x in d.bytes) { s = s * 31 + (UInteger)x; s = s & 1099511627775; } return s; }
+@end
+int main(void)
+{
+    UInteger k = 0;
+    for (UInteger n in @[(UInteger)200, 4096, 5001, 70000]) {
+        Data a = [T plain:n]; Data b = [T early:n when:YES]; Data c = [T early:n when:NO]; Result<Data> *d = [T maybe:n]; if (!d.ok) { return 1; }
+        MutableArray<Byte> *m = [MutableArray arrayWithLength:n]; m[0] = 42; Data e = [T part:n]; Data f = [T of:m]; m[0] = 43; Data g = [T inPool:n]; Data h = [T held:n]; Data i = [T loops:n]; Data j = [T after:n];
+        MutableArray<Byte> *zero = [MutableArray arrayWithLength:n * 2]; for (Byte z in zero) { k += (UInteger)z; }
+        Log(@"%zu: %zu %zu %zu %zu %zu %zu %zu %zu %zu %zu %d", n, [T sum:a], [T sum:b], [T sum:c], [T sum:d.value], [T sum:e], [T sum:f], [T sum:g], [T sum:h], [T sum:i], [T sum:j], (int)m[0]);
+        k = k * 7 + [T sum:a] + [T sum:f];
+    }
+    Result<Data> *none = [T maybe:9]; Log(@"%d %zu", none.ok ? 1 : 0, k); return 0;
+}
+-- gives
+200: 883545775113 831641376905 124489480031 44477322125 50045039646 335986443614 706470531279 269024270272 305393599314 440073711765 43
+4096: 139379874881 518065903809 965311076391 674842785733 50045039646 382275052182 570343163655 359317006072 887999214730 432568079950 43
+5001: 246938231670 1038202189558 301783625282 206133345394 50045039646 276634246337 839053858672 495566866079 119104011597 507195693065 43
+70000: 878213361585 427705478193 971849475767 1003311518517 50045039646 252506607622 1048826971767 755876083816 141138594298 485663629119 43
+0 448656369764704

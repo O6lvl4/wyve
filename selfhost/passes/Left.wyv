@@ -21,16 +21,27 @@
 + (BOOL)isUsed:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
 + (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body;
 + (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line;
-+ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body;
++ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole;
+/// The same in what is worked out, also in a result that has it
++ (String *)takenIn:(Expr *)e;
++ (String *)returnedBy:(Stmt *)s of:(Array<Stmt *> *)whole;
++ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body;
 @end
 @implementation Left
 + (String *)takenBy:(Stmt *)s
 {
     BOOL is = (s.kind == RecordStmt && !s.flag) || s.kind == SetStmt;
     if (!is || s.exprs.count != 1) { return @""; }
-    Expr *e = s.exprs[0];
-    if (e.kind != CallExpr || ![e.name isEqualToString:@"Data"] || ![e.selector isEqualToString:@"dataWithBytes:length:"] || e.parts.count != 2) { return @""; }
-    return e.parts[0].kind == VarExpr ? e.parts[0].name : @"";
+    Expr *e = s.exprs[0]; return [e.selector isEqualToString:@"dataWithBytes:length:"] ? [Left takenIn:e] : @"";
+}
++ (String *)takenIn:(Expr *)e
+{
+    if (e.kind != CallExpr) { return @""; }
+    BOOL isMade = [e.selector isEqualToString:@"#make"]; BOOL isData = [e.name isEqualToString:@"Data"] && e.parts.count == 2;
+    if (isData && (isMade || [e.selector isEqualToString:@"dataWithBytes:length:"])) { return e.parts[0].kind == VarExpr && ![e.parts[0].name containsString:@"."] ? e.parts[0].name : @""; }
+    if (!isMade) { return @""; }
+    for (Expr *a in e.parts) { String *x = [Left takenIn:a]; if (x.length > 0) { return x; } }
+    return @"";
 }
 + (BOOL)leaks:(String *)x in:(Expr *)e
 {
@@ -47,8 +58,10 @@
 {
     for (UInteger i = from; i < to; i++) {
         Stmt *s = body[i];
+        // nothing comes after that
+        if (s.kind == ReturnStmt) { continue; }
         // what a method gives back may be what it got
-        BOOL names = s.kind == PointerStmt || s.kind == ReturnStmt || s.kind == RecordsStmt;
+        BOOL names = s.kind == PointerStmt || s.kind == RecordsStmt;
         for (Expr *e in s.exprs) {
             if ([Left leaks:x in:e]) { return YES; }
             if (names) { MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used]; if ([used containsObject:x]) { return YES; } }
@@ -79,12 +92,26 @@
 {
     Stmt *s = [Stmt when:[Expr make:GreaterEqual of:count and:[Expr make:IntExpr number:4096]] line:line]; [s.body addObject:[Stmt doing:e line:line]]; return s;
 }
-+ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body
++ (UInteger)declared:(String *)x in:(Array<Stmt *> *)body
+{
+    UInteger n = 0;
+    for (Stmt *s in body) { if ([s.name isEqualToString:x] && (s.kind == GrowingStmt || s.kind == BufferStmt)) { n += 1; } n += [Left declared:x in:s.body] + [Left declared:x in:s.other]; }
+    return n;
+}
++ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole
 {
     MutableArray<Stmt *> *out = [MutableArray array];
     for (UInteger i = 0; i < body.count; i++) {
         Stmt *s = body[i]; Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
-        [new.body addObjectsFromArray:[Left statements:s.body]]; [new.other addObjectsFromArray:[Left statements:s.other]];
+        [new.body addObjectsFromArray:[Left statements:s.body of:whole]]; [new.other addObjectsFromArray:[Left statements:s.other of:whole]];
+        String *r = [Left returnedBy:s of:whole];
+        if (r.length > 0) {
+            // by a name, so that it is said when it is over
+            Expr *many = [Ways variable:[r stringByAppendingString:@".count"]]; MutableArray<Expr *> *nothing = [MutableArray array]; Expr *e = s.exprs[0]; String *name = [String stringWithFormat:@"left$%zu", s.line];
+            [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"leave:count:" with:@[[Ways variable:r], many]] line:s.line]];
+            [out addObject:[Stmt make:RecordStmt type:e.name name:name of:e line:s.line]]; [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"none" with:nothing] line:s.line]];
+            [out addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Ways variable:name]]]; continue;
+        }
         String *x = [Left takenBy:s]; BOOL leaves = NO;
         if (x.length > 0) { leaves = [Left mayLeave:x at:i in:body]; }
         Expr *count = [Ways variable:[x stringByAppendingString:@".count"]];
@@ -94,8 +121,15 @@
     }
     return out;
 }
++ (String *)returnedBy:(Stmt *)s of:(Array<Stmt *> *)whole
+{
+    if (s.kind != ReturnStmt || s.exprs.count != 1) { return @""; }
+    String *x = [Left takenIn:s.exprs[0]];
+    if (x.length == 0 || [Left declared:x in:whole] != 1) { return @""; }
+    return [Left leaksAny:x in:whole from:0 to:whole.count] ? @"" : x;
+}
 + (void)run:(Flat *)p
 {
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0; }]) { m.body = [Left statements:m.body]; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0 || s.kind == ReturnStmt; }]) { m.body = [Left statements:m.body of:m.body]; } } }
 }
 @end

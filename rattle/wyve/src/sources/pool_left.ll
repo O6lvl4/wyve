@@ -58,9 +58,14 @@ after:
   %ok = and i1 %b, %near
   br i1 %ok, label %over, label %no
 over:
+  ; what lies between is copied too if all of it has to move one day: no more than a quarter of what is saved here
+  %gap = sub i64 %x, %t.end
+  %quarter = lshr i64 %n, 2
+  %little = icmp ule i64 %gap, %quarter
+  br i1 %little, label %grows, label %no
+grows:
   store ptr %text, ptr %s.base
   store ptr %end, ptr %s.end
-  %gap = sub i64 %x, %t.end
   %one = add i64 %gap, 1
   ret i64 %one
 no:
