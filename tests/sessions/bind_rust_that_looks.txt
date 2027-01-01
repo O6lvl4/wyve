@@ -15,6 +15,8 @@ pub struct Both<'a, 'b: 'a> { a: &'a str, b: &'b str }
 pub struct Pen<'a> { all: Vec<&'a str> }
 pub struct Any<'a, T> { x: &'a T }
 pub struct Never { s: &'static str }
+pub struct Name { pub lasting: &'static str, pub n: i32 }
+impl<'a> Any<'a, i32> { pub fn x(&self) -> i32 { *self.x } }
 pub trait Mark { fn mark(&self) -> String; }
 impl<'a> Mark for &'a str { fn mark(&self) -> String { format!("<{self}>") } }
 impl Mark for i32 { fn mark(&self) -> String { format!("<{self}>") } }
@@ -145,6 +147,11 @@ $ sed -n '/^@interface/p; /^[-+] /p; /^\/\/ Left/,$p' sound.wyv
 @interface Never : CObject
 - (void)dealloc;
 - (String *)s;
+@interface Name : CObject
+- (void)dealloc;
+- (String *)lasting;
+- (int)n;
+- (void)setN:(int)x;
 @interface Most : CObject
 - (void)dealloc;
 - (IntValue *)top;
@@ -156,8 +163,11 @@ $ sed -n '/^@interface/p; /^[-+] /p; /^\/\/ Left/,$p' sound.wyv
 + (Most *)numbers:(const int *)xs count:(UInteger)xsCount;
 + (int)alive;
 // Left out:
+//     an `impl` of `Any<i32>`: it is only there for some types or lifetimes, in `<…>` or `where`
+//     an `impl` of `Word`: it is only there for some types or lifetimes, in `<…>` or `where`
 //     Page::cut: what it gives looks into the `Page`, and may change it
 //     Page::with: what it gives looks into `other`, which may change or be closed before
 //     Pen::add: it may keep what it gets, which can be gone by then
 //     Never::new: what it gets has to stay for ever, `'static`
+//     Name::set_lasting: what it gets has to stay for ever, `'static`
 //     keep: what it gets has to stay for ever, `'static`

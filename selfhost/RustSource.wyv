@@ -212,7 +212,7 @@ typedef enum { NameRust, SignRust, TextRust, LifeRust, DocRust } KindOfRust;
         if (!m.isPublic) { continue; }
         for (int i = 0; i < 2; i++) {
             FunctionOfCpp *g = [[FunctionOfCpp alloc] init]; BOOL isSet = i == 1; g.name = isSet ? [@"set_" stringByAppendingString:field] : field; g.field = field; g.of = name; g.about = isSet ? @"" : m.about; g.isConst = !isSet; g.isSilent = YES; g.said = isSet ? @"()" : type;
-            if (isSet) { ParamOfCpp *p = [[ParamOfCpp alloc] init]; p.name = @"x"; p.said = type; p.lives = self.lives; [g.params addObject:p]; } g.many = g.params.count; [c.all addObject:g];
+            if (isSet) { ParamOfCpp *p = [[ParamOfCpp alloc] init]; p.name = @"x"; p.said = type; p.lives = self.lives; if ([p.lives containsString:@" 'static "]) { g.why = @"what it gets has to stay for ever, `'static`"; g.isSilent = NO; } [g.params addObject:p]; } g.many = g.params.count; [c.all addObject:g];
         }
     }
     if ([self is:@"}"]) { self.at += 1; }
@@ -232,13 +232,15 @@ typedef enum { NameRust, SignRust, TextRust, LifeRust, DocRust } KindOfRust;
 }
 - (void)implementation
 {
-    self.at += 1; self.item = @""; self.itemLives = @""; [self.asks removeAllObjects]; if ([self is:@"<"]) { [self generics]; } BOOL isAny = self.asks.count > 0; if (self.at >= self.all.count) { return; }
+    self.at += 1; self.item = @""; self.itemLives = @""; [self.asks removeAllObjects]; BOOL isLong = NO; if ([self is:@"<"]) { [self generics]; isLong = [self.ownLives containsString:@" 'static "]; } BOOL isAny = self.asks.count > 0; if (self.at >= self.all.count) { return; }
     String *name = [self typeUntil:@[@"for", @"{", @"where", @";"]]; String *lives = self.lives; String *trait = @"";
     if ([self is:@"for"]) { self.at += 1; trait = [RustSource last:name]; name = [self typeUntil:@[@"{", @"where", @";"]]; lives = self.lives; }
+    BOOL isPlain = !isAny && !isLong && ![self is:@"where"] && ![name containsString:@"<"] && ![lives containsString:@" 'static "];
+    if (trait.length == 0 && !isPlain) { [self.h.left addObject:[String stringWithFormat:@"an `impl` of `%@`: it is only there for some types or lifetimes, in `<…>` or `where`", name]]; }
     if (isAny) { [self leave]; return; }
     // the other traits say nothing that can be called, but `Clone` says something, and what is there for a string can be given one
     if ([trait isEqualToString:@"Clone"]) { [self.clones addObject:[RustSource last:name]]; } if ([name isEqualToString:@"&str"] && trait.length > 0) { [self.texts addObject:trait]; }
-    BOOL isIterator = [trait isEqualToString:@"Iterator"]; BOOL isFine = (trait.length == 0 || isIterator) && ![name containsString:@"<"] && ![name hasPrefix:@"&"] && ![lives containsString:@" 'static "];
+    BOOL isIterator = [trait isEqualToString:@"Iterator"]; BOOL isFine = (trait.length == 0 || isIterator) && isPlain && ![name hasPrefix:@"&"];
     if (!isFine || ![self is:@"{"]) { [self leave]; return; }
     self.at += 1;
     while (self.at < self.all.count && ![self is:@"}"]) {
@@ -518,7 +520,7 @@ typedef enum { NameRust, SignRust, TextRust, LifeRust, DocRust } KindOfRust;
 - (String *)written
 {
     [self.h use]; MutableString *s = [MutableString string]; CppHeader *h = self.h; UInteger k = 0;
-    [s appendFormat:@"// Made by `wyvec bind` from %@. Changes here will be lost. It is a module of the same crate, which is built as a `staticlib`. For Rust 1.82 and later.\n#![allow(dead_code, unused_imports, unused_unsafe, unused_mut, non_snake_case, clippy::all)]\n#![allow(unsafe_op_in_unsafe_fn)]\nuse std::any::Any;\nuse std::cell::RefCell;\nuse std::ffi::{c_char, CStr, CString};\nuse std::mem::size_of;\nuse std::panic::{catch_unwind, AssertUnwindSafe};\nuse std::sync::Arc;\n\n", h.path.lastPathComponent];
+    [s appendFormat:@"// Made by `wyvec bind` from %@. Changes here will be lost. It is a module of the same crate, which is built as a `staticlib`. For Rust 1.82 and later.\n#![allow(dead_code, unused_imports, unused_unsafe, unused_mut, non_snake_case, clippy::all)]\n#![allow(noop_method_call, unsafe_op_in_unsafe_fn)]\nuse std::any::Any;\nuse std::cell::RefCell;\nuse std::ffi::{c_char, CStr, CString};\nuse std::mem::size_of;\nuse std::panic::{catch_unwind, AssertUnwindSafe};\nuse std::sync::Arc;\n\n", h.path.lastPathComponent];
     [s appendString:@"thread_local! {\n    static SAID: RefCell<CString> = RefCell::new(CString::default());\n    static FAILED: RefCell<CString> = RefCell::new(CString::default());\n}\n/// A number or a text that may not have been there\npub struct Value<T>(T);\n/// What looks into something else, and copies of that, which go after it\npub struct Kept<T> { x: T, from: Vec<Arc<dyn Any>> }\n"];
     [s appendString:@"fn stop(at: &str, why: &str) -> ! { eprintln!(\"wyve: Rust in `{at}`: {why}\"); std::process::abort() }\nfn fail(why: &str) { FAILED.with(|f| *f.borrow_mut() = CString::new(why.replace('\\0', \" \")).unwrap_or_default()); }\n"];
     [s appendString:@"fn told(e: &(dyn std::any::Any + Send)) -> String { e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| \"a panic that says nothing\".into()) }\n"];
