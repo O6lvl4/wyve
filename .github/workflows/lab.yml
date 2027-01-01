@@ -6,13 +6,25 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6], on: [ubuntu-26.04], include: [{turn: 7, on: ubuntu-24.04-arm}, {turn: 8, on: ubuntu-24.04-arm}]}}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3]}}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: wyve-lang/bench, path: bench}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1
+          gh release download v0.8.1 -R wyve-lang/wyve -p 'wyvec-linux-arm64.tar.xz'; tar xf wyvec-linux-arm64.tar.xz; W=$PWD/$(find wyvec-linux-arm64 -name wyvec -type f)
+          git clone -q https://github.com/wyve-lang/wyve src
+          for v in c966b7db9 92576b0a0 cf502c99e deeeebd9d; do (cd src && git checkout -q $v && mkdir -p build && "$W" run selfhost/scripts/build.wyv --release -- "$W" build/wyvec && mv build/wyvec ../w-$v); done
       - run: |
-          grep -m1 'model name' /proc/cpuinfo || echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') arm"; clang --version | head -1 | sed 's/^/row /'
-          f=x86; m=-march=x86-64-v3; [ $(uname -m) = aarch64 ] && f=arm && m=-mcpu=native
-          b() { for k in sm tw; do clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 $m -Wno-override-module -c -x ir $f.$k.$1.ll -o $k.o; done; clang -O3 -ffp-contract=off -fno-math-errno $m -w sm.c sm_m.c sm.o -lm -o s && ./s $1; clang -O2 -w tw_m.c tw.o -lm -o t && ./t $1; echo "row $1 size $(size -A sm.o tw.o | awk '/^.text/{s+=$2} END{print s}') 0"; }
-          for u in before after before after; do b $u; done
+          P=$PWD; cd bench/arena; sed -i -e '/@"route"/d' -e '/Route\.wyv/d' -e '/@"digest"/d' -e '/Digest\.wyv/d' main.wyv; cp jobs/Lru.wyv /tmp/keep
+          for v in c966b7db9 92576b0a0 cf502c99e deeeebd9d; do WYVE_CACHE= $P/w-$v check main.wyv || echo "row error $v"; done
+          t() { k=$1; v=$2; shift 2; a=$(date +%s%N); "$@" >/dev/null 2>/tmp/err || { echo "row error $v $k"; head -3 /tmp/err; }; echo "row $v $k $(( ($(date +%s%N) - a) / 100000 ))"; }
+          for i in 1 2 3 4 5 6 7; do for v in c966b7db9 92576b0a0 cf502c99e deeeebd9d; do w=$P/w-$v
+            export WYVE_CACHE=; t check $v $w check main.wyv; t text $v $w build main.wyv -o /tmp/$v.ll; t quick $v $w exe main.wyv --quick -o /tmp/$v.q; t full $v $w exe main.wyv -o /tmp/$v.f
+            export WYVE_CACHE=/tmp/cache-$v; [ $i = 1 ] && $w exe main.wyv --quick -o /tmp/$v.q; cp /tmp/keep jobs/Lru.wyv; echo "// $i" >> jobs/Lru.wyv; t comment $v $w exe main.wyv --quick -o /tmp/$v.q; cp /tmp/keep jobs/Lru.wyv
+          done; done
+          for v in c966b7db9 92576b0a0 cf502c99e deeeebd9d; do echo "row $v lines $(wc -l < /tmp/$v.ll)0"; echo "row $v size $(size /tmp/$v.f | awk 'NR==2{print $1}')0"; done
