@@ -39,7 +39,7 @@ error: a string has no `+`; join them with `stringByAppendingString:`
 == check 1 a.wyv
 int main(void) { MutableDictionary<String *> *d = [MutableDictionary dictionary]; MutableDictionary<int> *n = [MutableDictionary dictionary]; int k = d[@"a"]; return 0; }
 -- gives
-error: `.c0` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+error: this is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:9
 == check 1 a.wyv
 int main(void) { MutableDictionary<String *> *d = [MutableDictionary dictionary]; MutableDictionary<int> *n = [MutableDictionary dictionary]; [T f:d]; return 0; }
@@ -89,5 +89,5 @@ error: a string has no field `foo`
 == check 1 a.wyv
 int main(void) { MutableDictionary<String *> *d = [MutableDictionary dictionary]; MutableDictionary<int> *n = [MutableDictionary dictionary]; n[@"a"] = d[@"a"]; return 0; }
 -- gives
-error: `.c0` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+error: this is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:9

@@ -17,6 +17,7 @@
 + (String *)counts:(String *)text;
 /// A message with the names as programs have them: `as_written` in `lex.rt`
 + (String *)plain:(String *)text;
++ (String *)unnamed:(String *)text;
 /// One of the types that stand for what a struct holds as it was written, or the same text if there is none
 + (String *)held:(String *)text;
 + (String *)results:(String *)text;
@@ -52,8 +53,9 @@
     while (i < s.length && ([Letters isInWord:s[i]] || (dollar && s[i] == '$'))) { i += 1; }
     return i;
 }
-+ (String *)plain:(String *)text
++ (String *)plain:(String *)written
 {
+    String *text = [Said unnamed:written];
     if (![text containsString:@"$"] && ![text containsString:@"__into:"]) { return text; }
     String *s = [[Said counts:text] stringByReplacingOccurrencesOfString:@"Wyve$Wide" withString:@"Wyve$UInt64"];
     while (YES) {
@@ -110,16 +112,27 @@
     }
     return [out copy];
 }
+/// What a call in the middle of an expression gives has a name of its own, as `.c0`, which nobody wrote
++ (String *)unnamed:(String *)text
+{
+    String *s = text; UInteger i = [Written find:@"`.c" in:s from:0];
+    while (i < s.length) {
+        UInteger end = i + 3; while (end < s.length && s[end] >= '0' && s[end] <= '9') { end += 1; }
+        if (end > i + 3 && end < s.length && s[end] == '`') { s = [String stringWithFormat:@"%@this%@", [s substringToIndex:i], [s substringFromIndex:end + 1]]; }
+        i = [Written find:@"`.c" in:s from:i + 1];
+    }
+    return s;
+}
 + (String *)unhidden:(String *)text
 {
-    String *s = [[[text stringByReplacingOccurrencesOfString:@"__into:" withString:@""] stringByReplacingOccurrencesOfString:@"$here" withString:@""] stringByReplacingOccurrencesOfString:@"$value" withString:@".value"];
+    String *s = [[[[text stringByReplacingOccurrencesOfString:@"on$:" withString:@""] stringByReplacingOccurrencesOfString:@"__into:" withString:@""] stringByReplacingOccurrencesOfString:@"$here" withString:@""] stringByReplacingOccurrencesOfString:@"$value" withString:@".value"];
     // the version of a method for the types that keep a protocol goes by the name of the method
     while ([s containsString:@"$as_"]) {
         UInteger i = [Written find:@"$as_" in:s from:0];
         s = [[s substringToIndex:i] stringByAppendingString:[s substringFromIndex:[Said end:s from:i + 4 dollar:NO]]];
     }
-    Array<String *> *names = @[@"again$", @"given$", @"returned$", @"other$", @"made$", @"these$"];
-    Array<String *> *said = @[@"what it is given", @"what the call returns", @"what is returned", @"what is returned", @"what is returned", @"what the loop goes through"];
+    Array<String *> *names = @[@"again$", @"given$", @"returned$", @"other$", @"made$", @"these$", @"object$"];
+    Array<String *> *said = @[@"what it is given", @"what the call returns", @"what is returned", @"what is returned", @"what is returned", @"what the loop goes through", @"what the task gives"];
     for (UInteger k = 0; k < names.count; k++) {
         String *name = names[k];
         while ([s containsString:name]) {
