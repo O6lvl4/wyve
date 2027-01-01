@@ -8,7 +8,7 @@
 #import "../Walk.wyv"
 #import "../Ways.wyv"
 #import "../Changing.wyv"
-#import "Left.wyv"
+#import "../Leaks.wyv"
 
 @interface Flattened : Object
 @property (strong) Flat *program;
@@ -52,7 +52,7 @@
 {
     if (s.kind != ReturnStmt || s.exprs.count != 1 || ![Flattened isMade:s.exprs[0]]) { return NO; }
     Expr *from = s.exprs[0].parts[0]; if (from.kind != VarExpr || [from.name containsString:@"."]) { return NO; }
-    return [Left declared:from.name in:whole] == 1 && ![Left leaksAny:from.name in:whole from:0 to:whole.count];
+    return [Leaks declared:from.name in:whole] == 1 && ![Leaks leaksAny:from.name in:whole from:0 to:whole.count];
 }
 + (void)copied:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole out:(MutableArray<Stmt *> *)out
 {

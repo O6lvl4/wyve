@@ -65,7 +65,7 @@ once, however many ask for it, and two files may import each other. There are no
 what is in an `@interface`, and every `const`, can be used by a file that imports it.
 
 It has to import it itself. What an imported file imports does not count. An interface has one
-name in the whole program. All files are checked, proven and compiled as one program, and
+name in the whole program. All files are checked and compiled as one program, and
 messages name the file and line.
 
 ## Packages
@@ -2088,7 +2088,7 @@ So a loop that looks for many short things, as a reader of JSON does, asks 64 by
 ## Another way for some CPUs
 
 Most of the time there is nothing to write: where one form of a loop is faster on some CPUs, wyvec
-has proven that all of its forms do the same, and takes the one that was measured to be fastest
+only has forms that do the same, which is tested, and takes the one that was measured to be fastest
 (with `WYVE_CPU=native`). One choice is made while the program runs: comparing two short texts, in a program
 for any x86, looks at the CPU and uses masked loads if it has them. To write one yourself, ask with `@available`:
 
