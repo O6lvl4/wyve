@@ -21,8 +21,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // What a text has for all of the arrays and objects in it, while some of them were not asked yet. Each has a number, in the order in which they begin.
 @interface JSONWhole : Object
 @property (copy) String *text;
-// Four numbers for each, one behind the other, and these methods say what they are
-@property (strong) MutableArray<int> *table;
+// Four numbers of 32 bits for each, two in one, and these methods say what they are
+@property (strong) MutableArray<UInt64> *table;
 // the byte where it begins, and the one behind its end
 - (UInteger)begin:(UInteger)k;
 - (UInteger)end:(UInteger)k;
@@ -193,6 +193,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 // Whether a text is JSON, without making anything of it but the two arrays of a source. It may say no where the reader above says yes, but never yes
 // where that says no: what it does not know is left to that.
 @interface Wyve$JSONGlance
+// behind the letter at `i`, which is no plain one, or 0 if it must not be in a string
+@bounds(b: n)
++ (UInteger)behind:(UInteger)i at:(const Byte *)b count:(UInteger)n text:(String *)text;
 @bounds(b: n)
 + (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text into:(JSONWhole *)whole;
 @end
@@ -217,10 +220,10 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @end
 
 @implementation JSONWhole
-- (UInteger)begin:(UInteger)k { return (UInteger)_table[4 * k]; }
-- (UInteger)end:(UInteger)k { return (UInteger)_table[4 * k + 1]; }
-- (UInteger)next:(UInteger)k { return (UInteger)_table[4 * k + 2]; }
-- (UInteger)many:(UInteger)k { return (UInteger)_table[4 * k + 3]; }
+- (UInteger)begin:(UInteger)k { return (UInteger)(_table[2 * k] >> 32); }
+- (UInteger)end:(UInteger)k { return (UInteger)(_table[2 * k] & 0xFFFFFFFF); }
+- (UInteger)next:(UInteger)k { return (UInteger)(_table[2 * k + 1] >> 32); }
+- (UInteger)many:(UInteger)k { return (UInteger)(_table[2 * k + 1] & 0xFFFFFFFF); }
 - (Byte)at:(UInteger)i { return _text[i]; }
 - (BOOL)tables:(String *)text
 {
@@ -646,11 +649,27 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @end
 
 @implementation Wyve$JSONGlance
++ (UInteger)behind:(UInteger)i at:(const Byte *)b count:(UInteger)n text:(String *)text
+{
+    Byte e = b[i];
+    if (e < 0x20) { return 0; }
+    if (e >= 0x80) { UInteger m = [Wyve$JSONWriter letterOf:text at:i]; if (m == 0) { return 0; } return i + m; }
+    if (i + 1 >= n) { return 0; }
+    Byte f = b[i + 1];
+    if (f == 'u') {
+        // halves of pairs are left to the reader
+        if (i + 6 > n || b[i + 2] == 'd' || b[i + 2] == 'D') { return 0; }
+        for (UInteger j = i + 2; j < i + 6; j++) { Byte h = b[j]; if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f') || (h >= 'A' && h <= 'F'))) { return 0; } }
+        return i + 6;
+    }
+    if (f != '"' && f != '\\' && f != '/' && f != 'b' && f != 'f' && f != 'n' && f != 'r' && f != 't') { return 0; }
+    return i + 2;
+}
 + (BOOL)at:(const Byte *)b count:(UInteger)n text:(String *)text into:(JSONWhole *)whole
 {
     Byte plain[256]; for (UInteger k = 0; k < 256; k++) { plain[k] = k >= 0x20 && k < 0x80 && k != 34 && k != 92 ? 1 : 0; }
-    // those that are open: their numbers, and how many values the ones around this one have so far, and here
-    int open[512]; int had[512]; UInteger depth = 0; UInteger i = 0; int many = 0; BOOL inObject = NO;
+    // those that are open: their numbers, where they begin, and how many values the ones around them have so far, twice, and one more if that is an object
+    UInteger open[512]; UInteger begins[512]; UInteger had[512]; UInteger depth = 0; UInteger i = 0; UInteger many = 0; BOOL inObject = NO; UInteger next = 0;
     // 0: a value, 1: a value or `]`, 2: a key or `}`, 3: a key, 4: what comes after a value
     int want = 0;
     while (YES) {
@@ -663,18 +682,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
             while (YES) {
                 if (i >= n) { return NO; }
                 Byte e = b[i]; if (plain[e] == 1) { i += 1; continue; } if (e == '"') { break; }
-                if (e < 0x20) { return NO; }
-                if (e >= 0x80) { UInteger m = [Wyve$JSONWriter letterOf:text at:i]; if (m == 0) { return NO; } i += m; continue; }
-                if (i + 1 >= n) { return NO; }
-                Byte f = b[i + 1];
-                if (f == 'u') {
-                    // halves of pairs are left to the reader
-                    if (i + 6 > n || b[i + 2] == 'd' || b[i + 2] == 'D') { return NO; }
-                    for (UInteger j = i + 2; j < i + 6; j++) { Byte h = b[j]; if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f') || (h >= 'A' && h <= 'F'))) { return NO; } }
-                    i += 6; continue;
-                }
-                if (f != '"' && f != '\\' && f != '/' && f != 'b' && f != 'f' && f != 'n' && f != 'r' && f != 't') { return NO; }
-                i += 2;
+                i = [Wyve$JSONGlance behind:i at:b count:n text:text]; if (i == 0) { return NO; }
             }
             i += 1;
             if (want < 2) { want = 4; continue; }
@@ -685,15 +693,16 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (want == 4 && c == ',') { if (depth == 0) { return NO; } i += 1; many += 1; want = inObject ? 3 : 0; continue; }
         // the end of one: behind a value, or right behind its begin
         if ((want == 4 && depth > 0 && c == (inObject ? '}' : ']')) || (want == 2 && c == '}') || (want == 1 && c == ']')) {
-            i += 1; if (want == 4) { many += 1; } depth -= 1; UInteger k = 4 * (UInteger)open[depth]; whole.table[k + 1] = (int)i; whole.table[k + 2] = (int)(whole.table.count / 4); whole.table[k + 3] = many;
-            many = had[depth]; inObject = depth > 0 && b[(UInteger)whole.table[4 * (UInteger)open[depth - 1]]] == '{'; want = 4; continue;
+            i += 1; if (want == 4) { many += 1; } depth -= 1; UInteger k = 2 * open[depth];
+            whole.table[k] = (UInt64)begins[depth] << 32 | (UInt64)i; whole.table[k + 1] = (UInt64)next << 32 | (UInt64)many;
+            many = had[depth] / 2; inObject = had[depth] % 2 == 1; want = 4; continue;
         }
         if (c == ' ' || c == '\n' || c == '\t' || c == '\r') { i += 1; continue; }
         if (want > 1) { return NO; }
         if (c == '{' || c == '[') {
             if (depth >= 512) { return NO; }
-            inObject = c == '{'; had[depth] = many; many = 0; open[depth] = (int)(whole.table.count / 4); depth += 1; want = inObject ? 2 : 1;
-            [whole.table addObject:(int)i]; [whole.table addObject:0]; [whole.table addObject:0]; [whole.table addObject:0]; i += 1; continue;
+            had[depth] = 2 * many + (inObject ? 1 : 0); open[depth] = next; begins[depth] = i; depth += 1; next += 1; many = 0; inObject = c == '{'; want = inObject ? 2 : 1;
+            [whole.table addObject:0]; [whole.table addObject:0]; i += 1; continue;
         }
         want = 4;
         if (c == 't') { if (i + 4 > n || b[i + 1] != 'r' || b[i + 2] != 'u' || b[i + 3] != 'e') { return NO; } i += 4; continue; }
