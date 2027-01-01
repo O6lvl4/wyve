@@ -62,6 +62,8 @@
 @property UInteger pools;
 /// Does each round of a loop give back what it made?
 @property BOOL byRounds;
+/// The pools around here that give back only now and then, by their levels: those of loops in which an array from outside gets longer
+@property (strong) MutableArray<UInteger> *late;
 /// The array that is to receive what the next call returns, and the variable for a struct that it returns, or `@""`
 @property BOOL hasInto;
 @property (strong) MutableArray<Typed> *into;
@@ -238,7 +240,7 @@
     self.constants = [MutableArray array];
  self.literals = [MutableArray array];
  self.resets = [MutableArray array];
- self.into = [MutableArray array]; self.mistakes = [MutableArray array];
+ self.into = [MutableArray array]; self.late = [MutableArray array]; self.mistakes = [MutableArray array];
     self.temp = @".c"; self.jump = @""; self.base = @"";
     return self;
 }
@@ -250,7 +252,7 @@
     return e;
 }
 - (BOOL)stops { return self.later || [self failed]; }
-- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
+- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; c.name = [self.late containsObject:k - 1] ? @"late" : @""; [out addObject:c]; } }
 - (void)back:(Extent)e { [self.seen back:e.seen]; [self resume:e]; }
 - (void)resume:(Extent)e
 {

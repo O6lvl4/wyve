@@ -807,8 +807,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)said:(Code *)c;
 - (void)jump:(UInteger)label;
 - (void)grow:(Code *)c;
-- (void)open:(Code *)c;
+/// Opens a pool: `open`, or `again` after a loop has given back
+- (void)open:(Code *)c by:(String *)how;
+/// Before a loop that gives back only now and then. Its pool opens when enough has come together for the first time: most loops are over by then, and pay nothing.
+- (void)watch:(Code *)c;
 - (void)close:(Code *)c;
+/// Closes the pool of a loop and opens it again, if enough has come together
+- (void)turn:(Code *)c;
 /// The call of a function that does many rounds
 - (void)packed:(Code *)c;
 /// How far so many numbers are from 0, or from those of a second array, added up
@@ -1158,8 +1163,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
         }
-        case OpenCode: [self note:@""]; if (!c.isIdle) { [self open:c]; } break;
-        case CloseCode: [self note:@""]; if (!c.isIdle) { [self close:c]; } break;
+        // `turn`: the end of the round has opened it again. `late` closes nothing: see `round:` in `Looping.wyv`
+        case OpenCode: [self note:@""]; if (!c.isIdle && c.name.length == 0) { [self open:c by:@"open"]; } else if (!c.isIdle && [c.name isEqualToString:@"late"]) { [self watch:c]; } break;
+        case CloseCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1180,7 +1186,15 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)%@", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false", [self kindOfPlace]]];
     [self keep:base start:[@"%.d" stringByAppendingString:tag] length:[@"%.n" stringByAppendingString:tag]];
 }
-- (void)open:(Code *)c
+- (void)watch:(Code *)c
+{
+    String *tag = [self tag];
+    [self line:[String stringWithFormat:@"%%.ts%@ = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)", tag]];
+    [self line:[String stringWithFormat:@"%%.tc%@ = load ptr, ptr %%.ts%@", tag, tag]];
+    [self line:[String stringWithFormat:@"store ptr %%.tc%@, ptr %%.from.%zu", tag, c.level]];
+    [self line:[String stringWithFormat:@"store {ptr, ptr} zeroinitializer, ptr %%.mark.%zu", c.level]];
+}
+- (void)open:(Code *)c by:(String *)how
 {
     String *tag = [self tag]; MutableArray<KeptArray> *kept = [MutableArray array]; [self kept:c.kept into:kept];
     for (KeptArray x in kept) {
@@ -1190,8 +1204,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self line:[String stringWithFormat:@"store %@ %%.%@%@.%@, ptr %%.%@.%zu.%@", ty, what, tag, x.name, what, c.level, x.name]];
         }
     }
-    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_open()", tag]];
+    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_%@()", tag, how]];
     [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
+    // where the loop counts from
+    if (c.name.length > 0) {
+        [self line:[String stringWithFormat:@"%%.b%@ = extractvalue {ptr, ptr} %%.d%@, 0", tag, tag]];
+        [self line:[String stringWithFormat:@"store ptr %%.b%@, ptr %%.from.%zu", tag, c.level]];
+    }
 }
 - (String *)apart:(Val *)v
 {
@@ -1214,6 +1233,44 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger k = c.level; k < all.count; k++) { [args addObject:[String stringWithFormat:@"%@ %@", k + 1 == all.count ? @"i64" : [Spelled type:t], all[k]]]; }
     [self line:[String stringWithFormat:@"%%.y%@ = call i64 @wyve_packed_%@(%@)", tag, c.of, [args componentsJoinedByString:@", "]]];
     [self line:[String stringWithFormat:@"store i64 %%.y%@, ptr %@", tag, [Spelled word:c.name]]];
+}
+- (void)turn:(Code *)c
+{
+    String *tag = [self tag]; UInteger k = c.level;
+    [self line:[String stringWithFormat:@"%%.ts%@ = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)", tag]];
+    [self line:[String stringWithFormat:@"%%.tc%@ = load ptr, ptr %%.ts%@", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tb%@ = load ptr, ptr %%.from.%zu", tag, k]];
+    [self line:[String stringWithFormat:@"%%.ta%@ = ptrtoint ptr %%.tc%@ to i64", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.te%@ = ptrtoint ptr %%.tb%@ to i64", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tu%@ = sub i64 %%.ta%@, %%.te%@", tag, tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tf%@ = icmp ugt i64 %%.tu%@, 262144", tag, tag]];
+    String *rare = @"!prof !{!\"branch_weights\", i32 1, i32 1000}";
+    [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.ask%@, label %%.on%@, %@", tag, tag, tag, rare]];
+    [self line:[String stringWithFormat:@".ask%@:", tag]];
+    // what would have to move out of the pool
+    MutableArray<KeptArray> *kept = [MutableArray array]; [self kept:c.kept into:kept]; String *sum = @"0";
+    for (UInteger i = 0; i < kept.count; i++) {
+        String *v = [String stringWithFormat:@"%@.%zu", tag, i]; String *x = kept[i].name;
+        [self line:[String stringWithFormat:@"%%.tp%@ = load ptr, ptr %%.ptr.%@", v, x]];
+        [self line:[String stringWithFormat:@"%%.tq%@ = load ptr, ptr %%.ptr.%zu.%@", v, k, x]];
+        [self line:[String stringWithFormat:@"%%.tl%@ = load i64, ptr %%.len.%@", v, x]];
+        [self line:[String stringWithFormat:@"%%.tb%@ = mul i64 %%.tl%@, %zu", v, v, kept[i].bytes]];
+        [self line:[String stringWithFormat:@"%%.tv%@ = call i64 @wyve_pool_moves(ptr %%.tp%@, ptr %%.tq%@, i64 %%.tb%@)", v, v, v, v]];
+        [self line:[String stringWithFormat:@"%%.tw%@ = add i64 %@, %%.tv%@", v, sum, v]]; sum = [@"%.tw" stringByAppendingString:v];
+    }
+    [self line:[String stringWithFormat:@"%%.tm%@ = load {ptr, ptr}, ptr %%.mark.%zu", tag, k]];
+    [self line:[String stringWithFormat:@"%%.tn%@ = call ptr @wyve_pool_full({ptr, ptr} %%.tm%@, i64 %@)", tag, tag, sum]];
+    [self line:[String stringWithFormat:@"store ptr %%.tn%@, ptr %%.from.%zu", tag, k]];
+    [self line:[String stringWithFormat:@"%%.tg%@ = icmp eq ptr %%.tn%@, null", tag, tag]];
+    [self line:[String stringWithFormat:@"br i1 %%.tg%@, label %%.turn%@, label %%.stay%@", tag, tag, tag]];
+    [self line:[String stringWithFormat:@".stay%@:", tag]];
+    [self line:[String stringWithFormat:@"%%.th%@ = icmp eq ptr %%.tn%@, inttoptr (i64 1 to ptr)", tag, tag]];
+    [self line:[String stringWithFormat:@"br i1 %%.th%@, label %%.anew%@, label %%.on%@", tag, tag, tag]];
+    [self line:[String stringWithFormat:@".anew%@:", tag]];
+    [self open:c by:@"open"]; [self line:[@"br label %.on" stringByAppendingString:tag]];
+    [self line:[String stringWithFormat:@".turn%@:", tag]];
+    [self close:c]; [self open:c by:@"again"];
+    [self line:[@"br label %.on" stringByAppendingString:tag]]; [self line:[String stringWithFormat:@".on%@:", tag]];
 }
 - (void)close:(Code *)c
 {
@@ -1866,6 +1923,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInteger pools = [Spelled pools:self.each];
     for (UInteger k = 0; k < pools; k++) {
         [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
+        // where the pool of a loop that gives back only now and then has begun
+        BOOL isLate = NO; for (Code *c in self.each) { isLate = isLate || (c.kind == OpenCode && c.level == k && [c.name isEqualToString:@"late"]); }
+        if (isLate) { [self line:[String stringWithFormat:@"%%.from.%zu = alloca ptr", k]]; }
         for (Code *c in self.each) { if (c.kind == OpenCode && c.level == k) { [self kept:c.kept into:kept]; } }
         for (KeptArray x in kept) { if (![held containsObject:x.name]) { [held addObject:x.name]; } }
         [held sortUsingSelector:@selector(compare:)];
