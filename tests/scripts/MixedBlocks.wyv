@@ -69,8 +69,7 @@
             [m use:@"enumerateKeysAndObjectsUsingBlock:" line:[String stringWithFormat:@"    { __block int t = 0; [d enumerateKeysAndObjectsUsingBlock:^(String *k, String *z, BOOL *stop) { t += (int)k.length * ((int)z.length + 1); }]; Log(@\"%zu %%d\", t); }", n]]; break;
         }
         case 15: {
-            if ([m.r in:95]) {
-                // wyvec does not put objects in order yet: now and then, to see when it does
+            if ([m.r in:40]) {
                 [m use:@"sortUsingComparator: of strings" line:[String stringWithFormat:@"    [v sortUsingComparator:^‹¦NSComparisonResult›(String *x, String *y) { return x.length != y.length ? (x.length %@ y.length ? -1 : 1) : ‹¦(int)›[x compare:y]; }]; Log(@\"%zu %%@\", [v componentsJoinedByString:@\"|\"]);", [m.r pick:@[@"<", @">"]], n]]; break;
             }
             String *way = [m.r pick:@[@"x.k != y.k ? (x.k < y.k ? -1 : 1) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0", @"x.k != y.k ? (x.k > y.k ? -1 : 1) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0", @"[x twice] != [y twice] ? ([x twice] < [y twice] ? -1 : 1) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0"]];
