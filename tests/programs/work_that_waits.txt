@@ -354,7 +354,7 @@ unsupported: returning anything but a number, a string, `Data` or a struct of th
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: passing `n` to an `@async` method, other than a number, a string, `Data` or a struct of numbers,
+unsupported: passing `n` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async

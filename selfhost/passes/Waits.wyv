@@ -176,7 +176,8 @@
     if (![is isEqualToString:wanted]) { [p wrong:[String stringWithFormat:@"this gives an `Async<%@> *`, and `%@` has `Async<%@> *`", is, x, wanted] line:line]; return; }
     Expr *call = [Expr call:e.parts[0].name selector:e.parts[0].selector];
     for (Expr *a in e.parts[0].parts) { Expr *made = [self expression:a line:line out:out]; [call.parts addObject:made]; }
-    [out addObject:[Stmt doing:[[[Waits told:@"add:to:"] with:call] with:[Waits numberIn:at]] line:line]];
+    String *one = [self name:@".one."]; Stmt *room = [Stmt make:BufferStmt name:one line:line]; room.number = UInt64Number; [out addObject:[room with:[Expr make:IntExpr number:1]]];
+    [out addObject:[[[Stmt make:AssignStmt name:one line:line] with:[Waits zero]] with:call]]; [out addObject:[Stmt doing:[[[Waits told:@"add:to:"] with:[Waits numberIn:one]] with:[Waits numberIn:at]] line:line]];
 }
 /// The numbers and strings that a struct is made of, with the way to each in `a`, and its type in `b`, which is empty for a string. `Data` is one, too. NO: there is
 /// something else in it.
@@ -488,6 +489,8 @@
 {
     if (p.typeName.length == 0) { return !p.isPointer; }
     if ([p.typeName isEqualToString:@"Wyve$String"] || [self isData:p.typeName]) { return YES; }
+    // an object of the program: the task holds it while it waits
+    for (Named *c in self.program.heap) { if (p.isPointer && [c.name isEqualToString:p.typeName]) { return YES; } }
     MutableArray<Four> *all = [MutableArray array];
     if (p.isPointer) { return NO; }
     if (![self leaves:p.typeName way:@"" out:all]) { return NO; }
@@ -501,7 +504,7 @@
     if (!c.isTask) { return; }
     if (s.isMethod) { [p unsupported:[String stringWithFormat:@"`@async` over a method with `-`, as `%@`,", [Waits shown:s]] line:s.line]; return; }
     for (String *x in c.seen) { if (![x isEqualToString:@"async"]) { [p unsupported:[String stringWithFormat:@"`@%@` beside `@async`", x] line:s.line]; return; } }
-    for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `@async` method, other than a number, a string, `Data` or a struct of numbers,", q.name] line:s.line]; return; } }
+    for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,", q.name] line:s.line]; return; } }
     if (s.gift == NumberGiven) { many = 1; }
     else if (s.gift == StringGiven) { many = 2; }
     else if (s.gift == StructGiven) { ok = [self leaves:s.of way:@"" out:leaves]; for (Four l in leaves) { many += l.b.length > 0 && ![self isData:l.b] ? 1 : 2; } }
@@ -551,8 +554,7 @@
 - (void)noneIn:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        BOOL starts = s.kind == AssignStmt && [s.name hasPrefix:@".task."];
-        if (s.kind == DoStmt) { starts = starts || (s.exprs[0].kind == CallExpr && [s.exprs[0].name isEqualToString:@"Wyve$Async"] && [s.exprs[0].selector isEqualToString:@"add:to:"]); }
+        BOOL starts = s.kind == AssignStmt && ([s.name hasPrefix:@".task."] || [s.name hasPrefix:@".one."]);
         for (Expr *e in s.exprs) {
             BOOL has = [Waits hasAwait:e];
             if (!has && !starts) { has = [self startsIn:e]; }

@@ -2314,7 +2314,8 @@
 {
     MutableArray<String *> *places = [MutableArray array]; UInteger line = s.line;
     // a task may be stopped in between, and then lets go what is in these: see `Waiting.wyv`
-    if (around.count > 0 && [self.method.selector hasSuffix:@"$here"] && [self waits:s]) {
+    Contracts *c = self.method.contracts;
+    if (around.count > 0 && (c.isTask || [self.method.selector hasSuffix:@"$here"]) && [self waits:s]) {
         for (Expr *x in around) {
             self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
             [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:x]]; [places addObject:place];
