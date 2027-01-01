@@ -381,6 +381,7 @@
 // values
 - (Worth *)typed:(Expr *)e line:(UInteger)line;
 - (Expr *)plain:(Expr *)e line:(UInteger)line;
++ (Worth *)orNothing:(Worth *)w;
 - (Expr *)asked:(Expr *)e line:(UInteger)line;
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line;
 - (Expr *)list:(String *)t value:(Expr *)e line:(UInteger)line;
@@ -983,6 +984,8 @@
     if ([Rows isKeyed:t] && i.kind == VarExpr && [i.name hasPrefix:@".each."]) { return [Worth of:[Ways call:[Rows methodsFor:t] selector:@"in:at:" with:@[list, [self placeIn:i line:line]]] type:@""]; }
     if ([Rows isSet:t]) { [self wrong:@"a set has no `[…]`: `[s containsObject:x]` says whether it has one" line:line]; }
     BOOL keyed = [Rows isKeyed:t]; Expr *at = keyed ? [self plain:i line:line] : [self placeIn:i line:line];
+    // an array in a dictionary: see `fromDictionaries`, and `ofList:` for one that is changed
+    if (keyed && [Rows hasValues:[Rows heldBy:t]]) { return [Worth of:[Ways call:[[Rows methodsFor:[Rows heldBy:t]] stringByAppendingString:@"$Values"] selector:@"in:seen:" with:@[list, at]] type:[Rows heldBy:t]]; }
     Expr *got = [Ways call:[Rows methodsFor:t] selector:keyed ? @"in:get:" : @"in:at:" with:@[list, at]];
     // the library gives all 64 bits as its own number
     if ([Rows hasValues:t] && [[Rows heldBy:t] isEqualToString:@"Wyve$Wide"]) { got = [Expr make:CastExpr of:got]; got.type = WideNumber; }
@@ -1051,7 +1054,13 @@
     return w.e;
 }
 /// As a condition: is it there?
-- (Expr *)asked:(Expr *)e line:(UInteger)line { Worth *w = [self typed:e line:line]; return w.type.length > 0 ? [Things isThere:[Things address:w.e type:w.type]] : w.e; }
+/// Where it is asked whether `d[key]` is there, an array that is not is nothing, and not an empty one
++ (Worth *)orNothing:(Worth *)w
+{
+    if (w.e.kind != CallExpr || ![w.e.selector isEqualToString:@"in:seen:"]) { return w; }
+    return [Worth of:[Ways call:@"Wyve$Keyed" selector:@"in:get:" with:w.e.parts] type:w.type];
+}
+- (Expr *)asked:(Expr *)e line:(UInteger)line { Worth *w = [Heap orNothing:[self typed:e line:line]]; return w.type.length > 0 ? [Things isThere:[Things address:w.e type:w.type]] : w.e; }
 /// An object of the type `t`
 - (Expr *)of:(String *)t value:(Expr *)e line:(UInteger)line
 {
@@ -1279,6 +1288,7 @@
         if (![x.type isEqualToString:y.type]) { [self wrong:@"both ways of `? :` have to give the same type" line:line]; }
         return [Worth of:[Ways rebuilt:e parts:@[c, x.e, y.e]] type:x.type];
     }
+    x = [Heap orNothing:x]; y = [Heap orNothing:y];
     String *s = x.type; String *t = y.type;
     if (s.length > 0 && t.length > 0 && ([Things isAny:s] || [Things isAny:t])) {
         BOOL both = [Things isAny:s] && [Things isAny:t];
@@ -1617,8 +1627,10 @@
     return NO;
 }
 /// `[xs addObject:e]` and the like, if `to` is an array of objects. Else nil
-- (Worth *)ofList:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
+- (Worth *)ofList:(Worth *)given selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line
 {
+    Worth *to = given;
+    if (to.e.kind == CallExpr && [to.e.selector isEqualToString:@"in:seen:"] && [Seeing isChanging:selector]) { to = [Worth of:[Ways call:to.e.name selector:@"in:made:" with:to.e.parts] type:to.type]; }
     String *ty = to.type; String *of = [Rows heldBy:ty]; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; BOOL values = [Rows hasValues:ty];
     if (of.length == 0) { return nil; }
     if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
@@ -3255,9 +3267,10 @@
 - (void)rows
 {
     UInteger many = self.kinds.count;
+    for (Named *c in self.program.heap) { for (Field f in c.fields) { String *t = [Ways last:f.of]; if ([Rows heldBy:[Rows heldBy:t]].length > 0) { [self.program.rows addObject:(Four){.a = t, .line = c.line}]; } } }
     for (Four r in self.program.rows) {
-        String *of = [Rows heldBy:r.a];
-        if (![Things isAny:of] && [self numberOf:of] >= many) { [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:r.line]; return; }
+        String *of = [Rows heldBy:r.a]; BOOL isArray = [Rows hasValues:of];
+        if (!isArray && ![Things isAny:of] && [self numberOf:of] >= many) { [self wrong:[String stringWithFormat:@"`%@` is no object: there is no `@interface %@ : Wyve$Object`", of, of] line:r.line]; return; }
         if ([Rows isKeyed:r.a]) {
             for (String *start in @[@"dict$", @"dicf$"]) {
                 String *name = [start stringByAppendingString:of];
@@ -3332,6 +3345,8 @@
 {
     for (Field f in c.fields) {
         String *t = [f.of hasPrefix:@"strong "] ? [f.of substringFromIndex:7] : [f.of hasPrefix:@"weak "] ? [f.of substringFromIndex:5] : @"";
+        // the arrays that a dictionary holds
+        if (![Rows hasValues:t] && [Rows hasValues:[Rows heldBy:t]]) { t = [Rows heldBy:t]; }
         if (![Rows hasValues:t]) { continue; }
         String *name = [Rows heldBy:t]; BOOL there = NO;
         if ([Rows isKeyed:t]) { [self keyed:t]; }
@@ -3758,6 +3773,7 @@
     if (p.anys.count > 0) { [self accessors]; [p.anys removeAllObjects]; }
     for (Element *e in self.elements) {
         [self parse:[e methods]];
+        for (Four r in p.rows) { if ([Rows hasValues:[Rows heldBy:r.a]] && [[Rows heldBy:[Rows heldBy:r.a]] isEqualToString:e.name]) { [self parse:[e fromDictionaries]]; break; } }
         for (Kind *k in self.kinds) {
             if (![k.name hasPrefix:@"keyv$"]) { continue; }
             String *key = [Rows keyOf:k.name]; String *of = [Rows isSet:k.name] ? @"BOOL" : [Rows heldBy:k.name]; if (![of isEqualToString:e.name]) { continue; }
