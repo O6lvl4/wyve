@@ -108,7 +108,7 @@
 // Takes a key out of the slots, and gives its number, or 0. The last key gets that number.
 + (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
 {
-    if (room > 16384) { return [Wyve$NumbersTYPE dropFar:key in:keys count:count slots:slots room:room]; }
+    if (room > 1024) { return [Wyve$NumbersTYPE dropFar:key in:keys count:count slots:slots room:room]; }
     Wyve$UInteger last = room - 1;
     Wyve$UInteger k = 0;
     Wyve$UInt64 h = [Wyve$NumbersTYPE hash:key];
