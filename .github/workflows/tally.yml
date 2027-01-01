@@ -1,0 +1,28 @@
+# Only for this branch: how many tables to count in, on x86 and Arm. Not to be merged.
+name: tally
+on:
+  push:
+    branches: [measure-tally]
+permissions:
+  contents: read
+jobs:
+  tally:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        n: [1, 2, 3, 4, 5]
+        exclude:
+          - { os: ubuntu-24.04, n: 5 }
+          - { os: ubuntu-24.04-arm, n: 1 }
+          - { os: ubuntu-24.04-arm, n: 2 }
+          - { os: ubuntu-24.04-arm, n: 3 }
+          - { os: ubuntu-24.04-arm, n: 4 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo || lscpu | grep -m1 'Model name'
+          clang --version | head -1
+          clang -O3 tally.c -o tally && ./tally
