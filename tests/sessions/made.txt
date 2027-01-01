@@ -190,21 +190,17 @@ int main(void)
     Log(@"%d %d %d", all[3], all[4], wrote ? 1 : 0);
     return 0;
 }
->> far.sh
-# what moves the stack by more than 4096 at once, or by what nobody can tell from here. Without an argument it only says whether there is such a frame
-far() { objdump -d "$1" | awk '/[ \t]sub[qx]?[ \t]/ && /(%rsp|sp, sp)/ { if ($0 ~ /%rsp[ \t]*(#.*)?$/) { if (match($0, /\$0x[0-9a-f]+/)) { h = substr($0, RSTART + 3, RLENGTH - 3); if (length(h) > 4 || (length(h) == 4 && h != "1000")) print "far:", $0 } else if ($0 !~ /\$/) print "far:", $0 } else if ($0 ~ /sp, sp, (x|#(0x)?[0-9a-f]+, lsl #12)/ && $0 !~ /#(0x)?1, lsl #12/) print "far:", $0 }'; }
-pages() { objdump -d "$1" | grep -cE 'sub[qx]?[[:space:]]+(\$0x1000, ?%rsp|sp, sp, #(0x)?1, lsl #12)' | sed 's/^[1-9].*/by pages/'; }
-$ export WYVE_CACHE=; . ./far.sh; for how in "" --quick --debug; do wyvec exe main.wyv $how -o a && ./a && far a && pages a; done
+$ export WYVE_CACHE=; . "$REPO/tests/scripts/far.sh"; for how in "" --quick --debug; do wyvec exe main.wyv $how -o a && ./a && far a && pages a; done
 5 2 1
 by pages
 5 2 1
 by pages
 5 2 1
 by pages
-$ . ./far.sh; wyvec lib deep.wyv -o a.o; far a.o; pages a.o; for f in cores hints; do wyvec exe "$REPO/tests/$f.wyv" -o a 2> said || cat said; far a; done
+$ . "$REPO/tests/scripts/far.sh"; wyvec lib deep.wyv -o a.o; far a.o; pages a.o; for f in cores hints; do wyvec exe "$REPO/tests/$f.wyv" -o a 2> said || cat said; far a; done
 by pages
 $ # An `alloca` behind the first block is one whose size LLVM does not know beforehand. With this, one of 8 bytes moved the stack by 8 on Arm, where it has to be 16
 > for f in main.wyv "$REPO"/tests/{cores,parallel,product,matrix}.wyv; do wyvec build "$f" -o c.ll 2> said || cat said; awk '/^define/ { f = $0; b = 0 } /^[-a-zA-Z0-9_.$"]+:/ { b++ } / = alloca / { if (b > 1) print "late:", f, $0 }' c.ll; done
 $ # without it, this would be seen
-> . ./far.sh; wyvec build main.wyv -o a.ll; sed 's/ "probe-stack"="inline-asm"//' a.ll > b.ll; clang -O2 -Wno-override-module -c b.ll -o b.o; far b.o | sed 's/:.*/: seen/' | sort -u
+> . "$REPO/tests/scripts/far.sh"; wyvec build main.wyv -o a.ll; sed 's/ "probe-stack"="inline-asm"//' a.ll > b.ll; clang -O2 -Wno-override-module -c b.ll -o b.o; far b.o | sed 's/:.*/: seen/' | sort -u
 far: seen
