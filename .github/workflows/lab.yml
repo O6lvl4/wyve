@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3], on: [ubuntu-26.04, ubuntu-26.04-arm]}}
+    strategy: {fail-fast: false, matrix: {turn: [1], on: [ubuntu-26.04, ubuntu-26.04-arm]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
@@ -14,4 +14,4 @@ jobs:
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//') ${{ matrix.on }}"
           h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs
-          sed -i '/^target triple/d; /^target datalayout/d' $h.ll; clang -O3 -w -Wno-override-module $h.ll h.c -o x && ./x
+          sed -i '/^target triple/d; /^target datalayout/d' $h.ll; clang -O3 -w -Wno-override-module $h.ll h.c -o x && ./x | grep variance; clang -O3 -w -ffp-contract=off -Wno-override-module $h.ll h.c -o y && ./y | grep variance
