@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {ref: "b33e22bae7eb7d2c1088c94ceecaec1c91318601", path: src}
+        with: {ref: "76b619a790d563a90e575a84f3b531139093995e", path: src}
       - run: |
           set +e
           mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
@@ -24,3 +24,32 @@ jobs:
           cd bench/w; chmod +x mis.sh; clang -O1 -g -fsanitize=address -c keep.c -o keep.o
           for far in 0 1 8 4096; do export FAR=$far; WYVE_CLANG=$PWD/mis.sh $W exe probe.wyv -o p > o 2>&1 || { echo "Z $far not made: $(head -c 900 o | tr '\n' '~')"; continue; }
             for k in 0 1 2 3 4 5 6 7; do ASAN_OPTIONS=detect_leaks=0 timeout 30 ./p $k > o 2>&1; e=$?; echo "Z far $far kind $k: exit $e $(grep -m1 -oE 'AddressSanitizer: [a-z-]+|watched heap.*' o) $(grep -m1 -oE '(READ|WRITE) of size [0-9]+' o) $(grep -m1 -E '^[0-9]: ' o)"; done; done
+      - if: always() && matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: made
+          path: |
+            wyvec
+            watched
+  tests:
+    needs: look
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix: {part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "76b619a790d563a90e575a84f3b531139093995e"}
+      - uses: actions/download-artifact@v4
+        with: {name: made}
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+      - run: |
+          set +e; chmod +x wyvec watched; export PATH=$PWD:$PATH; W=$PWD/wyvec; $W exe tests/scripts/programs.wyv -o programs || exit 1
+          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
+          timeout 2400 ./programs $W ${{ matrix.part }} > out.txt 2>&1; echo "Z ended $?"; tail -5 out.txt | cut -c1-300; echo "Z asan: $(grep -c 'ERROR: AddressSanitizer' out.txt), missing: $(grep -c 'watched pools' out.txt), heap: $(grep -c 'watched heap' out.txt)"
+          grep -E 'ERROR: AddressSanitizer|watched pools|watched heap' out.txt | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-200 | sort | uniq -c | sort -rn | head -30
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "out-${{ strategy.job-index }}", path: out.txt}
