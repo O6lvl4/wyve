@@ -1,7 +1,0 @@
-#import "jobs/Squeeze.wyv"
-int main(void)
-{
-    UInt32 all = 0; double best = 1e9;
-    for (int k = 0; k < 400; k++) { @autoreleasepool { double a = [ProcessInfo systemUptime]; all ^= [Squeeze run:7 count:60000]; double t = [ProcessInfo systemUptime] - a; if (t < best) { best = t; } } }
-    Log(@"row squeeze %.4f ms %u", best * 1000.0, all); return 0;
-}
