@@ -528,6 +528,25 @@ promises no order.
 `MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`. When something is taken out of one of these, the last one goes to its
 place. There are none of structs.
 
+## Priority queues
+
+```objc
+PriorityQueue<Visit> *open = [PriorityQueue priorityQueueWithComparator:^(Visit a, Visit b) {
+    return a.cost < b.cost ? OrderedAscending : a.cost > b.cost ? OrderedDescending : OrderedSame;
+}];
+[open addObject:(Visit){.node = 0, .cost = 0}];
+while (open.count > 0) { Visit next = [open removeFirstObject]; … }
+```
+
+What the block puts first comes out first, whatever the order in which it came. `firstObject` looks at it and leaves it there. Without anything in the queue both stop the program,
+so ask `count` before. Of two that are the same to the block, either may come first.
+
+A queue holds numbers, strings, structs or objects: `PriorityQueue<int> *`, `PriorityQueue<Job *> *`. It is an object, so a method that is passed one changes that one, and it can be
+returned, and be a `strong` property of another object. The block is written where the queue is made, and has only its two arguments: what it needs beside them goes into what the queue
+holds.
+
+Adding and taking take some steps for each fourfold of what is in there. It is a heap with four children for each place.
+
 ## Dictionaries
 
 ```objc
@@ -1213,7 +1232,10 @@ As with arrays of numbers, a variable is not that one: `request.headers = d;` co
 `[request.headers mutableCopy]` and `Dictionary<String *, String *> *h = request.headers;` are copies the other way round, and a method that takes a `Dictionary` gets one, too. `MutableDictionary<String *, String *> *h = request.headers;` is an error: it would be a copy that nobody asked for. To
 give it to a method that takes a `MutableDictionary` is an error, as that would change a copy.
 
-Not yet: dictionaries of structs and of arrays in an object, sets in an object, whole numbers as the keys of a dictionary that an object has, structs in an object, objects in a struct, and in an `@async` method.
+And so can sets of strings, `@property (strong) MutableSet<String *> *tags;`, with `addObject:`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `unionSet:`,
+`removeAllObjects`, `count`, `allObjects`, `copy`, `mutableCopy` and `for (String *tag in post.tags)`.
+
+Not yet: dictionaries of structs and of arrays in an object, sets of numbers in an object, whole numbers as the keys of a dictionary that an object has, structs in an object, objects in a struct, and in an `@async` method.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once

@@ -57,6 +57,7 @@
     m = [Written lists:@"list$" as:@"MutableArray<" star:@" *" in:m]; m = [Written lists:@"kept$" as:@"Array<" star:@" *" in:m];
     m = [Written lists:@"vals$" as:@"MutableArray<" star:@"" in:m]; m = [Written lists:@"fixv$" as:@"Array<" star:@"" in:m];
     m = [Written lists:@"dict$" as:@"MutableDictionary<String *, " star:@" *" in:m]; m = [Written lists:@"dicf$" as:@"Dictionary<String *, " star:@" *" in:m];
+    m = [[m stringByReplacingOccurrencesOfString:@"keyv$$member" withString:@"MutableSet<String *>"] stringByReplacingOccurrencesOfString:@"keyw$$member" withString:@"Set<String *>"];
     m = [Written lists:@"keyv$" as:@"MutableDictionary<String *, " star:@"" in:m]; m = [Written lists:@"keyw$" as:@"Dictionary<String *, " star:@"" in:m];
     // `any$Engine *` is written `id<Engine>`
     MutableString *out = [MutableString string]; at = 0;

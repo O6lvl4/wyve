@@ -12,6 +12,7 @@
 #import "Scan.wyv"
 #import "Loops.wyv"
 #import "Results.wyv"
+#import "Queues.wyv"
 #import "Held.wyv"
 #import "Library.wyv"
 
@@ -546,6 +547,7 @@
 {
     MutableArray<String *> *objects = [MutableArray array];
     Holder h = [Holder new]; Resulter r = [Resulter new]; BOOL ownResult = [self.own containsObject:@"Result"]; BOOL lines = NO;
+    Queuer *queues = [[Queuer alloc] init]; BOOL ownQueue = [self.own containsObject:@"PriorityQueue"];
     MutableArray<UInteger> *users = [MutableArray array]; MutableArray<String *> *known = [MutableArray array]; UInteger count = self.files.count;
     for (Source *f in self.files) { if ([Holder hasLines:f.tokens]) { lines = YES; } }
     for (UInteger k = 0; k < count; k++) {
@@ -589,9 +591,14 @@
                 [f take:r.out];
             }
         }
+        if (!ownQueue && [f uses:@"PriorityQueue"]) {
+            isUser = YES; MutableArray<Token> *out = [MutableArray array]; MutableArray<Token> *all = [f.tokens mutableCopy];
+            if (![queues read:all into:out]) { return [self wrong:queues.why line:queues.whyLine]; }
+            [f take:out];
+        }
         if (isUser) { [users addObject:k]; }
     }
-    if (r.found.count == 0 && h.found.count == 0 && h.fixed.count == 0) { return 0; }
+    if (r.found.count == 0 && h.found.count == 0 && h.fixed.count == 0 && queues.found.count == 0) { return 0; }
     for (Source *f in self.files) { [self objectsIn:f.tokens into:objects]; }
     HeldTexts texts = [HeldTexts new];
     texts.map = [self ownText:@"map.wyv"]; texts.mapNumbers = [self ownText:@"map_numbers.wyv"];
@@ -601,7 +608,9 @@
     for (UInteger k = 0; k < count; k++) { [f.sees addObject:k]; }
     Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Loader firstLine:count]; lexer.inside = YES;
     if (![lexer readAll]) { return [self wrong:lexer.why line:lexer.whyLine]; }
-    [f take:lexer.tokens];
+    MutableArray<Token> *all = [lexer.tokens mutableCopy]; [queues source:[Loader firstLine:count] into:all];
+    if (queues.why.length > 0) { return [self wrong:queues.why line:queues.whyLine]; }
+    [f take:all];
     [self.files addObject:f];
     for (UInteger k in users) { [self.files[k].sees addObject:count]; }
     return count + 1;

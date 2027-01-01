@@ -1,0 +1,110 @@
+// `PriorityQueue<T>` of numbers, structs, objects and strings, two with different orders, and one that is passed, returned and a property (#847)
+@interface Visit : Struct
+@property int node;
+@property double cost;
+@end
+@implementation Visit
+@end
+@interface Search : Object
+@property (strong) PriorityQueue<Visit> *open;
+- (instancetype)init;
+- (void)fill:(PriorityQueue<Visit> *)q with:(int)n;
++ (PriorityQueue<Visit> *)far;
+@end
+@implementation Search
+- (instancetype)init { self.open = [PriorityQueue priorityQueueWithComparator:^(Visit a, Visit b) { return a.cost < b.cost ? OrderedAscending : a.cost > b.cost ? OrderedDescending : OrderedSame; }]; return self; }
+- (void)fill:(PriorityQueue<Visit> *)q with:(int)n { for (int i = 0; i < n; i++) { [q addObject:(Visit){.node = i, .cost = (double)((i * 7) % 5)}]; } }
++ (PriorityQueue<Visit> *)far { return [PriorityQueue priorityQueueWithComparator:^(Visit a, Visit b) { return a.cost > b.cost ? -1 : a.cost < b.cost ? 1 : 0; }]; }
+@end
+@interface Job : Object
+@property (copy) String *name;
+@property int rank;
++ (Job *)named:(String *)n rank:(int)r;
+@end
+@implementation Job
++ (Job *)named:(String *)n rank:(int)r { Job *j = [[Job alloc] init]; j.name = n; j.rank = r; return j; }
+@end
+@interface Uses
++ (void)of_num;
++ (void)of_numeric;
++ (void)of_struct;
++ (void)of_object;
++ (void)of_string;
++ (void)of_passed;
+@end
+@implementation Uses
++ (void)of_num
+{
+    PriorityQueue<int> *q = [PriorityQueue priorityQueueWithComparator:^(int a, int b) { return a < b ? OrderedAscending : a > b ? OrderedDescending : OrderedSame;
+    }];
+    PriorityQueue<int> *r = [PriorityQueue priorityQueueWithComparator:^ComparisonResult(int a, int b) { return a > b ? OrderedAscending : a < b ? OrderedDescending : OrderedSame;
+    }];
+    for (int x in @[5, 3, 8, 1, 9, 2]) { [q addObject:x];
+    [r addObject:x];
+    } Log(@"%d %d %lu", q.firstObject, r.firstObject, q.count);
+    while (q.count > 0) { Log(@"%d %d", [q removeFirstObject], [r removeFirstObject]);
+    }
+}
++ (void)of_numeric
+{
+    PriorityQueue<double> *q = [PriorityQueue priorityQueueWithComparator:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0;
+    }];
+    [q addObject:2.5];
+    [q addObject:1.5];
+    Log(@"%.1f", [q removeFirstObject]);
+}
++ (void)of_struct
+{
+    PriorityQueue<Visit> *q = [PriorityQueue priorityQueueWithComparator:^(Visit a, Visit b) { return a.cost < b.cost ? OrderedAscending : a.cost > b.cost ? OrderedDescending : OrderedSame;
+    }];
+    for (int i = 0;
+    i < 6;
+    i++) { [q addObject:(Visit){.node = i, .cost = (double)((i * 7) % 5)}];
+    } Visit f = q.firstObject;
+    Log(@"%d %.1f", f.node, q.firstObject.cost);
+    while (q.count > 0) { Visit v = [q removeFirstObject];
+    Log(@"%d %.1f", v.node, v.cost);
+    }
+}
++ (void)of_object
+{
+    PriorityQueue<Job *> *q = [PriorityQueue priorityQueueWithComparator:^(Job *a, Job *b) { return a.rank < b.rank ? OrderedAscending : a.rank > b.rank ? OrderedDescending : OrderedSame;
+    }];
+    [q addObject:[Job named:@"c" rank:3]];
+    [q addObject:[Job named:@"a" rank:1]];
+    Job *f = q.firstObject;
+    Log(@"%@", f.name);
+    while (q.count > 0) { Job *j = [q removeFirstObject];
+    Log(@"%@ %d", j.name, j.rank);
+    }
+}
++ (void)of_string
+{
+    PriorityQueue<String *> *q = [PriorityQueue priorityQueueWithComparator:^(String *a, String *b) { return [a compare:b];
+    }];
+    for (String *s in @[@"pear", @"apple", @"fig"]) { [q addObject:s];
+    } while (q.count > 0) { String *s = [q removeFirstObject];
+    Log(@"%@", s);
+    }
+}
++ (void)of_passed
+{
+    Search *s = [[Search alloc] init];
+    [s fill:s.open with:5];
+    PriorityQueue<Visit> *f = [Search far];
+    [s fill:f with:5];
+    Visit v = [s.open removeFirstObject];
+    Visit w = [f removeFirstObject];
+    Log(@"%d %d %lu %lu", v.node, w.node, s.open.count, f.count);
+}
+@end
+int main(void)
+{
+    [Uses of_num];
+    [Uses of_numeric];
+    [Uses of_struct];
+    [Uses of_object];
+    [Uses of_string];
+    [Uses of_passed];
+    return 0;
+}
