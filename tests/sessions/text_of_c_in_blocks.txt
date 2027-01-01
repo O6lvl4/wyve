@@ -42,3 +42,43 @@ one one
 found
 zero
 one
+== an object of C is refused there, however it is written
+>> box.wyv
+@interface Box : CObject
+@symbol("box_free")
+- (void)dealloc;
+@symbol("box_n")
+- (int)n;
+@end
+@interface C : CLibrary
+@symbol("box_new")
++ (Box *)box:(int)n;
+@symbol("box_n")
++ (int)nOf:(Box *)b;
+@symbol("box_open")
++ (int)open:(int)n out:(Box **)out;
+@symbol("abs")
++ (int)abs:(int)n;
+@end
+@interface W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f;
++ (int)use:(Box *)b;
+@end
+@implementation W
++ (void)twice:(NS_NOESCAPE void (^)(int i))f { f(0); f(1); }
++ (int)use:(Box *)b { return [b n]; }
+@end
+int main(void)
+{
+    [W twice:^(int i) { BODY }];
+    return 0;
+}
+$ t() { sed "s/BODY/$1/" box.wyv > t.wyv; wyvec check t.wyv 2>&1 | sed -n 1p; }; t 'Log(@"%d", [C abs:i]);'; t '[C box:i];'; t 'Box *b = [C box:i]; Log(@"%d", [b n]);'; t 'Log(@"%lu", [C box:i]);'; t 'Log(@"%d", [C nOf:77]);'; t 'Box *b; [C open:i out:\&b];'; t 'Log(@"%d", [W use:77]);'; t '[W twice:^(int j) { [C box:j]; }];'
+ok: 0 kernel(s), contracts verified; 7 function(s), checked as they run
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
+unsupported: an object of C in a block
