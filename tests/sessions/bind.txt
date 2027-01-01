@@ -202,6 +202,7 @@ int main(void)
     Log(@"%lld", [BagLibrary sum:4 of:^double(double x, Byte b, BOOL odd) { return x + p.b + ws[at] + (odd ? 100.0 : 0.0) + (double)b + (double)p.a; } more:7]);
     MutableArray<String *> *names = [MutableArray array]; String *tail = @"!";
     int n = [BagLibrary names:@"first" visit:^int(String *name, int k) { [names addObject:[name stringByAppendingString:tail]]; return k + (int)name.length; }]; Log(@"%d %@", n, [names componentsJoinedByString:@","]);
+    Byte small = 200; BOOL isOn = YES; BOOL isOff = NO; Log(@"%d", [bag each:^int(int i) { return (isOn ? 1 : 0) + (isOff ? 10 : 0) + (int)small; }]);
     Log(@"%d", (int)[BagLibrary plain:^Byte(Byte x) { return (Byte)(x + 20); }]);
     // three that grow, and a block in a block
     MutableArray<int> *a = [MutableArray array]; MutableArray<double> *b = [MutableArray array]; MutableArray<Pair2> *c = [MutableArray array];
@@ -214,6 +215,7 @@ $ wyvec bind bag.h --link bag --during bag_each,bag_sum,bag_names,bag_plain,bag_
 100002 99999
 1237
 23 first!,!,b0!,b1!,b2!
+804
 220
 4 8 4 3 4.5
 24 33

@@ -128,6 +128,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// The last word of a parameter, and the first
 + (String *)name:(String *)param;
 + (String *)kind:(String *)param;
+/// All but the last word: `i8 zeroext`, without which the rest of the register may be anything
++ (String *)how:(String *)param;
 /// `text` of a function that goes from one number to another, and in front of it, as `name`, the question whether all that its block touches is within
 /// the arrays: then the copy is called that does not ask any more. A sum over an array is made of vectors only so.
 + (String *)askedOnce:(Fun *)f name:(String *)name part:(String *)part params:(String *)params;
@@ -214,6 +216,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     return h;
 }
 + (String *)name:(String *)param { UInteger i = param.length; while (i > 0 && param[i - 1] != ' ') { i -= 1; } return [param substringFromIndex:i]; }
++ (String *)how:(String *)param { UInteger i = param.length; while (i > 0 && param[i - 1] != ' ') { i -= 1; } return i > 0 ? [param substringToIndex:i - 1] : param; }
 + (String *)kind:(String *)param { UInteger i = 0; while (i < param.length && param[i] != ' ') { i += 1; } return [param substringToIndex:i]; }
 + (String *)askedOnce:(Fun *)f name:(String *)name part:(String *)part params:(String *)params
 {
@@ -342,7 +345,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     MutableArray<String *> *gets = [MutableArray array];
     for (UInteger i = 0; i < arity; i++) {
         Number n = [Numbers named:types[i + 1]]; String *x = [String stringWithFormat:@"%%a%zu", i];
-        if (n != NoNumber) { [gets addObject:[String stringWithFormat:@"%@ %@", [Spelled passed:n], x]]; [args addObject:[String stringWithFormat:@"%@ %@", [Around kind:into[i]], x]]; continue; }
+        // C on Arm Linux leaves whatever there was in the rest of the register; on macOS and x86 it does not
+        if (n != NoNumber) { [gets addObject:[String stringWithFormat:@"%@ %@", isLoose ? [Spelled type:n] : [Spelled passed:n], x]]; [args addObject:[String stringWithFormat:@"%@ %@", [Around how:into[i]], x]]; continue; }
         [gets addObject:[String stringWithFormat:@"ptr %@", x]]; [take appendFormat:@"  %@.at = ptrtoint ptr %@ to i64\n", x, x]; [args addObject:[String stringWithFormat:@"i64 %@.at", x]];
     }
     for (UInteger i = 0; i < many; i++) { String *t = [Around kind:params[kept + i]]; if (![t isEqualToString:[Around kind:into[arity + i]]]) { return @""; } [holds addObject:t]; }
@@ -362,7 +366,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             hands += 1; continue;
         }
         [put appendFormat:@"  %%.c%zu = getelementptr %@, ptr %%.ctx, i64 0, i32 %zu\n  store %@ %@, ptr %%.c%zu\n", i, box, i, holds[i], x, i];
-        [take appendFormat:@"  %%p%zu = getelementptr %@, ptr %%ctx, i64 0, i32 %zu\n  %%v%zu = load %@, ptr %%p%zu\n", i, box, i, i, holds[i], i]; [args addObject:[String stringWithFormat:@"%@ %%v%zu", holds[i], i]];
+        [take appendFormat:@"  %%p%zu = getelementptr %@, ptr %%ctx, i64 0, i32 %zu\n  %%v%zu = load %@, ptr %%p%zu\n", i, box, i, i, holds[i], i]; [args addObject:[String stringWithFormat:@"%@ %%v%zu", [Around how:into[arity + i]], i]];
     }
     if (hands != grown.count) { return @""; }
     BOOL hasContext = [f.viaC.contracts.order containsObject:@"^"]; if (!hasContext && many > 0) { return @""; }
