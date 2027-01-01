@@ -1582,6 +1582,9 @@
         [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
     if ([Rows isKeyed:ty]) { return [self ofDictionary:to selector:selector with:all line:line]; }
+    // only the library says these, to an array of bytes: a text is as long at the same places as such an array
+    if (n == 1 && [selector isEqualToString:@"Wyve$append:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:" with:@[to.e, [self plain:all[0] line:line]]] type:@""]; }
+    if (n == 0 && [selector isEqualToString:@"Wyve$text"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[to.e, [Things number:8]]] type:@""]; }
     if (n == 1 && [@[@"#character:", @"#at:", @"objectAtIndex:"] containsObject:selector]) { return [self elementOf:to.e type:ty at:all[0] line:line]; }
     if (n == 1 && values && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
         BOOL isOne = NO;

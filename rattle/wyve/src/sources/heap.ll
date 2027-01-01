@@ -1109,6 +1109,13 @@ trap:
   unreachable
 }
 
+; the bytes of a text go to an address that has room for them
+define linkonce_odr void @Wyve$Heap_put_at_(ptr %text.bytes, i64 %text.length, i64 %address) nounwind alwaysinline {
+  %to = inttoptr i64 %address to ptr
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %text.bytes, i64 %text.length, i1 false)
+  ret void
+}
+
 define linkonce_odr void @Wyve$Heap_bytesAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
   %from = inttoptr i64 %address to ptr
   call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)

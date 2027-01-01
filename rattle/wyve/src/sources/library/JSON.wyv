@@ -193,9 +193,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (Byte)at:(UInteger)i { return _text[i]; }
 - (String *)from:(UInteger)a to:(UInteger)b
 {
-    UInteger n = b - a;
-    MutableArray<Byte> *all = [MutableArray arrayWithCapacity:n]; for (UInteger i = a; i < b; i++) { [all addObject:_text[i]]; }
-    return [String stringWithBytes:all length:n];
+    return [_text substringWithRange:MakeRange(a, b - a)];
 }
 - (BOOL)isWholeFrom:(UInteger)a to:(UInteger)b
 {
@@ -542,15 +540,15 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     @autoreleasepool {
         MutableString *out = [MutableString string]; if (_inside.many > 0) { [out appendString:@","]; }
         [Wyve$JSONWriter write:value options:0 depth:0 into:out];
-        for (UInteger i = 0; i < out.length; i++) { [_inside.letters addObject:out[i]]; }
+        [_inside.letters Wyve$append:out];
     }
     _inside.many += 1;
 }
-- (void)writePacked:(MutableString *)out { [out appendString:[String stringWithBytes:_inside.letters length:_inside.letters.count]]; [out appendString:@"]"]; }
+- (void)writePacked:(MutableString *)out { [out appendString:[_inside.letters Wyve$text]]; [out appendString:@"]"]; }
 // As if it had been read
 - (void)unpack
 {
-    [_inside.letters addObject:']']; String *text = [String stringWithBytes:_inside.letters length:_inside.letters.count]; self.isPacked = NO; _inside.letters = nil; _inside.many = 0; _inside.isPlain = YES;
+    [_inside.letters addObject:']']; String *text = [_inside.letters Wyve$text]; self.isPacked = NO; _inside.letters = nil; _inside.many = 0; _inside.isPlain = YES;
     // what was written here can be read
     Result<JSON *> *r = [JSON JSONWithString:text]; if (!r.ok) { return; } JSON *all = r.value; [all open]; _inside.elements = all.inside.elements;
 }
@@ -594,7 +592,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 - (String *)JSONString { return [self stringWithOptions:0]; }
 - (String *)stringWithOptions:(int)options
 {
-    if (_isPacked && options == 0) { [_inside.letters addObject:']']; String *all = [String stringWithBytes:_inside.letters length:_inside.letters.count]; [_inside.letters removeLastObject]; return all; }
+    if (_isPacked && options == 0) { [_inside.letters addObject:']']; String *all = [_inside.letters Wyve$text]; [_inside.letters removeLastObject]; return all; }
     MutableString *out = [MutableString string]; [Wyve$JSONWriter write:self options:options depth:0 into:out]; return [out copy]; }
 @end
 

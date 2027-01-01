@@ -154,6 +154,7 @@
 + (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @bounds(into: count)
 + (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInt64)count;
++ (void)put:(Wyve$String *)text at:(Wyve$UInt64)address;
 + (BOOL)readBool:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)writeBool:(BOOL)value at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$Byte)readByte:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
@@ -174,6 +175,7 @@
 
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text;
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
 + (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset from:(Wyve$UInteger)start length:(Wyve$UInteger)length;
 + (Wyve$String *)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset after:(Wyve$UInteger)start;
@@ -849,6 +851,15 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Heap bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
+}
+
+// All bytes of a text at the end of an array of bytes that an object has, in one go
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    while ([Wyve$Heap readUInt64:list offset:24] < count + text.length) { [Wyve$Heap grow:list size:1]; }
+    [Wyve$Heap put:text at:[Wyve$Heap readUInt64:list offset:8] + count];
+    [Wyve$Heap writeUInt64:count + text.length at:list offset:16];
 }
 
 // Most that differ have another length.
