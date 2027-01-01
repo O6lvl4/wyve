@@ -11124,8 +11124,8 @@ error: `t` is already defined
 //////// aimed-closed.txt 54 3
 unsupported: an object of C in a block
   --> @/a.wyv:48
-//////// aimed-closed.txt 55 1
-error: only a function of C gives a `Thing`: with two names for one, both would close it
+//////// aimed-closed.txt 55 3
+unsupported: an object of C in a block
   --> @/a.wyv:48
 //////// aimed-closed.txt 56 unlinked
 //////// aimed-closed.txt 57 unlinked

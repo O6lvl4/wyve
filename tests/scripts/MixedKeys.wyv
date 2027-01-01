@@ -1,6 +1,8 @@
 // The part of a program made at random that is about dictionaries and sets: see `Mixed.wyv`. Foundation promises no order, so what is asked of all of one is the same in any.
 
 #import "Mixed.wyv"
+#import "MixedNodes.wyv"
+#import "MixedPools.wyv"
 
 /// A dictionary or a set that has a name in the program
 @interface Held : Object
@@ -33,7 +35,7 @@
 @property (strong) Mixed *m;
 @property (strong) MutableArray<Held *> *all;
 + (void)make:(Mixed *)m;
-/// The one for `seed`: of arrays of objects if that is even, and of these if it is odd
+/// The one for `seed`: of arrays of objects, of these, of what objects have, or of loops and pools, in turn
 + (Mixed *)program:(UInteger)seed;
 - (String *)key:(Held *)h;
 - (String *)value:(Held *)h;
@@ -50,8 +52,8 @@
 @implementation MixedKeys
 + (Mixed *)program:(UInteger)seed
 {
-    if (seed % 2 == 0) { return [Mixed seed:seed]; }
-    Mixed *m = [Mixed bare:seed]; [MixedKeys make:m]; return m;
+    if (seed % 4 == 0) { return [Mixed seed:seed]; }
+    Mixed *m = [Mixed bare:seed]; if (seed % 4 == 1) { [MixedKeys make:m]; } else if (seed % 4 == 2) { [MixedNodes make:m]; } else { [MixedPools make:m]; } return m;
 }
 - (String *)key:(Held *)h
 {

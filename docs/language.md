@@ -1107,6 +1107,7 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 - There is no `@implementation`: what the function does is up to C.
 - It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers and [structs](#structs-that-c-gets). For every array `@bounds` says how long it has to be,
   and it is not called with less.
+  That may be an `int` or a `UInt32` here, as in `@bounds(buf: len)` of `- (int)gzread:(Byte *)buf len:(UInt32)len`: one below 0 is more than any array has, and a `UInteger` can be given for it, which has to fit.
 - An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, an `Integer` its `ssize_t`, a `Byte`
   its `uint8_t`. A `long` of C has 64 bits on macOS and Linux.
 
@@ -1207,7 +1208,7 @@ $ wyvec bind /usr/include/sqlite3.h --link sqlite3 --null sqlite3_prepare_v2,sql
 A struct that only C knows the inside of becomes a [`CObject`](#objects-of-c) with the functions that take it first, and `#define`s of whole numbers and `enum`s become constants. At the end stands
 what was left out, and why: structs that are passed themselves or have more in them than numbers, blocks and functions, `...`, `char` and `short`, and all that a header does not tell.
 
-- How long an array is, C does not say. Where a `size_t` beside it is called `n`, `count`, `len` or the like, that is taken, and `guessed` stands above it. **Look at those lines**: a wrong one is found by nobody.
+- How long an array is, C does not say. Where a `size_t`, an `unsigned` or an `int` beside it is called `n`, `count`, `len` or the like, that is taken, and `guessed` stands above it. **Look at those lines**: a wrong one is found by nobody.
 - Nor whether a `Point *` is one or several. It is one where nothing beside it looks like a count, and `guessed` stands above that, too.
 - Nor does it say whether an object that is given has to be closed. It is taken so where the function is called `open`, `new`, `create` or the like, and left out elsewhere, as it would be closed twice.
 - `--null f` is for a function that takes `NULL` for what has no type here. Those parameters are a `UInteger` with a name that ends in `OrNull`, and 0 is the only thing to give.

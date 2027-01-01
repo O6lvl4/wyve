@@ -139,6 +139,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (String *)reason:(FunctionOfC *)f;
 /// The parameter that says how long number `k` is, or the count of them
 + (UInteger)lengthOf:(UInteger)k in:(FunctionOfC *)f;
++ (BOOL)isLength:(ParamOfC)p;
 /// The block for the function that is passed as number `k`, or nothing if it gets or returns what a block of ours cannot
 - (String *)blockFor:(UInteger)k of:(FunctionOfC *)f;
 /// Is number `k` the `void *` that goes with the function in front of it?
@@ -513,16 +514,18 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     }
     return found;
 }
+/// May it say how long something is? `size_t`, `unsigned` and `int` do
++ (BOOL)isLength:(ParamOfC)p { return p.type.kind == NumberOfC && [@[@"UInteger", @"UInt32", @"int"] containsObject:p.type.name]; }
 + (UInteger)lengthOf:(UInteger)k in:(FunctionOfC *)f
 {
     BOOL isOfBytes = [f.params[k].type.name isEqualToString:@"Byte"]; UInteger none = f.params.count;
     for (UInteger j in @[k + 1, k == 0 ? none : k - 1]) {
         if (j >= none) { continue; }
-        ParamOfC p = f.params[j]; if (p.type.kind != NumberOfC || ![p.type.name isEqualToString:@"UInteger"]) { continue; }
+        ParamOfC p = f.params[j]; if (![CHeader isLength:p]) { continue; }
         if ([@[@"n", @"len"] containsObject:p.name] || [CHeader has:p.name word:@[@"count", @"length", @"len", @"num", @"n"]] || (isOfBytes && [CHeader has:p.name word:@[@"size", @"bytes", @"nbytes", @"sz"]])) {
             // `fread(buf, size, nitems, file)` means both together
             for (UInteger i in @[j + 1, j == 0 ? none : j - 1]) {
-                if (i >= none || i == k) { continue; } ParamOfC q = f.params[i]; if (q.type.kind != NumberOfC || ![q.type.name isEqualToString:@"UInteger"]) { continue; }
+                if (i >= none || i == k) { continue; } ParamOfC q = f.params[i]; if (![CHeader isLength:q]) { continue; }
                 if ([CHeader has:q.name word:@[@"count", @"length", @"len", @"num", @"n", @"size", @"sz", @"nitems", @"items", @"nmemb", @"members", @"nobj", @"blocks"]]) { return none; }
             }
             return j;
