@@ -1585,7 +1585,11 @@
     // only the library says these, to an array of bytes: a text is as long at the same places as such an array
     if (n == 1 && [selector isEqualToString:@"Wyve$append:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:" with:@[to.e, [self plain:all[0] line:line]]] type:@""]; }
     // the argument is such an array of an object, too
-    if (n == 1 && [selector isEqualToString:@"Wyve$join:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:join:" with:@[to.e, [self value:all[0] line:line].e]] type:@""]; }
+    if (n == 2 && [selector isEqualToString:@"Wyve$join:and:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:join:and:" with:@[to.e, [self value:all[0] line:line].e, [self plain:all[1] line:line]]] type:@""]; }
+    if (n == 5 && [selector isEqualToString:@"Wyve$append:with:and:and:and:"]) {
+        MutableArray<Expr *> *with = [MutableArray array]; [with addObject:to.e]; for (Expr *a in all) { [with addObject:[self plain:a line:line]]; }
+        return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:with:and:and:and:" with:with] type:@""];
+    }
     if (n == 0 && [selector isEqualToString:@"Wyve$empty"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"emptyList:" with:@[to.e]] type:@""]; }
     if (n == 0 && [selector isEqualToString:@"Wyve$text"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[to.e, [Things number:8]]] type:@""]; }
     if (n == 1 && [@[@"#character:", @"#at:", @"objectAtIndex:"] containsObject:selector]) { return [self elementOf:to.e type:ty at:all[0] line:line]; }

@@ -207,8 +207,9 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 + (void)number:(UInt64)x into:(JSONContents *)out;
 // NO if it is no UTF-8
 + (BOOL)quote:(String *)s into:(JSONContents *)out;
-// all but the first `"`
-+ (BOOL)escape:(String *)s into:(JSONContents *)out;
+// with a byte in front of it and one behind, or 0 for none
++ (BOOL)quote:(String *)s with:(Byte)a and:(Byte)b into:(JSONContents *)out;
++ (BOOL)escape:(String *)s with:(Byte)a and:(Byte)b into:(JSONContents *)out;
 // an array or object that is not text
 + (int)all:(JSON *)v options:(int)options sole:(BOOL)sole depth:(UInteger)depth into:(JSONContents *)out;
 + (UInteger)letterOf:(String *)s at:(UInteger)i;
@@ -583,8 +584,8 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         if (many < 4) { _number = _number | mark << (16 * many); } else { _inside.hashes = _inside.hashes | mark << (16 * (many - 4)); }
     } else if (key.length > 0) { return 0; }
     if (many == 0) { _inside.letters = [MutableArray arrayWithCapacity:64]; }
-    [_inside.letters addObject:many > 0 ? ',' : isObject ? '{' : '[']; if (!isObject) { return before + 1; }
-    BOOL isFine = [Wyve$JSONWriter quote:key into:_inside]; [_inside.letters addObject:':']; if (!isFine) { [self end:-1 from:before + 1]; return 0; } return before + 1;
+    if (!isObject) { [_inside.letters addObject:many > 0 ? ',' : '[']; return before + 1; }
+    BOOL isFine = [Wyve$JSONWriter quote:key with:many > 0 ? ',' : '{' and:':' into:_inside]; if (!isFine) { [self end:-1 from:before + 1]; return 0; } return before + 1;
 }
 - (BOOL)end:(int)deep from:(UInteger)before
 {
@@ -905,17 +906,18 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     UInt32 low = (UInt32)rest; while (low > 9) { i -= 1; few[i] = (Byte)('0' + low % 10); low = low / 10; }
     [out.letters addObject:(Byte)('0' + low)]; while (i < 20) { [out.letters addObject:few[i]]; i += 1; }
 }
-+ (BOOL)quote:(String *)s into:(JSONContents *)out
++ (BOOL)quote:(String *)s into:(JSONContents *)out { return [Wyve$JSONWriter quote:s with:0 and:0 into:out]; }
++ (BOOL)quote:(String *)s with:(Byte)a and:(Byte)b into:(JSONContents *)out
 {
-    UInteger i = 0; [out.letters addObject:'"'];
+    UInteger i = 0;
     // most have nothing that is written in another way
     while (i < s.length && s[i] >= 0x20 && s[i] < 0x80 && s[i] != '"' && s[i] != '\\') { i += 1; }
-    if (i == s.length) { [out.letters Wyve$append:s]; [out.letters addObject:'"']; return YES; }
-    return [Wyve$JSONWriter escape:s into:out];
+    if (i == s.length) { [out.letters Wyve$append:s with:a and:'"' and:'"' and:b]; return YES; }
+    return [Wyve$JSONWriter escape:s with:a and:b into:out];
 }
-+ (BOOL)escape:(String *)s into:(JSONContents *)out
++ (BOOL)escape:(String *)s with:(Byte)a and:(Byte)b into:(JSONContents *)out
 {
-    BOOL isText = YES; UInteger i = 0;
+    BOOL isText = YES; UInteger i = 0; if (a != 0) { [out.letters addObject:a]; } [out.letters addObject:'"'];
     while (i < s.length) {
         Byte c = s[i]; UInteger n = c < 0x80 ? 1 : [Wyve$JSONWriter letterOf:s at:i];
         if (n > 0 && c >= 0x20 && c != '"' && c != '\\') { for (UInteger j = i; j < i + n; j++) { [out.letters addObject:s[j]]; } i += n; continue; }
@@ -925,7 +927,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
         Byte d = c == '\n' ? 'n' : c == '\t' ? 't' : c == '\r' ? 'r' : c == 8 ? 'b' : c == 12 ? 'f' : c < 0x20 ? 'u' : c; [out.letters addObject:'\\']; [out.letters addObject:d];
         if (d == 'u') { Byte low = (Byte)(c % 16); [out.letters addObject:'0']; [out.letters addObject:'0']; [out.letters addObject:c < 16 ? '0' : '1']; [out.letters addObject:(Byte)(low < 10 ? '0' + low : 'a' + (low - 10))]; }
     }
-    [out.letters addObject:'"']; return isText;
+    [out.letters addObject:'"']; if (b != 0) { [out.letters addObject:b]; } return isText;
 }
 + (void)sorted:(JSON *)v options:(int)options depth:(UInteger)depth into:(JSONContents *)out
 {
@@ -948,7 +950,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
     if (v.type == JSONTypeNumber) { if (v.text.length > 0) { [out.letters Wyve$append:v.text]; } else { if (v.truth) { [out.letters addObject:'-']; } [Wyve$JSONWriter number:v.number into:out]; } return 0; }
     if (v.type == JSONTypeNull) { [out.letters Wyve$append:@"null"]; return 0; }
     if (v.type == JSONTypeBool) { [out.letters Wyve$append:v.truth ? @"true" : @"false"]; return 0; }
-    if (v.isPacked && options == 0 && v.inside.many > 0) { [out.letters Wyve$join:v.inside.letters]; [out.letters addObject:v.type == JSONTypeObject ? '}' : ']']; return v.inside.deep + 1; }
+    if (v.isPacked && options == 0 && v.inside.many > 0) { [out.letters Wyve$join:v.inside.letters and:v.type == JSONTypeObject ? '}' : ']']; return v.inside.deep + 1; }
     return [Wyve$JSONWriter all:v options:options sole:sole depth:depth into:out];
 }
 + (int)all:(JSON *)v options:(int)options sole:(BOOL)sole depth:(UInteger)depth into:(JSONContents *)out

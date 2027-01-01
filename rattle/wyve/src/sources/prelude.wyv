@@ -178,7 +178,8 @@
 @interface Wyve$Objects
 + (Wyve$String *)stringAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (void)list:(Wyve$UInt64)list append:(Wyve$String *)text;
-+ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other;
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text with:(Wyve$Byte)a and:(Wyve$Byte)b and:(Wyve$Byte)c and:(Wyve$Byte)d;
++ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other and:(Wyve$Byte)end;
 + (void)list:(Wyve$UInt64)list need:(Wyve$UInt64)need;
 + (void)emptyList:(Wyve$UInt64)list;
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset isString:(Wyve$String *)text;
@@ -867,13 +868,25 @@
     [Wyve$Heap writeUInt64:count + text.length at:list offset:16];
 }
 
-// The same with what another one has
-+ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other
++ (void)list:(Wyve$UInt64)list append:(Wyve$String *)text with:(Wyve$Byte)a and:(Wyve$Byte)b and:(Wyve$Byte)c and:(Wyve$Byte)d
+{
+    // up to two bytes in front of it, and two behind: 0 is none
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16]; [Wyve$Objects list:list need:count + text.length + 4];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8]; Wyve$UInt64 at = all + count;
+    if (a != 0) { [Wyve$Heap writeByte:a at:at offset:0]; at += 1; } if (b != 0) { [Wyve$Heap writeByte:b at:at offset:0]; at += 1; }
+    [Wyve$Heap put:text at:at]; at += text.length;
+    if (c != 0) { [Wyve$Heap writeByte:c at:at offset:0]; at += 1; } if (d != 0) { [Wyve$Heap writeByte:d at:at offset:0]; at += 1; }
+    [Wyve$Heap writeUInt64:at - all at:list offset:16];
+}
+
+// What another one has, and one byte
++ (void)list:(Wyve$UInt64)list join:(Wyve$UInt64)other and:(Wyve$Byte)end
 {
     Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16]; Wyve$UInt64 more = [Wyve$Heap readUInt64:other offset:16];
-    [Wyve$Objects list:list need:count + more];
+    [Wyve$Objects list:list need:count + more + 1];
     [Wyve$Heap copy:[Wyve$Heap readUInt64:other offset:8] to:[Wyve$Heap readUInt64:list offset:8] + count count:more];
-    [Wyve$Heap writeUInt64:count + more at:list offset:16];
+    [Wyve$Heap writeByte:end at:[Wyve$Heap readUInt64:list offset:8] + count + more offset:0];
+    [Wyve$Heap writeUInt64:count + more + 1 at:list offset:16];
 }
 
 + (void)list:(Wyve$UInt64)list need:(Wyve$UInt64)need
