@@ -604,3 +604,11 @@ many: 0 in two steps, 16 in one
 pairs: 0 in two steps, 16 in one
 0 wrong, enough
 3
+== rows of four by four
+$ # the outer loops of at most four rounds are told to be written out, and clang has nothing to say about that
+> export WYVE_CACHE=0; f="$REPO/tests/small_nests.wyv"; for how in pairs small plain; do WYVE_ASK=$how wyvec build "$f" -o a.ll; echo "$how: $(grep -c 'llvm.loop.unroll.full' a.ll)"; done; WYVE_ASK= wyvec exe "$f" -o a && ./a; wyvec oracle "$f" > said || cat said; grep -o bit-exact said | wc -l | tr -d ' '
+pairs: 10
+small: 9
+plain: 9
+0 wrong, 1504
+3
