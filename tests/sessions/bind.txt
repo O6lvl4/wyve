@@ -105,3 +105,64 @@ wyvec: none.h: no such file
 $ wyvec bind t.hpp
 wyvec: t.hpp: `bind` reads headers of C, whose names end in `.h`
 ? 1
+== structs of numbers, which C gets by their place
+>> shape.h
+#include <stddef.h>
+#include <stdint.h>
+typedef struct { double x, y; } shape_point;
+typedef struct shape_box { uint8_t tag; shape_point at; int sizes[3]; int64_t far; } shape_box;
+typedef struct { int first, last; } range;
+struct shape_bits { int a : 3; };
+struct shape_text { const char *text; };
+double shape_sum(const shape_point *p);
+int shape_eat(shape_box *box);
+size_t shape_size(void);
+void shape_all(shape_point *ps, size_t n, double by);
+int shape_length(const range *r);
+void shape_few(shape_point *ps, int count);
+void shape_many(shape_point *points);
+void shape_bits(struct shape_bits *b);
+void shape_text(struct shape_text *t);
+shape_point shape_mid(shape_point a);
+>> shape.c
+#include "shape.h"
+double shape_sum(const shape_point *p) { return p->x + p->y; }
+int shape_eat(shape_box *b) { int s = b->tag + b->sizes[0] * 10 + b->sizes[2] * 100 + (b->far == -5000000000LL ? 1000 : 0); b->at.y = 7.5; b->sizes[1] = 42; b->tag = 200; b->far = 6000000000LL; return s; }
+size_t shape_size(void) { return sizeof(shape_box); }
+void shape_all(shape_point *ps, size_t n, double by) { for (size_t i = 0; i < n; i++) ps[i].x += by * (double)(i + 1); }
+int shape_length(const range *r) { return r->last - r->first; }
+>> use.wyv
+#import "Shape.wyv"
+int main(void)
+{
+    ShapePoint p = {1.5, 2.0}; RangeOfC r = {3, 10}; ShapeBox b = {5, {1.0, 2.0}, {1, 2, 3}, -5000000000};
+    Log(@"%.1f %d %d %zu", [Shape sum:&p], [Shape length:&r], [Shape eat:&b], [Shape size]);
+    Log(@"%d %.1f %.1f %d %d %lld", (int)b.tag, b.at.x, b.at.y, b.sizes[1], b.sizes[2], b.far);
+    MutableArray<ShapePoint> *ps = [MutableArray array]; for (int i = 0; i < 3; i++) { [ps addObject:(ShapePoint){1.0, 0.0}]; }
+    [Shape all:ps n:ps.count by:10.0]; Log(@"%.0f %.0f", ps[0].x, ps[2].x);
+    return 0;
+}
+$ wyvec bind shape.h --link shape -o Shape.wyv && clang -O2 -c shape.c -o shape.o && ar rcs libshape.a shape.o && LIBRARY_PATH=. wyvec exe use.wyv -o use && ./use
+3.5 7 1315 48
+200 1.0 7.5 42 3 6000000000
+11 31
+$ sed -n '/^typedef/p; /^+ /p; /guessed[: ]/p; /^@bounds/p; /^\/\/ Left/,$p' Shape.wyv
+typedef struct { double x; double y; } ShapePoint;
+typedef struct { Byte tag; ShapePoint at; int sizes[3]; Int64 far; } ShapeBox;
+typedef struct { int first; int last; } RangeOfC;
+// guessed: `p` is one struct and no array, as C does not say it
++ (double)sum:(const ShapePoint *)p;
+// guessed: `box` is one struct and no array, as C does not say it
++ (int)eat:(ShapeBox *)box;
++ (UInteger)size;
+// guessed by the names, as C does not say it
+@bounds(ps: n)
++ (void)all:(ShapePoint *)ps n:(UInteger)n by:(double)by;
+// guessed: `r` is one struct and no array, as C does not say it
++ (int)length:(const RangeOfC *)r;
+// Left out:
+//     shape_few: it does not say whether `ps` is one `struct shape_point` or several
+//     shape_many: it does not say whether `points` is one `struct shape_point` or several
+//     shape_bits: there is no type here for a `struct shape_bits *`: `a` is some bits of a number
+//     shape_text: there is no type here for a `struct shape_text *`: `text` is a `const char *`
+//     shape_mid: a `shape_point` itself is passed, and not its address

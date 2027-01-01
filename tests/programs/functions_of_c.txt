@@ -32,7 +32,7 @@ error: a function of C has no `self`: write `f` with `+`
 @end
 int main(void) { return 0; }
 -- gives
-unsupported: passing `s` to C, other than a number, a string, an array of numbers or a `CObject`,
+unsupported: passing `s` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,
   --> @/a.wyv:3
 == check 3 a.wyv
 @interface POSIX : CLibrary
