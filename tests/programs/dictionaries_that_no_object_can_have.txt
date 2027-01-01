@@ -14,13 +14,17 @@ unsupported: a dictionary with numbers for keys in an `Object` is not implemente
 unsupported: a dictionary of arrays in an `Object` is not implemented yet
   --> @/a.wyv:2
 == check 3 a.wyv
-typedef struct { int x; } Spot;
+@interface Bag : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation Bag
+@end
 @interface Box : Object
-@property (strong) MutableDictionary<String *, Spot> *d;
+@property (strong) MutableDictionary<String *, Bag> *d;
 @end
 -- gives
-unsupported: a dictionary of structs in an `Object` is not implemented yet
-  --> @/a.wyv:3
+unsupported: `d`, an array of the struct `Bag`, where `xs` of `Bag` is no number, no string and no struct of these, in an `Object`
+  --> @/a.wyv:6
 == check 3 a.wyv
 @interface Box : Object
 @property (strong) MutableSet<int> *d;

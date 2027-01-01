@@ -276,6 +276,8 @@
 @property (copy) String *field;
 /// Nil for `lastObject` and `firstObject`, and `end` says which
 @property (strong) Expr *index;
+/// The index is the key of a dictionary
+@property BOOL isKey;
 @property (copy) String *end;
 @property (copy) String *rest;
 /// What the array holds, and the struct that `rest` ends on
@@ -2545,7 +2547,7 @@
                 // the array itself, in a version of a method that takes one to change it; anything else without an owner is a new one
                 if (!owner) { if (now.kind != VarExpr || ![Rows doesChange:t]) { return nil; } owner = now; ownerType = t; field = @""; }
                 at.owner = owner; at.ownerType = ownerType; at.field = field; at.element = [Rows heldBy:t]; at.type = at.element;
-                if (isEnd) { at.end = names[n]; n += 1; } else { at.index = at.subscripts[sub]; sub += 1; }
+                if (isEnd) { at.end = names[n]; n += 1; } else { at.index = at.subscripts[sub]; at.isKey = [Rows isKeyed:t]; sub += 1; }
                 if (sub < at.subscripts.count) { return nil; }
                 MutableArray<String *> *rest = [MutableArray array];
                 while (n < names.count) { [rest addObject:names[n]]; if (at.type.length > 0) { at.type = [self.program partOf:at.type field:names[n]]; } n += 1; }
@@ -2672,7 +2674,7 @@
     Expr *new = [[Expr call:self.senders.name selector:selector] with:at.owner];
     if (at.index) {
         // a number of any type may be a subscript
-        if (at.index.kind == IntExpr) { [new.parts addObject:at.index]; } else { Expr *i = [Expr make:CastExpr of:at.index]; i.type = UInt64Number; [new.parts addObject:i]; }
+        if (at.isKey || at.index.kind == IntExpr) { [new.parts addObject:at.index]; } else { Expr *i = [Expr make:CastExpr of:at.index]; i.type = UInt64Number; [new.parts addObject:i]; }
     }
     [new.parts addObjectsFromArray:all];
     return new;
@@ -2681,7 +2683,8 @@
 {
     Sig *d = [s copied]; d.selector = selector; d.first = first; d.isMethod = NO; d.isPrivate = NO; d.line = line; d.contracts = [Contracts none]; [d.params removeAllObjects];
     Param *o = [Param of:(Type){.number = UInt64Number, .name = [@"* " stringByAppendingString:at.ownerType], .isPointer = YES}]; o.name = @"o$"; [d.params addObject:o];
-    if (at.index) { [d.params addObject:[Things word:@"i$"]]; }
+    if (at.isKey) { Param *key = [Param of:(Type){.number = NoNumber, .name = @"Wyve$String"}]; key.name = @"i$"; [d.params addObject:key]; }
+    else if (at.index) { [d.params addObject:[Things word:@"i$"]]; }
     for (Param *p in [s copied].params) { [d.params addObject:p]; }
     String *list = at.field.length > 0 ? [@"o$." stringByAppendingString:at.field] : @"o$"; Expr *i = [Ways variable:@"i$"]; MutableArray<Expr *> *given = [MutableArray array];
     if (!at.index) { i = [at.end isEqualToString:@"firstObject"] ? [Things number:0] : [Expr make:Sub of:[Ways variable:[list stringByAppendingString:@".count"]] and:[Things number:1]]; }
@@ -2834,6 +2837,7 @@
         if ([Rows isKeyed:ty]) {
             Expr *key = [self plain:i line:l]; String *of = [Rows heldBy:ty]; BOOL adds = s.flag && values;
             if (adds && [of isEqualToString:@"Wyve$String"]) { [self wrong:@"a string has no `+=`: `[s stringByAppendingString:t]` makes one of two" line:l]; return YES; }
+            if (adds && [Numbers named:of] == NoNumber) { [self wrong:[String stringWithFormat:@"a `%@` has no `+=`", of] line:l]; return YES; }
             if (adds && [of isEqualToString:@"BOOL"]) { [self wrong:@"a `BOOL` has no `+=`" line:l]; return YES; }
             new = adds ? [Ways call:[Rows methodsFor:ty] selector:@"in:add:to:" with:@[a.from, new, key]] : [Ways call:[Rows methodsFor:ty] selector:@"in:put:value:" with:@[a.from, key, new]];
         }
@@ -2855,13 +2859,20 @@
             for (NamePair p in m.inner) { if ([p.first isEqualToString:rest]) { there = YES; } }
         }
         if (!there) { [self wrong:[String stringWithFormat:@"`%@` has no property `%@`", of, rest] line:l]; return YES; }
-        new = [self plain:e line:l]; Expr *at = [self placeIn:i line:l];
+        BOOL keyed = [Rows isKeyed:ty]; String *how = [Rows setter:rest];
+        new = [self plain:e line:l]; Expr *at = keyed ? [self plain:i line:l] : [self placeIn:i line:l];
         if ([self failed]) { return YES; }
-        if (s.flag) {
+        if (s.flag && keyed) {
+            for (Element *m in self.elements) {
+                if (![m.name isEqualToString:of]) { continue; }
+                for (Part p in m.pieces) { if ([p.path isEqualToString:rest] && (![p.how isEqualToString:@"Text"] && ![p.type isEqualToString:@"BOOL"])) { how = [@"add" stringByAppendingString:how]; } }
+            }
+            if (![how hasPrefix:@"add"]) { [self wrong:[String stringWithFormat:@"`%@` is no number, and has no `+=`", rest] line:l]; return YES; }
+        } else if (s.flag) {
             if (![Things isSteady:a.from] || ![Things isSteady:at]) { [self unsupported:@"`+=` where the array or the subscript is what a call gives" line:l]; return YES; }
             Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Expr make:Add of:[Expr send:[@"." stringByAppendingString:rest] to:old.e] and:new];
         }
-        new = [Ways call:[Rows methodsFor:ty] selector:[String stringWithFormat:@"in:at:%@:", [Rows setter:rest]] with:@[a.from, at, new]];
+        new = [Ways call:[Rows methodsFor:ty] selector:[String stringWithFormat:@"in:at:%@:", how] with:@[a.from, at, new]];
     } else {
         Worth *one = [self elementOf:a.from type:ty at:i line:l]; UInteger dot = [Ways lastDot:rest]; String *last = rest;
         if (dot < rest.length) { MutableArray<Expr *> *none = [MutableArray array]; one = [self sent:e to:one selector:[@"." stringByAppendingString:[rest substringToIndex:dot]] with:none line:l]; last = [rest substringFromIndex:dot + 1]; }
