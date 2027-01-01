@@ -1189,6 +1189,7 @@ let s: String = Mix::join_with("a", "b");
 - Strings and arrays that come back are copies. A `String *` that is no UTF-8 makes Rust panic.
 - A pointer without `@bounds` cannot be checked, so there is only the function for C, and the file says so at its end. The same goes for an `Array<String *> *` and for `-` methods of a struct.
 - If a check fails inside of Wyve, the whole program stops, which neither can catch.
+- The library is linked as any other: `rustc use.rs -C link-arg=mix.o`. On Linux on Arm that needs `-C link-arg=-lgcc` after it.
 
 ### From a header
 
@@ -1234,6 +1235,40 @@ if (!gain) { Log(@"%@", [Sound error]); return; }               // what it threw
   it looks at may be closed before: `--owned Look` says of a class that this cannot be.
 - Left out, with the reason at the end of the file: templates, operators, functions that are passed, what is deprecated, and what clang refuses in the functions in between, such as a copy of a class that has none.
 - **Nobody can check what C++ does** with a reference after the call, nor whether two names of one object are used on two threads.
+
+### From a file of Rust
+
+`wyvec bind` takes one that ends in `.rs`, and makes two files as for C++: the interfaces, and a module of the same crate with the functions in between.
+
+```rust
+// src/api.rs: what Wyve gets of this crate
+pub struct Gain { by: f32 }
+impl Gain {
+    pub fn new(by: f32) -> Result<Self, String> { if by < 0.0 { Err("below 0".into()) } else { Ok(Gain { by }) } }
+    pub fn apply(&self, xs: &mut [f32]) { for x in xs { *x *= self.by } }
+}
+```
+
+```console
+$ wyvec bind src/api.rs --link sound -o src/sound.wyv           # and src/sound.rs: say `mod sound;` in lib.rs
+$ cargo build --release                                         # with `crate-type = ["staticlib"]`
+$ LIBRARY_PATH=target/release wyvec exe main.wyv -o main
+```
+
+```objc
+Gain *gain = [Gain withBy:2.0f];
+if (!gain) { Log(@"%@", [Sound error]); return; }               // "below 0"
+[gain apply:xs count:xs.count];
+```
+
+- Taken is what that one file shows to all: `pub fn`, and `pub struct` with its `pub fn`s and fields. No other file is read, so what is passed has to be declared in it. `new` is `+ with…:`, or `+ make` without parameters.
+- Passed are numbers, `bool`, `&str` and `String`, slices and `Vec`s of numbers, structs of the file by `&`, `&mut`, and by value if they are `Clone`, `Vec`s of `String` and of structs that are `Clone`, and an `enum` whose members hold
+  nothing.
+- `Option` and `Result` of a struct or a `Vec` give `nil` for `None` and `Err`, and then `[Sound error]` says why, or is empty. Of a number or a string there is an object with a `value`: `IntValue *n = [Sound parse:text]; if (n) { … [n value] … }`.
+  `Result<(), E>` is a `BOOL`. An `E` has to be `Display`.
+- **A panic** is as an `Err` where there can be one, and stops the program elsewhere. So does a number that does not fit, and a string with a 0 in it or that is no UTF-8.
+- What is `&mut` in Rust must not be anywhere else. The same array or object given twice, to a function that writes to one of them, stops the program.
+- Left out, with the reason at the end of the file: what has parameters of its own (`<T>`), closures, tuples, `unsafe` and `async`. The module of the file is taken from its path below `src`; `--in crate::api` says another one.
 
 ### Objects of C
 
