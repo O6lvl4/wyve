@@ -3693,7 +3693,7 @@
     [s appendFormat:@"list$%@ *next = was; was = now; now = next;\n}\nif (was != all) { for (Wyve$UInteger k = 0; k < n; k++) { all[k] = was[k]; } }\n}\n@end\n", of];
     return s;
 }
-/// With these for each type of object, and each protocol, of which there is an array, if one is put in order somewhere
+/// With these for each type of object of which there is an array, if one is put in order somewhere. Not for an `id<…>`: no block can have one as a parameter
 - (void)addOrders
 {
     Flat *p = self.program; BOOL asked = NO; MutableArray<String *> *every = [MutableArray array];
@@ -3701,12 +3701,8 @@
     if (!asked) { return; }
     for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (of.length > 0 && ![Rows isKeyed:r.a] && ![Rows hasValues:r.a] && ![every containsObject:of]) { [every addObject:of]; } }
     for (String *of in every) {
-        BOOL isAny = [Things isAny:of]; Named *own = nil;
-        for (Named *n in p.implementations) {
-            if (own) { continue; }
-            if (!isAny) { if ([n.name isEqualToString:of]) { own = n; } continue; }
-            for (Four k in p.keeps) { if (!own && [k.a isEqualToString:n.name] && [k.b isEqualToString:[of substringFromIndex:4]]) { for (Named *c in p.heap) { if ([c.name isEqualToString:n.name]) { own = n; } } } }
-        }
+        if ([Things isAny:of]) { continue; }
+        Named *own = nil; for (Named *n in p.implementations) { if (!own && [n.name isEqualToString:of]) { own = n; } }
         if (!own || ![p interfaceNamed:own.name]) { continue; }
         [self join:[Heap orderOf:of in:own.name] to:own]; if ([self failed]) { return; }
         for (String *start in @[@"list$", @"kept$"]) {
