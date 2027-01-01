@@ -19,6 +19,8 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
 @end
 
 @interface Closed : Object
+/// The first `-` method with each selector, see `anyMethod:`
+@property (strong) MutableDictionary<String *, Sig *> *methods;
 @property (strong) Flat *program;
 /// The variables, the last one of a name counts
 @property (strong) MutableArray<Standing> *known;
@@ -102,9 +104,13 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
 /// A `-` method of that name, of whatever type
 - (Sig *)anyMethod:(String *)selector
 {
-    for (Named *n in self.program.interfaces) { for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:selector]) { return s; } } }
-    for (Named *n in self.program.extensions) { for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:selector]) { return s; } } }
-    return nil;
+    if (!self.methods) {
+        MutableDictionary<String *, Sig *> *all = [MutableDictionary dictionary];
+        for (Named *n in self.program.interfaces) { for (Sig *s in n.sigs) { if (s.isMethod && !all[s.selector]) { all[s.selector] = s; } } }
+        for (Named *n in self.program.extensions) { for (Sig *s in n.sigs) { if (s.isMethod && !all[s.selector]) { all[s.selector] = s; } } }
+        self.methods = all;
+    }
+    return self.methods[selector];
 }
 /// What is given for a parameter
 - (Expr *)argument:(Expr *)e for:(Param *)p line:(UInteger)line
