@@ -1,0 +1,14 @@
+@interface B : Object
+@property (strong) MutableDictionary<String *, MutableArray<int> *> *d;
+@end
+@implementation B
+@end
+int main(void)
+{
+    B *b = [[B alloc] init]; b.d = [MutableDictionary dictionary];
+    [b.d[@"a"] addObject:1]; [b.d[@"a"] addObject:2];
+    Log(@"%zu %zu %d", b.d.count, b.d[@"a"].count, b.d[@"a"][1]);
+    b.d[@"b"] = b.d[@"a"]; [b.d[@"a"] addObject:5];
+    Log(@"%zu %d", b.d[@"b"].count, b.d[@"b"][2]);
+    return 0;
+}

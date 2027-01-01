@@ -1,0 +1,279 @@
+// Holds `selfhost/Syntax.wyv` against small programs of which the answer is written down here, and against every program that it is given:
+//
+//     wyvec run selfhost/scripts/syntax.wyv -- selfhost/sources tests/*.wyv
+//     wyvec run selfhost/scripts/syntax.wyv -- ir selfhost/sources examples/*.wyv
+//
+// Each program is read into nodes and built again. Every property in the new tree has to be as it was, and so has what each name means. Then the new tree is
+// spoiled: the nodes, and the tree that they came from, may not notice. With `ir` the program goes on from the new tree up to the text for LLVM, which has to
+// be the same as well. Prints what is wrong, and then ends with 1.
+
+#import "../Lexer.wyv"
+#import "../Names.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Parser.wyv"
+#import "../Statements.wyv"
+#import "../Declarations.wyv"
+#import "../Files.wyv"
+#import "../Join.wyv"
+#import "../Program.wyv"
+#import "../Flat.wyv"
+#import "../Compiler.wyv"
+#import "../Ready.wyv"
+#import "../Building.wyv"
+#import "../Cutting.wyv"
+#import "../Bindings.wyv"
+#import "../Syntax.wyv"
+
+/// Every property of a tree, as a text to compare
+@interface Full
++ (void)text:(String *)s into:(MutableString *)out;
++ (void)expression:(Expr *)e into:(MutableString *)out;
++ (void)statement:(Stmt *)s into:(MutableString *)out;
++ (void)statements:(Array<Stmt *> *)all into:(MutableString *)out;
++ (void)sig:(Sig *)s into:(MutableString *)out;
++ (void)contracts:(Contracts *)c into:(MutableString *)out;
++ (void)method:(Method *)m into:(MutableString *)out;
++ (void)named:(Named *)n into:(MutableString *)out;
++ (String *)body:(Array<Stmt *> *)all;
++ (String *)all:(Array<Named *> *)all;
+/// Changes everything in reach of it
++ (void)spoil:(Expr *)e;
++ (void)spoilAll:(Array<Stmt *> *)all;
++ (void)spoilNamed:(Array<Named *> *)all;
+@end
+@implementation Full
++ (void)text:(String *)s into:(MutableString *)out { [out appendFormat:@"%zu:", s.length]; [out appendString:s]; [out appendString:@" "]; }
++ (void)expression:(Expr *)e into:(MutableString *)out
+{
+    [out appendFormat:@"(e%d %llu ", (int)e.kind, e.number]; [Full text:e.name into:out]; [Full text:e.selector into:out]; [out appendFormat:@"%d %d %zu ", (int)e.op, (int)e.type, e.line];
+    for (Expr *p in e.parts) { [Full expression:p into:out]; }
+    if (e.kind == BlockExpr) {
+        for (BlockParam p in e.params) { [Full text:p.type into:out]; [Full text:p.name into:out]; }
+        for (Token t in e.body) { [out appendFormat:@"t%d %llu %zu ", (int)t.kind, t.number, t.line]; [Full text:t.text into:out]; }
+        [Full statements:e.said into:out];
+    }
+    [out appendString:@")"];
+}
++ (void)statement:(Stmt *)s into:(MutableString *)out
+{
+    [out appendFormat:@"\n(s%d ", (int)s.kind]; [Full text:s.name into:out]; [Full text:s.type into:out]; [out appendFormat:@"%d %d %llu %llu %zu ", (int)s.number, s.flag, s.low, s.sub, s.line];
+    for (Expr *e in s.exprs) { [Full expression:e into:out]; }
+    [Full statements:s.body into:out]; [Full statements:s.other into:out];
+    if (s.pieces == nil) { [out appendString:@"none"]; } else { for (String *p in s.pieces) { [Full text:p into:out]; } }
+    [out appendString:@")"];
+}
++ (void)statements:(Array<Stmt *> *)all into:(MutableString *)out { [out appendFormat:@"[%zu", all.count]; for (Stmt *s in all) { [Full statement:s into:out]; } [out appendString:@"]"]; }
++ (void)contracts:(Contracts *)c into:(MutableString *)out
+{
+    [out appendFormat:@"{%d %d %llu %llu %d %d ", c.hasEffect, c.vectorizes, c.width, c.interleave, c.airborne, (int)c.accel];
+    [out appendFormat:@"%llu %llu %llu %zu %d %d ", c.threads, c.peak, c.peakSize, c.peakLine, c.reassoc, c.interrupts];
+    [out appendFormat:@"%llu %llu %d %d %llu %d %d ", c.interrupt, c.interruptAt, c.isTask, c.isCounted, c.task, c.isHere, c.givesPlace];
+    [Full text:c.symbol into:out]; [Full text:c.link into:out]; [Full text:c.calls into:out];
+    for (String *x in c.reads) { [Full text:x into:out]; } [out appendString:@"/"]; for (String *x in c.writes) { [Full text:x into:out]; } [out appendString:@"/"];
+    for (String *x in c.objects) { [Full text:x into:out]; } [out appendString:@"/"]; for (String *x in c.contexts) { [Full text:x into:out]; } [out appendString:@"/"];
+    for (String *x in c.order) { [Full text:x into:out]; } [out appendString:@"/"]; for (String *x in c.seen) { [Full text:x into:out]; } [out appendString:@"/"];
+    for (NamePair p in c.bounds) { [Full text:p.first into:out]; [Full text:p.second into:out]; [out appendFormat:@"%zu %d ", p.line, p.isLocked]; } [out appendString:@"/"];
+    for (Count n in c.limits) { [Full text:n.name into:out]; [out appendFormat:@"%llu ", n.count]; } [out appendString:@"/"];
+    for (Count n in c.aligns) { [Full text:n.name into:out]; [out appendFormat:@"%llu ", n.count]; } [out appendString:@"}"];
+}
++ (void)sig:(Sig *)s into:(MutableString *)out
+{
+    [out appendFormat:@"\n<%d %d %zu %d %d ", (int)s.gift, (int)s.number, s.line, s.isMethod, s.isPrivate]; [Full text:s.selector into:out]; [Full text:s.first into:out]; [Full text:s.how into:out]; [Full text:s.of into:out];
+    for (Param *p in s.params) { [Full text:p.name into:out]; [Full text:p.typeName into:out]; [out appendFormat:@"%d %d %d %d %d ", (int)p.number, p.isPointer, p.isConst, p.noalias, p.isLent]; }
+    for (String *x in s.fixed) { [Full text:x into:out]; }
+    [Full contracts:s.contracts into:out]; [out appendString:s.passed == nil ? @">" : @"passed>"];
+}
++ (void)method:(Method *)m into:(MutableString *)out { [Full sig:m.sig into:out]; [Full statements:m.body into:out]; }
++ (void)named:(Named *)n into:(MutableString *)out
+{
+    [out appendString:@"\n\n"]; [Full text:n.name into:out]; [out appendFormat:@"%zu ", n.line];
+    for (Field f in n.fields) { [Full text:f.name into:out]; [out appendFormat:@"%d ", (int)f.number]; [Full text:f.of into:out]; }
+    for (Sig *s in n.sigs) { [Full sig:s into:out]; }
+    for (Method *m in n.methods) { [Full method:m into:out]; }
+    [Full statements:n.body into:out];
+}
++ (String *)body:(Array<Stmt *> *)all { MutableString *s = [MutableString string]; [Full statements:all into:s]; return [s copy]; }
++ (String *)all:(Array<Named *> *)all { MutableString *s = [MutableString string]; for (Named *n in all) { [Full named:n into:s]; } return [s copy]; }
++ (void)spoil:(Expr *)e
+{
+    for (Expr *p in e.parts) { [Full spoil:p]; }
+    e.name = @"#gone"; e.selector = @"#gone"; e.number = 77; e.line = 0; [e.parts removeAllObjects];
+    if (e.kind == BlockExpr) { [Full spoilAll:e.said]; [e.params removeAllObjects]; [e.body removeAllObjects]; [e.said removeAllObjects]; }
+}
++ (void)spoilAll:(Array<Stmt *> *)all
+{
+    for (Stmt *s in all) {
+        for (Expr *e in s.exprs) { [Full spoil:e]; }
+        [Full spoilAll:s.body]; [Full spoilAll:s.other]; s.name = @"#gone"; s.type = @"#gone"; s.line = 0; [s.exprs removeAllObjects]; [s.body removeAllObjects]; [s.other removeAllObjects]; if (s.pieces != nil) { [s.pieces removeAllObjects]; }
+    }
+}
++ (void)spoilNamed:(Array<Named *> *)all
+{
+    for (Named *n in all) {
+        for (Method *m in n.methods) { [Full spoilAll:m.body]; [m.body removeAllObjects]; m.sig.selector = @"#gone"; for (Param *p in m.sig.params) { p.name = @"#gone"; } [m.sig.params removeAllObjects]; }
+        for (Sig *s in n.sigs) { s.selector = @"#gone"; for (Param *p in s.params) { p.name = @"#gone"; } [s.contracts.seen removeAllObjects]; [s.contracts.bounds removeAllObjects]; s.contracts.symbol = @"#gone"; [s.params removeAllObjects]; }
+        [Full spoilAll:n.body]; n.name = @"#gone"; [n.sigs removeAllObjects]; [n.methods removeAllObjects]; [n.fields removeAllObjects]; [n.body removeAllObjects];
+    }
+}
+@end
+
+@interface Trying : Object
+@property UInteger wrong;
+@property UInteger programs;
+@property UInteger methods;
+@property UInteger refused;
+- (void)not:(String *)what;
+- (Method *)method:(String *)lines;
+/// The body of a method that gets a number `n` and an array `m`, whose statement `k` is copied. `numbers`: what each name in the copy means, `a+1` for the first
+/// number that is new, `n2` for one that stayed.
+- (void)copying:(String *)name body:(String *)lines statement:(UInteger)k numbers:(String *)numbers;
+- (void)declaring;
+- (void)putting;
+- (void)all:(Array<Named *> *)all path:(String *)path;
+- (MutableArray<Named *> *)again:(Array<Named *> *)all path:(String *)path;
+- (void)program:(String *)path sources:(String *)sources;
+- (void)text:(String *)path sources:(String *)sources;
+@end
+@implementation Trying
+- (void)not:(String *)what { self.wrong += 1; Log(@"%@", what); }
+- (Method *)method:(String *)lines
+{
+    Lexer lexer = [Lexer new]; lexer.text = [String stringWithFormat:@"@interface T : Object\n- (int)f:(int)n in:(MutableArray<int> *)m;\n@end\n@implementation T\n- (int)f:(int)n in:(MutableArray<int> *)m {\n%@\n}\n@end\n", lines]; lexer.line = 1;
+    if (![lexer readAll]) { [self not:[@"cannot be read: " stringByAppendingString:lexer.why]]; return nil; }
+    Namer n = [Namer new]; if (![n read:lexer.tokens]) { [self not:[@"cannot be read: " stringByAppendingString:n.why]]; return nil; }
+    Parser p = [Parser new]; [p.tokens addObjectsFromArray:n.tokens]; Module *m = [Module empty]; [p moduleInto:m];
+    if (p.why.length > 0) { [self not:[String stringWithFormat:@"cannot be read: line %zu: %@", p.whyLine, p.why]]; return nil; }
+    return m.implementations[0].methods[0];
+}
+- (void)copying:(String *)name body:(String *)lines statement:(UInteger)k numbers:(String *)numbers
+{
+    Method *m = [self method:lines]; if (!m) { return; }
+    Bindings *b = [Bindings of:m]; MethodSyntax *read = [MethodSyntax of:m bindings:b]; if (!read) { [self not:[name stringByAppendingString:@": the names come in another order"]]; return; }
+    UInteger count = b.all.count; MutableArray<StmtSyntax *> *one = [MutableArray array]; [one addObject:read.body[k]]; FreshNumbers *fresh = [FreshNumbers after:b];
+    Array<StmtSyntax *> *copy = [SyntaxList copies:one with:fresh]; MutableArray<Meant> *used = [MutableArray array]; for (StmtSyntax *s in copy) { [s used:used]; }
+    MutableArray<String *> *all = [MutableArray array];
+    for (Meant u in used) { [all addObject:u.number > count ? [String stringWithFormat:@"%@+%zu", u.name, u.number - count] : [String stringWithFormat:@"%@%zu", u.name, u.number]]; }
+    String *out = [all componentsJoinedByString:@" "]; if (![out isEqualToString:numbers]) { [self not:[String stringWithFormat:@"%@\n  should be %@\n  and is    %@\n%@", name, numbers, out, [b written]]]; }
+    // as many are new as are declared in it, and a second copy shares none of them with the first
+    MutableArray<UInteger> *was = [MutableArray array]; [read.body[k] declared:was]; if (fresh.last != count + was.count) { [self not:[name stringByAppendingString:@": not as many new numbers as declarations"]]; }
+    Array<StmtSyntax *> *second = [SyntaxList copies:one with:fresh]; MutableArray<UInteger> *these = [MutableArray array]; MutableArray<UInteger> *those = [MutableArray array]; [copy[0] declared:these]; [second[0] declared:those];
+    for (UInteger x in these) { if (x <= count || [those containsObject:x]) { [self not:[name stringByAppendingString:@": a number is there twice"]]; } }
+    // the piece itself is as it was, and the tree of the copy is that of the piece
+    MutableArray<Stmt *> *first = [MutableArray array]; [first addObject:m.body[k]]; if (![[Full body:[SyntaxList built:copy]] isEqualToString:[Full body:first]]) { [self not:[name stringByAppendingString:@": the copy has another tree"]]; }
+    if (![[Full body:[read built].body] isEqualToString:[Full body:m.body]]) { [self not:[name stringByAppendingString:@": the copy has changed the piece"]]; }
+}
+/// A declaration with everything in it that there is, also what the parser does not make: nothing may be forgotten, or be the same object
+- (void)declaring
+{
+    Sig *s = [Sig named:@"f:in:" line:3]; s.first = @"f"; s.gift = HeldGift; s.number = FloatNumber; s.how = @"growing"; s.of = @"Ball"; s.isMethod = YES; s.isPrivate = YES; [s.fixed addObject:@"in"];
+    Param *a = [Param of:(Type){.number = IntNumber, .name = @"Ball", .isPointer = YES, .isConst = YES}]; a.name = @"a"; a.noalias = YES; a.isLent = YES; [s.params addObject:a];
+    Contracts *c = s.contracts; c.hasEffect = YES; c.vectorizes = YES; c.width = 2; c.interleave = 3; c.airborne = YES; c.accel = ScanAccel; c.threads = 4; c.peak = 5; c.peakSize = 6; c.peakLine = 7; c.reassoc = YES; c.interrupts = YES;
+    c.interrupt = 8; c.interruptAt = 9; c.symbol = @"s"; c.link = @"l"; c.isTask = YES; c.isCounted = YES; c.task = 10; c.isHere = YES; c.givesPlace = YES; c.calls = @"c";
+    [c.reads addObject:@"r"]; [c.writes addObject:@"w"]; [c.objects addObject:@"o"]; [c.contexts addObject:@"x"]; [c.order addObject:@"q"]; [c.seen addObject:@"z"];
+    [c.bounds addObject:(NamePair){.first = @"a", .second = @"n", .line = 4, .isLocked = YES}]; [c.limits addObject:(Count){.name = @"n", .count = 11}]; [c.aligns addObject:(Count){.name = @"a", .count = 12}];
+    MutableString *was = [MutableString string]; [Full sig:s into:was]; SigSyntax *read = [SigSyntax of:s]; Sig *new = [read built]; MutableString *now = [MutableString string]; [Full sig:new into:now];
+    if (![now isEqualToString:was]) { [self not:[String stringWithFormat:@"a declaration comes out as another one:\n%@\n%@", was, now]]; }
+    [new.contracts.reads removeAllObjects]; new.contracts.link = @""; new.params[0].name = @"b"; Contracts *given = [read contracts]; given.width = 99; [given.writes removeAllObjects]; s.contracts.symbol = @"t"; [s.contracts.order removeAllObjects];
+    MutableString *again = [MutableString string]; [Full sig:[read built] into:again]; if (![again isEqualToString:was]) { [self not:@"what is done to a declaration reaches the nodes"]; }
+}
+/// Where a piece may stand
+- (void)putting
+{
+    // the first line of a body is line 6
+    Method *m = [self method:@"int a = n;\nfor (UInteger i = 0; i < m.count; i++) { int t = a + m[i]; n += t; }\nfor (UInteger i = 1; i < m.count; i++) { a += m[i]; }\nint t = a;\nreturn t;"]; if (!m) { return; }
+    Bindings *b = [Bindings of:m]; MethodSyntax *read = [MethodSyntax of:m bindings:b]; if (!read) { [self not:@"putting: the names come in another order"]; return; }
+    StmtSyntax *loop = read.body[1]; MutableArray<StmtSyntax *> *both = [MutableArray array]; for (StmtSyntax *s in loop.body) { [both addObject:s]; } MutableArray<StmtSyntax *> *last = [MutableArray array]; [last addObject:loop.body[1]];
+    MutableArray<StmtSyntax *> *whole = [MutableArray array]; [whole addObject:loop]; UInteger one = 0; UInteger two = 0; UInteger end = b.lines.count - 1;
+    for (NameUse u in b.uses) { if (u.line == 7 && one == 0) { one = u.place; } if (u.line == 8 && two == 0) { two = u.place; } }
+    // places: what a loop asks for has one, then come those of its body
+    Array<String *> *names = @[@"where it was", @"the whole loop behind the second", @"its body into the second loop", @"its last statement alone", @"the body behind the loops", @"no such place"];
+    Array<String *> *wanted = @[@"", @"", @"`i` is declared at line 7, and is another one at line 8, declared at line 8", @"`t` is declared at line 7, and is not in reach at line 7", @"`i` is declared at line 7, and is not in reach at line 10", @"there is no such place in the method"];
+    Array<UInteger> *places = @[one + 1, end, two + 1, one + 1, end, end + 1];
+    for (UInteger k = 0; k < names.count; k++) {
+        String *why = [SyntaxList refuses:k == 1 ? whole : k == 3 ? last : both at:places[k] in:b]; if (why.length > 0) { self.refused += 1; }
+        if (![why isEqualToString:wanted[k]]) { [self not:[String stringWithFormat:@"putting %@\n  should say %@\n  and says   %@\n%@", names[k], wanted[k], why, [b written]]]; }
+    }
+    // a declaration in front of a use of the name that means another one
+    MutableArray<StmtSyntax *> *declares = [MutableArray array]; [declares addObject:read.body[0]];
+    String *why = [SyntaxList refuses:declares at:one + 1 in:b]; if (![why isEqualToString:@"`a` is used at line 7, and would mean the one that is put in front of it"]) { [self not:[@"putting a declaration in front of a use: " stringByAppendingString:why]]; }
+}
+- (MutableArray<Named *> *)again:(Array<Named *> *)all path:(String *)path
+{
+    MutableArray<Named *> *out = [MutableArray array];
+    for (Named *n in all) { NamedSyntax *s = [NamedSyntax of:n]; if (!s) { [self not:[String stringWithFormat:@"%@: in `%@` the names come in another order than in `Bindings`", path, n.name]]; [out addObject:n]; continue; } [out addObject:[s built]]; }
+    return out;
+}
+- (void)all:(Array<Named *> *)all path:(String *)path
+{
+    for (Named *n in all) { @autoreleasepool {
+        MutableArray<Named *> *one = [MutableArray array]; [one addObject:n]; String *was = [Full all:one]; NamedSyntax *read = [NamedSyntax of:n];
+        if (!read) { [self not:[String stringWithFormat:@"%@: in `%@` the names come in another order than in `Bindings`", path, n.name]]; continue; }
+        MutableArray<Named *> *new = [MutableArray array]; [new addObject:[read built]];
+        if (![[Full all:new] isEqualToString:was]) { [self not:[String stringWithFormat:@"%@: `%@` comes out as another tree", path, n.name]]; continue; }
+        for (UInteger i = 0; i < n.methods.count; i++) {
+            self.methods += 1; if (![[[Bindings of:n.methods[i]] written] isEqualToString:[[Bindings of:new[0].methods[i]] written]]) { [self not:[String stringWithFormat:@"%@: in `%@` the names mean something else", path, n.methods[i].sig.selector]]; }
+        }
+        [Full spoilNamed:new];
+        if (![[Full all:one] isEqualToString:was]) { [self not:[String stringWithFormat:@"%@: `%@` shares something with the tree that is built from it", path, n.name]]; }
+        MutableArray<Named *> *second = [MutableArray array]; [second addObject:[read built]];
+        if (![[Full all:second] isEqualToString:was]) { [self not:[String stringWithFormat:@"%@: the nodes of `%@` share something with the tree that is built from them", path, n.name]]; }
+    } }
+}
+- (void)program:(String *)path sources:(String *)sources
+{
+    Loader *files = [[Loader alloc] init]; files.sources = sources; [files load:path]; if (files.bySystem || [files failed]) { return; }
+    Whole *w = [[Whole alloc] init]; w.files = files; if (![w join]) { return; }
+    self.programs += 1; Module *m = w.joiner.module;
+    [self all:m.interfaces path:path]; [self all:m.implementations path:path]; [self all:m.extensions path:path]; [self all:m.structs path:path]; [self all:m.heap path:path]; [self all:m.protocols path:path]; [self all:m.arrays path:path];
+    for (Constant *c in m.constants) {
+        if (c.value == nil) { continue; }
+        MutableString *was = [MutableString string]; [Full expression:c.value into:was]; SyntaxReader *r = [[SyntaxReader alloc] init]; MutableString *now = [MutableString string]; [Full expression:[[r expression:c.value said:@[]] built] into:now];
+        if (![now isEqualToString:was]) { [self not:[String stringWithFormat:@"%@: the constant `%@` comes out as another tree", path, c.name]]; }
+    }
+}
+/// The text for LLVM, from the tree and from the one that is built again
+- (void)text:(String *)path sources:(String *)sources
+{
+    MutableArray<String *> *both = [MutableArray array];
+    for (int k = 0; k < 2; k++) { @autoreleasepool {
+        Compiler *c = [[Compiler alloc] init]; c.path = path; c.sources = sources; c.says = YES; c.isCommand = YES; Flat *p = [c readProgram]; if (!p) { return; }
+        if (k == 1) {
+            p.interfaces = [self again:p.interfaces path:path]; p.implementations = [self again:p.implementations path:path]; p.extensions = [self again:p.extensions path:path]; p.heap = [self again:p.heap path:path]; p.protocols = [self again:p.protocols path:path];
+        }
+        Judged *r = [c reach:p]; MutableString *out = [MutableString string];
+        for (Four m in r.checked.program.mistakes) { [out appendFormat:@"%zu %@ | ", m.line, m.a]; [out appendFormat:@"%@\n", m.b]; }
+        if (out.length == 0) {
+            Building *b = r.made; Aim *t = [Aim named:@"linux-x86"]; if (b.why.length == 0) { [b improve:t]; }
+            if (b.why.length == 0) { Pieces *all = [b pieces:t sources:sources file:path]; for (UInteger i = 0; i < all.all.count; i++) { [out appendString:[all text:i]]; } }
+            [out appendString:b.why];
+        }
+        [both addObject:[out copy]];
+    } }
+    self.programs += 1; if (both[0].length == 0) { [self not:[path stringByAppendingString:@": there is no text"]]; }
+    if (![both[0] isEqualToString:both[1]]) { [self not:[path stringByAppendingString:@": the text for LLVM is another one"]]; }
+}
+@end
+
+int main(void)
+{
+    Trying *t = [[Trying alloc] init]; Array<String *> *given = ProcessInfo.arguments;
+    if (given.count > 2) {
+        if ([given[1] isEqualToString:@"ir"]) {
+            for (UInteger k = 3; k < given.count; k++) { @autoreleasepool { [t text:given[k] sources:given[2]]; } }
+            if (t.wrong == 0) { Log(@"%zu programs: the same text for LLVM from the tree that is built again", t.programs); }
+            return t.wrong == 0 ? 0 : 1;
+        }
+    }
+    [t copying:@"a declaration, and nothing of it in there" body:@"int a = n;\nreturn a;" statement:0 numbers:@"n2"];
+    [t copying:@"one name at three levels" body:@"int a = 1;\nif (n > 0) { int b = a; if (b > 0) { int c = a + b; n = c; } } else { int b = 2; n = b; }\nreturn a;" statement:1 numbers:@"n2 a4 b+1 a4 b+1 n2 c+2 n2 b+3"];
+    [t copying:@"a loop with what it counts" body:@"int a = 1;\nfor (int i = 0; i < n; i++) { if (i == 3) { continue; } if (i == 5) { break; } a += i; }\nreturn a;" statement:1 numbers:@"i+1 n2 i+1 i+1 a4 i+1 i+1 i+1"];
+    [t copying:@"a block takes from around it, and has of its own" body:@"int k = 1;\nint (^f)(int a) = ^(int a) { int c = a + k; if (c > n) { return c; } return n; };\nreturn f(n);" statement:1 numbers:@"a+2 k4 c+3 n2 c+3 n2"];
+    [t copying:@"a block in a block" body:@"int k = 1;\nint (^f)(int a) = ^(int a) { int (^g)(int b) = ^(int b) { return a + b + k; }; return g(a); };\nreturn f(k);" statement:1 numbers:@"a+2 b+4 k4 g+3 a+2"];
+    [t copying:@"a block that gets a name from around it" body:@"int a = 1;\nint (^f)(int a) = ^(int a) { return a; };\nreturn f(a) + a;" statement:1 numbers:@"a+2"];
+    [t copying:@"a `while` with a `return` in it" body:@"int a = 0;\nwhile (a < n) { int b = a; if (b == 4) { return b; } a = b + 1; }\nreturn a;" statement:1 numbers:@"a4 n2 a4 b+1 b+1 a4 b+1"];
+    [t declaring]; [t putting];
+    for (UInteger k = 2; k < given.count; k++) { @autoreleasepool { [t program:given[k] sources:given[1]]; } }
+    if (t.wrong == 0) { Log(@"%zu programs, %zu methods of them: the same tree, and each name means what it did", t.programs, t.methods); }
+    return t.wrong == 0 ? 0 : 1;
+}

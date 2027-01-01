@@ -53,6 +53,10 @@
 /// All of it, a line for each declaration and each use
 - (String *)written;
 
+/// What `name` in an expression or in front of a statement says of a variable, maybe with fields after it, or `@""` if it is no name of one
++ (String *)used:(String *)name;
+/// What a `LoopStmt` goes through, if only its name says that, or `@""`
++ (String *)through:(Stmt *)s;
 /// Does `name`, maybe with fields after it, stand for the variable `x`?
 + (BOOL)is:(String *)name of:(String *)x;
 /// It is in reach from the next place on.
@@ -126,12 +130,22 @@
 {
     while (self.open.count > count) { UInteger n = self.open[self.open.count - 1]; self.all[n - 1].to = self.lines.count - 1; [self.open removeLastObject]; }
 }
-- (void)use:(String *)name line:(UInteger)line
++ (String *)used:(String *)name
 {
     // `^f` calls a block. `#field` and the like are the compiler's own words, and `.again1` is a variable that the parser made.
     String *x = [name hasPrefix:@"^"] ? [name substringFromIndex:1] : name;
     if (![x hasPrefix:@"."]) { x = [Walk head:x]; }
-    if (x.length == 0 || [x hasPrefix:@"#"]) { return; }
+    return [x hasPrefix:@"#"] ? @"" : x;
+}
++ (String *)through:(Stmt *)s
+{
+    // `.each.balls.b`, but not in `.each.b`
+    if (s.kind != LoopStmt || ![s.name hasPrefix:@".each."]) { return @""; }
+    String *rest = [s.name substringFromIndex:6]; return [rest containsString:@"."] ? rest : @"";
+}
+- (void)use:(String *)name line:(UInteger)line
+{
+    String *x = [Bindings used:name]; if (x.length == 0) { return; }
     UInteger found = 0;
     for (UInteger i = self.open.count; i > 0; i--) { UInteger n = self.open[i - 1]; if ([Bindings is:x of:self.all[n - 1].name]) { found = n; break; } }
     [self.uses addObject:(NameUse){.name = found > 0 ? self.all[found - 1].name : x, .binding = found, .place = self.here, .line = line}];
@@ -152,8 +166,7 @@
 {
     [self step:s.line];
     if (s.kind == LoopStmt) {
-        // what it goes through may be in the name: `.each.balls.b`, but not in `.each.b`
-        if ([s.name hasPrefix:@".each."]) { String *rest = [s.name substringFromIndex:6]; if ([rest containsString:@"."]) { [self use:rest line:s.line]; } }
+        [self use:[Bindings through:s] line:s.line];
         UInteger known = self.open.count; [self declare:s.name line:s.line]; [self step:s.line];
         for (Expr *e in s.exprs) { [self expression:e line:s.line said:said]; }
         [self statements:s.body line:s.line said:said]; [self close:known];
