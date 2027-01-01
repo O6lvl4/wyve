@@ -1,0 +1,28 @@
+@interface Keep
++ (JSON *)same:(JSON *)v;
++ (JSON *)deep:(int)n;
++ (JSON *)wrapped:(int)i;
+@end
+@implementation Keep
++ (JSON *)same:(JSON *)v { return v; }
++ (JSON *)deep:(int)n { JSON *d = [JSON array]; [d addValue:[JSON valueWithInteger:n]]; for (int k = 0; k < n; k++) { JSON *e = [JSON array]; [e addValue:d]; d = e; } return d; }
++ (JSON *)wrapped:(int)i { if (i == 0) { return [JSON object]; } JSON *o = [JSON object]; [o setValue:[Keep wrapped:i - 1] forKey:@"in"]; return o; }
+@end
+int main(void)
+{
+    // through a method, and through a result
+    JSON *a = [JSON array]; for (int i = 0; i < 80; i++) { JSON *v = [JSON object]; JSON *y = [Keep same:v]; [a addValue:v]; [y setInteger:i forKey:@"k"]; } Log(@"%@", [a JSONString]);
+    // a part with two names
+    JSON *b = [JSON array]; for (int i = 0; i < 80; i++) { JSON *p = [JSON array]; JSON *q = p; JSON *v = [JSON object]; [v setValue:p forKey:@"p"]; [b addValue:v]; [q addValue:[JSON valueWithInteger:i]]; } Log(@"%@", [b JSONString]);
+    // one in two
+    JSON *c = [JSON array]; JSON *d = [JSON array]; for (int i = 0; i < 80; i++) { JSON *v = [JSON object]; [v setInteger:i forKey:@"n"]; [c addValue:v]; [d addValue:v]; } Result<JSON *> *r = [c valueAtIndex:3]; if (r.ok) { [r.value setInteger:-5 forKey:@"n"]; } Log(@"%@ %@", [c JSONString], [d JSONString]);
+    // the same key again, many keys, a key that looks like another
+    JSON *o = [JSON object]; [o setInteger:1 forKey:@"a"]; [o setInteger:2 forKey:@"b"]; [o setInteger:3 forKey:@"a"]; for (int i = 0; i < 12; i++) { [o setInteger:i forKey:[String stringWithFormat:@"k%d", i % 10]]; } Log(@"%@ %zu", [o JSONString], o.count);
+    JSON *e = [JSON object]; JSON *f = [JSON array]; [e setValue:f forKey:@"f"]; [e setValue:[JSON object] forKey:@"o"]; Log(@"%@ %zu", [e JSONString], e.count); Log(@"%@", [e stringWithOptions:JSONWritingPrettyPrinted]);
+    JSON *g = [JSON array]; for (int i = 0; i < 150; i += 7) { [g addValue:[Keep deep:i]]; [g addValue:[Keep wrapped:i]]; } Log(@"%@", [g JSONString]); Log(@"%@", [g stringWithOptions:JSONWritingPrettyPrinted]);
+    // wrong types
+    JSON *w = [JSON array]; Log(@"%d %zu", [w setInteger:1 forKey:@"a"], w.count); JSON *x = [JSON object]; Log(@"%d %zu", [x addValue:[JSON null]], x.count); Log(@"%@ %@", [w JSONString], [x JSONString]);
+    JSON *z = [JSON object]; [z setDouble:0.1 forKey:@"d"]; [z setDouble:1.0 / 0.0 forKey:@"i"]; [z setDouble:5.0 forKey:@"five"]; [z setBool:NO forKey:@"no"]; JSON *zz = [JSON array]; [zz addValue:z]; Log(@"%@", [zz JSONString]);
+    Result<JSON *> *back = [zz valueAtIndex:0]; if (back.ok) { Log(@"%zd %@", [[back.value integerForKey:@"five"] valueOr:-1], [back.value JSONString]); [back.value setInteger:9 forKey:@"new"]; Log(@"%@", [zz JSONString]); }
+    return 0;
+}
