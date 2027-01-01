@@ -129,7 +129,11 @@
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
             case KernelMade: [l add:[Callable kernel:d.kernel symbol:d.symbol]]; break;
-            case SystemMade: case ForeignMade: { Gives g = [d.sig gives]; [l add:[Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol]]; break; }
+            case SystemMade: case ForeignMade: {
+                Gives g = [d.sig gives]; Callable *c = [Callable declared:d.sig gives:g.kind == NumberGiven ? g.number : NoNumber symbol:d.symbol];
+                if (o.program.narrow) { [Wide declared:c]; }
+                [l add:c]; break;
+            }
             case LaterMade: b.why = d.symbol; return NO;
         }
     }
