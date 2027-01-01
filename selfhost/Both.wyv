@@ -1,0 +1,64 @@
+// `if (a[i] <= b[j]) { out[k] = a[i]; i++; } else { out[k] = b[j]; j++; }`: both ways ask whether `out[k]` is there. Asked in each of them, it is a jump that
+// keeps LLVM from making one store of the two and a choice of what goes in, and nobody can foresee which way such a merge goes. So what both ways ask in any
+// case is asked once, before the way is chosen. Nothing can be told from it: between the two questions a program only works out numbers, or stops as well.
+
+#import "Typed.wyv"
+
+@interface Both : Object
+/// What is asked first thing in `all`, whatever the numbers are: the places `x[i]` where `i` is a variable that still has its value
++ (MutableArray<Val *> *)first:(Array<Code *> *)all;
++ (void)look:(Val *)v but:(Array<String *> *)set into:(MutableArray<Val *> *)out;
++ (BOOL)is:(Val *)a like:(Val *)b;
+/// What both ways of an `if` ask; `bits` is 1 if both store there
++ (MutableArray<Val *> *)in:(Code *)c;
+/// Is there one among these whose two ways store into one place?
++ (BOOL)isIn:(Array<Code *> *)all;
+@end
+@implementation Both
++ (BOOL)is:(Val *)a like:(Val *)b
+{
+    return [a.name isEqualToString:b.name] && [a.limit isEqualToString:b.limit] && [a.parts[0].name isEqualToString:b.parts[0].name];
+}
++ (void)look:(Val *)v but:(Array<String *> *)set into:(MutableArray<Val *> *)out
+{
+    switch (v.kind) {
+        case LoadVal: case BinVal: case NegVal: case FmaVal: case MathVal: case CmpVal: case ConvVal: case BitsVal: break;
+        default: return;
+    }
+    for (Val *p in v.parts) { [Both look:p but:set into:out]; }
+    if (v.kind != LoadVal || [v.limit isEqualToString:@"#within"] || [v.limit isEqualToString:@"#alone"]) { return; }
+    Val *i = v.parts[0]; if (i.kind != VarVal || [set containsObject:i.name]) { return; }
+    for (Val *o in out) { if ([Both is:o like:v]) { return; } }
+    [out addObject:v];
+}
++ (MutableArray<Val *> *)first:(Array<Code *> *)all
+{
+    MutableArray<Val *> *out = [[MutableArray alloc] init]; MutableArray<String *> *set = [[MutableArray alloc] init];
+    for (Code *c in all) {
+        if (c.kind == AssumeCode) { continue; }
+        if (c.kind != SetCode && c.kind != StoreCode) { break; }
+        for (Val *v in c.values) { [Both look:v but:set into:out]; }
+        if (c.kind == SetCode) { [set addObject:c.name]; continue; }
+        // what comes after something is stored may be told from what comes before
+        Val *to = [Val load:c.type from:c.name length:c.limit at:c.values[0]]; to.bits = 1; [Both look:to but:set into:out]; break;
+    }
+    return out;
+}
++ (BOOL)isIn:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind != IfCode && c.kind != WhileCode) { continue; }
+        for (Val *v in [Both in:c]) { if (v.bits == 1) { return YES; } }
+        if ([Both isIn:c.body] || [Both isIn:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
++ (MutableArray<Val *> *)in:(Code *)c
+{
+    MutableArray<Val *> *out = [[MutableArray alloc] init];
+    if (c.kind != IfCode || c.body.count == 0 || c.otherwise.count == 0) { return out; }
+    MutableArray<Val *> *no = [Both first:c.otherwise]; if (no.count == 0) { return out; }
+    for (Val *v in [Both first:c.body]) { for (Val *o in no) { if ([Both is:v like:o]) { if (o.bits == 0) { v.bits = 0; } [out addObject:v]; break; } } }
+    return out;
+}
+@end

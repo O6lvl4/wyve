@@ -633,7 +633,6 @@ line 57: `xs[(at + at) + 1]` is there
 line 64: `xs[at + 3]` is there
 line 71: `xs[at + 3]` is there
 line 77: `xs[at + k]` is there
-line 83: `xs[(xs.count - 1) - ((xs.count - 1) - (at + 3))]` is there
 == small methods of objects
 $ # LLVM puts a method that reads a property in the place of its call only where the caller has the same mark; numbers alone need none
 > export WYVE_CACHE=0; f="$REPO/tests/small_methods.wyv"; wyvec build "$f" -o a.ll; grep -cE '^define .*@(Callers|Counter)_.*null_pointer_is_valid' a.ll; grep -cE '^define .*@Callers_plain.*null_pointer_is_valid' a.ll
