@@ -264,3 +264,12 @@ plain: 0 wrong; many have to stop, 0 go on
 under: 0 wrong; many have to stop, 0 go on
 many: 0 wrong; many have to stop, 0 go on
 3
+== a sum with a part that is known not to be below 0 stops where it goes over, and nowhere else
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/known_signs.wyv" -o d.o; clang -O1 -w "$REPO/tests/known_signs.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/known_signs.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, many have not, 0 go on
+pairs: 0 wrong; many have to stop, many have not, 0 go on
+plain: 0 wrong; many have to stop, many have not, 0 go on
+under: 0 wrong; many have to stop, many have not, 0 go on
+many: 0 wrong; many have to stop, many have not, 0 go on
+3

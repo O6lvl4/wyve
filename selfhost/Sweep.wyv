@@ -860,6 +860,18 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     self.note = YES;
     // what is 0 or more goes over just if it comes out below 0
     if (op == Sub && [self isOrdered:e.parts[0] above:e.parts[1]]) { r = [self named:IntNumber of:r]; [self note:IntNumber name:@".note" with:r]; return r; }
+    // where one of them is known not to be below 0, two signs tell: a sum goes over only from 0 or more to below 0, a difference the other way round
+    if (op != Mul) {
+        BOOL aIsUp = ![Spans of:e.parts[0] known:self.spans].least.isMinus, bIsUp = ![Spans of:e.parts[1] known:self.spans].least.isMinus;
+        if (bIsUp || aIsUp) {
+            r = [self named:IntNumber of:r]; Val *all = [Swept number:IntNumber is:4294967295], *x = bIsUp ? a : b; BOOL isMore = op == Add; Val *odd = nil;
+            if (isMore) { odd = [Swept int:BitAnd of:r and:[Swept int:BitXor of:x and:all]]; }
+            else if (bIsUp) { odd = [Swept int:BitAnd of:a and:[Swept int:BitXor of:r and:all]]; }
+            // from 0 or more, something below 0 is taken away
+            else { odd = [Swept int:BitAnd of:b and:r]; }
+            [self note:IntNumber name:@".note" with:odd]; return r;
+        }
+    }
     if (self.pairs && op == Add) {
         // half of the sum, as it really is, is from -2^30 to 2^30 if the sum fits
         Val *half = [Swept int:WrapAdd of:[Swept int:BitAnd of:a and:b] and:[Swept int:ShiftRight of:[Swept int:BitXor of:a and:b] and:[Swept number:IntNumber is:1]]];
