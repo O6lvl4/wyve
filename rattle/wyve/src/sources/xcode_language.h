@@ -95,6 +95,7 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define WYV_CONTRACT property(class, readonly) int WYV_JOIN(_wyv_contract_, __COUNTER__);
 #define effect(...) WYV_CONTRACT
 #define bounds(...) WYV_CONTRACT
+#define context(...) WYV_CONTRACT
 #define vectorize(...) WYV_CONTRACT
 #define limit(...) WYV_CONTRACT
 #define align(...) WYV_CONTRACT

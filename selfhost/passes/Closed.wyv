@@ -332,7 +332,7 @@ typedef enum { OwnObject, GivenObject, OtherValue } Holds;
             if (!p.isPointer) { [f wrong:[String stringWithFormat:@"only C knows how large a `%@` is: write `(%@ *)%@`", t, t, p.name] line:s.line]; return; }
             p.typeName = @""; p.number = UInt64Number; p.isPointer = NO; p.isConst = NO;
             [s.contracts.objects addObject:p.name];
-        } else if (ofC && (!p.isPointer || [t containsString:@" "]) && ![t isEqualToString:@"Wyve$String"]) {
+        } else if (ofC && ![t hasPrefix:@"^"] && (!p.isPointer || [t containsString:@" "]) && ![t isEqualToString:@"Wyve$String"]) {
             [f unsupported:[String stringWithFormat:@"passing `%@` to C, other than a number, a string, an array of numbers, a `CObject` or the place of a struct,", p.name] line:s.line]; return;
         }
     }
