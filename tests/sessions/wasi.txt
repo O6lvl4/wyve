@@ -117,13 +117,16 @@ int main(void)
     return 0;
 }
 $ . ./f.sh; make a.wyv && there
-$ wyvec run a.wyv | tail -3
-# a million of them: 4 MB and not 8. What is asked for is a power of two, and there is as much again from before
+1000 4294967295 4294967289 9008767385469928
+200 299 0
+4 4294967295
+2401
 >> m.wyv
 int main(void) { MutableArray<UInteger> *a = [MutableArray array]; for (UInteger i = 0; i < 1000000; i++) { [a addObject:i]; } Log(@"%zu", a[999999]); return 0; }
 $ . ./f.sh; make m.wyv && there
-$ grep -c 'mul.with.overflow.i64(i64 %[^,]*, i64 8)' p.ll
-
+999999
+$ grep -q 'mul.with.overflow.i64(i64 %[^,]*, i64 4)' p.ll && echo 4 bytes for each
+4 bytes for each
 == wasi: what is worked out with 32 and with 64 bits, and what stops the program
 >> run.js
 const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
