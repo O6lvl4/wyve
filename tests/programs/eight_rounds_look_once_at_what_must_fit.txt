@@ -1,0 +1,919 @@
+`v * 3 + 1` is looked at once for eight rounds at once: the last number that fits goes through, and with the next one the program stops. Halves of even numbers below 0
+== run WYVE_CACHE= 0 fitsp.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"%lld", [O a:3074457345618258595]);
+    Log(@"%lld", [O a:(0 - 3074457345618258602)]);
+    Log(@"%lld", [O a:(0 - 3)]);
+    Log(@"%lld", [O a:40]);
+    Log(@"%lld", [O b:3074457345618258595]);
+    Log(@"%lld", [O b:(0 - 3074457345618258601)]);
+    Log(@"%lld", [O b:(0 - 3)]);
+    Log(@"%lld", [O b:40]);
+    Log(@"%d", [O c:429496721]);
+    Log(@"%d", [O c:(0 - 429496729)]);
+    Log(@"%d", [O c:(0 - 3)]);
+    Log(@"%d", [O c:40]);
+    Log(@"%d", [O d:306783371]);
+    Log(@"%d", [O d:(0 - 306783377)]);
+    Log(@"%d", [O d:(0 - 3)]);
+    Log(@"%d", [O d:40]);
+    return 0;
+}
+-- gives
+12
+24
+4
+136
+12
+12
+4
+136
+40
+40
+24
+12
+20
+36
+28
+96
+== run WYVE_CACHE= 0 evenp.wyv
+@interface E
+@vectorize(require, width: 8)
++ (Int64)up:(Int64)n from:(Int64)from;
+@vectorize(require, width: 8)
++ (int)down:(int)n by:(int)by;
+@end
+@implementation E
++ (Int64)up:(Int64)n from:(Int64)from
+{
+    Int64 t = 0;
+    for (Int64 i = 0; i < n; i++) { Int64 v = i + from; int k = 0; while (k < 20) { if (v % 4 == 0) { v = v / 4; v = v / 2; } else { v = v * 3 - 5; } k += 1; } t = t ^ v; }
+    return t;
+}
++ (int)down:(int)n by:(int)by
+{
+    int t = 0;
+    for (int i = 0; i < n; i++) { int v = 0 - i - by; int k = 0; while (k < 15) { if (v % 2 != 0) { v = v * 3 + 1; } else { v = v / 2; } k += 1; } t = t ^ v; }
+    return t;
+}
+@end
+int main(void) { Log(@"%lld %lld %lld", [E up:1003 from:0 - 500], [E up:1003 from:0 - 2305843009], [E up:77 from:7]); Log(@"%d %d", [E down:1003 by:0 - 400], [E down:1003 by:15000]); return 0; }
+-- gives
+1269492891433 -8039974709144997770 -393582497572
+26396 -367163
+== run WYVE_CACHE= stops aabovep.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O a:3074457345618258596]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops abelowp.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O a:(0 - 3074457345618258603)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops babovep.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O b:3074457345618258596]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops bbelowp.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O b:(0 - 3074457345618258602)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops cabovep.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O c:429496722]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops cbelowp.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O c:(0 - 429496730)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops dabovep.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O d:306783372]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_CACHE= stops dbelowp.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O d:(0 - 306783378)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= 0 fitss.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"%lld", [O a:3074457345618258595]);
+    Log(@"%lld", [O a:(0 - 3074457345618258602)]);
+    Log(@"%lld", [O a:(0 - 3)]);
+    Log(@"%lld", [O a:40]);
+    Log(@"%lld", [O b:3074457345618258595]);
+    Log(@"%lld", [O b:(0 - 3074457345618258601)]);
+    Log(@"%lld", [O b:(0 - 3)]);
+    Log(@"%lld", [O b:40]);
+    Log(@"%d", [O c:429496721]);
+    Log(@"%d", [O c:(0 - 429496729)]);
+    Log(@"%d", [O c:(0 - 3)]);
+    Log(@"%d", [O c:40]);
+    Log(@"%d", [O d:306783371]);
+    Log(@"%d", [O d:(0 - 306783377)]);
+    Log(@"%d", [O d:(0 - 3)]);
+    Log(@"%d", [O d:40]);
+    return 0;
+}
+-- gives
+12
+24
+4
+136
+12
+12
+4
+136
+40
+40
+24
+12
+20
+36
+28
+96
+== run WYVE_ASK=small WYVE_CACHE= 0 evens.wyv
+@interface E
+@vectorize(require, width: 8)
++ (Int64)up:(Int64)n from:(Int64)from;
+@vectorize(require, width: 8)
++ (int)down:(int)n by:(int)by;
+@end
+@implementation E
++ (Int64)up:(Int64)n from:(Int64)from
+{
+    Int64 t = 0;
+    for (Int64 i = 0; i < n; i++) { Int64 v = i + from; int k = 0; while (k < 20) { if (v % 4 == 0) { v = v / 4; v = v / 2; } else { v = v * 3 - 5; } k += 1; } t = t ^ v; }
+    return t;
+}
++ (int)down:(int)n by:(int)by
+{
+    int t = 0;
+    for (int i = 0; i < n; i++) { int v = 0 - i - by; int k = 0; while (k < 15) { if (v % 2 != 0) { v = v * 3 + 1; } else { v = v / 2; } k += 1; } t = t ^ v; }
+    return t;
+}
+@end
+int main(void) { Log(@"%lld %lld %lld", [E up:1003 from:0 - 500], [E up:1003 from:0 - 2305843009], [E up:77 from:7]); Log(@"%d %d", [E down:1003 by:0 - 400], [E down:1003 by:15000]); return 0; }
+-- gives
+1269492891433 -8039974709144997770 -393582497572
+26396 -367163
+== run WYVE_ASK=small WYVE_CACHE= stops aaboves.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O a:3074457345618258596]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops abelows.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O a:(0 - 3074457345618258603)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops baboves.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O b:3074457345618258596]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops bbelows.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%lld", [O b:(0 - 3074457345618258602)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops caboves.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O c:429496722]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops cbelows.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O c:(0 - 429496730)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops daboves.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O d:306783372]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks
+== run WYVE_ASK=small WYVE_CACHE= stops dbelows.wyv
+@interface O
+@vectorize(require, width: 8)
++ (Int64)a:(Int64)from;
+@vectorize(require, width: 8)
++ (Int64)b:(Int64)from;
+@vectorize(require, width: 8)
++ (int)c:(int)from;
+@vectorize(require, width: 8)
++ (int)d:(int)from;
+@end
+@implementation O
++ (Int64)a:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 + 1; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (Int64)b:(Int64)from
+{
+    Int64 t = 0;
+    for (int i = 0; i < 16; i++) { Int64 v = from + (Int64)(i % 8); int k = 0; while (k < 1) { v = v * 3 - 5; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)c:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 5 + 7; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
++ (int)d:(int)from
+{
+    int t = 0;
+    for (int i = 0; i < 16; i++) { int v = from + (int)(i % 8); int k = 0; while (k < 1) { v = v * 7 - 9; k += 1; } t = t ^ v; if (i == 7) { t = t / 2; } }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"before"); Log(@"%d", [O d:(0 - 306783378)]);
+    return 0;
+}
+-- gives
+before
+wyvec: the program was stopped by one of its run-time checks

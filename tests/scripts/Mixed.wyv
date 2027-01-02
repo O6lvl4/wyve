@@ -11,6 +11,8 @@
 @property UInteger types;
 /// Which of the types say by themselves what is equal: 0 for none, 1 of any shape, 2 of their own type only
 @property (strong) MutableArray<int> *equals;
+/// What the `isEqual:` of each asks, or an empty string
+@property (strong) MutableArray<String *> *rules;
 @property UInteger names;
 + (Mixed *)seed:(UInteger)seed;
 /// Nothing is in it yet
@@ -26,17 +28,21 @@
 - (String *)type;
 - (String *)number;
 - (String *)thing;
+- (BOOL)isUneven;
 - (void)protocol;
+/// May an array of any of the protocol be searched by what is equal? wyvec refuses that where a type takes only its own, so there it is tried just now and then
+- (BOOL)canSearch:(BOOL)isOwn;
 - (void)type:(UInteger)k;
 - (void)search:(String *)xs for:(String *)x own:(BOOL)isOwn;
 - (void)change:(String *)xs with:(String *)x own:(BOOL)isOwn;
 - (void)make;
++ (String *)over:(String *)space;
 @end
 @implementation Mixed
 + (Mixed *)seed:(UInteger)seed { Mixed *m = [Mixed bare:seed]; [m make]; return m; }
 + (Mixed *)bare:(UInteger)seed
 {
-    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; return m;
+    Mixed *m = [[Mixed alloc] init]; m.r = [Chance seed:seed]; m.lines = [MutableArray array]; m.used = [MutableArray array]; m.equals = [MutableArray array]; m.rules = [MutableArray array]; return m;
 }
 + (String *)side:(BOOL)isWyve of:(String *)text
 {
@@ -51,14 +57,14 @@
 + (String *)part:(UInteger)seed of:(String *)text
 {
     String *own = [String stringWithFormat:@"S%zu", seed]; String *t = text;
-    for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
+    for (String *n in @[@"T0", @"T1", @"T2", @"Shape", @"Holder", @"Node", @"Top", @"Walks"]) { t = [t stringByReplacingOccurrencesOfString:n withString:[own stringByAppendingString:n]]; }
     t = [t stringByReplacingOccurrencesOfString:@"int main(void) { @autoreleasepool {" withString:[String stringWithFormat:@"@interface %@Run‹¦ : NSObject›\n+ (void)go;\n@end\n@implementation %@Run\n+ (void)go { @autoreleasepool {\n    Log(@\"seed %zu\");", own, own, seed]];
     return [t stringByReplacingOccurrencesOfString:@"} return 0; }" withString:@"} }\n@end"];
 }
 /// What stands before the one in Objective-C
 + (String *)names
 {
-    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableSet NSMutableSet\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
+    return @"#import <Foundation/Foundation.h>\n#include <stdio.h>\n#define Object NSObject\n#define String NSString\n#define Array NSArray\n#define MutableArray NSMutableArray\n#define MutableDictionary NSMutableDictionary\n#define MutableString NSMutableString\n#define MutableSet NSMutableSet\n#define Int64 int64_t\n#define UInteger NSUInteger\n#define Log(...) do { printf(\"%s\\n\", [[NSString stringWithFormat:__VA_ARGS__] UTF8String]); fflush(stdout); } while (0)\n";
 }
 - (void)line:(String *)s { [self.lines addObject:s]; }
 - (String *)text { MutableString *s = [MutableString string]; for (String *l in self.lines) { [s appendString:l]; [s appendString:@"\n"]; } return [s copy]; }
@@ -70,6 +76,18 @@
 {
     if ([self.r in:70]) { return [String stringWithFormat:@"o%zu", [self.r below:5]]; }
     return [String stringWithFormat:@"[%@ of:%@]", [self type], [self number]];
+}
+- (BOOL)canSearch:(BOOL)isOwn
+{
+    if (isOwn) { return YES; }
+    for (int how in self.equals) { if (how == 2) { return [self.r in:2]; } }
+    return YES;
+}
+/// Do two types not say the same of what is equal, or only one of them anything? Then `a` may be equal to `b` and not `b` to `a`, and what a set of Foundation finds is up to their addresses
+- (BOOL)isUneven
+{
+    for (String *r in self.rules) { if (![r isEqualToString:self.rules[0]]) { return YES; } }
+    return NO;
 }
 - (void)protocol
 {
@@ -83,19 +101,27 @@
     [self line:[String stringWithFormat:@"@end\n@implementation %@\n+ (%@ *)of:(int)n { %@ *x = [[%@ alloc] init]; x.a = n; return x; }", t, t, t, t]];
     [self line:[String stringWithFormat:@"- (int)size { return self.a%@; }", [self.r pick:@[@"", @" + 1", @" * 2", @" / 2", @" - 1"]]]];
     [self line:[String stringWithFormat:@"- (int)plus:(int)n { return %@; }", [self.r pick:@[@"self.a + n", @"[self size] * n", @"n - self.a"]]]];
-    if (equal == 0) { [self line:@"@end"]; return; }
+    if (equal == 0) { [self.rules addObject:@""]; [self line:@"@end"]; return; }
     // one is equal to itself, and two either way round, as is asked of each `isEqual:`: see `objc.txt`
     String *how = equal == 1 ? [self.r pick:@[@"[o size] == [self size]", @"[o size] % 2 == [self size] % 2", @"[o size] / 2 == [self size] / 2"]]
         : [self.r pick:@[@"o.a == self.a", @"o.a / 2 == self.a / 2", @"[o size] == [self size]"]];
-    [self line:[String stringWithFormat:@"- (BOOL)isEqual:(%@)o { return %@; }", given, how]];
+    [self.rules addObject:how]; [self line:[String stringWithFormat:@"- (BOOL)isEqual:(%@)o { return %@; }", given, how]];
     // Foundation puts some of what it compares into a set. Wyve has no `hash`, so all have the same one there
     [self line:@"‹¦- (NSUInteger)hash { return 1; }›\n@end"];
+}
+/// Makes and drops many others, so that what was given back too early has something else in it when it is read. Each with a name of its own, as `Node` has
++ (String *)over:(String *)space
+{
+    return [String stringWithFormat:@"%@for (int j = 0; j < 40; j++) { @autoreleasepool { Node *z = [Node of:7000 + j]; z.name = [String stringWithFormat:@\"another one, number %%d, and longer\", j]; MutableArray<Node *> *o = [MutableArray array]; [o addObject:z]; [o addObject:[Node of:j]]; } }", space];
 }
 /// Something that is asked of an array, `xs`, with the object `x`
 - (void)search:(String *)xs for:(String *)x own:(BOOL)isOwn
 {
     self.names += 1; String *n = [String stringWithFormat:@"%zu", self.names]; String *other = isOwn ? @"zs" : @"ys";
-    switch ([self.r below:12]) {
+    // 0, 1, 2, 7 and 10 ask what is equal
+    Array<int> *others = @[3, 4, 5, 6, 8, 9, 11]; UInteger what = [self.r below:12];
+    if ((what < 3 || what == 7 || what == 10) && ![self canSearch:isOwn]) { what = (UInteger)others[[self.r below:7]]; }
+    switch (what) {
         case 0: [self use:@"containsObject:" line:[String stringWithFormat:@"    Log(@\"%@ %%d\", [%@ containsObject:%@] ? 1 : 0);", n, xs, x]]; break;
         case 1: [self use:@"indexOfObject:" line:[String stringWithFormat:@"    { ‹Result<UInteger> *i = [%@ indexOfObject:%@]; Log(@\"%@ %%d\", i.ok ? (int)i.value : -1);¦NSUInteger i = [%@ indexOfObject:%@]; Log(@\"%@ %%d\", i != NSNotFound ? (int)i : -1);› }", xs, x, n, xs, x, n]]; break;
         case 2: [self use:@"isEqualToArray:" line:[String stringWithFormat:@"    Log(@\"%@ %%d\", [%@ isEqualToArray:%@] ? 1 : 0);", n, xs, other]]; break;
@@ -105,7 +131,7 @@
         case 6: [self use:@"for in" line:[String stringWithFormat:@"    { int n = 0; for (%@ x in %@) { n = n * 3 + [x size]; } Log(@\"%@ %%d\", n); }", isOwn ? @"T0 *" : @"id<Shape>", xs, n]]; break;
         case 7: [self use:@"isEqual: of an object" line:[String stringWithFormat:@"    if (%@.count > 0) { Log(@\"%@ %%d\", [%@[0] isEqual:%@] ? 1 : 0); }", xs, n, xs, x]]; break;
         case 8: [self use:@"==" line:[String stringWithFormat:@"    if (%@.count > 0) { Log(@\"%@ %%d\", %@.lastObject == %@ ? 1 : 0); }", xs, n, xs, x]]; break;
-        case 9: [self use:@"isKindOfClass:" line:[String stringWithFormat:@"    for (%@ x in %@) { Log(@\"%@ %%d\", [x isKindOfClass:[%@ class]] ? 1 : 0); }", isOwn ? @"T0 *" : @"id<Shape>", xs, n, [self type]]]; break;
+        case 9: [self use:@"isKindOfClass:" line:[String stringWithFormat:@"    for (%@ x in %@) { Log(@\"%@ %%d\", [x isKindOfClass:[%@ class]] ? 1 : 0); }", isOwn ? @"T0 *" : @"id<Shape>", xs, n, isOwn && [self.r in:98] ? @"T0" : [self type]]]; break;
         case 10: [self use:@"isEqual: of an array" line:[String stringWithFormat:@"    Log(@\"%@ %%d\", [%@ isEqual:%@] ? 1 : 0);", n, xs, other]]; break;
         default: [self use:@"objectAtIndex:" line:[String stringWithFormat:@"    if (%@.count > %@) { Log(@\"%@ %%d\", [[%@ objectAtIndex:%@] size]); }", xs, @"1", n, xs, @"1"]]; break;
     }
@@ -113,8 +139,8 @@
 - (void)change:(String *)xs with:(String *)x own:(BOOL)isOwn
 {
     String *other = isOwn ? @"zs" : @"ys"; String *i = [self number]; UInteger what = [self.r below:13];
-    // wyvec refuses this of objects: now and then, to see when it does not any more
-    if (what == 12 && [self.r in:90]) { what = 0; }
+    if ((what == 5 || what == 11) && ![self canSearch:isOwn]) { what = what == 5 ? 6 : 10; }
+    if (what == 11 && !isOwn && [self isUneven]) { what = 10; }
     switch (what) {
         case 0: case 1: case 2: case 3: [self use:@"addObject:" line:[String stringWithFormat:@"    [%@ addObject:%@];", xs, x]]; break;
         case 4: [self use:@"insertObject:atIndex:" line:[String stringWithFormat:@"    if (%@.count >= %@) { [%@ insertObject:%@ atIndex:%@]; }", xs, i, xs, x, i]]; break;

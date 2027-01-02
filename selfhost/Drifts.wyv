@@ -1,0 +1,160 @@
+// Numbers that go up and down by little in each round of a loop, as a balance does, and others that are set to them, as the most that it reached. One question
+// whether they are far from the ends of their type does for as many rounds as it takes to get there, and none of those has a check.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Facts.wyv"
+#import "Spans.wyv"
+#import "Sweep.wyv"
+#import "Looped.wyv"
+#import "Rounds.wyv"
+
+/// How far a value can be from the numbers that it follows
+@interface Drift : Object
+@property BOOL follows;
+@property UInt64 by;
++ (Drift *)by:(UInt64)n follows:(BOOL)follows;
+@end
+@implementation Drift
++ (Drift *)by:(UInt64)n follows:(BOOL)follows { Drift *d = [[Drift alloc] init]; d.by = n; d.follows = follows; return d; }
+@end
+
+@interface Drifts : Object
+@property Number type;
+/// Those that go on from round to round, and those that are set anew in each before they are read
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<String *> *fresh;
+/// Of the former, those that something is added to or taken from, and what these are set to. The others, as the least that was reached, may be anywhere: many begin
+/// at the end of the type
+@property (strong) MutableArray<String *> *moved;
+/// Of the latter, those that are not set yet where `settle` is: what they have there is from before the loop
+@property (strong) MutableArray<String *> *late;
+@property (strong) Learnt *known;
+/// The rounds of `while (i < n) b` with few questions about numbers of the type `t`; `nil` if it is no such loop
++ (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b type:(Number)t slow:(Array<Code *> *)slow;
+- (BOOL)reads:(Val *)e from:(Array<String *> *)names;
+- (void)follow:(Array<Code *> *)all;
+- (void)others:(Array<Code *> *)all;
+- (void)move:(Array<Code *> *)all;
+- (void)move:(Val *)e within:(BOOL)within;
+/// Is every other number of the type that is set here set at the top, before it is read? What it can be is known then
+- (BOOL)settle:(Array<Code *> *)all top:(BOOL)top;
+- (Drift *)of:(Val *)e;
+/// By how much one round can move the numbers away from 0 at most; 0 if that cannot be said
+- (UInt64)round:(Array<Code *> *)all;
+- (BOOL)add:(Array<Code *> *)all to:(MutableArray<UInt64> *)sum;
+@end
+
+@implementation Drifts
+- (BOOL)reads:(Val *)e from:(Array<String *> *)names
+{
+    if (e.kind == VarVal && e.type == self.type && [names containsObject:e.name]) { return YES; }
+    for (Val *a in e.parts) { if ([self reads:a from:names]) { return YES; } }
+    return NO;
+}
+- (void)follow:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [self follow:c.body]; [self follow:c.otherwise]; }
+        if (c.kind != SetCode || c.type != self.type || [self.names containsObject:c.name]) { continue; }
+        Array<String *> *own = @[c.name];
+        if ([self reads:c.values[0] from:own] || [self reads:c.values[0] from:self.names]) { [self.names addObject:c.name]; }
+    }
+}
+- (void)move:(Val *)e within:(BOOL)within
+{
+    if (e.kind == VarVal && e.type == self.type && within && [self.names containsObject:e.name] && ![self.moved containsObject:e.name]) { [self.moved addObject:e.name]; }
+    BOOL steps = within || (e.kind == BinVal && e.type == self.type && (e.op == Add || e.op == Sub));
+    for (Val *a in e.parts) { [self move:a within:steps]; }
+}
+- (void)move:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [self move:c.body]; [self move:c.otherwise]; }
+        if (c.kind == SetCode && c.type == self.type && [self.names containsObject:c.name]) { [self move:c.values[0] within:[self.moved containsObject:c.name]]; }
+    }
+}
+- (void)others:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { [self others:c.body]; [self others:c.otherwise]; }
+        if (c.kind == SetCode && c.type == self.type && ![self.names containsObject:c.name] && ![self.late containsObject:c.name]) { [self.late addObject:c.name]; }
+    }
+}
+- (BOOL)settle:(Array<Code *> *)all top:(BOOL)top
+{
+    for (Code *c in all) {
+        for (Val *v in c.values) { if ([self reads:v from:self.late]) { return NO; } }
+        if (c.kind == IfCode) { if (![self settle:c.body top:NO] || ![self settle:c.otherwise top:NO]) { return NO; } }
+        if (c.kind != SetCode || c.type != self.type || [self.names containsObject:c.name]) { continue; }
+        if (!top || [self.fresh containsObject:c.name]) { return NO; }
+        [self.fresh addObject:c.name]; MutableArray<String *> *rest = [MutableArray array]; for (String *x in self.late) { if (![x isEqualToString:c.name]) { [rest addObject:x]; } } self.late = rest; [self.known put:c.name type:self.type in:[Spans of:c.values[0] known:self.known]];
+    }
+    return YES;
+}
+- (Drift *)of:(Val *)e
+{
+    if (![self reads:e from:self.names]) {
+        Limits r = [Spans of:e known:self.known]; UInt64 most = (UInt64)1 << 22;
+        // a conversion has the type that it is made from
+        if ((e.kind == ConvVal ? e.to : e.type) != self.type || r.least.isHuge || r.most.isHuge || r.least.size > most || r.most.size > most) { return nil; }
+        return [Drift by:MAX(r.least.size, r.most.size) follows:NO];
+    }
+    if (e.kind == VarVal) { return [Drift by:0 follows:YES]; }
+    if (e.kind != BinVal || e.type != self.type || (e.op != Add && e.op != Sub && e.op != Least && e.op != Most)) { return nil; }
+    Drift *a = [self of:e.parts[0]]; Drift *b = [self of:e.parts[1]];
+    if (!a || !b) { return nil; }
+    if (e.op == Least || e.op == Most) { return [Drift by:MAX(a.by, b.by) follows:YES]; }
+    return a.follows && b.follows ? nil : [Drift by:a.by + b.by follows:YES];
+}
+- (BOOL)add:(Array<Code *> *)all to:(MutableArray<UInt64> *)sum
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { if (![self add:c.body to:sum] || ![self add:c.otherwise to:sum]) { return NO; } }
+        if (c.kind != SetCode || c.type != self.type || ![self.names containsObject:c.name]) { continue; }
+        Drift *d = [self of:c.values[0]];
+        if (!d) { return NO; }
+        // a small number that it is set to is no step
+        if (d.follows) { sum[0] += d.by; }
+    }
+    return YES;
+}
+- (UInt64)round:(Array<Code *> *)all
+{
+    MutableArray<UInt64> *sum = [MutableArray array]; [sum addObject:0];
+    return [self add:all to:sum] ? sum[0] : 0;
+}
++ (MutableArray<Code *> *)loop:(Val *)c body:(Array<Code *> *)b type:(Number)t slow:(Array<Code *> *)slow
+{
+    if (![Rounds goesByOne:c body:b]) { return nil; }
+    Drifts *d = [[Drifts alloc] init]; d.type = t; d.names = [MutableArray array]; d.fresh = [MutableArray array]; d.late = [MutableArray array]; d.known = [[Learnt alloc] init];
+    UInteger had = 0;
+    do { had = d.names.count; [d follow:b]; } while (d.names.count > had);
+    [d others:b];
+    if (d.names.count == 0 || d.names.count > 4 || ![d settle:b top:YES]) { return nil; }
+    d.moved = [MutableArray array];
+    do { had = d.moved.count; [d move:b]; } while (d.moved.count > had);
+    // the least or the most alone has nothing that could get far
+    if (d.moved.count == 0) { return nil; }
+    UInt64 step = [d round:b], half = (UInt64)1 << (t == IntNumber ? 30 : 61);
+    if (step == 0 || step > (UInt64)1 << 22) { return nil; }
+    // up to `half` at the beginning, and half of that again in all rounds after the question
+    UInt64 end = half + half / 2; Learnt *known = [d.known another];
+    for (String *x in d.moved) { [known put:x type:t in:[Spans from:[Edges minus:end] to:[Edges of:end]]]; }
+    String *i = c.parts[0].name, *h = c.parts[1].name; Val *part = [Asking is:[Swept word:i] below:[Swept word:@".pick.to"]];
+    MutableArray<BOOL> *past = [MutableArray array]; [past addObject:NO];
+    MutableArray<Code *> *there = [Rounds thereIn:b at:i of:h past:past], *bare = [Rounds freed:there known:known];
+    if (![Spans isClear:bare on:d.names]) { return nil; }
+    Val *all = nil; UInteger bits = t == IntNumber ? 31 : 62;
+    for (String *x in d.moved) {
+        Val *v = [Val var:t name:x], *wide = t == IntNumber ? [Val from:IntNumber to:Int64Number of:v] : v, *lift = [Facts long:WrapAdd of:wide and:[Val lit:Int64Number bits:half]];
+        all = all ? [Facts long:BitOr of:lift and:all] : lift;
+    }
+    Val *far = [Val compare:Int64Number with:Equal of:[Facts long:ShiftRight of:all and:[Val lit:Int64Number bits:bits]] and:[Val lit:Int64Number bits:0]];
+    MutableArray<Code *> *each = [MutableArray array]; [Rounds end:[Val count:MIN(half / 2 / step, (UInt64)1 << 32)] at:i of:h into:each];
+    [each addObject:[Rounds when:far then:@[[Facts repeat:part body:bare]] otherwise:@[[Facts repeat:part body:slow]]]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Facts repeat:c body:each]]; return out;
+}
+@end

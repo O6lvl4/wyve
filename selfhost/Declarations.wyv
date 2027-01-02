@@ -421,6 +421,12 @@
         for (NamePair b in k.bounds) { if ([b.first isEqualToString:p.name]) { found = YES; } }
         if (!found) { [self wrong:[String stringWithFormat:@"how long has `%@` to be? C does not say, so it is said here: `@bounds(%@: count)`", p.name, p.name] line:s.line]; }
     }
+    // C says how long an array is with an `int` or an `unsigned` as well
+    for (NamePair b in k.bounds) {
+        for (String *n in [[b.second stringByReplacingOccurrencesOfString:@" " withString:@""] componentsSeparatedByString:@"*"]) {
+            for (Param *p in s.params) { if (![p.name isEqualToString:n] || p.isPointer || (p.number != IntNumber && p.number != UInt32Number)) { continue; } [k.shorts addObject:[String stringWithFormat:@"%@ %@", p.number == IntNumber ? @"int" : @"UInt32", n]]; p.number = UInt64Number; }
+        }
+    }
     [self checkBlocks:s];
     BOOL fits = s.gift == NothingGiven || s.gift == NumberGiven || s.gift == StringGiven || (s.gift == StructGiven && [s.of hasPrefix:@"* "]);
     if (!fits) { [self unsupported:@"to get anything but a number, a string or a `CObject` from C" line:s.line]; }

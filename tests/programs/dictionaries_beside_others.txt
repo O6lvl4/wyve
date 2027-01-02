@@ -1,0 +1,67 @@
+# a method that takes a dictionary with strings for keys, beside one of the same name that takes something else
+== run 0 a.wyv
+@interface Names
++ (void)drop:(String *)k of:(MutableDictionary<String *, int> *)d;
+@end
+@implementation Names
++ (void)drop:(String *)k of:(MutableDictionary<String *, int> *)d { [d removeObjectForKey:k]; }
+@end
+@interface Numbers
++ (void)drop:(int)k of:(MutableDictionary<int, int> *)d;
+@end
+@implementation Numbers
++ (void)drop:(int)k of:(MutableDictionary<int, int> *)d { [d removeObjectForKey:k]; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, int> *a = [MutableDictionary dictionary]; a[@"one"] = 1; a[@"two"] = 2; a[@"three"] = 3; a[@"four"] = 4;
+    MutableDictionary<int, int> *b = [MutableDictionary dictionary]; b[1] = 1; b[2] = 2;
+    [Names drop:@"one" of:a]; [Numbers drop:1 of:b];
+    Log(@"%d %d", (int)a.count, (int)b.count); for (String *k in a) { Log(@"<%@> %d", k, a[k]); }
+    return 0;
+}
+-- gives
+3 1
+<two> 2
+<three> 3
+<four> 4
+== run 0 a.wyv
+@protocol Losing
+- (void)drop:(String *)k of:(MutableDictionary<String *, int> *)d;
+@end
+@interface One : Object <Losing>
+@end
+@implementation One
+- (void)drop:(String *)k of:(MutableDictionary<String *, int> *)d { [d removeObjectForKey:k]; }
+@end
+@interface Other : Struct
+@property int q;
+- (int)drop:(String *)k of:(int)d;
+@end
+@implementation Other
+- (int)drop:(String *)k of:(int)d { return d + self.q; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, int> *a = [MutableDictionary dictionary]; a[@"one"] = 1; a[@"two"] = 2; a[@"three"] = 3;
+    One *o = [[One alloc] init]; id<Losing> p = [[One alloc] init]; Other x; x.q = 4;
+    [o drop:@"one" of:a]; Log(@"%d", (int)a.count); [p drop:@"three" of:a]; Log(@"%d %d", (int)a.count, [x drop:@"one" of:5]);
+    for (String *k in a) { Log(@"<%@> %d", k, a[k]); }
+    return 0;
+}
+-- gives
+2
+1 9
+<two> 2
+== run 0 a.wyv
+int main(void)
+{
+    MutableSet<String *> *a = [MutableSet set]; [a addObject:@"one"]; [a addObject:@"two"]; [a addObject:@""]; MutableSet<String *> *b = [MutableSet set]; [b addObject:@"one"]; [b addObject:@""];
+    MutableSet<int> *n = [MutableSet set]; [n addObject:1]; [n addObject:2]; MutableSet<int> *o = [MutableSet set]; [o addObject:1];
+    [a minusSet:b]; [n minusSet:o];
+    Log(@"%d %d %d", (int)a.count, (int)n.count, [o isSubsetOfSet:n] ? 1 : 0); for (String *k in a) { Log(@"<%@>", k); }
+    return 0;
+}
+-- gives
+1 1 0
+<two>

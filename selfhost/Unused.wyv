@@ -53,8 +53,8 @@
     for (Code *c in body) {
         for (Val *v in c.values) { [Unused value:v into:out]; }
         if (c.kind != BytesCode) { [Unused add:c.name to:out]; [Unused add:c.of to:out]; [Unused add:c.with to:out]; [Unused add:c.limit to:out]; [Unused add:c.other to:out]; [Unused add:c.amount to:out]; }
-        for (Typed t in c.kept) { [Unused add:t.name to:out]; }
-        for (NamePair a in c.arrays) { [Unused add:a.first to:out]; [Unused add:a.second to:out]; }
+        if (c.kept != nil) { for (Typed t in c.kept) { [Unused add:t.name to:out]; } }
+        if (c.arrays != nil) { for (NamePair a in c.arrays) { [Unused add:a.first to:out]; [Unused add:a.second to:out]; } }
         if (c.kind == CallCode) {
             for (Typed t in c.call.result) { [Unused add:t.name to:out]; }
             for (Typed t in c.call.also) { [Unused add:t.name to:out]; }

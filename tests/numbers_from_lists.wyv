@@ -1,0 +1,45 @@
+// Lists of numbers read byte by byte, in the ways that take eight bytes at once. numbers_from_lists.c calls them.
+@interface Lists
+@bounds(list: n)
++ (Int64)sumOf:(const Byte *)list count:(UInteger)n;
+/// The same, and how many there are as well
+@bounds(list: n)
++ (Int64)sumAndCountOf:(const Byte *)list count:(UInteger)n;
+/// The largest, with `int`
+@bounds(list: n)
++ (int)largestOf:(const Byte *)list count:(UInteger)n;
+@end
+
+@implementation Lists
+
++ (Int64)sumOf:(const Byte *)list count:(UInteger)n
+{
+    Int64 sum = 0, value = 0;
+    for (UInteger i = 0; i < n; i++) {
+        if (list[i] == ',') { sum += value; value = 0; continue; }
+        value = value * 10 + (Int64)list[i] - 48;
+    }
+    return sum + value;
+}
+
++ (Int64)sumAndCountOf:(const Byte *)list count:(UInteger)n
+{
+    Int64 sum = 0, value = 0, many = 1;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = list[i];
+        if (c == ',') { sum += value; value = 0; many += 1; } else { int digit = c - 48; value = value * 10 + (Int64)digit; }
+    }
+    return sum + value + many;
+}
+
++ (int)largestOf:(const Byte *)list count:(UInteger)n
+{
+    int most = 0, value = 0;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = list[i];
+        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }
+    }
+    return MAX(most, value);
+}
+
+@end

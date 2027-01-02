@@ -1,0 +1,19 @@
+int main(void)
+{
+    JSON *all = [JSON array]; JSON *keys = [JSON object];
+    for (int a = 0; a < 256; a++) {
+        Byte one[3]; one[0] = 'x'; one[1] = (Byte)a; one[2] = 'y'; String *s = [String stringWithBytes:one length:3]; [all addValue:[JSON valueWithString:s]]; [keys setInteger:(Integer)a * 1000003 forKey:s];
+        Byte two[4]; two[0] = (Byte)(a | 128); two[1] = (Byte)(a * 7 % 64 + 128); two[2] = (Byte)(a * 13 % 256); two[3] = '"'; [all addValue:[JSON valueWithString:[String stringWithBytes:two length:4]]];
+        Byte three[4]; three[0] = (Byte)(224 + a % 24); three[1] = (Byte)(128 + a % 64); three[2] = (Byte)(128 + a * 3 % 64); three[3] = (Byte)(128 + a * 5 % 64); [all addValue:[JSON valueWithString:[String stringWithBytes:three length:(UInteger)(a % 3 + 2)]]];
+    }
+    Log(@"%@", [all JSONString]); Log(@"%@", [keys JSONString]); Log(@"%@", [keys stringWithOptions:JSONWritingSortedKeys]); Log(@"%@", [keys stringWithOptions:JSONWritingSortedKeys | JSONWritingPrettyPrinted]);
+    JSON *n = [JSON array]; Integer x = 1; for (int i = 0; i < 19; i++) { [n addValue:[JSON valueWithInteger:x]]; [n addValue:[JSON valueWithInteger:-x]]; [n addValue:[JSON valueWithInteger:x - 1]]; if (x < 200000000) { x = x * 10; } }
+    [n addValue:[JSON valueWithInteger:2147483647]]; [n addValue:[JSON valueWithInteger:-2147483647 - 1]]; [n addValue:[JSON valueWithDouble:0.1]]; [n addValue:[JSON valueWithDouble:-0.0]]; [n addValue:[JSON valueWithDouble:1.0 / 0.0]]; [n addValue:[JSON valueWithBool:YES]]; [n addValue:[JSON valueWithBool:NO]]; [n addValue:[JSON null]]; [n addValue:[JSON array]]; [n addValue:[JSON object]]; [n addValue:[JSON valueWithString:@""]];
+    Log(@"%@", [n JSONString]); Log(@"%@", [n stringWithOptions:JSONWritingPrettyPrinted]);
+    Result<JSON *> *r = [JSON JSONWithString:@"[1e5, 123456789012345678, 1234567890123456789012, 4294967295, 4294967296, 42949672960, 999999999999999999, -999999999999999999, {\"a\\u0001\\n\":[1,{\"b\":[]}],\"\":{}}, \"\\ud83d\\ude00\", \"é\"]"];
+    if (r.ok) { Log(@"%@", [r.value JSONString]); Log(@"%@", [r.value stringWithOptions:JSONWritingPrettyPrinted | JSONWritingSortedKeys]); JSON *o = [JSON array]; for (int i = 0; i < 70; i++) { Result<JSON *> *v = [JSON JSONWithString:@"{\"k\":[1,\"é\",{\"z\\n\":4294967296}]}"]; if (v.ok) { [o addValue:v.value]; } } Log(@"%@", [o JSONString]); Log(@"%@", [o stringWithOptions:JSONWritingPrettyPrinted]); }
+    JSON *deep = [JSON array]; for (UInteger i = 0; i < 1100; i++) { JSON *b = [JSON array]; [b addValue:deep]; deep = b; } Log(@"%@", [deep JSONString]);
+    JSON *many = [JSON array]; for (int i = 0; i < 80; i++) { JSON *d = [JSON array]; for (int k = 0; k < i; k++) { JSON *e = [JSON array]; [e addValue:d]; d = e; } [many addValue:d]; } Log(@"%@", [many JSONString]);
+    JSON *pretty = [JSON array]; for (int i = 0; i < 100; i++) { JSON *o = [JSON object]; [o setInteger:i forKey:@"b"]; [o setString:@"a\tbé" forKey:@"a"]; [pretty addValue:o]; } Log(@"%@", [pretty stringWithOptions:JSONWritingPrettyPrinted]); Log(@"%@", [pretty stringWithOptions:JSONWritingSortedKeys]); Log(@"%@", [pretty JSONString]);
+    return 0;
+}

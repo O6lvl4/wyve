@@ -83,7 +83,7 @@ void list_free(struct list *l);
 struct list *list_first(struct list *l);
 int list_sort(struct list *l, int (*by)(int, int), void *more);
 const unsigned char *list_text(struct list *l);
-void list_fill(struct list *l, const int *xs, int n);
+void list_fill(struct list *l, const int *xs, int so);
 $ wyvec bind t.h | sed -n '/^- /p; /^+ /p; /^\/\/  /p'
 - (void)dealloc;
 + (List *)theNew;
@@ -160,8 +160,10 @@ typedef struct { int first; int last; } RangeOfC;
 + (void)all:(ShapePoint *)ps n:(UInteger)n by:(double)by;
 // guessed: `r` is one struct and no array, as C does not say it
 + (int)length:(const RangeOfC *)r;
+// guessed by the names, as C does not say it
+@bounds(ps: count)
++ (void)few:(ShapePoint *)ps count:(int)count;
 // Left out:
-//     shape_few: it does not say whether `ps` is one `struct shape_point` or several
 //     shape_many: it does not say whether `points` is one `struct shape_point` or several
 //     shape_bits: there is no type here for a `struct shape_bits *`: `a` is some bits of a number
 //     shape_text: there is no type here for a `struct shape_text *`: `text` is a `const char *`
@@ -264,3 +266,67 @@ $ wyvec bind bare.h --null bare_text,bare_first,bare_chars,bare_const,bare_two,b
 //     bare_chars: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
 //     bare_const: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
 //     bare_two: `done` may free what it gets, and without it C keeps where that is, which is gone after the call
+== a struct that is shown, and closed in one word
+>> gz.h
+#include <stddef.h>
+typedef struct gzThing_s *gzThing;
+gzThing gzopen(const char *path);
+gzThing gzreopen(gzThing file);
+int gzputs(gzThing file, const char *s);
+int gzclose(gzThing file);
+int gzclose_r(gzThing file);
+struct gzThing_s { unsigned have; unsigned char *next; };
+long gztell(gzThing file);
+size_t gzfread(void *buf, size_t size, size_t nitems, gzThing file);
+size_t gzwrite(gzThing file, const void *buf, size_t size);
+long gztell_(gzThing file);
+struct loose { char *text; };
+int loose_use(struct loose *l);
+$ wyvec bind gz.h | sed -n '/^@interface/p; /^- /p; /^+ /p; /^@bounds/p; /^\/\/  /p'
+@interface GzThing : CObject
+- (int)gzputs:(String *)s;
+- (void)dealloc;
+- (Integer)gztell;
+@bounds(buf: size)
+- (UInteger)gzwrite:(const Byte *)buf size:(UInteger)size;
+@interface Gz : CLibrary
++ (GzThing *)gzopen:(String *)path;
+//     gzreopen: it does not say whether the `struct gzThing_s` that it gives is to be closed
+//     gzclose_r: `gzclose` closes a `struct gzThing_s` already, and it would be closed twice
+//     gzfread: it does not say how long `buf` is
+//     gztell_: another one has the same name here
+//     loose_use: there is no type here for a `struct loose *`: `text` is a `char *`
+$ wyvec bind gz.h --link z -o Gz.wyv && wyvec check Gz.wyv
+ok: 0 kernel(s), contracts verified
+== what is closed by `cleanup`, and two libraries
+>> web.h
+struct web; struct web *web_init(void); void web_cleanup(struct web *w); int web_go(struct web *w, int n);
+struct jar; struct jar *jar_new(void); void jar_free(struct jar *j); void jar_cleanup(struct jar *j);
+struct box; void box_cleanup(struct box *b); int box_size(struct box *b);
+int web_all(void);
+$ wyvec bind web.h --link web,net -o Web.wyv && wyvec check Web.wyv && sed -n '/^@/p; /^[-+] /p; /^\/\/  /p' Web.wyv
+ok: 0 kernel(s), contracts verified
+@interface Web : CObject
+@link("web")
+@symbol("web_cleanup")
+- (void)dealloc;
+@link("net")
+@symbol("web_go")
+- (int)webGo:(int)n;
+@end
+@interface Jar : CObject
+@symbol("jar_free")
+- (void)dealloc;
+@symbol("jar_cleanup")
+- (void)jarCleanup;
+@end
+@interface WebLibrary : CLibrary
+@symbol("web_init")
++ (Web *)webInit;
+@symbol("jar_new")
++ (Jar *)jarNew;
+@symbol("web_all")
++ (int)webAll;
+@end
+//     box_cleanup: nothing here closes a `struct box`
+//     box_size: nothing here closes a `struct box`

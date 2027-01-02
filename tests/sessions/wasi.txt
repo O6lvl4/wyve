@@ -335,7 +335,7 @@ $ . ./f.sh; one() { f=$1; mkdir -p "$2/a" "$2/b"; AT=$2; cd "$2"; cp ../run.js .
 > if grep -q 'uses a device' said; then return; fi; grep -oE "needs .[a-z_]+. of C's library" said | grep -qv nanosleep && { echo "$f"; cat said; }; grep -qE "needs .nanosleep. of C's library" said || { echo "$f"; cat said; }; return; fi
 > wyvec exe "$f" --quick -o p; (cd a; { ../p < /dev/null > ../here 2> /dev/null; } 2> /dev/null; c=$?; if [ $c -gt 128 ]; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi >> ../here); (cd b; there < /dev/null > ../other)
 > # these say the largest numbers, which are others there: only a line with such a number may be another one
-> case " foundation results " in *" $(basename $f .wyv) "*) awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { m = FNR } a[FNR] != $0 && a[FNR] !~ /[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/ { print FILENAME ": " a[FNR] " | " $0 } END { if (n != m) print n " lines, and " m " there" }' here other; return;; esac
+> case " foundation results json_read_in_all_ways " in *" $(basename $f .wyv) "*) awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { m = FNR } a[FNR] != $0 && a[FNR] !~ /[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/ { print FILENAME ": " a[FNR] " | " $0 } END { if (n != m) print n " lines, and " m " there" }' here other; return;; esac
 > cmp here other > /dev/null || { echo "$f"; diff here other | head -9; }; }
 > i=0; root=$PWD; for f in "$REPO"/tests/*.wyv "$REPO"/examples/*.wyv; do grep -q 'int main(' "$f" || continue; case $f in */notes.wyv|*/things.wyv) continue;; esac; case "$f" in *"${ONLY:-}"*) ;; *) continue;; esac
 > i=$((i + 1)); (one "$f" "$root/w$i" 2>&1; rm -rf "$root/w$i") & [ $((i % 4)) = 0 ] && wait; done; wait
@@ -442,3 +442,47 @@ $ . ./f.sh; for e in b.wide 'b.wides[0]' b.wides.lastObject b.wides.firstObject 
 5 error: this is UInt64, but UInteger is needed here
 $ . ./f.sh; says 'b.wide = 5000000000; b.wide = b.small; b.small = (UInteger)b.wide; [b.wides addObject:5000000000]; b.small = b.wides.count; b.ps[0].w = b.small;'
 taken
+== wasi: with -Oz it is smaller, and does the same
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+@interface P : Struct
+@property int key;
+@property UInteger at;
+@property double x;
+@end
+@interface T
++ (UInt64)hash:(UInt64)h with:(UInt64)x;
++ (void)sort:(UInteger)n kind:(UInteger)kind;
+@end
+@implementation T
++ (UInt64)hash:(UInt64)h with:(UInt64)x { return (h ^ x) * 31 % 1000000007; }
++ (void)sort:(UInteger)n kind:(UInteger)kind
+{
+    MutableArray<int> *a = [MutableArray array]; MutableArray<double> *b = [MutableArray array]; MutableArray<P> *c = [MutableArray array]; MutableArray<String *> *d = [MutableArray array]; UInt64 s = 88172645463325252;
+    for (UInteger i = 0; i < n; i++) {
+        s ^= s << 13; s ^= s >> 7; s ^= s << 17; int k = kind == 0 ? (int)(s % 97) : kind == 1 ? (int)i : (int)(n - i);
+        [a addObject:k]; [b addObject:(double)k / 7.0]; [c addObject:(P){.key = k, .at = i, .x = 1.5}]; [d addObject:[String stringWithFormat:@"s%d", k]];
+    }
+    [a sortUsingComparator:^(int x, int y) { return x % 10 < y % 10 ? -1 : x % 10 > y % 10 ? 1 : 0; }]; [b sortUsingComparator:^(double x, double y) { return x < y ? 1 : x > y ? -1 : 0; }];
+    // those with the same key stay as they were
+    [c sortUsingComparator:^(P x, P y) { return x.key < y.key ? -1 : x.key > y.key ? 1 : 0; }]; [d sortUsingComparator:^(String *x, String *y) { return [x compare:y]; }];
+    UInt64 h = 7; for (int x in a) { h = [T hash:h with:(UInt64)x]; } for (double x in b) { h = [T hash:h with:(UInt64)(x * 7.0 + 0.5)]; } for (P x in c) { h = [T hash:h with:(UInt64)x.at]; } for (String *x in d) { h = [T hash:h with:(UInt64)x.longLongValue + (UInt64)x.length * 5 + (UInt64)x[x.length - 1]]; }
+    Print(@"%llu ", h);
+}
+@end
+int main(void) { for (UInteger kind = 0; kind < 3; kind++) { for (UInteger n in @[0, 1, 2, 3, 17, 100, 5000]) { [T sort:n kind:kind]; } } Log(@""); return 0; }
+$ . ./f.sh; wyvec run a.wyv > here; make a.wyv; cp p.ll large.ll; there > large; wyvec build a.wyv --target wasm32-wasip1 -Oz -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; there > small
+> cmp here large && cmp here small && echo same; wc -w < here | tr -d ' '; [ $(($(wc -c < p.ll) * 2)) -lt $(wc -c < large.ll) ] && echo less than half; wyvec build a.wyv -Oz -o b.ll > /dev/null 2>&1; echo $?
+same
+21
+less than half
+2

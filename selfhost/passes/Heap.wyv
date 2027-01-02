@@ -310,6 +310,8 @@
 @property (strong) MutableArray<Named *> *sigs;
 @property BOOL counts;
 @property (strong) Drains *drains;
+/// How many places there are for objects that a task has while it waits
+@property UInteger holds;
 @property BOOL isParallel;
 /// What arrays of objects hold that is a number or a struct
 @property (strong) MutableArray<Element *> *elements;
@@ -460,6 +462,8 @@
 /// `turns` is the mark from before the loop, or empty
 - (void)drain:(String *)mark since:(String *)turns keep:(Array<Expr *> *)kept line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
+- (BOOL)waits:(Stmt *)s;
+- (void)keeps:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (BOOL)has:(String *)field in:(String *)of;
 - (BOOL)isReading:(String *)selector;
 - (BOOL)isOfLibrary:(String *)selector;
@@ -890,6 +894,8 @@
 {
     String *what = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector; Expr *at = [Things number:p.offset];
     if (p.by.length == 0) {
+        // only the library says this, where nothing changes the object as long as the text is used
+        if ([selector isEqualToString:@"Wyve$view"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
         // see `lent:`
         if ([selector isEqualToString:@"#there"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
         if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, [Things number:p.offset + 8]]]; }
@@ -1634,10 +1640,20 @@
     if (to.e.kind == CallExpr && [to.e.selector isEqualToString:@"in:seen:"] && [Seeing isChanging:selector]) { to = [Worth of:[Ways call:to.e.name selector:@"in:made:" with:to.e.parts] type:to.type]; }
     String *ty = to.type; String *of = [Rows heldBy:ty]; UInteger n = all.count; Worth *none = [Worth of:[Things number:0] type:@""]; BOOL values = [Rows hasValues:ty];
     if (of.length == 0) { return nil; }
-    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:"] containsObject:selector]) {
+    if (![Rows doesChange:ty] && [@[@"addObject:", @"removeLastObject", @"removeAllObjects", @"removeObjectAtIndex:", @"insertObject:atIndex:", @"replaceObjectAtIndex:withObject:", @"exchangeObjectAtIndex:withObjectAtIndex:", @"removeObject:", @"removeObjectsInArray:", @"addObjectsFromArray:", @"sortUsingComparator:"] containsObject:selector]) {
         [self wrong:[String stringWithFormat:@"%@ `%@ *` does not change: `%@ *` is one that does", [Rows isKeyed:ty] ? @"a" : @"an", ty, [Rows kind:ty changes:YES]] line:line]; return none;
     }
     if ([Rows isKeyed:ty]) { return [self ofDictionary:to selector:selector with:all line:line]; }
+    // only the library says these, to an array of bytes: a text is as long at the same places as such an array
+    if (n == 1 && [selector isEqualToString:@"Wyve$append:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:" with:@[to.e, [self plain:all[0] line:line]]] type:@""]; }
+    // the argument is such an array of an object, too
+    if (n == 2 && [selector isEqualToString:@"Wyve$join:and:"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:join:and:" with:@[to.e, [self value:all[0] line:line].e, [self plain:all[1] line:line]]] type:@""]; }
+    if (n == 5 && [selector isEqualToString:@"Wyve$append:with:and:and:and:"]) {
+        MutableArray<Expr *> *with = [MutableArray array]; [with addObject:to.e]; for (Expr *a in all) { [with addObject:[self plain:a line:line]]; }
+        return [Worth of:[Ways call:@"Wyve$Objects" selector:@"list:append:with:and:and:and:" with:with] type:@""];
+    }
+    if (n == 0 && [selector isEqualToString:@"Wyve$empty"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"emptyList:" with:@[to.e]] type:@""]; }
+    if (n == 0 && [selector isEqualToString:@"Wyve$text"]) { return [Worth of:[Ways call:@"Wyve$Objects" selector:@"stringAt:offset:" with:@[to.e, [Things number:8]]] type:@""]; }
     if (n == 1 && [@[@"#character:", @"#at:", @"objectAtIndex:"] containsObject:selector]) { return [self elementOf:to.e type:ty at:all[0] line:line]; }
     if (n == 1 && values && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
         BOOL isOne = NO;
@@ -1684,7 +1700,7 @@
         [self apart:@[all[0], [Things number:0]] after:@[[Worth of:one type:of], to] line:line];
         return [Worth of:[Ways call:of selector:selector with:@[one, to.e]] type:@""];
     }
-    if (n == 1 && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"])) {
+    if (n == 1 && ([selector isEqualToString:@"containsObject:"] || [selector isEqualToString:@"removeObject:"] || [selector isEqualToString:@"indexOfObject:"])) {
         String *own = [self ownEqual:of]; BOOL asks = NO;
         for (Named *i in self.sigs) { if ([i.name isEqualToString:of]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { asks = YES; } } } }
         if (own.length > 0 && asks) {
@@ -1695,6 +1711,19 @@
         }
         if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`%@` where `%@` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object", selector, own] line:line]; return none; }
     }
+    BOOL isOrder = [selector isEqualToString:@"sortUsingComparator:"];
+    if (n == 1 && !values && (isOrder || [selector isEqualToString:@"sortedArrayUsingComparator:"])) {
+        // see `addOrders`
+        String *how = [of stringByAppendingString:isOrder ? @":order:" : @":ordered:"];
+        for (Named *i in self.sigs) {
+            for (Sig *s in i.sigs) {
+                if (s.isMethod || ![s.selector isEqualToString:how]) { continue; }
+                String *way = s.params[1].typeName; [self fits:all[0] wants:way line:line]; Expr *by = [self block:all[0] gives:@"" line:line];
+                [self apart:@[all[0], [Things number:0]] after:@[[Worth of:by type:@""], to] line:line];
+                return [Worth of:[Ways call:i.name selector:how with:@[to.e, by]] type:isOrder ? @"" : [Rows kind:ty changes:NO]];
+            }
+        }
+    }
     Expr *new = [Ways call:[Rows methodsFor:ty] selector:@"" with:@[to.e]];
     if (n == 1 && [selector isEqualToString:@"addObject:"]) { new.selector = @"in:add:"; [new.parts addObject:[Things had:[self held:ty value:all[0] line:line]]]; }
     else if (n == 0 && [selector isEqualToString:@"removeLastObject"]) { new.selector = @"removeLast:"; }
@@ -1702,6 +1731,7 @@
     else if (n == 1 && [selector isEqualToString:@"removeObjectAtIndex:"]) { new.selector = @"in:removeAt:"; [new.parts addObject:[self placeIn:all[0] line:line]]; }
     else if (n == 2 && [selector isEqualToString:@"insertObject:atIndex:"]) { new.selector = @"in:at:insert:"; [new.parts addObject:[self placeIn:all[1] line:line]]; [new.parts addObject:[Things had:[self held:ty value:all[0] line:line]]]; }
     else if (n == 2 && [selector isEqualToString:@"replaceObjectAtIndex:withObject:"]) { new.selector = @"in:at:put:"; [new.parts addObject:[self placeIn:all[0] line:line]]; [new.parts addObject:[Things had:[self held:ty value:all[1] line:line]]]; }
+    else if (n == 2 && [selector isEqualToString:@"exchangeObjectAtIndex:withObjectAtIndex:"]) { new.selector = @"in:at:swap:"; [new.parts addObject:[self placeIn:all[0] line:line]]; [new.parts addObject:[self placeIn:all[1] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"containsObject:"]) { new.selector = @"in:has:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"removeObject:"]) { new.selector = @"in:remove:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"addObjectsFromArray:"]) { new.selector = @"in:addAll:"; [new.parts addObject:[self of:[Rows kind:ty changes:NO] value:all[0] line:line]]; }
@@ -2104,6 +2134,8 @@
     if ([Things isAny:ty] && [selector isEqualToString:@"respondsToSelector:"] && n > 0) {
         if (all[0].kind == TextExpr) { return [Worth of:[Ways call:ty selector:[Heap responding:all[0].name] with:@[to.e]] type:@""]; }
     }
+    // only the library asks this: how many strong properties and arrays have it, and the highest bit
+    if ([selector isEqualToString:@"Wyve$owners"]) { return [Worth of:[Things ask:@"readUInt32:offset:" with:@[to.e, [Things number:0]]] type:@""]; }
     Sig *s = [self declared:ty selector:selector isMethod:YES];
     if (s) {
         MutableArray<Worth *> *given = [MutableArray array]; [self arguments:all from:0 of:s line:line into:given];
@@ -2279,7 +2311,32 @@
     [self each:@"hold:" of:kept line:line out:out]; [out addObject:[Stmt doing:[Things ask:@"drain:" with:@[at]] line:line]]; [self each:@"release:" of:kept line:line out:out];
 }
 /// `s`, while what is `around` it stays
-- (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out { [self each:@"hold:" of:around line:s.line out:out]; [out addObject:s]; [self each:@"release:" of:around line:s.line out:out]; }
+- (void)put:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<String *> *places = [MutableArray array]; UInteger line = s.line;
+    // a task may be stopped in between, and then lets go what is in these: see `Waiting.wyv`
+    if (around.count > 0 && [self.method.selector hasSuffix:@"$here"] && [self waits:s]) {
+        for (Expr *x in around) {
+            self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+            [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:x]]; [places addObject:place];
+        }
+    }
+    [self each:@"hold:" of:around line:line out:out]; [out addObject:s]; [self each:@"release:" of:around line:line out:out];
+    for (String *place in places) { [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:[Things number:0]]]; }
+}
+/// What is in the `Result` that a task gives, which is its address here: it stays in a place of the task, which lets it go when it goes itself
+- (void)keeps:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    UInteger line = s.line; Expr *x = s.exprs[0].parts[0];
+    self.holds += 1; String *place = [String stringWithFormat:@".hold.%zu", self.holds]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+    [out addObject:[room with:[Things number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Things number:0]] with:x]]; [out addObject:[Stmt doing:[Things ask:@"hold:" with:@[x]] line:line]];
+}
+/// Does it wait, or call what does?
+- (BOOL)waits:(Stmt *)s
+{
+    MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:s];
+    return [Bodies any:one from:0 is:^BOOL(Expr *e) { return (e.kind == CallExpr || e.kind == SendExpr) && ([e.selector hasSuffix:@"$here"] || [e.selector isEqualToString:@"waitFor:"]); }];
+}
 
 /// Has an element that is an `of` the number or the string `field`? With an empty one: any string
 - (BOOL)has:(String *)field in:(String *)of
@@ -2610,6 +2667,7 @@
             case SetStmt: if ([self sets:s name:[@".new" stringByAppendingString:place] around:around out:out]) { continue; } break;
             case AssignStmt: if ([self assigns:s around:around out:out]) { continue; } break;
             case DoStmt: {
+                if (s.exprs[0].kind == CallExpr && [s.exprs[0].name isEqualToString:@"Wyve$Async"] && [s.exprs[0].selector isEqualToString:@"keepObject:"]) { [self keeps:s out:out]; continue; }
                 Expr *e = [self setter:s.exprs[0] line:l];
                 if ([self failed]) { return; }
                 if (!e) { Worth *w = [self typed:s.exprs[0] line:l]; e = w.e; }
@@ -3519,6 +3577,8 @@
     }
     [known sortUsingSelector:@selector(compare:)]; [self.drains.known addObjectsFromArray:known];
     self.counts = self.drains.all.count > 0 || inBlock; self.isParallel = parallel;
+    // while one waits others run, and each of them may close a pool: to wait is to call something with a pool
+    if (self.counts) { [self.drains add:@"Wyve$Async waitFor:" by:@""]; }
     while (YES) {
         MutableArray<String *> *more = [MutableArray array]; MutableArray<String *> *by = [MutableArray array];
         for (Named *n in self.program.implementations) {
@@ -3586,9 +3646,9 @@
     MutableString *s = [MutableString string];
     [s appendFormat:@"@interface %@ : Wyve$Object\n- (BOOL)containsObject:(kept$%@ *)all;\n- (void)removeObject:(list$%@ *)all;\n- (BOOL)isEqualToArray:(kept$%@ *)all;\n+ (BOOL)isEqualToArray:(kept$%@ *)all to:(kept$%@ *)others;\n", of, of, of, of, of, of];
     [s appendFormat:@"- (void)removeObjectsInArray:(list$%@ *)all;\n+ (void)in:(list$%@ *)all removeObjectsInArray:(kept$%@ *)others;\n@end\n@implementation %@\n", of, of, of, of];
-    // from the last to the first, and here the ones in the array that changes are asked
+    // from the last to the first. As in `anyOnes:`, one to take out is not asked itself, and more of them are
     [s appendFormat:@"- (void)removeObjectsInArray:(list$%@ *)all { [%@ in:all removeObjectsInArray:all]; }\n+ (void)in:(list$%@ *)all removeObjectsInArray:(kept$%@ *)others\n{\nif (others == nil) { return; }\n", of, of, of, of];
-    [s appendFormat:@"for (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1]; BOOL gone = NO;\nfor (%@ *y in others) { if (y == x || [x isEqual:y]) { gone = YES; break; } }\n", of, of];
+    [s appendFormat:@"for (Wyve$UInteger i = all.count; i > 0; i--) {\nif (i > all.count) { continue; }\n%@ *x = all[i - 1]; BOOL gone = NO;\nfor (%@ *y in others) { if (y == x || (others.count == 1 ? [x isEqual:y] : [y isEqual:x])) { gone = YES; break; } }\n", of, of];
     [s appendString:@"if (gone && i <= all.count) { [all removeObjectAtIndex:i - 1]; }\n}\n}\n"];
     // the first is only there for its name, which is the one that is written
     [s appendFormat:@"- (BOOL)isEqualToArray:(kept$%@ *)all { return [%@ isEqualToArray:all to:all]; }\n+ (BOOL)isEqualToArray:(kept$%@ *)all to:(kept$%@ *)others\n{\nif (others == nil) { return NO; }\nif (all.count != others.count) { return NO; }\n", of, of, of, of];
@@ -3647,6 +3707,40 @@
         String *t = [@"kept$" stringByAppendingString:c.name]; BOOL there = NO;
         for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
         if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
+    }
+}
+/// `[all sortUsingComparator:way]` of an array of `of`, as a method of `type`. `ordered:` gives another array. What is equal keeps its order, as with other arrays: two halves that are in order are
+/// put together, from short ones to long ones.
++ (String *)orderOf:(String *)of in:(String *)type
+{
+    MutableString *s = [MutableString string]; String *head = [String stringWithFormat:@"+ (void)%@:(list$%@ *)all order:(int (^)(%@ *x, %@ *y))way", of, of, of, of];
+    String *other = [String stringWithFormat:@"+ (kept$%@ *)%@:(kept$%@ *)all ordered:(int (^)(%@ *x, %@ *y))way", of, of, of, of, of];
+    [s appendFormat:@"@interface %@ : Wyve$Object\n%@;\n%@;\n@end\n@implementation %@\n", type, head, other, type];
+    [s appendFormat:@"%@\n{\nlist$%@ *made = [all mutableCopy]; [%@ %@:made order:way]; return made;\n}\n%@\n{\n", other, of, type, of, head];
+    [s appendFormat:@"Wyve$UInteger n = all.count;\nif (n < 2) { return; }\nlist$%@ *was = all;\nlist$%@ *now = [all mutableCopy];\n", of, of];
+    [s appendString:@"for (Wyve$UInteger wide = 1; wide < n; wide = wide * 2) {\nfor (Wyve$UInteger from = 0; from < n; from += 2 * wide) {\n"];
+    [s appendString:@"Wyve$UInteger i = from; Wyve$UInteger mid = from + wide < n ? from + wide : n; Wyve$UInteger j = mid; Wyve$UInteger end = from + 2 * wide < n ? from + 2 * wide : n;\n"];
+    [s appendString:@"for (Wyve$UInteger k = from; k < end; k++) {\nBOOL left = i < mid;\nif (left && j < end) { left = way(was[i], was[j]) <= 0; }\nif (left) { now[k] = was[i]; i += 1; } else { now[k] = was[j]; j += 1; }\n}\n}\n"];
+    // the two change places. In the end it has to be in the one that was given
+    [s appendFormat:@"list$%@ *next = was; was = now; now = next;\n}\nif (was != all) { for (Wyve$UInteger k = 0; k < n; k++) { all[k] = was[k]; } }\n}\n@end\n", of];
+    return s;
+}
+/// With these for each type of object of which there is an array, if one is put in order somewhere. Not for an `id<…>`: no block can have one as a parameter
+- (void)addOrders
+{
+    Flat *p = self.program; BOOL asked = NO; MutableArray<String *> *every = [MutableArray array];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!asked && ([Heap mentions:@"sortUsingComparator:" in:m.body] || [Heap mentions:@"sortedArrayUsingComparator:" in:m.body])) { asked = YES; } } }
+    if (!asked) { return; }
+    for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (of.length > 0 && ![Rows isKeyed:r.a] && ![Rows hasValues:r.a] && ![every containsObject:of]) { [every addObject:of]; } }
+    for (String *of in every) {
+        if ([Things isAny:of]) { continue; }
+        Named *own = nil; for (Named *n in p.implementations) { if (!own && [n.name isEqualToString:of]) { own = n; } }
+        if (!own || ![p interfaceNamed:own.name]) { continue; }
+        [self join:[Heap orderOf:of in:own.name] to:own]; if ([self failed]) { return; }
+        for (String *start in @[@"list$", @"kept$"]) {
+            String *t = [start stringByAppendingString:of]; BOOL there = NO; for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
+            if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
+        }
     }
 }
 /// The searches in arrays of an `id<Shape>`, of which the type is `any$Shape`, as methods of one of the types. `asks`: with `isEqual:`, which the protocol has.
@@ -3732,6 +3826,8 @@
     Flat *p = self.program; [self addEqualOnes];
     if ([self failed]) { return; }
     [self addPlaces];
+    if ([self failed]) { return; }
+    [self addOrders];
     if ([self failed]) { return; }
     [self addAnyOnes];
     if ([self failed]) { return; }

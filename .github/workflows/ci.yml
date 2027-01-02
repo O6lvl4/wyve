@@ -63,6 +63,7 @@ jobs:
           build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
           build/wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec
           build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec
+          .github/frames.sh build/wyvec
 
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
   steps:
@@ -76,6 +77,8 @@ jobs:
         with:
           name: wyve-bin
       - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
+      # and others a hundred thousand times each, as what was let go is only tidied up after many
+      - run: bin/wyvec exe tests/scripts/again.wyv -o again && WYVEC=$PWD/bin/wyvec ./again 80
 
   # Programs without an operating system, started in QEMU.
   bare:
@@ -142,7 +145,7 @@ jobs:
     needs: asked
     if: needs.asked.outputs.passed != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: .github/generations.sh linux-x86_64 bin && tar -czf bin.tar.gz bin
@@ -197,17 +200,24 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; build/wyvec run bench/race/speed.wyv -- --report
 
-  # What is made for the Arm of servers alone: the order and the equality of strings. It builds its own compiler, as that of `itself` is for x86.
+  # All programs on the Arm of servers, and what is made for it alone: the order and the equality of strings. It builds its own compiler, as that of `itself` is
+  # for x86.
   arm:
     needs: [asked, itself]
     if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: .github/generations.sh linux-arm64 bin
       - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "strings at the edge"
       - run: bin/wyvec run tests/ordered_strings.wyv && bin/wyvec run tests/ordered_strings.wyv --release && bin/wyvec oracle tests/compare.wyv
+      - run: bin/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions "$PWD/bin/wyvec" "taken page by page"
+      - run: ./sessions "$PWD/bin/wyvec" "a string and a block for C at once"
+      - run: .github/frames.sh "$PWD/bin/wyvec"
+      # some of them count what stands in the text for LLVM, which is not the same as on x86
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+      - run: bin/wyvec exe tests/scripts/programs.wyv -o programs && ./programs "$PWD/bin/wyvec"
 
   # One name for all of them, which passed.sh looks for. It has another one where some were left out, and the branch
   # that this goes into has not passed them either: then they still have to run on develop.

@@ -2,10 +2,13 @@ What the random programs of `objc.wyv` leave out, as Wyve is another one there o
 Nothing else is passed over: what is different and not here is a mistake.
 
 - An `isEqual:` by which an object is not equal to itself, or `a` to `b` but not `b` to `a`. Who asks whom is not said in Foundation, and differs from one method
-  to the next: `removeObjectsInArray:` asks the other way round there, as with `[o size] >= [self size]`.
+  to the next. With several to take out, `removeObjectsInArray:` puts them into a set first, so that what stays depends on `hash` and on the order too.
+  For the same reason it is not done among objects of types that do not all ask the same in `isEqual:`, or of which only some have one.
 - `hash`. Wyve has none. In Objective-C each type with an `isEqual:` gets one that is the same for all, or Foundation would not find what is equal.
 - `indexOfObject:` gives a `Result` in Wyve and `NSNotFound` in Foundation. Both are written as -1.
 - A subscript past the end, and a message to `nil`. Wyve stops at both. Foundation ends the first with an exception, and the second gives 0.
 - `length` of a string is in bytes in Wyve, and in units of UTF-16 in Foundation: it is not asked of one with `é` in it.
 - The order of what is in a dictionary or a set. Foundation promises none, so sums are compared.
 - `h.n = d;` where `d` is a dictionary of numbers or strings copies it in Wyve, and in Objective-C the copy is written out. One of objects is the same one for both in either.
+- When an object goes that nobody has any more. Objective-C says so only for the end of an `@autoreleasepool`, so what is `weak` is looked at in the next one.
+- What wyvec refuses on purpose: a variable from outside an `@autoreleasepool` gets no string or array that was made in it, and no string is returned from within one.

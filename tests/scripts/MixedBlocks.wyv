@@ -1,0 +1,98 @@
+// The part of a program made at random that is about blocks and categories: see `Mixed.wyv`. A block has what its variables were when it was made, the objects too, and
+// those around it get another one afterwards.
+
+#import "Mixed.wyv"
+
+@interface MixedBlocks : Object
+@property (strong) Mixed *m;
+/// The numbers that can be read here, and the blocks from a number to a number that have a name
+@property (strong) MutableArray<String *> *numbers;
+@property (strong) MutableArray<String *> *blocks;
++ (void)make:(Mixed *)m;
+/// A number worked out from what there is, between -999 and 999
+- (String *)worked:(int)deep;
+/// One that says yes or no
+- (String *)asked;
+/// A block of the form `int (^)(int x)`, written out or by its name
+- (String *)block;
+/// `^(int x) { … }`
+- (String *)written;
+- (void)step;
+@end
+@implementation MixedBlocks
+- (String *)worked:(int)deep
+{
+    Mixed *m = self.m; UInteger what = [m.r below:deep > 2 ? 4 : 9];
+    if (what < 3) { return self.numbers[[m.r below:self.numbers.count]]; }
+    if (what == 3) { return [m number]; }
+    String *a = [self worked:deep + 1]; String *b = [self worked:deep + 1];
+    if (what == 8) { return [String stringWithFormat:@"(%@ ? %@ : %@)", [String stringWithFormat:@"%@ > %@", a, b], [self worked:deep + 1], a]; }
+    return [String stringWithFormat:@"((%@ %@ %@) %% 1000)", a, [m.r pick:@[@"+", @"-", @"*"]], b];
+}
+- (String *)asked { String *a = [self worked:1]; return [String stringWithFormat:@"%@ %@ %@", a, [self.m.r pick:@[@"<", @">", @"==", @"!="]], [self worked:2]]; }
+- (String *)written
+{
+    [self.numbers addObject:@"x"]; [self.numbers addObject:@"x"]; [self.numbers addObject:@"x"]; String *s = @"";
+    if ([self.m.r in:30]) { s = [String stringWithFormat:@"^(int x) { if (%@) { return %@; } return %@; }", [self asked], [self worked:1], [self worked:0]]; }
+    else if ([self.m.r in:40]) { s = [String stringWithFormat:@"^(int x) { int y = %@; for (int i = 0; i < 3; i++) { y = (y + %@) %% 1000; } return y; }", [self worked:1], [self worked:1]]; }
+    else { s = [String stringWithFormat:@"^(int x) { return %@; }", [self worked:0]]; }
+    for (int i = 0; i < 3; i++) { [self.numbers removeLastObject]; } return s;
+}
+- (String *)block
+{
+    if (self.blocks.count > 0 && [self.m.r in:50]) { return self.blocks[[self.m.r below:self.blocks.count]]; }
+    return [self written];
+}
+- (void)step
+{
+    Mixed *m = self.m; m.names += 1; UInteger n = m.names; String *i = [m.r pick:@[@"a", @"b"]]; String *o = [m.r pick:@[@"o0", @"o1"]]; String *s = [m.r pick:@[@"s0", @"s1"]];
+    switch ([m.r below:20]) {
+        case 0: case 1: case 2: {
+            [m use:@"a block with a name" line:[String stringWithFormat:@"    int (^f%zu)(int) = %@;", n, [self written]]]; [self.blocks addObject:[String stringWithFormat:@"f%zu", n]]; break;
+        }
+        case 3: case 4: [m use:@"a number gets another" line:[String stringWithFormat:@"    %@ = %@;", i, [self worked:0]]]; break;
+        case 5: [m use:@"an object gets another" line:[String stringWithFormat:@"    %@ = [Node of:%@];", o, [self worked:1]]]; break;
+        case 6: [m use:@"a string gets another" line:[String stringWithFormat:@"    %@ = [String stringWithFormat:@\"%%d\", %@];", s, [self worked:1]]]; break;
+        case 7: case 8: {
+            if (self.blocks.count == 0) { break; }
+            [m use:@"a block is called" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", %@(%@));", n, self.blocks[[m.r below:self.blocks.count]], [self worked:1]]]; break;
+        }
+        case 9: case 10: [m use:@"a block for a method" line:[String stringWithFormat:@"    Log(@\"%zu %%d\", [Walks sum:%@ with:%@]);", n, [m number], [self block]]]; break;
+        case 11: [m use:@"a block for a method that hands it on" line:[String stringWithFormat:@"    %@ = [Walks twice:%@ with:%@];", i, [m number], [self block]]]; break;
+        case 12: {
+            [m use:@"a block that changes objects" line:[String stringWithFormat:@"    [Walks each:w do:^(Node *n) { if (n.k %@ %@) { n.k = (n.k + %@) %% 1000; [found addObject:n.name]; } }];", [m.r pick:@[@"<", @">"]], [self worked:2], [self worked:1]]]; break;
+        }
+        case 13: {
+            [m use:@"enumerateObjectsUsingBlock:" line:[String stringWithFormat:@"    { __block int t = 0; [v enumerateObjectsUsingBlock:^(String *z, UInteger i, BOOL *stop) { if (t > %@) { *stop = YES; return; } t += (int)z.length + (int)i; }]; Log(@\"%zu %%d\", t); }", [self worked:2], n]]; break;
+        }
+        case 14: {
+            [m use:@"enumerateKeysAndObjectsUsingBlock:" line:[String stringWithFormat:@"    { __block int t = 0; [d enumerateKeysAndObjectsUsingBlock:^(String *k, String *z, BOOL *stop) { t += (int)k.length * ((int)z.length + 1); }]; Log(@\"%zu %%d\", t); }", n]]; break;
+        }
+        case 15: {
+            if ([m.r in:40]) {
+                [m use:@"sortUsingComparator: of strings" line:[String stringWithFormat:@"    [v sortUsingComparator:^‹¦NSComparisonResult›(String *x, String *y) { return x.length != y.length ? (x.length %@ y.length ? -1 : 1) : ‹¦(int)›[x compare:y]; }]; Log(@\"%zu %%@\", [v componentsJoinedByString:@\"|\"]);", [m.r pick:@[@"<", @">"]], n]]; break;
+            }
+            String *way = [m.r pick:@[@"x.k != y.k ? (x.k < y.k ? -1 : 1) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0", @"x.k != y.k ? (x.k > y.k ? -1 : 1) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0", @"[x twice] != [y twice] ? ([x twice] < [y twice] ? -1 : 1) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0"]];
+            [m use:@"sortUsingComparator:" line:[String stringWithFormat:@"    [w sortUsingComparator:^‹¦NSComparisonResult›(Node *x, Node *y) { return %@; }]; Log(@\"%zu %%d\", w[0].k);", way, n]]; break;
+        }
+        case 16: [m use:@"a method of a category" line:[String stringWithFormat:@"    Log(@\"%zu %%d %%@\", [%@ twice], [%@ label]);", n, o, o]]; break;
+        case 17: [m use:@"into an array and a dictionary" line:[String stringWithFormat:@"    [v addObject:%@]; d[%@] = %@; %@.at = %zu; if (![w containsObject:%@]) { [w addObject:%@]; }", s, s, [m.r pick:@[@"s0", @"s1"]], o, n + 10, o, o]]; break;
+        case 18: [m use:@"a block that gives an object" line:[String stringWithFormat:@"    %@ = [Walks best:w by:^(Node *n) { return %@; }]; Log(@\"%zu %%d\", %@.k);", o, [String stringWithFormat:@"(n.k * %@) %% 1000", [self worked:2]], n, o]]; break;
+        default: [m use:@"a block that gives a string" line:[String stringWithFormat:@"    %@ = [Walks join:%@ by:^(int i) { return [String stringWithFormat:@\"%%d%%@\", i + %@, %@]; }]; if (%@.length > 40) { %@ = @\"long\"; }", s, [m number], i, s, s, s]]; break;
+    }
+}
++ (void)make:(Mixed *)m
+{
+    MixedBlocks *x = [[MixedBlocks alloc] init]; x.m = m; x.blocks = [MutableArray array]; x.numbers = [@[@"a", @"b", @"o0.k", @"o1.k", @"(int)s0.length", @"[o0 twice]"] mutableCopy];
+    [m line:@"@interface Node : Object\n@property int k;\n@property int at;\n@property (copy) String *name;\n+ (Node *)of:(int)k;\n@end\n@implementation Node\n+ (Node *)of:(int)k { Node *n = [[Node alloc] init]; n.k = k; n.name = [String stringWithFormat:@\"n%d\", k]; return n; }\n@end"];
+    [m line:[String stringWithFormat:@"@interface Node (More)\n- (int)twice;\n- (String *)label;\n@end\n@interface Node (Other)\n- (int)half;\n@end\n@implementation Node (Other)\n- (int)half { return self.k / 2; }\n@end\n@implementation Node (More)\n- (int)twice { return (self.k %@ 2 + [self half]) %% 1000; }\n- (String *)label { return [self.name stringByAppendingFormat:@\"/%%d\", [self twice]]; }\n@end", [m.r pick:@[@"*", @"+", @"-"]]]];
+    [m line:@"@interface Walks‹¦ : NSObject›\n+ (int)sum:(int)n with:(int (^)(int x))f;\n+ (int)twice:(int)n with:(int (^)(int x))f;\n+ (void)each:(Array<Node *> *)w do:(void (^)(Node *n))body;\n+ (Node *)best:(Array<Node *> *)w by:(int (^)(Node *n))score;\n+ (String *)join:(int)n by:(String *(^)(int i))name;\n@end\n@implementation Walks"];
+    [m line:@"+ (int)sum:(int)n with:(int (^)(int x))f { int s = 0; for (int i = 0; i < n; i++) { s = (s + f(i)) % 1000; } return s; }\n+ (int)twice:(int)n with:(int (^)(int x))f { return (f([Walks sum:n with:f]) + [Walks sum:2 with:f]) % 1000; }\n+ (void)each:(Array<Node *> *)w do:(void (^)(Node *n))body { for (Node *n in w) { body(n); } }"];
+    [m line:@"+ (Node *)best:(Array<Node *> *)w by:(int (^)(Node *n))score { Node *b = w[0]; for (Node *n in w) { if (score(n) > score(b)) { b = n; } } return b; }\n+ (String *)join:(int)n by:(String *(^)(int i))name { MutableString *s = [MutableString string]; for (int i = 0; i < n; i++) { [s appendString:name(i)]; } return [s copy]; }\n@end"];
+    [m line:@"int main(void) { @autoreleasepool {\n    int a = 3; int b = 5; String *s0 = @\"ab\"; String *s1 = @\"c\"; Node *o0 = [Node of:1]; Node *o1 = [Node of:2]; o1.at = 1;"];
+    [m line:@"    MutableArray<String *> *v = [MutableArray array]; MutableArray<String *> *found = [MutableArray array]; MutableArray<Node *> *w = [MutableArray array]; [w addObject:o0]; [w addObject:o1]; MutableDictionary<String *, String *> *d = [MutableDictionary dictionary];"];
+    UInteger steps = 8 + [m.r below:16]; for (UInteger i = 0; i < steps; i++) { [x step]; }
+    for (String *f in x.blocks) { [m line:[String stringWithFormat:@"    Log(@\"%@ %%d %%d\", %@(1), %@(-7));", f, f, f]]; }
+    [m line:@"    Log(@\"%d %d %@ %@ %d %d\", a, b, s0, s1, o0.k, o1.k); Log(@\"%@ %@\", [v componentsJoinedByString:@\",\"], [found componentsJoinedByString:@\",\"]);\n    for (Node *n in w) { Log(@\"%d %@\", n.k, [n label]); }\n} return 0; }"];
+}
+@end

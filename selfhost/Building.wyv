@@ -21,6 +21,7 @@
 #import "passes/Asked.wyv"
 #import "AtOnce.wyv"
 #import "AloneRounds.wyv"
+#import "Picked.wyv"
 #import "Narrowed.wyv"
 #import "Assembled.wyv"
 #import "Cutting.wyv"
@@ -132,7 +133,7 @@
 + (Foreign *)foreign:(Sig *)s narrow:(BOOL)narrow
 {
     Foreign *f = [[Foreign alloc] init]; f.selector = s.selector; f.line = s.line; f.name = s.contracts.symbol; f.givesPlace = s.contracts.givesPlace; Gives g = [s gives]; f.gives = g.kind == NumberGiven ? g.number : NoNumber;
-    [f.objects addObjectsFromArray:s.contracts.objects];
+    [f.objects addObjectsFromArray:s.contracts.objects]; [f.shorts addObjectsFromArray:s.contracts.shorts];
     for (Param *p in s.params) { Param *q = [Building whole:p of:s]; if (q) { [f.params addObject:q]; } }
     if (narrow) {
         // C's `size_t` has 32 bits there
@@ -193,7 +194,7 @@
 {
     if (!c.made.inLanes) { return; }
     // it was asked before whether that can be. Arm and an x86 without AVX2 have no products of 64 bits in vectors, and are faster one after the other
-    MutableArray<String *> *why = [MutableArray array]; Fun *g = [AtOnce of:c.made why:why];
+    MutableArray<String *> *why = [MutableArray array]; Fun *g = [AtOnce of:c.made apart:how == PairsAsked || how == PlainAsked tight:how != ManyAsked short:how != PlainAsked why:why];
     if (!g) { return; }
     if ((how != PlainAsked && how != PairsAsked) || ![AtOnce hasLongProducts:g.body]) { c.made = g; }
 }
@@ -204,7 +205,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Stride all:f.body in:f]; f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Picked of:[Stride all:f.body in:f]]; f.body = [Rounds of:f.body how:how in:f alone:isAlone]; }
     }
     [Opening run:l];
     // the last, as what is known to be within by now has no question that could stand for the others
@@ -227,7 +228,7 @@
     for (Callable *c in l.all) {
         if (!c.made) { continue; }
         if (c.made.accel != 0) { continue; }
-        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Stride all:f.body in:f]; f.body = [Rounds marked:f.body how:how in:f]; }
+        @autoreleasepool { [Building inLanes:c how:how]; Fun *f = c.made; if (isSlow) { f.body = [SmallPlaces asDoubles:f.body]; } f.body = [Picked of:[Stride all:f.body in:f]]; f.body = [Rounds marked:f.body how:how in:f]; }
     }
     [Opening run:l];
     for (Callable *c in l.all) {
