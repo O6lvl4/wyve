@@ -74,6 +74,7 @@
     ToldWhole *was = t.wholes[t.pass - 1]; BOOL isSame = was.lines.count == now.count; for (UInteger i = 0; isSame && i < now.count; i++) { if (![was.lines[i] isEqualToString:now[i]]) { isSame = NO; } }
     if (isSame) { return; }
     MutableSet<String *> *known = [MutableSet set]; for (String *x in was.lines) { [known addObject:x]; }
+    if (t.pass == 1) { [t differs:@"what is declared"]; return; }
     for (String *x in now) { if (![known containsObject:x]) { [t differs:[@"in the whole program: " stringByAppendingString:x]]; return; } }
     Flat *c = [Copies program:was.things bodies:NO]; p.structs = c.structs; p.parts = c.parts; p.texts = c.texts; p.lists = c.lists; p.sets = c.sets; p.listings = c.listings; p.giving = c.giving; p.shared = c.shared; p.readonly = c.readonly;
     p.asked = c.asked; p.anys = c.anys; p.rows = c.rows; p.early = c.early; p.sorts = [was.things.sorts mutableCopy]; p.objects = c.objects; p.columnar = c.columnar; p.hasTables = c.hasTables; p.ownsStrings = c.ownsStrings; p.hasLetters = c.hasLetters;

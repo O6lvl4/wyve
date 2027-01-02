@@ -5,6 +5,8 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Told.wyv"
+#import "../Storage.wyv"
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
@@ -196,7 +198,13 @@
         }
         if (s.gift == HeldGift) { if ([Gathered setIn:[@"dictionary " stringByAppendingString:s.of]].length > 0) { any = YES; } }
     }
-    for (Named *i in p.implementations) { for (Method *m in i.methods) { [Gathered declared:m.body into:found]; } }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            UInteger had = found.count; [Gathered declared:m.body into:found];
+            if (p.told) { for (UInteger k = had; k < found.count; k++) { [p.told method:[Target of:i.name sig:m.sig].key says:[String stringWithFormat:@"set %@ %d", found[k].a, found[k].yes]]; } }
+        }
+    }
+
     if (!any && found.count == 0) { return; }
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
@@ -221,7 +229,7 @@
     for (String *t in keys) {
         String *name = [@"Wyve$Sets" stringByAppendingString:t]; BOOL asks = NO;
         for (Named *i in p.implementations) {
-            for (Method *m in i.methods) { if (!asks) { asks = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:name]; }]; } }
+            for (Method *m in i.methods) { if (!asks || p.told) { if ([p fact:name of:i.name sig:m.sig is:[Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:name]; }]]) { asks = YES; } } }
         }
         Named *there = [p interfaceNamed:name];
         if (asks && !there) { [Templates add:[Templates file:@"number_sets.wyv" type:t in:p] to:p]; }

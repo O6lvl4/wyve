@@ -544,7 +544,7 @@
 }
 - (void)method:(Method *)m of:(String *)name outs:(MutableArray<Four> *)outs
 {
-    Sig *s = m.sig; Flat *p = self.program;
+    Sig *s = m.sig; Flat *p = self.program; self.count = 0;
     if (![p looksAt:name sig:s]) {
         if (s.gift == HeldGift) { String *given = [p word:@"what it gives" of:name sig:s is:@""]; [outs addObject:(Four){.a = name, .b = s.selector, .c = given}]; [self take:s kind:[Handed whole:s.how] of:s.of name:given]; }
         return;
