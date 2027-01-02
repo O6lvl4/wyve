@@ -16,6 +16,7 @@
 + (void)joinTo:(Flat *)p;
 - (BOOL)any:(BOOL (^)(Expr *))test;
 - (BOOL)hasMath;
+- (BOOL)hasLetters;
 + (BOOL)hasShort:(Array<Stmt *> *)body;
 + (BOOL)hasCopy:(Array<Stmt *> *)body;
 - (String *)file:(String *)name;
@@ -55,6 +56,8 @@
         return e.kind == SendExpr && [e.selector isEqualToString:@"^exp"];
     }];
 }
+/// Does it ask a string for its letters? `letters.wyv` has a table of 8,000 bytes.
+- (BOOL)hasLetters { return [self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Letters"]; }]; }
 /// Is there a `%g`, or a `%@` in so many places?
 + (BOOL)hasShort:(Array<Stmt *> *)body
 {
@@ -90,6 +93,7 @@
     text = [text stringByReplacingOccurrencesOfString:byte withString:[[byte stringByAppendingString:[self file:@"prelude_numbers.wyv"]] stringByAppendingString:@"+ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n"]];
     text = [text stringByAppendingString:[self file:@"prelude_own.wyv"]];
     if ([self hasMath]) { text = [text stringByAppendingString:[self math]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
+    if ([self hasLetters]) { text = [text stringByAppendingString:[self file:@"letters.wyv"]]; text = [text stringByAppendingString:[self file:@"letters_table.wyv"]]; }
     if (p.x86) {
         // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the end. The flag of the text gives a
         // mask for each vector there, and putting those together is slow on Intel. Arm has one instruction that gathers the flag
