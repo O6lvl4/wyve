@@ -705,6 +705,7 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
     Elements *o = [[Elements alloc] init]; o.program = p; o.early = early;
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
+            o.copies = 0;
             o.names = [Scope of:m.sig]; [o.passed removeAllObjects];
             for (Param *q in m.sig.params) { [o.passed addObject:q.name]; }
             if (m.sig.isMethod && ![o.names knows:@"self"]) { [o.names add:@"self" as:n.name]; }

@@ -60,6 +60,7 @@
     Through *t = [[Through alloc] init]; t.program = p;
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
+            t.count = 0;
             BOOL any = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == IndexExpr && [Through asks:e.name]; }];
             if (!any) { continue; }
             Scope *scope = [Holds passed:m.sig to:n.name]; t.scope = scope;

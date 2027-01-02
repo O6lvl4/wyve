@@ -1119,8 +1119,8 @@ array is put in order by a block or a method: 8 to 45 KB less in a program that 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
-For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
-`size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
+An array of `UInteger` takes 4 bytes for each. For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them that is given to
+one has 64 bits for each: where C takes a `size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
 
 ## Functions of C
 
