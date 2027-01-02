@@ -25,7 +25,7 @@ some are skipped
 == on a terminal nothing waits: what was printed shows while the program still runs
 >> t.wyv
 int main(void) { Print(@"now"); UInteger i = 1; while (i != 0) { i = (i * 7 + 1) & 0xffff | 1; } return 0; }
-$ wyvec exe t.wyv -o p; : > shown; if [ $(uname) = Darwin ]; then script -q /dev/null "$PWD/p" > shown < /dev/null & else script -qfc "$PWD/p" /dev/null > shown < /dev/null & fi; n=0; while [ $n -lt 300 ] && ! grep -q now shown; do sleep 0.1; n=$((n + 1)); done; grep -o now shown; pgrep -x -f "$PWD/p" > /dev/null && echo "it still runs"; pkill -x -f "$PWD/p"; wait; echo
+$ wyvec exe t.wyv -o p; : > shown; if [ $(uname) = Darwin ]; then script -q /dev/null "$PWD/p" > shown < /dev/null & else script -qfc "$PWD/p" /dev/null > shown < /dev/null & fi; n=0; while [ $n -lt 300 ] && ! grep -q now shown; do sleep 0.1; n=$((n + 1)); done; grep -o now shown; LC_ALL=C pgrep -x -f "$PWD/p" > /dev/null && echo "it still runs"; LC_ALL=C pkill -x -f "$PWD/p"; wait; echo
 now
 it still runs
 
