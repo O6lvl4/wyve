@@ -710,14 +710,14 @@ for (Ball c in balls)  { c.x += c.speed * dt; }           // changes copies, and
 
 `b` is `balls[i]` with `i` as it was there, and is as fast as that written out. If there is no such element, the program stops at that line.
 
-`balls` is a variable or a parameter. While `b` is in use, up to the last statement that names it, nothing may happen that could move the element, replace it or
+`balls` is a variable or a parameter. What `b` has is used as that of `balls[i]`: `b.name.length`, `b.marks[0]`, `for (int x in b.marks)`. While `b` is in use, up to the last statement that names it, nothing may happen that could move the element, replace it or
 take it away. In a loop over the places of an array that goes for all of the loop. Anything else is refused, also where it may be harmless:
 
 | Refused while `b` is in use | Instead |
 |---|---|
 | `[balls addObject:x]`, `removeLastObject`, sorting, `balls[0] = x`, and another array for `balls` | do it after the last use of `b`, and then ask anew: `Ball *again = balls[i];` |
 | the array given to a method or a block, or under another name | the same, or write `balls[i].speed` |
-| any call, if `balls` is a parameter, came from a method or has another name: somebody else may have the same array. Not meant are `MAX`, `sqrt` and the like, and a method of the struct that only works with numbers and its own properties, as `moveBy:` does | `balls[i].speed` in place of `b.speed`, or a copy, `Ball c = balls[i];` |
+| any call, if `balls` is a parameter, came from a method or has another name: somebody else may have the same array. Not meant are `MAX`, `sqrt` and the like, what strings and the arrays in `b` can do by themselves, `Log`, and a method of the struct that only works with its own properties, as `moveBy:` does | `balls[i].speed` in place of `b.speed`, or a copy, `Ball c = balls[i];` |
 | `b` as a whole: as an argument, returned, `b == nil`, `Ball c = b;` | `balls[i]` |
 | `b = balls[j];` | another variable |
 | `b` in a block | `balls[i]`, where the block may have the array |
