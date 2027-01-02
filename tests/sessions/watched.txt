@@ -116,3 +116,20 @@ $ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; export WYVE_CACHE= WYV
   3  4  5  6
 $ printf '#!/bin/bash\nall=(); for w in "$@"; do case "$w" in *.ll) if grep -q "^@wyve_at.* = external" "$w"; then sed "/^define linkonce_odr /,/^}/ s/^\(  call void @wyve_stop_at(.*), i64\) [0-9]*)$/\\1 6)/" "$w" > "$w.b.ll"; w="$w.b.ll"; fi;; esac; all+=("$w"); done; exec "%s/watched" "${all[@]}"\n' "$PWD" > other; chmod +x other; export WYVE_CACHE= WYVE_CLANG=$PWD/other; wyvec exe "$REPO/tests/program_maze.wyv" -o n 2>&1 | grep -o 'watched heap: [a-z ]*' | head -1; ls n 2>/dev/null || true
 watched heap: these functions are not the same in all parts of the program
+== linux: what an async call had for itself is nobody's when it is over, and all of it is there for the next one
+>> a.wyv
+@interface T
++ (int)twice:(int)k async;
+@end
+@implementation T
++ (int)twice:(int)k async { await [Async sleepForTimeInterval:0.001]; return k * 2; }
+@end
+int main(void)
+{
+    int s = 0; for (int i = 0; i < 9; i++) { s += await [T twice:i]; } Log(@"%d", s);
+    return 0;
+}
+$ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; printf '#!/bin/bash\nall=(); for w in "$@"; do case "$w" in *.ll) sed "s/^  store ptr %%frame, ptr %%list$/&\\n  %%late = getelementptr i8, ptr %%frame, i64 40\\n  store i8 1, ptr %%late/" "$w" > "$w.b.ll"; w="$w.b.ll";; esac; all+=("$w"); done; exec "%s/watched" "${all[@]}"\n' "$PWD" > other; chmod +x other
+$ export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; wyvec exe a.wyv -o a && ./a; export WYVE_CLANG=$PWD/other; wyvec exe a.wyv -o a && ./a 2>&1 | grep -o 'use-after-poison' | head -1
+72
+use-after-poison
