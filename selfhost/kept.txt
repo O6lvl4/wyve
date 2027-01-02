@@ -1836,6 +1836,7 @@ error: `q` may still be on its way: `await q` is what it gives
 //////// small.txt 662 0
 5 3
 //////// small.txt 663 0
+
 //////// small.txt 664 0
 5 2
 //////// small.txt 665 0
@@ -15773,10 +15774,12 @@ error: this is there already: `await` is for what an `@async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
+
 //////// aimed-waits.txt 12 3
 unsupported: `await` after `?`, where it may not be needed: use `if`. It
   --> @/a.wyv:29
 //////// aimed-waits.txt 13 0
+
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
   --> @/a.wyv:29
