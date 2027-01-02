@@ -7,6 +7,7 @@
 #import "Join.wyv"
 #import "Flat.wyv"
 #import "Copies.wyv"
+#import "Again.wyv"
 #import "Format.wyv"
 #import "passes/Either.wyv"
 #import "passes/Through.wyv"
@@ -147,9 +148,11 @@
 {
     for (String *pass in passes) {
         if (p.mistakes.count > 0) { return NO; }
+        if (p.told) { [Again begin:pass on:p]; if (p.told.isOther) { return NO; } }
         // what a pass made on the way goes with it
         @autoreleasepool { if (![Passes run:pass on:p]) { [p wrong:[String stringWithFormat:@"there is no pass `%@` here yet", pass] line:0]; } }
     }
+    if (p.told) { if (p.told.isOther) { return NO; } }
     return p.mistakes.count == 0;
 }
 /// Nothing is called as what is the language's own.
@@ -164,6 +167,7 @@
 + (BOOL)declareOn:(Flat *)p { return [Chain row:@[@"kept_blocks", @"answered", @"conform"] on:p]; }
 + (void)allPassesOn:(Flat *)p
 {
+    if (p.told) { [Again start:p]; }
     [Chain apart:p];
     if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"leaving", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"once", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
@@ -178,8 +182,9 @@
     if (![Chain row:@[@"surfaced", @"owned2", @"conform", @"reassociated", @"settle", @"unblock"] on:p]) { return; }
     Array<String *> *words = @[@"apart", @"no_waits", @"leaving", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"through", @"either", @"without_literals", @"described", @"fixed", @"mapped",
                                @"gathered", @"lettered", @"without_dots", @"results", @"listed_results", @"aliased", @"handed"];
-    if ([Copies hadBlocks:p]) {
-        Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES];
+    BOOL hadBlocks = [Copies hadBlocks:p]; if (p.told) { hadBlocks = [Again was:hadBlocks on:p]; }
+    if (hadBlocks) {
+        Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES]; early.told = p.told;
         BOOL ok = [Chain row:@[@"ends_on_the_way", @"called", @"nested", @"once", @"lending"] on:early];
         if (ok) { ok = [Chain row:words on:early]; }
         if (!ok) { p.mistakes = early.mistakes; return; }
@@ -192,9 +197,10 @@
     // nobody asks after this how it was written, and that is another whole program
     p.written = nil;
     }
-    [Copies sortsInBlocks:p];
+    [Copies sortsInBlocks:p]; if (p.told) { [Again sorts:p]; }
     [Left run:p];
     if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
-    p.mine = p.implementations.count; [Chain row:@[@"with_prelude", @"flattened"] on:p];
+    p.mine = p.implementations.count; if (![Chain row:@[@"with_prelude", @"flattened"] on:p]) { return; }
+    if (p.told) { [Again finish:p]; }
 }
 @end

@@ -10,9 +10,13 @@
 #import "../Outline.wyv"
 #import "../Formats.wyv"
 #import "Unblock.wyv"
+#import "../Told.wyv"
+#import "../Storage.wyv"
 
 @interface Prelude : Object
 @property (strong) Flat *program;
+/// What each method uses of the library, where somebody writes that down or has it written down: see `usedBy:`. Without that the bodies are asked
+@property (strong) MutableArray<String *> *uses;
 + (void)joinTo:(Flat *)p;
 - (BOOL)any:(BOOL (^)(Expr *))test;
 - (BOOL)hasMath;
@@ -22,6 +26,11 @@
 - (String *)file:(String *)name;
 /// The language's own, for this CPU
 - (String *)own;
+/// One line for each thing that the method uses: `f` and a format, `w` and a word, `n` and a type of numbers, `short`, `copy`, `letters` or `math`
+- (String *)usedBy:(Method *)m;
+- (void)gather;
+- (BOOL)uses:(String *)what;
++ (BOOL)isMath:(Expr *)e;
 /// `sin` and its like, for this CPU
 - (String *)math;
 + (String *)word:(Number)t;
@@ -51,13 +60,43 @@
 /// Does it call `sin` or its like, whose methods are read only then?
 - (BOOL)hasMath
 {
-    return [self any:^BOOL(Expr *e) {
-        if (e.kind == CallExpr) { return [e.name isEqualToString:@"#lib"] || [e.name isEqualToString:@"Wyve$Math"] || [e.name hasPrefix:@"^"]; }
-        return e.kind == SendExpr && [e.selector isEqualToString:@"^exp"];
-    }];
+    if (self.program.told) { return [self uses:@"math"]; }
+    return [self any:^BOOL(Expr *e) { return [Prelude isMath:e]; }];
 }
++ (BOOL)isMath:(Expr *)e
+{
+    if (e.kind == CallExpr) { return [e.name isEqualToString:@"#lib"] || [e.name isEqualToString:@"Wyve$Math"] || [e.name hasPrefix:@"^"]; }
+    return e.kind == SendExpr && [e.selector isEqualToString:@"^exp"];
+}
+- (String *)usedBy:(Method *)m
+{
+    MutableString *s = [MutableString string]; MutableArray<String *> *some = [MutableArray array]; MutableSet<String *> *seen = [MutableSet set];
+    [Prelude formatsIn:m.body into:some]; for (String *x in some) { [s appendFormat:@"f %@\n", x]; }
+    if ([Prelude hasShort:m.body]) { [s appendString:@"short\n"]; }
+    if ([Prelude hasCopy:m.body]) { [s appendString:@"copy\n"]; }
+    if ([Bodies any:m.body from:0 is:^BOOL(Expr *e) { return [Prelude isMath:e]; }]) { [s appendString:@"math\n"]; }
+    if ([Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Letters"]; }]) { [s appendString:@"letters\n"]; }
+    [some removeAllObjects]; [Prelude calledIn:m.body into:some];
+    for (String *x in some) { if (![seen containsObject:x]) { [seen addObject:x]; [s appendFormat:@"%@ %@\n", [x hasPrefix:@"Wyve$Numbers"] ? @"n" : @"w", x]; } }
+    return [s copy];
+}
+- (void)gather
+{
+    Flat *p = self.program; self.uses = [MutableArray array]; MutableSet<String *> *seen = [MutableSet set];
+    ToldAdded *all = [p.told nextAdded]; MutableArray<String *> *given = [MutableArray array];
+    if (p.told.isRead) {
+        // some of them are not made this time, as those who ask for them did not change
+        MutableDictionary<String *, Method *> *new = [MutableDictionary dictionary]; for (Named *n in p.implementations) { for (Method *m in n.methods) { String *key = [Target of:n.name sig:m.sig].key; if ([p.told asks:key]) { new[key] = m; } } }
+        for (Four x in all.all) { Method *m = new[x.a]; if (m) { [given addObject:[self usedBy:m]]; [new removeObjectForKey:x.a]; } else { [given addObject:x.b]; } }
+        if (new.count > 0) { [p.told differs:@"a method that was not there uses the library"]; }
+    } else {
+        for (Named *n in p.implementations) { for (Method *m in n.methods) { String *own = [self usedBy:m]; [all.all addObject:(Four){.a = [Target of:n.name sig:m.sig].key, .b = own, .c = @"", .d = @""}]; [given addObject:own]; } }
+    }
+    for (String *own in given) { for (String *x in [own componentsSeparatedByString:@"\n"]) { if (x.length > 0 && ![seen containsObject:x]) { [seen addObject:x]; [self.uses addObject:x]; } } }
+}
+- (BOOL)uses:(String *)what { for (String *x in self.uses) { if ([x isEqualToString:what]) { return YES; } } return NO; }
 /// Does it ask a string for its letters? `letters.wyv` has a table of 8,000 bytes.
-- (BOOL)hasLetters { return [self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Letters"]; }]; }
+- (BOOL)hasLetters { if (self.program.told) { return [self uses:@"letters"]; } return [self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Letters"]; }]; }
 /// Is there a `%g`, or a `%@` in so many places?
 + (BOOL)hasShort:(Array<Stmt *> *)body
 {
@@ -158,7 +197,8 @@
 - (void)words:(MutableArray<String *> *)out
 {
     Flat *p = self.program;
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { [Prelude calledIn:m.body into:out]; } }
+    if (p.told) { for (String *x in self.uses) { if ([x hasPrefix:@"w "] || [x hasPrefix:@"n "]) { [out addObject:[x substringFromIndex:2]]; } } }
+    else { for (Named *n in p.implementations) { for (Method *m in n.methods) { [Prelude calledIn:m.body into:out]; } } }
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
 }
@@ -326,7 +366,12 @@
     Flat *p = self.program; MutableArray<String *> *used = [MutableArray array]; BOOL tables = p.hasTables; BOOL hasShort = NO; BOOL copies = p.lists.count > 0;
     // a dictionary in a struct uses the same functions
     for (Named *n in p.interfaces) { for (String *m in @[@"Wyve$Map_", @"Wyve$KeptMap_", @"Wyve$Texts_", @"Wyve$KeptTexts_"]) { if ([n.name hasPrefix:m]) { tables = YES; } } }
+    if (p.told) {
+        [self gather]; hasShort = [self uses:@"short"]; if ([self uses:@"copy"]) { copies = YES; }
+        for (String *x in self.uses) { if ([x hasPrefix:@"f "]) { [used addObject:[x substringFromIndex:2]]; } }
+    }
     for (Named *n in p.implementations) {
+        if (p.told) { break; }
         for (Method *m in n.methods) { [Prelude formatsIn:m.body into:used]; if (!hasShort) { hasShort = [Prelude hasShort:m.body]; } if (!copies) { copies = [Prelude hasCopy:m.body]; } }
     }
     for (String *s in used) { if ([Formats isShort:s]) { hasShort = YES; } }
@@ -336,7 +381,7 @@
     Array<Number> *keys = @[IntNumber, Int64Number, UInt64Number, ByteNumber, UInt32Number, WideNumber];
     for (Number t in keys) {
         String *name = [@"Wyve$Numbers" stringByAppendingString:[Numbers nameOf:t]];
-        if ([self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:name]; }]) { [text appendString:[self numbers:t]]; }
+        if (p.told ? [self uses:[@"n " stringByAppendingString:name]] : [self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:name]; }]) { [text appendString:[self numbers:t]]; }
     }
     if (tables || copies) { [text appendString:[self file:@"prelude_copy.wyv"]]; }
     [text appendString:[self lists]];
@@ -344,7 +389,12 @@
     String *made = [text copy]; MutableArray<String *> *words = [MutableArray array];
     if (!p.readsAll) { [self words:words]; [Outline words:made into:words]; for (String *t in p.sorts) { [Outline words:[self sort:t] into:words]; } }
     if (p.mistakes.count > 0) { return; }
-    Outline *o = [Outline of:whole words:words all:p.readsAll]; Module *m = [Templates readMuch:[o.text stringByAppendingString:made] in:p];
+    Outline *o = [Outline of:whole words:words all:p.readsAll];
+    if (p.told) {
+        ToldAdded *t = [p.told nextAdded]; MutableString *joined = [MutableString string]; [joined appendString:o.text]; [joined appendString:made]; for (String *s in p.sorts) { [joined appendString:s]; } String *all = [joined copy];
+        if (p.told.isRead) { if (![t.library isEqualToString:all]) { p.told.hasOtherLibrary = YES; } } else { t.library = all; }
+    }
+    Module *m = [Templates readMuch:[o.text stringByAppendingString:made] in:p];
     if (p.mistakes.count > 0) { return; }
     if (![self own:m cut:o]) { m = [Templates readMuch:[whole stringByAppendingString:made] in:p]; }
     Named *added = [p interfaceNamed:@"WYVString_added"]; Named *own = nil;

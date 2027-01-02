@@ -8,6 +8,8 @@
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Kinds.wyv"
+#import "Storage.wyv"
+#import "Told.wyv"
 
 /// A variable, with its type if it is an object. `#p` is the struct that `p` is, `r.value` the object in the result `r`, and `^f` the type of a block.
 @interface Sees : Struct
@@ -56,6 +58,11 @@
 /// The methods that may change an array of an object, or let an object go, with all that calls one of these
 @property (strong) MutableDictionary<String *, Owners *> *noisy;
 @property (strong) MutableArray<Seer *> *seers;
+/// The names in `noisy`, in the order in which they came
+@property (strong) MutableArray<String *> *order;
+/// Those that `look:` took out of `seers` again, and in which round
+@property (strong) MutableArray<Seer *> *outs;
+@property (strong) MutableArray<UInteger> *outsAt;
 /// The variables of the method that is read
 @property (strong) MutableArray<Sees> *env;
 @property (strong) MutableArray<String *> *calls;
@@ -70,6 +77,14 @@
 /// What `look:` found, to write it down, and the same the other way round
 - (void)tell:(MutableArray<String *> *)noisy seers:(MutableArray<NamePair> *)seers;
 - (void)know:(Array<String *> *)noisy seers:(Array<NamePair> *)seers;
+/// After `know:`: would the methods that were changed be in the same places? `told`: what was written down of the others, and `noisy` the one of its two lists that is meant here
+- (void)ask:(Told *)told of:(ToldObjects *)objects noisy:(Array<String *> *)noisy in:(Array<Named *> *)written;
+- (void)makeNoise:(String *)name mark:(Owners *)mark;
+/// What `m` calls, and nothing where it may do anything by itself
+- (Caller *)caller:(Method *)m of:(String *)name;
+- (BOOL)isSeer:(Method *)m at:(UInteger)k;
++ (Seer *)seer:(NamePair)p;
++ (NamePair)pair:(Seer *)w;
 + (BOOL)isChanging:(String *)s;
 + (String *)whole:(String *)of selector:(String *)s;
 + (String *)any:(String *)one;
@@ -110,7 +125,7 @@
 - (instancetype)init
 {
     self.owners = [MutableDictionary dictionary]; self.kinds = [MutableDictionary dictionary]; self.elements = [MutableArray array]; self.strong = [MutableDictionary dictionary];
-    self.noisy = [MutableDictionary dictionary]; self.seers = [MutableArray array]; self.env = [MutableArray array]; self.calls = [MutableArray array]; self.changers = [MutableArray array];
+    self.noisy = [MutableDictionary dictionary]; self.seers = [MutableArray array]; self.order = [MutableArray array]; self.outs = [MutableArray array]; self.outsAt = [MutableArray array]; self.env = [MutableArray array]; self.calls = [MutableArray array]; self.changers = [MutableArray array];
     return self;
 }
 + (Seeing *)of:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs
@@ -408,17 +423,76 @@
     }
     return YES;
 }
-/// `written`: the methods as they were before anything was changed
++ (NamePair)pair:(Seer *)w { Sig *s = w.method.sig; return (NamePair){.first = w.of, .second = s.selector, .line = w.at, .isLocked = s.isMethod}; }
++ (Seer *)seer:(NamePair)p
+{
+    Seer *w = [[Seer alloc] init]; w.of = p.first; w.at = p.line; Sig *s = [Sig named:p.second line:1]; s.isMethod = p.isLocked; w.method = [Method with:s];
+    return w;
+}
 - (void)tell:(MutableArray<String *> *)noisy seers:(MutableArray<NamePair> *)seers
 {
-    for (String *k in self.noisy.allKeys) { [noisy addObject:k]; }
-    for (Seer *w in self.seers) { Sig *s = w.method.sig; [seers addObject:(NamePair){.first = w.of, .second = s.selector, .line = w.at, .isLocked = s.isMethod}]; }
+    for (String *k in self.order) { [noisy addObject:k]; }
+    for (Seer *w in self.seers) { [seers addObject:[Seeing pair:w]]; }
 }
 - (void)know:(Array<String *> *)noisy seers:(Array<NamePair> *)seers
 {
     Owners *mark = [[Owners alloc] init]; for (String *k in noisy) { self.noisy[k] = mark; }
-    for (NamePair p in seers) { Seer *w = [[Seer alloc] init]; w.of = p.first; w.at = p.line; Sig *s = [Sig named:p.second line:1]; s.isMethod = p.isLocked; w.method = [Method with:s]; [self.seers addObject:w]; }
+    for (NamePair p in seers) { [self.seers addObject:[Seeing seer:p]]; }
 }
+- (void)makeNoise:(String *)name mark:(Owners *)mark
+{
+    String *any = [Seeing any:name];
+    if (!self.noisy[name]) { self.noisy[name] = mark; [self.order addObject:name]; }
+    if (!self.noisy[any]) { self.noisy[any] = mark; [self.order addObject:any]; }
+}
+- (Caller *)caller:(Method *)m of:(String *)name
+{
+    [self.env removeAllObjects]; [self.calls removeAllObjects];
+    if (m.sig.isMethod) { [self note:@"self" as:name]; }
+    for (Param *p in m.sig.params) { [self note:p.name as:p.isPointer && p.typeName.length > 0 ? [self rowOf:p.typeName] : p.typeName]; }
+    [self names:m.body];
+    Caller *c = [[Caller alloc] init]; c.name = [Seeing whole:name selector:m.sig.selector];
+    BOOL isTask = m.sig.contracts.isTask || m.sig.contracts.isCounted || m.sig.contracts.isHere;
+    if ([self allAct:m.body] || isTask) { c.isDone = YES; } else { [c.calls addObjectsFromArray:self.calls]; }
+    return c;
+}
+/// Does `m` only look at its parameter `k`, where those in `seers` do?
+- (BOOL)isSeer:(Method *)m at:(UInteger)k
+{
+    Param *p = m.sig.params[k]; MutableArray<String *> *others = [MutableArray array]; [Walk declares:m.body into:others];
+    return ![others containsObject:p.name] && [self sees:p.name of:[self seenIn:p] depth:0 body:m.body];
+}
+- (void)ask:(Told *)told of:(ToldObjects *)objects noisy:(Array<String *> *)noisy in:(Array<Named *> *)written
+{
+    BOOL has = NO;
+    for (Element *e in self.elements) { if ([e hasTexts]) { has = YES; } }
+    if (!has && !self.isForTexts) { return; }
+    Owners *mark = [[Owners alloc] init];
+    for (Named *n in written) {
+        for (Method *m in n.methods) {
+            String *key = [Target of:n.name sig:m.sig].key; if (![told asks:key]) { continue; }
+            Caller *c = [self caller:m of:n.name]; BOOL was = NO; MutableDictionary<String *, Owners *> *all = self.noisy; MutableDictionary<String *, Owners *> *before = [MutableDictionary dictionary];
+            for (String *k in noisy) { if ([k isEqualToString:c.name]) { was = YES; break; } before[k] = mark; }
+            self.noisy = before; BOOL is = c.isDone || [self isNoisy:c]; self.noisy = all;
+            [told method:key was:was is:is in:self.isForTexts ? @"what may change a string" : @"what may change an array"];
+            if (self.isForTexts) { continue; }
+            MutableArray<Seer *> *seers = self.seers;
+            for (UInteger k = 0; k < m.sig.params.count; k++) {
+                BOOL looks = NO; BOOL isOut = NO; UInteger at = 0; BOOL could = [m.sig.contracts isNone] && !is && [self seenIn:m.sig.params[k]];
+                for (NamePair p in objects.seers) { if (p.line == k && p.isLocked == m.sig.isMethod && [p.first isEqualToString:n.name] && [p.second isEqualToString:m.sig.selector]) { looks = YES; } }
+                for (UInteger i = 0; i < objects.outs.count; i++) { NamePair p = objects.outs[i]; if (p.line == k && p.isLocked == m.sig.isMethod && [p.first isEqualToString:n.name] && [p.second isEqualToString:m.sig.selector]) { isOut = YES; at = objects.outsAt[i]; } }
+                if (could && isOut) {
+                    MutableArray<Seer *> *then = [MutableArray array]; for (Seer *w in seers) { [then addObject:w]; }
+                    for (UInteger i = 0; i < objects.outs.count; i++) { if (objects.outsAt[i] >= at) { [then addObject:[Seeing seer:objects.outs[i]]]; } }
+                    self.seers = then;
+                }
+                BOOL sees = NO; if (could) { sees = [self isSeer:m at:k]; }
+                self.seers = seers; [told method:key was:looks is:sees in:@"what only looks at an array"];
+            }
+        }
+    }
+}
+/// `written`: the methods as they were before anything was changed
 - (void)look:(Array<Named *> *)written
 {
     BOOL has = NO;
@@ -427,24 +501,18 @@
     Owners *mark = [[Owners alloc] init]; MutableArray<Caller *> *all = [MutableArray array]; MutableDictionary<String *, Owners *> *here = [MutableDictionary dictionary];
     for (Named *n in written) {
         for (Method *m in n.methods) {
-            [self.env removeAllObjects]; [self.calls removeAllObjects];
-            if (m.sig.isMethod) { [self note:@"self" as:n.name]; }
-            for (Param *p in m.sig.params) { [self note:p.name as:p.isPointer && p.typeName.length > 0 ? [self rowOf:p.typeName] : p.typeName]; }
-            [self names:m.body];
-            Caller *c = [[Caller alloc] init]; c.name = [Seeing whole:n.name selector:m.sig.selector]; here[c.name] = mark;
-            BOOL isTask = m.sig.contracts.isTask || m.sig.contracts.isCounted || m.sig.contracts.isHere;
-            if ([self allAct:m.body] || isTask) { self.noisy[c.name] = mark; self.noisy[[Seeing any:c.name]] = mark; }
-            else { [c.calls addObjectsFromArray:self.calls]; [all addObject:c]; }
+            Caller *c = [self caller:m of:n.name]; here[c.name] = mark;
+            if (c.isDone) { [self makeNoise:c.name mark:mark]; } else { [all addObject:c]; }
         }
     }
     // what is not written here may do anything
     for (String *s in self.owners.allKeys) {
-        for (String *t in self.owners[s].types) { String *one = [Seeing whole:t selector:s]; if (!here[one]) { self.noisy[one] = mark; self.noisy[[Seeing any:one]] = mark; } }
+        for (String *t in self.owners[s].types) { String *one = [Seeing whole:t selector:s]; if (!here[one]) { [self makeNoise:one mark:mark]; } }
     }
     BOOL more = YES;
     while (more) {
         more = NO;
-        for (Caller *c in all) { if (!c.isDone) { if ([self isNoisy:c]) { c.isDone = YES; self.noisy[c.name] = mark; self.noisy[[Seeing any:c.name]] = mark; more = YES; } } }
+        for (Caller *c in all) { if (!c.isDone) { if ([self isNoisy:c]) { c.isDone = YES; [self makeNoise:c.name mark:mark]; more = YES; } } }
     }
     for (Named *n in written) {
         for (Method *m in n.methods) {
@@ -453,16 +521,13 @@
         }
     }
     // one that gives it on needs one that sees it there
-    more = YES;
+    more = YES; UInteger round = 0;
     while (more) {
         more = NO;
-        for (Seer *w in self.seers) {
-            Param *p = w.method.sig.params[w.at]; MutableArray<String *> *others = [MutableArray array]; [Walk declares:w.method.body into:others];
-            if ([others containsObject:p.name] || ![self sees:p.name of:[self seenIn:p] depth:0 body:w.method.body]) { w.isOut = YES; more = YES; }
-        }
+        for (Seer *w in self.seers) { if (![self isSeer:w.method at:w.at]) { w.isOut = YES; more = YES; } }
         MutableArray<Seer *> *left = [MutableArray array];
-        for (Seer *w in self.seers) { if (!w.isOut) { [left addObject:w]; } }
-        self.seers = left;
+        for (Seer *w in self.seers) { if (!w.isOut) { [left addObject:w]; } else { [self.outs addObject:w]; [self.outsAt addObject:round]; } }
+        self.seers = left; round += 1;
     }
 }
 @end

@@ -275,6 +275,7 @@
         }
         if (isRead) {
             // the others have no body here: what they did is known
+            if (told.at + 1 >= told.rounds.count) { if (told.at >= told.rounds.count || !told.rounds[told.at].isLast) { [p.told differs:@"how often the methods are looked at"]; } return grown; }
             ToldRound *was = told.rounds[told.at]; told.at += 1; if (was.isLast) { return grown; }
             ToldRound *next = told.rounds[told.at]; grown = [Texts known:next]; news = [[Places alloc] init]; for (String *k in next.news) { [news add:k]; } if (!ofLists) { sigs = [Texts selectors:p shapes:shapes grown:grown]; } continue;
         }
@@ -493,7 +494,7 @@
         [lists addObject:new];
     }
     if (any) {
-        Flat *q = [Texts copy:p]; [Texts takeListsOut:q];
+        Flat *q = [Texts copy:p]; q.told = p.told; [Texts takeListsOut:q];
         for (Four m in q.mistakes) { [p.mistakes addObject:m]; }
         if (p.mistakes.count > 0) { return; }
         p.lists = lists;

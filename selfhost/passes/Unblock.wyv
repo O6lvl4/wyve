@@ -23,6 +23,8 @@
 #import "../Answers.wyv"
 #import "../Devices.wyv"
 #import "../Lent.wyv"
+#import "../Storage.wyv"
+#import "../Told.wyv"
 
 typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 
@@ -121,6 +123,11 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// What the blocks ask of protocols and of devices
 @property (strong) Answers *answers;
 @property (strong) MutableArray<String *> *readers;
+/// The method at hand, and what was added for any of them, where somebody writes that down or has it written down
+@property (copy) String *at;
+@property (strong) ToldAdded *told;
+- (void)adds:(Four)what;
+- (void)addAgain;
 + (void)run:(Flat *)p;
 + (BOOL)isBlockType:(String *)t;
 + (void)types:(String *)t into:(MutableArray<String *> *)out;
@@ -321,6 +328,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (void)take:(Flat *)from { if (from.mistakes.count > 0 && ![self failed]) { [self.program.mistakes addObject:from.mistakes[0]]; } }
 - (void)sorted:(String *)type
 {
+    [self adds:(Four){.a = @"sort", .b = type, .c = @"", .d = @""}];
     String *t = [type isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : type; MutableArray<String *> *all = [MutableArray array]; [all addObject:t];
     for (String *s in self.sorts) { if (![s isEqualToString:t]) { [all addObject:s]; } }
     self.sorts = all;
@@ -337,7 +345,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 /// Adds a part of the compiler's own text for an order, once
 - (void)add:(String *)name file:(String *)file type:(String *)type
 {
-    if ([self.orders containsObject:name] || [self failed]) { return; }
+    [self adds:(Four){.a = @"order", .b = name, .c = file, .d = type}]; if ([self.orders containsObject:name] || [self failed]) { return; }
     Flat *new = [[Flat alloc] init]; new.sources = self.program.sources; new.isSmallest = self.program.isSmallest;
     [Templates add:[Templates file:file type:type in:new] to:new]; [self take:new];
     if ([self failed]) { return; }
@@ -628,6 +636,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     else if (to.kind == VarExpr) { call = [Expr call:to.name selector:first]; }
     else { Expr *made = [self expression:to at:spot in:env line:line]; if ([self failed]) { return nil; } call = [Expr send:first to:made]; }
     for (Expr *o in out) { [call.parts addObject:o]; }
+    if (self.at.length > 0) { [self.program.told method:self.at says:[String stringWithFormat:@"takes %@ %@", x, s]]; }
     for (NamePair v in self.versions) { if ([v.first isEqualToString:x] && [v.second isEqualToString:first]) { return call; } }
     [self.versions addObject:(NamePair){.first = x, .second = first}];
     UInteger at = 0; Method *found = nil;
@@ -655,6 +664,8 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         for (Method *m in n.methods) { if (!found && m.sig.isMethod == callee.isMethod && [m.sig.selector isEqualToString:callee.selector]) { found = m; at = i; } }
     }
     if (!found) { [self wrong:[String stringWithFormat:@"`%@` is declared in @interface %@ but never implemented", s, x] line:callee.line]; return nil; }
+    // one that takes a block has its body also where it did not change, and if it does, those who give it one are done anew: see `reach:from:` of `Again`
+    if (self.at.length > 0 && ![Unblock takes:callee]) { [self.program.told reads:[Target of:x sig:callee].key]; }
     Near *inside = [Near none]; Sig *sig = [callee copied]; sig.selector = first; sig.first = first; sig.contracts = [Unblock copy:callee.contracts];
     for (Passed *b in blocks) { Runs *r = [b.runs bare]; for (InReach *k in b.with) { [k args:r.more]; } [inside.all addObject:[InReach named:b.name runs:r]]; }
     [sig.params removeAllObjects];
@@ -670,14 +681,32 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 }
 - (Expr *)unknown:(Number)n
 {
+    [self adds:(Four){.a = @"any", .b = [Numbers nameOf:n], .c = @"", .d = @"", .line = (UInteger)(int)n}];
     Named *any = [self.program interfaceNamed:@"C$any"]; String *s = [String stringWithFormat:@"a%d", (int)n];
     if (!any) { any = [Named called:@"C$any" line:0]; [self.program.interfaces addObject:any]; }
     BOOL isThere = NO; for (Sig *d in any.sigs) { if ([d.selector isEqualToString:s]) { isThere = YES; } }
     if (!isThere) { Sig *d = [Sig named:s line:0]; d.first = s; d.gift = NumberGiven; d.number = n; d.contracts.symbol = [@"wyve_any_" stringByAppendingString:s]; [any.sigs addObject:d]; }
     return [Expr call:@"C$any" selector:s];
 }
+/// What is there once for all: the method at hand has asked for it
+- (void)adds:(Four)what
+{
+    Told *to = self.program.told; if (!to || self.at.length == 0) { return; }
+    [to method:self.at says:[String stringWithFormat:@"%@ %@ %@ %@", what.a, what.b, what.c, what.d]];
+    if (to.isRead) { return; }
+    for (Four x in self.told.all) { if ([x.a isEqualToString:what.a] && [x.b isEqualToString:what.b]) { return; } }
+    [self.told.all addObject:what];
+}
+/// What others had asked for is there before the first method is looked at, in the same order
+- (void)addAgain
+{
+    for (Four x in self.told.all) {
+        if ([x.a isEqualToString:@"order"]) { [self add:x.b file:x.c type:x.d]; } else if ([x.a isEqualToString:@"any"]) { [self unknown:(Number)(int)x.line]; } else if ([x.a isEqualToString:@"home"]) { [self placeFor:x.b]; }
+    }
+}
 - (UInteger)placeFor:(String *)type
 {
+    [self adds:(Four){.a = @"home", .b = type, .c = @"", .d = @""}];
     for (UInteger i = 0; i < self.program.implementations.count; i++) { if ([self.program.implementations[i].name isEqualToString:type]) { return i; } }
     [self.program.interfaces addObject:[Named called:type line:0]]; [self.program.implementations addObject:[Named called:type line:0]]; return self.program.implementations.count - 1;
 }
@@ -992,7 +1021,10 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (void)unused:(Method *)m of:(Named *)n at:(UInteger)at
 {
     Sig *d = m.sig; String *start = [[Unblock stem:d] stringByAppendingString:@"$"]; BOOL declared = NO; Named *i = [self.program interfaceNamed:n.name];
+    Told *to = self.program.told; String *mark = @"";
+    if (to) { mark = [to mark:@"unused" of:n.name sig:d]; self.at = [Target of:n.name sig:d].key; if (to.isRead) { if (![to.facts containsObject:mark]) { return; } } }
     for (NamePair v in self.versions) { if ([v.first isEqualToString:n.name] && [v.second hasPrefix:start]) { return; } }
+    if (to) { if (!to.isRead) { [to.facts addObject:mark]; } }
     if (i) { for (Sig *s in i.sigs) { if (s.isMethod == d.isMethod && [s.selector isEqualToString:d.selector]) { declared = YES; } } }
     if (!declared) { [self wrong:[String stringWithFormat:@"`%@` is not declared in @interface %@", d.selector, n.name] line:d.line]; return; }
     MutableArray<Expr *> *args = [MutableArray array]; Near *env = [Near none];
@@ -1019,16 +1051,17 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Flat *p = self.program; BOOL takes = NO; BOOL works = NO;
     for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { if ([Unblock takes:s]) { takes = YES; } } }
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!takes && !works) { works = [Unblock hasWork:m.body]; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!takes && (!works || p.told)) { if ([p fact:@"has a block" of:n.name sig:m.sig is:[Unblock hasWork:m.body]]) { works = YES; } } } }
     if (!takes && !works) { return; }
     // what is written is there until the end: a version is made from it
     UInteger many = p.implementations.count; MutableArray<Named *> *done = [MutableArray array];
+    if (p.told) { self.told = [p.told nextAdded]; if (p.told.isRead) { [self addAgain]; } }
     for (UInteger at = 0; at < many; at++) {
         Named *n = p.implementations[at]; Named *out = [Named called:n.name line:n.line]; [done addObject:out];
         for (Method *m in n.methods) {
             if ([Unblock takes:m.sig]) { continue; }
             if (!takes) { if (![Unblock hasWork:m.body]) { [out.methods addObject:m]; continue; } }
-            self.count = 0; Near *env = [Near none]; MutableArray<Stmt *> *body = [MutableArray array];
+            self.count = 0; Near *env = [Near none]; MutableArray<Stmt *> *body = [MutableArray array]; if (p.told) { self.at = [Target of:n.name sig:m.sig].key; }
             for (Param *q in m.sig.params) { [env.all addObject:[InReach of:q]]; }
             [Unblock this:n.name of:m.sig into:env];
             [self statements:m.body at:[Site at:at of:n.name first:[Unblock stem:m.sig]] in:env out:body];
@@ -1040,6 +1073,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         Named *n = p.implementations[at];
         for (Method *m in n.methods) { if ([Unblock takes:m.sig]) { [self unused:m of:n at:at]; if ([self failed]) { return; } } }
     }
+    self.at = @"";
     // the versions of what is in the compiler's own text have an implementation of their own
     for (UInteger at = many; at < p.implementations.count; at++) {
         Named *n = p.implementations[at]; Named *out = [Named called:n.name line:n.line]; [done addObject:out];
@@ -1060,6 +1094,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Unblock *u = [[Unblock alloc] init]; u.program = p; u.made = [MutableArray array]; u.versions = [MutableArray array]; u.orders = [MutableArray array]; u.sorts = [MutableArray array];
     u.unknown = [MutableArray array];
-    [u work]; p.sorts = u.sorts;
+    u.at = @""; [u work]; p.sorts = u.sorts;
+    if (u.told) { if (p.told.isRead) { p.sorts = [u.told.sorts mutableCopy]; } else { u.told.sorts = [u.sorts mutableCopy]; } }
 }
 @end

@@ -10,6 +10,8 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Changing.wyv"
+#import "../Storage.wyv"
+#import "../Told.wyv"
 
 /// Where a dictionary is: `path` is its name, `type` its struct, and `rest` what comes after. If it has no name, or has a key, that is what `to` and
 /// `key` are for.
@@ -71,6 +73,8 @@
 @property UInteger count;
 /// The versions of methods that are needed
 @property (strong) MutableArray<HeldMethod *> *wanted;
+/// The method at hand, where somebody writes down what it asks for
+@property (copy) String *at;
 + (void)mapAll:(Flat *)p;
 + (BOOL)isMap:(String *)type;
 + (BOOL)isTexts:(String *)type;
@@ -686,6 +690,7 @@
     String *name = [v name]; BOOL known = NO;
     for (HeldMethod *w in self.wanted) { if (w.isMethod == isMethod && [w.iface isEqualToString:iface] && [[w name] isEqualToString:name]) { known = YES; } }
     if (!known) { [self.wanted addObject:v]; }
+    if (p.told) { [p.told method:self.at says:[String stringWithFormat:@"version %@ %d %@ %@", iface, isMethod, e.selector, name]]; }
     Expr *new = [Ways copied:e parts:e.parts]; new.selector = name;
     return new;
 }
@@ -1114,17 +1119,17 @@
     for (Stmt *s in body) { [self statement:s out:out]; if (p.mistakes.count > 0) { return; } }
     [scope forget:before];
 }
-- (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; }
+- (void)enter:(Sig *)s of:(String *)name { self.count = 0; self.scope = [Holds passed:s to:name]; self.at = self.program.told ? [Target of:name sig:s].key : @""; }
 + (void)mapAll:(Flat *)p
 {
     // where it stays there is no property for it
     BOOL needed = NO;
     for (Four q in p.parts) { if ([Mapped isMap:q.c]) { needed = YES; } }
     for (Named *i in p.implementations) {
-        for (Method *m in i.methods) { if (!needed && [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"#keys"]; }]) { needed = YES; } }
+        for (Method *m in i.methods) { if (!needed || p.told) { if ([p fact:@"goes over keys" of:i.name sig:m.sig is:[Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"#keys"]; }]]) { needed = YES; } } }
     }
     if (!needed) { return; }
-    Mapped *m = [[Mapped alloc] init]; m.program = p; m.wanted = [MutableArray array]; m.changing = [Changing of:p];
+    Mapped *m = [[Mapped alloc] init]; m.program = p; m.at = @""; m.wanted = [MutableArray array]; m.changing = [Changing of:p];
     MutableArray<Method *> *made = [MutableArray array];
     for (Named *i in p.implementations) {
         for (Method *d in i.methods) {
@@ -1141,6 +1146,7 @@
             for (Method *d in i.methods) {
                 Sig *s = d.sig;
                 if (s.isMethod != v.isMethod || ![s.selector isEqualToString:v.selector]) { continue; }
+                if (p.told) { [p.told reads:[Target of:i.name sig:s].key]; }
                 of = i; new = [Method with:[v of:s]]; [m enter:new.sig of:v.iface]; [m statements:d.body out:new.body];
                 if (p.mistakes.count > 0) { return; }
             }

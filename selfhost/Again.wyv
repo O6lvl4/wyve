@@ -1,0 +1,224 @@
+// A program of which a part did not change since the last time. Only the methods that did go through the passes again, with what was written down of the others
+// then: see `Told.wyv`. In the place of the body of each of the others is a `KeptStmt`, which the passes leave alone. Where it is still there at the end, also in
+// what was made of that method on the way, what came out the last time is used.
+//
+// Nothing is followed. If a changed method says something else for the others than it did, if it now has other parameters, or if there is a method that was not
+// there, the answer is no, and then all of it is done as if this was the first time.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Told.wyv"
+#import "Record.wyv"
+#import "Storage.wyv"
+#import "Show.wyv"
+#import "Format.wyv"
+#import "Copies.wyv"
+#import "passes/Unblock.wyv"
+
+@interface Again
+/// Before the first pass
++ (void)start:(Flat *)p;
+/// What the program as a whole has, in lines. Where it is read: all of that is there which was there the last time, and there has to be nothing else
++ (void)whole:(Flat *)p;
++ (void)fours:(Array<Four> *)a named:(String *)n into:(MutableArray<String *> *)out;
++ (MutableArray<String *> *)lines:(Flat *)p;
+/// A pass begins
++ (void)begin:(String *)pass on:(Flat *)p;
++ (BOOL)isKept:(Array<Stmt *> *)body;
+/// Takes the bodies of all but `changed` out. Those that take a block stay: a version of them is made for each who calls them
+/// A method that takes a block is made once more for each block that it is given, by those who call it. If it changes, they have to be done anew as well
++ (void)reach:(Flat *)p from:(MutableArray<String *> *)changed;
++ (void)keep:(Flat *)p but:(Array<String *> *)changed;
+/// The passes asked whether there are functions that were blocks: what was so the last time, as those of the others are not made now
++ (BOOL)was:(BOOL)is on:(Flat *)p;
+/// The types of what the functions that were blocks sort
++ (void)sorts:(Flat *)p;
+/// At the end, where it is written down: what passes made for each method
++ (void)finish:(Flat *)p;
++ (MutableSet<String *> *)madeIn:(Flat *)p told:(Told *)t;
++ (String *)calledBy:(Method *)m of:(MutableSet<String *> *)made;
+/// Puts the bodies of `new` into `old`, which is the whole program as it came out the last time. NO: that cannot be done, and `new.told.why` is why
++ (BOOL)library:(Flat *)new into:(Flat *)old;
++ (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed;
+/// What passes made for this method: which of `made` it calls, as `Wyve$Find int:contains:`, and where it is not plain whose it is, `.int:contains:`
++ (void)calls:(Array<Stmt *> *)body of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out;
++ (void)called:(Expr *)e of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out;
+/// All that is said of a method but its body
++ (String *)outside:(Method *)m;
+@end
+@implementation Again
++ (BOOL)isKept:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) { if (s.kind == KeptStmt || [Again isKept:s.body] || [Again isKept:s.other]) { return YES; } }
+    return NO;
+}
++ (void)start:(Flat *)p
+{
+    if (p.told.isRead) { return; }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) {
+        [p.told.own addObject:[Target of:n.name sig:m.sig].key];
+        // `conform` calls them so, and they are still those of the program
+        if ([n.name isEqualToString:@"Wyve$String"]) { [p.told.own addObject:[Target of:@"WYVString_added" sig:m.sig].key]; }
+    } }
+}
++ (void)fours:(Array<Four> *)a named:(String *)n into:(MutableArray<String *> *)out { for (Four f in a) { [out addObject:[String stringWithFormat:@"%@ %@ %@ %@ %@ %d", n, f.a, f.b, f.c, f.d, f.yes]]; } }
++ (MutableArray<String *> *)lines:(Flat *)p
+{
+    MutableArray<String *> *s = [MutableArray array];
+    for (Named *n in p.structs) { MutableString *one = [MutableString string]; [one appendFormat:@"struct %@", n.name]; for (Field f in n.fields) { [one appendFormat:@" %@:%@:%d", f.name, f.of, (int)f.number]; } [s addObject:[one copy]]; }
+    [Again fours:p.parts named:@"part" into:s]; [Again fours:p.texts named:@"text" into:s]; [Again fours:p.lists named:@"list" into:s]; [Again fours:p.sets named:@"set" into:s]; [Again fours:p.listings named:@"listing" into:s];
+    [Again fours:p.giving named:@"giving" into:s]; [Again fours:p.shared named:@"shared" into:s]; [Again fours:p.readonly named:@"readonly" into:s]; [Again fours:p.asked named:@"asked" into:s]; [Again fours:p.anys named:@"any" into:s]; [Again fours:p.rows named:@"row" into:s];
+    for (Named *n in p.interfaces) { [s addObject:[@"interface " stringByAppendingString:n.name]]; }
+    for (String *x in p.early) { [s addObject:[@"early " stringByAppendingString:x]]; } for (String *x in p.sorts) { [s addObject:[@"sort " stringByAppendingString:x]]; }
+    for (String *x in p.objects) { [s addObject:[@"object " stringByAppendingString:x]]; } for (String *x in p.columnar) { [s addObject:[@"columnar " stringByAppendingString:x]]; }
+    if (p.hasTables) { [s addObject:@"has tables"]; } if (p.ownsStrings) { [s addObject:@"owns strings"]; } if (p.hasLetters) { [s addObject:@"has letters"]; }
+    return s;
+}
++ (void)whole:(Flat *)p
+{
+    Told *t = p.told; MutableArray<String *> *now = [Again lines:p];
+    if (!t.isRead) {
+        // most passes change nothing of it
+        if (t.wholes.count > 0) { ToldWhole *last = t.wholes[t.wholes.count - 1]; BOOL isSame = last.lines.count == now.count; for (UInteger i = 0; isSame && i < now.count; i++) { if (![last.lines[i] isEqualToString:now[i]]) { isSame = NO; } } if (isSame) { [t.wholes addObject:last]; return; } }
+        ToldWhole *new = [[ToldWhole alloc] init]; new.lines = now; new.things = [Copies program:p bodies:NO]; new.things.sorts = [p.sorts mutableCopy]; new.things.written = nil; new.things.answers = nil; [t.wholes addObject:new]; return;
+    }
+    if (t.pass > t.wholes.count) { [t differs:@"how many passes there are"]; return; }
+    ToldWhole *was = t.wholes[t.pass - 1]; BOOL isSame = was.lines.count == now.count; for (UInteger i = 0; isSame && i < now.count; i++) { if (![was.lines[i] isEqualToString:now[i]]) { isSame = NO; } }
+    if (isSame) { return; }
+    MutableSet<String *> *known = [MutableSet set]; for (String *x in was.lines) { [known addObject:x]; }
+    if (t.pass == 1) { [t differs:@"what is declared"]; return; }
+    for (String *x in now) { if (![known containsObject:x]) { [t differs:[@"in the whole program: " stringByAppendingString:x]]; return; } }
+    Flat *c = [Copies program:was.things bodies:NO]; p.structs = c.structs; p.parts = c.parts; p.texts = c.texts; p.lists = c.lists; p.sets = c.sets; p.listings = c.listings; p.giving = c.giving; p.shared = c.shared; p.readonly = c.readonly;
+    p.asked = c.asked; p.anys = c.anys; p.rows = c.rows; p.early = c.early; p.sorts = [was.things.sorts mutableCopy]; p.objects = c.objects; p.columnar = c.columnar; p.hasTables = c.hasTables; p.ownsStrings = c.ownsStrings; p.hasLetters = c.hasLetters;
+    // in the same order, and what is declared of those that are there is as the passes have it now
+    MutableDictionary<String *, Named *> *there = [MutableDictionary dictionary]; for (Named *n in p.interfaces) { there[n.name] = n; }
+    if (there.count != p.interfaces.count) { return; }
+    MutableArray<Named *> *all = [MutableArray array]; for (Named *n in c.interfaces) { Named *own = there[n.name]; if (!own && n.line == UIntegerMax) { [t differs:[@"a type that is gone: " stringByAppendingString:n.name]]; return; } [all addObject:own ? own : n]; } p.interfaces = all;
+}
++ (void)called:(Expr *)e of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out
+{
+    String *x = @""; if (e.kind == CallExpr) { x = [String stringWithFormat:@"%@ %@", e.name, e.selector]; }
+    if (x.length > 0 && [made containsObject:x]) { [out addObject:x]; }
+    else if (e.kind == CallExpr || e.kind == SendExpr) { x = [@"." stringByAppendingString:e.selector]; if ([made containsObject:x]) { [out addObject:x]; } }
+    for (Expr *a in e.parts) { [Again called:a of:made into:out]; }
+}
++ (void)calls:(Array<Stmt *> *)body of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out
+{
+    for (Stmt *s in body) { for (Expr *e in s.exprs) { [Again called:e of:made into:out]; } [Again calls:s.body of:made into:out]; [Again calls:s.other of:made into:out]; }
+}
++ (void)begin:(String *)pass on:(Flat *)p
+{
+    Told *t = p.told; t.pass += 1;
+    // the library is the last that joins, and nothing else has changed since
+    if (!t.hasOtherLibrary) { [Again whole:p]; } if (!t.isRead) { return; }
+    if ([pass isEqualToString:@"with_prelude"]) { t.declared = p.interfaces.count; }
+    [t.changed removeAllObjects]; UInteger at = 0;
+    for (Named *n in p.implementations) {
+        at += 1;
+        for (Method *m in n.methods) { if (![Again isKept:m.body]) { String *key = [Target of:n.name sig:m.sig].key; [t.changed addObject:key]; if (!t.hasOtherLibrary || at <= p.mine) { [t.looked addObject:key]; } } }
+    }
+}
++ (void)reach:(Flat *)p from:(MutableArray<String *> *)changed
+{
+    MutableSet<String *> *all = [MutableSet set]; for (String *k in changed) { [all addObject:k]; } MutableArray<String *> *names = [MutableArray array];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Unblock takes:m.sig] && [all containsObject:[Target of:n.name sig:m.sig].key]) { [names addObject:[m.sig.selector componentsSeparatedByString:@":"][0]]; } } }
+    for (UInteger k = 0; k < names.count; k++) {
+        String *name = names[k]; String *inBlock = [Format hexadecimal:name];
+        for (Named *n in p.implementations) {
+            for (Method *m in n.methods) {
+                String *key = [Target of:n.name sig:m.sig].key; if ([all containsObject:key]) { continue; }
+                @autoreleasepool {
+                    Writer *w = [[Writer alloc] init]; [w wholeStatements:m.body]; String *text = [w written];
+                    if ([text containsString:name] || [text containsString:inBlock]) { [all addObject:key]; [changed addObject:key]; if ([Unblock takes:m.sig]) { [names addObject:[m.sig.selector componentsSeparatedByString:@":"][0]]; } }
+                }
+            }
+        }
+    }
+}
++ (void)keep:(Flat *)p but:(Array<String *> *)changed
+{
+    MutableSet<String *> *all = [MutableSet set]; for (String *k in changed) { [all addObject:k]; }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            if ([Unblock takes:m.sig] || [all containsObject:[Target of:n.name sig:m.sig].key]) { continue; }
+            m.body = [MutableArray array]; [m.body addObject:[Stmt make:KeptStmt name:@"" line:m.sig.line]];
+        }
+    }
+}
++ (BOOL)was:(BOOL)is on:(Flat *)p
+{
+    Told *t = p.told; if (!t.isRead) { if (is) { [t.facts addObject:@"there were blocks"]; } return is; }
+    return [t.facts containsObject:@"there were blocks"];
+}
++ (void)sorts:(Flat *)p
+{
+    Told *t = p.told; ToldAdded *all = [t nextAdded]; if (!t.isRead) { all.sorts = [p.sorts mutableCopy]; return; }
+    for (String *s in p.sorts) { if (![all.sorts containsObject:s]) { [t differs:@"the types that are sorted"]; } }
+    p.sorts = [all.sorts mutableCopy];
+}
++ (String *)outside:(Method *)m
+{
+    Sig *g = m.sig; MutableString *s = [MutableString string]; [s appendFormat:@"%@ %d %d %@ %@ %@ %zu", g.selector, (int)g.gift, (int)g.number, g.how, g.of, g.first, g.line];
+    for (Param *q in g.params) { [s appendFormat:@" %@:%@:%d:%d:%d:%d:%d", q.name, q.typeName, (int)q.number, q.isPointer, q.isConst, q.noalias, q.isLent]; }
+    return [s copy];
+}
++ (MutableSet<String *> *)madeIn:(Flat *)p told:(Told *)t
+{
+    MutableSet<String *> *made = [MutableSet set]; UInteger at = 0;
+    // what joins at the end has been compared as a whole
+    for (Named *n in p.implementations) {
+        at += 1; if (at > p.mine) { break; }
+        for (Method *m in n.methods) { if (![t.own containsObject:[Target of:n.name sig:m.sig].key]) { [made addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; [made addObject:[@"." stringByAppendingString:m.sig.selector]]; } }
+    }
+    return made;
+}
++ (String *)calledBy:(Method *)m of:(MutableSet<String *> *)made
+{
+    MutableSet<String *> *all = [MutableSet set]; [Again calls:m.body of:made into:all]; MutableArray<String *> *names = [MutableArray array]; for (String *x in all.allObjects) { [names addObject:x]; }
+    [names sortUsingSelector:@selector(compare:)]; return [names componentsJoinedByString:@", "];
+}
++ (void)finish:(Flat *)p
+{
+    Told *t = p.told; if (t.isRead) { return; } MutableSet<String *> *made = [Again madeIn:p told:t];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { String *all = [Again calledBy:m of:made]; if (all.length > 0) { t.made[[Target of:n.name sig:m.sig].key] = all; } } }
+}
+/// What comes after the program's own is that of `new`. NO: the library declares something else in an interface that was there before it
++ (BOOL)library:(Flat *)new into:(Flat *)old
+{
+    UInteger n = new.told.declared; if (old.mine != new.mine || old.interfaces.count < n || new.interfaces.count < n) { return NO; }
+    for (UInteger i = 0; i < n; i++) {
+        Named *a = old.interfaces[i]; Named *b = new.interfaces[i]; if (![a.name isEqualToString:b.name]) { return NO; }
+        if (![@[@"Wyve$Rooms", @"Wyve$Lists", @"Wyve$Sort"] containsObject:a.name]) { continue; }
+        if (a.sigs.count != b.sigs.count) { return NO; } for (UInteger k = 0; k < a.sigs.count; k++) { if (![a.sigs[k].selector isEqualToString:b.sigs[k].selector]) { return NO; } } old.interfaces[i] = b;
+    }
+    while (old.interfaces.count > n) { [old.interfaces removeLastObject]; } for (UInteger i = n; i < new.interfaces.count; i++) { [old.interfaces addObject:new.interfaces[i]]; }
+    while (old.implementations.count > old.mine) { [old.implementations removeLastObject]; } for (UInteger i = new.mine; i < new.implementations.count; i++) { [old.implementations addObject:new.implementations[i]]; }
+    return YES;
+}
++ (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed
+{
+    Told *t = new.told; if (new.mistakes.count > 0) { [t differs:@"a mistake"]; }
+    for (String *k in changed) { if ([was.bodies containsObject:k]) { [t differs:[@"who looked at the body of " stringByAppendingString:k]]; } }
+    if (t.isOther) { return NO; }
+    if (![t saysAs:was]) { return NO; }
+    MutableDictionary<String *, Method *> *all = [MutableDictionary dictionary]; MutableSet<String *> *done = [MutableSet set];
+    MutableSet<String *> *made = [Again madeIn:old told:was]; MutableSet<String *> *calls = [MutableSet set]; for (String *k in was.made.allKeys) { [calls addObject:k]; }
+    for (Named *n in old.implementations) { for (Method *m in n.methods) { String *key = [Target of:n.name sig:m.sig].key; if (all[key]) { [t differs:[@"two methods called " stringByAppendingString:key]]; return NO; } all[key] = m; } }
+    UInteger at = 0; if (![Again library:new into:old]) { [t differs:@"the parts of the library"]; return NO; }
+    for (Named *n in new.implementations) {
+        at += 1; if (at > new.mine) { break; }
+        for (Method *m in n.methods) {
+            if ([Again isKept:m.body]) { continue; }
+            String *key = [Target of:n.name sig:m.sig].key; Method *then = all[key]; if (!then) { [t differs:[@"there is a new " stringByAppendingString:key]]; return NO; }
+            if (![[Again outside:m] isEqualToString:[Again outside:then]]) { [t differs:[String stringWithFormat:@"what is declared of %@: %@, and it was %@", key, [Again outside:m], [Again outside:then]]]; return NO; }
+            String *now = [Again calledBy:m of:made]; String *before = [calls containsObject:key] ? was.made[key] : @"";
+            if (![now isEqualToString:before]) { [t differs:[String stringWithFormat:@"what passes made for %@: %@, and it was %@", key, now, before]]; return NO; }
+            [done addObject:key]; then.body = m.body;
+
+        }
+    }
+    for (String *k in changed) { if (all[k] && ![done containsObject:k]) { [t differs:[@"nothing came out of " stringByAppendingString:k]]; return NO; } }
+    return YES;
+}
+@end
