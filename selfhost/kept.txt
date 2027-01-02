@@ -15747,9 +15747,7 @@ error: this is there already: `await` is for what an `async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
-//////// aimed-waits.txt 12 3
-unsupported: `await` after `?`, where it may not be needed: use `if`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 12 0
 //////// aimed-waits.txt 13 0
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
