@@ -1,16 +1,17 @@
-#include "w.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
+#include "each.h"
+#define L 4096
 static double T(){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
-#define L 2048
-static uint8_t b[L*1024+64]; static unsigned s=7; static unsigned any(){s=s*1664525u+1013904223u;return s>>7;}
-static void fill(size_t n,int kind,int l){ // random lengths, or all alike, or random bytes
-  for(int j=0;j<L;j++){P q=b+j*n;uint8_t*p=(uint8_t*)q;size_t i=0;while(i<n){int d=kind==0?1+any()%6:kind==1?l:kind==2?1+any()%12:7+any()%3;for(int k=0;k<d&&i<n;k++)p[i++]=48+any()%10;if(i<n)p[i++]=44;}}}
-int64_t Race_sumOf_count_(P,size_t); volatile int64_t S;
-int main(){ for(int j=0;j<2000000;j++){size_t n=any()%90;uint8_t x[96];int q=any()%3;for(size_t i=0;i<n;i++)x[i]=any()%(q==0?4:12)==0?44:q==2?any():48+any()%10; if(c_sum(x,n)!=whole(x,n)){printf("WRONG %zu\n",n);return 1;}}
- size_t ns[]={12,25,60,200,1000}; const char*kn[]={"1-6","alike4","1-12","7-9","alike2"};
- for(int z=0;z<5;z++)for(int k=0;k<5;k++){size_t n=ns[z];double m[4],tot[4][41];int64_t(*f[4])(P,size_t)={c_sum,jump,whole,Race_sumOf_count_};
-  for(int r=0;r<41;r++){fill(n,k==4?1:k,k==4?2:4);for(int a=0;a<4;a++){int g=(a+r)%4;double t=T();for(int j=0;j<L;j++)S+=f[g](b+j*n,n);tot[g][r]=T()-t;}}
-  for(int g=0;g<4;g++){for(int i=1;i<41;i++)for(int j=i;j>0&&tot[g][j]<tot[g][j-1];j--){double x=tot[g][j];tot[g][j]=tot[g][j-1];tot[g][j-1]=x;}m[g]=tot[g][20]/L;}
-  printf("row %zu/%s c %.1f jump %.2f whole %.2f wyve %.2f\n",n,kn[k],m[0],m[1]/m[0],m[2]/m[0],m[3]/m[0]);}}
+#define D(f,t,lo,hi) void c_##f(const t*,const t*,t*,uint64_t); t c_##f##_chain(const t*,const t*,uint64_t); void Numbers_##f##_and_into_count_(const t*,const t*,t*,uint64_t); t Numbers_##f##Chain_and_count_(const t*,const t*,uint64_t);
+EACH_NUMBER(D)
+volatile double S; static uint64_t s=88172645463325252u; static double rnd(){s^=s<<13;s^=s>>7;s^=s<<17;return (s>>11)*0x1p-53;}
+static int by(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return x<y?-1:x>y;}
+#define G(f,t,lo,hi) {static t a[L],b[L],o[L];double m[4][25];for(int r=0;r<25;r++){for(int i=0;i<L;i++){a[i]=lo+((hi)-(lo))*rnd();b[i]=6*rnd()-3;}double q=T();\
+ q=T();S=c_##f##_chain(a,b,L);m[0][r]=T()-q;q=T();S=Numbers_##f##Chain_and_count_(a,b,L);m[1][r]=T()-q;q=T();c_##f(a,b,o,L);S=o[9];m[2][r]=T()-q;q=T();Numbers_##f##_and_into_count_(a,b,o,L);S=o[9];m[3][r]=T()-q;}\
+ for(int k=0;k<4;k++)qsort(m[k],25,8,by);printf("num " #f " %.3f %.3f %.2f %.2f\n",m[1][12]/m[0][12],m[3][12]/m[2][12],m[1][12]/L,m[3][12]/L);}
+static int kind; static double ax(void){double r=rnd();return kind==0?200*r-100:kind==1?(double)(int)(r*1000):kind==2?r*3-1.5:kind==3?r*1e9:r*360*3-360;} static double ay(void){double r=rnd();return kind==0?6*r-3:kind==1?(double)(1+(int)(r*12)):kind==2?r*50+1:kind==3?r+0.5:360;}
+int main(){ static const char*n[]={"race","whole","below","large","angle"}; static double a[L],b[L],o[L]; for(kind=0;kind<5;kind++){double m[4][41];for(int r=0;r<41;r++){for(int i=0;i<L;i++){a[i]=ax();b[i]=ay();}double q=T();q=T();S=c_fmod_chain(a,b,L);m[0][r]=T()-q;q=T();S=Numbers_fmodChain_and_count_(a,b,L);m[1][r]=T()-q;q=T();c_fmod(a,b,o,L);S=o[9];m[2][r]=T()-q;q=T();Numbers_fmod_and_into_count_(a,b,o,L);S=o[9];m[3][r]=T()-q;}for(int k=0;k<4;k++)qsort(m[k],41,8,by);printf("num %s %.3f %.3f %.2f %.2f\n",n[kind],m[1][20]/m[0][20],m[3][20]/m[2][20],m[1][20]/L,m[3][20]/L);}}
