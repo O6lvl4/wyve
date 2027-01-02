@@ -1,0 +1,34 @@
+# what stays the same in a format: nothing, one byte, a few, and many, which are copied at once
+== run 0 a.wyv
+int main(void)
+{
+    String *s = @"é"; String *none = @""; int n = -5;
+    Log(@"[%@] [%@]", [String stringWithFormat:@""], [String stringWithFormat:@"only text"]); Log(@"[%@] [%@]", [String stringWithFormat:@"a"], [String stringWithFormat:@"%%"]);
+    Log(@"[%@]", [String stringWithFormat:@"%@", none]); Log(@"[%@]", [String stringWithFormat:@"1%@22%@333%@4444%@55555", s, none, s, none]);
+    Log(@"%@", [String stringWithFormat:@"日本語%@日本%d日%%%@👨‍👩‍👧", s, n, s]); Log(@"%@", [String stringWithFormat:@"%%%%%%%@%%%%", s]);
+    Log(@"%@", [String stringWithFormat:@"\"quoted\" \\ back\\slash\ttab\nline %d|\"", n]); Log(@"%@", [String stringWithFormat:@"%5d and then %-5d|%05.1f is it", n, n, 2.5]);
+    Log(@"%zu %@", [String stringWithFormat:@"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%d", n].length, [[String stringWithFormat:@"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%d", n] substringFromIndex:298]);
+    Log(@"%@", [String stringWithFormat:@"%c is it, and %c%c", 'a', 'b', 'c']); Log(@"%@", [String stringWithFormat:@"at += [x put:@\"%@\" to:text];", s]);
+    MutableString *m = [MutableString string]; for (int i = 0; i < 3; i++) { [m appendFormat:@"{\"key%d\": \"%@\"}\n", i, s]; [m appendFormat:@"ab%d", i]; [m appendFormat:@"no value\n"]; } Log(@"%@%zu", m, m.length);
+    return 0;
+}
+-- gives
+[] [only text]
+[a] [%]
+[]
+[1é22333é444455555]
+日本語é日本-5日%é👨‍👩‍👧
+%%%é%%
+"quoted" \ back\slash	tab
+line -5|"
+   -5 and then -5   |002.5 is it
+302 xx-5
+a is it, and bc
+at += [x put:@"é" to:text];
+{"key0": "é"}
+ab0no value
+{"key1": "é"}
+ab1no value
+{"key2": "é"}
+ab2no value
+81
