@@ -1,7 +1,7 @@
 # What is in the IR and in the object file, and what several files make together
-== `__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result
+== `__builtin_unpredictable` and `__builtin_expect` reach the jump, or the choice where both sides can be worked out, and change no result
 >> of.sh
-of() { sed -n "/^define[^@]*@Hints_$1[A-Za-z0-9_]*(/,/^}/p" h.ll | grep '^  br i1' | grep -oE '(!unpredictable !\{\}|i32 1, i32 2000\}|i32 2000, i32 1\})$' | sed "s/^/$1: /"; }
+of() { sed -n "/^define[^@]*@Hints_$1[A-Za-z0-9_]*(/,/^}/p" h.ll | grep -E '^  (br|%[^ ]* = select) i1' | grep -oE '(!unpredictable !\{\}|i32 1, i32 2000\}|i32 2000, i32 1\})$' | sed "s/^/$1: /"; }
 # a loop may be written more than once, and then each copy has to say it: the jumps on `== 3` that do not
 bare() { sed -n "/^define[^@]*@Hints_$1[A-Za-z0-9_]*(/,/^}/p" h.ll | awk '/ = icmp (eq|ne) i32 .*, 3$/ { split($1, a, "."); on["%." a[2] "."] = 1; seen++ } /^  br i1/ { split($3, b, "."); if (("%." b[2] ".") in on && !/branch_weights/) print "bare:", $0 } END { if (!seen) print "no question" }'; }
 $ wyvec run "$REPO/tests/hints.wyv"; WYVE_OWN=1 wyvec oracle "$REPO/tests/hints.wyv" > said || cat said; wyvec build "$REPO/tests/hints.wyv" -o h.ll; . ./of.sh; for f in picked seldom mostly both number; do of $f | uniq; done; of both | grep -c .; bare seldom; bare mostly
@@ -17,6 +17,11 @@ number: !unpredictable !{}
 4
 $ # LLVM takes the words for what they are, or it would drop them without one
 > clang -O2 -Wno-override-module -S -emit-llvm -o - h.ll > o.ll; for w in '!unpredictable' '"branch_weights"'; do grep -qF "$w" o.ll || echo "no $w"; done
+$ # which polynomial is the sine is no jump, in one call after the other and in any program
+> printf '@interface S\n+ (double)a:(double)x;\n+ (float)b:(float)x;\n@end\n@implementation S\n+ (double)a:(double)x { return sin(x) + cos(x); }\n+ (float)b:(float)x { return sin(x); }\n@end\n' > s.wyv; wyvec build s.wyv -o s.ll; for f in sinOf turned turnf; do echo "$f $(sed -n "/^define.*Math_${f}_/,/^}/p" s.ll | grep -c 'select i1.*!unpredictable') $(sed -n "/^define.*Math_${f}_/,/^}/p" s.ll | grep -c 'br i1.*!unpredictable')"; done
+sinOf 1 0
+turned 1 0
+turnf 5 0
 == nobody calls the methods of a program from outside, so none that is put in place is kept. Those of a library stay
 >> a.wyv
 @interface Work : Object
