@@ -165,7 +165,7 @@
         for (Sig *s in i.sigs) {
             if (!s.isMethod) { continue; }
             if (!s.contracts.isTask) { [t.others addObject:(Four){.a = i.name, .b = s.selector}]; continue; }
-            if (![t isObject:i.name]) { [p unsupported:[String stringWithFormat:@"`@async` over a method with `-` of a struct, as `- %@`,", s.selector] line:s.line]; return; }
+            if (![t isObject:i.name]) { [p unsupported:[String stringWithFormat:@"an `async` method with `-` of a struct, as `- %@`,", s.selector] line:s.line]; return; }
             [t.tasks addObject:(Four){.a = i.name, .b = s.selector}];
         }
     }

@@ -1519,7 +1519,7 @@ The values can be structs, too, `@property (strong) MutableDictionary<String *, 
 The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
 takes the place of one that goes.
 
-Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and objects in an array or a struct that an `@async` method gives.
+Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and objects in an array or a struct that an `async` method gives.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -2119,12 +2119,11 @@ first loop that needs them and wait for the next one. With `--bare` it is a plai
 
 ```objc
 @interface Network
-@async
-+ (User)userFor:(int)number;
++ (User)userFor:(int)number async;
 @end
 
 @implementation Network
-+ (User)userFor:(int)number
++ (User)userFor:(int)number async
 {
     await [Async sleepForTimeInterval:0.1];
     return (User){number};
@@ -2151,12 +2150,12 @@ for (Async<User> *user in users) { Log(@"%d", (await user).id); }        // in t
 
 Such an array has `addObject:`, `count`, `await users[i]` and the loop. It stays in the scope in which it was made.
 
-`@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
+`async` stands behind a method, at its declaration and at its body. The line `@async` over the declaration alone is read, too, as up to 0.9.4. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
 which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
 
 - **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
   that nobody waits for is an error, and it cannot be returned.
-- Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
+- Only an `async` method and `main` can start something and wait. While `main` waits, the others go on.
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
   in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
@@ -2164,7 +2163,7 @@ All of it runs on one thread, so between two `await`s nothing else changes what 
 they have as well. What was read before the `await` may no longer be so after it:
 
 ```objc
-- (void)pay:(int)price
+- (void)pay:(int)price async
 {
     int had = self.money;
     await [Async sleepForTimeInterval:0.1];      // another `pay:` takes money meanwhile
@@ -2179,7 +2178,7 @@ Read it after the `await`, and change it without another one in between:
     self.money -= price;
 ```
 
-For work on many cores there are [parallel loops](#parallel-loops), which an `@async` method can use.
+For work on many cores there are [parallel loops](#parallel-loops), which an `async` method can use.
 
 A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
@@ -2189,8 +2188,7 @@ An object can have such methods itself, and the task holds it meanwhile:
 
 ```objc
 @interface Store : Object
-@async
-- (int)load:(int)k;
+- (int)load:(int)k async;
 @end
 …
 int n = await [store load:3];
@@ -2253,7 +2251,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
-| `@async` | method with `+`, or with `-` of an object | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
+| `async` behind it, or `@async` | method with `+`, or with `-` of an object | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The

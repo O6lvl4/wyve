@@ -132,5 +132,5 @@ error: this gives an `Async<Array<int> *> *`, and not an `Async<int> *`
 @end
 int main(void) { return 0; }
 -- gives
-unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
   --> @/a.wyv:3
