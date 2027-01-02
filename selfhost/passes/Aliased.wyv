@@ -12,36 +12,39 @@
 + (void)run:(Flat *)p;
 /// Can the variable of `s` be another name for `y` in what follows it?
 + (BOOL)fits:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope readers:(Array<String *> *)readers;
-+ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers;
-/// Does a method get `x` that may change it? Not those of `readers`
-+ (BOOL)does:(Expr *)e pass:(String *)x but:(Array<String *> *)readers;
-+ (BOOL)passes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers;
++ (BOOL)reads:(String *)x beside:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers;
+/// Does a method get `x` that may change it? Not those of `readers`, but these too where they get `y` as well, the other name for it: what they add to that would not be in `x`
++ (BOOL)does:(Expr *)e pass:(String *)x beside:(String *)y but:(Array<String *> *)readers;
++ (BOOL)passes:(String *)x beside:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers;
 + (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope readers:(Array<String *> *)readers out:(MutableArray<Stmt *> *)out;
 @end
 @implementation Aliased
-+ (BOOL)does:(Expr *)e pass:(String *)x but:(Array<String *> *)readers
++ (BOOL)does:(Expr *)e pass:(String *)x beside:(String *)y but:(Array<String *> *)readers
 {
     BOOL isCall = e.kind == CallExpr || e.kind == SendExpr; UInteger first = e.kind == SendExpr ? 1 : 0;
     for (UInteger i = 0; i < e.parts.count; i++) {
-        if (isCall && i >= first && [e.parts[i] isName:x]) { if (![readers containsObject:[String stringWithFormat:@"%@#%lu", e.selector, i - first]]) { return YES; } }
-        if ([Aliased does:e.parts[i] pass:x but:readers]) { return YES; }
+        if (isCall && i >= first && [e.parts[i] isName:x]) {
+            for (UInteger k = first; k < e.parts.count; k++) { if ([e.parts[k] isName:y]) { return YES; } }
+            if (![readers containsObject:[String stringWithFormat:@"%@#%lu", e.selector, i - first]]) { return YES; }
+        }
+        if ([Aliased does:e.parts[i] pass:x beside:y but:readers]) { return YES; }
     }
     return NO;
 }
-+ (BOOL)passes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers
++ (BOOL)passes:(String *)x beside:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers
 {
     for (UInteger k = from; k < body.count; k++) {
         Stmt *s = body[k];
-        for (Expr *e in s.exprs) { if ([Aliased does:e pass:x but:readers]) { return YES; } }
-        if ([Aliased passes:x in:s.body from:0 but:readers]) { return YES; }
-        if ([Aliased passes:x in:s.other from:0 but:readers]) { return YES; }
+        for (Expr *e in s.exprs) { if ([Aliased does:e pass:x beside:y but:readers]) { return YES; } }
+        if ([Aliased passes:x beside:y in:s.body from:0 but:readers]) { return YES; }
+        if ([Aliased passes:x beside:y in:s.other from:0 but:readers]) { return YES; }
     }
     return NO;
 }
 /// Is `x`, which is declared as an `Array`, only read in these? Then it can be one that changes.
-+ (BOOL)reads:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers
++ (BOOL)reads:(String *)x beside:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers
 {
-    if ([Aliased passes:x in:body from:from but:readers]) { return NO; }
+    if ([Aliased passes:x beside:y in:body from:from but:readers]) { return NO; }
     BOOL changes = [Bodies any:body from:from is:^BOOL(Expr *e) {
         if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
         if (e.kind == SendExpr || ![e.name isEqualToString:x]) { return NO; }
@@ -67,11 +70,11 @@
     if (taken) { return NO; }
     if ([Bodies any:body from:from is:^BOOL(Expr *e) { return e.kind == BlockExpr && ([Bodies block:e says:x] || [Bodies block:e says:y]); }]) { return NO; }
     // a dictionary does not say in its type whether it changes
-    if (isKeyed) { return [a isEqualToString:b] && ([s.type hasPrefix:@"dictionary "] || [Aliased reads:x in:body from:from but:readers]); }
+    if (isKeyed) { return [a isEqualToString:b] && ([s.type hasPrefix:@"dictionary "] || [Aliased reads:x beside:y in:body from:from but:readers]); }
     BOOL aGrows = [a hasPrefix:@"[+"]; BOOL bGrows = [b hasPrefix:@"[+"];
     if (bGrows && !aGrows) { return NO; }
     if (![[a substringFromIndex:aGrows ? 2 : 1] isEqualToString:[b substringFromIndex:bGrows ? 2 : 1]]) { return NO; }
-    return aGrows == bGrows || [Aliased reads:x in:body from:from but:readers];
+    return aGrows == bGrows || [Aliased reads:x beside:y in:body from:from but:readers];
 }
 + (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope readers:(Array<String *> *)readers out:(MutableArray<Stmt *> *)out
 {
