@@ -155,6 +155,24 @@ jobs:
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: build/wyvec exe selfhost/scripts/kept.wyv -o kept && ./kept build/wyvec ${{ matrix.part }}
 
+  # What a build uses again from the one before is what it would make now: each program is changed a little, again and again, other ones in each run.
+  edits:
+    needs: [asked, itself]
+    if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
+    name: edits ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wyve-bin
+      - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/edits.wyv -o edits && ./edits bin/wyvec ${{ matrix.part }} 4 ${{ github.run_number }}
+
   # The compiler in Wyve, built by the release before, by itself, and by that: the last two have to be the same. All other jobs test this one.
   itself:
     needs: asked
