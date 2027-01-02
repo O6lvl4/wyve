@@ -1,0 +1,95 @@
+// The program as it was when all of it was made the last time, in a file of the cache: how each method was written, what the passes learnt and declared, and what the check
+// made of each. If since then only what methods do has changed, those methods alone go through the passes and the check again, see `Again.wyv`. Every time the program is
+// held against that one time, and not against the last small change, so nothing is added up. As soon as anything else is different, all of it is made anew, and written down.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Told.wyv"
+#import "Storage.wyv"
+#import "Copies.wyv"
+#import "Chain.wyv"
+#import "Again.wyv"
+#import "Record.wyv"
+#import "Overall.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+#import "passes/Unblock.wyv"
+
+@interface Rebuilt : Object
+/// The file, and what it has to begin with: this `wyvec`, where, and how it was called
+@property (copy) String *place;
+@property (copy) String *asked;
+/// For who measures
+@property BOOL isTimed;
+@property double began;
++ (Rebuilt *)at:(String *)place asked:(String *)asked;
+/// Between two parts of the file
++ (String *)cut;
+/// Between two methods
++ (String *)next;
+/// How the program is written: what is declared, and then each method with its name in front
++ (String *)written:(Flat *)p;
+/// The checked program, all of it or only what changed
+- (Overall *)check:(Flat *)p;
+/// `nil`: all of it has to be made
+- (Overall *)again:(Flat *)p written:(String *)now;
+- (Overall *)anew:(Flat *)p written:(String *)now;
+- (void)lap:(String *)what;
+@end
+@implementation Rebuilt
++ (Rebuilt *)at:(String *)place asked:(String *)asked { Rebuilt *r = [[Rebuilt alloc] init]; r.place = place; r.asked = asked; r.isTimed = [[Host setting:@"WYVE_AGAIN"] isEqualToString:@"time"]; r.began = ProcessInfo.systemUptime; return r; }
++ (String *)cut { return @"\n==== part\n"; }
++ (String *)next { return @"\n== method\n"; }
+- (void)lap:(String *)what { double t = ProcessInfo.systemUptime; if (self.isTimed) { [Host tell:[String stringWithFormat:@"again: %.1f ms %@\n", (t - self.began) * 1000, what]]; } self.began = t; }
++ (String *)written:(Flat *)p
+{
+    Writer *w = [[Writer alloc] init]; [w declarations:p]; MutableString *all = [MutableString string]; [all appendString:[w written]];
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) { @autoreleasepool { Writer *b = [[Writer alloc] init]; [b text:[Target of:n.name sig:m.sig].key]; [b wholeStatements:m.body]; [all appendString:[Rebuilt next]]; [all appendString:[b written]]; } }
+    }
+    return [all copy];
+}
+- (Overall *)check:(Flat *)p
+{
+    String *now = [Rebuilt written:p]; [self lap:@"how it is written"]; Flat *copy = [Copies program:p bodies:YES]; [self lap:@"a copy"];
+    Overall *o = [self again:p written:now]; if (o) { return o; }
+    return [self anew:copy written:now];
+}
+- (Overall *)again:(Flat *)p written:(String *)now
+{
+    Result<String *> *all = [String stringWithContentsOfFile:self.place]; if (!all.ok) { return nil; }
+    Array<String *> *parts = [all.value componentsSeparatedByString:[Rebuilt cut]]; if (parts.count != 5) { return nil; }
+    // the name is only a hash
+    if (![parts[0] isEqualToString:self.asked]) { return nil; }
+    Array<String *> *a = [now componentsSeparatedByString:[Rebuilt next]]; Array<String *> *b = [parts[1] componentsSeparatedByString:[Rebuilt next]]; if (a.count != b.count) { [self lap:@"another number of methods"]; return nil; }
+    if (![a[0] isEqualToString:b[0]]) { [self lap:@"what is declared is different"]; return nil; }
+    MutableArray<String *> *changed = [MutableArray array];
+    for (UInteger i = 1; i < a.count; i++) {
+        if ([a[i] isEqualToString:b[i]]) { continue; }
+        UInteger x = 0; while (x < a[i].length && a[i][x] != '\n') { x += 1; } UInteger y = 0; while (y < b[i].length && b[i][y] != '\n') { y += 1; }
+        String *name = [a[i] substringToIndex:x]; if (![name isEqualToString:[b[i] substringToIndex:y]]) { [self lap:@"other methods"]; return nil; }
+        [changed addObject:name];
+    }
+    [self lap:[String stringWithFormat:@"%zu methods changed", changed.count]]; if (changed.count > 40) { return nil; }
+    Reading *told = [[Reading alloc] init]; [told take:parts[2]]; Told *was = [told told]; Reading *declared = [[Reading alloc] init]; [declared take:parts[3]]; Flat *old = [declared declarations]; [self lap:@"read back"];
+    [Again keep:p but:changed]; p.told = [was toRead]; @autoreleasepool { [Chain allPassesOn:p]; } [self lap:@"the passes"];
+    if (![Again put:p into:old told:was changed:changed]) { [self lap:p.told.why]; return nil; }
+    old.later = [p.later mutableCopy]; old.sources = p.sources; ToldChecks *checks = [[ToldChecks alloc] init]; checks.isRead = YES;
+    for (String *x in [parts[4] componentsSeparatedByString:[Rebuilt next]]) { UInteger k = 0; while (k < x.length && x[k] != '\n') { k += 1; } if (k < x.length) { checks.texts[[x substringToIndex:k]] = [x substringFromIndex:k + 1]; } }
+    old.checks = checks; [self lap:@"put together"]; Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:old]; } [self lap:@"the check"];
+    if ([o failed] || checks.isMissing) { [self lap:@"the check says no"]; return nil; }
+    return o;
+}
+- (Overall *)anew:(Flat *)p written:(String *)now
+{
+    p.told = [[Told alloc] init]; Told *told = p.told; @autoreleasepool { [Chain allPassesOn:p]; } p.told = nil; [self lap:@"all passes"]; Writer *d = [[Writer alloc] init]; if (p.mistakes.count == 0) { [d declarations:p]; }
+    ToldChecks *checks = [[ToldChecks alloc] init]; p.checks = checks; Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:p]; } [self lap:@"all of the check"];
+    if ([o failed] || checks.isMissing) { return o; }
+    Writer *t = [[Writer alloc] init]; [t told:told]; MutableString *all = [MutableString string]; [all appendString:self.asked]; [all appendString:[Rebuilt cut]]; [all appendString:now]; [all appendString:[Rebuilt cut]]; [all appendString:[t written]]; [all appendString:[Rebuilt cut]]; [all appendString:[d written]]; [all appendString:[Rebuilt cut]];
+    BOOL isFirst = YES; for (String *k in checks.texts.allKeys) { if (!isFirst) { [all appendString:[Rebuilt next]]; } isFirst = NO; [all appendString:k]; [all appendString:@"\n"]; [all appendString:checks.texts[k]]; }
+    // whole or not at all
+    String *part = [self.place stringByAppendingFormat:@".%llu.tmp", (UInt64)(ProcessInfo.systemUptime * 1000000.0)]; if ([all writeToFile:part]) { [Shell run:[String stringWithFormat:@"mv -f %@ %@", [Shell quoted:part], [Shell quoted:self.place]]]; } [self lap:@"written down"]; return o;
+}
+@end

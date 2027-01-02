@@ -4,6 +4,7 @@
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
+#import "Told.wyv"
 #import "Join.wyv"
 #import "Typed.wyv"
 #import "Context.wyv"
@@ -50,6 +51,11 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 /// What is declared and has no body here: what the system does, and what is written in C
 - (void)outside;
 - (Definition *)define:(Method *)m of:(Named *)n;
+/// The same, or what was made of it the last time: what a method is checked to be goes by what it does and by what is declared, and by nothing else. `hasBody`: NO
+/// where that is only read when it is needed
+- (Definition *)defined:(Method *)m of:(Named *)n hasBody:(BOOL)hasBody;
+- (Definition *)keptFor:(String *)symbol;
+- (void)keep:(Definition *)d;
 - (void)ownMethods;
 /// Of the language's own methods, those that something calls, and that these call
 - (void)methodsCalled;
@@ -138,6 +144,25 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
     if (d.own != nil && [Overall leaves:d.made given:[[NameTable alloc] init] in:self]) { d.made = d.own; d.own = nil; d.isPooled = YES; }
     return d;
 }
+- (Definition *)keptFor:(String *)symbol
+{
+    ToldChecks *all = self.program.checks; String *text = all.texts[symbol]; if (text.length == 0) { return nil; }
+    Reading *r = [[Reading alloc] init]; [r take:text]; Definition *d = [Definition named:symbol kind:FunMade]; d.isPooled = [r yes]; BOOL isOwn = [r yes]; d.made = [r function]; if (isOwn) { d.own = [r function]; }
+    return d;
+}
+- (void)keep:(Definition *)d
+{
+    ToldChecks *all = self.program.checks; if (d.kind != FunMade) { all.isMissing = YES; return; } if (d.made.viaC) { all.isMissing = YES; return; }
+    Writer *w = [[Writer alloc] init]; [w yes:d.isPooled]; [w yes:d.own != nil]; [w function:d.made]; if (d.own) { [w function:d.own]; } all.texts[d.symbol] = [w written];
+}
+- (Definition *)defined:(Method *)m of:(Named *)n hasBody:(BOOL)hasBody
+{
+    ToldChecks *all = self.program.checks; if (!all) { return [self define:m of:n]; }
+    if (!all.isRead) { Definition *d = [self define:m of:n]; if (d) { [self keep:d]; } return d; }
+    BOOL isKept = !hasBody; if (!isKept) { isKept = m.body.count == 1 && m.body[0].kind == KeptStmt; }
+    if (!isKept) { return [self define:m of:n]; }
+    Definition *d = [self keptFor:[Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector]]; if (!d && hasBody) { all.isMissing = YES; } return d;
+}
 - (void)ownMethods
 {
     Flat *p = self.program;
@@ -147,7 +172,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
         for (Method *m in n.methods) {
             Definition *d = nil;
             // what it says is not looked at again, and is more than what is made of it
-            @autoreleasepool { d = [self define:m of:n]; [m.body removeAllObjects]; }
+            @autoreleasepool { d = [self defined:m of:n hasBody:YES]; [m.body removeAllObjects]; }
             if (d == nil) { return; }
             if ([self.places of:d.symbol] > 0) {
                 [p wrong:[String stringWithFormat:@"`%@ %@` of %@ is implemented twice", m.sig.isMethod ? @"-" : @"+", m.sig.selector, n.name] line:m.sig.line];
@@ -159,7 +184,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 }
 - (void)methodsCalled
 {
-    Flat *p = self.program; NameTable *known = [[NameTable alloc] init]; MutableArray<Named *> *whose = [MutableArray array]; MutableArray<Method *> *methods = [MutableArray array];
+    Flat *p = self.program; BOOL isRead = NO; if (p.checks) { isRead = p.checks.isRead; } NameTable *known = [[NameTable alloc] init]; MutableArray<Named *> *whose = [MutableArray array]; MutableArray<Method *> *methods = [MutableArray array];
     for (UInteger i = p.mine; i < p.implementations.count; i++) {
         Named *n = p.implementations[i];
         for (Method *m in n.methods) { [whose addObject:n]; [methods addObject:m]; [known set:[Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector] to:methods.count]; }
@@ -176,9 +201,11 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
         [next sort]; [todo removeAllObjects];
         for (UInteger at in next) {
             Method *m = methods[at]; UInteger late = [lates of:[Ready symbol:whose[at].name method:m.sig.isMethod selector:m.sig.selector]];
-            if (late > 0) { m = [Method with:m.sig]; [self.ready late:p.later[late - 1] into:m.body]; if ([self failed]) { return; } }
-            Definition *d = nil;
-            @autoreleasepool { d = [self define:m of:whose[at]]; [m.body removeAllObjects]; }
+            Definition *d = nil; if (isRead) { @autoreleasepool { d = [self defined:m of:whose[at] hasBody:NO]; } }
+            if (!d) {
+                if (late > 0) { m = [Method with:m.sig]; [self.ready late:p.later[late - 1] into:m.body]; if ([self failed]) { return; } }
+                @autoreleasepool { d = [self defined:m of:whose[at] hasBody:YES]; [m.body removeAllObjects]; }
+            }
             if (d == nil) { return; }
             [done addObject:d]; made[at] = done.count + 1; [d calls:todo];
         }

@@ -83,6 +83,8 @@
 @interface Flat : Object
 /// What passes learn of methods for others, where somebody wants that written down, or gives it: see `Told.wyv`
 @property (strong) Told *told;
+/// The same for the check
+@property (strong) ToldChecks *checks;
 /// Is it for `why` or a debugger? Then each statement has a mark with its line in front of it. For a debugger, after one that gives a string or a struct its
 /// name another mark says where that leads.
 @property BOOL isMarked;

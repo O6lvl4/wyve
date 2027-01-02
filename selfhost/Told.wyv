@@ -69,6 +69,14 @@
 /// The things themselves
 @property (strong) Flat *things;
 @end
+/// What the check made of each method, written down: see `Overall.wyv` and `Rebuilt.wyv`
+@interface ToldChecks : Object
+@property (strong) MutableDictionary<String *, String *> *texts;
+@property BOOL isRead;
+/// Was there one that is needed and not here? Or, where it is written, something that is not kept?
+@property BOOL isMissing;
+- (instancetype)init;
+@end
 @interface ToldObjects : Object
 /// Does anybody ask for a place, or put something in order? Then the types get methods for that
 @property BOOL asksPlaces;
@@ -100,6 +108,9 @@
 - (instancetype)init { self.all = [MutableArray array]; self.sorts = [MutableArray array]; self.library = @""; return self; }
 @end
 @implementation ToldWhole
+@end
+@implementation ToldChecks
+- (instancetype)init { self.texts = [MutableDictionary dictionary]; return self; }
 @end
 @implementation ToldObjects
 - (instancetype)init

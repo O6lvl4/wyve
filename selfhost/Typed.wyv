@@ -510,13 +510,13 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     if (c.hasArray) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; t.level = [self number]; [c.array addObject:t]; }
     count = [self number];
     for (UInt64 i = 0; i < count; i++) { Taken t = [Taken new]; t.name = [self word]; t.type = [self type]; t.level = [self number]; t.amount = [self word]; [c.takes addObject:t]; }
-    [self typed:c.also];
+    [self typed:c.also]; [self names:c.apart];
     return c;
 }
 - (void)codes:(MutableArray<Code *> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { Code *c = [self code]; [out addObject:c]; } }
 - (Code *)code
 {
-    Code *c = [Code make:[Words code:[self word]]]; int values = 0;
+    Code *c = [Code make:[Words code:[self word]]]; int values = 0; c.line = [self number]; c.isIdle = [self yes];
     switch (c.kind) {
         case SetCode: c.type = [self type]; c.name = [self word]; values = 1; break;
         case StoreCode: c.type = [self type]; c.name = [self word]; c.limit = [self word]; values = 2; break;
@@ -566,7 +566,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     count = [self number]; for (UInt64 i = 0; i < count; i++) { Count w = [Count new]; w.name = [self word]; w.count = [self number]; [f.within addObject:w]; }
     f.inLanes = [self yes]; [self names:f.alone]; count = [self number];
     for (UInt64 i = 0; i < count; i++) { Fields *r = [self fields]; [f.records addObject:r]; }
-    f.line = [self number]; f.peak = [self number]; f.peakSize = [self number]; f.peakLine = [self number]; f.isMarked = [self yes];
+    f.line = [self number]; f.peak = [self number]; f.peakSize = [self number]; f.peakLine = [self number]; f.isMarked = [self yes]; f.isForApple = [self yes]; f.seesObjects = [self yes];
     return f;
 }
 @end
@@ -617,12 +617,12 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     [self number:c.checks.count]; for (Fits f in c.checks) { [self text:f.name]; [self text:f.limit]; [self text:f.within]; }
     [self yes:c.hasArray]; if (c.hasArray) { [self text:c.array[0].name]; [self type:c.array[0].type]; [self number:c.array[0].level]; }
     [self number:c.takes.count]; for (Taken t in c.takes) { [self text:t.name]; [self type:t.type]; [self number:t.level]; [self text:t.amount]; }
-    [self typed:c.also];
+    [self typed:c.also]; [self names:c.apart];
 }
 - (void)codes:(Array<Code *> *)all { [self number:all.count]; for (Code *c in all) { [self code:c]; } }
 - (void)code:(Code *)c
 {
-    [self text:[Words ofCode:c.kind]];
+    [self text:[Words ofCode:c.kind]]; [self number:c.line]; [self yes:c.isIdle];
     switch (c.kind) {
         case SetCode: [self type:c.type]; [self text:c.name]; break;
         case StoreCode: [self type:c.type]; [self text:c.name]; [self text:c.limit]; break;
@@ -663,6 +663,6 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     [self number:f.within.count]; for (Count w in f.within) { [self text:w.name]; [self number:w.count]; }
     [self yes:f.inLanes]; [self names:f.alone]; [self number:f.records.count];
     for (Fields *r in f.records) { [self fields:r]; }
-    [self number:f.line]; [self number:f.peak]; [self number:f.peakSize]; [self number:f.peakLine]; [self yes:f.isMarked];
+    [self number:f.line]; [self number:f.peak]; [self number:f.peakSize]; [self number:f.peakLine]; [self yes:f.isMarked]; [self yes:f.isForApple]; [self yes:f.seesObjects];
 }
 @end
