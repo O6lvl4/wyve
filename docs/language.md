@@ -2211,7 +2211,24 @@ if (w.error) { Log(@"it could not be written"); }
 `read:` gives the whole file as a string, or `NotReadable`. `write:to:` writes the file anew, and gives `NotWritable` if that fails. Up to four threads of C do the work, and none
 of them runs Wyve. For a single file with nothing to do meanwhile, `[String stringWithContentsOfFile:path]` takes less time. There are none of these for WebAssembly and with `--bare`.
 
-**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network or another program.
+### Other programs
+
+```objc
+auto p = await [Process run:@"/usr/bin/git" arguments:@[@"status", @"--short"]];
+if (p.error) { Log(@"it did not start"); return; }
+Log(@"%d %@ %@", p.value.status, p.value.output, p.value.errors);
+```
+
+It runs beside this one, and the other tasks go on. The result is a `ProcessOutput`: `output` and `errors` are all that it printed, as it came, also where that is no UTF-8. `status` is the
+number that it ended with, or 128 and the signal that ended it. **A `status` other than 0 is no `error`**: that is only for a program that could not be started, `NotFound` where there
+is none and `NotReadable` for any other reason. An argument with a byte 0 in it is `NotValid`.
+
+- The path is taken as it is, and not looked for in `PATH`: `@"git"` is a file `git` in the current folder. `@"/usr/bin/env"` with `@[@"git", …]` looks there.
+- No shell reads the arguments, so a space or a `*` in one is nothing special. The program gets nothing to read, and the environment of this one.
+- What a scope starts ends with the scope: if nobody waits for it any more, the program is asked to end, with `SIGTERM`. **A file that it was just writing may then be there by half.** To let it finish, `await` it before the scope is left.
+  Nobody waits until it has ended, and a program that does not listen to `SIGTERM` goes on.
+
+**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network, and giving another program something to read.
 
 ## Contracts
 

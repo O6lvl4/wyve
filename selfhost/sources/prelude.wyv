@@ -79,6 +79,8 @@
 + (Wyve$UInt64)sleepForTimeInterval:(double)seconds;
 // A file, by a thread that only does that. 0 reads it, 1 writes the text, 2 adds it at the end. Gives a byte that is 0, or 1 if it failed, and what was read.
 + (Wyve$UInt64)workOf:(Wyve$UInt64)kind path:(Wyve$String *)path text:(Wyve$String *)text;
+// Another program, with its arguments and a zero behind each. Gives a byte that is 1 or 2 if it could not be started; else 0, how it ended, how much it printed, that, and its errors.
++ (Wyve$UInt64)runOf:(Wyve$String *)path text:(Wyve$String *)text;
 + (void)waitFor:(Wyve$UInt64)task;
 // Many tasks that are one to who stops them
 + (Wyve$UInt64)group;

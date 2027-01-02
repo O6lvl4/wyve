@@ -5,9 +5,9 @@
 ; has a job is the only one that looks at it, and `main` can wait for the end of a pipe together with other things. No more than 1024 are on their way at once: so
 ; neither pipe is ever full, and nobody waits to put something into it while the other one does the same.
 
-; next: in the list of those that wait for their turn. who: the coroutine, or null if nobody waits any more. kind: 0 reads, 1 writes, 2 adds at the end.
+; next: in the list of those that wait for their turn. who: the coroutine, or null if nobody waits any more. kind: 0 reads, 1 writes, 2 adds at the end, 3 runs another program: see `async_process.ll`.
 ; text: for a file that is read a byte that is 0, or 1 if it could not be, and then what is in it. Else what is to be written, which lies behind the path.
-%wyve.job = type { ptr, ptr, i64, ptr, ptr, i64, i64 }
+%wyve.job = type { ptr, ptr, i64, ptr, ptr, i64, i64, i64 }
 
 @wyve_work_busy = weak_odr hidden global i64 0
 @wyve_work_threads = weak_odr hidden global i64 0
@@ -217,13 +217,16 @@ entry:
   store i64 %more, ptr @wyve_work_busy
   %threads = load i64, ptr @wyve_work_threads
   %none = icmp eq i64 %threads, 0
-  br i1 %none, label %pipes, label %ask
+  ; a program needs the pipes, and none of these threads
+  %back = load i32, ptr @wyve_work_back
+  %first = icmp eq i32 %back, 0
+  br i1 %first, label %pipes, label %ask
 pipes:
   call void @wyve_work_pipe(ptr @wyve_work_to)
   call void @wyve_work_pipe(ptr @wyve_work_back)
   br label %ask
 ask:
-  %few = icmp ult i64 %threads, 4
+RUNS  %few = icmp ult i64 %threads, 4
   %idle = icmp ult i64 %busy, %threads
   %not = xor i1 %idle, true
   %start = and i1 %few, %not
@@ -255,11 +258,11 @@ end:
 
 define weak_odr hidden ptr @wyve_work_new(i64 %kind, ptr %path, i64 %pathLength, ptr %text, i64 %length, ptr %who) nounwind {
   ; the job, the path with a zero behind it, and the text
-  %a = add i64 %pathLength, 57
+  %a = add i64 %pathLength, 65
   %all = add i64 %a, %length
   %job = call ptr @wyve_async_more(i64 %all)
-  call void @llvm.memset.p0.i64(ptr %job, i8 0, i64 56, i1 false)
-  %to = getelementptr i8, ptr %job, i64 56
+  call void @llvm.memset.p0.i64(ptr %job, i8 0, i64 64, i1 false)
+  %to = getelementptr i8, ptr %job, i64 64
   call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %path, i64 %pathLength, i1 false)
   %zero = getelementptr i8, ptr %to, i64 %pathLength
   store i8 0, ptr %zero
@@ -293,7 +296,9 @@ wait:
 define weak_odr hidden void @wyve_work_free(ptr %job) nounwind {
   %kp = getelementptr %wyve.job, ptr %job, i64 0, i32 2
   %kind = load i64, ptr %kp
-  %reads = icmp eq i64 %kind, 0
+  %file = icmp eq i64 %kind, 0
+  %program = icmp eq i64 %kind, 3
+  %reads = or i1 %file, %program
   br i1 %reads, label %text, label %end
 text:
   %tp = getelementptr %wyve.job, ptr %job, i64 0, i32 4
@@ -431,13 +436,23 @@ go:
   %j = load ptr, ptr %jobp
   %kp = getelementptr %wyve.job, ptr %j, i64 0, i32 2
   %k = load i64, ptr %kp
-  %reads = icmp eq i64 %k, 0
+  %file = icmp eq i64 %k, 0
+  %program = icmp eq i64 %k, 3
+  %reads = or i1 %file, %program
   br i1 %reads, label %read, label %wrote
 read:
   %tp = getelementptr %wyve.job, ptr %j, i64 0, i32 4
   %t = load ptr, ptr %tp
   %cannot = icmp eq ptr %t, null
-  br i1 %cannot, label %ready, label %has
+  br i1 %cannot, label %why, label %has
+why:
+  ; 1, or for a program what it says
+  %whyp = getelementptr %wyve.job, ptr %j, i64 0, i32 6
+  %whyn = load i64, ptr %whyp
+  %atleast = call i64 @llvm.umax.i64(i64 %whyn, i64 1)
+  %whyb = trunc i64 %atleast to i8
+  store i8 %whyb, ptr %small
+  br label %ready
 has:
   store ptr %t, ptr %smallp
   %lp = getelementptr %wyve.job, ptr %j, i64 0, i32 5
@@ -464,7 +479,7 @@ leave:
   %lj = load ptr, ptr %jobp
   %wp = getelementptr %wyve.job, ptr %lj, i64 0, i32 1
   store ptr null, ptr %wp
-  br label %free
+DROPS  br label %free
 clean:
   %cj = load ptr, ptr %jobp
   call void @wyve_work_free(ptr %cj)

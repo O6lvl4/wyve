@@ -316,3 +316,31 @@ declare i32 @poll(ptr, i64, i32)
 declare ptr @__error()
 ;;;; @__errno_location
 declare ptr @__errno_location()
+;;;; @kill
+declare i32 @kill(i32, i32)
+;;;; @waitid
+declare i32 @waitid(i32, i32, ptr, i32)
+;;;; @waitpid
+declare i32 @waitpid(i32, ptr, i32)
+;;;; @pipe2
+declare i32 @pipe2(ptr, i32)
+;;;; @posix_spawn
+declare i32 @posix_spawn(ptr, ptr, ptr, ptr, ptr, ptr)
+;;;; @posix_spawn_file_actions_init
+declare i32 @posix_spawn_file_actions_init(ptr)
+;;;; @posix_spawn_file_actions_addopen
+declare i32 @posix_spawn_file_actions_addopen(ptr, i32, ptr, i32, i16)
+;;;; @posix_spawn_file_actions_adddup2
+declare i32 @posix_spawn_file_actions_adddup2(ptr, i32, i32)
+;;;; @posix_spawn_file_actions_destroy
+declare i32 @posix_spawn_file_actions_destroy(ptr)
+;;;; @posix_spawnattr_init
+declare i32 @posix_spawnattr_init(ptr)
+;;;; @posix_spawnattr_setflags
+declare i32 @posix_spawnattr_setflags(ptr, i16)
+;;;; @posix_spawnattr_destroy
+declare i32 @posix_spawnattr_destroy(ptr)
+;;;; @_NSGetEnviron
+declare ptr @_NSGetEnviron()
+;;;; @environ
+@environ = external global ptr

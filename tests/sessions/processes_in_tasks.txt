@@ -1,0 +1,98 @@
+# Other programs for tasks: they run beside this one, and the other tasks go on meanwhile
+== a program, what it prints, how it ends, and what cannot be started
+>> a.wyv
+int main(void)
+{
+    auto p = await [Process run:@"/bin/echo" arguments:@[@"hello", @"a b", @""]]; if (p.error) { return 1; } Log(@"%d [%@] [%@]", p.value.status, p.value.output, p.value.errors);
+    Result<ProcessOutput> *q = await [Process run:@"/bin/sh" arguments:@[@"-c", @"echo out; echo err >&2; cat; exit 3"]]; if (q.ok) { Log(@"%d %@%@", q.value.status, q.value.output, q.value.errors); }
+    auto k = await [Process run:@"/bin/sh" arguments:@[@"-c", @"kill -9 $$"]]; if (k.ok) { Log(@"%d %zu", k.value.status, k.value.output.length); }
+    auto n = await [Process run:@"/no/such" arguments:@[]]; if (n.error == NotFound) { Log(@"not found"); }
+    auto g = await [Process run:@"sh" arguments:@[]]; if (g.error == NotFound) { Log(@"not looked for in PATH"); }
+    auto d = await [Process run:@"/tmp" arguments:@[]]; if (d.error == NotReadable) { Log(@"not to be run"); }
+    Array<Byte> *b = @[65, 0, 66]; String *cut = [String stringWithBytes:b length:3];
+    auto z = await [Process run:@"/bin/echo" arguments:@[cut]]; if (z.error == NotValid) { Log(@"a zero in an argument"); }
+    return 0;
+}
+$ wyvec exe a.wyv -o a && ./a
+0 [hello a b 
+] []
+3 out
+err
+
+137 0
+not found
+not looked for in PATH
+not to be run
+a zero in an argument
+== much of both at once holds nothing up, and others go on
+>> a.wyv
+@interface N
++ (int)ticks:(int)n async;
++ (int)status:(int)n async;
+@end
+@implementation N
++ (int)ticks:(int)n async { int k = 0; for (int i = 0; i < n; i++) { await [Async sleepForTimeInterval:0.001]; k += 1; } return k; }
++ (int)status:(int)n async { auto r = await [Process run:@"/bin/sh" arguments:@[@"-c", [String stringWithFormat:@"sleep 0.1; exit %d", n]]]; return r.ok ? r.value.status : 1000; }
+@end
+int main(void)
+{
+    auto t = [N ticks:20];
+    auto p = await [Process run:@"/bin/sh" arguments:@[@"-c", @"i=0; while [ $i -lt 40 ]; do head -c 262144 /dev/zero; head -c 262144 /dev/zero >&2; i=$((i+1)); done"]]; if (p.error) { return 1; }
+    Log(@"%d %zu %zu", p.value.status, p.value.output.length, p.value.errors.length); Log(@"%d", await t);
+    int s = 0; MutableArray<Async<int> *> *all = [MutableArray array]; for (int i = 0; i < 40; i++) { [all addObject:[N status:i]]; } for (Async<int> *one in all) { s += await one; } Log(@"%d", s);
+    return 0;
+}
+$ wyvec exe a.wyv -o a && ./a
+0 10485760 10485760
+20
+780
+== who goes before it has ended asks it to end
+>> a.wyv
+@interface N
++ (int)early:(int)k async;
+@end
+@implementation N
++ (int)early:(int)k async
+{
+    auto p = [Process run:@"/bin/sh" arguments:@[@"-c", @"trap 'echo asked >> told; exit' TERM; echo begun >> begun; i=0; while [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; echo late >> told"]];
+    await [Async sleepForTimeInterval:0.5]; if (k > 0) { return k; }
+    auto r = await p; return r.ok ? 1 : 0;
+}
++ (int)atOnce:(int)k async { auto p = [Process run:@"/bin/sh" arguments:@[@"-c", @"sleep 5; echo late >> told"]]; if (k > 0) { return k; } auto r = await p; return r.ok ? 1 : 0; }
+@end
+@interface N (More)
++ (int)atOnce:(int)k async;
+@end
+int main(void)
+{
+    Log(@"%d", await [N early:3]); int s = 0; for (int i = 0; i < 30; i++) { s += await [N atOnce:1]; } Log(@"%d", s); await [Async sleepForTimeInterval:0.5]; return 0;
+}
+$ wyvec exe a.wyv -o a && ./a && cat begun told
+3
+30
+begun
+asked
+== many short programs, half of which nobody waits for, at all sorts of moments
+>> a.wyv
+@interface N
++ (int)one:(int)n wait:(double)t keep:(BOOL)keeps async;
+@end
+@implementation N
++ (int)one:(int)n wait:(double)t keep:(BOOL)keeps async
+{
+    auto r = [Process run:@"/bin/sh" arguments:@[@"-c", [String stringWithFormat:@"exit %d", n % 100]]];
+    await [Async sleepForTimeInterval:t]; if (!keeps) { return -1; }
+    auto p = await r; return p.ok ? p.value.status : 1000;
+}
+@end
+int main(void)
+{
+    int wrong = 0; int gone = 0;
+    for (int i = 0; i < 60; i++) { @autoreleasepool {
+        MutableArray<Async<int> *> *all = [MutableArray array]; for (int k = 0; k < 16; k++) { [all addObject:[N one:i * 16 + k wait:0.0005 * (double)((i * 7 + k * 3) % 20) keep:k % 2 == 0]]; }
+        int k = 0; for (Async<int> *one in all) { int s = await one; if (k % 2 == 0 && s != (i * 16 + k) % 100) { wrong += 1; } if (k % 2 == 1) { gone += 1; } k += 1; }
+    } }
+    Log(@"%d wrong, %d left", wrong, gone); return 0;
+}
+$ wyvec exe a.wyv -o a && ./a
+0 wrong, 480 left
