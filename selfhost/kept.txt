@@ -2685,7 +2685,7 @@ error: there is no `sizeof`: nothing here is counted in bytes, and an array know
   --> @/a.wyv:13
 //////// small.txt 973 stops
 wyve: cannot find that argument of the program
-the program was stopped: a number is too large or too small for where it goes, in [File cannot:path:]
+the program was stopped by one of its run-time checks
 //////// small.txt 974 0
 6 5 8
 //////// small.txt 975 0
@@ -15747,9 +15747,7 @@ error: this is there already: `await` is for what an `async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
-//////// aimed-waits.txt 12 3
-unsupported: `await` after `?`, where it may not be needed: use `if`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 12 0
 //////// aimed-waits.txt 13 0
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
@@ -15779,7 +15777,7 @@ unsupported: an `async` method with `-` of a struct, as `- m`,
 unsupported: contract `@noalias` is not implemented yet
   --> @/a.wyv:16
 //////// aimed-waits.txt 24 3
-unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 0
 //////// aimed-waits.txt 26 1

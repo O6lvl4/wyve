@@ -6,34 +6,27 @@
 @property Data *more;
 @end
 @interface N
-@async
-+ (Data *)make:(int)k count:(UInteger)n after:(double)t;
-@async
-+ (Data *)twice:(Data *)d;
-@async
-+ (Pack)pack:(int)k;
-@async
-+ (Result<Data *> *)maybe:(int)k;
-@async
-+ (Data *)deep:(int)k;
-@async
-+ (UInteger)length:(Data *)d name:(String *)s;
-@async
-+ (int)early:(int)k;
++ (Data *)make:(int)k count:(UInteger)n after:(double)t async;
++ (Data *)twice:(Data *)d async;
++ (Pack)pack:(int)k async;
++ (Result<Data *> *)maybe:(int)k async;
++ (Data *)deep:(int)k async;
++ (UInteger)length:(Data *)d name:(String *)s async;
++ (int)early:(int)k async;
 @end
 @implementation N
-+ (Data *)make:(int)k count:(UInteger)n after:(double)t
++ (Data *)make:(int)k count:(UInteger)n after:(double)t async
 {
     MutableArray<Byte> *b = [MutableArray array]; for (UInteger i = 0; i < n; i++) { [b addObject:(Byte)((UInteger)k + i & 255)]; }
     await [Async sleepForTimeInterval:t];
     return [Data dataWithBytes:b length:b.count];
 }
-+ (Data *)twice:(Data *)d { await [Async sleepForTimeInterval:0.002]; MutableArray<Byte> *b = [MutableArray array]; [b addObjectsFromArray:d.bytes]; [b addObjectsFromArray:d.bytes]; return [Data dataWithBytes:b length:b.count]; }
-+ (Pack)pack:(int)k { auto a = [N make:k count:4 after:0.002]; auto b = [N make:k + 9 count:2 after:0.001]; return (Pack){.number = k, .body = await a, .name = [String stringWithFormat:@"p%d", k], .more = await b}; }
-+ (Result<Data *> *)maybe:(int)k { await [Async sleepForTimeInterval:0.0]; if (k > 1) { return [Result error:NotReadable]; } return [Result value:await [N make:k count:3 after:0.0]]; }
-+ (Data *)deep:(int)k { if (k == 0) { return await [N make:1 count:1 after:0.0]; } Data *d = await [N deep:k - 1]; return await [N twice:d]; }
-+ (UInteger)length:(Data *)d name:(String *)s { await [Async sleepForTimeInterval:0.001]; return d.length * 10 + s.length; }
-+ (int)early:(int)k { auto slow = [N make:k count:100000 after:1000.0]; if (k > 0) { return k; } return (int)(await slow).length; }
++ (Data *)twice:(Data *)d async { await [Async sleepForTimeInterval:0.002]; MutableArray<Byte> *b = [MutableArray array]; [b addObjectsFromArray:d.bytes]; [b addObjectsFromArray:d.bytes]; return [Data dataWithBytes:b length:b.count]; }
++ (Pack)pack:(int)k async { auto a = [N make:k count:4 after:0.002]; auto b = [N make:k + 9 count:2 after:0.001]; return (Pack){.number = k, .body = await a, .name = [String stringWithFormat:@"p%d", k], .more = await b}; }
++ (Result<Data *> *)maybe:(int)k async { await [Async sleepForTimeInterval:0.0]; if (k > 1) { return [Result error:NotReadable]; } return [Result value:await [N make:k count:3 after:0.0]]; }
++ (Data *)deep:(int)k async { if (k == 0) { return await [N make:1 count:1 after:0.0]; } Data *d = await [N deep:k - 1]; return await [N twice:d]; }
++ (UInteger)length:(Data *)d name:(String *)s async { await [Async sleepForTimeInterval:0.001]; return d.length * 10 + s.length; }
++ (int)early:(int)k async { auto slow = [N make:k count:100000 after:1000.0]; if (k > 0) { return k; } return (int)(await slow).length; }
 @end
 int main(void)
 {

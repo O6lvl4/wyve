@@ -181,7 +181,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 {
     Sig *s = [Sig named:self.selector line:self.line]; s.first = self.first; s.gift = self.gift; s.number = self.number; s.how = self.how; s.of = self.of;
     s.contracts = [self.contracts copied]; s.isMethod = self.isMethod; s.isPrivate = self.isPrivate; s.isAsync = self.isAsync; s.passed = self.passed;
-    for (Param *p in self.params) { Param *q = [Param of:[p type]]; q.name = p.name; q.noalias = p.noalias; [s.params addObject:q]; }
+    for (Param *p in self.params) { Param *q = [Param of:[p type]]; q.name = p.name; q.noalias = p.noalias; q.isLent = p.isLent; [s.params addObject:q]; }
     for (String *x in self.fixed) { [s.fixed addObject:x]; }
     return s;
 }

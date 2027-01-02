@@ -1807,7 +1807,7 @@ passed on: pass the array.
 ## Strings and output
 
 `@"…"` is a `String *`, which may also be written without the `*`: UTF-8, never changed and never copied. `name.length` counts bytes and
-`name[i]` is a `Byte`.
+`name[i]` is a `Byte`. [`name.utf8`](#the-bytes-of-a-string) says that it is bytes that are meant.
 
 ```objc
 String *part = [name substringFrom:2 length:3];
@@ -1918,6 +1918,30 @@ A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppending
 
 All of these are written in Wyve ([`library/`](../selfhost/sources/library/)). A program has them without an `#import`, and
 one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
+
+### The bytes of a string
+
+`s.utf8` are the bytes of `s`, as in Swift. Nothing is copied for it, and it is as fast as `s[i]`:
+
+```objc
+String *s = @"日本語.txt";
+Log(@"%zu %d", s.utf8.count, (int)s.utf8[0]);             // 13 230
+int dots = 0;
+for (Byte b in s.utf8) { if (b == '.') { dots += 1; } }
+```
+
+`prefix:`, `suffix:`, `dropFirst:` and `dropLast:` are parts of them, counted in bytes, and `.string` makes a string of a part. That copies nothing either:
+
+```objc
+Log(@"%@", [s.utf8 suffix:4].string);                     // .txt
+Log(@"%@", [[s.utf8 dropFirst:3] prefix:6].string);       // 本語
+```
+
+- More than there is gives what there is: `[s.utf8 prefix:99].string` is all of `s`.
+- A part may end in the middle of a character, and can be counted and read. `.string` of such a part stops the program.
+- Bytes from elsewhere may be no string at all. `[String stringValidatingUTF8:bytes]` gives a [`Result`](#results), which is `NotValid` then.
+- `[x sum:s.utf8]` passes them to a method that takes an `Array<Byte> *`. Another name for them, `Array<Byte> *v = s.utf8;`, is refused.
+- `[s utf8]` and `[[s.utf8 prefix:3] string]` are the same in brackets. A program that has something of its own called `utf8` keeps it.
 
 ## Regular expressions
 
@@ -2208,7 +2232,7 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
   that nobody waits for is an error, and it cannot be returned.
 - Only an `async` method and `main` can start something and wait. While `main` waits, the others go on.
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
-  in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
+  in each round, and on the right of `&&` and `||`, and after `?`, only if that is asked for. What is waited for after `?` is a number or a string. In a block it is refused.
 
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. **While one waits, others go on**, and may change an object that
 they have as well. What was read before the `await` may no longer be so after it:
@@ -2231,7 +2255,7 @@ Read it after the `await`, and change it without another one in between:
 
 For work on many cores there are [parallel loops](#parallel-loops), which an `async` method can use.
 
-A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+A task gets a copy of the strings, the `Data` and the arrays of numbers, strings or structs that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
 not copied: who started the task and the task have the same one, and it stays while the task needs it. One that a task gives, as an
 `Async<Box *> *`, stays as long as the task does, and `await` gives the same one each time.
@@ -2277,7 +2301,7 @@ is none and `NotReadable` for any other reason. An argument with a byte 0 in it 
 - What a scope starts ends with the scope: if nobody waits for it any more, the program is asked to end, with `SIGTERM`. **A file that it was just writing may then be there by half.** To let it finish, `await` it before the scope is left.
   Nobody waits until it has ended, and a program that does not listen to `SIGTERM` goes on.
 
-**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network, and giving another program something to read.
+**Not yet:** arrays of objects or of structs with objects, `Data` or arrays in them, and arrays that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network, and giving another program something to read.
 
 ## Contracts
 

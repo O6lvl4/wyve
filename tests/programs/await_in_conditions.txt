@@ -1,23 +1,18 @@
 # `await` in the condition of a loop, and after `&&` and `||`, where it starts only if it is asked for
 == run 0 a.wyv
 @interface N
-@async
-+ (BOOL)less:(int)a than:(int)b;
-@async
-+ (int)next:(int)a;
-@async
-+ (Result<String *> *)read:(int)k;
-@async
-+ (UInteger)count:(UInteger)n;
-@async
-+ (int)inside:(int)n;
++ (BOOL)less:(int)a than:(int)b async;
++ (int)next:(int)a async;
++ (Result<String *> *)read:(int)k async;
++ (UInteger)count:(UInteger)n async;
++ (int)inside:(int)n async;
 @end
 @implementation N
-+ (BOOL)less:(int)a than:(int)b { Log(@"%d < %d", a, b); await [Async sleepForTimeInterval:0.0]; return a < b; }
-+ (int)next:(int)a { await [Async sleepForTimeInterval:0.0]; return a + 1; }
-+ (Result<String *> *)read:(int)k { await [Async sleepForTimeInterval:0.0]; if (k > 2) { return [Result error:NotReadable]; } return [Result value:[String stringWithFormat:@"t%d", k]]; }
-+ (UInteger)count:(UInteger)n { Log(@"count"); await [Async sleepForTimeInterval:0.0]; return n; }
-+ (int)inside:(int)n
++ (BOOL)less:(int)a than:(int)b async { Log(@"%d < %d", a, b); await [Async sleepForTimeInterval:0.0]; return a < b; }
++ (int)next:(int)a async { await [Async sleepForTimeInterval:0.0]; return a + 1; }
++ (Result<String *> *)read:(int)k async { await [Async sleepForTimeInterval:0.0]; if (k > 2) { return [Result error:NotReadable]; } return [Result value:[String stringWithFormat:@"t%d", k]]; }
++ (UInteger)count:(UInteger)n async { Log(@"count"); await [Async sleepForTimeInterval:0.0]; return n; }
++ (int)inside:(int)n async
 {
     int s = 0; while (await [N less:s than:n]) { auto slow = [N next:s]; if (s == 3) { break; } s += 1; if (s == 2) { continue; } s = await slow; }
     return s;
@@ -40,11 +35,10 @@ int main(void)
     return 0;
 }
 @interface String2
-@async
-+ (String *)same:(String *)s;
++ (String *)same:(String *)s async;
 @end
 @implementation String2
-+ (String *)same:(String *)s { await [Async sleepForTimeInterval:0.0]; return s; }
++ (String *)same:(String *)s async { await [Async sleepForTimeInterval:0.0]; return s; }
 @end
 -- gives
 0 < 3

@@ -1,0 +1,46 @@
+// fmod next to where a quotient is a whole number, and where one of the two has no end, is none, or is very small: against one that only takes away
+@interface Rest
++ (double)of:(double)x by:(double)y;
++ (BOOL)is:(double)x by:(double)y;
++ (double)after:(double)x steps:(int)n;
+@end
+@implementation Rest
+// each step is exact: `t` is at most `r` and more than half of it
++ (double)of:(double)x by:(double)y
+{
+    double b = fabs(y); double r = fabs(x);
+    if (x != x || y != y || r - r != 0.0 || b == 0.0) { return 0.0 / 0.0; }
+    if (b - b != 0.0) { return x; }
+    while (r >= b) { double t = b; while (t <= r - t) { t = t + t; } r = r - t; }
+    return copysign(r, x);
+}
++ (BOOL)is:(double)x by:(double)y
+{
+    double a = fmod(x, y); double b = [Rest of:x by:y];
+    return (a != a && b != b) || [Bits ofDouble:a] == [Bits ofDouble:b];
+}
++ (double)after:(double)x steps:(int)n { return [Bits toDouble:[Bits ofDouble:x] + (UInt64)(n + 2) - 2]; }
+@end
+int main(void)
+{
+    UInt64 s = 88172645463325252; int wrong = 0; int many = 0;
+    Array<double> *ys = @[1.0, 3.0, 0.1, 0.3, 360.0, 6.283185307179586, 1e-3, 7e300, 5e-324, 2.2250738585072014e-308, 1.7976931348623157e308];
+    for (int i = 0; i < 20000; i++) {
+        s = s ^ (s << 13); s = s ^ (s >> 7); s = s ^ (s << 17);
+        double y = ys[(UInteger)(i % 11)]; if (i % 3 == 0) { y = [Bits toDouble:(s & 0x800FFFFFFFFFFFFF) | ((UInt64)(1000 + i % 60) << 52)]; }
+        // a multiple of y, and its neighbours on both sides; the quotient has up to 56 bits
+        double k = (double)(s >> (UInt64)(8 + i % 56));
+        double x = k * y; if (x - x != 0.0) { x = y; }
+        if (i % 2 == 0) { x = -x; }
+        for (int n = -2; n <= 2; n++) {
+            if (fabs(x) < 1e-322 && n < 0) { continue; }
+            many += 1; if (![Rest is:[Rest after:x steps:n] by:y]) { wrong += 1; }
+        }
+    }
+    double inf = 1.0 / 0.0;
+    MutableArray<double> *odd = [MutableArray array];
+    for (double x in @[0.0, -0.0, 1.0, -1.0, 2.5, -4.0, 5e-324, -5e-324, 1e308, -1e308, 4503599627370496.0, 9007199254740992.0, 18014398509481984.0, inf, -inf, 0.0 / 0.0]) { [odd addObject:x]; }
+    for (double x in odd) { for (double y in odd) { many += 1; if (![Rest is:x by:y]) { wrong += 1; Log(@"%f by %f", x, y); } } }
+    Log(@"%d of %d are wrong", wrong, many);
+    return 0;
+}

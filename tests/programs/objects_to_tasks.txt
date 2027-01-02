@@ -9,31 +9,24 @@
 @implementation Box
 @end
 @interface N
-@async
-+ (int)read:(Box *)b after:(double)t;
-@async
-+ (void)add:(int)n to:(Box *)b;
-@async
-+ (int)through:(Box *)b depth:(int)d;
-@async
-+ (int)both:(Box *)a and:(Box *)b name:(String *)s;
-@async
-+ (int)never:(Box *)b;
-@async
-+ (int)leaves:(Box *)b;
-@async
-+ (BOOL)none:(Box *)b;
++ (int)read:(Box *)b after:(double)t async;
++ (void)add:(int)n to:(Box *)b async;
++ (int)through:(Box *)b depth:(int)d async;
++ (int)both:(Box *)a and:(Box *)b name:(String *)s async;
++ (int)never:(Box *)b async;
++ (int)leaves:(Box *)b async;
++ (BOOL)none:(Box *)b async;
 @end
 @implementation N
 + (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.next = [Box new]; b.next.k = k * 10; b.next.back = b; b.list = [MutableArray array]; return b; }
 + (void)over { for (int i = 0; i < 40; i++) { Box *x = [N make:7000 + i]; x.k += 1; } }
-+ (int)read:(Box *)b after:(double)t { await [Async sleepForTimeInterval:t]; int s = b.k + b.next.k; await [Async sleepForTimeInterval:t]; return s + (b.next.back == b ? 1 : 100000); }
-+ (void)add:(int)n to:(Box *)b { await [Async sleepForTimeInterval:(double)(n % 3) * 0.0003]; b.k += n; [b.list addObject:n]; }
-+ (int)through:(Box *)b depth:(int)d { if (d == 0) { await [Async sleepForTimeInterval:0.002]; return b.k; } return 1 + await [N through:b depth:d - 1]; }
-+ (int)both:(Box *)a and:(Box *)b name:(String *)s { a.next = b; await [Async sleepForTimeInterval:0.001]; a.next = nil; await [Async sleepForTimeInterval:0.001]; return b.k + (int)s.length; }
-+ (int)never:(Box *)b { await [Async sleepForTimeInterval:1000.0]; return b.k; }
-+ (int)leaves:(Box *)b { MutableArray<Async<int> *> *t = [MutableArray array]; for (int i = 0; i < 10; i++) { [t addObject:[N never:[N make:i]]]; [t addObject:[N never:b]]; } await [Async sleepForTimeInterval:0.0]; if (b.k >= 0) { return b.k; } return await t[0]; }
-+ (BOOL)none:(Box *)b { await [Async sleepForTimeInterval:0.0]; return b == nil; }
++ (int)read:(Box *)b after:(double)t async { await [Async sleepForTimeInterval:t]; int s = b.k + b.next.k; await [Async sleepForTimeInterval:t]; return s + (b.next.back == b ? 1 : 100000); }
++ (void)add:(int)n to:(Box *)b async { await [Async sleepForTimeInterval:(double)(n % 3) * 0.0003]; b.k += n; [b.list addObject:n]; }
++ (int)through:(Box *)b depth:(int)d async { if (d == 0) { await [Async sleepForTimeInterval:0.002]; return b.k; } return 1 + await [N through:b depth:d - 1]; }
++ (int)both:(Box *)a and:(Box *)b name:(String *)s async { a.next = b; await [Async sleepForTimeInterval:0.001]; a.next = nil; await [Async sleepForTimeInterval:0.001]; return b.k + (int)s.length; }
++ (int)never:(Box *)b async { await [Async sleepForTimeInterval:1000.0]; return b.k; }
++ (int)leaves:(Box *)b async { MutableArray<Async<int> *> *t = [MutableArray array]; for (int i = 0; i < 10; i++) { [t addObject:[N never:[N make:i]]]; [t addObject:[N never:b]]; } await [Async sleepForTimeInterval:0.0]; if (b.k >= 0) { return b.k; } return await t[0]; }
++ (BOOL)none:(Box *)b async { await [Async sleepForTimeInterval:0.0]; return b == nil; }
 @end
 int main(void)
 {
