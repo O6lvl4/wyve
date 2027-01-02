@@ -1,0 +1,32 @@
+// Each of these tasks has a string of 1.1 MB in its own pool and gives it to who waits. The chunk for it has 512 MB of addresses, and only what is used of them is to be memory.
+@interface N
+@async
++ (String *)big:(int)k;
+@async
++ (String *)through:(int)k;
+@async
++ (int)inside:(int)k;
++ (String *)plain:(int)k;
+@end
+@implementation N
++ (String *)plain:(int)k
+{
+    Byte *b = [MutableArray<Byte> arrayWithLength:1100000];
+    for (UInteger i = 0; i < b.length; i += 4096) { b[i] = 65; }
+    b[0] = (Byte)(65 + k % 9); return [String stringWithBytes:b length:b.length];
+}
++ (String *)big:(int)k { await [Async sleepForTimeInterval:0.0]; return [N plain:k]; }
++ (String *)through:(int)k { String *s = await [N big:k]; await [Async sleepForTimeInterval:0.0]; return s; }
++ (int)inside:(int)k { await [Async sleepForTimeInterval:0.0]; String *s = [N plain:k]; await [Async sleepForTimeInterval:0.0]; return (int)s[0]; }
+@end
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 60; i++) {
+        @autoreleasepool {
+            auto a = [N big:i]; auto b = [N through:i + 1]; auto c = [N inside:i + 2];
+            String *x = await a; String *y = await b; s += (int)x[0] * 3 + (int)y[0] * 2 + await c + (int)x[1] + (int)y[1099999];
+        }
+    }
+    Log(@"%d", s); return 0;
+}

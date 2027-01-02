@@ -15,6 +15,7 @@
 #import "passes/Answered.wyv"
 #import "passes/Apart.wyv"
 #import "passes/Asked.wyv"
+#import "passes/Callbacks.wyv"
 #import "passes/Called.wyv"
 #import "passes/Checked.wyv"
 #import "passes/Closed.wyv"
@@ -117,6 +118,7 @@
     if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
     if ([pass isEqualToString:@"tasked"]) { [Tasked run:p]; return YES; }
     if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
+    if ([pass isEqualToString:@"kept_blocks"]) { [Callbacks run:p]; return YES; }
     if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
     if ([pass isEqualToString:@"with_prelude"]) { [Prelude joinTo:p]; return YES; }
@@ -156,11 +158,11 @@
         if ([Joiner isPrelude:n.name] || ([n.name isEqualToString:@"WYVProgram"] && !isMain)) { [p wrong:[String stringWithFormat:@"`%@` is the language's own", n.name] line:n.line]; return; }
     }
 }
-+ (BOOL)declareOn:(Flat *)p { return [Chain row:@[@"answered", @"conform"] on:p]; }
++ (BOOL)declareOn:(Flat *)p { return [Chain row:@[@"kept_blocks", @"answered", @"conform"] on:p]; }
 + (void)allPassesOn:(Flat *)p
 {
     [Chain apart:p];
-    if (![Chain row:@[@"apart", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+    if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
     Flat *declared = [Copies program:p bodies:NO];

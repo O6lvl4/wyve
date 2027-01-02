@@ -1,0 +1,350 @@
+# getters, setters and more properties of an object that the program writes itself
+== run 0 a.wyv
+@interface P : Object
+@property (strong) MutableArray<P *> *all;
+- (void)add:(P *)p;
+@end
+@implementation P
+- (MutableArray<P *> *)all { if (!_all) { _all = [MutableArray array]; } return _all; }
+- (void)add:(P *)p { [self.all addObject:p]; }
+@end
+int main(void) { P *p = [P new]; [p add:[P new]]; [p.all addObject:[P new]]; Log(@"%zu %zu", p.all.count, p.all[0].all.count); return 0; }
+-- gives
+2 0
+== run 0 a.wyv
+@interface P : Object
+@property (strong) P *next;
+@property int k;
+@end
+@implementation P
+- (P *)next { if (!_next) { _next = [P new]; _next.k = self.k + 1; } return _next; }
+@end
+int main(void) { P *p = [P new]; Log(@"%d %d", p.next.next.k, p.next.k); p.next = nil; p.k = 10; Log(@"%d", p.next.k); return 0; }
+-- gives
+2 1
+11
+== run 0 a.wyv
+@interface P : Object
+@property int w, h;
+@property (readonly) int area;
+@end
+@implementation P
+- (int)area { return self.w * self.h; }
+@end
+int main(void) { P *p = [P new]; p.w = 3; p.h = 4; Log(@"%d %d", p.area, [p area]); return 0; }
+-- gives
+12 12
+== run 0 a.wyv
+@interface P : Object
+@property int w;
+@property (readonly, copy) String *said;
+@end
+@implementation P
+- (String *)said { return [String stringWithFormat:@"w%d", self.w]; }
+@end
+int main(void) { P *p = [P new]; p.w = 3; Log(@"%@ %zu", p.said, p.said.length); return 0; }
+-- gives
+w3 2
+== run 0 a.wyv
+@interface P : Object
+@property int z;
+@property int n;
+@end
+@implementation P
+- (void)setZ:(int)z { _z = z * 2; self.n += 1; }
+@end
+int main(void) { P *p = [P new]; p.z = 4; p.z += 1; [p setZ:p.z]; Log(@"%d %d", p.z, p.n); return 0; }
+-- gives
+36 3
+== run 0 a.wyv
+@interface P : Object
+@property (strong) P *kid;
+@property (weak) P *up;
+@end
+@implementation P
+- (void)setKid:(P *)kid { if (_kid) { _kid.up = nil; } _kid = kid; _kid.up = self; }
+@end
+int main(void) { P *p = [P new]; P *a = [P new]; p.kid = a; P *b = [P new]; p.kid = b; Log(@"%d %d %d", a.up == nil, b.up == p, p.kid == b); return 0; }
+-- gives
+1 1 1
+== run 0 a.wyv
+@interface P : Object
+@property (copy) String *s;
+@end
+@implementation P
+- (String *)s { return _s.length == 0 ? @"none" : _s; }
+@end
+int main(void) { P *p = [P new]; Log(@"%@", p.s); p.s = @"ab"; Log(@"%@ %d", p.s, [p.s isEqualToString:@"ab"]); return 0; }
+-- gives
+none
+ab 1
+== run 0 a.wyv
+@interface Pt : Struct
+@property int x;
+@property int y;
+@end
+@implementation Pt
+@end
+@interface P : Object
+@property Pt a;
+- (void)go;
+@end
+@implementation P
+- (void)setA:(Pt)a { _a = (Pt){.x = MAX(a.x, 0), .y = a.y}; }
+- (void)go { _a.x = 9; }
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = -5, .y = 2}; Log(@"%d %d", p.a.x, p.a.y); [p go]; Log(@"%d", p.a.x); return 0; }
+-- gives
+0 2
+9
+== run 0 a.wyv
+@interface P : Object
+@property (weak) P *up;
+@end
+@implementation P
+- (void)setUp:(P *)up { _up = up; }
+@end
+int main(void) { P *p = [P new]; @autoreleasepool { P *q = [P new]; p.up = q; } Log(@"%d", p.up == nil); return 0; }
+-- gives
+1
+== run 0 a.wyv
+@interface P : Object
+@property int z;
+- (instancetype)initWith:(int)z;
+@end
+@implementation P
+- (instancetype)initWith:(int)z { self = [super init]; if (self) { _z = z; } return self; }
+- (int)z { return _z + 100; }
+@end
+int main(void) { P *p = [[P alloc] initWith:5]; Log(@"%d", p.z); p.z = 6; Log(@"%d", p.z); return 0; }
+-- gives
+105
+106
+== run 0 a.wyv
+@interface P : Object
+@property int z;
+- (void)go;
+@end
+@implementation P
+- (void)setZ:(int)z { _z = z * 2; }
+- (void)go { void (^f)(int) = ^(int k) { self.z = k; _z += 1; }; f(3); }
+@end
+int main(void) { P *p = [P new]; [p go]; Log(@"%d", p.z); return 0; }
+-- gives
+7
+== run 0 a.wyv
+@interface P : Object
+@property (strong) P *next;
+@property int k;
+@end
+@implementation P
+- (P *)next { if (!_next) { _next = [P new]; _next.k = 5; } return _next; }
+@end
+int main(void) { P *p = [P new]; for (int i = 0; i < 300; i++) { @autoreleasepool { P *q = [P new]; q.k = i; if (i % 3 == 0) { p.next = q; } p.k += p.next.k; } } Log(@"%d %d", p.k, p.next.k); return 0; }
+-- gives
+44550 297
+== run 0 a.wyv
+@protocol HasZ
+@property int z;
+@end
+@interface P : Object <HasZ>
+@property int z;
+@end
+@implementation P
+- (void)setZ:(int)z { _z = z * 2; }
+@end
+int main(void) { id<HasZ> h = [P new]; h.z = 4; Log(@"%d", h.z); return 0; }
+-- gives
+8
+== run 1 a.wyv
+@interface P : Object
+@property int z;
+@end
+@implementation P
+- (double)z { return 1; }
+@end
+int main(void) {  return 0; }
+-- gives
+error: the getter `z` of `P` returns something else than the property is
+  --> @/a.wyv:5
+== run 1 a.wyv
+@interface P : Object
+@property int z;
+@end
+@implementation P
+- (void)setZ:(double)z { }
+@end
+int main(void) {  return 0; }
+-- gives
+error: the setter `setZ:` of `P` takes something else than the property is
+  --> @/a.wyv:5
+== run 3 a.wyv
+@interface P : Object
+@property (strong) MutableArray<int> *v;
+@end
+@implementation P
+- (MutableArray<int> *)v { return _v; }
+@end
+int main(void) {  return 0; }
+-- gives
+unsupported: a getter or a setter of your own for `v`, as a method would return a copy of such an array or dictionary,
+  --> @/a.wyv:5
+== run 0 a.wyv
+@interface P : Object
+
+- (int)go;
+@end
+@interface P ()
+@property int a;
+@property (copy) String *b;
+@end
+@implementation P
+- (int)go { self.a = 5; _b = @"xy"; return self.a + (int)self.b.length; }
+@end
+int main(void) { P *p = [P new]; Log(@"%d", [p go]); return 0; }
+-- gives
+7
+== run 0 a.wyv
+@interface P : Object
+@property int k;
+- (int)go;
+@end
+@interface P ()
+@property (strong) P *in;
+@property (strong) MutableArray<P *> *all;
+@end
+@implementation P
+- (int)go { self.in = [P new]; self.in.k = 4; _all = [MutableArray array]; [_all addObject:self.in]; return _all[0].k + (int)self.all.count; }
+@end
+int main(void) { P *p = [P new]; Log(@"%d", [p go]); return 0; }
+-- gives
+5
+== run 0 a.wyv
+@interface P : Object
+@property (readonly) int z;
+- (int)go;
+@end
+@interface P ()
+@property (readwrite) int z;
+@end
+@implementation P
+- (int)go { self.z = 9; self.z += 1; return self.z; }
+@end
+int main(void) { P *p = [P new]; Log(@"%d %d", [p go], p.z); return 0; }
+-- gives
+10 10
+== run 1 a.wyv
+@interface P : Object
+@property (readonly) int z;
+- (int)go;
+@end
+@interface P ()
+@property (readwrite) int z;
+@end
+@implementation P
+- (int)go { return self.z; }
+@end
+int main(void) { P *p = [P new]; p.z = 3; return 0; }
+-- gives
+error: `z` of `P` is `readonly`: only its own methods can set it, as `_z`
+  --> @/a.wyv:11
+== run 0 a.wyv
+@interface P : Object
+@property (readonly) int z;
+- (int)go;
+@end
+@interface P ()
+@property (readwrite) int z;
+@end
+@implementation P
+- (void)setZ:(int)z { _z = z + 1; }
+- (int)go { self.z = 9; return self.z; }
+@end
+int main(void) { P *p = [P new]; Log(@"%d", [p go]); return 0; }
+-- gives
+10
+== run 0 a.wyv
+@interface P : Object
+@property int k;
+- (int)go;
+@end
+@implementation P {
+    int _n;
+    P *_other;
+}
+- (int)go { _n += 2; if (!_other) { _other = [P new]; _other.k = 30; } return _n + _other.k; }
+@end
+int main(void) { P *p = [P new]; [p go]; Log(@"%d", [p go]); return 0; }
+-- gives
+34
+== run 0 a.wyv
+@interface P : Object {
+@private
+    String *_s;
+    __weak P *_up;
+    MutableArray<int> *_v;
+    BOOL _a, _b;
+}
+- (int)go:(P *)up;
+@end
+@implementation P
+- (int)go:(P *)up { _up = up; _s = @"abc"; _v = [MutableArray array]; [_v addObject:4]; _b = YES; return (int)_s.length + _v[0] + (_up == up ? 10 : 0) + (_b ? 100 : 0); }
+@end
+int main(void) { P *p = [P new]; P *q = [P new]; Log(@"%d", [p go:q]); return 0; }
+-- gives
+117
+== run 1 a.wyv
+@interface P : Object
+@property int z;
+@end
+@interface P ()
+@property int z;
+@end
+@implementation P
+@end
+int main(void) {  return 0; }
+-- gives
+error: `z` is already a property of `P`
+  --> @/a.wyv:4
+== run 0 a.wyv
+@interface Pt : Struct
+@property int x;
+@property int y;
+@end
+@implementation Pt
+@end
+@interface P : Object
+
+- (int)go;
+@end
+@interface P ()
+@property Pt a;
+@end
+@implementation P
+- (int)go { self.a = (Pt){.x = 4}; _a.y = 3; return self.a.x * 10 + _a.y; }
+@end
+int main(void) { P *p = [P new]; Log(@"%d", [p go]); return 0; }
+-- gives
+43
+== run 0 a.wyv
+@interface P : Object
+@property int z;
+@end
+@implementation P
+- (int)z { return _z + 1; }
+- (void)setZ:(int)z { _z = z * 10; }
+@end
+int main(void) { MutableArray<P *> *v = [MutableArray array]; [v addObject:[P new]]; v[0].z = 2; v[0].z += 1; Log(@"%d %d", v[0].z, v.firstObject.z); return 0; }
+-- gives
+221 221
+== run stops a.wyv
+@interface P : Object
+@property int z;
+@end
+@implementation P
+- (int)z { return 4; }
+@end
+int main(void) { P *p; Log(@"%d", p.z); return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks

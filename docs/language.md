@@ -1078,8 +1078,7 @@ $ wasmtime hello.wasm
 ```
 
 `-Oz` makes it smaller where that costs time, as with clang: `wyvec build hello.wyv --target wasm32-wasip1 -Oz -o hello.ll`. So far that is how an
-array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs. And a loop
-that fills a list or a dictionary keeps what its rounds made until the function returns, unless there is an `@autoreleasepool` around the body: up to 2 KB less.
+array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
@@ -1436,6 +1435,11 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 - `%@` shows one by its `- (String *)description`. Without that method it is refused, and `nil` stops the program.
 - `@property (copy) String *name;` is a string of its own, which goes with the object. Reading it makes a copy, but `length`, `compare:`,
   `isEqualToString:` and `n.name[i]` look at it where it is.
+- A getter or a setter can be a method of your own, `- (Node *)next { if (!_next) { _next = [Node new]; } return _next; }` or `- (void)setKey:(int)key { _key = MAX(key, 0); }`. Then
+  `n.next`, `n.key = 3` and `self.key = 3` call it, and `_key` is what is kept. If you write only one of the two, the other does what it always does. For a `readonly` property with a
+  getter that does not use `_area`, nothing is kept.
+- `@interface Node ()` in the same file adds properties, and so does `@implementation Node { int _count; Node *_last; }`. A property that is `readonly` before can be `readwrite` there:
+  then the methods of a `Node` can set it by `self.count`, and nobody else can.
 - A struct of numbers, strings and such structs can be a property, and so can `Data` and `Date`, which are `strong` or `copy` as in Objective-C or say neither:
 
 ```objc
@@ -1583,6 +1587,33 @@ variable. Two that are the same stay as they were. `sortUsingSelector:` and `sor
 
 An array of objects is put in order in the same way, `[nodes sortUsingComparator:^(Node *a, Node *b) { return a.key - b.key; }]`, also where it is a property, and
 `sortedArrayUsingComparator:` gives another array of the same objects. The blocks cannot have an `id<…>` as a parameter yet.
+
+### Blocks that are kept
+
+A block can be a property of an [object](#objects), to be called later:
+
+```objc
+@interface Download : Object
+@property (copy) void (^done)(int bytes);
+@end
+
+download.done = ^(int bytes) { Log(@"%d of %@", bytes, name); };
+if (download.done) { download.done(30); }
+download.done = nil;
+```
+
+As in Objective-C it has copies of the numbers, strings and structs that it uses, and keeps the objects, `self` too. Two that would keep each other need a `__weak` one:
+
+```objc
+__weak typeof(self) weak = self;
+self.done = ^(int bytes) { Download *me = weak; if (me) { me.total += bytes; } };
+```
+
+`weak` is `nil` once the object is gone. Calling a block that is `nil` stops the program, so ask first.
+
+A parameter or a variable that goes to such a property is kept as well, and so is what is passed for it: `- (void)whenDone:(void (^)(int))done { self.done = done; }`. A kept block is
+an object of its own, and calling it costs what a message to an `id<…>` does. All other blocks are as above, and cost neither. An array, a dictionary or a `__block` variable from
+outside cannot be used in a kept block yet: put it into an object.
 
 Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.

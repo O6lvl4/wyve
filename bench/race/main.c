@@ -52,7 +52,7 @@ static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
 static int cmp(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
 enum { N = 4096, T = 1 << 20, M = 256, L = 1 << 17, R = 25 };
 static float x[N], y[N], y0[N], A[M * M], B[M * M], C[M * M];
-static Ball balls[N], balls0[N]; static int32_t src[20000], xs[20000]; static uint8_t text[T], uneven[T];
+static Ball balls[N], balls0[N]; static int32_t src[20000], xs[20000]; static uint8_t text[T], uneven[T], alike[T];
 static char left[8192], right[8192], again[8192]; static U starts[L], lengths[L], n;
 static volatile I sink;
 enum { CC, WYVE, CPP, RS, BL, ZIG, ALL };
@@ -80,7 +80,10 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
 #define NAMES(f, t, lo, hi) #f " of 4096 numbers", #f ", one after another",
   EACH_NUMBER(NAMES)
   // the numbers of 1 to 6 digits again
-  "sum a 1 MB list, mixed"};
+  "sum a 1 MB list, mixed",
+  // nine numbers of ten have five digits, as where a list holds things of one kind
+  "sum lists of 12 bytes, mostly alike", "sum lists of 25 bytes, mostly alike", "sum lists of 60 bytes, mostly alike",
+  "largest of 12 bytes, mostly alike", "largest of 25 bytes, mostly alike", "largest of 60 bytes, mostly alike"};
 enum { LISTS = 35, SAME = 41, WORDS = 47, NUMBERS = 53 };
 #define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
 enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) MIXED };
@@ -123,6 +126,8 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 4: FOUR(V c_primes(1000000), V Work_primesBelow_(1000000), V r_primes(1000000), V b_primes(1000000), V z_primes(1000000))
   case 5: FOUR(V c_sum(text, T), V Work_sumOf_(text, T), V r_sum(text, T), V b_sum(text, T), V z_sum(text, T))
   case MIXED: FOUR(V c_sum(uneven, T), V Work_sumOf_(uneven, T), V r_sum(uneven, T), V b_sum(uneven, T), V z_sum(uneven, T))
+  case MIXED + 1: case MIXED + 2: case MIXED + 3: { U size = sizes[t - MIXED - 1]; const uint8_t* list = alike; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }, { EACH(z_sum); }) }
+  case MIXED + 4: case MIXED + 5: case MIXED + 6: { U size = sizes[t - MIXED - 4]; const uint8_t* list = alike; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0, { EACH(z_largest); }) }
   case 6: FIVE(V c_find(part, 10, text, T), V Work_find_in_(part, 10, text, T), V p_find(part, 10, text, T), V r_find(part, 10, text, T), V b_find(part, 10, text, T), V z_find(part, 10, text, T))
   case 7: FOUR(V c_hash(text, T), V Work_hash_count_(text, T), V r_hash(text, T), V b_hash(text, T), V z_hash(text, T))
   case 8: FOUR(V c_fib(30), V Work_fibonacci_(30), V r_fib(30), V b_fib(30), V z_fib(30))
@@ -152,6 +157,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < M * M; i++) { A[i] = rand() % 100; B[i] = rand() % 100; }
   for (int i = 0; i < T; i++) text[i] = i % 7 == 6 ? ',' : '0' + rand() % 10;
   for (int i = 0, k = 3; i < T; i++) if (k == 0) { uneven[i] = ','; k = 1 + rand() % 6; } else { uneven[i] = '0' + rand() % 10; k--; }
+  for (int i = 0, k = 5; i < T; i++) if (k == 0) { alike[i] = ','; k = rand() % 10 ? 5 : 1 + rand() % 8; } else { alike[i] = '0' + rand() % 10; k--; }
   for (int i = 0; i < 8192; i++) left[i] = right[i] = 'a' + rand() % 26;
   memcpy(again, left, sizeof again);
   for (int i = 40; i < 8192; i += 97) right[i] ^= 1;

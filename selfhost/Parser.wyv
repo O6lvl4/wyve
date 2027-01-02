@@ -530,6 +530,8 @@
         return [self fieldOf:[[Expr send:@"#character:" to:one] with:i]];
     }
     String *y = [self fields:x];
+    // `self.done(3)`, a block that is a property
+    if (y.length > x.length && [self took:@"("]) { Expr *call = [Expr call:[@"^" stringByAppendingString:y] selector:@""]; call.line = line; [self list:@")" into:call]; return [self fieldOf:call]; }
     if (y.length == x.length || ![self took:@"["]) { return [Expr make:VarExpr name:y]; }
     // a character of a string in a struct
     Expr *e = [self expression]; [self expect:@"]"];
