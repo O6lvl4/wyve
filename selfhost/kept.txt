@@ -365,9 +365,7 @@ error: a `CObject` has no properties: only C knows what is in a `D`
 //////// small.txt 121 1
 error: `Bal` is not a type: what `b` returns is `void`, a number, `String`, `Array<…> *`, or a struct
   --> @/a.wyv:2
-//////// small.txt 122 1
-error[WVN072]: `i` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can
-  --> @/a.wyv:1
+//////// small.txt 122 0
 //////// small.txt 123 1
 error: `f` needs a block, `^(…) { … }`
   --> @/a.wyv:1
@@ -1838,7 +1836,6 @@ error: `q` may still be on its way: `await q` is what it gives
 //////// small.txt 662 0
 5 3
 //////// small.txt 663 0
-
 //////// small.txt 664 0
 5 2
 //////// small.txt 665 0
@@ -3583,9 +3580,10 @@ unsupported: a call of a method with an `@autoreleasepool` beside a result witho
   --> @/a.wyv:29
 //////// small.txt 1305 0
 250 62500
-//////// small.txt 1306 1
-error[WVN072]: `i` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can
-  --> @/a.wyv:31
+//////// small.txt 1306 3
+unsupported: a function needs the length of `y` to check its accesses
+  --> @/a.wyv:32
+note: add @bounds(y: <length parameter>)
 //////// small.txt 1307 0
 one 3 1one 2two 3three 1:one 2:two 3:three
 //////// small.txt 1308 0
@@ -15775,12 +15773,10 @@ error: this is there already: `await` is for what an `@async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
-
 //////// aimed-waits.txt 12 3
 unsupported: `await` after `?`, where it may not be needed: use `if`. It
   --> @/a.wyv:29
 //////// aimed-waits.txt 13 0
-
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
   --> @/a.wyv:29
