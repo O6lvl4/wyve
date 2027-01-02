@@ -640,6 +640,12 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         [own.contracts.contexts removeAllObjects]; [own.contracts.order removeAllObjects];
         for (Param *p in callee.params) { [own.contracts.order addObject:[Unblock isBlockType:p.typeName] ? p.typeName : p.name]; if ([Unblock isBlockType:p.typeName] && hasContext) { [own.contracts.order addObject:@"^"]; } }
         [own.params removeAllObjects]; for (Param *p in kept) { [own.params addObject:p]; }
+        // `P *p` without `@bounds` is the place of one struct
+        for (Param *p in kept) {
+            BOOL isOne = p.isPointer && p.typeName.length > 0 && ![p.typeName containsString:@" "] && ![self.program.objects containsObject:p.typeName];
+            for (NamePair said in own.contracts.bounds) { if ([said.first isEqualToString:p.name]) { isOne = NO; } }
+            if (isOne) { [own.contracts.bounds addObject:(NamePair){.first = p.name, .second = @"1"}]; }
+        }
         for (InReach *k in b.with) { [k params:own.params]; [k bounds:own.contracts]; }
         return [self byC:b of:callee as:own at:[self placeFor:home] type:home line:line] ? call : nil;
     }

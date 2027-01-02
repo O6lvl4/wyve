@@ -1349,9 +1349,7 @@ wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 486 1
 error: this is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:7
-//////// small.txt 487 3
-unsupported: a method `total` for the property `total` of an `Object`
-  --> @/a.wyv:11
+//////// small.txt 487 0
 //////// small.txt 488 stops
 before
 wyvec: the program was stopped by one of its run-time checks
@@ -12673,9 +12671,7 @@ unsupported: a pointer as the parameter of a block
   --> @/a.wyv:70
 //////// aimed-heap.txt 94 0
 //////// aimed-heap.txt 95 0
-//////// aimed-heap.txt 96 3
-unsupported: a method `x` for the property `x` of an `Object`
-  --> @/a.wyv:6
+//////// aimed-heap.txt 96 0
 //////// aimed-heap.txt 97 1
 error: `b` of `A` is no object: there is no `@interface B : Object`
   --> @/a.wyv:1

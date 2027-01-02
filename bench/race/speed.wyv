@@ -63,7 +63,7 @@ typedef enum : int { Won, Lost, Owed, Paid } Verdict;
 - (BOOL)repeats
 {
     BOOL begins = NO; for (String *x in @[@"equal, ", @"order, ", @"sum lists of "]) { if ([self.name hasPrefix:x]) { begins = YES; } }
-    return begins && ![self.name hasSuffix:@", mixed"] && ![self.name hasSuffix:@", all the same"];
+    return begins && ![self.name hasSuffix:@", mixed"] && ![self.name hasSuffix:@", all the same"] && ![self.name hasSuffix:@", mostly alike"];
 }
 - (Verdict)verdict:(UInteger)other slack:(double)slack
 {
