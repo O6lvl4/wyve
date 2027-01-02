@@ -63,10 +63,11 @@
     String *folder = [Shell folder]; if (folder.length == 0) { return nil; }
     // the time of the last change of a file cannot be set back, so a file that was replaced or written to is another one
     MutableString *s = [MutableString string]; String *own = [Host ownPath];
-    [s appendFormat:@"{ %@ && echo ' of this compiler' && { set -- %@ \"$(command -v %@)\" \"$(command -v ld)\"; echo \"$@\"; uname -a; ",
-        [Host whichCompiler], [Shell quoted:own], [Host compiler]];
-    [s appendString:@"if [ -r /proc/cpuinfo ]; then stat -L -c '%s %y %z %i' \"$@\"; sed '/^$/q' /proc/cpuinfo | grep -E '^(vendor_id|cpu family|model|flags|Features|CPU)'; else stat -L -f '%z %Fm %Fc %i' \"$@\"; sysctl -n machdep.cpu.brand_string hw.optional.arm.FEAT_SME2; fi; env | grep '^WYVE_'; true; }; }"];
-    String *said = [Host output:[s copy] in:folder]; [File removeItemAtPath:[folder stringByAppendingString:@"/said"]]; [File removeItemAtPath:folder];
+    // all at the same time, as each of these has to be started
+    [s appendFormat:@"{ f=%@; { %@ && echo ' of this compiler'; } >\"$f/1\" & set -- %@ \"$(command -v %@)\" \"$(command -v ld)\"; echo \"$@\" >\"$f/2\"; uname -a >\"$f/3\" & ",
+        [Shell quoted:folder], [Host whichCompiler], [Shell quoted:own], [Host compiler]];
+    [s appendString:@"if [ -r /proc/cpuinfo ]; then stat -L -c '%s %y %z %i' \"$@\" >\"$f/4\" & sed '/^$/q' /proc/cpuinfo | grep -E '^(vendor_id|cpu family|model|flags|Features|CPU)' >\"$f/5\" & else stat -L -f '%z %Fm %Fc %i' \"$@\" >\"$f/4\" & sysctl -n machdep.cpu.brand_string hw.optional.arm.FEAT_SME2 >\"$f/5\" & fi; env | grep '^WYVE_' >\"$f/6\"; wait; cat \"$f/1\" \"$f/2\" \"$f/3\" \"$f/4\" \"$f/5\" \"$f/6\"; }"];
+    String *said = [Host output:[s copy] in:folder]; [Shell remove:folder];
     Array<String *> *parts = [said componentsSeparatedByString:@" of this compiler\n"]; if (parts.count != 2) { return nil; }
     MutableString *all = [MutableString string]; for (String *x in command) { [TextRow put:x into:all]; }
     String *here = [Host realOf:@"."]; if (here.length == 0) { return nil; }
