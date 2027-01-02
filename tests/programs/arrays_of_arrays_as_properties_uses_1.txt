@@ -55,7 +55,7 @@ int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:
 == run stops o25.wyv
 int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; [p.r addObject:x]; [p.r addObject:@[7, 8, 9]]; Log(@"%d", p.r[0][2]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+o25.wyv:24: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 o33.wyv
 int main(void) { P p; MutableArray<int> *x = [MutableArray array]; [x addObject:3]; [x addObject:4]; int i = 0; MutableArray<P> *ps = [MutableArray array]; MutableArray<S> *v = [MutableArray array]; S q; [q.p addObject:p]; [q.p[0].r addObject:@[4, 5]]; [v addObject:q]; S z = v[0]; P y = z.p[0]; y.r[0][0] = 1; Log(@"%d %d %lu", y.r[0][0], q.p[0].r[0][1], p.r.count); return 0; }
 -- gives

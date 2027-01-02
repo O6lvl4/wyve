@@ -32,51 +32,51 @@ int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a + a; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = z - 1; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a * 2; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a / z; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: this divides by 0
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a % z; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: this divides by 0
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a >> 32; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: one of its run-time checks
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)i; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)w; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; int x = (int)a; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; Byte x = (Byte)a; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)s; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)-1.0; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run 1 a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = -1; return 0; }
 -- gives

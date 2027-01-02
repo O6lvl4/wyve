@@ -1,20 +1,14 @@
 // loop-var-mutation.wyv — MUST NOT COMPILE.
 //
-// Every schedule contract — @vectorize, @parallel, @tile — and the
-// proofs behind them assume the loop's induction variable marches
-// monotonically from 0 to the bound. Assigning to it (`i = 0`) breaks that:
-// the loop never terminates, and the proof of bitwise-exactness rests on a
-// premise the body just violated. wyvec refuses:
-//
-//   error[WVN072]: cannot assign to loop variable `i`: induction variables
-//                  are immutable …
-//
-// Found in the systematic audit of promised holes — the most dangerous one,
-// because it undermines the very monotonicity the schedule proofs assume.
+// `@vectorize(require, …)` asks for a loop that takes several elements at once. That
+// needs a loop variable that goes from 0 to the bound one by one, and here it is set
+// to 0 in each round. A loop may do that in a function, as in C, but then it is no
+// kernel, and wyvec says so rather than to drop what was asked for.
 
 @interface Bad
 
-@effect(reads(x), writes(y))
+@bounds(x: n, y: n)
+@vectorize(require, width: 4)
 + (void)f:(const float *restrict)x
           y:(float *restrict)y
       count:(UInteger)n;
@@ -28,7 +22,7 @@
       count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {
-        i = 0;                     // breaks monotonicity the proofs assume
+        i = 0;                     // not from 0 to n one by one
         y[i] = x[i];
     }
 }

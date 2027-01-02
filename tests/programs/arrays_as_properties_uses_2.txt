@@ -38,11 +38,11 @@ int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [Mutabl
 == run stops a10.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; P z = [P new]; Log(@"%d", z.xs[0]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a10.wyv:32: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a6.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Log(@"%d", a.xs[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a6.wyv:32: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a14.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [ps[0] twice]; Log(@"%d %d", a.xs[0], ps[0].xs[0]); return 0; }
 -- gives
@@ -170,7 +170,7 @@ int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [Mutabl
 == run stops a130.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; for (UInteger i = 0; i <= a.xs.count; i++) { Print(@"%d ", a.xs[i]); } return 0; }
 -- gives
-5 6 7 wyvec: the program was stopped by one of its run-time checks
+5 6 7 a130.wyv:32: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a134.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Array<int> *l = a.xs; void (^g)(void) = ^{ for (int x in l) { Print(@"%d", x); } }; a.xs = @[]; g(); return 0; }
 -- gives

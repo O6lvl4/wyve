@@ -18,6 +18,8 @@
 + (Expr *)field:(String *)f of:(Expr *)e;
 + (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line;
 + (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts;
+/// The same as a new one, which may be changed
++ (Expr *)copied:(Expr *)e parts:(Array<Expr *> *)parts;
 + (Expr *)variable:(String *)x;
 + (Expr *)text:(String *)s;
 /// Is `x` the name `r`, or something in it, as `r.count`?
@@ -77,8 +79,15 @@
     if ([e.selector hasPrefix:@"."] && e.parts.count == 1) { w.name = [w.name stringByAppendingString:e.selector]; return w; }
     return nil;
 }
-/// The same kind with other parts, as many as it has
+/// The same kind with other parts. It is `e` itself if these are the parts that it has: most passes change little of a program, and each goes through all of it.
+/// So nobody may change what this gives
 + (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts
+{
+    BOOL isSame = parts.count == e.parts.count;
+    for (UInteger i = 0; i < parts.count; i++) { if (isSame) { isSame = parts[i] == e.parts[i]; } }
+    return isSame ? e : [Ways copied:e parts:parts];
+}
++ (Expr *)copied:(Expr *)e parts:(Array<Expr *> *)parts
 {
     if (e.parts.count == 0) { return e; }
     Expr *new = [Expr make:e.kind number:e.number];
@@ -90,7 +99,7 @@
 {
     String *more = [@"." stringByAppendingString:f];
     if (e.kind == VarExpr) { return [Ways variable:[e.name stringByAppendingString:more]]; }
-    if (e.kind == IndexExpr) { Expr *new = [Ways rebuilt:e parts:e.parts]; new.name = [e.name stringByAppendingString:more]; return new; }
+    if (e.kind == IndexExpr) { Expr *new = [Ways copied:e parts:e.parts]; new.name = [e.name stringByAppendingString:more]; return new; }
     if (e.kind == SendExpr && [e.selector hasPrefix:@"."] && e.parts.count == 1) { return [Expr send:[e.selector stringByAppendingString:more] to:e.parts[0]]; }
     return [Expr send:more to:e];
 }

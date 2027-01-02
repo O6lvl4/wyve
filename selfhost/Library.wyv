@@ -16,11 +16,11 @@
 @implementation Library
 + (Array<String *> *)files
 {
-    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Bytes.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"AsyncFiles.wyv", @"Processes.wyv", @"Letters.wyv", @"Bytes.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
-    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex"] containsObject:word]; }
+    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex", @"NotWritable"] containsObject:word]; }
     if ([name isEqualToString:@"Orders.wyv"]) { return [@[@"ComparisonResult", @"OrderedAscending", @"OrderedSame", @"OrderedDescending"] containsObject:word]; }
     if ([name isEqualToString:@"Ranges.wyv"]) { return [@[@"Range", @"MakeRange", @"MaxRange", @"LocationInRange", @"EqualRanges", @"UnionRange", @"IntersectionRange", @"substringWithRange", @"subarrayWithRange", @"stringByReplacingCharactersInRange"] containsObject:word]; }
     if ([name isEqualToString:@"Search.wyv"]) { return [@[@"rangeOfString"] containsObject:word]; }
@@ -39,6 +39,8 @@
     if ([name isEqualToString:@"Folders.wyv"]) { return [@[@"Wyve$Folders"] containsObject:word]; }
     if ([name isEqualToString:@"Arguments.wyv"]) { return [@[@"Wyve$Arguments"] containsObject:word]; }
     if ([name isEqualToString:@"Files.wyv"]) { return [@[@"stringWithContentsOfFile"] containsObject:word]; }
+    if ([name isEqualToString:@"AsyncFiles.wyv"]) { return [@[@"Wyve$AsyncFiles"] containsObject:word]; }
+    if ([name isEqualToString:@"Processes.wyv"]) { return [@[@"Wyve$Processes", @"ProcessOutput"] containsObject:word]; }
     if ([name isEqualToString:@"Bytes.wyv"]) { return [@[@"utf8"] containsObject:word]; }
     if ([name isEqualToString:@"Letters.wyv"]) { return [@[@"capitalizedString", @"caseInsensitiveCompare", @"stringByPaddingToLength"] containsObject:word]; }
     if ([name isEqualToString:@"Characters.wyv"]) { return [@[@"CharacterSet", @"stringByTrimmingCharactersInSet", @"componentsSeparatedByCharactersInSet"] containsObject:word]; }
@@ -86,7 +88,8 @@
 /// Which interface of the library has this method of one of the language's, or `@""`
 + (String *)placeOf:(String *)type method:(String *)method
 {
-    if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
+    if ([type isEqualToString:@"Process"]) { return [method isEqualToString:@"run"] ? @"Wyve$Processes" : @""; }
+    if ([type isEqualToString:@"File"]) { if ([method isEqualToString:@"read"] || [method isEqualToString:@"write"]) { return @"Wyve$AsyncFiles"; } return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
     if (![type isEqualToString:@"ProcessInfo"]) { return @""; }
     return [method isEqualToString:@"arguments"] ? @"Wyve$Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
 }

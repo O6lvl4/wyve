@@ -14,11 +14,11 @@ b
 == run stops a.wyv
 int main(void) { int k = 300; Log(@"%c", k); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { int k = -1; Log(@"%c", k); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == check 1 a.wyv
 int main(void) { Log(@"%c", 2.5); return 0; }
 -- gives
@@ -48,7 +48,7 @@ qbAFGyQq8+  qqe0.12.! 21
 == run stops a.wyv
 int main(void) { MutableString *t = [MutableString string]; int k = 300; [t appendFormat:@"%c", k]; Log(@"%@", t); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 1 a.wyv
 int main(void) { MutableString *t = [MutableString string]; [t appendFormat:@"%c", 2.5]; return 0; }
 -- gives

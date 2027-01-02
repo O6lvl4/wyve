@@ -1,0 +1,55 @@
+# Another name for an array or a dictionary that grows, passed to a method that only reads it (#1116)
+== begins
+@interface Ball : Struct
+@property int k;
+@end
+@implementation Ball
+@end
+@interface T : Object
+@property int n;
++ (int)texts:(Array<String *> *)x;
++ (int)sum:(Array<int> *)x;
++ (int)balls:(Array<Ball> *)x;
++ (int)keys:(Dictionary<String *, int> *)x;
++ (int)sum:(Array<int> *)x into:(MutableArray<int> *)y;
++ (void)grow:(MutableArray<int> *)x;
+- (int)all:(Array<int> *)x;
+@end
+@implementation T
++ (int)texts:(Array<String *> *)x { int n = 0; for (String *s in x) { n += (int)s.length; } return n; }
++ (int)sum:(Array<int> *)x { int n = 0; for (int i in x) { n += i; } return n; }
++ (int)balls:(Array<Ball> *)x { int n = 0; for (Ball b in x) { n += b.k; } return n; }
++ (int)keys:(Dictionary<String *, int> *)x { return x[@"a"] + (int)x.count; }
++ (int)sum:(Array<int> *)x into:(MutableArray<int> *)y { for (int i in x) { [y addObject:i]; } return (int)y.count; }
++ (void)grow:(MutableArray<int> *)x { [x addObject:1]; }
+- (int)all:(Array<int> *)x { return self.n + [T sum:x]; }
+@end
+int main(void)
+{
+== ends
+    return 0;
+}
+== run 0 a.wyv
+    MutableArray<String *> *g = [MutableArray array]; [g addObject:@"ab"]; Array<String *> *b = g; Log(@"%d", [T texts:b]); [g addObject:@"c"]; Log(@"%d %zu", [T texts:b], b.count);
+    MutableArray<int> *m = [MutableArray array]; [m addObject:3]; Array<int> *v = m; Log(@"%d", [T sum:v]); [m addObject:4]; Log(@"%d %d", [T sum:v], v[1]);
+    T *t = [[T alloc] init]; t.n = 100; Log(@"%d", [t all:v]); if ([T sum:v] > 6) { for (int i = 0; i < 2; i++) { [m addObject:i]; Log(@"%d", [T sum:v]); } }
+    MutableArray<Ball> *bs = [MutableArray array]; [bs addObject:(Ball){.k = 5}]; Array<Ball> *c = bs; [bs addObject:(Ball){.k = 6}]; Log(@"%d", [T balls:c]);
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 7; Dictionary<String *, int> *e = d; d[@"b"] = 1; Log(@"%d", [T keys:e]);
+    MutableArray<int> *to = [MutableArray array]; Log(@"%d %d", [T sum:v into:to], to[1]);
+-- gives
+2
+3 2
+3
+7 4
+107
+7
+8
+11
+9
+4 4
+== check 1 b.wyv
+    MutableArray<int> *m = [MutableArray array]; Array<int> *v = m;
+    [T grow:v];
+-- gives
+error: `v` is an `Array`, which is only read, and a method `grow:` takes a `MutableArray`: give it `m`
+  --> @/b.wyv:27

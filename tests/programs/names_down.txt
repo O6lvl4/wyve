@@ -103,7 +103,7 @@ int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.row
 == run stops a.wyv
 int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; Log(@"%@", v[0].qs[0].names[9]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [MutableArray textAt:]
 == run 0 a.wyv
 int main(void) { Q q; [q.names addObject:@"n"]; [q.names addObject:@"m"]; [q.rows addObject:@[@"a", @"b"]]; q.kept = @[@"k"]; W w; [w.qs addObject:q]; MutableArray<W> *v = [MutableArray array]; [v addObject:w]; MutableDictionary<W> *d = [MutableDictionary dictionary]; d[@"x"] = w; int i = 0; [v[0].qs[0].names removeObject:@"n"]; [v[0].qs[0].names removeLastObject]; Log(@"%zu", v[0].qs[0].names.count); return 0; }
 -- gives

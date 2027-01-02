@@ -32,7 +32,7 @@ syntax errors have no code.
 |---|---|
 | WVN070 | A subscript cannot be shown to stay within `@bounds`, or the `@bounds` is malformed |
 | WVN071 | Division by a literal zero |
-| WVN072 | Assignment to a loop variable |
+| WVN072 | Assignment to what says how much an array or a string holds |
 
 ## Profiles and the matrix unit
 
