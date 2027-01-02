@@ -1,0 +1,46 @@
+# parts of a string, counted in letters
+== run 0 a.wyv
+@interface O : Object
+@property String *name;
+@end
+@implementation O
+@end
+int main(void)
+{
+    String *s = @"日本語.txt"; Log(@"%@|%@|%@|%@", [s prefix:3], [s suffix:4], [s dropFirst:2], [s dropLast:1]); Log(@"%@|%@|%@|%@|", [s prefix:0], [s suffix:0], [s dropFirst:0], [s dropLast:0]);
+    Log(@"%@|%@|%@|%@|", [s prefix:99], [s suffix:99], [s dropFirst:99], [s dropLast:99]); Log(@"[%@][%@][%@]", [@"" prefix:3], [@"" dropLast:3], [@"" trimmingPrefix:@"a"]);
+    String *f = @"👨‍👩‍👧🇯🇵🇫🇷a\r\nb"; Log(@"%zu %zu %zu %zu", [f prefix:1].length, [f prefix:2].length, [f dropFirst:3].length, [f suffix:2].length);
+    Log(@"%@ %@ %@ %@", [@"--name" trimmingPrefix:@"--"], [@"name" trimmingPrefix:@"--"], [@"日本" trimmingPrefix:@"日"], [@"abc" trimmingPrefix:@""]);
+    // within a letter there is no start: an `e` with a mark behind it, `\r\n`, and a family
+    Log(@"%zu %zu %zu %zu", [@"éx" trimmingPrefix:@"e"].length, [@"éx" trimmingPrefix:@"é"].length, [@"\r\nx" trimmingPrefix:@"\r"].length, [f trimmingPrefix:@"👨"].length);
+    O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"ab"]; MutableString *m = [MutableString string]; [m appendString:@"ありがとう"];
+    Log(@"%@ %@ %@ %@", [o.name prefix:2], [ws[1] dropFirst:1], [m suffix:2], [[s dropFirst:3] trimmingPrefix:@"."]); for (String *w in ws) { Log(@"%@", [w prefix:1]); }
+    String *kept = @""; @autoreleasepool { String *t = [s stringByAppendingString:@"!"]; kept = [t prefix:4]; } Log(@"%@", kept);
+    // the same words for bytes, and a variable of that name
+    String *prefix = @"x"; Log(@"%@ %zu", prefix, [s.utf8 prefix:3].count);
+    return 0;
+}
+-- gives
+日本語|.txt|語.txt|日本語.tx
+||日本語.txt|日本語.txt|
+日本語.txt|日本語.txt|||
+[][][]
+18 26 4 3
+name name 本 abc
+4 1 3 38
+日本 b とう txt
+日
+a
+日本語.
+x 3
+== run 0 a.wyv
+// a program's own method of that name is the one it has
+@interface String (Mine)
+- (String *)prefix:(UInteger)n;
+@end
+@implementation String (Mine)
+- (String *)prefix:(UInteger)n { return [self stringByAppendingString:n == 2 ? @"2" : @"?"]; }
+@end
+int main(void) { Log(@"%@", [@"abc" prefix:2]); return 0; }
+-- gives
+abc2
