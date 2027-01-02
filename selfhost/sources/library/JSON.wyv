@@ -348,9 +348,10 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 {
     // a short one is made at once
     if (text.length > 200 && text.length < 2000000000 && (text[0] == '{' || text[0] == '[')) {
-        JSONWhole *whole = [[JSONWhole alloc] init];
+        // Its copy comes first: it is the largest, and fits where the array of bytes was that `text` was written into
+        JSONWhole *whole = [[JSONWhole alloc] init]; whole.text = text;
         if ([whole tables:text]) {
-            whole.text = text; JSONContents *all = [[JSONContents alloc] init]; all.whole = whole;
+            JSONContents *all = [[JSONContents alloc] init]; all.whole = whole;
             JSON *later = [JSON null]; later.type = text[0] == '{' ? JSONTypeObject : JSONTypeArray; [later isPart:0 of:all]; return [Result value:later];
         }
     }
