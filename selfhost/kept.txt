@@ -197,7 +197,7 @@ error: `x` is `const`
 error: `x` is `const`
   --> @/a.wyv:1
 //////// small.txt 66 1
-error: `.c0` is double, but int is needed here
+error: this is double, but int is needed here
   --> @/a.wyv:1
 //////// small.txt 67 1
 error: `a` cannot be negative
@@ -756,7 +756,7 @@ error: `a` is int, but UInteger is needed here
 error: `gone` is not defined
   --> @/a.wyv:1
 //////// small.txt 261 1
-error: `.c0` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+error: this is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:4
 //////// small.txt 262 0
 3
@@ -858,7 +858,7 @@ error: `f` does not change; make it a `MutableDictionary`
 error: `f` does not change; make it a `MutableDictionary`
   --> @/a.wyv:1
 //////// small.txt 297 1
-error: `.c0` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+error: this is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:4
 //////// small.txt 298 1
 error: `getter=` and `setter=` name the methods of one property
@@ -1347,7 +1347,7 @@ wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 485 stops
 wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 486 1
-error: `.c2` is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
+error: this is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:7
 //////// small.txt 487 3
 unsupported: a method `total` for the property `total` of an `Object`
@@ -1871,7 +1871,7 @@ error: expected `<`, found `*`
 //////// small.txt 674 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 675 3
-unsupported: `@async` over a method with `-`, as `- s:`,
+unsupported: `@async` over a method with `-` of a struct, as `- s:`,
   --> @/a.wyv:12
 //////// small.txt 676 1
 error: @outer, @transpose, @product and @scan exclude each other
@@ -13913,7 +13913,7 @@ error: unknown effect clause `read` (expected `reads` or `writes`)
 error: expected a float, found integer literal `3`
   --> @/a.wyv:8
 //////// aimed-ready.txt 35 1
-error: `.c0` is int, but float is needed here
+error: this is int, but float is needed here
   --> @/a.wyv:8
 //////// aimed-ready.txt 36 0
 //////// aimed-ready.txt 37 1
@@ -15097,7 +15097,7 @@ a
 //////// aimed-tabled.txt 6 0
 3
 //////// aimed-tabled.txt 7 1
-error: `.c0` is int, but float is needed here
+error: this is int, but float is needed here
   --> @/a.wyv:46
 //////// aimed-tabled.txt 8 0
 6
@@ -15807,17 +15807,15 @@ error: only an `@async` method and `main` can wait: write `@async` over the decl
 error: only an `@async` method and `main` can start `+ one:`, as somebody has to wait for it: write `@async` over the declaration of this one too
   --> @/a.wyv:24
 //////// aimed-waits.txt 22 3
-unsupported: `@async` over a method with `-`, as `- m`,
+unsupported: `@async` over a method with `-` of a struct, as `- m`,
   --> @/a.wyv:16
 //////// aimed-waits.txt 23 3
 unsupported: contract `@noalias` is not implemented yet
   --> @/a.wyv:16
 //////// aimed-waits.txt 24 3
-unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data` or a struct of numbers,
+unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
   --> @/a.wyv:16
-//////// aimed-waits.txt 25 3
-unsupported: returning anything but a number, a string, `Data` or a struct of those from an `@async` method, as `+ m:`,
-  --> @/a.wyv:16
+//////// aimed-waits.txt 25 0
 //////// aimed-waits.txt 26 1
 error: `@async` belongs on the @interface declaration
   --> @/a.wyv:25

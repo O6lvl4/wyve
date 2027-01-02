@@ -5,6 +5,7 @@
 #import "Context.wyv"
 #import "Kernels.wyv"
 #import "Emitted.wyv"
+#import "Functions.wyv"
 
 @interface KernelText : Object
 @property (strong) MutableArray<String *> *lines;
@@ -123,7 +124,7 @@
         for (String *x in knobs) { [self.marks addObject:x]; }
     }
     String *aligns = [KernelText aligns:c.aligns]; MutableString *s = [MutableString string];
-    [s appendFormat:@"\n; kernel %@ [%@]\ndefine void @%@(%@) nounwind%@ {\n%@", k.interface, k.sig.selector, [Callees symbol:k.sig.selector of:k.interface method:NO],
+    [s appendFormat:@"\n; kernel %@ [%@]\ndefine %@void @%@(%@) nounwind%@ {\n%@", k.interface, k.sig.selector, [Bare isPrelude:k.interface] ? @"weak_odr hidden " : @"", [Callees symbol:k.sig.selector of:k.interface method:NO],
         [params componentsJoinedByString:@", "], c.airborne ? @" \"no-builtins\"" : @"", aligns];
     for (String *x in self.lines) { if (![x hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:x]; [s appendString:@"\n"]; }
     [s appendString:@"}\n"];

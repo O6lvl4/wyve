@@ -62,8 +62,10 @@ jobs:
         run: |
           build/wyvec exe tests/scripts/little.wyv -o little && ./little build/wyvec
           build/wyvec exe tests/scripts/checks.wyv -o checks && ./checks build/wyvec
-          build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec
-          .github/frames.sh build/wyvec
+      # twenty minutes on one machine, with what is above
+      - run: build/wyvec exe tests/scripts/sessions.wyv -o sessions && ./sessions build/wyvec ${{ matrix.part }}
+      - if: matrix.part == '5/6'
+        run: .github/frames.sh build/wyvec
 
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
   steps:
@@ -79,6 +81,9 @@ jobs:
       - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
       # and others a hundred thousand times each, as what was let go is only tidied up after many
       - run: bin/wyvec exe tests/scripts/again.wyv -o again && WYVEC=$PWD/bin/wyvec ./again 80
+      # and loops over numbers stop where one does not fit, also where they go several rounds at once
+      - run: bin/wyvec exe tests/scripts/fits.wyv -o fits && export WYVEC=$PWD/bin/wyvec && ./fits 40 && WYVE_CPU=x86-64-v3 ./fits 40 2
+      - run: bin/wyvec exe tests/scripts/writes.wyv -o writes && export WYVEC=$PWD/bin/wyvec && ./writes 10 && WYVE_CPU=x86-64-v3 ./writes 10 101
 
   # Programs without an operating system, started in QEMU.
   bare:

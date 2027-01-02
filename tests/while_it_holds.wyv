@@ -1,0 +1,91 @@
+// Loops that go on while two things hold, counters that only get less, and two ways that ask about one place. `while_it_holds.c` says what each has to do.
+@interface Holds
+@bounds(xs: n, ys: n, out: m)
++ (int)merge:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@bounds(xs: n, ys: n, out: m)
++ (int)insert:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@bounds(xs: n, ys: n, out: m)
++ (int)down:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@bounds(xs: n, ys: n, out: m)
++ (int)leave:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@bounds(xs: n, ys: n, out: m)
++ (int)apart:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@bounds(xs: n, ys: n, out: m)
++ (int)twos:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@bounds(xs: n, ys: n, out: m)
++ (int)meet:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q;
+@end
+@implementation Holds
++ (int)merge:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    UInteger a = p, b = 0, k = 0;
+    while (a < n && b < q) {
+        if (xs[a] <= ys[b]) { out[k] = xs[a]; a++; } else { out[k] = ys[b]; b++; }
+        k++;
+    }
+    return (int)k;
+}
++ (int)insert:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    for (UInteger i = 0; i < n; i++) {
+        int v = xs[i]; UInteger j = i;
+        while (j > 0 && out[j - 1] > v) { out[j] = out[j - 1]; j--; }
+        out[j] = v;
+    }
+    return 1;
+}
+// here it starts somewhere else
++ (int)down:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    int s = 0;
+    for (UInteger i = 0; i < q; i++) {
+        UInteger j = p + i;
+        while (j > 0 && ys[j - 1] > 3) { s ^= ys[j - 1]; out[j - 1] = s; j--; }
+        out[j] = s;
+    }
+    return s;
+}
+// what holds does not hold any more after `a` is another one, and one way out is a `break`
++ (int)leave:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    UInteger a = p, b = 0; int s = 0;
+    while (a < n && b < n) {
+        if (xs[a] == 7) { break; }
+        if (ys[b] == 5) { b += 2; a = b; continue; }
+        a += 1; b += 1; s ^= xs[a - 1] + ys[b - 1];
+        if (a < m) { out[a] = s; }
+    }
+    return s ^ (int)(a + b);
+}
+// both ways write `out[k]`, but in one of them it is another `k`
++ (int)apart:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    UInteger k = p;
+    for (UInteger i = 0; i < n; i++) {
+        if (xs[i] > 4) { if (k > 0) { k--; } out[k] = xs[i]; } else { k = k / 2; out[k] = ys[i]; k += 3; }
+        if (ys[i] > 4) { out[k] = 1; } else { int t = xs[i] / 2; out[k] = t; }
+    }
+    return (int)k;
+}
+// by two, so that it may go below 0
++ (int)twos:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    int s = 0;
+    for (UInteger i = 0; i < n; i++) {
+        UInteger j = i;
+        while (j > 0 && xs[j] > 2) { s ^= xs[j]; j -= 2; }
+        s ^= ys[j];
+    }
+    return s;
+}
+// two counters that meet; the sum of them goes over where `q` is large
++ (int)meet:(const int *)xs and:(const int *)ys into:(int *)out count:(UInteger)n room:(UInteger)m from:(UInteger)p to:(UInteger)q
+{
+    UInteger a = 0, b = n; int s = 0;
+    while (a < b && a != q) {
+        b--; s ^= xs[a] - ys[b];
+        if (xs[a] > ys[b]) { a++; } else { b -= (UInteger)(xs[b] & 1); }
+    }
+    return s ^ (int)b;
+}
+@end

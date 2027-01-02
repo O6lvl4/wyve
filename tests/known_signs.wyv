@@ -1,0 +1,42 @@
+// Sums and differences of which one part is known not to be below 0, close to where they go over.
+@interface Signs
+@bounds(xs: n, ys: n, bs: n, out: n)
++ (void)byteMore:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, bs: n, out: n)
++ (void)byteLess:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, bs: n, out: n)
++ (void)fromByte:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, bs: n, out: n)
++ (void)oneMore:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, bs: n, out: n)
++ (void)large:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, bs: n, out: n)
++ (void)largeLess:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n;
+@end
+
+@implementation Signs
++ (void)byteMore:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + (int)bs[i]; }
+}
++ (void)byteLess:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] - (int)bs[i]; }
+}
++ (void)fromByte:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (int)bs[i] - xs[i]; }
+}
++ (void)oneMore:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { int c = xs[i] == ys[i] ? 0 : 1; out[i] = xs[i] + c; }
+}
++ (void)large:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (ys[i] & 2147483647) + xs[i]; }
+}
++ (void)largeLess:(const int *)xs and:(const int *)ys bytes:(const Byte *)bs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (ys[i] & 2147483647) - xs[i]; }
+}
+@end

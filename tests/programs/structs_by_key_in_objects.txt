@@ -97,7 +97,7 @@ error: the argument for `e` must be a `Man`: a variable, or an element of an arr
 == check 1 a.wyv
     b.m[@"a"] = (Spot){1, 2};
 -- gives
-error: `.c1` is a `Spot`, but `e` expects a `Man`
+error: this is a `Spot`, but `e` expects a `Man`
   --> @/a.wyv:24
 == check 1 a.wyv
     b.s[@"a"] += 1;

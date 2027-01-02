@@ -476,3 +476,124 @@ define weak_odr hidden void @Wyve$Async_bytesAt_into_count_(i64 %address, ptr %i
   call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %count, i1 false)
   ret void
 }
+
+define weak_odr hidden void @Wyve$Async_giveInt32s_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_int32sAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 2
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveUInt32s_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_uint32sAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 2
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveUInt64s_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_uint64sAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 3
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveFloats_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_floatsAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 2
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveDoubles_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_doublesAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 3
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveBytes_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveInt64s_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_int64sAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 3
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_giveBools_count_at_(ptr %promise, ptr %values, i64 %count, i64 %place) nounwind alwaysinline {
+  %at = add i64 %place, 2
+  %p = getelementptr i64, ptr %promise, i64 %at
+  store ptr %values, ptr %p
+  %n = getelementptr i64, ptr %p, i64 1
+  store i64 %count, ptr %n
+  ret void
+}
+
+define weak_odr hidden void @Wyve$Async_boolsAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind alwaysinline {
+  %from = inttoptr i64 %address to ptr
+  %size = shl i64 %count, 0
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %size, i1 false)
+  ret void
+}

@@ -10,6 +10,7 @@
 #import "../Ways.wyv"
 #import "../Holds.wyv"
 #import "../Changing.wyv"
+#import "../TypesAt.wyv"
 
 /// How a variable or a result holds something: `array` or `dictionary` in `kind`, and of what
 @interface Kept : Struct
@@ -26,6 +27,7 @@
 /// Those that return an array of numbers as it is
 @property (strong) MutableArray<Four> *plain;
 /// The variables, and what they are: a struct, `[` and what is in it, or `?`
+@property (strong) TypesAt *types;
 @property (strong) Scope *names;
 /// How many have been given a name
 @property int count;
@@ -43,11 +45,6 @@
 + (Kept)kept:(String *)type;
 - (String *)next;
 - (void)noName:(UInteger)line;
-/// The struct that a name with fields after it is, or `@""`
-- (String *)typeOf:(String *)x;
-- (String *)follow:(String *)fields from:(String *)type;
-/// The struct or string that this is, or `@""` if that is not plain to see
-- (String *)typeAt:(Expr *)e;
 /// Which method of the list this calls, or how many there are if it is none
 - (UInteger)target:(Expr *)e in:(Array<Four> *)list;
 - (BOOL)isGiving:(Expr *)e;
@@ -140,49 +137,6 @@
 }
 - (String *)next { self.count += 1; return [String stringWithFormat:@"given$%d", self.count]; }
 - (void)noName:(UInteger)line { [self.program unsupported:@"an array from a call that may not be made, or is made again each time: give it a name first" line:line]; }
-- (String *)follow:(String *)fields from:(String *)type
-{
-    String *ty = type; Flat *p = self.program;
-    for (String *f in [fields componentsSeparatedByString:@"."]) { ty = [p partOf:ty field:f]; if (ty.length == 0) { return @""; } }
-    return ty;
-}
-- (String *)typeOf:(String *)x
-{
-    String *head = [Walk head:x]; String *ty = [self.names held:head];
-    if (ty.length == 0 || head.length == x.length) { return ty; }
-    return [self follow:[x substringFromIndex:head.length + 1] from:ty];
-}
-- (String *)typeAt:(Expr *)e
-{
-    if (e.kind == TextExpr) { return @"Wyve$String"; }
-    if (e.kind == SendExpr) {
-        BOOL isField = [e.selector hasPrefix:@"."] && e.parts.count == 1;
-        if (!isField && ![e.selector isEqualToString:@"#character:"]) { return @""; }
-        String *ty = [self typeAt:e.parts[0]];
-        if (ty.length == 0) { return @""; }
-        // `v[i].leaves[j].names`, so many arrays down
-        if (isField) { return [self follow:[e.selector substringFromIndex:1] from:ty]; }
-        if (![ty hasPrefix:@"["]) { return @""; }
-        return [Ways held:ty];
-    }
-    if (e.kind != IndexExpr) { return @""; }
-    Array<String *> *way = [e.name componentsSeparatedByString:@"."]; String *ty = [self.names held:way[0]]; Flat *p = self.program;
-    if (ty.length == 0) { return @""; }
-    // the array that the subscript is for: the name itself, or a property on the way, as in `m.balls[i].sums`
-    BOOL inside = NO;
-    for (UInteger k = 0; k < way.count; k++) {
-        if (k > 0) { ty = [p partOf:ty field:way[k]]; if (ty.length == 0) { return @""; } }
-        if (inside || ![ty hasPrefix:@"["]) { continue; }
-        ty = [Ways held:ty]; inside = YES;
-        // `d[key].names`
-        if ([ty hasPrefix:@"dictionary "]) {
-            UInteger at = 11;
-            for (UInteger i = 11; i + 1 < ty.length; i++) { if (ty[i] == ',' && ty[i + 1] == ' ') { at = i + 2; break; } }
-            ty = [ty substringFromIndex:at];
-        }
-    }
-    return inside ? ty : @"";
-}
 - (UInteger)target:(Expr *)e in:(Array<Four> *)list
 {
     UInteger none = list.count; UInteger first = none; Flat *p = self.program;
@@ -191,9 +145,9 @@
     for (UInteger k = 0; k < none; k++) { if ([list[k].b isEqualToString:s]) { if (first == none) { first = k; } times += 1; } }
     if (times == 0) { return none; }
     String *ty = @"";
-    if (e.kind == SendExpr) { ty = [self typeAt:e.parts[0]]; }
+    if (e.kind == SendExpr) { ty = [self.types typeAt:e.parts[0]]; }
     else if ([p interfaceNamed:e.name]) { ty = e.name; }
-    else { ty = [self typeOf:e.name]; if (ty.length == 0) { ty = @"?"; } }
+    else { ty = [self.types typeOf:e.name]; if (ty.length == 0) { ty = @"?"; } }
     if (ty.length > 0) {
         BOOL isText = [ty isEqualToString:@"Wyve$String"];
         for (UInteger k = first; k < none; k++) {
@@ -239,7 +193,7 @@
     Gives none = {.kind = NothingGiven, .number = NoNumber}; Flat *p = self.program;
     if (e.kind != CallExpr && e.kind != SendExpr) { return none; }
     String *to = @"";
-    if (e.kind == SendExpr) { to = [self typeAt:e.parts[0]]; } else { to = [self typeOf:e.name]; if (to.length == 0) { to = e.name; } }
+    if (e.kind == SendExpr) { to = [self.types typeAt:e.parts[0]]; } else { to = [self.types typeOf:e.name]; if (to.length == 0) { to = e.name; } }
     BOOL one = NO;
     for (Named *i in p.interfaces) { if ([i.name isEqualToString:to]) { for (Sig *m in i.sigs) { if ([m.selector isEqualToString:e.selector]) { one = YES; } } } }
     BOOL found = NO; Gives first = none;
@@ -426,8 +380,8 @@
                 String *held = @"?";
                 if (s.exprs.count > 0) {
                     Expr *e = s.exprs[0];
-                    if (e.kind == VarExpr) { held = [self typeOf:e.name]; }
-                    if (e.kind == IndexExpr) { String *all = [self typeOf:e.name]; held = [all hasPrefix:@"["] ? [all substringFromIndex:1] : @""; }
+                    if (e.kind == VarExpr) { held = [self.types typeOf:e.name]; }
+                    if (e.kind == IndexExpr) { String *all = [self.types typeOf:e.name]; held = [all hasPrefix:@"["] ? [all substringFromIndex:1] : @""; }
                 }
                 if (held.length > 0) { [names add:s.name as:held]; }
             } else { [names add:s.name as:t]; }
@@ -616,12 +570,12 @@
         if (space < t.length) { t = [@"[" stringByAppendingString:[t hasPrefix:@"dictionary "] ? t : [t substringFromIndex:space + 1]]; }
         [names add:q.name as:t];
     }
-    self.names = names;
+    self.names = names; self.types.names = names;
     MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made]; m.body = made;
 }
 + (void)run:(Flat *)p
 {
-    Handed *h = [[Handed alloc] init]; h.program = p; h.giving = [MutableArray array]; h.plain = [MutableArray array];
+    Handed *h = [[Handed alloc] init]; h.program = p; h.types = [[TypesAt alloc] init]; h.types.program = p; h.giving = [MutableArray array]; h.plain = [MutableArray array];
     [h read]; [h collect];
     // what is returned goes by the name that it has in the method, in the @interface, too
     MutableArray<Four> *outs = [MutableArray array];

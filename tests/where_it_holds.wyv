@@ -1,0 +1,99 @@
+// What is added up or looked for only where a condition holds. What does not fit counts only there.
+@interface Holding
+@bounds(xs: n, ys: n)
++ (int)highest:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)chosen:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)lowest:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)sum:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)both:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)product:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (Int64)wide:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)within:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (int)differ:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+@bounds(xs: n, ys: n)
++ (Int64)two:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start;
+// the longest run of picks that rises
+@bounds(xs: n, out: n)
++ (int)rising:(const int *)xs into:(int *)out count:(UInteger)n;
+@end
+
+@implementation Holding
++ (int)highest:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { k = MAX(k, ys[i] + 1); }
+    return k;
+}
++ (int)chosen:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < v) { k = MAX(k, ys[i] + 1); } }
+    return k;
+}
++ (int)lowest:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < v) { k = MIN(k, ys[i] - 3); } }
+    return k;
+}
++ (int)sum:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < v) { k += ys[i]; } }
+    return k;
+}
++ (int)both:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { k = MAX(k, xs[i] + ys[i]); }
+    return k;
+}
++ (int)product:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= v) { k = MAX(k, ys[i] * 3 - xs[i]); } }
+    return k;
+}
++ (Int64)wide:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    Int64 k = (Int64)start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < v) { k += (Int64)ys[i] * 5; } }
+    return k;
+}
++ (int)within:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < v) { if (ys[i] > 7) { k = MAX(k, ys[i] - xs[i]); } } }
+    return k;
+}
++ (int)differ:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start;
+    for (UInteger i = 0; i < n; i++) { int d = ys[i] - xs[i]; if (xs[i] == v) { k = MIN(k, d + ys[i]); } }
+    return k;
+}
++ (Int64)two:(const int *)xs and:(const int *)ys count:(UInteger)n below:(int)v from:(int)start
+{
+    int k = start, l = start;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < v) { k = MAX(k, ys[i] + 9); l = MIN(l, ys[i] - 9); } }
+    return (Int64)k - (Int64)l;
+}
++ (int)rising:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    int best = 0;
+    for (UInteger i = 0; i < n; i++) {
+        int k = 1;
+        for (UInteger j = 0; j < i; j++) { if (xs[j] < xs[i]) { k = MAX(k, out[j] + 1); } }
+        out[i] = k; best = MAX(best, k);
+    }
+    return best;
+}
+@end

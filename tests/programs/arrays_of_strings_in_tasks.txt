@@ -1,0 +1,76 @@
+# Arrays of strings that a task is given, and that it gives: copies, as with arrays of numbers
+== run 0 a.wyv
+@interface N
+@async
++ (Array<String *> *)words:(String *)s;
+@async
++ (int)letters:(Array<String *> *)x after:(double)t;
+@async
++ (Array<String *> *)both:(Array<String *> *)a and:(Array<String *> *)b;
+@async
++ (Array<String *> *)none;
+@end
+@implementation N
++ (Array<String *> *)words:(String *)s { await [Async sleepForTimeInterval:0.0001]; return [s componentsSeparatedByString:@" "]; }
++ (int)letters:(Array<String *> *)x after:(double)t { await [Async sleepForTimeInterval:t]; int n = 0; for (String *w in x) { n += (int)w.length; } return n; }
++ (Array<String *> *)both:(Array<String *> *)a and:(Array<String *> *)b { Array<String *> *m = await [N words:@"x yz"]; MutableArray<String *> *r = [a mutableCopy]; [r addObjectsFromArray:b]; [r addObjectsFromArray:m]; return r; }
++ (Array<String *> *)none { MutableArray<String *> *r = [MutableArray array]; await [Async sleepForTimeInterval:0.0]; return r; }
+@end
+int main(void)
+{
+    Array<String *> *a = await [N words:@"one two  three"]; Log(@"%zu %@|%@|%@", a.count, a[0], a[2], a[3]);
+    MutableArray<String *> *xs = [MutableArray array]; for (int i = 0; i < 3; i++) { [xs addObject:[String stringWithFormat:@"no %d", i]]; }
+    auto t = [N letters:xs after:0.0005]; [xs addObject:@"another"]; xs[0] = @"changed"; Log(@"%d %d", await t, await [N letters:xs after:0.0]);
+    Async<Array<String *> *> *u = [N words:@"ä ö 日本"]; Array<String *> *w = await u; Log(@"%zu %@", w.count, w[2]);
+    Array<String *> *j = await [N both:a and:w]; Log(@"%zu %@ %zu", j.count, [j componentsJoinedByString:@","], (await [N none]).count);
+    MutableArray<Async<Array<String *> *> *> *all = [MutableArray array]; for (int i = 0; i < 4; i++) { [all addObject:[N words:[String stringWithFormat:@"%d %d", i, i * i]]]; }
+    for (Async<Array<String *> *> *one in all) { Array<String *> *x = await one; Log(@"%@", x[1]); }
+    return 0;
+}
+-- gives
+4 one||three
+12 22
+3 日本
+9 one,two,,three,ä,ö,日本,x,yz 0
+0
+1
+4
+9
+== run 0 a.wyv
+@interface N
+@async
++ (Array<String *> *)words:(int)n;
+@async
++ (Array<String *> *)longer:(Array<String *> *)x;
+@async
++ (int)never:(Array<String *> *)x;
+@end
+@implementation N
++ (Array<String *> *)words:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"w%d", i]]; } await [Async sleepForTimeInterval:0.0]; [r addObject:@"last"]; return r; }
++ (Array<String *> *)longer:(Array<String *> *)x { await [Async sleepForTimeInterval:0.0]; MutableArray<String *> *r = [MutableArray array]; for (String *w in x) { [r addObject:[w stringByAppendingString:@"+"]]; } return r; }
++ (int)never:(Array<String *> *)x { await [Async sleepForTimeInterval:1000.0]; return (int)x.count; }
+@end
+int main(int argc, char **argv)
+{
+    int s = 0; int many = argc > 1 ? 40000 : 200;
+    for (int i = 0; i < many; i++) { @autoreleasepool {
+        auto t = [N words:i % 20];
+        @autoreleasepool { MutableArray<String *> *gone = [MutableArray array]; [gone addObject:[String stringWithFormat:@"%d", i % 7]]; auto v = [N longer:gone]; auto left = [N never:gone]; gone[0] = @"something else"; await [Async sleepForTimeInterval:0.0]; Array<String *> *r = await v; if (![r[0] hasSuffix:@"+"] || r[0].length != 2) { return 1; } if (i == many) { s += await left; } }
+        Array<String *> *a = await t; Array<String *> *b = await t; if (![a[a.count - 1] isEqualToString:@"last"]) { return 2; } s = (s + (int)a.count + (int)b[0].length) % 1000003;
+    } }
+    Log(@"%d", s); return 0;
+}
+-- gives
+2520
+== check 1 a.wyv
+@interface N
+@async
++ (Array<String *> *)f;
+@end
+@implementation N
++ (Array<String *> *)f { return @[@"a"]; }
+@end
+int main(void) { Async<String *> *t = [N f]; Log(@"%@", await t); return 0; }
+-- gives
+error: this gives an `Async<Array<String *> *> *`, and not an `Async<String *> *`
+  --> @/a.wyv:8

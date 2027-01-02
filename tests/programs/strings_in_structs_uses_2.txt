@@ -13,5 +13,5 @@ int main(void)
 == run 1 a.wyv
     @autoreleasepool { P p = {@"abc", 1}; int k = p.name; }
 -- gives
-error: `.c0` is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
+error: this is a string, and int is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:4

@@ -190,6 +190,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @end
 
 @interface Fun : Object
+/// Is it for the Arm of Apple? That has no instruction that reads only some places at once. The Arm of servers has one, and so has x86 for what is wider than a byte
+@property BOOL isForApple;
 @property (copy) String *interface;
 @property (copy) String *selector;
 @property (copy) String *symbol;
