@@ -2139,12 +2139,6 @@ int main(void)
 }
 ```
 
-`[x await]` means the same as `await x`, and reads better where one goes on with what comes:
-
-```objc
-Log(@"%d", [[Network userFor:4] await].id);      // as (await [Network userFor:4]).id
-```
-
 Any number of them go into an array:
 
 ```objc
@@ -2164,26 +2158,8 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
   in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
-All of it runs on one thread, so between two `await`s nothing else changes what a method sees. **While one waits, others go on**, and may change an object that
-they have as well. What was read before the `await` may no longer be so after it:
-
-```objc
-- (void)pay:(int)price
-{
-    int had = self.money;
-    await [Async sleepForTimeInterval:0.1];      // another `pay:` takes money meanwhile
-    self.money = had - price;                    // wrong: and this forgets it
-}
-```
-
-Read it after the `await`, and change it without another one in between:
-
-```objc
-    await [Async sleepForTimeInterval:0.1];
-    self.money -= price;
-```
-
-For work on many cores there are [parallel loops](#parallel-loops), which an `@async` method can use.
+All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
+[parallel loops](#parallel-loops), which an `@async` method can use.
 
 A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is

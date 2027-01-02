@@ -43,32 +43,12 @@
 + (void)withArguments:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 + (void)withRanges:(MutableArray<Token> *)ts into:(MutableArray<Token> *)out;
 + (void)enumNames:(Array<Token> *)ts into:(MutableArray<String *> *)names ends:(MutableArray<UInteger> *)ends;
-/// `[x await]` is `await x`, in parentheses where something is asked of what comes: `[x await].id` is `(await x).id`, and `[[x await] name]` is `[(await x) name]`
-+ (void)withAwaits:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 /// Where the statement ends that begins at `i`: a loop, a `switch` or an `if` with what belongs to it, or anything up to its `;`
 + (UInteger)endOf:(Array<Token> *)ts at:(UInteger)i;
 + (UInteger)closedSwitch:(Array<Token> *)ts at:(UInteger)i names:(Array<String *> *)names ends:(Array<UInteger> *)ends;
 + (void)withEnds:(Array<Token> *)ts names:(Array<String *> *)names ends:(Array<UInteger> *)ends into:(MutableArray<Token> *)out;
 @end
 @implementation Scan
-+ (void)withAwaits:(Array<Token> *)ts into:(MutableArray<Token> *)out
-{
-    // where each `[` that is open stands in `out`
-    MutableArray<UInteger> *open = [MutableArray array];
-    for (UInteger i = 0; i < ts.count; i++) {
-        Token t = ts[i];
-        if ([t isSymbol:@"["] || [t isSymbol:@"@["]) { [open addObject:out.count]; }
-        if (![t isSymbol:@"]"] || open.count == 0) { [out addObject:t]; continue; }
-        UInteger at = open[open.count - 1]; [open removeLastObject];
-        BOOL waits = out.count > at + 2 && [out[at] isSymbol:@"["] && [out[out.count - 1] isWord:@"await"];
-        // `xs[…]` is an element, and no message
-        if (waits && at > 0) { Token b = out[at - 1]; waits = ![b isSymbol:@"]"] && (b.kind != WordToken || [@[@"return", @"in", @"await", @"else", @"do"] containsObject:b.text]); }
-        if (!waits) { [out addObject:t]; continue; }
-        BOOL isReceiver = at > 0 && [out[at - 1] isSymbol:@"["] && [Scan hasWord:ts at:i + 1]; BOOL isAsked = isReceiver || [Scan is:@"." in:ts at:i + 1] || [Scan is:@"[" in:ts at:i + 1]; UInteger line = out[at].line;
-        [out removeLastObject]; out[at] = [Scan word:@"await" line:line];
-        if (isAsked) { [out insertObject:[Scan symbol:@"(" line:line] atIndex:at]; [out addObject:[Scan symbol:@")" line:t.line]]; }
-    }
-}
 + (BOOL)is:(String *)s in:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && [ts[i] isSymbol:s]; }
 + (BOOL)isWord:(String *)w in:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && [ts[i] isWord:w]; }
 + (BOOL)hasWord:(Array<Token> *)ts at:(UInteger)i { return i < ts.count && ts[i].kind == WordToken; }
