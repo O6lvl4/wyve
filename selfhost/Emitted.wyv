@@ -141,6 +141,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
 /// not count on zeros there, and neither does who calls C.
 @property BOOL isLoose;
+/// Is it of a program? Then nobody outside sees its functions: see `Section`.
+@property BOOL isInside;
 /// Is it an Arm with Linux, as in a server? Strings are ordered in another way there: see `order_arm.ll`
 @property BOOL isServer;
 /// Has it a matrix unit?
@@ -1177,8 +1179,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag];
             [self line:[String stringWithFormat:@"%%.a%@ = load i64, ptr %@", tag, [Spelled word:c.name]]];
             [self line:[String stringWithFormat:@"%%.b%@ = load i64, ptr %@", tag, [Spelled word:c.of]]];
-            // without a `main` this may be called from elsewhere, and then how much there is in an array is asked once instead of believed
-            if ([c.of hasPrefix:@".room."] && ![self.near objectForKey:@"WYVProgram_main"]) {
+            // where its name is seen outside, C may call it, and then how much there is in an array is asked once instead of believed. (Asked everywhere it took
+            // small methods that put something into an array, or take it out, up to 2.7 times as long in a loop.)
+            if ([c.of hasPrefix:@".room."] && !self.isInside && ![Bare isPrelude:self.f.interface] && !self.f.isHere) {
                 String *bad = [@"%.o" stringByAppendingString:tag];
                 [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %%.a%@, %%.b%@", bad, tag, tag]]; [self guard:bad tag:tag]; break;
             }
