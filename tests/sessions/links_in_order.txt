@@ -1,0 +1,31 @@
+# libraries of C: which of two functions with one name is called, and no `@link` is lost
+== a function of a library whose name the system has as well
+>> own.c
+int times(int n, void (*f)(void *, int), void *u) { for (int i = 0; i < n; i++) f(u, i); return n; }
+>> use.wyv
+@interface Own : CLibrary
+@link("own")
+@symbol("times")
+@context(f)
++ (int)times:(int)n f:(NS_NOESCAPE void (^)(int x))f;
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; int n = [Own times:3 f:^(int x) { [xs addObject:x]; }]; Log(@"%d %zu", n, xs.count); return 0; }
+$ clang -w -c own.c && ar rcs libown.a own.o && for f in "" --quick --debug; do LIBRARY_PATH=. wyvec exe $f use.wyv -o use && ./use; done
+3 3
+3 3
+3 3
+== more libraries than functions of the header: what is made for a struct carries the others
+>> one.h
+typedef struct one_s { int level; } one_t;
+int oneEnd(one_t *t);
+int oneAlive(void);
+$ wyvec bind one.h --link held,one,more --hold One=one_t,oneEnd -o Lib.wyv && grep '@link' Lib.wyv
+@link("held")
+@link("one")
+@link("more")
+== and where none is left, it says so
+>> two.h
+int twoAlive(void);
+$ wyvec bind two.h --link two,other -o Two.wyv 2>&1; grep "@link" Two.wyv
+wyvec: no function is left to carry `@link("other")`: write it above one of your own
+@link("two")

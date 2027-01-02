@@ -222,8 +222,8 @@ in hexadecimal or as `'a'`.
   them, and for the files that `#import` this one. What is left out is 0, or empty. A method may return `names[n]`.
 - `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`, for any type. Comments are `// …` and `/* … */`.
 
-`for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
+`for (UInteger i = 0; i < n; i++)` is the form that kernels are made of. Where `i` is changed
+inside, it is a loop like any other, and no kernel. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
 round asks if `i` still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
@@ -292,7 +292,8 @@ As in Objective-C, what is made by a method like `arrayWithLength:` belongs to t
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
 is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
-from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time.
+Where more than 24 arrays may get longer, it waits for the pool that is open: an array of structs counts once for each field, a dictionary four times, and arrays of the same type together once. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -689,10 +690,45 @@ The compiler does not keep the rest of the program from using `account.transacti
 typedef struct { float x, y; } Point;
 ```
 
-Either way a struct is a value, laid out as in C, and has no `*` where Objective-C's objects have one. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
-copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
+Either way a struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` has no `*` where Objective-C's objects have one, and `Ball b = balls[i];` makes
+a copy. With a `*` it is the element itself: see [below](#an-element-itself-or-a-copy). Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
 inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
 same interface.
+
+### An element itself, or a copy
+
+```objc
+Ball *b = balls[i];                                       // the element itself
+b.speed = 5;                                              // balls[i].speed is 5
+[b moveBy:dt];
+
+Ball c = balls[i];                                        // a copy
+c.speed = 7;                                              // balls[i] stays as it is
+
+for (Ball *b in balls) { b.x += b.speed * dt; }           // changes the elements
+for (Ball c in balls)  { c.x += c.speed * dt; }           // changes copies, and so nothing in `balls`
+```
+
+`b` is `balls[i]` with `i` as it was there, and is as fast as that written out. If there is no such element, the program stops at that line.
+
+`balls` is a variable or a parameter. What `b` has is used as that of `balls[i]`: `b.name.length`, `b.marks[0]`, `for (int x in b.marks)`. While `b` is in use, up to the last statement that names it, nothing may happen that could move the element, replace it or
+take it away. In a loop over the places of an array that goes for all of the loop. Anything else is refused, also where it may be harmless:
+
+| Refused while `b` is in use | Instead |
+|---|---|
+| `[balls addObject:x]`, `removeLastObject`, sorting, `balls[0] = x`, and another array for `balls` | do it after the last use of `b`, and then ask anew: `Ball *again = balls[i];` |
+| the array given to a method or a block, or under another name | the same, or write `balls[i].speed` |
+| any call, if `balls` is a parameter, came from a method or has another name: somebody else may have the same array. Not meant are `MAX`, `sqrt` and the like, what strings and the arrays in `b` can do by themselves, `Log`, and a method of the struct that only works with its own properties, as `moveBy:` does | `balls[i].speed` in place of `b.speed`, or a copy, `Ball c = balls[i];` |
+| `b` as a whole: as an argument, returned, `b == nil`, `Ball c = b;` | `balls[i]` |
+| `b = balls[j];` | another variable |
+| `b` in a block | `balls[i]`, where the block may have the array |
+
+Not there yet:
+
+- The elements of an array in a property, `Ball *b = world.balls[i];` and `for (Ball *b in world.balls)`. `world.balls[i].speed = 5;` and `[world.balls[i] moveBy:dt];` do change them.
+- `[balls addObject:b]`. Write `[balls addObject:balls[i]]`, which adds a copy.
+- `Ball *b = [[Ball alloc] init];`. It is `Ball b = [[Ball alloc] init];`, a value of its own.
+- `Ball *b = balls.lastObject;`. Write `balls[balls.count - 1]`.
 
 A category gives a type more methods, in this file or another one:
 

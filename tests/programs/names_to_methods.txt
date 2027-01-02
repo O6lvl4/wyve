@@ -51,5 +51,5 @@ int main(void)
     MutableArray<int> *m = [MutableArray array]; Array<int> *v = m;
     [T grow:v];
 -- gives
-error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
+error: `v` is an `Array`, which is only read, and a method `grow:` takes a `MutableArray`: give it `m`
   --> @/b.wyv:27

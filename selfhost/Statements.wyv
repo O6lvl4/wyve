@@ -5,6 +5,7 @@
 #import "Format.wyv"
 #import "Parser.wyv"
 #import "Ways.wyv"
+#import "Walk.wyv"
 
 /// One case of a `switch`: its labels, whether it is the `default`, and what it does
 @interface Case : Object
@@ -600,7 +601,9 @@
     if (start.count == 1 && step.count == 1 && [Flow countsUp:start[0] step:step[0]] && test.kind == BinaryExpr && test.op == Less) {
         String *x = start[0].name; UInt64 low = start[0].exprs[0].number; Expr *a = test.parts[0];
         BOOL further = a.kind == BinaryExpr && a.op == Add && [a.parts[0] isName:x] && a.parts[1].kind == IntExpr;
-        if (further || [a isName:x]) {
+        // what changes `x` inside makes it a loop like any other
+        MutableArray<String *> *set = [MutableArray array]; [Walk sets:s.body into:set];
+        if ((further || [a isName:x]) && ![set containsObject:x]) {
             UInt64 sub = further ? a.parts[1].number : 0;
             if (sub > UIntegerMax - low) { [self wrong:@"the loop condition overflows 64 bits" line:line]; }
             Stmt *round = [[Stmt make:LoopStmt name:x line:line] with:test.parts[1]]; round.low = low; round.sub = sub;

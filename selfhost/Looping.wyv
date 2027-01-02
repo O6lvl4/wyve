@@ -34,6 +34,9 @@
 @interface Coded
 /// Each statement, and those inside of it after it
 + (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
+/// The same without what runs only on the way out of the function, as `if (wrong) { return [self fail:[String stringWithFormat:…]]; }`
++ (void)staying:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
++ (BOOL)goes:(Array<Code *> *)all;
 /// Whatever grows in the pool `k` and is from outside of it is kept when that closes.
 + (void)keep:(Array<Code *> *)all pool:(UInteger)k;
 /// The same, handing back these arrays wherever it returns
@@ -108,7 +111,9 @@
 - (void)add:(Code *)loop in:(Code *)open to:(MutableArray<Code *> *)out;
 /// The same question for the two ways that a round has for its memory
 - (BOOL)makes:(Array<Code *> *)code;
-- (BOOL)lengthens:(Array<Code *> *)code;
++ (UInteger)mostMoved;
+/// How many arrays from outside may it make longer?
+- (UInteger)lengthens:(Array<Code *> *)code;
 /// `for (int i = 0; i < n; i++)` with a `UInteger` that counts in the place of `i`; or it gives NO
 - (BOOL)counted:(Array<Stmt *> *)a name:(MutableArray<String *> *)name out:(MutableArray<Stmt *> *)out;
 /// What stands for `s`, if that has to be written in another way first
@@ -156,6 +161,17 @@
 
 @implementation Coded
 + (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out { for (Code *c in all) { [out addObject:c]; [Coded each:c.body into:out]; [Coded each:c.otherwise into:out]; } }
++ (void)staying:(Array<Code *> *)all into:(MutableArray<Code *> *)out
+{
+    if ([Coded goes:all]) { return; }
+    for (Code *c in all) { [out addObject:c]; [Coded staying:c.body into:out]; [Coded staying:c.otherwise into:out]; }
+}
++ (BOOL)goes:(Array<Code *> *)all
+{
+    if (all.count == 0) { return NO; }
+    Code *c = all.lastObject;
+    return c.kind == RetCode || c.kind == GiveCode || c.kind == PartCode || c.kind == HandCode || (c.kind == IfCode && [Coded goes:c.body] && [Coded goes:c.otherwise]);
+}
 + (void)keep:(Array<Code *> *)all pool:(UInteger)k
 {
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:all into:each]; MutableArray<Typed> *kept = [MutableArray array]; MutableSet<String *> *names = [MutableSet set];
@@ -536,9 +552,9 @@
 /// `wyve_pool_full` about. When such a loop is over, or is left by a `return`, what it has made since then stays, as it did without a pool.
 - (Code *)round:(Array<Stmt *> *)body late:(BOOL)may into:(MutableArray<Code *> *)out
 {
-    Extent e = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:e]; BOOL isLate = [self lengthens:plain];
+    Extent e = [self mark]; MutableArray<Code *> *plain = [MutableArray array]; [self statements:body from:0 into:plain]; [self back:e]; UInteger many = [self lengthens:plain]; BOOL isLate = many > 0;
     if (self.later || [self failed]) { return nil; }
-    if (!self.byRounds || ![self makes:plain] || (isLate && !may)) { [out addObjectsFromArray:plain]; return nil; }
+    if (!self.byRounds || ![self makes:plain] || (isLate && (!may || many > [Context mostMoved]))) { [out addObjectsFromArray:plain]; return nil; }
     MutableArray<Code *> *all = [MutableArray array]; UInteger k = e.pools; Code *open = [Code make:OpenCode]; open.level = k;
     if (isLate) { [self.late addObject:k]; open.name = @"late"; } else { [all addObject:open]; }
     self.pools += 1; [self statements:body from:0 into:all]; [self back:e];
@@ -550,24 +566,31 @@
     [Coded keep:all pool:k]; [open.kept removeAllObjects]; [open.kept addObjectsFromArray:close.kept]; [out addObjectsFromArray:all];
     return isLate ? open : nil;
 }
-/// Does an array from outside get longer? It would have to move out of a pool there each time that this closes.
-- (BOOL)lengthens:(Array<Code *> *)code
+/// For how many arrays from outside, at the most, does a loop have a pool? It asks about each of them when it gives back what it has made, and on each way out.
+/// A dictionary is four, a list of strings two, and one of structs as many as these have fields. Where a struct has many kinds of arrays, each call of one of
+/// its methods may make any of them longer: 27 to 87 in `wjq`, which was 13 % slower for it.
++ (UInteger)mostMoved { return 24; }
+/// How many arrays from outside may get longer? They would have to move out of a pool there each time that this closes.
+- (UInteger)lengthens:(Array<Code *> *)code
 {
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each]; MutableArray<Typed> *grown = [MutableArray array];
     for (Code *c in each) {
         if (c.kind == GrowCode) { [grown addObject:(Typed){.type = c.type, .name = c.name, .level = c.level}]; }
         if (c.kind == CallCode) { for (Taken t in c.call.takes) { [grown addObject:(Typed){.type = t.type, .name = t.name, .level = t.level}]; } }
     }
+    MutableSet<String *> *names = [MutableSet set];
     for (Typed t in grown) {
-        if (t.level < self.pools || [self.seen array:t.name] > 0) { return YES; }
-        for (Growth g in self.seen.growing) { if ([g.name isEqualToString:t.name]) { return YES; } }
+        BOOL isOutside = t.level < self.pools || [self.seen array:t.name] > 0;
+        for (Growth g in self.seen.growing) { if ([g.name isEqualToString:t.name]) { isOutside = YES; } }
+        if (isOutside) { [names addObject:t.name]; }
     }
-    return NO;
+    return names.count;
 }
-/// Does the round take memory for something of its own? A part of a string is only read where it is.
+/// Does the round take memory for something of its own? A part of a string is only read where it is. What is made on the way out is made once, and not in each round:
+/// for the message of an error a loop needs no pool.
 - (BOOL)makes:(Array<Code *> *)code
 {
-    MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each];
+    MutableArray<Code *> *each = [MutableArray array]; [Coded staying:code into:each];
     for (Code *c in each) {
         if ((c.kind == AllocCode || c.kind == JoinCode) && c.level == self.pools) { return YES; }
         if (c.kind == GrowCode && c.level == self.pools && [self.seen array:c.name] == 0) { return YES; }

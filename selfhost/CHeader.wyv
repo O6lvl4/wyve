@@ -710,6 +710,6 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     for (String *t in tags) { [out appendFormat:@"/// `%@` of C. It is closed where the scope of its variable ends\n@interface %@ : CObject\n\n%@@end\n\n", t, [self nameOf:t], bodies[t]]; }
     String *rest = [free copy]; if (rest.length > 0) { [out appendFormat:@"@interface %@ : CLibrary\n\n%@@end\n\n", name, rest]; }
     if (self.left.count > 0) { [out appendString:@"// Left out:\n"]; for (String *l in self.left) { [out appendFormat:@"//     %@\n", l]; } }
-    return [self linked:[out copy]];
+    return [out copy];
 }
 @end
