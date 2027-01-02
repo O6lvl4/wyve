@@ -11,6 +11,7 @@
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Statements.wyv"
+#import "../Kinds.wyv"
 
 @interface Waits : Object
 @property (strong) Flat *program;
@@ -115,7 +116,9 @@
 - (BOOL)hasObject:(Sig *)s { return s.gift == StructGiven && [s.of hasPrefix:@"Wyve$Result_"] && [self isObject:[s.of substringFromIndex:12]]; }
 - (BOOL)isObject:(String *)type
 {
-    for (Named *c in self.program.heap) { if ([c.name isEqualToString:[Waits bare:type]]) { return YES; } }
+    // an array or a dictionary of objects is one itself
+    String *bare = [Waits bare:type]; if (![Rows hasValues:bare]) { String *of = [Rows heldBy:bare]; if (of.length > 0) { return [self isObject:of]; } }
+    for (Named *c in self.program.heap) { if ([c.name isEqualToString:bare]) { return YES; } }
     return NO;
 }
 - (BOOL)isData:(String *)type
@@ -757,7 +760,7 @@
     if (!c.isTask) { return; }
     if (s.isMethod) { [p unsupported:[String stringWithFormat:@"an `async` method with `-`, as `%@`,", [Waits shown:s]] line:s.line]; return; }
     for (String *x in c.seen) { if (![x isEqualToString:@"async"]) { [p unsupported:[String stringWithFormat:@"`@%@` beside `@async`", x] line:s.line]; return; } }
-    for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,", q.name] line:s.line]; return; } }
+    for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `async` method, other than a number, a string, an object, `Data`, an array or a dictionary of objects, an array of numbers, strings or structs of these, or a struct of numbers,", q.name] line:s.line]; return; } }
     if (s.gift == NumberGiven) { many = 1; }
     else if (s.gift == StringGiven || s.gift == NumberArray) { many = 2; }
     else if ([Waits isTexts:s]) { many = 4; }
@@ -765,7 +768,7 @@
     else if (s.gift == StructGiven && [self isObject:s.of]) { many = 1; }
     else if (s.gift == StructGiven) { ok = [self leaves:s.of way:@"" out:leaves]; for (Four l in leaves) { many += l.b.length > 0 && ![self isData:l.b] ? 1 : 2; } }
     else { ok = s.gift == NothingGiven; }
-    if (!ok) { [p unsupported:[String stringWithFormat:@"returning anything but a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers and strings from an `async` method, as `%@`,", [Waits shown:s]] line:s.line]; return; }
+    if (!ok) { [p unsupported:[String stringWithFormat:@"returning anything but a number, a string, an object, `Data`, an array or a dictionary of objects, an array of numbers, strings or structs of these, or a struct of numbers and strings from an `async` method, as `%@`,", [Waits shown:s]] line:s.line]; return; }
     c.task = many; [s give:(Gives){.kind = NumberGiven, .number = UInt64Number, .how = @"", .name = @""}];
 }
 - (void)interfaces:(Array<Named *> *)all

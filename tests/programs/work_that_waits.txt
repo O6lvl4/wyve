@@ -353,7 +353,7 @@ ok: 0 kernel(s), contracts verified; 11 function(s), checked as they run
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: passing `n` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
+unsupported: passing `n` to an `async` method, other than a number, a string, an object, `Data`, an array or a dictionary of objects, an array of numbers, strings or structs of these, or a struct of numbers,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
