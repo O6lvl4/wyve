@@ -771,6 +771,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (leaves) { [self add:[self source:@"pool_leave.ll"]]; }
         BOOL turns = [self has:@"wyve_pool_full"];
         if (places) { [self add:[[self places] stringByReplacingOccurrencesOfString:@"TELL" withString:turns ? @"  call void @wyve_pool_tell(ptr %s, i64 %up)\n" : @""]]; }
+        if ([self has:@"wyve_pool_done"]) { [self add:places ? [self source:@"pool_done.ll"] : @"\ndefine weak_odr hidden void @wyve_pool_done(ptr %from) nounwind {\n  ret void\n}\n"]; }
         if (turns) { [self add:[[self source:@"pool_full.ll"] stringByReplacingOccurrencesOfString:@"OWN" withString:places ? [self source:@"pool_own.ll"] : @"  br label %yes\n"]]; if (places) { [self add:[self source:@"pool_tell.ll"]]; } }
         if (keeps) { String *k = [self source:@"pool_keep.ll"]; [self add:places ? [Assembled held:k] : k]; }
         if (left) { [self add:[self source:@"pool_left.ll"]]; }

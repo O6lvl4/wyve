@@ -1,0 +1,77 @@
+// What a large array holds is memory that is given back when its pool closes, and the outermost one of `main` never does. A program that works in steps would hold
+// what all of them made. Where addresses are memory, an array is done after its last use: the last statement at the outermost level of a function that names it, as
+// what a loop does may come again. This is said with a `CloseCode` named `done`, and when the program runs, an array that has a place of its own gives it back.
+//
+// That is only so if nothing else can lead to this memory: the array is made here, has no second name, no call gives back what may be a part of it, and C has not seen
+// it. What is not known counts as a no. The array is empty from then on, so a use that was missed would stop the program.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Looping.wyv"
+#import "Typed.wyv"
+#import "Linked.wyv"
+#import "Alone.wyv"
+#import "Emitted.wyv"
+
+@interface LastUses
++ (void)run:(Linked *)l;
++ (void)look:(Fun *)f in:(Linked *)l tasks:(NameTable *)tasks;
+/// All names of arrays in `c`, and in what is inside of it. Those of variables may be among them
++ (void)names:(Code *)c into:(MutableSet<String *> *)out;
++ (void)of:(Val *)v into:(MutableSet<String *> *)out;
+/// Does `c` take memory, so that it is worth something to have more of it?
++ (BOOL)takes:(Code *)c;
+@end
+
+@implementation LastUses
++ (void)run:(Linked *)l
+{
+    NameTable *tasks = [[NameTable alloc] init]; for (Callable *c in l.all) { if (c.made) { if (c.made.isTask || c.made.accel != 0 || c.made.viaC) { continue; } [LastUses look:c.made in:l tasks:tasks]; } }
+}
++ (void)of:(Val *)v into:(MutableSet<String *> *)out { if (v.name.length > 0) { [out addObject:v.name]; } for (Val *p in v.parts) { [LastUses of:p into:out]; } }
++ (void)names:(Code *)c into:(MutableSet<String *> *)out
+{
+    for (String *x in @[c.name, c.of, c.with]) { if (x.length > 0) { [out addObject:x]; } }
+    for (Val *v in c.values) { [LastUses of:v into:out]; }
+    if (c.kept != nil) { for (Typed t in c.kept) { [out addObject:t.name]; } } if (c.arrays != nil) { for (NamePair p in c.arrays) { [out addObject:p.first]; } }
+    if (c.kind == CallCode) {
+        for (Argument *a in c.call.args) { if (a.isPointer) { [out addObject:a.name]; } if (a.value) { [LastUses of:a.value into:out]; } }
+        for (Typed t in c.call.array) { [out addObject:t.name]; } for (Taken t in c.call.takes) { [out addObject:t.name]; }
+    }
+    for (Code *s in c.body) { [LastUses names:s into:out]; } for (Code *s in c.otherwise) { [LastUses names:s into:out]; }
+}
++ (BOOL)takes:(Code *)c
+{
+    if (c.kind == AllocCode || c.kind == GrowCode || c.kind == JoinCode) { return YES; } if (c.kind == CallCode) { return c.call.hasArray || c.call.takes.count > 0; }
+    for (Code *s in c.body) { if ([LastUses takes:s]) { return YES; } } for (Code *s in c.otherwise) { if ([LastUses takes:s]) { return YES; } } return NO;
+}
++ (void)look:(Fun *)f in:(Linked *)l tasks:(NameTable *)tasks
+{
+    // after the last one that takes memory there is no use in it
+    UInteger end = f.body.count; while (end > 0) { if ([LastUses takes:f.body[end - 1]]) { break; } end -= 1; } if (end < 2) { return; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; Homes *homes = [Homes of:f]; MutableSet<String *> *mine = [MutableSet set]; MutableSet<String *> *not = [MutableSet set];
+    for (Code *c in each) {
+        if (c.kind == AllocCode) { [mine addObject:[homes base:c.name]]; } if (c.kind == BytesCode) { [not addObject:[homes base:c.name]]; } if (c.kind != CallCode) { continue; }
+        for (Typed t in c.call.array) { [mine addObject:[homes base:t.name]]; } Callable *to = [l find:c.call.symbol]; BOOL isKnown = to != nil; if (to) { isKnown = to.kind != ForeignCall; if (to.made) { if (to.made.viaC) { isKnown = NO; } } }
+        if (!isKnown) { for (Argument *a in c.call.args) { if (a.isPointer) { [not addObject:[homes base:a.name]]; } } }
+    }
+    if (mine.count == 0) { return; }
+    for (Param *p in f.params) { if (p.isPointer) { [not addObject:[homes base:p.name]]; } } for (NamePair h in f.hands) { [not addObject:[homes base:h.first]]; } for (Buffer *b in f.buffers) { [not addObject:[homes base:b.name]]; }
+    NameUses *uses = [NameUses of:f.body tasks:tasks]; MutableDictionary<String *, UInteger> *last = [MutableDictionary dictionary]; MutableDictionary<String *, Code *> *done = [MutableDictionary dictionary];
+    for (UInteger i = 0; i < f.body.count; i++) {
+        MutableSet<String *> *all = [MutableSet set]; [LastUses names:f.body[i] into:all];
+        for (String *x in all) {
+            String *b = [homes base:x]; if (![mine containsObject:b] || [not containsObject:b]) { continue; } if (![uses hasOneName:x]) { [not addObject:b]; continue; }
+            last[b] = i; if (!done[b]) { Code *c = [Code make:CloseCode]; c.name = @"done"; c.of = b; c.level = 1000000; done[b] = c; } Code *c = done[b]; BOOL has = NO;
+            for (Typed t in c.kept) { has = has || [t.name isEqualToString:x]; } if (!has) { [c.kept addObject:(Typed){.type = ByteNumber, .name = x, .level = 0}]; }
+        }
+    }
+    MutableArray<Code *> *out = [MutableArray array];
+    for (UInteger i = 0; i < f.body.count; i++) {
+        [out addObject:f.body[i]]; if (i + 1 >= end) { continue; }
+        for (String *b in last) { if (last[b] == i && ![not containsObject:b]) { [out addObject:done[b]]; } }
+    }
+    f.body = out;
+}
+@end
