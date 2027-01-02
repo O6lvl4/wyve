@@ -664,7 +664,8 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         for (Method *m in n.methods) { if (!found && m.sig.isMethod == callee.isMethod && [m.sig.selector isEqualToString:callee.selector]) { found = m; at = i; } }
     }
     if (!found) { [self wrong:[String stringWithFormat:@"`%@` is declared in @interface %@ but never implemented", s, x] line:callee.line]; return nil; }
-    if (self.at.length > 0) { [self.program.told reads:[Target of:x sig:callee].key]; }
+    // one that takes a block has its body also where it did not change, and if it does, those who give it one are done anew: see `reach:from:` of `Again`
+    if (self.at.length > 0 && ![Unblock takes:callee]) { [self.program.told reads:[Target of:x sig:callee].key]; }
     Near *inside = [Near none]; Sig *sig = [callee copied]; sig.selector = first; sig.first = first; sig.contracts = [Unblock copy:callee.contracts];
     for (Passed *b in blocks) { Runs *r = [b.runs bare]; for (InReach *k in b.with) { [k args:r.more]; } [inside.all addObject:[InReach named:b.name runs:r]]; }
     [sig.params removeAllObjects];

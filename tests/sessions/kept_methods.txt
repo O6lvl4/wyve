@@ -1,0 +1,69 @@
+== `--quick` with `WYVE_AGAIN`: only the methods that changed go through the passes again, and what comes out is what all of them would give
+>> a.wyv
+typedef enum : int { Small, Large } Size;
+@interface Box : Object
+@property int width;
+@end
+@implementation Box
+@end
+@interface T
++ (Size)sizeOf:(Box *)b;
++ (int)each:(int)n do:(int (^)(int))way;
++ (int)first:(int)n;
+@end
+@implementation T
++ (Size)sizeOf:(Box *)b
+{
+    switch (b.width > 3 ? Large : Small) {
+        case Small: return Small;
+        case Large: return Large;
+    }
+}
++ (int)each:(int)n do:(int (^)(int))way
+{
+    int s = 0;
+    for (int i = 0; i < n; i++) { s += way(i); }
+    return s;
+}
++ (int)first:(int)n
+{
+    Box *b = [[Box alloc] init]; b.width = n;
+    return [T each:n do:^(int i) { return i * 2; }] + (int)[T sizeOf:b];
+}
+@end
+int main(void)
+{
+    Log(@"%d", [T first:5]);
+    return 0;
+}
+$ mkdir c; export WYVE_CACHE=$PWD/c WYVE_CHECK_KEPT=1 WYVE_AGAIN=time
+> to() { sed "$1" a.wyv > m.wyv; wyvec exe m.wyv --quick -o m 2> said || cat said; ./m; awk '/^kept methods/ {print; k = 1} /methods changed$/ {n = $4} /ms (what|who|another|the constants|a constant)/ {sub(/^again: [0-9.]* ms /, ""); why = $0} END {print k ? n " changed" : "all of it" (why == "" ? "" : ": " why)}' said; }
+> to ''; to 's/i \* 2/i * 3/'; to 's/^    int s = 0;/    \/\/ one line more\n    int s = 1;/'
+> # a constant counts where its name is, also after a `case`, and a method that takes a block where it is called
+> to 's/{ Small, Large/{ Large = 7, Small/'; to 's/s += way(i)/s += way(i) + 1/'
+> # what is declared counts for all
+> to 's/^@property int width;/@property int width, height;/'; to 's/^+ (int)first:(int)n$/+ (int)third:(int)n { return n; }\n&/'
+> # a record that is cut off is not believed
+> for f in c/*.again; do head -c 3000 $f > cut; cp cut $f; done; to ''; ls c | grep -c 'tmp$'
+21
+all of it
+31
+kept methods: the same
+1 changed
+22
+kept methods: the same
+2 changed
+27
+kept methods: the same
+1 changed
+26
+kept methods: the same
+2 changed
+21
+all of it: what is declared is different
+21
+all of it: another number of methods
+21
+all of it: what is kept is broken
+0
+? 1
