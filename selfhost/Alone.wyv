@@ -20,6 +20,9 @@
 + (NameUses *)of:(Array<Code *> *)body tasks:(NameTable *)tasks;
 /// The statements that may have run when `c` does: none that comes later, unless both are in one loop. Is `c` among them?
 + (BOOL)until:(Calling *)c in:(Array<Code *> *)body into:(MutableArray<Code *> *)out;
+/// The same for the array `x` alone: what ran before it was last made anew is about other memory, also in the round before, if each round makes it anew.
+/// 0: `c` is not in there. 1: it is. 2: it is, and `x` is made anew on the way to it, so that nothing outside of `body` counts.
++ (int)since:(String *)x until:(Calling *)c in:(Array<Code *> *)body into:(MutableArray<Code *> *)out;
 /// Does nothing but the name `x` lead to its memory, but for who calls the function? What a call returns may be a part of what it was given, and a task
 /// goes on with that.
 - (BOOL)hasOneName:(String *)x;
@@ -50,6 +53,8 @@
 - (BOOL)guess;
 - (void)gather;
 - (Sent *)sent:(Calling *)c by:(Callable *)d uses:(NameUses *)uses params:(NameTable *)params;
+/// Has `x` one name at the call `c`, as far as the memory goes that it was last made with?
+- (BOOL)isNew:(String *)x at:(Calling *)c in:(Callable *)d;
 /// Leaves out those that a call passes under a second name, and those that come from one that is left out
 - (void)settle;
 /// The calls that would go wrong now go to another copy: what they call is in `beside` then. Are there any?
@@ -92,6 +97,25 @@
         [out addObject:s];
     }
     return NO;
+}
++ (int)since:(String *)x until:(Calling *)c in:(Array<Code *> *)body into:(MutableArray<Code *> *)out
+{
+    int found = 1;
+    for (Code *s in body) {
+        if (s.kind == AllocCode && [s.name isEqualToString:x]) { [out removeAllObjects]; found = 2; continue; }
+        if (s.kind == CallCode) { [out addObject:s]; if (s.call == c) { return found; } continue; }
+        if (s.kind != IfCode && s.kind != WhileCode) { [out addObject:s]; continue; }
+        for (int k = 0; k < 2; k++) {
+            MutableArray<Code *> *some = [MutableArray array]; int in = [NameUses since:x until:c in:k == 0 ? s.body : s.otherwise into:some];
+            if (in == 0) { continue; }
+            if (in == 2) { [out removeAllObjects]; [out addObjectsFromArray:some]; return 2; }
+            // another round may have run all of a loop
+            if (s.kind == WhileCode) { [out addObject:s]; } else { [out addObjectsFromArray:some]; }
+            return found;
+        }
+        [out addObject:s];
+    }
+    return 0;
 }
 + (NameUses *)of:(Array<Code *> *)body tasks:(NameTable *)tasks
 {
@@ -169,10 +193,16 @@
         if (!a.isPointer) { continue; }
         String *to = [Alone array:[n hasPrefix:@".in."] ? [n substringFromIndex:4] : @"" of:c.symbol];
         if ([self.known of:to] == 0) { continue; }
-        if (![once containsObject:a.name] || !([uses hasOneName:a.name] || [now hasOneName:a.name])) { [s.others addObject:to]; continue; }
+        if (![once containsObject:a.name] || !([uses hasOneName:a.name] || [now hasOneName:a.name] || [self isNew:a.name at:c in:d])) { [s.others addObject:to]; continue; }
         if ([params of:a.name] > 0 || [params of:[@".in." stringByAppendingString:a.name]] > 0) { [s.on addObject:(NamePair){.first = [Alone array:a.name of:d.symbol], .second = to}]; }
     }
     return s;
+}
+- (BOOL)isNew:(String *)x at:(Calling *)c in:(Callable *)d
+{
+    if (!self.program.givesBack) { return NO; }
+    MutableArray<Code *> *since = [MutableArray array];
+    return [NameUses since:x until:c in:d.made.body into:since] == 2 && [[NameUses of:since tasks:self.tasks] hasOneName:x];
 }
 - (void)settle
 {

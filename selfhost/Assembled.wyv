@@ -131,6 +131,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 
 /// Texts of a function that go around the text of another
 @interface Around
+/// The heap `t`, taking one piece of 64 KB at a time for objects and not 16: on WebAssembly all that is taken counts, whether something is in it or not. The last 16
+/// bytes are left out, as what the next block starts with is there: so pieces that are taken one after the other lie side by side.
++ (String *)onePiece:(String *)t;
 /// The sum of a run, from `few_sum.ll`. `x86`: two steps and the addition in place of `PAIRS`, as it has no such instruction. Only tests take it there
 + (String *)few:(String *)text x86:(BOOL)x86;
 /// The same for how far numbers are from those at `y`, or from 0
@@ -171,6 +174,13 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (String *)own:(String *)symbol from:(String *)text;
 @end
 @implementation Around
++ (String *)onePiece:(String *)t
+{
+    String *u = [t stringByReplacingOccurrencesOfString:@"@posix_memalign(ptr %out, i64 65536, i64 1048576)" withString:@"@posix_memalign(ptr %out, i64 65536, i64 65520)"];
+    u = [u stringByReplacingOccurrencesOfString:@"%has = phi i64 [ %left, %new ], [ 16, %got ]" withString:@"%has = phi i64 [ %left, %new ], [ 1, %got ]"];
+    u = [u stringByReplacingOccurrencesOfString:@"(ptr align 65536 %p, i8 0, i64 65536, i1 false)" withString:@"(ptr align 65536 %p, i8 0, i64 65520, i1 false)"];
+    return [u stringByReplacingOccurrencesOfString:@"%many = udiv i64 65472, %size" withString:@"%many = udiv i64 65456, %size"];
+}
 + (String *)few:(String *)text x86:(BOOL)x86
 {
     MutableString *out = [MutableString string];
@@ -811,6 +821,15 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     t = [t stringByReplacingOccurrencesOfString:@"QUIET" withString:[self isLinux] ? quiet : @""];
     return [t stringByReplacingOccurrencesOfString:@"MANY" withString:[self isLinux] ? many : @""];
 }
+/// How much a loop makes before its pool closes. On WebAssembly memory that was taken never goes back, but what the pool gives back is used again at once and
+/// costs nothing: so the loop asks four times as often, and does not wait for 4 MB the first time.
+- (String *)turning:(String *)name
+{
+    String *t = [self source:name]; BOOL isNear = self.isWasm;
+    t = [t stringByReplacingOccurrencesOfString:@"TURN_FIRST" withString:isNear ? @"262144" : @"4194304"]; t = [t stringByReplacingOccurrencesOfString:@"TURN_CHUNK" withString:isNear ? @"131072" : @"524288"];
+    t = [t stringByReplacingOccurrencesOfString:@"TURN_ROOM" withString:isNear ? @"81920" : @"327680"]; t = [t stringByReplacingOccurrencesOfString:@"TURN_NEXT" withString:isNear ? @"65552" : @"262160"];
+    return [t stringByReplacingOccurrencesOfString:@"TURN_DUE" withString:isNear ? @"65536" : @"262144"];
+}
 /// One in a place of its own holds nothing of the pool.
 + (String *)held:(String *)t
 {
@@ -881,7 +900,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         BOOL turns = [self has:@"wyve_pool_full"];
         if (places) { [self add:[[self places] stringByReplacingOccurrencesOfString:@"TELL" withString:turns ? @"  call void @wyve_pool_tell(ptr %s, i64 %up)\n" : @""]]; }
         if ([self has:@"wyve_pool_done"]) { [self add:places ? [self source:@"pool_done.ll"] : @"\ndefine weak_odr hidden void @wyve_pool_done(ptr %from) nounwind {\n  ret void\n}\n"]; }
-        if (turns) { [self add:[[self source:@"pool_full.ll"] stringByReplacingOccurrencesOfString:@"OWN" withString:places ? [self source:@"pool_own.ll"] : @"  br label %yes\n"]]; if (places) { [self add:[self source:@"pool_tell.ll"]]; } }
+        if (turns) { [self add:[[self turning:@"pool_full.ll"] stringByReplacingOccurrencesOfString:@"OWN" withString:places ? [self source:@"pool_own.ll"] : @"  br label %yes\n"]]; if (places) { [self add:[self turning:@"pool_tell.ll"]]; } }
         if (keeps) { String *k = [self source:@"pool_keep.ll"]; [self add:places ? [Assembled held:k] : k]; }
         if (left) { [self add:[self source:@"pool_left.ll"]]; }
     }
@@ -909,6 +928,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             // a Mac counts it as given back only this way, and has to be told before it is used again
             t = [[t stringByReplacingOccurrencesOfString:@"GIVEBACK" withString:self.isMac ? @"7" : @"4"] stringByReplacingOccurrencesOfString:@"TAKEBACK" withString:self.isMac ? @"8" : @"0"];
         }
+        if (self.isWasm) { t = [Around onePiece:t]; }
         if (!asksFirst) { t = [t stringByReplacingOccurrencesOfString:@" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n"
             withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"]; }
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
@@ -1032,6 +1052,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet
 {
     self.emitted.isServer = !self.emitted.isX86 && [self isLinux]; self.emitted.isInside = q.isInside;
+    self.emitted.turnsSoon = self.isWasm;
     self.emitted.isLoose = !self.emitted.isX86 && (!self.isMac || self.isBare) && !self.isWasm && !self.isThumb && !self.isRiscV;
     self.why = @""; self.names = [[NameTable alloc] init]; self.sheet = sheet; sheet.isX86 = self.emitted.isX86; sheet.hasGuard = !self.isWasm && !self.isBare; self.more = [MutableArray array]; self.marks = [MutableArray array];
     [sheet put:[String stringWithFormat:@"; generated by wyvec\n; source: %@\n", [[file stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]]];
