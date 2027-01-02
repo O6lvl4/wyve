@@ -34,6 +34,7 @@
 + (Op)changing:(String *)sign;
 + (String *)notNeeded:(String *)word;
 + (BOOL)isAuto:(String *)word;
++ (BOOL)isTypeOf:(Token)t;
 + (Stmt *)mark:(String *)how name:(String *)x line:(UInteger)line;
 + (Stmt *)unchanging:(String *)type name:(String *)x line:(UInteger)line;
 + (BOOL)isTurned:(Expr *)e;
@@ -153,6 +154,7 @@
     if ([word isEqualToString:@"__strong"] || [word isEqualToString:@"__autoreleasing"]) { return @"leave it out: whatever has a name stays as long as the name does"; }
     return @"";
 }
++ (BOOL)isTypeOf:(Token)t { return t.kind == WordToken && ([t.text isEqualToString:@"typeof"] || [t.text isEqualToString:@"__typeof__"] || [t.text isEqualToString:@"__typeof"]); }
 + (BOOL)isAuto:(String *)word { return [word isEqualToString:@"auto"] || [word isEqualToString:@"__auto_type"]; }
 /// What says something of the array or the variable `x` from there on: `fixed`, or `frozen`
 + (Stmt *)mark:(String *)how name:(String *)x line:(UInteger)line { return [Stmt make:GrowingStmt type:how name:x of:[Flow number:0] line:line]; }
@@ -339,6 +341,8 @@
     }
     n = [self fields:n];
     if (ways.parts.count > 0) { now = [Flow index:n at:ways.parts[0]]; }
+    // `self.done(3);`, a block that is a property
+    else if ([n containsString:@"."] && [self took:@"("]) { Expr *call = [Expr call:[@"^" stringByAppendingString:n] selector:@""]; call.line = line; [self list:@")" into:call]; return [Stmt doing:call line:line]; }
     // `p.xs[i] = …`; whether that can be is known once the types are. And `p.balls[i].hits[j] = …`, as deep as one likes: the names on
     // the way are together, and so are the subscripts. `now` is what is there now.
     while ([n containsString:@"."] && [self took:@"["]) {
@@ -1433,6 +1437,19 @@
     [self expect:@";"];
     [out addObject:[Stmt make:RecordStmt type:t.name name:name of:e line:line]];
 }
+/// `__weak Node *w = self;`, with `typeof(self)` for the type if one likes, and `__strong`, which is so anyway. Of what the variable is, the pass `Callbacks` knows.
+- (BOOL)counted:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    BOOL isWeak = [n isEqualToString:@"__weak"]; BOOL isStrong = [n isEqualToString:@"__strong"]; UInteger at = isWeak || isStrong ? 1 : 0;
+    BOOL isType = [Flow isTypeOf:[self ahead:at]] && [self is:@"(" on:at + 1] && [self isSomeWordOn:at + 2] && [self is:@")" on:at + 3];
+    if (!isType && (at == 0 || ![self isSomeWordOn:1] || ![self is:@"*" on:2])) { return NO; }
+    [self skip:at];
+    String *type = [self ahead:0].text; if (isType) { type = [@"#typeof " stringByAppendingString:[self ahead:2].text]; [self skip:4]; [self took:@"*"]; } else { [self skip:2]; }
+    String *x = [self name:@"a variable name"]; [self expect:@"="];
+    Expr *e = [self expression]; [self expect:@";"];
+    [out addObject:[Stmt make:PointerStmt type:isWeak ? [@"weak " stringByAppendingString:type] : type name:x of:e line:line]];
+    return YES;
+}
 /// The words that say what runs next, and the like. NO if it is another one.
 - (BOOL)flowWord:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
 {
@@ -1475,6 +1492,7 @@
         if (isConst) { [out addObject:[Flow mark:@"fixed" name:x line:line]]; }
         return YES;
     }
+    if ([self counted:n line:line into:out]) { return YES; }
     String *why = [Flow notNeeded:n];
     if (why.length > 0) { [self wrong:why line:line]; return YES; }
     return NO;

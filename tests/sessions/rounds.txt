@@ -291,3 +291,12 @@ plain: 0 wrong; many have to stop, 0 go on
 under: 0 wrong; many have to stop, 0 go on
 many: 0 wrong; many have to stop, 0 go on
 3
+== loops up to and with a number, which may be the last one there is, and rounds that read what the last one wrote
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/up_to_and_with.wyv" -o d.o; clang -O1 -w "$REPO/tests/up_to_and_with.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/up_to_and_with.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
