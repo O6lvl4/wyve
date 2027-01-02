@@ -1204,8 +1204,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         Learnt *spans = self.spans; Limits to = [Spans of:e known:spans]; e = [self calm:e];
         if (!e) { return nil; }
         e = [self named:IntNumber of:e];
-        // that of a byte is never large
-        if (to.least.isMinus || to.most.isHuge || to.most.size >= 1048576) { [self sized:isProduct ? @".large.product" : @".large" by:e]; if (isProduct) { self.products = YES; } }
+        // that of a byte is never large, nor is `c - 48`
+        if (to.least.isHuge || to.most.isHuge || to.least.size >= 1048576 || to.most.size >= 1048576) { [self sized:isProduct ? @".large.product" : @".large" by:e]; if (isProduct) { self.products = YES; } }
         [out addObject:[Code set:t name:x to:[Swept int:WrapAdd of:now and:e]]];
         return out;
     }
