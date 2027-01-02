@@ -234,6 +234,8 @@ jobs:
       # some of them count what stands in the text for LLVM, which is not the same as on x86
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: bin/wyvec exe tests/scripts/programs.wyv -o programs && ./programs "$PWD/bin/wyvec"
+      # the race as on x86, a minute: a server's Arm has other costs than a Mac (#961)
+      - run: grep -m1 "CPU part" /proc/cpuinfo; WYVEC="$PWD/bin/wyvec" bin/wyvec run bench/race/speed.wyv -- --report
 
   # One name for all of them, which passed.sh looks for. It has another one where some were left out, and the branch
   # that this goes into has not passed them either: then they still have to run on develop.

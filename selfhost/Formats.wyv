@@ -31,6 +31,7 @@
 + (BOOL)isShort:(String *)selector;
 + (UInteger)leading:(String *)s;
 + (String *)head:(String *)selector of:(Array<Shown> *)values;
++ (void)fixed:(String *)text into:(MutableArray<String *> *)puts;
 + (String *)body:(Array<Shown> *)parts;
 /// All of them; nothing if there are none
 + (String *)source:(Array<String *> *)selectors;
@@ -108,6 +109,17 @@
     }
     return [@"+ (Wyve$String *)" stringByAppendingString:[params componentsJoinedByString:@" "]];
 }
+/// What stays the same in each text. A few bytes are written one by one; more of them are copied at once, which takes a program far less room than a line for each.
++ (void)fixed:(String *)text into:(MutableArray<String *> *)puts
+{
+    MutableString *all = [MutableString string]; BOOL isPlain = text.length > 2;
+    for (Byte c in text) {
+        if (c == '"') { [all appendString:@"\\\""]; } else if (c == '\\') { [all appendString:@"\\\\"]; } else if (c == '\n') { [all appendString:@"\\n"]; } else if (c == '\t') { [all appendString:@"\\t"]; }
+        else if (c < ' ') { isPlain = NO; } else { [all appendFormat:@"%c", c]; }
+    }
+    if (isPlain) { [puts addObject:[String stringWithFormat:@"at += [Wyve$Output put:@\"%@\" to:text + at room:text.length - at];", all]]; return; }
+    for (Byte c in text) { [puts addObject:[String stringWithFormat:@"text[at] = %d; at += 1;", (int)c]]; }
+}
 + (String *)body:(Array<Shown> *)parts
 {
     MutableArray<Shown> *values = [MutableArray array]; MutableArray<String *> *lines = [MutableArray array];
@@ -133,7 +145,7 @@
     }
     [lines addObjectsFromArray:spelled]; UInteger fixed = 0; UInteger i = 0;
     for (Shown p in parts) {
-        if (p.isText) { fixed += p.text.length; for (UInteger k = 0; k < p.text.length; k++) { [puts addObject:[String stringWithFormat:@"text[at] = %d; at += 1;", (int)p.text[k]]]; } continue; }
+        if (p.isText) { fixed += p.text.length; [Formats fixed:p.text into:puts]; continue; }
         String *of = [p isNumber] ? @"s" : @"p";
         if (p.isWide) { [puts addObject:[String stringWithFormat:@"at += [Wyve$Output pad:%@%lu to:text + at room:text.length - at width:%lu flags:%lu];", of, i, p.width, [p signs]]]; }
         else if (p.kind == 'c') { fixed += 1; [puts addObject:[String stringWithFormat:@"text[at] = p%lu; at += 1;", i]]; }
