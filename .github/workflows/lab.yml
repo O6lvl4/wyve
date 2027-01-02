@@ -6,36 +6,28 @@ permissions:
   contents: read
   actions: read
 jobs:
-  loops:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-26.04-arm, ubuntu-26.04]}}
+  profile:
+    strategy: {fail-fast: false, matrix: {turn: [1, 2], on: [ubuntu-26.04-arm, ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 30
+    timeout-minutes: 90
     env: {GH_TOKEN: '${{ github.token }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: {repository: wyve-lang/wyve, path: wyve, ref: accf72a28fc47f9e0cc5c75c9533f6eb6d543d2b}
-      - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=$(uname -m | sed s/aarch64/arm64/); mkdir -p old mid; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D old; (cd old; tar -xJf *.xz); gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D mid; (cd mid; tar -xJf *.xz)
-          O=$PWD/$(find old -type f -name wyvec | head -1); M=$PWD/$(find mid -type f -name wyvec | head -1); (cd wyve; mkdir -p build; "$O" run selfhost/scripts/build.wyv --release -- "$O" build/wyvec) || exit 1
-          WYVE_CACHE= $O exe kernels.wyv -o k94; WYVE_CACHE= $M exe kernels.wyv -o k95; WYVE_CACHE= wyve/build/wyvec exe kernels.wyv -o kapart
-          python3 -I kern.py ./k94 ./k95 ./kapart; python3 -I kern.py ./k94 ./k95 ./kapart
-  filters:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    env: {GH_TOKEN: '${{ github.token }}'}
-    steps:
       - uses: actions/checkout@v4
         with: {repository: wyve-lang/wjq, path: wjq, ref: 1d15c49c61ab7be64de6106ba6b704282316e540}
       - uses: actions/checkout@v4
-        with: {repository: wyve-lang/wyve, path: wyve, ref: accf72a28fc47f9e0cc5c75c9533f6eb6d543d2b}
+        with: {repository: CompilerBench/leaderboards, path: cb, ref: b2674cf9b592a9fdfea41ea862d2c897cf8f70ad}
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=x86_64; mkdir -p old mid out; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D old; (cd old; tar -xJf *.xz); gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D mid; (cd mid; tar -xJf *.xz)
-          O=$PWD/$(find old -type f -name wyvec | head -1); M=$PWD/$(find mid -type f -name wyvec | head -1); (cd wyve; mkdir -p build; "$O" run selfhost/scripts/build.wyv --release -- "$O" build/wyvec) || exit 1
-          for v in old:$O mid:$M new:$PWD/wyve/build/wyvec; do WYVE_CACHE= ${v#*:} exe wjq/wjq.wyv --static -o out/${v%%:*} || exit 1; echo "row size ${v%%:*} $(size out/${v%%:*} | tail -1)"; done
-          echo "row size compiler mid $(size $M | tail -1)"; echo "row size compiler new $(size wyve/build/wyvec | tail -1)"
-          sudo sysctl -w kernel.perf_event_paranoid=-1 >/dev/null; which perf || sudo apt-get -qq install -y linux-tools-common linux-tools-$(uname -r) >/dev/null 2>&1; for v in old mid new; do perf stat -e instructions:u,cycles:u out/$v -n '[range(200000)|.*2]|add' 2>&1 | grep -E 'instr|cycles|not supported' | sed "s/^/row perf $v /"; done
-          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 7 v094=out/old v095=out/mid apart=out/new | sed 's/^/row /'
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
+          V=$(clang -dumpversion | cut -d. -f1); [ -e "$(clang -print-file-name=libclang_rt.profile.a)" ] || (sudo apt-get -qq update; sudo apt-get -qq install -y libclang-rt-$V-dev llvm-$V) >/dev/null 2>&1
+          PD=/usr/lib/llvm-$V/bin/llvm-profdata; [ -x $PD ] || PD=$(command -v llvm-profdata); $PD --version | grep -i version
+          k=$(uname -m | sed s/aarch64/arm64/); mkdir -p old raw; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D old; (cd old; tar -xJf *.xz); A=$PWD; O=$A/$(find old -type f -name wyvec | head -1)
+          printf '%s\n' '#!/bin/sh' 'case " $* " in *" --version "*|*" -dumpmachine "*) exec clang "$@";; esac' 'exec clang "$@" $PGO' > cl.sh; chmod +x cl.sh
+          cd wyve; "$O" run selfhost/scripts/build.wyv --release -- "$O" $A/first || exit 1
+          b() { PGO="$2" WYVE_CLANG=$A/cl.sh WYVE_CACHE= $A/first run selfhost/scripts/build.wyv --release -- $A/first $A/$1 || exit 1; echo "row size $1 $(size $A/$1 | tail -1)"; }
+          b plain ''; b gen "-fprofile-generate=$A/raw"
+          export LLVM_PROFILE_FILE="$A/raw/t-%4m.profraw" WYVE_CACHE=; L="$(ls examples/*.wyv; ls tests/*.wyv | awk 'NR%5==0')"; for f in $L; do $A/gen check $f; $A/gen build $f; done >/dev/null 2>&1; for f in $(echo "$L" | awk 'NR%6==0'); do $A/gen exe --quick $f -o /tmp/t; $A/gen exe $f -o /tmp/t; done >/dev/null 2>&1; unset LLVM_PROFILE_FILE
+          $PD merge -o $A/p.profdata $A/raw/t-*.profraw || exit 1; b used "-fprofile-use=$A/p.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date"
+          cd $A; printf 'int main(void)\n{\n    Log(@"hello");\n    return 0;\n}\n' > hello.wyv; python3 pgo/lin.py
