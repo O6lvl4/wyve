@@ -27,8 +27,6 @@ $ # as `wyvec` has it compiled. What stands in `behind` is known to be worse, an
 wrong() {
     clang -x objective-c -fblocks -w -fobjc-runtime=macosx-10.15 -include h.h -fsyntax-only -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics -fdiagnostics-show-category=name "$1" 2> said
     awk -v file="$1" 'NR == FNR { line[FNR] = $0; next } !/: (fatal )?error: /{ next } /fatal error/{ print; next }
-        # clang skips what `@async` stands for, and the method after it is there
-        index($0, file ":") == 1 { split(substr($0, length(file) + 2), at, ":"); if (at[2] > 1 && substr(line[at[1]], at[2] - 1, 6) == "@async") next }
         /\[[^]]*(Parse|Lexical or Preprocessor) Issue\]$/ || /type specifier missing/ { print; next }
         /undeclared|unknown type name/ && index($0, file ":") == 1 { split(substr($0, length(file) + 2), at, ":"); here = substr(line[at[1]], at[2] > 1 ? at[2] - 1 : 1); if (here ~ /^[^A-Za-z0-9_[]?[A-Za-z0-9_]+ +[A-Za-z0-9_]/) print }' "$1" said
 }
@@ -43,30 +41,27 @@ wrong: var int x = 3;
 wrong: int x = 3 as int;
 wrong: for x in 3 { }
 $ . ./f.sh; cp -R "$REPO/examples" "$REPO/tests" .; n=0; for f in examples/*.wyv tests/*.wyv $(find tests/import -name '*.wyv'); do n=$((n + 1)); wrong $f; done; [ $n -gt 80 ] || echo "$n files"
-== clang knows the methods of both forms: `@async` before one, and `async` after it
+== clang knows the methods with `async` after them
 >> n.m
 @interface User : Object
 @property int id;
 @end
 @protocol Loads
 - (User *)load:(int)n async;
-@async
-- (User *)old:(int)n;
+- (User *)old:(int)n async;
 @end
 @interface Net : Object
 @property int a;
-@async
-+ (User *)first:(int)n;
-@async
-+ (void)second;
++ (User *)first:(int)n async;
++ (void)second async;
 + (User *)third:(int)n async;
 + (void)fourth async;
 - (User *)fifth async;
 + (int)plain:(int)n;
 @end
 @implementation Net
-+ (User *)first:(int)n { return 0; }
-+ (void)second { }
++ (User *)first:(int)n async { return 0; }
++ (void)second async { }
 + (User *)third:(int)n async { User *u = await [Net first:n]; return u; }
 + (void)fourth async
 {
@@ -77,10 +72,7 @@ $ . ./f.sh; cp -R "$REPO/examples" "$REPO/tests" .; n=0; for f in examples/*.wyv
 @end
 int f(void) { User *u = await [Net third:1]; return (await [Net first:1]).id + u.id + [Net plain:2]; }
 $ wyvec xcode "$REPO/examples/life.wyv" -o L.xcodeproj > /dev/null; sed 's/#error Nothing is wrong here//' L.xcodeproj/WyveLanguage.h > h.h
-> clang -x objective-c -fblocks -w -fobjc-runtime=macosx-10.15 -include h.h -fsyntax-only -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics n.m 2>&1 | grep '^n\.m'
-n.m:6:2: error: expected an Objective-C directive after '@'
-n.m:11:2: error: expected an Objective-C directive after '@'
-n.m:13:2: error: expected an Objective-C directive after '@'
+> clang -x objective-c -fblocks -w -fobjc-runtime=macosx-10.15 -include h.h -fsyntax-only -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics n.m 2>&1 | grep '^n\.m' || true
 == the compiler's own texts have no words that it does not look for in them, and no method writes to `self` unseen
 $ cd "$REPO/selfhost/sources"; for f in *.wyv; do sed 's#//.*##' $f | grep -nwE 'instancetype|id|_{0,2}non[nN]ull|_{0,2}nullable|_Nonnull|_Nullable' | sed "s/^/$f: /"; done
 > # the bodies are cut out by the lines of their braces

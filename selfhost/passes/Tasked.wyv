@@ -1,4 +1,4 @@
-// `@async` over a method with `-`, of an object: `[box read:1]`, which starts a task, becomes `[Box on$:box read:1]`, and that method with `+` is the task. What it
+// `async` over a method with `-`, of an object: `[box read:1]`, which starts a task, becomes `[Box on$:box read:1]`, and that method with `+` is the task. What it
 // does stays in the method with `-`, by the name `read:$here`, and the task calls it. So `Waits`, which comes next, sees only methods with `+`, and the object is a
 // parameter as any other, which the task holds.
 //

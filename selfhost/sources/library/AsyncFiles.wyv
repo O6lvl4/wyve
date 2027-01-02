@@ -1,19 +1,17 @@
 // Files for tasks: another thread reads and writes, and the other tasks go on meanwhile. What comes back begins with a byte that says whether it went well:
 // 0, and then all that is in the file.
 @interface Wyve$AsyncFiles
-@async
-+ (Result<String *> *)read:(String *)path;
-@async
-+ (Result *)write:(String *)text to:(String *)path;
++ (Result<String *> *)read:(String *)path async;
++ (Result *)write:(String *)text to:(String *)path async;
 @end
 @implementation Wyve$AsyncFiles
-+ (Result<String *> *)read:(String *)path
++ (Result<String *> *)read:(String *)path async
 {
     String *got = await [Async workOf:0 path:path text:@""];
     if (got[0] != 0) { return [Result error:NotReadable]; }
     return [Result value:[got substringFromIndex:1]];
 }
-+ (Result *)write:(String *)text to:(String *)path
++ (Result *)write:(String *)text to:(String *)path async
 {
     String *got = await [Async workOf:1 path:path text:text];
     Result *r = {0};

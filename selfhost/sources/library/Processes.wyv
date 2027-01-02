@@ -6,13 +6,12 @@
 @property String *errors;
 @end
 @interface Wyve$Processes
-@async
-+ (Result<ProcessOutput> *)run:(String *)path arguments:(Array<String *> *)arguments;
++ (Result<ProcessOutput> *)run:(String *)path arguments:(Array<String *> *)arguments async;
 + (UInteger)number:(String *)s at:(UInteger)at;
 @end
 @implementation Wyve$Processes
 + (UInteger)number:(String *)s at:(UInteger)at { UInteger n = 0; for (UInteger i = 8; i > 0; i--) { n = n * 256 + (UInteger)s[at + i - 1]; } return n; }
-+ (Result<ProcessOutput> *)run:(String *)path arguments:(Array<String *> *)arguments
++ (Result<ProcessOutput> *)run:(String *)path arguments:(Array<String *> *)arguments async
 {
     MutableArray<Byte> *all = [MutableArray array]; BOOL fits = YES;
     for (UInteger i = 0; i < path.length; i++) { if (path[i] == 0) { fits = NO; } }

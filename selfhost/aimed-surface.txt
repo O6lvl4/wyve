@@ -4603,10 +4603,9 @@ int main(void) { Log(@"%@", [T plain:1]); return 0; }
 @property A a;
 @end
 @interface T
-@async
-+ (A)of:(int)n;
++ (A)of:(int)n async;
 @end
 @implementation T
-+ (A)of:(int)n { A a; return a; }
++ (A)of:(int)n async { A a; return a; }
 @end
 int main(void) { return 0; }

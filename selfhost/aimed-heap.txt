@@ -8701,12 +8701,10 @@ int main(void) { A *a = [A new]; Log(@"%@", a); return 0; }
 @property int x;
 @end
 @interface T
-@async
-+ (Async<int> *)f:(A *)a;
++ (Async<int> *)f:(A *)a async;
 @end
 @implementation T
-@async
-+ (Async<int> *)f:(A *)a { return a.x; }
++ (Async<int> *)f:(A *)a { return a.x async; }
 @end
 int main(void) { return 0; }
 
@@ -13041,12 +13039,10 @@ int main(void) { A *a = [A new]; Log(@"%@", a); return 0; }
 @property int x;
 @end
 @interface T
-@async
-+ (Async<int> *)f:(int)k;
++ (Async<int> *)f:(int)k async;
 @end
 @implementation T
-@async
-+ (Async<int> *)f:(int)k { A *a = [A new]; a.x = k; return a.x; }
++ (Async<int> *)f:(int)k { A *a = [A new] async; a.x = k; return a.x; }
 @end
 int main(void) { return 0; }
 

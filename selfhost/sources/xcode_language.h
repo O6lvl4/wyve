@@ -110,7 +110,7 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define interrupt(...) WYV_CONTRACT
 #define symbol(...) WYV_CONTRACT
 #define link(...) WYV_CONTRACT
-// For `@async` before a method clang skips up to the `;`, and for `+ (User)userFor:(int)number async;` and `… async { … }` this is an attribute. One `;` more does no harm.
+// For `+ (User)userFor:(int)number async;` and `… async { … }` this is an attribute. One `;` more does no harm.
 #define async __attribute__((annotate("async")));
 // clang takes `await x` for `x`, and so may complain about its type
 #define await
@@ -130,7 +130,7 @@ __attribute__((objc_root_class)) @interface Struct
 + (double)sumFloat64Count:(UInteger)count body:(double (^)(UInteger i))body;
 + (Int64)sumInt64Count:(UInteger)count body:(Int64 (^)(UInteger i))body;
 @end
-/// What an `@async` method gives: `await` it
+/// What an `async` method gives: `await` it
 @interface Async<T> : Struct
 /// Others go on meanwhile
 + (void)sleepForTimeInterval:(double)seconds;

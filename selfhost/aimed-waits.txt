@@ -6,21 +6,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -38,21 +38,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -70,21 +70,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -102,21 +102,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -134,21 +134,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -166,21 +166,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -198,21 +198,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -230,21 +230,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -262,21 +262,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -294,21 +294,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -326,21 +326,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -358,21 +358,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -390,21 +390,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -422,21 +422,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -454,21 +454,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -486,21 +486,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -518,21 +518,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -550,21 +550,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -582,21 +582,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -614,21 +614,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @end
 int main(void)
@@ -646,21 +646,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return await [N one:1]; }
 @end
 int main(void)
@@ -678,21 +678,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { auto x = [N one:1]; return 2; }
 @end
 int main(void)
@@ -710,24 +710,24 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
-@async - (int)m;
+- (int)m async;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
-- (int)m { return 1; }
+- (int)m async { return 1; }
 @end
 int main(void)
 {
@@ -744,22 +744,22 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
-@async @noalias + (int)m:(const int *)x;
+@noalias + (int)m:(const int *)x async;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 + (int)m:(const int *)x { return 1; }
 @end
@@ -778,24 +778,24 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
-@async + (int)m:(MutableArray<int> *)x;
++ (int)m:(MutableArray<int> *)x async;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
-+ (int)m:(MutableArray<int> *)x { return 1; }
++ (int)m:(MutableArray<int> *)x async { return 1; }
 @end
 int main(void)
 {
@@ -812,24 +812,24 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
-@async + (Array<int> *)m:(int)x;
++ (Array<int> *)m:(int)x async;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
-+ (Array<int> *)m:(int)x { return @[x]; }
++ (Array<int> *)m:(int)x async { return @[x]; }
 @end
 int main(void)
 {
@@ -846,21 +846,21 @@ typedef struct { int id; double w; } P;
 @implementation Name
 @end
 @interface N
-@async + (int)one:(int)k;
-@async + (void)rest:(double)s;
-@async + (P)person:(int)k;
-@async + (Name)name:(int)k;
-@async + (String *)text:(String *)s;
-@async + (int)of:(P)p;
++ (int)one:(int)k async;
++ (void)rest:(double)s async;
++ (P)person:(int)k async;
++ (Name)name:(int)k async;
++ (String *)text:(String *)s async;
++ (int)of:(P)p async;
 + (int)plain:(int)k;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.01]; return k + 1; }
-+ (void)rest:(double)s { await [Async sleepForTimeInterval:s]; }
-+ (P)person:(int)k { P p = {k, 0.5}; return p; }
-+ (Name)name:(int)k { return (Name){.first = @"n", .k = k}; }
-+ (String *)text:(String *)s { return [s stringByAppendingString:@"!"]; }
-+ (int)of:(P)p { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.01]; return k + 1; }
++ (void)rest:(double)s async { await [Async sleepForTimeInterval:s]; }
++ (P)person:(int)k async { P p = {k, 0.5}; return p; }
++ (Name)name:(int)k async { return (Name){.first = @"n", .k = k}; }
++ (String *)text:(String *)s async { return [s stringByAppendingString:@"!"]; }
++ (int)of:(P)p async { auto a = [N one:p.id]; auto b = [N one:2]; if (p.id > 3) { return await a; } int c = await a + await b; return c; }
 + (int)plain:(int)k { return k; }
 @async + (int)m:(int)x { return x; }
 @end

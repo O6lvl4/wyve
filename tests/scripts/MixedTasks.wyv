@@ -1,4 +1,4 @@
-// Tasks made at random, for `again.wyv`: see `Mixed.wyv`. Each method is there twice, with `@async` and without, and what the tasks give has to be what the same work gives
+// Tasks made at random, for `again.wyv`: see `Mixed.wyv`. Each method is there twice, with `async` and without, and what the tasks give has to be what the same work gives
 // without waiting. They wait for different times, so that one goes on while another is in the middle of something, and pools are closed in between. What is gone is written
 // over by many new objects, as it would still look right otherwise. Nothing here depends on how long a wait really takes.
 
@@ -18,7 +18,7 @@
 - (String *)name:(String *)head;
 /// A number that the method can work out, between 0 and 9
 - (String *)small;
-/// A wait, or nothing without `@async`
+/// A wait, or nothing without `async`
 - (String *)pause;
 - (void)block:(int)deep in:(String *)space;
 - (void)step:(int)deep in:(String *)space;
@@ -123,7 +123,7 @@
 - (void)method:(UInteger)k
 {
     Mixed *m = self.m; self.at = k; self.calls = 2; self.objects = [@[@"b"] mutableCopy]; self.strings = [MutableArray array];
-    [m line:[String stringWithFormat:@"+ (int)‹a¦p›%zu:(int)k\n{\n    int s = k; Box *b = [N make:k + 1]; MutableArray<Box *> *w = [MutableArray array]; MutableArray<String *> *v = [MutableArray array];", k]];
+    [m line:[String stringWithFormat:@"+ (int)‹a¦p›%zu:(int)k‹ async¦›\n{\n    int s = k; Box *b = [N make:k + 1]; MutableArray<Box *> *w = [MutableArray array]; MutableArray<String *> *v = [MutableArray array];", k]];
     for (int i = 0; i < 2; i++) { [self block:0 in:@"    "]; if (i == 0) { [m line:[@"    " stringByAppendingString:[self pause]]]; } }
     [m line:@"    for (Box *q in w) { s = (s * 3 + q.k) % 100003; } for (String *t in v) { s = (s * 3 + [N sum:t]) % 100003; }\n    return (s + b.k) % 100003;\n}"];
 }
@@ -131,23 +131,23 @@
 {
     Mixed *m = [Mixed bare:seed]; MixedTasks *x = [[MixedTasks alloc] init]; x.m = m; UInteger n = 2 + [m.r below:3]; Mixed *all = [Mixed bare:seed];
     [all line:@"@interface Box : Object\n@property int k;\n@property (strong) Box *next;\n@property (copy) String *name;\n@end\n@implementation Box\n@end\n@interface N\n+ (Box *)make:(int)k;\n+ (Data *)bytes:(int)k;\n+ (int)sumOf:(Data *)d;\n+ (int)sum:(String *)s;"];
-    [all line:@"@async\n+ (BOOL)aIs:(int)i below:(int)n;\n+ (BOOL)pIs:(int)i below:(int)n;\n@async\n+ (int)aWith:(Box *)b and:(int)k;\n+ (int)pWith:(Box *)b and:(int)k;"];
+    [all line:@"+ (BOOL)aIs:(int)i below:(int)n async;\n+ (BOOL)pIs:(int)i below:(int)n;\n+ (int)aWith:(Box *)b and:(int)k async;\n+ (int)pWith:(Box *)b and:(int)k;"];
     for (String *d in @[@"(int)‹›Bytes:(Data *)d and:(int)k;", @"(Data *)‹›More:(Data *)d;", @"(Box *)‹›Box:(int)k;", @"(String *)‹›Text:(Box *)b and:(int)k;"]) {
-        [all line:[String stringWithFormat:@"@async\n+ %@\n+ %@", [d stringByReplacingOccurrencesOfString:@"‹›" withString:@"a"], [d stringByReplacingOccurrencesOfString:@"‹›" withString:@"p"]]];
+        [all line:[String stringWithFormat:@"+ %@\n+ %@", [[d stringByReplacingOccurrencesOfString:@"‹›" withString:@"a"] stringByReplacingOccurrencesOfString:@";" withString:@" async;"], [d stringByReplacingOccurrencesOfString:@"‹›" withString:@"p"]]];
     }
-    for (UInteger k = 0; k < n; k++) { [all line:[String stringWithFormat:@"@async\n+ (int)a%zu:(int)k;\n+ (int)p%zu:(int)k;", k, k]]; }
+    for (UInteger k = 0; k < n; k++) { [all line:[String stringWithFormat:@"+ (int)a%zu:(int)k async;\n+ (int)p%zu:(int)k;", k, k]]; }
     [all line:@"@end\n@implementation N\n+ (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.name = [String stringWithFormat:@\"box %d\", k]; b.next = [Box new]; b.next.k = k * 10; return b; }"];
     [all line:@"+ (Data *)bytes:(int)k { return [[String stringWithFormat:@\"%d bytes\", k] dataUsingEncoding:UTF8StringEncoding]; }"];
     [all line:@"+ (int)sumOf:(Data *)d { const Byte *p = d.bytes; int n = 7; for (UInteger i = 0; i < d.length; i++) { n = (n * 31 + p[i]) % 100003; } return n; }"];
     [all line:@"+ (int)sum:(String *)s { int n = 7; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (int)[s characterAtIndex:i]) % 100003; } return n; }"];
     for (UInteger k = 0; k < 2; k++) {
-        String *a = k == 0 ? @"a" : @"p"; String *wait = k == 0 ? @"await [Async sleepForTimeInterval:0.001]; " : @"";
-        [all line:[String stringWithFormat:@"+ (BOOL)%@Is:(int)i below:(int)n { %@return i < n; }", a, wait]];
-        [all line:[String stringWithFormat:@"+ (int)%@With:(Box *)b and:(int)k { %@return (b.k * 11 + [N sum:b.name] + k) %% 100003; }", a, wait]];
-        [all line:[String stringWithFormat:@"+ (int)%@Bytes:(Data *)d and:(int)k { %@return ([N sumOf:d] + k) %% 100003; }", a, wait]];
-        [all line:[String stringWithFormat:@"+ (Data *)%@More:(Data *)d { int n = [N sumOf:d]; %@Data *e = [N bytes:n]; %@return e; }", a, wait, wait]];
-        [all line:[String stringWithFormat:@"+ (Box *)%@Box:(int)k { Box *b = [N make:k]; %@b.next = [N make:k + 1]; %@return b; }", a, wait, wait]];
-        [all line:[String stringWithFormat:@"+ (String *)%@Text:(Box *)b and:(int)k { String *t = [String stringWithFormat:@\"%%d of %%@\", k, b.name]; %@return t; }", a, wait]];
+        String *a = k == 0 ? @"a" : @"p"; String *is = k == 0 ? @" async" : @""; String *wait = k == 0 ? @"await [Async sleepForTimeInterval:0.001]; " : @"";
+        [all line:[String stringWithFormat:@"+ (BOOL)%@Is:(int)i below:(int)n%@ { %@return i < n; }", a, is, wait]];
+        [all line:[String stringWithFormat:@"+ (int)%@With:(Box *)b and:(int)k%@ { %@return (b.k * 11 + [N sum:b.name] + k) %% 100003; }", a, is, wait]];
+        [all line:[String stringWithFormat:@"+ (int)%@Bytes:(Data *)d and:(int)k%@ { %@return ([N sumOf:d] + k) %% 100003; }", a, is, wait]];
+        [all line:[String stringWithFormat:@"+ (Data *)%@More:(Data *)d%@ { int n = [N sumOf:d]; %@Data *e = [N bytes:n]; %@return e; }", a, is, wait, wait]];
+        [all line:[String stringWithFormat:@"+ (Box *)%@Box:(int)k%@ { Box *b = [N make:k]; %@b.next = [N make:k + 1]; %@return b; }", a, is, wait, wait]];
+        [all line:[String stringWithFormat:@"+ (String *)%@Text:(Box *)b and:(int)k%@ { String *t = [String stringWithFormat:@\"%%d of %%@\", k, b.name]; %@return t; }", a, is, wait]];
     }
     for (UInteger k = 0; k < n; k++) { [x method:k]; }
     [all line:[Mixed side:YES of:[m text]]]; [all line:[Mixed side:NO of:[m text]]];

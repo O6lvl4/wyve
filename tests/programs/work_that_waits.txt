@@ -4,12 +4,9 @@
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 == run 0 tests/waits.wyv
 -- gives
 started
@@ -63,9 +60,9 @@ eight
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto a = [T f:1]; if (await a == 1) { return await a; } return 0; }
@@ -75,9 +72,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int xs[3]; xs[0] = await [T f:2]; xs[(UInteger)await [T f:1]] += await [T f:3]; return 0; }
@@ -87,9 +84,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { P q = await [T p:3]; q.x = await [T f:3]; return 0; }
@@ -99,9 +96,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { Async<P> *q = [T p:1]; await q; return 0; }
@@ -111,9 +108,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { Async<void> *a = [T v]; await a; return 0; }
@@ -123,9 +120,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { do { await [T v]; } while (NO); return 0; }
@@ -135,9 +132,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int x = (await [T p:1]).x; return 0; }
@@ -147,9 +144,9 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { @autoreleasepool { await [T v]; } return 0; }
@@ -159,250 +156,245 @@ ok: 0 kernel(s), contracts verified; 9 function(s), checked as they run
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int a = [T f:1]; return 0; }
 -- gives
 error: `+ f:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { [T f:1]; return 0; }
 -- gives
 error: `+ f:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto a = [T f:1]; return 0; }
 -- gives
 error: nobody waits for `a`: it would be stopped where this scope ends. Write `await a`
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto a = [T f:1]; int b = a + await a; return 0; }
 -- gives
 error: `a` may still be on its way: `await a` is what it gives
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto q = [T p:1]; int x = q.x + (await q).x; return 0; }
 -- gives
 error: `q` may still be on its way: `await q` is what it gives
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int x = await 3; return 0; }
 -- gives
 error: this is there already: `await` is for what an `async` method gives
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { Async<P> *q = [T f:1]; await q; return 0; }
 -- gives
 error: this gives an `Async<int> *`, and not an `Async<P> *`
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int x = await [T v]; return 0; }
 -- gives
 error: this gives nothing: write `await …;` by itself
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 3 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { [Parallel forCount:3 body:^(UInteger i) { await [T v]; }]; return 0; }
 -- gives
 unsupported: `await` in a block
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 3 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { [Parallel forCount:3 body:^(UInteger i) { [T v]; }]; return 0; }
 -- gives
 unsupported: `await`, or starting an `async` method, in a block
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int await = 3; return 0; }
 -- gives
 error: `await` is reserved; expected a variable name
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return await [T f:n]; }
 @end
 int main(void) {  return 0; }
 -- gives
 error: only an `async` method and `main` can wait: write `async` behind the declaration and the body of this one, too
-  --> @/a.wyv:17
+  --> @/a.wyv:14
 == check 1 a.wyv
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { auto a = [T f:n]; return n; }
 @end
 int main(void) {  return 0; }
 -- gives
 error: only an `async` method and `main` can start `+ f:`, as somebody has to wait for it: write `async` behind the declaration and the body of this one, too
-  --> @/a.wyv:17
+  --> @/a.wyv:14
 == check 0 a.wyv
-@async
-+ (Array<P> *)s:(int)n;
++ (Array<P> *)s:(int)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (Array<P> *)s:(int)n { MutableArray<P> *r = [MutableArray array]; return r; }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
++ (Array<P> *)s:(int)n async { MutableArray<P> *r = [MutableArray array]; return r; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
 -- gives
 ok: 0 kernel(s), contracts verified; 11 function(s), checked as they run
 == check 3 a.wyv
-@async
-+ (int)s:(int *)n;
++ (int)s:(int *)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)s:(int *)n { return 1; }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
++ (int)s:(int *)n async { return 1; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
 -- gives
 unsupported: passing `n` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
-  --> @/a.wyv:12
+  --> @/a.wyv:8
 == check 3 a.wyv
-@async
-- (int)s:(int)n;
+- (int)s:(int)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-- (int)s:(int)n { return 1; }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
+- (int)s:(int)n async { return 1; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
 -- gives
 unsupported: an `async` method with `-` of a struct, as `- s:`,
-  --> @/a.wyv:12
+  --> @/a.wyv:8
 == check 1 a.wyv
-@async
-+ (int)s:(int)n;
++ (int)s:(int)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)s:(int)n { if (n > 1) { return 1; } }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
++ (int)s:(int)n async { if (n > 1) { return 1; } }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
 -- gives
 error: not every path returns a value
-  --> @/a.wyv:19
+  --> @/a.wyv:15
 == check 3 a.wyv
-@async
-+ (int)s:(int)n;
++ (int)s:(int)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)s:(int)n { int xs[2000]; xs[3] = await [T f:n]; return xs[3]; }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
++ (int)s:(int)n async { int xs[2000]; xs[3] = await [T f:n]; return xs[3]; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
 -- gives
 unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `async` method
-  --> @/a.wyv:19
+  --> @/a.wyv:15
 == run 0 tests/waits_data.wyv
 -- gives
 0102030405 100000 5e5f6061626364656667

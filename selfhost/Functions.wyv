@@ -47,7 +47,7 @@
 - (void)keep:(UInteger)ones known:(UInteger)known of:(Array<Stmt *> *)body each:(Array<Code *> *)each in:(Fun *)f;
 /// What is said of the function, by the program and by its contract
 - (void)describe:(Fun *)f of:(Subject *)a;
-/// The buffers of an `@async` method are freed where it returns, and it may be stopped before that. So they have to be small.
+/// The buffers of an `async` method are freed where it returns, and it may be stopped before that. So they have to be small.
 - (BOOL)isSmall:(Fun *)f;
 /// What is asked of the function as a whole
 - (BOOL)holds:(Fun *)f of:(Array<Stmt *> *)body each:(Array<Code *> *)each at:(UInteger)line;

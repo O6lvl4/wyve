@@ -62,7 +62,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 @property (copy) String *symbol;
 @property (copy) String *link;
 @property BOOL isTask;
-/// Of an `@async` method, when that is counted: how many values it gives, and whether it is the way for who waits at once
+/// Of an `async` method, when that is counted: how many values it gives, and whether it is the way for who waits at once
 @property BOOL isCounted;
 @property UInt64 task;
 @property BOOL isHere;

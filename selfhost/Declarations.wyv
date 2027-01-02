@@ -55,6 +55,7 @@
 - (void)peak:(Contracts *)c line:(UInteger)line;
 - (void)accel:(Contracts *)c name:(String *)name line:(UInteger)line;
 - (void)interrupt:(Contracts *)c line:(UInteger)line;
+- (void)oldAsync:(UInteger)line;
 - (void)symbol:(Contracts *)c line:(UInteger)line;
 - (void)link:(Contracts *)c line:(UInteger)line;
 - (void)contract:(Contracts *)c name:(String *)name line:(UInteger)line;
@@ -277,13 +278,15 @@
     if (!fits) { [self wrong:[String stringWithFormat:@"`%@` is no name of a library: without `lib` before it and without what comes after, as in `@link(\"sqlite3\")`", t.text] line:line]; }
     c.link = t.text;
 }
+/// Up to 0.9.5 it stood in a line over the declaration
+- (void)oldAsync:(UInteger)line { [self wrong:@"`@async` is not written any more: `async` stands behind the method, at its declaration and at its body, as `+ (int)next:(int)n async;`" line:line]; }
 - (void)contract:(Contracts *)c name:(String *)name line:(UInteger)line
 {
     if ([name isEqualToString:@"effect"]) { [self effect:c line:line]; return; }
     if ([name isEqualToString:@"vectorize"]) { [self vectorize:c line:line]; return; }
     if ([name isEqualToString:@"bounds"] || [name isEqualToString:@"align"] || [name isEqualToString:@"limit"]) { [self pairs:c what:name line:line]; return; }
     if ([name isEqualToString:@"peak"]) { [self peak:c line:line]; return; }
-    if ([name isEqualToString:@"async"]) { c.isTask = YES; return; }
+    if ([name isEqualToString:@"async"]) { [self oldAsync:line]; return; }
     // that it was seen is all there is to know
     if ([name isEqualToString:@"interruptible"]) { return; }
     if ([name isEqualToString:@"outer"] || [name isEqualToString:@"transpose"] || [name isEqualToString:@"product"] || [name isEqualToString:@"scan"]) { [self accel:c name:name line:line]; return; }
@@ -873,7 +876,6 @@
         }
         Sig *s = [self sig:c];
         if (s.isAsync) {
-            if (c.isTask) { [self wrong:@"`@async` and `async` say the same: leave out the line with `@async`" line:s.line]; }
             c.isTask = YES; [c.seen addObject:@"async"];
         }
         [all.sigs addObject:s]; [self expect:@";"];
@@ -886,6 +888,7 @@
         Token t = [self ahead:0];
         if (t.kind == AtToken) {
             if ([t.text isEqualToString:@"end"]) { [self skip:1]; return; }
+            if ([t.text isEqualToString:@"async"]) { [self oldAsync:t.line]; return; }
             if (![t.text isEqualToString:@"synthesize"]) { [self wrong:[String stringWithFormat:@"`@%@` belongs on the @interface declaration", t.text] line:t.line]; return; }
             [self synthesize:m type:all.name line:t.line];
             continue;

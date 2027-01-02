@@ -3568,18 +3568,15 @@ int main(void) { @autoreleasepool { Log(@"%.3f %.3f %.3f %.3f %d", fmod(7.5, 2.0
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { [T f:1]; return 0; }
@@ -3664,18 +3661,15 @@ int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *,
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return await [T f:n]; }
 @end
 int main(void) {  return 0; }
@@ -3902,18 +3896,15 @@ int main(void) {
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int x = await [T v]; return 0; }
@@ -4087,18 +4078,15 @@ int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *,
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int x = (await [T p:1]).x; return 0; }
@@ -4210,18 +4198,15 @@ int main(void) { L l; l.s = @"four"; M m; [m.ls addObject:l]; M w = m; L y = m.l
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { Async<P> *q = [T f:1]; await q; return 0; }
@@ -4268,18 +4253,15 @@ int main(void) { Async<P> *q = [T f:1]; await q; return 0; }
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { Async<void> *a = [T v]; await a; return 0; }
@@ -4347,18 +4329,15 @@ int main(void) { L l; l.s = @"four"; M m; m.ls[@"q"] = l; M w = m; L y = m.ls[@"
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto a = [T f:1]; int b = a + await a; return 0; }
@@ -4403,18 +4382,15 @@ int main(void) { L l; [l.xs addObject:4]; M m; [m.ls addObject:l]; M w = m; L y 
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { P q = await [T p:3]; q.x = await [T f:3]; return 0; }
@@ -4499,18 +4475,15 @@ int main(void)
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto q = [T p:1]; int x = q.x + (await q).x; return 0; }
@@ -4527,18 +4500,15 @@ int main(void) { @autoreleasepool { int i = 1; String *a = @"a", *z = @"z"; Muta
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { BOOL c = YES; if (c && await [T f:1] == 1) { } return 0; }
@@ -4623,18 +4593,15 @@ int main(void) { @autoreleasepool { MutableArray<String *> *n = [@[@"b", @"a"] m
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { [Parallel forCount:3 body:^(UInteger i) { [T v]; }]; return 0; }
@@ -4699,21 +4666,17 @@ int main(void) {
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
-@async
-- (int)s:(int)n;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
+- (int)s:(int)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-- (int)s:(int)n { return 1; }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
+- (int)s:(int)n async { return 1; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
@@ -4729,18 +4692,15 @@ int main(void) {  return 0; }
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { auto a = [T f:1]; if (await a == 1) { return await a; } return 0; }
@@ -5106,18 +5066,15 @@ int main(void)
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) { int xs[3]; xs[0] = await [T f:2]; xs[(UInteger)await [T f:1]] += await [T f:3]; return 0; }
@@ -5353,21 +5310,17 @@ int main(void)
 @property int x;
 @end
 @interface T
-@async
-+ (int)f:(int)n;
-@async
-+ (P)p:(int)n;
-@async
-+ (void)v;
-@async
-+ (int)s:(int)n;
++ (int)f:(int)n async;
++ (P)p:(int)n async;
++ (void)v async;
++ (int)s:(int)n async;
 + (int)plain:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n { return n; }
-+ (P)p:(int)n { return (P){n}; }
-+ (void)v { }
-+ (int)s:(int)n { int xs[2000]; xs[3] = await [T f:n]; return xs[3]; }
++ (int)f:(int)n async { return n; }
++ (P)p:(int)n async { return (P){n}; }
++ (void)v async { }
++ (int)s:(int)n async { int xs[2000]; xs[3] = await [T f:n]; return xs[3]; }
 + (int)plain:(int)n { return n; }
 @end
 int main(void) {  return 0; }
@@ -28202,31 +28155,22 @@ int main(void) {
 //////// 
 // Many tasks at once, and one after another: see waits_many.c, which looks at the memory that they take.
 @interface T
-@async
-+ (int)once:(int)n;
-@async
-+ (int)deep:(int)n;
-@async
-+ (Int64)onces:(int)n;
-@async
-+ (Int64)deeps:(int)n;
-@async
-+ (int)tree:(int)n;
-@async
-+ (int)early:(int)n;
-@async
-+ (Int64)earlies:(int)n;
-@async
-+ (String *)spell:(int)n;
-@async
-+ (Int64)spells:(int)n;
++ (int)once:(int)n async;
++ (int)deep:(int)n async;
++ (Int64)onces:(int)n async;
++ (Int64)deeps:(int)n async;
++ (int)tree:(int)n async;
++ (int)early:(int)n async;
++ (Int64)earlies:(int)n async;
++ (String *)spell:(int)n async;
++ (Int64)spells:(int)n async;
 @end
 @implementation T
-+ (int)once:(int)n { await [Async sleepForTimeInterval:0.000001 * (double)(n * 7 % 1000)]; return n ^ 3; }
-+ (int)deep:(int)n { if (n == 0) { return 1; } return 1 + await [T deep:n - 1]; }
-+ (Int64)onces:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T once:i]; } return s; }
-+ (Int64)deeps:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T deep:8]; } return s; }
-+ (int)tree:(int)n
++ (int)once:(int)n async { await [Async sleepForTimeInterval:0.000001 * (double)(n * 7 % 1000)]; return n ^ 3; }
++ (int)deep:(int)n async { if (n == 0) { return 1; } return 1 + await [T deep:n - 1]; }
++ (Int64)onces:(int)n async { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T once:i]; } return s; }
++ (Int64)deeps:(int)n async { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T deep:8]; } return s; }
++ (int)tree:(int)n async
 {
     if (n == 0) { return await [T once:n]; }
     auto a = [T tree:n - 1];
@@ -28234,21 +28178,21 @@ int main(void) {
     return (await a + await b) & 1023;
 }
 // a tree of tasks that is stopped while all of it waits
-+ (int)early:(int)n
++ (int)early:(int)n async
 {
     auto all = [T tree:6];
     if (n % 2 == 0) { return n; }
     return await all;
 }
 // with a string, or stopped while it has one; every hundredth is larger than the first piece of its memory
-+ (String *)spell:(int)n
++ (String *)spell:(int)n async
 {
     String *s = [String stringWithFormat:@"%d", n];
     if (n % 100 == 0) { for (int i = 0; i < 8; i++) { s = [s stringByAppendingString:[s stringByAppendingString:s]]; } }
     await [Async sleepForTimeInterval:0.0];
     return s;
 }
-+ (Int64)spells:(int)n
++ (Int64)spells:(int)n async
 {
     Int64 all = 0;
     for (int i = 0; i < n; i++) {
@@ -28261,7 +28205,7 @@ int main(void) {
     }
     return all;
 }
-+ (Int64)earlies:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T early:2 * i]; } return s; }
++ (Int64)earlies:(int)n async { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T early:2 * i]; } return s; }
 @end
 //////// 
 @interface P : Struct
@@ -43656,47 +43600,41 @@ int main(void)
 @end
 
 @interface Net
-@async
-+ (String *)get:(String *)path after:(double)seconds;
-@async
-+ (Page)pageFor:(int)n;
-@async
-+ (int)lengthOf:(String *)text;
-@async
-+ (String *)nested:(int)n;
-@async
-+ (String *)lines:(int)n;
-@async
-+ (int)stopped:(int)n;
++ (String *)get:(String *)path after:(double)seconds async;
++ (Page)pageFor:(int)n async;
++ (int)lengthOf:(String *)text async;
++ (String *)nested:(int)n async;
++ (String *)lines:(int)n async;
++ (int)stopped:(int)n async;
 @end
 
 @implementation Net
-+ (String *)get:(String *)path after:(double)seconds
++ (String *)get:(String *)path after:(double)seconds async
 {
     String *whole = [String stringWithFormat:@"<%@>", path];
     await [Async sleepForTimeInterval:seconds];
     return [whole stringByAppendingString:path];
 }
-+ (Page)pageFor:(int)n
++ (Page)pageFor:(int)n async
 {
     auto title = [Net get:[String stringWithFormat:@"title %d", n] after:0.003];
     auto text = [Net get:@"text" after:0.001];
     return (Page){n, await title, await text};
 }
-+ (int)lengthOf:(String *)text
++ (int)lengthOf:(String *)text async
 {
     await [Async sleepForTimeInterval:0.002];
     return (int)text.length;
 }
 // calls itself: more than is written in place
-+ (String *)nested:(int)n
++ (String *)nested:(int)n async
 {
     if (n == 0) { await [Async sleepForTimeInterval:0.0]; return @"."; }
     String *inner = await [Net nested:n - 1];
     return [String stringWithFormat:@"%d%@", n, inner];
 }
 // more than fits the first piece of its memory, in a pool that opens and closes while it waits
-+ (String *)lines:(int)n
++ (String *)lines:(int)n async
 {
     String *all = @"";
     for (int i = 0; i < n; i++) {
@@ -43708,7 +43646,7 @@ int main(void)
     }
     return all;
 }
-+ (int)stopped:(int)n
++ (int)stopped:(int)n async
 {
     auto slow = [Net get:@"never" after:1000.0];
     if (n > 0) { return n; }
@@ -54482,49 +54420,40 @@ int main(void)
 @end
 
 @interface Net
-@async
-+ (int)number:(int)n after:(double)seconds;
-@async
-+ (User)userFor:(int)n;
-@async
-+ (Page)pageFor:(int)n;
-@async
-+ (void)say:(int)n;
-@async
-+ (int)sum:(int)n;
-@async
-+ (int)fibonacci:(int)n;
-@async
-+ (double)first:(int)n;
-@async
-+ (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes;
-@async
-+ (UInt32)small:(UInt32)n;
++ (int)number:(int)n after:(double)seconds async;
++ (User)userFor:(int)n async;
++ (Page)pageFor:(int)n async;
++ (void)say:(int)n async;
++ (int)sum:(int)n async;
++ (int)fibonacci:(int)n async;
++ (double)first:(int)n async;
++ (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes async;
++ (UInt32)small:(UInt32)n async;
 + (int)twice:(int)n;
 @end
 
 @implementation Net
 + (int)twice:(int)n { return 2 * n; }
-+ (int)number:(int)n after:(double)seconds
++ (int)number:(int)n after:(double)seconds async
 {
     await [Async sleepForTimeInterval:seconds];
     Log(@"%d after %.2f", n, seconds);
     return n;
 }
-+ (User)userFor:(int)n
++ (User)userFor:(int)n async
 {
     if (n < 0) { return (User){n, (Point){0, 0.0}, NO}; }
     await [Async sleepForTimeInterval:0.02 * (double)n];
     User u = {n, (Point){n * 10, 0.5}, YES};
     return u;
 }
-+ (Page)pageFor:(int)n
++ (Page)pageFor:(int)n async
 {
     auto user = [Net userFor:n];
     Async<int> *tag = [Net number:n + 1 after:0.01];
     return (Page){await user, (Byte)await tag};
 }
-+ (void)say:(int)n
++ (void)say:(int)n async
 {
     if (n == 0) { return; }
     Log(@"say %d", n);
@@ -54532,7 +54461,7 @@ int main(void)
     Log(@"said %d", n);
 }
 // a loop that waits, with an array of its own, and one that is left early
-+ (int)sum:(int)n
++ (int)sum:(int)n async
 {
     int all[4];
     for (int i = 0; i < n; i++) {
@@ -54543,7 +54472,7 @@ int main(void)
     }
     return all[0] + all[1] + all[2] + all[3];
 }
-+ (int)fibonacci:(int)n
++ (int)fibonacci:(int)n async
 {
     if (n < 2) { return n; }
     auto a = [Net fibonacci:n - 1];
@@ -54551,7 +54480,7 @@ int main(void)
     return await a + await b;
 }
 // what is not needed any more is stopped, with what it waits for
-+ (double)first:(int)n
++ (double)first:(int)n async
 {
     auto slow = [Net pageFor:1000];
     auto fast = [Net number:n after:0.01];
@@ -54560,12 +54489,12 @@ int main(void)
     Page p = await slow;
     return p.user.at.y;
 }
-+ (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes
++ (Int64)many:(Int64)a and:(float)b at:(Point)p yes:(BOOL)yes async
 {
     await [Async sleepForTimeInterval:-1.0];
     return yes ? a + (Int64)b + (Int64)p.x + (Int64)p.y : 0;
 }
-+ (UInt32)small:(UInt32)n { await [Async sleepForTimeInterval:0.0]; return n + 1; }
++ (UInt32)small:(UInt32)n async { await [Async sleepForTimeInterval:0.0]; return n + 1; }
 @end
 
 int main(void)

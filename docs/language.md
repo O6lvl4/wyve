@@ -2186,7 +2186,7 @@ for (Async<User> *user in users) { Log(@"%d", (await user).id); }        // in t
 
 Such an array has `addObject:`, `count`, `await users[i]` and the loop. It stays in the scope in which it was made.
 
-`async` stands behind a method, at its declaration and at its body. The line `@async` over the declaration alone is read, too, as up to 0.9.4. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
+`async` stands behind a method, at its declaration and at its body. Up to 0.9.5 a line `@async` over the declaration did the same. That is refused now. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
 which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
 
 - **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
@@ -2287,7 +2287,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
-| `async` behind it, or `@async` | method with `+`, or with `-` of an object | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
+| `async` behind it | method with `+`, or with `-` of an object | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The

@@ -1,4 +1,4 @@
-// Work that waits: methods that are `@async`, and `await`. A call of one starts it and gives a number that stands for it; `await` waits until it is
+// Work that waits: methods that are `async`, and `await`. A call of one starts it and gives a number that stands for it; `await` waits until it is
 // done, and takes the values out of it; where the scope ends in which it was started, it is dropped. Each such method is there twice: `userFor:$here`
 // gives what the source returns, and is for `await [Network userFor:1]`, and `userFor:` is the task, which calls the other and gives the values to who
 // waits. What is left here is arrays of one number, and calls of `Wyve$Async`. Does what `waits.rt` does, and more is written there.
@@ -31,7 +31,7 @@
 /// The arrays of tasks that a loop goes through here
 @property (strong) MutableDictionary<String *, int> *through;
 - (instancetype)init;
-/// Without `@async` and `await`
+/// Without `async` and `await`
 + (void)run:(Flat *)p;
 /// The bodies of blocks are read when nothing else is left: there is no way to wait in one, and so none to start something.
 + (void)none:(Flat *)p;
@@ -154,7 +154,7 @@
 }
 + (Contracts *)task { Contracts *c = [Contracts none]; c.isTask = YES; return c; }
 - (String *)name:(String *)what { self.made += 1; return [String stringWithFormat:@"%@%llu", what, (UInt64)self.made]; }
-/// The method that it calls, if that is `@async`, or nil
+/// The method that it calls, if that is `async`, or nil
 - (Sig *)taskOf:(Expr *)e
 {
     if (e.kind != CallExpr) { return nil; }
@@ -264,7 +264,7 @@
 }
 /// All that is open but the first ones, the last one first
 - (void)dropFrom:(UInteger)from line:(UInteger)line out:(MutableArray<Stmt *> *)out { for (UInteger k = self.open.count; k > from; k--) { [self drop:self.open[k - 1] line:line out:out]; } }
-/// Starts `e`, if that is a call of an `@async` method. What it was started as is dropped at the end of the scope. Gives which one of `started` it is, or
+/// Starts `e`, if that is a call of an `async` method. What it was started as is dropped at the end of the scope. Gives which one of `started` it is, or
 /// how many there are if it is something else.
 - (UInteger)start:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
@@ -755,7 +755,7 @@
     Contracts *c = s.contracts; Flat *p = self.program; MutableArray<Four> *leaves = [MutableArray array]; UInt64 many = 0; BOOL ok = YES;
     if (!c.isTask) { return; }
     if (s.isMethod) { [p unsupported:[String stringWithFormat:@"an `async` method with `-`, as `%@`,", [Waits shown:s]] line:s.line]; return; }
-    for (String *x in c.seen) { if (![x isEqualToString:@"async"]) { [p unsupported:[String stringWithFormat:@"`@%@` beside `@async`", x] line:s.line]; return; } }
+    for (String *x in c.seen) { if (![x isEqualToString:@"async"]) { [p unsupported:[String stringWithFormat:@"`@%@` beside `async`", x] line:s.line]; return; } }
     for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,", q.name] line:s.line]; return; } }
     if (s.gift == NumberGiven) { many = 1; }
     else if (s.gift == StringGiven || s.gift == NumberArray) { many = 2; }
@@ -789,7 +789,6 @@
         for (Method *m in i.methods) {
             Waits *w = [[Waits alloc] init]; w.program = p; w.declared = declared; Sig *d = m.sig; Contracts *c = d.contracts; Scope *scope = [[Scope alloc] init];
             Sig *task = [w taskOf:i.name selector:d.selector isMethod:d.isMethod];
-            if (!task && c.isTask) { [p wrong:@"`@async` belongs in the @interface, like the other contracts" line:d.line]; return; }
             for (UInteger k = d.params.count; k > 0; k--) { [scope add:d.params[k - 1].name as:@""]; }
             w.scope = scope; w.may = task || (d.isMethod && [d.selector hasSuffix:@"$here"]) || [d.selector isEqualToString:@"main"]; w.gives = d;
             MutableArray<Stmt *> *made = [MutableArray array]; [w statements:m.body inside:0 out:made]; m.body = made;

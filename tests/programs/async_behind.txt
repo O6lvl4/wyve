@@ -95,15 +95,15 @@ error: `- f` is `async` in the `@interface`: write that here, too, before the `{
 == check 1 a.wyv
 @interface T
 @async
-+ (int)f:(int)n async;
++ (int)f:(int)n;
 @end
 @implementation T
-+ (int)f:(int)n async { return n; }
++ (int)f:(int)n { return n; }
 @end
 int main(void) { return await [T f:0]; }
 -- gives
-error: `@async` and `async` say the same: leave out the line with `@async`
-  --> @/a.wyv:3
+error: `@async` is not written any more: `async` stands behind the method, at its declaration and at its body, as `+ (int)next:(int)n async;`
+  --> @/a.wyv:2
 == check 3 a.wyv
 @protocol P
 - (int)f async;

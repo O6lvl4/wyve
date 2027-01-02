@@ -1628,7 +1628,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 1.500 -1.500 1.000 1.500 1
 //////// small.txt 592 1
 error: `+ f:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 //////// small.txt 593 1
 error: this is a `MutableArray<N *> *`, and not a `MutableArray<M *> *`
   --> @/a.wyv:11
@@ -1653,7 +1653,7 @@ unsupported: `#keysSortedByValue` of a dictionary that an object has
   --> @/a.wyv:10
 //////// small.txt 599 1
 error: only an `async` method and `main` can wait: write `async` behind the declaration and the body of this one, too
-  --> @/a.wyv:17
+  --> @/a.wyv:14
 //////// small.txt 600 1
 error: `Car` says that it is a `Engine`, and has no `- used`, `- power:`
   --> @/a.wyv:11
@@ -1704,7 +1704,7 @@ error: an `Array<N *> *` does not change: `MutableArray<N *> *` is one that does
 =end
 //////// small.txt 616 1
 error: this gives nothing: write `await …;` by itself
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 //////// small.txt 617 1
 error: `y` is an `Array`, which does not change: make it a `MutableArray<…>`
   --> @/a.wyv:13
@@ -1776,7 +1776,7 @@ error: an `Array<N *> *` does not change, and a `MutableArray<N *> *` can: `[…
 4
 //////// small.txt 640 1
 error: this gives an `Async<int> *`, and not an `Async<P> *`
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 //////// small.txt 641 1
 error: this is a `B`, and int is needed here
   --> @/a.wyv:17
@@ -1801,7 +1801,7 @@ error: no kernel or function `setArray:` in @interface a
 4
 //////// small.txt 650 1
 error: `a` may still be on its way: `await a` is what it gives
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 //////// small.txt 651 0
 grown 3
 //////// small.txt 652 1
@@ -1832,11 +1832,10 @@ error: structs have no order of their own: put them in an array, and sort that w
   --> @/a.wyv:14
 //////// small.txt 661 1
 error: `q` may still be on its way: `await q` is what it gives
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 //////// small.txt 662 0
 5 3
 //////// small.txt 663 0
-
 //////// small.txt 664 0
 5 2
 //////// small.txt 665 0
@@ -1855,7 +1854,7 @@ note: the protocol asks for it at line 2
 3 2 1
 //////// small.txt 670 3
 unsupported: `await`, or starting an `async` method, in a block
-  --> @/a.wyv:19
+  --> @/a.wyv:16
 //////// small.txt 671 1
 error: a `B` is needed here: a variable, or an element of an array
   --> @/a.wyv:17
@@ -1868,7 +1867,7 @@ error: expected `<`, found `*`
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 675 3
 unsupported: an `async` method with `-` of a struct, as `- s:`,
-  --> @/a.wyv:12
+  --> @/a.wyv:8
 //////// small.txt 676 1
 error: @outer, @transpose, @product and @scan exclude each other
   --> @/a.wyv:2
@@ -2068,7 +2067,7 @@ unsupported: an `@autoreleasepool`, or the call of a method with one, in a block
 2 1
 //////// small.txt 723 3
 unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `async` method
-  --> @/a.wyv:19
+  --> @/a.wyv:15
 //////// small.txt 724 0
 7
 //////// small.txt 725 0
@@ -12701,7 +12700,7 @@ unsupported: returning anything but a number or an object from an `@autoreleasep
   --> @/a.wyv:5
 //////// aimed-heap.txt 108 3
 unsupported: return type `Async` is not implemented yet
-  --> @/a.wyv:6
+  --> @/a.wyv:5
 //////// aimed-heap.txt 109 1
 error: `s` is the `S` itself, and not where one is: write `S s = …`
   --> @/a.wyv:4
@@ -12945,7 +12944,7 @@ unsupported: showing a `A` with `%@` where a `description`, or what it calls, ha
   --> @/a.wyv:10
 //////// aimed-heap.txt 195 3
 unsupported: return type `Async` is not implemented yet
-  --> @/a.wyv:6
+  --> @/a.wyv:5
 //////// aimed-heap.txt 196 1
 error: this function does not return an array
   --> @/a.wyv:8
@@ -15774,11 +15773,8 @@ error: this is there already: `await` is for what an `async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
-
 //////// aimed-waits.txt 12 0
-
 //////// aimed-waits.txt 13 0
-
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
   --> @/a.wyv:29
@@ -15811,7 +15807,7 @@ unsupported: passing `x` to an `async` method, other than a number, a string, an
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 0
 //////// aimed-waits.txt 26 1
-error: `@async` belongs on the @interface declaration
+error: `@async` is not written any more: `async` stands behind the method, at its declaration and at its body, as `+ (int)next:(int)n async;`
   --> @/a.wyv:25
 //////// aimed.txt 0 1
 error: `m` stays the same string, and what is in it changes: `[m setString:…]`, or `[m appendString:…]`

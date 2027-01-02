@@ -1,4 +1,4 @@
-// The text of a task for LLVM, as `emit.rt` writes it. An `@async` method is a coroutine of LLVM, which cuts it into pieces where it waits. All that it
+// The text of a task for LLVM, as `emit.rt` writes it. An `async` method is a coroutine of LLVM, which cuts it into pieces where it waits. All that it
 // has lives in its frame, and it has one from the start, as who calls it goes on when this waits. The promise is what `async.ll` says it is.
 //
 // What waits at once, a function whose name ends in `$here`, is written into the coroutine that calls it: LLVM can put no function in place that is cut

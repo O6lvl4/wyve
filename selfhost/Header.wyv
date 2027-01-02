@@ -168,7 +168,7 @@
 {
     if ([f.selector hasSuffix:@"__into:"]) { return @"C has no form for what it returns"; }
     if (f.hands.count > 0) { return @"it can make an array grow"; }
-    if (f.isTask) { return @"it is `@async`"; }
+    if (f.isTask) { return @"it is `async`"; }
     return f.also.count > 0 ? @"it returns a struct" : @"";
 }
 + (BOOL)isOurs:(String *)symbol { return ![symbol containsString:@"$"] && ![symbol hasPrefix:@"WYVProgram_"] && ![symbol hasPrefix:@"WYVString_1added_"]; }
