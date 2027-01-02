@@ -1,0 +1,224 @@
+# what docs/promises.md promises about safety, where no other test shows it (#1205)
+== check 1 name_outside_its_pool.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    @autoreleasepool { MutableArray<int> *a = [MutableArray array]; [a addObject:n]; } int x = a[0]; Log(@"%d", x);
+    return 0;
+}
+-- gives
+error: `a` is not defined
+  --> @/name_outside_its_pool.wyv:4
+== run 0 object_has_a_name.wyv
+@interface W : Object
+@property int k;
+@property (strong) W *next;
+@property (weak) W *back;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    W *a = nil; @autoreleasepool { W *b = [W new]; b.k = 7; a = b; } for (int i = 0; i < 99; i++) { @autoreleasepool { W *z = [W new]; z.k = 1; } } Log(@"%d", a.k);
+    return 0;
+}
+-- gives
+7
+== run 0 weak_is_nil_when_it_is_gone.wyv
+@interface W : Object
+@property int k;
+@property (strong) W *next;
+@property (weak) W *back;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    W *a = [W new]; @autoreleasepool { W *b = [W new]; a.back = b; } Log(@"%d", a.back == nil);
+    return 0;
+}
+-- gives
+1
+== run stops property_of_nil.wyv
+@interface W : Object
+@property int k;
+@property (strong) W *next;
+@property (weak) W *back;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    W *a = [W new]; Log(@"%d", a.next.k + n);
+    return 0;
+}
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+== run stops block_that_is_nil.wyv
+@interface B : Object
+@property (copy) void (^done)(int x);
+@end
+@implementation B
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    B *b = [B new]; b.done(n); Log(@"went on");
+    return 0;
+}
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+== run stops cast_to_another_type.wyv
+@protocol Shape
+- (int)area;
+@end
+@interface Square : Object <Shape>
+@property int side;
+@end
+@implementation Square
+- (int)area { return self.side * self.side; }
+@end
+@interface Line : Object <Shape>
+@property int length;
+@end
+@implementation Line
+- (int)area { return 0; }
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    Square *q = [Square new]; q.side = 3 + n; id<Shape> s = q; Line *l = (Line *)s; Log(@"%d", l.length);
+    return 0;
+}
+-- gives
+the program was stopped by one of its run-time checks
+== run stops number_without_a_name.wyv
+typedef enum { One = 1, Two } E;
+@interface T
++ (int)f:(E)e;
+@end
+@implementation T
++ (int)f:(E)e { switch (e) { case One: return 10; case Two: return 20; } }
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    E e = (E)(7 + n); Log(@"%d", [T f:e]);
+    return 0;
+}
+-- gives
+number_without_a_name.wyv:6: the program was stopped: there is nothing at this place of the array or string
+== check 1 name_of_another_enumeration.wyv
+typedef enum { Red, Blue } Color;
+typedef enum { Small, Large } Size;
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    Color c = Large; Log(@"%d", (int)c + n);
+    return 0;
+}
+-- gives
+error: `Large` is a `Size`, and a `Color` is needed here; `(int)Large` is its number
+  --> @/name_of_another_enumeration.wyv:6
+== check 1 sign_by_itself.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    UInteger u = n; Log(@"%zu", u);
+    return 0;
+}
+-- gives
+error: `n` is int, but UInteger is needed here
+  --> @/sign_by_itself.wyv:4
+== check 1 const_is_changed.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    const int a = n; a = 2; Log(@"%d", a);
+    return 0;
+}
+-- gives
+error: `a` is `const`
+  --> @/const_is_changed.wyv:4
+== check 1 array_that_is_too_short.wyv
+@interface T
+@bounds(x: 4)
++ (int)f:(const int *)x;
+@end
+@implementation T
++ (int)f:(const int *)x { return x[3]; }
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    int a[3]; a[0] = n; Log(@"%d", [T f:a]);
+    return 0;
+}
+-- gives
+error: `a` has 3 elements, and `x` of `f:` has to hold 4
+  --> @/array_that_is_too_short.wyv:11
+== check 3 pointer_without_bounds.wyv
+@interface T
++ (int)f:(const int *)x;
+@end
+@implementation T
++ (int)f:(const int *)x { return x[3]; }
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    int a[4]; a[0] = n; Log(@"%d", [T f:a]);
+    return 0;
+}
+-- gives
+unsupported: a function needs the length of `x` to check its accesses
+  --> @/pointer_without_bounds.wyv:5
+note: add @bounds(x: <length parameter>)
+== run 0 float_is_as_ieee_says.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    double z = (double)n; Log(@"%d %d %d", 1.0 / z > 1e308, z / z != z / z, -1.0 / z < -1e308);
+    return 0;
+}
+-- gives
+1 1 1
+== run 0 division_goes_to_zero.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    int a = n - 7; Log(@"%d %d", a / 2, a % 2);
+    return 0;
+}
+-- gives
+-3 -1
+== run 0 order_of_a_statement.wyv
+@interface T
++ (int)say:(int)k;
+@end
+@implementation T
++ (int)say:(int)k { Log(@"%d", k); return k; }
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    int s = [T say:1 + n] * 10 + [T say:2]; Log(@"%d", s);
+    return 0;
+}
+-- gives
+1
+2
+12
+== run stops printed_before_it_stops.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count - 1;
+    Log(@"first"); MutableArray<int> *a = [MutableArray array]; Log(@"%d", a[n]);
+    return 0;
+}
+-- gives
+first
+printed_before_it_stops.wyv:4: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
