@@ -357,6 +357,28 @@ int main(void)
 $ wyvec build a.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm
 1000000 999999 499999500000
 fits
+== wasi: what stays the same in a format is copied there, too
+>> run.js
+const { WASI } = require("wasi"), file = process.argv[1];
+const w = new WASI({ version: "preview1", args: ["p"], env: process.env, returnOnExit: true });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject()).then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> a.wyv
+int main(void)
+{
+    String *s = @"é"; MutableString *m = [MutableString string];
+    for (int i = 0; i < 3; i++) { [m appendFormat:@"{\"key%d\": \"%@\"}\n", i, s]; [m appendFormat:@"ab%d", i]; [m appendFormat:@"no value\n"]; }
+    Log(@"%@%zu", m, m.length); Log(@"[%@] [%@] [%@]", [String stringWithFormat:@""], [String stringWithFormat:@"%%"], [String stringWithFormat:@"日本語%@日本%d日%%", s, -5]);
+    return 0;
+}
+$ wyvec build a.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm
+{"key0": "é"}
+ab0no value
+{"key1": "é"}
+ab1no value
+{"key2": "é"}
+ab2no value
+81
+[] [%] [日本語é日本-5日%]
 == wasi: an old place of a large array goes back as soon as it has a larger one, unless somebody else still reads there
 >> run.js
 const { WASI } = require("wasi"), [file, most, ...args] = process.argv.slice(1);

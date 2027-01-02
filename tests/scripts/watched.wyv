@@ -68,6 +68,11 @@
     [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %copy, i64 %up, i1 false)", .isBefore = YES, .call = @"  call void @wyve_watch_allow(ptr %to, i64 %up)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_back", .line = @"  call void @free(ptr %copy)", .isBefore = YES, .call = @"  call void @wyve_watch_trim(ptr %to, i64 %bytes, i64 %up)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_hold", .line = @"  store ptr %end, ptr %s", .isBefore = NO, .call = [String stringWithFormat:@"%@now, i64 %%up)\n  call void @wyve_watch_trim(ptr %%now, i64 %%bytes, i64 %%up)\n", open]}];
+    // A place of its own for a large array is used again for another one, and given back to the system: what nobody might touch there is not so for the next
+    [out addObject:(Hook){.name = @"wyve_pool_place", .line = @"  ret ptr %from", .isBefore = YES, .call = @"  call void @wyve_watch_allow(ptr %from, i64 %up)\n"}];
+    for (String *at in @[@"clean:", @"small:"]) { [out addObject:(Hook){.name = @"wyve_pool_place_get", .line = at, .isBefore = NO, .call = @"  call void @wyve_watch_place(ptr %p)\n"}]; }
+    [out addObject:(Hook){.name = @"wyve_pool_place_back", .line = @"  %used = load i64, ptr %u", .isBefore = NO, .call = @"  call void @wyve_watch_idle(ptr %p.0)\n"}];
+    [out addObject:(Hook){.name = @"wyve_pool_place_back", .line = @"  %gone = call i32 @munmap(ptr %q, i64 %n)", .isBefore = YES, .call = @"  call void @wyve_watch_place(ptr %q)\n"}];
     return [out copy];
 }
 + (int)sizes:(String *)name
@@ -139,7 +144,7 @@
             [here removeAllObjects]; [seen removeAllObjects];
         }
     }
-    if (has) { [out appendString:@"declare void @wyve_watch_open(ptr, i64)\ndeclare void @wyve_watch_allow(ptr, i64)\ndeclare void @wyve_watch_trim(ptr, i64, i64)\ndeclare void @wyve_watch_shut(ptr, ptr)\ndeclare void @wyve_watch_chunk(ptr, ptr)\n"]; }
+    if (has) { [out appendString:@"declare void @wyve_watch_open(ptr, i64)\ndeclare void @wyve_watch_allow(ptr, i64)\ndeclare void @wyve_watch_trim(ptr, i64, i64)\ndeclare void @wyve_watch_shut(ptr, ptr)\ndeclare void @wyve_watch_chunk(ptr, ptr)\ndeclare void @wyve_watch_place(ptr)\ndeclare void @wyve_watch_idle(ptr)\n"]; }
     return [out copy];
 }
 @end

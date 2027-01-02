@@ -291,6 +291,33 @@ plain: 0 wrong; many have to stop, 0 go on
 under: 0 wrong; many have to stop, 0 go on
 many: 0 wrong; many have to stop, 0 go on
 3
+== an array that is handed over holds no more than it has room for, and what is past the last element still stops
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec run "$REPO/tests/within_its_room.wyv"; done | sort -u
+> wyvec build "$REPO/tests/within_its_room.wyv" | grep -A2 'load i64, ptr %.s.i64.balls.count' | grep -A1 'load i64, ptr %.s.i64..room.balls' | grep -c 'icmp ugt'
+> wyvec exe "$REPO/tests/within_its_room.wyv" -o w && { (./w past; echo "stops: $(( $? > 128 ))") 2>/dev/null; }
+5875 124 35
+2
+36
+stops: 1
+== where C can call it, how many are in an array is asked once
+$ wyvec lib "$REPO/tests/room_from_c.wyv" -o r.o && clang -O1 -w "$REPO/tests/room_from_c.c" r.o -o r && for n in 3 4 5 9000000; do (./r $n; echo "$n: $(( $? > 128 ))") 2>/dev/null; done
+6
+3: 0
+10
+4: 0
+5: 1
+9000000: 1
+== the place of the least so far, where what lies there stays in a variable
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/place_of_the_least.wyv" -o d.o; clang -O1 -w "$REPO/tests/place_of_the_least.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/place_of_the_least.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+> wyvec build "$REPO/tests/place_of_the_least.wyv" | awk '/store .*[.][.]found/{n++} END{print (n > 15) ? "kept" : n}'
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
+kept
 == loops up to and with a number, which may be the last one there is, and rounds that read what the last one wrote
 $ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/up_to_and_with.wyv" -o d.o; clang -O1 -w "$REPO/tests/up_to_and_with.c" d.o -o d && echo "$how: $(./d)"; done
 > WYVE_OWN=1 wyvec oracle "$REPO/tests/up_to_and_with.wyv" | grep -o bit-exact | wc -l | tr -d ' '
