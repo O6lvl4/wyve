@@ -1078,8 +1078,7 @@ $ wasmtime hello.wasm
 ```
 
 `-Oz` makes it smaller where that costs time, as with clang: `wyvec build hello.wyv --target wasm32-wasip1 -Oz -o hello.ll`. So far that is how an
-array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs. And a loop
-that fills a list or a dictionary keeps what its rounds made until the function returns, unless there is an `@autoreleasepool` around the body: up to 2 KB less.
+array is put in order by a block or a method: 8 to 45 KB less in a program that does, and up to five times the time for numbers and structs.
 
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that

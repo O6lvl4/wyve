@@ -537,7 +537,7 @@ $ . ./f.sh; wyvec run a.wyv > here; make a.wyv; cp p.ll large.ll; there > large;
 same
 in a row
 0
-== wasi: with -Oz a loop that fills a list has no pool of its own
+== wasi: with -Oz, too, a loop that fills a list gives back what its rounds made
 >> a.wyv
 int main(void)
 {
@@ -547,4 +547,4 @@ int main(void)
 }
 > for o in "" -Oz; do wyvec build a.wyv --target wasm32-wasip1 $o -o a.ll; grep -c "call ptr @wyve_pool_full" a.ll; done
 1
-0
+1
