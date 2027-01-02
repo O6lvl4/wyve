@@ -208,7 +208,8 @@ in hexadecimal or as `'a'`.
   A string or a struct is no condition, and `BOOL b = n;` is refused: write `n != 0`.
 - `<`, `==` and the like take an `int` or a `Integer` beside a `UInteger`, and compare the numbers: -1 is less than
   any `UInteger`. In C it is more than nearly all of them. Sums of the two still take a cast.
-- Operands and arguments are worked out from left to right.
+- Operands and arguments are worked out from left to right. Of `x += e;`, and the same with any other operator, `e` comes first,
+  also where it calls a method that changes `x`.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
 - A struct that is passed is the method's own copy. `a.n = 5;`, `[a.xs addObject:1];` and `[a up];` change that one, and what was
   passed stays as it was. A block cannot change a struct from outside it.

@@ -1,0 +1,52 @@
+// Operands and arguments are worked out from left to right, and of `x += e` and the like `e` comes first. Here methods change what was read, or what is changed
+@interface V : Struct
+@property int a;
+@property String *s;
+@property MutableArray<int> *xs;
+@end
+@implementation V
+- (int)step { self.a = 9; self.s = @"changed"; self.xs[0] = 9; return 5; }
+- (void)back { self.a = 1; self.s = @"s"; self.xs[0] = 1; }
+@end
+@interface P : Object
+@property int k;
+@property (copy) String *s;
+@property (strong) MutableArray<int> *xs;
+@end
+@implementation P
+- (int)step { self.k = 9; self.s = @"changed"; self.xs[0] = 9; return 5; }
+- (void)back { self.k = 1; self.s = @"s"; self.xs[0] = 1; }
+- (void)inside { [self back]; _k += [self step]; Log(@"%d", self.k); [self back]; _k *= [self step]; Log(@"%d", self.k); }
+@end
+@interface T : Struct
+@end
+@implementation T
++ (int)x:(int)a y:(int)b { return a * 100 + b; }
++ (String *)s:(String *)a y:(int)b { return [String stringWithFormat:@"%@%d", a, b]; }
+@end
+int main(void)
+{
+    V v = {.a = 1, .s = @"s"}; [v.xs addObject:1]; int r = 0;
+    r = v.a + [v step]; Log(@"%d", r); [v back];
+    r = [v step] + v.a; Log(@"%d", r); [v back];
+    r = [T x:v.a y:[v step]]; Log(@"%d", r); [v back];
+    Log(@"%@", [T s:v.s y:[v step]]); [v back];
+    r = v.xs[0] + [v step]; Log(@"%d", r); [v back];
+    r = v.a < [v step] ? 1 : 0; Log(@"%d", r); [v back];
+    r = -v.a * 2 + [v step] + v.a; Log(@"%d", r); [v back];
+    Log(@"%d %@ %d %d", v.a, v.s, [v step], v.a); [v back];
+    v.a += [v step]; Log(@"%d", v.a); [v back];
+    v.a -= [v step]; Log(@"%d", v.a); [v back];
+    v.a *= [v step]; Log(@"%d", v.a); [v back];
+    P *p = [[P alloc] init]; p.xs = [MutableArray array]; [p.xs addObject:1]; [p back];
+    r = p.k + [p step]; Log(@"%d", r); [p back];
+    r = [T x:p.k y:[p step]]; Log(@"%d", r); [p back];
+    Log(@"%d %@ %d %d", p.k, p.s, [p step], p.k); [p back];
+    Log(@"%d %@ %d", p.k, [p step] > 2 ? p.s : @"no", p.k); [p back];
+    p.k += [p step]; Log(@"%d", p.k); [p back];
+    p.k -= [p step]; Log(@"%d", p.k); [p back];
+    p.k = p.k + [p step]; Log(@"%d", p.k); [p back];
+    p.k <<= [p step]; Log(@"%d", p.k);
+    [p inside];
+    return 0;
+}

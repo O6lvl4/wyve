@@ -53,6 +53,7 @@ Not promised: that memory is given back. Objects that have each other by `strong
 | T8 | An object is of the type that a cast says | the program stops, or an error | `promises/cast_to_another_type`, `known_mistakes/a_string_is_no_w` |
 | T9 | What is `const` does not change | an error | `promises/const_is_changed` |
 | T10 | What was printed before a stop comes out | | `promises/printed_before_it_stops` |
+| T11 | The sides of an operator and the arguments of a call are worked out from left to right | | `promises/order_of_a_statement`, `tests/left_to_right.wyv` |
 
 ## Threads and work that waits
 
@@ -69,7 +70,6 @@ Not promised: that memory is given back. Objects that have each other by `strong
 - **A program that never ends.** Nothing says so: #1201.
 - **A `BOOL` that says that something failed**, as `writeToFile:` does, can be left unread: #1222.
 - **`--bare` and WebAssembly.** The checks are the same, and the tests above do not run there. A program only stops, without a word.
-- **The order in which the sides of an operator and the arguments of a call are worked out** is from left to right in `promises/order_of_a_statement`, and the docs do not promise it.
 
 ## Mistakes of the compiler
 
@@ -77,4 +77,6 @@ Those that gave a wrong answer or touched memory that was gone, in a version tha
 
 | Found | In | What | Right since |
 |---|---|---|---|
+| #1249 | 0.9.5 and before | a choice between strings as an argument was worked out before what stands in front of it, where the type of that was not known | not in a release yet |
+| `tests/left_to_right.wyv` | 0.9.5 and before | `v.a + [v step]`, where `step` changes `v.a`, had the new `v.a`. `p.k += [p step]` of an object had the old `p.k`, and C the new one | not in a release yet |
 | #1062 | 0.9.0, 0.9.1, 0.9.3 | an object in a task could be gone after an `await` | 0.9.4 |
