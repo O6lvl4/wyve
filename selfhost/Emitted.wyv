@@ -1455,7 +1455,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInt64 fixed = [self onStack:b];
     if (fixed > 0) {
         [self line:[String stringWithFormat:@"%@ = add i64 %zu, 0", size, b.count.bits]];
-        [self line:[String stringWithFormat:@"store [%zu x %@] zeroinitializer, ptr %@", fixed, h ? [Spelled record:h.record] : [Spelled stored:b.type], name]];
+        String *all = [String stringWithFormat:@"[%zu x %@]", fixed, h ? [Spelled record:h.record] : [Spelled stored:b.type]];
+        // LLVM takes a store of an array apart, one element after the other, and looks at all of them again for each: 4,096 bytes took it half a second
+        if (fixed >= 128) { [self line:[String stringWithFormat:@"call void @llvm.memset.p0.i64(ptr %@, i8 0, i64 ptrtoint (ptr getelementptr (%@, ptr null, i64 1) to i64), i1 false)", name, all]]; }
+        else { [self line:[String stringWithFormat:@"store %@ zeroinitializer, ptr %@", all, name]]; }
         return;
     }
     if (self.f.isMarked) { [self line:[String stringWithFormat:@"; @%zu", self.f.line]]; [self noteRoom:b.name]; self.isQuiet = YES; }
