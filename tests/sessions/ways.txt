@@ -675,6 +675,17 @@ at once
 294144 leaf 1 of 1
 counted
 0
+== objects of a pool go at once beside arrays of numbers and strings
+$ # such an array cannot have an object in it, so it does not make the program count them. An array of objects does
+> f="$REPO/tests/arrays_beside_pools.wyv"; wyvec build "$f" -o a.ll; grep -c 'call.*Heap_drain' a.ll; grep -q 'call.*Heap_enter' a.ll && echo at once
+> sed 's/if (i >= 0) { Node \*p/@autoreleasepool { Node *p/' "$f" > b.wyv; wyvec build b.wyv -o b.ll; grep -q 'call.*Heap_drain' b.ll && echo counted; grep -c 'call.*Heap_enter' b.ll; wyvec exe "$f" -o a && ./a > a.txt; wyvec exe b.wyv -o b && ./b | cmp - a.txt && echo the same
+> sed 's/^    int n = 3000;/    MutableArray<Node *> *seen = [MutableArray array]; [seen addObject:[Node of:1]]; int n = 3000;/; s/^    return 0;/    @autoreleasepool { Log(@"%d", seen[0].k); } return 0;/' "$f" > c.wyv; wyvec build c.wyv -o c.ll; grep -q 'call.*Heap_drain' c.ll && echo counted
+0
+at once
+counted
+0
+the same
+counted
 == a pool that ends while another task waits
 $ # what other tasks made meanwhile stays, so objects are counted there
 > f="$REPO/tests/pools_while_others_wait.wyv"; wyvec exe "$f" -o a && ./a; wyvec build "$f" -o a.ll; grep -c 'call.*Heap_enter' a.ll || true
