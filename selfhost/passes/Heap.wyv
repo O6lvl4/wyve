@@ -582,6 +582,8 @@
 - (void)checkNames;
 - (void)expectNone;
 - (void)addEqualOnes;
+- (void)askJoined;
+- (BOOL)joins:(String *)of;
 - (void)addPlaces;
 - (void)join:(String *)text to:(Named *)own;
 + (BOOL)mentions:(String *)word in:(Array<Stmt *> *)body;
@@ -2003,6 +2005,7 @@
     else if (n == 1 && [selector isEqualToString:@"containsObject:"]) { new.selector = @"in:has:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"removeObject:"]) { new.selector = @"in:remove:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"addObjectsFromArray:"]) { new.selector = @"in:addAll:"; [new.parts addObject:[self of:[Rows kind:ty changes:NO] value:all[0] line:line]]; }
+    else if (n == 1 && values && [selector isEqualToString:@"componentsJoinedByString:"] && [self joins:of]) { new.selector = @"in:joined:"; [new.parts addObject:[self plain:all[0] line:line]]; }
     else if (n == 0 && [@[@"mutableCopy", @"copy"] containsObject:selector]) {
         String *kind = [Rows kind:ty changes:[selector isEqualToString:@"mutableCopy"]];
         return [Worth of:[Ways call:[Rows methodsFor:ty] selector:@"in:addAll:" with:@[[self made:kind], to.e]] type:kind];
@@ -4055,6 +4058,15 @@
     }
     return NO;
 }
+/// Does anybody put an array together as a string?
+- (void)askJoined
+{
+    BOOL asked = NO; if (self.elements.count == 0) { return; }
+    for (Named *n in self.program.implementations) { for (Method *m in n.methods) { if (!asked && [Heap mentions:@"componentsJoinedByString:" in:m.body]) { asked = YES; } } }
+    if (self.isTold) { asked = self.told.asksJoined; } else if (self.told) { self.told.asksJoined = asked; }
+    for (Element *e in self.elements) { e.isJoined = asked; }
+}
+- (BOOL)joins:(String *)of { for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { return [e canJoin]; } } return NO; }
 /// `[o indexOfObject:all]`, as in `equalOnes:`, for each type of object that is in an array. A result is its error, of which `NotFound` is the first, and the value.
 - (void)addPlaces
 {
@@ -4246,6 +4258,7 @@
     self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
     if (!self.isParallel) { if (self.isTold) { [self.seeing know:self.told.noisy seers:self.told.seers]; } else { [self.seeing look:written]; if (self.told) { [self.seeing tell:self.told.noisy seers:self.told.seers]; } } }
     if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; if (self.isTold) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading know:self.told.noisyTexts seers:none]; } else { [self.reading look:written]; if (self.told) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading tell:self.told.noisyTexts seers:none]; } } }
+    [self askJoined];
     self.written = written; self.senders = [Named called:@"sent$" line:1]; self.waiting = [MutableArray array]; self.versionsDone = 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
     [p.implementations addObject:self.senders]; [self settleSent];
