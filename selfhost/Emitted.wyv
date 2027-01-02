@@ -711,7 +711,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     if (op == ShiftLeft || op == ShiftRight) {
         String *bits = [String stringWithFormat:@"%zu", 8 * [Spelled bytes:t]];
-        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag for:SomeReason]; }
+        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag for:ShiftReason]; }
         name = op == ShiftLeft ? @"shl" : [Spelled isSigned:t] ? @"ashr" : @"lshr";
     }
     if (op == Unpack) { name = @"shr"; }
@@ -737,7 +737,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if ([f isEqualToString:@"__builtin_ctzll"]) {
         // C leaves open what it is of 0, and there is no such bit
         String *bad = [@"%.o" stringByAppendingString:tag];
-        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag for:SomeReason];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag for:BitReason];
         [self line:[String stringWithFormat:@"%@ = call %@ @llvm.cttz.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
         return;
     }
