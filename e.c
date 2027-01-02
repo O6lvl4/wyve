@@ -18,7 +18,7 @@ static uint64_t X[128],P[256];
 #define F(n,M,H,Q,V) static inline double n(double x){if(__builtin_expect(!(fabs(x)<M),0))return odd(x);H Q V}
 F(now,700.0,HE,PE(Rs[i]),V0) F(one,700.0,HE,PE(Rs[i]),V1) F(pair,700.0,HE,PE(D(P[i*2])),V2) F(fuse,700.0,HF,PE(D(P[i*2])),V2)
 F(now2,1000.0,H2,P2(Rs[i]),V0) F(one2,1000.0,H2,P2(Rs[i]),V1) F(pair2,1000.0,H2,P2(D(P[i*2])),V2)
-#define L(n,K) __attribute__((noinline)) double all_##n(const double*x,size_t c){double s=0;for(size_t i=0;i<c;i++)s+=n(x[i]);return s;} __attribute__((noinline)) double chain_##n(const double*x,size_t c){double s=1;for(size_t i=0;i<c;i++)s=n(s*0.001+x[i]);return s;} \
+#define L(n,K) __attribute__((noinline)) double all_##n(const double*x,size_t c){double s=0;for(size_t i=0;i<c;i++)s+=n(x[i]);return s;} __attribute__((noinline)) double chain_##n(const double*x,size_t c){double s=1;for(size_t i=0;i<c;i++)s=n(s*1e-6+x[i]);return s;} \
 __attribute__((noinline)) void each_##n(const double*restrict x,double*restrict y,size_t c){for(size_t i=0;i<c;i++)y[i]=n(x[i]);}
 L(now,0)L(one,0)L(pair,0)L(fuse,0)L(exp,0)L(now2,0)L(one2,0)L(pair2,0)L(exp2,0)
 static double clk(){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
