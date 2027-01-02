@@ -6,14 +6,12 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3]}}
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 40
-    env: {GH_TOKEN: '${{ github.token }}'}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3, 4]}}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=arm64; mkdir -p rel && gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D rel; (cd rel; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz); W=$(realpath "$(find rel -type f -name wyvec | head -1)")
-          git clone -q --filter=blob:none https://github.com/wyve-lang/wyve src; cd src
-          for b in develop speed-after-095; do git checkout -qf origin/$b; WYVE_SOURCES= "$W" run selfhost/scripts/build.wyv --release -- "$W" "$PWD/../$b" > log 2>&1 || { tail -20 log; exit 1; }; done
-          for r in 1 2; do for b in develop speed-after-095; do git checkout -qf origin/$b; WYVEC="$PWD/../$b" ../$b run bench/race/speed.wyv -- --report > out.txt 2>&1; echo "row exit $b $?"; sed "s/^/row $b /" out.txt; done; done
+          o=-march=native; [ $(uname -m) = aarch64 ] && o=-mcpu=native
+          clang -O3 $o -ffp-contract=off -fno-math-errno -w sinf/sp.c sinf/sm.c -o sp -lm && for k in 1 2 3; do ./sp; done
