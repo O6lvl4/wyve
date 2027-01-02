@@ -1436,6 +1436,22 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 - `%@` shows one by its `- (String *)description`. Without that method it is refused, and `nil` stops the program.
 - `@property (copy) String *name;` is a string of its own, which goes with the object. Reading it makes a copy, but `length`, `compare:`,
   `isEqualToString:` and `n.name[i]` look at it where it is.
+- A struct of numbers, strings and such structs can be a property, and so can `Data` and `Date`, which are `strong` or `copy` as in Objective-C or say neither:
+
+```objc
+@interface Player : Object
+@property Point position;
+@property (copy) Data *picture;
+@property Date *born;
+@end
+
+player.position = (Point){.x = 3, .y = 4};
+Point p = player.position;             // a copy
+player.position.x = 5;                 // an error, as in Objective-C: it would be set in a copy
+```
+
+  Put it back as a whole: `p.x = 5; player.position = p;`. In the methods of a `Player`, `_position.x = 5;` sets it where it is. A message that changes the struct is
+  refused, too. `player.position.x`, `player.picture.length` and `player.picture.bytes[i]` read only that, and copy nothing. A struct with an array or a dictionary in it is not there yet.
 
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
@@ -2114,7 +2130,7 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
 [parallel loops](#parallel-loops), which an `@async` method can use.
 
-A task gets a copy of the strings, the `Data` and the arrays of numbers that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
 not copied: who started the task and the task have the same one, and it stays while the task needs it. One that a task gives, as an
 `Async<Box *> *`, stays as long as the task does, and `await` gives the same one each time.
@@ -2129,7 +2145,7 @@ An object can have such methods itself, and the task holds it meanwhile:
 int n = await [store load:3];
 ```
 
-**Not yet:** arrays of anything but numbers, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
 
 ## Contracts
 

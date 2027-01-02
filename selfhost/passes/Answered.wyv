@@ -231,7 +231,8 @@
 {
     if (s.gift == NumberGiven) { return x.of.length == 0 && x.number == s.number; }
     if (s.gift == StringGiven) { return [x.of isEqualToString:@"text"]; }
-    if (s.gift != StructGiven || ![s.of hasPrefix:@"* "]) { return NO; }
+    if (s.gift != StructGiven) { return NO; }
+    if (![s.of hasPrefix:@"* "]) { return [x.of isEqualToString:s.of]; }
     String *of = [Answers objectIn:x.of]; return of.length > 0 && [of isEqualToString:[s.of substringFromIndex:2]];
 }
 /// Has the struct `type` a property with the name and the type of `s`?

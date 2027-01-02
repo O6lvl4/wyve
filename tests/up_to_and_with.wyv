@@ -1,0 +1,49 @@
+// Loops up to and with `m`, in loops, and rounds that read what the last one wrote. `up_to_and_with.c` says what each has to do.
+@interface UpTo
+@bounds(xs: n, bs: n, out: r)
++ (int)distance:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m;
+@bounds(xs: n, bs: n, out: r)
++ (int)table:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m;
+@bounds(xs: n, bs: n, out: r)
++ (int)chain:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m;
+@bounds(xs: n, bs: n, out: r)
++ (int)sums:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m;
+@bounds(xs: n, bs: n, out: r)
++ (int)apart:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m;
+@end
+@implementation UpTo
++ (int)distance:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m
+{
+    for (UInteger j = 0; j <= m; j++) { out[j] = (int)j; }
+    for (UInteger i = 1; i <= m; i++) {
+        int diag = out[0]; out[0] = (int)i;
+        for (UInteger j = 1; j <= m; j++) { int up = out[j]; int c = bs[i] == bs[m - j] ? 0 : 1; out[j] = MIN(MIN(up + 1, out[j - 1] + 1), diag + c); diag = up; }
+    }
+    return out[m];
+}
++ (int)table:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 0; i <= m; i++) { for (UInteger j = 0; j + 2 <= m; j++) { s ^= xs[i * 8 + j]; out[j * 8 + i] = xs[j + 2]; } }
+    return s;
+}
++ (int)chain:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m
+{
+    for (UInteger i = 0; i < m; i++) { out[i + 3] = MAX(out[i] + xs[i], out[i + 2] - 5); }
+    for (UInteger i = 0; i < 3; i++) { for (UInteger j = 2; j < m; j++) { out[j] = MIN(out[j - 1] + xs[j], out[j - 2] + xs[i]); } }
+    return out[m];
+}
++ (int)sums:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m
+{
+    out[0] = 1;
+    for (UInteger k = 0; k < 2; k++) { for (UInteger i = 1; i <= m; i++) { out[i] = out[i - 1] + xs[i]; } }
+    return out[m];
+}
+// the last ends the loop, and there may be none
++ (int)apart:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n room:(UInteger)r to:(UInteger)m
+{
+    int s = 0;
+    for (UInteger i = 3; i <= m; i++) { for (UInteger j = i; j <= m; j++) { if (bs[j] == 9) { return s; } s ^= xs[j - i] + xs[j]; } }
+    return s;
+}
+@end
