@@ -62,16 +62,14 @@ int main(void)
     String s = @"abc"; s = [s substringFromIndex:4];
 -- gives
 the program was stopped: a number is too large or too small for where it goes, in [String substringFromIndex:]
-== run 3 a.wyv
+== run 0 a.wyv
 + (String)f:(String)p { return p; }
 @end
 int main(void)
 {
-    String s = @"abc"; @autoreleasepool { s = @"x"; }
+    String s = @"abc"; @autoreleasepool { s = @"x"; } Log(@"%@", s);
 -- gives
-unsupported: another string for `s` from inside this @autoreleasepool
-  --> @/a.wyv:9
-note: what it is given here could be gone when the pool closes
+x
 == run 0 a.wyv
 + (String)f:(String)p { return p; }
 @end
