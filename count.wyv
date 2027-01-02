@@ -1,0 +1,39 @@
+@interface S
++ (void)fields:(String *)line into:(MutableArray<String *> *)out;
++ (void)digits:(int)x into:(MutableArray<String *> *)out;
++ (void)count:(Array<String *> *)words in:(MutableDictionary<String *, int> *)d;
++ (void)add:(int)x to:(MutableArray<String *> *)out;
++ (void)numbers:(int)x into:(MutableArray<int> *)out;
+@end
+@implementation S
+// the fields of a short line
++ (void)fields:(String *)line into:(MutableArray<String *> *)out
+{
+    for (String *w in [line componentsSeparatedByString:@","]) { [out addObject:[w stringByTrimmingWhitespace]]; }
+}
+// a few made strings
++ (void)digits:(int)x into:(MutableArray<String *> *)out
+{
+    for (int i = 0; i < 3; i++) { [out addObject:[String stringWithFormat:@"%d", x + i]]; }
+}
++ (void)count:(Array<String *> *)words in:(MutableDictionary<String *, int> *)d
+{
+    for (String *w in words) { d[[w lowercaseString]] += 1; }
+}
++ (void)add:(int)x to:(MutableArray<String *> *)out { [out addObject:[String stringWithFormat:@"%d", x]]; }
++ (void)numbers:(int)x into:(MutableArray<int> *)out { for (int i = 0; i < 3; i++) { [out addObject:x + i]; } }
+@end
+int main(void)
+{
+    UInteger t = 0;
+    for (int r = 0; r < 300; r++) {
+        MutableArray<String *> *out = [MutableArray array]; MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableArray<int> *ns = [MutableArray array];
+        Array<String *> *ws = @[@"One", @"two", @"Three"];
+        for (int i = 0; i < 2000; i++) {
+            [S count:ws in:d];
+        }
+        t += out.count + d.count + ns.count;
+    }
+    Log(@"%zu", t);
+    return 0;
+}

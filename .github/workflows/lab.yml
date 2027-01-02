@@ -6,9 +6,9 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3]}}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 75
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
     env: {GH_TOKEN: '${{ github.token }}'}
     steps:
       - uses: actions/checkout@v4
@@ -16,13 +16,9 @@ jobs:
         with: {repository: wyve-lang/wjq, path: wjq, ref: sort-by-first-bytes}
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=x86_64; [ $(uname -m) = aarch64 ] && k=arm64
-          mkdir -p rel && gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D rel; (cd rel; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz); W=$(realpath "$(find rel -type f -name wyvec | head -1)")
-          git clone -q --filter=blob:none https://github.com/wyve-lang/wyve src; mkdir -p out comp
-          build() { git -C src checkout -qf "$2"; [ -z "$3" ] || sed -i "s/mostMoved { return [0-9]*; }/mostMoved { return $3; }/" src/selfhost/Looping.wyv; (cd src && WYVE_SOURCES= "$W" run selfhost/scripts/build.wyv --release -- "$W" "$OLDPWD/comp/$1") > log 2>&1 || { tail -20 log; exit 1; }; WYVE_CACHE= comp/$1 exe wjq/wjq.wyv --static -o out/$1 || exit 1; echo "row size $1 $(size out/$1 | tail -1)"; }
-          WYVE_CACHE= "$W" exe wjq/wjq.wyv --static -o out/v094; echo "row size v094 $(size out/v094 | tail -1)"
-          build dev origin/develop; build way 82d86acd; build few origin/few-to-move
-          for n in 8 48 1000; do build n$n origin/few-to-move $n; done
-          for m in 0 1000; do [ $m = 0 ] && build n0 origin/few-to-move 0; for f in *.wyv; do WYVE_CACHE= comp/n$m exe $f -o loop-n$m-${f%.wyv}; done; done
-          python3 loops.py | sed 's/^/row /'
-          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 5 $(for v in v094 dev way few n8 n48 n1000; do echo "$v=out/$v"; done) | sed 's/^/row /'
+          k=x86_64; mkdir -p rel && gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D rel; (cd rel; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz); W=$(realpath "$(find rel -type f -name wyvec | head -1)"); mkdir -p comp; cp "$W" comp/v094
+          git clone -q --filter=blob:none https://github.com/wyve-lang/wyve src; git -C src checkout -qf origin/few-to-move
+          for n in 0 24; do v=few; [ $n = 0 ] && v=n0; sed -i "s/mostMoved { return [0-9]*; }/mostMoved { return $n; }/" src/selfhost/Looping.wyv; (cd src && WYVE_SOURCES= "$W" run selfhost/scripts/build.wyv --release -- "$W" "$OLDPWD/comp/$v") > log 2>&1 || { tail -20 log; exit 1; }; done
+          for v in v094 n0 few; do for f in fields digits count add numbers s4 s24; do WYVE_CACHE= comp/$v exe $f.wyv -o $f-$v; done; WYVE_CACHE= comp/$v exe wjq/wjq.wyv --static -o out-$v; done
+          python3 small.py | sed 's/^/row /'
+          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 15 -o kv,kv-update,sort,bf-fib,try-catch v094=out-v094 n0=out-n0 few=out-few | sed 's/^/row /'
