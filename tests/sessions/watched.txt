@@ -96,14 +96,14 @@ exec "$AT/watched" "$@"
 int main(void)
 {
     Int64 all = 0;
-    for (int k = 0; k < 60; k++) { @autoreleasepool { all += [T fill:16384 + k * 7919 % 40000]; } }
+    for (int k = 0; k < 60; k++) { @autoreleasepool { all += [T fill:140000 + k * 7919 % 200000]; } }
     Log(@"%lld", all);
     if (ProcessInfo.arguments.count > 1) { Log(@"%d", [Keeper again:0]); }
     return 0;
 }
 $ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; clang -O1 -fsanitize=address -c keep.c -o keep.o; printf '#!/bin/bash\n. "%s/with.sh"\n' "$PWD" > with; chmod +x with
 $ export AT=$PWD WYVE_CACHE= WYVE_CLANG=$PWD/with WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; wyvec exe large.wyv -o l; ./l; ./l again 2>&1 | grep -o 'ERROR: AddressSanitizer: [a-z-]*'
-45752253280
+1695217352160
 ERROR: AddressSanitizer: use-after-poison
 == linux: if a function of the pool has changed, so that a call has no line to go to, no program is made
 >> a.wyv
