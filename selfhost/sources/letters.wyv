@@ -1,0 +1,116 @@
+// What one sees as a letter, by the rules GB1 to GB999 of Unicode's annex 29. This is read if a program asks a string for its letters.
+// Each code point is of one kind: 1 a control character, 2 a picture, 3 and 14 marks that go on with what is before them (14: not in the scripts of India),
+// 4 a mark with room of its own, 5 a consonant of India, 6 to 8 the parts of Hangul, 9 what goes on with what follows, 10 half a flag, 11 what joins two
+// consonants, 12 \n, 13 \r, 15 what joins pictures, 16 and 17 a syllable of Hangul without and with an end, and 0 all others.
+@interface Wyve$Letters
++ (Wyve$UInteger)count:(Wyve$String *)s;
++ (BOOL)plain:(Wyve$String *)s;
++ (Wyve$UInteger)codeIn:(Wyve$String *)s at:(Wyve$UInteger)i;
++ (Wyve$UInteger)kindOf:(Wyve$UInteger)c;
++ (Wyve$UInteger)after:(Wyve$UInteger)state comes:(Wyve$UInteger)is;
+@end
+@implementation Wyve$Letters
+// Only ASCII, and no carriage return: then each byte is a letter
++ (BOOL)plain:(Wyve$String *)s
+{
+    Wyve$UInteger n = s.length;
+    Wyve$UInteger i = 0;
+    while (i + 64 <= n) {
+        Wyve$Byte any = 0;
+        for (Wyve$UInteger k = 0; k < 64; k++) { any = (Wyve$Byte)(any | s[i + k] | (s[i + k] == 13 ? 128 : 0)); }
+        if (any >= 128) { return NO; }
+        i += 64;
+    }
+    while (i < n) {
+        if (s[i] >= 128 || s[i] == 13) { return NO; }
+        i += 1;
+    }
+    return YES;
+}
+// The code point whose first byte is at `i`. A string may be cut: what is missing counts as 0.
++ (Wyve$UInteger)codeIn:(Wyve$String *)s at:(Wyve$UInteger)i
+{
+    Wyve$UInteger n = s.length;
+    Wyve$UInteger a = (Wyve$UInteger)s[i];
+    Wyve$UInteger b = i + 1 < n ? (Wyve$UInteger)(s[i + 1] & 63) : 0;
+    if (a < 224) { return (a & 31) << 6 | b; }
+    Wyve$UInteger c = i + 2 < n ? (Wyve$UInteger)(s[i + 2] & 63) : 0;
+    if (a < 240) { return (a & 15) << 12 | b << 6 | c; }
+    Wyve$UInteger d = i + 3 < n ? (Wyve$UInteger)(s[i + 3] & 63) : 0;
+    return (a & 7) << 18 | b << 12 | c << 6 | d;
+}
++ (Wyve$UInteger)kindOf:(Wyve$UInteger)c
+{
+    // most of what is written in the east has no marks, and needs no table
+    if (c >= 0x3400 && c < 0xA000) { return 0; }
+    if (c >= 0xAC00 && c <= 0xD7A3) { return (c - 0xAC00) % 28 == 0 ? 16 : 17; }
+    Wyve$UInteger i = c;
+    if (c >= 0x20000) {
+        if (c < 0xE0000 || c >= 0xE1000) { return 0; }
+        i = c - 0xC0000;
+    }
+    Wyve$UInteger block = [Wyve$Kinds block:[Wyve$Kinds row:i >> 9] * 8 + ((i >> 6) & 7)];
+    return [Wyve$Kinds kind:block * 64 + (i & 63)];
+}
+// What is to be kept in mind for the next one: the kind of the last in 5 bits, 32 for a picture with marks behind it, 64 for one that is joined, 128 for a
+// consonant of India, 256 for one that is joined, and 512 for half a flag. And 1024 if this one goes on with the letter before it.
++ (Wyve$UInteger)after:(Wyve$UInteger)state comes:(Wyve$UInteger)is
+{
+    Wyve$UInteger was = state & 31;
+    BOOL stays = NO;
+    if (was == 13) { stays = is == 12; }
+    else if (was == 1 || was == 12 || is == 1 || is == 12 || is == 13) { stays = NO; }
+    else if (is == 3 || is == 4 || is == 11 || is == 14 || is == 15 || was == 9) { stays = YES; }
+    else if (was == 7) { stays = is == 7 || is == 8 || is == 16 || is == 17; }
+    else if (was == 8 || was == 16) { stays = is == 8 || is == 6; }
+    else if (was == 6 || was == 17) { stays = is == 6; }
+    else if (is == 2) { stays = (state & 64) != 0; }
+    else if (is == 5) { stays = (state & 256) != 0; }
+    else if (is == 10) { stays = was == 10 && (state & 512) != 0; }
+    BOOL marks = is == 3 || is == 11 || is == 14;
+    BOOL runs = is == 3 || is == 11 || is == 15;
+    Wyve$UInteger next = is;
+    if (is == 2 || (marks && (state & 32) != 0)) { next |= 32; }
+    if (is == 15 && (state & 32) != 0) { next |= 64; }
+    if (is == 5 || (runs && (state & 128) != 0)) { next |= 128; }
+    if ((state & 128) != 0 && (is == 11 || (runs && (state & 256) != 0))) { next |= 256; }
+    if (is == 10 && !(was == 10 && (state & 512) != 0)) { next |= 512; }
+    return stays ? next | 1024 : next;
+}
++ (Wyve$UInteger)count:(Wyve$String *)s
+{
+    Wyve$UInteger n = s.length;
+    if ([Wyve$Letters plain:s]) { return n; }
+    Wyve$UInteger i = 0;
+    Wyve$UInteger many = 0;
+    Wyve$UInteger state = 1;
+    while (i < n) {
+        Wyve$UInteger b = (Wyve$UInteger)s[i];
+        Wyve$UInteger is = 0;
+        if (b < 128) {
+            is = b >= 32 && b != 127 ? 0 : b == 10 ? 12 : b == 13 ? 13 : 1;
+            i += 1;
+        } else {
+            is = [Wyve$Letters kindOf:[Wyve$Letters codeIn:s at:i]];
+            i += b < 224 ? 2 : b < 240 ? 3 : 4;
+        }
+        state = [Wyve$Letters after:state comes:is];
+        if (state < 1024) { many += 1; }
+        state = state & 1023;
+        if (is == 0) {
+            // what follows is often more of the same: ASCII, or kana and kanji, where each is a letter of its own but for the marks of voice
+            while (i < n && s[i] >= 32 && s[i] < 127) {
+                many += 1;
+                i += 1;
+            }
+            while (i + 2 < n && s[i] >= 0xE3 && s[i] <= 0xE9) {
+                Wyve$UInteger c = (Wyve$UInteger)(s[i] & 15) << 12 | (Wyve$UInteger)(s[i + 1] & 63) << 6 | (Wyve$UInteger)(s[i + 2] & 63);
+                if (c < 0x3400 && (c >= 0x3100 || c == 0x3099 || c == 0x309A || c == 0x303D || (c >= 0x302A && c <= 0x3030))) { break; }
+                many += 1;
+                i += 3;
+            }
+        }
+    }
+    return many;
+}
+@end

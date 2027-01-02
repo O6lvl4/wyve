@@ -1099,6 +1099,7 @@
 {
     if (p.by.length == 0) { Expr *there = [self ofText:from at:[Things number:p.offset] selector:selector with:all]; if (there) { return there; } }
     Worth *w = [self read:from seat:p];
+    if ([selector isEqualToString:@"count"]) { return [Ways letters:w.e]; }
     return [Ways send:selector to:w.e with:all];
 }
 /// The same of a string that is `at` so many bytes, or nil if that needs a copy
@@ -1112,6 +1113,7 @@
     // see `lent:`
     if ([selector isEqualToString:@"#there"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
     if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, at.kind == IntExpr ? [Things number:at.number + 8] : [Expr make:Add of:at and:[Things number:8]]]]; }
+    if ([what isEqualToString:@"count"] && all.count == 0) { return [Ways letters:[Things ask:@"textAt:offset:" with:@[from, at]]]; }
     if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
     if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
     if (all.count == 1 && [@[@"#character:", @"characterAtIndex:"] containsObject:what]) { return [Things ask:@"byte:at:offset:" with:@[all[0], from, at]]; }
@@ -1669,9 +1671,10 @@
         if (a.rest.length > 0) {
             FoundSeat *s = [self spot:a.from type:a.type field:a.rest at:e.parts[0] line:line];
             if (s) { return [self read:s.from seat:s.seat]; }
-            if ([a.rest isEqualToString:@"length"] || [a.rest hasSuffix:@".length"]) {
-                FoundSeat *t = [self spot:a.from type:a.type field:a.rest.length == 6 ? @"" : [a.rest substringToIndex:a.rest.length - 7] at:e.parts[0] line:line];
-                if (t) { if (t.seat.holds == TextSeat) { return [Worth of:[self ofText:t.from seat:t.seat selector:@"length" with:none] type:@""]; } }
+            for (String *f in @[@"length", @"count"]) {
+                if (![a.rest isEqualToString:f] && ![a.rest hasSuffix:[@"." stringByAppendingString:f]]) { continue; }
+                FoundSeat *t = [self spot:a.from type:a.type field:a.rest.length == f.length ? @"" : [a.rest substringToIndex:a.rest.length - f.length - 1] at:e.parts[0] line:line];
+                if (t) { if (t.seat.holds == TextSeat) { return [Worth of:[self ofText:t.from seat:t.seat selector:f with:none] type:@""]; } }
             }
         }
         Worth *one = [self elementOf:a.from type:a.type at:e.parts[0] line:line];
@@ -2461,7 +2464,7 @@
             at = [self read:of.e seat:in]; wide = in.whole.length > 0 ? in : nil; text = in.holds == TextSeat ? [FoundSeat in:of.e type:of.type seat:in] : nil; continue;
         }
         // `ns[0].name.length`: a string is no object, so this is the last of them
-        if (text && [f isEqualToString:@"length"] && [path hasSuffix:[text.seat.name stringByAppendingString:@".length"]]) { return [Worth of:[self ofText:text.from seat:text.seat selector:@"length" with:none] type:@""]; }
+        if (text && ([f isEqualToString:@"length"] || [f isEqualToString:@"count"]) && [path hasSuffix:[String stringWithFormat:@"%@.%@", text.seat.name, f]]) { return [Worth of:[self ofText:text.from seat:text.seat selector:f with:none] type:@""]; }
         Seat *p = [self seat:f of:at.type];
         if (!p) { [self wrong:[String stringWithFormat:@"`%@` has no property and no method `%@`", ty, f] line:line]; return nothing; }
         text = p.holds == TextSeat ? [FoundSeat in:at.e type:at.type seat:p] : nil;
@@ -3916,7 +3919,7 @@
         if (![own containsObject:n.name]) { for (Method *m in n.methods) { [known addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; } }
         // the struct for a dictionary or for strings in a struct tidies up in a pool, in which there is no object
         BOOL isMap = [n.name hasPrefix:@"Wyve$Map_"] || [n.name hasPrefix:@"Wyve$KeptMap_"] || [n.name hasPrefix:@"Wyve$Texts_"] || [n.name hasPrefix:@"Wyve$KeptTexts_"];
-        BOOL isPrelude = [@[@"Wyve$String", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File",
+        BOOL isPrelude = [@[@"Wyve$String", @"Wyve$Letters", @"Wyve$Kinds", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File",
             @"Wyve$Input", @"Wyve$ProcessInfo", @"Wyve$Bits", @"Wyve$Math", @"Wyve$Format", @"Wyve$Registers", @"Wyve$Memory", @"Wyve$Heap", @"Wyve$Objects", @"Wyve$Processor", @"Wyve$FromC", @"Wyve$Parallel", @"Wyve$Async", @"Wyve$Tasks",
             @"Wyve$Short", @"Wyve$Eight"] containsObject:n.name];
         for (Method *m in n.methods) {

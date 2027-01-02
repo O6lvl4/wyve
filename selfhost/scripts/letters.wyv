@@ -1,0 +1,82 @@
+// Makes `selfhost/sources/letters_table.wyv` from the files of Unicode: `wyvec run selfhost/scripts/letters.wyv --release -- FOLDER > selfhost/sources/letters_table.wyv`.
+// In FOLDER are `GraphemeBreakProperty.txt`, `DerivedCoreProperties.txt` and `emoji-data.txt` of one version, from https://www.unicode.org/Public/16.0.0/ucd/.
+
+@interface Kinds
+/// The number in hexadecimal that `s` starts with
++ (UInteger)hex:(String *)s;
+/// What a code point is for the rules of `letters.wyv`, or 99 for a word that is not in there
++ (Byte)kindOf:(String *)word;
+/// A row of numbers as `all`, `width` bits for each, the first one lowest
++ (void)show:(Array<UInteger> *)xs width:(UInteger)width name:(String *)name says:(String *)says;
+@end
+@implementation Kinds
++ (UInteger)hex:(String *)s
+{
+    UInteger n = 0;
+    for (Byte c in s.utf8) { if (c >= '0' && c <= '9') { n = n * 16 + (UInteger)(c - '0'); } else if (c >= 'A' && c <= 'F') { n = n * 16 + (UInteger)(c - 'A') + 10; } else { break; } }
+    return n;
+}
++ (Byte)kindOf:(String *)word
+{
+    Array<String *> *names = @[@"Control", @"SpacingMark", @"T", @"L", @"V", @"Prepend", @"Regional_Indicator", @"LF", @"CR", @"Extend", @"ZWJ", @"LV", @"LVT"];
+    // the syllables of Hangul are worked out, and need no place in the table
+    Array<Byte> *kinds = @[1, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 0, 0];
+    for (UInteger i = 0; i < names.count; i++) { if ([names[i] isEqualToString:word]) { return kinds[i]; } }
+    return 99;
+}
++ (void)show:(Array<UInteger> *)xs width:(UInteger)width name:(String *)name says:(String *)says
+{
+    UInteger each = 64 / width; Print(@"// %@\n+ (Wyve$UInteger)%@:(Wyve$UInteger)i\n{\n    const Wyve$UInt64 all[] = {", says, name);
+    for (UInteger i = 0; i < xs.count; i += each) {
+        UInt64 w = 0; for (UInteger k = 0; k < each; k++) { if (i + k < xs.count) { w |= (UInt64)xs[i + k] << (k * width); } }
+        Print(@"%@0x%llx", i == 0 ? @"\n        " : i / each % 8 == 0 ? @",\n        " : @", ", w);
+    }
+    Print(@"\n    };\n    return (Wyve$UInteger)((all[i / %zu] >> (i %% %zu * %zu)) & %zu);\n}\n", each, each, width, (1 << width) - 1);
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count != 2) { Log(@"letters.wyv: FOLDER"); return 2; }
+    // what is above 0x20000 has no kind but for 0xE0000 to 0xE0FFF, which stand behind the rest here
+    MutableArray<Byte> *all = [MutableArray arrayWithLength:0x21000];
+    for (String *name in @[@"emoji-data.txt", @"GraphemeBreakProperty.txt", @"DerivedCoreProperties.txt"]) {
+        Result<String *> *text = [String stringWithContentsOfFile:[given[1] stringByAppendingPathComponent:name]]; if (!text.ok) { Log(@"%@ cannot be read", name); return 1; }
+        for (String *line in [text.value componentsSeparatedByString:@"\n"]) {
+            Array<String *> *parts = [[line componentsSeparatedByString:@"#"][0] componentsSeparatedByString:@";"]; if (parts.count < 2) { continue; }
+            Array<String *> *ends = [parts[0] componentsSeparatedByString:@".."]; String *word = [parts[1] stringByTrimmingWhitespace]; UInteger from = [Kinds hex:ends[0]];
+            UInteger to = ends.count > 1 ? [Kinds hex:ends[1]] : from; Byte kind = 0; BOOL isExtend = NO;
+            if ([name hasPrefix:@"emoji"]) { if (![word isEqualToString:@"Extended_Pictographic"]) { continue; } kind = 2; }
+            else if ([name hasPrefix:@"Grapheme"]) { kind = [Kinds kindOf:word]; if (kind == 99) { Log(@"nobody knows what `%@` is", word); return 1; } }
+            else {
+                if (![word isEqualToString:@"InCB"]) { continue; }
+                String *what = [parts[2] stringByTrimmingWhitespace]; isExtend = [what isEqualToString:@"Extend"]; kind = [what isEqualToString:@"Consonant"] ? 5 : isExtend ? 3 : 11;
+            }
+            for (UInteger c = from; c <= to; c++) {
+                UInteger at = c < 0x20000 ? c : c >= 0xE0000 && c < 0xE1000 ? c - 0xC0000 : 0x21000;
+                if (at == 0x21000) { if (kind == 0) { continue; } Log(@"%llx has a kind, and no place in the table", (UInt64)c); return 1; }
+                if (!isExtend || all[at] == 14) { all[at] = kind; }
+            }
+        }
+    }
+    // blocks of 64, and rows of 8 of these: each is in there once
+    MutableArray<UInteger> *leaf = [MutableArray array]; MutableArray<UInteger> *blocks = [MutableArray array]; MutableArray<UInteger> *middle = [MutableArray array]; MutableArray<UInteger> *top = [MutableArray array];
+    for (UInteger b = 0; b < all.count / 64; b++) {
+        UInteger found = 0; UInteger many = leaf.count / 64;
+        while (found < many) { BOOL same = YES; for (UInteger k = 0; k < 64; k++) { if (leaf[found * 64 + k] != (UInteger)all[b * 64 + k]) { same = NO; } } if (same) { break; } found += 1; }
+        if (found == many) { for (UInteger k = 0; k < 64; k++) { [leaf addObject:(UInteger)all[b * 64 + k]]; } }
+        [blocks addObject:found];
+    }
+    for (UInteger r = 0; r < blocks.count / 8; r++) {
+        UInteger found = 0; UInteger many = middle.count / 8;
+        while (found < many) { BOOL same = YES; for (UInteger k = 0; k < 8; k++) { if (middle[found * 8 + k] != blocks[r * 8 + k]) { same = NO; } } if (same) { break; } found += 1; }
+        if (found == many) { for (UInteger k = 0; k < 8; k++) { [middle addObject:blocks[r * 8 + k]]; } }
+        [top addObject:found];
+    }
+    if (leaf.count / 64 > 256 || middle.count / 8 > 256) { Log(@"a number of the table needs more than a byte"); return 1; }
+    Print(@"// Made by `selfhost/scripts/letters.wyv` from the files of Unicode 16.0.0: what each code point is for the rules in `letters.wyv`.\n@interface Wyve$Kinds\n+ (Wyve$UInteger)row:(Wyve$UInteger)i;\n+ (Wyve$UInteger)block:(Wyve$UInteger)i;\n+ (Wyve$UInteger)kind:(Wyve$UInteger)i;\n@end\n@implementation Wyve$Kinds\n");
+    [Kinds show:top width:8 name:@"row" says:@"The row of blocks for 512 code points"]; [Kinds show:middle width:8 name:@"block" says:@"The block for 64 of them"];
+    [Kinds show:leaf width:4 name:@"kind" says:@"And the kind of each"];
+    Print(@"@end\n");
+    return 0;
+}

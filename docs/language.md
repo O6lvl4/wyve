@@ -1919,6 +1919,20 @@ A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppending
 All of these are written in Wyve ([`library/`](../selfhost/sources/library/)). A program has them without an `#import`, and
 one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
 
+### The letters of a string
+
+`s.count` is how many letters one sees in `s`, as in Swift. `length` counts bytes:
+
+```objc
+Log(@"%zu %zu", @"日本語".count, @"日本語".length);       // 3 9
+Log(@"%zu %zu", @"👨‍👩‍👧".count, @"🇯🇵".count);            // 1 1
+```
+
+- Where a letter ends is said by [Unicode](https://www.unicode.org/reports/tr29/), version 16. `é` is one letter, in one piece or as an `e` with a mark behind it, and so is a line break of `\r\n`.
+- It goes through the string each time, so a loop keeps it: `UInteger n = s.count;`. Text that is all ASCII takes next to no time.
+- The table for it has 8,000 bytes, which are only in programs that ask for `count`.
+- It is there for a `MutableString` as well. A program cannot give `String` a `count` of its own.
+
 ### The bytes of a string
 
 `s.utf8` are the bytes of `s`, as in Swift. Nothing is copied for it, and it is as fast as `s[i]`:
