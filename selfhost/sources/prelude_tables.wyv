@@ -559,32 +559,57 @@
     }
     return order;
 }
+// Eight bytes of each go with its number, those after what all of them begin with: most strings differ there. Only where these are the same are the strings
+// themselves looked at.
 + (Wyve$Array<Wyve$UInteger> *)sortKeys:(const Wyve$Byte *)keys used:(Wyve$UInteger)used ends:(const Wyve$UInteger *)ends count:(Wyve$UInteger)count
 {
     Wyve$UInteger n = 0;
     if (count > 0) { n = count - 1; }
     Wyve$UInteger *order = [Wyve$MutableArray<Wyve$UInteger> arrayWithLength:n];
-    Wyve$UInteger *next = [Wyve$MutableArray<Wyve$UInteger> arrayWithLength:n];
-    for (Wyve$UInteger i = 0; i < n; i++) { order[i] = i; }
-    Wyve$UInteger width = 1;
-    while (width < n) {
-        Wyve$UInteger from = 0;
-        while (from < n) {
-            Wyve$UInteger middle = n;
-            if (n - from > width) { middle = from + width; }
-            Wyve$UInteger end = n;
-            if (n - middle > width) { end = middle + width; }
-            Wyve$UInteger i = from;
-            Wyve$UInteger j = middle;
-            for (Wyve$UInteger k = 0; k < end - from; k++) {
-                BOOL right = i == middle;
-                if (i < middle && j < end) { Wyve$UInteger a = order[j]; Wyve$UInteger b = order[i]; Wyve$String *x = [Wyve$String stringWithBytes:keys + (ends[a + 1] >> 28) length:ends[a + 1] & 268435455]; Wyve$String *y = [Wyve$String stringWithBytes:keys + (ends[b + 1] >> 28) length:ends[b + 1] & 268435455]; right = [x compare:y] < 0; }
-                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
-            }
-            from = end;
+    @autoreleasepool {
+        Wyve$UInteger *next = [Wyve$MutableArray<Wyve$UInteger> arrayWithLength:n];
+        Wyve$UInt64 *first = [Wyve$MutableArray<Wyve$UInt64> arrayWithLength:n];
+        Wyve$UInt64 *nextFirst = [Wyve$MutableArray<Wyve$UInt64> arrayWithLength:n];
+        Wyve$UInteger same = 0;
+        if (n > 1) { same = ends[1] & 268435455; }
+        for (Wyve$UInteger i = 1; i < n && same > 0; i++) {
+            Wyve$String *x = [Wyve$String stringWithBytes:keys + (ends[1] >> 28) length:same];
+            same = [x commonStart:[Wyve$String stringWithBytes:keys + (ends[i + 1] >> 28) length:ends[i + 1] & 268435455]];
         }
-        for (Wyve$UInteger i = 0; i < n; i++) { order[i] = next[i]; }
-        width = width * 2;
+        for (Wyve$UInteger i = 0; i < n; i++) {
+            Wyve$String *x = [Wyve$String stringWithBytes:keys + (ends[i + 1] >> 28) length:ends[i + 1] & 268435455];
+            order[i] = i; first[i] = [x firstEightFrom:same];
+        }
+        Wyve$UInteger width = 1;
+        while (width < n) {
+            Wyve$UInteger from = 0;
+            while (from < n) {
+                Wyve$UInteger middle = n;
+                if (n - from > width) { middle = from + width; }
+                Wyve$UInteger end = n;
+                if (n - middle > width) { end = middle + width; }
+                Wyve$UInteger i = from;
+                Wyve$UInteger j = middle;
+                for (Wyve$UInteger k = from; k < end; k++) {
+                    BOOL right = i == middle;
+                    if (i < middle && j < end) {
+                        right = first[j] < first[i];
+                        if (first[j] == first[i]) {
+                            Wyve$UInteger a = order[j]; Wyve$UInteger b = order[i];
+                            Wyve$String *x = [Wyve$String stringWithBytes:keys + (ends[a + 1] >> 28) length:ends[a + 1] & 268435455];
+                            Wyve$String *y = [Wyve$String stringWithBytes:keys + (ends[b + 1] >> 28) length:ends[b + 1] & 268435455];
+                            right = [x compare:y] < 0;
+                        }
+                    }
+                    Wyve$UInteger at = right ? j : i;
+                    next[k] = order[at]; nextFirst[k] = first[at];
+                    if (right) { j += 1; } else { i += 1; }
+                }
+                from = end;
+            }
+            for (Wyve$UInteger i = 0; i < n; i++) { order[i] = next[i]; first[i] = nextFirst[i]; }
+            width = width * 2;
+        }
     }
     return order;
 }

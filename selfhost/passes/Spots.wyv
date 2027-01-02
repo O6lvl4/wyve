@@ -558,6 +558,7 @@
     Spots *o = [[Spots alloc] init]; o.program = p; o.instead = [Instead in:p];
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            o.count = 0;
             if (![Spots mayHave:m.body]) { continue; }
             o.names = [MutableArray array]; o.whole = m.body;
             for (Param *q in m.sig.params) { [o.names addObject:(NamePair){.first = q.name, .second = q.typeName.length == 0 ? @"number" : [q.typeName containsString:@" "] ? q.typeName : [@"one " stringByAppendingString:q.typeName]}]; }
