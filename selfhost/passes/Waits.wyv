@@ -20,6 +20,8 @@
 @property (strong) MutableArray<String *> *places;
 @property (strong) MutableArray<Sig *> *started;
 @property (strong) MutableArray<String *> *open;
+/// The interfaces, and the categories and extensions, which can have such methods as well
+@property (strong) MutableArray<Named *> *declared;
 /// The body that is gone through: may it wait, what does it return, and how many names it has made
 @property BOOL may;
 @property (strong) Sig *gives;
@@ -144,7 +146,7 @@
 - (Sig *)taskOf:(Expr *)e
 {
     if (e.kind != CallExpr) { return nil; }
-    for (Named *i in self.program.interfaces) {
+    for (Named *i in self.declared) {
         if (![i.name isEqualToString:e.name]) { continue; }
         for (Sig *s in i.sigs) { Contracts *c = s.contracts; if (c.isTask && [s.selector isEqualToString:e.selector]) { return s; } }
     }
@@ -155,7 +157,7 @@
 }
 - (Sig *)taskOf:(String *)name selector:(String *)selector isMethod:(BOOL)isMethod
 {
-    for (Named *i in self.program.interfaces) {
+    for (Named *i in self.declared) {
         if (![i.name isEqualToString:name]) { continue; }
         for (Sig *s in i.sigs) { Contracts *c = s.contracts; if (c.isTask && s.isMethod == isMethod && [s.selector isEqualToString:selector]) { return s; } }
     }
@@ -465,7 +467,7 @@
 /// The task: it does the same as the method for who waits at once, and then gives the values to who waits.
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
-    Waits *w = [[Waits alloc] init]; w.program = self.program; Expr *call = [Expr call:name selector:[d.selector stringByAppendingString:@"$here"]];
+    Waits *w = [[Waits alloc] init]; w.program = self.program; w.declared = self.declared; Expr *call = [Expr call:name selector:[d.selector stringByAppendingString:@"$here"]];
     for (Param *q in d.params) {
         // who started it goes on, and may change what the string was taken from
         Expr *x = [Ways variable:q.name]; Number many = [Waits inArray:q];
@@ -632,10 +634,11 @@
 }
 + (void)run:(Flat *)p
 {
+    MutableArray<Named *> *declared = [p.interfaces mutableCopy]; [declared addObjectsFromArray:p.extensions];
     for (Named *i in p.implementations) {
         MutableArray<Method *> *tasks = [MutableArray array];
         for (Method *m in i.methods) {
-            Waits *w = [[Waits alloc] init]; w.program = p; Sig *d = m.sig; Contracts *c = d.contracts; Scope *scope = [[Scope alloc] init];
+            Waits *w = [[Waits alloc] init]; w.program = p; w.declared = declared; Sig *d = m.sig; Contracts *c = d.contracts; Scope *scope = [[Scope alloc] init];
             Sig *task = [w taskOf:i.name selector:d.selector isMethod:d.isMethod];
             if (!task && c.isTask) { [p wrong:@"`@async` belongs in the @interface, like the other contracts" line:d.line]; return; }
             for (UInteger k = d.params.count; k > 0; k--) { [scope add:d.params[k - 1].name as:@""]; }
@@ -651,7 +654,7 @@
         }
         for (Method *t in tasks) { [i.methods addObject:t]; }
     }
-    Waits *w = [[Waits alloc] init]; w.program = p;
+    Waits *w = [[Waits alloc] init]; w.program = p; w.declared = declared;
     [w interfaces:p.interfaces];
     if (p.mistakes.count == 0) { [w interfaces:p.extensions]; }
 }
@@ -675,5 +678,5 @@
     for (Expr *a in e.parts) { if ([self startsIn:a]) { return YES; } }
     return NO;
 }
-+ (void)none:(Flat *)p { Waits *w = [[Waits alloc] init]; w.program = p; for (Named *i in p.implementations) { for (Method *m in i.methods) { [w noneIn:m.body]; } } }
++ (void)none:(Flat *)p { Waits *w = [[Waits alloc] init]; w.program = p; w.declared = [p.interfaces mutableCopy]; [w.declared addObjectsFromArray:p.extensions]; for (Named *i in p.implementations) { for (Method *m in i.methods) { [w noneIn:m.body]; } } }
 @end
