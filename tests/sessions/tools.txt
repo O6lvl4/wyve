@@ -100,7 +100,7 @@ $ here=$PWD; cd "$REPO"; grep -l 'int main(void)' tests/*.wyv examples/*.wyv > "
 > i=0; for f in $(cat "$here/all"); do one $f & i=$((i + 1)); [ $((i % 4)) = 0 ] && wait; done; wait
 >> a.wyv
 int main(void) { MutableArray<int> *xs = [MutableArray array]; [xs addObject:1]; int i = (int)xs.count + 2; Log(@"%d", xs[i]); return 0; }
-$ for how in --quick ""; do wyvec exe a.wyv $how -o e; { ./e; } 2> /dev/null; [ $? != 0 ] && echo stops; done; wyvec run a.wyv > said 2>&1; [ $? -gt 128 ] && grep -c 'run-time checks' said; wyvec check a.wyv --release > said 2>&1; echo $?; grep -c usage said
+$ for how in --quick ""; do wyvec exe a.wyv $how -o e; { ./e; } 2> /dev/null; [ $? != 0 ] && echo stops; done; wyvec run a.wyv > said 2>&1; [ $? -gt 128 ] && grep -c '^a.wyv:1: the program was stopped: ' said; wyvec check a.wyv --release > said 2>&1; echo $?; grep -c usage said
 stops
 stops
 1
