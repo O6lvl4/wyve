@@ -1,0 +1,57 @@
+== `--quick`: a piece is taken from the last time without its text, and only if that is the same: also where a function two calls away decides what is in it
+>> a.wyv
+@interface T
++ (int)last:(int)i;
++ (int)middle:(int)i;
++ (int)first:(int)n;
+@end
+@implementation T
++ (int)last:(int)i
+{
+    return i * 3;
+}
++ (int)middle:(int)i
+{
+    int s = [T last:i];
+LINES
+    return s;
+}
++ (int)first:(int)n
+{
+    int s = 0;
+    for (int i = 0; i < n; i++) {
+        @autoreleasepool {
+            s += [T middle:i] % 5;
+        }
+    }
+    return s;
+}
+@end
+int main(void)
+{
+    Log(@"%d", [T first:20]);
+    return 0;
+}
+$ awk '/^LINES$/ {for (k = 3; k < 61; k++) printf "    s += (i * %d + s) %% %d;\n", k, k + 7; next} {print}' a.wyv > all.wyv; mkdir c; export WYVE_CACHE=$PWD/c WYVE_PIECE=1 WYVE_CHECK_KEPT=1
+> to() { sed "$1" all.wyv > m.wyv; wyvec exe m.wyv --quick -o m 2> said || cat said; ./m; grep OTHER said; [ $(grep -c ': the same' said) -gt 0 ] && echo "some are the same" || echo "none is the same"; }
+> to ''; to 's/"%d"/"%d."/'; to 's/return i \* 3;/int room[8]; room[i % 8] = i; return room[i % 8] * 3;/'
+> # an object that is gone is made again, and a record that is cut off is not believed
+> rm c/*.made c/*.o; to 's/return i \* 3;/int room[8]; room[i % 8] = i; return room[i % 8] * 3;/'; for f in c/*.pieces; do head -c 3000 $f > cut; cp cut $f; done; to ''; ls c | grep -c 'tmp$'
+41
+none is the same
+41.
+some are the same
+41
+none is the same
+41
+none is the same
+41
+none is the same
+0
+? 1
+== all that a function has is written to the text that says whether it is the same, and is read back from it
+$ missing() { awk -v type="$1" '$0 ~ "^@interface " type " " {on = 1} on && /^@end/ {exit} on && /^@property/ {p = $NF; gsub(/[*;]/, "", p); print p}' "$REPO/selfhost/$2" | while read p; do n=$(grep -oE "[^a-zA-Z.]($3)\.$p[^a-zA-Z]" "$REPO/selfhost/Exact.wyv" | wc -l); [ $n -ge ${4:-2} ] || echo "$1.$p"; done; }
+> missing Val Typed.wyv v; missing Typed Typed.wyv 't|x'; missing Argument Typed.wyv a; missing Fits Typed.wyv f; missing Taken Typed.wyv 't|k'; missing Calling Typed.wyv c; missing Code Typed.wyv c; missing Fields Typed.wyv r; missing Buffer Typed.wyv b
+> missing Fun Typed.wyv f; missing Param Module.wyv p; missing NamePair Module.wyv p; missing Foreign Assembled.wyv f 1; echo done
+Fun.viaC
+done
