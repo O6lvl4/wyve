@@ -12,6 +12,7 @@
 #import "LastUses.wyv"
 #import "Threads.wyv"
 #import "Proved.wyv"
+#import "Halved.wyv"
 #import "Wide.wyv"
 #import "Emitted.wyv"
 #import "Rounds.wyv"
@@ -153,8 +154,6 @@
 + (BOOL)link:(Overall *)o into:(Building *)b
 {
     b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; b.linked = l;
-    // all types are checked: a `UInt64` and a `UInteger` of 32 bits are one from here on
-    if (o.program.narrow) { for (Definition *d in o.all) { if (d.kind == FunMade) { [Wide run:d.made]; } } }
     for (Definition *d in o.all) {
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
@@ -168,7 +167,10 @@
             case LaterMade: b.why = d.symbol; return NO;
         }
     }
-    return YES;
+    // all types are checked: a `UInt64` and a `UInteger` of 32 bits are one from here on, but for how long they are in an array
+    if (!o.program.narrow) { return YES; }
+    Halved *h = [[Halved alloc] init]; [h look:l]; for (Callable *c in l.all) { if (c.made) { [Wide run:c.made]; c.gives = [Wide of:c.gives]; } }
+    [h run:l]; b.why = [Halved differs:l]; return b.why.length == 0;
 }
 + (Building *)finished:(Overall *)o
 {
@@ -277,6 +279,6 @@
     BOOL hasMain = NO; for (Emittable *d in self.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { hasMain = YES; } }
     Cutting *c = [Cutting of:self.all]; Pieces *p = [[Pieces alloc] init]; p.all = [MutableArray array]; p.why = @""; p.file = file; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:p.all]; self.why = @"";
     Assembled *a = [Assembled of:self.all sources:sources]; a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
-    p.assembled = a; return p;
+    p.assembled = a; a.sections = p.all; return p;
 }
 @end

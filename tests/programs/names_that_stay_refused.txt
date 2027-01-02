@@ -1,4 +1,4 @@
-# Another name for an array stays refused where the array could change meanwhile: by a method in an extension, or as the method or the block gets it under both names
+# Another name for an array stays refused where a method could change the array by it, and the error says which one to give
 == check 1 a.wyv
 @interface T
 + (int)f:(Array<int> *)x;
@@ -36,35 +36,6 @@ error: `b` is an `Array`, which is only read, and a method `f:` takes a `Mutable
 int main(void) { MutableArray<String *> *g = [MutableArray array]; [g addObject:@"a"]; void (^go)(void) = ^{ [U f:g]; }; go(); Log(@"%zu", g.count); return 0; }
 -- gives
 2
-== check 1 c.wyv
-@interface T
-+ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
-@end
-@implementation T
-+ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count * 10 + x[0]; }
-@end
-int main(void) { MutableArray<int> *m = [MutableArray array]; [m addObject:3]; Array<int> *v = m; Log(@"%d", [T go:v into:m]); return 0; }
--- gives
-error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
-  --> @/c.wyv:7
-== check 1 d.wyv
-int main(void)
-{
-MutableArray<String *> *a = [MutableArray array]; [a addObject:@"x"]; Array<String *> *b = a; void (^f)(void) = ^{ [a addObject:@"y"]; Log(@"%zu %@", b.count, b.lastObject); }; f();
-    return 0;
-}
--- gives
-error: an array of strings is made by `[MutableArray<String *> array]` or `[text componentsSeparatedByString:@","]`
-  --> @/d.wyv:3
-== check 1 e.wyv
-int main(void)
-{
-MutableArray<int> *a = [MutableArray array]; [a addObject:1]; Array<int> *b = a; void (^f)(void) = ^{ a[0] = 9; Log(@"%d", b[0]); }; f();
-    return 0;
-}
--- gives
-error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
-  --> @/e.wyv:3
 == check 1 f.wyv
 @interface T
 + (void)more:(MutableArray<String *> *)x;

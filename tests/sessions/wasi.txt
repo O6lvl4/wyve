@@ -184,6 +184,58 @@ int main(void)
 $ . ./f.sh; make c.wyv && node --no-warnings memory.js 1.7
 7
 no more
+== wasi: an array of `UInteger` has 4 bytes for each there, and one of `UInt64` has 8 (#1143)
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+@interface Two : Struct
+@property MutableDictionary<int> *pages;
+@property MutableArray<UInteger> *marks;
+@end
+@interface T
++ (UInteger)last:(Array<UInteger> *)xs;
++ (void)fill:(MutableArray<UInteger> *)xs to:(UInteger)n;
++ (UInt64)all:(Array<UInt64> *)xs;
+@end
+@implementation T
++ (UInteger)last:(Array<UInteger> *)xs { return xs[xs.count - 1]; }
++ (void)fill:(MutableArray<UInteger> *)xs to:(UInteger)n { for (UInteger i = 0; i < n; i++) { [xs addObject:i * 3]; } }
++ (UInt64)all:(Array<UInt64> *)xs { UInt64 sum = 0; for (UInt64 x in xs) { sum += x; } return sum; }
+@end
+int main(void)
+{
+    MutableArray<UInteger> *a = [MutableArray array]; [T fill:a to:1000]; a[999] = ~(UInteger)0; a[3] = a[999] ^ a[2];
+    MutableArray<UInt64> *b = [MutableArray array]; for (UInteger x in a) { [b addObject:((UInt64)x << 20) + 1]; }
+    Log(@"%zu %zu %zu %llu", a.count, [T last:a], a[3], [T all:b]);
+    // the keys of a dictionary are where each begins and how long it is, in one number
+    MutableDictionary<int> *d = [MutableDictionary dictionary]; for (int i = 0; i < 300; i++) { d[[String stringWithFormat:@"key %d", i]] = i; }
+    for (int i = 0; i < 300; i += 3) { [d removeObjectForKey:[String stringWithFormat:@"key %d", i]]; }
+    Log(@"%zu %d %d", d.count, d[@"key 299"], d[@"key 3"]);
+    Two t = {0}; t.pages[@"x"] = 3; t.pages[@"longer"] = 4; [t.marks addObject:UIntegerMax];
+    Log(@"%d %zu", t.pages[@"longer"], t.marks[0]);
+    MutableArray<String *> *s = [MutableArray array]; for (int i = 0; i < 50; i++) { [s addObject:[String stringWithFormat:@"%d", i * i]]; }
+    Log(@"%@", s[49]);
+    return 0;
+}
+$ . ./f.sh; make a.wyv && there
+1000 4294967295 4294967289 9008767385469928
+200 299 0
+4 4294967295
+2401
+>> m.wyv
+int main(void) { MutableArray<UInteger> *a = [MutableArray array]; for (UInteger i = 0; i < 1000000; i++) { [a addObject:i]; } Log(@"%zu", a[999999]); return 0; }
+$ . ./f.sh; make m.wyv && there
+999999
+$ grep -q 'mul.with.overflow.i64(i64 %[^,]*, i64 4)' p.ll && echo 4 bytes for each
+4 bytes for each
 == wasi: what is worked out with 32 and with 64 bits, and what stops the program
 >> run.js
 const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);

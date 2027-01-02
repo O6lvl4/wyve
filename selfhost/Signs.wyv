@@ -30,13 +30,13 @@
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
-        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Signs inside:c.values[0]]]]; continue; }
+        if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:[Signs inside:c.values[0]]] inPlaceOf:c]]; continue; }
         if (c.kind == StoreCode) {
             Val *at = [c.limit isEqualToString:@"#within"] ? [Signs inside:c.values[0]] : [Signs place:c.values[0]];
-            [out addObject:[Code store:c.type into:c.name length:c.limit at:at value:[Signs inside:c.values[1]]]]; continue;
+            [out addObject:[[Code store:c.type into:c.name length:c.limit at:at value:[Signs inside:c.values[1]]] inPlaceOf:c]]; continue;
         }
         if (c.kind != IfCode && c.kind != WhileCode && c.kind != GiveCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name;
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name;
         for (Val *v in c.values) { [new.values addObject:[Signs inside:v]]; }
         [new.body addObjectsFromArray:[Signs of:c.body]]; [new.otherwise addObjectsFromArray:[Signs of:c.otherwise]]; [out addObject:new];
     }

@@ -339,7 +339,7 @@
 {
     for (Code *c in body) {
         if (c.kind == IfCode || c.kind == WhileCode) {
-            Code *new = [Code make:c.kind]; [new.values addObjectsFromArray:c.values]; [Alone copy:c.body out:new.body]; [Alone copy:c.otherwise out:new.otherwise]; [out addObject:new]; continue;
+            Code *new = [[Code make:c.kind] inPlaceOf:c]; [new.values addObjectsFromArray:c.values]; [Alone copy:c.body out:new.body]; [Alone copy:c.otherwise out:new.otherwise]; [out addObject:new]; continue;
         }
         BOOL isRooms = NO;
         if (c.kind == CallCode) { isRooms = [Alone isRooms:c.call.symbol]; }

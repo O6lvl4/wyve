@@ -42,11 +42,13 @@
 + (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 + (Expr *)rename:(Expr *)e by:(String *(^)(String *))name;
 + (void)rename:(Array<Stmt *> *)body from:(UInteger)from by:(String *(^)(String *))name loops:(BOOL)loops out:(MutableArray<Stmt *> *)out;
-/// The arguments that none of these methods changes, as `among:is:#1`. It takes all that there are: each one with that selector takes an array or a dictionary there that it only reads. `texts`: only arrays of strings
+/// An argument of a call as it is in `readers`: the selector, how many it has, as a method of an object has one more by then, and which it is
++ (String *)place:(UInteger)i of:(UInteger)many in:(String *)selector;
+/// The arguments that none of these methods changes, as `place:of:in:` says them. It takes all that there are: each one with that selector takes an array or a dictionary there that it only reads. `texts`: only arrays of strings
 + (MutableArray<String *> *)readersIn:(Array<Sig *> *)all texts:(BOOL)texts;
 /// Does something get into the array `x` there?
 + (BOOL)grows:(String *)x in:(Array<Stmt *> *)body;
-/// The same, where some arguments are known to be read only: `readers` has them as `among:is:#1`
+/// The same, where some arguments are known to be read only: `readers` has them as `place:of:in:` says them
 + (BOOL)grows:(String *)x in:(Array<Stmt *> *)body but:(Array<String *> *)readers;
 + (BOOL)does:(Expr *)e grow:(String *)x but:(Array<String *> *)readers;
 @end
@@ -246,12 +248,13 @@
     }
 }
 /// Does it change how much is in `x`, or may it, by passing `x` on?
++ (String *)place:(UInteger)i of:(UInteger)many in:(String *)selector { return [String stringWithFormat:@"%@#%lu of %lu", selector, i, many]; }
 + (MutableArray<String *> *)readersIn:(Array<Sig *> *)all texts:(BOOL)texts
 {
     MutableArray<String *> *found = [MutableArray array]; MutableArray<String *> *others = [MutableArray array]; MutableArray<String *> *out = [MutableArray array];
     for (Sig *s in all) {
         for (UInteger i = 0; i < s.params.count; i++) {
-            Param *p = s.params[i]; BOOL reads = texts ? [p.typeName isEqualToString:@"reading Wyve$String"] : p.isPointer && p.isConst; String *place = [String stringWithFormat:@"%@#%lu", s.selector, i];
+            Param *p = s.params[i]; BOOL reads = texts ? [p.typeName isEqualToString:@"reading Wyve$String"] : p.isPointer && p.isConst; String *place = [Bodies place:i of:s.params.count in:s.selector];
             if (reads) { [found addObject:place]; } else { [others addObject:place]; }
         }
     }
@@ -269,7 +272,7 @@
         Expr *a = e.parts[i]; BOOL isArgument = e.kind == CallExpr || (e.kind == SendExpr && i > 0);
         if (isArgument && a.kind == VarExpr && [[Walk head:a.name] isEqualToString:x]) {
             UInteger place = e.kind == SendExpr ? i - 1 : i; BOOL isRead = readers.count > 0 && [a.name isEqualToString:x];
-            if (isRead) { isRead = [readers containsObject:[String stringWithFormat:@"%@#%lu", e.selector, place]]; }
+            if (isRead) { isRead = [readers containsObject:[Bodies place:place of:e.kind == SendExpr ? e.parts.count - 1 : e.parts.count in:e.selector]]; }
             if (!isRead) { return YES; }
         }
         if ([Bodies does:a grow:x but:readers]) { return YES; }
