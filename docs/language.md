@@ -2180,7 +2180,7 @@ Read it after the `await`, and change it without another one in between:
 
 For work on many cores there are [parallel loops](#parallel-loops), which an `async` method can use.
 
-A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
+A task gets a copy of the strings, the `Data` and the arrays of numbers, strings or structs that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
 not copied: who started the task and the task have the same one, and it stays while the task needs it. One that a task gives, as an
 `Async<Box *> *`, stays as long as the task does, and `await` gives the same one each time.
@@ -2226,7 +2226,7 @@ is none and `NotReadable` for any other reason. An argument with a byte 0 in it 
 - What a scope starts ends with the scope: if nobody waits for it any more, the program is asked to end, with `SIGTERM`. **A file that it was just writing may then be there by half.** To let it finish, `await` it before the scope is left.
   Nobody waits until it has ended, and a program that does not listen to `SIGTERM` goes on.
 
-**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network, and giving another program something to read.
+**Not yet:** arrays of objects or of structs with objects, `Data` or arrays in them, and arrays that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network, and giving another program something to read.
 
 ## Contracts
 
