@@ -9,6 +9,7 @@
 #import "Module.wyv"
 #import "Flat.wyv"
 #import "Told.wyv"
+#import "Record.wyv"
 #import "Storage.wyv"
 #import "Show.wyv"
 #import "Format.wyv"
