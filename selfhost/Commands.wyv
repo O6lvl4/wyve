@@ -1,5 +1,6 @@
 // What `wyvec` does with a file: `main.rt` in the version in Rattle.
 
+#import "Reasons.wyv"
 #import "Debugging.wyv"
 #import "Why.wyv"
 #import "Said.wyv"
@@ -478,7 +479,9 @@
     // a smaller number is for tests: with 1, every function is a piece
     t.weight = total / 64 > 1500 ? total / 64 : 1500; Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return nil; }
-    if (self.isQuick) { [b improveOnce]; } else { [b improve:t]; } return [b pieces:t sources:[Host sources] file:self.path];
+    if (self.isQuick) { [b improveOnce]; } else { [b improve:t]; } Pieces *p = [b pieces:t sources:[Host sources] file:self.path];
+    MutableArray<String *> *files = [MutableArray array]; if (isProgram && self.read) { for (Source *f in self.read.files) { [files addObject:[Reasons file:f.shown of:self.path]]; } }
+    p.assembled.files = files; return p;
 }
 - (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run
 {
@@ -927,9 +930,7 @@
     // in the place of the shell, which would say something of its own where the program is stopped
     MutableString *command = [MutableString string]; [command appendString:@"exec "]; [command appendString:[Shell quoted:exe]];
     for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
-    int code = [Host status:[command copy]];
-    // an illegal instruction, or a trap
-    if (code == 132 || code == 133) { [Host tell:@"wyvec: the program was stopped by one of its run-time checks\n"]; }
-    return code;
+    // a program that is stopped says so itself
+    return [Host status:[command copy]];
 }
 @end

@@ -42,7 +42,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
-        BOOL now = calm; Val *v = c.values[0]; Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name;
+        BOOL now = calm; Val *v = c.values[0]; Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name;
         if (c.kind == IfCode && v.kind == CmpVal && v.type == UInt64Number && v.op == Equal) {
             Val *x = v.parts[0]; Val *k = v.parts[1]; if (x.kind == VarVal && [x.name isEqualToString:@".small"] && k.kind == LitVal && k.bits == 1) { now = YES; }
         }
@@ -117,7 +117,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if ([Telling isMark:c]) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.kind == StoreCode ? @"#alone" : c.limit;
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; new.limit = c.kind == StoreCode ? @"#alone" : c.limit;
         for (Val *v in c.values) { [new.values addObject:[AloneRounds value:v]]; }
         [new.body addObjectsFromArray:[AloneRounds marked:c.body]]; [new.otherwise addObjectsFromArray:[AloneRounds marked:c.otherwise]]; [out addObject:new];
     }

@@ -20,7 +20,6 @@ key 0=0 key 7=55 key 14=2 key 21=3 key 28=4 5 55234
 1 1
 3
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 0 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; Log(@"%d %d", d[@"a"].key, d[@"b"] == nil); return 0; }
 -- gives
@@ -29,12 +28,10 @@ int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *,
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; Log(@"%d", d[@"b"].key); return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; d[@"a"] = nil; return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 1 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; d[@"a"] = [[M alloc] init]; return 0; }
 -- gives
@@ -78,4 +75,3 @@ int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *,
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableDictionary<String *, N *> *d = [MutableDictionary dictionary]; d[@"a"] = n; MutableDictionary<N *> *none; Log(@"%d", (int)none.count); return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks

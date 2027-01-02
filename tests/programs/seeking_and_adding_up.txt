@@ -5,7 +5,7 @@
 43 17 -72
 1234567 42 0
 5049 4950 570
-wyvec: the program was stopped by one of its run-time checks
+@/seeking_sums.wyv:26: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == build 0 tests/seeking_sums.wyv
 -- gives
 9 .found = alloca
