@@ -1,14 +1,12 @@
 # programs that try to let two threads, or two tasks, meet at one place: refused, or right
 == check 1 async_forgotten.wyv
 @interface J
-@async
-+ (int)one:(int)n;
-@async
-+ (String *)name:(int)n;
++ (int)one:(int)n async;
++ (String *)name:(int)n async;
 @end
 @implementation J
-+ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
-+ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
++ (int)one:(int)n async { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n async { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
 @end
 int main(void)
 {
@@ -17,17 +15,15 @@ int main(void)
 }
 -- gives
 error: nobody waits for `a`: it would be stopped where this scope ends. Write `await a`
-  --> @/async_forgotten.wyv:13
+  --> @/async_forgotten.wyv:11
 == run 0 async_in_condition.wyv
 @interface J
-@async
-+ (int)one:(int)n;
-@async
-+ (String *)name:(int)n;
++ (int)one:(int)n async;
++ (String *)name:(int)n async;
 @end
 @implementation J
-+ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
-+ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
++ (int)one:(int)n async { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n async { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
 @end
 int main(void)
 {
@@ -38,14 +34,12 @@ int main(void)
 4
 == run 0 async_string.wyv
 @interface J
-@async
-+ (int)one:(int)n;
-@async
-+ (String *)name:(int)n;
++ (int)one:(int)n async;
++ (String *)name:(int)n async;
 @end
 @implementation J
-+ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
-+ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
++ (int)one:(int)n async { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n async { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
 @end
 int main(void)
 {
@@ -56,14 +50,12 @@ int main(void)
 task 4 task 5
 == run 0 async_together.wyv
 @interface J
-@async
-+ (int)one:(int)n;
-@async
-+ (String *)name:(int)n;
++ (int)one:(int)n async;
++ (String *)name:(int)n async;
 @end
 @implementation J
-+ (int)one:(int)n { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
-+ (String *)name:(int)n { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
++ (int)one:(int)n async { await [Async sleepForTimeInterval:0.01 * (double)n]; return n; }
++ (String *)name:(int)n async { String *s = [String stringWithFormat:@"task %d", n]; await [Async sleepForTimeInterval:0.01]; return s; }
 @end
 int main(void)
 {
