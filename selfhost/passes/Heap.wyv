@@ -3897,7 +3897,19 @@
 {
     return [SourceTexts named:name in:self.program.sources];
 }
-- (BOOL)mayHoldObjects:(String *)type { return type.length > 0 && ![type isEqualToString:@"String"] && ![type isEqualToString:@"Wyve$String"]; }
+/// Not a string, nor an array, a dictionary or a set of numbers or strings, in rows or not: `growing Wyve$String`, `dictionary Wyve$Int64, Wyve$String`, `growing [int]`.
+/// Such an array is not in the heap of the objects. It is in a pool of bytes, and may get longer in any pool.
+- (BOOL)mayHoldObjects:(String *)type
+{
+    if (type.length == 0) { return NO; }
+    String *of = type;
+    for (String *kind in @[@"growing ", @"reading ", @"dictionary "]) { if ([type hasPrefix:kind]) { of = [type substringFromIndex:kind.length]; } }
+    for (String *part in [of componentsSeparatedByString:@", "]) {
+        String *x = part; while ([x hasPrefix:@"["] && [x hasSuffix:@"]"]) { x = [x substringFrom:1 length:x.length - 2]; }
+        if (![@[@"String", @"Wyve$String", @"$member", @"$letters"] containsObject:x] && [Numbers named:x] == NoNumber) { return YES; }
+    }
+    return NO;
+}
 - (BOOL)isApart:(Array<Stmt *> *)body sees:(BOOL)sees
 {
     BOOL seen = sees;
