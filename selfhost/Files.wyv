@@ -530,7 +530,7 @@
     for (Source *f in self.files) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withArguments:f.tokens into:out]; [f take:out]; } }
     for (Source *f in self.files) {
         BOOL loops = NO;
-        for (Token t in f.tokens) { if (t.kind == WordToken && [t.text hasPrefix:@"enumerate"] && [Looper isEach:t.text]) { loops = YES; } }
+        for (Token t in f.tokens) { if (t.kind == WordToken && ([t.text hasPrefix:@"enumerate"] || [t.text hasPrefix:@"indexOf"]) && [Looper isEach:t.text]) { loops = YES; } }
         if (!loops) { continue; }
         Looper l = [Looper new];
         for (String *n in self.own) { [l.own addObject:n]; }

@@ -320,6 +320,7 @@ These do what they do in Objective-C, on arrays of numbers, structs and strings,
 found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found containsObject:4];
 [[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
+auto big = [found indexOfObjectPassingTest:^BOOL(int x, UInteger i, BOOL *stop) { return x > 3; }];   // the first for which the block says `YES`, or `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 [found isEqualToArray:other];                   // as many, and each equal to the one in its place; `isEqual:` does the same
@@ -1515,8 +1516,7 @@ for (Node *n in node.children) { sum += n.key; }
 It is passed as what it is and not as a copy, can be `strong` or `weak`, and is `nil` at first. It has its elements as a `strong` property has its object: they stay
 as long as it has them. `MutableArray<id<Shape>> *` holds objects of several types. There are `count`, `xs[i]`, `firstObject`, `lastObject`, `addObject:`,
 `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `removeObject:`, `containsObject:`, `addObjectsFromArray:`, `copy`, `mutableCopy` and
-`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. `containsObject:`, `removeObject:`, `removeObjectsInArray:`, `indexOfObject:` and `isEqualToArray:` ask the `isEqual:` of the type, if it has its own, and else look for the same object. `[a isEqual:b]` of two arrays compares what is in them. An array of `id<Shape>` does the same if the types say it of every `Shape`, as `- (BOOL)isEqual:(id<Shape>)other`; a type without one is equal only to itself. It is refused if one of them only takes its own type: go through the array and ask each one. A subscript that is out of range, and `nil` as an element, stop the program. To sort them, or
-to search with a block, is not there yet.
+`@[a, b]`. An `Array<Node *> *` is one that is not changed through this name. `containsObject:`, `removeObject:`, `removeObjectsInArray:`, `indexOfObject:` and `isEqualToArray:` ask the `isEqual:` of the type, if it has its own, and else look for the same object. `[a isEqual:b]` of two arrays compares what is in them. An array of `id<Shape>` does the same if the types say it of every `Shape`, as `- (BOOL)isEqual:(id<Shape>)other`; a type without one is equal only to itself. It is refused if one of them only takes its own type: go through the array and ask each one. A subscript that is out of range, and `nil` as an element, stop the program. They are sorted, filtered and searched with a block as other arrays are.
 
 Arrays of numbers, of strings, and of structs of those, also with such structs in them, can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A loop goes through the one that was there when it began, also if the property gets another one meanwhile. A variable of such a type is an array of its own as

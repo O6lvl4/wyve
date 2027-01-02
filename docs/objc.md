@@ -161,7 +161,7 @@ Most errors say what to write.
 - `Ball *b` for a struct that is not an element of an array in a variable: in an array of a property, from `[[Ball alloc] init]`, or as an argument.
 - An array, a dictionary or a `__block` variable from outside in a block that is kept in a property, arrays of blocks, and a block as a property of a struct.
 - A `static` variable that changes, so also `+ (instancetype)shared` with one object for all. Make it in `main` and pass it on.
-- Searching an array with a block, `indexOfObjectPassingTest:`. Filtering one and putting one in order work, also of objects.
+- `indexOfObjectPassingTest:` in the middle of a statement: what it finds needs a name first, `auto found = [xs indexOfObjectPassingTest:…];`.
 - Adding to an array of arrays in a block, taking from it, or sorting a row of it. Reading it there, and writing to an element, works.
 - Arrays more than three deep, and showing an array of arrays with `%@`.
 - A method that returns a `MutableString *`.
