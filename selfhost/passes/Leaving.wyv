@@ -1,0 +1,81 @@
+// `String *s = @"a"; … @autoreleasepool { s = [s stringByAppendingString:@"b"]; }`: what `s` is given there would be gone when the pool closes. So `s` is a `MutableString`
+// outside, and `[s setString:…]` takes the place of the assignment. That keeps one place and writes over it, a string that was made of it does not change later, and what it is
+// given may be a part of itself. Only for a variable that is given another string in a pool that is inside the one it is from: any other stays as it was written.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Leaving : Object
+/// The variables of this method that are `MutableString`s now, and with nothing behind it a name that hides one of them
+@property (strong) Scope *known;
+- (instancetype)init;
++ (void)run:(Flat *)p;
+/// Is this `String *s = …;`?
++ (BOOL)isText:(Stmt *)s;
+/// Is `x` given another string in a pool, from statement `from` on? `inside`: are these in one already?
++ (BOOL)leaves:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from inside:(BOOL)inside;
++ (BOOL)any:(Array<Stmt *> *)body;
+/// Is it in a block, which would have to get it in another way?
++ (BOOL)isTaken:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+
+@implementation Leaving
+- (instancetype)init { self.known = [[Scope alloc] init]; return self; }
++ (BOOL)isText:(Stmt *)s { return s.kind == RecordStmt && !s.flag && s.exprs.count == 1 && [s.type isEqualToString:@"Wyve$String"]; }
++ (BOOL)leaves:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from inside:(BOOL)inside
+{
+    for (UInteger i = from; i < body.count; i++) {
+        Stmt *s = body[i]; if (inside && s.kind == SetStmt && !s.flag && [s.name isEqualToString:x]) { return YES; }
+        if ([Leaving leaves:x in:s.body from:0 inside:inside || s.kind == PoolStmt] || [Leaving leaves:x in:s.other from:0 inside:inside]) { return YES; }
+        // from here on the name is that of another
+        if ([[Scope declaredBy:s] isEqualToString:x]) { return NO; }
+    }
+    return NO;
+}
++ (BOOL)any:(Array<Stmt *> *)body
+{
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i]; if ([Leaving isText:s]) { if ([Leaving leaves:s.name in:body from:i + 1 inside:NO]) { return YES; } }
+        if ([Leaving any:s.body] || [Leaving any:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isTaken:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    return [Bodies any:body from:from is:^BOOL(Expr *e) { return e.kind == BlockExpr && [Bodies block:e says:x]; }];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *known = self.known; UInteger before = [known count];
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i]; BOOL moves = NO;
+        if ([Leaving isText:s]) { if ([Leaving leaves:s.name in:body from:i + 1 inside:NO]) { moves = ![Leaving isTaken:s.name in:body from:i + 1]; } }
+        if (moves) {
+            [out addObject:[Stmt make:GrowingStmt type:@"$letters" name:s.name of:[Expr make:IntExpr number:16] line:s.line]];
+            [out addObject:[Stmt doing:[[Expr call:s.name selector:@"appendString:"] with:s.exprs[0]] line:s.line]];
+            [known add:s.name as:@"moved"]; continue;
+        }
+        if (s.kind == SetStmt && !s.flag && s.exprs.count == 1 && [[known held:s.name] isEqualToString:@"moved"]) {
+            [out addObject:[Stmt doing:[[Expr call:s.name selector:@"setString:"] with:s.exprs[0]] line:s.line]]; continue;
+        }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other]; [out addObject:new];
+        String *own = [Scope declaredBy:s]; if (own.length > 0) { [known add:own as:@""]; }
+    }
+    [known forget:before];
+}
++ (void)run:(Flat *)p
+{
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            if (![Leaving any:m.body]) { continue; }
+            Leaving *l = [[Leaving alloc] init]; MutableArray<Stmt *> *made = [MutableArray array]; [l statements:m.body out:made]; m.body = made;
+        }
+    }
+}
+@end
