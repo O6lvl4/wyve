@@ -257,3 +257,21 @@ $ clang -O2 -c each.c && ar rcs libeach.a each.o; export LIBRARY_PATH=. WYVE_CAC
 97 98 99 3 101 102 2 106 107 2 109 110 2 
 97 98 99 3 101 102 2 106 107 2 109 110 2 
 97 98 99 3 101 102 2 106 107 2 109 110 2 
+== a header that declares more than its library has: what nobody calls is not asked of the linker (#1208)
+>> some.h
+int some_add(int a, int b);
+int some_never(int a);
+>> some.c
+int some_add(int a, int b) { return a + b; }
+>> main.wyv
+#import "Some.wyv"
+int main(void)
+{
+    Log(@"%d", [Some add:1 b:2]);
+    return 0;
+}
+$ clang -O2 -c some.c && ar rcs libsome.a some.o && wyvec bind some.h --link some -o Some.wyv; grep -c never Some.wyv; for how in "" --quick --debug; do WYVE_CACHE= LIBRARY_PATH=. wyvec exe main.wyv $how -o a && ./a; done
+2
+3
+3
+3
