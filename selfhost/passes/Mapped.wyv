@@ -547,7 +547,7 @@
     Expr *place = in.kind == VarExpr ? [Expr call:in.name selector:@"#place:"] : [Expr send:@"#place:" to:in];
     [first addObject:[Stmt declare:UInt64Number name:at of:[place with:key] line:line]];
     if (in.kind == VarExpr) { return [[Expr make:IndexExpr name:[String stringWithFormat:@"%@.kValues%@", in.name, more]] with:there]; }
-    Expr *all = [Ways rebuilt:in parts:in.parts];
+    Expr *all = [Ways copied:in parts:in.parts];
     if (in.kind == IndexExpr) { all.name = [in.name stringByAppendingString:@".kValues"]; }
     if (in.kind == SendExpr) { all.selector = [in.selector stringByAppendingString:@".kValues"]; }
     Expr *one = [[Expr send:@"#character:" to:all] with:there];
@@ -686,7 +686,7 @@
     String *name = [v name]; BOOL known = NO;
     for (HeldMethod *w in self.wanted) { if (w.isMethod == isMethod && [w.iface isEqualToString:iface] && [[w name] isEqualToString:name]) { known = YES; } }
     if (!known) { [self.wanted addObject:v]; }
-    Expr *new = [Ways rebuilt:e parts:e.parts]; new.selector = name;
+    Expr *new = [Ways copied:e parts:e.parts]; new.selector = name;
     return new;
 }
 /// The struct that `x` is, or `x[i]`

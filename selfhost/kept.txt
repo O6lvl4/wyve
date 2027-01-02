@@ -14203,7 +14203,7 @@ error: what is in this array does not change: give the place another one, or mak
 //////// aimed-recorded.txt 60 0
 1
 //////// aimed-recorded.txt 61 1
-error: `one$r5` takes one subscript here
+error: `one$r2` takes one subscript here
   --> @/a.wyv:23
 note: in a method that it is passed to, `int xs[2][3]` is one array of 6
 note: for a character of a string in an array, give the string a name first
@@ -14258,7 +14258,7 @@ error: what is in this array does not change: give the place another one, or mak
 //////// aimed-recorded.txt 82 0
 2
 //////// aimed-recorded.txt 83 1
-error: `one$r5` takes one subscript here
+error: `one$r2` takes one subscript here
   --> @/a.wyv:23
 note: in a method that it is passed to, `int xs[2][3]` is one array of 6
 note: for a character of a string in an array, give the string a name first
