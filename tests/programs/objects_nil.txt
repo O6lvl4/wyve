@@ -80,7 +80,6 @@ error: there is no `nil`: a name always leads to something
 int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; D *d = nil; Log(@"%@", d); } return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 0 6.wyv
 int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; D *d = [D new]; Log(@"%@ %d", d, [String stringWithFormat:@"%5@|", d].length == 6); } return 0; }
 -- gives
@@ -89,4 +88,3 @@ d 1
 int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; Log(@"%d", m.k); } return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks

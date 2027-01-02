@@ -222,8 +222,8 @@ in hexadecimal or as `'a'`.
   them, and for the files that `#import` this one. What is left out is 0, or empty. A method may return `names[n]`.
 - `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`, for any type. Comments are `// …` and `/* … */`.
 
-`for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
+`for (UInteger i = 0; i < n; i++)` is the form that kernels are made of. Where `i` is changed
+inside, it is a loop like any other, and no kernel. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
 round asks if `i` still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
@@ -292,7 +292,8 @@ As in Objective-C, what is made by a method like `arrayWithLength:` belongs to t
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
 is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
-from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time.
+Where more than 24 arrays may get longer, it waits for the pool that is open: an array of structs counts once for each field, a dictionary four times, and arrays of the same type together once. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -689,10 +690,45 @@ The compiler does not keep the rest of the program from using `account.transacti
 typedef struct { float x, y; } Point;
 ```
 
-Either way a struct is a value, laid out as in C, and has no `*` where Objective-C's objects have one. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
-copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
+Either way a struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` has no `*` where Objective-C's objects have one, and `Ball b = balls[i];` makes
+a copy. With a `*` it is the element itself: see [below](#an-element-itself-or-a-copy). Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
 inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
 same interface.
+
+### An element itself, or a copy
+
+```objc
+Ball *b = balls[i];                                       // the element itself
+b.speed = 5;                                              // balls[i].speed is 5
+[b moveBy:dt];
+
+Ball c = balls[i];                                        // a copy
+c.speed = 7;                                              // balls[i] stays as it is
+
+for (Ball *b in balls) { b.x += b.speed * dt; }           // changes the elements
+for (Ball c in balls)  { c.x += c.speed * dt; }           // changes copies, and so nothing in `balls`
+```
+
+`b` is `balls[i]` with `i` as it was there, and is as fast as that written out. If there is no such element, the program stops at that line.
+
+`balls` is a variable or a parameter. What `b` has is used as that of `balls[i]`: `b.name.length`, `b.marks[0]`, `for (int x in b.marks)`. While `b` is in use, up to the last statement that names it, nothing may happen that could move the element, replace it or
+take it away. In a loop over the places of an array that goes for all of the loop. Anything else is refused, also where it may be harmless:
+
+| Refused while `b` is in use | Instead |
+|---|---|
+| `[balls addObject:x]`, `removeLastObject`, sorting, `balls[0] = x`, and another array for `balls` | do it after the last use of `b`, and then ask anew: `Ball *again = balls[i];` |
+| the array given to a method or a block, or under another name | the same, or write `balls[i].speed` |
+| any call, if `balls` is a parameter, came from a method or has another name: somebody else may have the same array. Not meant are `MAX`, `sqrt` and the like, what strings and the arrays in `b` can do by themselves, `Log`, and a method of the struct that only works with its own properties, as `moveBy:` does | `balls[i].speed` in place of `b.speed`, or a copy, `Ball c = balls[i];` |
+| `b` as a whole: as an argument, returned, `b == nil`, `Ball c = b;` | `balls[i]` |
+| `b = balls[j];` | another variable |
+| `b` in a block | `balls[i]`, where the block may have the array |
+
+Not there yet:
+
+- The elements of an array in a property, `Ball *b = world.balls[i];` and `for (Ball *b in world.balls)`. `world.balls[i].speed = 5;` and `[world.balls[i] moveBy:dt];` do change them.
+- `[balls addObject:b]`. Write `[balls addObject:balls[i]]`, which adds a copy.
+- `Ball *b = [[Ball alloc] init];`. It is `Ball b = [[Ball alloc] init];`, a value of its own.
+- `Ball *b = balls.lastObject;`. Write `balls[balls.count - 1]`.
 
 A category gives a type more methods, in this file or another one:
 
@@ -1084,8 +1120,8 @@ A large array gives its memory back after its last use there, before its pool cl
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. No page guards the end of the stack there, and no frame is taken page by page. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
-For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
-`size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
+An array of `UInteger` takes 4 bytes for each. For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them that is given to
+one has 64 bits for each: where C takes a `size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
 
 ## Functions of C
 
@@ -1520,7 +1556,7 @@ The values can be structs, too, `@property (strong) MutableDictionary<String *, 
 The keys can be whole numbers, `@property (strong) MutableDictionary<int, String *> *names;`, and a set can hold them, `MutableSet<int> *`. As in a variable, the last key then
 takes the place of one that goes.
 
-Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and objects in an array or a struct that an `@async` method gives.
+Not yet: whole numbers as the keys of a dictionary of objects or of arrays, structs in an object, objects in a struct, and objects in an array or a struct that an `async` method gives.
 
 A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
 `@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
@@ -1756,12 +1792,14 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `value` can only be read where `ok` was asked and was `YES`, or `error` was 0. Anywhere else it is an error when compiling. After
   the variable got another result it has to be asked again.
 - A result that nobody looks at is an error too.
-- `error` is an `Error`: `NotFound`, `NotReadable`, `NotANumber`, `NotValid`, `WrongType` or `TooComplex`. A `switch` over it that forgets one, and has no `default`, does not
+- `error` is an `Error`: `NotFound`, `NotReadable`, `NotANumber`, `NotValid`, `WrongType`, `TooComplex` or `NotWritable`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
 It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
 object: `Result<Node *> *`. That object stays as long as the variable with the result is used. A result is kept in a variable: not in a struct,
 an array or a dictionary yet.
+
+A `Result *` has no value: `ok` and `error` say all. [`[File write:to:]`](#files) gives one. A method of your own cannot return one yet.
 
 There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
 passed on: pass the array.
@@ -2073,6 +2111,20 @@ for (String *line in lines) {
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
 
+## When a check stops the program
+
+A program made by `wyvec exe` or `wyvec run` says why it was stopped, and where. What it printed before comes out first.
+
+```
+balls.wyv:14: the program was stopped: there is nothing at this place of the array or string
+```
+
+The line is the one on which the statement begins. In a method with more than 16 stops that differ it may be one close to it, as each that is told apart makes the program larger: then it says
+`near line 14`. If it was a method of the language, such as `substringFromIndex:`, it says `in [String substringFromIndex:]` and no line, and does not know the call that led there. Methods that call each
+other until the stack is used up say so too, but for those on a thread of a parallel loop. The program ends by a signal: 133 on a Mac and on Arm, 132 on x86.
+
+It costs no check more. With `--debug` a debugger stops there instead, and a program made with `--bare`, for WebAssembly or as a library only stops.
+
 ## Parallel loops
 
 ```objc
@@ -2118,12 +2170,11 @@ first loop that needs them and wait for the next one. With `--bare` it is a plai
 
 ```objc
 @interface Network
-@async
-+ (User)userFor:(int)number;
++ (User)userFor:(int)number async;
 @end
 
 @implementation Network
-+ (User)userFor:(int)number
++ (User)userFor:(int)number async
 {
     await [Async sleepForTimeInterval:0.1];
     return (User){number};
@@ -2150,17 +2201,35 @@ for (Async<User> *user in users) { Log(@"%d", (await user).id); }        // in t
 
 Such an array has `addObject:`, `count`, `await users[i]` and the loop. It stays in the scope in which it was made.
 
-`@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
+`async` stands behind a method, at its declaration and at its body. The line `@async` over the declaration alone is read, too, as up to 0.9.4. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
 which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
 
 - **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
   that nobody waits for is an error, and it cannot be returned.
-- Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
+- Only an `async` method and `main` can start something and wait. While `main` waits, the others go on.
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
   in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
-All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
-[parallel loops](#parallel-loops), which an `@async` method can use.
+All of it runs on one thread, so between two `await`s nothing else changes what a method sees. **While one waits, others go on**, and may change an object that
+they have as well. What was read before the `await` may no longer be so after it:
+
+```objc
+- (void)pay:(int)price async
+{
+    int had = self.money;
+    await [Async sleepForTimeInterval:0.1];      // another `pay:` takes money meanwhile
+    self.money = had - price;                    // wrong: and this forgets it
+}
+```
+
+Read it after the `await`, and change it without another one in between:
+
+```objc
+    await [Async sleepForTimeInterval:0.1];
+    self.money -= price;
+```
+
+For work on many cores there are [parallel loops](#parallel-loops), which an `async` method can use.
 
 A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
@@ -2170,14 +2239,45 @@ An object can have such methods itself, and the task holds it meanwhile:
 
 ```objc
 @interface Store : Object
-@async
-- (int)load:(int)k;
+- (int)load:(int)k async;
 @end
 …
 int n = await [store load:3];
 ```
 
-**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+### Files
+
+```objc
+auto a = [File read:@"a.txt"];                  // both are read at the same time, and others go on
+auto b = [File read:@"b.txt"];
+Result<String *> *one = await a;
+Result<String *> *two = await b;
+if (one.error || two.error) { return; }
+Result *w = await [File write:[one.value stringByAppendingString:two.value] to:@"c.txt"];
+if (w.error) { Log(@"it could not be written"); }
+```
+
+`read:` gives the whole file as a string, or `NotReadable`. `write:to:` writes the file anew, and gives `NotWritable` if that fails. Up to four threads of C do the work, and none
+of them runs Wyve. For a single file with nothing to do meanwhile, `[String stringWithContentsOfFile:path]` takes less time. There are none of these for WebAssembly and with `--bare`.
+
+### Other programs
+
+```objc
+auto p = await [Process run:@"/usr/bin/git" arguments:@[@"status", @"--short"]];
+if (p.error) { Log(@"it did not start"); return; }
+Log(@"%d %@ %@", p.value.status, p.value.output, p.value.errors);
+```
+
+It runs beside this one, and the other tasks go on. The result is a `ProcessOutput`: `output` and `errors` are all that it printed, as it came, also where that is no UTF-8. `status` is the
+number that it ended with, or 128 and the signal that ended it. **A `status` other than 0 is no `error`**: that is only for a program that could not be started, `NotFound` where there
+is none and `NotReadable` for any other reason. An argument with a byte 0 in it is `NotValid`.
+
+- The path is taken as it is, and not looked for in `PATH`: `@"git"` is a file `git` in the current folder. `@"/usr/bin/env"` with `@[@"git", …]` looks there.
+- No shell reads the arguments, so a space or a `*` in one is nothing special. The program gets nothing to read, and the environment of this one.
+- What a scope starts ends with the scope: if nobody waits for it any more, the program is asked to end, with `SIGTERM`. **A file that it was just writing may then be there by half.** To let it finish, `await` it before the scope is left.
+  Nobody waits until it has ended, and a program that does not listen to `SIGTERM` goes on.
+
+**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network, and giving another program something to read.
 
 ## Contracts
 
@@ -2202,7 +2302,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
-| `@async` | method with `+`, or with `-` of an object | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
+| `async` behind it, or `@async` | method with `+`, or with `-` of an object | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The

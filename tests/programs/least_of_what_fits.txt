@@ -26,9 +26,9 @@ int main(void)
     xs[300] = INT_MIN + 999; Log(@"%d", [K least:xs count:400 from:7]);
 -- gives
 -1040 147
-wyvec: the program was stopped by one of its run-time checks
+a.wyv: the program was stopped: a number is too large or too small for where it goes, near line 8
 == run stops a.wyv
     xs[399] = INT_MAX / 3 + 1; Log(@"%d", [K most:xs count:400 from:7]);
 -- gives
 -1040 147
-wyvec: the program was stopped by one of its run-time checks
+a.wyv: the program was stopped: a number is too large or too small for where it goes, near line 9

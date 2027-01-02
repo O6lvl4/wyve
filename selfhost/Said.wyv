@@ -103,6 +103,7 @@
     Array<String *> *parts = [text componentsSeparatedByString:@"Wyve$Result_"]; MutableString *out = [MutableString string]; [out appendString:parts[0]];
     for (UInteger i = 1; i < parts.count; i++) {
         String *p = parts[i]; UInteger end = [Said end:p from:0 dollar:NO]; String *of = [p substringToIndex:end];
+        if ([of isEqualToString:@"Nothing"]) { [out appendFormat:@"Result%@", [p substringFromIndex:end]]; continue; }
         BOOL changes = [of hasPrefix:@"MutableArray_"];
         if (changes || [of hasPrefix:@"Array_"]) {
             String *t = [of substringFromIndex:changes ? 13 : 6];

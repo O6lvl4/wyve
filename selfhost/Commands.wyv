@@ -1,5 +1,6 @@
 // What `wyvec` does with a file: `main.rt` in the version in Rattle.
 
+#import "Reasons.wyv"
 #import "Debugging.wyv"
 #import "Why.wyv"
 #import "Said.wyv"
@@ -310,6 +311,9 @@
         if (![Commands isFree:to] || ![Commands isFree:second]) { return 1; }
         if (![[l written] writeToFile:second]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", second]]; return 1; }
     }
+    // what `--hold` and the others add has functions that can carry an `@link` as well
+    out = [h linked:out]; Array<String *> *libraries = [h.link componentsSeparatedByString:@","]; UInteger places = [out componentsSeparatedByString:@"@symbol(\""].count - 1;
+    for (UInteger i = places; i < libraries.count; i++) { [Host tell:[String stringWithFormat:@"wyvec: no function is left to carry `@link(\"%@\")`: write it above one of your own\n", libraries[i]]]; }
     if (to.length == 0) { Print(@"%@", out); return 0; }
     if (![Commands isFree:to]) { return 1; }
     if (![out writeToFile:to]) { [Host tell:[String stringWithFormat:@"wyvec: %@: it cannot be written\n", to]]; return 1; }
@@ -475,7 +479,9 @@
     // a smaller number is for tests: with 1, every function is a piece
     t.weight = total / 64 > 1500 ? total / 64 : 1500; Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return nil; }
-    if (self.isQuick) { [b improveOnce]; } else { [b improve:t]; } return [b pieces:t sources:[Host sources] file:self.path];
+    if (self.isQuick) { [b improveOnce]; } else { [b improve:t]; } Pieces *p = [b pieces:t sources:[Host sources] file:self.path];
+    MutableArray<String *> *files = [MutableArray array]; if (isProgram && self.read) { for (Source *f in self.read.files) { [files addObject:[Reasons file:f.shown of:self.path]]; } }
+    p.assembled.files = files; return p;
 }
 - (int)talk:(Judged *)r text:(String *)ir run:(BOOL)run
 {
@@ -719,7 +725,7 @@
 {
     String *text = [self debugged:r]; if (text.length == 0) { return 1; }
     String *folder = [Shell folder]; String *ll = [folder stringByAppendingString:@"/d.ll"]; BOOL ok = [text writeToFile:ll];
-    if (ok) { ok = [Host compile:[String stringWithFormat:@"-O0 -g -Wno-override-module -o %@ %@ -lm%@", [Shell quoted:self.to], [Shell quoted:ll], [self librariesOf:r]] in:folder]; }
+    if (ok) { ok = [Host compile:[String stringWithFormat:@"-O0 -g -Wno-override-module -o %@ %@%@ -lm", [Shell quoted:self.to], [Shell quoted:ll], [self librariesOf:r]] in:folder]; }
     [Shell remove:folder]; return ok ? 0 : 1;
 }
 - (int)holdUp:(Judged *)r
@@ -832,7 +838,8 @@
     if (isObject) { [s appendString:texts.all.count == 1 ? @"-c " : @"-r -nostdlib "]; } else if (!isProgram) { [s appendString:@"-shared "]; }
     [s appendFormat:@"-o %@", [Shell quoted:out]]; for (UInteger i = 0; i < texts.all.count; i++) { [s appendFormat:@" %@/%zu.%@", at, i, texts.all.count == 1 ? @"ll" : @"o"]; }
     // an object file is linked by who uses it
-    if (!isObject) { [s appendString:@" -lm"]; [s appendString:links]; }
+    // those of the program first: on a Mac `-lm` is all of the system, whose `times` would be taken for theirs, and elsewhere they may need it
+    if (!isObject) { [s appendString:links]; [s appendString:@" -lm"]; }
     String *last = [s copy]; BOOL isLinked = NO;
     if (texts.all.count > 1) { ok = [self compilePieces:texts flags:flags linking:last in:folder]; if (ok) { isLinked = [Commands linkAsSaid:folder]; } }
     else if (![[texts text:0] writeToFile:[folder stringByAppendingString:@"/0.ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@/0.ll: it cannot be written\n", folder]]; ok = NO; }
@@ -923,9 +930,7 @@
     // in the place of the shell, which would say something of its own where the program is stopped
     MutableString *command = [MutableString string]; [command appendString:@"exec "]; [command appendString:[Shell quoted:exe]];
     for (String *x in self.given) { [command appendString:@" "]; [command appendString:[Shell quoted:x]]; }
-    int code = [Host status:[command copy]];
-    // an illegal instruction, or a trap
-    if (code == 132 || code == 133) { [Host tell:@"wyvec: the program was stopped by one of its run-time checks\n"]; }
-    return code;
+    // a program that is stopped says so itself
+    return [Host status:[command copy]];
 }
 @end

@@ -169,6 +169,8 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
 + (BOOL)has:(Array<Token> *)ts constant:(String *)name;
 - (void)lists:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 - (void)objects:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+- (BOOL)namesUTF8;
+- (void)utf8:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 - (void)misplaced:(Array<Token> *)ts;
 @end
 @implementation Joiner
@@ -353,6 +355,38 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
         [out addObject:[Scan word:name line:t.line]]; i = end;
     }
 }
+/// Has the program something of its own by this name: a property, a method, a variable?
+- (BOOL)namesUTF8
+{
+    for (Source *f in self.files.files) {
+        for (UInteger i = 1; i < f.tokens.count; i++) { if ([f.tokens[i] isWord:@"utf8"] && ![f.tokens[i - 1] isSymbol:@"."]) { return YES; } }
+    }
+    return NO;
+}
+/// The bytes of a string, which are what the string is made of: `s.utf8[i]` is `s[i]`, `s.utf8.count` is `s.length`, and `for (Byte b in s.utf8)` goes through `s`.
+- (void)utf8:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    BOOL has = NO; for (UInteger i = 1; i < ts.count; i++) { if ([ts[i] isWord:@"utf8"] && [ts[i - 1] isSymbol:@"."]) { has = YES; break; } }
+    if (!has || [self namesUTF8]) { [out addObjectsFromArray:ts]; return; }
+    UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i];
+        if (![t isSymbol:@"."] || ![Scan isWord:@"utf8" in:ts at:i + 1]) { [out addObject:t]; i += 1; continue; }
+        if ([Scan is:@"[" in:ts at:i + 2]) { i += 2; continue; }
+        if ([Scan is:@"." in:ts at:i + 2] && ([Scan isWord:@"count" in:ts at:i + 3] || [Scan isWord:@"length" in:ts at:i + 3])) { [out addObject:t]; [out addObject:[Scan word:@"length" line:t.line]]; i += 4; continue; }
+        // `for (Byte b in p.name.utf8)`
+        UInteger from = i; while (from > 0 && ([ts[from - 1] isSymbol:@"."] || ts[from - 1].kind == WordToken) && ![ts[from - 1] isWord:@"in"]) { from -= 1; }
+        if ([Scan is:@")" in:ts at:i + 2] && from > 0 && from < i && [ts[from - 1] isWord:@"in"]) { i += 2; continue; }
+        if ([Scan is:@";" in:ts at:i + 2] && from > 0 && [ts[from - 1] isSymbol:@"="]) {
+            self.isMissing = YES;
+            [self wrong:@"another name for the bytes of a string: pass `s.utf8` where it is needed, or use `s.utf8[i]`. This" line:t.line note:@""]; return;
+        }
+        // `[x sum:s.utf8]` gets the bytes from where they are
+        if (from + 1 == i && from > 0 && ![ts[from - 1] isSymbol:@"."] && ![ts[from] isWord:@"self"]) { [out addObject:t]; [out addObject:[Scan word:@"bytes" line:t.line]]; i += 2; continue; }
+        self.isMissing = YES;
+        [self wrong:@"`utf8` of a string that has no name, passed as an array: write `Wyve$String *s = …;` first, and then `s.utf8`. This" line:t.line note:@""]; return;
+    }
+}
 /// `id<Engine> e = car.engine;`, and so a property and what a method returns: the parser reads it as `any$Engine *e`
 - (void)objects:(Array<Token> *)ts into:(MutableArray<Token> *)out
 {
@@ -410,7 +444,9 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
     MutableArray<Token> *renamed = [MutableArray array]; [self rename:k types:types words:words into:renamed];
     if (self.why.length > 0) { return; }
     MutableArray<Token> *listed = [MutableArray array]; [self lists:renamed into:listed];
-    MutableArray<Token> *ts = [MutableArray array]; [self objects:listed into:ts];
+    MutableArray<Token> *made = [MutableArray array]; [self objects:listed into:made];
+    MutableArray<Token> *ts = [MutableArray array]; [self utf8:made into:ts];
+    if (self.why.length > 0) { return; }
     [self misplaced:ts];
     if (self.why.length > 0) { return; }
     Parser p = [Parser new];

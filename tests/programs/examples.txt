@@ -61,7 +61,7 @@ step 8
 == run stops examples/checked.wyv
 -- gives
 7
-wyvec: the program was stopped by one of its run-time checks
+@/checked.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 0 examples/align.wyv
 -- gives
 ok: 1 kernel(s), contracts verified

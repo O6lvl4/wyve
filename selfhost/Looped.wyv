@@ -102,8 +102,8 @@
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
-        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Renamed of:c.values[0] names:names]]]; }
-        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[Renamed of:c.values[0] names:names] value:[Renamed of:c.values[1] names:names]]]; }
+        if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:[Renamed of:c.values[0] names:names]] inPlaceOf:c]]; }
+        else if (c.kind == StoreCode) { [out addObject:[[Code store:c.type into:c.name length:c.limit at:[Renamed of:c.values[0] names:names] value:[Renamed of:c.values[1] names:names]] inPlaceOf:c]]; }
         else if (c.kind == IfCode) { [out addObject:[Swept when:[Renamed of:c.values[0] names:names] then:[Renamed in:c.body names:names] otherwise:[Renamed in:c.otherwise names:names]]]; }
     }
     return out;
@@ -139,8 +139,8 @@
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
-        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Renamed foldedParts:c.values[0]]]]; }
-        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[Renamed foldedParts:c.values[0]] value:[Renamed foldedParts:c.values[1]]]]; }
+        if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:[Renamed foldedParts:c.values[0]]] inPlaceOf:c]]; }
+        else if (c.kind == StoreCode) { [out addObject:[[Code store:c.type into:c.name length:c.limit at:[Renamed foldedParts:c.values[0]] value:[Renamed foldedParts:c.values[1]]] inPlaceOf:c]]; }
         else if (c.kind == IfCode) { [out addObject:[Swept when:[Renamed foldedParts:c.values[0]] then:[Renamed foldedIn:c.body] otherwise:[Renamed foldedIn:c.otherwise]]]; }
         else { [out addObject:c]; }
     }

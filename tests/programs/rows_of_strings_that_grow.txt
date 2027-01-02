@@ -60,7 +60,7 @@ int main(void) { MutableArray<MutableArray<String *> *> *v = [MutableArray array
 == run stops a.wyv
 int main(void) { MutableArray<MutableArray<String *> *> *v = [MutableArray array]; [v addObject:@[@"a"]]; Log(@"%@", v[0][3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [MutableArray textAt:]
 == run 0 a.wyv
 int main(void) { MutableArray<MutableArray<String *> *> *v = [MutableArray array]; MutableArray<String *> *r = [MutableArray array]; [r addObject:@"a"]; [v addObject:r]; [r addObject:@"b"]; Log(@"%zu %zu", v[0].count, r.count); return 0; }
 -- gives

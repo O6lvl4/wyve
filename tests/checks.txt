@@ -733,7 +733,7 @@ while (n > 5) { x[n] = s; }
 if (n > 5) { n = 3; }
 }
 @end
-== refused WVN072: fn: assign loop variable
+== ok: fn: assign loop variable
 @interface T
 
 + (void)f:(float *restrict)x y:(float *restrict)y s:(float)s count:(UInteger)n;
@@ -3375,7 +3375,7 @@ int main(void) { int x = @"a" ? 1 : 2; return 0; }
 int main(void) { int x = 0; do { x++; } return 0; }
 == refused: syntax: a comment without end
 int main(void) { /* no end return 0; }
-== refused: syntax: changing a counter
+== ok: syntax: changing a counter
 int main(void) { for (UInteger i = 0; i < 9; i++) { i += 1; } return 0; }
 == refused: syntax: a boxed string
 int main(void) { Array<int> *xs = @[@"a"]; return 0; }

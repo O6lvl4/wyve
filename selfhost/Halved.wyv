@@ -1,0 +1,312 @@
+// For a machine whose addresses have 32 bits, a `UInteger` has 32 as well, but what is worked out with it has 64, so that it is seen when it does not fit. In
+// memory half of that would do. Here arrays of `UInteger` become arrays of `UInt32`, where it is known that they are that and nothing else: what is read from them
+// is made longer, and what goes into them shorter, which stops the program if it does not fit. The slots of a dictionary of strings are such an array too.
+//
+// An array has many names: one in each function that gets it, and others beside. All names of one array have to go together, so they are put into groups first. A
+// group is only changed if something in it is surely a `UInteger`: an array of the program itself, where a `UInt64` is still a `WideNumber`, or those slots.
+// A `UInteger` of 64 bits often has two things in it: where something begins, in the upper bits, and how long it is, in the 28 below. Those are not made shorter: a
+// number that is shifted that far, or taken apart like that, is followed through variables, calls and arrays, and all arrays it can get into stay. What comes
+// from where nothing is known of it counts as such a number.
+//
+// And a group stays as it is if anything in it is a `UInt64` or goes where it cannot be followed: to C, to the system, to a kernel, or to parts that are
+// written in LLVM IR. In the library a `UInt64` and a `UInteger` look the same, so an array there that meets nothing of the program stays as well.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Looping.wyv"
+#import "Linked.wyv"
+#import "Functions.wyv"
+
+/// A variable, and the place that was meant by it
+@interface MeantBefore : Struct
+@property String *name;
+@property UInteger was;
+@end
+
+@interface Halved : Object
+/// The place of each name of an array, with its function in front, and 1
+@property (strong) MutableDictionary<String *, UInteger> *at;
+/// For each place: the one that its group goes by, if something in the group is a `UInteger`, and if the group has to stay as it is
+@property (strong) MutableArray<UInteger> *top;
+@property (strong) MutableArray<BOOL> *isOurs;
+@property (strong) MutableArray<BOOL> *stays;
+/// What can get from one place into another: the `i`-th of `sources` into the `i`-th of `goals`
+@property (strong) MutableArray<UInteger> *sources;
+@property (strong) MutableArray<UInteger> *goals;
+/// The function that is looked at
+@property (copy) String *symbol;
+/// One variable has many values that have nothing to do with each other, so each time it is set that is a place of its own. Which one is meant where the function is
+/// looked at now, plus 1, and what that was before, in order, to go back to it for the other branch
+@property (strong) MutableDictionary<String *, UInteger> *now;
+@property (strong) MutableArray<MeantBefore> *changes;
+@property BOOL isProgram;
+- (instancetype)init;
+/// Puts the arrays of `l` into groups. Before `Wide` makes a `UInt64` and a `UInteger` one
+- (void)look:(Linked *)l;
+/// Changes them, after that
+- (void)run:(Linked *)l;
+/// What a function and who calls it see in different ways, or `@""`
++ (String *)differs:(Linked *)l;
+@end
+
+@interface Halved (Inside)
+- (UInteger)place:(String *)array in:(String *)symbol;
+- (UInteger)first:(UInteger)k;
+- (void)join:(String *)a in:(String *)f and:(String *)b in:(String *)g;
+/// Numbers in the place `x` can get into `y`
+- (void)from:(UInteger)x to:(UInteger)y;
+/// Whatever can get something from a place that stays, stays as well
+- (void)spread;
+- (void)keep:(String *)array;
+/// `array` holds `t`
+- (void)note:(String *)array of:(Number)t;
+- (void)function:(Fun *)f in:(Linked *)l;
+- (void)value:(Val *)v;
+- (void)call:(Calling *)k in:(Linked *)l;
+/// The name of a variable among the names of arrays, and of the `i`-th number that a function gives back
++ (String *)variable:(String *)x;
++ (String *)result:(UInteger)i;
+/// The place that is meant by the variable `x` now, and a new one for it, that is meant from now on once it is `put:`
+- (UInteger)meant:(String *)x;
+- (UInteger)fresh:(String *)x;
+- (void)put:(UInteger)k for:(String *)x;
+/// Goes back to what was meant when there were `n` changes, and gives what is meant before that by what has changed
+- (MutableDictionary<String *, UInteger> *)back:(UInteger)n;
+/// The variables that are set in there
++ (MutableArray<String *> *)set:(Array<Code *> *)body;
+- (void)walk:(Array<Code *> *)body in:(Linked *)l;
+- (void)step:(Code *)c in:(Linked *)l;
+/// Is it more than 32 bits wide by what it is worked out with, whatever the numbers are?
++ (BOOL)isWide:(Val *)v;
+/// What `v` is made of can get into the place `k`
+- (void)flow:(Val *)v to:(UInteger)k;
+/// What `v` is made of is taken apart
+- (void)part:(Val *)v;
+- (BOOL)isHalf:(String *)array;
+- (Val *)shorter:(Val *)v;
+- (void)values:(MutableArray<Val *> *)all;
+- (void)typed:(MutableArray<Typed> *)all;
+- (void)change:(Fun *)f;
+/// What a function gives back, as the name of an array
++ (String *)given;
++ (Number)of:(Number)t;
+/// What each array of a function holds, by what makes it there. What is handed on does not say it itself
++ (MutableDictionary<String *, Number> *)kinds:(Fun *)f;
+@end
+
+@implementation Halved
+- (instancetype)init
+{
+    self.at = [MutableDictionary dictionary]; self.top = [MutableArray array]; self.isOurs = [MutableArray array]; self.stays = [MutableArray array]; self.symbol = @"";
+    self.sources = [MutableArray array]; self.goals = [MutableArray array]; self.now = [MutableDictionary dictionary]; self.changes = [MutableArray array]; return self;
+}
+- (void)look:(Linked *)l { for (Callable *c in l.all) { if (c.made) { self.symbol = c.symbol; [self function:c.made in:l]; } } [self spread]; }
+- (void)run:(Linked *)l { for (Callable *c in l.all) { if (c.made) { self.symbol = c.symbol; [self change:c.made]; } } }
++ (String *)differs:(Linked *)l
+{
+    for (Callable *c in l.all) {
+        if (!c.made) { continue; }
+        MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:c.made.body into:calls]; MutableDictionary<String *, Number> *kinds = [Halved kinds:c.made];
+        for (Calling *k in calls) {
+            Callable *to = [l find:k.symbol]; if (!to) { continue; }
+            for (UInteger i = 0; i < k.args.count && i < to.params.count; i++) {
+                Argument *a = k.args[i]; if (a.isPointer && to.params[i].isPointer && [kinds containsKey:a.name] && kinds[a.name] != to.params[i].number) { return [String stringWithFormat:@"%@ gives %@ another kind of array for `%@`", c.symbol, k.symbol, to.params[i].name]; }
+            }
+            if (to.made) { for (UInteger i = 0; i < k.takes.count && i < to.made.hands.count; i++) { if (k.takes[i].type != [Halved kinds:to.made][to.made.hands[i].first]) { return [String stringWithFormat:@"%@ takes another kind of array back from %@", c.symbol, k.symbol]; } } }
+            if (k.hasArray && to.made) { if (k.array[0].type != to.made.givesArray) { return [String stringWithFormat:@"%@ gets another kind of array from %@", c.symbol, k.symbol]; } }
+        }
+    }
+    return @"";
+}
+@end
+
+@implementation Halved (Inside)
++ (String *)given { return @"#given"; }
++ (Number)of:(Number)t { return t == UInt64Number ? UInt32Number : t; }
++ (MutableDictionary<String *, Number> *)kinds:(Fun *)f
+{
+    MutableDictionary<String *, Number> *all = [MutableDictionary dictionary]; for (Param *p in f.params) { if (p.isPointer) { all[p.name] = p.number; } } for (Buffer *b in f.buffers) { all[b.name] = b.type; }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; MutableArray<Typed> *made = [MutableArray array]; [Coded binds:each into:made]; for (Typed t in made) { all[t.name] = t.type; }
+    return all;
+}
+- (UInteger)place:(String *)array in:(String *)symbol
+{
+    String *key = [String stringWithFormat:@"%@ %@", symbol, array]; UInteger k = self.at[key]; if (k > 0) { return k - 1; }
+    [self.top addObject:self.top.count]; [self.isOurs addObject:NO]; [self.stays addObject:NO]; self.at[key] = self.top.count;
+    return self.top.count - 1;
+}
+- (UInteger)first:(UInteger)k
+{
+    UInteger n = k; while (self.top[n] != n) { UInteger up = self.top[n]; self.top[n] = self.top[up]; n = self.top[n]; }
+    return n;
+}
+- (void)join:(String *)a in:(String *)f and:(String *)b in:(String *)g
+{
+    UInteger x = [self first:[self place:a in:f]]; UInteger y = [self first:[self place:b in:g]]; if (x == y) { return; }
+    self.top[y] = x; if (self.isOurs[y]) { self.isOurs[x] = YES; } if (self.stays[y]) { self.stays[x] = YES; }
+}
+- (void)from:(UInteger)x to:(UInteger)y { [self.sources addObject:x]; [self.goals addObject:y]; }
+- (void)spread
+{
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (UInteger i = 0; i < self.sources.count; i++) {
+            UInteger x = [self first:self.sources[i]]; UInteger y = [self first:self.goals[i]];
+            if (self.stays[x] && !self.stays[y]) { self.stays[y] = YES; more = YES; }
+        }
+    }
+}
+- (void)keep:(String *)array { self.stays[[self first:[self place:array in:self.symbol]]] = YES; }
+- (void)note:(String *)array of:(Number)t
+{
+    UInteger k = [self first:[self place:array in:self.symbol]];
+    if (t != UInt64Number) { self.stays[k] = YES; return; }
+    if (self.isProgram || [array isEqualToString:@"slots"] || [array hasSuffix:@".slots"]) { self.isOurs[k] = YES; }
+}
+- (void)value:(Val *)v
+{
+    if (v.kind == LoadVal) { [self note:v.name of:v.type]; } else if (v.kind == EightVal || v.kind == RunVal || v.kind == ApartVal) { [self keep:v.name]; }
+    for (Val *p in v.parts) { [self value:p]; }
+    if (v.kind != BinVal || v.type != UInt64Number) { return; } Val *b = v.parts[1]; if (b.kind != LitVal) { return; }
+    if ((v.op == ShiftRight && b.bits >= 27) || (v.op == BitAnd && (b.bits == 268435455 || b.bits == 134217727))) { [self part:v.parts[0]]; }
+}
++ (String *)variable:(String *)x { return [@"#of " stringByAppendingString:x]; }
+- (UInteger)meant:(String *)x { UInteger k = self.now[x]; return k > 0 ? k - 1 : [self place:[Halved variable:x] in:self.symbol]; }
+- (UInteger)fresh:(String *)x { return [self place:[String stringWithFormat:@"#of %@ %zu", x, self.top.count] in:self.symbol]; }
+- (void)put:(UInteger)k for:(String *)x { UInteger was = self.now[x]; [self.changes addObject:(MeantBefore){.name = x, .was = was}]; self.now[x] = k + 1; }
+- (MutableDictionary<String *, UInteger> *)back:(UInteger)n
+{
+    MutableDictionary<String *, UInteger> *all = [MutableDictionary dictionary];
+    while (self.changes.count > n) {
+        MeantBefore b = self.changes[self.changes.count - 1]; if (![all containsKey:b.name]) { all[b.name] = [self meant:b.name]; }
+        self.now[b.name] = b.was; [self.changes removeLastObject];
+    }
+    return all;
+}
++ (MutableArray<String *> *)set:(Array<Code *> *)body
+{
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:body into:each]; MutableDictionary<String *, BOOL> *seen = [MutableDictionary dictionary];
+    for (Code *c in each) {
+        if (c.kind == SetCode) { seen[c.name] = YES; } if (c.kind != CallCode) { continue; }
+        for (Typed t in c.call.result) { seen[t.name] = YES; } for (Typed t in c.call.also) { seen[t.name] = YES; }
+    }
+    MutableArray<String *> *all = [MutableArray array]; for (String *x in seen) { [all addObject:x]; } return all;
+}
++ (String *)result:(UInteger)i { return [String stringWithFormat:@"#result %zu", i]; }
++ (BOOL)isWide:(Val *)v
+{
+    switch (v.kind) {
+        case LitVal: return v.bits > 4294967295;
+        case BinVal: { if (v.op != ShiftLeft) { return NO; } Val *b = v.parts[1]; return b.kind != LitVal || b.bits >= 27; }
+        case NegVal: case FmaVal: case MathVal: case BitsVal: case EightVal: case RunVal: case ApartVal: return YES;
+        case VarVal: case CmpVal: case ConvVal: case LoadVal: case SizeVal: return NO;
+    }
+}
+- (void)flow:(Val *)v to:(UInteger)k
+{
+    if ([Halved isWide:v]) { self.stays[[self first:k]] = YES; return; }
+    if (v.kind == VarVal) { [self from:[self meant:v.name] to:k]; } else if (v.kind == LoadVal) { [self from:[self place:v.name in:self.symbol] to:k]; }
+    if (v.kind != BinVal || v.op == ShiftRight || v.op == Div || v.op == Rem) { return; }
+    if (v.op == BitAnd) { Val *b = v.parts[1]; if (b.kind == LitVal && b.bits <= 4294967295) { return; } }
+    for (Val *p in v.parts) { [self flow:p to:k]; }
+}
+- (void)part:(Val *)v
+{
+    if (v.kind == VarVal) { self.stays[[self first:[self meant:v.name]]] = YES; }
+    else if (v.kind == LoadVal) { [self keep:v.name]; } else if (v.kind == BinVal) { for (Val *p in v.parts) { [self part:p]; } }
+}
+- (void)call:(Calling *)k in:(Linked *)l
+{
+    Callable *to = [l find:k.symbol]; Fun *made = to ? to.made : nil; BOOL isKnown = made != nil && to.kind != KernelCall; if (made) { if (made.viaC || made.accel != 0) { isKnown = NO; } }
+    for (UInteger i = 0; i < k.args.count; i++) {
+        Argument *a = k.args[i]; if (a.value) { [self value:a.value]; }
+        if (!a.isPointer) { if (a.value && isKnown && i < to.params.count) { if (to.params[i].number == UInt64Number) { UInteger there = [self place:[Halved variable:to.params[i].name] in:k.symbol]; [self flow:a.value to:there]; } } continue; }
+        if (isKnown && i < to.params.count) { [self join:a.name in:self.symbol and:to.params[i].name in:k.symbol]; } else { [self keep:a.name]; }
+    }
+    MutableArray<String *> *results = [MutableArray array]; if (k.hasResult) { [results addObject:k.result[0].name]; } else { [results addObject:@""]; } for (Typed t in k.also) { [results addObject:t.name]; }
+    for (UInteger i = 0; i < results.count; i++) {
+        String *x = results[i]; if (x.length == 0) { continue; } UInteger new = [self fresh:x];
+        if (isKnown) { UInteger given = [self place:[Halved result:i] in:k.symbol]; [self from:given to:new]; } else { self.stays[[self first:new]] = YES; }
+        [self put:new for:x];
+    }
+    if (k.hasArray) { String *x = k.array[0].name; [self note:x of:k.array[0].type]; if (isKnown) { [self join:x in:self.symbol and:[Halved given] in:k.symbol]; } else { [self keep:x]; } }
+    for (UInteger i = 0; i < k.takes.count; i++) {
+        String *x = k.takes[i].name; [self note:x of:k.takes[i].type];
+        if (isKnown && made.hands.count == k.takes.count) { [self join:x in:self.symbol and:made.hands[i].first in:k.symbol]; } else { [self keep:x]; }
+    }
+}
+- (void)function:(Fun *)f in:(Linked *)l
+{
+    self.isProgram = ![Bare isPrelude:f.interface] && ![f.interface hasPrefix:@"Wyve$"] && ![f.interface containsString:@"any$"];
+    for (Param *p in f.params) { if (p.isPointer) { [self note:p.name of:p.number]; if (f.accel != 0 || f.viaC) { [self keep:p.name]; } } }
+    for (Buffer *b in f.buffers) { [self note:b.name of:b.type]; if (b.bytes.count > 0) { [self keep:b.name]; } [self value:b.count]; }
+    if (f.givesArray != NoNumber) { [self note:[Halved given] of:f.givesArray]; }
+    [self.now removeAllObjects]; [self.changes removeAllObjects]; [self walk:f.body in:l];
+}
+- (void)walk:(Array<Code *> *)body in:(Linked *)l { for (Code *c in body) { [self step:c in:l]; } }
+- (void)step:(Code *)c in:(Linked *)l
+{
+    if (c.kind == WhileCode) {
+        // each variable that a round sets is at its beginning what it was before the loop or after the round before
+        MutableArray<String *> *all = [Halved set:c.body]; MutableArray<UInteger> *starts = [MutableArray array];
+        for (String *x in all) { UInteger new = [self fresh:x]; [self from:[self meant:x] to:new]; [self put:new for:x]; [starts addObject:new]; }
+        for (Val *v in c.values) { [self value:v]; } UInteger n = self.changes.count; [self walk:c.body in:l]; [self walk:c.otherwise in:l];
+        for (UInteger i = 0; i < all.count; i++) { [self from:[self meant:all[i]] to:starts[i]]; }
+        MutableDictionary<String *, UInteger> *end = [self back:n]; if (c.otherwise.count == 0) { return; }
+        for (String *x in end) { UInteger new = [self fresh:x]; [self from:[self meant:x] to:new]; [self from:end[x] to:new]; [self put:new for:x]; }
+        return;
+    }
+    for (Val *v in c.values) { [self value:v]; }
+    switch (c.kind) {
+        case StoreCode: [self note:c.name of:c.type]; if (c.type == UInt64Number) { UInteger k = [self place:c.name in:self.symbol]; [self flow:c.values[1] to:k]; } break;
+        case AllocCode: case GrowCode: [self note:c.name of:c.type]; break;
+        case NameCode: [self note:c.name of:c.type]; [self join:c.name in:self.symbol and:c.of in:self.symbol]; break;
+        case PartCode: [self join:c.name in:self.symbol and:[Halved given] in:self.symbol]; break;
+        case BytesCode: [self keep:c.name]; break;
+        case JoinCode: [self keep:c.name]; [self keep:c.of]; [self keep:c.with]; break;
+        case PackedCode: for (Val *v in c.values) { if (v.name.length > 0) { [self keep:v.name]; } } break;
+        case CallCode: [self call:c.call in:l]; break;
+        case SetCode: { UInteger new = [self fresh:c.name]; if (c.type == UInt64Number) { [self flow:c.values[0] to:new]; } [self put:new for:c.name]; break; }
+        case RetCode: case GiveCode: { UInteger k = [self place:[Halved result:0] in:self.symbol]; for (Val *v in c.values) { [self flow:v to:k]; } break; }
+        case HandCode: for (UInteger i = 0; i < c.kept.count; i++) { UInteger k = [self place:[Halved result:c.gives ? i : i + 1] in:self.symbol]; [self from:[self meant:c.kept[i].name] to:k]; } break;
+        case IfCode: {
+            UInteger n = self.changes.count; [self walk:c.body in:l]; MutableDictionary<String *, UInteger> *one = [self back:n]; [self walk:c.otherwise in:l]; MutableDictionary<String *, UInteger> *two = [self back:n];
+            for (String *x in two) { if (![one containsKey:x]) { one[x] = [self meant:x]; } }
+            for (String *x in one) { UInteger new = [self fresh:x]; UInteger other = [two containsKey:x] ? two[x] : [self meant:x]; [self from:one[x] to:new]; [self from:other to:new]; [self put:new for:x]; }
+            break;
+        }
+        case WhileCode: case AssumeCode: case OpenCode: case CloseCode: break;
+    }
+}
+- (BOOL)isHalf:(String *)array
+{
+    UInteger k = self.at[[String stringWithFormat:@"%@ %@", self.symbol, array]]; if (k == 0) { return NO; }
+    UInteger n = [self first:k - 1]; return self.isOurs[n] && !self.stays[n];
+}
+- (Val *)shorter:(Val *)v
+{
+    Val *new = [Val make:v.kind type:v.type]; new.to = v.to; new.op = v.op; new.name = v.name; new.limit = v.limit; new.bits = v.bits; for (Val *p in v.parts) { [new.parts addObject:[self shorter:p]]; }
+    if (v.kind != LoadVal) { return new; } if (v.type != UInt64Number || ![self isHalf:v.name]) { return new; }
+    new.type = UInt32Number; return [Val from:UInt32Number to:UInt64Number of:new];
+}
+- (void)values:(MutableArray<Val *> *)all { for (UInteger i = 0; i < all.count; i++) { Val *v = [self shorter:all[i]]; all[i] = v; } }
+- (void)typed:(MutableArray<Typed> *)all { for (UInteger i = 0; i < all.count; i++) { String *x = all[i].name; if ([self isHalf:x]) { all[i].type = [Halved of:all[i].type]; } } }
+- (void)change:(Fun *)f
+{
+    for (Param *p in f.params) { if (p.isPointer && [self isHalf:p.name]) { p.number = [Halved of:p.number]; } }
+    for (Buffer *b in f.buffers) { b.count = [self shorter:b.count]; if ([self isHalf:b.name]) { b.type = [Halved of:b.type]; } }
+    if (f.givesArray != NoNumber && [self isHalf:[Halved given]]) { f.givesArray = [Halved of:f.givesArray]; }
+    for (Fields *r in f.records) { for (UInteger i = 0; i < r.all.count; i++) { String *x = [r field:r.all[i].name]; if ([self isHalf:x]) { r.all[i].type = [Halved of:r.all[i].type]; } } }
+    MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
+    for (Code *c in each) {
+        [self values:c.values]; if (c.kept != nil) { [self typed:c.kept]; }
+        if ((c.kind == AllocCode || c.kind == GrowCode || c.kind == NameCode) && [self isHalf:c.name]) { c.type = [Halved of:c.type]; }
+        if (c.kind == StoreCode && c.type == UInt64Number && [self isHalf:c.name]) { Val *v = c.values[1]; c.values[1] = [Val from:UInt64Number to:UInt32Number of:v]; c.type = UInt32Number; }
+        if (c.kind != CallCode) { continue; }
+        Calling *k = c.call; [self typed:k.array]; for (UInteger i = 0; i < k.takes.count; i++) { String *x = k.takes[i].name; if ([self isHalf:x]) { k.takes[i].type = [Halved of:k.takes[i].type]; } }
+        for (Argument *a in k.args) { if (a.value) { a.value = [self shorter:a.value]; }  }
+    }
+}
+@end

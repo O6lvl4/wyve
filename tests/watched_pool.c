@@ -27,3 +27,7 @@ void wyve_watch_trim(char *p, uint64_t n, uint64_t up) { shut(p + n, p + up); }
 void wyve_watch_shut(char *from, char *to) { shut(from, to); }
 // A chunk that goes with its pool, whose first 32 bytes are about the chunk
 void wyve_watch_chunk(char *c, char *to) { shut(c + 32, to); }
+// A large array has a place of its own, outside of the chunks: 64 bytes about it, with how much of it was used in the fifth word, and then the array. Nobody has it now,
+void wyve_watch_idle(char *p) { shut(p + 64, p + 64 + ((uint64_t *)p)[4]); }
+// or it is for the next one
+void wyve_watch_place(char *p) { __asan_unpoison_memory_region(p, 64 + ((uint64_t *)p)[4]); }

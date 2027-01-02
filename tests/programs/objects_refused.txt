@@ -96,7 +96,6 @@ int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@"%d
 -- gives
 0
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 - (int)seven;
 @property (readonly) int total;
@@ -109,7 +108,6 @@ int main(void) { Node *n = [[Node alloc] init]; Log(@"%d", [n seven]); Log(@"%d"
 -- gives
 7
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 @property (readonly) int total;
 @property (strong) Node *left;
@@ -120,7 +118,6 @@ int main(void) { Node *n = [[Node alloc] init]; Log(@"before"); n.left.key = 3; 
 -- gives
 before
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == check 1 a.wyv
 @end
 @implementation Node

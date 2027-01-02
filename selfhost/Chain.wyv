@@ -49,6 +49,7 @@
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
 #import "passes/Sole.wyv"
+#import "passes/Spots.wyv"
 #import "passes/Surface.wyv"
 #import "passes/Tabled.wyv"
 #import "passes/Tasked.wyv"
@@ -71,6 +72,7 @@
     if ([pass hasSuffix:@"2"]) { return [Passes run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"addressed"]) { [Addressed run:p]; return YES; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
+    if ([pass isEqualToString:@"once"]) { [Twice once:p]; return YES; }
     if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
     if ([pass isEqualToString:@"apart"]) { [Apart run:p]; return YES; }
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
@@ -112,6 +114,7 @@
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
     if ([pass isEqualToString:@"sole"]) { [Sole run:p]; return YES; }
+    if ([pass isEqualToString:@"spots"]) { [Spots run:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
     if ([pass isEqualToString:@"tasked"]) { [Tasked run:p]; return YES; }
@@ -160,8 +163,10 @@
 + (void)allPassesOn:(Flat *)p
 {
     [Chain apart:p];
-    if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
-                      @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
+    if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+                      @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"once", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
+    // four whole programs are kept in here next to this one, and what comes after does not ask for them
+    @autoreleasepool {
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
     Flat *declared = [Copies program:p bodies:NO];
     if (![Chain row:@[@"without_dots", @"results", @"listed_results", @"aliased", @"handed", @"rowed", @"boxed"] on:p]) { return; }
@@ -173,7 +178,7 @@
                                @"gathered", @"lettered", @"without_dots", @"results", @"listed_results", @"aliased", @"handed"];
     if ([Copies hadBlocks:p]) {
         Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES];
-        BOOL ok = [Chain row:@[@"ends_on_the_way", @"called", @"nested", @"lending"] on:early];
+        BOOL ok = [Chain row:@[@"ends_on_the_way", @"called", @"nested", @"once", @"lending"] on:early];
         if (ok) { ok = [Chain row:words on:early]; }
         if (!ok) { p.mistakes = early.mistakes; return; }
         [Copies blocksOf:early into:p]; [Copies newOf:early before:before into:p];
@@ -184,6 +189,7 @@
     if (![Chain row:@[@"surfaced"] on:p]) { return; }
     // nobody asks after this how it was written, and that is another whole program
     p.written = nil;
+    }
     [Copies sortsInBlocks:p];
     [Left run:p];
     if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }

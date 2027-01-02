@@ -392,9 +392,11 @@
         // as in Objective-C, all labels but the first can be left out: `+ (int)from:(int)a :(int)b`
         if ([self is:@":"]) { continue; }
         if (![self isSomeWordOn:0]) { break; }
+        if ([self isWord:@"async"] && ![self is:@":" on:1]) { break; }
         selector = [selector stringByAppendingString:[self label]];
         if (![self is:@":"]) { [self expect:@":"]; }
     }
+    if ([self isWord:@"async"]) { [self skip:1]; s.isAsync = YES; }
     s.selector = selector;
     for (String *x in fixed) { [s.fixed addObject:x]; }
     if ([self hasTwice:names]) { [self wrong:@"duplicate parameter name" line:s.line]; }
@@ -869,7 +871,12 @@
             [self skip:1];
             return;
         }
-        [all.sigs addObject:[self sig:c]]; [self expect:@";"];
+        Sig *s = [self sig:c];
+        if (s.isAsync) {
+            if (c.isTask) { [self wrong:@"`@async` and `async` say the same: leave out the line with `@async`" line:s.line]; }
+            c.isTask = YES; [c.seen addObject:@"async"];
+        }
+        [all.sigs addObject:s]; [self expect:@";"];
     }
 }
 - (void)implementation:(Module *)m into:(Named *)all
@@ -1114,6 +1121,7 @@
         }
         Sig *s = [self sig:c];
         if (!s.isMethod) { [self unsupported:@"a `+` method in a protocol" line:s.line]; }
+        if (s.isAsync) { [self unsupported:@"an `async` method in a protocol" line:s.line]; }
         for (Sig *o in all.sigs) { if ([o.selector isEqualToString:s.selector]) { [self wrong:[String stringWithFormat:@"`- %@` is twice in the protocol `%@`", s.selector, all.name] line:s.line note:[Files otherAt:o.line]]; } }
         if (isOptional) { NamePair o = [NamePair new]; o.first = s.selector; o.line = s.line; [m.optional addObject:o]; }
         [all.sigs addObject:s]; [self expect:@";"];
