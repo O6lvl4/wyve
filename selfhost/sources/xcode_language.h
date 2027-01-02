@@ -80,6 +80,14 @@ BOOL LocationInRange(UInteger location, Range range);
 BOOL EqualRanges(Range one, Range other);
 Range UnionRange(Range one, Range other);
 Range IntersectionRange(Range one, Range other);
+// `Number<double>` is a number in an array, a dictionary or a task. Only an object can be there for clang, so `Double` is a type, and a protocol with a
+// `value` of that type as well, and `double` is read as `Double`. Its methods have names of their own, or `[r value]` of any `id` would mean all of them.
+typedef double Double;
+typedef float Float;
+typedef int Int;
+#define double Double
+#define float Float
+#define int Int
 typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex } Error;
 typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
@@ -111,8 +119,10 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define symbol(...) WYV_CONTRACT
 #define link(...) WYV_CONTRACT
 #define async WYV_CONTRACT
-// clang takes `await x` for `x`, and so may complain about its type
+#ifndef WYV_AWAIT_AFTER
+// clang takes `await x` for `x`, and so may complain about its type. With `[x await]` instead there is nothing to take away.
 #define await
+#endif
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -121,6 +131,37 @@ __attribute__((objc_root_class)) @interface Struct
 + (instancetype)alloc;
 + (instancetype)new;
 - (instancetype)init;
+@end
+#define WYV_NUMBER(T) \
+    @protocol T \
+    @property(getter=wyv_##T, setter=wyv_set##T:) T value; \
+    @end
+WYV_NUMBER(Double)
+WYV_NUMBER(Float)
+WYV_NUMBER(Int)
+WYV_NUMBER(Int64)
+WYV_NUMBER(UInt64)
+WYV_NUMBER(UInt32)
+WYV_NUMBER(Integer)
+WYV_NUMBER(UInteger)
+WYV_NUMBER(Byte)
+WYV_NUMBER(BOOL)
+WYV_NUMBER(Range)
+/// A number where an object is asked for: `Array<Number<double> *> *`. It lies there as the number alone, and `value` is that.
+@interface Number : Struct
+@end
+// what `@3` and `@(x)` are
+@interface NSNumber : Number <Int, Double, Float, UInteger, Integer, UInt64, Int64, UInt32, Byte, BOOL>
++ (NSNumber *)numberWithInt:(int)value;
++ (NSNumber *)numberWithUnsignedInt:(UInt32)value;
++ (NSNumber *)numberWithLong:(long)value;
++ (NSNumber *)numberWithUnsignedLong:(unsigned long)value;
++ (NSNumber *)numberWithLongLong:(long long)value;
++ (NSNumber *)numberWithUnsignedLongLong:(unsigned long long)value;
++ (NSNumber *)numberWithDouble:(double)value;
++ (NSNumber *)numberWithFloat:(float)value;
++ (NSNumber *)numberWithBool:(BOOL)value;
++ (NSNumber *)numberWithUnsignedChar:(Byte)value;
 @end
 /// The rounds of a loop, by several threads if it is long enough
 @interface Parallel : Struct
@@ -131,6 +172,10 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 /// What an `@async` method gives: `await` it
 @interface Async<T> : Struct
+#ifdef WYV_AWAIT_AFTER
+/// What the work gives, once it is done. Others go on meanwhile.
+- (T)await;
+#endif
 /// Others go on meanwhile
 + (void)sleepForTimeInterval:(double)seconds;
 @end
@@ -194,7 +239,9 @@ __attribute__((objc_root_class)) @interface Struct
 - (BOOL)writeToFile:(String *)path;
 - (BOOL)appendToFile:(String *)path;
 @end
-@interface NSConstantString : String { char *bytes; unsigned int count; }
+// what `@"…"` is
+@compatibility_alias NSString String;
+@interface NSConstantString : String { char *bytes; UInt32 count; }
 @end
 @interface CharacterSet : Struct
 + (CharacterSet *)whitespaceCharacterSet;
@@ -210,7 +257,8 @@ __attribute__((objc_root_class)) @interface Struct
 @interface Result<T> : Struct
 @property(readonly) BOOL ok;
 @property(readonly) Error error;
-@property(readonly) T value;
+// no property, as `Result<double>` has the `value` of `Double`
+- (T)value;
 + (Result<T> *)value:(T)value;
 + (Result<T> *)error:(Error)error;
 - (T)valueOr:(T)other;
@@ -475,7 +523,7 @@ typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } J
 @interface JSONError : Struct
 @property UInteger line;
 @property UInteger column;
-@property String *reason;
+@property(copy) String *reason;
 @end
 @interface JSON : Object
 @property JSONType type;
@@ -605,16 +653,9 @@ __attribute__((overloadable)) Int64 abs(Int64 x);
 #define M_SQRT1_2 0.707106781186547524401
 #define INT_MAX __INT_MAX__
 #define INT_MIN (-__INT_MAX__ - 1)
-#define INT32_MAX __INT_MAX__
-#define INT32_MIN (-__INT_MAX__ - 1)
-#define INT64_MAX __INT64_MAX__
-#define INT64_MIN (-__INT64_MAX__ - 1)
 #define IntegerMax __INT64_MAX__
 #define IntegerMin (-__INT64_MAX__ - 1)
-#define UINT64_MAX __UINT64_MAX__
 #define UIntegerMax __UINT64_MAX__
-#define UINT8_MAX 255
-#define UINT32_MAX 4294967295u
 #define UINT_MAX UINT32_MAX
 #define INFINITY __builtin_huge_valf()
 #define NAN __builtin_nanf("")

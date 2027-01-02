@@ -41,6 +41,87 @@ wrong: var int x = 3;
 wrong: int x = 3 as int;
 wrong: for x in 3 { }
 $ . ./f.sh; cp -R "$REPO/examples" "$REPO/tests" .; n=0; for f in examples/*.wyv tests/*.wyv $(find tests/import -name '*.wyv'); do n=$((n + 1)); wrong $f; done; [ $n -gt 80 ] || echo "$n files"
+== clang takes the types of `Array<Ball *> *`, `Number<double> *` and `Async<User *> *` as they are meant, and not only the syntax (#1134)
+>> right.m
+@interface Ball : Struct
+@property double speed;
+@property int hits;
++ (Ball *)ballWithX:(double)x speed:(double)s;
+@end
+@interface User : Object
+@property int id;
+@property (copy) String *name;
+@end
+@interface Network : Object
++ (Async<User *> *)userFor:(int)number;
++ (Async<Ball *> *)ballFor:(int)n;
++ (Async<Number<double> *> *)priceFor:(int)n;
++ (Async *)sleep:(double)s;
++ (Async<Result<double> *> *)later;
++ (Async<Result<String *> *> *)file;
++ (Result<double> *)parseDouble;
++ (Result<int> *)parseInt;
++ (Result<UInteger> *)find;
++ (Result<Byte> *)byte;
++ (Result<BOOL> *)yes;
++ (Result<Range> *)range;
++ (Result<String *> *)read;
++ (Result<Ball *> *)ball;
++ (Result<Array<Number<double> *> *> *)all;
+@end
+double sum(Array<Number<double> *> *xs, Array<Ball *> *balls, MutableArray<Number<int> *> *is)
+{
+    double y = xs[0].value * 2.0; Ball *b = balls[0]; b.speed = 5; balls[1].hits += 1; is[0].value = 3; is[1].value += 2; [is addObject:@3]; is[2] = @4;
+    Ball *c = [Ball ballWithX:3 speed:1]; y += balls.lastObject.speed + c.speed; y += sqrt(xs.firstObject.value);
+    return y;
+}
+double waits(Array<Async<Ball *> *> *ts)
+{
+    User *u = [[Network userFor:3] await]; Async<Ball *> *t = [Network ballFor:1]; [[Network sleep:1] await];
+    Result<double> *d = [[Network later] await]; Result<String *> *s = [[Network file] await];
+    return [t await].speed + u.id + [[Network priceFor:1] await].value + [ts[0] await].speed + u.name.length + d.value + s.value.length;
+}
+double results(void)
+{
+    Result<double> *d = [Network parseDouble]; if (d.error) { return 0; }
+    UInteger at = [Network find].value; int i = [Network parseInt].value; Byte b = [Network byte].value; BOOL y = [Network yes].value; Range r = [Network range].value; String *s = [Network read].value;
+    Ball *ball = [Network ball].value; return d.value * at + i + b + y + r.length + s.length + ball.speed + [Network all].value[0].value;
+}
+void dictionaries(MutableDictionary<String *, Number<int> *> *ages, Dictionary<Number<int> *, String *> *names, int n)
+{
+    ages[@"a"] = @5; int a = ages[@"a"].value; String *s = names[@(n)]; Log(@"%d %@", a, s);
+    Array<Number<int> *> *xs = @[@1, @2]; Array<String *> *ws = @[@"a", @"b"]; Log(@"%d %@", xs[0].value, ws[0]);
+}
+>> check.sh
+# all that clang says of a file, but for what Objective-C asks of properties and of a type without one above it. `-fobjc-arc` or nothing goes before the file.
+said() { clang -x objective-c -fblocks -Wall -Wextra -Wno-unused -Wno-unused-parameter -Wno-objc-root-class -Wno-objc-property-no-attribute -fobjc-runtime=macosx-10.15 -DWYV_AWAIT_AFTER -include h.h -fsyntax-only -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics "$@" 2>&1; }
+$ wyvec xcode "$REPO/examples/life.wyv" -o L.xcodeproj > /dev/null; sed 's/#error Nothing is wrong here//' L.xcodeproj/WyveLanguage.h > h.h; . ./check.sh; said right.m; said -fobjc-arc right.m
+> while IFS= read -r line; do { sed '/^double sum/,$d' right.m; echo "void f(Array<Number<double> *> *xs, Array<Ball *> *balls, Ball *b) { $line }"; } > wrong.m; said wrong.m | grep -qE 'incompatible|not found' && echo "no: $line" || echo "TAKEN: $line"; done << 'END'
+> int x = balls[0];
+> String *s = xs[0];
+> String *s = xs[0].value;
+> User *u = [Network userFor:3];
+> double d = [Network userFor:3].id;
+> double d = [Network parseDouble];
+> String *s = [Network parseDouble].value;
+> double d = [Network read].value;
+> b = [[Network userFor:3] await];
+> int i = [[Network sleep:1] await];
+> b = 3;
+> Array<Number<int> *> *is = xs;
+> END
+no: int x = balls[0];
+no: String *s = xs[0];
+no: String *s = xs[0].value;
+no: User *u = [Network userFor:3];
+no: double d = [Network userFor:3].id;
+no: double d = [Network parseDouble];
+no: String *s = [Network parseDouble].value;
+no: double d = [Network read].value;
+no: b = [[Network userFor:3] await];
+no: int i = [[Network sleep:1] await];
+no: b = 3;
+no: Array<Number<int> *> *is = xs;
 == the compiler's own texts have no words that it does not look for in them, and no method writes to `self` unseen
 $ cd "$REPO/selfhost/sources"; for f in *.wyv; do sed 's#//.*##' $f | grep -nwE 'instancetype|id|_{0,2}non[nN]ull|_{0,2}nullable|_Nonnull|_Nullable' | sed "s/^/$f: /"; done
 > # the bodies are cut out by the lines of their braces
