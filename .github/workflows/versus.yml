@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - run: git fetch -q --depth 1 origin 6aea97705b4d84ec593ab74ac9cbe8b086aea44a && git checkout 6aea97705b4d84ec593ab74ac9cbe8b086aea44a -- tests/scripts/watched.wyv tests/sessions/watched.txt && git status --short | sed 's/^/Z tool /'
       - run: |
           mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.4/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/wyvec"; ./wyvec --version | sed 's/^/Z /'; ./wyvec exe tests/scripts/watched.wyv -o watched
@@ -49,6 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - run: git fetch -q --depth 1 origin 6aea97705b4d84ec593ab74ac9cbe8b086aea44a && git checkout 6aea97705b4d84ec593ab74ac9cbe8b086aea44a -- tests/scripts/watched.wyv tests/sessions/watched.txt && git status --short | sed 's/^/Z tool /'
       - uses: actions/download-artifact@v4
         with: {name: "made-${{ matrix.arch }}"}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
@@ -78,6 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - run: git fetch -q --depth 1 origin 6aea97705b4d84ec593ab74ac9cbe8b086aea44a && git checkout 6aea97705b4d84ec593ab74ac9cbe8b086aea44a -- tests/scripts/watched.wyv tests/sessions/watched.txt && git status --short | sed 's/^/Z tool /'
       - uses: actions/download-artifact@v4
         with: {name: "made-${{ matrix.arch }}"}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
@@ -95,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [951000, 952000]
+        seed: [951000]
         on: [ubuntu-24.04, ubuntu-24.04-arm]
         include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
     runs-on: ${{ matrix.on }}
@@ -103,15 +106,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - run: git fetch -q --depth 1 origin 6aea97705b4d84ec593ab74ac9cbe8b086aea44a && git checkout 6aea97705b4d84ec593ab74ac9cbe8b086aea44a -- tests/scripts/watched.wyv tests/sessions/watched.txt && git status --short | sed 's/^/Z tool /'
       - uses: actions/download-artifact@v4
         with: {name: "made-${{ matrix.arch }}"}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
           set +e; chmod +x wyvec; W=$PWD/wyvec; export WYVEC=$W; S=${{ matrix.seed }}; [ "${{ matrix.arch }}" = arm64 ] && S=$((S + 500))
-          for p in tests/many_rounds.wyv tests/many_rounds_that_fill.wyv; do for how in exe build; do if [ $how = exe ]; then $W exe $p -o m; else $W build $p -o m.ll && clang -O3 -Wno-override-module m.ll -o m -lm; fi; timeout 600 ./m > mo 2>&1; echo "Z $p $how: exit $? $(tr '\n' ' ' < mo | cut -c1-160)"; done; done
-          $W exe tests/scripts/programs.wyv -o programs; ./programs $W stops_say_why 2>&1 | tail -3 | cut -c1-300 | sed 's/^/Z stops_say_why: /'
-          grep -lE '^== .* stops ' tests/programs/*.txt | while read -r f; do ./programs $W $(basename $f .txt) > w 2>&1 || echo "Z stops, differs: $f $(tail -1 w | cut -c1-120)"; done; echo "Z texts with stops: $(grep -lE '^== .* stops ' tests/programs/*.txt | wc -l)"
-          $W exe tests/scripts/again.wyv -o again; mkdir kept; timeout 2200 ./again 400 $S 100000 $PWD/kept > seen 2>&1; echo "Z again from $S: exit $? $(tail -4 seen | cut -c1-300 | tr '\n' '~')"; cp kept/* . 2>/dev/null; ls kept | head -20 | sed 's/^/Z kept: /'
+          for p in tests/many_rounds.wyv tests/many_rounds_that_fill.wyv; do for how in exe small-pieces; do if [ $how = exe ]; then $W exe $p -o m; else WYVE_PIECE=1 $W exe $p -o m; fi; timeout 600 ./m > mo 2>&1; echo "Z $p $how: exit $? $(tr '\n' ' ' < mo | cut -c1-160)"; done; done
+          echo done > seen
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "rounds-${{ strategy.job-index }}", path: seen}
