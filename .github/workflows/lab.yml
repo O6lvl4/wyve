@@ -6,28 +6,12 @@ permissions:
   contents: read
   actions: read
 jobs:
-  profile:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2], on: [ubuntu-26.04-arm, ubuntu-26.04]}}
+  logs:
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-26.04-arm, ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 90
-    env: {GH_TOKEN: '${{ github.token }}'}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: {repository: wyve-lang/wyve, path: wyve, ref: accf72a28fc47f9e0cc5c75c9533f6eb6d543d2b}
-      - uses: actions/checkout@v4
-        with: {repository: wyve-lang/wjq, path: wjq, ref: 1d15c49c61ab7be64de6106ba6b704282316e540}
-      - uses: actions/checkout@v4
-        with: {repository: CompilerBench/leaderboards, path: cb, ref: b2674cf9b592a9fdfea41ea862d2c897cf8f70ad}
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
-          V=$(clang -dumpversion | cut -d. -f1); [ -e "$(clang -print-file-name=libclang_rt.profile.a)" ] || (sudo apt-get -qq update; sudo apt-get -qq install -y libclang-rt-$V-dev llvm-$V) >/dev/null 2>&1
-          PD=/usr/lib/llvm-$V/bin/llvm-profdata; [ -x $PD ] || PD=$(command -v llvm-profdata); $PD --version | grep -i version
-          k=$(uname -m | sed s/aarch64/arm64/); mkdir -p old raw; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D old; (cd old; tar -xJf *.xz); A=$PWD; O=$A/$(find old -type f -name wyvec | head -1)
-          printf '%s\n' '#!/bin/sh' 'case " $* " in *" --version "*|*" -dumpmachine "*) exec clang "$@";; esac' 'exec clang "$@" $PGO' > cl.sh; chmod +x cl.sh
-          cd wyve; "$O" run selfhost/scripts/build.wyv --release -- "$O" $A/first || exit 1
-          b() { PGO="$2" WYVE_CLANG=$A/cl.sh WYVE_CACHE= $A/first run selfhost/scripts/build.wyv --release -- $A/first $A/$1 || exit 1; echo "row size $1 $(size $A/$1 | tail -1)"; }
-          b plain ''; b gen "-fprofile-generate=$A/raw"
-          set +e; export LLVM_PROFILE_FILE="$A/raw/t-%p.profraw" WYVE_CACHE=; L="$(ls examples/*.wyv; ls tests/*.wyv | awk 'NR%5==0')"; for f in $L; do $A/gen check $f; $A/gen build $f; done >/dev/null 2>&1; for f in $(echo "$L" | awk 'NR%6==0'); do $A/gen exe --quick $f -o /tmp/t; $A/gen exe $f -o /tmp/t; done >/dev/null 2>&1; unset LLVM_PROFILE_FILE; set -e; ls $A/raw | wc -l; for f in $(ls $A/raw/t-* | head -2); do $PD show $f 2>&1 | tail -4; $PD merge -o /tmp/one $f 2>&1 | grep -c overflow || true; done
-          $PD merge -o $A/p.profdata $A/raw/t-*.profraw 2> merge.txt || (sort merge.txt | uniq -c | tail -5; false) || exit 1; b used "-fprofile-use=$A/p.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date"
-          cd $A; printf 'int main(void)\n{\n    Log(@"hello");\n    return 0;\n}\n' > hello.wyv; python3 pgo/lin.py
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          clang -O3 -march=native -ffp-contract=off l256.c -o l -lm; ./l | tail -10; clang -O3 -mcpu=neoverse-n2 -ffp-contract=off l256.c -o l2 -lm 2>/dev/null && { echo "row for n2"; ./l2 | tail -10; }; true
