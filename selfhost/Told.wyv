@@ -53,6 +53,15 @@
 @property (copy) String *failedBy;
 - (instancetype)init;
 @end
+/// What is there once for the whole program because some method asked for it
+@interface ToldAdded : Object
+/// What was added, in its order: what it is, its name, and what else is needed to add it again
+@property (strong) MutableArray<Four> *all;
+@property (strong) MutableArray<String *> *sorts;
+/// The parts of the library that were asked for
+@property (copy) String *library;
+- (instancetype)init;
+@end
 @interface ToldObjects : Object
 /// Does anybody ask for a place, or put something in order? Then the types get methods for that
 @property BOOL asksPlaces;
@@ -80,6 +89,9 @@
 @implementation ToldChanging
 - (instancetype)init { self.found = [MutableArray array]; self.foundAt = [MutableArray array]; self.failedBy = @""; return self; }
 @end
+@implementation ToldAdded
+- (instancetype)init { self.all = [MutableArray array]; self.sorts = [MutableArray array]; self.library = @""; return self; }
+@end
 @implementation ToldObjects
 - (instancetype)init
 {
@@ -97,6 +109,8 @@
 @property UInteger atObjects;
 @property (strong) MutableArray<ToldChanging *> *changings;
 @property UInteger atChangings;
+@property (strong) MutableArray<ToldAdded *> *added;
+@property UInteger atAdded;
 /// What is so of a method by what is written in it: the pass, what it is, and the method. See `fact:of:sig:is:` of `Flat`
 @property (strong) MutableSet<String *> *facts;
 /// The same for what is a name, and not only so or not
@@ -122,6 +136,7 @@
 - (ToldTexts *)next;
 - (ToldObjects *)nextObjects;
 - (ToldChanging *)nextChanging;
+- (ToldAdded *)nextAdded;
 - (String *)mark:(String *)what of:(String *)name sig:(Sig *)s;
 - (void)method:(String *)key says:(String *)what;
 /// All that the method said, in its order
@@ -131,7 +146,7 @@
 @end
 @implementation Told
 - (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableArray array]; self.why = @"";
-    self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
+    self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
 }
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
 - (void)method:(String *)key was:(BOOL)was is:(BOOL)is in:(String *)what { if (was != is && !self.isOther) { self.isOther = YES; self.why = [String stringWithFormat:@"%@ of %@", what, key]; } }
@@ -151,6 +166,11 @@
     if (!self.isRead) { ToldChanging *new = [[ToldChanging alloc] init]; [self.changings addObject:new]; return new; }
     ToldChanging *t = self.changings[self.atChangings]; self.atChangings += 1; return t;
 }
+- (ToldAdded *)nextAdded
+{
+    if (!self.isRead) { ToldAdded *new = [[ToldAdded alloc] init]; [self.added addObject:new]; return new; }
+    ToldAdded *t = self.added[self.atAdded]; self.atAdded += 1; return t;
+}
 - (String *)mark:(String *)what of:(String *)name sig:(Sig *)s { return [String stringWithFormat:@"%zu %@ %@ %@%@", self.pass, what, name, s.isMethod ? @"-" : @"+", s.selector]; }
 - (void)method:(String *)key says:(String *)what { [self.said addObject:(NamePair){.first = key, .second = what}]; }
 - (String *)saidBy:(String *)key
@@ -159,5 +179,5 @@
     for (NamePair s in self.said) { if ([s.first isEqualToString:key]) { [all appendString:s.second]; [all appendString:@"\n"]; } }
     return [all copy];
 }
-- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.facts = self.facts; t.words = self.words; return t; }
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.words = self.words; return t; }
 @end
