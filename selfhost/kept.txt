@@ -613,10 +613,7 @@ error: a dictionary is written `MutableDictionary<int> *`
 error: `a` is already defined
   --> @/a.wyv:4
 //////// small.txt 209 too long
-//////// small.txt 210 3
-unsupported: another string for `s` from inside this @autoreleasepool
-  --> @/a.wyv:1
-note: what it is given here could be gone when the pool closes
+//////// small.txt 210 0
 //////// small.txt 211 0
 2
 //////// small.txt 212 0
@@ -1734,8 +1731,7 @@ error: no kernel or function `stop` in @interface P
 error: cannot write through `const` pointer `x`
   --> @/a.wyv:13
 //////// small.txt 626 1
-error: what a pool holds is gone when it closes: make outside it the string that is to be returned
-  --> @/a.wyv:7
+wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 627 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 628 1
@@ -12626,9 +12622,7 @@ error: `Sq` declares no `- setFly:`
 //////// aimed-heap.txt 83 0
 4 4
 //////// aimed-heap.txt 84 0
-//////// aimed-heap.txt 85 3
-unsupported: returning anything but a number or an object from an `@autoreleasepool`, in a program with objects,
-  --> @/a.wyv:73
+//////// aimed-heap.txt 85 0
 //////// aimed-heap.txt 86 0
 //////// aimed-heap.txt 87 0
 //////// aimed-heap.txt 88 0
@@ -12674,8 +12668,8 @@ unsupported: more than 4096 bytes in an object: `A` has 4168
 //////// aimed-heap.txt 106 0
 3
 //////// aimed-heap.txt 107 3
-unsupported: returning anything but a number or an object from an `@autoreleasepool`, in a program with objects,
-  --> @/a.wyv:5
+unsupported: showing a `A` with `%@` where a `description`, or what it calls, has an `@autoreleasepool`
+  --> @/a.wyv:7
 //////// aimed-heap.txt 108 3
 unsupported: return type `Async` is not implemented yet
   --> @/a.wyv:6
