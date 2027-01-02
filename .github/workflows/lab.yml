@@ -14,5 +14,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
-          if [ $(uname -m) = aarch64 ]; then cs="neoverse-n2 neoverse-v2"; k=arm; f=-mcpu; else cs="x86-64-v3 x86-64-v4"; k=x86; f=-march; grep -q avx512f /proc/cpuinfo || cs=x86-64-v3; fi
-          for c in $cs; do for v in a b; do clang -O3 $f=$c -Wno-override-module -c $k-$c-$v.ll -o $v.o; done; clang -O3 $f=native -ffp-contract=off m.c a.o b.o -o m -lm; for i in 1 2; do echo "for $c"; ./m; done; done
+          if [ $(uname -m) = aarch64 ]; then f=-mcpu; else f=-march; fi; clang -O3 $f=native -ffp-contract=off p.c -o p -lm; for i in 1 2 3; do ./p; done
