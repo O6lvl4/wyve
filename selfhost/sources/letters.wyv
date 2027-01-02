@@ -8,6 +8,14 @@
 + (Wyve$UInteger)codeIn:(Wyve$String *)s at:(Wyve$UInteger)i;
 + (Wyve$UInteger)kindOf:(Wyve$UInteger)c;
 + (Wyve$UInteger)after:(Wyve$UInteger)state comes:(Wyve$UInteger)is;
++ (BOOL)isSimple:(Wyve$UInteger)c;
++ (Wyve$UInteger)stepOf:(Wyve$String *)s at:(Wyve$UInteger)i state:(Wyve$UInteger)state;
++ (Wyve$UInteger)endIn:(Wyve$String *)s after:(Wyve$UInteger)many;
++ (BOOL)isEnd:(Wyve$UInteger)at in:(Wyve$String *)s;
++ (Wyve$UInteger)startIn:(Wyve$String *)s before:(Wyve$UInteger)end;
++ (BOOL)isPlainIn:(Wyve$String *)s at:(Wyve$UInteger)i;
++ (BOOL)isSimpleIn:(Wyve$String *)s at:(Wyve$UInteger)i;
++ (Wyve$UInteger)startIn:(Wyve$String *)s ofLast:(Wyve$UInteger)many;
 @end
 @implementation Wyve$Letters
 // Only ASCII, and no carriage return: then each byte is a letter
@@ -77,6 +85,124 @@
     if (is == 10 && !(was == 10 && (state & 512) != 0)) { next |= 512; }
     return stays ? next | 1024 : next;
 }
+// Is this of the code points from 0x3000 to 0x9FFF one without any kind, which needs no look into the table to tell? So are kana and kanji, but for the marks
+// of voice.
++ (BOOL)isSimple:(Wyve$UInteger)c { return c >= 0x3400 || (c < 0x3100 && c != 0x3099 && c != 0x309A && c != 0x303D && (c < 0x302A || c > 0x3030)); }
+// `after:comes:` with the code point at `i`, and 2048 for each byte that it has
++ (Wyve$UInteger)stepOf:(Wyve$String *)s at:(Wyve$UInteger)i state:(Wyve$UInteger)state
+{
+    Wyve$UInteger b = (Wyve$UInteger)s[i];
+    if (b < 128) { return [Wyve$Letters after:state comes:b >= 32 && b != 127 ? 0 : b == 10 ? 12 : b == 13 ? 13 : 1] + 2048; }
+    return [Wyve$Letters after:state comes:[Wyve$Letters kindOf:[Wyve$Letters codeIn:s at:i]]] + (b < 224 ? 4096 : b < 240 ? 6144 : 8192);
+}
+// How many bytes the first `many` letters have, or all of them if there are not that many
++ (Wyve$UInteger)endIn:(Wyve$String *)s after:(Wyve$UInteger)many
+{
+    Wyve$UInteger n = s.length;
+    Wyve$UInteger i = 0;
+    Wyve$UInteger left = many;
+    Wyve$UInteger state = 1;
+    while (i < n) {
+        // after one without any kind, ASCII is a letter of its own
+        if ((state & 31) < 2) {
+            while (left > 0 && i < n && s[i] >= 32 && s[i] < 127) {
+                i += 1;
+                left -= 1;
+                state = 0;
+            }
+            while (left > 0 && i + 2 < n && s[i] >= 0xE3 && s[i] <= 0xE9) {
+                if (![Wyve$Letters isSimple:(Wyve$UInteger)(s[i] & 15) << 12 | (Wyve$UInteger)(s[i + 1] & 63) << 6 | (Wyve$UInteger)(s[i + 2] & 63)]) { break; }
+                i += 3;
+                left -= 1;
+                state = 0;
+            }
+            if (i >= n) { return n; }
+        }
+        Wyve$UInteger step = [Wyve$Letters stepOf:s at:i state:state];
+        if ((step & 1024) == 0) {
+            if (left == 0) { return i; }
+            left -= 1;
+        }
+        state = step & 1023;
+        i += step >> 11;
+    }
+    return n;
+}
+// Where the code point starts that ends before `end`, which is not 0
++ (Wyve$UInteger)startIn:(Wyve$String *)s before:(Wyve$UInteger)end
+{
+    Wyve$UInteger i = end - 1;
+    while (i > 0 && end - i < 4 && s[i] >= 128 && s[i] < 192) { i -= 1; }
+    return i;
+}
++ (BOOL)isPlainIn:(Wyve$String *)s at:(Wyve$UInteger)i
+{
+    if (s[i] < 128) { return s[i] >= 32 && s[i] != 127; }
+    return [Wyve$Letters kindOf:[Wyve$Letters codeIn:s at:i]] == 0;
+}
+// Do three bytes at `i` make one of those?
++ (BOOL)isSimpleIn:(Wyve$String *)s at:(Wyve$UInteger)i
+{
+    if (s[i] < 0xE3 || s[i] > 0xE9) { return NO; }
+    return [Wyve$Letters isSimple:(Wyve$UInteger)(s[i] & 15) << 12 | (Wyve$UInteger)(s[i + 1] & 63) << 6 | (Wyve$UInteger)(s[i + 2] & 63)];
+}
+// Where the last `many` letters start, or 0 if there are not that many. It looks at these, and not at what is before them: between two code points without any
+// kind a letter ends whatever came before, and from one such place to the next they are counted forwards.
++ (Wyve$UInteger)startIn:(Wyve$String *)s ofLast:(Wyve$UInteger)many
+{
+    Wyve$UInteger left = many;
+    Wyve$UInteger end = s.length;
+    while (left > 0 && end > 0) {
+        while (left > 0 && end > 1 && s[end - 1] >= 32 && s[end - 1] < 127 && s[end - 2] >= 32 && s[end - 2] < 127) {
+            end -= 1;
+            left -= 1;
+        }
+        // kana and kanji behind one another
+        BOOL simple = end >= 6 && [Wyve$Letters isSimpleIn:s at:end - 3];
+        while (left > 0 && simple && end >= 6) {
+            simple = [Wyve$Letters isSimpleIn:s at:end - 6];
+            if (simple) {
+                end -= 3;
+                left -= 1;
+            }
+        }
+        if (left == 0) { return end; }
+        Wyve$UInteger from = [Wyve$Letters startIn:s before:end];
+        BOOL plain = [Wyve$Letters isPlainIn:s at:from];
+        BOOL sure = NO;
+        while (from > 0 && !sure) {
+            Wyve$UInteger before = [Wyve$Letters startIn:s before:from];
+            BOOL was = [Wyve$Letters isPlainIn:s at:before];
+            if (plain && was) { sure = YES; } else {
+                from = before;
+                plain = was;
+            }
+        }
+        Wyve$String *part = [[s substringToIndex:end] substringFromIndex:from];
+        Wyve$UInteger here = [Wyve$Letters count:part];
+        if (here > left) { return from + [Wyve$Letters endIn:part after:here - left]; }
+        left -= here;
+        end = from;
+    }
+    return end;
+}
+// Does a letter end before the byte `at`?
++ (BOOL)isEnd:(Wyve$UInteger)at in:(Wyve$String *)s
+{
+    Wyve$UInteger n = s.length;
+    if (at == 0 || at >= n) { return at == 0 || at == n; }
+    // between two of ASCII there is always one, but for `\r\n`
+    if (s[at - 1] < 128 && s[at] < 128) { return !(s[at - 1] == 13 && s[at] == 10); }
+    Wyve$UInteger i = 0;
+    Wyve$UInteger state = 1;
+    while (i < n) {
+        Wyve$UInteger step = [Wyve$Letters stepOf:s at:i state:state];
+        if (i >= at) { return i == at && (step & 1024) == 0; }
+        state = step & 1023;
+        i += step >> 11;
+    }
+    return NO;
+}
 + (Wyve$UInteger)count:(Wyve$String *)s
 {
     Wyve$UInteger n = s.length;
@@ -104,8 +230,7 @@
                 i += 1;
             }
             while (i + 2 < n && s[i] >= 0xE3 && s[i] <= 0xE9) {
-                Wyve$UInteger c = (Wyve$UInteger)(s[i] & 15) << 12 | (Wyve$UInteger)(s[i + 1] & 63) << 6 | (Wyve$UInteger)(s[i + 2] & 63);
-                if (c < 0x3400 && (c >= 0x3100 || c == 0x3099 || c == 0x309A || c == 0x303D || (c >= 0x302A && c <= 0x3030))) { break; }
+                if (![Wyve$Letters isSimple:(Wyve$UInteger)(s[i] & 15) << 12 | (Wyve$UInteger)(s[i + 1] & 63) << 6 | (Wyve$UInteger)(s[i + 2] & 63)]) { break; }
                 many += 1;
                 i += 3;
             }
