@@ -1,0 +1,190 @@
+# strings that leave a pool: made in an @autoreleasepool, and given to a variable from outside or returned. What these give is what Apple's clang gives with ARC
+== run 0 grow.wyv
+int main(void)
+{
+    String *s = @"a"; for (int i = 0; i < 3; i++) { @autoreleasepool { s = [s stringByAppendingString:@"b"]; } } Log(@"%@", s);
+    return 0;
+}
+-- gives
+abbb
+== run 0 part.wyv
+int main(void)
+{
+    String *s = @"abcdef"; while (s.length > 2) { @autoreleasepool { s = [s substringFromIndex:1]; } } Log(@"%@", s);
+    return 0;
+}
+-- gives
+ef
+== run 0 old.wyv
+int main(void)
+{
+    String *s = @"x"; String *t = s; for (int i = 0; i < 3; i++) { t = s; @autoreleasepool { s = [s stringByAppendingString:@"y"]; } Log(@"%@ %@", t, s); }
+    return 0;
+}
+-- gives
+x xy
+xy xyy
+xyy xyyy
+== run 0 oldin.wyv
+int main(void)
+{
+    String *s = @"x"; for (int i = 0; i < 3; i++) { @autoreleasepool { String *t = s; s = [s stringByAppendingString:@"y"]; Log(@"%@ %@", t, s); } }
+    return 0;
+}
+-- gives
+x xy
+xy xyy
+xyy xyyy
+== run 0 two.wyv
+int main(void)
+{
+    String *a = @"1"; String *b = @"2"; for (int i = 0; i < 5; i++) { @autoreleasepool { String *c = [a stringByAppendingString:b]; a = b; b = c; } } Log(@"%@ %@", a, b);
+    return 0;
+}
+-- gives
+21212212 1221221212212
+== run 0 kept.wyv
+int main(void)
+{
+    MutableArray<String *> *all = [MutableArray array]; String *s = @""; for (int i = 0; i < 4; i++) { @autoreleasepool { s = [s stringByAppendingString:@"z"]; } [all addObject:s]; } Log(@"%@", [all componentsJoinedByString:@","]);
+    return 0;
+}
+-- gives
+z,zz,zzz,zzzz
+== run 0 brk.wyv
+int main(void)
+{
+    String *s = @"q"; for (int i = 0; i < 9; i++) { @autoreleasepool { if (i == 4) { break; } if (i == 1) { continue; } s = [s stringByAppendingString:@"k"]; } } Log(@"%@", s);
+    return 0;
+}
+-- gives
+qkkk
+== run 0 deep.wyv
+int main(void)
+{
+    String *s = @""; @autoreleasepool { String *u = @"u"; @autoreleasepool { u = [u stringByAppendingString:@"v"]; s = [u stringByAppendingString:@"w"]; } s = [s stringByAppendingString:u]; } Log(@"%@", s);
+    return 0;
+}
+-- gives
+uvwuv
+== run 0 lit.wyv
+int main(void)
+{
+    String *s = @"one"; for (int i = 0; i < 3; i++) { @autoreleasepool { s = i == 1 ? @"two" : @"three"; } Log(@"%@ %zu", s, s.length); }
+    return 0;
+}
+-- gives
+three 5
+two 3
+three 5
+== run 0 self.wyv
+int main(void)
+{
+    String *s = @"abc"; for (int i = 0; i < 3; i++) { @autoreleasepool { s = s; s = [s stringByAppendingString:s]; } } Log(@"%zu", s.length);
+    return 0;
+}
+-- gives
+24
+== run 0 fmt.wyv
+int main(void)
+{
+    String *s = @""; for (int i = 0; i < 4; i++) { @autoreleasepool { s = [String stringWithFormat:@"%@%d;", s, i]; } } Log(@"%@ %d", s, [s isEqualToString:@"0;1;2;3;"]);
+    return 0;
+}
+-- gives
+0;1;2;3; 1
+== run 0 use.wyv
+int main(void)
+{
+    String *s = @"k"; MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; for (int i = 0; i < 3; i++) { @autoreleasepool { s = [s stringByAppendingString:@"k"]; d[s] = @"v"; } } Log(@"%zu %@ %@ %c", d.count, d[@"kkk"], s.uppercaseString, [s characterAtIndex:1]);
+    return 0;
+}
+-- gives
+3 v KKKK k
+== run 0 blank.wyv
+int main(void)
+{
+    String *s = @"a"; @autoreleasepool { s = @""; } Log(@"[%@]", s); @autoreleasepool { s = [s stringByAppendingString:@"b"]; } Log(@"[%@]", s);
+    return 0;
+}
+-- gives
+[]
+[b]
+== run 0 obj.wyv
+@interface W : Object
+@property (copy) String *name;
+@end
+@implementation W
+@end
+int main(void)
+{
+    W *w = [[W alloc] init]; String *s = @"a"; for (int i = 0; i < 3; i++) { @autoreleasepool { w.name = s; s = [w.name stringByAppendingString:@"b"]; } } Log(@"%@ %@", s, w.name);
+    return 0;
+}
+-- gives
+abbb abb
+== run 0 rfirst.wyv
+@interface T
++ (String *)f:(int)n of:(String *)a;
+@end
+@implementation T
++ (String *)f:(int)n of:(String *)a { for (int i = 0; i < 9; i++) { @autoreleasepool { String *t = [String stringWithFormat:@"%d!", i]; if (i == n) { return t; } } } return @"none"; }
+@end
+int main(void)
+{
+    { String *r = [T f:3 of:@"abcd"]; String *q = [T f:3 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:20 of:@"abcd"]; String *q = [T f:20 of:r]; Log(@"%@ %@", r, q); }
+    return 0;
+}
+-- gives
+3! 3!
+none none
+== run 0 rdeep.wyv
+@interface T
++ (String *)f:(int)n of:(String *)a;
+@end
+@implementation T
++ (String *)f:(int)n of:(String *)a { String *s = @"m"; @autoreleasepool { @autoreleasepool { s = [s stringByAppendingString:@"n"]; if (n == 1) { return [s stringByAppendingString:@"1"]; } } if (n == 2) { return s; } } return [s stringByAppendingString:@"o"]; }
+@end
+int main(void)
+{
+    { String *r = [T f:1 of:@"abcd"]; String *q = [T f:1 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:2 of:@"abcd"]; String *q = [T f:2 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:3 of:@"abcd"]; String *q = [T f:3 of:r]; Log(@"%@ %@", r, q); }
+    return 0;
+}
+-- gives
+mn1 mn1
+mn mn
+mno mno
+== run 0 rlit.wyv
+@interface T
++ (String *)f:(int)n of:(String *)a;
+@end
+@implementation T
++ (String *)f:(int)n of:(String *)a { @autoreleasepool { if (n == 1) { return @"one"; } if (n == 2) { return a; } String *t = a; if (n == 3) { return t; } return n == 4 ? [a uppercaseString] : a; } }
+@end
+int main(void)
+{
+    { String *r = [T f:1 of:@"abcd"]; String *q = [T f:1 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:2 of:@"abcd"]; String *q = [T f:2 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:3 of:@"abcd"]; String *q = [T f:3 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:4 of:@"abcd"]; String *q = [T f:4 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:5 of:@"abcd"]; String *q = [T f:5 of:r]; Log(@"%@ %@", r, q); }
+    return 0;
+}
+-- gives
+one one
+abcd abcd
+abcd abcd
+ABCD ABCD
+abcd abcd
+== run 0 rwhile.wyv
+@interface T
++ (String *)f:(int)n of:(String *)a;
+@end
+@implementation T
++ (String *)f:(int)n of:(String *)a { int k = 0; while (YES) { @autoreleasepool { k += 1; String *t = [a substringFromIndex:(UInteger)(k % 3)]; if (k > n) { return [t stringByAppendingString:t]; } } } }
+@end
+int main(void)
+{
+    { String *r = [T f:1 of:@"abcd"]; String *q = [T f:1 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:2 of:@"abcd"]; String *q = [T f:2 of:r]; Log(@"%@ %@", r, q); } { String *r = [T f:3 of:@"abcd"]; String *q = [T f:3 of:r]; Log(@"%@ %@", r, q); }
+    return 0;
+}
+-- gives
+cdcd cdcd
+abcdabcd abcdabcdabcdabcd
+bcdbcd cdbcdcdbcd

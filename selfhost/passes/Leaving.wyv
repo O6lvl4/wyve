@@ -119,9 +119,9 @@
         for (Method *m in i.methods) {
             BOOL gives = m.sig.gift == StringGiven && [Leaving returns:m.body inside:NO];
             // the second time only the bodies of blocks are new
-            if (gives) { if (m.body[0].kind == GrowingStmt && [m.body[0].name isEqualToString:@".left"]) { gives = NO; } }
+            if (gives) { if (m.body[0].kind == GrowingStmt && [m.body[0].name isEqualToString:@"given$out"]) { gives = NO; } }
             if (!gives && ![Leaving any:m.body]) { continue; }
-            Leaving *l = [[Leaving alloc] init]; MutableArray<Stmt *> *made = [MutableArray array]; l.gives = gives; l.last = @".left"; [l statements:m.body out:made];
+            Leaving *l = [[Leaving alloc] init]; MutableArray<Stmt *> *made = [MutableArray array]; l.gives = gives; l.last = @"given$out"; [l statements:m.body out:made];
             m.body = [MutableArray array]; UInteger line = m.sig.line;
             if (l.isUsed) { [m.body addObject:[Stmt make:GrowingStmt type:@"$letters" name:l.last of:[Expr make:IntExpr number:16] line:line]]; }
             [m.body addObjectsFromArray:made];
