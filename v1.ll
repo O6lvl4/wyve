@@ -1592,7 +1592,7 @@ define weak_odr hidden double @WyveD$Math_plainPow_to_less_(double %x, double %y
   %.b0.1 = bitcast double %.r0.0 to i64
   %.s0.1 = add i64 %.b0.1, 0
   %.r0.1 = add i64 %.s0.1, 0
-  %.r0.2 = and i64 %.r0.1, 9223372036854775807
+  %.r0.2 = add i64 %.r0.1, 0
   %.o0.3 = icmp slt i64 %.r0.2, 0
   br i1 %.o0.3, label %.trap, label %.go0.3
 .go0.3:
@@ -1617,9 +1617,7 @@ define weak_odr hidden double @WyveD$Math_plainPow_to_less_(double %x, double %y
 .L3:
   %.r3.0 = load i64, ptr %.s.long.b
   %.r3.1 = ashr i64 %.r3.0, 52
-  %zz.a = add i64 %.r3.1, 4843621399236968448
-  %zz.b = bitcast i64 %zz.a to double
-  %.r3.2 = fsub double %zz.b, 6755399441055744.0
+  %.r3.2 = sitofp i64 %.r3.1 to double
   %.r3.3 = load double, ptr %.s.double.few
   %.r3.4 = fsub double %.r3.2, %.r3.3
   store double %.r3.4, ptr %.s.double.k

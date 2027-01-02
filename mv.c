@@ -35,4 +35,4 @@ static uint64_t r=88172645463325252ull;static double rnd(){r^=r<<13;r^=r>>7;r^=r
 static double x[N],y[N];volatile double sink;
 int main(void){double b[5]={1e30,1e30,1e30,1e30,1e30};typedef double(*G)(const double*restrict,const double*restrict,size_t);G g[5]={LA_all_1pow_and_count_,LB_all_1pow_and_count_,LC_all_1pow_and_count_,LD_all_1pow_and_count_,LE_all_1pow_and_count_};
 for(int q=0;q<60;q++){for(int i=0;i<N;i++){x[i]=rnd()*9+0.1;y[i]=rnd()*12-6;}for(int i=0;i<5;i++){double t=now();for(int k=0;k<20;k++){sink=g[i](x,y,N);__asm__ volatile("":::"memory");}t=(now()-t)/N/20;if(t<b[i])b[i]=t;}}
-printf("row pow: after %.3f before %.3f c %.3f bits %.3f inplace %.3f\n",b[0]/b[2],b[1]/b[2],b[2],b[3]/b[2],b[4]/b[2]);}
+printf("row pow: after %.3f before %.3f c %.3f nomask %.3f inplace %.3f\n",b[0]/b[2],b[1]/b[2],b[2],b[3]/b[2],b[4]/b[2]);}
