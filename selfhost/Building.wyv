@@ -170,7 +170,6 @@
     if (!o.program.narrow) { return YES; }
     Halved *h = [[Halved alloc] init]; [h look:l]; for (Callable *c in l.all) { if (c.made) { [Wide run:c.made]; c.gives = [Wide of:c.gives]; } }
     [h run:l]; b.why = [Halved differs:l]; return b.why.length == 0;
-    return YES;
 }
 + (Building *)finished:(Overall *)o
 {
