@@ -1,0 +1,155 @@
+// Makes a program that goes wrong small: takes lines out as long as it goes wrong in the same way.
+//
+//     WYVEC=build/wyvec wyvec run tests/scripts/small.wyv -- PROGRAM.wyv SMALL.wyv [MINUTES]
+//
+// "In the same way": it is built, ends with the same status, and says the same first thing of what the watch over memory, a stop or `again.wyv` say, but for its numbers.
+// Most of what it tries does not build, which takes no time. What is tried runs with a limit for its memory and its seconds. The names that `watched.wyv` needs are those of
+// the environment, as for any other program.
+
+#import "Rival.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+#import "../../selfhost/scripts/Shell.wyv"
+
+/// As many are tried side by side
+const UInteger width = 3;
+
+@interface Smaller : Object
+@property (strong) MutableArray<String *> *lines;
+/// The folder for what is tried, and where the smallest goes
+@property (copy) String *folder;
+@property (copy) String *to;
+/// How it goes wrong
+@property (copy) String *way;
+@property UInteger tried;
+@property double until;
+- (instancetype)init;
+/// How each of these programs goes wrong, or `@""`
+- (Array<String *> *)ways:(Array<String *> *)texts;
+/// Without the lines from `from` on and before `to`; and without `also`, if that is a line
+- (String *)without:(UInteger)from to:(UInteger)to also:(UInteger)also;
+/// The line in which the `{` at the end of line `i` is closed, or 0
+- (UInteger)closes:(UInteger)i;
+/// Takes the first of these that still goes wrong. Which it was, or -1
+- (Integer)take:(Array<String *> *)texts;
+/// Each part of so many lines
+- (BOOL)parts:(UInteger)size;
+/// Each pair of braces with what is in it, and then only the two lines with the braces
+- (BOOL)braces;
+/// Each method, where it is declared and where it is written: neither goes without the other
+- (BOOL)methods;
+- (String *)withoutMethod:(UInteger)declared;
+- (BOOL)isLate;
+@end
+@implementation Smaller
+- (instancetype)init { self.lines = [MutableArray array]; self.folder = @""; self.to = @""; self.way = @""; return self; }
+- (BOOL)isLate { return [[Date date] timeIntervalSince1970] > self.until; }
+- (Array<String *> *)ways:(Array<String *> *)texts
+{
+    MutableArray<String *> *ways = [MutableArray array]; String *at = [Shell quoted:self.folder]; MutableString *all = [MutableString string]; self.tried += texts.count;
+    for (UInteger i = 0; i < texts.count; i++) {
+        [Shell run:[String stringWithFormat:@"rm -f %@/t%zu %@/w%zu", at, i, at, i]]; if (![texts[i] writeToFile:[String stringWithFormat:@"%@/t%zu.wyv", self.folder, i]]) { continue; }
+        // `guard.sh` leaves out what a program says of its mistakes, so that goes to a file before
+        [all appendFormat:@"( cd %@ && %@ exe t%zu.wyv -o t%zu >/dev/null 2>&1 && { printf '#!/bin/sh\\nexec ./t%zu 2>e%zu\\n' >r%zu; chmod +x r%zu; ", at, [Rival wyvec], i, i, i, i, i, i];
+        [all appendFormat:@"sh guard.sh 4000 30 ./r%zu >o%zu 2>/dev/null; s=$?; [ $s = 0 ] || [ $s = 99 ] || echo \"$s $(cat e%zu o%zu | grep -m1 -oE ", i, i, i, i];
+        [all appendFormat:@"'AddressSanitizer: [a-z-]+|watched [a-z]+: [a-z ]+|the program was stopped: [a-z ]+|says something else')\" >w%zu; } ) & ", i];
+    }
+    [Shell run:[[all copy] stringByAppendingString:@"wait"]];
+    for (UInteger i = 0; i < texts.count; i++) { [ways addObject:[[Programs read:[String stringWithFormat:@"%@/w%zu", self.folder, i]] stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]]; }
+    return ways;
+}
+- (String *)without:(UInteger)from to:(UInteger)to also:(UInteger)also
+{
+    MutableString *s = [MutableString string];
+    for (UInteger i = 0; i < self.lines.count; i++) { if ((i >= from && i < to) || i == also) { continue; } [s appendString:self.lines[i]]; [s appendString:@"\n"]; }
+    return [s copy];
+}
+- (UInteger)closes:(UInteger)i
+{
+    Integer deep = 0;
+    for (UInteger k = i; k < self.lines.count; k++) {
+        String *l = self.lines[k]; for (UInteger c = 0; c < l.length; c++) { if (l[c] == '{') { deep += 1; } else if (l[c] == '}') { deep -= 1; } }
+        if (deep <= 0) { return k > i ? k : 0; }
+    }
+    return 0;
+}
+- (Integer)take:(Array<String *> *)texts
+{
+    Array<String *> *ways = [self ways:texts];
+    for (UInteger i = 0; i < ways.count; i++) {
+        if (![ways[i] isEqualToString:self.way]) { continue; }
+        String *text = texts[i]; [self.lines removeAllObjects]; for (String *l in [text componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [self.lines addObject:l]; } }
+        if (![text writeToFile:self.to]) { Log(@"%@ cannot be written", self.to); }
+        return (Integer)i;
+    }
+    return -1;
+}
+- (BOOL)parts:(UInteger)size
+{
+    BOOL cut = NO; UInteger i = 0;
+    while (i < self.lines.count && ![self isLate]) {
+        MutableArray<String *> *texts = [MutableArray array]; UInteger all = self.lines.count;
+        for (UInteger k = 0; k < width && i + k * size < all; k++) { UInteger from = i + k * size; [texts addObject:[self without:from to:MIN(from + size, all) also:all]]; }
+        Integer took = [self take:texts]; if (took >= 0) { cut = YES; i += (UInteger)took * size; } else { i += width * size; }
+    }
+    return cut;
+}
+- (BOOL)braces
+{
+    BOOL cut = NO;
+    for (UInteger i = 0; i < self.lines.count; i++) {
+        if ([self isLate]) { return cut; }
+        UInteger end = [self closes:i]; if (end == 0) { continue; }
+        MutableArray<String *> *texts = [MutableArray array]; [texts addObject:[self without:i to:end + 1 also:self.lines.count]]; [texts addObject:[self without:i to:i + 1 also:end]];
+        // a `{` on a line of its own, with the one before
+        if (i > 0) { [texts addObject:[self without:i - 1 to:end + 1 also:self.lines.count]]; }
+        if ([self take:texts] >= 0) { cut = YES; if (i > 0) { i -= 1; } }
+    }
+    return cut;
+}
+- (String *)withoutMethod:(UInteger)declared
+{
+    String *l = self.lines[declared]; String *head = [l substringToIndex:l.length - 1]; UInteger all = self.lines.count; UInteger from = all; UInteger to = all;
+    for (UInteger i = declared + 1; i < all; i++) {
+        String *m = self.lines[i]; if (from < all || ![m hasPrefix:head]) { continue; }
+        // on one line, or from the `{` below on
+        if (m.length > head.length) { if (m[head.length] != ' ') { continue; } from = i; to = i + 1; continue; }
+        if (i + 1 < all) { UInteger end = [self closes:i + 1]; if (end > 0) { from = i; to = end + 1; } }
+    }
+    if (from == all) { return @""; }
+    MutableString *s = [MutableString string];
+    for (UInteger i = 0; i < all; i++) {
+        BOOL isMark = NO; if (i + 1 == declared) { isMark = [self.lines[i] hasPrefix:@"@async"]; }
+        if (i == declared || isMark || (i >= from && i < to)) { continue; }
+        [s appendString:self.lines[i]]; [s appendString:@"\n"];
+    }
+    return [s copy];
+}
+- (BOOL)methods
+{
+    BOOL cut = NO;
+    for (UInteger i = 0; i < self.lines.count; i++) {
+        if ([self isLate]) { return cut; }
+        String *l = self.lines[i]; if ((![l hasPrefix:@"+ ("] && ![l hasPrefix:@"- ("]) || ![l hasSuffix:@";"]) { continue; }
+        String *less = [self withoutMethod:i]; if (less.length == 0) { continue; }
+        if ([self take:@[less]] >= 0) { cut = YES; i -= MIN(i, 2); }
+    }
+    return cut;
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments; if (given.count < 3) { Log(@"small PROGRAM.wyv SMALL.wyv [MINUTES]"); return 2; }
+    String *text = [Programs read:given[1]]; if (text.length == 0) { Log(@"%@ cannot be read", given[1]); return 2; }
+    Smaller *s = [[Smaller alloc] init]; s.folder = [Shell folder]; s.to = given[2]; s.until = [[Date date] timeIntervalSince1970] + 60.0 * (double)(given.count > 3 ? given[3].integerValue : 20);
+    if (s.folder.length == 0) { Log(@"there is no place for the files on the way"); return 2; }
+    if (![[Rival guard] writeToFile:[s.folder stringByAppendingString:@"/guard.sh"]]) { return 2; }
+    for (String *l in [text componentsSeparatedByString:@"\n"]) { if (l.length > 0) { [s.lines addObject:l]; } }
+    UInteger before = s.lines.count; Array<String *> *first = [s ways:@[text]]; s.way = first[0];
+    if (s.way.length == 0) { Log(@"%@ does not go wrong", given[1]); [Shell remove:s.folder]; return 1; }
+    UInteger size = before / 2; BOOL more = YES;
+    while (size > 0 && ![s isLate]) { [s parts:size]; size /= 2; }
+    while (more && ![s isLate]) { more = [s methods]; if ([s braces]) { more = YES; } if ([s parts:1]) { more = YES; } }
+    [Shell remove:s.folder]; Log(@"%@: %zu lines, and %zu were enough for the same: %@ (%zu tried%@)", given[1], before, s.lines.count, s.way, s.tried, [s isLate] ? @", and the time was over" : @"");
+    return 0;
+}
