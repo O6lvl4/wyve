@@ -9,6 +9,7 @@
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Storage.wyv"
+#import "Told.wyv"
 
 @interface Changing : Object
 @property (strong) Flat *program;
@@ -23,6 +24,8 @@
 /// Where it failed: the key of the method
 @property (copy) String *failedBy;
 @property BOOL isEarly;
+/// After the passes for dictionaries and lists
+@property BOOL isAfter;
 /// For each of `found`, the round in which it was there first
 @property (strong) MutableArray<UInteger> *foundAt;
 - (instancetype)init;
@@ -36,7 +39,12 @@
 - (void)know:(Array<Four> *)all;
 /// `early:` before it has looked at any method, and then a method as it is looked at: `failed` if that cannot be told
 + (Changing *)start:(Flat *)p early:(BOOL)isEarly;
++ (Changing *)startAfter:(Flat *)p;
 - (Method *)seen:(Method *)m of:(String *)name;
+/// All methods, or what was written down of them
+- (Changing *)whole;
+/// Asks the methods that were changed whether they would be found in the same round
+- (void)ask:(ToldChanging *)t;
 - (void)find:(Array<Named *> *)all;
 /// Does `m`, as `after:` sees it, write to `self`, where only these are known to do so?
 + (BOOL)after:(Flat *)p method:(Method *)m of:(String *)name known:(Array<Four> *)known;
@@ -293,6 +301,12 @@
 }
 - (Method *)seen:(Method *)m of:(String *)name
 {
+    BOOL isText = [name isEqualToString:@"Wyve$String"] || [name isEqualToString:@"WYVString_added"];
+    if (self.isAfter) {
+        Method *same = [Method with:m.sig]; if (!m.sig.isMethod) { return same; }
+        if (isText) { same.body = m.body; } else { [Changing selves:m.body out:same.body]; }
+        return same;
+    }
     MutableArray<Stmt *> *a = [MutableArray array]; MutableArray<Stmt *> *b = [MutableArray array]; Sig *s = m.sig;
     MutableArray<Stmt *> *body = [MutableArray array];
     if (self.isEarly && s.isMethod) {
@@ -304,33 +318,46 @@
     // where that is a mistake it is told later
     if (self.failed) { self.failedBy = [Target of:name sig:s].key; return made; }
     if (!s.isMethod) { return made; }
-    if ([name isEqualToString:@"Wyve$String"] || [name isEqualToString:@"WYVString_added"]) { made.body = b; } else { [Changing selves:b out:made.body]; }
+    if (isText) { made.body = b; } else { [Changing selves:b out:made.body]; }
     return made;
 }
-+ (Changing *)of:(Flat *)p early:(BOOL)isEarly
++ (Changing *)of:(Flat *)p early:(BOOL)isEarly { Changing *c = [Changing start:p early:isEarly]; return [c whole]; }
++ (Changing *)startAfter:(Flat *)p { Changing *c = [[Changing alloc] init]; c.program = p; c.isAfter = YES; [c know:p.parts]; [c know:p.lists]; return c; }
++ (Changing *)after:(Flat *)p { Changing *c = [Changing startAfter:p]; return [c whole]; }
+- (Changing *)whole
 {
-    Changing *c = [Changing start:p early:isEarly]; MutableArray<Named *> *all = [MutableArray array];
-    for (Named *i in p.implementations) {
-        Named *new = [Named called:i.name line:i.line]; [all addObject:new];
-        for (Method *m in i.methods) { Method *made = [c seen:m of:i.name]; if (c.failed) { return c; } [new.methods addObject:made]; }
-    }
-    [c find:all];
-    return c;
-}
-+ (Changing *)after:(Flat *)p
-{
-    Changing *c = [[Changing alloc] init]; c.program = p; [c know:p.parts]; [c know:p.lists]; MutableArray<Named *> *all = [MutableArray array];
-    for (Named *i in p.implementations) {
-        Named *new = [Named called:i.name line:i.line]; [all addObject:new];
-        BOOL isText = [i.name isEqualToString:@"Wyve$String"] || [i.name isEqualToString:@"WYVString_added"];
-        for (Method *m in i.methods) {
-            Method *made = [Method with:m.sig]; [new.methods addObject:made];
-            if (!m.sig.isMethod) { continue; }
-            if (isText) { made.body = m.body; } else { [Changing selves:m.body out:made.body]; }
+    Flat *p = self.program; Told *told = p.told;
+    if (told) {
+        if (told.isRead) {
+            ToldChanging *t = [told nextChanging]; self.failed = t.failed; self.failedBy = t.failedBy; for (NamePair f in t.found) { [self.found addObject:(Four){.a = f.first, .b = f.second}]; } for (UInteger r in t.foundAt) { [self.foundAt addObject:r]; }
+            [self ask:t]; return self;
         }
     }
-    [c find:all];
-    return c;
+    MutableArray<Named *> *all = [MutableArray array];
+    for (Named *i in p.implementations) {
+        Named *new = [Named called:i.name line:i.line]; [all addObject:new];
+        for (Method *m in i.methods) { if (!self.failed) { Method *made = [self seen:m of:i.name]; [new.methods addObject:made]; } }
+    }
+    if (!self.failed) { [self find:all]; }
+    if (told) {
+        ToldChanging *t = [told nextChanging]; t.failed = self.failed; t.failedBy = self.failedBy; for (Four f in self.found) { [t.found addObject:(NamePair){.first = f.a, .second = f.b}]; } for (UInteger r in self.foundAt) { [t.foundAt addObject:r]; }
+    }
+    return self;
+}
+- (void)ask:(ToldChanging *)t
+{
+    Flat *p = self.program; Told *told = p.told;
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            String *key = [Target of:n.name sig:m.sig].key; if (![told asks:key]) { continue; }
+            Changing *c = self.isAfter ? [Changing startAfter:p] : [Changing start:p early:self.isEarly]; BOOL was = NO; UInteger at = 0;
+            for (UInteger i = 0; i < t.found.count; i++) { if (m.sig.isMethod && [t.found[i].first isEqualToString:n.name] && [t.found[i].second isEqualToString:m.sig.selector]) { was = YES; at = t.foundAt[i]; } }
+            for (UInteger i = 0; i < t.found.count; i++) { if (!was || t.foundAt[i] < at) { [c.found addObject:(Four){.a = t.found[i].first, .b = t.found[i].second}]; } }
+            Method *seen = [c seen:m of:n.name];
+            if (!t.failed || [t.failedBy isEqualToString:key]) { [told method:key was:t.failed is:c.failed in:@"what cannot be told"]; }
+            if (!t.failed && !c.failed) { [told method:key was:was is:m.sig.isMethod && [c changesIn:seen.body in:n.name] in:@"what writes to self"]; }
+        }
+    }
 }
 /// The fields, and what each is or has in it
 - (void)know:(Array<Four> *)all

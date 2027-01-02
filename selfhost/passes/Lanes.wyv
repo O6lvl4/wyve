@@ -145,7 +145,7 @@
         for (Method *m in i.methods) {
             Sig *d = m.sig; Sig *s = nil;
             for (Sig *t in told.sigs) { Contracts *c = t.contracts; if (!s && t.isMethod == d.isMethod && [t.selector isEqualToString:d.selector] && c.reassoc) { s = t; } }
-            if (!s) { continue; }
+            if (!s || ![p looksAt:i.name sig:d]) { continue; }
             UInt64 lanes = [Lanes of:s.contracts];
             if (lanes > 1024) { [p wrong:[String stringWithFormat:@"@fp(reassoc) with %llu lanes, which is the width times the interleaving: at most 1024", lanes] line:s.line]; return; }
             Lanes *l = [[Lanes alloc] init]; l.program = p; l.lanes = lanes; Scope *numbers = [[Scope alloc] init]; l.numbers = numbers;

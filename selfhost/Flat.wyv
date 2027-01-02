@@ -168,6 +168,12 @@
 /// Of the version that `s` is, the call that it was made for first. `line` is 0 if it is none
 - (GivenTwice)twiceOf:(Sig *)s;
 - (Named *)interfaceNamed:(String *)name;
+/// Is the body of this method there to be looked at? Where only some methods go through a pass again, those of the others are not
+- (BOOL)looksAt:(String *)name sig:(Sig *)s;
+/// `x` is what is so of this method by what is written in it, and it is written down where that is wanted. Of a method whose body is not there `x` does not count,
+/// and what was written down does
+- (BOOL)fact:(String *)what of:(String *)name sig:(Sig *)s is:(BOOL)x;
+- (String *)word:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x;
 - (Named *)structNamed:(String *)name;
 - (String *)partOf:(String *)type field:(String *)field;
 @end
@@ -199,6 +205,27 @@
     for (Named *n in self.protocols) { [all addObjectsFromArray:n.sigs]; }
     for (Named *n in self.implementations) { [all addObjectsFromArray:n.sigs]; for (Method *m in n.methods) { [all addObject:m.sig]; } }
     return all;
+}
+- (BOOL)looksAt:(String *)name sig:(Sig *)s
+{
+    if (!self.told) { return YES; }
+    return !self.told.isRead || [self.told asks:[String stringWithFormat:@"%@ %@%@", name, s.isMethod ? @"-" : @"+", s.selector]];
+}
+- (BOOL)fact:(String *)what of:(String *)name sig:(Sig *)s is:(BOOL)x
+{
+    Told *t = self.told; if (!t) { return x; }
+    String *mark = [t mark:what of:name sig:s];
+    if (!t.isRead) { if (x) { [t.facts addObject:mark]; } return x; }
+    BOOL was = [t.facts containsObject:mark]; if ([self looksAt:name sig:s]) { [t method:[String stringWithFormat:@"%@ %@", name, s.selector] was:was is:x in:what]; return x; }
+    return was;
+}
+- (String *)word:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x
+{
+    Told *t = self.told; if (!t) { return x; }
+    String *mark = [t mark:what of:name sig:s]; if (!t.isRead) { t.words[mark] = x; return x; }
+    String *was = @""; if ([t.words.allKeys containsObject:mark]) { was = t.words[mark]; }
+    if ([self looksAt:name sig:s]) { [t method:[String stringWithFormat:@"%@ %@", name, s.selector] was:YES is:[was isEqualToString:x] in:what]; return x; }
+    return was;
 }
 - (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
 - (Named *)structNamed:(String *)name { for (Named *n in self.structs) { if ([n.name isEqualToString:name]) { return n; } } return nil; }

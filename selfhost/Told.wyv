@@ -43,6 +43,16 @@
 @end
 
 /// For one time that `without_heap` goes over the program
+/// The methods that write to `self`: see `Changing.wyv`
+@interface ToldChanging : Object
+@property (strong) MutableArray<NamePair> *found;
+/// The round in which each was found. It rests only on those of the rounds before
+@property (strong) MutableArray<UInteger> *foundAt;
+/// Could it not be told, and for which method?
+@property BOOL failed;
+@property (copy) String *failedBy;
+- (instancetype)init;
+@end
 @interface ToldObjects : Object
 /// Does anybody ask for a place, or put something in order? Then the types get methods for that
 @property BOOL asksPlaces;
@@ -57,12 +67,6 @@
 @property (strong) MutableArray<String *> *known;
 /// The round in which each of `drains` was found. It rests only on those of the rounds before
 @property (strong) MutableArray<UInteger> *drainsAt;
-/// The methods that write to `self`, and the round of each
-@property (strong) MutableArray<NamePair> *changing;
-@property (strong) MutableArray<UInteger> *changingAt;
-/// Where it cannot be told who does: the method for which that is so
-@property (copy) String *changesBy;
-@property BOOL anyChanges;
 /// What may change an array of an object, or a string of one, in the order in which that was found: each rests only on those before it
 @property (strong) MutableArray<String *> *noisy;
 @property (strong) MutableArray<String *> *noisyTexts;
@@ -73,11 +77,14 @@
 @property (strong) MutableArray<UInteger> *outsAt;
 - (instancetype)init;
 @end
+@implementation ToldChanging
+- (instancetype)init { self.found = [MutableArray array]; self.foundAt = [MutableArray array]; self.failedBy = @""; return self; }
+@end
 @implementation ToldObjects
 - (instancetype)init
 {
-    self.drains = [MutableArray array]; self.drainsBy = [MutableArray array]; self.known = [MutableArray array]; self.changing = [MutableArray array]; self.noisy = [MutableArray array]; self.noisyTexts = [MutableArray array]; self.seers = [MutableArray array];
-    self.drainsAt = [MutableArray array]; self.changingAt = [MutableArray array]; self.changesBy = @""; self.outs = [MutableArray array]; self.outsAt = [MutableArray array];
+    self.drains = [MutableArray array]; self.drainsBy = [MutableArray array]; self.known = [MutableArray array]; self.noisy = [MutableArray array]; self.noisyTexts = [MutableArray array]; self.seers = [MutableArray array];
+    self.drainsAt = [MutableArray array]; self.outs = [MutableArray array]; self.outsAt = [MutableArray array];
     return self;
 }
 @end
@@ -88,6 +95,14 @@
 @property (strong) MutableArray<ToldTexts *> *texts;
 @property (strong) MutableArray<ToldObjects *> *objects;
 @property UInteger atObjects;
+@property (strong) MutableArray<ToldChanging *> *changings;
+@property UInteger atChangings;
+/// What is so of a method by what is written in it: the pass, what it is, and the method. See `fact:of:sig:is:` of `Flat`
+@property (strong) MutableSet<String *> *facts;
+/// The same for what is a name, and not only so or not
+@property (strong) MutableDictionary<String *, String *> *words;
+/// How many passes have begun. The same pass can be run more than once
+@property UInteger pass;
 @property UInteger at;
 /// Where this is read: the methods that were written anew. Each is asked whether it would say the same for the others as the one that was there before
 @property (strong) MutableArray<String *> *changed;
@@ -106,6 +121,8 @@
 /// The next one, which is a new one where this is written
 - (ToldTexts *)next;
 - (ToldObjects *)nextObjects;
+- (ToldChanging *)nextChanging;
+- (String *)mark:(String *)what of:(String *)name sig:(Sig *)s;
 - (void)method:(String *)key says:(String *)what;
 /// All that the method said, in its order
 - (String *)saidBy:(String *)key;
@@ -113,7 +130,9 @@
 - (Told *)toRead;
 @end
 @implementation Told
-- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableArray array]; self.why = @""; return self; }
+- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableArray array]; self.why = @"";
+    self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
+}
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
 - (void)method:(String *)key was:(BOOL)was is:(BOOL)is in:(String *)what { if (was != is && !self.isOther) { self.isOther = YES; self.why = [String stringWithFormat:@"%@ of %@", what, key]; } }
 - (void)reads:(String *)key { if (![self.bodies containsObject:key]) { [self.bodies addObject:key]; } }
@@ -127,6 +146,12 @@
     if (!self.isRead) { ToldObjects *new = [[ToldObjects alloc] init]; [self.objects addObject:new]; return new; }
     ToldObjects *t = self.objects[self.atObjects]; self.atObjects += 1; return t;
 }
+- (ToldChanging *)nextChanging
+{
+    if (!self.isRead) { ToldChanging *new = [[ToldChanging alloc] init]; [self.changings addObject:new]; return new; }
+    ToldChanging *t = self.changings[self.atChangings]; self.atChangings += 1; return t;
+}
+- (String *)mark:(String *)what of:(String *)name sig:(Sig *)s { return [String stringWithFormat:@"%zu %@ %@ %@%@", self.pass, what, name, s.isMethod ? @"-" : @"+", s.selector]; }
 - (void)method:(String *)key says:(String *)what { [self.said addObject:(NamePair){.first = key, .second = what}]; }
 - (String *)saidBy:(String *)key
 {
@@ -134,5 +159,5 @@
     for (NamePair s in self.said) { if ([s.first isEqualToString:key]) { [all appendString:s.second]; [all appendString:@"\n"]; } }
     return [all copy];
 }
-- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; return t; }
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.facts = self.facts; t.words = self.words; return t; }
 @end

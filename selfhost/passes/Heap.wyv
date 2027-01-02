@@ -3974,7 +3974,7 @@
         }
     }
 }
-/// Would the methods that were changed be in the same round of `drains`, and among those that write to `self`?
+/// Would the methods that were changed be in the same round of `drains`?
 - (void)askChanged
 {
     Flat *p = self.program; Told *to = p.told; ToldObjects *t = self.told;
@@ -3989,12 +3989,6 @@
                 String *one = [d least:m.body own:[VariableTypes of:m.sig.isMethod ? n.name : @"" in:m]];
                 if (one.length > 0) { [to method:key says:[@"drains by " stringByAppendingString:one]]; break; }
             }
-            Changing *c = [Changing start:p early:YES]; BOOL was = NO; UInteger at = 0;
-            for (UInteger i = 0; i < t.changing.count; i++) { if (m.sig.isMethod && [t.changing[i].first isEqualToString:n.name] && [t.changing[i].second isEqualToString:m.sig.selector]) { was = YES; at = t.changingAt[i]; } }
-            for (UInteger i = 0; i < t.changing.count; i++) { if (!was || t.changingAt[i] < at) { [c.found addObject:(Four){.a = t.changing[i].first, .b = t.changing[i].second}]; } }
-            Method *seen = [c seen:m of:n.name];
-            if (!t.anyChanges || [t.changesBy isEqualToString:key]) { [to method:key was:t.anyChanges is:c.failed in:@"what cannot be told"]; }
-            if (!t.anyChanges && !c.failed) { [to method:key was:was is:m.sig.isMethod && [c changesIn:seen.body in:n.name] in:@"what writes to self"]; }
         }
     }
 }
@@ -4303,14 +4297,13 @@
     if (self.isTold) {
         ToldObjects *t = self.told; [self askChanged]; self.counts = t.counts; self.isAtOnce = t.isAtOnce; self.isParallel = t.isParallel;
         for (UInteger i = 0; i < t.drains.count; i++) { [self.drains add:t.drains[i] by:t.drainsBy[i]]; } for (String *k in t.known) { [self.drains.known addObject:k]; }
-        self.changing = [[Changing alloc] init]; self.changing.program = p; self.changing.failed = t.anyChanges; for (NamePair c in t.changing) { [self.changing.found addObject:(Four){.a = c.first, .b = c.second}]; }
     } else {
-        [self findDrains]; self.changing = [Changing early:p]; ToldObjects *t = self.told;
+        [self findDrains]; ToldObjects *t = self.told;
         if (t) {
             t.counts = self.counts; t.isAtOnce = self.isAtOnce; t.isParallel = self.isParallel; for (String *k in self.drains.all) { [t.drains addObject:k]; } for (String *k in self.drains.by) { [t.drainsBy addObject:k]; } for (String *k in self.drains.known) { [t.known addObject:k]; }
-            t.anyChanges = self.changing.failed; for (Four c in self.changing.found) { [t.changing addObject:(NamePair){.first = c.a, .second = c.b}]; } for (UInteger r in self.changing.foundAt) { [t.changingAt addObject:r]; } t.changesBy = self.changing.failedBy;
         }
     }
+    self.changing = [Changing early:p];
     if (self.elements.count > 0) { [p.interfaces addObject:[Named called:@"sent$" line:1]]; [self.sigs addObject:[Named called:@"sent$" line:1]]; [written addObject:[Named called:@"sent$" line:1]]; }
     self.bySelector = nil;
     self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
