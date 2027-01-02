@@ -21,7 +21,7 @@
 @property (strong) MutableArray<Sig *> *started;
 @property (strong) MutableArray<String *> *open;
 /// The interfaces, and the categories and extensions, which can have such methods as well
-@property (strong) MutableArray<Named *> *declared;
+@property (strong) Array<Named *> *declared;
 /// The body that is gone through: may it wait, what does it return, and how many names it has made
 @property BOOL may;
 @property (strong) Sig *gives;
@@ -32,6 +32,7 @@
 @property (strong) MutableDictionary<String *, int> *through;
 - (instancetype)init;
 /// Without `@async` and `await`
++ (Array<Named *> *)declaring:(Flat *)p;
 + (void)run:(Flat *)p;
 /// The bodies of blocks are read when nothing else is left: there is no way to wait in one, and so none to start something.
 + (void)none:(Flat *)p;
@@ -634,9 +635,16 @@
         for (Sig *s in own) { [i.sigs addObject:[s copied]]; }
     }
 }
+/// The declarations in which a task is. They are looked through for each call, and most programs have none.
++ (Array<Named *> *)declaring:(Flat *)p
+{
+    MutableArray<Named *> *all = [p.interfaces mutableCopy]; [all addObjectsFromArray:p.extensions]; MutableArray<Named *> *own = [MutableArray array];
+    for (Named *i in all) { for (Sig *s in i.sigs) { if (s.contracts.isTask) { [own addObject:i]; break; } } }
+    return [own copy];
+}
 + (void)run:(Flat *)p
 {
-    MutableArray<Named *> *declared = [p.interfaces mutableCopy]; [declared addObjectsFromArray:p.extensions];
+    Array<Named *> *declared = [Waits declaring:p];
     for (Named *i in p.implementations) {
         MutableArray<Method *> *tasks = [MutableArray array];
         for (Method *m in i.methods) {
@@ -680,5 +688,5 @@
     for (Expr *a in e.parts) { if ([self startsIn:a]) { return YES; } }
     return NO;
 }
-+ (void)none:(Flat *)p { Waits *w = [[Waits alloc] init]; w.program = p; w.declared = [p.interfaces mutableCopy]; [w.declared addObjectsFromArray:p.extensions]; for (Named *i in p.implementations) { for (Method *m in i.methods) { [w noneIn:m.body]; } } }
++ (void)none:(Flat *)p { Waits *w = [[Waits alloc] init]; w.program = p; w.declared = [Waits declaring:p]; for (Named *i in p.implementations) { for (Method *m in i.methods) { [w noneIn:m.body]; } } }
 @end
