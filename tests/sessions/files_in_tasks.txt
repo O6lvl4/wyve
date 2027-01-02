@@ -2,14 +2,12 @@
 == files in tasks
 >> a.wyv
 @interface N
-@async
-+ (int)copy:(String *)from to:(String *)to;
-@async
-+ (int)ticks:(int)n;
++ (int)copy:(String *)from to:(String *)to async;
++ (int)ticks:(int)n async;
 @end
 @implementation N
-+ (int)copy:(String *)from to:(String *)to { auto r = await [File read:from]; if (r.error) { return -1; } Result *ok = await [File write:r.value to:to]; return ok.ok ? (int)r.value.length : -2; }
-+ (int)ticks:(int)n { int k = 0; for (int i = 0; i < n; i++) { await [Async sleepForTimeInterval:0.0]; k += 1; } return k; }
++ (int)copy:(String *)from to:(String *)to async { auto r = await [File read:from]; if (r.error) { return -1; } Result *ok = await [File write:r.value to:to]; return ok.ok ? (int)r.value.length : -2; }
++ (int)ticks:(int)n async { int k = 0; for (int i = 0; i < n; i++) { await [Async sleepForTimeInterval:0.0]; k += 1; } return k; }
 @end
 int main(int argc, char **argv)
 {
@@ -51,14 +49,12 @@ not there
 >> a.wyv
 @interface Purse : Object
 @property int money;
-@async
-- (void)forget:(int)price;
-@async
-- (void)pay:(int)price;
+- (void)forget:(int)price async;
+- (void)pay:(int)price async;
 @end
 @implementation Purse
-- (void)forget:(int)price { int had = self.money; await [Async sleepForTimeInterval:0.001]; self.money = had - price; }
-- (void)pay:(int)price { await [Async sleepForTimeInterval:0.001]; self.money -= price; }
+- (void)forget:(int)price async { int had = self.money; await [Async sleepForTimeInterval:0.001]; self.money = had - price; }
+- (void)pay:(int)price async { await [Async sleepForTimeInterval:0.001]; self.money -= price; }
 @end
 int main(void)
 {

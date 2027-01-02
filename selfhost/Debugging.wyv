@@ -156,6 +156,8 @@
 @property UInteger first;
 /// The notes of the lines with a check that may fail, from the first on
 @property (strong) MutableArray<UInteger> *traps;
+/// And for each of these where it goes to without them: a reason has a block of its own
+@property (strong) MutableArray<String *> *ways;
 /// Has what the book has ahead been put in?
 @property BOOL isIn;
 - (instancetype)init;
@@ -527,7 +529,7 @@
 @implementation Traced
 - (instancetype)init
 {
-    self.symbol = @""; self.out = [MutableArray array]; self.each = [MutableArray array]; self.strings = [MutableArray array]; self.blocks = [MutableArray array]; self.puts = [MutableArray array]; self.traps = [MutableArray array];
+    self.symbol = @""; self.out = [MutableArray array]; self.each = [MutableArray array]; self.strings = [MutableArray array]; self.blocks = [MutableArray array]; self.puts = [MutableArray array]; self.ways = [MutableArray array]; self.traps = [MutableArray array];
     return self;
 }
 - (void)ahead { if (!self.isIn) { [self.out addObjectsFromArray:self.book.ahead]; self.isIn = YES; } }
@@ -558,7 +560,7 @@
         if ([b isEqualToString:@".entry"]) { [self ahead]; }
         return;
     }
-    if ([b hasPrefix:@".L"]) { self.now = [self.begins of:[self.symbol stringByAppendingString:b]]; } else if ([b isEqualToString:@".trap"]) { self.now = 0; }
+    if ([b hasPrefix:@".L"]) { self.now = [self.begins of:[self.symbol stringByAppendingString:b]]; } else if ([b hasPrefix:@".trap"]) { self.now = 0; }
     [self.out addObject:l];
 }
 - (void)instruction:(String *)l as:(String *)t
@@ -569,10 +571,11 @@
     if (now == 0 && ![t containsString:@"call "]) { [self.out addObject:l]; return; }
     UInteger n = [self.book add:[String stringWithFormat:@"!DILocation(line: %zu, scope: !%zu)", self.isHidden ? 0 : (now > 0 ? now : self.first) & 0xffffffff, self.scope]];
     // a check that fails stops on its own line
-    if (now == 0 || ![t hasPrefix:@"br i1 "] || ![t containsString:@"label %.trap,"]) { [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", l, n]]; return; }
-    UInteger k = 0; while (k < self.traps.count && self.traps[k] < n) { k += 1; }
-    BOOL isNew = YES; if (k < self.traps.count) { isNew = self.traps[k] != n; } if (isNew) { [self.traps insertObject:n atIndex:k]; }
-    [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", [l stringByReplacingOccurrencesOfString:@"label %.trap," withString:[String stringWithFormat:@"label %%.trap.%zu,", n]], n]];
+    Array<String *> *two = [t componentsSeparatedByString:@"label %.trap"]; Array<String *> *rest = [two[two.count > 1 ? 1 : 0] componentsSeparatedByString:@","];
+    if (now == 0 || ![t hasPrefix:@"br i1 "] || two.count != 2 || rest.count < 2) { [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", l, n]]; return; }
+    String *way = rest[0]; UInteger k = 0; while (k < self.traps.count && (self.traps[k] < n || (self.traps[k] == n && ![self.ways[k] isEqualToString:way]))) { k += 1; }
+    BOOL isNew = YES; if (k < self.traps.count) { isNew = self.traps[k] != n; } if (isNew) { [self.traps insertObject:n atIndex:k]; [self.ways insertObject:way atIndex:k]; }
+    String *old = [String stringWithFormat:@"label %%.trap%@,", way]; [self.out addObject:[String stringWithFormat:@"%@, !dbg !%zu", [l stringByReplacingOccurrencesOfString:old withString:[String stringWithFormat:@"label %%.trap.at%zu%@,", n, way]], n]];
 }
 @end
 
@@ -664,10 +667,16 @@
     if (d.made) { q.isHidden = [d.made.interface isEqualToString:@"sent$"]; }
     if (d.made) { [Spelled each:d.made.body into:q.each]; [q.strings addObjectsFromArray:book.strings]; } else { [Debugging blocksOf:d.kernel into:q.blocks]; }
     q.first = d.made ? d.made.line : d.kernel.line; q.rest = q.first;
-    String *trap = @"  call void @llvm.trap()"; for (UInteger i = 0; i + 1 < body.count; i++) { if ([body[i] isEqualToString:@".trap:"]) { trap = body[i + 1]; break; } }
     for (String *l in body) { [q line:l]; }
     [out addObjectsFromArray:q.out];
-    for (UInteger n in q.traps) { [out addObject:[String stringWithFormat:@".trap.%zu:\n%@, !dbg !%zu\n  unreachable, !dbg !%zu", n, trap, n, n]]; }
+    for (UInteger k = 0; k < q.traps.count; k++) {
+        // what is done there, on the line of the check
+        UInteger n = q.traps[k]; String *way = q.ways[k]; String *label = [String stringWithFormat:@".trap%@:", way]; [out addObject:[String stringWithFormat:@".trap.at%zu%@:", n, way]]; BOOL isThere = NO;
+        for (String *l in body) {
+            if ([l isEqualToString:label]) { isThere = YES; continue; }
+            if (isThere) { [out addObject:[String stringWithFormat:@"%@, !dbg !%zu", l, n]]; if ([l isEqualToString:@"  unreachable"]) { break; } }
+        }
+    }
 }
 /// A note for each file; what is returned are their numbers
 + (Array<UInteger> *)files:(Array<String *> *)files into:(Book *)book

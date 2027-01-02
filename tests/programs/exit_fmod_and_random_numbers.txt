@@ -99,3 +99,6 @@ own 4
 3379919455
 5.000000 nan nan -inf -0.000000
 4306513097
+== run 0 tests/remainders_at_the_edge.wyv
+-- gives
+0 of 99396 are wrong

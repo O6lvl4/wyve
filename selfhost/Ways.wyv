@@ -16,6 +16,8 @@
 /// Nil for what is no way
 + (Way *)of:(Expr *)e;
 + (Expr *)field:(String *)f of:(Expr *)e;
+/// How many letters a string has
++ (Expr *)letters:(Expr *)text;
 + (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line;
 + (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts;
 /// The same as a new one, which may be changed
@@ -49,6 +51,8 @@
 + (String *)held:(String *)type;
 /// Of the strings' own methods, those that return a string
 + (BOOL)givesText:(String *)selector;
+/// A part of `s.utf8`, or `Wyve$string`, the string that it is: no copy of either
++ (BOOL)isCut:(String *)selector;
 /// `@[…]`
 + (BOOL)isList:(Expr *)e;
 /// Is it `[@[@"a", @"b"] containsObject:x]`?
@@ -60,7 +64,13 @@
 + (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
 + (Expr *)text:(String *)s { return [Expr make:TextExpr name:s]; }
 + (BOOL)isWorked:(String *)name { return [name isEqualToString:@"Wyve$Bits"] || [name isEqualToString:@"Wyve$Eight"] || [name isEqualToString:@"#math"]; }
-+ (BOOL)is:(String *)x in:(String *)r { return [x hasPrefix:r] && (x.length == r.length || x[r.length] == '.'); }
++ (BOOL)is:(String *)x in:(String *)r 
+{
+    // where it ends first: most names that are asked about begin alike, as `.rooms_Ball` and `.rooms_Ball.ps`
+    UInteger n = r.length; if (x.length < n) { return NO; }
+    if (x.length > n) { if (x[n] != '.') { return NO; } }
+    return [x hasPrefix:r];
+}
 + (String *)name:(String *)y from:(String *)was to:(String *)new
 {
     String *own = [y hasPrefix:@".each."] ? [y substringFromIndex:6] : y;
@@ -93,6 +103,7 @@
     for (Expr *p in parts) { [new.parts addObject:p]; }
     return new;
 }
++ (Expr *)letters:(Expr *)text { return [[Expr call:@"Wyve$Letters" selector:@"count:"] with:text]; }
 + (Expr *)field:(String *)f of:(Expr *)e
 {
     String *more = [@"." stringByAppendingString:f];
@@ -152,8 +163,9 @@
 {
     Array<String *> *all = @[@"stringBy", @"stringWith", @"substring", @"uppercaseString", @"lowercaseString"];
     for (String *s in all) { if ([selector hasPrefix:s]) { return YES; } }
-    return NO;
+    return [Ways isCut:selector];
 }
++ (BOOL)isCut:(String *)selector { return [selector hasPrefix:@"Wyve$"] && [@[@"Wyve$prefix:", @"Wyve$suffix:", @"Wyve$dropFirst:", @"Wyve$dropLast:", @"Wyve$string"] containsObject:selector]; }
 + (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
 + (BOOL)isAmong:(Expr *)e
 {

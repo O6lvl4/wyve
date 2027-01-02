@@ -824,8 +824,7 @@
     [Wyve$System complain:@" "];
     [Wyve$System complain:path];
     [Wyve$System complain:@"\n"];
-    Wyve$UInteger none = 0;
-    none = none - 1;
+    [Wyve$Heap stop:0];
 }
 
 @end

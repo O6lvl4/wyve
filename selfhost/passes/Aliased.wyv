@@ -42,6 +42,9 @@
 + (void)once:(Flat *)p;
 /// Is it done with such calls? NO: there are new versions, in which there may be others
 - (BOOL)run;
+/// Is such a call in it? Most methods have none, and those stay as they are.
+- (BOOL)asks:(Expr *)e;
+- (BOOL)asksIn:(Array<Stmt *> *)body;
 - (Expr *)expression:(Expr *)e line:(UInteger)line;
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 /// The selector without argument `i`, which is `j` as well. Empty: there is no such method, or one of them cannot be made so
@@ -101,6 +104,30 @@
     }
     return name;
 }
+- (BOOL)asks:(Expr *)e
+{
+    if (e.parts.count == 0 || e.kind == BlockExpr) { return NO; }
+    for (Expr *p in e.parts) { if ([self asks:p]) { return YES; } }
+    if (e.parts.count < 2 || (e.kind != CallExpr && e.kind != SendExpr)) { return NO; }
+    BOOL isOwn = [e.selector containsString:@"$own"]; UInteger from = e.kind == SendExpr ? 1 : 0;
+    for (UInteger i = from; i < e.parts.count; i++) {
+        if (!isOwn && e.parts[i].kind != VarExpr) { continue; }
+        for (UInteger j = from; j < e.parts.count; j++) {
+            if (i == j) { continue; }
+            if (e.parts[i].kind == VarExpr && [e.parts[j] isName:e.parts[i].name]) { return YES; }
+            if (isOwn && [Twice is:e.parts[i] copyOf:e.parts[j]]) { return YES; }
+        }
+    }
+    return NO;
+}
+- (BOOL)asksIn:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { if ([self asks:e]) { return YES; } }
+        if ([self asksIn:s.body] || [self asksIn:s.other]) { return YES; }
+    }
+    return NO;
+}
 - (Expr *)expression:(Expr *)e line:(UInteger)line
 {
     if (e.parts.count == 0 || e.kind == BlockExpr) { return e; }
@@ -141,7 +168,8 @@
     for (UInteger n = 0; n < self.program.implementations.count; n++) {
         Named *i = self.program.implementations[n];
         for (UInteger k = 0; k < i.methods.count; k++) {
-            Method *m = i.methods[k]; self.around = m.sig; self.at = i.name; MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made];
+            Method *m = i.methods[k]; if (![self asksIn:m.body]) { continue; }
+            self.around = m.sig; self.at = i.name; MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made];
             [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
         }
     }

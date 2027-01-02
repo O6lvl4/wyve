@@ -613,10 +613,7 @@ error: a dictionary is written `MutableDictionary<int> *`
 error: `a` is already defined
   --> @/a.wyv:4
 //////// small.txt 209 too long
-//////// small.txt 210 3
-unsupported: another string for `s` from inside this @autoreleasepool
-  --> @/a.wyv:1
-note: what it is given here could be gone when the pool closes
+//////// small.txt 210 0
 //////// small.txt 211 0
 2
 //////// small.txt 212 0
@@ -1734,8 +1731,7 @@ error: no kernel or function `stop` in @interface P
 error: cannot write through `const` pointer `x`
   --> @/a.wyv:13
 //////// small.txt 626 1
-error: what a pool holds is gone when it closes: make outside it the string that is to be returned
-  --> @/a.wyv:7
+wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 627 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 628 1
@@ -2685,7 +2681,7 @@ error: there is no `sizeof`: nothing here is counted in bytes, and an array know
   --> @/a.wyv:13
 //////// small.txt 973 stops
 wyve: cannot find that argument of the program
-the program was stopped: a number is too large or too small for where it goes, in [File cannot:path:]
+the program was stopped by one of its run-time checks
 //////// small.txt 974 0
 6 5 8
 //////// small.txt 975 0
@@ -12626,9 +12622,7 @@ error: `Sq` declares no `- setFly:`
 //////// aimed-heap.txt 83 0
 4 4
 //////// aimed-heap.txt 84 0
-//////// aimed-heap.txt 85 3
-unsupported: returning anything but a number or an object from an `@autoreleasepool`, in a program with objects,
-  --> @/a.wyv:73
+//////// aimed-heap.txt 85 0
 //////// aimed-heap.txt 86 0
 //////// aimed-heap.txt 87 0
 //////// aimed-heap.txt 88 0
@@ -12674,8 +12668,8 @@ unsupported: more than 4096 bytes in an object: `A` has 4168
 //////// aimed-heap.txt 106 0
 3
 //////// aimed-heap.txt 107 3
-unsupported: returning anything but a number or an object from an `@autoreleasepool`, in a program with objects,
-  --> @/a.wyv:5
+unsupported: showing a `A` with `%@` where a `description`, or what it calls, has an `@autoreleasepool`
+  --> @/a.wyv:7
 //////// aimed-heap.txt 108 3
 unsupported: return type `Async` is not implemented yet
   --> @/a.wyv:6
@@ -15747,9 +15741,7 @@ error: this is there already: `await` is for what an `async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
-//////// aimed-waits.txt 12 3
-unsupported: `await` after `?`, where it may not be needed: use `if`. It
-  --> @/a.wyv:29
+//////// aimed-waits.txt 12 0
 //////// aimed-waits.txt 13 0
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
@@ -15779,7 +15771,7 @@ unsupported: an `async` method with `-` of a struct, as `- m`,
 unsupported: contract `@noalias` is not implemented yet
   --> @/a.wyv:16
 //////// aimed-waits.txt 24 3
-unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array or a dictionary of objects, an array of numbers, strings or structs of these, or a struct of numbers,
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 0
 //////// aimed-waits.txt 26 1

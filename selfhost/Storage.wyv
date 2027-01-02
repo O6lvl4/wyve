@@ -7,6 +7,7 @@
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Shapes.wyv"
+#import "Places.wyv"
 
 /// What a function has under a name that is a struct or an array of them
 @interface Owner : Object
@@ -68,50 +69,6 @@
 }
 @end
 
-/// Numbers by names: a name can have several, and `next:` goes through them, the last one that was added first. An `Object` cannot have a dictionary.
-@interface Places : Object
-@property (strong) MutableArray<String *> *names;
-@property (strong) MutableArray<int> *buckets;
-@property (strong) MutableArray<int> *others;
-- (instancetype)init;
-+ (UInteger)bucket:(String *)name;
-- (void)add:(String *)name;
-/// Where the name is among all that were added, or -1
-- (int)find:(String *)name;
-- (int)next:(int)at;
-@end
-@implementation Places
-- (instancetype)init
-{
-    self.names = [MutableArray array]; self.buckets = [MutableArray array]; self.others = [MutableArray array];
-    for (int i = 0; i < 1024; i++) { [self.buckets addObject:-1]; }
-    return self;
-}
-+ (UInteger)bucket:(String *)name
-{
-    UInt32 h = 0;
-    for (UInteger i = 0; i < name.length; i++) { h = ((h << 5) ^ (h >> 27)) ^ (UInt32)name[i]; }
-    return (UInteger)((h ^ (h >> 10) ^ (h >> 20)) & 1023);
-}
-- (void)add:(String *)name
-{
-    UInteger b = [Places bucket:name]; int was = self.buckets[b];
-    [self.others addObject:was]; self.buckets[b] = (int)self.names.count; [self.names addObject:name];
-}
-- (int)find:(String *)name
-{
-    int at = self.buckets[[Places bucket:name]];
-    while (at >= 0) { if ([self.names[(UInteger)at] isEqualToString:name]) { return at; } at = self.others[(UInteger)at]; }
-    return -1;
-}
-- (int)next:(int)from
-{
-    String *name = self.names[(UInteger)from]; int at = self.others[(UInteger)from];
-    while (at >= 0) { if ([self.names[(UInteger)at] isEqualToString:name]) { return at; } at = self.others[(UInteger)at]; }
-    return -1;
-}
-@end
-
 /// The methods that make a text longer, by their keys, and the parameters that are only read, but lie where the method puts strings: the key, a space
 /// and the name
 @interface Grown : Object
@@ -138,24 +95,41 @@
 /// The methods, by the name of the message
 @interface Selectors : Object
 @property (strong) MutableArray<Target *> *all;
-@property (strong) Places *places;
+/// By the selector and the interface: many interfaces have an `init`. The last one that was added is the first
+@property (strong) MutableArray<int> *heads;
+@property (strong) MutableArray<int> *others;
 /// Those that always give a new string, as far as anybody looked: see `Fresh.wyv`
 @property (strong) Grown *fresh;
 - (instancetype)init;
 /// The first of an interface and a name counts: they come from the last one on.
 - (void)add:(Target *)t;
+- (UInteger)bucket:(String *)selector of:(String *)iface;
 - (Target *)find:(String *)selector of:(String *)iface method:(BOOL)isMethod;
 @end
 @implementation Selectors
-- (instancetype)init { self.all = [MutableArray array]; self.places = [[Places alloc] init]; self.fresh = [[Grown alloc] init]; return self; }
-- (void)add:(Target *)t { [self.all addObject:t]; [self.places add:t.selector]; }
+- (instancetype)init
+{
+    self.all = [MutableArray array]; self.heads = [MutableArray array]; self.others = [MutableArray array]; self.fresh = [[Grown alloc] init];
+    for (int i = 0; i < 1024; i++) { [self.heads addObject:-1]; }
+    return self;
+}
+- (UInteger)bucket:(String *)selector of:(String *)iface { UInt32 h = [Places hash:selector]; return (UInteger)((h << 5) ^ (h >> 27) ^ [Places hash:iface]) & (self.heads.count - 1); }
+- (void)add:(Target *)t
+{
+    if (self.all.count >= self.heads.count) {
+        UInteger count = self.heads.count * 4; [self.heads removeAllObjects];
+        for (UInteger i = 0; i < count; i++) { [self.heads addObject:-1]; }
+        for (UInteger i = 0; i < self.all.count; i++) { Target *was = self.all[i]; UInteger b = [self bucket:was.selector of:was.iface]; self.others[i] = self.heads[b]; self.heads[b] = (int)i; }
+    }
+    UInteger b = [self bucket:t.selector of:t.iface]; [self.others addObject:self.heads[b]]; self.heads[b] = (int)self.all.count; [self.all addObject:t];
+}
 - (Target *)find:(String *)selector of:(String *)iface method:(BOOL)isMethod
 {
-    int at = [self.places find:selector];
+    int at = self.heads[[self bucket:selector of:iface]];
     while (at >= 0) {
         Target *t = self.all[(UInteger)at];
-        if (t.isMethod == isMethod && [t.iface isEqualToString:iface]) { return t; }
-        at = [self.places next:at];
+        if (t.isMethod == isMethod && [t.selector isEqualToString:selector] && [t.iface isEqualToString:iface]) { return t; }
+        at = self.others[(UInteger)at];
     }
     return nil;
 }

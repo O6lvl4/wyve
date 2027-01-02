@@ -178,12 +178,22 @@ found1:
 second:
   %m2 = call i64 @wyve_order_bits(ptr %a, ptr %b, i64 80, i64 112)
   %none2 = icmp eq i64 %m2, 0
-  br i1 %none2, label %loop, label %found2
+  br i1 %none2, label %line, label %found2
 found2:
   %r2 = call i32 @wyve_order_at(ptr %a, ptr %b, i64 80, i64 %m2)
   ret i32 %r2
+line:
+  ; back to where 32 bytes of `a` begin: up to 31 that are the same once more, but no load of `a` goes over two lines of the cache. That may take a round
+  ; more, which is too much for a few hundred bytes
+  %place = ptrtoint ptr %a to i64
+  %place.16 = add i64 %place, 16
+  %over = and i64 %place.16, 31
+  %many = icmp uge i64 %n, 512
+  %past = select i1 %many, i64 %over, i64 0
+  %from = sub i64 144, %past
+  br label %loop
 loop:
-  %i = phi i64 [ 144, %second ], [ %i.next, %next ]
+  %i = phi i64 [ %from, %line ], [ %i.next, %next ]
   ; the last 128 are looked at from the end
   %more = icmp ult i64 %i, %n.128
   br i1 %more, label %round, label %last

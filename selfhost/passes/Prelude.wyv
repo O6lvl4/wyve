@@ -20,12 +20,13 @@
 + (void)joinTo:(Flat *)p;
 - (BOOL)any:(BOOL (^)(Expr *))test;
 - (BOOL)hasMath;
+- (BOOL)hasLetters;
 + (BOOL)hasShort:(Array<Stmt *> *)body;
 + (BOOL)hasCopy:(Array<Stmt *> *)body;
 - (String *)file:(String *)name;
 /// The language's own, for this CPU
 - (String *)own;
-/// One line for each thing that the method uses: `f` and a format, `w` and a word, `n` and a type of numbers, `short`, `copy` or `math`
+/// One line for each thing that the method uses: `f` and a format, `w` and a word, `n` and a type of numbers, `short`, `copy`, `letters` or `math`
 - (String *)usedBy:(Method *)m;
 - (void)gather;
 - (BOOL)uses:(String *)what;
@@ -70,6 +71,7 @@
     if ([Prelude hasShort:m.body]) { [s appendString:@"short\n"]; }
     if ([Prelude hasCopy:m.body]) { [s appendString:@"copy\n"]; }
     if ([Bodies any:m.body from:0 is:^BOOL(Expr *e) { return [Prelude isMath:e]; }]) { [s appendString:@"math\n"]; }
+    if ([Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Letters"]; }]) { [s appendString:@"letters\n"]; }
     [some removeAllObjects]; [Prelude calledIn:m.body into:some];
     for (String *x in some) { if (![seen containsObject:x]) { [seen addObject:x]; [s appendFormat:@"%@ %@\n", [x hasPrefix:@"Wyve$Numbers"] ? @"n" : @"w", x]; } }
     return [s copy];
@@ -89,6 +91,8 @@
     for (String *own in given) { for (String *x in [own componentsSeparatedByString:@"\n"]) { if (x.length > 0 && ![seen containsObject:x]) { [seen addObject:x]; [self.uses addObject:x]; } } }
 }
 - (BOOL)uses:(String *)what { for (String *x in self.uses) { if ([x isEqualToString:what]) { return YES; } } return NO; }
+/// Does it ask a string for its letters? `letters.wyv` has a table of 8,000 bytes.
+- (BOOL)hasLetters { if (self.program.told) { return [self uses:@"letters"]; } return [self any:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Letters"]; }]; }
 /// Is there a `%g`, or a `%@` in so many places?
 + (BOOL)hasShort:(Array<Stmt *> *)body
 {
@@ -115,6 +119,7 @@
     text = [text stringByReplacingOccurrencesOfString:byte withString:[[byte stringByAppendingString:[self file:@"prelude_numbers.wyv"]] stringByAppendingString:@"+ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n"]];
     text = [text stringByAppendingString:[self file:@"prelude_own.wyv"]];
     if ([self hasMath]) { text = [text stringByAppendingString:[self file:@"math.wyv"]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
+    if ([self hasLetters]) { text = [text stringByAppendingString:[self file:@"letters.wyv"]]; text = [text stringByAppendingString:[self file:@"letters_table.wyv"]]; }
     if (p.x86) {
         // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the end. The flag of the text gives a
         // mask for each vector there, and putting those together is slow on Intel. Arm has one instruction that gathers the flag

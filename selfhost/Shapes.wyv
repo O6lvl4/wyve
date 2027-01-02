@@ -6,6 +6,7 @@
 #import "Walk.wyv"
 #import "Ways.wyv"
 #import "Changing.wyv"
+#import "Places.wyv"
 
 typedef enum { NoShape, NumberShape, TextShape, StructShape } ShapeKind;
 
@@ -35,6 +36,10 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 @property BOOL removes;
 /// The methods that write to `self`
 @property (strong) Changing *changing;
+/// The types that have one of `texts` in them, and how many texts and parts there were when somebody asked first
+@property (strong) Places *having;
+@property UInteger textsThen;
+@property UInteger partsThen;
 + (Shapes *)of:(Flat *)p;
 + (BOOL)takes:(Array<Stmt *> *)body;
 /// Where the fields `way` of a `type` lead to
@@ -45,6 +50,7 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 - (BOOL)has:(String *)type;
 /// Has a `type` one of `texts` in it, or in a struct in it?
 - (BOOL)hasText:(String *)type;
+- (void)have;
 /// Is this field an array?
 - (BOOL)isList:(String *)path of:(String *)type;
 /// What the array at the end of this way is of, or the number there, or nothing. On the way there may be arrays of structs.
@@ -110,11 +116,16 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
     return e;
 }
 - (BOOL)has:(String *)type { return [self.program structNamed:type] != nil; }
+- (void)have
+{
+    Places *all = [[Places alloc] init]; BOOL more = YES; self.having = all; self.textsThen = self.texts.count; self.partsThen = self.program.parts.count;
+    for (Four t in self.texts) { if ([all find:t.a] < 0) { [all add:t.a]; } }
+    while (more) { more = NO; for (Four q in self.program.parts) { if ([all find:q.c] >= 0 && [all find:q.a] < 0) { [all add:q.a]; more = YES; } } }
+}
 - (BOOL)hasText:(String *)type
 {
-    for (Four t in self.texts) { if ([t.a isEqualToString:type]) { return YES; } }
-    for (Four q in self.program.parts) { if ([q.a isEqualToString:type]) { if ([self hasText:q.c]) { return YES; } } }
-    return NO;
+    if (!self.having || self.textsThen != self.texts.count || self.partsThen != self.program.parts.count) { [self have]; }
+    return [self.having find:type] >= 0;
 }
 /// What the array `field` of a `type` is of, without the `+` of one that changes, or nothing
 + (String *)held:(Array<Four> *)all by:(String *)field of:(String *)type

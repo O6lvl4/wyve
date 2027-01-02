@@ -1,6 +1,7 @@
 // Why a program was stopped, and on which line. Each check in the text of a function has a note behind it, `; why 194`: sixteen for each line from the first of its method on, 8 if that is only
-// near, and what it asked. For a program the notes become one number that is handed to the one block in which the function stops, and the rest is in a table: so that no check gets a block of its own,
-// as LLVM could not make one of checks that stand side by side any more (#1041). In every other text they are taken out.
+// near, and what it asked. For a program the notes become a number for what the block is given in which the function stops, and the rest is in a table. There is a block for each number, and not one for each
+// check, as LLVM could not make one of checks that stand side by side any more (#1041). With one block for all the number would have to be there before the check: in a loop over a grid
+// that was 16 instructions of 78. In every other text they are taken out.
 
 /// What a check asked. These numbers are in `stop_says.ll`, too.
 typedef enum { SomeReason, PlaceReason, NumberReason, ZeroReason, MemoryReason, PlaceOrNumber, ZeroOrNumber, AnyOfThree } Reason;
@@ -12,8 +13,9 @@ const UInteger different = 16;
 + (String *)note:(UInteger)line of:(UInteger)first isNear:(BOOL)isNear for:(Reason)why;
 /// Without the notes
 + (String *)without:(String *)text;
-/// With the number in the block that stops, and where the method stands in the table. `lines`: is it a method of the program, for which the line is told?
-+ (String *)telling:(String *)text table:(String *)table at:(UInteger)at lines:(BOOL)lines;
+/// With a block for each number, and where the method stands in the table. `lines`: is it a method of the program, for which the line is told?
+/// `stays`: it stops in the method itself, and not in what says why: for a debugger
++ (String *)telling:(String *)text table:(String *)table at:(UInteger)at lines:(BOOL)lines stays:(BOOL)stays;
 /// No more than `different` of them. Each that differs is an instruction or two in the code: a method with a hundred stops would be a sixth larger
 + (void)few:(MutableArray<UInteger> *)numbers lines:(BOOL)lines;
 /// What the table is called, by the first function of its piece
@@ -78,29 +80,33 @@ const UInteger different = 16;
         if (each.count <= different) { return; }
     }
 }
-+ (String *)telling:(String *)text table:(String *)table at:(UInteger)at lines:(BOOL)lines
++ (String *)telling:(String *)text table:(String *)table at:(UInteger)at lines:(BOOL)lines stays:(BOOL)stays
 {
-    MutableString *out = [MutableString string]; String *block = @"entry"; MutableArray<String *> *from = [MutableArray array]; MutableArray<UInteger> *numbers = [MutableArray array]; BOOL stops = NO;
+    // `places` are the lines that go to where the function stops: to which block is known when all of them are
+    MutableArray<String *> *out = [MutableArray array]; MutableArray<UInteger> *places = [MutableArray array]; MutableArray<UInteger> *numbers = [MutableArray array]; BOOL stops = NO;
+    String *call = [String stringWithFormat:@"  call void @wyve_stop_at(ptr getelementptr inbounds ([2 x i32], ptr @%@, i64 %zu), i64 ", table, at];
     for (String *l in [text componentsSeparatedByString:@"\n"]) {
-        if ([l hasPrefix:@"define "]) { block = @".entry"; [from removeAllObjects]; [numbers removeAllObjects]; }
-        else if (l.length > 1 && l[0] != ' ' && l[l.length - 1] == ':') { block = [l substringToIndex:l.length - 1]; stops = [l isEqualToString:@".trap:"]; }
+        if ([l hasPrefix:@"define "]) { [places removeAllObjects]; [numbers removeAllObjects]; }
+        else if (l.length > 1 && l[0] != ' ' && l[l.length - 1] == ':') { stops = [l isEqualToString:@".trap:"]; }
         else if (stops && [l isEqualToString:@"  call void @llvm.trap()"]) {
             [Reasons few:numbers lines:lines];
-            stops = NO; BOOL same = YES; for (UInteger n in numbers) { if (n != numbers[0]) { same = NO; } }
-            String *n = [String stringWithFormat:@"%zu", numbers.count == 0 ? (UInteger)0 : numbers[0]];
-            if (!same) {
-                MutableString *all = [MutableString string]; for (UInteger i = 0; i < from.count; i++) { [all appendFormat:@"%@[%zu, %%%@]", i == 0 ? @"" : @", ", numbers[i], from[i]]; }
-                [out appendFormat:@"  %%.why = phi i64 %@\n", [all copy]]; n = @"%.why";
+            stops = NO; UInteger first = numbers.count == 0 ? 0 : numbers[0]; [out addObject:[String stringWithFormat:@"%@%zu)", call, first]]; if (stays) { [out addObject:@"  call ccc void @llvm.trap()"]; }
+            MutableSet<UInteger> *there = [MutableSet set]; [there addObject:first];
+            for (UInteger i = 0; i < numbers.count; i++) {
+                UInteger n = numbers[i]; if (n == first) { continue; }
+                UInteger k = places[i]; out[k] = [out[k] stringByReplacingOccurrencesOfString:@"label %.trap" withString:[String stringWithFormat:@"label %%.trap.%zu", n]];
+                if ([there containsObject:n]) { continue; }
+                [there addObject:n]; [out addObject:@"  unreachable"]; [out addObject:[String stringWithFormat:@".trap.%zu:", n]]; [out addObject:[String stringWithFormat:@"%@%zu)", call, n]]; if (stays) { [out addObject:@"  call ccc void @llvm.trap()"]; }
             }
-            [out appendFormat:@"  call void @wyve_stop_at(ptr getelementptr inbounds ([2 x i32], ptr @%@, i64 %zu), i64 %@)\n", table, at, n]; continue;
+            continue;
         }
         else if ([l containsString:@"label %.trap"]) {
-            Array<String *> *parts = [l componentsSeparatedByString:@" ; why "]; [from addObject:block]; Result<Integer> *number = [parts[parts.count - 1] parseInteger]; [numbers addObject:number.ok ? (UInteger)number.value : 0];
-            [out appendString:parts[0]]; [out appendString:@"\n"]; continue;
+            Array<String *> *parts = [l componentsSeparatedByString:@" ; why "]; [places addObject:out.count]; Result<Integer> *number = [parts[parts.count - 1] parseInteger]; [numbers addObject:number.ok ? (UInteger)number.value : 0];
+            [out addObject:parts[0]]; continue;
         }
-        [out appendString:l]; [out appendString:@"\n"];
+        [out addObject:l];
     }
-    return [out substringToIndex:out.length - 1];
+    return [out componentsJoinedByString:@"\n"];
 }
 + (String *)plain:(String *)type
 {
