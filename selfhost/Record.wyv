@@ -1,0 +1,255 @@
+// What is kept of a program from one time to the next: what is declared in it after all passes, and what the passes had learnt, see `Told.wyv` and `Again.wyv`. Written
+// into a text and read back. Each thing is written with all it has, whatever its kind: what is left out here would be lost without a word.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Told.wyv"
+#import "Lexer.wyv"
+#import "Format.wyv"
+
+@interface Writer (Record)
+- (void)is:(BOOL)b;
+- (void)couples:(Array<NamePair> *)all;
+- (void)counts:(Array<Count> *)all;
+- (void)places:(Array<UInteger> *)all;
+- (void)every:(Array<Four> *)all;
+- (void)wholeExpression:(Expr *)e;
+- (void)wholeStatements:(Array<Stmt *> *)all;
+- (void)wholeSig:(Sig *)s;
+- (void)contracts:(Contracts *)c;
+- (void)named:(Array<Named *> *)all;
+/// What is declared, and how the methods are called, but not what they do
+- (void)declarations:(Flat *)p;
+/// The things that `Again.wyv` puts back before a pass
+- (void)things:(Flat *)p;
+- (void)told:(Told *)t;
+- (void)rounds:(ToldTexts *)t;
+- (void)objects:(ToldObjects *)t;
+- (void)block:(String *)text;
+@end
+@interface Reading (Record)
+- (void)couples:(MutableArray<NamePair> *)out;
+- (void)counts:(MutableArray<Count> *)out;
+- (void)places:(MutableArray<UInteger> *)out;
+- (void)every:(MutableArray<Four> *)out;
+- (Expr *)wholeExpression;
+- (Sig *)wholeSig;
+- (Contracts *)contracts;
+- (void)named:(MutableArray<Named *> *)out;
+- (Flat *)declarations;
+- (Flat *)things;
+- (Told *)told;
+- (ToldTexts *)rounds;
+- (ToldObjects *)objects;
+- (String *)block;
+@end
+
+@implementation Writer (Record)
+- (void)is:(BOOL)b { [self number:b ? 1 : 0]; }
+- (void)couples:(Array<NamePair> *)all { [self number:all.count]; for (NamePair p in all) { [self text:p.first]; [self text:p.second]; [self number:p.line]; [self is:p.isLocked]; } }
+- (void)counts:(Array<Count> *)all { [self number:all.count]; for (Count c in all) { [self text:c.name]; [self number:c.count]; } }
+- (void)places:(Array<UInteger> *)all { [self number:all.count]; for (UInteger n in all) { [self number:n]; } }
+- (void)every:(Array<Four> *)all { [self number:all.count]; for (Four f in all) { [self text:f.a]; [self text:f.b]; [self text:f.c]; [self text:f.d]; [self is:f.yes]; [self number:f.line]; } }
+/// A text of several lines
+- (void)block:(String *)text { Array<String *> *all = [text componentsSeparatedByString:@"\n"]; [self names:all]; }
+- (void)wholeExpression:(Expr *)e
+{
+    [self number:(UInt64)(int)e.kind]; [self number:e.number]; [self number:(UInt64)(int)e.op]; [self number:(UInt64)(int)e.type]; [self number:e.line]; [self text:[Format hexadecimal:e.name]]; [self text:e.selector];
+    [self number:e.parts.count]; for (Expr *a in e.parts) { [self wholeExpression:a]; }
+    if (e.kind != BlockExpr) { return; }
+    [self number:e.params.count]; for (BlockParam p in e.params) { [self text:p.type]; [self text:p.name]; }
+    [self number:e.body.count]; for (Token t in e.body) { [self number:(UInt64)(int)t.kind]; [self text:[Format hexadecimal:t.text]]; [self number:t.number]; [self number:t.line]; }
+    [self wholeStatements:e.said];
+}
+- (void)wholeStatements:(Array<Stmt *> *)all
+{
+    [self number:all.count];
+    for (Stmt *s in all) {
+        [self number:(UInt64)(int)s.kind]; [self text:s.name]; [self text:s.type]; [self number:(UInt64)(int)s.number]; [self is:s.flag]; [self number:s.low]; [self number:s.sub]; [self number:s.line];
+        if (s.kind == LogStmt) { [self number:s.pieces.count]; for (String *x in s.pieces) { [self text:[Format hexadecimal:x]]; } }
+        [self number:s.exprs.count]; for (Expr *e in s.exprs) { [self wholeExpression:e]; } [self wholeStatements:s.body]; [self wholeStatements:s.other];
+    }
+}
+- (void)contracts:(Contracts *)c
+{
+    [self is:c.hasEffect]; [self names:c.reads]; [self names:c.writes]; [self is:c.vectorizes]; [self number:c.width]; [self number:c.interleave]; [self couples:c.bounds]; [self counts:c.limits]; [self counts:c.aligns];
+    [self is:c.airborne]; [self number:(UInt64)(int)c.accel]; [self number:c.threads]; [self number:c.peak]; [self number:c.peakSize]; [self number:c.peakLine]; [self is:c.reassoc]; [self is:c.interrupts]; [self number:c.interrupt];
+    [self number:c.interruptAt]; [self text:c.symbol]; [self text:c.link]; [self is:c.isTask]; [self is:c.isCounted]; [self number:c.task]; [self is:c.isHere]; [self names:c.objects]; [self is:c.givesPlace]; [self is:c.givesText];
+    [self names:c.contexts]; [self names:c.shorts]; [self text:c.calls]; [self names:c.order]; [self names:c.seen];
+}
+- (void)wholeSig:(Sig *)s
+{
+    [self text:s.selector]; [self text:s.first]; [self number:(UInt64)(int)s.gift]; [self number:(UInt64)(int)s.number]; [self text:s.how]; [self text:s.of]; [self number:s.line]; [self is:s.isMethod]; [self names:s.fixed]; [self is:s.isPrivate];
+    [self is:s.isAsync]; [self number:s.params.count];
+    for (Param *p in s.params) { [self text:p.name]; [self number:(UInt64)(int)p.number]; [self text:p.typeName]; [self is:p.isPointer]; [self is:p.isConst]; [self is:p.noalias]; [self is:p.isLent]; }
+    // most have none
+    Contracts *c = s.contracts; BOOL isPlain = [c isNone] && c.symbol.length == 0 && c.link.length == 0 && c.seen.count + c.bounds.count + c.objects.count + c.contexts.count + c.shorts.count + c.order.count == 0 && c.calls.length == 0 && !c.isTask && !c.isCounted && !c.isHere && !c.givesPlace && !c.givesText;
+    [self is:isPlain]; if (!isPlain) { [self contracts:c]; }
+    Passing *f = s.passed; [self is:f != nil]; if (!f) { return; }
+    [self number:(UInt64)(int)f.gift]; [self number:f.also.count]; for (Number n in f.also) { [self number:(UInt64)(int)n]; } [self couples:f.shape]; [self names:f.values]; [self names:f.strings]; [self couples:f.grows]; [self names:f.reads];
+}
+- (void)named:(Array<Named *> *)all
+{
+    [self number:all.count];
+    for (Named *n in all) {
+        [self text:n.name]; [self number:n.line]; [self number:n.sigs.count]; for (Sig *s in n.sigs) { [self wholeSig:s]; }
+        [self number:n.methods.count]; for (Method *m in n.methods) { [self wholeSig:m.sig]; }
+        [self number:n.fields.count]; for (Field f in n.fields) { [self text:f.name]; [self number:(UInt64)(int)f.number]; [self text:f.of]; }
+    }
+}
+- (void)things:(Flat *)p
+{
+    [self named:p.structs]; [self every:p.parts]; [self every:p.texts]; [self every:p.lists]; [self every:p.readonly]; [self every:p.shared]; [self every:p.sets]; [self every:p.listings]; [self every:p.giving]; [self every:p.asked];
+    [self every:p.anys]; [self every:p.rows]; [self names:p.columnar]; [self names:p.objects]; [self names:p.early]; [self names:p.sorts]; [self is:p.hasTables]; [self is:p.ownsStrings]; [self is:p.hasLetters];
+}
+- (void)declarations:(Flat *)p
+{
+    [self things:p]; [self named:p.interfaces]; [self named:p.extensions]; [self named:p.implementations]; [self named:p.heap]; [self named:p.protocols];
+    [self every:p.keeps]; [self every:p.optional]; [self every:p.forwards]; [self names:p.here];
+    [self number:p.layouts.count]; for (Layout *l in p.layouts) { [self text:l.name]; [self number:l.size]; [self number:l.starts.count]; for (UInt64 n in l.starts) { [self number:n]; } }
+    [self devices:p.devices name:@"devices"]; [self devices:p.driven name:@"driven"];
+    [self number:p.interrupts.count]; for (Interrupt i in p.interrupts) { [self number:i.number]; [self number:i.at]; [self text:i.type]; [self text:i.selector]; [self number:i.line]; }
+    [self number:p.constants.count];
+    for (FileValues *f in p.constants) { [self names:f.names]; [self number:f.numbers.count]; for (Number n in f.numbers) { [self number:(UInt64)(int)n]; } [self number:f.values.count]; for (Expr *e in f.values) { [self wholeExpression:e]; } }
+    [self is:p.x86]; [self is:p.masked]; [self is:p.narrow]; [self is:p.isSmallest]; [self is:p.readsAll]; [self is:p.isMarked]; [self is:p.isNamed]; [self number:p.mine];
+    [self number:p.twice.count]; for (GivenTwice g in p.twice) { [self text:g.first]; [self number:g.own]; [self number:g.line]; [self text:g.selector]; [self text:g.shown]; }
+    [self every:p.pointed]; [self every:p.laid];
+}
+- (void)rounds:(ToldTexts *)t
+{
+    [self couples:t.changing]; [self places:t.changingAt]; [self is:t.removes]; [self is:t.hasRounds]; [self is:t.wasWrong]; [self is:t.hasPools]; [self names:t.fresh]; [self names:t.removing]; [self names:t.pooled]; [self number:t.rounds.count];
+    for (ToldRound *r in t.rounds) { [self names:r.methods]; [self names:r.together]; [self names:r.news]; [self is:r.isFirst]; [self is:r.isLast]; }
+}
+- (void)objects:(ToldObjects *)t
+{
+    [self is:t.asksPlaces]; [self is:t.asksOrders]; [self is:t.asksAnyPlaces]; [self is:t.counts]; [self is:t.isAtOnce]; [self is:t.isParallel]; [self names:t.drains]; [self names:t.drainsBy]; [self names:t.known]; [self places:t.drainsAt];
+    [self names:t.noisy]; [self names:t.noisyTexts]; [self couples:t.seers]; [self couples:t.outs]; [self places:t.outsAt];
+}
+- (void)told:(Told *)t
+{
+    [self number:t.texts.count]; for (ToldTexts *x in t.texts) { [self rounds:x]; } [self number:t.objects.count]; for (ToldObjects *x in t.objects) { [self objects:x]; }
+    [self number:t.changings.count]; for (ToldChanging *x in t.changings) { [self couples:x.found]; [self places:x.foundAt]; [self is:x.failed]; [self text:x.failedBy]; }
+    [self number:t.added.count]; for (ToldAdded *x in t.added) { [self number:x.all.count]; for (Four f in x.all) { [self text:f.a]; [self block:f.b]; [self text:f.c]; [self text:f.d]; [self is:f.yes]; [self number:f.line]; } [self names:x.sorts]; [self block:x.library]; }
+    Array<String *> *facts = t.facts.allObjects; [self names:facts]; Array<String *> *keys = t.words.allKeys; [self number:keys.count]; for (String *k in keys) { [self text:k]; [self text:t.words[k]]; }
+    Array<String *> *own = t.own.allObjects; [self names:own]; [self names:t.bodies]; [self couples:t.said]; Array<String *> *made = t.made.allKeys; [self number:made.count]; for (String *k in made) { [self text:k]; [self text:t.made[k]]; }
+    // most passes change nothing of the whole, and then it is the same object
+    MutableArray<ToldWhole *> *each = [MutableArray array]; MutableSet<String *> *first = [MutableSet set];
+    if (t.wholes.count > 0) { for (Named *n in t.wholes[0].things.interfaces) { [first addObject:n.name]; } }
+    [self number:t.wholes.count]; for (ToldWhole *w in t.wholes) { BOOL isNew = each.count == 0; if (!isNew) { isNew = each[each.count - 1] != w; } if (isNew) { [each addObject:w]; } [self number:each.count - 1]; }
+    [self number:each.count];
+    for (ToldWhole *w in each) {
+        [self names:w.lines]; [self things:w.things]; MutableArray<Named *> *new = [MutableArray array]; for (Named *n in w.things.interfaces) { if (![first containsObject:n.name]) { [new addObject:n]; } } [self named:new];
+    }
+}
+@end
+
+@implementation Reading (Record)
+- (void)couples:(MutableArray<NamePair> *)out { UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { NamePair p = [NamePair new]; p.first = [self word]; p.second = [self word]; p.line = [self number]; p.isLocked = [self yes]; [out addObject:p]; } }
+- (void)counts:(MutableArray<Count> *)out { UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { Count c = [Count new]; c.name = [self word]; c.count = [self number]; [out addObject:c]; } }
+- (void)places:(MutableArray<UInteger> *)out { UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { UInteger p = [self number]; [out addObject:p]; } }
+- (void)every:(MutableArray<Four> *)out
+{
+    UInt64 n = [self number];
+    for (UInt64 i = 0; i < n; i++) { Four f = [Four new]; f.a = [self word]; f.b = [self word]; f.c = [self word]; f.d = [self word]; f.yes = [self yes]; f.line = [self number]; [out addObject:f]; }
+}
+- (String *)block { MutableArray<String *> *all = [MutableArray array]; [self names:all]; return [all componentsJoinedByString:@"\n"]; }
+- (Expr *)wholeExpression
+{
+    ExprKind kind = (ExprKind)(int)[self number]; UInt64 number = [self number]; Expr *e = [Expr make:kind number:number]; e.op = (Op)(int)[self number]; e.type = (Number)(int)[self number]; e.line = [self number]; e.name = [self bytes]; e.selector = [self word];
+    UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { Expr *a = [self wholeExpression]; [e.parts addObject:a]; }
+    return e;
+}
+- (Contracts *)contracts
+{
+    Contracts *c = [Contracts none];
+    c.hasEffect = [self yes]; [self names:c.reads]; [self names:c.writes]; c.vectorizes = [self yes]; c.width = [self number]; c.interleave = [self number]; [self couples:c.bounds]; [self counts:c.limits]; [self counts:c.aligns];
+    c.airborne = [self yes]; c.accel = (Accel)(int)[self number]; c.threads = [self number]; c.peak = [self number]; c.peakSize = [self number]; c.peakLine = [self number]; c.reassoc = [self yes]; c.interrupts = [self yes]; c.interrupt = [self number];
+    c.interruptAt = [self number]; c.symbol = [self word]; c.link = [self word]; c.isTask = [self yes]; c.isCounted = [self yes]; c.task = [self number]; c.isHere = [self yes]; [self names:c.objects]; c.givesPlace = [self yes]; c.givesText = [self yes];
+    [self names:c.contexts]; [self names:c.shorts]; c.calls = [self word]; [self names:c.order]; [self names:c.seen];
+    return c;
+}
+- (Sig *)wholeSig
+{
+    String *selector = [self word]; Sig *s = [Sig named:selector line:0]; s.first = [self word]; s.gift = (GiftKind)(int)[self number]; s.number = (Number)(int)[self number]; s.how = [self word]; s.of = [self word]; s.line = [self number]; s.isMethod = [self yes];
+    [s.fixed removeAllObjects]; [self names:s.fixed]; s.isPrivate = [self yes]; s.isAsync = [self yes]; UInt64 n = [self number]; [s.params removeAllObjects];
+    for (UInt64 i = 0; i < n; i++) {
+        Param *p = [Param of:[Type new]]; p.name = [self word]; p.number = (Number)(int)[self number]; p.typeName = [self word]; p.isPointer = [self yes]; p.isConst = [self yes]; p.noalias = [self yes]; p.isLent = [self yes]; [s.params addObject:p];
+    }
+    if (![self yes]) { s.contracts = [self contracts]; } else { s.contracts = [Contracts none]; }
+    if (![self yes]) { s.passed = nil; return s; }
+    Passing *f = [[Passing alloc] init]; s.passed = f; f.gift = (Number)(int)[self number]; n = [self number]; for (UInt64 i = 0; i < n; i++) { Number a = (Number)(int)[self number]; [f.also addObject:a]; }
+    [self couples:f.shape]; [self names:f.values]; [self names:f.strings]; [self couples:f.grows]; [self names:f.reads]; return s;
+}
+- (void)named:(MutableArray<Named *> *)out
+{
+    UInt64 count = [self number];
+    for (UInt64 k = 0; k < count; k++) {
+        String *name = [self word]; UInteger line = [self number]; Named *n = [Named called:name line:line]; UInt64 many = [self number]; for (UInt64 i = 0; i < many; i++) { Sig *s = [self wholeSig]; [n.sigs addObject:s]; }
+        many = [self number]; for (UInt64 i = 0; i < many; i++) { Sig *s = [self wholeSig]; Method *m = [Method with:s]; [m.body addObject:[Stmt make:KeptStmt name:@"" line:s.line]]; [n.methods addObject:m]; }
+        many = [self number]; for (UInt64 i = 0; i < many; i++) { Field f = [Field new]; f.name = [self word]; f.number = (Number)(int)[self number]; f.of = [self word]; [n.fields addObject:f]; }
+        [out addObject:n];
+    }
+}
+- (Flat *)things
+{
+    Flat *p = [[Flat alloc] init];
+    [self named:p.structs]; [self every:p.parts]; [self every:p.texts]; [self every:p.lists]; [self every:p.readonly]; [self every:p.shared]; [self every:p.sets]; [self every:p.listings]; [self every:p.giving]; [self every:p.asked];
+    [self every:p.anys]; [self every:p.rows]; [self names:p.columnar]; [self names:p.objects]; [self names:p.early]; [self names:p.sorts]; p.hasTables = [self yes]; p.ownsStrings = [self yes]; p.hasLetters = [self yes];
+    return p;
+}
+- (Flat *)declarations
+{
+    Flat *p = [self things]; [self named:p.interfaces]; [self named:p.extensions]; [self named:p.implementations]; [self named:p.heap]; [self named:p.protocols];
+    [self every:p.keeps]; [self every:p.optional]; [self every:p.forwards]; [self names:p.here];
+    UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { Layout *l = [[Layout alloc] init]; l.name = [self word]; l.size = [self number]; UInt64 many = [self number]; for (UInt64 k = 0; k < many; k++) { UInt64 at = [self number]; [l.starts addObject:at]; } [p.layouts addObject:l]; }
+    [self devices:p.devices]; [self devices:p.driven];
+    n = [self number]; for (UInt64 i = 0; i < n; i++) { Interrupt t = [Interrupt new]; t.number = [self number]; t.at = [self number]; t.type = [self word]; t.selector = [self word]; t.line = [self number]; [p.interrupts addObject:t]; }
+    n = [self number];
+    for (UInt64 i = 0; i < n; i++) {
+        FileValues *f = [[FileValues alloc] init]; [self names:f.names]; UInt64 many = [self number]; for (UInt64 k = 0; k < many; k++) { Number a = (Number)(int)[self number]; [f.numbers addObject:a]; }
+        many = [self number]; for (UInt64 k = 0; k < many; k++) { Expr *e = [self wholeExpression]; [f.values addObject:e]; } [p.constants addObject:f];
+    }
+    p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.isSmallest = [self yes]; p.readsAll = [self yes]; p.isMarked = [self yes]; p.isNamed = [self yes]; p.mine = [self number];
+    n = [self number]; for (UInt64 i = 0; i < n; i++) { GivenTwice g = [GivenTwice new]; g.first = [self word]; g.own = [self number]; g.line = [self number]; g.selector = [self word]; g.shown = [self word]; [p.twice addObject:g]; }
+    [self every:p.pointed]; [self every:p.laid]; return p;
+}
+- (ToldTexts *)rounds
+{
+    ToldTexts *t = [[ToldTexts alloc] init]; [self couples:t.changing]; [self places:t.changingAt]; t.removes = [self yes]; t.hasRounds = [self yes]; t.wasWrong = [self yes]; t.hasPools = [self yes]; [self names:t.fresh]; [self names:t.removing]; [self names:t.pooled];
+    UInt64 n = [self number];
+    for (UInt64 i = 0; i < n; i++) {
+        ToldRound *r = [[ToldRound alloc] init]; r.methods = [MutableArray array]; r.together = [MutableArray array]; r.news = [MutableArray array];
+        [self names:r.methods]; [self names:r.together]; [self names:r.news]; r.isFirst = [self yes]; r.isLast = [self yes]; [t.rounds addObject:r];
+    }
+    return t;
+}
+- (ToldObjects *)objects
+{
+    ToldObjects *t = [[ToldObjects alloc] init]; t.asksPlaces = [self yes]; t.asksOrders = [self yes]; t.asksAnyPlaces = [self yes]; t.counts = [self yes]; t.isAtOnce = [self yes]; t.isParallel = [self yes];
+    [self names:t.drains]; [self names:t.drainsBy]; [self names:t.known]; [self places:t.drainsAt]; [self names:t.noisy]; [self names:t.noisyTexts]; [self couples:t.seers]; [self couples:t.outs]; [self places:t.outsAt]; return t;
+}
+- (Told *)told
+{
+    Told *t = [[Told alloc] init]; UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { ToldTexts *x = [self rounds]; [t.texts addObject:x]; } n = [self number]; for (UInt64 i = 0; i < n; i++) { ToldObjects *x = [self objects]; [t.objects addObject:x]; }
+    n = [self number]; for (UInt64 i = 0; i < n; i++) { ToldChanging *x = [[ToldChanging alloc] init]; [self couples:x.found]; [self places:x.foundAt]; x.failed = [self yes]; x.failedBy = [self word]; [t.changings addObject:x]; }
+    n = [self number];
+    for (UInt64 i = 0; i < n; i++) {
+        ToldAdded *x = [[ToldAdded alloc] init]; UInt64 many = [self number];
+        for (UInt64 k = 0; k < many; k++) { Four f = [Four new]; f.a = [self word]; f.b = [self block]; f.c = [self word]; f.d = [self word]; f.yes = [self yes]; f.line = [self number]; [x.all addObject:f]; }
+        [self names:x.sorts]; x.library = [self block]; [t.added addObject:x];
+    }
+    n = [self number]; for (UInt64 i = 0; i < n; i++) { String *s = [self word]; [t.facts addObject:s]; } n = [self number]; for (UInt64 i = 0; i < n; i++) { String *k = [self word]; t.words[k] = [self word]; }
+    n = [self number]; for (UInt64 i = 0; i < n; i++) { String *s = [self word]; [t.own addObject:s]; } [self names:t.bodies]; [self couples:t.said]; n = [self number]; for (UInt64 i = 0; i < n; i++) { String *k = [self word]; t.made[k] = [self word]; }
+    MutableArray<UInteger> *which = [MutableArray array]; [self places:which]; MutableArray<ToldWhole *> *each = [MutableArray array]; n = [self number];
+    for (UInt64 i = 0; i < n; i++) {
+        ToldWhole *w = [[ToldWhole alloc] init]; w.lines = [MutableArray array]; [self names:w.lines]; w.things = [self things]; MutableArray<Named *> *new = [MutableArray array]; [self named:new];
+        // the others are there before the first pass. Where one is not after all, `Again whole:` sees it by this line
+        UInteger at = 0;
+        for (String *x in w.lines) { if (![x hasPrefix:@"interface "]) { continue; } String *name = [x substringFromIndex:10]; BOOL isNew = NO; if (at < new.count) { isNew = [new[at].name isEqualToString:name]; } if (isNew) { [w.things.interfaces addObject:new[at]]; at += 1; } else { [w.things.interfaces addObject:[Named called:name line:UIntegerMax]]; } }
+        [each addObject:w];
+    }
+    for (UInteger k in which) { [t.wholes addObject:each[k]]; }
+    return t;
+}
+@end

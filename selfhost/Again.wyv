@@ -30,6 +30,10 @@
 + (BOOL)was:(BOOL)is on:(Flat *)p;
 /// The types of what the functions that were blocks sort
 + (void)sorts:(Flat *)p;
+/// At the end, where it is written down: what passes made for each method
++ (void)finish:(Flat *)p;
++ (MutableSet<String *> *)madeIn:(Flat *)p told:(Told *)t;
++ (String *)calledBy:(Method *)m of:(MutableSet<String *> *)made;
 /// Puts the bodies of `new` into `old`, which is the whole program as it came out the last time. NO: that cannot be done, and `new.told.why` is why
 + (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed;
 /// What passes made for this method: which of `made` it calls, as `Wyve$Find int:contains:`, and where it is not plain whose it is, `.int:contains:`
@@ -81,7 +85,7 @@
     // in the same order, and what is declared of those that are there is as the passes have it now
     MutableDictionary<String *, Named *> *there = [MutableDictionary dictionary]; for (Named *n in p.interfaces) { there[n.name] = n; }
     if (there.count != p.interfaces.count) { return; }
-    MutableArray<Named *> *all = [MutableArray array]; for (Named *n in c.interfaces) { Named *own = there[n.name]; [all addObject:own ? own : n]; } p.interfaces = all;
+    MutableArray<Named *> *all = [MutableArray array]; for (Named *n in c.interfaces) { Named *own = there[n.name]; if (!own && n.line == UIntegerMax) { [t differs:[@"a type that is gone: " stringByAppendingString:n.name]]; return; } [all addObject:own ? own : n]; } p.interfaces = all;
 }
 + (void)called:(Expr *)e of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out
 {
@@ -129,6 +133,26 @@
     for (Param *q in g.params) { [s appendFormat:@" %@:%@:%d:%d:%d:%d:%d", q.name, q.typeName, (int)q.number, q.isPointer, q.isConst, q.noalias, q.isLent]; }
     return [s copy];
 }
++ (MutableSet<String *> *)madeIn:(Flat *)p told:(Told *)t
+{
+    MutableSet<String *> *made = [MutableSet set]; UInteger at = 0;
+    // what joins at the end has been compared as a whole
+    for (Named *n in p.implementations) {
+        at += 1; if (at > p.mine) { break; }
+        for (Method *m in n.methods) { if (![t.own containsObject:[Target of:n.name sig:m.sig].key]) { [made addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; [made addObject:[@"." stringByAppendingString:m.sig.selector]]; } }
+    }
+    return made;
+}
++ (String *)calledBy:(Method *)m of:(MutableSet<String *> *)made
+{
+    MutableSet<String *> *all = [MutableSet set]; [Again calls:m.body of:made into:all]; MutableArray<String *> *names = [MutableArray array]; for (String *x in all.allObjects) { [names addObject:x]; }
+    [names sortUsingSelector:@selector(compare:)]; return [names componentsJoinedByString:@", "];
+}
++ (void)finish:(Flat *)p
+{
+    Told *t = p.told; if (t.isRead) { return; } MutableSet<String *> *made = [Again madeIn:p told:t];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { String *all = [Again calledBy:m of:made]; if (all.length > 0) { t.made[[Target of:n.name sig:m.sig].key] = all; } } }
+}
 + (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed
 {
     Told *t = new.told; if (new.mistakes.count > 0) { [t differs:@"a mistake"]; }
@@ -136,18 +160,15 @@
     if (t.isOther) { return NO; }
     if (![t saysAs:was]) { return NO; }
     MutableDictionary<String *, Method *> *all = [MutableDictionary dictionary]; MutableSet<String *> *done = [MutableSet set];
-    MutableSet<String *> *made = [MutableSet set]; UInteger at = 0;
-    // what joins at the end has been compared as a whole
-    for (Named *n in old.implementations) { at += 1; if (at > old.mine) { break; } for (Method *m in n.methods) { if (![was.own containsObject:[Target of:n.name sig:m.sig].key]) { [made addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; [made addObject:[@"." stringByAppendingString:m.sig.selector]]; } } }
+    MutableSet<String *> *made = [Again madeIn:old told:was]; MutableSet<String *> *calls = [MutableSet set]; for (String *k in was.made.allKeys) { [calls addObject:k]; }
     for (Named *n in old.implementations) { for (Method *m in n.methods) { String *key = [Target of:n.name sig:m.sig].key; if (all[key]) { [t differs:[@"two methods called " stringByAppendingString:key]]; return NO; } all[key] = m; } }
     for (Named *n in new.implementations) {
         for (Method *m in n.methods) {
             if ([Again isKept:m.body]) { continue; }
             String *key = [Target of:n.name sig:m.sig].key; Method *then = all[key]; if (!then) { [t differs:[@"there is a new " stringByAppendingString:key]]; return NO; }
             if (![[Again outside:m] isEqualToString:[Again outside:then]]) { [t differs:[@"what is declared of " stringByAppendingString:key]]; return NO; }
-            MutableSet<String *> *now = [MutableSet set]; MutableSet<String *> *before = [MutableSet set]; [Again calls:m.body of:made into:now]; [Again calls:then.body of:made into:before];
-            BOOL isSame = now.count == before.count; for (String *x in now.allObjects) { if (![before containsObject:x]) { isSame = NO; } }
-            if (!isSame) { [t differs:[@"what passes made for " stringByAppendingString:key]]; return NO; }
+            String *now = [Again calledBy:m of:made]; String *before = [calls containsObject:key] ? was.made[key] : @"";
+            if (![now isEqualToString:before]) { [t differs:[@"what passes made for " stringByAppendingString:key]]; return NO; }
             [done addObject:key]; then.body = m.body;
 
         }

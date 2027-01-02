@@ -199,6 +199,7 @@
     [Copies sortsInBlocks:p]; if (p.told) { [Again sorts:p]; }
     [Left run:p];
     if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
-    p.mine = p.implementations.count; [Chain row:@[@"with_prelude", @"flattened"] on:p];
+    p.mine = p.implementations.count; if (![Chain row:@[@"with_prelude", @"flattened"] on:p]) { return; }
+    if (p.told) { [Again finish:p]; }
 }
 @end

@@ -9,6 +9,7 @@
 #import "Copies.wyv"
 #import "Parsed.wyv"
 #import "Chain.wyv"
+#import "Record.wyv"
 #import "Typed.wyv"
 #import "Overall.wyv"
 #import "Building.wyv"
