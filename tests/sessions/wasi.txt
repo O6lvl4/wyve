@@ -134,7 +134,7 @@ int main(void)
     Log(@"%zd %zu", sum, text.length);
     return 0;
 }
-$ . ./f.sh; make c.wyv && there && node --no-warnings memory.js 11
+$ . ./f.sh; make c.wyv && node --no-warnings memory.js 11
 1249975000 2977781
 no more
 >> d.wyv
