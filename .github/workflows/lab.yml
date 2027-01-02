@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1]}}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3, 4]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 50
     steps:
@@ -15,5 +15,4 @@ jobs:
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
           h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs; sed -i '/^target triple/d; /^target datalayout/d' *.ll
           k=x86; [ $(uname -m) = aarch64 ] && k=arm
-          clang --version | head -1; which objdump
-          for v in before told; do o=-march=znver3; [ $k = arm ] && o=-mcpu=neoverse-n2; for m in any own; do [ $m = any ] && o2= || o2=$o; clang -O3 $o2 -w -Wno-override-module -c w-$k$v.ll -o x.o; for f in P_least P_most Q_least Q_most; do echo "asm $k $v $m $f"; objdump -d --no-show-raw-insn x.o | awk -v f="<$f" 'index($0,f) && /:$/{p=1} p{print "asm " $0} p && /\tret/{exit}'; done; done; done
+          for m in any own; do o=; [ $m = own ] && o=-march=native; [ $m$k = ownarm ] && o=-mcpu=native; clang -O3 $o -w -Wno-override-module w-$kbefore.ll start.c -o x -lm -lpthread; for w in 1 2; do ./x | sed "s/^row/before-$m/"; done; done
