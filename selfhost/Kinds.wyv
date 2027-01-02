@@ -112,6 +112,9 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 /// How the pieces are put together, with `#2` for the third
 @property (copy) String *shape;
 @property UInt64 size;
+/// Does the program put an array together as a string, with `componentsJoinedByString:`? Then there is a method for that, where it is one of strings or numbers
+@property BOOL isJoined;
+- (BOOL)canJoin;
 - (instancetype)init;
 - (BOOL)hasTexts;
 - (BOOL)isOne;
@@ -191,6 +194,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 - (instancetype)init { self.name = @""; self.shape = @"#0"; self.pieces = [MutableArray array]; self.inner = [MutableArray array]; return self; }
 - (BOOL)hasTexts { for (Part p in self.pieces) { if ([p.how isEqualToString:@"Text"]) { return YES; } } return NO; }
 - (BOOL)isOne { return self.pieces.count == 1 && self.pieces[0].path.length == 0; }
+- (BOOL)canJoin { Number n = [Numbers named:self.name]; return [self isOne] && ([self.name isEqualToString:@"Wyve$String"] || (n != NoNumber && n != ByteNumber)); }
 /// The size of the array, which is an object, and what tells `heap.ll` how to free it
 - (UInt64)kindSize { return [self hasTexts] ? 48 : 32; }
 - (UInt64)kindStrong { return [self hasTexts] ? 65534 * 65536 : 65536; }
@@ -387,6 +391,12 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     [does addObject:[String stringWithFormat:@"[%@ in:list room:xs.count]; %@ for (Wyve$UInt64 i = 0; i < xs.count; i++) { [%@ in:list add:xs[i]]; } return list;", whose, once, whose]];
     [heads addObject:[String stringWithFormat:@"(Wyve$MutableArray<%@> *)copied:(Wyve$UInt64)list", of]];
     [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *made = [Wyve$MutableArray arrayWithCapacity:%@]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { [made addObject:[%@ in:list at:i]]; } return made;", of, count, count, whose]];
+    if (self.isJoined && [self canJoin]) {
+        [heads addObject:@"(Wyve$String *)in:(Wyve$UInt64)list joined:(Wyve$String *)by"];
+        // for numbers, see `Described.wyv`: that knows how each is written
+        if (!hasTexts) { [does addObject:[String stringWithFormat:@"Wyve$MutableArray<%@> *all = [%@ copied:list]; return [all componentsJoinedByString:by];", of, whose]]; }
+        else { [does addObject:[String stringWithFormat:@"Wyve$MutableString *s = [Wyve$MutableString string]; Wyve$UInt64 n = %@; for (Wyve$UInt64 i = 0; i < n; i++) { if (i > 0) { [s appendString:by]; } [s appendString:[%@ in:list at:i]]; } return [s copy];", count, whose]]; }
+    }
     if (isOne) {
         String *start = hasTexts ? @"[Wyve$Objects at:[Wyve$Heap readUInt64:list offset:8] offset:" : [String stringWithFormat:@"[%@ in:list at:", whose]; String *end = hasTexts ? [String stringWithFormat:@" * %llu isString:e]", self.size] : @"] == e";
         [heads addObject:[String stringWithFormat:@"(BOOL)in:(Wyve$UInt64)list has:(%@)e", of]];

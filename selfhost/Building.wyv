@@ -40,6 +40,8 @@
 @property UInteger weight;
 @property UInteger many;
 @property BOOL isProgram;
+/// Is it built again and again? Then a change should be in few pieces, and those small
+@property BOOL isQuick;
 /// Is the program to be optimized, and what do loops ask then?
 @property BOOL isImproved;
 @property Asked how;
@@ -279,7 +281,7 @@
 - (Pieces *)pieces:(Aim *)t sources:(String *)sources file:(String *)file
 {
     BOOL hasMain = NO; for (Emittable *d in self.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { hasMain = YES; } }
-    Cutting *c = [Cutting of:self.all]; Pieces *p = [[Pieces alloc] init]; p.all = [MutableArray array]; p.why = @""; p.file = file; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:p.all]; self.why = @"";
+    Cutting *c = [Cutting of:self.all]; c.isQuick = t.isQuick; Pieces *p = [[Pieces alloc] init]; p.all = [MutableArray array]; p.why = @""; p.file = file; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:p.all]; self.why = @"";
     Assembled *a = [Assembled of:self.all sources:sources]; a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
     p.assembled = a; a.sections = p.all; return p;
 }

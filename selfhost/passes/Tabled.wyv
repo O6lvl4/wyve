@@ -137,6 +137,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 - (Stmt *)tidied:(Table *)t of:(Array<Stmt *> *)all line:(UInteger)line;
 - (Expr *)none:(Table *)t;
 - (Stmt *)with:(Table *)t key:(Expr *)key first:(Stmt *)first last:(Stmt *)last line:(UInteger)line;
+/// The next key goes into a set: where it is in there already, nothing has to be written
+@property BOOL isIn;
 // expressions
 - (BOOL)row:(Expr *)e into:(Expr *)new line:(UInteger)line;
 - (void)pass:(Expr *)call into:(Expr *)new line:(UInteger)line;
@@ -435,9 +437,13 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
     if (t.by != NoNumber) {
         [all.body addObject:[Stmt declare:t.by name:@".k" of:[Tabled fit:key to:t.by] line:line]];
         Expr *place = [[[[Expr call:[@"Wyve$Numbers" stringByAppendingString:[Numbers nameOf:t.by]] selector:@"place:keys:slots:"] with:k] with:[Tabled var:ends]] with:[Tabled var:slots]];
-        [all.body addObject:[Tabled declare:@".at" of:place line:line]];
+        // To put one in, the two arrays are handed over and come back. Where that goes through memory and a search is short, one that is there already is found before
+        BOOL asks = self.program.narrow; [all.body addObject:[Tabled declare:@".at" of:asks ? [self find:k in:t] : place line:line]];
         Stmt *new = [Stmt when:[Expr make:Equal of:at and:[Tabled many:[t values]]] line:line]; [new.body addObject:[Tabled push:[self none:t] to:[t values] line:line]];
-        [all.body addObject:new]; [all.body addObject:last];
+        BOOL isDone = asks && self.isIn;
+        if (asks) { Stmt *puts = [Stmt when:[Expr make:Equal of:at and:[Tabled number:0]] line:line]; [puts.body addObject:[Stmt set:@".at" to:place line:line]]; [puts.body addObject:new]; if (isDone) { [puts.body addObject:last]; } [all.body addObject:puts]; }
+        else { [all.body addObject:new]; }
+        if (!isDone) { [all.body addObject:last]; }
         return all;
     }
     [all.body addObject:[Tabled text:@".k" of:key line:line]]; [all.body addObject:[Tabled declare:@".at" of:[self find:k in:t] line:line]];
@@ -637,7 +643,8 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
         if (!t.changes) { [self frozen:t line:line]; return s; }
         if (t.kind == ValuesTable) {
             Stmt *last = [Tabled put:[Tabled var:@".v"] in:[t values] at:[Tabled var:@".at"] line:line]; last.flag = s.flag;
-            return [self with:t key:key first:[Stmt declare:t.number name:@".v" of:e line:line] last:last line:line];
+            self.isIn = e.kind == BoolExpr && [e.name isEqualToString:@"#in"];
+            Stmt *all = [self with:t key:key first:[Stmt declare:t.number name:@".v" of:e line:line] last:last line:line]; self.isIn = NO; return all;
         }
         if (t.kind == StructsTable) { return [self give:e to:t path:@"" shape:(FieldShape){.kind = StructShape, .number = NoNumber, .name = t.type} key:key add:s.flag line:line]; }
         if (s.flag) { [self.program wrong:@"a string has no `+`; join them with `stringByAppendingString:`" line:line]; return s; }

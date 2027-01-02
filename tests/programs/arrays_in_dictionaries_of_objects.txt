@@ -136,11 +136,10 @@ hello 5 5
 -- gives
 x
 yy
-== check 3 join.wyv
+== run 0 join.wyv
 [b.t[@"k"] addObject:@"x"]; [b.t[@"k"] addObject:@"yy"]; Log(@"%@", [b.t[@"k"] componentsJoinedByString:@"-"]);
 -- gives
-unsupported: `componentsJoinedByString:` of an array that is a property of an object
-  --> @/join.wyv:20
+x-yy
 == run 0 structs.wyv
 [b.s[@"k"] addObject:(Spot){.x = 4, .name = @"n"}]; b.s[@"k"][0].x = 6; Log(@"%d %@", b.s[@"k"][0].x, b.s[@"k"][0].name);
 -- gives

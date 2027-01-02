@@ -174,28 +174,28 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
     if (!x.moves) { return [String stringWithFormat:@"%zu", x.size]; }
     return x.size == 0 ? counter : [String stringWithFormat:@"%@ %@ %zu", counter, x.minus ? @"-" : @"+", x.size];
 }
-+ (void)writeAt:(Where)x { [Writer text:x.moves ? @"1" : @"0"]; [Writer text:[String stringWithFormat:@"%@%zu", x.minus ? @"-" : @"", x.size]]; }
++ (void)writeAt:(Where)x { [[Writer shown] text:x.moves ? @"1" : @"0"]; [[Writer shown] text:[String stringWithFormat:@"%@%zu", x.minus ? @"-" : @"", x.size]]; }
 + (void)write:(Term *)t
 {
     switch (t.kind) {
-        case LitTerm: [Writer text:@"lit"]; [Writer number:t.bits]; break;
-        case VarTerm: [Writer text:@"var"]; [Writer text:t.name]; break;
-        case LoadTerm: [Writer text:@"load"]; [Writer text:t.name]; [Kernel writeAt:[t at]]; break;
-        case BinTerm: [Writer text:@"bin"]; [Writer text:[Numbers signOf:t.op]]; break;
-        case NegTerm: [Writer text:@"neg"]; break;
-        case ExpTerm: [Writer text:@"exp"]; break;
-        case FmaTerm: [Writer text:@"fma"]; break;
+        case LitTerm: [[Writer shown] text:@"lit"]; [[Writer shown] number:t.bits]; break;
+        case VarTerm: [[Writer shown] text:@"var"]; [[Writer shown] text:t.name]; break;
+        case LoadTerm: [[Writer shown] text:@"load"]; [[Writer shown] text:t.name]; [Kernel writeAt:[t at]]; break;
+        case BinTerm: [[Writer shown] text:@"bin"]; [[Writer shown] text:[Numbers signOf:t.op]]; break;
+        case NegTerm: [[Writer shown] text:@"neg"]; break;
+        case ExpTerm: [[Writer shown] text:@"exp"]; break;
+        case FmaTerm: [[Writer shown] text:@"fma"]; break;
     }
     for (Term *p in t.parts) { [Kernel write:p]; }
 }
 - (void)write
 {
-    [Writer number:self.line]; [Writer number:[self isCallable] ? 1 : 0]; [Writer number:self.turns.count];
+    [[Writer shown] number:self.line]; [[Writer shown] number:[self isCallable] ? 1 : 0]; [[Writer shown] number:self.turns.count];
     for (Turn *s in self.turns) {
-        [Writer number:s.isLoop ? 1 : 0];
-        if (s.isLoop) { [Writer text:s.counter]; [Writer number:s.low]; [Writer text:s.limit]; [Writer number:s.limit.length > 0 ? s.sub : s.end]; [Writer number:s.line]; }
-        [Writer number:s.puts.count];
-        for (Put *p in s.puts) { [Writer text:p.name]; [Kernel writeAt:[p at]]; [Kernel write:p.value]; [Writer number:p.line]; }
+        [[Writer shown] number:s.isLoop ? 1 : 0];
+        if (s.isLoop) { [[Writer shown] text:s.counter]; [[Writer shown] number:s.low]; [[Writer shown] text:s.limit]; [[Writer shown] number:s.limit.length > 0 ? s.sub : s.end]; [[Writer shown] number:s.line]; }
+        [[Writer shown] number:s.puts.count];
+        for (Put *p in s.puts) { [[Writer shown] text:p.name]; [Kernel writeAt:[p at]]; [Kernel write:p.value]; [[Writer shown] number:p.line]; }
     }
 }
 

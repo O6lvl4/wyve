@@ -296,6 +296,65 @@ $ . ./f.sh; make m.wyv && there
 999999
 $ grep -q 'mul.with.overflow.i64(i64 %[^,]*, i64 4)' p.ll && echo 4 bytes for each
 4 bytes for each
+== wasi: sets and dictionaries with numbers as keys, and the sine, in the ways that are made for 32 bits
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+int main(void)
+{
+    // additions, questions and removals at random, with keys that lie close, far apart, by steps of a power of 2, and below 0; also of 32 bits
+    UInt64 s = 88172645463325252; UInt64 sum = 0;
+    for (int kind = 0; kind < 6; kind++) {
+        for (int size = 10; size <= 10000; size *= 10) {
+            MutableSet<Int64> *set = [MutableSet set]; MutableDictionary<Int64, int> *d = [MutableDictionary dictionary]; MutableSet<int> *small = [MutableSet set];
+            for (int i = 0; i < size * 4; i++) {
+                s ^= s << 13; s ^= s >> 7; s ^= s << 17; Int64 k = (Int64)(s % (UInt64)size);
+                if (kind == 1) { k = k * 4096; } else if (kind == 2) { k = k * 4294967296; } else if (kind == 3) { k = -k; } else if (kind == 4) { k = k * 1048583 - 5; } else if (kind == 5) { k = k * 65536 + (k % 3); }
+                int what = (int)((s >> 40) % 8);
+                if (what < 4) { [set addObject:k]; d[k] = i; [small addObject:(int)(k % 2147483647)]; }
+                else if (what < 6) { [set removeObject:k]; [d removeObjectForKey:k]; [small removeObject:(int)(k % 2147483647)]; }
+                else { if ([set containsObject:k]) { sum += 3; } if (d[k] > 0) { sum += (UInt64)d[k]; } if ([small containsObject:(int)(k % 2147483647)]) { sum += 7; } }
+                if ([set containsObject:k] != [d containsKey:k]) { Log(@"they differ at %lld", k); return 1; }
+            }
+            Int64 x = 0; for (Int64 k in set) { x ^= k * 31 + 7 * (Int64)(k & 1023); } Int64 y = 0; for (Int64 k in d) { y ^= k * 31 + 7 * (Int64)(k & 1023); }
+            if (x != y) { Log(@"what is in them differs"); return 1; }
+            Log(@"%d %d %zu %zu %zu %lld %llu", kind, size, set.count, d.count, small.count, x, sum);
+        }
+    }
+    return 0;
+}
+$ . ./f.sh; make a.wyv && there > w; wyvec exe a.wyv -o m && ./m > h; cmp w h && wc -l < w | tr -d ' '
+24
+>> b.wyv
+int main(void)
+{
+    // the bits of every sine, cosine and tangent, put together
+    UInt64 s = 88172645463325252; UInt64 h = 0;
+    for (int kind = 0; kind < 8; kind++) {
+        for (int i = 0; i < 50000; i++) {
+            s ^= s << 13; s ^= s >> 7; s ^= s << 17; double f = (double)(s >> 11) * 0x1p-53; double x = f * 0.8;
+            if (kind == 1) { x = f * 6.283185307179586; } else if (kind == 2) { x = (f - 0.5) * 200; } else if (kind == 3) { x = (f - 0.5) * 2e6; } else if (kind == 4) { x = (f - 0.5) * 4e9; }
+            else if (kind == 5) { x = (double)(s % 100000) * 0.785398163397448; } else if (kind == 6) { x = f * 1e-9; } else if (kind == 7) { x = (f - 0.5) * 1e300; }
+for (int part = 0; part < 2; part++) {
+                double v = (part == 0 ? sin(x) : cos(x)) * 0x1p40; Int64 a = (Int64)v; Int64 b = (Int64)((v - (double)a) * 0x1p60);
+                h ^= (UInt64)(a + 2199023255552); h ^= h << 13; h ^= h >> 7; h ^= h << 17; h ^= (UInt64)(b + 2305843009213693952); h ^= h << 13; h ^= h >> 7; h ^= h << 17;
+            }
+        }
+        Log(@"%d %llx", kind, h);
+    }
+    Log(@"%g %g %g %g", sin(0.0), sin(-0.0), cos(0.0), sin(1.0 / 0.0));
+    return 0;
+}
+$ . ./f.sh; make b.wyv && there > w; wyvec exe b.wyv -o m && ./m > h; cmp w h && tail -1 w
+0 -0 1 nan
 == wasi: what is worked out with 32 and with 64 bits, and what stops the program
 >> run.js
 const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);

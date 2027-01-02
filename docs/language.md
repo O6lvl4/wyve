@@ -1861,7 +1861,7 @@ Log(@"%@", ages);        // {
                          // }
 ```
 
-`[xs componentsJoinedByString:@", "]` puts numbers together as well as strings, and a `description` need not be declared.
+`[xs componentsJoinedByString:@", "]` puts numbers together as well as strings, also of an array that an object has, and a `description` need not be declared.
 
 What is not only letters and digits is in quotes. A dictionary whose keys are strings is in their order. Letters outside of ASCII stay readable, which they do not in
 Foundation. Arrays of arrays cannot be shown yet.

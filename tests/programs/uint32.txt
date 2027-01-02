@@ -52,7 +52,7 @@ a.wyv:1: the program was stopped: this divides by 0
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = a >> 32; return 0; }
 -- gives
-a.wyv:1: the program was stopped: one of its run-time checks
+a.wyv:1: the program was stopped: this shifts a number by as many bits as it has, or more
 == run stops a.wyv
 int main(void) { UInt32 a = 4000000000; UInt32 z = 0; int i = -1; Int64 w = 4294967296; Byte c = 3; float s = 4294967296.0f; UInt32 x = (UInt32)i; return 0; }
 -- gives
