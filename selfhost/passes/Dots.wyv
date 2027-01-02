@@ -24,6 +24,8 @@
 - (Expr *)expression;
 - (void)field:(String *)f;
 - (void)call:(String *)f;
+/// How many letters it has, which is a string
+- (void)letters;
 - (void)is:(String *)type;
 - (void)isUnknown;
 @end
@@ -49,16 +51,18 @@
     self.value = !self.value && !self.at ? [Expr call:self.name selector:f] : [Expr send:f to:[self expression]];
     self.at = nil;
 }
+- (void)letters { self.value = [Ways letters:[self expression]]; self.at = nil; self.calls = YES; [self isUnknown]; }
 - (void)is:(String *)type { self.type = type; self.isKnown = YES; }
 - (void)isUnknown { self.type = @""; self.isKnown = NO; }
 @end
 
 @interface Dots : Object
 @property (strong) Flat *program;
-/// What the variables hold: a type, with `[]` before it for an array, and `{}` for a dictionary, of which nothing is known here
+/// What the variables hold: a type, with `[]` before it for an array, and `{}` for a dictionary, or `{}$` for one of strings
 @property (strong) Scope *scope;
 + (void)run:(Flat *)p;
 + (String *)holding:(String *)type many:(BOOL)many;
++ (BOOL)isEnd:(String *)f;
 - (Sig *)sig:(String *)type method:(BOOL)method selector:(String *)selector;
 - (BOOL)has:(String *)type field:(String *)f;
 - (BOOL)takes:(String *)type method:(BOOL)method selector:(String *)f;
@@ -77,12 +81,13 @@
 @implementation Dots
 + (String *)holding:(String *)type many:(BOOL)many
 {
-    if ([type containsString:@"dictionary"]) { return @"{}"; }
+    if ([type containsString:@"dictionary"]) { return [type hasSuffix:@"$text"] || [type hasSuffix:@"Wyve$String"] ? @"{}$" : @"{}"; }
     UInteger at = 0;
     for (UInteger i = 0; i < type.length; i++) { if (type[i] == ' ') { at = i + 1; } }
     String *of = [type substringFromIndex:at];
     return many || at > 0 ? [@"[]" stringByAppendingString:of] : of;
 }
++ (BOOL)isEnd:(String *)f { return [f isEqualToString:@"firstObject"] || [f isEqualToString:@"lastObject"]; }
 - (Sig *)sig:(String *)type method:(BOOL)method selector:(String *)selector
 {
     Flat *p = self.program;
@@ -128,10 +133,12 @@
     for (UInteger k = from; k < names.count; k++) {
         String *f = names[k]; String *t = r.type;
         if (!r.isKnown || ([t isEqualToString:@"Wyve$String"] && [f isEqualToString:@"length"])) { [r field:f]; [r isUnknown]; continue; }
+        if ([t isEqualToString:@"Wyve$String"] && [f isEqualToString:@"count"]) { [r letters]; continue; }
         BOOL isField = [self has:t field:f];
         if (!isField) { if ([self takes:t method:YES selector:f]) { [r call:f]; [self give:r from:t method:YES selector:f]; r.calls = YES; continue; } }
         [r field:f];
         String *part = [self.program partOf:t field:f];
+        if (part.length == 0 && [t hasPrefix:@"["] && [Dots isEnd:f] && [[Ways held:t] isEqualToString:@"Wyve$String"]) { part = @"Wyve$String"; }
         if (part.length > 0) { [r is:part]; } else { [r isUnknown]; }
     }
 }
@@ -191,7 +198,9 @@
     Scope *scope = self.scope; BOOL isVariable = [scope knows:first]; String *t = [scope held:first];
     BOOL isMany = [t hasPrefix:@"[]"]; Read *start = [Read path:first at:i];
     // `d.allKeys[i]`
-    if (i && names.count > 1 && [t isEqualToString:@"{}"]) {
+    if (i && names.count > 1 && [t hasPrefix:@"{}"]) {
+        // `d[key].count`
+        if ([t isEqualToString:@"{}$"] && [names[1] isEqualToString:@"count"]) { [start is:@"Wyve$String"]; [self along:start names:names from:1]; return start; }
         if ([names[1] isEqualToString:@"allKeys"]) {
             Read *key = [Read of:[[Expr call:first selector:@"keyAtIndex:"] with:i]]; [key is:@"Wyve$String"];
             [self along:key names:names from:2]; key.calls = YES;
@@ -204,6 +213,8 @@
     }
     if (isVariable) {
         if (isMany) {
+            // `names.firstObject.count`
+            if (!i && [t isEqualToString:@"[]Wyve$String"] && names.count > 1 && [Dots isEnd:names[1]]) { [start field:names[1]]; [start is:@"Wyve$String"]; [self along:start names:names from:2]; return start; }
             String *of = [t substringFromIndex:2]; BOOL whole = names.count == 1;
             if (!whole) { Array<String *> *all = @[@"count", @"length", @"firstObject", @"lastObject"]; whole = [all containsObject:names[1]]; }
             // without `i` these are about all of the array
@@ -236,6 +247,8 @@
         if (r.isKnown) { [self give:none from:r.type method:YES selector:e.selector]; } else { [self give:none from:e.name method:NO selector:e.selector]; }
         return none;
     }
+    // `(a ? s : t)`
+    if (e.kind == CondExpr) { return [self typeOf:e.parts[1]]; }
     if (e.kind != SendExpr) { return none; }
     Read *to = [self typeOf:e.parts[0]];
     if (!to.isKnown) { return none; }
@@ -246,6 +259,12 @@
 }
 - (Expr *)one:(Expr *)e
 {
+    // `[s count]`
+    if ([e.selector isEqualToString:@"count"] && ((e.kind == CallExpr && e.parts.count == 0) || (e.kind == SendExpr && e.parts.count == 1))) {
+        Read *r = nil;
+        if (e.kind == CallExpr) { r = [self path:e.name at:nil]; } else { Read *to = [self typeOf:e.parts[0]]; r = [Read of:e.parts[0]]; if (to.isKnown) { [r is:to.type]; } }
+        if (r.isKnown && [r.type isEqualToString:@"Wyve$String"]) { [r letters]; return [r expression]; }
+    }
     if (e.kind == VarExpr && [e.name containsString:@"."]) { Read *r = [self path:e.name at:nil]; return r.calls ? [r expression] : e; }
     if (e.kind == IndexExpr && [e.name containsString:@"."]) { Read *r = [self path:e.name at:e.parts[0]]; return r.calls ? [r expression] : e; }
     if (e.kind == CallExpr && [e.name containsString:@"."] && ![e.selector hasPrefix:@"#"]) {
