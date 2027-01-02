@@ -2050,9 +2050,14 @@
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which
 {
     Seeing *seeing = self.seeing; MutableArray<UInteger> *at = [MutableArray array];
+    // what it gets may be what it changes, by another name: then a copy would not have what comes to the one
+    BOOL changes = [seeing mayChange:of selector:s.selector];
+    for (UInteger i = 0; i < given.count && i < s.params.count; i++) { if ([Rows hasValues:given[i].type] && [s.params[i].typeName hasPrefix:@"growing "]) { changes = YES; } }
+    if (![selector isEqualToString:s.selector]) { changes = NO; }
     for (UInteger i = 0; i < given.count; i++) {
-        if ([Rows hasValues:given[i].type]) { return; }
+        if ([Rows hasValues:given[i].type]) { if (changes) { continue; } return; }
         BOOL isCopy = given[i].e.kind == CallExpr && [given[i].e.selector isEqualToString:@"copied:"] && ![given[i].e.name hasPrefix:@"Wyve$Keyed"];
+        if (isCopy && changes) { given[i].e = given[i].e.parts[0]; [which addObject:[String stringWithFormat:@"%zu", i]]; continue; }
         if (isCopy) { if ([seeing does:of selector:s.selector isMethod:s.isMethod see:i]) { [at addObject:i]; } }
     }
     if (at.count == 0 || ![selector isEqualToString:s.selector]) { return; }
@@ -3322,6 +3327,14 @@
                     [out addObject:[Stmt declare:UInt64Number name:x of:w.e line:l]]; [self see:x type:[@"fixv$" stringByAppendingString:of]];
                     return YES;
                 }
+            }
+            // what is changed by the other name is seen by this one. Only one that is given another array later keeps a copy
+            BOOL stays = !keyed && !isNew && !self.isTask && ![others containsObject:x];
+            if (stays) { stays = ![Bodies anyStatement:rest from:0 is:^BOOL(Stmt *a) { return a.kind == SetStmt && [a.name isEqualToString:x]; }]; }
+            if (stays) { stays = ![self.seeing areQuiet:rest env:self.env]; }
+            if (stays) {
+                [self put:[Stmt declare:UInt64Number name:x of:w.e line:l] around:around out:out]; [self see:x type:[@"fixv$" stringByAppendingString:of]];
+                return YES;
             }
             [out addObject:[Stmt make:PointerStmt type:t name:x of:[self copied:w.e type:w.type] line:l]]; [self see:x type:@""];
             return YES;

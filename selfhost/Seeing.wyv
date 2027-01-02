@@ -102,6 +102,8 @@
 - (BOOL)givenOn:(String *)x of:(Element *)of depth:(UInteger)depth in:(Expr *)e;
 - (BOOL)sees:(String *)x of:(Element *)of depth:(UInteger)depth body:(Array<Stmt *> *)body;
 - (BOOL)does:(String *)of selector:(String *)s isMethod:(BOOL)isMethod see:(UInteger)k;
+/// May this method of `of`, or one that it calls, change an array of an object? Then what it was given has to be that array, and no copy
+- (BOOL)mayChange:(String *)of selector:(String *)s;
 /// May the method `s` see a string of an object where it is? It gives back a number at most, gets nothing that it could put it into, and sets no string.
 - (BOOL)onlyReads:(Sig *)s;
 + (Seeing *)texts:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs;
@@ -342,6 +344,7 @@
     if (e) { if ([e hasTexts]) { return e; } }
     return nil;
 }
+- (BOOL)mayChange:(String *)of selector:(String *)s { return self.noisy[[Seeing whole:of selector:s]] != nil; }
 - (BOOL)does:(String *)of selector:(String *)s isMethod:(BOOL)isMethod see:(UInteger)k
 {
     for (Seer *w in self.seers) { if (w.at == k && w.method.sig.isMethod == isMethod && [w.of isEqualToString:of] && [w.method.sig.selector isEqualToString:s]) { return YES; } }
@@ -423,7 +426,6 @@
 {
     BOOL has = NO;
     for (Element *e in self.elements) { if ([e hasTexts]) { has = YES; } }
-    if (!has && !self.isForTexts) { return; }
     Owners *mark = [[Owners alloc] init]; MutableArray<Caller *> *all = [MutableArray array]; MutableDictionary<String *, Owners *> *here = [MutableDictionary dictionary];
     for (Named *n in written) {
         for (Method *m in n.methods) {
