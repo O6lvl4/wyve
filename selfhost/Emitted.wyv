@@ -824,6 +824,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// Opens a pool: `open`, or `again` after a loop has given back
 - (void)open:(Code *)c by:(String *)how;
 /// Before a loop that gives back only now and then. Its pool opens when enough has come together for the first time: most loops are over by then, and pay nothing.
+/// Nobody uses this array any more: see `LastUses.wyv`
+- (void)give:(String *)base;
 - (void)watch:(Code *)c;
 - (void)close:(Code *)c;
 /// Closes the pool of a loop and opens it again, if enough has come together
@@ -1196,7 +1198,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         }
         // `turn`: the end of the round has opened it again. `late` closes nothing: see `round:` in `Looping.wyv`
         case OpenCode: [self note:@""]; if (!c.isIdle && c.name.length == 0) { [self open:c by:@"open"]; } else if (!c.isIdle && [c.name isEqualToString:@"late"]) { [self watch:c]; } break;
-        case CloseCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
+        case CloseCode: [self note:@""]; if ([c.name isEqualToString:@"done"]) { [self give:c.of]; break; } if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1216,6 +1218,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.g%@ = mul i64 %%.h%@, %zu", tag, tag, bytes]];
     [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)%@", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false", [self kindOfPlace]]];
     [self keep:base start:[@"%.d" stringByAppendingString:tag] length:[@"%.n" stringByAppendingString:tag]];
+}
+- (void)give:(String *)base
+{
+    String *tag = [self tag]; [self line:[String stringWithFormat:@"%%.d%@ = load ptr, ptr %%.ptr.%@", tag, base]]; [self line:[String stringWithFormat:@"call void @wyve_pool_done(ptr %%.d%@)", tag]];
+    [self line:[@"store i64 0, ptr %.len." stringByAppendingString:base]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:base]];
 }
 - (void)watch:(Code *)c
 {
