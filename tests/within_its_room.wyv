@@ -1,0 +1,79 @@
+// Arrays that are handed to a method: no more is in one than it has room for, which the compiler tells LLVM. What is read past the last element still
+// stops the program, also where there is room.
+
+@interface Ball : Struct
+@property double place;
+@property double speed;
+@property int hits;
+@end
+@implementation Ball
+@end
+
+@interface Room
++ (void)follow:(MutableArray<Ball> *)balls;
++ (int)most:(MutableArray<int> *)xs;
++ (UInteger)lightest:(MutableArray<Ball> *)balls;
++ (UInteger)last:(MutableArray<int> *)xs;
++ (void)add:(int)n to:(MutableArray<int> *)xs;
++ (int)fill:(MutableArray<int> *)xs and:(MutableArray<int> *)ys upTo:(int)n;
++ (int)at:(UInteger)i in:(MutableArray<int> *)xs;
+@end
+@implementation Room
++ (void)follow:(MutableArray<Ball> *)balls
+{
+    for (UInteger i = 1; i < balls.count; i++) { balls[i].place = balls[i - 1].place + balls[i].speed; }
+}
++ (int)most:(MutableArray<int> *)xs
+{
+    int most = -1;
+    for (UInteger i = 0; i < xs.count; i++) { most = MAX(most, xs[i]); }
+    return most;
+}
++ (UInteger)lightest:(MutableArray<Ball> *)balls
+{
+    UInteger at = 0;
+    for (UInteger i = 1; i < balls.count; i++) { if (balls[i].place < balls[at].place) { at = i; } }
+    return at;
+}
++ (UInteger)last:(MutableArray<int> *)xs
+{
+    // the last of the largest
+    UInteger at = 0;
+    for (UInteger i = 1; i < xs.count; i++) { if (xs[at] <= xs[i]) { at = i; } }
+    return at;
+}
++ (void)add:(int)n to:(MutableArray<int> *)xs { for (int i = 0; i < n; i++) { [xs addObject:i * 3]; } }
++ (int)fill:(MutableArray<int> *)xs and:(MutableArray<int> *)ys upTo:(int)n
+{
+    // what was told of them where they came in is no longer so once they have grown, or have less in them
+    int s = 0;
+    for (int round = 0; round < n; round++) {
+        [Room add:round to:xs]; [ys addObject:[Room most:xs]];
+        for (UInteger i = 0; i < ys.count; i++) { s = (s * 7 + ys[i] + (int)xs.count) % 10007; }
+        if (round % 5 == 4) { [xs removeAllObjects]; [xs addObject:round]; [ys removeLastObject]; }
+    }
+    return s;
+}
++ (int)at:(UInteger)i in:(MutableArray<int> *)xs { int s = 0; for (UInteger k = 0; k <= i; k++) { s += xs[k]; } return s; }
+@end
+
+int main(int argc, const char *argv[])
+{
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array];
+    for (int i = 0; i < 9; i++) { [xs addObject:i]; }
+    if (argc > 1) { Log(@"%d", [Room at:xs.count - 1 in:xs]); Log(@"%d", [Room at:xs.count in:xs]); return 0; }
+    for (UInteger n in @[0, 1, 2, 3, 7, 8, 9, 31, 100]) {
+        MutableArray<Ball> *balls = [MutableArray array];
+        for (UInteger i = 0; i < n; i++) { [balls addObject:(Ball){.place = 1, .speed = (double)((i * 37) % 11) - 5, .hits = 0}]; }
+        [Room follow:balls]; double least = 1e9; double want = 1; UInteger wrong = 0;
+        for (UInteger i = 0; i < n; i++) { if (i > 0) { want += (double)((i * 37) % 11) - 5; } if (balls[i].place != want) { wrong++; } least = MIN(least, want); }
+        if (n > 0) { if (balls[[Room lightest:balls]].place != least) { wrong++; } }
+        if (wrong > 0) { Log(@"wrong with %zu: %zu", n, wrong); return 1; }
+    }
+    for (int k in @[1, 2, 5, 11, 64]) {
+        MutableArray<int> *zs = [MutableArray array]; UInteger want = 0;
+        for (int i = 0; i < 77; i++) { int z = (i * i * 31 + 7) % k - (k == 11 ? i : 0); [zs addObject:z]; if (z >= zs[want]) { want = (UInteger)i; } if ([Room last:zs] != want) { Log(@"wrong: %d %d", k, i); return 1; } }
+    }
+    Log(@"%d %d %d", [Room fill:xs and:ys upTo:43], (int)xs.count, (int)ys.count);
+    return 0;
+}
