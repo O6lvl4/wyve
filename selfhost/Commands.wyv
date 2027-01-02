@@ -111,6 +111,7 @@
 - (BOOL)compilePieces:(Pieces *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder;
 /// Links as clang said it would. NO: it did not say, it is more than one command, or the linker finds something wrong, which clang then tells
 + (BOOL)linkAsSaid:(String *)folder;
++ (String *)kept:(String *)text;
 /// Where compiled pieces are kept: `WYVE_CACHE`, which may be empty for nowhere, or the user's cache folder
 + (String *)cache;
 /// The text that `build` writes, for any target; or an empty one after telling why there is none
@@ -858,6 +859,8 @@
     if (command.length == 0 || [command containsString:@"`"]) { return NO; }
     String *err = [Shell quoted:[folder stringByAppendingString:@"/err"]]; return [Shell run:[String stringWithFormat:@"%@ 2>%@ && [ ! -s %@ ]", command, err, err]];
 }
+/// What a piece with this text is called in the cache
++ (String *)kept:(String *)text { return [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:text], text.length]; }
 - (BOOL)compilePieces:(Pieces *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
 {
     String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
@@ -866,18 +869,26 @@
     [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.all.count - 1, [Host compiler], linking];
     [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",
         [Shell quoted:folder], [Shell quoted:cache], [Host compiler], flags];
-    MutableArray<UInteger> *made = [MutableArray array];
+    // what is kept is copied by one command for all, as starting one takes longer than to copy. One that is gone meanwhile has no `i.o`, and is made as if it had never been there.
+    MutableArray<UInteger> *made = [MutableArray array]; MutableArray<BOOL> *kept = [MutableArray array]; MutableString *copies = [MutableString string];
+    for (UInteger i = 0; i < texts.all.count; i++) {
+        BOOL isThere = NO;
+        if (cache.length > 0) {
+            @autoreleasepool {
+                String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, [texts text:i]]; String *name = [Commands kept:text]; Result<String *> *old = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@.ll", cache, name]];
+                if (old.ok) { isThere = [old.value isEqualToString:text]; }
+                if (isThere) { [copies appendFormat:@"cp %@ %@\n", [Shell quoted:[String stringWithFormat:@"%@/%@.o", cache, name]], [Shell quoted:[String stringWithFormat:@"%@/%zu.o", folder, i]]]; }
+            }
+        }
+        [kept addObject:isThere];
+    }
+    if (copies.length > 0) { [Shell run:[String stringWithFormat:@"{ %@} 2>/dev/null", [copies copy]]]; }
     for (UInteger i = 0; i < texts.all.count; i++) {
         @autoreleasepool {
-            String *name = @""; BOOL isKept = NO; String *base = [String stringWithFormat:@"%@/%zu", folder, i]; String *piece = [texts text:i];
+            String *name = @""; String *base = [String stringWithFormat:@"%@/%zu", folder, i]; BOOL isKept = kept[i] && [File fileExistsAtPath:[base stringByAppendingString:@".o"]]; String *piece = isKept ? @"" : [texts text:i];
             if (texts.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", texts.why]]; return NO; }
-            if (cache.length > 0) {
-                // the name is only a hash, so the text is kept with it and compared
-                String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, piece]; name = [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:text], text.length];
-                Result<String *> *old = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@.ll", cache, name]]; if (old.ok) { isKept = [old.value isEqualToString:text]; }
-                if (isKept) { isKept = [Shell run:[String stringWithFormat:@"cp %@ %@ 2>/dev/null", [Shell quoted:[String stringWithFormat:@"%@/%@.o", cache, name]], [Shell quoted:[base stringByAppendingString:@".o"]]]]; }
-                if (!isKept) { [text writeToFile:[base stringByAppendingString:@".text"]]; }
-            }
+            // the name is only a hash, so the text is kept with it and compared
+            if (!isKept && cache.length > 0) { String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, piece]; name = [Commands kept:text]; [text writeToFile:[base stringByAppendingString:@".text"]]; }
             if (!isKept) {
                 if (![piece writeToFile:[base stringByAppendingString:@".ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@.ll: it cannot be written\n", base]]; return NO; }
                 [s appendFormat:@"one %zu '%@' &\n", i, name]; [made addObject:i]; if (made.count % 8 == 0) { [s appendString:@"wait\n"]; }
