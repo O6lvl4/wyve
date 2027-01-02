@@ -52,7 +52,11 @@
 + (void)start:(Flat *)p
 {
     if (p.told.isRead) { return; }
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { [p.told.own addObject:[Target of:n.name sig:m.sig].key]; } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) {
+        [p.told.own addObject:[Target of:n.name sig:m.sig].key];
+        // `conform` calls them so, and they are still those of the program
+        if ([n.name isEqualToString:@"Wyve$String"]) { [p.told.own addObject:[Target of:@"WYVString_added" sig:m.sig].key]; }
+    } }
 }
 + (void)fours:(Array<Four> *)a named:(String *)n into:(MutableArray<String *> *)out { for (Four f in a) { [out addObject:[String stringWithFormat:@"%@ %@ %@ %@ %@ %d", n, f.a, f.b, f.c, f.d, f.yes]]; } }
 + (MutableArray<String *> *)lines:(Flat *)p
