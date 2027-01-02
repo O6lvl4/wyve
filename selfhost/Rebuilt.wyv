@@ -157,7 +157,7 @@
     old.constants = p.constants; old.later = [p.later mutableCopy]; old.sources = p.sources; ToldChecks *checks = [[ToldChecks alloc] init]; checks.isRead = YES; checks.lines = moved;
     for (String *x in [parts[4] componentsSeparatedByString:[Rebuilt next]]) { UInteger k = 0; while (k < x.length && x[k] != '\n') { k += 1; } if (k < x.length) { checks.texts[[x substringToIndex:k]] = [x substringFromIndex:k + 1]; } }
     old.checks = checks; [self lap:@"put together"]; Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:old]; } [self lap:@"the check"];
-    if ([o failed] || checks.isMissing) { [self lap:@"the check says no"]; return nil; }
+    if ([o failed] || checks.isMissing) { [self lap:checks.isMissing ? @"something that was checked is not there" : old.mistakes.count > 0 ? [@"the check says no: " stringByAppendingString:old.mistakes[0].a] : @"the check says no"]; return nil; }
     return o;
 }
 - (Overall *)anew:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines

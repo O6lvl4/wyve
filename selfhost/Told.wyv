@@ -75,6 +75,10 @@
 @property (strong) MutableArray<UInteger> *was;
 @property (strong) MutableArray<UInteger> *now;
 @property BOOL isSame;
+/// All of them are so many further down, or up: for the library, which has no lines of the program
+@property UInteger down;
+@property UInteger up;
++ (ToldLines *)moving:(UInteger)was to:(UInteger)now;
 /// `nil`: two that began in one line do not any more
 + (ToldLines *)from:(Array<UInteger> *)was to:(Array<UInteger> *)now;
 - (UInteger)of:(UInteger)line;
@@ -134,9 +138,13 @@
     }
     return t;
 }
++ (ToldLines *)moving:(UInteger)was to:(UInteger)now
+{
+    ToldLines *t = [[ToldLines alloc] init]; t.was = [MutableArray array]; t.now = [MutableArray array]; t.isSame = was == now; if (now > was) { t.down = now - was; } else { t.up = was - now; } return t;
+}
 - (UInteger)of:(UInteger)line
 {
-    if (self.isSame) { return line; } UInteger lo = 0; UInteger hi = self.was.count; while (lo < hi) { UInteger mid = (lo + hi) / 2; if (self.was[mid] <= line) { lo = mid + 1; } else { hi = mid; } }
+    if (self.isSame) { return line; } if (self.down > 0) { return line + self.down; } if (self.up > 0) { return line > self.up ? line - self.up : line; } UInteger lo = 0; UInteger hi = self.was.count; while (lo < hi) { UInteger mid = (lo + hi) / 2; if (self.was[mid] <= line) { lo = mid + 1; } else { hi = mid; } }
     if (lo == 0) { return line; } UInteger from = self.was[lo - 1]; return from >> 32 == line >> 32 ? self.now[lo - 1] + (line - from) : line;
 }
 @end
@@ -181,6 +189,10 @@
 @property (strong) MutableSet<String *> *looked;
 /// Did one of them say something else? Then all has to be done again, and nothing that came out here counts. `why` is for who looks into it
 @property BOOL isOther;
+/// Is another part of the library in it than before? All that comes after the program's own is then as it came out now: see `put:into:told:changed:` of `Again`
+@property BOOL hasOtherLibrary;
+/// How many interfaces there were before the library joined
+@property UInteger declared;
 @property (copy) String *why;
 - (BOOL)asks:(String *)key;
 /// It was so for this method, and is it still?

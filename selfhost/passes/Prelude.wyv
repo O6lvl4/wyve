@@ -359,7 +359,7 @@
     Outline *o = [Outline of:whole words:words all:p.readsAll];
     if (p.told) {
         ToldAdded *t = [p.told nextAdded]; MutableString *joined = [MutableString string]; [joined appendString:o.text]; [joined appendString:made]; for (String *s in p.sorts) { [joined appendString:s]; } String *all = [joined copy];
-        if (p.told.isRead) { if (![t.library isEqualToString:all]) { [p.told differs:@"the parts of the library"]; } } else { t.library = all; }
+        if (p.told.isRead) { if (![t.library isEqualToString:all]) { p.told.hasOtherLibrary = YES; } } else { t.library = all; }
     }
     Module *m = [Templates readMuch:[o.text stringByAppendingString:made] in:p];
     if (p.mistakes.count > 0) { return; }

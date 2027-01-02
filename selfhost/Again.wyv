@@ -35,6 +35,7 @@
 + (MutableSet<String *> *)madeIn:(Flat *)p told:(Told *)t;
 + (String *)calledBy:(Method *)m of:(MutableSet<String *> *)made;
 /// Puts the bodies of `new` into `old`, which is the whole program as it came out the last time. NO: that cannot be done, and `new.told.why` is why
++ (BOOL)library:(Flat *)new into:(Flat *)old;
 + (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed;
 /// What passes made for this method: which of `made` it calls, as `Wyve$Find int:contains:`, and where it is not plain whose it is, `.int:contains:`
 + (void)calls:(Array<Stmt *> *)body of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out;
@@ -100,10 +101,14 @@
 }
 + (void)begin:(String *)pass on:(Flat *)p
 {
-    Told *t = p.told; t.pass += 1; [Again whole:p]; if (!t.isRead) { return; }
-    [t.changed removeAllObjects];
+    Told *t = p.told; t.pass += 1;
+    // the library is the last that joins, and nothing else has changed since
+    if (!t.hasOtherLibrary) { [Again whole:p]; } if (!t.isRead) { return; }
+    if ([pass isEqualToString:@"with_prelude"]) { t.declared = p.interfaces.count; }
+    [t.changed removeAllObjects]; UInteger at = 0;
     for (Named *n in p.implementations) {
-        for (Method *m in n.methods) { if (![Again isKept:m.body]) { String *key = [Target of:n.name sig:m.sig].key; [t.changed addObject:key]; [t.looked addObject:key]; } }
+        at += 1;
+        for (Method *m in n.methods) { if (![Again isKept:m.body]) { String *key = [Target of:n.name sig:m.sig].key; [t.changed addObject:key]; if (!t.hasOtherLibrary || at <= p.mine) { [t.looked addObject:key]; } } }
     }
 }
 + (void)keep:(Flat *)p but:(Array<String *> *)changed
@@ -153,6 +158,19 @@
     Told *t = p.told; if (t.isRead) { return; } MutableSet<String *> *made = [Again madeIn:p told:t];
     for (Named *n in p.implementations) { for (Method *m in n.methods) { String *all = [Again calledBy:m of:made]; if (all.length > 0) { t.made[[Target of:n.name sig:m.sig].key] = all; } } }
 }
+/// What comes after the program's own is that of `new`. NO: the library declares something else in an interface that was there before it
++ (BOOL)library:(Flat *)new into:(Flat *)old
+{
+    UInteger n = new.told.declared; if (old.mine != new.mine || old.interfaces.count < n || new.interfaces.count < n) { return NO; }
+    for (UInteger i = 0; i < n; i++) {
+        Named *a = old.interfaces[i]; Named *b = new.interfaces[i]; if (![a.name isEqualToString:b.name]) { return NO; }
+        if (![@[@"Wyve$Rooms", @"Wyve$Lists", @"Wyve$Sort"] containsObject:a.name]) { continue; }
+        if (a.sigs.count != b.sigs.count) { return NO; } for (UInteger k = 0; k < a.sigs.count; k++) { if (![a.sigs[k].selector isEqualToString:b.sigs[k].selector]) { return NO; } } old.interfaces[i] = b;
+    }
+    while (old.interfaces.count > n) { [old.interfaces removeLastObject]; } for (UInteger i = n; i < new.interfaces.count; i++) { [old.interfaces addObject:new.interfaces[i]]; }
+    while (old.implementations.count > old.mine) { [old.implementations removeLastObject]; } for (UInteger i = new.mine; i < new.implementations.count; i++) { [old.implementations addObject:new.implementations[i]]; }
+    return YES;
+}
 + (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed
 {
     Told *t = new.told; if (new.mistakes.count > 0) { [t differs:@"a mistake"]; }
@@ -162,13 +180,15 @@
     MutableDictionary<String *, Method *> *all = [MutableDictionary dictionary]; MutableSet<String *> *done = [MutableSet set];
     MutableSet<String *> *made = [Again madeIn:old told:was]; MutableSet<String *> *calls = [MutableSet set]; for (String *k in was.made.allKeys) { [calls addObject:k]; }
     for (Named *n in old.implementations) { for (Method *m in n.methods) { String *key = [Target of:n.name sig:m.sig].key; if (all[key]) { [t differs:[@"two methods called " stringByAppendingString:key]]; return NO; } all[key] = m; } }
+    UInteger at = 0; if (![Again library:new into:old]) { [t differs:@"the parts of the library"]; return NO; }
     for (Named *n in new.implementations) {
+        at += 1; if (at > new.mine) { break; }
         for (Method *m in n.methods) {
             if ([Again isKept:m.body]) { continue; }
             String *key = [Target of:n.name sig:m.sig].key; Method *then = all[key]; if (!then) { [t differs:[@"there is a new " stringByAppendingString:key]]; return NO; }
             if (![[Again outside:m] isEqualToString:[Again outside:then]]) { [t differs:[@"what is declared of " stringByAppendingString:key]]; return NO; }
             String *now = [Again calledBy:m of:made]; String *before = [calls containsObject:key] ? was.made[key] : @"";
-            if (![now isEqualToString:before]) { [t differs:[@"what passes made for " stringByAppendingString:key]]; return NO; }
+            if (![now isEqualToString:before]) { [t differs:[String stringWithFormat:@"what passes made for %@: %@, and it was %@", key, now, before]]; return NO; }
             [done addObject:key]; then.body = m.body;
 
         }

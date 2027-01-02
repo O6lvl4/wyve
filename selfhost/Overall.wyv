@@ -55,8 +55,8 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 /// The same, or what was made of it the last time: what a method is checked to be goes by what it does and by what is declared, and by nothing else. `hasBody`: NO
 /// where that is only read when it is needed
 - (Definition *)defined:(Method *)m of:(Named *)n hasBody:(BOOL)hasBody;
-- (Definition *)keptFor:(String *)symbol;
-- (void)keep:(Definition *)d;
+- (Definition *)keptFor:(String *)symbol line:(UInteger)line mine:(BOOL)mine;
+- (void)keep:(Definition *)d line:(UInteger)line;
 + (void)move:(Fun *)f to:(ToldLines *)lines;
 + (void)moveAll:(Array<Code *> *)all to:(ToldLines *)lines;
 - (void)ownMethods;
@@ -149,26 +149,27 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 }
 + (void)moveAll:(Array<Code *> *)all to:(ToldLines *)lines { for (Code *c in all) { c.line = [lines of:c.line]; [Overall moveAll:c.body to:lines]; [Overall moveAll:c.otherwise to:lines]; } }
 + (void)move:(Fun *)f to:(ToldLines *)lines { if (lines.isSame) { return; } f.line = [lines of:f.line]; f.peakLine = [lines of:f.peakLine]; [Overall moveAll:f.body to:lines]; }
-- (Definition *)keptFor:(String *)symbol
+/// `line`: where it stands now, and `mine` whether it is the program's own
+- (Definition *)keptFor:(String *)symbol line:(UInteger)line mine:(BOOL)mine
 {
     ToldChecks *all = self.program.checks; String *text = all.texts[symbol]; if (text.length == 0) { return nil; }
-    ExactReading *r = [[ExactReading alloc] init]; Definition *d = [Definition named:symbol kind:FunMade]; d.isPooled = [r yes:text]; BOOL isOwn = [r yes:text]; d.made = [r function:text]; if (isOwn) { d.own = [r function:text]; }
+    ExactReading *r = [[ExactReading alloc] init]; Definition *d = [Definition named:symbol kind:FunMade]; UInteger began = (UInteger)[r number:text]; ToldLines *lines = mine ? all.lines : [ToldLines moving:began to:line]; d.isPooled = [r yes:text]; BOOL isOwn = [r yes:text]; d.made = [r function:text]; if (isOwn) { d.own = [r function:text]; }
     if (r.isBroken || r.isCalledByC || d.made == nil || (isOwn && d.own == nil)) { all.isMissing = YES; return nil; }
-    [Overall move:d.made to:all.lines]; if (d.own) { [Overall move:d.own to:all.lines]; }
+    [Overall move:d.made to:lines]; if (d.own) { [Overall move:d.own to:lines]; }
     return d;
 }
-- (void)keep:(Definition *)d
+- (void)keep:(Definition *)d line:(UInteger)line
 {
     ToldChecks *all = self.program.checks; if (d.kind != FunMade) { all.isMissing = YES; return; } if (d.made.viaC) { all.isMissing = YES; return; }
-    MutableString *out = [MutableString string]; [Exact yes:d.isPooled into:out]; [Exact yes:d.own != nil into:out]; [Exact function:d.made into:out]; if (d.own) { [Exact function:d.own into:out]; } all.texts[d.symbol] = [out copy];
+    MutableString *out = [MutableString string]; [Exact number:line into:out]; [Exact yes:d.isPooled into:out]; [Exact yes:d.own != nil into:out]; [Exact function:d.made into:out]; if (d.own) { [Exact function:d.own into:out]; } all.texts[d.symbol] = [out copy];
 }
 - (Definition *)defined:(Method *)m of:(Named *)n hasBody:(BOOL)hasBody
 {
     ToldChecks *all = self.program.checks; if (!all) { return [self define:m of:n]; }
-    if (!all.isRead) { Definition *d = [self define:m of:n]; if (d) { [self keep:d]; } return d; }
+    if (!all.isRead) { Definition *d = [self define:m of:n]; if (d) { [self keep:d line:m.sig.line]; } return d; }
     BOOL isKept = !hasBody; if (!isKept) { isKept = m.body.count == 1 && m.body[0].kind == KeptStmt; }
     if (!isKept) { return [self define:m of:n]; }
-    Definition *d = [self keptFor:[Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector]]; if (!d && hasBody) { all.isMissing = YES; } return d;
+    Definition *d = [self keptFor:[Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector] line:m.sig.line mine:hasBody]; if (!d && hasBody) { all.isMissing = YES; } return d;
 }
 - (void)ownMethods
 {
