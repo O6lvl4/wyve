@@ -2436,12 +2436,14 @@
 {
     Seat *p = to.seat; Expr *new = e;
     if (!own) {
-        for (Four r in self.program.readonly) {
-            // `readonly` for others, and `readwrite` in `@interface Node ()`
-            BOOL isOpen = NO; if ([self.of isEqualToString:to.type]) { for (Four o in self.program.readonly) { if ([o.b isEqualToString:p.name] && [o.a hasSuffix:@" own"] && [o.a isEqualToString:[to.type stringByAppendingString:@" own"]]) { isOpen = YES; } } }
-            if (isOpen) { break; }
-            if ([r.a isEqualToString:to.type] && [r.b isEqualToString:p.name]) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: only its own methods can set it, as `_%@`", p.name, to.type, p.name] line:line]; return e; }
+        // `readonly` for others, and `readwrite` in `@interface Node ()`
+        Array<Four> *all = self.program.readonly; BOOL isLocked = NO; BOOL isOpen = NO; BOOL isInside = [self.of isEqualToString:to.type]; String *inside = [to.type stringByAppendingString:@" own"];
+        for (UInteger i = 0; i < all.count; i++) {
+            if (![all[i].b isEqualToString:p.name]) { continue; }
+            if ([all[i].a isEqualToString:to.type]) { isLocked = YES; }
+            if (isInside && [all[i].a isEqualToString:inside]) { isOpen = YES; }
         }
+        if (isLocked && !isOpen) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: only its own methods can set it, as `_%@`", p.name, to.type, p.name] line:line]; return e; }
     }
     if (p.whole.length > 0) {
         if (add) { [self wrong:[String stringWithFormat:@"a `%@` has no `+=`", p.whole] line:line]; }
