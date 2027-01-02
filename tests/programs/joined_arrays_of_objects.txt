@@ -1,0 +1,68 @@
+# an array that an object has is put together as a string
+== run 0 a.wyv
+typedef enum { Red, Blue } Color;
+@interface A : Object
+@property (strong) MutableArray<String *> *own;
+@property (strong) Array<String *> *kept;
+@property (strong) MutableArray<int> *ns;
+@property (strong) MutableArray<double> *ds;
+@property (strong) MutableArray<Color> *cs;
+@property (strong) MutableDictionary<String *, MutableArray<String *> *> *t;
+- (String *)all;
+@end
+@implementation A
+- (instancetype)init { self.own = [MutableArray array]; self.ns = [MutableArray array]; self.ds = [MutableArray array]; self.cs = [MutableArray array]; self.t = [MutableDictionary dictionary]; return self; }
+- (String *)all { return [self.own componentsJoinedByString:@","]; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init]; Log(@"[%@]", [a all]); [a.own addObject:@"x"]; Log(@"[%@]", [a all]); [a.own addObject:@"éé"]; [a.own addObject:@""]; [a.own addObject:[String stringWithFormat:@"%d", 5]];
+    Log(@"[%@]", [a all]); Log(@"[%@]", [[a.own copy] componentsJoinedByString:@", "]); a.kept = @[@"p", @"q"]; Log(@"%@", [a.kept componentsJoinedByString:a.own[0]]);
+    [a.ns addObject:3]; [a.ns addObject:-4]; [a.ds addObject:0.5]; [a.ds addObject:2.0]; Log(@"%@ %@", [a.ns componentsJoinedByString:@"+"], [a.ds componentsJoinedByString:@" "]);
+    a.t[@"k"] = [MutableArray array]; [a.t[@"k"] addObject:@"m"]; [a.t[@"k"] addObject:@"n"]; Log(@"%@", [a.t[@"k"] componentsJoinedByString:@"-"]);
+    String *s = [a.own componentsJoinedByString:@"/"]; [a.own removeAllObjects]; Log(@"%@ %zu", s, [a all].length);
+    return 0;
+}
+-- gives
+[]
+[x]
+[x,éé,,5]
+[x, éé, , 5]
+pxq
+3+-4 0.5 2
+m-n
+x/éé//5 0
+== run 0 m.wyv
+@interface A : Object
+@property (strong) MutableArray<String *> *own;
+@property (copy) String *by;
+@end
+@implementation A
+@end
+int main(void)
+{
+    UInt64 n = 0;
+    for (int r = 0; r < 200; r++) {
+        @autoreleasepool {
+            A *a = [A new]; a.own = [MutableArray array]; a.by = [String stringWithFormat:@"<%d>", r]; for (int i = 0; i < 20; i++) { [a.own addObject:[String stringWithFormat:@"%d", i]]; }
+            n += [a.own componentsJoinedByString:a.by].length;
+        }
+    }
+    Log(@"%llu", n); return 0;
+}
+-- gives
+22910
+== check 3 s.wyv
+@interface S : Struct
+@property int q;
+@end
+@interface A : Object
+@property (strong) MutableArray<S> *xs;
+@property (strong) MutableArray<String *> *own;
+@end
+@implementation A
+@end
+int main(void) { A *a = [A new]; a.xs = [MutableArray array]; Log(@"%@ %@", [a.own componentsJoinedByString:@","], [a.xs componentsJoinedByString:@","]); return 0; }
+-- gives
+unsupported: `componentsJoinedByString:` of an array that is a property of an object
+  --> @/s.wyv:10

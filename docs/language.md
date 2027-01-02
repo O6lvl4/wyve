@@ -1861,7 +1861,7 @@ Log(@"%@", ages);        // {
                          // }
 ```
 
-`[xs componentsJoinedByString:@", "]` puts numbers together as well as strings, and a `description` need not be declared.
+`[xs componentsJoinedByString:@", "]` puts numbers together as well as strings, also of an array that an object has, and a `description` need not be declared.
 
 What is not only letters and digits is in quotes. A dictionary whose keys are strings is in their order. Letters outside of ASCII stay readable, which they do not in
 Foundation. Arrays of arrays cannot be shown yet.
@@ -1943,6 +1943,19 @@ Log(@"%zu %zu", @"👨‍👩‍👧".count, @"🇯🇵".count);            // 1
 - It goes through the string each time, so a loop keeps it: `UInteger n = s.count;`. Text that is all ASCII takes next to no time.
 - The table for it has 8,000 bytes, which are only in programs that ask for `count`.
 - It is there for a `MutableString` as well. A program cannot give `String` a `count` of its own.
+
+Parts of a string have the names that they have in Swift, and count letters, too:
+
+```objc
+String *s = @"日本語.txt";
+Log(@"%@ %@", [s prefix:3], [s suffix:4]);                // 日本語 .txt
+Log(@"%@ %@", [s dropFirst:2], [s dropLast:4]);           // 語.txt 日本語
+Log(@"%@", [@"--name" trimmingPrefix:@"--"]);             // name
+```
+
+- More than there is gives what there is: `[@"ab" prefix:9]` is `ab`.
+- `trimmingPrefix:` leaves a string as it is that does not start with that. `e` is no start of an `é` that is an `e` with a mark behind it.
+- `substringToIndex:` and its like go on to count bytes.
 
 ### The bytes of a string
 

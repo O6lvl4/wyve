@@ -30,9 +30,9 @@
 + (void)packed:(Array<Code *> *)all arm:(BOOL)arm x86:(BOOL)x86;
 @end
 @implementation Shown
-+ (void)made:(String *)name code:(Array<Code *> *)all { [Writer text:name]; [Writer codes:all]; }
-+ (void)none:(String *)name { [Writer text:name]; [Writer text:@"none"]; }
-+ (void)values:(Array<Val *> *)all { for (Val *v in all) { [Writer value:v]; } }
++ (void)made:(String *)name code:(Array<Code *> *)all { [[Writer shown] text:name]; [[Writer shown] codes:all]; }
++ (void)none:(String *)name { [[Writer shown] text:name]; [[Writer shown] text:@"none"]; }
++ (void)values:(Array<Val *> *)all { for (Val *v in all) { [[Writer shown] value:v]; } }
 + (void)ways:(Fun *)f while:(Val *)c body:(Array<Code *> *)b signs:(BOOL)signs pairs:(BOOL)pairs
 {
     MutableArray<Code *> *a = [Sweeping swept:f while:c body:b signs:signs pairs:pairs];
@@ -53,36 +53,36 @@
     MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:all into:each]; MutableArray<String *> *names = [MutableArray array];
     for (Code *c in each) { if (c.kind == PackedCode) { if (![names containsObject:c.of]) { [names addObject:c.of]; } } }
     // the sum of long numbers is read from the same file by both
-    for (String *x in names) { if ([x hasPrefix:@"often"] || [x hasPrefix:@"tall"] || [x isEqualToString:@"table"] || [x isEqualToString:@"calm"]) { continue; } [Writer text:@"-- packed"]; [Writer text:[EmittedPlaces has:x] ? [EmittedPlaces of:x] : [PackedLines of:x arm:arm x86:x86]]; }
+    for (String *x in names) { if ([x hasPrefix:@"often"] || [x hasPrefix:@"tall"] || [x isEqualToString:@"table"] || [x isEqualToString:@"calm"]) { continue; } [[Writer shown] text:@"-- packed"]; [[Writer shown] text:[EmittedPlaces has:x] ? [EmittedPlaces of:x] : [PackedLines of:x arm:arm x86:x86]]; }
 }
 + (void)small:(Val *)c body:(Array<Code *> *)b
 {
     MutableArray<Code *> *all = [MutableArray array]; Freed *n = [Freed nest:c body:b into:all];
     if (!n) { n = [Freed single:c body:b into:all]; }
     if (!n) { [Shown none:@"-- known"]; return; }
-    [Writer text:@"-- known"]; [Shown values:n.asks]; [Writer codes:all]; Array<BOOL> *each = @[NO, YES];
+    [[Writer shown] text:@"-- known"]; [Shown values:n.asks]; [[Writer shown] codes:all]; Array<BOOL> *each = @[NO, YES];
     for (BOOL isArm in each) {
         SmallLoops *s = [Smalls of:n loop:all[0] isArm:isArm];
-        if (s) { [Shown made:@"-- small" code:s.first]; [Writer codes:s.calm]; } else { [Shown none:@"-- small"]; }
+        if (s) { [Shown made:@"-- small" code:s.first]; [[Writer shown] codes:s.calm]; } else { [Shown none:@"-- small"]; }
     }
 }
 + (void)loop:(Code *)w of:(Fun *)f
 {
     Val *c = w.values[0]; [Shown ways:f while:c body:w.body signs:YES pairs:NO]; [Shown ways:f while:c body:w.body signs:NO pairs:YES];
     Anew *u = [Sweeping unsigned:c body:w.body];
-    if (u) { [Writer text:@"-- unsigned"]; [Shown values:u.fits]; [Writer codes:u.first]; [Writer value:u.test]; [Writer codes:u.body]; [Writer codes:u.last]; } else { [Shown none:@"-- unsigned"]; }
+    if (u) { [[Writer shown] text:@"-- unsigned"]; [Shown values:u.fits]; [[Writer shown] codes:u.first]; [[Writer shown] value:u.test]; [[Writer shown] codes:u.body]; [[Writer shown] codes:u.last]; } else { [Shown none:@"-- unsigned"]; }
     Anew *a = [Sweeping alone:c body:w.body];
-    if (a) { [Writer text:@"-- alone"]; [Shown values:a.fits]; [Writer codes:a.first]; [Writer codes:a.body]; [Writer codes:a.last]; } else { [Shown none:@"-- alone"]; }
+    if (a) { [[Writer shown] text:@"-- alone"]; [Shown values:a.fits]; [[Writer shown] codes:a.first]; [[Writer shown] codes:a.body]; [[Writer shown] codes:a.last]; } else { [Shown none:@"-- alone"]; }
     [Shown small:c body:w.body];
     for (BOOL isArm in @[NO, YES]) { Code *r = [Nests nested:c body:w.body isArm:isArm]; if (r) { [Shown made:@"-- nested" code:@[r]]; } else { [Shown none:@"-- nested"]; } }
     Anew *l = [Nests flat:c body:w.body];
-    if (l) { [Writer text:@"-- flat"]; [Shown values:l.fits]; [Writer codes:l.first]; [Writer value:l.test]; [Writer codes:l.body]; [Writer codes:l.last]; } else { [Shown none:@"-- flat"]; }
+    if (l) { [[Writer shown] text:@"-- flat"]; [Shown values:l.fits]; [[Writer shown] codes:l.first]; [[Writer shown] value:l.test]; [[Writer shown] codes:l.body]; [[Writer shown] codes:l.last]; } else { [Shown none:@"-- flat"]; }
     Code *m = [Placed in:f while:c body:w.body];
     if (m) { [m.otherwise addObject:[Swept repeat:c body:w.body]]; [Shown made:@"-- placed" code:@[[Asking when:c then:@[m]]]]; } else { [Shown none:@"-- placed"]; }
     UpTo *t = [Sweeping upTo:c body:w.body];
     if (!t) { [Shown none:@"-- up to"]; return; }
-    [Writer text:@"-- up to"]; [Writer value:t.least]; if (t.from) { [Writer value:t.from]; }
-    [Writer text:t.to]; [Writer value:t.end]; [Writer value:t.test];
+    [[Writer shown] text:@"-- up to"]; [[Writer shown] value:t.least]; if (t.from) { [[Writer shown] value:t.from]; }
+    [[Writer shown] text:t.to]; [[Writer shown] value:t.end]; [[Writer shown] value:t.test];
 }
 @end
 
@@ -96,9 +96,9 @@ int main(void)
         for (UInt64 k = 0; k < count; k++) {
             @autoreleasepool {
                 Fun *f = [r function]; Fun *g = [r function]; Array<Asked> *ways = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; MutableArray<Code *> *each = [MutableArray array]; [Sweeping every:f.body into:each]; int n = 0;
-                for (Code *c in each) { if (c.kind == WhileCode) { [Writer text:[String stringWithFormat:@"== loop %d of %@", n, f.symbol]]; [Shown loop:c of:f]; n += 1; } }
+                for (Code *c in each) { if (c.kind == WhileCode) { [[Writer shown] text:[String stringWithFormat:@"== loop %d of %@", n, f.symbol]]; [Shown loop:c of:f]; n += 1; } }
                 for (int way = 0; way < 3; way++) {
-                    UInt64 how = [r number]; [Writer text:[String stringWithFormat:@"== loop %llu of %@", how, g.symbol]];
+                    UInt64 how = [r number]; [[Writer shown] text:[String stringWithFormat:@"== loop %llu of %@", how, g.symbol]];
                     MutableArray<Code *> *best = [MutableArray array]; if (g.accel == 0) { [best addObjectsFromArray:[AloneRounds of:[Signs of:[Rounds of:g.body how:ways[(UInteger)how] in:g]]]]; } else { [best addObjectsFromArray:g.body]; }
                     [Shown made:@"-- best" code:best]; [Shown packed:best arm:how == 1 x86:how == 2];
                 }

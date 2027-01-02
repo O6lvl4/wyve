@@ -1,0 +1,21 @@
+// Parts of a string by what one sees: each number counts letters, as `s.count` does. More than there is gives what there is, as in Swift.
+@interface String (Parts)
+- (String *)prefix:(UInteger)n;
+- (String *)suffix:(UInteger)n;
+- (String *)dropFirst:(UInteger)n;
+- (String *)dropLast:(UInteger)n;
+/// Without `start`, if it starts with that, and else as it is
+- (String *)trimmingPrefix:(String *)start;
+@end
+@implementation String (Parts)
+- (String *)prefix:(UInteger)n { return [self substringToIndex:[Wyve$Letters endIn:self after:n]]; }
+- (String *)dropFirst:(UInteger)n { return [self substringFromIndex:[Wyve$Letters endIn:self after:n]]; }
+- (String *)suffix:(UInteger)n { return [self substringFromIndex:[Wyve$Letters startIn:self ofLast:n]]; }
+- (String *)dropLast:(UInteger)n { return [self substringToIndex:[Wyve$Letters startIn:self ofLast:n]]; }
+// `e` is no start of `é` that is written as an `e` with a mark behind it
+- (String *)trimmingPrefix:(String *)start
+{
+    if (![self hasPrefix:start]) { return self; }
+    return [Wyve$Letters isEnd:start.length in:self] ? [self substringFromIndex:start.length] : self;
+}
+@end

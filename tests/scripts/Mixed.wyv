@@ -1,5 +1,5 @@
 // A program made at random of types, a protocol and arrays of their objects, the same each time for one seed, as Wyve and as Objective-C with Foundation. What it
-// prints is not known here: the two are run side by side (`objc.wyv`). Where they are written in two ways, both stand in the text, `‹Wyve¦Objective-C›`.
+// prints is not known here: the two are run side by side in https://github.com/wyve-lang/objc-parallax, which has these files too. Where they are written in two ways, both stand in the text, `‹Wyve¦Objective-C›`.
 
 #import "../../selfhost/scripts/Programs.wyv"
 
@@ -102,7 +102,7 @@
     [self line:[String stringWithFormat:@"- (int)size { return self.a%@; }", [self.r pick:@[@"", @" + 1", @" * 2", @" / 2", @" - 1"]]]];
     [self line:[String stringWithFormat:@"- (int)plus:(int)n { return %@; }", [self.r pick:@[@"self.a + n", @"[self size] * n", @"n - self.a"]]]];
     if (equal == 0) { [self.rules addObject:@""]; [self line:@"@end"]; return; }
-    // one is equal to itself, and two either way round, as is asked of each `isEqual:`: see `objc.txt`
+    // one is equal to itself, and two either way round, as is asked of each `isEqual:`: see `differences.txt` in objc-parallax
     String *how = equal == 1 ? [self.r pick:@[@"[o size] == [self size]", @"[o size] % 2 == [self size] % 2", @"[o size] / 2 == [self size] / 2"]]
         : [self.r pick:@[@"o.a == self.a", @"o.a / 2 == self.a / 2", @"[o size] == [self size]"]];
     [self.rules addObject:how]; [self line:[String stringWithFormat:@"- (BOOL)isEqual:(%@)o { return %@; }", given, how]];

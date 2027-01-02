@@ -45,49 +45,49 @@
 }
 + (void)passing:(Linked *)p
 {
-    [Writer number:p.all.count];
+    [[Writer shown] number:p.all.count];
     for (Callable *d in p.all) {
-        [Writer text:d.symbol];
+        [[Writer shown] text:d.symbol];
         if (!d.made) { continue; }
-        Fun *f = d.made; [Writer number:f.params.count]; for (Param *q in f.params) { [Writer text:q.name]; }
-        [Writer pairs:f.bounds]; [Writer number:f.records.count]; for (Fields *x in f.records) { [Writer text:x.name]; }
-        MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; [Writer number:calls.count];
+        Fun *f = d.made; [[Writer shown] number:f.params.count]; for (Param *q in f.params) { [[Writer shown] text:q.name]; }
+        [[Writer shown] pairs:f.bounds]; [[Writer shown] number:f.records.count]; for (Fields *x in f.records) { [[Writer shown] text:x.name]; }
+        MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:f.body into:calls]; [[Writer shown] number:calls.count];
         for (Calling *c in calls) {
-            [Writer text:c.symbol]; [Writer names:c.names]; [Writer number:c.args.count];
-            for (Argument *a in c.args) { [Writer text:a.isPointer ? a.name : @""]; }
-            [Writer number:c.checks.count]; for (Fits k in c.checks) { [Writer text:k.name]; }
+            [[Writer shown] text:c.symbol]; [[Writer shown] names:c.names]; [[Writer shown] number:c.args.count];
+            for (Argument *a in c.args) { [[Writer shown] text:a.isPointer ? a.name : @""]; }
+            [[Writer shown] number:c.checks.count]; for (Fits k in c.checks) { [[Writer shown] text:k.name]; }
         }
     }
 }
 + (void)alone:(Linked *)p
 {
-    [Writer number:p.all.count];
+    [[Writer shown] number:p.all.count];
     for (Callable *d in p.all) {
-        [Writer text:d.symbol];
+        [[Writer shown] text:d.symbol];
         if (!d.made) { continue; }
-        [Writer text:d.made.symbol]; [Writer names:d.made.alone]; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:d.made.body into:calls]; [Writer number:calls.count];
-        for (Calling *c in calls) { [Writer text:c.symbol]; }
+        [[Writer shown] text:d.made.symbol]; [[Writer shown] names:d.made.alone]; MutableArray<Calling *> *calls = [MutableArray array]; [Linked calls:d.made.body into:calls]; [[Writer shown] number:calls.count];
+        for (Calling *c in calls) { [[Writer shown] text:c.symbol]; }
     }
 }
 + (void)shared:(Linked *)p
 {
-    [Writer number:p.all.count];
+    [[Writer shown] number:p.all.count];
     for (Callable *d in p.all) {
-        [Writer text:d.symbol];
+        [[Writer shown] text:d.symbol];
         if (!d.made) { continue; }
-        Fun *f = d.made; [Writer yes:f.isApart]; if (f.isApart) { [Writer names:f.written]; [Writer number:f.weight]; }
-        [Writer number:f.within.count]; for (Count w in f.within) { [Writer text:w.name]; [Writer number:w.count]; }
+        Fun *f = d.made; [[Writer shown] yes:f.isApart]; if (f.isApart) { [[Writer shown] names:f.written]; [[Writer shown] number:f.weight]; }
+        [[Writer shown] number:f.within.count]; for (Count w in f.within) { [[Writer shown] text:w.name]; [[Writer shown] number:w.count]; }
     }
 }
 + (void)facts:(Linked *)p
 {
-    [Writer number:p.all.count];
-    for (Callable *d in p.all) { [Writer text:d.symbol]; if (d.made) { [Writer codes:[Facts of:d.made.body]]; } }
+    [[Writer shown] number:p.all.count];
+    for (Callable *d in p.all) { [[Writer shown] text:d.symbol]; if (d.made) { [[Writer shown] codes:[Facts of:d.made.body]]; } }
 }
 + (void)rounds:(Linked *)p how:(Asked)how
 {
-    [Writer number:p.all.count];
-    for (Callable *d in p.all) { @autoreleasepool { [Writer text:d.symbol]; Fun *f = d.made; if (f) { if (f.accel == 0) { [Writer codes:[Rounds of:f.body how:how in:f]]; } else { [Writer codes:f.body]; } } } }
+    [[Writer shown] number:p.all.count];
+    for (Callable *d in p.all) { @autoreleasepool { [[Writer shown] text:d.symbol]; Fun *f = d.made; if (f) { if (f.accel == 0) { [[Writer shown] codes:[Rounds of:f.body how:how in:f]]; } else { [[Writer shown] codes:f.body]; } } } }
 }
 + (void)after:(Reading *)r
 {
@@ -95,16 +95,16 @@
     for (UInt64 k = 0; k < times; k++) {
         @autoreleasepool {
             // each step changes the program, so it is read once for each
-            UInteger from = r.at; Linked *p = [Last program:r]; [Writer text:@"== unused"]; [Unused leaveOut:p]; [Last passing:p];
-            r.at = from; p = [Last program:r]; [Writer text:@"== alone"]; [Alone run:p]; [Last alone:p];
-            r.at = from; p = [Last program:r]; [Writer text:@"== threads"]; Flat *flat = [[Flat alloc] init]; [Threads run:p program:flat];
+            UInteger from = r.at; Linked *p = [Last program:r]; [[Writer shown] text:@"== unused"]; [Unused leaveOut:p]; [Last passing:p];
+            r.at = from; p = [Last program:r]; [[Writer shown] text:@"== alone"]; [Alone run:p]; [Last alone:p];
+            r.at = from; p = [Last program:r]; [[Writer shown] text:@"== threads"]; Flat *flat = [[Flat alloc] init]; [Threads run:p program:flat];
             if (flat.mistakes.count == 0) { [Last shared:p]; }
             for (Four m in flat.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
-            if (k == 0) { r.at = from; p = [Last program:r]; [Writer text:@"== facts"]; [Last facts:p]; UInteger how = [r number]; Array<Asked> *each = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; [Writer text:@"== rounds"]; [Last rounds:p how:each[how]]; }
+            if (k == 0) { r.at = from; p = [Last program:r]; [[Writer shown] text:@"== facts"]; [Last facts:p]; UInteger how = [r number]; Array<Asked> *each = @[SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked]; [[Writer shown] text:@"== rounds"]; [Last rounds:p how:each[how]]; }
         }
     }
     UInt64 wide = [r number];
-    for (UInt64 k = 0; k < wide; k++) { Fun *f = [r function]; [Wide run:f]; [Writer function:f]; }
+    for (UInt64 k = 0; k < wide; k++) { Fun *f = [r function]; [Wide run:f]; [[Writer shown] function:f]; }
 }
 + (void)file:(Reading *)r
 {

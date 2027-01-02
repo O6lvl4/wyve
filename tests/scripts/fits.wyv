@@ -1,5 +1,5 @@
 // Loops over numbers, chosen at random, beside the same in C with 128 bits. That has room for all, so it knows where a number does not fit, and there the program in Wyve
-// has to stop: Objective-C goes on, so `objc.wyv` cannot tell. Many of these loops go several rounds at once without checks, after one question for all of them.
+// has to stop: Objective-C goes on, so https://github.com/wyve-lang/objc-parallax cannot tell. Many of these loops go several rounds at once without checks, after one question for all of them.
 //
 //     WYVEC=build/wyvec wyvec run tests/scripts/fits.wyv -- [COUNT [SEED]]
 //
