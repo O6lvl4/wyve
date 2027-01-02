@@ -15829,9 +15829,8 @@ x
 0
 //////// aimed.txt 16 0
 3
-//////// aimed.txt 17 1
-error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
-  --> @/a.wyv:11
+//////// aimed.txt 17 0
+3
 //////// aimed.txt 18 3
 unsupported: a function needs the length of `a` to check its accesses
   --> @/a.wyv:7
