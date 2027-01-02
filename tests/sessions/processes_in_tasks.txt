@@ -96,3 +96,22 @@ int main(void)
 }
 $ wyvec exe a.wyv -o a && ./a
 0 wrong, 480 left
+== a program in several parts, where only one of them has the file and the other program
+$ for k in $(seq 1 40); do
+>   printf '@interface C%s\n+ (String *)big:(int)n;\n@end\n@implementation C%s\n' $k $k
+>   printf '+ (String *)big:(int)n { MutableArray<Byte> *r = [MutableArray array]; for (int i = 0; i < 3000; i++) { [r addObject:(Byte)(65 + (i + n) %% 7)]; } for (int i = 0; i < 50; i++) { r[(UInteger)i] = 66; } return [String stringWithBytes:r length:r.count]; }\n@end\n'
+> done > a.wyv
+$ for k in $(seq 1 12); do
+>   printf '@interface W%s\n+ (int)rest:(int)n async;\n@end\n@implementation W%s\n+ (int)rest:(int)n async { int s = 0; for (int i = 0; i < n; i++) { await [Async sleepForTimeInterval:0.0001]; s += i * n; } return s + (int)[C%s big:n].length; }\n@end\n' $k $k $k
+> done >> a.wyv
+$ cat >> a.wyv <<'X'
+> int main(void)
+> {
+>     int s = 0; for (int i = 0; i < 20; i++) { s += await [W1 rest:i]; s += await [W7 rest:2]; }
+>     Result *w = await [File write:@"text" to:@"t.txt"]; if (w.error) { return 1; } auto r = await [File read:@"t.txt"]; if (r.ok) { Log(@"%@", r.value); }
+>     auto p = await [Process run:@"/bin/echo" arguments:@[@"program"]]; if (p.ok) { Log(@"%d %@", s, p.value.output); } return 0;
+> }
+> X
+$ WYVE_CACHE= wyvec exe a.wyv -o a && ./a
+text
+136855 program
