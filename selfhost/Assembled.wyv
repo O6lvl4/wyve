@@ -98,6 +98,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property (strong) MutableArray<Emittable *> *declared;
 /// Those that another piece asks for: they have to be seen there. Without `isInside`, only what was made for a block.
 @property (strong) NameTable *reached;
+/// The functions of the language that other pieces call here, and do not have themselves
+@property (strong) NameTable *homes;
 /// Is it of a program? Nobody outside calls its functions, but for `main`.
 @property BOOL isInside;
 /// Does the whole module print? Then what was printed has to come out before a trap. And does it look at the program's arguments?
@@ -116,7 +118,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (instancetype)init
 {
     self.own = [MutableArray array]; self.copied = [MutableArray array]; self.declared = [MutableArray array]; self.reached = [[NameTable alloc] init];
-    self.places = [[NameTable alloc] init]; return self;
+    self.places = [[NameTable alloc] init]; self.homes = [[NameTable alloc] init]; return self;
 }
 - (MutableArray<Emittable *> *)all { MutableArray<Emittable *> *all = [MutableArray array]; [all addObjectsFromArray:self.own]; [all addObjectsFromArray:self.copied]; return all; }
 @end
@@ -424,7 +426,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (String *)declaration:(String *)text
 {
     UInteger at = [Around find:@"\ndefine " in:text from:0]; if (at == text.length) { return @""; }
-    UInteger end = [Around find:@" {\n" in:text from:at]; return [String stringWithFormat:@"\ndeclare %@\n", [text substringFrom:at + 8 length:end - at - 8]];
+    UInteger end = [Around find:@" {\n" in:text from:at]; String *head = [text substringFrom:at + 8 length:end - at - 8];
+    // how it is kept is said where it is defined
+    if ([head hasPrefix:@"weak_odr "]) { head = [head substringFromIndex:9]; }
+    return [String stringWithFormat:@"\ndeclare %@\n", head];
 }
 + (String *)inside:(String *)text symbol:(String *)symbol
 {
@@ -790,7 +795,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
         if (isHidden && [q.reached of:d.symbol] == 0) { t = [Around inside:t symbol:d.symbol]; }
         // once it is in place wherever it is called, nobody needs the function itself
-        [self take:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t in:q];
+        [self take:q.isLinked && [q.homes of:d.symbol] == 0 ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t in:q];
     } }
     // only its own functions are written for the matrix unit
     BOOL hasUnit = self.emitted.hasUnit; self.emitted.hasUnit = NO;
