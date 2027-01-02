@@ -556,6 +556,7 @@
     Recorded *r = [[Recorded alloc] init]; r.program = p;
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            r.count = 0;
             r.scope = [Holds passed:m.sig to:i.name];
             MutableArray<Stmt *> *made = [MutableArray array]; [r statements:m.body out:made]; m.body = made;
             if (p.mistakes.count > 0) { return; }
