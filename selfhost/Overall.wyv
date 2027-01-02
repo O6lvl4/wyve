@@ -12,6 +12,7 @@
 #import "Looping.wyv"
 #import "Ready.wyv"
 #import "Kernels.wyv"
+#import "Exact.wyv"
 
 /// `LaterMade`: it is not checked here yet
 typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKind;
@@ -147,13 +148,14 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 - (Definition *)keptFor:(String *)symbol
 {
     ToldChecks *all = self.program.checks; String *text = all.texts[symbol]; if (text.length == 0) { return nil; }
-    Reading *r = [[Reading alloc] init]; [r take:text]; Definition *d = [Definition named:symbol kind:FunMade]; d.isPooled = [r yes]; BOOL isOwn = [r yes]; d.made = [r function]; if (isOwn) { d.own = [r function]; }
+    ExactReading *r = [[ExactReading alloc] init]; Definition *d = [Definition named:symbol kind:FunMade]; d.isPooled = [r yes:text]; BOOL isOwn = [r yes:text]; d.made = [r function:text]; if (isOwn) { d.own = [r function:text]; }
+    if (r.isBroken || r.isCalledByC || d.made == nil || (isOwn && d.own == nil)) { all.isMissing = YES; return nil; }
     return d;
 }
 - (void)keep:(Definition *)d
 {
     ToldChecks *all = self.program.checks; if (d.kind != FunMade) { all.isMissing = YES; return; } if (d.made.viaC) { all.isMissing = YES; return; }
-    Writer *w = [[Writer alloc] init]; [w yes:d.isPooled]; [w yes:d.own != nil]; [w function:d.made]; if (d.own) { [w function:d.own]; } all.texts[d.symbol] = [w written];
+    MutableString *out = [MutableString string]; [Exact yes:d.isPooled into:out]; [Exact yes:d.own != nil into:out]; [Exact function:d.made into:out]; if (d.own) { [Exact function:d.own into:out]; } all.texts[d.symbol] = [out copy];
 }
 - (Definition *)defined:(Method *)m of:(Named *)n hasBody:(BOOL)hasBody
 {

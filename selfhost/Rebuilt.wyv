@@ -14,6 +14,7 @@
 #import "Record.wyv"
 #import "Overall.wyv"
 #import "Host.wyv"
+#import "Cutting.wyv"
 #import "scripts/Shell.wyv"
 #import "passes/Unblock.wyv"
 
@@ -37,10 +38,19 @@
 - (Overall *)again:(Flat *)p written:(String *)now;
 - (Overall *)anew:(Flat *)p written:(String *)now;
 - (void)lap:(String *)what;
+/// With its length and its sum in front, and without these again: nothing if they are not right
++ (String *)sealed:(String *)text;
++ (String *)sound:(String *)all;
 @end
 @implementation Rebuilt
 + (Rebuilt *)at:(String *)place asked:(String *)asked { Rebuilt *r = [[Rebuilt alloc] init]; r.place = place; r.asked = asked; r.isTimed = [[Host setting:@"WYVE_AGAIN"] isEqualToString:@"time"]; r.began = ProcessInfo.systemUptime; return r; }
 + (String *)cut { return @"\n==== part\n"; }
++ (String *)sealed:(String *)text { return [[String stringWithFormat:@"%zu %llx\n", text.length, (UInt64)[Cutting hash:text]] stringByAppendingString:text]; }
++ (String *)sound:(String *)all
+{
+    UInteger k = 0; while (k < all.length && k < 64 && all[k] != '\n') { k += 1; } if (k >= all.length || k == 64) { return @""; }
+    String *text = [all substringFromIndex:k + 1]; return [[String stringWithFormat:@"%zu %llx", text.length, (UInt64)[Cutting hash:text]] isEqualToString:[all substringToIndex:k]] ? text : @"";
+}
 + (String *)next { return @"\n== method\n"; }
 - (void)lap:(String *)what { double t = ProcessInfo.systemUptime; if (self.isTimed) { [Host tell:[String stringWithFormat:@"again: %.1f ms %@\n", (t - self.began) * 1000, what]]; } self.began = t; }
 + (String *)written:(Flat *)p
@@ -60,7 +70,9 @@
 - (Overall *)again:(Flat *)p written:(String *)now
 {
     Result<String *> *all = [String stringWithContentsOfFile:self.place]; if (!all.ok) { return nil; }
-    Array<String *> *parts = [all.value componentsSeparatedByString:[Rebuilt cut]]; if (parts.count != 5) { return nil; }
+    // how long it is, what it adds up to, and the rest
+    String *text = [Rebuilt sound:all.value]; if (text.length == 0) { [self lap:@"what is kept is broken"]; return nil; }
+    Array<String *> *parts = [text componentsSeparatedByString:[Rebuilt cut]]; if (parts.count != 5) { return nil; }
     // the name is only a hash
     if (![parts[0] isEqualToString:self.asked]) { return nil; }
     Array<String *> *a = [now componentsSeparatedByString:[Rebuilt next]]; Array<String *> *b = [parts[1] componentsSeparatedByString:[Rebuilt next]]; if (a.count != b.count) { [self lap:@"another number of methods"]; return nil; }
@@ -90,6 +102,6 @@
     Writer *t = [[Writer alloc] init]; [t told:told]; MutableString *all = [MutableString string]; [all appendString:self.asked]; [all appendString:[Rebuilt cut]]; [all appendString:now]; [all appendString:[Rebuilt cut]]; [all appendString:[t written]]; [all appendString:[Rebuilt cut]]; [all appendString:[d written]]; [all appendString:[Rebuilt cut]];
     BOOL isFirst = YES; for (String *k in checks.texts.allKeys) { if (!isFirst) { [all appendString:[Rebuilt next]]; } isFirst = NO; [all appendString:k]; [all appendString:@"\n"]; [all appendString:checks.texts[k]]; }
     // whole or not at all
-    String *part = [self.place stringByAppendingFormat:@".%llu.tmp", (UInt64)(ProcessInfo.systemUptime * 1000000.0)]; if ([all writeToFile:part]) { [Shell run:[String stringWithFormat:@"mv -f %@ %@", [Shell quoted:part], [Shell quoted:self.place]]]; } [self lap:@"written down"]; return o;
+    String *part = [self.place stringByAppendingFormat:@".%llu.tmp", (UInt64)(ProcessInfo.systemUptime * 1000000.0)]; String *text = [all copy]; if ([[Rebuilt sealed:text] writeToFile:part]) { [Shell run:[String stringWithFormat:@"mv -f %@ %@", [Shell quoted:part], [Shell quoted:self.place]]]; } [self lap:@"written down"]; return o;
 }
 @end
