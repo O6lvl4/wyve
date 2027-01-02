@@ -17,6 +17,8 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 /// Where the number of the type is, if only a protocol is known of it; 0 for none
 @property UInt64 above;
 @property (copy) String *by;
+/// Is it a `MutableString`?
+@property BOOL changes;
 /// Of a struct that is a property: which struct, and of which type of object. What it is made of are seats of their own, as `position.x`
 @property (copy) String *whole;
 @property (copy) String *owner;
@@ -81,11 +83,11 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     // objects that are strong, strings, objects that are weak, and then numbers with so many bytes
     for (UInt64 order in @[20, 18, 16, 8, 4, 1]) {
         for (Field f in c.fields) {
-            BOOL strong = [f.of hasPrefix:@"strong "]; BOOL weak = [f.of hasPrefix:@"weak "]; BOOL text = [f.of isEqualToString:@"text"];
+            BOOL strong = [f.of hasPrefix:@"strong "]; BOOL weak = [f.of hasPrefix:@"weak "]; BOOL text = [f.of hasPrefix:@"text"];
             if ((strong ? 20 : text ? 18 : weak ? 16 : [Kind widthOf:f.number]) != order) { continue; }
             if (strong) { [k.seats addObject:[Seat named:f.name holds:StrongSeat type:[f.of substringFromIndex:7] at:at]]; k.strong += 1; at += 8; }
             else if (weak) { [k.seats addObject:[Seat named:f.name holds:WeakSeat type:[f.of substringFromIndex:5] at:at]]; at += 16; }
-            else if (text) { [k.seats addObject:[Seat named:f.name holds:TextSeat type:@"" at:at]]; k.strong += 65536; at += 16; }
+            else if (text) { Seat *one = [Seat named:f.name holds:TextSeat type:@"" at:at]; one.changes = [f.of isEqualToString:@"text+"]; [k.seats addObject:one]; k.strong += 65536; at += 16; }
             else { [k.seats addObject:[Seat named:f.name number:f.number at:at]]; at += order; }
         }
     }

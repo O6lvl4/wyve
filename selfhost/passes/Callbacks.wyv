@@ -122,7 +122,7 @@
         for (Field x in c.fields) {
             if (![x.name isEqualToString:f]) { continue; }
             if ([x.of hasPrefix:@"block "]) { return [x.of substringFromIndex:6]; }
-            if ([x.of isEqualToString:@"text"]) { return @"Wyve$String"; }
+            if ([x.of hasPrefix:@"text"]) { return @"Wyve$String"; }
             String *t = [x.of hasPrefix:@"strong "] ? [x.of substringFromIndex:7] : [x.of hasPrefix:@"weak "] ? [x.of substringFromIndex:5] : @"";
             if (t.length > 0) { return [self isObject:t] ? [@"* " stringByAppendingString:t] : @"?"; }
             return x.of.length > 0 ? x.of : [Numbers nameOf:x.number];

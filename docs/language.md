@@ -1915,6 +1915,20 @@ There are also `replaceCharactersInRange:withString:` and `setString:`. It goes 
 moment: `String *before = text;` stays as it is when `text` changes, where Objective-C needs a `copy` for that. A method can take a
 `MutableString *` and change it. It cannot return one yet, nor can a struct have one.
 
+An `Object` can have one as a property, which is `strong`. It is changed by way of the property:
+
+```objc
+@interface Page : Object
+@property (strong) MutableString *text;
+@end
+…
+page.text = [MutableString string];          // or [s mutableCopy], or stringWithString:
+[page.text appendFormat:@"%d, ", n];
+String *now = page.text;                      // the bytes of this moment
+```
+
+`MutableString *t = page.text;` is an error, as `t` would be a copy: `[page.text mutableCopy]` says so.
+
 `longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
 number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a
 [`Result`](#results), which is `NotANumber` for `12abc`, for an empty string, and for a number that does not fit.

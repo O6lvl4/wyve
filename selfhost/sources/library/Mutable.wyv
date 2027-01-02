@@ -3,8 +3,13 @@
 + (void)insert:(String *)text at:(UInteger)start in:(MutableArray<Byte> *)all;
 + (void)replace:(Range)range with:(String *)text in:(MutableArray<Byte> *)all;
 + (void)set:(String *)text in:(MutableArray<Byte> *)all;
+// of a string that an object has: what it is after that
++ (String *)of:(String *)s insert:(String *)text at:(UInteger)start;
++ (String *)of:(String *)s replace:(Range)range with:(String *)text;
 @end
 @implementation Wyve$MutableStrings
++ (String *)of:(String *)s insert:(String *)text at:(UInteger)start { return [[[s substringToIndex:start] stringByAppendingString:text] stringByAppendingString:[s substringFromIndex:start]]; }
++ (String *)of:(String *)s replace:(Range)range with:(String *)text { return [[[s substringToIndex:range.location] stringByAppendingString:text] stringByAppendingString:[s substringFromIndex:range.location + range.length]]; }
 + (void)insert:(String *)text at:(UInteger)start in:(MutableArray<Byte> *)all { [Wyve$MutableStrings replace:(Range){start, 0} with:text in:all]; }
 + (void)set:(String *)text in:(MutableArray<Byte> *)all { [Wyve$MutableStrings replace:(Range){0, all.count} with:text in:all]; }
 + (void)replace:(Range)range with:(String *)text in:(MutableArray<Byte> *)all

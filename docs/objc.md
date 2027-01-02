@@ -32,6 +32,8 @@ The same lines build in both languages, and give another result.
 |---|---|---|
 | [An array given to a property](#arrays-are-copied), then changed | the property changes too | the property stays as it was |
 | [A `MutableString` given to a `strong` property](#strings-are-copied), then changed | the property changes too | the property stays as it was |
+| `[p.text stringByAppendingString:[p change]]`, where `text` is a `MutableString` and `change` changes it | what it is after `change` | what it was before |
+| `[p.text appendString:[p renew]]`, where `renew` gives `p.text` another string | goes to the one from before | goes to the one that `p.text` is now |
 | [`@"日本語".length`](#text-is-counted-in-bytes) | 3 | 9 |
 | [A `String *` that is missing](#a-missing-string-is-empty) | `nil`, shown as `(null)` | empty, shown as nothing |
 | `i < u` for an `int i` of -1 and an unsigned `u` of 1 | `NO`: C makes a very large number of the -1 | `YES` |
