@@ -69,12 +69,23 @@
 /// The things themselves
 @property (strong) Flat *things;
 @end
+/// Where the lines of the last time are now. What is declared and each method have moved as a whole, so a line is as far from the one where that begins as it was
+@interface ToldLines : Object
+/// Where each of them began, in order, and where it does now
+@property (strong) MutableArray<UInteger> *was;
+@property (strong) MutableArray<UInteger> *now;
+@property BOOL isSame;
+/// `nil`: two that began in one line do not any more
++ (ToldLines *)from:(Array<UInteger> *)was to:(Array<UInteger> *)now;
+- (UInteger)of:(UInteger)line;
+@end
 /// What the check made of each method, written down: see `Overall.wyv` and `Rebuilt.wyv`
 @interface ToldChecks : Object
 @property (strong) MutableDictionary<String *, String *> *texts;
 @property BOOL isRead;
 /// Was there one that is needed and not here? Or, where it is written, something that is not kept?
 @property BOOL isMissing;
+@property (strong) ToldLines *lines;
 - (instancetype)init;
 @end
 @interface ToldObjects : Object
@@ -108,6 +119,26 @@
 - (instancetype)init { self.all = [MutableArray array]; self.sorts = [MutableArray array]; self.library = @""; return self; }
 @end
 @implementation ToldWhole
+@end
+@implementation ToldLines
++ (ToldLines *)from:(Array<UInteger> *)was to:(Array<UInteger> *)now
+{
+    ToldLines *t = [[ToldLines alloc] init]; t.was = [MutableArray array]; t.now = [MutableArray array]; t.isSame = YES; if (was.count != now.count) { return nil; }
+    MutableArray<NamePair> *all = [MutableArray array]; for (UInteger i = 0; i < was.count; i++) { if (was[i] != now[i]) { t.isSame = NO; } [all addObject:(NamePair){.first = @"", .second = [String stringWithFormat:@"%zu", now[i]], .line = was[i]}]; }
+    if (t.isSame) { return t; }
+    [all sortUsingComparator:^ComparisonResult(NamePair a, NamePair b) { return a.line < b.line ? OrderedAscending : a.line > b.line ? OrderedDescending : OrderedSame; }];
+    for (NamePair p in all) {
+        UInteger to = 0; for (Byte c in p.second) { to = to * 10 + (UInteger)(c - '0'); } UInteger n = t.was.count;
+        if (n > 0) { if (t.was[n - 1] == p.line) { if (t.now[n - 1] != to) { return nil; } continue; } }
+        [t.was addObject:p.line]; [t.now addObject:to];
+    }
+    return t;
+}
+- (UInteger)of:(UInteger)line
+{
+    if (self.isSame) { return line; } UInteger lo = 0; UInteger hi = self.was.count; while (lo < hi) { UInteger mid = (lo + hi) / 2; if (self.was[mid] <= line) { lo = mid + 1; } else { hi = mid; } }
+    if (lo == 0) { return line; } UInteger from = self.was[lo - 1]; return from >> 32 == line >> 32 ? self.now[lo - 1] + (line - from) : line;
+}
 @end
 @implementation ToldChecks
 - (instancetype)init { self.texts = [MutableDictionary dictionary]; return self; }

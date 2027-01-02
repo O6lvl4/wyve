@@ -239,12 +239,20 @@
 }
 @end
 
+typedef enum { LinesAsTheyAre, LinesApart, LinesFromHere } LineWay;
+
 /// Writes line by line: into `out`, or if it `isShown` onto the screen
 @interface Writer : Object
 @property BOOL isShown;
 @property (strong) MutableArray<Byte> *out;
+/// How lines are written: as they are, not at all but into `lines`, or for a method from its own line on
+@property LineWay way;
+@property UInteger base;
+@property (strong) MutableArray<UInteger> *lines;
 - (instancetype)init;
 + (Writer *)shown;
+/// A line of the source, which `way` is about. `isMark`: it goes into `lines`, as what is there begins with it
+- (void)line:(UInteger)n isMark:(BOOL)isMark;
 /// All of `out`
 - (String *)written;
 - (void)text:(String *)s;
@@ -262,7 +270,14 @@
 - (void)program:(Flat *)p;
 @end
 @implementation Writer
-- (instancetype)init { self.out = [MutableArray array]; return self; }
+- (instancetype)init { self.out = [MutableArray array]; self.lines = [MutableArray array]; return self; }
+- (void)line:(UInteger)n isMark:(BOOL)isMark
+{
+    if (self.way == LinesAsTheyAre) { [self number:n]; return; }
+    if (self.way == LinesApart) { if (isMark) { [self.lines addObject:n]; } return; }
+    // one of another file, or from before the method, is written as it is
+    BOOL isHere = n >= self.base && n >> 32 == self.base >> 32; [self number:isHere ? 1 : 0]; [self number:isHere ? n - self.base : n];
+}
 - (String *)written { UInteger n = self.out.count; return [String stringWithBytes:self.out length:n]; }
 + (Writer *)shown { Writer *w = [[Writer alloc] init]; w.isShown = YES; return w; }
 - (void)text:(String *)s

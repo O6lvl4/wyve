@@ -50,23 +50,23 @@
 - (void)couples:(Array<NamePair> *)all { [self number:all.count]; for (NamePair p in all) { [self text:p.first]; [self text:p.second]; [self number:p.line]; [self is:p.isLocked]; } }
 - (void)counts:(Array<Count> *)all { [self number:all.count]; for (Count c in all) { [self text:c.name]; [self number:c.count]; } }
 - (void)places:(Array<UInteger> *)all { [self number:all.count]; for (UInteger n in all) { [self number:n]; } }
-- (void)every:(Array<Four> *)all { [self number:all.count]; for (Four f in all) { [self text:f.a]; [self text:f.b]; [self text:f.c]; [self text:f.d]; [self is:f.yes]; [self number:f.line]; } }
+- (void)every:(Array<Four> *)all { [self number:all.count]; for (Four f in all) { [self text:f.a]; [self text:f.b]; [self text:f.c]; [self text:f.d]; [self is:f.yes]; [self line:f.line isMark:NO]; } }
 /// A text of several lines
 - (void)block:(String *)text { Array<String *> *all = [text componentsSeparatedByString:@"\n"]; [self names:all]; }
 - (void)wholeExpression:(Expr *)e
 {
-    [self number:(UInt64)(int)e.kind]; [self number:e.number]; [self number:(UInt64)(int)e.op]; [self number:(UInt64)(int)e.type]; [self number:e.line]; [self text:[Format hexadecimal:e.name]]; [self text:e.selector];
+    [self number:(UInt64)(int)e.kind]; [self number:e.number]; [self number:(UInt64)(int)e.op]; [self number:(UInt64)(int)e.type]; [self line:e.line isMark:NO]; [self text:[Format hexadecimal:e.name]]; [self text:e.selector];
     [self number:e.parts.count]; for (Expr *a in e.parts) { [self wholeExpression:a]; }
     if (e.kind != BlockExpr) { return; }
     [self number:e.params.count]; for (BlockParam p in e.params) { [self text:p.type]; [self text:p.name]; }
-    [self number:e.body.count]; for (Token t in e.body) { [self number:(UInt64)(int)t.kind]; [self text:[Format hexadecimal:t.text]]; [self number:t.number]; [self number:t.line]; }
+    [self number:e.body.count]; for (Token t in e.body) { [self number:(UInt64)(int)t.kind]; [self text:[Format hexadecimal:t.text]]; [self number:t.number]; [self line:t.line isMark:NO]; }
     [self wholeStatements:e.said];
 }
 - (void)wholeStatements:(Array<Stmt *> *)all
 {
     [self number:all.count];
     for (Stmt *s in all) {
-        [self number:(UInt64)(int)s.kind]; [self text:s.name]; [self text:s.type]; [self number:(UInt64)(int)s.number]; [self is:s.flag]; [self number:s.low]; [self number:s.sub]; [self number:s.line];
+        [self number:(UInt64)(int)s.kind]; [self text:s.name]; [self text:s.type]; [self number:(UInt64)(int)s.number]; [self is:s.flag]; [self number:s.low]; [self number:s.sub]; [self line:s.line isMark:NO];
         if (s.kind == LogStmt) { [self number:s.pieces.count]; for (String *x in s.pieces) { [self text:[Format hexadecimal:x]]; } }
         [self number:s.exprs.count]; for (Expr *e in s.exprs) { [self wholeExpression:e]; } [self wholeStatements:s.body]; [self wholeStatements:s.other];
     }
@@ -74,13 +74,13 @@
 - (void)contracts:(Contracts *)c
 {
     [self is:c.hasEffect]; [self names:c.reads]; [self names:c.writes]; [self is:c.vectorizes]; [self number:c.width]; [self number:c.interleave]; [self couples:c.bounds]; [self counts:c.limits]; [self counts:c.aligns];
-    [self is:c.airborne]; [self number:(UInt64)(int)c.accel]; [self number:c.threads]; [self number:c.peak]; [self number:c.peakSize]; [self number:c.peakLine]; [self is:c.reassoc]; [self is:c.interrupts]; [self number:c.interrupt];
+    [self is:c.airborne]; [self number:(UInt64)(int)c.accel]; [self number:c.threads]; [self number:c.peak]; [self number:c.peakSize]; [self line:c.peakLine isMark:NO]; [self is:c.reassoc]; [self is:c.interrupts]; [self number:c.interrupt];
     [self number:c.interruptAt]; [self text:c.symbol]; [self text:c.link]; [self is:c.isTask]; [self is:c.isCounted]; [self number:c.task]; [self is:c.isHere]; [self names:c.objects]; [self is:c.givesPlace]; [self is:c.givesText];
     [self names:c.contexts]; [self names:c.shorts]; [self text:c.calls]; [self names:c.order]; [self names:c.seen];
 }
 - (void)wholeSig:(Sig *)s
 {
-    [self text:s.selector]; [self text:s.first]; [self number:(UInt64)(int)s.gift]; [self number:(UInt64)(int)s.number]; [self text:s.how]; [self text:s.of]; [self number:s.line]; [self is:s.isMethod]; [self names:s.fixed]; [self is:s.isPrivate];
+    [self text:s.selector]; [self text:s.first]; [self number:(UInt64)(int)s.gift]; [self number:(UInt64)(int)s.number]; [self text:s.how]; [self text:s.of]; [self line:s.line isMark:YES]; [self is:s.isMethod]; [self names:s.fixed]; [self is:s.isPrivate];
     [self is:s.isAsync]; [self number:s.params.count];
     for (Param *p in s.params) { [self text:p.name]; [self number:(UInt64)(int)p.number]; [self text:p.typeName]; [self is:p.isPointer]; [self is:p.isConst]; [self is:p.noalias]; [self is:p.isLent]; }
     // most have none
@@ -93,7 +93,7 @@
 {
     [self number:all.count];
     for (Named *n in all) {
-        [self text:n.name]; [self number:n.line]; [self number:n.sigs.count]; for (Sig *s in n.sigs) { [self wholeSig:s]; }
+        [self text:n.name]; [self line:n.line isMark:YES]; [self number:n.sigs.count]; for (Sig *s in n.sigs) { [self wholeSig:s]; }
         [self number:n.methods.count]; for (Method *m in n.methods) { [self wholeSig:m.sig]; }
         [self number:n.fields.count]; for (Field f in n.fields) { [self text:f.name]; [self number:(UInt64)(int)f.number]; [self text:f.of]; }
     }
@@ -109,11 +109,11 @@
     [self every:p.keeps]; [self every:p.optional]; [self every:p.forwards]; [self names:p.here];
     [self number:p.layouts.count]; for (Layout *l in p.layouts) { [self text:l.name]; [self number:l.size]; [self number:l.starts.count]; for (UInt64 n in l.starts) { [self number:n]; } }
     [self devices:p.devices name:@"devices"]; [self devices:p.driven name:@"driven"];
-    [self number:p.interrupts.count]; for (Interrupt i in p.interrupts) { [self number:i.number]; [self number:i.at]; [self text:i.type]; [self text:i.selector]; [self number:i.line]; }
+    [self number:p.interrupts.count]; for (Interrupt i in p.interrupts) { [self number:i.number]; [self number:i.at]; [self text:i.type]; [self text:i.selector]; [self line:i.line isMark:NO]; }
     [self number:p.constants.count];
     for (FileValues *f in p.constants) { [self names:f.names]; [self number:f.numbers.count]; for (Number n in f.numbers) { [self number:(UInt64)(int)n]; } [self number:f.values.count]; for (Expr *e in f.values) { [self wholeExpression:e]; } }
     [self is:p.x86]; [self is:p.masked]; [self is:p.narrow]; [self is:p.isSmallest]; [self is:p.readsAll]; [self is:p.isMarked]; [self is:p.isNamed]; [self number:p.mine];
-    [self number:p.twice.count]; for (GivenTwice g in p.twice) { [self text:g.first]; [self number:g.own]; [self number:g.line]; [self text:g.selector]; [self text:g.shown]; }
+    [self number:p.twice.count]; for (GivenTwice g in p.twice) { [self text:g.first]; [self line:g.own isMark:NO]; [self line:g.line isMark:NO]; [self text:g.selector]; [self text:g.shown]; }
     [self every:p.pointed]; [self every:p.laid];
 }
 - (void)rounds:(ToldTexts *)t

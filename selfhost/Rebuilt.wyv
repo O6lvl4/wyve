@@ -17,6 +17,7 @@
 #import "Cutting.wyv"
 #import "scripts/Shell.wyv"
 #import "passes/Unblock.wyv"
+#import "Paths.wyv"
 
 @interface Rebuilt : Object
 /// The file, and what it has to begin with: this `wyvec`, where, and how it was called
@@ -30,13 +31,18 @@
 + (String *)cut;
 /// Between two methods
 + (String *)next;
-/// How the program is written: what is declared, and then each method with its name in front
-+ (String *)written:(Flat *)p;
+/// How the program is written: what is declared, and then each method with its name in front. Lines are left out, and in a method they count from its own. Where what is
+/// declared and each method begins goes into `lines`
++ (String *)written:(Flat *)p lines:(MutableArray<UInteger> *)lines;
+/// What is declared is where it is now
++ (void)move:(Flat *)p to:(ToldLines *)lines;
++ (void)moveNamed:(Array<Named *> *)all to:(ToldLines *)lines;
++ (void)moveExpression:(Expr *)e to:(ToldLines *)lines;
 /// The checked program, all of it or only what changed
 - (Overall *)check:(Flat *)p;
 /// `nil`: all of it has to be made
-- (Overall *)again:(Flat *)p written:(String *)now;
-- (Overall *)anew:(Flat *)p written:(String *)now;
+- (Overall *)again:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines;
+- (Overall *)anew:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines;
 - (void)lap:(String *)what;
 /// With its length and its sum in front, and without these again: nothing if they are not right
 + (String *)sealed:(String *)text;
@@ -53,26 +59,41 @@
 }
 + (String *)next { return @"\n== method\n"; }
 - (void)lap:(String *)what { double t = ProcessInfo.systemUptime; if (self.isTimed) { [Host tell:[String stringWithFormat:@"again: %.1f ms %@\n", (t - self.began) * 1000, what]]; } self.began = t; }
-+ (String *)written:(Flat *)p
++ (void)moveExpression:(Expr *)e to:(ToldLines *)lines { e.line = [lines of:e.line]; for (Expr *a in e.parts) { [Rebuilt moveExpression:a to:lines]; } }
++ (void)moveNamed:(Array<Named *> *)all to:(ToldLines *)lines
 {
-    Writer *w = [[Writer alloc] init]; [w declarations:p]; MutableString *all = [MutableString string]; [all appendString:[w written]];
+    for (Named *n in all) {
+        n.line = [lines of:n.line]; for (Sig *s in n.sigs) { s.line = [lines of:s.line]; s.contracts.peakLine = [lines of:s.contracts.peakLine]; }
+        for (Method *m in n.methods) { m.sig.line = [lines of:m.sig.line]; m.sig.contracts.peakLine = [lines of:m.sig.contracts.peakLine]; }
+    }
+}
++ (void)move:(Flat *)p to:(ToldLines *)lines
+{
+    if (lines.isSame) { return; }
+    [Rebuilt moveNamed:p.interfaces to:lines]; [Rebuilt moveNamed:p.extensions to:lines]; [Rebuilt moveNamed:p.implementations to:lines]; [Rebuilt moveNamed:p.heap to:lines]; [Rebuilt moveNamed:p.protocols to:lines]; [Rebuilt moveNamed:p.structs to:lines];
+    for (UInteger i = 0; i < p.twice.count; i++) { GivenTwice g = p.twice[i]; g.own = [lines of:g.own]; g.line = [lines of:g.line]; p.twice[i] = g; } for (UInteger i = 0; i < p.interrupts.count; i++) { Interrupt t = p.interrupts[i]; t.line = [lines of:t.line]; p.interrupts[i] = t; }
+    for (FileValues *f in p.constants) { for (Expr *e in f.values) { [Rebuilt moveExpression:e to:lines]; } }
+}
++ (String *)written:(Flat *)p lines:(MutableArray<UInteger> *)lines
+{
+    Writer *w = [[Writer alloc] init]; w.way = LinesApart; [w declarations:p]; [lines addObjectsFromArray:w.lines]; MutableString *all = [MutableString string]; [all appendString:[w written]];
     for (Named *n in p.implementations) {
-        for (Method *m in n.methods) { @autoreleasepool { Writer *b = [[Writer alloc] init]; [b text:[Target of:n.name sig:m.sig].key]; [b wholeStatements:m.body]; [all appendString:[Rebuilt next]]; [all appendString:[b written]]; } }
+        for (Method *m in n.methods) { @autoreleasepool { Writer *b = [[Writer alloc] init]; b.way = LinesFromHere; b.base = m.sig.line; [b text:[Target of:n.name sig:m.sig].key]; [b wholeStatements:m.body]; [all appendString:[Rebuilt next]]; [all appendString:[b written]]; } }
     }
     return [all copy];
 }
 - (Overall *)check:(Flat *)p
 {
-    String *now = [Rebuilt written:p]; [self lap:@"how it is written"]; Flat *copy = [Copies program:p bodies:YES]; [self lap:@"a copy"];
-    Overall *o = [self again:p written:now]; if (o) { return o; }
-    return [self anew:copy written:now];
+    MutableArray<UInteger> *lines = [MutableArray array]; String *now = [Rebuilt written:p lines:lines]; [self lap:@"how it is written"]; Flat *copy = [Copies program:p bodies:YES]; [self lap:@"a copy"];
+    Overall *o = [self again:p written:now lines:lines]; if (o) { return o; }
+    return [self anew:copy written:now lines:lines];
 }
-- (Overall *)again:(Flat *)p written:(String *)now
+- (Overall *)again:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines
 {
     Result<String *> *all = [String stringWithContentsOfFile:self.place]; if (!all.ok) { return nil; }
     // how long it is, what it adds up to, and the rest
     String *text = [Rebuilt sound:all.value]; if (text.length == 0) { [self lap:@"what is kept is broken"]; return nil; }
-    Array<String *> *parts = [text componentsSeparatedByString:[Rebuilt cut]]; if (parts.count != 5) { return nil; }
+    Array<String *> *parts = [text componentsSeparatedByString:[Rebuilt cut]]; if (parts.count != 6) { return nil; }
     // the name is only a hash
     if (![parts[0] isEqualToString:self.asked]) { return nil; }
     Array<String *> *a = [now componentsSeparatedByString:[Rebuilt next]]; Array<String *> *b = [parts[1] componentsSeparatedByString:[Rebuilt next]]; if (a.count != b.count) { [self lap:@"another number of methods"]; return nil; }
@@ -85,23 +106,28 @@
         [changed addObject:name];
     }
     [self lap:[String stringWithFormat:@"%zu methods changed", changed.count]]; if (changed.count > 40) { return nil; }
-    Reading *told = [[Reading alloc] init]; [told take:parts[2]]; Told *was = [told told]; Reading *declared = [[Reading alloc] init]; [declared take:parts[3]]; Flat *old = [declared declarations]; [self lap:@"read back"];
+    Reading *told = [[Reading alloc] init]; [told take:parts[2]]; Told *was = [told told]; Reading *declared = [[Reading alloc] init]; [declared take:parts[3]]; Flat *old = [declared declarations]; MutableArray<UInteger> *began = [MutableArray array]; Reading *places = [[Reading alloc] init]; [places take:parts[5]]; [places places:began];
+    ToldLines *moved = [ToldLines from:began to:lines]; if (!moved) { [self lap:@"what began in one line does not any more"]; return nil; } [Rebuilt move:old to:moved]; [self lap:@"read back"];
     [Again keep:p but:changed]; p.told = [was toRead]; @autoreleasepool { [Chain allPassesOn:p]; } [self lap:@"the passes"];
     if (![Again put:p into:old told:was changed:changed]) { [self lap:p.told.why]; return nil; }
-    old.later = [p.later mutableCopy]; old.sources = p.sources; ToldChecks *checks = [[ToldChecks alloc] init]; checks.isRead = YES;
+    old.later = [p.later mutableCopy]; old.sources = p.sources; ToldChecks *checks = [[ToldChecks alloc] init]; checks.isRead = YES; checks.lines = moved;
     for (String *x in [parts[4] componentsSeparatedByString:[Rebuilt next]]) { UInteger k = 0; while (k < x.length && x[k] != '\n') { k += 1; } if (k < x.length) { checks.texts[[x substringToIndex:k]] = [x substringFromIndex:k + 1]; } }
     old.checks = checks; [self lap:@"put together"]; Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:old]; } [self lap:@"the check"];
     if ([o failed] || checks.isMissing) { [self lap:@"the check says no"]; return nil; }
     return o;
 }
-- (Overall *)anew:(Flat *)p written:(String *)now
+- (Overall *)anew:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines
 {
     p.told = [[Told alloc] init]; Told *told = p.told; @autoreleasepool { [Chain allPassesOn:p]; } p.told = nil; [self lap:@"all passes"]; Writer *d = [[Writer alloc] init]; if (p.mistakes.count == 0) { [d declarations:p]; }
     ToldChecks *checks = [[ToldChecks alloc] init]; p.checks = checks; Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:p]; } [self lap:@"all of the check"];
     if ([o failed] || checks.isMissing) { return o; }
     Writer *t = [[Writer alloc] init]; [t told:told]; MutableString *all = [MutableString string]; [all appendString:self.asked]; [all appendString:[Rebuilt cut]]; [all appendString:now]; [all appendString:[Rebuilt cut]]; [all appendString:[t written]]; [all appendString:[Rebuilt cut]]; [all appendString:[d written]]; [all appendString:[Rebuilt cut]];
     BOOL isFirst = YES; for (String *k in checks.texts.allKeys) { if (!isFirst) { [all appendString:[Rebuilt next]]; } isFirst = NO; [all appendString:k]; [all appendString:@"\n"]; [all appendString:checks.texts[k]]; }
+    Writer *w = [[Writer alloc] init]; [w places:lines]; [all appendString:[Rebuilt cut]]; [all appendString:[w written]];
     // whole or not at all
-    String *part = [self.place stringByAppendingFormat:@".%llu.tmp", (UInt64)(ProcessInfo.systemUptime * 1000000.0)]; String *text = [all copy]; if ([[Rebuilt sealed:text] writeToFile:part]) { [Shell run:[String stringWithFormat:@"mv -f %@ %@", [Shell quoted:part], [Shell quoted:self.place]]]; } [self lap:@"written down"]; return o;
+    String *part = [self.place stringByAppendingFormat:@".%llu.tmp", (UInt64)(ProcessInfo.systemUptime * 1000000.0)]; String *text = [Rebuilt sealed:[all copy]]; BOOL isThere = [text writeToFile:part];
+    // the first time there is no such folder yet
+    if (!isThere) { [Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:[Path parent:self.place or:@"."]]]]; isThere = [text writeToFile:part]; }
+    if (isThere) { [Shell run:[String stringWithFormat:@"mv -f %@ %@", [Shell quoted:part], [Shell quoted:self.place]]]; } [self lap:@"written down"]; return o;
 }
 @end
