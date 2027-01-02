@@ -72,6 +72,8 @@
 + (void)arraysOf:(Expr *)e into:(MutableArray<String *> *)out;
 + (void)arraysIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 - (BOOL)needsFunction:(Sig *)s body:(Array<Stmt *> *)body;
+/// Would a kernel have it if its loops counted with a `UInteger`? Then this says which variables are in the way. Else `@""`
+- (String *)countedOtherwise:(Sig *)s body:(Array<Stmt *> *)body;
 + (Expr *)called:(Expr *)e;
 + (void)called:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 /// What the loop is with values in place of the `float`s that it declares, or the same one
@@ -413,6 +415,23 @@
     }
     for (Stmt *t in body) { if (![Ready isPlain:t inLoop:NO]) { return YES; } }
     return NO;
+}
+- (String *)countedOtherwise:(Sig *)s body:(Array<Stmt *> *)body
+{
+    MutableArray<Stmt *> *all = [MutableArray array]; MutableArray<String *> *found = [MutableArray array]; Sig *as = [s copied];
+    for (Stmt *t in body) {
+        // `for (int i = 0; i < n; i++)`, as the parser leaves it
+        Stmt *loop = t.kind == IfStmt && t.exprs[0].kind == BoolExpr && t.body.count == 2 ? t.body[1] : nil; Stmt *i = loop ? t.body[0] : nil;
+        if (!loop || loop.kind != WhileStmt || i.kind != DeclareStmt || loop.other.count != 1 || loop.other[0].kind != SetStmt || ![loop.other[0].name isEqualToString:i.name]) { [all addObject:t]; continue; }
+        Expr *to = loop.exprs[0]; if (to.kind != BinaryExpr || to.op != Less || ![to.parts[0] isName:i.name]) { return @""; }
+        Stmt *new = [[Stmt make:LoopStmt name:i.name line:t.line] with:to.parts[1]]; [new.body addObjectsFromArray:loop.body]; [all addObject:new];
+        if (i.number != UInt64Number) { [found addObject:[String stringWithFormat:@"`%@` is `%@`", i.name, [Numbers nameOf:i.number]]]; }
+        for (UInteger k = 0; k < as.params.count; k++) {
+            Param *q = as.params[k]; if (q.isPointer || ![to.parts[1] isName:q.name] || q.number == UInt64Number) { continue; }
+            [found addObject:[String stringWithFormat:@"`%@` is `%@`", q.name, [Numbers nameOf:q.number]]]; q.number = UInt64Number;
+        }
+    }
+    return found.count > 0 && ![self needsFunction:as body:all] ? [found componentsJoinedByString:@", "] : @"";
 }
 /// In a function `exp(x)` is a call.
 + (Expr *)called:(Expr *)e
