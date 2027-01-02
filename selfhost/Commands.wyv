@@ -27,6 +27,7 @@
 #import "Chain.wyv"
 #import "Targets.wyv"
 #import "Compiler.wyv"
+#import "Rebuilt.wyv"
 #import "Projects.wyv"
 #import "Files.wyv"
 #import "Oracle.wyv"
@@ -363,6 +364,8 @@
     Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isLikeClang = self.isLikeClang; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; c.isSmallest = self.isSmallest;
     if (self.isWhole && [Host isMac]) { [Host tell:@"wyvec: `--static` is for Linux: macOS has its system library only as a shared one\n"]; return 1; }
     int known = [self again]; if (known >= 0) { return known; }
+    // asked for, until it has been held against all of it made anew for some time
+    if (self.before && self.isQuick) { if ([Host setting:@"WYVE_AGAIN"].length > 0) { c.rebuilt = [Rebuilt at:[String stringWithFormat:@"%@/%@.again", self.before.cache, self.before.name] asked:self.before.asked]; } }
     Judged *r = [c reachAll]; self.askers = c.askers; self.read = c.files;
     // also where something is wrong: it may be in a file that is new
     if (self.listed.length > 0) { if (![self list:c.files]) { return 1; } }

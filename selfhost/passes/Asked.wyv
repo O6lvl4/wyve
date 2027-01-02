@@ -32,6 +32,7 @@
 - (instancetype)init;
 + (void)run:(Flat *)p;
 + (BOOL)gives:(Sig *)s;
++ (String *)storedBy:(Method *)d of:(String *)type in:(Flat *)p;
 - (Found *)method:(String *)m of:(String *)type;
 - (Found *)split:(String *)x;
 - (String *)named:(Found *)f line:(UInteger)line sure:(BOOL)sure;
@@ -43,6 +44,19 @@
 @implementation Asked
 - (instancetype)init { self.first = [MutableArray array]; return self; }
 + (BOOL)gives:(Sig *)s { return s.gift == HeldGift && ([s.how isEqualToString:@"keys"] || [s.how isEqualToString:@"dictionary"]); }
+/// The property, if all it does is to return one
++ (String *)storedBy:(Method *)d of:(String *)type in:(Flat *)p
+{
+    String *stored = @"";
+    if (d.body.count == 1) {
+        Stmt *only = d.body[0];
+        if (only.kind == ReturnStmt && only.exprs.count > 0) {
+            Expr *e = only.exprs[0]; String *x = @""; if (e.kind == VarExpr) { x = [e.name hasPrefix:@"self."] ? [e.name substringFromIndex:5] : [e.name hasPrefix:@"_"] ? [e.name substringFromIndex:1] : @""; }
+            if (x.length > 0 && ![x containsString:@"."]) { if ([p partOf:type field:x].length > 0) { stored = x; } }
+        }
+    }
+    return [p word:@"returns the property" of:type sig:d.sig is:stored];
+}
 /// Nil unless it is one that gives a dictionary
 - (Found *)method:(String *)m of:(String *)type
 {
@@ -61,14 +75,7 @@
         for (Method *d in i.methods) {
             Sig *s = d.sig;
             if (!s.isMethod || ![s.selector isEqualToString:m] || s.params.count > 0) { continue; }
-            if (d.body.count != 1) { return f; }
-            Stmt *only = d.body[0];
-            if (only.kind != ReturnStmt || only.exprs.count == 0) { return f; }
-            Expr *e = only.exprs[0];
-            if (e.kind != VarExpr) { return f; }
-            String *x = [e.name hasPrefix:@"self."] ? [e.name substringFromIndex:5] : [e.name hasPrefix:@"_"] ? [e.name substringFromIndex:1] : @"";
-            if (x.length > 0 && ![x containsString:@"."]) { if ([p partOf:type field:x].length > 0) { f.stored = x; } }
-            return f;
+            f.stored = [Asked storedBy:d of:type in:p]; return f;
         }
     }
     return f;
@@ -186,6 +193,8 @@
     for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { if ([Asked gives:s]) { has = YES; } } }
     if (!has) { return; }
     Asked *a = [[Asked alloc] init]; a.program = p;
+    // also of those that nobody asks for yet
+    if (p.told) { for (Named *i in p.implementations) { for (Method *m in i.methods) { if (m.sig.isMethod && m.sig.params.count == 0 && [Asked gives:m.sig]) { String *x = [Asked storedBy:m of:i.name in:p]; if (x.length > 0) { a.count = 0; } } } } }
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
             a.count = 0;

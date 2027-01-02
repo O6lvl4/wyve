@@ -499,7 +499,7 @@
         for (Method *m in i.methods) {
             Sig *s = m.sig; Contracts *c = s.contracts;
             if (s.gift != NumberArray || c.hasEffect) { continue; }
-            if ([Handed grows:s] || (s.isMethod && [changing has:s.selector of:i.name]) || [Handed givesRead:s body:m.body]) { [found addObject:(Four){.a = i.name, .b = s.selector}]; }
+            if ([Handed grows:s] || (s.isMethod && [changing has:s.selector of:i.name]) || [p fact:@"gives what it reads" of:i.name sig:s is:[Handed givesRead:s body:m.body]]) { [found addObject:(Four){.a = i.name, .b = s.selector}]; }
         }
     }
     if (found.count == 0) { return; }
@@ -544,7 +544,11 @@
 }
 - (void)method:(Method *)m of:(String *)name outs:(MutableArray<Four> *)outs
 {
-    Sig *s = m.sig; Flat *p = self.program;
+    Sig *s = m.sig; Flat *p = self.program; self.count = 0;
+    if (![p looksAt:name sig:s]) {
+        if (s.gift == HeldGift) { String *given = [p word:@"what it gives" of:name sig:s is:@""]; [outs addObject:(Four){.a = name, .b = s.selector, .c = given}]; [self take:s kind:[Handed whole:s.how] of:s.of name:given]; }
+        return;
+    }
     if (s.gift == HeldGift) {
         String *kind = [Handed whole:s.how]; String *of = s.of;
         if (![Handed ends:m.body]) {
@@ -556,7 +560,7 @@
         MutableArray<Stmt *> *new = [MutableArray array]; [self returned:m.body from:0 to:at kind:kind of:of own:own made:NO into:out out:new];
         if (at < many) { [self returned:m.body from:at + 1 to:many kind:kind of:of own:own made:YES into:out out:new]; }
         if (p.mistakes.count > 0) { return; }
-        m.body = new; [outs addObject:(Four){.a = name, .b = s.selector, .c = out}];
+        out = [p word:@"what it gives" of:name sig:s is:out]; m.body = new; [outs addObject:(Four){.a = name, .b = s.selector, .c = out}];
         [self take:s kind:kind of:of name:out];
     }
     Scope *names = [[Scope alloc] init];

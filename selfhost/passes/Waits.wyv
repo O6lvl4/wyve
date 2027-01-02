@@ -810,7 +810,9 @@
             Sig *s = [d copied]; s.contracts = [Waits task]; [s give:(Gives){.kind = NumberGiven, .number = UInt64Number, .how = @"", .name = @""}];
             Method *t = [[Method alloc] init]; t.sig = s; t.body = [MutableArray array]; UInteger line = d.line;
             if (made.count > 0) { line = made[made.count - 1].line; }
-            [w task:i.name of:d line:line out:t.body]; [tasks addObject:t]; d.selector = [d.selector stringByAppendingString:@"$here"];
+            // where this one did not change, what starts it did not either
+            if (m.body.count == 1 && m.body[0].kind == KeptStmt) { [t.body addObject:m.body[0]]; } else { [w task:i.name of:d line:line out:t.body]; }
+            [tasks addObject:t]; d.selector = [d.selector stringByAppendingString:@"$here"];
         }
         for (Method *t in tasks) { [i.methods addObject:t]; }
     }

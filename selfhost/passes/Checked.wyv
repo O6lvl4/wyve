@@ -229,7 +229,7 @@
                 break;
             case LoopStmt: [k forget:s.body]; [self statements:s.body known:k out:new.body]; break;
             case PoolStmt: { Proven *after = [self statements:s.body known:k out:new.body]; if (after) { k = after; } else { ends = YES; } break; }
-            case ReturnStmt: case LeaveStmt: ends = YES; break;
+            case ReturnStmt: case LeaveStmt: case KeptStmt: ends = YES; break;
             case SetStmt: case AssignStmt: if (![self give:s known:k]) { return nil; } break;
             case RecordStmt: {
                 [k remove:s.name]; BOOL is = [s.type hasPrefix:@"Wyve$Result_"];
