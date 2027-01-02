@@ -109,6 +109,71 @@
 - (BOOL)method:(Method *)m of:(String *)iface { return self.isAll || [self sig:m.sig of:iface] || [self isInAny:m.body]; }
 @end
 
+/// Which methods of a program call something of a name. Each round of `growing:` asks that of the few names that the last one found.
+@interface Callers : Object
+@property (strong) Places *names;
+/// By the name: the last that calls it. And by each of those: which method it is, and who calls it before that one
+@property (strong) MutableArray<int> *last;
+@property (strong) MutableArray<int> *methods;
+@property (strong) MutableArray<int> *before;
+- (instancetype)init;
+/// All of the program, the first time
+- (void)read:(Flat *)p;
+- (void)readAll:(Array<Stmt *> *)body of:(int)method;
+- (void)read:(Expr *)e of:(int)method;
+/// A 1 for each method that calls one of `all`
+- (MutableArray<int> *)of:(Places *)all count:(UInteger)count;
+@end
+@implementation Callers
+- (instancetype)init { self.last = [MutableArray array]; self.methods = [MutableArray array]; self.before = [MutableArray array]; return self; }
+- (void)read:(Flat *)p
+{
+    if (self.names) { return; }
+    self.names = [[Places alloc] init]; int at = 0;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [self readAll:m.body of:at]; at += 1; } }
+}
+- (void)readAll:(Array<Stmt *> *)body of:(int)method
+{
+    for (Stmt *s in body) {
+        for (Expr *e in s.exprs) { [self read:e of:method]; }
+        [self readAll:s.body of:method]; [self readAll:s.other of:method];
+    }
+}
+- (void)read:(Expr *)e of:(int)method
+{
+    if (e.kind == CallExpr || e.kind == SendExpr) {
+        int k = [self.names find:e.selector];
+        if (k < 0) { k = (int)self.last.count; [self.names add:e.selector]; [self.last addObject:-1]; }
+        int was = self.last[(UInteger)k]; BOOL isThere = NO;
+        if (was >= 0) { isThere = self.methods[(UInteger)was] == method; }
+        if (!isThere) { self.last[(UInteger)k] = (int)self.methods.count; [self.methods addObject:method]; [self.before addObject:was]; }
+    }
+    for (Expr *a in e.parts) { [self read:a of:method]; }
+}
+- (MutableArray<int> *)of:(Places *)all count:(UInteger)count
+{
+    MutableArray<int> *marks = [MutableArray array];
+    for (UInteger i = 0; i < count; i++) { [marks addObject:0]; }
+    for (String *x in all.names) {
+        int k = [self.names find:x];
+        if (k < 0) { continue; }
+        int at = self.last[(UInteger)k];
+        while (at >= 0) { marks[(UInteger)self.methods[(UInteger)at]] = 1; at = self.before[(UInteger)at]; }
+    }
+    return marks;
+}
+@end
+
+/// What the first round of `growing:` found in a method, where nothing is known yet of any other: that is the same as long as its body is
+@interface FirstLook : Object
+@property BOOL isKnown;
+@property BOOL looks;
+@property BOOL needs;
+@property (strong) MutableArray<String *> *met;
+@end
+@implementation FirstLook
+@end
+
 @interface Texts
 + (void)listed:(Flat *)p;
 + (void)texted:(Flat *)p;
@@ -117,7 +182,7 @@
 + (Flat *)copy:(Flat *)p;
 + (Sig *)boxed:(Sig *)s of:(String *)iface shapes:(Shapes *)shapes grown:(Grown *)grown;
 + (Selectors *)selectors:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
-+ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes;
++ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes first:(MutableArray<FirstLook *> *)first callers:(Callers *)callers;
 + (BOOL)keepsToItself:(Sig *)s of:(String *)iface;
 + (void)takeOut:(Shapes *)shapes in:(Flat *)p;
 + (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p;
@@ -146,8 +211,9 @@
     }
     return all;
 }
-/// The methods that make a text of `shapes` longer, and the parameters that are only read and in some call are with such a text
-+ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes
+/// The methods that make a text of `shapes` longer, and the parameters that are only read and in some call are with such a text.
+/// `first` has one for each method, and what is known there is not looked for again.
++ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes first:(MutableArray<FirstLook *> *)first callers:(Callers *)callers
 {
     Grown *grown = [[Grown alloc] init]; Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown];
     Touched *touched = [Touched growing:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
@@ -157,27 +223,31 @@
         Grown *more = [[Grown alloc] init]; Places *found = [[Places alloc] init]; BOOL any = NO;
         for (String *k in grown.methods.names) { [more add:k]; }
         for (String *k in grown.together) { [more.together addObject:k]; }
+        UInteger at = 0; MutableArray<int> *calls = [MutableArray array];
+        if (news) { [callers read:p]; calls = [callers of:news count:first.count]; }
         for (Named *n in p.implementations) {
             for (Method *m in n.methods) {
                 // what is written here is only looked at, and is as much as the whole program in each round
                 @autoreleasepool {
-                BOOL looks = NO;
-                if (!news) { looks = [touched method:m of:n.name]; }
-                else {
-                    Places *all = news; looks = [all find:m.sig.selector] >= 0;
-                    if (!looks) { looks = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == CallExpr || e.kind == SendExpr) { return [all find:e.selector] >= 0; } return NO; }]; }
-                }
+                FirstLook *now = news ? [[FirstLook alloc] init] : first[at]; BOOL looks = now.looks;
+                if (!news) { if (!now.isKnown) { looks = [touched method:m of:n.name]; } }
+                else { looks = calls[at] == 1 || [news find:m.sig.selector] >= 0; }
+                at += 1;
                 if (looks) {
-                    Target *own = [Target of:n.name sig:m.sig]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own]; MutableArray<Stmt *> *out = [MutableArray array];
-                    BOOL needs = [t function:m.body out:out];
-                    if (needs && ![more has:own.key]) { [more add:own.key]; [found add:m.sig.selector]; any = YES; }
-                    for (String *k in t.met) {
+                    Target *own = [Target of:n.name sig:m.sig];
+                    if (!now.isKnown) {
+                        Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own]; MutableArray<Stmt *> *out = [MutableArray array];
+                        now.needs = [t function:m.body out:out]; now.met = t.met;
+                    }
+                    if (now.needs && ![more has:own.key]) { [more add:own.key]; [found add:m.sig.selector]; any = YES; }
+                    for (String *k in now.met) {
                         if ([more.together containsObject:k]) { continue; }
                         [more.together addObject:k]; any = YES;
                         // the key, a space, the sign, the selector, a space and the name
                         Array<String *> *words = [k componentsSeparatedByString:@" "]; [found add:[words[1] substringFromIndex:1]];
                     }
                 }
+                now.looks = looks; now.isKnown = YES;
                 }
                 if (p.mistakes.count > 0) { return grown; }
             }
@@ -225,19 +295,22 @@
 }
 + (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p
 {
-    Grown *grown = [Texts growing:p shapes:shapes]; BOOL hasNew = NO;
+    MutableArray<FirstLook *> *first = [MutableArray array]; Callers *callers = [[Callers alloc] init];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [first addObject:[[FirstLook alloc] init]]; } }
+    Grown *grown = [Texts growing:p shapes:shapes first:first callers:callers]; BOOL hasNew = NO; UInteger looked = 0;
     if (p.mistakes.count > 0) { return; }
     // what a method has in its own structs only goes into the text of its caller, and nobody looks at it there any more. With a pool around all of it,
     // the text is the method's own
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
+            FirstLook *known = first[looked]; looked += 1;
             if (![Texts keepsToItself:m.sig of:n.name]) { continue; }
             if (![grown has:[Target of:n.name sig:m.sig].key]) { continue; }
             if (m.body.count == 1) { if (m.body[0].kind == PoolStmt) { continue; } }
-            Stmt *pool = [Stmt make:PoolStmt name:@"" line:m.sig.line]; pool.body = m.body; m.body = [MutableArray array]; [m.body addObject:pool]; hasNew = YES;
+            Stmt *pool = [Stmt make:PoolStmt name:@"" line:m.sig.line]; pool.body = m.body; m.body = [MutableArray array]; [m.body addObject:pool]; hasNew = YES; known.isKnown = NO;
         }
     }
-    if (hasNew) { grown = [Texts growing:p shapes:shapes]; if (p.mistakes.count > 0) { return; } }
+    if (hasNew) { grown = [Texts growing:p shapes:shapes first:first callers:callers]; if (p.mistakes.count > 0) { return; } }
     Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; sigs.fresh = [Fresh in:p]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
     Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     for (Named *n in p.implementations) {
