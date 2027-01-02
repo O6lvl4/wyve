@@ -753,6 +753,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (leaves) {
             t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"];
         }
+        if (self.isMac && [self has:@"wyve_async_pool_swap"]) {
+            t = [t stringByReplacingOccurrencesOfString:@"call ptr @calloc(i64 1, " withString:@"call ptr @wyve_async_chunk("]; t = [t stringByReplacingOccurrencesOfString:@"call void @free(" withString:@"call void @wyve_async_chunk_gone("];
+            [self add:[self source:@"async_chunk.ll"]];
+        }
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
         if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
         if (moves) {
