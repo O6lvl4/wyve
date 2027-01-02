@@ -12,3 +12,14 @@ still 80
 10 below none
 77 76
 1102530
+== run 0 tests/one_name_twice.wyv
+-- gives
+7 3 22
+37
+3 37003 7 100
+14 9
+4 17 11
+37
+102 27002
+dropped 4
+1 37

@@ -43,10 +43,62 @@
 @end
 
 /// For one time that `without_heap` goes over the program
+/// The methods that write to `self`: see `Changing.wyv`
+@interface ToldChanging : Object
+@property (strong) MutableArray<NamePair> *found;
+/// The round in which each was found. It rests only on those of the rounds before
+@property (strong) MutableArray<UInteger> *foundAt;
+/// Could it not be told, and for which method?
+@property BOOL failed;
+@property (copy) String *failedBy;
+- (instancetype)init;
+@end
+/// What is there once for the whole program because some method asked for it
+@interface ToldAdded : Object
+/// What was added, in its order: what it is, its name, and what else is needed to add it again
+@property (strong) MutableArray<Four> *all;
+@property (strong) MutableArray<String *> *sorts;
+/// The parts of the library that were asked for
+@property (copy) String *library;
+- (instancetype)init;
+@end
+/// What the program as a whole has before a pass, and no method: its structs, what is in them, and so on. See `Again.wyv`
+@interface ToldWhole : Object
+/// Of each thing one line, to compare them
+@property (strong) MutableArray<String *> *lines;
+/// The things themselves
+@property (strong) Flat *things;
+@end
+/// Where the lines of the last time are now. What is declared and each method have moved as a whole, so a line is as far from the one where that begins as it was
+@interface ToldLines : Object
+/// Where each of them began, in order, and where it does now
+@property (strong) MutableArray<UInteger> *was;
+@property (strong) MutableArray<UInteger> *now;
+@property BOOL isSame;
+/// All of them are so many further down, or up: for the library, which has no lines of the program
+@property UInteger down;
+@property UInteger up;
++ (ToldLines *)moving:(UInteger)was to:(UInteger)now;
+/// `nil`: two that began in one line do not any more
++ (ToldLines *)from:(Array<UInteger> *)was to:(Array<UInteger> *)now;
+- (UInteger)of:(UInteger)line;
+@end
+/// What the check made of each method, written down: see `Overall.wyv` and `Rebuilt.wyv`
+@interface ToldChecks : Object
+@property (strong) MutableDictionary<String *, String *> *texts;
+@property BOOL isRead;
+/// Was there one that is needed and not here? Or, where it is written, something that is not kept?
+@property BOOL isMissing;
+@property (strong) ToldLines *lines;
+- (instancetype)init;
+@end
 @interface ToldObjects : Object
 /// Does anybody ask for a place, or put something in order? Then the types get methods for that
 @property BOOL asksPlaces;
+/// Or for an array put together as a string?
+@property BOOL asksJoined;
 @property BOOL asksOrders;
+@property BOOL asksFilters;
 @property BOOL asksAnyPlaces;
 @property BOOL counts;
 @property BOOL isAtOnce;
@@ -55,20 +107,58 @@
 @property (strong) MutableArray<String *> *drains;
 @property (strong) MutableArray<String *> *drainsBy;
 @property (strong) MutableArray<String *> *known;
-/// The methods that write to `self`
-@property (strong) MutableArray<NamePair> *changing;
-@property BOOL anyChanges;
-/// What may change an array of an object, or a string of one
+/// The round in which each of `drains` was found. It rests only on those of the rounds before
+@property (strong) MutableArray<UInteger> *drainsAt;
+/// What may change an array of an object, or a string of one, in the order in which that was found: each rests only on those before it
 @property (strong) MutableArray<String *> *noisy;
 @property (strong) MutableArray<String *> *noisyTexts;
 /// The methods that see an array where it is: whose, which, whether it has a `self`, and as what it takes it
 @property (strong) MutableArray<NamePair> *seers;
+/// Those that looked like it and are not, and the round in which that was found. It rests only on those that were out in the rounds before
+@property (strong) MutableArray<NamePair> *outs;
+@property (strong) MutableArray<UInteger> *outsAt;
 - (instancetype)init;
+@end
+@implementation ToldChanging
+- (instancetype)init { self.found = [MutableArray array]; self.foundAt = [MutableArray array]; self.failedBy = @""; return self; }
+@end
+@implementation ToldAdded
+- (instancetype)init { self.all = [MutableArray array]; self.sorts = [MutableArray array]; self.library = @""; return self; }
+@end
+@implementation ToldWhole
+@end
+@implementation ToldLines
++ (ToldLines *)from:(Array<UInteger> *)was to:(Array<UInteger> *)now
+{
+    ToldLines *t = [[ToldLines alloc] init]; t.was = [MutableArray array]; t.now = [MutableArray array]; t.isSame = YES; if (was.count != now.count) { return nil; }
+    MutableArray<NamePair> *all = [MutableArray array]; for (UInteger i = 0; i < was.count; i++) { if (was[i] != now[i]) { t.isSame = NO; } [all addObject:(NamePair){.first = @"", .second = [String stringWithFormat:@"%zu", now[i]], .line = was[i]}]; }
+    if (t.isSame) { return t; }
+    [all sortUsingComparator:^ComparisonResult(NamePair a, NamePair b) { return a.line < b.line ? OrderedAscending : a.line > b.line ? OrderedDescending : OrderedSame; }];
+    for (NamePair p in all) {
+        UInteger to = 0; for (Byte c in p.second) { to = to * 10 + (UInteger)(c - '0'); } UInteger n = t.was.count;
+        if (n > 0) { if (t.was[n - 1] == p.line) { if (t.now[n - 1] != to) { return nil; } continue; } }
+        [t.was addObject:p.line]; [t.now addObject:to];
+    }
+    return t;
+}
++ (ToldLines *)moving:(UInteger)was to:(UInteger)now
+{
+    ToldLines *t = [[ToldLines alloc] init]; t.was = [MutableArray array]; t.now = [MutableArray array]; t.isSame = was == now; if (now > was) { t.down = now - was; } else { t.up = was - now; } return t;
+}
+- (UInteger)of:(UInteger)line
+{
+    if (self.isSame) { return line; } if (self.down > 0) { return line + self.down; } if (self.up > 0) { return line > self.up ? line - self.up : line; } UInteger lo = 0; UInteger hi = self.was.count; while (lo < hi) { UInteger mid = (lo + hi) / 2; if (self.was[mid] <= line) { lo = mid + 1; } else { hi = mid; } }
+    if (lo == 0) { return line; } UInteger from = self.was[lo - 1]; return from >> 32 == line >> 32 ? self.now[lo - 1] + (line - from) : line;
+}
+@end
+@implementation ToldChecks
+- (instancetype)init { self.texts = [MutableDictionary dictionary]; return self; }
 @end
 @implementation ToldObjects
 - (instancetype)init
 {
-    self.drains = [MutableArray array]; self.drainsBy = [MutableArray array]; self.known = [MutableArray array]; self.changing = [MutableArray array]; self.noisy = [MutableArray array]; self.noisyTexts = [MutableArray array]; self.seers = [MutableArray array];
+    self.drains = [MutableArray array]; self.drainsBy = [MutableArray array]; self.known = [MutableArray array]; self.noisy = [MutableArray array]; self.noisyTexts = [MutableArray array]; self.seers = [MutableArray array];
+    self.drainsAt = [MutableArray array]; self.outs = [MutableArray array]; self.outsAt = [MutableArray array];
     return self;
 }
 @end
@@ -79,11 +169,33 @@
 @property (strong) MutableArray<ToldTexts *> *texts;
 @property (strong) MutableArray<ToldObjects *> *objects;
 @property UInteger atObjects;
+@property (strong) MutableArray<ToldChanging *> *changings;
+@property UInteger atChangings;
+@property (strong) MutableArray<ToldAdded *> *added;
+@property UInteger atAdded;
+/// What is so of a method by what is written in it: the pass, what it is, and the method. See `fact:of:sig:is:` of `Flat`
+@property (strong) MutableSet<String *> *facts;
+/// The same for what is a name, and not only so or not
+@property (strong) MutableDictionary<String *, String *> *words;
+/// Which of the methods that passes made each method calls, one after the other
+@property (strong) MutableDictionary<String *, String *> *made;
+/// The methods that the program has of its own, before any pass
+@property (strong) MutableSet<String *> *own;
+/// For each pass
+@property (strong) MutableArray<ToldWhole *> *wholes;
+/// How many passes have begun. The same pass can be run more than once
+@property UInteger pass;
 @property UInteger at;
 /// Where this is read: the methods that were written anew. Each is asked whether it would say the same for the others as the one that was there before
-@property (strong) MutableArray<String *> *changed;
+@property (strong) MutableSet<String *> *changed;
+/// All that were in `changed` in any pass
+@property (strong) MutableSet<String *> *looked;
 /// Did one of them say something else? Then all has to be done again, and nothing that came out here counts. `why` is for who looks into it
 @property BOOL isOther;
+/// Is another part of the library in it than before? All that comes after the program's own is then as it came out now: see `put:into:told:changed:` of `Again`
+@property BOOL hasOtherLibrary;
+/// How many interfaces there were before the library joined
+@property UInteger declared;
 @property (copy) String *why;
 - (BOOL)asks:(String *)key;
 /// It was so for this method, and is it still?
@@ -91,33 +203,59 @@
 /// The methods whose body was read for another one. If one of them changes, all has to be done again: what the other one is told may be that it is wrong
 @property (strong) MutableArray<String *> *bodies;
 - (void)reads:(String *)key;
+/// Something else that is there once for all is not as it was
+- (void)differs:(String *)what;
 /// What each method said, as it came. Who reads compares that with what the same method said when this was written: see `says:`
 @property (strong) MutableArray<NamePair> *said;
 - (instancetype)init;
 /// The next one, which is a new one where this is written
 - (ToldTexts *)next;
 - (ToldObjects *)nextObjects;
+- (ToldChanging *)nextChanging;
+- (ToldAdded *)nextAdded;
+- (String *)mark:(String *)what of:(String *)name sig:(Sig *)s;
 - (void)method:(String *)key says:(String *)what;
 /// All that the method said, in its order
 - (String *)saidBy:(String *)key;
+/// Whether those that were looked at said the same as is written down here. `was`: the one that wrote it
+- (BOOL)saysAs:(Told *)was;
+- (MutableDictionary<String *, String *> *)allSaid;
 /// The same to be read, from the beginning, with nothing said yet
 - (Told *)toRead;
 @end
 @implementation Told
-- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableArray array]; self.why = @""; return self; }
+- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableSet set]; self.looked = [MutableSet set]; self.why = @"";
+    self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.made = [MutableDictionary dictionary]; self.own = [MutableSet set]; self.wholes = [MutableArray array]; self.words = [MutableDictionary dictionary]; return self;
+}
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
 - (void)method:(String *)key was:(BOOL)was is:(BOOL)is in:(String *)what { if (was != is && !self.isOther) { self.isOther = YES; self.why = [String stringWithFormat:@"%@ of %@", what, key]; } }
+- (void)differs:(String *)what { if (!self.isOther) { self.isOther = YES; self.why = what; } }
 - (void)reads:(String *)key { if (![self.bodies containsObject:key]) { [self.bodies addObject:key]; } }
 - (ToldTexts *)next
 {
     if (!self.isRead) { ToldTexts *new = [[ToldTexts alloc] init]; [self.texts addObject:new]; return new; }
+    if (self.at >= self.texts.count) { [self differs:@"a pass that was not there"]; return [[ToldTexts alloc] init]; }
     ToldTexts *t = self.texts[self.at]; self.at += 1; t.at = 0; return t;
 }
 - (ToldObjects *)nextObjects
 {
     if (!self.isRead) { ToldObjects *new = [[ToldObjects alloc] init]; [self.objects addObject:new]; return new; }
+    if (self.atObjects >= self.objects.count) { [self differs:@"a pass that was not there"]; return [[ToldObjects alloc] init]; }
     ToldObjects *t = self.objects[self.atObjects]; self.atObjects += 1; return t;
 }
+- (ToldChanging *)nextChanging
+{
+    if (!self.isRead) { ToldChanging *new = [[ToldChanging alloc] init]; [self.changings addObject:new]; return new; }
+    if (self.atChangings >= self.changings.count) { [self differs:@"a pass that was not there"]; return [[ToldChanging alloc] init]; }
+    ToldChanging *t = self.changings[self.atChangings]; self.atChangings += 1; return t;
+}
+- (ToldAdded *)nextAdded
+{
+    if (!self.isRead) { ToldAdded *new = [[ToldAdded alloc] init]; [self.added addObject:new]; return new; }
+    if (self.atAdded >= self.added.count) { [self differs:@"a pass that was not there"]; return [[ToldAdded alloc] init]; }
+    ToldAdded *t = self.added[self.atAdded]; self.atAdded += 1; return t;
+}
+- (String *)mark:(String *)what of:(String *)name sig:(Sig *)s { return [String stringWithFormat:@"%zu %@ %@ %@%@", self.pass, what, name, s.isMethod ? @"-" : @"+", s.selector]; }
 - (void)method:(String *)key says:(String *)what { [self.said addObject:(NamePair){.first = key, .second = what}]; }
 - (String *)saidBy:(String *)key
 {
@@ -125,5 +263,23 @@
     for (NamePair s in self.said) { if ([s.first isEqualToString:key]) { [all appendString:s.second]; [all appendString:@"\n"]; } }
     return [all copy];
 }
-- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; return t; }
+- (MutableDictionary<String *, String *> *)allSaid
+{
+    MutableDictionary<String *, String *> *all = [MutableDictionary dictionary]; MutableSet<String *> *has = [MutableSet set];
+    for (NamePair s in self.said) {
+        if ([has containsObject:s.first]) { all[s.first] = [String stringWithFormat:@"%@%@\n", all[s.first], s.second]; } else { [has addObject:s.first]; all[s.first] = [s.second stringByAppendingString:@"\n"]; }
+    }
+    return all;
+}
+- (BOOL)saysAs:(Told *)was
+{
+    MutableDictionary<String *, String *> *a = [self allSaid]; MutableDictionary<String *, String *> *b = [was allSaid]; MutableSet<String *> *inA = [MutableSet set]; MutableSet<String *> *inB = [MutableSet set];
+    for (String *k in a.allKeys) { [inA addObject:k]; } for (String *k in b.allKeys) { [inB addObject:k]; }
+    for (String *k in self.looked.allObjects) {
+        String *now = [inA containsObject:k] ? a[k] : @""; String *then = [inB containsObject:k] ? b[k] : @"";
+        if (![now isEqualToString:then]) { [self differs:[@"what is said by " stringByAppendingString:k]]; return NO; }
+    }
+    return YES;
+}
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.made = self.made; t.own = self.own; t.wholes = self.wholes; t.words = self.words; return t; }
 @end

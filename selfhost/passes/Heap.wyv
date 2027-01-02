@@ -19,6 +19,7 @@
 #import "../Changing.wyv"
 #import "../Seeing.wyv"
 #import "../Told.wyv"
+#import "../Storage.wyv"
 #import "../Shapes.wyv"
 #import "../Format.wyv"
 
@@ -538,6 +539,14 @@
 - (void)sender:(String *)selector first:(String *)first at:(HeldAt *)at sends:(Sig *)s line:(UInteger)line;
 - (void)settleSent;
 - (void)says:(String *)what;
+- (void)sayWords;
+- (void)sayMentions;
+- (void)askChanged;
+- (BOOL)isApart:(Method *)m of:(String *)name;
++ (BOOL)isMap:(String *)name;
++ (BOOL)isPrelude:(String *)name;
++ (BOOL)hasPoolInBlock:(Method *)m;
++ (BOOL)goesParallel:(Method *)m;
 - (BOOL)declares:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)sets:(Stmt *)s name:(String *)tmp around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)assigns:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
@@ -582,6 +591,8 @@
 - (void)checkNames;
 - (void)expectNone;
 - (void)addEqualOnes;
+- (void)askJoined;
+- (BOOL)joins:(String *)of;
 - (void)addPlaces;
 - (void)join:(String *)text to:(Named *)own;
 + (BOOL)mentions:(String *)word in:(Array<Stmt *> *)body;
@@ -1979,6 +1990,18 @@
         }
         if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`%@` where `%@` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object", selector, own] line:line]; return none; }
     }
+    if (n == 1 && !values && [selector isEqualToString:@"filteredArrayUsingPredicate:"] && all[0].kind == CallExpr && [all[0].name isEqualToString:@"Predicate"] && [all[0].selector isEqualToString:@"predicateWithBlock:"] && all[0].parts.count == 1) {
+        // see `addOrders`
+        String *how = [of stringByAppendingString:@":where:"]; Expr *test = all[0].parts[0];
+        for (Named *i in self.sigs) {
+            for (Sig *s in i.sigs) {
+                if (s.isMethod || ![s.selector isEqualToString:how]) { continue; }
+                [self fits:test wants:s.params[1].typeName line:line]; Expr *by = [self block:test gives:@"" line:line];
+                [self apart:@[test, [Things number:0]] after:@[[Worth of:by type:@""], to] line:line];
+                return [Worth of:[Ways call:i.name selector:how with:@[to.e, by]] type:[Rows kind:ty changes:NO]];
+            }
+        }
+    }
     BOOL isOrder = [selector isEqualToString:@"sortUsingComparator:"];
     if (n == 1 && !values && (isOrder || [selector isEqualToString:@"sortedArrayUsingComparator:"])) {
         // see `addOrders`
@@ -2003,6 +2026,7 @@
     else if (n == 1 && [selector isEqualToString:@"containsObject:"]) { new.selector = @"in:has:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"removeObject:"]) { new.selector = @"in:remove:"; [new.parts addObject:[self held:ty value:all[0] line:line]]; }
     else if (n == 1 && [selector isEqualToString:@"addObjectsFromArray:"]) { new.selector = @"in:addAll:"; [new.parts addObject:[self of:[Rows kind:ty changes:NO] value:all[0] line:line]]; }
+    else if (n == 1 && values && [selector isEqualToString:@"componentsJoinedByString:"] && [self joins:of]) { new.selector = @"in:joined:"; [new.parts addObject:[self plain:all[0] line:line]]; }
     else if (n == 0 && [@[@"mutableCopy", @"copy"] containsObject:selector]) {
         String *kind = [Rows kind:ty changes:[selector isEqualToString:@"mutableCopy"]];
         return [Worth of:[Ways call:[Rows methodsFor:ty] selector:@"in:addAll:" with:@[[self made:kind], to.e]] type:kind];
@@ -3887,7 +3911,9 @@
     Expr *there = [Things isThere:[Things address:e type:@"any$"]]; Expr *isOne = [Expr make:Equal of:[Expr make:ShiftRight of:e and:above] and:kind];
     Method *is = [Method with:[Things named:@"is$:" takes:@[@"e", @"kind"] gives:BoolNumber]]; [is.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Expr make:And of:there and:isOne]]]; [does.methods addObject:is];
     Method *as = [Method with:[Things named:@"as$:" takes:@[@"e", @"kind"] gives:UInt64Number]]; Stmt *other = [Stmt when:[Expr make:And of:there and:[Expr make:NotExpr of:isOne]] line:1];
-    [other.body addObject:[Stmt doing:[Things ask:@"stop:" with:@[[Things number:0]]] line:1]]; [as.body addObject:other]; [as.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Things address:e type:@"any$"]]]; [does.methods addObject:as];
+    Stmt *place = [[Stmt make:BufferStmt name:@"other$" line:1] with:[Things number:1]]; place.number = UInt64Number; [other.body addObject:place];
+    // there is no such place in it, as `e` is not 0: this stops the program
+    [other.body addObject:[[[Stmt make:AssignStmt name:@"other$" line:1] with:e] with:[Things number:0]]]; [as.body addObject:other]; [as.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Things address:e type:@"any$"]]]; [does.methods addObject:as];
     Named *face = [Named called:@"any$" line:1];
     for (Method *m in does.methods) { [face.sigs addObject:[m.sig copied]]; }
     [self.program.interfaces addObject:face]; [self.program.implementations addObject:does];
@@ -3907,7 +3933,19 @@
 {
     return [SourceTexts named:name in:self.program.sources];
 }
-- (BOOL)mayHoldObjects:(String *)type { return type.length > 0 && ![type isEqualToString:@"String"] && ![type isEqualToString:@"Wyve$String"]; }
+/// Not a string, nor an array, a dictionary or a set of numbers or strings, in rows or not: `growing Wyve$String`, `dictionary Wyve$Int64, Wyve$String`, `growing [int]`.
+/// Such an array is not in the heap of the objects. It is in a pool of bytes, and may get longer in any pool.
+- (BOOL)mayHoldObjects:(String *)type
+{
+    if (type.length == 0) { return NO; }
+    String *of = type;
+    for (String *kind in @[@"growing ", @"reading ", @"dictionary "]) { if ([type hasPrefix:kind]) { of = [type substringFromIndex:kind.length]; } }
+    for (String *part in [of componentsSeparatedByString:@", "]) {
+        String *x = part; while ([x hasPrefix:@"["] && [x hasSuffix:@"]"]) { x = [x substringFrom:1 length:x.length - 2]; }
+        if (![@[@"String", @"Wyve$String", @"$member", @"$letters"] containsObject:x] && [Numbers named:x] == NoNumber) { return YES; }
+    }
+    return NO;
+}
 - (BOOL)isApart:(Array<Stmt *> *)body sees:(BOOL)sees
 {
     BOOL seen = sees;
@@ -3928,16 +3966,80 @@
 /// With tasks it is not enough. While one waits in a pool, another makes objects of its own, and those would go with that pool.
 - (BOOL)areAllApart
 {
+    for (Named *n in self.program.implementations) { for (Method *m in n.methods) { if (![self isApart:m of:n.name]) { return NO; } } }
+    return YES;
+}
+- (BOOL)isApart:(Method *)m of:(String *)name
+{
+    if ([m.sig.selector hasSuffix:@"$here"] || [self waitsIn:m.body]) { return NO; }
+    if (![Things hasPool:m.body] || [Heap isMap:name]) { return YES; }
+    if (m.sig.isMethod || m.sig.gift == StructGiven) { return NO; }
+    for (Param *p in m.sig.params) { if ([self mayHoldObjects:p.typeName]) { return NO; } }
+    return [self isApart:m.body sees:NO];
+}
++ (BOOL)isMap:(String *)name { return [name hasPrefix:@"Wyve$Map_"] || [name hasPrefix:@"Wyve$KeptMap_"] || [name hasPrefix:@"Wyve$Texts_"] || [name hasPrefix:@"Wyve$KeptTexts_"]; }
++ (BOOL)isPrelude:(String *)name
+{
+    return [@[@"Wyve$String", @"Wyve$Letters", @"Wyve$Kinds", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File",
+        @"Wyve$Input", @"Wyve$ProcessInfo", @"Wyve$Bits", @"Wyve$Math", @"Wyve$Format", @"Wyve$Registers", @"Wyve$Memory", @"Wyve$Heap", @"Wyve$Objects", @"Wyve$Processor", @"Wyve$FromC", @"Wyve$Parallel", @"Wyve$Async", @"Wyve$Tasks",
+        @"Wyve$Short", @"Wyve$Eight"] containsObject:name];
+}
+// the text of a block is only read later, and may have the only one
++ (BOOL)hasPoolInBlock:(Method *)m
+{
+    return [Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == BlockExpr) { for (Token t in e.body) { if (t.kind == AtToken && [t.text isEqualToString:@"autoreleasepool"]) { return YES; } } } return NO; }];
+}
++ (BOOL)goesParallel:(Method *)m
+{
+    return [Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == BlockExpr) { return [Bodies block:e says:@"Wyve$Parallel"]; } return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Parallel"]; }];
+}
+/// Each method that is written down, or that was changed, says what it does for the tables by itself
+- (void)sayWords
+{
+    Told *to = self.program.told; if (!to) { return; }
+    MutableSet<String *> *types = [MutableSet set]; for (Named *n in self.program.implementations) { [types addObject:n.name]; }
     for (Named *n in self.program.implementations) {
         for (Method *m in n.methods) {
-            if ([m.sig.selector hasSuffix:@"$here"] || [self waitsIn:m.body]) { return NO; }
-            if (![Things hasPool:m.body] || ![self.drains has:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]) { continue; }
-            if (m.sig.isMethod || m.sig.gift == StructGiven) { return NO; }
-            for (Param *p in m.sig.params) { if ([self mayHoldObjects:p.typeName]) { return NO; } }
-            if (![self isApart:m.body sees:NO]) { return NO; }
+            String *key = [Target of:n.name sig:m.sig].key; if (to.isRead && ![to asks:key]) { continue; }
+            MutableArray<String *> *names = [MutableArray array]; for (Param *p in m.sig.params) { [names addObject:p.name]; } [Walk declares:m.body into:names]; [names sortUsingSelector:@selector(compare:)]; String *last = @"";
+            for (String *x in names) { if ([types containsObject:x] && ![x isEqualToString:last]) { [to method:key says:[@"own " stringByAppendingString:x]]; last = x; } }
+            if ([Things hasPool:m.body] && ![Heap isMap:n.name]) { [to method:key says:@"pool"]; }
+            if (![Heap isPrelude:n.name]) { if ([Heap hasPoolInBlock:m]) { [to method:key says:@"pool in a block"]; } }
+            if (![n.name hasPrefix:@"Wyve$"]) { if ([Heap goesParallel:m]) { [to method:key says:@"parallel"]; } }
+            if (![self isApart:m of:n.name]) { [to method:key says:@"not apart"]; }
         }
     }
-    return YES;
+}
+/// The same for the words that it mentions, before anything is changed
+- (void)sayMentions
+{
+    Told *to = self.program.told; if (!to) { return; }
+    for (Named *n in self.program.implementations) {
+        for (Method *m in n.methods) {
+            String *key = [Target of:n.name sig:m.sig].key; if (to.isRead && ![to asks:key]) { continue; }
+            if ([Heap mentions:@"indexOfObject:" in:m.body]) { [to method:key says:@"asks for a place"]; }
+            if ([Heap mentions:@"componentsJoinedByString:" in:m.body]) { [to method:key says:@"joins an array"]; }
+            if ([Heap mentions:@"sortUsingComparator:" in:m.body] || [Heap mentions:@"sortedArrayUsingComparator:" in:m.body]) { [to method:key says:@"puts in order"]; }
+        }
+    }
+}
+/// Would the methods that were changed be in the same round of `drains`?
+- (void)askChanged
+{
+    Flat *p = self.program; Told *to = p.told; ToldObjects *t = self.told;
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            String *key = [Target of:n.name sig:m.sig].key; if (![to asks:key]) { continue; }
+            String *method = [String stringWithFormat:@"%@ %@", n.name, m.sig.selector]; Drains *d = [Drains none]; for (String *k in t.known) { [d.known addObject:k]; }
+            UInteger last = 0; for (UInteger r in t.drainsAt) { last = MAX(last, r); }
+            for (UInteger r = 0; r <= last; r++) {
+                for (UInteger i = 0; i < t.drains.count; i++) { if (t.drainsAt[i] == r) { [d add:t.drains[i] by:t.drainsBy[i]]; } }
+                if ([d has:method]) { break; }
+                String *one = [d least:m.body own:[VariableTypes of:m.sig.isMethod ? n.name : @"" in:m]];
+                if (one.length > 0) { [to method:key says:[@"drains by " stringByAppendingString:one]]; break; }
+            }
+        }
+    }
 }
 /// Which methods can let an object go: those with a pool, and those that call one of them
 - (void)findDrains
@@ -3948,15 +4050,11 @@
     for (Named *n in self.program.implementations) {
         if (![own containsObject:n.name]) { for (Method *m in n.methods) { [known addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; } }
         // the struct for a dictionary or for strings in a struct tidies up in a pool, in which there is no object
-        BOOL isMap = [n.name hasPrefix:@"Wyve$Map_"] || [n.name hasPrefix:@"Wyve$KeptMap_"] || [n.name hasPrefix:@"Wyve$Texts_"] || [n.name hasPrefix:@"Wyve$KeptTexts_"];
-        BOOL isPrelude = [@[@"Wyve$String", @"Wyve$Letters", @"Wyve$Kinds", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File",
-            @"Wyve$Input", @"Wyve$ProcessInfo", @"Wyve$Bits", @"Wyve$Math", @"Wyve$Format", @"Wyve$Registers", @"Wyve$Memory", @"Wyve$Heap", @"Wyve$Objects", @"Wyve$Processor", @"Wyve$FromC", @"Wyve$Parallel", @"Wyve$Async", @"Wyve$Tasks",
-            @"Wyve$Short", @"Wyve$Eight"] containsObject:n.name];
+        BOOL isMap = [Heap isMap:n.name]; BOOL isPrelude = [Heap isPrelude:n.name];
         for (Method *m in n.methods) {
             if (!isMap && [Things hasPool:m.body]) { [self.drains add:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector] by:@""]; }
-            // the text of a block is only read later, and may have the only one
-            if (!isPrelude) { if ([Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == BlockExpr) { for (Token t in e.body) { if (t.kind == AtToken && [t.text isEqualToString:@"autoreleasepool"]) { return YES; } } } return NO; }]) { inBlock = YES; } }
-            if (![n.name hasPrefix:@"Wyve$"]) { if ([Bodies any:m.body from:0 is:^BOOL(Expr *e) { if (e.kind == BlockExpr) { return [Bodies block:e says:@"Wyve$Parallel"]; } return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Parallel"]; }]) { parallel = YES; } }
+            if (!isPrelude) { if ([Heap hasPoolInBlock:m]) { inBlock = YES; } }
+            if (![n.name hasPrefix:@"Wyve$"]) { if ([Heap goesParallel:m]) { parallel = YES; } }
         }
     }
     [known sortUsingSelector:@selector(compare:)]; [self.drains.known addObjectsFromArray:known];
@@ -3964,18 +4062,19 @@
     if (self.counts && !inBlock && !parallel) { if ([self areAllApart]) { self.counts = NO; self.isAtOnce = YES; } }
     // while one waits others run, and each of them may close a pool: to wait is to call something with a pool
     if (self.counts) { [self.drains add:@"Wyve$Async waitFor:" by:@""]; }
-    while (YES) {
+    for (UInteger k = 0; self.told && k < self.drains.all.count; k++) { [self.told.drainsAt addObject:0]; }
+    for (UInteger round = 1; YES; round++) {
         MutableArray<String *> *more = [MutableArray array]; MutableArray<String *> *by = [MutableArray array];
         for (Named *n in self.program.implementations) {
             for (Method *m in n.methods) {
                 String *method = [String stringWithFormat:@"%@ %@", n.name, m.sig.selector];
                 if ([self.drains has:method]) { continue; }
                 String *one = [self.drains least:m.body own:[VariableTypes of:m.sig.isMethod ? n.name : @"" in:m]];
-                if (one.length > 0) { [more addObject:method]; [by addObject:one]; }
+                if (one.length > 0) { [more addObject:method]; [by addObject:one]; if (self.told) { [self.program.told method:[Target of:n.name sig:m.sig].key says:[@"drains by " stringByAppendingString:one]]; } }
             }
         }
         if (more.count == 0) { return; }
-        for (UInteger k = 0; k < more.count; k++) { [self.drains add:more[k] by:by[k]]; }
+        for (UInteger k = 0; k < more.count; k++) { [self.drains add:more[k] by:by[k]]; while (self.told && self.told.drainsAt.count < self.drains.all.count) { [self.told.drainsAt addObject:round]; } }
     }
 }
 /// A version may need others.
@@ -4068,6 +4167,15 @@
     }
     return NO;
 }
+/// Does anybody put an array together as a string?
+- (void)askJoined
+{
+    BOOL asked = NO; if (self.elements.count == 0) { return; }
+    for (Named *n in self.program.implementations) { for (Method *m in n.methods) { if (!asked && [Heap mentions:@"componentsJoinedByString:" in:m.body]) { asked = YES; } } }
+    if (self.isTold) { asked = self.told.asksJoined; } else if (self.told) { self.told.asksJoined = asked; }
+    for (Element *e in self.elements) { e.isJoined = asked; }
+}
+- (BOOL)joins:(String *)of { for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { return [e canJoin]; } } return NO; }
 /// `[o indexOfObject:all]`, as in `equalOnes:`, for each type of object that is in an array. A result is its error, of which `NotFound` is the first, and the value.
 - (void)addPlaces
 {
@@ -4112,19 +4220,28 @@
     [s appendFormat:@"list$%@ *next = was; was = now; now = next;\n}\nif (was != all) { for (Wyve$UInteger k = 0; k < n; k++) { all[k] = was[k]; } }\n}\n@end\n", of];
     return s;
 }
-/// With these for each type of object of which there is an array, if one is put in order somewhere. Not for an `id<…>`: no block can have one as a parameter
+/// `[all filteredArrayUsingPredicate:…]` of an array of `of`, in the same way
++ (String *)filterOf:(String *)of in:(String *)type
+{
+    String *head = [String stringWithFormat:@"+ (kept$%@ *)%@:(kept$%@ *)all where:(BOOL (^)(%@ *x))test", of, of, of, of];
+    return [String stringWithFormat:@"@interface %@ : Wyve$Object\n%@;\n@end\n@implementation %@\n%@\n{\nif (all == nil) { return nil; }\nlist$%@ *some = [Wyve$MutableArray array];\nfor (%@ *x in all) { if (test(x)) { [some addObject:x]; } }\nreturn some;\n}\n@end\n", type, head, type, head, of, of];
+}
+/// With these for each type of object of which there is an array, if one is put in order or filtered somewhere. Not for an `id<…>`: no block can have one as a parameter
 - (void)addOrders
 {
     Flat *p = self.program; BOOL asked = NO; MutableArray<String *> *every = [MutableArray array];
     for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!asked && ([Heap mentions:@"sortUsingComparator:" in:m.body] || [Heap mentions:@"sortedArrayUsingComparator:" in:m.body])) { asked = YES; } } }
     if (self.isTold) { asked = self.told.asksOrders; } else if (self.told) { self.told.asksOrders = asked; }
-    if (!asked) { return; }
+    BOOL filters = NO; for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!filters && [Heap mentions:@"filteredArrayUsingPredicate:" in:m.body]) { filters = YES; } } }
+    if (self.isTold) { filters = self.told.asksFilters; } else if (self.told) { self.told.asksFilters = filters; }
+    if (!asked && !filters) { return; }
     for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (of.length > 0 && ![Rows isKeyed:r.a] && ![Rows hasValues:r.a] && ![every containsObject:of]) { [every addObject:of]; } }
     for (String *of in every) {
         if ([Things isAny:of]) { continue; }
         Named *own = nil; for (Named *n in p.implementations) { if (!own && [n.name isEqualToString:of]) { own = n; } }
         if (!own || ![p interfaceNamed:own.name]) { continue; }
-        [self join:[Heap orderOf:of in:own.name] to:own]; if ([self failed]) { return; }
+        if (asked) { [self join:[Heap orderOf:of in:own.name] to:own]; } if ([self failed]) { return; }
+        if (filters) { [self join:[Heap filterOf:of in:own.name] to:own]; } if ([self failed]) { return; }
         for (String *start in @[@"list$", @"kept$"]) {
             String *t = [start stringByAppendingString:of]; BOOL there = NO; for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
             if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
@@ -4212,7 +4329,7 @@
 }
 - (void)work
 {
-    Flat *p = self.program; [self addEqualOnes];
+    Flat *p = self.program; [self sayMentions]; [self addEqualOnes];
     if ([self failed]) { return; }
     [self addPlaces];
     if ([self failed]) { return; }
@@ -4243,22 +4360,23 @@
     [self checkStructs];
     if ([self failed]) { return; }
     MutableArray<Named *> *written = [MutableArray array]; [self keepSigs:written];
+    [self sayWords];
     if (self.isTold) {
-        ToldObjects *t = self.told; self.counts = t.counts; self.isAtOnce = t.isAtOnce; self.isParallel = t.isParallel;
+        ToldObjects *t = self.told; [self askChanged]; self.counts = t.counts; self.isAtOnce = t.isAtOnce; self.isParallel = t.isParallel;
         for (UInteger i = 0; i < t.drains.count; i++) { [self.drains add:t.drains[i] by:t.drainsBy[i]]; } for (String *k in t.known) { [self.drains.known addObject:k]; }
-        self.changing = [[Changing alloc] init]; self.changing.program = p; self.changing.failed = t.anyChanges; for (NamePair c in t.changing) { [self.changing.found addObject:(Four){.a = c.first, .b = c.second}]; }
     } else {
-        [self findDrains]; self.changing = [Changing early:p]; ToldObjects *t = self.told;
+        [self findDrains]; ToldObjects *t = self.told;
         if (t) {
             t.counts = self.counts; t.isAtOnce = self.isAtOnce; t.isParallel = self.isParallel; for (String *k in self.drains.all) { [t.drains addObject:k]; } for (String *k in self.drains.by) { [t.drainsBy addObject:k]; } for (String *k in self.drains.known) { [t.known addObject:k]; }
-            t.anyChanges = self.changing.failed; for (Four c in self.changing.found) { [t.changing addObject:(NamePair){.first = c.a, .second = c.b}]; }
         }
     }
+    self.changing = [Changing early:p];
     if (self.elements.count > 0) { [p.interfaces addObject:[Named called:@"sent$" line:1]]; [self.sigs addObject:[Named called:@"sent$" line:1]]; [written addObject:[Named called:@"sent$" line:1]]; }
     self.bySelector = nil;
     self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
-    if (!self.isParallel) { if (self.isTold) { [self.seeing know:self.told.noisy seers:self.told.seers]; } else { [self.seeing look:written]; if (self.told) { [self.seeing tell:self.told.noisy seers:self.told.seers]; } } }
-    if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; if (self.isTold) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading know:self.told.noisyTexts seers:none]; } else { [self.reading look:written]; if (self.told) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading tell:self.told.noisyTexts seers:none]; } } }
+    if (!self.isParallel) { if (self.isTold) { [self.seeing know:self.told.noisy seers:self.told.seers]; [self.seeing ask:p.told of:self.told noisy:self.told.noisy in:written]; } else { [self.seeing look:written]; if (self.told) { [self.seeing tell:self.told.noisy seers:self.told.seers]; for (Seer *w in self.seeing.outs) { [self.told.outs addObject:[Seeing pair:w]]; } for (UInteger r in self.seeing.outsAt) { [self.told.outsAt addObject:r]; } } } }
+    if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; if (self.isTold) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading know:self.told.noisyTexts seers:none]; [self.reading ask:p.told of:self.told noisy:self.told.noisyTexts in:written]; } else { [self.reading look:written]; if (self.told) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading tell:self.told.noisyTexts seers:none]; } } }
+    [self askJoined];
     self.written = written; self.senders = [Named called:@"sent$" line:1]; self.waiting = [MutableArray array]; self.versionsDone = 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
     [p.implementations addObject:self.senders]; [self settleSent];

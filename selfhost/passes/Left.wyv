@@ -21,8 +21,8 @@
 + (BOOL)mayLeave:(String *)x at:(UInteger)at in:(Array<Stmt *> *)body;
 + (Stmt *)large:(Expr *)count then:(Expr *)e line:(UInteger)line;
 /// The statement that makes the `Data` in `s` which takes the place of an array, if there is one: it can stand before `s`.
-+ (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body;
-+ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole;
++ (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body names:(MutableArray<String *> *)names;
++ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole names:(MutableArray<String *> *)names;
 /// The same in what is worked out, also in a result that has it
 + (String *)takenIn:(Expr *)e;
 + (String *)returnedBy:(Stmt *)s of:(Array<Stmt *> *)whole;
@@ -83,23 +83,23 @@
 {
     Stmt *s = [Stmt when:[Expr make:GreaterEqual of:count and:[Expr make:IntExpr number:4096]] line:line]; [s.body addObject:[Stmt doing:e line:line]]; return s;
 }
-+ (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body
++ (Stmt *)split:(Stmt *)s at:(UInteger)at in:(Array<Stmt *> *)body names:(MutableArray<String *> *)names
 {
     if (s.exprs.count != 1 || (s.kind != RecordStmt && s.kind != SetStmt && s.kind != ReturnStmt && s.kind != DoStmt)) { return nil; }
     Expr *made = [Left firstIn:s.exprs[0]];
     if (!made) { return nil; }
-    String *x = [Left takenIn:made]; String *name = [String stringWithFormat:@"took$%@$%zu", x, s.line];
+    String *x = [Left takenIn:made]; String *name = [String stringWithFormat:@"took$%@$%zu", x, names.count + 1];
     // what is worked out after it may not ask for the array
     Stmt *rest = [Stmt doing:[Left named:name in:s.exprs[0]] line:s.line];
     if (![Left mayLeave:x at:at in:body] || [Left isUsed:x in:@[rest] from:0]) { return nil; }
-    return [Stmt make:RecordStmt type:made.name name:name of:made line:s.line];
+    [names addObject:name]; return [Stmt make:RecordStmt type:made.name name:name of:made line:s.line];
 }
-+ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole
++ (MutableArray<Stmt *> *)statements:(Array<Stmt *> *)body of:(Array<Stmt *> *)whole names:(MutableArray<String *> *)names
 {
     MutableArray<Stmt *> *out = [MutableArray array];
     for (UInteger i = 0; i < body.count; i++) {
         Stmt *s = body[i];
-        Stmt *first = [Left split:s at:i in:body];
+        Stmt *first = [Left split:s at:i in:body names:names];
         if (first) {
             // by a name, so that it can take the place of the array
             Expr *e = s.exprs[0]; Stmt *later = [Walk copy:s]; [later.exprs addObject:[Left named:first.name in:e]]; Expr *many = [Ways variable:[[Left takenBy:first] stringByAppendingString:@".count"]]; MutableArray<Expr *> *nothing = [MutableArray array];
@@ -107,11 +107,11 @@
             [out addObject:first]; [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"none" with:nothing] line:s.line]]; [out addObject:later]; continue;
         }
         Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
-        [new.body addObjectsFromArray:[Left statements:s.body of:whole]]; [new.other addObjectsFromArray:[Left statements:s.other of:whole]];
+        [new.body addObjectsFromArray:[Left statements:s.body of:whole names:names]]; [new.other addObjectsFromArray:[Left statements:s.other of:whole names:names]];
         String *r = [Left returnedBy:s of:whole];
         if (r.length > 0) {
             // by a name, so that it is said when it is over
-            Expr *many = [Ways variable:[r stringByAppendingString:@".count"]]; MutableArray<Expr *> *nothing = [MutableArray array]; Expr *e = s.exprs[0]; String *name = [String stringWithFormat:@"left$%zu", s.line];
+            Expr *many = [Ways variable:[r stringByAppendingString:@".count"]]; MutableArray<Expr *> *nothing = [MutableArray array]; Expr *e = s.exprs[0]; String *name = [String stringWithFormat:@"left$%zu", names.count + 1]; [names addObject:name];
             [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"leave:count:" with:@[[Ways variable:r], many]] line:s.line]];
             [out addObject:[Stmt make:RecordStmt type:e.name name:name of:e line:s.line]]; [out addObject:[Left large:many then:[Ways call:@"Wyve$Left" selector:@"none" with:nothing] line:s.line]];
             [out addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Ways variable:name]]]; continue;
@@ -134,6 +134,6 @@
 }
 + (void)run:(Flat *)p
 {
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0 || s.kind == ReturnStmt || (s.exprs.count == 1 && [Left firstIn:s.exprs[0]] != nil); }]) { m.body = [Left statements:m.body of:m.body]; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Bodies anyStatement:m.body from:0 is:^BOOL(Stmt *s) { return [Left takenBy:s].length > 0 || s.kind == ReturnStmt || (s.exprs.count == 1 && [Left firstIn:s.exprs[0]] != nil); }]) { MutableArray<String *> *names = [MutableArray array]; m.body = [Left statements:m.body of:m.body names:names]; } } }
 }
 @end

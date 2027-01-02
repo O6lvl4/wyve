@@ -42,14 +42,16 @@
     }
     if (!getter) { return; }
     // one that only returns what is stored is the same as reading that
+    BOOL isStored = NO;
     if (getter.body.count == 1) {
         Stmt *only = getter.body[0];
         if (only.kind == ReturnStmt && only.exprs.count == 1) {
             Expr *e = only.exprs[0];
             String *mine = [@"self." stringByAppendingString:f]; String *bare = [@"_" stringByAppendingString:f];
-            if (e.kind == VarExpr && ([e.name isEqualToString:mine] || [e.name isEqualToString:bare])) { return; }
+            if (e.kind == VarExpr && ([e.name isEqualToString:mine] || [e.name isEqualToString:bare])) { isStored = YES; }
         }
     }
+    if ([p fact:@"gives what is stored" of:n sig:getter.sig is:isStored]) { return; }
     // what a class extension makes `readwrite` for the methods is stored
     String *own = [n stringByAppendingString:@" own"];
     Array<Four> *only = p.readonly;

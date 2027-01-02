@@ -83,6 +83,8 @@
 @interface Flat : Object
 /// What passes learn of methods for others, where somebody wants that written down, or gives it: see `Told.wyv`
 @property (strong) Told *told;
+/// The same for the check
+@property (strong) ToldChecks *checks;
 /// Is it for `why` or a debugger? Then each statement has a mark with its line in front of it. For a debugger, after one that gives a string or a struct its
 /// name another mark says where that leads.
 @property BOOL isMarked;
@@ -168,6 +170,12 @@
 /// Of the version that `s` is, the call that it was made for first. `line` is 0 if it is none
 - (GivenTwice)twiceOf:(Sig *)s;
 - (Named *)interfaceNamed:(String *)name;
+/// Is the body of this method there to be looked at? Where only some methods go through a pass again, those of the others are not
+- (BOOL)looksAt:(String *)name sig:(Sig *)s;
+/// `x` is what is so of this method by what is written in it, and it is written down where that is wanted. Of a method whose body is not there `x` does not count,
+/// and what was written down does
+- (BOOL)fact:(String *)what of:(String *)name sig:(Sig *)s is:(BOOL)x;
+- (String *)word:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x;
 - (Named *)structNamed:(String *)name;
 - (String *)partOf:(String *)type field:(String *)field;
 @end
@@ -200,6 +208,27 @@
     for (Named *n in self.implementations) { [all addObjectsFromArray:n.sigs]; for (Method *m in n.methods) { [all addObject:m.sig]; } }
     return all;
 }
+- (BOOL)looksAt:(String *)name sig:(Sig *)s
+{
+    if (!self.told) { return YES; }
+    return !self.told.isRead || [self.told asks:[String stringWithFormat:@"%@ %@%@", name, s.isMethod ? @"-" : @"+", s.selector]];
+}
+- (BOOL)fact:(String *)what of:(String *)name sig:(Sig *)s is:(BOOL)x
+{
+    Told *t = self.told; if (!t) { return x; }
+    String *mark = [t mark:what of:name sig:s];
+    if (!t.isRead) { if (x) { [t.facts addObject:mark]; } return x; }
+    BOOL was = [t.facts containsObject:mark]; if ([self looksAt:name sig:s]) { [t method:[String stringWithFormat:@"%@ %@", name, s.selector] was:was is:x in:what]; return x; }
+    return was;
+}
+- (String *)word:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x
+{
+    Told *t = self.told; if (!t) { return x; }
+    String *mark = [t mark:what of:name sig:s]; if (!t.isRead) { t.words[mark] = x; return x; }
+    String *was = @""; if ([t.words containsKey:mark]) { was = t.words[mark]; } else { [t differs:[@"what nobody asked before: " stringByAppendingString:mark]]; }
+    if ([self looksAt:name sig:s]) { [t method:[String stringWithFormat:@"%@ %@", name, s.selector] was:YES is:[was isEqualToString:x] in:what]; return x; }
+    return was;
+}
 - (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
 - (Named *)structNamed:(String *)name { for (Named *n in self.structs) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
 /// What struct or string the field is, or `@""`
@@ -210,194 +239,227 @@
 }
 @end
 
-/// Prints a program
-@interface Writer
-+ (void)text:(String *)s;
-+ (void)number:(UInt64)n;
-+ (void)names:(Array<String *> *)all;
-+ (void)token:(Token)t of:(Expr *)block;
-+ (void)expression:(Expr *)e;
-+ (void)statement:(Stmt *)s;
-+ (void)statements:(Array<Stmt *> *)all;
-+ (void)sig:(Sig *)s;
-+ (void)interfaces:(Array<Named *> *)all name:(String *)name;
-+ (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line;
-+ (void)devices:(Array<FlatDevice *> *)all name:(String *)name;
-+ (void)answers:(Flat *)a;
-+ (void)program:(Flat *)p;
+typedef enum { LinesAsTheyAre, LinesApart, LinesFromHere } LineWay;
+
+/// Writes line by line: into `out`, or if it `isShown` onto the screen
+@interface Writer : Object
+@property BOOL isShown;
+@property (strong) MutableArray<Byte> *out;
+/// How lines are written: as they are, not at all but into `lines`, or for a method from its own line on
+@property LineWay way;
+@property UInteger base;
+@property (strong) MutableArray<UInteger> *lines;
+- (instancetype)init;
++ (Writer *)shown;
+/// A line of the source, which `way` is about. `isMark`: it goes into `lines`, as what is there begins with it
+- (void)line:(UInteger)n isMark:(BOOL)isMark;
+/// All of `out`
+- (String *)written;
+- (void)text:(String *)s;
+- (void)number:(UInt64)n;
+- (void)names:(Array<String *> *)all;
+- (void)token:(Token)t of:(Expr *)block;
+- (void)expression:(Expr *)e;
+- (void)statement:(Stmt *)s;
+- (void)statements:(Array<Stmt *> *)all;
+- (void)sig:(Sig *)s;
+- (void)interfaces:(Array<Named *> *)all name:(String *)name;
+- (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line;
+- (void)devices:(Array<FlatDevice *> *)all name:(String *)name;
+- (void)answers:(Flat *)a;
+- (void)program:(Flat *)p;
 @end
 @implementation Writer
-+ (void)text:(String *)s { Print(@"%@\n", s); }
-+ (void)number:(UInt64)n { Print(@"%llu\n", n); }
-+ (void)names:(Array<String *> *)all { [Writer number:all.count]; for (String *n in all) { [Writer text:n]; } }
-+ (void)token:(Token)t of:(Expr *)block
+- (instancetype)init { self.out = [MutableArray array]; self.lines = [MutableArray array]; return self; }
+- (void)line:(UInteger)n isMark:(BOOL)isMark
 {
-    [Writer number:t.line];
+    if (self.way == LinesAsTheyAre) { [self number:n]; return; }
+    if (self.way == LinesApart) { if (isMark) { [self.lines addObject:n]; } return; }
+    // one of another file, or from before the method, is written as it is
+    BOOL isHere = n >= self.base && n >> 32 == self.base >> 32; [self number:isHere ? 1 : 0]; [self number:isHere ? n - self.base : n];
+}
+- (String *)written { UInteger n = self.out.count; return [String stringWithBytes:self.out length:n]; }
++ (Writer *)shown { Writer *w = [[Writer alloc] init]; w.isShown = YES; return w; }
+- (void)text:(String *)s
+{
+    if (self.isShown) { Print(@"%@\n", s); return; }
+    for (UInteger i = 0; i < s.length; i++) { [self.out addObject:s[i]]; } [self.out addObject:'\n'];
+}
+- (void)number:(UInt64)n
+{
+    if (self.isShown) { Print(@"%llu\n", n); return; }
+    UInt64 unit = 1; while (n / unit >= 10) { unit *= 10; }
+    while (unit > 0) { [self.out addObject:(Byte)('0' + (int)(n / unit % 10))]; unit /= 10; } [self.out addObject:'\n'];
+}
+- (void)names:(Array<String *> *)all { [self number:all.count]; for (String *n in all) { [self text:n]; } }
+- (void)token:(Token)t of:(Expr *)block
+{
+    [self number:t.line];
     switch (t.kind) {
-        case EndToken: [Writer text:@"end"]; break;
-        case TextToken: [Writer text:@"text"]; [Writer text:[Format hexadecimal:t.text]]; break;
-        case WordToken: [Writer text:@"word"]; [Writer text:t.text]; break;
-        case ImportToken: [Writer text:@"import"]; [Writer text:t.text]; break;
-        case SymbolToken: [Writer text:@"symbol"]; [Writer text:t.text]; break;
-        case IntToken: [Writer text:@"int"]; [Writer number:t.number]; break;
-        case FloatToken: [Writer text:@"float"]; [Writer number:t.number]; break;
-        case DoubleToken: [Writer text:@"double"]; [Writer number:t.number]; break;
+        case EndToken: [self text:@"end"]; break;
+        case TextToken: [self text:@"text"]; [self text:[Format hexadecimal:t.text]]; break;
+        case WordToken: [self text:@"word"]; [self text:t.text]; break;
+        case ImportToken: [self text:@"import"]; [self text:t.text]; break;
+        case SymbolToken: [self text:@"symbol"]; [self text:t.text]; break;
+        case IntToken: [self text:@"int"]; [self number:t.number]; break;
+        case FloatToken: [self text:@"float"]; [self number:t.number]; break;
+        case DoubleToken: [self text:@"double"]; [self number:t.number]; break;
         case AtToken:
-            if ([t.text isEqualToString:@"#said"]) { Stmt *s = block.said[t.number]; [Writer text:@"said"]; [Writer statements:s.body]; }
-            else { [Writer text:@"at"]; [Writer text:t.text]; }
+            if ([t.text isEqualToString:@"#said"]) { Stmt *s = block.said[t.number]; [self text:@"said"]; [self statements:s.body]; }
+            else { [self text:@"at"]; [self text:t.text]; }
             break;
     }
 }
-+ (void)expression:(Expr *)e
+- (void)expression:(Expr *)e
 {
     switch (e.kind) {
-        case IntExpr: [Writer text:@"int"]; [Writer number:e.number]; return;
-        case FloatExpr: [Writer text:@"float"]; [Writer number:e.number]; return;
-        case DoubleExpr: [Writer text:@"double"]; [Writer number:e.number]; return;
-        case BoolExpr: [Writer text:@"bool"]; [Writer number:e.number]; return;
-        case TextExpr: [Writer text:@"text"]; [Writer text:[Format hexadecimal:e.name]]; return;
-        case VarExpr: [Writer text:@"var"]; [Writer text:e.name]; return;
+        case IntExpr: [self text:@"int"]; [self number:e.number]; return;
+        case FloatExpr: [self text:@"float"]; [self number:e.number]; return;
+        case DoubleExpr: [self text:@"double"]; [self number:e.number]; return;
+        case BoolExpr: [self text:@"bool"]; [self number:e.number]; return;
+        case TextExpr: [self text:@"text"]; [self text:[Format hexadecimal:e.name]]; return;
+        case VarExpr: [self text:@"var"]; [self text:e.name]; return;
         case BlockExpr:
-            [Writer text:@"block"]; [Writer number:e.line]; [Writer number:e.params.count];
-            for (BlockParam p in e.params) { [Writer text:p.type]; [Writer text:p.name]; }
-            [Writer number:e.body.count];
-            for (Token t in e.body) { [Writer token:t of:e]; }
+            [self text:@"block"]; [self number:e.line]; [self number:e.params.count];
+            for (BlockParam p in e.params) { [self text:p.type]; [self text:p.name]; }
+            [self number:e.body.count];
+            for (Token t in e.body) { [self token:t of:e]; }
             return;
-        case IndexExpr: [Writer text:@"at"]; [Writer text:e.name]; break;
-        case BinaryExpr: [Writer text:@"binary"]; [Writer text:[Numbers signOf:e.op]]; break;
-        case NegExpr: [Writer text:@"neg"]; break;
-        case NotExpr: [Writer text:@"not"]; break;
-        case FmaExpr: [Writer text:@"fma"]; break;
-        case CondExpr: [Writer text:@"if"]; break;
-        case CastExpr: [Writer text:@"as"]; [Writer text:[Numbers nameOf:e.type]]; break;
-        case CallExpr: [Writer text:@"call"]; [Writer text:e.name]; [Writer text:e.selector]; break;
-        case SendExpr: [Writer text:@"send"]; [Writer text:e.selector]; break;
+        case IndexExpr: [self text:@"at"]; [self text:e.name]; break;
+        case BinaryExpr: [self text:@"binary"]; [self text:[Numbers signOf:e.op]]; break;
+        case NegExpr: [self text:@"neg"]; break;
+        case NotExpr: [self text:@"not"]; break;
+        case FmaExpr: [self text:@"fma"]; break;
+        case CondExpr: [self text:@"if"]; break;
+        case CastExpr: [self text:@"as"]; [self text:[Numbers nameOf:e.type]]; break;
+        case CallExpr: [self text:@"call"]; [self text:e.name]; [self text:e.selector]; break;
+        case SendExpr: [self text:@"send"]; [self text:e.selector]; break;
     }
-    [Writer number:e.parts.count];
-    for (Expr *p in e.parts) { [Writer expression:p]; }
+    [self number:e.parts.count];
+    for (Expr *p in e.parts) { [self expression:p]; }
 }
-+ (void)statement:(Stmt *)s
+- (void)statement:(Stmt *)s
 {
-    [Writer text:[FlatNames statement:s.kind]]; [Writer number:s.line]; [Writer text:s.name]; [Writer text:s.type]; [Writer text:[Numbers nameOf:s.number]];
-    [Writer number:s.flag ? 1 : 0]; [Writer number:s.low]; [Writer number:s.sub];
-    if (s.kind == LogStmt) { [Writer names:s.pieces]; } else { [Writer number:0]; }
-    [Writer number:s.exprs.count];
-    for (Expr *e in s.exprs) { [Writer expression:e]; }
-    [Writer statements:s.body]; [Writer statements:s.other];
+    [self text:[FlatNames statement:s.kind]]; [self number:s.line]; [self text:s.name]; [self text:s.type]; [self text:[Numbers nameOf:s.number]];
+    [self number:s.flag ? 1 : 0]; [self number:s.low]; [self number:s.sub];
+    if (s.kind == LogStmt) { [self names:s.pieces]; } else { [self number:0]; }
+    [self number:s.exprs.count];
+    for (Expr *e in s.exprs) { [self expression:e]; }
+    [self statements:s.body]; [self statements:s.other];
 }
-+ (void)statements:(Array<Stmt *> *)all { [Writer number:all.count]; for (Stmt *s in all) { [Writer statement:s]; } }
-+ (void)sig:(Sig *)s
+- (void)statements:(Array<Stmt *> *)all { [self number:all.count]; for (Stmt *s in all) { [self statement:s]; } }
+- (void)sig:(Sig *)s
 {
-    [Writer number:s.line]; [Writer number:s.isMethod ? 1 : 0]; [Writer text:s.selector]; [Writer text:s.first];
-    [Writer number:(UInt64)(int)s.gift]; [Writer text:[Numbers nameOf:s.number]]; [Writer text:s.how]; [Writer text:s.of];
-    [Writer number:s.params.count];
+    [self number:s.line]; [self number:s.isMethod ? 1 : 0]; [self text:s.selector]; [self text:s.first];
+    [self number:(UInt64)(int)s.gift]; [self text:[Numbers nameOf:s.number]]; [self text:s.how]; [self text:s.of];
+    [self number:s.params.count];
     for (Param *p in s.params) {
-        [Writer text:p.name]; [Writer text:[Numbers nameOf:p.number]]; [Writer text:p.typeName];
-        [Writer number:p.isPointer ? 1 : 0]; [Writer number:p.isConst ? 1 : 0]; [Writer number:p.noalias ? 1 : 0];
+        [self text:p.name]; [self text:[Numbers nameOf:p.number]]; [self text:p.typeName];
+        [self number:p.isPointer ? 1 : 0]; [self number:p.isConst ? 1 : 0]; [self number:p.noalias ? 1 : 0];
     }
-    [Writer names:s.fixed]; [Writer number:s.isPrivate ? 1 : 0];
+    [self names:s.fixed]; [self number:s.isPrivate ? 1 : 0];
     Contracts *c = s.contracts;
-    [Writer names:c.seen];
-    [Writer number:c.hasEffect ? 1 : 0]; if (c.hasEffect) { [Writer names:c.reads]; [Writer names:c.writes]; }
-    [Writer number:c.vectorizes ? 1 : 0]; if (c.vectorizes) { [Writer number:c.width]; [Writer number:c.interleave]; }
-    [Writer number:c.bounds.count]; for (NamePair b in c.bounds) { [Writer text:b.first]; [Writer text:b.second]; }
-    [Writer number:c.limits.count]; for (Count b in c.limits) { [Writer text:b.name]; [Writer number:b.count]; }
-    [Writer number:c.aligns.count]; for (Count b in c.aligns) { [Writer text:b.name]; [Writer number:b.count]; }
-    [Writer number:c.airborne ? 1 : 0]; [Writer number:(UInt64)(int)c.accel]; [Writer number:c.threads];
-    [Writer number:c.peak]; [Writer number:c.peakSize]; [Writer number:c.peakLine]; [Writer number:c.reassoc ? 1 : 0];
-    [Writer number:c.interrupts ? 1 : 0]; if (c.interrupts) { [Writer number:c.interrupt]; [Writer number:c.interruptAt]; }
-    [Writer text:c.symbol]; [Writer text:c.link]; [Writer names:c.objects]; [Writer number:c.givesPlace ? 1 : 0];
-    [Writer number:c.isTask ? 1 : 0]; if (c.isTask) { [Writer number:c.task]; }
-    [Writer number:c.isHere ? 1 : 0];
+    [self names:c.seen];
+    [self number:c.hasEffect ? 1 : 0]; if (c.hasEffect) { [self names:c.reads]; [self names:c.writes]; }
+    [self number:c.vectorizes ? 1 : 0]; if (c.vectorizes) { [self number:c.width]; [self number:c.interleave]; }
+    [self number:c.bounds.count]; for (NamePair b in c.bounds) { [self text:b.first]; [self text:b.second]; }
+    [self number:c.limits.count]; for (Count b in c.limits) { [self text:b.name]; [self number:b.count]; }
+    [self number:c.aligns.count]; for (Count b in c.aligns) { [self text:b.name]; [self number:b.count]; }
+    [self number:c.airborne ? 1 : 0]; [self number:(UInt64)(int)c.accel]; [self number:c.threads];
+    [self number:c.peak]; [self number:c.peakSize]; [self number:c.peakLine]; [self number:c.reassoc ? 1 : 0];
+    [self number:c.interrupts ? 1 : 0]; if (c.interrupts) { [self number:c.interrupt]; [self number:c.interruptAt]; }
+    [self text:c.symbol]; [self text:c.link]; [self names:c.objects]; [self number:c.givesPlace ? 1 : 0];
+    [self number:c.isTask ? 1 : 0]; if (c.isTask) { [self number:c.task]; }
+    [self number:c.isHere ? 1 : 0];
     Passing *f = s.passed; BOOL isPassed = NO;
     if (f) { isPassed = ![f isNone]; }
-    [Writer number:isPassed ? 1 : 0];
+    [self number:isPassed ? 1 : 0];
     if (!isPassed) { return; }
-    [Writer text:[Numbers nameOf:f.gift]]; [Writer number:f.also.count];
-    for (Number n in f.also) { [Writer text:[Numbers nameOf:n]]; }
-    [Writer number:f.shape.count]; for (NamePair b in f.shape) { [Writer text:b.first]; [Writer text:b.second]; }
-    [Writer names:f.values]; [Writer names:f.strings];
-    [Writer number:f.grows.count]; for (NamePair b in f.grows) { [Writer text:b.first]; [Writer text:b.second]; }
-    [Writer names:f.reads];
+    [self text:[Numbers nameOf:f.gift]]; [self number:f.also.count];
+    for (Number n in f.also) { [self text:[Numbers nameOf:n]]; }
+    [self number:f.shape.count]; for (NamePair b in f.shape) { [self text:b.first]; [self text:b.second]; }
+    [self names:f.values]; [self names:f.strings];
+    [self number:f.grows.count]; for (NamePair b in f.grows) { [self text:b.first]; [self text:b.second]; }
+    [self names:f.reads];
 }
-+ (void)interfaces:(Array<Named *> *)all name:(String *)name
+- (void)interfaces:(Array<Named *> *)all name:(String *)name
 {
-    [Writer text:[@"== " stringByAppendingString:name]]; [Writer number:all.count];
-    for (Named *n in all) { [Writer text:n.name]; [Writer number:n.line]; [Writer number:n.sigs.count]; for (Sig *s in n.sigs) { [Writer sig:s]; } }
+    [self text:[@"== " stringByAppendingString:name]]; [self number:all.count];
+    for (Named *n in all) { [self text:n.name]; [self number:n.line]; [self number:n.sigs.count]; for (Sig *s in n.sigs) { [self sig:s]; } }
 }
 /// `names`: how many of the four names there are. Then whether, and the line, if they have these
-+ (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line
+- (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line
 {
-    [Writer text:[@"== " stringByAppendingString:name]]; [Writer number:all.count];
+    [self text:[@"== " stringByAppendingString:name]]; [self number:all.count];
     for (Four f in all) {
-        [Writer text:f.a];
-        if (names > 1) { [Writer text:f.b]; }
-        if (names > 2) { [Writer text:f.c]; }
-        if (names > 3) { [Writer text:f.d]; }
-        if (yes) { [Writer number:f.yes ? 1 : 0]; }
-        if (line) { [Writer number:f.line]; }
+        [self text:f.a];
+        if (names > 1) { [self text:f.b]; }
+        if (names > 2) { [self text:f.c]; }
+        if (names > 3) { [self text:f.d]; }
+        if (yes) { [self number:f.yes ? 1 : 0]; }
+        if (line) { [self number:f.line]; }
     }
 }
-+ (void)devices:(Array<FlatDevice *> *)all name:(String *)name
+- (void)devices:(Array<FlatDevice *> *)all name:(String *)name
 {
-    [Writer text:[@"== " stringByAppendingString:name]]; [Writer number:all.count];
+    [self text:[@"== " stringByAppendingString:name]]; [self number:all.count];
     for (FlatDevice *d in all) {
-        [Writer text:d.name]; [Writer number:d.isShared ? 1 : 0]; [Writer number:d.start]; [Writer names:d.guarded]; [Writer number:d.slots.count];
-        for (Slot r in d.slots) { [Writer text:r.name]; [Writer number:r.bits]; [Writer number:r.at]; [Writer number:r.isWide ? 1 : 0]; }
+        [self text:d.name]; [self number:d.isShared ? 1 : 0]; [self number:d.start]; [self names:d.guarded]; [self number:d.slots.count];
+        for (Slot r in d.slots) { [self text:r.name]; [self number:r.bits]; [self number:r.at]; [self number:r.isWide ? 1 : 0]; }
     }
 }
-+ (void)answers:(Flat *)a
+- (void)answers:(Flat *)a
 {
-    [Writer interfaces:a.protocols name:@"answering"]; [Writer fours:a.keeps name:@"keeping" names:2 yes:NO line:YES];
-    [Writer text:@"== methods"]; [Writer number:a.interfaces.count];
-    for (Named *n in a.interfaces) { [Writer text:n.name]; [Writer sig:n.sigs[0]]; }
-    [Writer fours:a.parts name:@"properties" names:3 yes:NO line:NO];
-    [Writer text:@"== classes"]; [Writer number:a.heap.count];
-    for (Named *n in a.heap) { [Writer text:n.name]; }
-    [Writer fours:a.readonly name:@"settable" names:2 yes:NO line:NO]; [Writer fours:a.anys name:@"any" names:1 yes:NO line:YES];
-    [Writer fours:a.optional name:@"not needed" names:1 yes:NO line:YES]; [Writer fours:a.shared name:@"fields" names:2 yes:NO line:NO];
+    [self interfaces:a.protocols name:@"answering"]; [self fours:a.keeps name:@"keeping" names:2 yes:NO line:YES];
+    [self text:@"== methods"]; [self number:a.interfaces.count];
+    for (Named *n in a.interfaces) { [self text:n.name]; [self sig:n.sigs[0]]; }
+    [self fours:a.parts name:@"properties" names:3 yes:NO line:NO];
+    [self text:@"== classes"]; [self number:a.heap.count];
+    for (Named *n in a.heap) { [self text:n.name]; }
+    [self fours:a.readonly name:@"settable" names:2 yes:NO line:NO]; [self fours:a.anys name:@"any" names:1 yes:NO line:YES];
+    [self fours:a.optional name:@"not needed" names:1 yes:NO line:YES]; [self fours:a.shared name:@"fields" names:2 yes:NO line:NO];
 }
-+ (void)program:(Flat *)p
+- (void)program:(Flat *)p
 {
     if (p.mistakes.count > 0) {
         for (Four m in p.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, [Written inLine:m.b]); }
         return;
     }
-    [Writer interfaces:p.interfaces name:@"interfaces"];
-    [Writer text:@"== implementations"]; [Writer number:p.implementations.count];
+    [self interfaces:p.interfaces name:@"interfaces"];
+    [self text:@"== implementations"]; [self number:p.implementations.count];
     for (Named *n in p.implementations) {
-        [Writer text:n.name]; [Writer number:n.line]; [Writer number:n.methods.count];
-        for (Method *m in n.methods) { [Writer sig:m.sig]; [Writer statements:m.body]; }
+        [self text:n.name]; [self number:n.line]; [self number:n.methods.count];
+        for (Method *m in n.methods) { [self sig:m.sig]; [self statements:m.body]; }
     }
-    [Writer interfaces:p.extensions name:@"extensions"];
-    [Writer text:@"== structs"]; [Writer number:p.structs.count];
-    for (Named *n in p.structs) { [Writer text:n.name]; [Writer number:n.fields.count]; for (Field f in n.fields) { [Writer text:f.name]; [Writer text:[Numbers nameOf:f.number]]; } }
-    [Writer fours:p.parts name:@"parts" names:3 yes:NO line:NO]; [Writer fours:p.texts name:@"texts" names:2 yes:NO line:NO]; [Writer fours:p.lists name:@"lists" names:3 yes:NO line:NO];
-    [Writer text:@"== layouts"]; [Writer number:p.layouts.count];
-    for (Layout *l in p.layouts) { [Writer text:l.name]; [Writer number:l.starts.count]; for (UInt64 n in l.starts) { [Writer number:n]; } [Writer number:l.size]; }
-    [Writer fours:p.readonly name:@"readonly" names:2 yes:NO line:NO]; [Writer fours:p.shared name:@"shared" names:2 yes:NO line:NO];
-    [Writer fours:p.sets name:@"sets" names:1 yes:YES line:NO]; [Writer fours:p.listings name:@"listings" names:3 yes:YES line:NO];
-    [Writer text:@"== columnar"]; [Writer names:p.columnar];
-    [Writer devices:p.devices name:@"devices"]; [Writer devices:p.driven name:@"driven"];
-    [Writer text:@"== interrupts"]; [Writer number:p.interrupts.count];
-    for (Interrupt i in p.interrupts) { [Writer number:i.number]; [Writer number:i.at]; [Writer text:i.type]; [Writer text:i.selector]; [Writer number:i.line]; }
-    [Writer text:@"== heap"]; [Writer number:p.heap.count];
+    [self interfaces:p.extensions name:@"extensions"];
+    [self text:@"== structs"]; [self number:p.structs.count];
+    for (Named *n in p.structs) { [self text:n.name]; [self number:n.fields.count]; for (Field f in n.fields) { [self text:f.name]; [self text:[Numbers nameOf:f.number]]; } }
+    [self fours:p.parts name:@"parts" names:3 yes:NO line:NO]; [self fours:p.texts name:@"texts" names:2 yes:NO line:NO]; [self fours:p.lists name:@"lists" names:3 yes:NO line:NO];
+    [self text:@"== layouts"]; [self number:p.layouts.count];
+    for (Layout *l in p.layouts) { [self text:l.name]; [self number:l.starts.count]; for (UInt64 n in l.starts) { [self number:n]; } [self number:l.size]; }
+    [self fours:p.readonly name:@"readonly" names:2 yes:NO line:NO]; [self fours:p.shared name:@"shared" names:2 yes:NO line:NO];
+    [self fours:p.sets name:@"sets" names:1 yes:YES line:NO]; [self fours:p.listings name:@"listings" names:3 yes:YES line:NO];
+    [self text:@"== columnar"]; [self names:p.columnar];
+    [self devices:p.devices name:@"devices"]; [self devices:p.driven name:@"driven"];
+    [self text:@"== interrupts"]; [self number:p.interrupts.count];
+    for (Interrupt i in p.interrupts) { [self number:i.number]; [self number:i.at]; [self text:i.type]; [self text:i.selector]; [self number:i.line]; }
+    [self text:@"== heap"]; [self number:p.heap.count];
     for (Named *n in p.heap) {
-        [Writer text:n.name]; [Writer number:n.line]; [Writer number:n.fields.count];
-        for (Field f in n.fields) { [Writer text:f.name]; [Writer text:[Numbers nameOf:f.number]]; [Writer text:f.of]; }
+        [self text:n.name]; [self number:n.line]; [self number:n.fields.count];
+        for (Field f in n.fields) { [self text:f.name]; [self text:[Numbers nameOf:f.number]]; [self text:f.of]; }
     }
-    [Writer text:@"== objects"]; [Writer names:p.objects]; [Writer text:@"== here"]; [Writer names:p.here];
-    [Writer text:@"== constants"]; [Writer number:p.constants.count];
-    for (FileValues *f in p.constants) { [Writer number:f.names.count]; for (UInteger i = 0; i < f.names.count; i++) { [Writer text:f.names[i]]; Expr *e = f.values[i]; [Writer expression:e]; } }
-    [Writer fours:p.giving name:@"giving" names:4 yes:NO line:NO]; [Writer text:@"== early"]; [Writer names:p.early];
-    [Writer interfaces:p.protocols name:@"protocols"];
-    [Writer fours:p.keeps name:@"keeps" names:2 yes:NO line:YES]; [Writer fours:p.asked name:@"asked" names:2 yes:YES line:NO];
-    [Writer fours:p.anys name:@"anys" names:1 yes:NO line:YES]; [Writer fours:p.rows name:@"rows" names:1 yes:NO line:YES];
-    [Writer fours:p.optional name:@"optional" names:1 yes:NO line:YES]; [Writer fours:p.forwards name:@"forwards" names:2 yes:NO line:YES];
-    [Writer text:@"== flags"];
-    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.isSmallest, p.readsAll, p.answers != nil]) { [Writer number:b ? 1 : 0]; }
-    if (p.answers) { [Writer answers:p.answers]; }
-    [Writer text:@"== end"];
+    [self text:@"== objects"]; [self names:p.objects]; [self text:@"== here"]; [self names:p.here];
+    [self text:@"== constants"]; [self number:p.constants.count];
+    for (FileValues *f in p.constants) { [self number:f.names.count]; for (UInteger i = 0; i < f.names.count; i++) { [self text:f.names[i]]; Expr *e = f.values[i]; [self expression:e]; } }
+    [self fours:p.giving name:@"giving" names:4 yes:NO line:NO]; [self text:@"== early"]; [self names:p.early];
+    [self interfaces:p.protocols name:@"protocols"];
+    [self fours:p.keeps name:@"keeps" names:2 yes:NO line:YES]; [self fours:p.asked name:@"asked" names:2 yes:YES line:NO];
+    [self fours:p.anys name:@"anys" names:1 yes:NO line:YES]; [self fours:p.rows name:@"rows" names:1 yes:NO line:YES];
+    [self fours:p.optional name:@"optional" names:1 yes:NO line:YES]; [self fours:p.forwards name:@"forwards" names:2 yes:NO line:YES];
+    [self text:@"== flags"];
+    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.isSmallest, p.readsAll, p.answers != nil]) { [self number:b ? 1 : 0]; }
+    if (p.answers) { [self answers:p.answers]; }
+    [self text:@"== end"];
 }
 @end
 

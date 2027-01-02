@@ -1,10 +1,10 @@
-// Why a program was stopped, and on which line. Each check in the text of a function has a note behind it, `; why 194`: sixteen for each line from the first of its method on, 8 if that is only
+// Why a program was stopped, and on which line. Each check in the text of a function has a note behind it, `; why 386`: 32 for each line from the first of its method on, 16 if that is only
 // near, and what it asked. For a program the notes become a number for what the block is given in which the function stops, and the rest is in a table. There is a block for each number, and not one for each
 // check, as LLVM could not make one of checks that stand side by side any more (#1041). With one block for all the number would have to be there before the check: in a loop over a grid
 // that was 16 instructions of 78. In every other text they are taken out.
 
 /// What a check asked. These numbers are in `stop_says.ll`, too.
-typedef enum { SomeReason, PlaceReason, NumberReason, ZeroReason, MemoryReason, PlaceOrNumber, ZeroOrNumber, AnyOfThree } Reason;
+typedef enum { SomeReason, PlaceReason, NumberReason, ZeroReason, MemoryReason, PlaceOrNumber, ZeroOrNumber, AnyOfThree, ShiftReason, ShiftOrNumber, BitReason, BitOrNumber, CaseReason, TypeReason } Reason;
 
 const UInteger different = 16;
 
@@ -18,6 +18,10 @@ const UInteger different = 16;
 + (String *)telling:(String *)text table:(String *)table at:(UInteger)at lines:(BOOL)lines stays:(BOOL)stays;
 /// No more than `different` of them. Each that differs is an instruction or two in the code: a method with a hundred stops would be a sixth larger
 + (void)few:(MutableArray<UInteger> *)numbers lines:(BOOL)lines;
+/// Is it not joined with another reason on the same line?
++ (BOOL)isAlone:(UInteger)why;
+/// Why it stops where this array has no such place. Two arrays are only there to stop: see `withEnds:` in `Scan.wyv`, and `as$:` in `Heap.wyv`
++ (Reason)placeIn:(String *)array;
 /// What the table is called, by the first function of its piece
 + (String *)table:(String *)symbol;
 + (String *)quoted:(String *)text;
@@ -32,10 +36,10 @@ const UInteger different = 16;
 @implementation Reasons
 + (String *)note:(UInteger)line of:(UInteger)first isNear:(BOOL)isNear for:(Reason)why
 {
-    UInteger kind = (UInteger)why + (isNear ? 8 : 0);
+    UInteger kind = (UInteger)why + (isNear ? 16 : 0);
     // what comes from another file, or from above, has no number here
     if (line == 0 || line < first || line - first > 1000000) { return [String stringWithFormat:@" ; why %zu", (UInteger)why]; }
-    return [String stringWithFormat:@" ; why %zu", (line - first + 1) * 16 + kind];
+    return [String stringWithFormat:@" ; why %zu", (line - first + 1) * 32 + kind];
 }
 + (String *)table:(String *)symbol
 {
@@ -51,30 +55,32 @@ const UInteger different = 16;
     for (UInteger i = 1; i < parts.count; i++) { String *p = parts[i]; UInteger k = 0; while (k < p.length && p[k] != '\n') { k += 1; } [out appendString:[p substringFromIndex:k]]; }
     return [out copy];
 }
++ (BOOL)isAlone:(UInteger)why { return why == (UInteger)MemoryReason || why == (UInteger)CaseReason || why == (UInteger)TypeReason; }
++ (Reason)placeIn:(String *)array { return [array hasSuffix:@"none$"] ? CaseReason : [array hasSuffix:@"other$"] ? TypeReason : PlaceReason; }
 + (void)few:(MutableArray<UInteger> *)numbers lines:(BOOL)lines
 {
-    if (!lines) { for (UInteger i = 0; i < numbers.count; i++) { numbers[i] = numbers[i] % 8; } return; }
+    if (!lines) { for (UInteger i = 0; i < numbers.count; i++) { numbers[i] = numbers[i] % 16; } return; }
     // One reason for a line, or one that says two: with two in a round of a loop such as `n[a[i]] += 1;`, LLVM makes two jumps of what can be one, which takes a third longer.
-    // Whether there is memory is asked before something large is done: that stays by itself
+    // Whether there is memory is asked before something large is done: that stays by itself. So do those that are not asked in a loop
     for (UInteger i = 0; i < numbers.count; i++) {
-        if (numbers[i] % 8 == (UInteger)MemoryReason) { continue; }
-        UInteger line = numbers[i] / 8; BOOL place = NO; BOOL number = NO; BOOL zero = NO; BOOL other = NO;
+        if ([Reasons isAlone:numbers[i] % 16]) { continue; }
+        UInteger line = numbers[i] / 16; BOOL place = NO; BOOL number = NO; BOOL zero = NO; BOOL shift = NO; BOOL bit = NO; BOOL other = NO;
         for (UInteger n in numbers) {
-            if (n / 8 != line) { continue; }
-            switch ((Reason)(n % 8)) {
+            if (n / 16 != line) { continue; }
+            switch ((Reason)(n % 16)) {
                 case PlaceReason: place = YES; break; case NumberReason: number = YES; break; case ZeroReason: zero = YES; break;
-                case PlaceOrNumber: place = YES; number = YES; break; case ZeroOrNumber: zero = YES; number = YES; break; case AnyOfThree: place = YES; number = YES; zero = YES; break; case SomeReason: other = YES; break; case MemoryReason: break;
+                case PlaceOrNumber: place = YES; number = YES; break; case ZeroOrNumber: zero = YES; number = YES; break; case AnyOfThree: place = YES; number = YES; zero = YES; break; case ShiftReason: shift = YES; break; case ShiftOrNumber: shift = YES; number = YES; break; case BitReason: bit = YES; break; case BitOrNumber: bit = YES; number = YES; break; case SomeReason: other = YES; break; case MemoryReason: case CaseReason: case TypeReason: break;
             }
         }
-        if ((place ? 1 : 0) + (number ? 1 : 0) + (zero ? 1 : 0) + (other ? 1 : 0) < 2) { continue; }
-        UInteger both = (UInteger)(other ? SomeReason : place && zero ? AnyOfThree : place ? PlaceOrNumber : ZeroOrNumber);
-        for (UInteger k = 0; k < numbers.count; k++) { if (numbers[k] / 8 == line && numbers[k] % 8 != (UInteger)MemoryReason) { numbers[k] = line * 8 + both; } }
+        if ((place ? 1 : 0) + (number ? 1 : 0) + (zero ? 1 : 0) + (shift ? 1 : 0) + (bit ? 1 : 0) + (other ? 1 : 0) < 2) { continue; }
+        UInteger both = (UInteger)(other || ((shift || bit) && (place || zero)) || (shift && bit) ? SomeReason : bit ? BitOrNumber : shift ? ShiftOrNumber : place && zero ? AnyOfThree : place ? PlaceOrNumber : ZeroOrNumber);
+        for (UInteger k = 0; k < numbers.count; k++) { if (numbers[k] / 16 == line && ![Reasons isAlone:numbers[k] % 16]) { numbers[k] = line * 16 + both; } }
     }
     // as many lines together as it takes, and then the one in the middle of them is only near
     for (UInteger step = 1; step < 1000000; step *= 2) {
         MutableSet<UInteger> *each = [MutableSet set];
         for (UInteger i = 0; i < numbers.count; i++) {
-            UInteger n = numbers[i]; if (step > 1 && n >= 16) { n = ((n / 16 - 1) / step * step + step / 2 + 1) * 16 + 8 + n % 8; }
+            UInteger n = numbers[i]; if (step > 1 && n >= 32) { n = ((n / 32 - 1) / step * step + step / 2 + 1) * 32 + 16 + n % 16; }
             numbers[i] = n; [each addObject:n];
         }
         if (each.count <= different) { return; }
@@ -127,7 +133,8 @@ const UInteger different = 16;
     if ([type hasSuffix:@"$Format"]) { return @"[String stringWithFormat:]"; }
     // what the compiler made of it has a `$` in its name
     UInteger end = 0; while (end < selector.length && selector[end] != '$') { end += 1; }
-    String *own = [selector substringToIndex:end]; if (own.length == 0) { return [@"a message of " stringByAppendingString:[Reasons plain:type]]; }
+    String *own = [selector substringToIndex:end]; if ([type isEqualToString:@"any$"]) { return @"a cast"; }
+    if (own.length == 0) { return [@"a message of " stringByAppendingString:[Reasons plain:type]]; }
     String *name = [own isEqualToString:@"main"] ? own : [String stringWithFormat:@"[%@ %@]", [Reasons plain:type], own];
     return [selector containsString:@"$block"] ? [@"a block in " stringByAppendingString:name] : name;
 }

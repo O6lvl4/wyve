@@ -42,9 +42,11 @@
 + (float)coshf:(float)x;
 + (double)log2:(double)x;
 + (double)log2Of:(double)x less:(double)few;
++ (double)oddLog2:(double)x;
 + (float)log2f:(float)x;
 + (double)log10:(double)x;
 + (double)log10Of:(double)x less:(double)few;
++ (double)oddLog10:(double)x;
 + (float)log10f:(float)x;
 + (double)exp2:(double)x;
 + (double)exp2One:(double)x;
@@ -60,10 +62,11 @@
 + (double)fmax:(double)x or:(double)y;
 + (float)fmaxf:(float)x or:(float)y;
 + (double)arc:(double)z;
-+ (double)tableLog2:(Wyve$UInt64)i;
-+ (double)tableLog2Rest:(Wyve$UInt64)i;
-+ (double)tableLog10:(Wyve$UInt64)i;
-+ (double)tableLog10Rest:(Wyve$UInt64)i;
++ (double)tableFine:(Wyve$UInt64)i;
+/// The logarithms of these, each in two parts that stand side by side: both come with one instruction
++ (double)tableLogs:(Wyve$UInt64)i;
++ (double)tableLogs2:(Wyve$UInt64)i;
++ (double)tableLogs10:(Wyve$UInt64)i;
 + (double)tableThird:(Wyve$UInt64)i;
 + (double)tableCube:(Wyve$UInt64)i;
 + (double)tableCubeRest:(Wyve$UInt64)i;
@@ -441,9 +444,11 @@
 
 + (Wyve$UInt64)logBeyond:(double)x
 {
-    Wyve$UInt64 low = x < 0x1p-1022 ? 1 : 0;
-    Wyve$UInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
-    return low | plain;
+    // below the least ordinary number, or not below infinity: as whole numbers this is one question, and negative ones are above both
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:x];
+    Wyve$UInt64 low = b < 0x0010000000000000 ? 1 : 0;
+    Wyve$UInt64 high = b >= 0x7FF0000000000000 ? 1 : 0;
+    return low | high;
 }
 
 + (double)logNear:(double)x
@@ -453,17 +458,18 @@
 
 + (double)plainLog:(double)x less:(double)few
 {
-    // see `powNear`
-    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
-    Wyve$UInt64 j = (b >> 45) & 127;
-    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
-    double r = fma([Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
-    double t = fma(k, 0x1.62e42fefa38p-1, [Wyve$Math tableLog:j]);
+    // as in `powNear`, but with 256 numbers, so that two terms less are needed
+    Wyve$Int64 b = (Wyve$Int64)([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) - 0x3FE6955500000000;
+    Wyve$UInt64 j = (Wyve$UInt64)((b >> 44) & 255);
+    double k = (double)(b >> 52) - few;
+    double r = fma([Wyve$Bits toDouble:(Wyve$UInt64)(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableFine:j], -1.0);
+    double t = fma(k, 0x1.62e42fefa38p-1, [Wyve$Math tableLogs:j * 2]);
     double h = t + r;
-    double l = ((t - h) + r) + fma(k, 0x1.ef35793c7673p-45, [Wyve$Math tableLogRest:j]);
+    double l = ((t - h) + r) + fma(k, 0x1.ef35793c7673p-45, [Wyve$Math tableLogs:j * 2 + 1]);
     double z = r * r;
-    double p = fma(z * z, fma(z, -0x1.000306aea1af2p-3, fma(r, 0x1.2492491f07bc3p-3, -0x1.555555521020ap-3)), fma(z, fma(r, 0x1.99999999999c8p-3, -0x1.0000000000007p-2), fma(r, 0x1.5555555555555p-2, -0.5)));
-    return h + fma(z, p, l);
+    double p = fma(z, fma(r, -0x1.55563d0d63c21p-3, 0x1.999a69f9ef7ccp-3), fma(r, -0x1.ffffffffcca71p-3, 0x1.5555555545289p-2));
+    // `l` takes longest, so it comes in last
+    return h + (fma(r * z, p, z * -0.5) + l);
 }
 
 + (double)oddLog:(double)x
@@ -624,51 +630,55 @@
 }
 + (double)log2:(double)x
 {
-    if (!(x >= 0x1p-1022) || !(x < 1.0 / 0.0)) {
-        if (x > 0.0 && x < 1.0) { return [Wyve$Math log2Of:x * 0x1p54 less:54.0]; }
-        return x == 0.0 ? -1.0 / 0.0 : (x > 0.0 ? x : 0.0 / 0.0);
-    }
+    if ([Wyve$Math logBeyond:x] != 0) { return [Wyve$Math oddLog2:x]; }
     return [Wyve$Math log2Of:x less:0.0];
+}
++ (double)oddLog2:(double)x
+{
+    if (x > 0.0 && x < 1.0) { return [Wyve$Math log2Of:x * 0x1p54 less:54.0]; }
+    return x == 0.0 ? -1.0 / 0.0 : (x > 0.0 ? x : 0.0 / 0.0);
 }
 + (double)log2Of:(double)x less:(double)few
 {
     // as `plainLog:less:`, with the logarithms of the table, and all that is multiplied, for this base
-    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x]) + 0x96AAB00000000;
-    Wyve$UInt64 j = (b >> 45) & 127;
-    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
-    double r = fma([Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
-    double t = k + [Wyve$Math tableLog2:j];
+    Wyve$Int64 b = (Wyve$Int64)([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) - 0x3FE6955500000000;
+    Wyve$UInt64 j = (Wyve$UInt64)((b >> 44) & 255);
+    double k = (double)(b >> 52) - few;
+    double r = fma([Wyve$Bits toDouble:(Wyve$UInt64)(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableFine:j], -1.0);
+    double t = k + [Wyve$Math tableLogs2:j * 2];
     double a = r * 0x1.71547652b82fep+0;
     double h = t + a;
-    double l = ((t - h) + a) + (fma(r, 0x1.71547652b82fep+0, -a) + fma(r, 0x1.777d0ffda0d24p-56, [Wyve$Math tableLog2Rest:j]));
+    double l = ((t - h) + a) + (fma(r, 0x1.71547652b82fep+0, -a) + fma(r, 0x1.777d0ffda0d24p-56, [Wyve$Math tableLogs2:j * 2 + 1]));
     double z = r * r;
-    double p = fma(z * z, fma(z, -0x1.7158d3f406993p-3, fma(r, 0x1.a617629faf646p-3, -0x1.ec709dbee86aap-3)), fma(z, fma(r, 0x1.2776c50ef9c20p-2, -0x1.71547652b8308p-2), fma(r, 0x1.ec709dc3a03fdp-2, -0x1.71547652b82fep-1)));
-    double v = h + fma(z, p, l);
-    return v;
+    double p = fma(z, fma(r, -0x1.ec71ec106089p-3, 0x1.27775b5ec79c1p-2), fma(r, -0x1.715476529325dp-2, 0x1.ec709dc388eap-2));
+    // `l` takes longest, so it comes in last
+    return h + (fma(r * z, p, z * -0x1.71547652b82fep-1) + l);
 }
 + (double)log10:(double)x
 {
-    if (!(x >= 0x1p-1022) || !(x < 1.0 / 0.0)) {
-        if (x > 0.0 && x < 1.0) { return [Wyve$Math log10Of:x * 0x1p54 less:54.0]; }
-        return x == 0.0 ? -1.0 / 0.0 : (x > 0.0 ? x : 0.0 / 0.0);
-    }
+    if ([Wyve$Math logBeyond:x] != 0) { return [Wyve$Math oddLog10:x]; }
     return [Wyve$Math log10Of:x less:0.0];
+}
++ (double)oddLog10:(double)x
+{
+    if (x > 0.0 && x < 1.0) { return [Wyve$Math log10Of:x * 0x1p54 less:54.0]; }
+    return x == 0.0 ? -1.0 / 0.0 : (x > 0.0 ? x : 0.0 / 0.0);
 }
 + (double)log10Of:(double)x less:(double)few
 {
     // as `plainLog:less:`, with the logarithms of the table, and all that is multiplied, for this base
-    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x]) + 0x96AAB00000000;
-    Wyve$UInt64 j = (b >> 45) & 127;
-    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
-    double r = fma([Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
-    double t = fma(k, 0x1.34413509f8000p-2, [Wyve$Math tableLog10:j]);
+    Wyve$Int64 b = (Wyve$Int64)([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) - 0x3FE6955500000000;
+    Wyve$UInt64 j = (Wyve$UInt64)((b >> 44) & 255);
+    double k = (double)(b >> 52) - few;
+    double r = fma([Wyve$Bits toDouble:(Wyve$UInt64)(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableFine:j], -1.0);
+    double t = fma(k, 0x1.34413509f8000p-2, [Wyve$Math tableLogs10:j * 2]);
     double a = r * 0x1.bcb7b1526e50ep-2;
     double h = t + a;
-    double l = ((t - h) + a) + (fma(r, 0x1.bcb7b1526e50ep-2, -a) + fma(r, 0x1.95355baaafad3p-57, fma(k, -0x1.80433b83b532ap-44, [Wyve$Math tableLog10Rest:j])));
+    double l = ((t - h) + a) + (fma(r, 0x1.bcb7b1526e50ep-2, -a) + fma(r, 0x1.95355baaafad3p-57, fma(k, -0x1.80433b83b532ap-44, [Wyve$Math tableLogs10:j * 2 + 1])));
     double z = r * r;
-    double p = fma(z * z, fma(z, -0x1.bcbcf3152e2a6p-5, fma(r, 0x1.fc3fa60b70161p-5, -0x1.287a76341d05ep-4)), fma(z, fma(r, 0x1.63c6277525100p-4, -0x1.bcb7b1526e51ap-4), fma(r, 0x1.287a7636f435fp-3, -0x1.bcb7b1526e50ep-3)));
-    double v = h + fma(z, p, l);
-    return v;
+    double p = fma(z, fma(r, -0x1.287b3f7bb341dp-4, 0x1.63c6dc7372221p-4), fma(r, -0x1.bcb7b15241b76p-4, 0x1.287a7636e6295p-3));
+    // `l` takes longest, so it comes in last
+    return h + (fma(r * z, p, z * -0x1.bcb7b1526e50ep-3) + l);
 }
 + (double)exp2:(double)x
 {

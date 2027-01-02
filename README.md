@@ -200,6 +200,7 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [The compiler](selfhost/README.md): how it is built, and what is in which file
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Debugging](docs/debugging.md): breakpoints and variables in LLDB and Xcode
+- [What a program can rely on](docs/promises.md): each promise about safety, and the tests that show it
 - [Other editors](docs/editors.md): completion, definitions and renaming through clangd
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)

@@ -16,6 +16,7 @@
 #import "Looping.wyv"
 #import "Matrix.wyv"
 #import "AtOnce.wyv"
+#import "Ready.wyv"
 
 /// What is checked, besides what is in the `Context`
 @interface Subject : Object
@@ -304,7 +305,12 @@
     // a copy with marks is for `wyvec why`, after the program itself was asked
     if (f.inLanes && ![self isMarked]) {
         MutableArray<String *> *why = [MutableArray array]; Fun *g = [AtOnce of:f apart:NO tight:NO short:YES why:why];
-        if (!g) { [self wrong:@"the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for" note:why[0]]; return NO; }
+        if (!g) {
+            // a loop by itself is for a kernel, and which type counts the rounds may be all that keeps it from being one
+            String *other = [[Ready of:self.program] countedOtherwise:self.sig body:body]; if (other.length > 0) { [why removeAllObjects]; [why addObject:[String stringWithFormat:@"a loop by itself needs a `UInteger` to count with, `for (UInteger i = 0; i < n; i++)`, and `n` has to be one, too. Here %@", other]]; }
+            else if ([why[0] hasPrefix:@"there is no loop with"]) { [why removeAllObjects]; [why addObject:@"there is no loop with another inside it, and for a loop by itself this is more than a kernel can be"]; }
+            [self wrong:@"the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for" note:why[0]]; return NO;
+        }
     }
     if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel] code:@"WVN081"]; return NO; }
     if (k.peak > 0 || k.peakLine > 0) {
@@ -399,6 +405,8 @@
             [self.seen declare:s.name type:s.number free:YES];
             return;
         }
+        // what came out of it the last time is used: see `Again.wyv`
+        case KeptStmt: return;
         case SetStmt: [self set:s into:out]; return;
         case RecordStmt: [self record:s into:out]; return;
         case PointerStmt: [self name:s.name array:s.exprs[0] of:s.type into:out]; return;

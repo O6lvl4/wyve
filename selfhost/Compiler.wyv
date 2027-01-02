@@ -9,6 +9,7 @@
 #import "Copies.wyv"
 #import "Parsed.wyv"
 #import "Chain.wyv"
+#import "Rebuilt.wyv"
 #import "Typed.wyv"
 #import "Overall.wyv"
 #import "Building.wyv"
@@ -47,6 +48,8 @@
 @property BOOL isUnsupported;
 /// Has an address 32 bits where the program is to run?
 @property BOOL isNarrow;
+/// Where the program is kept from one time to the next, or `nil`
+@property (strong) Rebuilt *rebuilt;
 /// See `Flat`
 @property BOOL isSmallest;
 - (instancetype)init;
@@ -116,7 +119,8 @@
 {
     // what the CPU has is gone from `p` once its questions are answered
     MutableArray<String *> *here = [p.here mutableCopy];
-    Overall *o = [self check:p all:NO]; if (![o failed]) { return o; }
+    Overall *o = nil; if (self.rebuilt && !p.isMarked) { p.readsAll = NO; @autoreleasepool { [Available settle:p]; } o = [self.rebuilt check:p]; } else { o = [self check:p all:NO]; }
+    if (![o failed]) { return o; }
     // most programs have no mistake: so it is read once more, and not kept a second time for that. What the first look says may be wrong, as it has not all of the library.
     Compiler *second = [[Compiler alloc] init]; second.path = self.path; second.sources = self.sources; second.isNarrow = self.isNarrow; second.isSmallest = self.isSmallest; second.isCommand = self.isCommand; Flat *again = [second readProgram]; if (!again) { return o; }
     [again.here removeAllObjects]; [again.here addObjectsFromArray:here]; again.narrow = p.narrow; again.isSmallest = p.isSmallest; again.x86 = p.x86; again.masked = p.masked; again.isMarked = p.isMarked; again.isNamed = p.isNamed; return [self check:again all:YES];
@@ -191,11 +195,11 @@
     Log(@"@@ %@", self.path);
     if (self.says) { Judged *r = [self reachAll]; if (r) { [self tell:r.checked.program.mistakes]; } return; }
     Overall *o = [self readAndCheck]; if (!o) { return; }
-    if ([o failed]) { [Writer program:o.program]; return; }
+    if ([o failed]) { [[Writer shown] program:o.program]; return; }
     for (Definition *d in o.all) {
         Log(@"== %@", d.symbol);
         switch (d.kind) {
-            case FunMade: Log(@"function"); [Writer function:d.made]; break;
+            case FunMade: Log(@"function"); [[Writer shown] function:d.made]; break;
             case KernelMade: Log(@"kernel"); [d.kernel write]; break;
             case SystemMade: Log(@"system"); break;
             case ForeignMade: Log(@"foreign"); break;

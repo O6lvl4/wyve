@@ -5,6 +5,8 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Told.wyv"
+#import "../Storage.wyv"
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
@@ -13,6 +15,8 @@
 
 @interface Described : Object
 @property (strong) Flat *program;
+/// The method at hand, where somebody writes down what it asks for
+@property (copy) String *at;
 /// Numbers have their type here too: `int`
 @property (strong) Scope *scope;
 /// What is shown: `[int`, `{int, Ball` or `{$member`, with `,` in front for an array of numbers that are joined, and `=` for a number by itself
@@ -132,7 +136,7 @@
 @end
 
 @implementation Described
-- (instancetype)init { self.asked = [MutableArray array]; self.how = @""; return self; }
+- (instancetype)init { self.asked = [MutableArray array]; self.how = @""; self.at = @""; return self; }
 + (UInteger)point:(String *)x
 {
     UInteger at = x.length;
@@ -284,6 +288,7 @@
 /// The number of the method for this
 - (UInteger)ask:(String *)type
 {
+    if (self.at.length > 0) { [self.program.told method:self.at says:[@"shows " stringByAppendingString:type]]; }
     for (UInteger k = 0; k < self.asked.count; k++) { if ([self.asked[k] isEqualToString:type]) { return k; } }
     [self.asked addObject:type];
     return self.asked.count - 1;
@@ -431,9 +436,11 @@
     }
     Described *d = [[Described alloc] init]; d.program = p; Named *first = [p interfaceNamed:@"Wyve$Describe"]; Named *shown = [p interfaceNamed:@"Wyve$Shown"];
     d.how = first ? @"Wyve$DescribeInside" : @"Wyve$Describe";
+    // the number of each goes into the names of what is made, so those of the last time are there first
+    ToldAdded *last = nil; if (p.told) { last = [p.told nextAdded]; if (p.told.isRead) { d.asked = [last.sorts mutableCopy]; } }
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
-            Scope *scope = [[Scope alloc] init]; Sig *s = m.sig; d.scope = scope;
+            Scope *scope = [[Scope alloc] init]; Sig *s = m.sig; d.scope = scope; if (last) { d.at = [Target of:i.name sig:s].key; }
             if (s.isMethod) { [scope add:@"self" as:i.name]; }
             for (UInteger k = s.params.count; k > 0; k--) {
                 Param *q = s.params[k - 1]; String *held = [Scope holding:[q type]];
@@ -444,6 +451,7 @@
             if (p.mistakes.count > 0) { return; }
         }
     }
+    if (last) { if (!p.told.isRead) { last.sorts = [d.asked mutableCopy]; } }
     if (d.asked.count == 0) { return; }
     String *text = shown ? @"" : [Templates file:@"shown.wyv" type:@"" in:p];
     [Templates add:[text stringByAppendingString:[Shower source:d.asked in:d.how]] to:p];

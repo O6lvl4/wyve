@@ -1,0 +1,15 @@
+# docs/promises.md says which tests show each promise
+== each test that the table names is there, and no number is there twice
+$ cat > look.sh <<'END'
+> table=$1; tests=$2; n=0
+> for t in $(grep '^| [A-Z]*[0-9]* |' "$table" | grep -o '`[a-z_0-9][a-z_0-9]*/[a-z_0-9][a-z_0-9]*`' | tr -d '`'); do
+>   n=$((n + 1)); grep -q "^== [a-z]* [a-z0-9]* ${t#*/}\.wyv$" "$tests/${t%/*}.txt" 2>/dev/null || echo "$t is not there"
+> done
+> grep -o '^| [A-Z]*[0-9]* |' "$table" | sort | uniq -d
+> grep '^| [A-Z]*[0-9]* |' "$table" | grep -v '`[a-z_0-9][a-z_0-9]*/[a-z_0-9][a-z_0-9]*` *|\{0,1\}$' | cut -c1-60
+> [ $n -ge 60 ] || echo "only $n tests are named"
+> END
+$ sh look.sh "$REPO/docs/promises.md" "$REPO/tests/programs"
+$ sed 's#known_mistakes/by_zero`#known_mistakes/by_nothing`#; s#^| N3 |#| N2 |#' "$REPO/docs/promises.md" > other.md; sh look.sh other.md "$REPO/tests/programs"
+known_mistakes/by_nothing is not there
+| N2 |

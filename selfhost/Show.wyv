@@ -49,7 +49,7 @@
 }
 + (void)statements:(Array<Stmt *> *)all into:(MutableString *)out
 {
-    Array<String *> *names = @[@"log", @"assign", @"set", @"declare", @"when", @"while", @"return", @"do", @"leave", @"record", @"records", @"pointer", @"growing", @"pool", @"buffer", @"loop"];
+    Array<String *> *names = @[@"log", @"assign", @"set", @"declare", @"when", @"while", @"return", @"do", @"leave", @"record", @"records", @"pointer", @"growing", @"pool", @"buffer", @"loop", @"kept"];
     [out appendString:@"{"];
     for (Stmt *s in all) {
         [out appendFormat:@" (%@ %zu %@ %@ %@ %d %llu %llu", names[(int)s.kind], s.line, s.name, s.type, [Numbers nameOf:s.number], s.flag, s.low, s.sub];

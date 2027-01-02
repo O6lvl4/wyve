@@ -543,7 +543,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // a struct in memory is an array of one, and its place is known to be there
     if (![n isEqualToString:@"#within"] && ![n isEqualToString:@"#alone"] && ![Spelled is:i below:p.second]) {
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
-        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag for:PlaceReason];
+        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag for:[Reasons placeIn:x]];
     }
     String *at = [self address:[Spelled stored:t] of:x from:p.first at:i];
     [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
@@ -711,7 +711,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     if (op == ShiftLeft || op == ShiftRight) {
         String *bits = [String stringWithFormat:@"%zu", 8 * [Spelled bytes:t]];
-        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag for:SomeReason]; }
+        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag for:ShiftReason]; }
         name = op == ShiftLeft ? @"shl" : [Spelled isSigned:t] ? @"ashr" : @"lshr";
     }
     if (op == Unpack) { name = @"shr"; }
@@ -737,7 +737,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if ([f isEqualToString:@"__builtin_ctzll"]) {
         // C leaves open what it is of 0, and there is no such bit
         String *bad = [@"%.o" stringByAppendingString:tag];
-        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag for:SomeReason];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag for:BitReason];
         [self line:[String stringWithFormat:@"%@ = call %@ @llvm.cttz.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
         return;
     }
@@ -1509,6 +1509,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     if (!self.idle) { self.idle = [IdlePools new]; }
     self.idle.near = self.near; [self.idle look:f];
+    // the line of the function before is none of this one
+    self.line = 0; self.isNear = NO;
     self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
     self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.alone = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
