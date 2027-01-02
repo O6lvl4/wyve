@@ -82,3 +82,61 @@ unsupported: an object of C in a block
 unsupported: an object of C in a block
 unsupported: an object of C in a block
 unsupported: an object of C in a block
+== the place of a struct beside a block, which C writes to while it calls the block
+>> c.c
+#include <string.h>
+#include <stdint.h>
+typedef struct { double x, y; } P;
+typedef struct { int32_t a; float b; uint8_t c; P in; int64_t last; } Mix;
+int struct_only(P *p) { p->x += 1; return (int)p->y; }
+int struct_block(P *p, int (*f)(void *, int), void *c) { p->x += 10; return f(c, (int)p->y); }
+int text_struct_block(const char *s, P *p, int (*f)(void *, int), void *c) { p->y += 100; return f(c, (int)strlen(s)); }
+int mix_block(int n, int (*f)(void *, int), void *c, Mix *m) { int s = 0; for (int i = 0; i < n; i++) s += f(c, i); m->a += s; m->b *= 2; m->c += 1; m->in.y = 7.5; m->last -= 1; return s; }
+int two_places(P *p, int (*f)(void *, const char *), void *c, P *q) { double t = p->x; p->x = q->x; q->x = t; return f(c, "four"); }
+int plain_block(P *p, int (*f)(int)) { return f((int)p->x); }
+>> use.wyv
+typedef struct { double x; double y; } P;
+typedef struct { int a; float b; Byte c; P in; Int64 last; } Mix;
+@interface C : CLibrary
+@link("named")
+@symbol("struct_only")
++ (int)only:(P *)p;
+@symbol("struct_block")
+@context(f)
++ (int)place:(P *)p f:(NS_NOESCAPE int (^)(int x))f;
+@symbol("text_struct_block")
+@context(f)
++ (int)text:(String *)s place:(P *)p f:(NS_NOESCAPE int (^)(int x))f;
+@symbol("mix_block")
+@context(f)
++ (int)mix:(int)n f:(NS_NOESCAPE int (^)(int x))f into:(Mix *)m;
+@symbol("two_places")
+@context(f)
++ (int)two:(P *)p f:(NS_NOESCAPE int (^)(String *s))f and:(P *)q;
+@symbol("plain_block")
++ (int)plain:(P *)p f:(NS_NOESCAPE int (^)(int x))f;
+@end
+int main(void)
+{
+    P p = (P){ 1.0, 2.0 }; int k = 5; int seen = 0;
+    Log(@"%d", [C only:&p]);
+    Log(@"%d", [C place:&p f:^int(int x) { return x + k; }]);
+    Log(@"%d", [C text:@"abc" place:&p f:^int(int x) { return x * k; }]);
+    Log(@"%g %g", p.x, p.y);
+    Mix m = (Mix){ .a = 1, .b = 1.5f, .c = 254, .in = p, .last = 5000000000 };
+    for (int i = 1; i < 3; i++) { int s = [C mix:i + 1 f:^int(int x) { return x + k; } into:&m]; Log(@"%d %d %g %d %g %g %lld", s, m.a, m.b, (int)m.c, m.in.x, m.in.y, m.last); m.c = 9; }
+    P q = (P){ -3.5, 0.0 };
+    Log(@"%d", [C two:&p f:^int(String *s) { return (int)s.length + k; } and:&q]); Log(@"%g %g", p.x, q.x);
+    Log(@"%d", [C plain:&q f:^int(int x) { return x * 2; }]);
+    return 0;
+}
+$ clang -c c.c -o c.o && ar rcs libnamed.a c.o && for how in --release --quick --debug; do [ $how = --release ] && how=; LIBRARY_PATH=. wyvec exe use.wyv $how -o use && ./use > out$how; done; cat out; cmp out out--quick && cmp out out--debug
+2
+7
+15
+12 102
+11 12 3 255 12 7.5 4999999999
+18 30 6 10 12 7.5 4999999998
+9
+-3.5 12
+24
