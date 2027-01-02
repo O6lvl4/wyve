@@ -1913,7 +1913,17 @@ Log(@"%@ has %zu bytes", text, text.length);
 
 There are also `replaceCharactersInRange:withString:` and `setString:`. It goes wherever a string is wanted. That string has the bytes of this
 moment: `String *before = text;` stays as it is when `text` changes, where Objective-C needs a `copy` for that. A method can take a
-`MutableString *` and change it. It cannot return one yet, nor can a struct have one.
+`MutableString *` and change it. It cannot return one yet, nor can a struct have one. An `Object` can:
+
+```objc
+@property (strong) MutableString *text;       // empty at first
+
+[page.text appendString:@"a"];                 // also appendFormat:, setString: and the others
+page.text = [MutableString string];
+String *now = page.text;                       // the bytes of this moment
+```
+
+The string is part of the object: `page.text = own;` copies what is in `own`, and so does `[page.text mutableCopy]`, which is what a variable or a method that wants a `MutableString *` needs.
 
 `longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
 number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a

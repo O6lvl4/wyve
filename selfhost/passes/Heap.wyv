@@ -324,6 +324,8 @@
 @property BOOL isParallel;
 /// What arrays of objects hold that is a number or a struct
 @property (strong) MutableArray<Element *> *elements;
+/// The names of the properties that are a `MutableString`
+@property (strong) MutableArray<String *> *letters;
 /// The structs that are properties, and those in them: of which type, their way, and which struct
 @property (strong) MutableArray<Four> *structs;
 /// The properties with a getter or a setter of the program, as `Node key`
@@ -593,6 +595,10 @@
 - (void)addEqualOnes;
 - (void)askJoined;
 - (BOOL)joins:(String *)of;
+- (void)growLetters;
++ (MutableArray<Stmt *> *)lettersIn:(Array<Stmt *> *)body names:(Array<String *> *)names;
++ (Expr *)asLetters:(Expr *)e;
+- (BOOL)grows:(FoundSeat *)to by:(Expr *)e line:(UInteger)line around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (void)addPlaces;
 - (void)join:(String *)text to:(Named *)own;
 + (BOOL)mentions:(String *)word in:(Array<Stmt *> *)body;
@@ -875,7 +881,7 @@
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
     // of a string that another object has, or this one, one copy is enough: the old one goes after that. A call that finds the
     // place to go to comes before this is read, and could change it otherwise. That order is not promised here, so with a call it is copied as before
-    if (p.holds == TextSeat) { Expr *text = [Heap isCopiedText:e] && [Heap isOnlyRead:to] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; return [Things ask:@"giveAt:offset:string:" with:@[to, at, text]]; }
+    if (p.holds == TextSeat) { Expr *text = [Heap isCopiedText:e] && [Heap isOnlyRead:to] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; return [Things ask:p.grows ? @"keepAt:offset:string:" : @"giveAt:offset:string:" with:@[to, at, text]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"writeOwn%@:at:offset:", [Kind wordFor:p.number]];
     // where an address has 32 bits the check has to know which of the two the property is
     if (self.program.narrow && p.holds == NumberSeat && (p.number == UInt64Number || p.number == WideNumber)) { Expr *own = [Expr make:CastExpr of:e]; own.type = p.number; own.number = 1; return [Things ask:how with:@[own, to, at]]; }
@@ -923,7 +929,7 @@
     if (!getter && !setter) { return NO; }
     for (Four r in p.readonly) { if ([r.b isEqualToString:f.name]) { if ([r.a isEqualToString:c.name]) { isLocked = YES; } if ([r.a isEqualToString:[c.name stringByAppendingString:@" own"]]) { isOpen = YES; } } }
     UInteger line = getter ? getter.sig.line : setter.sig.line; Sig *s = [Sig named:f.name line:line]; s.isMethod = YES; Gives g = (Gives){.kind = NumberGiven, .number = f.number, .how = @"", .name = @""};
-    if ([f.of isEqualToString:@"text"]) { g.kind = StringGiven; g.number = NoNumber; }
+    if ([f.of isEqualToString:@"text"] || [f.of isEqualToString:@"letters"]) { g.kind = StringGiven; g.number = NoNumber; }
     else if ([f.of hasPrefix:@"strong "] || [f.of hasPrefix:@"weak "]) {
         String *t = [f.of substringFromIndex:[f.of hasPrefix:@"weak "] ? 5 : 7]; g.kind = StructGiven; g.number = NoNumber; g.name = [@"* " stringByAppendingString:t];
         if ([Rows hasValues:t] || [Rows isKeyed:t]) { [self unsupported:[String stringWithFormat:@"a getter or a setter of your own for `%@`, as a method would return a copy of such an array or dictionary,", f.name] line:line]; return YES; }
@@ -2603,6 +2609,7 @@
     self.method = own;
     MutableArray<Stmt *> *made = [MutableArray array]; MutableArray<OpenPool *> *pools = [MutableArray array]; MutableArray<String *> *after = [MutableArray array];
     VariableTypes *types = self.types; self.types = [VariableTypes none]; if (self.of.length > 0) { [self.types note:@"self" type:self.of]; }
+    if (self.letters.count > 0) { read.body = [Heap lettersIn:read.body names:self.letters]; }
     [self body:read.body pools:pools from:0 depth:0 after:after out:made];
     self.types = types;
     self.method = method; [self forget:before];
@@ -3399,11 +3406,17 @@
     }
     FoundSeat *to = [self property:x line:l];
     if ([self failed]) { return YES; }
+    if (!to && e.kind == CallExpr && ([e.selector isEqualToString:@"#append:"] || [e.selector isEqualToString:@"#set:"])) { [self wrong:[String stringWithFormat:@"`%@` is no `MutableString *` of an object, so it does not change: give it another string", x] line:l]; return YES; }
     if (!to) { return NO; }
     if (to.rest.length > 0) { [self wrong:[String stringWithFormat:@"`%@` has no property `%@`", to.seat.whole, to.rest] line:l]; return YES; }
     if ([to.seat.name containsString:@"."] && [self knows:[Walk head:x]]) {
         String *of = [to.seat.name substringToIndex:[Ways lastDot:to.seat.name]];
         [self wrong:[String stringWithFormat:@"`%@` would be set in a copy of `%@`, as in Objective-C: give that a name, change it, and put it back. In the methods of a `%@`, `_%@ = …` sets it", [to.seat.name substringFromIndex:of.length + 1], of, to.type, to.seat.name] line:l]; return YES;
+    }
+    if ([self grows:to by:e line:l around:around out:out]) { return YES; }
+    if (to.seat.grows) {
+        if (e.kind == TextExpr) { [self wrong:[String stringWithFormat:@"`%@` of `%@` needs a string that can change: `[MutableString stringWithString:…]`, or `[s mutableCopy]`", to.seat.name, to.type] line:l]; return YES; }
+        e = [Heap asLetters:e];
     }
     [self put:[Stmt doing:[self store:e in:to own:![self knows:[Walk head:x]] add:s.flag line:l] line:l] around:around out:out];
     return YES;
@@ -4161,6 +4174,59 @@
     for (Element *e in self.elements) { e.isJoined = asked; }
 }
 - (BOOL)joins:(String *)of { for (Element *e in self.elements) { if ([e.name isEqualToString:of]) { return [e canJoin]; } } return NO; }
+/// `[a.text appendString:s];`, where `text` is a `MutableString` of an object, as a value that `a.text` gets. So whoever asks what changes a string of an object finds it there.
+- (void)growLetters
+{
+    Flat *p = self.program; self.letters = [MutableArray array];
+    for (Named *c in p.heap) { for (Field f in c.fields) { if ([f.of isEqualToString:@"letters"] || [f.of isEqualToString:@"text"]) { [self.letters addObject:f.name]; } } }
+    if (self.letters.count == 0) { return; }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { m.body = [Heap lettersIn:m.body names:self.letters]; } }
+}
++ (MutableArray<Stmt *> *)lettersIn:(Array<Stmt *> *)body names:(Array<String *> *)names
+{
+    MutableArray<Stmt *> *out = [MutableArray array];
+    for (Stmt *s in body) {
+        Expr *e = s.kind == DoStmt ? s.exprs[0] : nil;
+        if (e && e.kind == CallExpr && [@[@"appendString:", @"setString:", @"insertString:atIndex:", @"deleteCharactersInRange:", @"replaceCharactersInRange:withString:"] containsObject:e.selector]) {
+            BOOL isWay = [e.name containsString:@"."]; BOOL isOwn = !isWay && [e.name hasPrefix:@"_"]; String *last = isWay ? [e.name substringFromIndex:[Ways lastDot:e.name] + 1] : isOwn ? [e.name substringFromIndex:1] : @"";
+            if (last.length > 0 && [names containsObject:last]) {
+                Expr *new = e.parts[0];
+                if ([e.selector hasPrefix:@"insert"]) { Expr *i = e.parts[1]; if ([Bodies any:i is:^BOOL(Expr *x) { return x.kind == CallExpr || x.kind == SendExpr; }]) { [out addObject:s]; continue; }
+                    // what comes before the place, the new one, and what comes behind
+                    Expr *before = [[Expr call:e.name selector:@"substringToIndex:"] with:i]; Expr *behind = [[Expr call:e.name selector:@"substringFromIndex:"] with:i];
+                    new = [[Expr send:@"stringByAppendingString:" to:[[Expr send:@"stringByAppendingString:" to:before] with:new]] with:behind];
+                }
+                if ([e.selector hasPrefix:@"delete"] || [e.selector hasPrefix:@"replace"]) { new = [[[Expr call:e.name selector:@"stringByReplacingCharactersInRange:withString:"] with:new] with:e.parts.count > 1 ? e.parts[1] : [Ways text:@""]]; }
+                [out addObject:[Stmt set:e.name to:[[Expr call:e.name selector:[e.selector isEqualToString:@"appendString:"] ? @"#append:" : @"#set:"] with:new] line:s.line]]; continue;
+            }
+        }
+        if (s.body.count == 0 && s.other.count == 0) { [out addObject:s]; continue; }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs]; [new.body addObjectsFromArray:[Heap lettersIn:s.body names:names]]; [new.other addObjectsFromArray:[Heap lettersIn:s.other names:names]]; [out addObject:new];
+    }
+    return out;
+}
+/// What a `MutableString` is given as a string: `[MutableString string]` is an empty one, and `[s mutableCopy]` is `s`
++ (Expr *)asLetters:(Expr *)e
+{
+    BOOL isOwn = e.kind == SendExpr && e.parts[0].kind == CallExpr && [e.parts[0].name isEqualToString:@"Wyve$MutableString"] && [e.parts[0].selector isEqualToString:@"#make"]; UInteger from = isOwn ? 1 : 0;
+    if (isOwn || (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$MutableString"])) {
+        if (e.parts.count == from) { return [@[@"string", @"new", @"init"] containsObject:e.selector] ? [Ways text:@""] : e; }
+        if ([@[@"stringWithCapacity:", @"initWithCapacity:"] containsObject:e.selector]) { return [Ways text:@""]; }
+        return [@[@"stringWithString:", @"initWithString:"] containsObject:e.selector] ? e.parts[from] : e;
+    }
+    if (![e.selector isEqualToString:@"mutableCopy"]) { return e; }
+    if (e.kind == CallExpr && e.parts.count == 0) { return [Ways variable:e.name]; }
+    return e.kind == SendExpr && e.parts.count == 1 ? e.parts[0] : e;
+}
+/// `a.text` gets what `growLetters` put there. NO: `e` is something else.
+- (BOOL)grows:(FoundSeat *)to by:(Expr *)e line:(UInteger)line around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out
+{
+    BOOL adds = [e.selector isEqualToString:@"#append:"]; if (e.kind != CallExpr || (!adds && ![e.selector isEqualToString:@"#set:"])) { return NO; }
+    if (to.seat.holds != TextSeat || !to.seat.grows) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is a `String *`, and that does not change: declare it as `MutableString *`, or give it another one", to.seat.name, to.type] line:line]; return YES; }
+    Expr *text = [self plain:e.parts[0] line:line]; if ([self failed]) { return YES; }
+    Expr *new = [Things ask:adds ? @"addAt:offset:string:" : @"keepAt:offset:string:" with:@[to.from, [Things number:to.seat.offset], text]];
+    [self put:[Stmt doing:new line:line] around:around out:out]; return YES;
+}
 /// `[o indexOfObject:all]`, as in `equalOnes:`, for each type of object that is in an array. A result is its error, of which `NotFound` is the first, and the value.
 - (void)addPlaces
 {
@@ -4314,7 +4380,7 @@
 }
 - (void)work
 {
-    Flat *p = self.program; [self sayMentions]; [self addEqualOnes];
+    Flat *p = self.program; [self growLetters]; [self sayMentions]; [self addEqualOnes];
     if ([self failed]) { return; }
     [self addPlaces];
     if ([self failed]) { return; }
