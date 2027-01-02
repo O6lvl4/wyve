@@ -6,6 +6,8 @@
 #import "Typed.wyv"
 #import "Assembled.wyv"
 
+const UInteger anywhere = 0xffffffffffffffff;
+
 @interface Exact
 /// Each text has its length before it, so that it does not matter what is in it
 + (void)text:(String *)s into:(MutableString *)out;
@@ -19,15 +21,18 @@
 + (void)param:(Param *)p into:(MutableString *)out;
 + (void)value:(Val *)v into:(MutableString *)out;
 + (void)calling:(Calling *)c into:(MutableString *)out;
-+ (void)code:(Code *)c into:(MutableString *)out;
-+ (void)codes:(Array<Code *> *)all into:(MutableString *)out;
+/// A line as it is, or, where `first` is not `anywhere`, as a text for LLVM knows it: how far it is from the first one of its method, 1 if it is from elsewhere, and 0 if there is none
++ (void)line:(UInteger)line from:(UInteger)first into:(MutableString *)out;
++ (void)code:(Code *)c from:(UInteger)first into:(MutableString *)out;
++ (void)codes:(Array<Code *> *)all from:(UInteger)first into:(MutableString *)out;
 + (void)fields:(Fields *)r into:(MutableString *)out;
 + (void)buffer:(Buffer *)b into:(MutableString *)out;
-+ (void)function:(Fun *)f into:(MutableString *)out;
-+ (void)foreign:(Foreign *)f into:(MutableString *)out;
+/// `lines`: with the place of each line in the program? Else it stays the same when something above it or a file before its own is different
++ (void)function:(Fun *)f lines:(BOOL)lines into:(MutableString *)out;
++ (void)foreign:(Foreign *)f lines:(BOOL)lines into:(MutableString *)out;
 /// Is there more to this one than is written here? A kernel is checked and written in other words, and what C calls back goes by its declaration.
 + (BOOL)isMore:(Emittable *)d;
-+ (String *)definition:(Emittable *)d;
++ (String *)definition:(Emittable *)d lines:(BOOL)lines;
 @end
 @implementation Exact
 + (void)number:(UInt64)n into:(MutableString *)out
@@ -72,13 +77,22 @@
     for (Taken t in c.takes) { [Exact number:(UInt64)t.type into:out]; [Exact text:t.name into:out]; [Exact number:(UInt64)t.level into:out]; [Exact text:t.amount into:out]; }
     [Exact typed:c.also into:out];
 }
-+ (void)codes:(Array<Code *> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Code *c in all) { [Exact code:c into:out]; } }
-+ (void)code:(Code *)c into:(MutableString *)out
++ (void)line:(UInteger)line from:(UInteger)first into:(MutableString *)out
+{
+    if (first == anywhere || line == 0) { [Exact number:(UInt64)line into:out]; return; }
+    // as in `note:of:isNear:for:` of `Reasons`
+    [Exact number:line < first || line - first > 1000000 ? 1 : (UInt64)(line - first) + 2 into:out];
+}
++ (void)codes:(Array<Code *> *)all from:(UInteger)first into:(MutableString *)out
+{
+    [Exact number:(UInt64)all.count into:out]; for (Code *c in all) { [Exact code:c from:first into:out]; }
+}
++ (void)code:(Code *)c from:(UInteger)first into:(MutableString *)out
 {
     [Exact number:(UInt64)c.kind into:out]; [Exact number:(UInt64)c.type into:out]; [Exact text:c.name into:out]; [Exact text:c.of into:out]; [Exact text:c.with into:out];
-    [Exact text:c.limit into:out]; [Exact text:c.other into:out]; [Exact text:c.amount into:out]; [Exact number:(UInt64)c.line into:out]; [Exact number:(UInt64)c.level into:out];
+    [Exact text:c.limit into:out]; [Exact text:c.other into:out]; [Exact text:c.amount into:out]; [Exact line:c.line from:first into:out]; [Exact number:(UInt64)c.level into:out];
     [Exact yes:c.gives into:out]; [Exact yes:c.isIdle into:out]; [Exact number:(UInt64)c.values.count into:out]; for (Val *v in c.values) { [Exact value:v into:out]; }
-    [Exact codes:c.body into:out]; [Exact codes:c.otherwise into:out];
+    [Exact codes:c.body from:first into:out]; [Exact codes:c.otherwise from:first into:out];
     // these three are `nil` where nobody has a use for them
     if (c.bytes) { [Exact bytes:c.bytes into:out]; } else { [out appendString:@"- "]; }
     if (c.kept) { [Exact typed:c.kept into:out]; } else { [out appendString:@"- "]; }
@@ -91,32 +105,33 @@
     [Exact number:(UInt64)r.starts.count into:out]; for (UInt64 n in r.starts) { [Exact number:n into:out]; } [Exact number:r.size into:out];
 }
 + (void)buffer:(Buffer *)b into:(MutableString *)out { [Exact text:b.name into:out]; [Exact number:(UInt64)b.type into:out]; [Exact value:b.count into:out]; [Exact bytes:b.bytes into:out]; }
-+ (void)function:(Fun *)f into:(MutableString *)out
++ (void)function:(Fun *)f lines:(BOOL)lines into:(MutableString *)out
 {
     [Exact yes:f.isForApple into:out]; [Exact text:f.interface into:out]; [Exact text:f.selector into:out]; [Exact text:f.symbol into:out];
     [Exact number:(UInt64)f.params.count into:out]; for (Param *p in f.params) { [Exact param:p into:out]; }
     [Exact number:(UInt64)f.gives into:out]; [Exact number:(UInt64)f.givesArray into:out]; [Exact pairs:f.hands into:out]; [Exact numbers:f.also into:out];
     [Exact yes:f.hasEffect into:out]; [Exact names:f.reads into:out]; [Exact names:f.writes into:out]; [Exact pairs:f.bounds into:out];
     [Exact number:(UInt64)f.buffers.count into:out]; for (Buffer *b in f.buffers) { [Exact buffer:b into:out]; }
-    [Exact codes:f.body into:out]; [Exact number:f.accel into:out]; [Exact number:f.threads into:out]; [Exact yes:f.isTask into:out]; [Exact number:f.task into:out];
+    [Exact codes:f.body from:lines ? anywhere : f.line into:out]; [Exact number:f.accel into:out]; [Exact number:f.threads into:out]; [Exact yes:f.isTask into:out]; [Exact number:f.task into:out];
     [Exact yes:f.isHere into:out]; [Exact yes:f.isApart into:out]; [Exact names:f.written into:out]; [Exact number:f.weight into:out];
     [Exact number:(UInt64)f.within.count into:out]; for (Count w in f.within) { [Exact text:w.name into:out]; [Exact number:w.count into:out]; }
     [Exact yes:f.inLanes into:out]; [Exact names:f.alone into:out]; [Exact number:(UInt64)f.records.count into:out]; for (Fields *r in f.records) { [Exact fields:r into:out]; }
-    [Exact number:(UInt64)f.line into:out]; [Exact number:f.peak into:out]; [Exact number:f.peakSize into:out]; [Exact number:(UInt64)f.peakLine into:out];
+    // one that is counted has its own line in the text
+    [Exact number:lines || f.isMarked ? (UInt64)f.line : 0 into:out]; [Exact number:f.peak into:out]; [Exact number:f.peakSize into:out]; [Exact number:(UInt64)f.peakLine into:out];
     [Exact yes:f.seesObjects into:out]; [Exact yes:f.isMarked into:out]; [Exact yes:f.viaC != nil into:out];
 }
-+ (void)foreign:(Foreign *)f into:(MutableString *)out
++ (void)foreign:(Foreign *)f lines:(BOOL)lines into:(MutableString *)out
 {
     [Exact text:f.interface into:out]; [Exact text:f.selector into:out]; [Exact text:f.name into:out]; [Exact number:(UInt64)f.params.count into:out];
     for (Param *p in f.params) { [Exact param:p into:out]; }
-    [Exact number:(UInt64)f.gives into:out]; [Exact number:(UInt64)f.line into:out]; [Exact names:f.objects into:out]; [Exact names:f.sizes into:out]; [Exact names:f.shorts into:out];
+    [Exact number:(UInt64)f.gives into:out]; [Exact number:lines ? (UInt64)f.line : 0 into:out]; [Exact names:f.objects into:out]; [Exact names:f.sizes into:out]; [Exact names:f.shorts into:out];
     [Exact yes:f.givesSize into:out]; [Exact yes:f.givesPlace into:out];
 }
 + (BOOL)isMore:(Emittable *)d { if (d.kernel) { return YES; } return d.made ? d.made.viaC != nil : NO; }
-+ (String *)definition:(Emittable *)d
++ (String *)definition:(Emittable *)d lines:(BOOL)lines
 {
     MutableString *out = [MutableString string]; [Exact text:d.symbol into:out]; [Exact number:(UInt64)d.kind into:out]; [Exact number:(UInt64)d.weight into:out]; [Exact names:d.calls into:out];
-    if (d.made) { [Exact function:d.made into:out]; } if (d.foreign) { [out appendString:@"c "]; [Exact foreign:d.foreign into:out]; }
+    if (d.made) { [Exact function:d.made lines:lines into:out]; } if (d.foreign) { [out appendString:@"c "]; [Exact foreign:d.foreign lines:lines into:out]; }
     return [out copy];
 }
 @end
