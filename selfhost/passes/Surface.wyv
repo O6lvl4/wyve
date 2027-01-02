@@ -112,6 +112,7 @@
 - (String *)atTheEnd:(Expr *)e;
 - (String *)reached:(String *)path subscripts:(UInteger)subscripts;
 - (BOOL)isChoice:(Expr *)e;
++ (BOOL)readsPlace:(Expr *)e;
 - (BOOL)addsChoice:(Expr *)call;
 - (BOOL)hasChoice:(Expr *)e argument:(BOOL)isArgument;
 - (BOOL)hasLateChoice:(Expr *)e late:(BOOL)late argument:(BOOL)isArgument;
@@ -121,7 +122,7 @@
 - (BOOL)isOwn:(String *)x;
 - (BOOL)acts:(Expr *)e;
 - (Number)number:(Expr *)e;
-- (Expr *)name:(Expr *)e line:(UInteger)line into:(MutableArray<Fronted *> *)named;
+- (Expr *)name:(Expr *)e matters:(BOOL)matters line:(UInteger)line into:(MutableArray<Fronted *> *)named;
 - (void)unchosen:(Array<Expr *> *)es argument:(BOOL)isArgument line:(UInteger)line into:(MutableArray<Fronted *> *)named out:(MutableArray<Expr *> *)out;
 - (Stmt *)when:(Expr *)choice then:(Stmt *)a or:(Stmt *)b line:(UInteger)line;
 - (void)again:(Stmt *)s out:(MutableArray<Stmt *> *)out;
@@ -553,6 +554,11 @@
         if (![n.name isEqualToString:e.name] && !(isKnown && [n.name isEqualToString:type])) { continue; }
         for (Sig *s in n.sigs) { if ([s.selector isEqualToString:e.selector]) { return [self held:[self givenBy:s]]; } }
     }
+    // one that no interface has
+    for (Named *n in p.implementations) {
+        if (![n.name isEqualToString:e.name] && !(isKnown && [n.name isEqualToString:type])) { continue; }
+        for (Method *m in n.methods) { if ([m.sig.selector isEqualToString:e.selector]) { return [self held:[self givenBy:m.sig]]; } }
+    }
     return @"";
 }
 /// The field that `setX:` sets, if there is no such method
@@ -692,6 +698,15 @@
     for (Expr *a in e.parts) { if ([self acts:a]) { return YES; } }
     return NO;
 }
+/// Is something in it read from a struct, an object or an array, which a method could change?
++ (BOOL)readsPlace:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return NO; }
+    if (e.kind == IndexExpr || (e.kind == VarExpr && [e.name containsString:@"."])) { return YES; }
+    if (e.kind == CallExpr && ([e.name isEqualToString:@"Wyve$Objects"] || [e.name isEqualToString:@"Wyve$Heap"])) { return YES; }
+    for (Expr *a in e.parts) { if ([Surfaced readsPlace:a]) { return YES; } }
+    return NO;
+}
 /// The number that a method gives or a field is, if that is plain to see
 - (Number)number:(Expr *)e
 {
@@ -709,10 +724,13 @@
     return type.length == 0 || [self.program partOf:type field:f].length > 0 ? NoNumber : [self field:f of:type].number;
 }
 /// A name for `e` in front of the statement, if it is plain to see what it is; else `e`
-- (Expr *)name:(Expr *)e line:(UInteger)line into:(MutableArray<Fronted *> *)named
+- (Expr *)name:(Expr *)e matters:(BOOL)matters line:(UInteger)line into:(MutableArray<Fronted *> *)named
 {
-    Number number = [self number:e]; String *type = [self seen:e];
-    if (number == NoNumber && type.length == 0) { return e; }
+    Number number = [self number:e]; String *type = [self seen:e]; BOOL isOpen = number == NoNumber && type.length == 0;
+    // without a name it is worked out after what is chosen, so nothing in there may see a difference
+    if (isOpen && !matters) { return e; }
+    // an array or a dictionary is a place and no value: it goes to a method as it is, and has then what is in it by that time, as in Objective-C
+    if (isOpen && e.kind == VarExpr && ![e.name hasSuffix:@".length"] && ![e.name hasSuffix:@".count"]) { return e; }
     UInteger n = named.count; BOOL isTaken = YES; String *x = @"";
     while (isTaken) {
         x = [String stringWithFormat:@".chosen%lu", n]; n += 1;
@@ -720,8 +738,12 @@
         for (Fronted *o in named) { if ([o.name isEqualToString:x]) { isTaken = YES; } }
     }
     Fronted *new = [[Fronted alloc] init]; new.name = x; new.type = number == NoNumber ? type : @"";
+    // a number, of which the type is known later: see `choose:out:`
+    if (isOpen) { new.made = [Stmt make:RecordStmt type:@"#auto" name:x of:e line:line]; [named addObject:new]; [self.scope add:x as:@""]; return [Ways variable:x]; }
     new.made = number == NoNumber ? [Stmt make:RecordStmt type:type name:x of:e line:line] : [Stmt declare:number name:x of:e line:line];
     [named addObject:new];
+    // what is around it asks for its type
+    [self.scope add:x as:new.type];
     return [Ways variable:x];
 }
 /// `es`, worked out from left to right, with a name for each such choice, and for what may do something before the last of them
@@ -738,11 +760,12 @@
             e = [Ways rebuilt:e parts:parts];
         }
         BOOL isNamed = isChoice || (k + 1 < count && [self acts:e]);
-        if (!isNamed && e.kind == VarExpr && [e.name containsString:@"."]) {
-            // a field, too, may be another one after what is chosen
+        if (!isNamed && [Surfaced readsPlace:e]) {
+            // a field, too, may be another one after what is chosen, and so may what is made of it
             for (UInteger i = k + 1; i < count; i++) { if ([self acts:es[i]]) { isNamed = YES; } }
         }
-        [out addObject:isNamed ? [self name:e line:line into:named] : e];
+        BOOL matters = NO; for (UInteger i = k + 1; i < count; i++) { if ([self acts:es[i]] || [Surfaced readsPlace:es[i]]) { matters = YES; } }
+        [out addObject:isNamed ? [self name:e matters:matters line:line into:named] : e];
     }
 }
 
