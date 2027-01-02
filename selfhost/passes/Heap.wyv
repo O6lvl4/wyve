@@ -316,6 +316,8 @@
 @property BOOL counts;
 /// Does no pool have an object in sight from before? Then nothing is counted, and all that were made in one go at once at its end: see `heap_at_once.ll`
 @property BOOL isAtOnce;
+/// How many strings got a name to be added
+@property UInteger texts;
 /// Either way, what may end a pool is looked for: a program is refused where it is not clear what an object is then, and that must not go by what other pools there are
 - (BOOL)watches;
 @property (strong) Drains *drains;
@@ -490,6 +492,12 @@
 /// `q.first.cost` as `[q first].cost`, where the method `first` of the object `q` gives a struct. Nil for any other name
 - (Expr *)asking:(String *)x;
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
+/// What is in a new `MutableString`: nothing in `[MutableString string]`, and `s` in `[s mutableCopy]`. `nil` for a string that is none
++ (Expr *)newText:(Expr *)e;
+/// Does it call a method of the program?
+- (BOOL)callsOwn:(Expr *)e;
+/// `[p.text appendString:s]`, where `p.text` is a `MutableString`, puts another string there. NO: it is something else
+- (BOOL)changesText:(Expr *)e around:(Array<Expr *> *)around line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)setter:(Expr *)e line:(UInteger)line;
 // what is shown
 - (Expr *)shown:(Expr *)e line:(UInteger)line;
@@ -926,7 +934,7 @@
     if (!getter && !setter) { return NO; }
     for (Four r in p.readonly) { if ([r.b isEqualToString:f.name]) { if ([r.a isEqualToString:c.name]) { isLocked = YES; } if ([r.a isEqualToString:[c.name stringByAppendingString:@" own"]]) { isOpen = YES; } } }
     UInteger line = getter ? getter.sig.line : setter.sig.line; Sig *s = [Sig named:f.name line:line]; s.isMethod = YES; Gives g = (Gives){.kind = NumberGiven, .number = f.number, .how = @"", .name = @""};
-    if ([f.of isEqualToString:@"text"]) { g.kind = StringGiven; g.number = NoNumber; }
+    if ([f.of hasPrefix:@"text"]) { g.kind = StringGiven; g.number = NoNumber; }
     else if ([f.of hasPrefix:@"strong "] || [f.of hasPrefix:@"weak "]) {
         String *t = [f.of substringFromIndex:[f.of hasPrefix:@"weak "] ? 5 : 7]; g.kind = StructGiven; g.number = NoNumber; g.name = [@"* " stringByAppendingString:t];
         if ([Rows hasValues:t] || [Rows isKeyed:t]) { [self unsupported:[String stringWithFormat:@"a getter or a setter of your own for `%@`, as a method would return a copy of such an array or dictionary,", f.name] line:line]; return YES; }
@@ -2524,6 +2532,70 @@
 }
 /// The method that says whether an `id<Engine>` has the one with this selector
 + (String *)responding:(String *)selector { return [@"responds$" stringByAppendingString:[selector stringByReplacingOccurrencesOfString:@":" withString:@"$"]]; }
++ (Expr *)newText:(Expr *)e
+{
+    String *s = e.selector; Expr *last = e.parts.count > 0 ? e.parts[e.parts.count - 1] : nil;
+    BOOL isNew = e.kind == CallExpr && [e.name isEqualToString:@"Wyve$MutableString"]; BOOL isInit = NO;
+    if (e.kind == SendExpr) { Expr *to = e.parts[0]; isInit = to.kind == CallExpr && [to.name isEqualToString:@"Wyve$MutableString"] && [to.selector isEqualToString:@"#make"]; }
+    if (isNew || isInit) {
+        if ([@[@"string", @"new", @"init", @"stringWithCapacity:", @"initWithCapacity:"] containsObject:s]) { return [Ways text:@""]; }
+        return [s isEqualToString:@"stringWithString:"] || [s isEqualToString:@"initWithString:"] ? last : nil;
+    }
+    if (e.kind == CallExpr && [s isEqualToString:@"mutableCopy"] && e.parts.count == 0) { return [Ways variable:e.name]; }
+    if (e.kind == SendExpr && [s isEqualToString:@"mutableCopy"] && e.parts.count == 1) { return e.parts[0]; }
+    return e.kind == TextExpr ? nil : e;
+}
+- (BOOL)callsOwn:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return YES; }
+    if (e.kind == CallExpr && ![e.selector isEqualToString:@"#make"] && ![e.name hasPrefix:@"Wyve$"] && ![e.name hasPrefix:@"#"]) { if (![self text:e.name line:0]) { return YES; } }
+    for (Expr *a in e.parts) { if ([self callsOwn:a]) { return YES; } }
+    return NO;
+}
+- (BOOL)changesText:(Expr *)e around:(Array<Expr *> *)around line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *s = e.selector; UInteger first = e.kind == SendExpr ? 1 : 0;
+    if ((e.kind != CallExpr && e.kind != SendExpr) || ![@[@"appendString:", @"setString:", @"insertString:atIndex:", @"deleteCharactersInRange:", @"replaceCharactersInRange:withString:"] containsObject:s]) { return NO; }
+    FoundSeat *t = first == 1 ? [self textAt:e.parts[0] line:line] : [self text:e.name line:line];
+    if (!t && first == 1 && ![self failed]) {
+        // `all[0].text`, and `[p text]`
+        Expr *way = e.parts[0]; Worth *to = nil; String *f = way.selector; BOOL isDotted = way.kind == SendExpr && [f hasPrefix:@"."];
+        if (isDotted) { f = [f substringFromIndex:1]; }
+        if ((isDotted || way.kind == SendExpr) && way.parts.count == 1) { to = [self typed:way.parts[0] line:line]; } else if (way.kind == CallExpr && way.parts.count == 0) { to = [self receiver:way.name line:line]; }
+        if (way.kind == IndexExpr) {
+            FoundSeat *in = [self arrayIn:way.name line:line];
+            if (in && ![self failed]) {
+                to = [self elementOf:in.from type:in.type at:way.parts[0] line:line]; Array<String *> *names = [in.rest componentsSeparatedByString:@"."]; MutableArray<Expr *> *none = [MutableArray array];
+                for (UInteger k = 0; k + 1 < names.count; k++) { if (![self failed] && to.type.length > 0) { to = [self sent:way to:to selector:[@"." stringByAppendingString:names[k]] with:none line:line]; } }
+                f = names[names.count - 1];
+            }
+        }
+        if (to && ![self failed]) { if (to.type.length > 0) { Seat *p = [self seat:f of:to.type]; if (p) { if (p.holds == TextSeat) { t = [FoundSeat in:to.e type:to.type seat:p]; } } } }
+    }
+    if (!t || [self failed]) { return NO; }
+    if (!t.seat.changes) { [self wrong:[String stringWithFormat:@"`%@` is a `String *`, which never changes: make the property a `MutableString *`", t.seat.name] line:line]; return YES; }
+    Expr *was = first == 1 ? e.parts[0] : [Ways variable:e.name]; MutableArray<Expr *> *all = [MutableArray array];
+    for (UInteger i = first; i < e.parts.count; i++) {
+        Expr *a = e.parts[i]; BOOL isString = [s hasPrefix:@"replace"] ? i == first + 1 : i == first && ![s hasPrefix:@"delete"];
+        if ([self callsOwn:a]) {
+            // what it does to this string comes first, and then the string is changed
+            if (!isString) { [self wrong:@"give this a name first: it calls a method of the program, which could change the string" line:line]; return YES; }
+            self.texts += 1; String *x = [String stringWithFormat:@".more%zu", self.texts];
+            [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:[self plain:a line:line] line:line]]; a = [Ways variable:x];
+        }
+        [all addObject:a];
+    }
+    if ([self failed]) { return YES; }
+    Expr *now = nil;
+    if ([s isEqualToString:@"appendString:"]) { now = [[Expr send:@"stringByAppendingString:" to:was] with:all[0]]; }
+    else if ([s isEqualToString:@"setString:"]) { now = all[0]; }
+    else {
+        now = [Expr call:@"Wyve$MutableStrings" selector:[s hasPrefix:@"insert"] ? @"of:insert:at:" : @"of:replace:with:"]; [now.parts addObject:was]; for (Expr *a in all) { [now.parts addObject:a]; }
+        if ([s isEqualToString:@"deleteCharactersInRange:"]) { [now.parts addObject:[Ways text:@""]]; }
+    }
+    [self put:[Stmt doing:[self store:[Expr send:@"mutableCopy" to:now] in:t own:YES add:NO line:line] line:line] around:around out:out];
+    return YES;
+}
 /// `n.left = e`, or `n.key += e`
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line
 {
@@ -2537,6 +2609,11 @@
             if (isInside && [all[i].a isEqualToString:inside]) { isOpen = YES; }
         }
         if (isLocked && !isOpen) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: only its own methods can set it, as `_%@`", p.name, to.type, p.name] line:line]; return e; }
+    }
+    if (p.changes) {
+        new = [Heap newText:e];
+        if (!new) { [self wrong:[String stringWithFormat:@"`%@` can change, and this string cannot: `[MutableString string]` or `[… mutableCopy]` is one that does", p.name] line:line]; return e; }
+        return [self write:[self plain:new line:line] to:to.from seat:p];
     }
     if (p.whole.length > 0) {
         if (add) { [self wrong:[String stringWithFormat:@"a `%@` has no `+=`", p.whole] line:line]; }
@@ -3029,6 +3106,7 @@
             case AssignStmt: if ([self assigns:s around:around out:out]) { continue; } break;
             case DoStmt: {
                 if (s.exprs[0].kind == CallExpr && [s.exprs[0].name isEqualToString:@"Wyve$Async"] && ([s.exprs[0].selector isEqualToString:@"giveObject:at:"] || [s.exprs[0].selector isEqualToString:@"keepObject:"])) { [self hands:s out:out]; continue; }
+                if ([self changesText:s.exprs[0] around:around line:l out:out]) { continue; }
                 Expr *e = [self setter:s.exprs[0] line:l];
                 if ([self failed]) { return; }
                 if (!e) { Worth *w = [self typed:s.exprs[0] line:l]; e = w.e; }

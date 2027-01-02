@@ -543,6 +543,14 @@
         for (String *x in names) { f.name = x; [out addObject:f]; }
         return;
     }
+    // one that changes is held as a string, too, and is changed by way of the property alone: see `changesText:` in `Heap.wyv`
+    if ([n isEqualToString:@"Wyve$MutableString"]) {
+        if (isWeak) { [self wrong:@"a string is a value, so nobody else has it that it could go with: leave out `weak`" line:line]; }
+        if ([how isEqualToString:@"copy"]) { [self wrong:@"with `copy` this would be a string that cannot change, as in Objective-C: write `strong`" line:line]; }
+        [self skip:1]; f.of = @"text+";
+        while (YES) { [self expect:@"*"]; f.name = [self name:@"a name for the property"]; [out addObject:f]; if (![self took:@","]) { break; } }
+        [self expect:@";"]; return;
+    }
     if (isObject) {
         if ([how isEqualToString:@"copy"]) { [self wrong:@"`copy` is for strings: an object is had by `strong`, or seen by `weak`" line:line]; }
         [self skip:1];
@@ -1075,7 +1083,7 @@
         Sig *s = [Sig named:f.name line:line]; Gives g = [Gives new]; s.isMethod = YES; BOOL plain = YES;
         for (UInteger i = 0; i < f.of.length; i++) { if (![Letters isInWord:f.of[i]] && f.of[i] != '$') { plain = NO; } }
         if (f.of.length == 0) { g.kind = NumberGiven; g.number = f.number; }
-        else if ([f.of isEqualToString:@"Wyve$String"] || [f.of isEqualToString:@"text"]) { g.kind = StringGiven; }
+        else if ([f.of isEqualToString:@"Wyve$String"] || [f.of hasPrefix:@"text"]) { g.kind = StringGiven; }
         else if ([f.of hasPrefix:@"strong "]) { g.kind = StructGiven; g.name = [@"* " stringByAppendingString:[f.of substringFromIndex:7]]; }
         else if ([f.of hasPrefix:@"weak "]) { g.kind = StructGiven; g.name = [@"* " stringByAppendingString:[f.of substringFromIndex:5]]; }
         else if (plain) { g.kind = StructGiven; g.name = f.of; }

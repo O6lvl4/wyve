@@ -305,6 +305,7 @@
     }
     if (e.kind == CallExpr && ([e.name containsString:@".lastObject"] || [e.name containsString:@".firstObject"])) { if (self.anyChanges || [self.changers containsObject:s]) { is = YES; } }
     if (e.kind == SendExpr && ![s hasPrefix:@"."] && ![s hasPrefix:@"#"]) { if (self.anyChanges || [self.changers containsObject:s]) { is = YES; } }
+    if (e.kind == SendExpr && self.isForTexts && ([s hasPrefix:@"append"] || [s hasPrefix:@"delete"])) { is = YES; }
     if (e.kind == SendExpr) { [self call:s of:@"?"]; if ([Seeing isChanging:s] || [self givesToChange:e]) { is = YES; } }
     for (Expr *p in e.parts) { if ([self acts:p]) { is = YES; } }
     return is;

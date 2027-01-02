@@ -1,0 +1,38 @@
+// A MutableString as a property of an object: made, changed in all ways, by others, in a block, in an array, and read by other names
+@interface Page : Object
+@property (nonatomic, strong) MutableString *text;
+@property (strong, readonly) MutableString *log;
+@property (copy) String *name;
+@property (strong) Page *next;
+@property int k;
+@end
+@implementation Page
+- (instancetype)init { self = [super init]; self.text = [MutableString string]; _log = [[MutableString alloc] init]; self.name = @"n"; return self; }
+- (void)add:(String *)s { [self.text appendString:s]; [_log appendFormat:@"%d,", self.k]; self.k += 1; }
+- (String *)change { [self.text appendString:@"!"]; self.k += 10; return @"given"; }
+- (UInteger)size { return self.text.length; }
+@end
+int main(void)
+{
+    Page *p = [[Page alloc] init]; p.next = [[Page alloc] init];
+    for (int i = 0; i < 12; i++) { @autoreleasepool { [p add:[String stringWithFormat:@"%d ", i * i]]; } } Log(@"%@|%@|%zu", p.text, p.log, [p size]);
+    String *before = [p.text copy]; [p.text appendString:p.text]; Log(@"%zu %zu", before.length, p.text.length);
+    [p.text setString:@"abcdef"]; [p.text insertString:@"XY" atIndex:2]; Log(@"%@", p.text);
+    [p.text insertString:@"<" atIndex:0]; [p.text insertString:@">" atIndex:p.text.length]; Log(@"%@", p.text);
+    [p.text deleteCharactersInRange:MakeRange(0, 3)]; Log(@"%@", p.text);
+    [p.text replaceCharactersInRange:MakeRange(1, 2) withString:p.name]; Log(@"%@", p.text);
+    [p.text replaceCharactersInRange:MakeRange(0, 1) withString:@"long enough"]; Log(@"%@", p.text);
+    [p.text appendString:[p change]]; Log(@"%@ %d", p.text, p.k);
+    [p.text appendFormat:@"[%@ %d %.1f]", p.name, p.k, 1.5]; Log(@"%@", p.text);
+    [p.next.text appendString:@"in next"]; [p.next add:@"+"]; Log(@"%@ %@", p.next.text, p.next.log);
+    [p.log appendString:@"by others"]; Log(@"%@", p.log);
+    p.text = [@"copied" mutableCopy]; [p.text appendString:@"."]; Log(@"%@", p.text);
+    p.text = [MutableString stringWithString:p.name]; [p.text appendString:@"2"]; Log(@"%@ %@", p.text, p.name);
+    p.name = [p.text copy]; [p.text appendString:@"3"]; Log(@"%@ %@", p.text, p.name);
+    MutableArray<Page *> *all = [MutableArray array]; [all addObject:p]; [all addObject:p.next];
+    [all[1].text appendString:@" and more"]; for (Page *x in all) { [x.text appendString:@";"]; } Log(@"%@ %@", p.text, p.next.text);
+    if ([p.text hasPrefix:@"n2"] && [p.text isEqualToString:@"n23;"]) { Log(@"%@", [p.text uppercaseString]); }
+    void (^f)(String *) = ^(String *s) { [p.text appendString:s]; }; f(@"b"); f(@"c"); Log(@"%@", p.text);
+    [p.text setString:@""]; Log(@"%zu", p.text.length);
+    return 0;
+}
