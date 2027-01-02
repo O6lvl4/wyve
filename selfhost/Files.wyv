@@ -59,6 +59,9 @@
 @property (strong) MutableArray<String *> *types;
 - (instancetype)init;
 - (void)take:(Array<Token> *)ts;
+/// All lines are so many further down
+- (void)down:(UInteger)lines;
++ (void)down:(UInteger)lines all:(MutableArray<Token> *)ts;
 - (BOOL)uses:(String *)word;
 /// Is there a struct or a property in it?
 - (BOOL)hasFields;
@@ -74,6 +77,8 @@
     self.shown = @""; self.real = @""; self.text = @""; self.sees = [MutableArray array]; self.packages = [MutableArray array]; self.tokens = [MutableArray array]; self.types = [MutableArray array];
     return self;
 }
++ (void)down:(UInteger)lines all:(MutableArray<Token> *)ts { for (UInteger i = 0; i < ts.count; i++) { ts[i].line += lines; } }
+- (void)down:(UInteger)lines { [Source down:lines all:self.tokens]; }
 - (void)take:(Array<Token> *)ts
 {
     [self.tokens removeAllObjects];
@@ -654,13 +659,13 @@
         }
         k += 1;
     }
+    MutableDictionary<String *, UInteger> *placed = [MutableDictionary dictionary]; for (UInteger i = 0; i < found.count; i++) { placed[found[i].real] = i + 1; }
     for (String *name in [Library files]) {
-        String *shown = [@"<wyvec>/" stringByAppendingString:name];
-        for (Source *more in found) {
-            if (![more.real isEqualToString:shown]) { continue; }
+        UInteger i = placed[[@"<wyvec>/" stringByAppendingString:name]];
+        if (i > 0) {
+            Source *more = found[i - 1];
             // it was read as if it were the first
-            MutableArray<Token> *all = [MutableArray array]; UInteger first = [Loader firstLine:self.files.count] - [Loader firstLine:0]; for (Token t in more.tokens) { Token moved = t; moved.line = t.line + first; [all addObject:moved]; }
-            [more take:all]; [self.files addObject:more];
+            [more down:[Loader firstLine:self.files.count] - [Loader firstLine:0]]; [self.files addObject:more];
         }
     }
     for (UInteger n = 0; n < self.files.count; n++) {
