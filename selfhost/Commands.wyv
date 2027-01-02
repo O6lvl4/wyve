@@ -873,23 +873,22 @@
     [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.all.count - 1, [Host compiler], linking];
     [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",
         [Shell quoted:folder], [Shell quoted:cache], [Host compiler], flags];
-    // what is kept is copied by one command for all, as starting one takes longer than to copy. One that is gone meanwhile has no `i.o`, and is made as if it had never been there.
-    MutableArray<UInteger> *made = [MutableArray array]; MutableArray<BOOL> *kept = [MutableArray array]; MutableString *copies = [MutableString string];
+    // What is kept is copied here, as to start a program for each takes longer than all the rest of it. One that is gone meanwhile is made as if it had never been there.
+    MutableArray<UInteger> *made = [MutableArray array]; MutableArray<BOOL> *kept = [MutableArray array];
     for (UInteger i = 0; i < texts.all.count; i++) {
         BOOL isThere = NO;
         if (cache.length > 0) {
             @autoreleasepool {
                 String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, [texts text:i]]; String *name = [Commands kept:text]; Result<String *> *old = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@.ll", cache, name]];
                 if (old.ok) { isThere = [old.value isEqualToString:text]; }
-                if (isThere) { [copies appendFormat:@"cp %@ %@\n", [Shell quoted:[String stringWithFormat:@"%@/%@.o", cache, name]], [Shell quoted:[String stringWithFormat:@"%@/%zu.o", folder, i]]]; }
+                if (isThere) { Result<Data *> *object = [Data dataWithContentsOfFile:[String stringWithFormat:@"%@/%@.o", cache, name]]; isThere = NO; if (object.ok) { isThere = object.value.length > 0 && [object.value writeToFile:[String stringWithFormat:@"%@/%zu.o", folder, i]]; } }
             }
         }
         [kept addObject:isThere];
     }
-    if (copies.length > 0) { [Shell run:[String stringWithFormat:@"{ %@} 2>/dev/null", [copies copy]]]; }
     for (UInteger i = 0; i < texts.all.count; i++) {
         @autoreleasepool {
-            String *name = @""; String *base = [String stringWithFormat:@"%@/%zu", folder, i]; BOOL isKept = kept[i] && [File fileExistsAtPath:[base stringByAppendingString:@".o"]]; String *piece = isKept ? @"" : [texts text:i];
+            String *name = @""; String *base = [String stringWithFormat:@"%@/%zu", folder, i]; BOOL isKept = kept[i]; String *piece = isKept ? @"" : [texts text:i];
             if (texts.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", texts.why]]; return NO; }
             // the name is only a hash, so the text is kept with it and compared
             if (!isKept && cache.length > 0) { String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, piece]; name = [Commands kept:text]; [text writeToFile:[base stringByAppendingString:@".text"]]; }
