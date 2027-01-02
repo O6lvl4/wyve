@@ -16,6 +16,7 @@
 #import "Stored.wyv"
 #import "../Told.wyv"
 #import "../Changing.wyv"
+#import "../Places.wyv"
 
 /// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method
 /// counts: what is done with one that no struct has may change as well.
@@ -172,6 +173,11 @@
 @property BOOL looks;
 @property BOOL needs;
 @property (strong) MutableArray<String *> *met;
+/// The body that came out of it
+@property (strong) MutableArray<Stmt *> *body;
+/// The same with what is known by now: of the last time that somebody looked. Nobody looks again until something is found in a method that it calls, or
+/// in itself, so this is what comes out in the end as well
+@property (strong) MutableArray<Stmt *> *last;
 @end
 @implementation FirstLook
 @end
@@ -227,7 +233,8 @@
     Grown *grown = [[Grown alloc] init]; Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown];
     Touched *touched = [Touched growing:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     // after the first round, only what calls a method of which something was found in the last one can find more
-    Places *news = nil;
+    Places *news = nil; BOOL ofLists = shapes.elem.length > 0;
+    for (FirstLook *f in first) { f.last = f.body; }
     while (YES) {
         Grown *more = [[Grown alloc] init]; Places *found = [[Places alloc] init]; BOOL any = NO; if (told && !isRead) { [Texts tell:told known:grown news:news]; }
         for (String *k in grown.methods.names) { [more add:k]; }
@@ -238,7 +245,7 @@
             for (Method *m in n.methods) {
                 // what is written here is only looked at, and is as much as the whole program in each round
                 @autoreleasepool {
-                FirstLook *now = news ? [[FirstLook alloc] init] : first[at]; BOOL looks = now.looks;
+                FirstLook *kept = first[at]; FirstLook *now = news ? [[FirstLook alloc] init] : kept; BOOL looks = now.looks;
                 if (!news) { if (!now.isKnown) { looks = [touched method:m of:n.name]; } }
                 else { looks = calls[at] == 1 || [news find:m.sig.selector] >= 0; }
                 at += 1;
@@ -247,6 +254,7 @@
                     if (!now.isKnown) {
                         Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own]; MutableArray<Stmt *> *out = [MutableArray array];
                         now.needs = [t function:m.body out:out]; now.met = t.met;
+                        if (ofLists) { kept.last = out; if (!news) { kept.body = out; } }
                     }
                     if (now.needs && ![more has:own.key]) { [more add:own.key]; [found add:m.sig.selector]; any = YES; }
                     for (String *k in now.met) {
@@ -268,10 +276,12 @@
         if (isRead) {
             // the others have no body here: what they did is known
             ToldRound *was = told.rounds[told.at]; told.at += 1; if (was.isLast) { return grown; }
-            ToldRound *next = told.rounds[told.at]; grown = [Texts known:next]; news = [[Places alloc] init]; for (String *k in next.news) { [news add:k]; } sigs = [Texts selectors:p shapes:shapes grown:grown]; continue;
+            ToldRound *next = told.rounds[told.at]; grown = [Texts known:next]; news = [[Places alloc] init]; for (String *k in next.news) { [news add:k]; } if (!ofLists) { sigs = [Texts selectors:p shapes:shapes grown:grown]; } continue;
         }
         if (!any) { if (told) { told.rounds[told.rounds.count - 1].isLast = YES; } return grown; }
-        grown = more; news = found; sigs = [Texts selectors:p shapes:shapes grown:grown];
+        grown = more; news = found;
+        // `boxed:` changes nothing for arrays
+        if (!ofLists) { sigs = [Texts selectors:p shapes:shapes grown:grown]; }
     }
     return grown;
 }
@@ -378,7 +388,7 @@
             if (![Texts keepsToItself:m.sig of:n.name]) { continue; }
             if (![grown has:[Target of:n.name sig:m.sig].key]) { continue; }
             if (m.body.count == 1) { if (m.body[0].kind == PoolStmt) { continue; } }
-            Stmt *pool = [Stmt make:PoolStmt name:@"" line:m.sig.line]; pool.body = m.body; m.body = [MutableArray array]; [m.body addObject:pool]; hasNew = YES; known.isKnown = NO;
+            Stmt *pool = [Stmt make:PoolStmt name:@"" line:m.sig.line]; pool.body = m.body; m.body = [MutableArray array]; [m.body addObject:pool]; hasNew = YES; known.isKnown = NO; known.body = nil;
             if (told && !isRead) { [told.pooled addObject:[Target of:n.name sig:m.sig].key]; }
         }
     }
@@ -386,13 +396,15 @@
     if (hasNew) { grown = [Texts growing:p shapes:shapes first:first callers:callers told:told]; if (p.mistakes.count > 0) { return; } }
     Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; if (isRead) { for (String *k in told.fresh) { [sigs.fresh add:k]; } [Texts askFresh:p told:told]; } else { sigs.fresh = [Fresh in:p]; if (told) { for (String *k in sigs.fresh.methods.names) { [told.fresh addObject:k]; } } } MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
     Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
+    looked = 0;
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
+            FirstLook *known = first[looked]; looked += 1; MutableArray<Stmt *> *last = known.last; known.last = nil; known.body = nil;
             if (![touched method:m of:n.name]) { Method *same = [Method with:m.sig]; same.body = m.body; [bodies addObject:same]; continue; }
             @autoreleasepool {
                 Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
                 Sig *sig = [t signature];
-                if (p.mistakes.count == 0) { Method *new = [Method with:sig]; [t function:m.body out:new.body]; if (shapes.elem.length > 0) { [Texts joining:new]; } [bodies addObject:new]; }
+                if (p.mistakes.count == 0) { Method *new = [Method with:sig]; if (last) { new.body = last; } else { [t function:m.body out:new.body]; } if (shapes.elem.length > 0) { [Texts joining:new]; } [bodies addObject:new]; }
             }
             if (p.mistakes.count > 0) { return; }
         }

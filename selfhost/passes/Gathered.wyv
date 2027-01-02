@@ -140,7 +140,7 @@
     else if (was.parts.count > 0 || ![f isEqualToString:@"removeAllObjects"]) { return NO; }
     else { e = [Expr make:IntExpr number:0]; }
     Stmt *new = nil; String *two = @"";
-    if ([f isEqualToString:@"addObject:"] || [f isEqualToString:@"#put:"]) { new = [Stmt make:AssignStmt name:x line:line]; [new.exprs addObject:e]; [new.exprs addObject:[Expr make:BoolExpr number:1]]; }
+    if ([f isEqualToString:@"addObject:"] || [f isEqualToString:@"#put:"]) { new = [Stmt make:AssignStmt name:x line:line]; [new.exprs addObject:e]; Expr *in = [Expr make:BoolExpr number:1]; in.name = @"#in"; [new.exprs addObject:in]; }
     if ([f isEqualToString:@"removeObject:"]) { new = [Stmt doing:[[Expr call:x selector:@"removeObjectForKey:"] with:e] line:line]; }
     if ([f isEqualToString:@"removeAllObjects"]) { new = [Stmt doing:[Expr call:x selector:f] line:line]; }
     if ([f isEqualToString:@"addObjectsFromArray:"] || [f isEqualToString:@"#all:"]) { two = @"add:to:"; }
