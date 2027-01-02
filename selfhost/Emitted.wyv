@@ -17,6 +17,7 @@
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
 #import "Both.wyv"
+#import "Extremes.wyv"
 #import "Conditions.wyv"
 #import "Worded.wyv"
 #import "Waiting.wyv"
@@ -142,6 +143,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// For WebAssembly: a loop asks sooner whether its pool is to close, as `turning:` in `Assembled` says
 @property BOOL isNear;
 @property BOOL isLoose;
+/// Is it of a program? Then nobody outside sees its functions: see `Section`.
+@property BOOL isInside;
 /// Is it an Arm with Linux, as in a server? Strings are ordered in another way there: see `order_arm.ll`
 @property BOOL isServer;
 /// Has it a matrix unit?
@@ -1089,6 +1092,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if ([v.name isEqualToString:@"#mostly"]) { return @", !prof !{!\"branch_weights\", i32 2000, i32 1}"; }
         if ([v.name isEqualToString:@"#seldom"]) { return @", !prof !{!\"branch_weights\", i32 1, i32 2000}"; }
     }
+    // without a jump each round waits for the last: four steps for a `double`, and one for an `int`, which an Arm does not feel and an x86 does
+    if (c.kind == IfCode && [Extremes isFound:v] && (self.isX86 || v.type == DoubleNumber || v.type == FloatNumber)) { return @", !prof !{!\"branch_weights\", i32 1, i32 2000}"; }
     // `c ? a : b`, or an `if` that goes on either way. In these it is where two strings differ, or depends on the number: half of the time one and half
     // of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
     BOOL isEven = [self.f.interface isEqualToString:@"Wyve$Math"] || [self.f.symbol isEqualToString:@"Wyve$String__orderShort_"] || [self.f.symbol isEqualToString:@"Wyve$String__orderBefore_"];
@@ -1178,6 +1183,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag];
             [self line:[String stringWithFormat:@"%%.a%@ = load i64, ptr %@", tag, [Spelled word:c.name]]];
             [self line:[String stringWithFormat:@"%%.b%@ = load i64, ptr %@", tag, [Spelled word:c.of]]];
+            // where its name is seen outside, C may call it, and then how much there is in an array is asked once instead of believed. (Asked everywhere it took
+            // small methods that put something into an array, or take it out, up to 2.7 times as long in a loop.)
+            if ([c.of hasPrefix:@".room."] && !self.isInside && ![Bare isPrelude:self.f.interface] && !self.f.isHere) {
+                String *bad = [@"%.o" stringByAppendingString:tag];
+                [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %%.a%@, %%.b%@", bad, tag, tag]]; [self guard:bad tag:tag]; break;
+            }
             [self line:[String stringWithFormat:@"%%.c%@ = icmp ule i64 %%.a%@, %%.b%@", tag, tag, tag]];
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;

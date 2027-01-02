@@ -1,0 +1,124 @@
+# `async` behind the declaration and the body of a method, as in Swift
+== run 0 a.wyv
+@interface User : Struct
+@property int id;
+@end
+@interface Network
++ (User)userFor:(int)number async;
++ (void)save:(User)user to:(int)n async;
++ (void)rest async;
+/// A label may still be called so
++ (int)run:(int)a async:(BOOL)later;
+@end
+@implementation Network
++ (User)userFor:(int)number async { await [Async sleepForTimeInterval:0.001 * (double)number]; return (User){number}; }
++ (void)save:(User)user to:(int)n async
+{
+    await [Network rest]; Log(@"%d to %d", user.id, n);
+}
++ (void)rest async { await [Async sleepForTimeInterval:0.0]; }
++ (int)run:(int)a async:(BOOL)later { return later ? a : 0; }
+@end
+@interface Store : Object
+@property int sum;
+- (int)load:(int)k async;
+- (int)all async;
+@end
+@implementation Store
+- (int)load:(int)k async { await [Async sleepForTimeInterval:0.0]; self.sum += k; return self.sum; }
+- (int)all async { int s = 0; for (int i = 0; i < 3; i++) { s += await [self load:i]; } return s; }
+@end
+@interface Store (More)
+- (int)twice:(int)k async;
+@end
+@implementation Store (More)
+- (int)twice:(int)k async { return 2 * await [self load:k]; }
+@end
+int main(void)
+{
+    auto a = [Network userFor:2]; auto b = [Network userFor:1]; Log(@"%d %d", (await a).id, (await b).id);
+    await [Network save:(User){7} to:3]; Log(@"%d", [Network run:5 async:YES]);
+    Store *s = [[Store alloc] init]; Log(@"%d", await [s all]); Log(@"%d", await [s twice:4]);
+    return 0;
+}
+-- gives
+2 1
+7 to 3
+5
+4
+14
+== check 1 a.wyv
+@interface T
++ (int)f:(int)n async;
+@end
+@implementation T
++ (int)f:(int)n { return n; }
+@end
+int main(void) { return await [T f:0]; }
+-- gives
+error: `+ f:` is `async` in the `@interface`: write that here, too, before the `{`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface T
++ (int)f:(int)n;
+@end
+@implementation T
++ (int)f:(int)n async { return n; }
+@end
+int main(void) { return [T f:0]; }
+-- gives
+error: `+ f:` has `async` here, and not in the `@interface`: write it there, too, before the `;`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface T
++ (int)g;
+@end
+@implementation T
++ (int)g { return 1; }
++ (int)f:(int)n async { return n; }
+@end
+int main(void) { return [T g]; }
+-- gives
+error: `+ f:` has `async` here, and not in the `@interface`: write it there, too, before the `;`
+  --> @/a.wyv:6
+== check 1 a.wyv
+@interface S : Object
+- (int)f async;
+@end
+@implementation S
+- (int)f { return 1; }
+@end
+int main(void) { S *s = [[S alloc] init]; return await [s f]; }
+-- gives
+error: `- f` is `async` in the `@interface`: write that here, too, before the `{`
+  --> @/a.wyv:5
+== check 1 a.wyv
+@interface T
+@async
++ (int)f:(int)n async;
+@end
+@implementation T
++ (int)f:(int)n async { return n; }
+@end
+int main(void) { return await [T f:0]; }
+-- gives
+error: `@async` and `async` say the same: leave out the line with `@async`
+  --> @/a.wyv:3
+== check 3 a.wyv
+@protocol P
+- (int)f async;
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: an `async` method in a protocol is not implemented yet
+  --> @/a.wyv:2
+== check 1 a.wyv
+int main(void) { int async = 3; return async; }
+-- gives
+error: `async` is reserved; expected a variable name
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) async { return 0; }
+-- gives
+error: expected `{`, found `async`
+  --> @/a.wyv:1

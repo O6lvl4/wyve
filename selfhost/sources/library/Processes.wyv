@@ -1,0 +1,32 @@
+// Another program for tasks: it runs beside this one, and the other tasks go on meanwhile.
+/// How it ended, and all that it printed
+@interface ProcessOutput : Struct
+@property int status;
+@property String *output;
+@property String *errors;
+@end
+@interface Wyve$Processes
+@async
++ (Result<ProcessOutput> *)run:(String *)path arguments:(Array<String *> *)arguments;
++ (UInteger)number:(String *)s at:(UInteger)at;
+@end
+@implementation Wyve$Processes
++ (UInteger)number:(String *)s at:(UInteger)at { UInteger n = 0; for (UInteger i = 8; i > 0; i--) { n = n * 256 + (UInteger)s[at + i - 1]; } return n; }
++ (Result<ProcessOutput> *)run:(String *)path arguments:(Array<String *> *)arguments
+{
+    MutableArray<Byte> *all = [MutableArray array]; BOOL fits = YES;
+    for (UInteger i = 0; i < path.length; i++) { if (path[i] == 0) { fits = NO; } }
+    for (String *a in arguments) {
+        // for the other program a zero would be its end, and what follows another argument
+        for (UInteger i = 0; i < a.length; i++) { if (a[i] == 0) { fits = NO; } [all addObject:a[i]]; }
+        [all addObject:0];
+    }
+    if (!fits) { return [Result error:NotValid]; }
+    String *got = await [Async runOf:path text:[String stringWithBytes:all length:all.count]];
+    if (got[0] == 2) { return [Result error:NotFound]; }
+    if (got[0] != 0) { return [Result error:NotReadable]; }
+    UInteger printed = [Wyve$Processes number:got at:9];
+    ProcessOutput p = {.status = (int)[Wyve$Processes number:got at:1], .output = [got substringFrom:17 length:printed], .errors = [got substringFromIndex:17 + printed]};
+    return [Result value:p];
+}
+@end

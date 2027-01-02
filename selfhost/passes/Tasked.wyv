@@ -19,6 +19,7 @@
 @property (strong) MutableArray<Four> *tasks;
 @property (strong) MutableArray<Four> *others;
 + (void)run:(Flat *)p;
++ (void)agree:(Flat *)p declared:(Array<Named *> *)all;
 - (BOOL)isObject:(String *)type;
 + (BOOL)has:(Array<Four> *)all type:(String *)type selector:(String *)selector;
 - (void)declared:(Array<Stmt *> *)body name:(String *)x into:(MutableArray<String *> *)out;
@@ -137,16 +138,34 @@
     }
     for (Method *t in tasks) { [i.methods addObject:t]; }
 }
+/// As in Swift, `async` stands at the declaration and at the body, or at neither of them.
++ (void)agree:(Flat *)p declared:(Array<Named *> *)all
+{
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Sig *s = m.sig; Sig *d = nil;
+            for (Named *n in all) { if (![n.name isEqualToString:i.name]) { continue; } for (Sig *o in n.sigs) { if (o.isMethod == s.isMethod && [o.selector isEqualToString:s.selector]) { d = o; } } }
+            String *shown = [(s.isMethod ? @"- " : @"+ ") stringByAppendingString:s.selector];
+            if (s.isAsync) {
+                BOOL says = NO; if (d) { Contracts *c = d.contracts; says = c.isTask; }
+                if (!says) { [p wrong:[String stringWithFormat:@"`%@` has `async` here, and not in the `@interface`: write it there, too, before the `;`", shown] line:s.line]; return; }
+            } else if (d) {
+                if (d.isAsync) { [p wrong:[String stringWithFormat:@"`%@` is `async` in the `@interface`: write that here, too, before the `{`", shown] line:s.line]; return; }
+            }
+        }
+    }
+}
 + (void)run:(Flat *)p
 {
     Tasked *t = [[Tasked alloc] init]; t.program = p; MutableArray<Named *> *all = [MutableArray array];
     for (Named *i in p.interfaces) { [all addObject:i]; }
     for (Named *i in p.extensions) { [all addObject:i]; }
+    [Tasked agree:p declared:all]; if (p.mistakes.count > 0) { return; }
     for (Named *i in all) {
         for (Sig *s in i.sigs) {
             if (!s.isMethod) { continue; }
             if (!s.contracts.isTask) { [t.others addObject:(Four){.a = i.name, .b = s.selector}]; continue; }
-            if (![t isObject:i.name]) { [p unsupported:[String stringWithFormat:@"`@async` over a method with `-` of a struct, as `- %@`,", s.selector] line:s.line]; return; }
+            if (![t isObject:i.name]) { [p unsupported:[String stringWithFormat:@"an `async` method with `-` of a struct, as `- %@`,", s.selector] line:s.line]; return; }
             [t.tasks addObject:(Four){.a = i.name, .b = s.selector}];
         }
     }
