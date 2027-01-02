@@ -467,6 +467,7 @@
     }
     if (![Fit isCall:e]) { return NO; }
     UInteger from = e.kind == SendExpr ? 1 : 0;
+    if ([Ways isCut:e.selector]) { return [self cut:e as:x into:out]; }
     if (e.parts.count != from + 2) { return NO; }
     Expr *a = e.parts[from]; Expr *n = e.parts[from + 1];
     if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$String"] && [e.selector isEqualToString:@"stringWithBytes:length:"]) {
@@ -497,6 +498,36 @@
     if (v.start != nil) { at = [Expr make:Add of:v.start and:a]; }
     [out addObject:[Given size:start to:[self value:at as:UInt64Number]]];
     [self namePart:x in:v.bytes moved:YES];
+    return YES;
+}
+/// What `Wyve$prefix:` and the others in `library/Bytes.wyv` say, as a name for a part. What is cut has a name, or gets one first.
+- (BOOL)cut:(Expr *)e as:(String *)x into:(MutableArray<Code *> *)out
+{
+    if (e.kind != CallExpr) { return NO; }
+    Stretch *v = [self.seen string:e.name];
+    if (v == nil) { return NO; }
+    String *length = [x stringByAppendingString:@".length"]; String *own = [x stringByAppendingString:@"."]; Expr *at = v.start;
+    if (e.parts.count == 0) {
+        // whether it is a string is asked of its two ends; the answer is how long it is
+        [self work:[Expr call:e.name selector:@"Wyve$whole"] as:UInt64Number in:length temp:own into:out];
+    } else {
+        // more than there is gives what there is
+        String *many = [x stringByAppendingString:@".many"]; String *cut = [x stringByAppendingString:@".cut"];
+        [self work:e.parts[0] as:UInt64Number in:many temp:own into:out];
+        if ([self stops]) { return YES; }
+        [self.seen declare:many type:UInt64Number free:NO];
+        Expr *least = [[[Expr make:CondExpr of:[Expr make:Less of:[Ways variable:many] and:v.length]] with:[Ways variable:many]] with:v.length];
+        [self work:least as:UInt64Number in:cut temp:own into:out];
+        if ([self stops]) { return YES; }
+        [self.seen declare:cut type:UInt64Number free:NO];
+        BOOL drops = [e.selector hasPrefix:@"Wyve$drop"]; Expr *rest = [Expr make:Sub of:v.length and:[Ways variable:cut]]; Expr *before = nil;
+        if ([e.selector isEqualToString:@"Wyve$dropFirst:"]) { before = [Ways variable:cut]; } else if ([e.selector isEqualToString:@"Wyve$suffix:"]) { before = rest; }
+        if (before) { at = at ? [Expr make:Add of:at and:before] : before; }
+        [out addObject:[Given size:length to:[self value:drops ? rest : [Ways variable:cut] as:UInt64Number]]];
+    }
+    if ([self stops]) { return YES; }
+    if (at) { [out addObject:[Given size:[x stringByAppendingString:@".start"] to:[self value:at as:UInt64Number]]]; }
+    [self namePart:x in:v.bytes moved:at != nil];
     return YES;
 }
 - (BOOL)wants:(Spelling)p of:(Expr *)e

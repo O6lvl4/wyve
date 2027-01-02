@@ -324,7 +324,7 @@ int main(void) {  return 0; }
 -- gives
 error: only an `async` method and `main` can start `+ f:`, as somebody has to wait for it: write `async` behind the declaration and the body of this one, too
   --> @/a.wyv:17
-== check 3 a.wyv
+== check 0 a.wyv
 @async
 + (Array<P> *)s:(int)n;
 + (int)plain:(int)n;
@@ -338,8 +338,7 @@ error: only an `async` method and `main` can start `+ f:`, as somebody has to wa
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: returning anything but a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers and strings from an `async` method, as `+ s:`,
-  --> @/a.wyv:12
+ok: 0 kernel(s), contracts verified; 11 function(s), checked as they run
 == check 3 a.wyv
 @async
 + (int)s:(int *)n;
@@ -354,7 +353,7 @@ unsupported: returning anything but a number, a string, an object, `Data`, an ar
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: passing `n` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+unsupported: passing `n` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async

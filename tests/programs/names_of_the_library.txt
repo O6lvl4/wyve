@@ -32,13 +32,12 @@ int main(void)
 @implementation Box
 @end
 @interface N
-@async
-+ (int)f:(int)b;
++ (int)f:(int)b async;
 + (int)waitFor:(Box *)b;
 @end
 @implementation N
 + (int)waitFor:(Box *)b { return b.k; }
-+ (int)f:(int)b { await [Async sleepForTimeInterval:0.001]; return b; }
++ (int)f:(int)b async { await [Async sleepForTimeInterval:0.001]; return b; }
 @end
 int main(void) { Box *b = [Box new]; b.k = 3; auto a = [N f:4]; Log(@"%d %d", await a, [N waitFor:b]); return 0; }
 -- gives

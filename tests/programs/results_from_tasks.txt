@@ -7,12 +7,11 @@
 @end
 
 @interface N
-@async
-+ (Result<Box *> *)read:(int)k;
++ (Result<Box *> *)read:(int)k async;
 + (int)over:(int)n;
 @end
 @implementation N
-+ (Result<Box *> *)read:(int)k
++ (Result<Box *> *)read:(int)k async
 {
     await [Async sleepForTimeInterval:0.0001]; Box *b = [[Box alloc] init];
     b.k = k;
@@ -50,12 +49,11 @@ int main(void)
 @implementation Box
 @end
 @interface N
-@async
-+ (Result<Box *> *)read:(int)k;
++ (Result<Box *> *)read:(int)k async;
 + (void)over;
 @end
 @implementation N
-+ (Result<Box *> *)read:(int)k { await [Async sleepForTimeInterval:0.0001]; if (k < 0) { return [Result error:NotFound]; } Box *b = [Box new]; b.k = k; return [Result value:b]; }
++ (Result<Box *> *)read:(int)k async { await [Async sleepForTimeInterval:0.0001]; if (k < 0) { return [Result error:NotFound]; } Box *b = [Box new]; b.k = k; return [Result value:b]; }
 + (void)over { for (int i = 0; i < 50; i++) { Box *x = [Box new]; x.k = -7; } }
 @end
 int main(void)

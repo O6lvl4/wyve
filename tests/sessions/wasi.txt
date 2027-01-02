@@ -123,6 +123,127 @@ int main(void)
 }
 $ . ./f.sh; make b.wyv && there
 3 99999 77777 300000
+>> c.wyv
+// a text that was large from the beginning goes too, and objects get its place: JSON as text, and read again
+int main(void)
+{
+    JSON *all = [JSON array]; for (int i = 0; i < 50000; i++) { JSON *one = [JSON object]; [one setInteger:i forKey:@"id"]; [one setString:[String stringWithFormat:@"the name of %d, which is not short", i] forKey:@"name"]; [all addValue:one]; }
+    String *text = [all JSONString]; Result<JSON *> *back = [JSON JSONWithString:text]; if (!back.ok) { return 1; }
+    Integer sum = 0;
+    for (UInteger i = 0; i < back.value.count; i++) { Result<JSON *> *r = [back.value valueAtIndex:i]; if (r.ok) { sum += [[r.value integerForKey:@"id"] valueOr:0]; } }
+    Log(@"%zd %zu", sum, text.length);
+    return 0;
+}
+$ . ./f.sh; make c.wyv && node --no-warnings memory.js 11
+1249975000 2977781
+no more
+>> d.wyv
+// each of these has another name still when something else of its length is made
+@interface Big
++ (String *)text:(UInteger)n with:(Byte)c;
++ (String *)same:(String *)s;
++ (String *)front:(String *)s;
++ (String *)either:(String *)a or:(String *)b first:(BOOL)first;
++ (UInteger)fill:(UInteger)n;
+@end
+@interface Keep : Object
+@property (copy) String *text;
+@end
+@implementation Keep
+@end
+@implementation Big
++ (String *)text:(UInteger)n with:(Byte)c { MutableArray<Byte> *b = [MutableArray arrayWithCapacity:n]; for (UInteger i = 0; i < n; i++) { [b addObject:c]; } return [String stringWithBytes:b length:n]; }
++ (String *)same:(String *)s { return s; }
++ (String *)front:(String *)s { return [s substringWithRange:MakeRange(0, 40000)]; }
++ (String *)either:(String *)a or:(String *)b first:(BOOL)first { return first ? a : b; }
++ (UInteger)fill:(UInteger)n { String *x = [Big text:n with:'z']; UInteger k = 0; for (UInteger i = 0; i < n; i += 997) { if (x[i] == 'z') { k += 1; } } return k; }
+@end
+
+int main(void)
+{
+    String *a = [Big text:100000 with:'a']; String *s = [Big same:a];
+    UInteger f1 = [Big fill:120000]; Log(@"%zu %c %c", f1, s[0], s[99999]);
+    String *b = [Big text:90000 with:'b']; String *front = [Big front:b];
+    UInteger f2 = [Big fill:95000]; Log(@"%zu %c %c %zu", f2, front[0], front[39999], front.length);
+    String *c = [Big text:80000 with:'c']; String *d = [Big text:80000 with:'d']; String *e = [Big either:c or:d first:NO];
+    UInteger f3 = [Big fill:85000]; Log(@"%zu %c %c", f3, e[0], e[79999]);
+    Keep *k = [[Keep alloc] init]; String *g = [Big text:70000 with:'g']; k.text = g;
+    UInteger f4 = [Big fill:75000]; Log(@"%zu %c %zu", f4, k.text[69999], k.text.length);
+    String *h = [Big text:60000 with:'h'];
+    for (UInteger i = 0; i < 3; i++) { UInteger f = [Big fill:65000]; Log(@"%zu %c", f, h[i * 20000]); if (i == 1) { h = [Big text:61000 with:'i']; } }
+    Array<String *> *parts = [[Big text:50000 with:'p'] componentsSeparatedByString:@","]; UInteger f5 = [Big fill:55000]; Log(@"%zu %zu %c", f5, parts.count, parts[0][49999]);
+    return 0;
+}
+$ . ./f.sh; make d.wyv && there
+121 a a
+96 b b 40000
+86 d d
+76 g 70000
+66 h
+66 h
+66 i
+56 1 p
+== wasi: a list of strings gets longer where it is, a loop gives back soon, and objects take little
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> memory.js
+// how much memory it has at the end: more than `most` MB?
+const { WASI } = require("wasi"), fs = require("fs"); const w = new WASI({ version: "preview1", args: ["p"], returnOnExit: true });
+WebAssembly.instantiate(fs.readFileSync("p.wasm"), w.getImportObject()).then(m => { w.start(m.instance); console.log(m.instance.exports.memory.buffer.byteLength > process.argv[2] * 1048576 ? "more" : "no more"); });
+>> a.wyv
+int main(void)
+{
+    MutableArray<String *> *lines = [MutableArray array]; UInteger sum = 0;
+    for (int i = 0; i < 60000; i++) { [lines addObject:[String stringWithFormat:@"line %d;%d", i % 1000, i % 7]]; }
+    // what is made in each round goes soon, and that a part of `p` goes to a call says nothing about `lines`
+    for (String *line in lines) { Array<String *> *p = [line componentsSeparatedByString:@";"]; sum += p[0].length + (UInteger)p[1].integerValue; }
+    Log(@"%zu %@", sum, lines[59999]);
+    return 0;
+}
+$ . ./f.sh; make a.wyv && node --no-warnings memory.js 5
+653394 line 999;2
+no more
+>> b.wyv
+// strings that are a part of what gets longer, in a round that makes it anew and in the next one
+int main(void)
+{
+    UInteger sum = 0; String *kept = @"none";
+    for (int i = 0; i < 300; i++) {
+        MutableArray<String *> *p = [[[String stringWithFormat:@"%d;%d;%d", i, i * 7, i * i] componentsSeparatedByString:@";"] mutableCopy]; String *head = p[0]; String *was = kept;
+        for (int k = 0; k < 9000; k += 1 + i * 40) { [p addObject:[String stringWithFormat:@"%d-%d", k, i]]; }
+        if (head.integerValue != i) { Log(@"%d became %@", i, head); }
+        sum += p.count + was.length + head.length; kept = p[p.count - 1];
+    }
+    Log(@"%zu %@", sum, kept);
+    return 0;
+}
+$ . ./f.sh; make b.wyv && there
+14298 0-299
+>> c.wyv
+// two objects do not need a megabyte
+@interface One : Object
+@property int n;
+@property (strong) One *next;
+@end
+@implementation One
+@end
+int main(void)
+{
+    One *a = [[One alloc] init]; a.n = 3; a.next = [[One alloc] init]; a.next.n = 4;
+    Log(@"%d", a.n + a.next.n);
+    return 0;
+}
+$ . ./f.sh; make c.wyv && node --no-warnings memory.js 1.7
+7
+no more
 == wasi: an array of `UInteger` has 4 bytes for each there, and one of `UInt64` has 8 (#1143)
 >> run.js
 const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);

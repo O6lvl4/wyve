@@ -16,18 +16,20 @@
 
 @interface LastUses
 + (void)run:(Linked *)l;
-+ (void)look:(Fun *)f in:(Linked *)l tasks:(NameTable *)tasks;
++ (void)look:(Fun *)f in:(Linked *)l tasks:(NameTable *)tasks makers:(NameTable *)makers;
 /// All names of arrays in `c`, and in what is inside of it. Those of variables may be among them
 + (void)names:(Code *)c into:(MutableSet<String *> *)out;
 + (void)of:(Val *)v into:(MutableSet<String *> *)out;
-/// Does `c` take memory, so that it is worth something to have more of it?
-+ (BOOL)takes:(Code *)c;
+/// Does `c` take memory, so that it is worth something to have more of it? An object does as well: a call does if what it calls is in `makers`.
++ (BOOL)takes:(Code *)c makers:(NameTable *)makers;
+/// The functions that take memory, or call one that does
++ (NameTable *)makersIn:(Linked *)l;
 @end
 
 @implementation LastUses
 + (void)run:(Linked *)l
 {
-    NameTable *tasks = [[NameTable alloc] init]; for (Callable *c in l.all) { if (c.made) { if (c.made.isTask || c.made.accel != 0 || c.made.viaC) { continue; } [LastUses look:c.made in:l tasks:tasks]; } }
+    NameTable *tasks = [[NameTable alloc] init]; NameTable *makers = [LastUses makersIn:l]; for (Callable *c in l.all) { if (c.made) { if (c.made.isTask || c.made.accel != 0 || c.made.viaC) { continue; } [LastUses look:c.made in:l tasks:tasks makers:makers]; } }
 }
 + (void)of:(Val *)v into:(MutableSet<String *> *)out { if (v.name.length > 0) { [out addObject:v.name]; } for (Val *p in v.parts) { [LastUses of:p into:out]; } }
 + (void)names:(Code *)c into:(MutableSet<String *> *)out
@@ -41,15 +43,30 @@
     }
     for (Code *s in c.body) { [LastUses names:s into:out]; } for (Code *s in c.otherwise) { [LastUses names:s into:out]; }
 }
-+ (BOOL)takes:(Code *)c
++ (BOOL)takes:(Code *)c makers:(NameTable *)makers
 {
-    if (c.kind == AllocCode || c.kind == GrowCode || c.kind == JoinCode) { return YES; } if (c.kind == CallCode) { return c.call.hasArray || c.call.takes.count > 0; }
-    for (Code *s in c.body) { if ([LastUses takes:s]) { return YES; } } for (Code *s in c.otherwise) { if ([LastUses takes:s]) { return YES; } } return NO;
+    if (c.kind == AllocCode || c.kind == GrowCode || c.kind == JoinCode) { return YES; }
+    if (c.kind == CallCode) { return c.call.hasArray || c.call.takes.count > 0 || [makers of:c.call.symbol] > 0; }
+    for (Code *s in c.body) { if ([LastUses takes:s makers:makers]) { return YES; } } for (Code *s in c.otherwise) { if ([LastUses takes:s makers:makers]) { return YES; } } return NO;
 }
-+ (void)look:(Fun *)f in:(Linked *)l tasks:(NameTable *)tasks
++ (NameTable *)makersIn:(Linked *)l
+{
+    // new objects, and lists in them that get longer
+    NameTable *makers = [[NameTable alloc] init]; for (Callable *c in l.all) { if ([c.symbol hasPrefix:@"Wyve$Heap_make"] || [c.symbol hasPrefix:@"Wyve$Heap_grow"]) { [makers set:c.symbol to:1]; } }
+    BOOL more = YES;
+    while (more) {
+        more = NO;
+        for (Callable *c in l.all) {
+            if (!c.made || [makers of:c.symbol] > 0) { continue; }
+            for (Code *s in c.made.body) { if ([LastUses takes:s makers:makers]) { [makers set:c.symbol to:1]; more = YES; break; } }
+        }
+    }
+    return makers;
+}
++ (void)look:(Fun *)f in:(Linked *)l tasks:(NameTable *)tasks makers:(NameTable *)makers
 {
     // after the last one that takes memory there is no use in it
-    UInteger end = f.body.count; while (end > 0) { if ([LastUses takes:f.body[end - 1]]) { break; } end -= 1; } if (end < 2) { return; }
+    UInteger end = f.body.count; while (end > 0) { if ([LastUses takes:f.body[end - 1] makers:makers]) { break; } end -= 1; } if (end < 2) { return; }
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each]; Homes *homes = [Homes of:f]; MutableSet<String *> *mine = [MutableSet set]; MutableSet<String *> *not = [MutableSet set];
     for (Code *c in each) {
         if (c.kind == AllocCode) { [mine addObject:[homes base:c.name]]; } if (c.kind == BytesCode) { [not addObject:[homes base:c.name]]; } if (c.kind != CallCode) { continue; }

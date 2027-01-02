@@ -6,47 +6,41 @@
 @end
 
 @interface Net
-@async
-+ (String *)get:(String *)path after:(double)seconds;
-@async
-+ (Page)pageFor:(int)n;
-@async
-+ (int)lengthOf:(String *)text;
-@async
-+ (String *)nested:(int)n;
-@async
-+ (String *)lines:(int)n;
-@async
-+ (int)stopped:(int)n;
++ (String *)get:(String *)path after:(double)seconds async;
++ (Page)pageFor:(int)n async;
++ (int)lengthOf:(String *)text async;
++ (String *)nested:(int)n async;
++ (String *)lines:(int)n async;
++ (int)stopped:(int)n async;
 @end
 
 @implementation Net
-+ (String *)get:(String *)path after:(double)seconds
++ (String *)get:(String *)path after:(double)seconds async
 {
     String *whole = [String stringWithFormat:@"<%@>", path];
     await [Async sleepForTimeInterval:seconds];
     return [whole stringByAppendingString:path];
 }
-+ (Page)pageFor:(int)n
++ (Page)pageFor:(int)n async
 {
     auto title = [Net get:[String stringWithFormat:@"title %d", n] after:0.003];
     auto text = [Net get:@"text" after:0.001];
     return (Page){n, await title, await text};
 }
-+ (int)lengthOf:(String *)text
++ (int)lengthOf:(String *)text async
 {
     await [Async sleepForTimeInterval:0.002];
     return (int)text.length;
 }
 // calls itself: more than is written in place
-+ (String *)nested:(int)n
++ (String *)nested:(int)n async
 {
     if (n == 0) { await [Async sleepForTimeInterval:0.0]; return @"."; }
     String *inner = await [Net nested:n - 1];
     return [String stringWithFormat:@"%d%@", n, inner];
 }
 // more than fits the first piece of its memory, in a pool that opens and closes while it waits
-+ (String *)lines:(int)n
++ (String *)lines:(int)n async
 {
     String *all = @"";
     for (int i = 0; i < n; i++) {
@@ -58,7 +52,7 @@
     }
     return all;
 }
-+ (int)stopped:(int)n
++ (int)stopped:(int)n async
 {
     auto slow = [Net get:@"never" after:1000.0];
     if (n > 0) { return n; }
