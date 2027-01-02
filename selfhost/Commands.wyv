@@ -171,7 +171,7 @@
 }
 + (int)startWith:(Array<String *> *)all
 {
-    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.9.4"); return 0; } }
+    if (all.count == 2) { if ([all[1] isEqualToString:@"--version"]) { Log(@"wyvec 0.9.5"); return 0; } }
     if (all.count == 2) { if ([all[1] isEqualToString:@"fetch"]) { return [Shelf fetch]; } }
     if (all.count > 2) { if ([all[1] isEqualToString:@"bind"]) { return [Commands bind:all]; } }
     if (all.count == 3 || all.count == 4) { if ([all[1] isEqualToString:@"add"]) { return [Shelf add:all[2] version:all.count == 4 ? all[3] : @""]; } }
