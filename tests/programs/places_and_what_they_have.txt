@@ -1195,8 +1195,8 @@ typedef struct { int k; } B;
 int main(void)
 {
     MutableArray<Q> *qs = [MutableArray array]; Q q = [Q new]; q.bs = [MutableArray array]; [q.bs addObject:(B){.k = 7}]; [qs addObject:q];
-    Array<B> *l = qs[0].bs; R r = [R new]; r.qs = [qs mutableCopy]; Array<B> *a = r.qs[0].bs; Array<B> *c = r.qs[qs.count - 1].bs;
-    Log(@"%d %d %d %d %d %d %d", l[0].k, [T of:qs], [T in:qs], 1, a[0].k, c[0].k, (int)l.count); return 0;
+    Array<B> *l = qs[0].bs; R r = [R new]; r.qs = [qs mutableCopy]; Array<B> *a = r.qs[0].bs; Array<B> *c = r.qs[qs.count - 1].bs; Array<Q> *z = r.qs; Array<B> *e = z[0].bs;
+    Log(@"%d %d %d %d %d %d %d", l[0].k, [T of:qs], [T in:qs], e[0].k, a[0].k, c[0].k, (int)l.count); return 0;
 }
 -- gives
-7 7 14 1 7 7 1
+7 7 14 7 7 7 1
