@@ -36,16 +36,53 @@
 - (instancetype)init { self.changing = [MutableArray array]; self.fresh = [MutableArray array]; self.rounds = [MutableArray array]; return self; }
 @end
 
+/// For one time that `without_heap` goes over the program
+@interface ToldObjects : Object
+/// Does anybody ask for a place, or put something in order? Then the types get methods for that
+@property BOOL asksPlaces;
+@property BOOL asksOrders;
+@property BOOL asksAnyPlaces;
+@property BOOL counts;
+@property BOOL isAtOnce;
+@property BOOL isParallel;
+/// The methods in which a pool may end, by what each comes to it, and those whose type is plain to see
+@property (strong) MutableArray<String *> *drains;
+@property (strong) MutableArray<String *> *drainsBy;
+@property (strong) MutableArray<String *> *known;
+/// The methods that write to `self`
+@property (strong) MutableArray<NamePair> *changing;
+@property BOOL anyChanges;
+/// What may change an array of an object, or a string of one
+@property (strong) MutableArray<String *> *noisy;
+@property (strong) MutableArray<String *> *noisyTexts;
+/// The methods that see an array where it is: whose, which, whether it has a `self`, and as what it takes it
+@property (strong) MutableArray<NamePair> *seers;
+- (instancetype)init;
+@end
+@implementation ToldObjects
+- (instancetype)init
+{
+    self.drains = [MutableArray array]; self.drainsBy = [MutableArray array]; self.known = [MutableArray array]; self.changing = [MutableArray array]; self.noisy = [MutableArray array]; self.noisyTexts = [MutableArray array]; self.seers = [MutableArray array];
+    return self;
+}
+@end
+
 @interface Told : Object
 /// Is it read, and not written?
 @property BOOL isRead;
 @property (strong) MutableArray<ToldTexts *> *texts;
+@property (strong) MutableArray<ToldObjects *> *objects;
+@property UInteger atObjects;
 @property UInteger at;
+/// The methods whose body was read for another one. If one of them changes, all has to be done again: what the other one is told may be that it is wrong
+@property (strong) MutableArray<String *> *bodies;
+- (void)reads:(String *)key;
 /// What each method said, as it came. Who reads compares that with what the same method said when this was written: see `says:`
 @property (strong) MutableArray<NamePair> *said;
 - (instancetype)init;
 /// The next one, which is a new one where this is written
 - (ToldTexts *)next;
+- (ToldObjects *)nextObjects;
 - (void)method:(String *)key says:(String *)what;
 /// All that the method said, in its order
 - (String *)saidBy:(String *)key;
@@ -53,11 +90,17 @@
 - (Told *)toRead;
 @end
 @implementation Told
-- (instancetype)init { self.texts = [MutableArray array]; self.said = [MutableArray array]; return self; }
+- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; return self; }
+- (void)reads:(String *)key { if (![self.bodies containsObject:key]) { [self.bodies addObject:key]; } }
 - (ToldTexts *)next
 {
     if (!self.isRead) { ToldTexts *new = [[ToldTexts alloc] init]; [self.texts addObject:new]; return new; }
     ToldTexts *t = self.texts[self.at]; self.at += 1; t.at = 0; return t;
+}
+- (ToldObjects *)nextObjects
+{
+    if (!self.isRead) { ToldObjects *new = [[ToldObjects alloc] init]; [self.objects addObject:new]; return new; }
+    ToldObjects *t = self.objects[self.atObjects]; self.atObjects += 1; return t;
 }
 - (void)method:(String *)key says:(String *)what { [self.said addObject:(NamePair){.first = key, .second = what}]; }
 - (String *)saidBy:(String *)key
@@ -66,5 +109,5 @@
     for (NamePair s in self.said) { if ([s.first isEqualToString:key]) { [all appendString:s.second]; [all appendString:@"\n"]; } }
     return [all copy];
 }
-- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; return t; }
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; return t; }
 @end

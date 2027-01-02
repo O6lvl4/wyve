@@ -18,6 +18,7 @@
 #import "../Blocks.wyv"
 #import "../Changing.wyv"
 #import "../Seeing.wyv"
+#import "../Told.wyv"
 #import "../Shapes.wyv"
 #import "../Format.wyv"
 
@@ -305,6 +306,9 @@
 /// How many of `wanted` are made
 @property UInteger versionsDone;
 @property (strong) Flat *program;
+/// What is written down for who goes over some methods alone, or read by that
+@property (strong) ToldObjects *told;
+@property BOOL isTold;
 @property (strong) MutableArray<Kind *> *kinds;
 /// All methods as they were before anything was changed
 @property (strong) MutableArray<Named *> *sigs;
@@ -526,6 +530,7 @@
 - (Expr *)change:(Expr *)e line:(UInteger)line;
 - (void)sender:(String *)selector first:(String *)first at:(HeldAt *)at sends:(Sig *)s line:(UInteger)line;
 - (void)settleSent;
+- (void)says:(String *)what;
 - (BOOL)declares:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)k around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)sets:(Stmt *)s name:(String *)tmp around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
 - (BOOL)assigns:(Stmt *)s around:(Array<Expr *> *)around out:(MutableArray<Stmt *> *)out;
@@ -1060,7 +1065,7 @@
     Sig *d = m.sig; self.of = d.isMethod && [self kind:name] ? name : @""; self.method = d; self.whose = name;
     self.isTask = d.contracts.isTask; self.isVersion = [d.selector containsString:@"$as_"];
     if (d.contracts.isCounted && !d.contracts.isHere && d.gift == StructGiven) { if ([self inResult:d.of].length > 0) { [self unsupported:@"an object in an `async` method" line:d.line]; return; } }
-    self.isTask = d.contracts.isCounted; self.turns = @"";
+    self.isTask = d.contracts.isCounted; self.turns = @""; self.holds = 0;
     [self forget:0];
     // what is asked for last comes first
     if (self.of.length > 0) { [self see:@"self" type:name]; } else if (d.isMethod) { [self see:@"#self" type:name]; }
@@ -2308,6 +2313,7 @@
     Wanting v = (Wanting){.of = of, .selector = selector, .isMethod = s.isMethod, .which = [which componentsJoinedByString:@"_"]}; BOOL there = NO;
     for (Wanting o in self.wanted) { if ([o.of isEqualToString:v.of] && [o.selector isEqualToString:v.selector] && o.isMethod == v.isMethod && [o.which isEqualToString:v.which]) { there = YES; } }
     if (!there) { [self.wanted addObject:v]; }
+    [self says:[String stringWithFormat:@"version %@ %@ %d %@", v.of, v.selector, v.isMethod, v.which]];
     return [Heap own:selector which:v.which];
 }
 /// The selector of a method for arrays of objects, those at `which`: `[Lexer read:s into:parser.tokens]`
@@ -3138,6 +3144,7 @@
 {
     Method *found = nil;
     for (Named *n in self.written) { if ([n.name isEqualToString:t]) { for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:s.selector]) { found = m; } } } }
+    if (self.program.told && found) { [self.program.told reads:[String stringWithFormat:@"%@ -%@", t, s.selector]]; }
     for (UInteger i = 0; i < s.params.count && i < all.count; i++) {
         Param *p = s.params[i]; BOOL could = NO; String *of = [self object:p.typeName];
         if ([p.typeName hasPrefix:@"^"]) {
@@ -3189,6 +3196,7 @@
     String *selector = [String stringWithFormat:@"%@:%@%@", first, at.index ? @"at:" : @"", s.params.count > 0 ? e.selector : @""];
     BOOL isThere = NO; for (Method *m in self.senders.methods) { if ([m.sig.selector isEqualToString:selector]) { isThere = YES; } }
     if (!isThere) { [self sender:selector first:first at:at sends:s line:line]; }
+    [self says:[@"sender " stringByAppendingString:selector]];
     Expr *new = [[Expr call:self.senders.name selector:selector] with:at.owner];
     if (at.index) {
         // a number of any type may be a subscript
@@ -3225,6 +3233,12 @@
     if ([self.drains has:[String stringWithFormat:@"%@ %@", at.type, s.selector]]) { [self.drains add:[String stringWithFormat:@"%@ %@", self.senders.name, selector] by:[String stringWithFormat:@"%@ %@", at.type, s.selector]]; }
 }
 /// These functions, and the versions of methods: each may ask for more of the others
+/// The method at hand says this for the others
+- (void)says:(String *)what
+{
+    Told *to = self.program.told; if (!to || !self.method) { return; }
+    [to method:[String stringWithFormat:@"%@ %@%@", self.whose, self.method.isMethod ? @"-" : @"+", self.method.selector] says:what];
+}
 - (void)settleSent
 {
     while (![self failed] && (self.waiting.count > 0 || self.versionsDone < self.wanted.count)) {
@@ -3909,6 +3923,7 @@
     while (self.versionsDone < self.wanted.count) {
         Wanting v = self.wanted[self.versionsDone]; self.versionsDone += 1; Method *found = nil; Flat *p = self.program; MutableArray<UInteger> *through = [MutableArray array];
         for (Named *n in written) { if ([n.name isEqualToString:v.of]) { for (Method *m in n.methods) { if (!found && m.sig.isMethod == v.isMethod && [m.sig.selector isEqualToString:v.selector]) { found = m; } } } }
+        if (p.told && found) { [p.told reads:[String stringWithFormat:@"%@ %@%@", v.of, v.isMethod ? @"-" : @"+", v.selector]]; }
         Sig *says = found ? found.sig : [self declared:v.of selector:v.selector isMethod:v.isMethod];
         if (says) { for (String *i in [v.which componentsSeparatedByString:@"_"]) { if ([Heap isPointer:says.params[(UInteger)i.intValue]]) { [through addObject:(UInteger)i.intValue]; } } }
         if (through.count > 0) {
@@ -3998,6 +4013,7 @@
     Flat *p = self.program; String *word = @"indexOfObject:"; BOOL asked = NO;
     if (![p interfaceNamed:@"Wyve$Result_UInteger"]) { return; }
     for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!asked && [Heap mentions:word in:m.body]) { asked = YES; } } }
+    if (self.isTold) { asked = self.told.asksPlaces; } else if (self.told) { self.told.asksPlaces = asked; }
     if (!asked) { return; }
     for (Named *c in p.heap) {
         BOOL held = NO; BOOL equal = NO; BOOL has = NO; Named *own = nil;
@@ -4040,6 +4056,7 @@
 {
     Flat *p = self.program; BOOL asked = NO; MutableArray<String *> *every = [MutableArray array];
     for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!asked && ([Heap mentions:@"sortUsingComparator:" in:m.body] || [Heap mentions:@"sortedArrayUsingComparator:" in:m.body])) { asked = YES; } } }
+    if (self.isTold) { asked = self.told.asksOrders; } else if (self.told) { self.told.asksOrders = asked; }
     if (!asked) { return; }
     for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (of.length > 0 && ![Rows isKeyed:r.a] && ![Rows hasValues:r.a] && ![every containsObject:of]) { [every addObject:of]; } }
     for (String *of in every) {
@@ -4085,6 +4102,7 @@
     for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (![Rows isKeyed:r.a] && [Things isAny:of] && ![every containsObject:of]) { [every addObject:of]; } }
     if (every.count == 0) { return; }
     if ([p interfaceNamed:@"Wyve$Result_UInteger"]) { for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!places && [Heap mentions:@"indexOfObject:" in:m.body]) { places = YES; } } } }
+    if (self.isTold) { places = self.told.asksAnyPlaces; } else if (self.told) { self.told.asksAnyPlaces = places; }
     for (String *of in every) {
         String *protocol = [of substringFromIndex:4]; Named *own = nil; BOOL equal = NO; BOOL asks = [self asksEqual:protocol];
         for (Named *c in p.heap) {
@@ -4164,13 +4182,22 @@
     [self checkStructs];
     if ([self failed]) { return; }
     MutableArray<Named *> *written = [MutableArray array]; [self keepSigs:written];
-    [self findDrains];
-    self.changing = [Changing early:p];
+    if (self.isTold) {
+        ToldObjects *t = self.told; self.counts = t.counts; self.isAtOnce = t.isAtOnce; self.isParallel = t.isParallel;
+        for (UInteger i = 0; i < t.drains.count; i++) { [self.drains add:t.drains[i] by:t.drainsBy[i]]; } for (String *k in t.known) { [self.drains.known addObject:k]; }
+        self.changing = [[Changing alloc] init]; self.changing.program = p; self.changing.failed = t.anyChanges; for (NamePair c in t.changing) { [self.changing.found addObject:(Four){.a = c.first, .b = c.second}]; }
+    } else {
+        [self findDrains]; self.changing = [Changing early:p]; ToldObjects *t = self.told;
+        if (t) {
+            t.counts = self.counts; t.isAtOnce = self.isAtOnce; t.isParallel = self.isParallel; for (String *k in self.drains.all) { [t.drains addObject:k]; } for (String *k in self.drains.by) { [t.drainsBy addObject:k]; } for (String *k in self.drains.known) { [t.known addObject:k]; }
+            t.anyChanges = self.changing.failed; for (Four c in self.changing.found) { [t.changing addObject:(NamePair){.first = c.a, .second = c.b}]; }
+        }
+    }
     if (self.elements.count > 0) { [p.interfaces addObject:[Named called:@"sent$" line:1]]; [self.sigs addObject:[Named called:@"sent$" line:1]]; [written addObject:[Named called:@"sent$" line:1]]; }
     self.bySelector = nil;
     self.seeing = [Seeing of:p kinds:self.kinds elements:self.elements sigs:self.sigs]; for (Four f in self.changing.found) { [self.seeing.changers addObject:f.b]; } self.seeing.anyChanges = self.changing.failed;
-    if (!self.isParallel) { [self.seeing look:written]; }
-    if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; [self.reading look:written]; }
+    if (!self.isParallel) { if (self.isTold) { [self.seeing know:self.told.noisy seers:self.told.seers]; } else { [self.seeing look:written]; if (self.told) { [self.seeing tell:self.told.noisy seers:self.told.seers]; } } }
+    if (!self.isParallel) { self.reading = [Seeing texts:p kinds:self.kinds elements:self.elements sigs:self.sigs]; [self.reading.changers addObjectsFromArray:self.seeing.changers]; self.reading.anyChanges = self.seeing.anyChanges; if (self.isTold) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading know:self.told.noisyTexts seers:none]; } else { [self.reading look:written]; if (self.told) { MutableArray<NamePair> *none = [MutableArray array]; [self.reading tell:self.told.noisyTexts seers:none]; } } }
     self.written = written; self.senders = [Named called:@"sent$" line:1]; self.waiting = [MutableArray array]; self.versionsDone = 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [self settle:m of:n.name]; if ([self failed]) { return; } } }
     [p.implementations addObject:self.senders]; [self settleSent];
@@ -4289,6 +4316,7 @@
 + (void)run:(Flat *)p
 {
     Heap *h = [[Heap alloc] init]; h.program = p; h.turns = @""; h.kinds = [MutableArray array]; h.sigs = [MutableArray array]; h.drains = [Drains none]; h.elements = [MutableArray array]; h.structs = [MutableArray array]; h.accessed = [MutableArray array]; h.wanted = [MutableArray array]; h.env = [MutableArray array]; h.of = @"";
+    if (p.told) { h.told = [p.told nextObjects]; h.isTold = p.told.isRead; }
     [h work];
 }
 @end
