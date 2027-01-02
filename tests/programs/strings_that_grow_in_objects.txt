@@ -1,0 +1,252 @@
+# a `MutableString` as a property of an object
+== run 0 ms.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@property (strong) A *next;
+- (void)line:(String *)x;
+- (UInteger)size;
+@end
+@implementation A
+- (instancetype)init { self.s = [MutableString string]; return self; }
+- (void)line:(String *)x { [_s appendString:x]; [self.s appendFormat:@"%d\n", 5]; }
+- (UInteger)size { return self.s.length; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init]; [a line:@"é"]; [a line:@"b"]; Log(@"[%@] %zu", a.s, [a size]);
+    String *before = a.s; [a.s appendString:a.s]; Log(@"%zu %zu", before.length, a.s.length);
+    for (int i = 0; i < 40; i++) { [a.s appendFormat:@"%d,", i]; } Log(@"%zu %@", a.s.length, [a.s substringFromIndex:a.s.length - 6]);
+    [a.s setString:@"new"]; a.next = [[A alloc] init]; a.next.s = [a.s mutableCopy]; [a.next.s appendString:@"er"]; Log(@"%@ %@", a.s, a.next.s);
+    a.s = [MutableString stringWithString:@"x"]; [a.s appendString:[a.next.s substringToIndex:2]]; Log(@"%@ %d", a.s, [a.s isEqualToString:@"xne"]);
+    MutableString *own = [a.s mutableCopy]; [own appendString:@"!"]; Log(@"%@ %@", own, a.s); a.s = own; [own appendString:@"?"]; Log(@"%@ %@", own, a.s);
+    void (^f)(String *) = ^(String *x) { [a.s appendString:x]; }; f(@"1"); f(@"2"); Log(@"%@", a.s);
+    return 0;
+}
+-- gives
+[é5
+b5
+] 7
+7 14
+124 38,39,
+new newer
+xne 1
+xne! xne
+xne!? xne!
+xne!12
+== run 0 md.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (strong) MutableArray<String *> *all;
+- (UInteger)echo:(String *)x;
+- (String *)more;
+- (void)walk;
+@end
+@implementation A
+- (UInteger)echo:(String *)x { for (int i = 0; i < 50; i++) { [self.s appendString:@"abcdefgh"]; } UInteger n = 0; for (UInteger i = 0; i < x.length; i++) { n = (n * 31 + x[i]) % 1000003; } return n % 1000003; }
+- (String *)more { for (int i = 0; i < 50; i++) { [self.s appendString:@"zzzzzzzz"]; } return @"m"; }
+- (void)walk { UInteger n = 0; for (UInteger i = 0; i < self.s.length && i < 100; i++) { if (i % 10 == 0) { [self.s appendString:@"0123456789012345"]; } n = (n * 31 + self.s[i]) % 1000003; } Log(@"walk %zu", n % 1000003); }
+@end
+int main(void)
+{
+    A *a = [A new]; a.all = [MutableArray array];
+    for (int r = 0; r < 3; r++) {
+        a.s = [MutableString stringWithString:@"start of it"]; String *keep = [a.s copy];
+        UInteger one = [a echo:a.s]; a.s = [MutableString stringWithString:@"start of it"]; UInteger two = [a echo:keep]; Log(@"%zu %zu", one, two);
+        a.s = [MutableString stringWithString:@"start of it"]; Log(@"%@ %@ %zu", [a.s substringToIndex:5], [a more], a.s.length);
+        a.s = [MutableString stringWithString:@"start of it"]; String *both = [Joins join:a.s and:[a more]]; Log(@"%@", both);
+        a.s = [MutableString stringWithString:@"q"]; [a.s appendString:[a more]]; Log(@"%zu %c", a.s.length, a.s[a.s.length - 1]);
+        [a.all addObject:a.s]; [a.s appendString:@"tail"]; Log(@"%zu %zu", a.all.lastObject.length, a.s.length);
+        a.s = [MutableString stringWithString:@"start of it, and more of it here"]; [a walk]; [a.s appendString:[a.s substringFromIndex:a.s.length - 3]]; Log(@"%@", [a.s substringFromIndex:a.s.length - 6]);
+    }
+    return 0;
+}
+@interface Joins : Object
++ (String *)join:(String *)x and:(String *)y;
+@end
+@implementation Joins
++ (String *)join:(String *)x and:(String *)y { return [x stringByAppendingString:y]; }
+@end
+-- gives
+430494 430494
+start m 411
+start of itm
+402 m
+402 406
+walk 322046
+345345
+430494 430494
+start m 411
+start of itm
+402 m
+402 406
+walk 322046
+345345
+430494 430494
+start m 411
+start of itm
+402 m
+402 406
+walk 322046
+345345
+== run 0 x4.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; UInteger i = 2; [a.s insertString:@"q" atIndex:i + 1]; [a.s insertString:@"Q" atIndex:0];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+Qhelqlo p
+== run 0 x8.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; [a.s deleteCharactersInRange:MakeRange(1, 2)];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+hlo p
+== run 0 x9.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; [a.s replaceCharactersInRange:MakeRange(0, 1) withString:@"J"];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+Jello p
+== run 0 x12.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; [a.s insertString:@"q" atIndex:a.s.length];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+helloq p
+== run stops x11.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; [a.s insertString:@"q" atIndex:9];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+the program was stopped by one of its run-time checks
+== check 1 x1.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; [a.c appendString:@"x"];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+error: `c` of `A` is a `String *`, and that does not change: declare it as `MutableString *`, or give it another one
+  --> @/x1.wyv:12
+== check 1 x2.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@property (strong, readonly) MutableString *r;
+@end
+@implementation A
+@end
+@interface T : Object
++ (void)f:(MutableString *)x;
+@end
+@implementation T
++ (void)f:(MutableString *)x { [x appendString:@"."]; }
+@end
+int main(void)
+{
+    A *a = [A new]; MutableString *t = a.s;
+    Log(@"%zu", a.s.length); return 0;
+}
+-- gives
+error: `t` needs a string of its own: `= [MutableString string]`, or `= [s mutableCopy]`
+  --> @/x2.wyv:16
+== check 1 x7.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; a.s = @"lit";
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+error: `s` of `A` needs a string that can change: `[MutableString stringWithString:…]`, or `[s mutableCopy]`
+  --> @/x7.wyv:12
+== check 1 x10.wyv
+@interface A : Object
+@property (strong) MutableString *s;
+@property (copy) String *c;
+@end
+@implementation A
+@end
+@interface P : Struct
+@property String *c;
+@end
+int main(void)
+{
+    A *a = [A new]; P p = {@"p"}; a.s = [MutableString stringWithString:@"hello"]; [p.c appendString:@"x"];
+    Log(@"%@ %@", a.s, p.c); return 0;
+}
+-- gives
+error: `p.c` is no `MutableString *` of an object, so it does not change: give it another string
+  --> @/x10.wyv:12

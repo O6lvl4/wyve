@@ -1051,6 +1051,98 @@ trap:
   call void @llvm.trap()
   unreachable
 }
+; The room that a string of an object has if it is a `MutableString`: the next power of two, and 16 at least
+define linkonce_odr i64 @wyve_heap_room(i64 %n) nounwind alwaysinline {
+  %less = sub i64 %n, 1
+  %h1 = lshr i64 %less, 1
+  %x1 = or i64 %less, %h1
+  %h2 = lshr i64 %x1, 2
+  %x2 = or i64 %x1, %h2
+  %h4 = lshr i64 %x2, 4
+  %x4 = or i64 %x2, %h4
+  %h8 = lshr i64 %x4, 8
+  %x8 = or i64 %x4, %h8
+  %h16 = lshr i64 %x8, 16
+  %x16 = or i64 %x8, %h16
+  %h32 = lshr i64 %x16, 32
+  %x32 = or i64 %x16, %h32
+  %room = add i64 %x32, 1
+  %small = icmp ult i64 %n, 17
+  %r = select i1 %small, i64 16, i64 %room
+  %none = icmp eq i64 %n, 0
+  %all = select i1 %none, i64 0, i64 %r
+  ret i64 %all
+}
+; As `giveAt:offset:string:`, with that room
+define linkonce_odr void @Wyve$Heap_keepAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
+  %none = icmp eq i64 %place, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %old = load ptr, ptr %p
+  %empty = icmp eq i64 %text.length, 0
+  br i1 %empty, label %put, label %copy
+copy:
+  %room = call i64 @wyve_heap_room(i64 %text.length)
+  %new = call ptr @malloc(i64 %room)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fill
+fill:
+  call void @llvm.memcpy.p0.p0.i64(ptr %new, ptr %text.bytes, i64 %text.length, i1 false)
+  br label %put
+put:
+  %now = phi ptr [ null, %fine ], [ %new, %fill ]
+  store ptr %now, ptr %p
+  store i64 %text.length, ptr %p.length
+  call void @free(ptr %old)
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+; `[o.text appendString:s]`. `s` may be a part of that very string: the old bytes go last, and where there is room the new ones come behind them
+define linkonce_odr void @Wyve$Heap_addAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
+  %none = icmp eq i64 %place, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %old = load ptr, ptr %p
+  %had = load i64, ptr %p.length
+  %empty = icmp eq i64 %text.length, 0
+  br i1 %empty, label %done, label %ask
+ask:
+  %now = add i64 %had, %text.length
+  %was.room = call i64 @wyve_heap_room(i64 %had)
+  %room = call i64 @wyve_heap_room(i64 %now)
+  %fits = icmp eq i64 %was.room, %room
+  br i1 %fits, label %behind, label %more
+behind:
+  %end = getelementptr i8, ptr %old, i64 %had
+  call void @llvm.memcpy.p0.p0.i64(ptr %end, ptr %text.bytes, i64 %text.length, i1 false)
+  store i64 %now, ptr %p.length
+  ret void
+more:
+  %new = call ptr @malloc(i64 %room)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fill
+fill:
+  call void @llvm.memcpy.p0.p0.i64(ptr %new, ptr %old, i64 %had, i1 false)
+  %new.end = getelementptr i8, ptr %new, i64 %had
+  call void @llvm.memcpy.p0.p0.i64(ptr %new.end, ptr %text.bytes, i64 %text.length, i1 false)
+  store ptr %new, ptr %p
+  store i64 %now, ptr %p.length
+  call void @free(ptr %old)
+  ret void
+done:
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
+}
 
 define linkonce_odr i32 @Wyve$Heap_compareAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
   %none = icmp eq i64 %place, 0

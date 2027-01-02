@@ -230,7 +230,7 @@
 + (BOOL)field:(Field)x gives:(Sig *)s
 {
     if (s.gift == NumberGiven) { return x.of.length == 0 && x.number == s.number; }
-    if (s.gift == StringGiven) { return [x.of isEqualToString:@"text"]; }
+    if (s.gift == StringGiven) { return [x.of isEqualToString:@"text"] || [x.of isEqualToString:@"letters"]; }
     if (s.gift != StructGiven) { return NO; }
     if (![s.of hasPrefix:@"* "]) { return [x.of isEqualToString:s.of]; }
     String *of = [Answers objectIn:x.of]; return of.length > 0 && [of isEqualToString:[s.of substringFromIndex:2]];
@@ -408,7 +408,7 @@
         for (Field x in c.fields) {
             [self.names addObject:(NamePair){.first = c.name, .second = x.name}];
             if (x.of.length == 0) { continue; }
-            String *of = [Answers objectIn:x.of]; if (of.length == 0) { of = [x.of isEqualToString:@"text"] ? @"Wyve$String" : x.of; }
+            String *of = [Answers objectIn:x.of]; if (of.length == 0) { of = [x.of isEqualToString:@"text"] || [x.of isEqualToString:@"letters"] ? @"Wyve$String" : x.of; }
             [self.parts addObject:(Four){.a = c.name, .b = x.name, .c = of}];
         }
     }
