@@ -39,7 +39,6 @@
 /// For tests: is a function the same after it was written and read back?
 + (void)tellOfReading:(Array<Emittable *> *)all;
 + (void)list:(Array<Emittable *> *)all into:(MutableString *)out;
-+ (void)values:(NameTable *)t into:(MutableString *)out;
 - (void)readWith:(Array<Emittable *> *)all sections:(Array<Section *> *)sections;
 /// Keeps it for the next time, with the names that the pieces have now. One that has none is made again then.
 - (void)keep;
@@ -50,17 +49,13 @@
     for (Emittable *d in all) {
         if (!d.made) { continue; }
         @autoreleasepool {
-            MutableString *a = [MutableString string]; [Exact function:d.made into:a]; String *first = [a copy]; ExactReading *r = [[ExactReading alloc] init]; Fun *g = [r function:first];
-            MutableString *b = [MutableString string]; if (g) { [Exact function:g into:b]; }
+            MutableString *a = [MutableString string]; [Exact function:d.made lines:YES into:a]; String *first = [a copy]; ExactReading *r = [[ExactReading alloc] init]; Fun *g = [r function:first];
+            MutableString *b = [MutableString string]; if (g) { [Exact function:g lines:YES into:b]; }
             if (!g || r.at != first.length || ![[b copy] isEqualToString:first]) { [Host tell:[String stringWithFormat:@"function %@: OTHER after it was read back\n", d.symbol]]; }
         }
     }
 }
 + (void)list:(Array<Emittable *> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Emittable *d in all) { [Exact text:d.symbol into:out]; } }
-+ (void)values:(NameTable *)t into:(MutableString *)out
-{
-    [Exact number:(UInt64)t.names.count into:out]; for (UInteger i = 0; i < t.names.count; i++) { [Exact text:t.names[i] into:out]; [Exact number:(UInt64)t.values[i] into:out]; }
-}
 + (String *)table:(Array<Section *> *)all
 {
     // the one with `main` has the table of where the functions of all pieces are from
@@ -75,9 +70,11 @@
 {
     MutableString *out = [MutableString string]; Assembled *a = p.assembled; Emitted *e = a.emitted; [Exact text:p.file into:out]; [Exact text:a.sources into:out];
     for (BOOL b in @[a.isMac, a.isWasm, a.isSmallest, a.isBare, a.isThumb, a.isRiscV, a.isDebugged, a.hasTasks, a.readsFiles, a.runsPrograms, e.isX86, e.hasUnit, e.isMasked, e.isFull, e.isAlone,
-        q.isLinked, q.isInside, q.prints, q.hasArguments, q.hasMain]) { [Exact yes:b into:out]; }
-    [Exact number:(UInt64)e.scatter into:out]; [Exact names:a.files into:out]; [KeptPieces list:q.own into:out]; [KeptPieces list:q.copied into:out]; [KeptPieces list:q.declared into:out];
-    [KeptPieces values:q.reached into:out]; [KeptPieces values:q.homes into:out];
+        q.isLinked, q.isInside, q.prints, q.hasMain && q.hasArguments, q.hasMain]) { [Exact yes:b into:out]; }
+    [Exact number:(UInt64)e.scatter into:out]; [Exact yes:a.files.count > 0 into:out]; if (a.isDebugged || q.hasMain) { [Exact names:a.files into:out]; }
+    [KeptPieces list:q.own into:out]; [KeptPieces list:q.copied into:out]; [KeptPieces list:q.declared into:out];
+    // these two are asked about its own functions, and the first is one table for all pieces
+    for (Emittable *d in q.own) { [Exact number:(UInt64)[q.reached of:d.symbol] into:out]; [Exact number:(UInt64)[q.homes of:d.symbol] into:out]; }
     if (q.hasMain) { [out appendString:[KeptPieces table:a.sections]]; }
     return [out copy];
 }
@@ -87,7 +84,14 @@
     for (Emittable *d in all) { if ([Exact isMore:d]) { return nil; } }
     KeptPieces *k = [[KeptPieces alloc] init]; k.path = [String stringWithFormat:@"%@/%@.pieces", before.cache, before.name]; k.asked = [String stringWithFormat:@"%@\n%@", how, before.asked];
     k.now = [MutableArray array]; k.places = [[NameTable alloc] init]; k.isSame = [MutableArray array]; k.pieces = [MutableArray array]; k.names = [MutableArray array];
-    for (UInteger i = 0; i < all.count; i++) { @autoreleasepool { [k.now addObject:[Exact definition:all[i]]]; } [k.places set:all[i].symbol to:i + 1]; [k.isSame addObject:NO]; }
+    for (UInteger i = 0; i < all.count; i++) {
+        @autoreleasepool {
+            // a debugger is told where each line is. Else it is only whether the method is one of the program, for which its lines are told
+            Emittable *d = all[i]; BOOL isOwn = d.made ? [p.assembled isOwn:d] : NO; String *what = [Exact definition:d lines:p.assembled.isDebugged];
+            [k.now addObject:isOwn ? [what stringByAppendingString:@"own"] : what];
+        }
+        [k.places set:all[i].symbol to:i + 1]; [k.isSame addObject:NO];
+    }
     for (Section *q in p.all) { @autoreleasepool { [k.pieces addObject:[KeptPieces piece:q of:p]]; } [k.names addObject:@""]; }
     if ([[Host setting:@"WYVE_CHECK_KEPT"] isEqualToString:@"1"]) { [KeptPieces tellOfReading:all]; }
     [k readWith:all sections:p.all]; return k;
