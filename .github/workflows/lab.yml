@@ -20,3 +20,18 @@ jobs:
           k=arm64; mkdir -p od nw; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D od; (cd od; tar -xJf *.xz); gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D nw; (cd nw; tar -xJf *.xz)
           A=$PWD; for v in old new; do d=od; [ $v = new ] && d=nw; W=$A/$(find $d -type f -name wyvec | head -1); (cd bench/arena; WYVE_CACHE= $W build main.wyv -o $A/$v.ll) || exit 1; done
           python3 shift.py; python3 shift.py
+  filters:
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: wyve-lang/wjq, path: wjq, ref: 1d15c49c61ab7be64de6106ba6b704282316e540}
+      - run: |
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          k=x86_64; mkdir -p old new out; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D old; (cd old; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz)
+          gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D new; (cd new; sha256sum *.xz | sed 's/^/row sum /'; tar -xJf wyvec-linux-$k.tar.xz)
+          for v in old new; do W=$(find $v -type f -name wyvec | head -1); echo "row $v $($W --version | head -1)"; WYVE_CACHE= $W exe wjq/wjq.wyv --static -o out/$v || exit 1; echo "row size $v $(size out/$v | tail -1)"; done
+          sudo sysctl -w kernel.perf_event_paranoid=-1 >/dev/null; which perf || sudo apt-get -qq install -y linux-tools-common linux-tools-$(uname -r) >/dev/null 2>&1; perf stat -e instructions:u,cycles:u out/new -n '1+1' 2>&1 | grep -E 'instr|cycles|not supported' | sed 's/^/row perf /'
+          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 9 v094=out/old v095=out/new | sed 's/^/row /'

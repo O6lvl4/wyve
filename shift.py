@@ -6,7 +6,7 @@ inp=b'life 1 128 64\n'*40+b'\n'; T={}
 for v in('old','new'):
     subprocess.run(['clang',*F,'-S',f'{v}.ll','-o',f'{v}.s'],check=True); s=open(f'{v}.s').read(); m=re.search(r'^Life_run\w*:.*$',s,re.M); assert m
     for n in range(0,16):
-        open('t.s','w').write(s[:m.end()]+'\n\t.rept %d\n\tnop\n\t.endr\n'%n+s[m.end():]); subprocess.run(['clang','-w','t.s','start.c','-o',f'x-{v}-{n}','-lm','-lpthread'],check=True)
+        open('t.s','w').write(s[:m.end()]+'\n\t.rept %d\n\tnop\n\t.endr\n'%n+s[m.end():]); subprocess.run(['clang','-w','-march=armv8.2-a+crypto+sha2+aes+crc','t.s','start.c','-o',f'x-{v}-{n}','-lm','-lpthread'],check=True)
 ref=None
 for r in range(7):
     for v in('old','new'):
