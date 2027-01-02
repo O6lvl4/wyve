@@ -1,0 +1,70 @@
+// What a pass learns from the bodies of methods for the sake of other methods. It is written down the first time. With it the pass can then be run on a few
+// methods alone, where the others have no body: it takes from here what it would have learned of those.
+
+#import "Module.wyv"
+
+/// One round in which `growing:` looked at the methods: what was known before it
+@interface ToldRound : Object
+@property (strong) MutableArray<String *> *methods;
+@property (strong) MutableArray<String *> *together;
+/// What the round before found, and whether there was one
+@property (strong) MutableArray<String *> *news;
+@property BOOL isFirst;
+/// Was nothing found in it that was not known?
+@property BOOL isLast;
+@end
+@implementation ToldRound
+@end
+
+/// For one time that `takeOut:` goes over the program
+@interface ToldTexts : Object
+/// The methods that write to `self`, by interface and selector
+@property (strong) MutableArray<NamePair> *changing;
+@property BOOL removes;
+/// Has any loop a text of its own? And was that wrong, so that it was done again without?
+@property BOOL hasRounds;
+@property BOOL wasWrong;
+/// Did any method get a pool around all of it?
+@property BOOL hasPools;
+@property (strong) MutableArray<String *> *fresh;
+@property (strong) MutableArray<ToldRound *> *rounds;
+/// The next of them, when they are read
+@property UInteger at;
+- (instancetype)init;
+@end
+@implementation ToldTexts
+- (instancetype)init { self.changing = [MutableArray array]; self.fresh = [MutableArray array]; self.rounds = [MutableArray array]; return self; }
+@end
+
+@interface Told : Object
+/// Is it read, and not written?
+@property BOOL isRead;
+@property (strong) MutableArray<ToldTexts *> *texts;
+@property UInteger at;
+/// What each method said, as it came. Who reads compares that with what the same method said when this was written: see `says:`
+@property (strong) MutableArray<NamePair> *said;
+- (instancetype)init;
+/// The next one, which is a new one where this is written
+- (ToldTexts *)next;
+- (void)method:(String *)key says:(String *)what;
+/// All that the method said, in its order
+- (String *)saidBy:(String *)key;
+/// The same to be read, from the beginning, with nothing said yet
+- (Told *)toRead;
+@end
+@implementation Told
+- (instancetype)init { self.texts = [MutableArray array]; self.said = [MutableArray array]; return self; }
+- (ToldTexts *)next
+{
+    if (!self.isRead) { ToldTexts *new = [[ToldTexts alloc] init]; [self.texts addObject:new]; return new; }
+    ToldTexts *t = self.texts[self.at]; self.at += 1; t.at = 0; return t;
+}
+- (void)method:(String *)key says:(String *)what { [self.said addObject:(NamePair){.first = key, .second = what}]; }
+- (String *)saidBy:(String *)key
+{
+    MutableString *all = [MutableString string];
+    for (NamePair s in self.said) { if ([s.first isEqualToString:key]) { [all appendString:s.second]; [all appendString:@"\n"]; } }
+    return [all copy];
+}
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; return t; }
+@end

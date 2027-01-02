@@ -14,6 +14,7 @@
 #import "../Templates.wyv"
 #import "../RoundTexts.wyv"
 #import "Stored.wyv"
+#import "../Told.wyv"
 
 /// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method
 /// counts: what is done with one that no struct has may change as well.
@@ -182,10 +183,13 @@
 + (Flat *)copy:(Flat *)p;
 + (Sig *)boxed:(Sig *)s of:(String *)iface shapes:(Shapes *)shapes grown:(Grown *)grown;
 + (Selectors *)selectors:(Flat *)p shapes:(Shapes *)shapes grown:(Grown *)grown;
-+ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes first:(MutableArray<FirstLook *> *)first callers:(Callers *)callers;
++ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes first:(MutableArray<FirstLook *> *)first callers:(Callers *)callers told:(ToldTexts *)told;
+/// What was known before a round, as it was written down
++ (Grown *)known:(ToldRound *)r;
++ (void)tell:(ToldTexts *)told known:(Grown *)grown news:(Places *)news;
 + (BOOL)keepsToItself:(Sig *)s of:(String *)iface;
 + (void)takeOut:(Shapes *)shapes in:(Flat *)p;
-+ (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p;
++ (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p told:(ToldTexts *)told;
 + (Expr *)joined:(Expr *)e;
 + (void)joined:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 /// The body of one method, without what is only there on the way
@@ -213,14 +217,15 @@
 }
 /// The methods that make a text of `shapes` longer, and the parameters that are only read and in some call are with such a text.
 /// `first` has one for each method, and what is known there is not looked for again.
-+ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes first:(MutableArray<FirstLook *> *)first callers:(Callers *)callers
++ (Grown *)growing:(Flat *)p shapes:(Shapes *)shapes first:(MutableArray<FirstLook *> *)first callers:(Callers *)callers told:(ToldTexts *)told
 {
+    BOOL isRead = NO; if (told) { isRead = p.told.isRead; }
     Grown *grown = [[Grown alloc] init]; Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown];
     Touched *touched = [Touched growing:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     // after the first round, only what calls a method of which something was found in the last one can find more
     Places *news = nil;
     while (YES) {
-        Grown *more = [[Grown alloc] init]; Places *found = [[Places alloc] init]; BOOL any = NO;
+        Grown *more = [[Grown alloc] init]; Places *found = [[Places alloc] init]; BOOL any = NO; if (told && !isRead) { [Texts tell:told known:grown news:news]; }
         for (String *k in grown.methods.names) { [more add:k]; }
         for (String *k in grown.together) { [more.together addObject:k]; }
         UInteger at = 0; MutableArray<int> *calls = [MutableArray array];
@@ -247,15 +252,35 @@
                         Array<String *> *words = [k componentsSeparatedByString:@" "]; [found add:[words[1] substringFromIndex:1]];
                     }
                 }
+                if (told && looks) {
+                    MutableString *what = [MutableString stringWithString:now.needs ? @"grows" : @""]; for (String *k in now.met) { [what appendString:@","]; [what appendString:k]; }
+                    if (what.length > 0) { [p.told method:[Target of:n.name sig:m.sig].key says:[String stringWithFormat:@"%zu %zu %@", isRead ? p.told.at : p.told.texts.count, isRead ? told.at : told.rounds.count - 1, what]]; }
+                }
                 now.looks = looks; now.isKnown = YES;
                 }
                 if (p.mistakes.count > 0) { return grown; }
             }
         }
-        if (!any) { return grown; }
+        if (isRead) {
+            // the others have no body here: what they did is known
+            ToldRound *was = told.rounds[told.at]; told.at += 1; if (was.isLast) { return grown; }
+            ToldRound *next = told.rounds[told.at]; grown = [Texts known:next]; news = [[Places alloc] init]; for (String *k in next.news) { [news add:k]; } sigs = [Texts selectors:p shapes:shapes grown:grown]; continue;
+        }
+        if (!any) { if (told) { told.rounds[told.rounds.count - 1].isLast = YES; } return grown; }
         grown = more; news = found; sigs = [Texts selectors:p shapes:shapes grown:grown];
     }
     return grown;
+}
++ (Grown *)known:(ToldRound *)r
+{
+    Grown *g = [[Grown alloc] init]; for (String *k in r.methods) { [g add:k]; } for (String *k in r.together) { [g.together addObject:k]; }
+    return g;
+}
++ (void)tell:(ToldTexts *)told known:(Grown *)grown news:(Places *)news
+{
+    ToldRound *r = [[ToldRound alloc] init]; r.methods = [grown.methods.names mutableCopy]; r.together = [grown.together mutableCopy]; r.news = [MutableArray array]; r.isFirst = news == nil;
+    if (news) { for (String *k in news.names) { [r.news addObject:k]; } }
+    [told.rounds addObject:r];
 }
 /// Is there nothing in what it gives, and nothing in what it gets, that could be a struct with a text?
 + (BOOL)keepsToItself:(Sig *)s of:(String *)iface
@@ -277,27 +302,40 @@
 {
     // the rounds of a loop have a text of their own if they can. That is only tried, so what was there is kept
     MutableArray<Method *> *was = [MutableArray array]; MutableArray<Sig *> *given = [MutableArray array]; BOOL any = NO; UInteger mistakes = p.mistakes.count;
+    ToldTexts *told = nil; BOOL isRead = NO; UInteger said = 0;
+    if (p.told) {
+        said = p.told.said.count;
+        told = [p.told next]; isRead = p.told.isRead;
+        if (isRead) {
+            shapes.removes = told.removes; MutableArray<Four> *all = [MutableArray array]; for (NamePair c in told.changing) { [all addObject:(Four){.a = c.first, .b = c.second}]; } shapes.changing.found = all;
+        } else { told.removes = shapes.removes; for (Four c in shapes.changing.found) { [told.changing addObject:(NamePair){.first = c.a, .second = c.b}]; } }
+    }
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
             Method *old = [Method with:m.sig]; old.body = m.body; [was addObject:old];
+            if (isRead) { if (told.wasWrong) { continue; } }
             if ([RoundTexts looksAt:m.sig of:n.name]) { if ([RoundTexts mark:m shapes:shapes]) { any = YES; } }
         }
     }
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [given addObject:s]; } }
-    [Texts takeOutAsIs:shapes in:p];
+    if (isRead) { [Texts takeOutAsIs:shapes in:p told:told]; return; }
+    if (told) { told.hasRounds = any; }
+    [Texts takeOutAsIs:shapes in:p told:told];
     if (!any || p.mistakes.count == mistakes) { return; }
     while (p.mistakes.count > mistakes) { [p.mistakes removeLastObject]; }
+    if (told) { told.wasWrong = YES; [told.rounds removeAllObjects]; [told.fresh removeAllObjects]; told.hasPools = NO; while (p.told.said.count > said) { [p.told.said removeLastObject]; } }
     UInteger at = 0;
     for (Named *n in p.implementations) { for (Method *m in n.methods) { m.sig = was[at].sig; m.body = was[at].body; at += 1; } }
     at = 0;
     for (Named *n in p.interfaces) { MutableArray<Sig *> *all = [MutableArray array]; for (UInteger i = 0; i < n.sigs.count; i++) { [all addObject:given[at]]; at += 1; } n.sigs = all; }
-    [Texts takeOutAsIs:shapes in:p];
+    [Texts takeOutAsIs:shapes in:p told:told];
 }
-+ (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p
++ (void)takeOutAsIs:(Shapes *)shapes in:(Flat *)p told:(ToldTexts *)told
 {
+    BOOL isRead = NO; if (told) { isRead = p.told.isRead; }
     MutableArray<FirstLook *> *first = [MutableArray array]; Callers *callers = [[Callers alloc] init];
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [first addObject:[[FirstLook alloc] init]]; } }
-    Grown *grown = [Texts growing:p shapes:shapes first:first callers:callers]; BOOL hasNew = NO; UInteger looked = 0;
+    Grown *grown = [Texts growing:p shapes:shapes first:first callers:callers told:told]; BOOL hasNew = NO; UInteger looked = 0;
     if (p.mistakes.count > 0) { return; }
     // what a method has in its own structs only goes into the text of its caller, and nobody looks at it there any more. With a pool around all of it,
     // the text is the method's own
@@ -310,8 +348,9 @@
             Stmt *pool = [Stmt make:PoolStmt name:@"" line:m.sig.line]; pool.body = m.body; m.body = [MutableArray array]; [m.body addObject:pool]; hasNew = YES; known.isKnown = NO;
         }
     }
-    if (hasNew) { grown = [Texts growing:p shapes:shapes first:first callers:callers]; if (p.mistakes.count > 0) { return; } }
-    Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; sigs.fresh = [Fresh in:p]; MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
+    if (told) { if (isRead) { hasNew = told.hasPools; } else { told.hasPools = hasNew; } }
+    if (hasNew) { grown = [Texts growing:p shapes:shapes first:first callers:callers told:told]; if (p.mistakes.count > 0) { return; } }
+    Selectors *sigs = [Texts selectors:p shapes:shapes grown:grown]; if (isRead) { for (String *k in told.fresh) { [sigs.fresh add:k]; } } else { sigs.fresh = [Fresh in:p]; if (told) { for (String *k in sigs.fresh.methods.names) { [told.fresh addObject:k]; } } } MutableArray<Sig *> *made = [MutableArray array]; MutableArray<Method *> *bodies = [MutableArray array];
     Touched *touched = [Touched by:shapes in:p]; [touched learn:p shapes:shapes grown:grown];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
@@ -358,7 +397,7 @@
 /// What is changed here is there twice
 + (Flat *)copy:(Flat *)p
 {
-    Flat *q = [[Flat alloc] init]; q.sources = p.sources; q.parts = p.parts; q.texts = p.texts; q.shared = p.shared; q.readonly = p.readonly; q.columnar = p.columnar;
+    Flat *q = [[Flat alloc] init]; q.told = p.told; q.sources = p.sources; q.parts = p.parts; q.texts = p.texts; q.shared = p.shared; q.readonly = p.readonly; q.columnar = p.columnar;
     for (Four l in p.lists) { [q.lists addObject:l]; }
     for (Named *n in p.structs) { [q.structs addObject:n]; }
     for (Named *n in p.interfaces) { Named *new = [Named called:n.name line:n.line]; for (Sig *s in n.sigs) { [new.sigs addObject:s]; } [q.interfaces addObject:new]; }
