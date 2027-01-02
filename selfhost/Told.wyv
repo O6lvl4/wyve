@@ -55,20 +55,29 @@
 @property (strong) MutableArray<String *> *drains;
 @property (strong) MutableArray<String *> *drainsBy;
 @property (strong) MutableArray<String *> *known;
-/// The methods that write to `self`
+/// The round in which each of `drains` was found. It rests only on those of the rounds before
+@property (strong) MutableArray<UInteger> *drainsAt;
+/// The methods that write to `self`, and the round of each
 @property (strong) MutableArray<NamePair> *changing;
+@property (strong) MutableArray<UInteger> *changingAt;
+/// Where it cannot be told who does: the method for which that is so
+@property (copy) String *changesBy;
 @property BOOL anyChanges;
-/// What may change an array of an object, or a string of one
+/// What may change an array of an object, or a string of one, in the order in which that was found: each rests only on those before it
 @property (strong) MutableArray<String *> *noisy;
 @property (strong) MutableArray<String *> *noisyTexts;
 /// The methods that see an array where it is: whose, which, whether it has a `self`, and as what it takes it
 @property (strong) MutableArray<NamePair> *seers;
+/// Those that looked like it and are not, and the round in which that was found. It rests only on those that were out in the rounds before
+@property (strong) MutableArray<NamePair> *outs;
+@property (strong) MutableArray<UInteger> *outsAt;
 - (instancetype)init;
 @end
 @implementation ToldObjects
 - (instancetype)init
 {
     self.drains = [MutableArray array]; self.drainsBy = [MutableArray array]; self.known = [MutableArray array]; self.changing = [MutableArray array]; self.noisy = [MutableArray array]; self.noisyTexts = [MutableArray array]; self.seers = [MutableArray array];
+    self.drainsAt = [MutableArray array]; self.changingAt = [MutableArray array]; self.changesBy = @""; self.outs = [MutableArray array]; self.outsAt = [MutableArray array];
     return self;
 }
 @end

@@ -8,6 +8,7 @@
 #import "Walk.wyv"
 #import "Scope.wyv"
 #import "Ways.wyv"
+#import "Storage.wyv"
 
 @interface Changing : Object
 @property (strong) Flat *program;
@@ -19,6 +20,8 @@
 /// The methods, by interface and selector in `a` and `b`
 @property (strong) MutableArray<Four> *found;
 @property BOOL failed;
+/// Where it failed: the key of the method
+@property (copy) String *failedBy;
 @property BOOL isEarly;
 /// For each of `found`, the round in which it was there first
 @property (strong) MutableArray<UInteger> *foundAt;
@@ -31,6 +34,9 @@
 /// The same after all passes, when the arrays in structs are apart from the other parts: `Program::changing`
 + (Changing *)after:(Flat *)p;
 - (void)know:(Array<Four> *)all;
+/// `early:` before it has looked at any method, and then a method as it is looked at: `failed` if that cannot be told
++ (Changing *)start:(Flat *)p early:(BOOL)isEarly;
+- (Method *)seen:(Method *)m of:(String *)name;
 - (void)find:(Array<Named *> *)all;
 /// Does `m`, as `after:` sees it, write to `self`, where only these are known to do so?
 + (BOOL)after:(Flat *)p method:(Method *)m of:(String *)name known:(Array<Four> *)known;
@@ -59,7 +65,7 @@
 @implementation Changing
 - (instancetype)init
 {
-    self.fields = [MutableArray array]; self.maps = [MutableArray array]; self.lists = [MutableArray array]; self.found = [MutableArray array]; self.foundAt = [MutableArray array];
+    self.fields = [MutableArray array]; self.maps = [MutableArray array]; self.lists = [MutableArray array]; self.found = [MutableArray array]; self.foundAt = [MutableArray array]; self.failedBy = @"";
     return self;
 }
 - (BOOL)has:(String *)selector of:(String *)type
@@ -270,7 +276,7 @@
 }
 + (Changing *)of:(Flat *)p { return [Changing of:p early:NO]; }
 + (Changing *)early:(Flat *)p { return [Changing of:p early:YES]; }
-+ (Changing *)of:(Flat *)p early:(BOOL)isEarly
++ (Changing *)start:(Flat *)p early:(BOOL)isEarly
 {
     Changing *c = [[Changing alloc] init]; c.program = p; c.isEarly = isEarly; MutableArray<Four> *lists = [MutableArray array];
     for (Four l in p.lists) { [lists addObject:l]; }
@@ -283,25 +289,30 @@
     MutableArray<Four> *both = [MutableArray array];
     for (Four q in p.parts) { [both addObject:q]; }
     for (Four l in lists) { [both addObject:l]; }
-    [c know:both];
-    MutableArray<Named *> *all = [MutableArray array];
+    [c know:both]; return c;
+}
+- (Method *)seen:(Method *)m of:(String *)name
+{
+    MutableArray<Stmt *> *a = [MutableArray array]; MutableArray<Stmt *> *b = [MutableArray array]; Sig *s = m.sig;
+    MutableArray<Stmt *> *body = [MutableArray array];
+    if (self.isEarly && s.isMethod) {
+        [Bodies rename:m.body from:0 by:^String *(String *x) { if (x.length > 1 && [x hasPrefix:@"_"]) { return [@"self." stringByAppendingString:[x substringFromIndex:1]]; } return x; } loops:NO out:body];
+    } else { for (Stmt *t in m.body) { [body addObject:t]; } }
+    if (self.maps.count > 0) { [self plain:body out:a]; } else { for (Stmt *t in body) { [a addObject:t]; } }
+    if (self.lists.count > 0) { [self mutated:a out:b]; } else { for (Stmt *t in a) { [b addObject:t]; } }
+    Method *made = [Method with:s];
+    // where that is a mistake it is told later
+    if (self.failed) { self.failedBy = [Target of:name sig:s].key; return made; }
+    if (!s.isMethod) { return made; }
+    if ([name isEqualToString:@"Wyve$String"] || [name isEqualToString:@"WYVString_added"]) { made.body = b; } else { [Changing selves:b out:made.body]; }
+    return made;
+}
++ (Changing *)of:(Flat *)p early:(BOOL)isEarly
+{
+    Changing *c = [Changing start:p early:isEarly]; MutableArray<Named *> *all = [MutableArray array];
     for (Named *i in p.implementations) {
         Named *new = [Named called:i.name line:i.line]; [all addObject:new];
-        BOOL isText = [i.name isEqualToString:@"Wyve$String"] || [i.name isEqualToString:@"WYVString_added"];
-        for (Method *m in i.methods) {
-            MutableArray<Stmt *> *a = [MutableArray array]; MutableArray<Stmt *> *b = [MutableArray array]; Sig *s = m.sig;
-            MutableArray<Stmt *> *body = [MutableArray array];
-            if (isEarly && s.isMethod) {
-                [Bodies rename:m.body from:0 by:^String *(String *x) { if (x.length > 1 && [x hasPrefix:@"_"]) { return [@"self." stringByAppendingString:[x substringFromIndex:1]]; } return x; } loops:NO out:body];
-            } else { for (Stmt *t in m.body) { [body addObject:t]; } }
-            if (c.maps.count > 0) { [c plain:body out:a]; } else { for (Stmt *t in body) { [a addObject:t]; } }
-            if (c.lists.count > 0) { [c mutated:a out:b]; } else { for (Stmt *t in a) { [b addObject:t]; } }
-            // where that is a mistake it is told later
-            if (c.failed) { return c; }
-            Method *made = [Method with:s]; [new.methods addObject:made];
-            if (!s.isMethod) { continue; }
-            if (isText) { made.body = b; } else { [Changing selves:b out:made.body]; }
-        }
+        for (Method *m in i.methods) { Method *made = [c seen:m of:i.name]; if (c.failed) { return c; } [new.methods addObject:made]; }
     }
     [c find:all];
     return c;
