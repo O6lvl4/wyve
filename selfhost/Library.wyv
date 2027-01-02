@@ -20,7 +20,7 @@
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
-    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex"] containsObject:word]; }
+    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex", @"NotWritable"] containsObject:word]; }
     if ([name isEqualToString:@"Orders.wyv"]) { return [@[@"ComparisonResult", @"OrderedAscending", @"OrderedSame", @"OrderedDescending"] containsObject:word]; }
     if ([name isEqualToString:@"Ranges.wyv"]) { return [@[@"Range", @"MakeRange", @"MaxRange", @"LocationInRange", @"EqualRanges", @"UnionRange", @"IntersectionRange", @"substringWithRange", @"subarrayWithRange", @"stringByReplacingCharactersInRange"] containsObject:word]; }
     if ([name isEqualToString:@"Search.wyv"]) { return [@[@"rangeOfString"] containsObject:word]; }
@@ -86,8 +86,7 @@
 /// Which interface of the library has this method of one of the language's, or `@""`
 + (String *)placeOf:(String *)type method:(String *)method
 {
-    if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
-    if ([type isEqualToString:@"Async"]) { return [@[@"stringWithContentsOfFile", @"dataWithContentsOfFile", @"writeString", @"writeData"] containsObject:method] ? @"Wyve$AsyncFiles" : @""; }
+    if ([type isEqualToString:@"File"]) { if ([method isEqualToString:@"read"] || [method isEqualToString:@"write"]) { return @"Wyve$AsyncFiles"; } return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
     if (![type isEqualToString:@"ProcessInfo"]) { return @""; }
     return [method isEqualToString:@"arguments"] ? @"Wyve$Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
 }

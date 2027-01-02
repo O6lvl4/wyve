@@ -43,6 +43,13 @@
         if (deep == 0 && ([t isSymbol:@"-"] || [t isSymbol:@"+"]) && [Scan is:@"(" in:ts at:i + 1]) {
             if (i == 0 || ts[i - 1].kind != SymbolToken || [ts[i - 1] isSymbol:@";"] || [ts[i - 1] isSymbol:@"}"]) { returned = @""; }
         }
+        // `Result *` has no value: it went well, or there is an error
+        if ([t isWord:@"Result"] && [Scan is:@"*" in:ts at:i + 1]) {
+            [self find:@"Nothing" star:NO]; String *made = @"Wyve$Result_Nothing";
+            if (i >= 2 && [ts[i - 1] isSymbol:@"("] && ([ts[i - 2] isSymbol:@"-"] || [ts[i - 2] isSymbol:@"+"])) { returned = made; } else { declared = made; }
+            [self.out addObject:[Scan word:made line:line]]; i += 2;
+            continue;
+        }
         if ([t isWord:@"Result"] && [Scan is:@"<" in:ts at:i + 1]) {
             if (i > 0 && [ts[i - 1] isSymbol:@"<"]) { return [self wrong:@"a `Result` is what a method returns, and is kept in a variable: not in an array or a dictionary" line:line]; }
             if (![Scan hasWord:ts at:i + 2]) { return [self wrong:@"expected a type after `Result<`" line:line]; }
@@ -77,6 +84,7 @@
             if (made.length == 0) {
                 return [self wrong:@"what kind of result this is, is not known here: return it from a method that returns a `Result<…> *`, or give it to a variable of that type" line:line];
             }
+            if (isValue && [made isEqualToString:@"Wyve$Result_Nothing"]) { return [self wrong:@"a `Result *` has no value" line:line]; }
             [Scan put:[String stringWithFormat:@"( %@ ) {", made] line:line into:self.out];
             if (isValue) { [Scan put:@"0 ," line:line into:self.out]; }
             [open addObject:deep]; deep += 1; i += 4;
@@ -104,6 +112,7 @@
             [out appendFormat:@"@interface Wyve$Result_%@ : Struct\n@property int error;\n- (void)%@:(MutableArray<%@> *)list;\n@end\n@implementation Wyve$Result_%@\n@end\n", f.name, how, of, f.name];
             continue;
         }
+        if ([f.name isEqualToString:@"Nothing"]) { [out appendString:@"@interface Wyve$Result_Nothing : Struct\n@property int error;\n@end\n@implementation Wyve$Result_Nothing\n@end\n"]; continue; }
         if (f.star) { isObject = [objects containsObject:f.name]; }
         String *type = isObject ? @"UInteger " : [f.name stringByAppendingString:star];
         [out appendFormat:@"@interface Wyve$Result_%@ : Struct\n@property int error;\n@property %@value;\n- (%@)valueOr:(%@)other;\n@end\n", f.name, type, type, type];

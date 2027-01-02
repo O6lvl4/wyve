@@ -472,13 +472,13 @@
     }
     [f take:out];
 }
-/// `[File contentsOfDirectoryAtPath:…]`, `[Async stringWithContentsOfFile:…]` and `ProcessInfo.arguments` are in the library, by another name
+/// `[File contentsOfDirectoryAtPath:…]`, `[File read:…]` and `ProcessInfo.arguments` are in the library, by another name
 - (void)place:(Source *)f
 {
     Array<Token> *ts = f.tokens;
     for (UInteger i = 0; i + 1 < ts.count; i++) {
         Token t = ts[i];
-        if (![t isWord:@"File"] && ![t isWord:@"ProcessInfo"] && ![t isWord:@"Async"]) { continue; }
+        if (![t isWord:@"File"] && ![t isWord:@"ProcessInfo"]) { continue; }
         if ([self.own containsObject:t.text]) { continue; }
         UInteger k = [ts[i + 1] isSymbol:@"."] ? i + 2 : i + 1;
         if (![Scan hasWord:ts at:k]) { continue; }
@@ -590,6 +590,8 @@
                 BOOL isRead = [lexer readAll]; MutableArray<Token> *all = [lexer.tokens mutableCopy]; [self objectsIn:all into:objects];
                 if (!isRead || ![r read:all]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
             }
+            // their results have no name there where `auto` keeps them
+            if ([f uses:@"Wyve$AsyncFiles"]) { isUser = YES; }
             if ([f uses:@"Result"]) {
                 isUser = YES; [r.out removeAllObjects];
                 if (![r read:f.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }

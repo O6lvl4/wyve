@@ -1,36 +1,23 @@
-// Files for tasks: another thread reads and writes, and the other tasks go on meanwhile.
+// Files for tasks: another thread reads and writes, and the other tasks go on meanwhile. What comes back begins with a byte that says whether it went well:
+// 0, and then all that is in the file.
 @interface Wyve$AsyncFiles
 @async
-+ (Result<String *> *)stringWithContentsOfFile:(String *)path;
++ (Result<String *> *)read:(String *)path;
 @async
-+ (Result<Data> *)dataWithContentsOfFile:(String *)path;
-@async
-+ (BOOL)writeString:(String *)text toFile:(String *)path;
-@async
-+ (BOOL)writeData:(Data)data toFile:(String *)path;
++ (Result *)write:(String *)text to:(String *)path;
 @end
 @implementation Wyve$AsyncFiles
-// What comes back begins with a byte that says whether it went well: 0, and then all that is in the file
-+ (Result<String *> *)stringWithContentsOfFile:(String *)path
++ (Result<String *> *)read:(String *)path
 {
     String *got = await [Async workOf:0 path:path text:@""];
     if (got[0] != 0) { return [Result error:NotReadable]; }
     return [Result value:[got substringFromIndex:1]];
 }
-+ (Result<Data> *)dataWithContentsOfFile:(String *)path
-{
-    String *got = await [Async workOf:0 path:path text:@""];
-    if (got[0] != 0) { return [Result error:NotReadable]; }
-    return [Result value:[Data Wyve$of:[got substringFromIndex:1]]];
-}
-+ (BOOL)writeString:(String *)text toFile:(String *)path
++ (Result *)write:(String *)text to:(String *)path
 {
     String *got = await [Async workOf:1 path:path text:text];
-    return got[0] == 0;
-}
-+ (BOOL)writeData:(Data)data toFile:(String *)path
-{
-    String *got = await [Async workOf:1 path:path text:[data Wyve$held]];
-    return got[0] == 0;
+    Result *r = {0};
+    if (got[0] != 0) { return [Result error:NotWritable]; }
+    return r;
 }
 @end
