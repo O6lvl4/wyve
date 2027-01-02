@@ -292,7 +292,8 @@ As in Objective-C, what is made by a method like `arrayWithLength:` belongs to t
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
 is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
-from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time.
+Where more than 24 arrays may get longer, it waits for the pool that is open: an array of structs counts once for each field, a dictionary four times, and arrays of the same type together once. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
