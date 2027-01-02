@@ -1,4 +1,4 @@
-# An object that a task gives: `+ (Box *)read:` with `@async`. The task holds it until it goes itself
+# An object that a task gives: `+ (Box *)read: … async`. The task holds it until it goes itself
 == run 0 a.wyv
 @interface Box : Object
 @property int k;
@@ -8,33 +8,26 @@
 @implementation Box
 @end
 @interface N
-@async
-+ (Box *)read:(int)k;
-@async
-+ (Box *)same:(Box *)b;
-@async
-+ (Box *)chain:(int)k;
-@async
-+ (Box *)now:(int)k;
++ (Box *)read:(int)k async;
++ (Box *)same:(Box *)b async;
++ (Box *)chain:(int)k async;
++ (Box *)now:(int)k async;
 @end
 @implementation N
-+ (Box *)read:(int)k { await [Async sleepForTimeInterval:0.0002]; Box *b = [Box new]; b.k = k; b.name = [String stringWithFormat:@"box %d", k]; return b; }
-+ (Box *)same:(Box *)b { await [Async sleepForTimeInterval:0.0002]; b.k += 1; return b; }
-+ (Box *)chain:(int)k { Box *a = await [N read:k]; Box *b = await [N read:k + 1]; a.next = b; return await [N same:a]; }
-+ (Box *)now:(int)k { Box *b = [Box new]; b.k = k; b.name = @"now"; return b; }
++ (Box *)read:(int)k async { await [Async sleepForTimeInterval:0.0002]; Box *b = [Box new]; b.k = k; b.name = [String stringWithFormat:@"box %d", k]; return b; }
++ (Box *)same:(Box *)b async { await [Async sleepForTimeInterval:0.0002]; b.k += 1; return b; }
++ (Box *)chain:(int)k async { Box *a = await [N read:k]; Box *b = await [N read:k + 1]; a.next = b; return await [N same:a]; }
++ (Box *)now:(int)k async { Box *b = [Box new]; b.k = k; b.name = @"now"; return b; }
 @end
 @interface M
-@async
-+ (Box *)maybe:(int)k;
-@async
-+ (Box *)early:(int)k;
-@async
-+ (int)inside:(int)k;
++ (Box *)maybe:(int)k async;
++ (Box *)early:(int)k async;
++ (int)inside:(int)k async;
 @end
 @implementation M
-+ (Box *)maybe:(int)k { await [Async sleepForTimeInterval:0.0001]; if (k % 2 == 0) { return nil; } return await [N read:k]; }
-+ (Box *)early:(int)k { for (int i = 0; i < 9; i++) { Box *b = await [N read:i]; if (b.k == k) { return b; } } return nil; }
-+ (int)inside:(int)k { int s = 0; for (int i = 0; i < k; i++) { Box *b = await [N read:i]; Box *c = await [N same:b]; s += b.k + c.k; b = c; } return s; }
++ (Box *)maybe:(int)k async { await [Async sleepForTimeInterval:0.0001]; if (k % 2 == 0) { return nil; } return await [N read:k]; }
++ (Box *)early:(int)k async { for (int i = 0; i < 9; i++) { Box *b = await [N read:i]; if (b.k == k) { return b; } } return nil; }
++ (int)inside:(int)k async { int s = 0; for (int i = 0; i < k; i++) { Box *b = await [N read:i]; Box *c = await [N same:b]; s += b.k + c.k; b = c; } return s; }
 @end
 int main(void)
 {
@@ -73,15 +66,13 @@ box 3 box 7
 @implementation Box
 @end
 @interface N
-@async
-+ (Result<Box *> *)read:(int)k;
-@async
-+ (Box *)one:(int)k;
++ (Result<Box *> *)read:(int)k async;
++ (Box *)one:(int)k async;
 + (void)over;
 @end
 @implementation N
-+ (Result<Box *> *)read:(int)k { await [Async sleepForTimeInterval:0.0001]; if (k < 0) { return [Result error:NotFound]; } Box *b = [Box new]; b.k = k; return [Result value:b]; }
-+ (Box *)one:(int)k { await [Async sleepForTimeInterval:0.0001]; Box *b = [Box new]; b.k = k; return b; }
++ (Result<Box *> *)read:(int)k async { await [Async sleepForTimeInterval:0.0001]; if (k < 0) { return [Result error:NotFound]; } Box *b = [Box new]; b.k = k; return [Result value:b]; }
++ (Box *)one:(int)k async { await [Async sleepForTimeInterval:0.0001]; Box *b = [Box new]; b.k = k; return b; }
 + (void)over { for (int i = 0; i < 50; i++) { Box *x = [Box new]; x.k = -7; } }
 @end
 int main(void)
@@ -103,13 +94,12 @@ int main(void)
 @implementation Box
 @end
 @interface N
-@async
-+ (Box *)now:(int)k;
++ (Box *)now:(int)k async;
 @end
 @implementation N
-+ (Box *)now:(int)k { Box *b = [Box new]; b.k = k; return b; }
++ (Box *)now:(int)k async { Box *b = [Box new]; b.k = k; return b; }
 @end
 int main(void) { Async<Box> *t = [N now:1]; Box *b = await t; return b.k; }
 -- gives
 error: this gives an `Async<Box *> *`, and not an `Async<Box> *`
-  --> @/a.wyv:13
+  --> @/a.wyv:12

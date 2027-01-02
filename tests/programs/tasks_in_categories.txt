@@ -1,21 +1,18 @@
-# `@async` over a method of a category or an extension
+# `async` behind a method of a category or an extension
 == run 0 a.wyv
 @interface N
-@async
-+ (int)one:(int)k;
++ (int)one:(int)k async;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.0]; return k; }
 @end
 @interface N (More)
-@async
-+ (int)two:(int)k;
-@async
-+ (String *)name:(int)k;
++ (int)two:(int)k async;
++ (String *)name:(int)k async;
 @end
 @implementation N (More)
-+ (int)two:(int)k { int a = await [N one:k]; return a * 2; }
-+ (String *)name:(int)k { return [String stringWithFormat:@"no %d", await [N two:k]]; }
++ (int)two:(int)k async { int a = await [N one:k]; return a * 2; }
++ (String *)name:(int)k async { return [String stringWithFormat:@"no %d", await [N two:k]]; }
 @end
 @interface Box : Object
 @property int k;
@@ -23,24 +20,21 @@
 @implementation Box
 @end
 @interface Box (Later)
-@async
-- (int)later;
-@async
-- (Box *)next;
+- (int)later async;
+- (Box *)next async;
 @end
 @implementation Box (Later)
-- (int)later { await [Async sleepForTimeInterval:0.0]; return self.k; }
-- (Box *)next { Box *b = [Box new]; b.k = await [self later] + 1; return b; }
+- (int)later async { await [Async sleepForTimeInterval:0.0]; return self.k; }
+- (Box *)next async { Box *b = [Box new]; b.k = await [self later] + 1; return b; }
 @end
 @interface S
 + (void)run;
 @end
 @interface S ()
-@async
-+ (int)inside:(int)k;
++ (int)inside:(int)k async;
 @end
 @implementation S
-+ (int)inside:(int)k { return await [N two:k] + 1; }
++ (int)inside:(int)k async { return await [N two:k] + 1; }
 + (void)run { Log(@"run"); }
 @end
 int main(void)
@@ -55,21 +49,18 @@ run
 3
 == check 1 a.wyv
 @interface N
-@async
-+ (int)one:(int)k;
++ (int)one:(int)k async;
 @end
 @implementation N
-+ (int)one:(int)k { await [Async sleepForTimeInterval:0.0]; return k; }
++ (int)one:(int)k async { await [Async sleepForTimeInterval:0.0]; return k; }
 @end
 @interface N (More)
-@async
-+ (int)two:(int)k;
-@async
-+ (String *)name:(int)k;
++ (int)two:(int)k async;
++ (String *)name:(int)k async;
 @end
 @implementation N (More)
-+ (int)two:(int)k { int a = await [N one:k]; return a * 2; }
-+ (String *)name:(int)k { return [String stringWithFormat:@"no %d", await [N two:k]]; }
++ (int)two:(int)k async { int a = await [N one:k]; return a * 2; }
++ (String *)name:(int)k async { return [String stringWithFormat:@"no %d", await [N two:k]]; }
 @end
 @interface Box : Object
 @property int k;
@@ -77,24 +68,21 @@ run
 @implementation Box
 @end
 @interface Box (Later)
-@async
-- (int)later;
-@async
-- (Box *)next;
+- (int)later async;
+- (Box *)next async;
 @end
 @implementation Box (Later)
-- (int)later { await [Async sleepForTimeInterval:0.0]; return self.k; }
-- (Box *)next { Box *b = [Box new]; b.k = await [self later] + 1; return b; }
+- (int)later async { await [Async sleepForTimeInterval:0.0]; return self.k; }
+- (Box *)next async { Box *b = [Box new]; b.k = await [self later] + 1; return b; }
 @end
 @interface S
 + (void)run;
 @end
 @interface S ()
-@async
-+ (int)inside:(int)k;
++ (int)inside:(int)k async;
 @end
 @implementation S
-+ (int)inside:(int)k { return await [N two:k] + 1; }
++ (int)inside:(int)k async { return await [N two:k] + 1; }
 + (void)run { Log(@"run"); }
 @end
 int main(void)
@@ -104,4 +92,4 @@ int main(void)
 }
 -- gives
 error: `+ two:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
-  --> @/a.wyv:46
+  --> @/a.wyv:40

@@ -1,11 +1,8 @@
 // Each of these tasks has a string of 1.1 MB in its own pool and gives it to who waits. The chunk for it has 512 MB of addresses, and only what is used of them is to be memory.
 @interface N
-@async
-+ (String *)big:(int)k;
-@async
-+ (String *)through:(int)k;
-@async
-+ (int)inside:(int)k;
++ (String *)big:(int)k async;
++ (String *)through:(int)k async;
++ (int)inside:(int)k async;
 + (String *)plain:(int)k;
 @end
 @implementation N
@@ -15,9 +12,9 @@
     for (UInteger i = 0; i < b.length; i += 4096) { b[i] = 65; }
     b[0] = (Byte)(65 + k % 9); return [String stringWithBytes:b length:b.length];
 }
-+ (String *)big:(int)k { await [Async sleepForTimeInterval:0.0]; return [N plain:k]; }
-+ (String *)through:(int)k { String *s = await [N big:k]; await [Async sleepForTimeInterval:0.0]; return s; }
-+ (int)inside:(int)k { await [Async sleepForTimeInterval:0.0]; String *s = [N plain:k]; await [Async sleepForTimeInterval:0.0]; return (int)s[0]; }
++ (String *)big:(int)k async { await [Async sleepForTimeInterval:0.0]; return [N plain:k]; }
++ (String *)through:(int)k async { String *s = await [N big:k]; await [Async sleepForTimeInterval:0.0]; return s; }
++ (int)inside:(int)k async { await [Async sleepForTimeInterval:0.0]; String *s = [N plain:k]; await [Async sleepForTimeInterval:0.0]; return (int)s[0]; }
 @end
 int main(void)
 {

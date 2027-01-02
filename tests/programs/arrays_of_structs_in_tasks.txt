@@ -1,0 +1,256 @@
+# an array of structs goes into a task, and comes out of it
+== run 0 a.wyv
+@interface Spot : Struct
+@property double x;
+@property int y;
+@end
+@interface Ball : Struct
+@property String *name;
+@property Spot at;
+@property Int64 tone;
+@end
+@interface T : Object
++ (Array<Ball> *)ballsFor:(int)n async;
++ (double)sumOf:(Array<Ball> *)all async;
++ (Array<Spot> *)moved:(Array<Spot> *)all by:(double)d async;
+@end
+@implementation T
++ (Array<Ball> *)ballsFor:(int)n async
+{
+    MutableArray<Ball> *all = [MutableArray array];
+    for (int i = 0; i < n; i++) { Spot s = {.x = i * 0.5, .y = i}; [all addObject:(Ball){.name = [String stringWithFormat:@"ball %d", i], .at = s, .tone = i * 3}]; }
+    return [all copy];
+}
++ (double)sumOf:(Array<Ball> *)all async
+{
+    double s = 0; for (Ball b in all) { s += b.at.x + b.at.y + (double)b.tone + (double)b.name.length; } return s;
+}
++ (Array<Spot> *)moved:(Array<Spot> *)all by:(double)d async
+{
+    MutableArray<Spot> *out = [MutableArray array]; for (Spot p in all) { [out addObject:(Spot){.x = p.x + d, .y = p.y}]; } return [out copy];
+}
+@end
+int main(void)
+{
+    Array<Ball> *b = await [T ballsFor:3];
+    for (Ball x in b) { Log(@"%@ %g %d %lld", x.name, x.at.x, x.at.y, x.tone); }
+    Log(@"%g", await [T sumOf:b]);
+    Array<Ball> *none = await [T ballsFor:0]; Log(@"%zu", none.count);
+    Array<Spot> *m = await [T moved:@[(Spot){.x = 1, .y = 2}, (Spot){.x = 3, .y = 4}] by:0.5];
+    for (Spot p in m) { Log(@"%g %d", p.x, p.y); }
+    return 0;
+}
+-- gives
+ball 0 0 0 0
+ball 1 0.5 1 3
+ball 2 1 2 6
+31.5
+0
+1.5 2
+3.5 4
+== run 0 b.wyv
+@interface Who : Struct
+@property String *name;
+@property BOOL isIn;
+@end
+@interface Row : Struct
+@property Who who;
+@property float f;
+@property String *note;
+@end
+@interface T : Object
++ (Array<Row> *)upTo:(int)n async;
++ (Array<Row> *)same:(Array<Row> *)all async;
++ (UInteger)length:(Array<Row> *)all async;
++ (Array<String *> *)names:(int)n async;
+@end
+@implementation T
++ (Array<Row> *)upTo:(int)n async
+{
+    if (n == 0) { return @[]; }
+    Array<Row> *before = await [T upTo:n - 1]; MutableArray<Row> *all = [before mutableCopy];
+    Who w = {.name = n % 2 == 0 ? @"" : [String stringWithFormat:@"é%d", n], .isIn = n % 2 == 0};
+    [all addObject:(Row){.who = w, .f = (float)n * 0.25f, .note = @"n"}]; return [all copy];
+}
++ (Array<Row> *)same:(Array<Row> *)all async { await [Async sleepForTimeInterval:0.01]; return all; }
++ (UInteger)length:(Array<Row> *)all async { await [Async sleepForTimeInterval:0.01]; UInteger n = 0; for (Row r in all) { n += r.who.name.length + r.note.length; } return n; }
++ (Array<String *> *)names:(int)n async
+{
+    if (n == 0) { return @[]; }
+    Array<String *> *b = await [T names:n - 1]; MutableArray<String *> *all = [b mutableCopy]; [all addObject:[String stringWithFormat:@"s%d", n]]; return [all copy];
+}
+@end
+int main(void)
+{
+    Log(@"%zu", (await [T names:9]).count);
+    Array<Row> *r = await [T upTo:9];
+    for (Row x in r) { Log(@"[%@] %d %g %@", x.who.name, x.who.isIn, x.f, x.note); }
+    MutableArray<Row> *m = [r mutableCopy]; auto a = [T same:m]; auto b = [T length:m];
+    [m removeAllObjects];
+    Array<Row> *back = await a; Log(@"%zu %zu %zu", m.count, back.count, await b);
+    Log(@"%@", back[2].who.name);
+    return 0;
+}
+-- gives
+9
+[é1] 0 0.25 n
+[] 1 0.5 n
+[é3] 0 0.75 n
+[] 1 1 n
+[é5] 0 1.25 n
+[] 1 1.5 n
+[é7] 0 1.75 n
+[] 1 2 n
+[é9] 0 2.25 n
+0 9 24
+é3
+== run 0 c.wyv
+@interface P : Struct
+@property int x;
+@property String *s;
+@end
+@interface T : Object
++ (Array<P> *)p:(int)n async;
+@end
+@implementation T
++ (Array<P> *)p:(int)n async
+{
+    MutableArray<P> *a = [MutableArray array]; for (int i = 0; i < n; i++) { [a addObject:(P){.x = i, .s = [String stringWithFormat:@"%d", i]}]; } return [a copy];
+}
+@end
+int main(void)
+{
+    for (P q in await [T p:3]) { Log(@"%d%@", q.x, q.s); }
+    return 0;
+}
+-- gives
+00
+11
+22
+== run 0 d.wyv
+@interface P : Struct
+@property int x;
+@property String *s;
+@end
+@interface T : Object
++ (Array<P> *)p:(int)n async;
+@end
+@implementation T
++ (Array<P> *)p:(int)n async
+{
+    MutableArray<P> *a = [MutableArray array]; for (int i = 0; i < n; i++) { [a addObject:(P){.x = i, .s = [String stringWithFormat:@"%d", i]}]; } return [a copy];
+}
+@end
+int main(void)
+{
+    MutableArray<P> *z = [(await [T p:2]) mutableCopy]; [z addObject:(P){.x = 7, .s = @"k"}]; Log(@"%d", z[2].x);
+    return 0;
+}
+-- gives
+7
+== check 3 t.wyv
+@interface D : Struct
+@property Data d;
+@end
+@interface T : Object
++ (int)f:(Array<D> *)a async;
+@end
+@implementation T
++ (int)f:(Array<D> *)a async
+{
+    return 1;
+}
+@end
+int main(void)
+{
+    
+    return 0;
+}
+-- gives
+unsupported: passing `a` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
+  --> @/t.wyv:5
+== check 3 t.wyv
+@interface A : Struct
+@property Array<int> *xs;
+@end
+@interface T : Object
++ (int)f:(Array<A> *)a async;
+@end
+@implementation T
++ (int)f:(Array<A> *)a async
+{
+    return 1;
+}
+@end
+int main(void)
+{
+    
+    return 0;
+}
+-- gives
+unsupported: passing `a` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
+  --> @/t.wyv:5
+== check 3 t.wyv
+@interface O : Object
+@property int k;
+@end
+@interface T : Object
++ (int)f:(Array<O *> *)a async;
+@end
+@implementation T
++ (int)f:(Array<O *> *)a async
+{
+    return 1;
+}
+@end
+int main(void)
+{
+    
+    return 0;
+}
+-- gives
+unsupported: passing `a` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
+  --> @/t.wyv:5
+== check 3 t.wyv
+@interface P : Struct
+@property int x;
+@property String *s;
+@end
+@interface T : Object
++ (int)f:(MutableArray<P> *)a async;
+@end
+@implementation T
++ (int)f:(MutableArray<P> *)a async
+{
+    return 1;
+}
+@end
+int main(void)
+{
+    
+    return 0;
+}
+-- gives
+unsupported: passing `a` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers,
+  --> @/t.wyv:6
+== check 3 t.wyv
+@interface D : Struct
+@property Data d;
+@end
+@interface T : Object
++ (Array<D> *)f:(int)a async;
+@end
+@implementation T
++ (Array<D> *)f:(int)a async
+{
+    return @[];
+}
+@end
+int main(void)
+{
+    
+    return 0;
+}
+-- gives
+unsupported: returning anything but a number, a string, an object, `Data`, an array of numbers, strings or structs of these, or a struct of numbers and strings from an `async` method, as `+ f:`,
+  --> @/t.wyv:5
