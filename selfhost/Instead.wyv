@@ -64,6 +64,13 @@
     if (s.kind == SetStmt && [s.name isEqualToString:r]) {
         [self.program wrong:[String stringWithFormat:@"`%@` is another name for an array in an element, and stays that: give another array a name of its own", r] line:s.line]; return new;
     }
+    // a property of a struct in an array
+    if (s.kind == SetStmt && [Ways is:s.name in:r]) {
+        Way *w = [Ways of:way];
+        if (!w || w.subscripts.count != 1) { return new; }
+        Stmt *to = [Stmt make:AssignStmt name:[w.name stringByAppendingString:[s.name substringFromIndex:r.length]] line:s.line]; to.flag = s.flag;
+        [to.exprs addObject:w.subscripts[0]]; [to.exprs addObject:new.exprs[0]]; return to;
+    }
     if (s.kind != AssignStmt || ![Ways is:s.name in:r]) { return new; }
     Way *w = [Ways of:way];
     if (!w) { return new; }

@@ -49,6 +49,7 @@
 #import "passes/Rowed.wyv"
 #import "passes/Settled.wyv"
 #import "passes/Sole.wyv"
+#import "passes/Spots.wyv"
 #import "passes/Surface.wyv"
 #import "passes/Tabled.wyv"
 #import "passes/Tasked.wyv"
@@ -112,6 +113,7 @@
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
     if ([pass isEqualToString:@"sole"]) { [Sole run:p]; return YES; }
+    if ([pass isEqualToString:@"spots"]) { [Spots run:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
     if ([pass isEqualToString:@"tasked"]) { [Tasked run:p]; return YES; }
@@ -160,7 +162,7 @@
 + (void)allPassesOn:(Flat *)p
 {
     [Chain apart:p];
-    if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+    if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
     // four whole programs are kept in here next to this one, and what comes after does not ask for them
     @autoreleasepool {
