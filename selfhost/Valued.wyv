@@ -23,8 +23,10 @@
 - (Expr *)pull:(Expr *)e;
 /// The same for all from `from` on, into `out`. What is read before a call is read before it here, too.
 - (void)pull:(Array<Expr *> *)all from:(UInteger)from into:(MutableArray<Expr *> *)out;
-/// What a call may change is read out of `e`: elements of arrays, and how many there are.
-- (Expr *)read:(Expr *)e;
+/// What a call may change is read out of `e`: elements of arrays, how many there are, and the fields of a struct that one of the calls is sent to.
+- (Expr *)read:(Expr *)e before:(Array<Expr *> *)calls;
+/// Is one of these, or something in them, sent to the variable `x`, or to a part of it?
++ (BOOL)sends:(Array<Expr *> *)es to:(String *)x;
 @end
 
 @interface Fit
@@ -246,18 +248,27 @@
     self.count = more.count;
     BOOL runs = NO;
     for (Expr *e in more.values) { if ([Fit hasCall:e]) { runs = YES; } }
-    if (runs) { first = [self read:first]; }
+    if (runs) { first = [self read:first before:more.values]; }
     [self.names addObjectsFromArray:more.names]; [self.values addObjectsFromArray:more.values];
     [out addObject:first]; [out addObjectsFromArray:rest];
 }
-- (Expr *)read:(Expr *)e
++ (BOOL)sends:(Array<Expr *> *)es to:(String *)x
+{
+    for (Expr *e in es) {
+        if (e.kind == CallExpr) { if ([[Walk head:e.name] isEqualToString:x]) { return YES; } }
+        if ([Pulled sends:e.parts to:x]) { return YES; }
+    }
+    return NO;
+}
+- (Expr *)read:(Expr *)e before:(Array<Expr *> *)calls
 {
     if (e.kind == IndexExpr || (e.kind == VarExpr && ([e.name hasSuffix:@".#"] || [e.name hasSuffix:@".count"]))) { return [self add:e]; }
+    if (e.kind == VarExpr && [e.name containsString:@"."]) { return [Pulled sends:calls to:[Walk head:e.name]] ? [self add:e] : e; }
     BOOL inside = e.kind == NegExpr || e.kind == CastExpr || e.kind == FmaExpr || (e.kind == BinaryExpr && e.op != And && e.op != Or)
         || (e.kind == CallExpr && [Ways isWorked:e.name] && e.parts.count == 1);
     if (!inside) { return e; }
     MutableArray<Expr *> *parts = [MutableArray array];
-    for (Expr *p in e.parts) { Expr *new = [self read:p]; [parts addObject:new]; }
+    for (Expr *p in e.parts) { Expr *new = [self read:p before:calls]; [parts addObject:new]; }
     return [Ways rebuilt:e parts:parts];
 }
 @end

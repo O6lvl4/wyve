@@ -822,7 +822,18 @@
         } else { [said.exprs addObject:e]; }
     }
     if (first.count == 0) { return NO; }
-    Stmt *all = [Surfaced block:s.line]; [self statements:first out:all.body]; [all.body addObject:said]; [out addObject:all];
+    // what stands before such a choice comes before it, as in `unchosen:`
+    MutableArray<Fronted *> *named = [MutableArray array]; MutableArray<Stmt *> *inOrder = [MutableArray array]; UInteger done = 0;
+    for (UInteger k = 0; k < s.exprs.count; k++) {
+        Expr *e = s.exprs[k]; BOOL isChoice = e.kind == CondExpr && [Format takesString:s.pieces[k]];
+        if (isChoice) { [inOrder addObject:first[done]]; done += 1; continue; }
+        if (done == first.count) { break; }
+        BOOL acts = NO; BOOL matters = NO; for (UInteger i = k + 1; i < s.exprs.count; i++) { if ([self acts:s.exprs[i]]) { acts = YES; matters = YES; } if ([Surfaced readsPlace:s.exprs[i]]) { matters = YES; } }
+        if (![self acts:e] && !(acts && [Surfaced readsPlace:e])) { continue; }
+        UInteger before = named.count; said.exprs[k] = [self name:e matters:matters line:s.line into:named];
+        if (named.count > before) { [inOrder addObject:named[before].made]; }
+    }
+    Stmt *all = [Surfaced block:s.line]; [self statements:inOrder out:all.body]; [all.body addObject:said]; [out addObject:all];
     return YES;
 }
 - (void)one:(Stmt *)s out:(MutableArray<Stmt *> *)out

@@ -489,6 +489,8 @@
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
 /// `q.first.cost` as `[q first].cost`, where the method `first` of the object `q` gives a struct. Nil for any other name
 - (Expr *)asking:(String *)x;
+/// For `old += e`. `e` is worked out first, as in C: it may change what it is added to
++ (Expr *)more:(Expr *)e on:(Expr *)old;
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line;
 - (Expr *)setter:(Expr *)e line:(UInteger)line;
 // what is shown
@@ -2524,6 +2526,7 @@
 }
 /// The method that says whether an `id<Engine>` has the one with this selector
 + (String *)responding:(String *)selector { return [@"responds$" stringByAppendingString:[selector stringByReplacingOccurrencesOfString:@":" withString:@"$"]]; }
++ (Expr *)more:(Expr *)e on:(Expr *)old { return [e isSteady] ? [Expr make:Add of:old and:e] : [Expr make:Add of:e and:old]; }
 /// `n.left = e`, or `n.key += e`
 - (Expr *)store:(Expr *)e in:(FoundSeat *)to own:(BOOL)own add:(BOOL)add line:(UInteger)line
 {
@@ -2543,7 +2546,7 @@
         new = [self plain:e line:line];
     } else if (p.holds == NumberSeat) {
         new = [self plain:e line:line];
-        if (add) { Worth *old = [self read:to.from seat:p]; new = [Expr make:Add of:old.e and:new]; }
+        if (add) { Worth *old = [self read:to.from seat:p]; new = [Heap more:new on:old.e]; }
     } else if (p.holds == StrongSeat) { new = [Things had:[self of:p.type value:e line:line]]; }
     else if (p.holds == WeakSeat) { new = [self of:p.type value:e line:line]; }
     else if (add) { [self wrong:@"a string has no `+=`: `[s stringByAppendingString:t]` makes one of two" line:line]; }
@@ -3473,7 +3476,7 @@
             if ([self failed]) { return YES; }
             if (s.flag) {
                 if (![Things isSteady:a.from] || ![Things isSteady:at]) { [self unsupported:@"`+=` where the array or the subscript is what a call gives" line:l]; return YES; }
-                Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Expr make:Add of:old.e and:new];
+                Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Heap more:new on:old.e];
             }
             new = [Ways call:[Rows methodsFor:ty] selector:@"in:at:put:" with:@[a.from, at, new]];
         }
@@ -3497,7 +3500,7 @@
             if (![how hasPrefix:@"add"]) { [self wrong:[String stringWithFormat:@"`%@` is no number, and has no `+=`", rest] line:l]; return YES; }
         } else if (s.flag) {
             if (![Things isSteady:a.from] || ![Things isSteady:at]) { [self unsupported:@"`+=` where the array or the subscript is what a call gives" line:l]; return YES; }
-            Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Expr make:Add of:[Expr send:[@"." stringByAppendingString:rest] to:old.e] and:new];
+            Worth *old = [self elementOf:a.from type:ty at:i line:l]; new = [Heap more:new on:[Expr send:[@"." stringByAppendingString:rest] to:old.e]];
         }
         new = [Ways call:[Rows methodsFor:ty] selector:[String stringWithFormat:@"in:at:%@:", how] with:@[a.from, at, new]];
     } else {
