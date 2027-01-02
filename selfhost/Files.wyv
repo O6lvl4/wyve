@@ -593,7 +593,8 @@
             if ([f uses:@"Wyve$AsyncFiles"]) { isUser = YES; }
             if ([f uses:@"Result"]) {
                 isUser = YES; [r.out removeAllObjects];
-                if (![r read:f.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
+                r.isProgram = YES; BOOL isRead = [r read:f.tokens]; r.isProgram = NO;
+                if (!isRead) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
                 [f take:r.out];
             }
         }

@@ -1755,12 +1755,14 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `value` can only be read where `ok` was asked and was `YES`, or `error` was 0. Anywhere else it is an error when compiling. After
   the variable got another result it has to be asked again.
 - A result that nobody looks at is an error too.
-- `error` is an `Error`: `NotFound`, `NotReadable`, `NotANumber`, `NotValid`, `WrongType` or `TooComplex`. A `switch` over it that forgets one, and has no `default`, does not
+- `error` is an `Error`: `NotFound`, `NotReadable`, `NotANumber`, `NotValid`, `WrongType`, `TooComplex` or `NotWritable`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
 It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
 object: `Result<Node *> *`. That object stays as long as the variable with the result is used. A result is kept in a variable: not in a struct,
 an array or a dictionary yet.
+
+A `Result *` has no value: `ok` and `error` say all. [`[File write:to:]`](#files) gives one. A method of your own cannot return one yet.
 
 There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
 passed on: pass the array.
@@ -2158,8 +2160,26 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
   in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
 
-All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
-[parallel loops](#parallel-loops), which an `@async` method can use.
+All of it runs on one thread, so between two `await`s nothing else changes what a method sees. **While one waits, others go on**, and may change an object that
+they have as well. What was read before the `await` may no longer be so after it:
+
+```objc
+- (void)pay:(int)price
+{
+    int had = self.money;
+    await [Async sleepForTimeInterval:0.1];      // another `pay:` takes money meanwhile
+    self.money = had - price;                    // wrong: and this forgets it
+}
+```
+
+Read it after the `await`, and change it without another one in between:
+
+```objc
+    await [Async sleepForTimeInterval:0.1];
+    self.money -= price;
+```
+
+For work on many cores there are [parallel loops](#parallel-loops), which an `@async` method can use.
 
 A task gets a copy of the strings, the `Data` and the arrays of numbers or strings that it is passed, so who started it may change its own meanwhile, and `await` copies those that it
 gives. It makes its own in a pool of its own, so `await` may stand within `@autoreleasepool`. An object is
@@ -2176,7 +2196,22 @@ An object can have such methods itself, and the task holds it meanwhile:
 int n = await [store load:3];
 ```
 
-**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+### Files
+
+```objc
+auto a = [File read:@"a.txt"];                  // both are read at the same time, and others go on
+auto b = [File read:@"b.txt"];
+Result<String *> *one = await a;
+Result<String *> *two = await b;
+if (one.error || two.error) { return; }
+Result *w = await [File write:[one.value stringByAppendingString:two.value] to:@"c.txt"];
+if (w.error) { Log(@"it could not be written"); }
+```
+
+`read:` gives the whole file as a string, or `NotReadable`. `write:to:` writes the file anew, and gives `NotWritable` if that fails. Up to four threads of C do the work, and none
+of them runs Wyve. For a single file with nothing to do meanwhile, `[String stringWithContentsOfFile:path]` takes less time. There are none of these for WebAssembly and with `--bare`.
+
+**Not yet:** arrays of structs or objects, and those that can change, as parameters and results, methods with `-` of a struct, several threads, and waiting for the network or another program.
 
 ## Contracts
 

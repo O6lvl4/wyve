@@ -15,6 +15,8 @@
 @property MutableArray<ResultType> *found;
 @property String *why;
 @property UInteger whyLine;
+/// Is it a file of the program, and not of the library?
+@property BOOL isProgram;
 /// Is it right, and only not supported?
 @property BOOL isMissing;
 - (BOOL)wrong:(String *)why line:(UInteger)line;
@@ -46,7 +48,9 @@
         // `Result *` has no value: it went well, or there is an error
         if ([t isWord:@"Result"] && [Scan is:@"*" in:ts at:i + 1]) {
             [self find:@"Nothing" star:NO]; String *made = @"Wyve$Result_Nothing";
-            if (i >= 2 && [ts[i - 1] isSymbol:@"("] && ([ts[i - 2] isSymbol:@"-"] || [ts[i - 2] isSymbol:@"+"])) { returned = made; } else { declared = made; }
+            BOOL isGiven = i >= 2 && [ts[i - 1] isSymbol:@"("] && ([ts[i - 2] isSymbol:@"-"] || [ts[i - 2] isSymbol:@"+"]);
+            if (isGiven && self.isProgram) { self.isMissing = YES; return [self wrong:@"a method of the program that returns a `Result` without a value" line:line]; }
+            if (isGiven) { returned = made; } else { declared = made; }
             [self.out addObject:[Scan word:made line:line]]; i += 2;
             continue;
         }
