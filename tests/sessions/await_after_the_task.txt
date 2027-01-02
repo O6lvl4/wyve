@@ -1,0 +1,13 @@
+# `[x await]` is `await x`: the same code comes out of both
+== both ways to wait give the same code
+$ cp $REPO/tests/waits_many.wyv $REPO/tests/waits_deep.wyv $REPO/tests/waits_texts.wyv . && mkdir after
+$ for f in waits_many waits_deep waits_texts; do
+>   perl -pe 's/\bawait (\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\w+(?![\w\[.]))/[$1 await]/g' $f.wyv > after/$f.wyv; grep -q ' await\]' after/$f.wyv && ! cmp -s $f.wyv after/$f.wyv && echo written
+>   wyvec build $f.wyv -o a.ll && (cd after && wyvec build $f.wyv -o ../b.ll) && cmp a.ll b.ll && echo the same
+> done
+written
+the same
+written
+the same
+written
+the same
