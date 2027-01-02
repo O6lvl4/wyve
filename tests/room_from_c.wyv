@@ -1,0 +1,7 @@
+// For `room_from_c.c`, which calls it without `wyvec header`, as that leaves out what can make an array grow
+@interface Door
++ (int)sum:(MutableArray<int> *)xs;
+@end
+@implementation Door
++ (int)sum:(MutableArray<int> *)xs { int s = 0; for (UInteger i = 0; i < xs.count; i++) { s += xs[i] % 7; } return s; }
+@end

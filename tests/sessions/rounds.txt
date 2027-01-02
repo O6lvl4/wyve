@@ -299,6 +299,14 @@ $ for how in small pairs plain under many; do WYVE_ASK=$how wyvec run "$REPO/tes
 2
 36
 stops: 1
+== where others can call it, how many are in an array is asked once
+$ wyvec lib "$REPO/tests/room_from_c.wyv" -o r.o && clang -O1 -w "$REPO/tests/room_from_c.c" r.o -o r && for n in 3 4 5 9000000; do (./r $n; echo "$n: $(( $? > 128 ))") 2>/dev/null; done
+6
+3: 0
+10
+4: 0
+5: 1
+9000000: 1
 == the place of the least so far, where what lies there stays in a variable
 $ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/place_of_the_least.wyv" -o d.o; clang -O1 -w "$REPO/tests/place_of_the_least.c" d.o -o d && echo "$how: $(./d)"; done
 > WYVE_OWN=1 wyvec oracle "$REPO/tests/place_of_the_least.wyv" | grep -o bit-exact | wc -l | tr -d ' '

@@ -1177,6 +1177,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             String *tag = [self tag];
             [self line:[String stringWithFormat:@"%%.a%@ = load i64, ptr %@", tag, [Spelled word:c.name]]];
             [self line:[String stringWithFormat:@"%%.b%@ = load i64, ptr %@", tag, [Spelled word:c.of]]];
+            // without a `main` this may be called from elsewhere, and then how much there is in an array is asked once instead of believed
+            if ([c.of hasPrefix:@".room."] && ![self.near objectForKey:@"WYVProgram_main"]) {
+                String *bad = [@"%.o" stringByAppendingString:tag];
+                [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %%.a%@, %%.b%@", bad, tag, tag]]; [self guard:bad tag:tag]; break;
+            }
             [self line:[String stringWithFormat:@"%%.c%@ = icmp ule i64 %%.a%@, %%.b%@", tag, tag, tag]];
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
             break;
