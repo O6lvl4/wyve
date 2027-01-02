@@ -8,85 +8,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {on: ubuntu-24.04, arch: x86_64, what: time}
-          - {on: ubuntu-24.04, arch: x86_64, what: time}
-          - {on: ubuntu-24.04-arm, arch: arm64, what: time}
-          - {on: ubuntu-24.04-arm, arch: arm64, what: texts}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 45
+        what: [kept, texts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "d9fd333ef2c7b463d1543b6fddf07e878551a87b", path: new}
-      - uses: actions/checkout@v4
-        with: {ref: "fca3b4aa8252279057856af2de55d3d01091304a", path: old}
+        with: {ref: "7470e396ce8f434058f248b091c09e4d1422cccf", path: new}
       - run: |
-          set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; for v in old new; do (cd $v; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -3) & done; wait
-          grep -m1 'model name' /proc/cpuinfo | sed 's/^/Z /'; export WYVE_CACHE=; O=$PWD/old/build/wyvec N=$PWD/new/build/wyvec
-          if [ "${{ matrix.what }}" = texts ]; then cd new; $N exe tests/scripts/programs.wyv -o programs
-            for f in $(grep -rlE '^== .* stops ' tests/programs); do ./programs $N --write=$(basename $f .txt) > w.log 2>&1 || echo "Z $f $(tail -1 w.log | cut -c1-150)"; done; git diff > ../seen; echo "Z $(git diff --stat | tail -1)"; exit 0; fi
-          cat > loops.wyv <<'EOF'
-          // Four loops that are mostly checks, with other numbers each time. Prints ns for each element: the least of 9 goes
-          @interface L
-          + (Int64)gather:(Array<int> *)a at:(Array<int> *)at;
-          + (Int64)rest:(Array<int> *)a by:(int)m;
-          + (void)count:(Array<int> *)a into:(MutableArray<int> *)n;
-          + (void)sort:(MutableArray<int> *)a;
-          @end
-          @implementation L
-          + (Int64)gather:(Array<int> *)a at:(Array<int> *)at { Int64 s = 0; for (UInteger i = 0; i < at.count; i++) { s += (Int64)a[at[i]]; } return s; }
-          + (Int64)rest:(Array<int> *)a by:(int)m { Int64 s = 0; for (UInteger i = 0; i < a.count; i++) { s += (Int64)(a[i] % m); } return s; }
-          + (void)count:(Array<int> *)a into:(MutableArray<int> *)n { for (UInteger i = 0; i < a.count; i++) { n[a[i]] += 1; } }
-          + (void)sort:(MutableArray<int> *)a
-          {
-              for (UInteger i = 1; i < a.count; i++) { int v = a[i]; UInteger k = i; while (k > 0 && a[k - 1] > v) { a[k] = a[k - 1]; k -= 1; } a[k] = v; }
-          }
-          @end
-          int main(void)
-          {
-              MutableArray<double> *best = [MutableArray array]; for (int k = 0; k < 4; k++) { [best addObject:1e30]; } Int64 all = 0; int size = 4096;
-              for (int go = 0; go < 9; go++) {
-                  MutableArray<int> *a = [MutableArray array]; MutableArray<int> *at = [MutableArray array]; MutableArray<int> *n = [MutableArray arrayWithLength:4096]; MutableArray<int> *few = [MutableArray array];
-                  for (int i = 0; i < size; i++) { [a addObject:(int)arc4random_uniform(4096)]; [at addObject:(int)arc4random_uniform(4096)]; }
-                  double t = ProcessInfo.systemUptime; for (int r = 0; r < 4000; r++) { all += [L gather:a at:at]; } double d = (ProcessInfo.systemUptime - t) / 4000.0 / 4096.0 * 1e9; best[0] = MIN(best[0], d);
-                  t = ProcessInfo.systemUptime; for (int r = 0; r < 2000; r++) { all += [L rest:a by:7 + r % 5]; } d = (ProcessInfo.systemUptime - t) / 2000.0 / 4096.0 * 1e9; best[1] = MIN(best[1], d);
-                  t = ProcessInfo.systemUptime; for (int r = 0; r < 4000; r++) { [L count:a into:n]; } d = (ProcessInfo.systemUptime - t) / 4000.0 / 4096.0 * 1e9; best[2] = MIN(best[2], d); all += (Int64)n[5];
-                  double sum = 0; for (int r = 0; r < 200; r++) { few = [MutableArray array]; for (int i = 0; i < 400; i++) { [few addObject:(int)arc4random_uniform(100000)]; } t = ProcessInfo.systemUptime; [L sort:few]; sum += ProcessInfo.systemUptime - t; all += (Int64)few[3]; }
-                  d = sum / 200.0 / 400.0 / 100.0 * 1e9; best[3] = MIN(best[3], d);
-              }
-              Log(@"%.4f %.4f %.4f %.4f", best[0], best[1], best[2], best[3]); return all == 1 ? 1 : 0;
-          }
-          EOF
-          cat > deep.wyv <<'EOF'
-          @interface Node : Object
-          @property (strong) Node *next;
-          @property int k;
-          @end
-          @implementation Node
-          @end
-          @interface T
-          + (int)down:(int)n;
-          + (int)nothing:(Node *)n;
-          @end
-          @implementation T
-          + (int)down:(int)n { return n == -1 ? 0 : [T down:n + 1] + n % 3; }
-          + (int)nothing:(Node *)n { return n.next.next.k; }
-          @end
-          int main(void)
-          {
-              Log(@"before"); Array<String *> *given = ProcessInfo.arguments;
-              if (given.count > 1) { Node *n = [[Node alloc] init]; Log(@"%d", [T nothing:n]); return 0; }
-              Log(@"%d", [T down:0]); return 0;
-          }
-          EOF
-          echo 'int main(void) { Log(@"Hello"); return 0; }' > hello.wyv
-          $O exe loops.wyv -o lo; $N exe loops.wyv -o ln; for i in 1 2 3 4 5 6 7 8 9 10; do echo "Z old $(./lo)"; echo "Z new $(./ln)"; done
-          for v in old new; do W=$PWD/$v/build/wyvec; for f in hello.wyv loops.wyv new/examples/types.wyv new/tests/outer_pools.wyv new/bench/race/speed.wyv; do $W exe $f -o x; echo "Z size $v $(basename $f) $(stat -c %s x) text $(size x | awk 'NR==2{print $1}')"; done; done
-          $N exe deep.wyv -o deep; ./deep > out 2>&1; echo "Z deep $? $(tr '\n' '~' < out | cut -c1-200)"; ./deep nil > out 2>&1; echo "Z nil $? $(tr '\n' '~' < out | cut -c1-200)"
-          (cd new; $N exe tests/scripts/programs.wyv -o programs; ./programs $N stops_say_why 2>&1 | tail -3 | cut -c1-200 | sed 's/^/Z /')
-          (cd new; for v in old new; do ../$v/build/wyvec exe selfhost/main.wyv -o ../self-$v; echo "Z self $v $(stat -c %s ../self-$v)"; done; export WYVE_SOURCES=$PWD/selfhost/sources; for i in 1 2 3 4 5; do for v in old new; do s=$(date +%s%N); ../self-$v check selfhost/main.wyv > /dev/null 2>&1; echo "Z check $v $? $(( ($(date +%s%N) - s) / 1000000 )) ms"; done; done)
-          echo done > seen
+          set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-x86_64.tar.xz | tar -xJ -C by
+          by="$PWD/$(find by -name wyvec -type f)"; cd new; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -3; N=$PWD/build/wyvec
+          if [ "${{ matrix.what }}" = kept ]; then $N exe selfhost/scripts/kept.wyv -o kept; ./kept $N --write 2>&1 | tail -3 | cut -c1-200 | sed 's/^/Z /'; cp selfhost/kept.txt ../seen
+          else export WYVE_CACHE=; $N exe tests/scripts/programs.wyv -o programs
+            for f in $(grep -rlE '^== .* stops ' tests/programs); do ./programs $N --write=$(basename $f .txt) > w.log 2>&1 || echo "Z $f $(tail -1 w.log | cut -c1-150)"; done; git diff > ../seen; fi
+          echo "Z $(git diff --stat | tail -1)"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: "seen-${{ strategy.job-index }}", path: seen}
+        with: {name: "seen-${{ matrix.what }}", path: seen}
