@@ -173,9 +173,9 @@
 {
     Building *b = [[Building alloc] init]; if (![Building link:o into:b]) { return b; }
     Linked *l = b.linked; Flat *p = o.program;
-    [Unused leaveOut:l]; l.givesBack = YES; [Alone run:l]; [Threads run:l program:p];
+    [Unused leaveOut:l]; l.givesBack = YES; @autoreleasepool { [Alone run:l]; } [Threads run:l program:p];
     if ([o failed]) { return b; }
-    Proved *last = [[Proved alloc] init]; last.program = l; [last run:p];
+    @autoreleasepool { Proved *last = [[Proved alloc] init]; last.program = l; [last run:p]; }
     if ([o failed]) { return b; }
     [b gather:o]; return b;
 }
