@@ -22,6 +22,8 @@
 - (String *)file:(String *)name;
 /// The language's own, for this CPU
 - (String *)own;
+/// `sin` and its like, for this CPU
+- (String *)math;
 + (String *)word:(Number)t;
 + (void)formats:(Expr *)e into:(MutableArray<String *> *)out;
 + (void)formatsIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
@@ -29,6 +31,8 @@
 + (void)called:(Expr *)e into:(MutableArray<String *> *)out;
 + (void)calledIn:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 - (void)words:(MutableArray<String *> *)out;
++ (String *)text:(String *)text from:(String *)first to:(String *)next as:(String *)other;
++ (String *)oneByOne:(String *)all;
 - (String *)numbers:(Number)t;
 - (String *)sort:(String *)type;
 - (String *)rooms:(Array<String *> *)types less:(BOOL)less;
@@ -72,6 +76,15 @@
     return NO;
 }
 - (String *)file:(String *)name { return [Templates file:name type:@"TYPE" in:self.program]; }
+- (String *)math
+{
+    String *text = [self file:@"math.wyv"]; if (!self.program.narrow) { return text; }
+    String *sig = @"+ (double)nearSin:(double)x by:(double)more"; String *exact = @"+ (double)exactSin:(double)x by:(double)more";
+    text = [text stringByReplacingOccurrencesOfString:sig withString:exact];
+    String *near = [self file:@"math_near.wyv"];
+    text = [text stringByReplacingOccurrencesOfString:[exact stringByAppendingString:@";\n"] withString:[[exact stringByAppendingString:@";\n"] stringByAppendingString:[sig stringByAppendingString:@";\n"]]];
+    return [text stringByReplacingOccurrencesOfString:[exact stringByAppendingString:@"\n{"] withString:[near stringByAppendingString:[exact stringByAppendingString:@"\n{"]]];
+}
 - (String *)own
 {
     Flat *p = self.program; String *text = [self file:@"prelude.wyv"];
@@ -79,7 +92,7 @@
     String *byte = @"+ (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n";
     text = [text stringByReplacingOccurrencesOfString:byte withString:[[byte stringByAppendingString:[self file:@"prelude_numbers.wyv"]] stringByAppendingString:@"+ (Wyve$String *)textAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;\n"]];
     text = [text stringByAppendingString:[self file:@"prelude_own.wyv"]];
-    if ([self hasMath]) { text = [text stringByAppendingString:[self file:@"math.wyv"]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
+    if ([self hasMath]) { text = [text stringByAppendingString:[self math]]; text = [text stringByAppendingString:[self file:@"math_tables.wyv"]]; }
     if ([self hasLetters]) { text = [text stringByAppendingString:[self file:@"letters.wyv"]]; text = [text stringByAppendingString:[self file:@"letters_table.wyv"]]; }
     if (p.x86) {
         // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the end. The flag of the text gives a
@@ -149,12 +162,32 @@
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
     for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [out addObjectsFromArray:[s.selector componentsSeparatedByString:@":"]]; } }
 }
+/// `text` with the one in the place of what begins with `first`, up to where `next` begins
++ (String *)text:(String *)text from:(String *)first to:(String *)next as:(String *)other
+{
+    UInteger a = [text componentsSeparatedByString:first][0].length; UInteger b = a + [[text substringFromIndex:a] componentsSeparatedByString:next][0].length;
+    return [[[text substringToIndex:a] stringByAppendingString:other] stringByAppendingString:[text substringFromIndex:b]];
+}
+/// `numbers.wyv` for a CPU without vectors, as WebAssembly is taken for: to look at eight slots there takes longer than at the few that have to be
++ (String *)oneByOne:(String *)all
+{
+    UInteger from = [all componentsSeparatedByString:@"@implementation"][0].length; String *head = [all substringToIndex:from]; String *text = [all substringFromIndex:from];
+    // a search is the one that looks at them one after the other
+    text = [Prelude text:text from:@"    Wyve$UInteger at = h & (room - 1)" to:@"// The same, one slot" as:@"    Wyve$UInteger at = h & (room - 1) & 0xFFFFFFFFFFFFFFF8;\n    Wyve$UInteger last = room - 1;\n    while (slots[at] != 0) {\n        Wyve$UInt64 v = slots[at];\n        Wyve$UInteger k = v & last;\n        if (((v ^ h) | last) == last && keys[k] == key) { return k; }\n        at = (at + 1) & last;\n    }\n    return 0;\n}\n"];
+    text = [Prelude text:text from:@"        if (room <= 1024) {" to:@"        slots[at] = " as:@"        while (slots[at] != 0) { at = (at + 1) & (room - 1); }\n"];
+    text = [Prelude text:text from:@"    if (last <= 1023) {" to:@"        while (slots[at] != 0) {\n            Wyve$UInt64 v" as:@"    {\n"];
+    text = [Prelude text:text from:@"    } else {\n        Wyve$UInt64 w = " to:@"    // never more than half full" as:@"    }\n"];
+    // a search begins right where the hash says, and not at the first of eight: so what is behind a hole only moves into it if its own search begins before that
+    text = [text stringByReplacingOccurrencesOfString:@" & 0xFFFFFFFFFFFFFFF8" withString:@""]; text = [text stringByReplacingOccurrencesOfString:@"BOOL moves = at / 8 == hole / 8;" withString:@"BOOL moves = NO;"];
+    return [head stringByAppendingString:[Prelude text:text from:@"    if (room > 1024) {" to:@"    Wyve$UInteger last = room - 1;\n    Wyve$UInteger k = 0;" as:@""]];
+}
 /// What a dictionary needs whose keys are numbers of this type
 - (String *)numbers:(Number)t
 {
     BOOL small = t == IntNumber || t == UInt32Number || t == ByteNumber; String *text = [self file:@"numbers.wyv"];
     String *hash = small ? @"Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; return h ^ (h >> 16);"
         : @"Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); return (h ^ (h >> 32)) & 0xFFFFFFFF;";
+    if (self.program.narrow) { text = [Prelude oneByOne:text]; }
     text = [text stringByReplacingOccurrencesOfString:@"TYPE" withString:[Numbers nameOf:t]];
     text = [text stringByReplacingOccurrencesOfString:@"HASH" withString:hash]; return text;
 }

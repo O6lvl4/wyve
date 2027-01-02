@@ -1,0 +1,50 @@
+// The sine, or with `more` the cosine, where the CPU has no `fma` of its own, as for WebAssembly: to work one out there takes as long as twenty other steps, and
+// `exactSin` needs sixteen. Here it is made with products and sums that are rounded one by one. What may be wrong in that is known to be less than `few`: if the last
+// sum is the same number with `few` more and with `few` less, `exactSin` gives that one, too. Else it has to be worked out more closely.
++ (double)nearSin:(double)x by:(double)more
+{
+    double y = x * 0x1.45f306dc9c883p-1 + 0.5;
+    double n = floor(y);
+    double d = y - n;
+    // The quarter turn is the same one if `y` is not next to a whole number. Up to 2^26 of them, each half of the two constants below times `n` is exact
+    if (!(fabs(x) < 67108864.0) || d < 0x1p-24 || d > 1.0 - 0x1p-24) { return [Wyve$Math exactSin:x by:more]; }
+    double a = (x - n * 0x1.921fb54p0) - n * 0x1.10b46p-30;
+    double h = n * 0x1.1a62633145c07p-54;
+    double r = a - h;
+    double e = (n * 0x1.1a6263p-54 - h) + n * 0x1.8a2e038p-81;
+    double t = ((a - r) - h) - (e - n * 0x1.f1976b7ed8fbcp-110);
+    Wyve$UInt64 q = [Wyve$Bits ofDouble:n + 6755399441055744.0 + more];
+    double z = r * r;
+    double w = z * z;
+    double half = 0.5 * z;
+    double one = 1.0 - half;
+    if ((q & 1) == 0) {
+        double p = ((z * 0x1.5d9301cf77e3p-33 - 0x1.ae5e663dc98aap-26) * w + (z * 0x1.71de3577bb548p-19 - 0x1.a01a019c119fcp-13)) * w + (z * 0x1.111111110f87bp-7 - 0x1.5555555555549p-3);
+        double b = z * r * p;
+        double f = b + t * one;
+        double few = (fabs(b) + fabs(t)) * 0x1p-50;
+        double high = r + (f + few);
+        if (high == r + (f - few)) { return [Wyve$Math turned:high by:q]; }
+        // Most of what was lost comes from three steps, which are done exactly now. What goes into them from elsewhere, `m` and `l`, is right but for its last
+        // places: if they give the same with a little more and a little less of it, that is what `exactSin` has there. So it is asked for one in a thousand.
+        double m = (z * 0x1.5d9301cf77e3p-33 - 0x1.ae5e663dc98aap-26) * w + (z * 0x1.71de3577bb548p-19 - 0x1.a01a019c119fcp-13);
+        double v = fma(z, 0x1.111111110f87bp-7, -0x1.5555555555549p-3);
+        double by = m * 0x1p-48;
+        double j = fma(m + by, w, v);
+        double l = t * one;
+        double less = l * 0x1p-48;
+        double cube = z * r;
+        double g = fma(cube, j, l + less);
+        if (j == fma(m - by, w, v) && g == fma(cube, j, l - less)) { return [Wyve$Math turned:r + g by:q]; }
+    } else {
+        double c = ((z * -0x1.8fae9aef49496p-37 + 0x1.1ee9ebe67b439p-29) * w + (z * -0x1.27e4f809ed0eap-22 + 0x1.a01a019cb1b93p-16)) * w + (z * -0x1.6c16c16c1517dp-10 + 0x1.555555555554cp-5);
+        double b = w * c;
+        double k = ((1.0 - one) - half) - r * t;
+        double f = b + k;
+        double few = (b + fabs(k)) * 0x1p-50;
+        double high = one + (f + few);
+        if (high == one + (f - few)) { return [Wyve$Math turned:high by:q]; }
+    }
+    return [Wyve$Math exactSin:x by:more];
+}
+
