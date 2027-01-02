@@ -273,7 +273,7 @@ ask:
 end:
   ret void
 next:
-  %n = load i64, ptr @wyve_async_count
+WORK  %n = load i64, ptr @wyve_async_count
   %none = icmp eq i64 %n, 0
   br i1 %none, label %stop, label %look
 stop:
@@ -298,13 +298,20 @@ wait:
   %slept = call i32 @nanosleep(ptr %pause, ptr null)
   br label %ask
 run:
-  %hp = getelementptr i64, ptr %e, i64 2
+  call void @wyve_async_run()
+  br label %ask
+}
+
+; the first timer is due: who waits for it goes on
+define weak_odr hidden void @wyve_async_run() nounwind {
+  %heap = load ptr, ptr @wyve_async_timers
+  %hp = getelementptr [3 x i64], ptr %heap, i64 1, i64 2
   %h = load ptr, ptr %hp
   call void @wyve_async_remove(i64 1)
   %place = getelementptr i64, ptr %h, i64 4
   store i64 0, ptr %place
   call void @llvm.coro.resume(ptr %h)
-  br label %ask
+  ret void
 }
 
 define weak_odr hidden void @wyve_async_free(ptr %frame, i64 %size) nounwind alwaysinline {

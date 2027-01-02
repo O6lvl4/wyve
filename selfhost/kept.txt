@@ -1654,7 +1654,7 @@ error: a `Dictionary<String *, N *> *` does not change: `MutableDictionary<Strin
 unsupported: `#keysSortedByValue` of a dictionary that an object has
   --> @/a.wyv:10
 //////// small.txt 599 1
-error: only an `@async` method and `main` can wait: write `@async` over the declaration of this one too
+error: only an `async` method and `main` can wait: write `async` behind the declaration and the body of this one, too
   --> @/a.wyv:17
 //////// small.txt 600 1
 error: `Car` says that it is a `Engine`, and has no `- used`, `- power:`
@@ -1856,7 +1856,7 @@ note: the protocol asks for it at line 2
 //////// small.txt 669 0
 3 2 1
 //////// small.txt 670 3
-unsupported: `await`, or starting an `@async` method, in a block
+unsupported: `await`, or starting an `async` method, in a block
   --> @/a.wyv:19
 //////// small.txt 671 1
 error: a `B` is needed here: a variable, or an element of an array
@@ -1869,7 +1869,7 @@ error: expected `<`, found `*`
 //////// small.txt 674 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 675 3
-unsupported: `@async` over a method with `-` of a struct, as `- s:`,
+unsupported: an `async` method with `-` of a struct, as `- s:`,
   --> @/a.wyv:12
 //////// small.txt 676 1
 error: @outer, @transpose, @product and @scan exclude each other
@@ -2069,7 +2069,7 @@ unsupported: an `@autoreleasepool`, or the call of a method with one, in a block
 //////// small.txt 722 0
 2 1
 //////// small.txt 723 3
-unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method
+unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `async` method
   --> @/a.wyv:19
 //////// small.txt 724 0
 7
@@ -15766,10 +15766,10 @@ error: nobody waits for `x`: it would be stopped where this scope ends. Write `a
 error: `x` stands for what it was started as, and cannot be another
   --> @/a.wyv:29
 //////// aimed-waits.txt 8 1
-error: `x` is there already: `await` is for what an `@async` method gives
+error: `x` is there already: `await` is for what an `async` method gives
   --> @/a.wyv:29
 //////// aimed-waits.txt 9 1
-error: this is there already: `await` is for what an `@async` method gives
+error: this is there already: `await` is for what an `async` method gives
   --> @/a.wyv:29
 //////// aimed-waits.txt 10 1
 error: this gives nothing: write `await …;` by itself
@@ -15785,31 +15785,31 @@ unsupported: `await` after `?`, where it may not be needed: use `if`. It
 unsupported: `await` in a block
   --> @/a.wyv:29
 //////// aimed-waits.txt 15 3
-unsupported: `await`, or starting an `@async` method, in a block
+unsupported: `await`, or starting an `async` method, in a block
   --> @/a.wyv:29
 //////// aimed-waits.txt 16 1
 error: this gives an `Async<int> *`, and not an `Async<double> *`
   --> @/a.wyv:29
 //////// aimed-waits.txt 17 1
-error: only a call of an `@async` method gives an `Async<T> *`, and `x` is to be one
+error: only a call of an `async` method gives an `Async<T> *`, and `x` is to be one
   --> @/a.wyv:29
 //////// aimed-waits.txt 18 0
 n n
 //////// aimed-waits.txt 19 0
 //////// aimed-waits.txt 20 1
-error: only an `@async` method and `main` can wait: write `@async` over the declaration of this one too
+error: only an `async` method and `main` can wait: write `async` behind the declaration and the body of this one, too
   --> @/a.wyv:24
 //////// aimed-waits.txt 21 1
-error: only an `@async` method and `main` can start `+ one:`, as somebody has to wait for it: write `@async` over the declaration of this one too
+error: only an `async` method and `main` can start `+ one:`, as somebody has to wait for it: write `async` behind the declaration and the body of this one, too
   --> @/a.wyv:24
 //////// aimed-waits.txt 22 3
-unsupported: `@async` over a method with `-` of a struct, as `- m`,
+unsupported: an `async` method with `-` of a struct, as `- m`,
   --> @/a.wyv:16
 //////// aimed-waits.txt 23 3
 unsupported: contract `@noalias` is not implemented yet
   --> @/a.wyv:16
 //////// aimed-waits.txt 24 3
-unsupported: passing `x` to an `@async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
   --> @/a.wyv:16
 //////// aimed-waits.txt 25 0
 //////// aimed-waits.txt 26 1

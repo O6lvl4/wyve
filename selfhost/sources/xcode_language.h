@@ -80,7 +80,7 @@ BOOL LocationInRange(UInteger location, Range range);
 BOOL EqualRanges(Range one, Range other);
 Range UnionRange(Range one, Range other);
 Range IntersectionRange(Range one, Range other);
-typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex } Error;
+typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex, NotWritable } Error;
 typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
 #if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
@@ -370,6 +370,9 @@ __attribute__((objc_root_class)) @interface Struct
 + (BOOL)removeItemAtPath:(String *)path;
 + (BOOL)createDirectoryAtPath:(String *)path;
 + (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path;
+/// For tasks: `await` both
++ (Result<String *> *)read:(String *)path;
++ (Result *)write:(String *)text to:(String *)path;
 @end
 @interface Environment : Struct
 + (Result<String *> *)valueForName:(String *)name;

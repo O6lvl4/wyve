@@ -84,7 +84,7 @@ error: nobody waits for what is in `t`: it would be stopped where this scope end
 @end
 int main(void) { MutableArray<Async<int> *> *t = [MutableArray array]; [t addObject:5]; Log(@"%d", await t[0]); return 0; }
 -- gives
-error: `t` takes what starts here, a call of an `@async` method
+error: `t` takes what starts here, a call of an `async` method
   --> @/a.wyv:8
 == check 1 a.wyv
 @interface N

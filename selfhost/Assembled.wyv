@@ -592,6 +592,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property (strong) MutableArray<String *> *marks;
 /// Is there a task anywhere in the program? Each part of it has the functions of the pool, and the linker takes those of any part: so they have to be the same in all.
 @property BOOL hasTasks;
+/// Does a task in it read or write files, or run other programs? Each part has the same functions for waiting then, as the linker takes those of any part.
+@property BOOL readsFiles;
+@property BOOL runsPrograms;
 /// Something that is not written in Wyve yet, or that cannot be read
 @property (copy) String *why;
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources;
@@ -604,6 +607,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (String *)placed:(String *)t;
 + (String *)held:(String *)t;
 - (String *)places;
+- (String *)waitsForFiles:(BOOL)prints programs:(BOOL)runs;
+- (String *)programsForTasks;
 - (void)language:(Section *)q;
 - (void)system:(Section *)q;
 - (void)ends:(Section *)q;
@@ -622,6 +627,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     [Reaching mark:all]; Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
     for (Fun *f in funs) { if (f.isTask) { a.hasTasks = YES; } }
+    for (Emittable *d in all) { if ([d.symbol hasPrefix:@"Wyve$Processes_"]) { a.runsPrograms = YES; } if ([d.symbol hasPrefix:@"Wyve$AsyncFiles_"]) { a.readsFiles = YES; } }
     a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
 }
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
@@ -732,11 +738,33 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     String *copy = @"some:\n  %c = call ptr @wyve_pool_copy("; String *moves = @"some:\n  %own = call i1 @wyve_pool_place_out(ptr %now)\n  br i1 %own, label %none, label %copy\ncopy:\n  %c = call ptr @wyve_pool_copy(";
     return [[t stringByReplacingOccurrencesOfString:copy withString:moves] stringByReplacingOccurrencesOfString:@"  store ptr %end, ptr %s\n" withString:own];
 }
+/// On a Mac the other program gets nothing that is open here but what it is given, and on Linux the pipes say so themselves
+- (String *)programsForTasks
+{
+    String *t = [self source:@"async_process.ll"]; BOOL isMac = self.isMac;
+    t = [[t stringByReplacingOccurrencesOfString:@" PIPED)" withString:isMac ? @")" : @", i32 524288)"] stringByReplacingOccurrencesOfString:@"i32 PIPE(" withString:isMac ? @"i32 @pipe(" : @"i32 @pipe2("];
+    t = [[t stringByReplacingOccurrencesOfString:@"i16 CLOSES" withString:isMac ? @"i16 16384" : @"i16 0"] stringByReplacingOccurrencesOfString:@"i32 STAYS" withString:isMac ? @"i32 36" : @"i32 16777220"];
+    return [t stringByReplacingOccurrencesOfString:@"  %env = ENVIRON\n" withString:isMac ? @"  %envp = call ptr @_NSGetEnviron()\n  %env = load ptr, ptr %envp\n" : @"  %env = load ptr, ptr @environ\n"];
+}
+/// What the numbers for `open` are, and where C keeps its last error, goes by the system
+- (String *)waitsForFiles:(BOOL)prints programs:(BOOL)runs
+{
+    String *t = [[self source:@"async_work.ll"] stringByReplacingOccurrencesOfString:@"FLUSH" withString:prints ? @"call void @wyve_out_flush()" : @""]; BOOL isMac = self.isMac;
+    String *first = @"  %kp = getelementptr %wyve.job, ptr %job, i64 0, i32 2\n  %kind = load i64, ptr %kp\n  %program = icmp eq i64 %kind, 3\n  br i1 %program, label %run, label %file\nrun:\n  call void @wyve_work_run(ptr %job)\n  ret void\nfile:\n";
+    t = [[t stringByReplacingOccurrencesOfString:@"RUNS" withString:runs ? first : @""] stringByReplacingOccurrencesOfString:@"DROPS" withString:runs ? @"  call void @wyve_work_drop(ptr %lj)\n" : @""];
+    if (runs) { t = [t stringByAppendingString:[self programsForTasks]]; }
+    t = [[t stringByReplacingOccurrencesOfString:@"ERRNO" withString:isMac ? @"__error" : @"__errno_location"] stringByReplacingOccurrencesOfString:@"i32 READ" withString:isMac ? @"i32 16777216" : @"i32 524288"];
+    return [[t stringByReplacingOccurrencesOfString:@"i32 ADD" withString:isMac ? @"i32 16777737" : @"i32 525377"] stringByReplacingOccurrencesOfString:@"i32 WRITE" withString:isMac ? @"i32 16778753" : @"i32 524865"];
+}
 - (void)language:(Section *)q
 {
     if ([self hasAny:@"wyve_async_"] || [self hasAny:@"Wyve$Async_"]) {
         String *t = [[self source:@"async.ll"] stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"];
+        // files for tasks: then to wait is to wait for those, too
+        BOOL runs = self.runsPrograms; BOOL works = runs || self.readsFiles; String *turn = @"  %jobs = load i64, ptr @wyve_work_busy\n  %no.jobs = icmp eq i64 %jobs, 0\n  br i1 %no.jobs, label %alone, label %files\nfiles:\n  call void @wyve_work_turn()\n  br label %ask\nalone:\n";
+        t = [t stringByReplacingOccurrencesOfString:@"WORK" withString:works ? turn : @""];
         [self add:[t stringByReplacingOccurrencesOfString:@"FLUSH" withString:q.prints ? @"call void @wyve_out_flush()" : @""]];
+        if (works) { [self add:[self waitsForFiles:q.prints programs:runs]]; }
     }
     if ([self has:@"Wyve$Async_group"]) { [self add:[self source:@"async_group.ll"]]; }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
