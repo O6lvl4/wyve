@@ -1,0 +1,140 @@
+// The pieces of a program from one build to the next. Each is a text for LLVM, which is work to make and as much to compare: so what it was made from is
+// kept, and where nothing of that is different, the object file of the last time is taken without a text. What is not sure is made again.
+
+#import "Exact.wyv"
+#import "Assembled.wyv"
+#import "Emitted.wyv"
+#import "Join.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Building.wyv"
+#import "Unchanged.wyv"
+#import "Cutting.wyv"
+#import "Host.wyv"
+#import "scripts/Shell.wyv"
+
+@interface KeptCalls : CLibrary
+@symbol("rename")
++ (int)from:(String *)path to:(String *)other;
+@end
+
+@interface KeptPieces : Object
+/// Where it is, and what was asked for: the command, the machine and the compiler
+@property (copy) String *path;
+@property (copy) String *asked;
+/// Of this build: each definition as it is, by its place in the program
+@property (strong) MutableArray<String *> *now;
+@property (strong) NameTable *places;
+/// Is it as it was, and all that it leads to?
+@property (strong) MutableArray<BOOL> *isSame;
+/// What each piece is, and the name that its object file had in the cache the last time, if that is the same piece
+@property (strong) MutableArray<String *> *pieces;
+@property (strong) MutableArray<String *> *names;
+/// `nil` where nothing can be kept: for a program with kernels, or without a cache. `how`: clang and what it is told
++ (KeptPieces *)of:(Pieces *)p all:(Array<Emittable *> *)all before:(Unchanged *)before how:(String *)how;
+/// All that a piece is made from, but for the definitions themselves, which are named here
++ (String *)piece:(Section *)q of:(Pieces *)p;
++ (String *)table:(Array<Section *> *)all;
+/// For tests: is a function the same after it was written and read back?
++ (void)tellOfReading:(Array<Emittable *> *)all;
++ (void)list:(Array<Emittable *> *)all into:(MutableString *)out;
++ (void)values:(NameTable *)t into:(MutableString *)out;
+- (void)readWith:(Array<Emittable *> *)all sections:(Array<Section *> *)sections;
+/// Keeps it for the next time, with the names that the pieces have now. One that has none is made again then.
+- (void)keep;
+@end
+@implementation KeptPieces
++ (void)tellOfReading:(Array<Emittable *> *)all
+{
+    for (Emittable *d in all) {
+        if (!d.made) { continue; }
+        @autoreleasepool {
+            MutableString *a = [MutableString string]; [Exact function:d.made into:a]; String *first = [a copy]; ExactReading *r = [[ExactReading alloc] init]; Fun *g = [r function:first];
+            MutableString *b = [MutableString string]; if (g) { [Exact function:g into:b]; }
+            if (!g || r.at != first.length || ![[b copy] isEqualToString:first]) { [Host tell:[String stringWithFormat:@"function %@: OTHER after it was read back\n", d.symbol]]; }
+        }
+    }
+}
++ (void)list:(Array<Emittable *> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Emittable *d in all) { [Exact text:d.symbol into:out]; } }
++ (void)values:(NameTable *)t into:(MutableString *)out
+{
+    [Exact number:(UInt64)t.names.count into:out]; for (UInteger i = 0; i < t.names.count; i++) { [Exact text:t.names[i] into:out]; [Exact number:(UInt64)t.values[i] into:out]; }
+}
++ (String *)table:(Array<Section *> *)all
+{
+    // the one with `main` has the table of where the functions of all pieces are from
+    MutableString *out = [MutableString string];
+    for (Section *q in all) {
+        [KeptPieces list:q.own into:out]; [KeptPieces list:q.copied into:out];
+        for (Emittable *d in [q all]) { if (d.made) { [Exact text:d.made.interface into:out]; [Exact text:d.made.selector into:out]; [Exact number:(UInt64)d.made.line into:out]; } }
+    }
+    return [out copy];
+}
++ (String *)piece:(Section *)q of:(Pieces *)p
+{
+    MutableString *out = [MutableString string]; Assembled *a = p.assembled; Emitted *e = a.emitted; [Exact text:p.file into:out]; [Exact text:a.sources into:out];
+    for (BOOL b in @[a.isMac, a.isWasm, a.isSmallest, a.isBare, a.isThumb, a.isRiscV, a.isDebugged, a.hasTasks, a.readsFiles, a.runsPrograms, e.isX86, e.hasUnit, e.isMasked, e.isFull, e.isAlone,
+        q.isLinked, q.isInside, q.prints, q.hasArguments, q.hasMain]) { [Exact yes:b into:out]; }
+    [Exact number:(UInt64)e.scatter into:out]; [Exact names:a.files into:out]; [KeptPieces list:q.own into:out]; [KeptPieces list:q.copied into:out]; [KeptPieces list:q.declared into:out];
+    [KeptPieces values:q.reached into:out]; [KeptPieces values:q.homes into:out];
+    if (q.hasMain) { [out appendString:[KeptPieces table:a.sections]]; }
+    return [out copy];
+}
++ (KeptPieces *)of:(Pieces *)p all:(Array<Emittable *> *)all before:(Unchanged *)before how:(String *)how
+{
+    if (!before || before.cache.length == 0 || p.all.count < 2) { return nil; }
+    for (Emittable *d in all) { if ([Exact isMore:d]) { return nil; } }
+    KeptPieces *k = [[KeptPieces alloc] init]; k.path = [String stringWithFormat:@"%@/%@.pieces", before.cache, before.name]; k.asked = [String stringWithFormat:@"%@\n%@", how, before.asked];
+    k.now = [MutableArray array]; k.places = [[NameTable alloc] init]; k.isSame = [MutableArray array]; k.pieces = [MutableArray array]; k.names = [MutableArray array];
+    for (UInteger i = 0; i < all.count; i++) { @autoreleasepool { [k.now addObject:[Exact definition:all[i]]]; } [k.places set:all[i].symbol to:i + 1]; [k.isSame addObject:NO]; }
+    for (Section *q in p.all) { @autoreleasepool { [k.pieces addObject:[KeptPieces piece:q of:p]]; } [k.names addObject:@""]; }
+    if ([[Host setting:@"WYVE_CHECK_KEPT"] isEqualToString:@"1"]) { [KeptPieces tellOfReading:all]; }
+    [k readWith:all sections:p.all]; return k;
+}
+- (void)readWith:(Array<Emittable *> *)all sections:(Array<Section *> *)sections
+{
+    Result<String *> *old = [String stringWithContentsOfFile:self.path]; if (!old.ok) { return; }
+    TextRow *row = [[TextRow alloc] init]; if (![[row next:old.value] isEqualToString:self.asked]) { return; }
+    Result<Integer> *many = [[row next:old.value] parseInteger]; if (!many.ok) { return; }
+    for (Integer i = 0; i < many.value; i++) {
+        @autoreleasepool {
+            String *symbol = [row next:old.value]; String *was = [row next:old.value]; if (row.isBroken) { break; }
+            UInteger at = [self.places of:symbol]; if (at > 0) { self.isSame[at - 1] = [self.now[at - 1] isEqualToString:was]; }
+        }
+    }
+    // the text of a function goes by the bodies of those that it calls as well, and of those that these call
+    BOOL isMore = !row.isBroken;
+    while (isMore) {
+        isMore = NO;
+        for (UInteger i = 0; i < all.count; i++) {
+            if (!self.isSame[i]) { continue; }
+            BOOL isOther = NO;
+            for (String *x in all[i].calls) { UInteger at = [self.places of:x]; if (at > 0) { if (!self.isSame[at - 1]) { isOther = YES; break; } } }
+            if (isOther) { self.isSame[i] = NO; isMore = YES; }
+        }
+    }
+    NameTable *before = [[NameTable alloc] init]; MutableArray<String *> *given = [MutableArray array]; many = [[row next:old.value] parseInteger]; if (!many.ok) { return; }
+    for (Integer i = 0; i < many.value; i++) { String *what = [row next:old.value]; String *name = [row next:old.value]; if (row.isBroken) { return; } [given addObject:name]; [before set:what to:given.count]; }
+    if (![[row next:old.value] isEqualToString:@"all of it"]) { return; }
+    for (UInteger i = 0; i < sections.count; i++) {
+        UInteger k = [before of:self.pieces[i]]; if (k == 0) { continue; }
+        BOOL isSame = YES; Section *q = sections[i];
+        for (int j = 0; j < 3 && isSame; j++) {
+            for (Emittable *d in j == 0 ? q.own : j == 1 ? q.copied : q.declared) { UInteger at = [self.places of:d.symbol]; if (at == 0) { isSame = NO; break; } if (!self.isSame[at - 1]) { isSame = NO; break; } }
+        }
+        if (isSame) { self.names[i] = given[k - 1]; }
+    }
+}
+- (void)keep
+{
+    MutableString *out = [MutableString string]; [TextRow put:self.asked into:out]; [TextRow put:[String stringWithFormat:@"%zu", self.now.count] into:out];
+    for (UInteger i = 0; i < self.now.count; i++) { [TextRow put:self.places.names[i] into:out]; [TextRow put:self.now[i] into:out]; }
+    UInteger many = 0; for (String *n in self.names) { if (n.length > 0) { many += 1; } } [TextRow put:[String stringWithFormat:@"%zu", many] into:out];
+    for (UInteger i = 0; i < self.names.count; i++) { if (self.names[i].length > 0) { [TextRow put:self.pieces[i] into:out]; [TextRow put:self.names[i] into:out]; } }
+    [TextRow put:@"all of it" into:out];
+    // whole or not at all, as another build may read it
+    String *way = [String stringWithFormat:@"%@.%zu.tmp", self.path, arc4random()]; if (![[out copy] writeToFile:way]) { return; }
+    if ([KeptCalls from:way to:self.path] != 0) { [File removeItemAtPath:way]; }
+}
+@end
