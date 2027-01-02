@@ -1,4 +1,4 @@
-# `@async` over a method with `-` of an object: the task holds the object that it is sent to
+# `async` behind a method with `-` of an object: the task holds the object that it is sent to
 == run 0 a.wyv
 @interface Box : Object
 @property int k;
@@ -11,31 +11,24 @@
 @property (strong) Box *last;
 @property (strong) Store *under;
 @property (strong) MutableArray<int> *seen;
-@async
-- (int)load:(int)k;
-@async
-- (Box *)box:(int)k named:(String *)name;
-@async
-- (void)save;
-@async
-- (String *)label;
-@async
-- (int)deep:(int)k;
-@async
-- (Store *)me;
-@async
-- (int)all:(int)n;
+- (int)load:(int)k async;
+- (Box *)box:(int)k named:(String *)name async;
+- (void)save async;
+- (String *)label async;
+- (int)deep:(int)k async;
+- (Store *)me async;
+- (int)all:(int)n async;
 - (int)plain;
 @end
 @implementation Store
 - (instancetype)init { self.seen = [MutableArray array]; return self; }
-- (int)load:(int)k { await [Async sleepForTimeInterval:0.0002]; self.reads += 1; [self.seen addObject:k]; return k * 2; }
-- (Box *)box:(int)k named:(String *)name { await [Async sleepForTimeInterval:0.0001]; Box *b = [Box new]; b.k = k; b.name = name; self.last = b; return b; }
-- (void)save { await [Async sleepForTimeInterval:0.0]; _reads = 100; }
-- (String *)label { int k = await [self load:4]; return [String stringWithFormat:@"%d %d", k, [self plain]]; }
-- (int)deep:(int)k { if (k == 0) { return self.reads; } return 1 + await [self deep:k - 1]; }
-- (Store *)me { await [Async sleepForTimeInterval:0.0]; return self; }
-- (int)all:(int)n { int s = await [self.under load:n] + await [_under load:1]; MutableArray<Async<int> *> *t = [MutableArray array]; for (int i = 0; i < n; i++) { [t addObject:[self load:i]]; } for (Async<int> *one in t) { s += await one; } return s; }
+- (int)load:(int)k async { await [Async sleepForTimeInterval:0.0002]; self.reads += 1; [self.seen addObject:k]; return k * 2; }
+- (Box *)box:(int)k named:(String *)name async { await [Async sleepForTimeInterval:0.0001]; Box *b = [Box new]; b.k = k; b.name = name; self.last = b; return b; }
+- (void)save async { await [Async sleepForTimeInterval:0.0]; _reads = 100; }
+- (String *)label async { int k = await [self load:4]; return [String stringWithFormat:@"%d %d", k, [self plain]]; }
+- (int)deep:(int)k async { if (k == 0) { return self.reads; } return 1 + await [self deep:k - 1]; }
+- (Store *)me async { await [Async sleepForTimeInterval:0.0]; return self; }
+- (int)all:(int)n async { int s = await [self.under load:n] + await [_under load:1]; MutableArray<Async<int> *> *t = [MutableArray array]; for (int i = 0; i < n; i++) { [t addObject:[self load:i]]; } for (Async<int> *one in t) { s += await one; } return s; }
 - (int)plain { return self.reads; }
 @end
 int main(void)
@@ -65,17 +58,14 @@ int main(void)
 @interface Box : Object
 @property int k;
 @property (strong) Box *next;
-@async
-- (int)wait:(double)t;
-@async
-- (Box *)twice;
-@async
-- (int)never;
+- (int)wait:(double)t async;
+- (Box *)twice async;
+- (int)never async;
 @end
 @implementation Box
-- (int)wait:(double)t { await [Async sleepForTimeInterval:t]; int a = self.k; await [Async sleepForTimeInterval:t]; return a + self.k + (self.next ? _next.k : 0); }
-- (Box *)twice { await [Async sleepForTimeInterval:0.0]; Box *b = [Box new]; b.k = self.k * 2; b.next = self; return b; }
-- (int)never { await [Async sleepForTimeInterval:1000.0]; return self.k; }
+- (int)wait:(double)t async { await [Async sleepForTimeInterval:t]; int a = self.k; await [Async sleepForTimeInterval:t]; return a + self.k + (self.next ? _next.k : 0); }
+- (Box *)twice async { await [Async sleepForTimeInterval:0.0]; Box *b = [Box new]; b.k = self.k * 2; b.next = self; return b; }
+- (int)never async { await [Async sleepForTimeInterval:1000.0]; return self.k; }
 @end
 @interface N
 + (Box *)make:(int)k;
@@ -100,29 +90,25 @@ int main(int argc, char **argv)
 2400
 == check 1 a.wyv
 @interface Store : Object
-@async
-- (int)load:(int)k;
-@async
-- (Store *)me;
+- (int)load:(int)k async;
+- (Store *)me async;
 @end
 @implementation Store
-- (int)load:(int)k { return k; }
-- (Store *)me { return self; }
+- (int)load:(int)k async { return k; }
+- (Store *)me async { return self; }
 @end
 int main(void) { Store *s = [Store new]; [s load:1]; return 0; }
 -- gives
 error: `- load:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
-  --> @/a.wyv:11
+  --> @/a.wyv:9
 == check 1 a.wyv
 @interface Store : Object
-@async
-- (int)load:(int)k;
-@async
-- (Store *)me;
+- (int)load:(int)k async;
+- (Store *)me async;
 @end
 @implementation Store
-- (int)load:(int)k { return k; }
-- (Store *)me { return self; }
+- (int)load:(int)k async { return k; }
+- (Store *)me async { return self; }
 @end
 @interface O : Object
 - (int)load:(int)k;
@@ -133,4 +119,4 @@ error: `- load:` only starts here: `await` it, or give it a name, `auto x = …;
 int main(void) { Store *s = [Store new]; auto m = await [s me]; return await [m load:1]; }
 -- gives
 error: there is more than one `- load:`, and which one this is, is not known here: give what it is sent to a variable of its type first
-  --> @/a.wyv:17
+  --> @/a.wyv:15

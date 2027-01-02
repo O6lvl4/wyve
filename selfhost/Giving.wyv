@@ -123,11 +123,11 @@
     if (es.count != 1) { [self wrong:refuse]; return; }
     Expr *e = es[0];
     if ([self part:e as:x into:out] || [self stops]) { return; }
-    if (e.kind == SendExpr && e.parts.count == 3 && [e.selector isEqualToString:@"substringFrom:length:"]) {
+    if (e.kind == SendExpr && ((e.parts.count == 3 && [e.selector isEqualToString:@"substringFrom:length:"]) || [Ways isCut:e.selector])) {
         // a part of something without a name: that gets one
         String *whole = [x stringByAppendingString:@".whole"]; MutableArray<Expr *> *of = [MutableArray array]; [of addObject:e.parts[0]]; [self name:whole string:of into:out];
         if ([self stops]) { return; }
-        Expr *part = [Expr call:whole selector:e.selector]; [part.parts addObject:e.parts[1]]; [part.parts addObject:e.parts[2]];
+        Expr *part = [Expr call:whole selector:e.selector]; for (UInteger i = 1; i < e.parts.count; i++) { [part.parts addObject:e.parts[i]]; }
         MutableArray<Expr *> *rest = [MutableArray array]; [rest addObject:part]; [self name:x string:rest into:out];
         return;
     }

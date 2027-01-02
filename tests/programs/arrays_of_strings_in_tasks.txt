@@ -1,20 +1,16 @@
 # Arrays of strings that a task is given, and that it gives: copies, as with arrays of numbers
 == run 0 a.wyv
 @interface N
-@async
-+ (Array<String *> *)words:(String *)s;
-@async
-+ (int)letters:(Array<String *> *)x after:(double)t;
-@async
-+ (Array<String *> *)both:(Array<String *> *)a and:(Array<String *> *)b;
-@async
-+ (Array<String *> *)none;
++ (Array<String *> *)words:(String *)s async;
++ (int)letters:(Array<String *> *)x after:(double)t async;
++ (Array<String *> *)both:(Array<String *> *)a and:(Array<String *> *)b async;
++ (Array<String *> *)none async;
 @end
 @implementation N
-+ (Array<String *> *)words:(String *)s { await [Async sleepForTimeInterval:0.0001]; return [s componentsSeparatedByString:@" "]; }
-+ (int)letters:(Array<String *> *)x after:(double)t { await [Async sleepForTimeInterval:t]; int n = 0; for (String *w in x) { n += (int)w.length; } return n; }
-+ (Array<String *> *)both:(Array<String *> *)a and:(Array<String *> *)b { Array<String *> *m = await [N words:@"x yz"]; MutableArray<String *> *r = [a mutableCopy]; [r addObjectsFromArray:b]; [r addObjectsFromArray:m]; return r; }
-+ (Array<String *> *)none { MutableArray<String *> *r = [MutableArray array]; await [Async sleepForTimeInterval:0.0]; return r; }
++ (Array<String *> *)words:(String *)s async { await [Async sleepForTimeInterval:0.0001]; return [s componentsSeparatedByString:@" "]; }
++ (int)letters:(Array<String *> *)x after:(double)t async { await [Async sleepForTimeInterval:t]; int n = 0; for (String *w in x) { n += (int)w.length; } return n; }
++ (Array<String *> *)both:(Array<String *> *)a and:(Array<String *> *)b async { Array<String *> *m = await [N words:@"x yz"]; MutableArray<String *> *r = [a mutableCopy]; [r addObjectsFromArray:b]; [r addObjectsFromArray:m]; return r; }
++ (Array<String *> *)none async { MutableArray<String *> *r = [MutableArray array]; await [Async sleepForTimeInterval:0.0]; return r; }
 @end
 int main(void)
 {
@@ -38,17 +34,14 @@ int main(void)
 9
 == run 0 a.wyv
 @interface N
-@async
-+ (Array<String *> *)words:(int)n;
-@async
-+ (Array<String *> *)longer:(Array<String *> *)x;
-@async
-+ (int)never:(Array<String *> *)x;
++ (Array<String *> *)words:(int)n async;
++ (Array<String *> *)longer:(Array<String *> *)x async;
++ (int)never:(Array<String *> *)x async;
 @end
 @implementation N
-+ (Array<String *> *)words:(int)n { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"w%d", i]]; } await [Async sleepForTimeInterval:0.0]; [r addObject:@"last"]; return r; }
-+ (Array<String *> *)longer:(Array<String *> *)x { await [Async sleepForTimeInterval:0.0]; MutableArray<String *> *r = [MutableArray array]; for (String *w in x) { [r addObject:[w stringByAppendingString:@"+"]]; } return r; }
-+ (int)never:(Array<String *> *)x { await [Async sleepForTimeInterval:1000.0]; return (int)x.count; }
++ (Array<String *> *)words:(int)n async { MutableArray<String *> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:[String stringWithFormat:@"w%d", i]]; } await [Async sleepForTimeInterval:0.0]; [r addObject:@"last"]; return r; }
++ (Array<String *> *)longer:(Array<String *> *)x async { await [Async sleepForTimeInterval:0.0]; MutableArray<String *> *r = [MutableArray array]; for (String *w in x) { [r addObject:[w stringByAppendingString:@"+"]]; } return r; }
++ (int)never:(Array<String *> *)x async { await [Async sleepForTimeInterval:1000.0]; return (int)x.count; }
 @end
 int main(int argc, char **argv)
 {
@@ -64,13 +57,12 @@ int main(int argc, char **argv)
 2520
 == check 1 a.wyv
 @interface N
-@async
-+ (Array<String *> *)f;
++ (Array<String *> *)f async;
 @end
 @implementation N
-+ (Array<String *> *)f { return @[@"a"]; }
++ (Array<String *> *)f async { return @[@"a"]; }
 @end
 int main(void) { Async<String *> *t = [N f]; Log(@"%@", await t); return 0; }
 -- gives
 error: this gives an `Async<Array<String *> *> *`, and not an `Async<String *> *`
-  --> @/a.wyv:8
+  --> @/a.wyv:7

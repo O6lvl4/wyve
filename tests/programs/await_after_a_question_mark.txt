@@ -1,0 +1,117 @@
+# `c ? await a : b` starts and waits only for the one that is asked for
+== run 0 a.wyv
+@interface N
++ (int)give:(int)n async;
++ (double)half:(int)n async;
++ (String *)text:(int)n async;
++ (BOOL)is:(int)n async;
++ (int)pick:(BOOL)yes async;
+@end
+@implementation N
++ (int)give:(int)n async { Log(@"give %d", n); await [Async sleepForTimeInterval:0.0]; return n; }
++ (double)half:(int)n async { return (double)n / 2.0; }
++ (String *)text:(int)n async { return [String stringWithFormat:@"t%d", n]; }
++ (BOOL)is:(int)n async { return n > 0; }
++ (int)pick:(BOOL)yes async { return yes ? await [N give:7] : await [N give:8]; }
+@end
+int main(int argc, char **argv)
+{
+    BOOL one = argc == 1; int a = one ? await [N give:1] : 5; int b = !one ? await [N give:2] : 6; Log(@"%d %d", a, b);
+    Log(@"%.1f %.1f", one ? await [N half:3] : 0, one ? 2.5 : await [N half:9]);
+    String *s = one ? await [N text:3] : @"none"; String *t = one ? @"none" : await [N text:4]; Log(@"%@ %@", s, t);
+    auto late = [N give:9]; int c = !one ? await late : 3; Log(@"%d", c);
+    int d = one ? (argc > 5 ? await [N give:4] : await [N give:5]) + 1 : 0; Log(@"%d", d);
+    if (one ? await [N is:3] : NO) { Log(@"yes"); }
+    Log(@"%d %d", await [N pick:YES], await [N pick:NO]);
+    for (int i = 0; i < 3; i++) { Log(@"%d", i % 2 == 0 ? await [N give:i * 10] : i); }
+    return 0;
+}
+-- gives
+give 1
+1 6
+1.5 2.5
+t3 none
+give 9
+3
+give 5
+6
+yes
+give 7
+give 8
+7 8
+give 0
+0
+1
+give 20
+20
+== run 0 b.wyv
+@interface N
++ (int)give:(int)n async;
++ (double)half:(int)n async;
++ (Int64)wide:(int)n async;
+@end
+@implementation N
++ (int)give:(int)n async { return n; }
++ (double)half:(int)n async { return (double)n / 2.0; }
++ (Int64)wide:(int)n async { return 5000000000; }
+@end
+int main(int argc, char **argv)
+{
+    BOOL c = argc == 1; Log(@"%.1f %.1f", c ? await [N give:1] : 2.5, !c ? await [N give:1] : await [N half:5]); Log(@"%.1f", !c ? 2.5 : await [N give:3] + 1);
+    Int64 w = !c ? await [N give:1] : c ? await [N wide:1] : 2; Int64 v = c ? await [N give:1] : await [N wide:1]; Log(@"%lld %lld", w, v); return 0;
+}
+-- gives
+1.0 2.5
+4.0
+5000000000 1
+== check 1 c.wyv
+@interface N
++ (int)give:(int)n async;
++ (Array<int> *)list:(int)n async;
+@end
+@implementation N
++ (int)give:(int)n async { return n; }
++ (Array<int> *)list:(int)n async { MutableArray<int> *r = [MutableArray array]; [r addObject:n]; return r; }
+@end
+int main(int argc, char **argv)
+{
+    BOOL c = argc == 1; double b = 2.5; Log(@"%.1f", c ? await [N give:1] : b);
+    return 0;
+}
+-- gives
+error: `b` is double, but int is needed here
+  --> @/c.wyv:11
+== check 3 c.wyv
+@interface N
++ (int)give:(int)n async;
++ (Array<int> *)list:(int)n async;
+@end
+@implementation N
++ (int)give:(int)n async { return n; }
++ (Array<int> *)list:(int)n async { MutableArray<int> *r = [MutableArray array]; [r addObject:n]; return r; }
+@end
+int main(int argc, char **argv)
+{
+    BOOL c = argc == 1; Array<int> *xs = c ? await [N list:1] : await [N list:2]; Log(@"%zu", xs.count);
+    return 0;
+}
+-- gives
+unsupported: `await` after `?` for anything but a number or a string, as `c ? await a : 0`,
+  --> @/c.wyv:11
+== check 3 c.wyv
+@interface N
++ (int)give:(int)n async;
++ (Array<int> *)list:(int)n async;
+@end
+@implementation N
++ (int)give:(int)n async { return n; }
++ (Array<int> *)list:(int)n async { MutableArray<int> *r = [MutableArray array]; [r addObject:n]; return r; }
+@end
+int main(int argc, char **argv)
+{
+    BOOL c = argc == 1; Log(@"%d", c ? 1 : await 5);
+    return 0;
+}
+-- gives
+unsupported: `await` after `?` for anything but a number or a string, as `c ? await a : 0`,
+  --> @/c.wyv:11

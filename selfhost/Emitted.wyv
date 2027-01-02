@@ -141,6 +141,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property BOOL isX86;
 /// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
 /// not count on zeros there, and neither does who calls C.
+/// For WebAssembly: a loop asks sooner whether its pool is to close, as `turning:` in `Assembled` says
+@property BOOL turnsSoon;
 @property BOOL isLoose;
 /// Is it of a program? Then nobody outside sees its functions: see `Section`.
 @property BOOL isInside;
@@ -251,6 +253,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 + (UInteger)labels:(Array<Code *> *)all;
 /// Is it at most one statement, after which it goes on?
 + (BOOL)goesOn:(Array<Code *> *)all;
+/// Can it be worked out whether it is needed or not? It asks nothing and takes little
++ (BOOL)isFree:(Val *)v;
+/// Is it where the quarter turn says which of two polynomials is the sine, and with which sign? For any numbers that is as good as thrown by a coin. (In `atan` and
+/// the others one way is far more usual, and there a jump is up to 14% faster.)
++ (BOOL)turns:(String *)symbol;
+/// `x = c ? a : b`, where both can be there before it is known which
++ (BOOL)isChoice:(Code *)c;
 + (UInteger)pools:(Array<Code *> *)each;
 + (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each;
 + (void)places:(Fun *)f homes:(Homes *)h into:(MutableArray<ArrayPlace> *)out;
@@ -357,6 +366,21 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (c.kind == WhileCode) { n += 1 + [Spelled labels:c.body]; }
     }
     return n;
+}
++ (BOOL)isFree:(Val *)v
+{
+    if (v.kind == VarVal || v.kind == LitVal) { return YES; }
+    if ((v.type != DoubleNumber && v.type != FloatNumber) || (v.kind != NegVal && v.kind != BinVal && v.kind != FmaVal)) { return NO; }
+    // `-0.5` is a literal with a sign before it
+    for (Val *p in v.parts) { Val *q = p.kind == NegVal ? p.parts[0] : p; if (q.kind != VarVal && q.kind != LitVal) { return NO; } }
+    return YES;
+}
++ (BOOL)turns:(String *)symbol { return [@[@"Wyve$Math_sinOf_and_by_", @"Wyve$Math_turned_by_", @"Wyve$Math_turnf_by_minus_"] containsObject:symbol]; }
++ (BOOL)isChoice:(Code *)c
+{
+    if (c.kind != IfCode || c.body.count != 1 || c.otherwise.count != 1) { return NO; }
+    Code *a = c.body[0]; Code *b = c.otherwise[0];
+    return a.kind == SetCode && b.kind == SetCode && a.type == b.type && [a.name isEqualToString:b.name] && [Spelled isFree:a.values[0]] && [Spelled isFree:b.values[0]];
 }
 + (BOOL)goesOn:(Array<Code *> *)all
 {
@@ -824,6 +848,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// Opens a pool: `open`, or `again` after a loop has given back
 - (void)open:(Code *)c by:(String *)how;
 /// Before a loop that gives back only now and then. Its pool opens when enough has come together for the first time: most loops are over by then, and pay nothing.
+/// Nobody uses this array any more: see `LastUses.wyv`
+- (void)give:(String *)base;
 - (void)watch:(Code *)c;
 - (void)close:(Code *)c;
 /// Closes the pool of a loop and opens it again, if enough has come together
@@ -1130,6 +1156,15 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             break;
         }
         case IfCode: {
+            if (!self.f.isMarked && (c.values[0].kind == MathVal || [Spelled turns:self.f.symbol]) && [Spelled isChoice:c] && [[self said:c] hasPrefix:@", !unpredictable"]) {
+                // no jump is left that the word could be for
+                self.blocks[self.blocks.count - 1].said = @"";
+                // written with two ways, LLVM puts what only one of them needs into it, and then it stays a jump that is foreseen wrongly every other time
+                String *is = [self value:c.values[0]]; Code *a = c.body[0]; String *x = [self value:a.values[0]]; String *y = [self value:c.otherwise[0].values[0]];
+                String *tag = [self tag]; String *ty = [Spelled type:a.type];
+                [self line:[String stringWithFormat:@"%%.q%@ = select i1 %@, %@ %@, %@ %@, !unpredictable !{}", tag, is, ty, x, ty, y]];
+                [self line:[String stringWithFormat:@"store %@ %%.q%@, ptr %@", ty, tag, [Spelled slot:a.type name:a.name]]]; break;
+            }
             UInteger yes = self.labels; UInteger no = yes + 1; self.labels += 2; String *v = [self value:c.values[0]];
             BOOL both = NO; if (!self.f.isMarked) { for (Val *w in [Both in:c]) { String *i = [self value:w.parts[0]]; [self index:w.type of:w.name length:w.limit at:i tag:[self tag]]; if (w.bits == 1) { both = YES; } } }
             // what is stored is a choice then
@@ -1196,7 +1231,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         }
         // `turn`: the end of the round has opened it again. `late` closes nothing: see `round:` in `Looping.wyv`
         case OpenCode: [self note:@""]; if (!c.isIdle && c.name.length == 0) { [self open:c by:@"open"]; } else if (!c.isIdle && [c.name isEqualToString:@"late"]) { [self watch:c]; } break;
-        case CloseCode: [self note:@""]; if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
+        case CloseCode: [self note:@""]; if ([c.name isEqualToString:@"done"]) { [self give:c.of]; break; } if (!c.isIdle && ![c.name isEqualToString:@"late"]) { if ([c.name isEqualToString:@"turn"]) { [self turn:c]; } else { [self close:c]; } } break;
         case PackedCode: [self packed:c]; break;
     }
     [self jump:e];
@@ -1216,6 +1251,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.g%@ = mul i64 %%.h%@, %zu", tag, tag, bytes]];
     [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)%@", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false", [self kindOfPlace]]];
     [self keep:base start:[@"%.d" stringByAppendingString:tag] length:[@"%.n" stringByAppendingString:tag]];
+}
+- (void)give:(String *)base
+{
+    String *tag = [self tag]; [self line:[String stringWithFormat:@"%%.d%@ = load ptr, ptr %%.ptr.%@", tag, base]]; [self line:[String stringWithFormat:@"call void @wyve_pool_done(ptr %%.d%@)", tag]];
+    [self line:[@"store i64 0, ptr %.len." stringByAppendingString:base]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:base]];
 }
 - (void)watch:(Code *)c
 {
@@ -1274,7 +1314,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.ta%@ = ptrtoint ptr %%.tc%@ to i64", tag, tag]];
     [self line:[String stringWithFormat:@"%%.te%@ = ptrtoint ptr %%.tb%@ to i64", tag, tag]];
     [self line:[String stringWithFormat:@"%%.tu%@ = sub i64 %%.ta%@, %%.te%@", tag, tag, tag]];
-    [self line:[String stringWithFormat:@"%%.tf%@ = icmp ugt i64 %%.tu%@, 262144", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tf%@ = icmp ugt i64 %%.tu%@, %d", tag, tag, self.turnsSoon ? 65536 : 262144]];
     String *rare = @"!prof !{!\"branch_weights\", i32 1, i32 1000}";
     [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.ask%@, label %%.on%@, %@", tag, tag, tag, rare]];
     [self line:[String stringWithFormat:@".ask%@:", tag]];
@@ -1874,7 +1914,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_fewSame_and_count_"]) {
         Scanned *u = [Scanned differenceBy:self]; String *body = [u fewSame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
     }
-    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
+    if ((self.isX86 || self.isServer) && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
         Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
     }
     UInteger plain = f.isTask ? start : self.lines.count;

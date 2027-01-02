@@ -17,56 +17,46 @@
 @interface N
 + (Box *)make:(int)k;
 + (void)over;
-@async
-+ (int)quick:(int)k;
-@async
-+ (int)slow:(int)k;
-@async
-+ (int)closes:(int)k;
-@async
-+ (int)nested:(int)k;
-@async
-+ (int)inner:(int)k;
-@async
-+ (int)deep:(int)k;
-@async
-+ (int)lists:(int)k;
-@async
-+ (int)blocks:(int)k;
-@async
-+ (int)never:(int)k;
-@async
-+ (int)starts:(int)k;
++ (int)quick:(int)k async;
++ (int)slow:(int)k async;
++ (int)closes:(int)k async;
++ (int)nested:(int)k async;
++ (int)inner:(int)k async;
++ (int)deep:(int)k async;
++ (int)lists:(int)k async;
++ (int)blocks:(int)k async;
++ (int)never:(int)k async;
++ (int)starts:(int)k async;
 @end
 @implementation N
 + (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.name = @"ab"; b.next = [Box new]; b.next.k = k; b.all = [MutableArray array]; Box *c = [Box new]; c.k = k; c.back = b; [b.all addObject:c]; return b; }
 + (void)over { for (int i = 0; i < 40; i++) { Box *x = [N make:7000 + i]; x.name = @"written over"; } }
-+ (int)quick:(int)k { await [Async sleepForTimeInterval:0.0005]; return k; }
-+ (int)slow:(int)k
++ (int)quick:(int)k async { await [Async sleepForTimeInterval:0.0005]; return k; }
++ (int)slow:(int)k async
 {
     await [Async sleepForTimeInterval:0.001]; Box *c = [N make:k]; await [Async sleepForTimeInterval:0.006];
     [c add:await [N quick:1]]; int s = [c sum]; Box *back = c.all[0].back; return s + (back == c ? 0 : 100000);
 }
 // the one that closes a pool is another task
-+ (int)closes:(int)k { int s = 0; for (int i = 0; i < 8; i++) { @autoreleasepool { Box *b = [N make:k]; await [Async sleepForTimeInterval:0.0005]; [N over]; s += b.k; } } return s; }
-+ (int)nested:(int)k
++ (int)closes:(int)k async { int s = 0; for (int i = 0; i < 8; i++) { @autoreleasepool { Box *b = [N make:k]; await [Async sleepForTimeInterval:0.0005]; [N over]; s += b.k; } } return s; }
++ (int)nested:(int)k async
 {
     Box *a = [N make:k]; int s = 0;
     @autoreleasepool { Box *b = [N make:k + 1]; @autoreleasepool { Box *c = [N make:k + 2]; await [Async sleepForTimeInterval:0.002]; s += [c sum]; } await [N quick:0]; s += [b sum]; }
     await [Async sleepForTimeInterval:0.002]; return s + [a sum];
 }
-+ (int)inner:(int)k { Box *b = [N make:k]; await [Async sleepForTimeInterval:0.002]; return [b sum]; }
-+ (int)deep:(int)k { Box *b = [N make:k]; int s = k == 0 ? 0 : 1; if (k > 0) { s = await [N deep:k - 1]; } else { await [Async sleepForTimeInterval:0.003]; } return s + [b sum]; }
-+ (int)lists:(int)k
++ (int)inner:(int)k async { Box *b = [N make:k]; await [Async sleepForTimeInterval:0.002]; return [b sum]; }
++ (int)deep:(int)k async { Box *b = [N make:k]; int s = k == 0 ? 0 : 1; if (k > 0) { s = await [N deep:k - 1]; } else { await [Async sleepForTimeInterval:0.003]; } return s + [b sum]; }
++ (int)lists:(int)k async
 {
     MutableArray<Box *> *all = [MutableArray array]; MutableDictionary<String *, Box *> *by = [MutableDictionary dictionary]; int s = 0;
     for (int i = 0; i < 3; i++) { [all addObject:[N make:k + i]]; by[@"x"] = [N make:k]; }
     for (Box *b in all) { await [Async sleepForTimeInterval:0.001]; s += [b sum]; }
     Box *first = all[0]; [all removeAllObjects]; await [N quick:0]; Box *x = by[@"x"]; if (x != nil) { s += [x sum]; } return s + [first sum];
 }
-+ (int)blocks:(int)k { Box *b = [N make:k]; int (^f)(void) = ^{ return [b sum]; }; await [Async sleepForTimeInterval:0.003]; return f() + [b sum]; }
-+ (int)never:(int)k { Box *b = [N make:k]; for (int i = 0; i < 50; i++) { [b.all addObject:[N make:i]]; } await [Async sleepForTimeInterval:1000.0]; return [b sum]; }
-+ (int)starts:(int)k { Box *b = [N make:k]; auto x = [N never:k]; auto y = [N never:k + 1]; await [N quick:0]; if (k >= 0) { return [b sum]; } return await x + await y; }
++ (int)blocks:(int)k async { Box *b = [N make:k]; int (^f)(void) = ^{ return [b sum]; }; await [Async sleepForTimeInterval:0.003]; return f() + [b sum]; }
++ (int)never:(int)k async { Box *b = [N make:k]; for (int i = 0; i < 50; i++) { [b.all addObject:[N make:i]]; } await [Async sleepForTimeInterval:1000.0]; return [b sum]; }
++ (int)starts:(int)k async { Box *b = [N make:k]; auto x = [N never:k]; auto y = [N never:k + 1]; await [N quick:0]; if (k >= 0) { return [b sum]; } return await x + await y; }
 @end
 int main(void)
 {
@@ -89,12 +79,11 @@ int main(void)
 @implementation Box
 @end
 @interface N
-@async
-+ (int)closes:(int)k;
++ (int)closes:(int)k async;
 @end
 @implementation N
 + (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.next = [Box new]; b.next.k = k * 10; return b; }
-+ (int)closes:(int)k { int s = 0; @autoreleasepool { Box *b = [N make:k]; s += b.k; await [Async sleepForTimeInterval:0.002]; } for (int i = 0; i < 50; i++) { Box *x = [N make:7000 + i]; s += x.k > 0 ? 0 : 1; } return s; }
++ (int)closes:(int)k async { int s = 0; @autoreleasepool { Box *b = [N make:k]; s += b.k; await [Async sleepForTimeInterval:0.002]; } for (int i = 0; i < 50; i++) { Box *x = [N make:7000 + i]; s += x.k > 0 ? 0 : 1; } return s; }
 @end
 int main(void)
 {
