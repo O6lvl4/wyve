@@ -16,7 +16,7 @@
 @implementation Library
 + (Array<String *> *)files
 {
-    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"AsyncFiles.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
@@ -39,6 +39,7 @@
     if ([name isEqualToString:@"Folders.wyv"]) { return [@[@"Wyve$Folders"] containsObject:word]; }
     if ([name isEqualToString:@"Arguments.wyv"]) { return [@[@"Wyve$Arguments"] containsObject:word]; }
     if ([name isEqualToString:@"Files.wyv"]) { return [@[@"stringWithContentsOfFile"] containsObject:word]; }
+    if ([name isEqualToString:@"AsyncFiles.wyv"]) { return [@[@"Wyve$AsyncFiles"] containsObject:word]; }
     if ([name isEqualToString:@"Letters.wyv"]) { return [@[@"capitalizedString", @"caseInsensitiveCompare", @"stringByPaddingToLength"] containsObject:word]; }
     if ([name isEqualToString:@"Characters.wyv"]) { return [@[@"CharacterSet", @"stringByTrimmingCharactersInSet", @"componentsSeparatedByCharactersInSet"] containsObject:word]; }
     if ([name isEqualToString:@"Copies.wyv"]) { return [@[@"copy"] containsObject:word]; }
@@ -86,6 +87,7 @@
 + (String *)placeOf:(String *)type method:(String *)method
 {
     if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
+    if ([type isEqualToString:@"Async"]) { return [@[@"stringWithContentsOfFile", @"dataWithContentsOfFile", @"writeString", @"writeData"] containsObject:method] ? @"Wyve$AsyncFiles" : @""; }
     if (![type isEqualToString:@"ProcessInfo"]) { return @""; }
     return [method isEqualToString:@"arguments"] ? @"Wyve$Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
 }
