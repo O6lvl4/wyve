@@ -66,6 +66,45 @@ $ export AT=$PWD WYVE_CACHE= WYVE_CLANG=$PWD/far WATCHED_BOOK=$REPO/tests/watche
 8: ERROR: AddressSanitizer: use-after-poison
 8: ERROR: AddressSanitizer: use-after-poison
 8: ERROR: AddressSanitizer: use-after-poison
+== linux: a large array with a place of its own may have one that another had before, and is not read after its pool has closed
+>> keep.c
+#include <stddef.h>
+static const int *kept; static size_t many;
+void keep_it(const int *xs, size_t n) { kept = xs; many = n; }
+int look_again(int far) { return kept[many - 1 + far]; }
+>> with.sh
+case " $* " in *" -c "*) ;; *) set -- "$@" "$AT/keep.o";; esac
+exec "$AT/watched" "$@"
+>> large.wyv
+@interface Keeper : CLibrary
+@symbol("keep_it")
+@bounds(xs: n)
++ (void)keep:(const int *)xs count:(UInteger)n;
+@symbol("look_again")
++ (int)again:(int)far;
+@end
+@interface T
++ (Int64)fill:(int)n;
+@end
+@implementation T
++ (Int64)fill:(int)n
+{
+    MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) { [xs addObject:i]; }
+    [Keeper keep:xs count:xs.count]; Int64 s = (Int64)[Keeper again:0]; for (int x in xs) { s += (Int64)x; } return s;
+}
+@end
+int main(void)
+{
+    Int64 all = 0;
+    for (int k = 0; k < 60; k++) { @autoreleasepool { all += [T fill:16384 + k * 7919 % 40000]; } }
+    Log(@"%lld", all);
+    if (ProcessInfo.arguments.count > 1) { Log(@"%d", [Keeper again:0]); }
+    return 0;
+}
+$ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; clang -O1 -fsanitize=address -c keep.c -o keep.o; printf '#!/bin/bash\n. "%s/with.sh"\n' "$PWD" > with; chmod +x with
+$ export AT=$PWD WYVE_CACHE= WYVE_CLANG=$PWD/with WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; wyvec exe large.wyv -o l; ./l; ./l again 2>&1 | grep -o 'ERROR: AddressSanitizer: [a-z-]*'
+45752253280
+ERROR: AddressSanitizer: use-after-poison
 == linux: if a function of the pool has changed, so that a call has no line to go to, no program is made
 >> a.wyv
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 9; i++) { [xs addObject:i]; } Log(@"%d", xs[8]); return 0; }
