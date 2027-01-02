@@ -6,13 +6,16 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3, 4]}}
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: wyve-lang/wjq, path: wjq, ref: sort-by-first-bytes}
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs; sed -i '/^target triple/d; /^target datalayout/d' *.ll
-          o=-march=native; [ $h = pairs ] && o=-mcpu=native; for w in d1 f2; do clang -O3 $o -ffp-contract=off -w -Wno-override-module t2.c rival.c w-$h-$w.ll -o x-$w -lm -lpthread; done
-          for i in 1 2 3 4 5; do for w in d1 f2; do ./x-$w | sed "s/^num/row $w/"; done; done
+          k=x86; [ $(uname -m) = aarch64 ] && k=arm
+          gunzip $k-*.gz; sed -i '/^target triple/d; /^target datalayout/d' $k-*.ll; a=
+          for f in $k-*.ll; do v=${f#$k-}; v=${v%.ll}; clang -O3 -w -Wno-override-module $f start.c -o out-$v -lm -lpthread || exit 1; echo "row size $v $(size out-$v | tail -1)"; a="$a $v=out-$v"; done
+          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 3 $a | sed 's/^/row /'
