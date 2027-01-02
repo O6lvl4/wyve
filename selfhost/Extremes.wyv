@@ -1,0 +1,110 @@
+// `if (xs[i] < xs[at]) { at = i; }`, the place of the least so far. Read again from `xs[at]` in each round, the least has to wait until the round before has
+// found out where it is, and whether `at` lies within is asked as well. Here it stays in a variable, which changes together with `at`.
+
+#import "Tree.wyv"
+#import "Typed.wyv"
+#import "Telling.wyv"
+
+@interface Extremes : Object
+/// `v` with the variable `y` in place of `x`
++ (Val *)move:(Val *)v from:(String *)x to:(String *)y;
+/// The variables in `v`
++ (void)names:(Val *)v into:(MutableSet<String *> *)out;
+/// Nothing but variables that are set, also in one way of an `if`
++ (BOOL)isPlain:(Array<Code *> *)all;
+/// How often `x` is set
++ (UInteger)sets:(String *)x in:(Array<Code *> *)all;
+/// Which side of the condition of `all[k]` is read where the last found one lies? 2 if neither, or if the loop may change what is read
++ (UInteger)side:(UInteger)k of:(Array<Code *> *)all;
+/// The loop `c` with the least in a variable, or `nil`
++ (Code *)kept:(Code *)c;
+/// Is it the condition of an `if` that this has made? Of numbers in no order the first is less than all before it, then one of two, one of three: in a thousand that
+/// happens seven times, and where they fall or rise all the way always or never. So a processor foresees it.
++ (BOOL)isFound:(Val *)v;
++ (MutableArray<Code *> *)of:(Array<Code *> *)all;
+@end
+@implementation Extremes
++ (Val *)move:(Val *)v from:(String *)x to:(String *)y
+{
+    Val *w = [Val make:v.kind type:v.type]; w.to = v.to; w.op = v.op; w.name = v.name; w.limit = v.limit; w.bits = v.bits;
+    if (v.kind == VarVal && [v.name isEqualToString:x]) { w.name = y; }
+    for (Val *p in v.parts) { [w.parts addObject:[Extremes move:p from:x to:y]]; }
+    return w;
+}
++ (void)names:(Val *)v into:(MutableSet<String *> *)out
+{
+    if (v.kind == VarVal) { [out addObject:v.name]; }
+    if (v.limit.length > 0) { [out addObject:v.limit]; }
+    for (Val *p in v.parts) { [Extremes names:p into:out]; }
+}
++ (BOOL)isPlain:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if ([Telling isMark:c]) { return NO; }
+        if (c.kind == IfCode) { if (![Extremes isPlain:c.body] || ![Extremes isPlain:c.otherwise]) { return NO; } }
+        else if (c.kind != SetCode && c.kind != AssumeCode) { return NO; }
+    }
+    return YES;
+}
++ (UInteger)sets:(String *)x in:(Array<Code *> *)all
+{
+    UInteger n = 0;
+    for (Code *c in all) {
+        if (c.kind == SetCode && [c.name isEqualToString:x]) { n++; }
+        if (c.kind == IfCode) { n += [Extremes sets:x in:c.body] + [Extremes sets:x in:c.otherwise]; }
+    }
+    return n;
+}
++ (UInteger)side:(UInteger)k of:(Array<Code *> *)all
+{
+    Code *c = all[k];
+    if (c.kind != IfCode || c.otherwise.count > 0 || c.body.count != 1 || c.values[0].kind != CmpVal || c.body[0].kind != SetCode) { return 2; }
+    Code *s = c.body[0]; Val *test = c.values[0];
+    if (test.op == Equal || test.op == NotEqual || s.type != UInt64Number || s.values[0].kind != VarVal || [Extremes sets:s.name in:all] != 1) { return 2; }
+    String *at = s.name; String *i = s.values[0].name;
+    for (UInteger side = 0; side < 2; side++) {
+        Val *kept = test.parts[side]; Val *new = test.parts[1 - side];
+        if (kept.kind != LoadVal || [kept isSame:new] || ![[Extremes move:kept from:at to:i] isSame:new]) { continue; }
+        // all else that says where it lies has to stay as it is
+        MutableSet<String *> *names = [MutableSet set]; [Extremes names:kept into:names]; BOOL rests = YES;
+        for (String *x in names) { if (![x isEqualToString:at] && [Extremes sets:x in:all] > 0) { rests = NO; } }
+        if (rests) { return side; }
+    }
+    return 2;
+}
++ (Code *)kept:(Code *)c
+{
+    if (![Extremes isPlain:c.body]) { return nil; }
+    for (UInteger k = 0; k < c.body.count; k++) {
+        UInteger side = [Extremes side:k of:c.body]; if (side == 2) { continue; }
+        Code *old = c.body[k]; Val *test = old.values[0]; Val *kept = test.parts[side]; Val *new = test.parts[1 - side]; Val *least = [Val var:kept.type name:@".found"];
+        // the first round reads it in any case, and nothing that could be seen comes before: so it is read here only if there is a first round, and may stop here
+        Code *first = [Code when:c.values[0]]; [first.body addObject:[Code set:kept.type name:@".found" to:kept]];
+        Code *now = [Code when:side == 0 ? [Val compare:test.type with:test.op of:least and:new] : [Val compare:test.type with:test.op of:new and:least]];
+        [now.body addObject:[Code set:kept.type name:@".found" to:new]]; [now.body addObject:old.body[0]];
+        Code *loop = [Code make:WhileCode]; [loop.values addObject:c.values[0]];
+        for (UInteger j = 0; j < c.body.count; j++) { [loop.body addObject:j == k ? now : c.body[j]]; }
+        [first.body addObject:loop]; return first;
+    }
+    return nil;
+}
++ (BOOL)isFound:(Val *)v
+{
+    if (v.kind != CmpVal) { return NO; }
+    for (Val *p in v.parts) { if (p.kind == VarVal && [p.name isEqualToString:@".found"]) { return YES; } }
+    return NO;
+}
++ (MutableArray<Code *> *)of:(Array<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (Code *c in all) {
+        if (c.kind == IfCode) {
+            Code *new = [Code when:c.values[0]]; [new.body addObjectsFromArray:[Extremes of:c.body]]; [new.otherwise addObjectsFromArray:[Extremes of:c.otherwise]]; [out addObject:new]; continue;
+        }
+        if (c.kind != WhileCode) { [out addObject:c]; continue; }
+        Code *own = [Extremes kept:c]; if (own) { [out addObject:own]; continue; }
+        Code *new = [Code make:WhileCode]; [new.values addObjectsFromArray:c.values]; [new.body addObjectsFromArray:[Extremes of:c.body]]; [out addObject:new];
+    }
+    return out;
+}
+@end

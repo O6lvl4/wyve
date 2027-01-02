@@ -2,6 +2,7 @@
 // overflow, and that `i * i` cannot below 2^32. Does what `told_facts` in `opt.rt` does. Statements are shared between what goes in and what comes out, and
 // none is changed.
 
+#import "Extremes.wyv"
 #import "Telling.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -84,6 +85,7 @@
 + (void)tell:(Array<Code *> *)all after:(UInteger)at facts:(Array<Behind *> *)f into:(MutableArray<Code *> *)out;
 + (MutableArray<Code *> *)tellAll:(Array<Code *> *)all facts:(Array<Behind *> *)f;
 /// What a function's body becomes
++ (MutableArray<Code *> *)fitting:(MutableArray<Code *> *)all;
 + (MutableArray<Code *> *)of:(Array<Code *> *)body;
 @end
 
@@ -406,5 +408,19 @@
     }
     return out;
 }
-+ (MutableArray<Code *> *)of:(Array<Code *> *)body { MutableArray<Behind *> *none = [MutableArray array]; return [Facts tellAll:body facts:none]; }
++ (MutableArray<Code *> *)of:(Array<Code *> *)body { MutableArray<Behind *> *none = [MutableArray array]; return [Facts fitting:[Facts tellAll:[Extremes of:body] facts:none]]; }
+// An array that is handed to a method comes as a place, how many it has room for, and how many are in it. Never are there more than there is room for,
+// but LLVM sees two numbers: a loop up to `xs.count` asked for the room in each round.
++ (MutableArray<Code *> *)fitting:(MutableArray<Code *> *)all
+{
+    MutableArray<Code *> *out = [MutableArray array];
+    for (UInteger at = 0; at < all.count; at++) {
+        Code *c = all[at]; [out addObject:c];
+        if (c.kind != SetCode || c.values[0].kind != VarVal || ![c.values[0].name hasPrefix:@".had."]) { continue; }
+        String *room = [@".room." stringByAppendingString:[c.values[0].name substringFromIndex:5]];
+        if (at + 1 < all.count) { Code *next = all[at + 1]; if (next.kind == AssumeCode && [next.name isEqualToString:c.name] && [next.of isEqualToString:room]) { continue; } }
+        Behind *p = [[Behind alloc] init]; p.first = c.name; p.second = room; [Facts assume:p into:out];
+    }
+    return out;
+}
 @end

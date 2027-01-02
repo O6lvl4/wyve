@@ -17,6 +17,7 @@
 #import "Matrix.wyv"
 #import "EmittedScan.wyv"
 #import "Both.wyv"
+#import "Extremes.wyv"
 #import "Conditions.wyv"
 #import "Worded.wyv"
 #import "Waiting.wyv"
@@ -1085,6 +1086,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if ([v.name isEqualToString:@"#mostly"]) { return @", !prof !{!\"branch_weights\", i32 2000, i32 1}"; }
         if ([v.name isEqualToString:@"#seldom"]) { return @", !prof !{!\"branch_weights\", i32 1, i32 2000}"; }
     }
+    // without a jump each round waits for the last: four steps for a `double`, and one for an `int`, which an Arm does not feel and an x86 does
+    if (c.kind == IfCode && [Extremes isFound:v] && (self.isX86 || v.type == DoubleNumber || v.type == FloatNumber)) { return @", !prof !{!\"branch_weights\", i32 1, i32 2000}"; }
     // `c ? a : b`, or an `if` that goes on either way. In these it is where two strings differ, or depends on the number: half of the time one and half
     // of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
     BOOL isEven = [self.f.interface isEqualToString:@"Wyve$Math"] || [self.f.symbol isEqualToString:@"Wyve$String__orderShort_"] || [self.f.symbol isEqualToString:@"Wyve$String__orderBefore_"];
