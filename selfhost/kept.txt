@@ -935,7 +935,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 327 0
 2
 //////// small.txt 328 stops
-a.wyv:1: the program was stopped: one of its run-time checks
+a.wyv:1: the program was stopped: this shifts a number by as many bits as it has, or more
 //////// small.txt 329 0
 WYVString " WYVByte 34 1
 //////// small.txt 330 1
@@ -13591,7 +13591,7 @@ error: `__builtin_ctzll` takes the bits of a `UInt64`, and this is a `float`: co
   --> @/a.wyv:4
 //////// aimed-marks.txt 58 0
 //////// aimed-marks.txt 59 stops
-a.wyv:4: the program was stopped: one of its run-time checks
+a.wyv:4: the program was stopped: a number is too large or too small for where it goes, or a bit that is 1 was looked for in a 0
 //////// aimed-marks.txt 60 1
 error: `__builtin_ctzll` takes the bits of a `UInt64`, and this is a `BOOL`: convert it with `(UInt64)`
   --> @/a.wyv:4
