@@ -45,3 +45,18 @@ x4
 by 3
 yy!
 1 0
+== run 0 tests/read_before_a_choice.wyv
+-- gives
+gs
+gm
+gm
+5m
+1m
+12m
+long<g C
+longlongg
+slong
+longg
+5m
+1m
+gm

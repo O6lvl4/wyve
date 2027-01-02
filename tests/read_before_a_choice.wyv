@@ -1,0 +1,37 @@
+// What comes before a choice between strings is worked out before it, also where a method changes it that no interface has, or where it is read from an object
+@interface P : Object
+@property (copy) String *t;
+@property int k;
+@end
+@implementation P
+- (String *)c:(int)n { self.t = @"C"; self.k = 9; return @"g"; }
+- (int)d { self.t = @"D"; self.k = 9; return 5; }
+- (String *)same { return self.t; }
+- (void)back { self.t = @"long"; self.k = 1; }
+@end
+@interface V : Struct
+@property int k;
+@end
+@implementation V
+- (int)d { self.k = 9; return 5; }
+- (String *)c { self.k = 9; return @"g"; }
+@end
+int main(void)
+{
+    P *p = [[P alloc] init]; String *s = @"s"; String *m = @"m"; String *r = @"";
+    [p back]; r = [[p c:1] stringByAppendingString:(p.t.length > 2 ? m : s)]; Log(@"%@", r);
+    [p back]; r = [[p c:1] stringByAppendingString:(p.k > 2 ? m : s)]; Log(@"%@", r);
+    [p back]; r = [String stringWithFormat:@"%@%@", [p c:1], (p.k > 2 ? m : s)]; Log(@"%@", r);
+    [p back]; r = [String stringWithFormat:@"%d%@", [p d], (p.k > 2 ? m : s)]; Log(@"%@", r);
+    [p back]; r = [String stringWithFormat:@"%d%@", p.k, (p.k < [p d] ? m : s)]; Log(@"%@", r);
+    [p back]; r = [String stringWithFormat:@"%d%d%@", p.k, p.k + 1, ([p d] > 2 ? m : s)]; Log(@"%@", r);
+    [p back]; r = [[p.t stringByAppendingString:@"<"] stringByAppendingString:(p.k > 0 ? [p c:2] : s)]; Log(@"%@ %@", r, p.t);
+    [p back]; p.t = [[p.t stringByAppendingString:(p.k > 0 ? p.t : s)] stringByAppendingString:(p.k > 0 ? [p c:2] : s)]; Log(@"%@", p.t);
+    [p back]; r = [s stringByAppendingString:(p.k > 0 ? [p same] : [p c:1])]; Log(@"%@", r);
+    [p back]; p.t = [p.t stringByAppendingString:(p.k > 5 ? [p same] : [p c:1])]; Log(@"%@", p.t);
+    V v = {.k = 1};
+    r = [String stringWithFormat:@"%d%@", [v d], (v.k > 2 ? m : s)]; Log(@"%@", r); v.k = 1;
+    r = [String stringWithFormat:@"%d%@", v.k, ([v d] > 2 ? m : s)]; Log(@"%@", r); v.k = 1;
+    r = [[v c] stringByAppendingString:(v.k > 2 ? m : s)]; Log(@"%@", r);
+    return 0;
+}
