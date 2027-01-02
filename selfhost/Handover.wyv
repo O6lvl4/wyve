@@ -73,6 +73,7 @@
 /// Strings and structs as the numbers and arrays that they are
 - (BOOL)writeOut:(Handover *)job;
 /// Each argument is of the type that the callee asks for.
+- (Expr *)bytesIn:(Expr *)a;
 - (BOOL)agree:(Handover *)job;
 - (BOOL)handNumber:(UInteger)i in:(Handover *)job;
 - (BOOL)handPointer:(UInteger)i in:(Handover *)job;
@@ -246,9 +247,18 @@
             a = n;
             break;
         }
-        [job.given addObject:a];
+        [job.given addObject:[self bytesIn:a]];
     }
     return YES;
+}
+/// `z.bytes`, where `z` is a string that is a variable: where its bytes are. Those of a parameter have that name themselves.
+- (Expr *)bytesIn:(Expr *)a
+{
+    if (a.kind != VarExpr) { return a; }
+    Stretch *v = [self.seen stringWithBytes:a.name];
+    if (v == nil) { return a; }
+    Expr *base = [Ways variable:v.bytes];
+    return v.start ? [Expr make:Add of:base and:v.start] : base;
 }
 - (BOOL)agree:(Handover *)job
 {
