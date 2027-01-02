@@ -50,20 +50,20 @@
 == run stops a.wyv
 int main(void) { Array<int> *xs = @[1, 0]; Int64 s = 9223372036854775807; Log(@"%ld", [Totals of:xs from:s]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:13: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { Array<int> *xs = @[1, 0]; Int64 s = 9223372036854775807; Log(@"%ld", [Totals named:xs from:s]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:25: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { Array<int> *xs = @[0, -1]; Int64 s = -9223372036854775807 - 1; Log(@"%ld", [Totals of:xs from:s]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:13: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { Array<int> *xs = @[2147483647, 1]; Int64 s = 9223372034707292160; Log(@"%ld", [Totals of:xs from:s]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:13: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { Array<Byte> *xs = @[(Byte)0, (Byte)1]; Int64 s = 9223372036854775807; Log(@"%ld", [Totals ofBytes:xs from:s]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:19: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

@@ -246,16 +246,16 @@
             case AssumeCode: [out addObject:c]; break;
             case SetCode: {
                 Val *v = [Spans bare:c.values[0] known:known]; Limits r = [Spans of:c.values[0] known:known]; [known put:c.name type:c.type in:r];
-                [out addObject:[Code set:c.type name:c.name to:v]]; break;
+                [out addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]]; break;
             }
-            case StoreCode: [out addObject:[Code store:c.type into:c.name length:c.limit at:[Spans bare:c.values[0] known:known] value:[Spans bare:c.values[1] known:known]]]; break;
+            case StoreCode: [out addObject:[[Code store:c.type into:c.name length:c.limit at:[Spans bare:c.values[0] known:known] value:[Spans bare:c.values[1] known:known]] inPlaceOf:c]]; break;
             case IfCode: {
-                Code *new = [Code when:[Spans bare:c.values[0] known:known]]; Learnt *other = [known another];
+                Code *new = [[Code when:[Spans bare:c.values[0] known:known]] inPlaceOf:c]; Learnt *other = [known another];
                 [new.body addObjectsFromArray:[Spans bareAll:c.body known:known]]; [new.otherwise addObjectsFromArray:[Spans bareAll:c.otherwise known:other]];
                 [known join:other]; [out addObject:new]; break;
             }
             case WhileCode: {
-                [known.all removeAllObjects]; Code *new = [Code make:WhileCode]; [new.values addObject:[Spans bare:c.values[0] known:known]];
+                [known.all removeAllObjects]; Code *new = [[Code make:WhileCode] inPlaceOf:c]; [new.values addObject:[Spans bare:c.values[0] known:known]];
                 [new.body addObjectsFromArray:[Spans bareAll:c.body known:known]]; [known.all removeAllObjects]; [out addObject:new]; break;
             }
             default: [known.all removeAllObjects]; [out addObject:c]; break;

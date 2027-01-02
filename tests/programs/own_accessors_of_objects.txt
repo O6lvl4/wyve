@@ -347,4 +347,3 @@ int main(void) { MutableArray<P *> *v = [MutableArray array]; [v addObject:[P ne
 int main(void) { P *p; Log(@"%d", p.z); return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks

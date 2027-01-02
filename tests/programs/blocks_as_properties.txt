@@ -1349,7 +1349,6 @@ typedef struct { int x; int y; } Pt;
 int main(void) { D *d = [D new]; d.done(3); Log(@"%d", d.total); return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;

@@ -305,7 +305,7 @@ error: `n` takes one subscript here
 note: in a method that it is passed to, `int xs[2][3]` is one array of 6
 note: for a character of a string in an array, give the string a name first
 //////// small.txt 102 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 103 1
 error: `v` takes one subscript here
   --> @/a.wyv:1
@@ -324,7 +324,7 @@ note: `__builtin_unpredictable` and `__builtin_expect` are about a jump, so they
 note: `if (__builtin_unpredictable(a < b && c)) { … }`
 //////// small.txt 107 stops
 before
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: this divides by 0
 //////// small.txt 108 1
 error: `f` needs its block here: `= ^(…) { … }`
   --> @/a.wyv:1
@@ -341,9 +341,9 @@ error: which function of C is `f`? Say it above, as `@symbol("write")`
 unsupported: an array or a dictionary as a property in a protocol is not implemented yet
   --> @/a.wyv:2
 //////// small.txt 113 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 114 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 115 1
 error: `a` has room for 1, and this gives 2
   --> @/a.wyv:1
@@ -457,7 +457,7 @@ unsupported: to get anything but a number, a string or a `CObject` from C is not
 error: there are two `default`s
   --> @/a.wyv:1
 //////// small.txt 153 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 154 1
 error[WVN081]: this says nothing here
   --> @/a.wyv:1
@@ -484,7 +484,7 @@ error: no kernel or function `one` in @interface Bee
 error: `a` needs `[MutableDictionary<int, int> dictionary]`
   --> @/a.wyv:1
 //////// small.txt 162 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [String characterAtIndex:]
 //////// small.txt 163 1
 error: `@import` needs a `Package.wyv` in this folder or one above it, to say where `B` is
   --> @/a.wyv:1
@@ -605,7 +605,7 @@ error: `d` is a dictionary; a dictionary has `d[key]`, `d.count`, `containsKey:`
 error: `hypot` takes two numbers, not 1
   --> @/a.wyv:1
 //////// small.txt 206 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 //////// small.txt 207 1
 error: a dictionary is written `MutableDictionary<int> *`
   --> @/a.wyv:2
@@ -625,7 +625,7 @@ note: what it is given here could be gone when the pool closes
 error: the format of `stringByAppendingFormat:` must be a literal, as it is read by the compiler; for a string, `stringByAppendingString:`
   --> @/a.wyv:1
 //////// small.txt 214 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 //////// small.txt 215 1
 error: a variable of a class begins with `_`, so that it is plain what `count` is: `_count`
   --> @/a.wyv:4
@@ -647,7 +647,7 @@ note: ask first: `if (!n.ok) { return; }`, or `if (n.ok) { … }`, or take `[n v
 //////// small.txt 222 0
 2.5
 //////// small.txt 223 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 224 1
 error: `a` is already defined
   --> @/a.wyv:4
@@ -704,7 +704,7 @@ error: `d` cannot change while `for (… in d)` goes through it
   --> @/a.wyv:1
 note: collect the changes, and make them after the loop
 //////// small.txt 243 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [String stringByPaddingToLength:withString:startingAtIndex:]
 //////// small.txt 244 1
 error: `ws` cannot change while `for (… in ws)` goes through it
   --> @/a.wyv:1
@@ -763,14 +763,14 @@ error: `a` is int, but float is needed here
   --> @/a.wyv:1
 //////// small.txt 264 0
 //////// small.txt 265 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [MutableString replace:with:in:]
 //////// small.txt 266 0
   ab|cd  |efg|  |  ab|cd  |efg|  
 //////// small.txt 267 1
 error: `b` is BOOL, but double is needed here
   --> @/a.wyv:1
 //////// small.txt 268 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 269 1
 error: `-1` does not fit `UInteger`, which is never below 0
   --> @/a.wyv:1
@@ -811,7 +811,7 @@ error: `@available` takes no `*` here
   --> @/a.wyv:7
 note: in Objective-C it says that the condition holds on every system that is not named; here it holds only on the CPUs that are, and `else` is for all others
 //////// small.txt 282 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 283 1
 error: `-1` does not fit `UInteger`, which is never below 0
   --> @/a.wyv:1
@@ -837,9 +837,9 @@ error: `count` of `Ticks` is read and then written here, and an interrupt or ano
   --> @/a.wyv:4
 note: `+=`, `-=`, `++` and `--` are one step each
 //////// small.txt 290 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 291 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 292 1
 error: no kernel or function `b:f:` in @interface P
   --> @/a.wyv:7
@@ -869,9 +869,9 @@ note: a method of `C` changes it as `_m`
 error: not every path returns a value
   --> @/a.wyv:5
 //////// small.txt 301 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, a number is too large or too small for where it goes, or this divides by 0
 //////// small.txt 302 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, a number is too large or too small for where it goes, or this divides by 0
 //////// small.txt 303 1
 error: `y` is not defined
   --> @/a.wyv:7
@@ -896,7 +896,7 @@ error: `a` is UInt32, but int is needed here
 //////// small.txt 310 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 311 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [MutableString replace:with:in:]
 //////// small.txt 312 3
 unsupported: contract `@property` is not implemented yet
   --> @/a.wyv:3
@@ -925,9 +925,9 @@ error: no kernel or function `close:` in @interface WYVSystem
 error: `v` is an `Array`, which does not change: make it a `MutableArray<…>`
   --> @/a.wyv:1
 //////// small.txt 321 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 //////// small.txt 322 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: this divides by 0
 //////// small.txt 323 0
 ac
 //////// small.txt 324 1
@@ -938,7 +938,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 327 0
 2
 //////// small.txt 328 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: one of its run-time checks
 //////// small.txt 329 0
 WYVString " WYVByte 34 1
 //////// small.txt 330 1
@@ -949,14 +949,14 @@ note: a method of `C` changes it as `_n`
 1
 //////// small.txt 332 0
 //////// small.txt 333 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [Names byte:in:of:count:]
 //////// small.txt 334 1
 error: the methods of `Ball` know `x` as `_x`, and by no other name
   --> @/a.wyv:7
 //////// small.txt 335 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 336 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 //////// small.txt 337 1
 error: `xs` is `const`, so it cannot be sorted
   --> @/a.wyv:5
@@ -976,14 +976,14 @@ error: a string here is a name, `@"…"`, `[name substringFrom:i length:n]` or `
 //////// small.txt 343 0
 -0007|z  |+2.5|ffffffff 23
 //////// small.txt 344 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:4: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 345 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 346 1
 error: `s` is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:9
 //////// small.txt 347 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [MutableString replace:with:in:]
 //////// small.txt 348 1
 error: `ds` does not point at what `from` expects
   --> @/a.wyv:1
@@ -1086,12 +1086,12 @@ note: the protocol is at line 4
 //////// small.txt 386 0
 1108
 //////// small.txt 387 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:4: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 388 0
 //////// small.txt 389 0
 3000000 2999999
 //////// small.txt 390 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:5: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 391 1
 error: `x.n = …` and `[x setN:…]` store the property, and would not call this: give the method another name
   --> @/a.wyv:6
@@ -1151,7 +1151,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 error: `s` is already defined
   --> @/a.wyv:8
 //////// small.txt 413 stops
-awyvec: the program was stopped by one of its run-time checks
+aa.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 414 0
 3 -
 //////// small.txt 415 1
@@ -1235,12 +1235,11 @@ abc abc abcabc
 //////// small.txt 445 stops
 before
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 446 1
 error: no kernel or function `shout` in @interface String
   --> @/a.wyv:6
 //////// small.txt 447 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 448 1
 error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
   --> @/a.wyv:6
@@ -1262,7 +1261,7 @@ unsupported: a function needs the length of `x` to check its accesses
   --> @/a.wyv:8
 note: add @bounds(x: <length parameter>)
 //////// small.txt 455 stops
-awyvec: the program was stopped by one of its run-time checks
+aa.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 456 1
 error: `bool` is not a struct
   --> @/a.wyv:6
@@ -1296,7 +1295,6 @@ unsupported: @peak is for a kernel that is one loop over a parameter, and for a 
 //////// small.txt 466 stops
 before
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 467 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 468 0
@@ -1306,7 +1304,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 470 0
 abcabc
 //////// small.txt 471 stops
-a12wyvec: the program was stopped by one of its run-time checks
+a12a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 472 0
 Hi
 //////// small.txt 473 1
@@ -1341,16 +1339,16 @@ note: collect the changes, and make them after the loop
 1.5 1.5
 //////// small.txt 484 stops
 before
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:5: the program was stopped: this divides by 0
 //////// small.txt 485 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 486 1
 error: this is a string, and BOOL is needed here; two strings are compared by `[a isEqualToString:b]`
   --> @/a.wyv:7
 //////// small.txt 487 0
 //////// small.txt 488 stops
 before
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:10: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 //////// small.txt 489 0
 0
 1
@@ -1371,7 +1369,7 @@ error: nothing is allocated by itself here: a pool holds arrays, and `[MutableAr
 //////// small.txt 495 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 496 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 497 1
 error: a pointer to a `String *` is not there; an array of them is a `Array<String *> *`
   --> @/a.wyv:4
@@ -1418,12 +1416,12 @@ unsupported: an `id<…>` in a struct: an `Object` can have one. This is not imp
   --> @/a.wyv:12
 //////// small.txt 514 stops
 before
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// small.txt 515 1
 error: `Node` has no property `size`
   --> @/a.wyv:12
 //////// small.txt 516 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 517 1
 error: unknown `%s` in a format; there are `%@` for a string, `%d`, `%zu` for a `UInteger`, `%x`, `%f`, `%.2f`, `%g`, `%c` for a `Byte`, and `%%`
   --> @/a.wyv:6
@@ -1538,7 +1536,6 @@ error[WVN080]: @profile(airborne) requires a length for `x`
 note: add @bounds(x: <length parameter>)
 //////// small.txt 558 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 559 0
 //////// small.txt 560 3
 unsupported: a function with an @effect cannot name new arrays yet
@@ -1566,7 +1563,6 @@ T_f_y_count_: y[0..3] = 0 0.75 2 3.75  checksum = 8.96093e+07
 //////// small.txt 569 stops
 before
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 570 1
 error: `d` of `change:` needs an array that can grow, by its name
   --> @/a.wyv:6
@@ -1590,7 +1586,6 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 578 stops
 0
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 579 1
 error: the `- q:count:and:` of `T` is not that of the protocol `Q`: it is there with other promises, `@bounds` or `@effect`
   --> @/a.wyv:8
@@ -1673,7 +1668,6 @@ error: `a` is `const`
   --> @/a.wyv:13
 //////// small.txt 606 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 607 1
 error[WVN070]: @bounds length `m` must be a UInteger parameter
   --> @/a.wyv:3
@@ -1691,7 +1685,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 612 stops
 1
 2
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:5: the program was stopped: there is nothing at this place of the array or string
 //////// small.txt 613 1
 error: no kernel or function `isEqual:` in @interface Ball
   --> @/a.wyv:12
@@ -1793,7 +1787,6 @@ ab 1
 //////// small.txt 647 stops
 7
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 648 1
 error: no kernel or function `setArray:` in @interface a
   --> @/a.wyv:2
@@ -1836,7 +1829,6 @@ error: `q` may still be on its way: `await q` is what it gives
 //////// small.txt 662 0
 5 3
 //////// small.txt 663 0
-
 //////// small.txt 664 0
 5 2
 //////// small.txt 665 0
@@ -1937,7 +1929,6 @@ grown 3
 //////// small.txt 687 stops
 5
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 688 0
 ab 1
 //////// small.txt 689 0
@@ -2038,7 +2029,7 @@ error: `D` has no property `width`
 //////// small.txt 710 0
 a=4 b=3 
 //////// small.txt 711 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 712 0
 8
 8
@@ -2122,7 +2113,7 @@ error: `ColorRed` is a `Color`, and a `Kind` is needed here; `(int)ColorRed` is 
 //////// small.txt 742 0
 6
 //////// small.txt 743 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 744 1
 error: `rows` cannot be used like this: an array of arrays has `rows[i]`, `rows[i][j]`, `rows.count`, `addObject:`, `removeLastObject` and `removeAllObjects`
   --> @/a.wyv:9
@@ -2135,7 +2126,7 @@ error: give `s` another array by an `if`, with one line for each
 //////// small.txt 747 0
 2147483590
 //////// small.txt 748 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:10: the program was stopped: a number is too large or too small for where it goes
 //////// small.txt 749 1
 wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 //////// small.txt 750 1
@@ -2151,7 +2142,7 @@ wyvec: there is no `int main(void)` to run; use `oracle`, or link the object
 error: `s` is a set of `int`, and `t` one of `Int64`
   --> @/a.wyv:9
 //////// small.txt 754 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 755 0
 //////// small.txt 756 1
 error: this is no `MutableArray<int> *`
@@ -2191,7 +2182,7 @@ error: `P` has no property `z`
 //////// small.txt 771 0
 6
 //////// small.txt 772 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 773 1
 error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` is its number
   --> @/a.wyv:15
@@ -2205,7 +2196,7 @@ ball 1
 
 =end
 //////// small.txt 777 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:17: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 778 0
 1
 //////// small.txt 779 1
@@ -2226,7 +2217,7 @@ error: expected `)`, found `*`
 error: `ColorBlue` is a `Color`, and a `Kind` is needed here; `(int)ColorBlue` is its number
   --> @/a.wyv:15
 //////// small.txt 787 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:17: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 788 0
 //////// small.txt 789 0
 1 25
@@ -2238,7 +2229,7 @@ error: an `Array<int> *` does not change: `MutableArray<int> *` is one that does
 error: `s` stays the array that it is, as it has another name, or a part of it has one: use another variable
   --> @/a.wyv:14
 //////// small.txt 792 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 793 1
 error: a row has `row[j]` and `row.count`, can be gone through with `for`, added to another array, and passed where a `Array<…> *` is taken; there is no `addObject:`
   --> @/a.wyv:7
@@ -2265,7 +2256,7 @@ error: `KindB` is a `Kind`, and a `Color` is needed here; `(int)KindB` is its nu
 unsupported: a pointer in a struct is not implemented yet
   --> @/a.wyv:2
 //////// small.txt 805 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 806 0
 //////// small.txt 807 0
 //////// small.txt 808 0
@@ -2300,7 +2291,7 @@ note: collect the changes, and make them after the loop
 error: all that is known of `e` is that it is a `Engine`, so it cannot be changed here: a `G` is one too, and a struct is passed as a copy
   --> @/a.wyv:21
 //////// small.txt 819 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 820 1
 error: `ColorRed` is a `Color`, and a `Kind` is needed here; `(int)ColorRed` is its number
   --> @/a.wyv:15
@@ -2376,7 +2367,7 @@ error: a block gets a copy of `self`, so it cannot change it; what it finds can 
 //////// small.txt 856 0
 4
 //////// small.txt 857 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string
 //////// small.txt 858 0
 1
 
@@ -2402,9 +2393,9 @@ no cow, so that is 0
 unsupported: a `const` `MutableArray` is not implemented yet
   --> @/a.wyv:2
 //////// small.txt 865 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:20: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 866 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 867 1
 error: `bs.a.z` is not defined
   --> @/a.wyv:20
@@ -2419,13 +2410,13 @@ error: `xs` is passed twice, and `both:and:` could grow either
 unsupported: `bs.a` lies inside other structs, and `xs` needs an array: copy it to a variable first
   --> @/a.wyv:20
 //////// small.txt 872 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:17: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 873 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 874 0
 //////// small.txt 875 0
 //////// small.txt 876 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 877 0
 //////// small.txt 878 0
 //////// small.txt 879 0
@@ -2694,7 +2685,7 @@ error: there is no `sizeof`: nothing here is counted in bytes, and an array know
   --> @/a.wyv:13
 //////// small.txt 973 stops
 wyve: cannot find that argument of the program
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [File cannot:path:]
 //////// small.txt 974 0
 6 5 8
 //////// small.txt 975 0
@@ -2970,7 +2961,7 @@ Saxpy_saxpy_x_y_count_: y[0..3] = 4 5.5 7 8.5  checksum = 789760
 Tuned_scale_x_y_count_: @vectorize(require) honored by LLVM
 Tuned_scale_x_y_count_: y[0..3] = 2 3 4 5  checksum = 525824
 //////// small.txt 1076 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1077 0
 a 1
 //////// small.txt 1078 0
@@ -3208,12 +3199,12 @@ ball 4 and ball 5
 //////// small.txt 1169 0
 3 2
 //////// small.txt 1170 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [MutableArray textAt:]
 //////// small.txt 1171 1
 error: `p.n` cannot change while a `for (… in …)` goes through it
   --> @/a.wyv:23
 //////// small.txt 1172 stops
-[p wyvec: the program was stopped by one of its run-time checks
+[p the program was stopped: there is nothing at this place of the array or string, in an array of strings
 //////// small.txt 1173 3
 unsupported: @vectorize(manual) is not implemented yet
   --> @/a.wyv:16
@@ -3225,7 +3216,7 @@ error[WVN014]: vectorization required, but the loop carries a dependence: x[i] r
   --> @/a.wyv:28
 note: remove @vectorize(require) or restructure the recurrence
 //////// small.txt 1176 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: one of its run-time checks
 //////// small.txt 1177 1
 error: `k` is Int64, but int is needed here
   --> @/a.wyv:14
@@ -3243,7 +3234,7 @@ in 1
 62 2
 //////// small.txt 1184 stops
 7
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1185 3
 unsupported: contract `@simd` is not implemented yet
   --> @/a.wyv:14
@@ -3336,7 +3327,7 @@ error: give this a name first, in front of the statement: what is in it would be
 //////// small.txt 1221 0
 2 1 0 1
 //////// small.txt 1222 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:24: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1223 1
 error: give this a name first, in front of the statement: what is in it would be worked out at another time
   --> @/a.wyv:14
@@ -3622,14 +3613,14 @@ error: this is a `Other`, and not a `Node`
 error: `[2]` is past the end: there are 2
   --> @/a.wyv:23
 //////// small.txt 1323 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1324 0
 n2 0
 //////// small.txt 1325 1
 error: this is a `Node`, and not a `Other`
   --> @/a.wyv:29
 //////// small.txt 1326 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1327 0
 n1 0
 n2 1
@@ -3703,7 +3694,7 @@ n2! 6 5 3
 //////// small.txt 1347 stops
 14 -2 30202
 2147483647
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1348 0
 3 0.5 5000000001 10 0.50 wyve
 32
@@ -3716,23 +3707,23 @@ bc 2
 //////// small.txt 1349 0
 4 a|b||c 1
 //////// small.txt 1350 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:13: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1351 3
 unsupported: `q` in a block, where `auto` stands for the type: write that instead. This
   --> @/a.wyv:23
 //////// small.txt 1352 0
 0:5 1:4 
 //////// small.txt 1353 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:13: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1354 0
 n2 2 mine
 //////// small.txt 1355 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:13: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1356 3
 unsupported: contract `@simd` is not implemented yet
   --> @/a.wyv:17
 //////// small.txt 1357 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:19: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1358 0
 4 n9 8
 g n1
@@ -4158,7 +4149,7 @@ error: a `id<Expr>` is never a `Other *`
 unsupported: a result with an array that has no name: give it to a variable of its own first
   --> @/a.wyv:37
 //////// small.txt 1453 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// small.txt 1454 0
 the    3
 brown  1
@@ -4255,7 +4246,7 @@ z
 //////// small.txt 1463 stops
 4.5 11 4.0
 yvwyvewyve
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:31: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1464 0
 3.0 2
 //////// small.txt 1465 0
@@ -6921,7 +6912,6 @@ memory 3 3 20
 10 memory
 2 0.0
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 1819 0
 5 1
 user.admin -> "yes"
@@ -7791,7 +7781,7 @@ very quick/small/fox/and/small/slow/ 113 10
 dog xthe quick and slow dog 0 1
 6 small 7 more 0
 54750
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// small.txt 1894 0
 start 3
 65|66|70|68|69
@@ -7931,7 +7921,6 @@ key 0=0 key 7=55 key 14=2 key 21=3 key 28=4 5 55234
 1 1
 3
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// small.txt 1904 0
 0  0
 0  1
@@ -8158,7 +8147,7 @@ dagdg60|dagdg61|dagdg62|dagdg63|dagdg64|dagdg65|dagdg66
 4 76
 1000 1
 40071
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// small.txt 1918 0
 longer text|longer text|2|8|11
 longer text|longer text|2|7|11
@@ -8674,7 +8663,7 @@ dot 10
 1008
 3414 0
 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// small.txt 1949 1
 error: this `switch` has nothing for `NotValid`, `WrongType` and `TooComplex`: add a `case`, or a `default`
   --> @/a.wyv:57
@@ -9094,7 +9083,7 @@ cecbb84|e61|cecbb86|cecbb84daggafa bdcc effdcdcdbfdcabddg  bfegfabd
 915985
 490054 0 2
 158
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:19: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// small.txt 1978 0
 p 2 m3! 97 3
 1 m10 3
@@ -10708,7 +10697,6 @@ error: this takes no `Diesel`
 2 2
 //////// aimed-answered.txt 47 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-answered.txt 48 1
 error: all that is known of `s` is that it is a `Shape`: it can get messages, and be passed on as an `id<Shape>`. It may be a `Sq`, and that is no object
   --> @/a.wyv:81
@@ -11837,7 +11825,7 @@ error: `flags` of `UART` is `readonly`: the device takes no value there
   --> @/a.wyv:12
 //////// aimed-driven.txt 40 139
 //////// aimed-driven.txt 41 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// aimed-driven.txt 42 1
 error: `count` of `Ticks` is read and then written here, and an interrupt or another thread could change it in between
   --> @/a.wyv:12
@@ -11909,9 +11897,9 @@ note: `@synchronized (self) { … }` around it makes them wait
 3 3
 3 3
 1
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-elements.txt 1 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-elements.txt 2 0
 4
 //////// aimed-elements.txt 3 0
@@ -12397,7 +12385,7 @@ error: `a` can change, so it needs an array of its own: `[… mutableCopy]`
 //////// aimed-handed.txt 56 0
 1
 //////// aimed-handed.txt 57 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:54: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-handed.txt 58 1
 error: `s.k` is not defined
   --> @/a.wyv:55
@@ -12436,10 +12424,8 @@ ro 3
 ro and 3
 //////// aimed-heap.txt 3 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 4 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 5 1
 error: only `=` sets a property of what a message gives back, not `+=`: give that a name first
   --> @/a.wyv:72
@@ -12448,7 +12434,6 @@ unsupported: `+=` where the array or the subscript is what a call gives
   --> @/a.wyv:72
 //////// aimed-heap.txt 7 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 8 1
 error: `side` of `Sq` is a number, and has no properties
   --> @/a.wyv:72
@@ -12459,7 +12444,7 @@ error: `side` of `Sq` is a number, and has no properties
 error: no object is a `Other`: there is no `@interface … : Object <Other>`
   --> @/a.wyv:72
 //////// aimed-heap.txt 11 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 12 0
 3 3
 //////// aimed-heap.txt 13 0
@@ -12477,10 +12462,8 @@ error: `m` would be a copy of an array of an object, and what is changed in it w
   --> @/a.wyv:72
 //////// aimed-heap.txt 18 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 19 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 20 1
 error: this is a `MutableArray<int> *`, and `m` holds `float`
   --> @/a.wyv:72
@@ -12505,7 +12488,6 @@ error: a `Dictionary<String *, Sq *> *` does not change: `MutableDictionary<Stri
   --> @/a.wyv:72
 //////// aimed-heap.txt 28 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 29 3
 unsupported: `frobnicate` of a dictionary that an object has
   --> @/a.wyv:72
@@ -12518,16 +12500,13 @@ error: an `Array<Sq *> *` does not change: `MutableArray<Sq *> *` is one that do
 0 0
 //////// aimed-heap.txt 32 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 33 1
 error: a `Sq` is no array, and `for (… in …)` goes through one
   --> @/a.wyv:72
 //////// aimed-heap.txt 34 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 35 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 36 1
 error: `Tag` has no property `q`
   --> @/a.wyv:72
@@ -12547,14 +12526,12 @@ error: both ways of `? :` have to give the same type
   --> @/a.wyv:72
 //////// aimed-heap.txt 44 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 45 0
 3
 //////// aimed-heap.txt 46 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 47 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:72: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-heap.txt 48 1
 error: this is no `Sq`
   --> @/a.wyv:72
@@ -12850,10 +12827,8 @@ unsupported: a call of a method with an `@autoreleasepool` beside an object with
   --> @/a.wyv:75
 //////// aimed-heap.txt 158 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 159 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 160 0
 0
 //////// aimed-heap.txt 161 3
@@ -12900,7 +12875,6 @@ error: an `Array<int> *` does not change, and a `MutableArray<int> *` can: `[…
   --> @/a.wyv:75
 //////// aimed-heap.txt 178 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 179 1
 error: this is a `MutableArray<Sq *> *`, and not a `MutableArray<int> *`
   --> @/a.wyv:75
@@ -12927,7 +12901,6 @@ error: `Sq` declares no `+ make:`
  
 //////// aimed-heap.txt 188 stops
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 //////// aimed-heap.txt 189 3
 unsupported: a call of a method with an `@autoreleasepool` beside an object without a name: give both a name first, as this
   --> @/a.wyv:75
@@ -13173,7 +13146,7 @@ error: give this a name first, in front of the statement: what is in it would be
 z 3
 z
 //////// aimed-mapped.txt 3 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [Map_int keyAtIndex:]
 //////// aimed-mapped.txt 4 1
 error: this dictionary does not change; make the property a `MutableDictionary`
   --> @/a.wyv:53
@@ -13259,7 +13232,7 @@ error: `p.ts` cannot change while a `for (… in …)` goes through it
   --> @/a.wyv:53
 //////// aimed-mapped.txt 40 stops
 0 3
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in an array of strings
 //////// aimed-mapped.txt 41 0
 1 2 2
 a
@@ -13308,7 +13281,7 @@ b
 //////// aimed-mapped.txt 57 0
 3 a
 //////// aimed-mapped.txt 58 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [MutableArray keep:at:]
 //////// aimed-mapped.txt 59 0
 3 b
 //////// aimed-mapped.txt 60 0
@@ -13624,7 +13597,7 @@ error: `__builtin_ctzll` takes the bits of a `UInt64`, and this is a `float`: co
   --> @/a.wyv:4
 //////// aimed-marks.txt 58 0
 //////// aimed-marks.txt 59 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:4: the program was stopped: one of its run-time checks
 //////// aimed-marks.txt 60 1
 error: `__builtin_ctzll` takes the bits of a `UInt64`, and this is a `BOOL`: convert it with `(UInt64)`
   --> @/a.wyv:4
@@ -14105,7 +14078,7 @@ error: `v.lastObject` is not a pointer
 //////// aimed-recorded.txt 6 0
 4
 //////// aimed-recorded.txt 7 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-recorded.txt 8 0
 1 1
 //////// aimed-recorded.txt 9 0
@@ -15278,7 +15251,7 @@ error: `p.ys` is an `Array`, which does not change: give the property a new one
   --> @/a.wyv:37
 //////// aimed-texts.txt 11 0
 //////// aimed-texts.txt 12 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:37: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-texts.txt 13 1
 error: `%d` needs an `int` or a `Int64`, and `ps.k` is not one
   --> @/a.wyv:37
@@ -15298,7 +15271,7 @@ error: a string does not change
 error: `a` is an `Array`, which does not change: give the property a new one
   --> @/a.wyv:37
 //////// aimed-texts.txt 19 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:37: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-texts.txt 20 1
 error: there is no `nil`: an array that is a property is always there, and `@[]` empties it
   --> @/a.wyv:37
@@ -15316,7 +15289,7 @@ x
 //////// aimed-texts.txt 26 0
 6 2.0 w
 //////// aimed-texts.txt 27 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:32: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-texts.txt 28 0
 10
 //////// aimed-texts.txt 29 0
@@ -15326,9 +15299,9 @@ z
 n other
 o 1
 //////// aimed-texts.txt 31 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [Rooms less:]
 //////// aimed-texts.txt 32 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:37: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-texts.txt 33 0
 2
 //////// aimed-texts.txt 34 1
@@ -15340,7 +15313,7 @@ error: `char` differs between machines in C; write `Byte`, 0 to 255
 //////// aimed-texts.txt 36 0
 a a 3
 //////// aimed-texts.txt 37 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:48: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed-texts.txt 38 0
 //////// aimed-texts.txt 39 1
 error: `ps` is passed twice, and `join:and:` could grow either
@@ -15774,12 +15747,10 @@ error: this is there already: `await` is for what an `async` method gives
 error: this gives nothing: write `await …;` by itself
   --> @/a.wyv:29
 //////// aimed-waits.txt 11 0
-
 //////// aimed-waits.txt 12 3
 unsupported: `await` after `?`, where it may not be needed: use `if`. It
   --> @/a.wyv:29
 //////// aimed-waits.txt 13 0
-
 //////// aimed-waits.txt 14 3
 unsupported: `await` in a block
   --> @/a.wyv:29
@@ -15851,7 +15822,7 @@ error: a loop goes through `r` here: give it another array after the loop
 //////// aimed.txt 13 0
 5
 //////// aimed.txt 14 stops
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:11: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 //////// aimed.txt 15 0
 x
 x

@@ -40,20 +40,20 @@ return 0; }
     [s go];
 -- gives
 6
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     [P go:s.xs count:4];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     [P go:s.xs + 1 count:3];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     Log(@"%d", [P two:s.xs rows:2 by:2]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     MutableArray<S> *a = [MutableArray array]; [a addObject:s]; [P go:a[0].xs count:4];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

@@ -61,7 +61,7 @@ int main(void)
     return (int)ws.count;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:4: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void)
 {
@@ -70,7 +70,7 @@ int main(void)
     return (int)ws.count;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in an array of strings
 == run 0 a.wyv
 // step, in range
 @interface T : Struct
@@ -167,7 +167,7 @@ int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // i += 1 past the end
 @interface T : Struct
@@ -180,7 +180,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // same with xs.count
 @interface T : Struct
@@ -193,7 +193,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // same with xs.count
 @interface T : Struct
@@ -206,7 +206,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // i -= 1 at 0
 @interface T : Struct
@@ -219,7 +219,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // i -= 1 at 0
 @interface T : Struct
@@ -232,7 +232,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // i = n + 5
 @interface T : Struct
@@ -245,7 +245,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // i = n + 5
 @interface T : Struct
@@ -258,7 +258,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // i = xs.count + 5
 @interface T : Struct
@@ -271,7 +271,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // i = xs.count + 5
 @interface T : Struct
@@ -284,7 +284,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // only in an if
 @interface T : Struct
@@ -297,7 +297,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // only in an if
 @interface T : Struct
@@ -310,7 +310,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // in an else
 @interface T : Struct
@@ -323,7 +323,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // in an else
 @interface T : Struct
@@ -336,7 +336,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // a huge step overflows
 @interface T : Struct
@@ -349,7 +349,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: a number is too large or too small for where it goes
 == run quick stops a.wyv
 // a huge step overflows
 @interface T : Struct
@@ -362,7 +362,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 // then it overflows
 @interface T : Struct
@@ -375,7 +375,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // then it overflows
 @interface T : Struct
@@ -388,7 +388,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // i++ overflows at the end
 @interface T : Struct
@@ -401,7 +401,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: a number is too large or too small for where it goes
 == run quick stops a.wyv
 // i++ overflows at the end
 @interface T : Struct
@@ -414,7 +414,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 // i++ inside overflows
 @interface T : Struct
@@ -427,7 +427,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // i++ inside overflows
 @interface T : Struct
@@ -440,7 +440,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // write past the end
 @interface T : Struct
@@ -454,7 +454,7 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
 0
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // write past the end
 @interface T : Struct
@@ -468,7 +468,7 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
 0
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // read i + 1 after a change
 @interface T : Struct
@@ -481,7 +481,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // read i + 1 after a change
 @interface T : Struct
@@ -494,7 +494,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // behind a continue
 @interface T : Struct
@@ -507,7 +507,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // behind a continue
 @interface T : Struct
@@ -520,7 +520,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // two loops, inner changes outer
 @interface T : Struct
@@ -533,7 +533,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // two loops, inner changes outer
 @interface T : Struct
@@ -546,7 +546,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // pool in the loop
 @interface T : Struct
@@ -559,7 +559,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // pool in the loop
 @interface T : Struct
@@ -572,7 +572,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
 // a loop in a parallel one
 @interface T : Struct
@@ -586,7 +586,7 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
 0
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run quick stops a.wyv
 // a loop in a parallel one
 @interface T : Struct
@@ -600,7 +600,7 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
 -- gives
 0
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 1 a.wyv
 // the round of a parallel one
 @interface T : Struct

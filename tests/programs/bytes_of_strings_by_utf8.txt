@@ -76,7 +76,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:14: the program was stopped: there is nothing at this place of the array or string
 == run 0 a.wyv
 @interface O : Object
 @property String *name;
@@ -138,7 +138,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:20: the program was stopped: there is nothing at this place of the array or string
 == run stops a.wyv
 @interface O : Object
 @property String *name;
@@ -163,7 +163,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:20: the program was stopped: there is nothing at this place of the array or string
 == run stops a.wyv
 @interface O : Object
 @property String *name;
@@ -188,7 +188,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:20: the program was stopped: there is nothing at this place of the array or string
 == run 3 a.wyv
 @interface O : Object
 @property String *name;
