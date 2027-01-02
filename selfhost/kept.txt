@@ -12658,9 +12658,7 @@ unsupported: a pointer in a struct is not implemented yet
 unsupported: `b`, an array of the struct `S`, where `a` of `S` is no number, no string and no struct of these, in an `Object`
   --> @/a.wyv:4
 //////// aimed-heap.txt 102 0
-//////// aimed-heap.txt 103 3
-unsupported: `+ f` and `- f` in one interface
-  --> @/a.wyv:7
+//////// aimed-heap.txt 103 0
 //////// aimed-heap.txt 104 3
 unsupported: more than 4096 bytes in an object: `A` has 4168
   --> @/a.wyv:1
