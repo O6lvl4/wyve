@@ -71,3 +71,548 @@ int main(void)
 }
 -- gives
 wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+// step, in range
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; i += 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+16
+1 8
+== run 0 a.wyv
+// i += 1 before the read
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i + 1 < n; i++) { i += 1; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+20
+1 8
+== run 0 a.wyv
+// in a loop inside
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { for (int k = 0; k < 3; k++) { i += 1; } t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+12
+1 8
+== run 0 a.wyv
+// write, in range
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] = 9; i += 6; } }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+0
+9 9
+== run 0 a.wyv
+// the same, in range
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { [Parallel forCount:n body:^(UInteger y) { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; i += 1; } if (t == 1) { return; } }]; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+0
+1 8
+== run 0 a.wyv
+// the same, a use after it
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { UInteger was = i; i += 9; t += xs[was]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+1
+1 8
+== run stops a.wyv
+// i += 1 past the end
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i += 1; t += xs[i]; i -= 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// i += 1 past the end
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i += 1; t += xs[i]; i -= 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// same with xs.count
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < xs.count; i++) { i += 1; t += xs[i]; i -= 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// same with xs.count
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < xs.count; i++) { i += 1; t += xs[i]; i -= 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// i -= 1 at 0
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i -= 1; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// i -= 1 at 0
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i -= 1; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// i = n + 5
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = n + 5; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// i = n + 5
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = n + 5; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// i = xs.count + 5
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < xs.count; i++) { i = xs.count + 5; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// i = xs.count + 5
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < xs.count; i++) { i = xs.count + 5; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// only in an if
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == 8) { i = n + 5; } t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// only in an if
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == 8) { i = n + 5; } t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// in an else
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] < 8) { t += 1; } else { i += 3; } t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// in an else
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] < 8) { t += 1; } else { i += 3; } t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// a huge step overflows
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i += UIntegerMax; t += 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// a huge step overflows
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i += UIntegerMax; t += 1; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// then it overflows
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = i + UIntegerMax - 1; i += 2; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// then it overflows
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = i + UIntegerMax - 1; i += 2; t += xs[i]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// i++ overflows at the end
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = UIntegerMax; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// i++ overflows at the end
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = UIntegerMax; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// i++ inside overflows
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = UIntegerMax; i++; t += xs[0]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// i++ inside overflows
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { i = UIntegerMax; i++; t += xs[0]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// write past the end
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { i += 1; xs[i] = 9; i -= 1; } }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+0
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// write past the end
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { i += 1; xs[i] = 9; i -= 1; } }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+0
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// read i + 1 after a change
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i + 1 < n; i++) { i += 1; t += xs[i + 1]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// read i + 1 after a change
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i + 1 < n; i++) { i += 1; t += xs[i + 1]; } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// behind a continue
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { if (i == 7) { i = 20; t += xs[i]; continue; } } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// behind a continue
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { if (i == 7) { i = 20; t += xs[i]; continue; } } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// two loops, inner changes outer
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { for (UInteger j = 0; j < n; j++) { if (j == 7) { i += 2; } t += xs[i]; } } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// two loops, inner changes outer
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { for (UInteger j = 0; j < n; j++) { if (j == 7) { i += 2; } t += xs[i]; } } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// pool in the loop
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { @autoreleasepool { String *q = [String stringWithFormat:@"%zu", i]; i += q.length * 4; t += xs[i]; } } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// pool in the loop
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { @autoreleasepool { String *q = [String stringWithFormat:@"%zu", i]; i += q.length * 4; t += xs[i]; } } return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n {  }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+// a loop in a parallel one
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { [Parallel forCount:n body:^(UInteger y) { int t = 0; for (UInteger i = 0; i < n; i++) { i += 1; t += xs[i]; i -= 1; } if (t == 1) { return; } }]; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+0
+wyvec: the program was stopped by one of its run-time checks
+== run quick stops a.wyv
+// a loop in a parallel one
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { [Parallel forCount:n body:^(UInteger y) { int t = 0; for (UInteger i = 0; i < n; i++) { i += 1; t += xs[i]; i -= 1; } if (t == 1) { return; } }]; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+0
+wyvec: the program was stopped by one of its run-time checks
+== check 1 a.wyv
+// the round of a parallel one
+@interface T : Struct
++ (int)f:(Array<int> *)xs count:(UInteger)n;
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)f:(Array<int> *)xs count:(UInteger)n { int t = 0;  return t; }
++ (void)g:(MutableArray<int> *)xs count:(UInteger)n { [Parallel forCount:n body:^(UInteger i) { i += 1; xs[i] = 2; }]; }
+@end
+int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int k = 0; k < 8; k++) { [xs addObject:k + 1]; } int r = [T f:xs count:8]; Log(@"%d", r); [T g:xs count:8]; Log(@"%d %d", xs[0], xs[7]); return 0; }
+-- gives
+error: two rounds of this loop may meet in `xs`: one writes there, and it is not shown that no other one writes to the same place
+  --> @/a.wyv:8
+note: a round has places of its own in `x[i]`, `x[4 * i + 1]`, and `x[i * width + j]` where `j < width`
