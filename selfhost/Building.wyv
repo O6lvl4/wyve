@@ -11,6 +11,7 @@
 #import "Alone.wyv"
 #import "Threads.wyv"
 #import "Proved.wyv"
+#import "Halved.wyv"
 #import "Wide.wyv"
 #import "Emitted.wyv"
 #import "Rounds.wyv"
@@ -152,8 +153,6 @@
 + (BOOL)link:(Overall *)o into:(Building *)b
 {
     b.all = [MutableArray array]; b.why = @""; Linked *l = [[Linked alloc] init]; b.linked = l;
-    // all types are checked: a `UInt64` and a `UInteger` of 32 bits are one from here on
-    if (o.program.narrow) { for (Definition *d in o.all) { if (d.kind == FunMade) { [Wide run:d.made]; } } }
     for (Definition *d in o.all) {
         switch (d.kind) {
             case FunMade: [l add:[Callable function:d.made symbol:d.symbol]]; break;
@@ -167,7 +166,10 @@
             case LaterMade: b.why = d.symbol; return NO;
         }
     }
-    return YES;
+    // all types are checked: a `UInt64` and a `UInteger` of 32 bits are one from here on, but for how long they are in an array
+    if (!o.program.narrow) { return YES; }
+    Halved *h = [[Halved alloc] init]; [h look:l]; for (Callable *c in l.all) { if (c.made) { [Wide run:c.made]; c.gives = [Wide of:c.gives]; } }
+    [h run:l]; b.why = [Halved differs:l]; return b.why.length == 0;
 }
 + (Building *)finished:(Overall *)o
 {
