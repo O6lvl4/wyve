@@ -75,6 +75,10 @@
 - (Expr *)waited:(Expr *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 /// `a && await b`, and the same with `||`: what is on the right starts only if it is asked for.
 - (Expr *)either:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Sig *)given:(Expr *)e;
++ (Number)holding:(Number)a and:(Number)b;
+- (Number)numberIn:(Expr *)e or:(Number)one;
+- (Expr *)chosen:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)expression:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)kept:(String *)what gives:(Sig *)s value:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (void)waiting:(Stmt *)s out:(MutableArray<Stmt *> *)out;
@@ -386,7 +390,7 @@
         if ([Waits hasAwait:e.parts[1]]) { return [self either:e line:line out:out]; }
     }
     if (e.kind == CondExpr) {
-        if ([Waits hasAwait:e.parts[1]] || [Waits hasAwait:e.parts[2]]) { [p unsupported:@"`await` after `?`, where it may not be needed: use `if`. It" line:line]; return e; }
+        if ([Waits hasAwait:e.parts[1]] || [Waits hasAwait:e.parts[2]]) { return [self chosen:e line:line out:out]; }
     }
     if (e.kind == BlockExpr) {
         BOOL says = [Bodies block:e says:@"await"];
@@ -410,6 +414,48 @@
         if (to.kind == VarExpr && [to.name hasPrefix:@".got"]) { return [Ways variable:[to.name stringByAppendingString:e.selector]]; }
     }
     return [Ways rebuilt:e parts:parts];
+}
+/// What `await e` gives, if it is known without starting anything
+- (Sig *)given:(Expr *)e
+{
+    if (e.kind == CondExpr) { Sig *one = [self given:e.parts[1]]; return one ? one : [self given:e.parts[2]]; }
+    // `await a + 1`
+    if (e.kind == BinaryExpr && (e.op == Add || e.op == Sub || e.op == Mul)) { if (e.parts[1].kind == IntExpr) { return [self given:e.parts[0]]; } if (e.parts[0].kind == IntExpr) { return [self given:e.parts[1]]; } }
+    if (![Waits isAwait:e] || e.parts.count == 0) { return nil; }
+    Expr *of = e.parts[0]; Sig *s = [self taskOf:of]; Scope *scope = self.scope;
+    if (s) { return s; }
+    if (of.kind != VarExpr) { return nil; }
+    String *place = [scope held:of.name]; if (place.length == 0) { return nil; }
+    for (UInteger k = 0; k < self.places.count; k++) { if ([self.places[k] isEqualToString:place]) { return self.started[k]; } }
+    return nil;
+}
+/// The number that holds both, as C has it: an `int` and a `double` are a `double`. For others that are not the same it stays the first, and the second does not fit then
++ (Number)holding:(Number)a and:(Number)b
+{
+    for (Number n in @[DoubleNumber, FloatNumber]) { if (a == n || b == n) { return n; } }
+    BOOL signs = (a == IntNumber || a == Int64Number) && (b == IntNumber || b == Int64Number);
+    return signs && b == Int64Number ? b : a;
+}
+/// The numbers in a choice, as far as they are known: what is waited for, and one that is written with a point
+- (Number)numberIn:(Expr *)e or:(Number)one
+{
+    if (e.kind == CondExpr) { Number n = [self numberIn:e.parts[1] or:one]; return [self numberIn:e.parts[2] or:n]; }
+    if (e.kind == DoubleExpr || e.kind == FloatExpr) { return [Waits holding:one and:e.kind == DoubleExpr ? DoubleNumber : FloatNumber]; }
+    Sig *s = [self given:e]; if (!s) { return one; }
+    return s.gift == NumberGiven ? [Waits holding:one and:s.number] : one;
+}
+/// `c ? await a : b`, as an `if`: only the one that is asked for starts and waits. What is waited for says the type
+- (Expr *)chosen:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Sig *s = [self given:e.parts[1]]; if (!s) { s = [self given:e.parts[2]]; }
+    BOOL isNumber = NO; BOOL isText = NO; if (s) { isNumber = s.gift == NumberGiven; isText = s.gift == StringGiven; }
+    if (!isNumber && !isText) { Flat *p = self.program; [p unsupported:@"`await` after `?` for anything but a number or a string, as `c ? await a : 0`," line:line]; return e; }
+    Number n = isNumber ? [self numberIn:e or:s.number] : NoNumber;
+    String *x = [self name:@".chosen"]; Expr *test = [self expression:e.parts[0] line:line out:out]; Stmt *when = [Stmt when:test line:line];
+    if (isNumber) { [out addObject:[Stmt declare:n name:x of:n == BoolNumber ? [Expr make:BoolExpr number:0] : [Waits zero] line:line]]; } else { [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:[Ways text:@""] line:line]]; }
+    Expr *yes = [self expression:e.parts[1] line:line out:when.body]; [when.body addObject:[Stmt set:x to:yes line:line]];
+    Expr *no = [self expression:e.parts[2] line:line out:when.other]; [when.other addObject:[Stmt set:x to:no line:line]];
+    [out addObject:when]; return [Ways variable:x];
 }
 - (Expr *)either:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {

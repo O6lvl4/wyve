@@ -2158,7 +2158,7 @@ which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await
   that nobody waits for is an error, and it cannot be returned.
 - Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
 - `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop it waits
-  in each round, and on the right of `&&` and `||` only if that is asked for. After `?`, and in a block, it is refused.
+  in each round, and on the right of `&&` and `||`, and after `?`, only if that is asked for. What is waited for after `?` is a number or a string. In a block it is refused.
 
 All of it runs on one thread, so between two `await`s nothing else changes what a method sees. **While one waits, others go on**, and may change an object that
 they have as well. What was read before the `await` may no longer be so after it:
