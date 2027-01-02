@@ -65,7 +65,7 @@ typedef struct { Int64 seconds; Int64 rest; } Spec;
 @end
 int main(void) { MutableArray<Spec> *all = [MutableArray array]; [all addObject:(Spec){1, 1}]; [Clock of:0 first:all count:2]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:11: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 1 a.wyv
 typedef struct { Int64 seconds; Int64 rest; } Spec;
 @interface Clock : CLibrary

@@ -15,7 +15,6 @@ memory 3 3 20
 10 memory
 2 0.0
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == check 1 a.wyv
 @interface D : Object <Engine>
 @property int used;

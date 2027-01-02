@@ -310,18 +310,18 @@
                 if (s != nil) {
                     if (s.size != nil) {
                         [more addObject:[NamedSize of:c.name size:s.size]]; self.saved += 1; NamedSize *t = [NamedSize of:c.name size:nil]; t.type = c.type; [self.types addObject:t];
-                        new = [Code set:c.type name:c.name to:[Rounds make:c.type op:(c.values[0].op == Sub ? WrapSub : WrapAdd) of:[Val var:c.type name:c.name] and:s.value]];
+                        new = [[Code set:c.type name:c.name to:[Rounds make:c.type op:(c.values[0].op == Sub ? WrapSub : WrapAdd) of:[Val var:c.type name:c.name] and:s.value]] inPlaceOf:c];
                     }
                 }
             } else {
                 Sized *s = [self calm:c.values[0]];
-                if (s != nil) { if (s.size != nil) { [self demand:c.type size:s.size]; } [self set:c.name size:s.size]; new = [Code set:c.type name:c.name to:s.value]; }
+                if (s != nil) { if (s.size != nil) { [self demand:c.type size:s.size]; } [self set:c.name size:s.size]; new = [[Code set:c.type name:c.name to:s.value] inPlaceOf:c]; }
             }
-        } else if (c.kind == SetCode) { Val *v = [self calmWhole:c.values[0]]; if (v != nil) { new = [Code set:c.type name:c.name to:v]; } }
+        } else if (c.kind == SetCode) { Val *v = [self calmWhole:c.values[0]]; if (v != nil) { new = [[Code set:c.type name:c.name to:v] inPlaceOf:c]; } }
         else if (c.kind == StoreCode) {
             if ([c.limit isEqualToString:@"#within"]) {
                 Val *at = [self calmWhole:c.values[0]];
-                if (at != nil) { Val *v = [self calmWhole:c.values[1]]; if (v != nil) { new = [Code store:c.type into:c.name length:c.limit at:at value:v]; } }
+                if (at != nil) { Val *v = [self calmWhole:c.values[1]]; if (v != nil) { new = [[Code store:c.type into:c.name length:c.limit at:at value:v] inPlaceOf:c]; } }
             }
         } else if (c.kind == IfCode) {
             Val *test = [self calmWhole:c.values[0]]; if (test == nil) { self.failed = YES; return out; }

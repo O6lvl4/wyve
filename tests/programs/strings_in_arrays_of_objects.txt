@@ -7,4 +7,4 @@ very quick/small/fox/and/small/slow/ 113 10
 dog xthe quick and slow dog 0 1
 6 small 7 more 0
 54750
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks

@@ -60,15 +60,15 @@ error: `%d` needs an `int` or a `Int64`, not a string
 == run stops 4.wyv
 int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; [m deleteCharactersInRange:MakeRange(2, 2)]; Log(@"bad"); } return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [MutableString replace:with:in:]
 == run stops 6.wyv
 int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; UInteger n = 0; [m deleteCharactersInRange:MakeRange(1, ~n)]; Log(@"bad"); } return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [MutableString replace:with:in:]
 == run stops 5.wyv
 int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; [m insertString:@"x" atIndex:4]; Log(@"bad"); } return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [MutableString replace:with:in:]
 == run 0 9.wyv
 int main(void) { @autoreleasepool { MutableString *m = [@"abc" mutableCopy]; String *s = m; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:m]; [m appendString:xs[0]]; Log(@"%@ %@ %@", s, xs[0], m); } return 0; }
 -- gives

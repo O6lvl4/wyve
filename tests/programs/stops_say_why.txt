@@ -1,0 +1,106 @@
+# a program that is stopped says why, and on which line
+== begins
+@interface T
++ (int)divide:(int)a by:(int)b;
++ (int)sum:(Array<int> *)xs;
++ (int)at:(int)i in:(Array<int> *)xs;
++ (int)down:(int)n;
+@async
++ (int)later:(int)i;
+@end
+@implementation T
++ (int)divide:(int)a by:(int)b
+{
+    return a / b;
+}
++ (int)sum:(Array<int> *)xs
+{
+    int s = 0;
+    for (int x in xs) {
+        s += x;
+    }
+    return s;
+}
++ (int)at:(int)i in:(Array<int> *)xs
+{
+    int twice = i * 2;
+    return twice
+        + xs[i];
+}
++ (int)down:(int)n { return n == -1 ? 0 : [T down:n + 1] + n % 3; }
++ (int)later:(int)i
+{
+    await [Async sleepForTimeInterval:0.01];
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:3];
+    return xs[i];
+}
+@end
+int main(void)
+{
+    int one = (int)ProcessInfo.arguments.count; Log(@"before");
+== ends
+    return 0;
+}
+== run stops divide.wyv
+    Log(@"%d", [T divide:5 by:one - 1]);
+-- gives
+before
+divide.wyv:12: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
+== run stops sum.wyv
+    Log(@"%d", [T sum:@[2147483647, one]]);
+-- gives
+before
+sum.wyv:18: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
+== run stops twice.wyv
+    Log(@"%d", [T at:2147483647 - one in:@[1, 2, 3]]);
+-- gives
+before
+twice.wyv:24: the program was stopped: a number is too large or too small for where it goes
+== run stops at.wyv
+    Log(@"%d", [T at:one + 7 in:@[1, 2, 3]]);
+-- gives
+before
+at.wyv:25: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
+== run stops in_main.wyv
+    Array<int> *xs = @[1, 2, 3];
+    Log(@"first");
+
+    Log(@"%d",
+        xs[one + 7]);
+-- gives
+before
+first
+in_main.wyv:42: the program was stopped: there is nothing at this place of the array or string
+== run stops in_a_block.wyv
+    MutableArray<int> *xs = [MutableArray arrayWithLength:100000];
+    [Parallel forCount:xs.count + 1 body:^(UInteger i) {
+        xs[i] = 1;
+    }];
+-- gives
+before
+in_a_block.wyv:41: the program was stopped: there is nothing at this place of the array or string
+== run stops in_a_task.wyv
+    Log(@"%d", await [T later:one + 4]);
+-- gives
+before
+in_a_task.wyv:33: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
+== run stops library.wyv
+    Log(@"%@", [@"abc" substringFromIndex:(UInteger)one + 4]);
+-- gives
+before
+the program was stopped: a number is too large or too small for where it goes, in [String substringFromIndex:]
+== run stops stack.wyv
+    Log(@"%d", [T down:0]);
+-- gives
+before
+the program was stopped: its stack is used up, as too many methods called each other and none came back
+== run stops without_output.wyv
+    int k = [T divide:5 by:one - 1]; return k;
+-- gives
+before
+without_output.wyv:12: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
+== run quick stops divide_quick.wyv
+    Log(@"%d", [T divide:5 by:one - 1]);
+-- gives
+before
+divide_quick.wyv:12: the program was stopped: this divides by 0, or a number is too large or too small for where it goes

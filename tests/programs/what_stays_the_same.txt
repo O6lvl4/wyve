@@ -5,7 +5,7 @@
 915985
 490054 0 2
 158
-wyvec: the program was stopped by one of its run-time checks
+@/still.wyv: the program was stopped: a number is too large or too small for where it goes, near line 19
 == build 0 tests/still.wyv
 -- gives
 in Still_more_count_rounds_: 1+ .fine = alloca

@@ -38,7 +38,7 @@ int main(void)
 int main(void) { MutableArray<int> *m = [MutableArray array]; for (int i = 0; i < 8; i++) { [m addObject:i]; } Log(@"%d", [T last:m]); [m removeLastObject]; Log(@"%d", [T last:m]); return 0; }
 -- gives
 7
-wyvec: the program was stopped by one of its run-time checks
+b.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops c.wyv
 @interface T
 @bounds(xs: 8)
@@ -50,7 +50,7 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { int m[12]; m[11] = 5; Log(@"%d", [T last:m + 4]); Log(@"%d", [T last:m + 5]); return 0; }
 -- gives
 5
-wyvec: the program was stopped by one of its run-time checks
+c.wyv:8: the program was stopped: there is nothing at this place of the array or string
 == run stops d.wyv
 @interface T
 @bounds(xs: 4)
@@ -62,7 +62,7 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { int m[12]; Log(@"%d", [T at:3 of:m]); Log(@"%d", [T at:4 of:m]); return 0; }
 -- gives
 0
-wyvec: the program was stopped by one of its run-time checks
+d.wyv:6: the program was stopped: there is nothing at this place of the array or string
 == check 1 e.wyv
 @interface T
 @bounds(xs: 8)
