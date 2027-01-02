@@ -240,9 +240,11 @@
         if ([l hasPrefix:@"define linkonce_odr "]) { name = [Watch named:l]; h = 7; }
         if (name.length == 0) { continue; }
         // where there is no object the program stops. Only the part with the program itself says why before that
-        if ([name isEqualToString:@"Wyve$Heap_there_"] && ([l isEqualToString:@"  call void @llvm.trap()"] || [l isEqualToString:@"  call void @wyve_heap_nothing(i32 0)"])) { continue; }
+        if ([name isEqualToString:@"Wyve$Heap_there_"] && ([l isEqualToString:@"  call void @llvm.trap()"] || [l isEqualToString:@"  call void @wyve_heap_nothing(i32 0)"] || [l hasPrefix:@"  call void @wyve_stop_at("])) { continue; }
         // notes for LLVM at the end of a line have numbers of their own in each part
         Array<String *> *parts = [l componentsSeparatedByString:@", !"]; String *plain = parts[0];
+        // and so has the table that says where a program was stopped: what comes before the reason is where this part keeps the same two numbers
+        if ([l hasPrefix:@"  call void @wyve_stop_at(ptr getelementptr inbounds ([2 x i32], ptr @wyve_at."]) { Array<String *> *two = [l componentsSeparatedByString:@"), "]; plain = two[two.count - 1]; }
         for (UInteger i = 0; i < plain.length; i++) { h = (h * 257 + (UInt64)[plain characterAtIndex:i]) % 36028797018963913; }
         if ([l isEqualToString:@"}"]) { [out appendFormat:@"%llu %@\n", h, name]; name = @""; }
     }

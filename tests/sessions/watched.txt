@@ -111,3 +111,8 @@ int main(void) { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i
 $ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; printf '#!/bin/bash\nall=(); for w in "$@"; do case "$w" in *.ll) sed "s/^  ret ptr %%cur$/  ret ptr  %%cur/" "$w" > "$w.b.ll"; w="$w.b.ll";; esac; all+=("$w"); done; exec "%s/watched" "${all[@]}"\n' "$PWD" > other; chmod +x other
 $ export WYVE_CACHE= WYVE_CLANG=$PWD/other WATCHED_BOOK=$REPO/tests/watched_heap.c; wyvec exe a.wyv -o a 2>&1 | grep -o 'watched pools: [a-z ]*' | head -1; ls a 2>/dev/null || true
 watched pools: a function has changed
+== linux: a program in two parts that both have functions of the language is made, and not if one of those is another in one of them
+$ wyvec exe "$REPO/tests/scripts/watched.wyv" -o watched; export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$REPO/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0; wyvec exe "$REPO/tests/program_maze.wyv" -o m && ./m | tail -1
+  3  4  5  6
+$ printf '#!/bin/bash\nall=(); for w in "$@"; do case "$w" in *.ll) if grep -q "^@wyve_at.* = external" "$w"; then sed "/^define linkonce_odr /,/^}/ s/^\(  call void @wyve_stop_at(.*), i64\) [0-9]*)$/\\1 6)/" "$w" > "$w.b.ll"; w="$w.b.ll"; fi;; esac; all+=("$w"); done; exec "%s/watched" "${all[@]}"\n' "$PWD" > other; chmod +x other; export WYVE_CLANG=$PWD/other; wyvec exe "$REPO/tests/program_maze.wyv" -o n 2>&1 | grep -o 'watched heap: [a-z ]*' | head -1; ls n 2>/dev/null || true
+watched heap: these functions are not the same in all parts of the program
