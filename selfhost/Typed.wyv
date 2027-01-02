@@ -397,9 +397,11 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 - (String *)field:(String *)f { return [String stringWithFormat:@"%@.%@", self.name, f]; }
 - (BOOL)has:(String *)x
 {
-    if (![x hasPrefix:[self.name stringByAppendingString:@"."]]) { return NO; }
-    String *f = [x substringFromIndex:self.name.length + 1];
-    for (Typed t in self.all) { if ([t.name isEqualToString:f]) { return YES; } }
+    // this is asked of each struct for each name in a method, and nearly always it is not
+    UInteger n = self.name.length; if (x.length <= n) { return NO; }
+    if (x[n] != '.' || ![x hasPrefix:self.name]) { return NO; }
+    String *f = [x substringFromIndex:n + 1];
+    for (UInteger i = 0; i < self.all.count; i++) { if ([self.all[i].name isEqualToString:f]) { return YES; } }
     return NO;
 }
 @end
