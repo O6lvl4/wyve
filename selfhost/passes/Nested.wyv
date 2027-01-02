@@ -303,6 +303,7 @@
     Nested *n = [[Nested alloc] init]; n.program = p;
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            n.count = 0;
             Scope *scope = [Holds passed:m.sig to:i.name]; n.scope = scope;
             MutableArray<Stmt *> *made = [MutableArray array]; [n statements:m.body out:made]; m.body = made;
             if (p.mistakes.count > 0) { return; }

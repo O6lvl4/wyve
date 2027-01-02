@@ -1,0 +1,79 @@
+# A string of an object is compared and searched where it is, whichever side it stands on and however the object is got to. What works the other side out may change it, or let go of the object
+== run 0 N.wyv
+@interface B : Object
+@property (copy) String *name;
+@property (copy) String *other;
+@property (strong) B *next;
+@property (strong) MutableArray<B *> *all;
+@end
+@implementation B
+- (instancetype)init { self.name = @""; self.other = @""; self.all = [MutableArray array]; return self; }
++ (B *)named:(String *)s { B *b = [[B alloc] init]; b.name = [s stringByAppendingString:@""]; b.other = [s stringByAppendingString:@"!"]; return b; }
+// another string in its place, and a new one where the old one was
+- (B *)renamed { self.name = [String stringWithFormat:@"%@ with more", self.name]; B *more = [B named:@"xyzxyz"]; self.next = more; return self; }
+- (B *)emptied { [self.all removeAllObjects]; B *more = [B named:@"qqqqqq"]; self.next = more; return self; }
+@end
+@interface T : Object
+@property (strong) MutableArray<B *> *bs;
+@end
+@implementation T
+- (instancetype)init { self.bs = [MutableArray array]; return self; }
+- (UInteger)last:(Array<B *> *)all named:(String *)x { for (UInteger i = all.count; i > 0; i--) { if ([all[i - 1].name isEqualToString:x]) { return i - 1; } } return 99; }
+- (UInteger)same:(Array<B *> *)all { UInteger n = 0; for (UInteger i = 0; i + 1 < all.count; i++) { if ([all[i].name isEqualToString:all[i + 1].name]) { n += 1; } if ([all[i].name hasPrefix:all[i + 1].name]) { n += 10; } if ([all[i].other hasSuffix:all[i].name]) { n += 100; } } return n; }
+- (BOOL)is:(B *)a like:(B *)b { return [a.name isEqualToString:b.name] && ![a.name isEqualToString:b.other] && [b.other hasPrefix:a.name] && [a.name compare:b.other] == OrderedAscending; }
+- (String *)both:(B *)a and:(B *)b { return [[a.name stringByAppendingString:b.name] stringByAppendingString:a.next.name]; }
+- (Integer)at:(String *)x in:(Array<B *> *)all { for (B *b in all) { if ([x hasPrefix:b.name]) { return (Integer)b.name.length; } if ([x hasSuffix:b.name]) { return -(Integer)b.name.length; } if ([x containsString:b.name]) { return 0; } } return 77; }
+@end
+int main(void)
+{
+    T *t = [[T alloc] init];
+    for (String *s in @[@"one", @"one", @"on", @"", @"thirty characters and some more"]) { [t.bs addObject:[B named:s]]; }
+    Log(@"%zu %zu %zu", [t last:t.bs named:@"one"], [t last:t.bs named:@""], [t last:t.bs named:@"none"]);
+    Log(@"%zu", [t same:t.bs]);
+    B *a = [B named:@"abc"]; B *b = [B named:@"abc"]; a.next = b;
+    Log(@"%d %d %@", [t is:a like:b], [t is:a like:t.bs[0]], [t both:a and:b]);
+    Log(@"%zd %zd %zd", [t at:@"one two" in:t.bs], [t at:@"two one" in:t.bs], [t at:@"a one b" in:t.bs]);
+    // what stands on the other side changes the string, or lets go of the object
+    B *c = [B named:@"abcdef"]; Log(@"%d", [c.name isEqualToString:[c renamed].name]);
+    B *d = [B named:@"abcdef"]; Log(@"%d", [[d renamed].name isEqualToString:d.name]);
+    B *e = [B named:@"abcdef"]; String *was = e.name; Log(@"%d %d", [was isEqualToString:[e renamed].name], [was hasPrefix:@"abcdef"]);
+    B *f = [B named:@"holds"]; [f.all addObject:[B named:@"first"]]; Log(@"%d", [f.all[0].name isEqualToString:[f emptied].name]);
+    B *g = [B named:@"holds"]; [g.all addObject:[B named:@"first"]]; Log(@"%@", [g.all[0].name stringByAppendingString:[g emptied].name]);
+    Log(@"%d %d", [[B named:@"new"].name isEqualToString:[B named:@"new"].name], [@"new!" isEqualToString:[B named:@"new"].other]);
+    B *none = nil; Log(@"%d", none == nil);
+    return 0;
+}
+-- gives
+1 3 99
+131
+1 0 abcabcabc
+3 -3 0
+1
+1
+0 1
+0
+firstholds
+1 1
+1
+== exe 300MB 0 M.wyv
+@interface B : Object
+@property (copy) String *name;
+@end
+@implementation B
+- (instancetype)init { self.name = @""; return self; }
+@end
+@interface T : Object
+@end
+@implementation T
++ (UInteger)same:(Array<B *> *)all { UInteger n = 0; for (UInteger i = 1; i < all.count; i++) { if ([all[i - 1].name isEqualToString:all[i].name]) { n += 1; } if ([all[i - 1].name hasPrefix:all[i].name]) { n += 10; } if ([all[i].name hasSuffix:all[i - 1].name]) { n += 100; } } return n; }
++ (void)fill:(B *)b { @autoreleasepool { b.name = [@"" stringByPaddingToLength:24000000 withString:@"abcdefgh" startingAtIndex:0]; } }
+@end
+int main(void)
+{
+    MutableArray<B *> *all = [MutableArray array];
+    for (int i = 0; i < 3; i++) { B *b = [[B alloc] init]; [T fill:b]; [all addObject:b]; }
+    Log(@"%zu", [T same:all]);
+    return 0;
+}
+-- gives
+222
