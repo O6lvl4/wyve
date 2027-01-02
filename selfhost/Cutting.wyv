@@ -93,7 +93,13 @@
     for (Code *c in all) { if (c.kind == WhileCode) { return YES; } if (c.kind == IfCode) { if ([Cutting hasLoop:c.body]) { return YES; } } }
     return NO;
 }
-- (BOOL)isLarge:(Emittable *)d { return d.kind == FunDefinition && ![d isOwn] && !d.made.isHere && !d.made.isTask && !d.made.viaC && d.weight > 150; }
+- (BOOL)isLarge:(Emittable *)d
+{
+    // what LLVM puts in place where a dictionary or a comparison is asked for again and again stays with who calls it
+    Array<String *> *near = @[@"Wyve$String__isEqualToString_", @"Wyve$Names_put_into_", @"Wyve$Names_set_over_into_", @"Wyve$Table_put_into_", @"Wyve$Bytes_manySame_and_count_"];
+    if ([near containsObject:d.symbol]) { return NO; }
+    return d.kind == FunDefinition && ![d isOwn] && !d.made.isHere && !d.made.isTask && !d.made.viaC && d.weight > 150;
+}
 - (void)findHomes:(MutableArray<Cut *> *)cuts
 {
     NameTable *seen = [[NameTable alloc] init]; NameTable *homes = [[NameTable alloc] init];

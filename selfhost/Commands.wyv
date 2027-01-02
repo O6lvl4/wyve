@@ -477,7 +477,7 @@
 {
     Building *b = r.made; Aim *t = [Host aim]; t.hasUnit = [Commands wantsUnit:r]; t.isProgram = isProgram; t.isQuick = self.isQuick; UInteger total = 0; for (Emittable *d in b.all) { total += d.weight; }
     // a smaller number is for tests: with 1, every function is a piece
-    t.weight = self.isQuick ? MAX(total / 128, 700) : MAX(total / 64, 1500); Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
+    t.weight = total / 64 > 1500 ? total / 64 : 1500; Result<Integer> *said = [[Host setting:@"WYVE_PIECE"] parseInteger]; if (said.ok) { if (said.value >= 0) { t.weight = (UInteger)said.value; } }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return nil; }
     if (self.isQuick) { [b improveOnce]; } else { [b improve:t]; } Pieces *p = [b pieces:t sources:[Host sources] file:self.path];
     MutableArray<String *> *files = [MutableArray array]; if (isProgram && self.read) { for (Source *f in self.read.files) { [files addObject:[Reasons file:f.shown of:self.path]]; } }
