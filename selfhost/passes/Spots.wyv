@@ -45,6 +45,17 @@
 /// Is `b.x` only read from where it lies, in a variable, or an element of an array, that is a struct? Anything else may be a method, which could do all
 - (BOOL)isField:(String *)x;
 - (BOOL)isField:(String *)x of:(String *)type;
+- (String *)kindOf:(String *)x of:(String *)type;
+/// The same for a name with or without a point, or of an element
+- (String *)kindAt:(String *)x;
+/// An array of strings or a dictionary in a struct is a struct of the library: `Wyve$Texts_String`, `Wyve$Map_int`
++ (BOOL)isKept:(String *)type;
+/// What is in an array or a dictionary of that type, or `@""`
++ (String *)inside:(String *)type;
+/// Does the call only read a string, or work on an array that a struct has for itself? Nothing of the program is called by these.
+- (BOOL)isOfLibrary:(Expr *)e;
+/// Is it shown without a `description` that the program wrote?
+- (BOOL)isShownAsIs:(Expr *)e;
 /// `MAX(a, b)`, `sqrt(x)` and the like: numbers from numbers. Not where a block has that name
 - (BOOL)isSum:(Expr *)e;
 /// Is it worked out with nothing else done? As `isPure:`, and those as well
@@ -64,6 +75,15 @@
 /// And in any case, where `e` is worked out?
 - (BOOL)reads:(Expr *)e;
 - (BOOL)isSpot:(Stmt *)s;
+/// A place as it is written, `Ball *b = …[i];`, in what is no array at hand: of a property, in a dictionary or in another array. Says that it is not there yet
+- (BOOL)isElsewhere:(Stmt *)s;
+/// What is in the array `x`, a variable or a property: a struct, or `@""` where that is not known
+- (String *)elementOf:(String *)x;
+- (BOOL)isStruct:(String *)type;
+/// Reads something of the element: a number if there is one, and else how much is in a string or an array. Nil for a struct with nothing in it
+- (Stmt *)look:(Expr *)way type:(String *)type line:(UInteger)line;
+/// The strings in the struct, by the way to them
+- (void)texts:(String *)type before:(String *)before into:(MutableArray<String *> *)out;
 /// `for (Ball *b in balls)` by its subscripts; nil for any other statement. No round may change the array, also after the last use of `b`.
 - (Stmt *)through:(Stmt *)all;
 /// The name that such a loop has for the array. No program can write it, so nothing is done by it
@@ -77,7 +97,7 @@
 + (BOOL)mayHave:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        if (s.kind == PointerStmt) { if (s.exprs.count == 1) { if (s.exprs[0].kind == IndexExpr) { return YES; } } }
+        if (s.kind == PointerStmt) { if (s.exprs.count == 1) { ExprKind k = s.exprs[0].kind; if (k == IndexExpr || k == SendExpr || k == VarExpr) { return YES; } } }
         if (s.body.count > 0) { if ([Spots mayHave:s.body]) { return YES; } }
         if (s.other.count > 0) { if ([Spots mayHave:s.other]) { return YES; } }
     }
@@ -89,7 +109,9 @@
 {
     for (Stmt *s in body) {
         if (s.kind == GrowingStmt && ![s.type isEqualToString:@"frozen"] && ![s.type isEqualToString:@"fixed"]) { [self.names addObject:(NamePair){.first = s.name, .second = [@"own " stringByAppendingString:s.type]}]; }
-        if (s.kind == PointerStmt || s.kind == RecordStmt || s.kind == RecordsStmt) { [self.names addObject:(NamePair){.first = s.name, .second = s.type}]; }
+        if (s.kind == PointerStmt) { [self.names addObject:(NamePair){.first = s.name, .second = s.type}]; }
+        // one of them, or a row as in C: no array to take a place in
+        if (s.kind == RecordStmt || s.kind == RecordsStmt) { [self.names addObject:(NamePair){.first = s.name, .second = [@"one " stringByAppendingString:s.type]}]; }
         if (s.kind == DeclareStmt || s.kind == BufferStmt) { [self.names addObject:(NamePair){.first = s.name, .second = @"number"}]; }
         if (s.kind == LoopStmt) { [self.names addObject:(NamePair){.first = s.name, .second = @"number"}]; }
         [self declared:s.body]; [self declared:s.other];
@@ -156,6 +178,56 @@
     Expr *to = e.parts[0];
     return to.kind == IndexExpr && ![to.name containsString:@"."] ? [Ways last:[self typeOf:to.name]] : @"";
 }
++ (BOOL)isKept:(String *)type { return [type hasPrefix:@"Wyve$"] && ![type isEqualToString:@"Wyve$String"]; }
++ (String *)inside:(String *)type
+{
+    if ([type hasPrefix:@"["]) { return [Ways held:type]; }
+    if ([type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"]) { return @"Wyve$String"; }
+    if ([type hasPrefix:@"Wyve$Map_"]) { String *of = [type substringFromIndex:9]; return [Numbers named:of] != NoNumber ? of : [of isEqualToString:@"String"] ? @"Wyve$String" : @""; }
+    return @"";
+}
+- (String *)kindAt:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; String *t = [Ways last:[self typeOf:parts[0]]];
+    return parts.count == 1 ? t : [self kindOf:x of:t];
+}
+- (BOOL)isOfLibrary:(Expr *)e
+{
+    String *to = e.name;
+    if (e.kind == SendExpr) { if (e.parts.count == 0) { return NO; } if (e.parts[0].kind != IndexExpr && e.parts[0].kind != VarExpr) { return NO; } to = e.parts[0].name; }
+    String *t = [self kindAt:to];
+    if ([t isEqualToString:@"Wyve$String"]) {
+        return [@[@"isEqualToString:", @"hasPrefix:", @"hasSuffix:", @"containsString:", @"compare:", @"uppercaseString", @"lowercaseString", @"substringToIndex:", @"substringFromIndex:", @"intValue", @"doubleValue", @"length"] containsObject:e.selector];
+    }
+    // a string that is put together
+    if ([t isEqualToString:@"$letters"]) {
+        if (![@[@"appendString:", @"appendFormat:"] containsObject:e.selector]) { return NO; }
+        for (UInteger i = e.kind == SendExpr ? 1 : 0; i < e.parts.count; i++) { if (![self isShownAsIs:e.parts[i]]) { return NO; } }
+        return YES;
+    }
+    // what is in a struct is an array of its own, and not the one that the place is in. An array of numbers or strings is not that one either
+    if (![to containsString:@"."] && ([Numbers named:t] != NoNumber) && [@[@"addObject:", @"count", @"containsObject:", @"removeLastObject"] containsObject:e.selector]) { return YES; }
+    if (![to containsString:@"."] || t.length == 0 || [t isEqualToString:@"number"] || ([self.program structNamed:t] && ![Spots isKept:t])) { return NO; }
+    return [@[@"#at:", @"containsKey:", @"objectForKey:", @"removeObjectForKey:", @"count", @"containsObject:", @"addObject:", @"removeLastObject", @"removeAllObjects"] containsObject:e.selector];
+}
+- (BOOL)isShownAsIs:(Expr *)e
+{
+    if (e.kind == VarExpr || e.kind == IndexExpr) {
+        // what is in an array of objects has the type of these, as has an object
+        String *t = [e.name hasPrefix:@"."] ? @"number" : [self kindAt:e.name];
+        if (e.kind == IndexExpr && [Spots inside:t].length > 0) { t = [Spots inside:t]; }
+        return [t isEqualToString:@"number"] || [t isEqualToString:@"Wyve$String"] || [t isEqualToString:@"$letters"] || (e.kind == IndexExpr && [Numbers named:t] != NoNumber);
+    }
+    if (e.kind == CondExpr) { return [self isShownAsIs:e.parts[1]] && [self isShownAsIs:e.parts[2]]; }
+    if (e.kind == SendExpr && [e.selector isEqualToString:@"#character:"]) {
+        // `ps[i].words[k]`
+        if (e.parts[0].kind != IndexExpr) { return NO; }
+        String *t = [self kindAt:e.parts[0].name]; t = [Spots inside:t];
+        return [t isEqualToString:@"Wyve$String"] || [Numbers named:t] != NoNumber;
+    }
+    if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Format"]) { for (Expr *p in e.parts) { if (![self isShownAsIs:p]) { return NO; } } return YES; }
+    return e.kind != CallExpr || [self isSum:e] || [self isOfLibrary:e] || [self isQuiet:e.selector of:[self receiver:e]];
+}
 - (BOOL)isQuiet:(String *)selector of:(String *)type
 {
     Flat *p = self.program; Method *found = nil;
@@ -164,7 +236,7 @@
     for (Named *n in p.implementations) { if ([n.name isEqualToString:type]) { for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:selector]) { if (found) { return NO; } found = m; } } } }
     if (!found) { return NO; }
     // a block may have the name of one of the sums
-    for (Param *q in found.sig.params) { if (q.typeName.length > 0) { return NO; } }
+    for (Param *q in found.sig.params) { if (q.typeName.length > 0 && ![q.typeName isEqualToString:@"Wyve$String"]) { return NO; } }
     return [self isQuietIn:found.body of:type];
 }
 - (BOOL)isQuietIn:(Array<Stmt *> *)body of:(String *)type
@@ -189,18 +261,26 @@
 /// `x` begins with a variable of this type
 - (BOOL)isField:(String *)x of:(String *)type
 {
+    return [self kindOf:x of:type].length > 0;
+}
+/// What is there: `number`, a string, a struct or an array, as the program has it. `@""` if a method may be called on the way
+- (String *)kindOf:(String *)x of:(String *)type
+{
     Array<String *> *parts = [x componentsSeparatedByString:@"."]; String *t = type; Flat *p = self.program;
     for (UInteger i = 1; i < parts.count; i++) {
-        Named *of = [p structNamed:t]; BOOL has = NO; String *next = @"";
-        if (!of) { return NO; }
-        for (Named *o in p.heap) { if ([o.name isEqualToString:t]) { return NO; } }
+        Named *of = [Spots isKept:t] ? nil : [p structNamed:t]; BOOL has = NO; String *next = @"";
+        if (!of) {
+            // of a string or an array: how much is in it, or one at its end
+            BOOL isLast = i + 1 == parts.count && t.length > 0 && ![t isEqualToString:@"number"] && [@[@"length", @"count", @"#", @"lastObject", @"firstObject"] containsObject:parts[i]];
+            return isLast ? @"number" : @"";
+        }
+        for (Named *o in p.heap) { if ([o.name isEqualToString:t]) { return @""; } }
         for (Field f in of.fields) { if ([f.name isEqualToString:parts[i]]) { has = YES; } }
         for (Named *n in p.implementations) { if ([n.name isEqualToString:t]) { for (Method *m in n.methods) { if ([m.sig.selector isEqualToString:parts[i]]) { has = NO; } } } }
-        if (!has) { return NO; }
-        if (i + 1 < parts.count) { next = [p partOf:t field:parts[i]]; }
-        t = next;
+        if (!has) { return @""; }
+        next = [p partOf:t field:parts[i]]; t = next.length > 0 ? next : @"number";
     }
-    return YES;
+    return t;
 }
 - (String *)against:(Expr *)e
 {
@@ -214,16 +294,18 @@
         if ([e.name isEqualToString:b]) { return [String stringWithFormat:@"it is used as a whole: only its properties and methods can be, and `%@ x = %@[i];` takes a copy", self.type, a]; }
         if ([e.name isEqualToString:a]) { return @"the array is passed on, or gets another name"; }
         // a property may have a method that is called for it
-        if (!self.isOwn && [e.name containsString:@"."] && ![e.name hasPrefix:@".each."] && ![Spots isCount:e.name] && ![self isField:e.name]) {
+        if (!self.isOwn && [e.name containsString:@"."] && ![e.name hasPrefix:@"."] && ![Spots isCount:e.name] && ![self isField:e.name]) {
             return @"something else has a property read, and the array came from outside";
         }
         return @"";
     }
     if (e.kind == CallExpr && ![Ways isWorked:e.name] && ![e.selector isEqualToString:@"#make"]) {
         if ([e.name isEqualToString:a] && ![e.selector isEqualToString:@"count"] && ![e.selector isEqualToString:@"objectAtIndex:"]) { return [String stringWithFormat:@"`%@` is sent to the array", e.selector]; }
-        if (!self.isOwn && ![self isSum:e] && ![self isQuiet:e.selector of:[self receiver:e]]) { return [Spots called:e.selector]; }
+        BOOL isMade = [e.name isEqualToString:@"Wyve$Format"];
+        if (isMade) { for (Expr *p in e.parts) { if (![self isShownAsIs:p]) { isMade = NO; } } }
+        if (!self.isOwn && !isMade && ![self isSum:e] && ![self isOfLibrary:e] && ![self isQuiet:e.selector of:[self receiver:e]]) { return [Spots called:e.selector]; }
     }
-    if (e.kind == SendExpr && !self.isOwn && ![e.selector hasPrefix:@"."] && ![e.selector isEqualToString:@"#character:"] && ![self isQuiet:e.selector of:[self receiver:e]]) {
+    if (e.kind == SendExpr && !self.isOwn && ![e.selector hasPrefix:@"."] && ![e.selector isEqualToString:@"#character:"] && ![self isOfLibrary:e] && ![self isQuiet:e.selector of:[self receiver:e]]) {
         return [Spots called:e.selector];
     }
     if (e.kind == IndexExpr && !self.isOwn && [e.name containsString:@"."] && ![self isField:e.name]) { return @"something else has a property read, and the array came from outside"; }
@@ -236,15 +318,16 @@
     if (!isStored && ([s.name isEqualToString:b] || [s.name isEqualToString:a])) { return @"another variable has that name"; }
     if (isStored && [s.name isEqualToString:b]) { return @"it is given another place: use another variable"; }
     if (isStored && [s.name isEqualToString:a]) { return @"the array, or a whole element of it, is replaced"; }
-    if (isStored && !self.isOwn && ![Ways is:s.name in:b] && ![Ways is:s.name in:a]) {
+    // `.again1`, which the compiler made, is none of the program's
+    if (isStored && !self.isOwn && ![s.name hasPrefix:@"."] && ![Ways is:s.name in:b] && ![Ways is:s.name in:a]) {
         if ([s.name containsString:@"."]) { if (![self isField:s.name]) { return @"a property of something else is set, and the array came from outside"; } }
         // another array of the same structs may be this one
         String *t = [s.name containsString:@"."] ? @"number" : [self typeOf:s.name];
-        if (t.length == 0 || [[Ways last:t] isEqualToString:self.type]) { return @"another array of these is changed, which may be the same one"; }
+        if (t.length == 0 || [[Ways held:[@"[" stringByAppendingString:[[Ways last:t] stringByReplacingOccurrencesOfString:@"[" withString:@""]]] isEqualToString:self.type]) { return @"another array of these is changed, which may be the same one"; }
     }
     if ([Spots isThese:s]) { return [s.exprs[0].name containsString:@"."] && !self.isOwn ? @"something else has a property read, and the array came from outside" : @""; }
     if (s.kind == LogStmt && !self.isOwn) {
-        for (UInteger i = 0; i < s.exprs.count; i++) { if (i < s.pieces.count) { if ([s.pieces[i] isEqualToString:@"x"] && s.exprs[i].kind != TextExpr) { return @"`%@` may call a method, and the array came from outside"; } } }
+        for (Expr *e in s.exprs) { if (![self isShownAsIs:e] && [self against:e].length == 0) { return @"`%@` may call a method, and the array came from outside"; } }
     }
     for (Expr *e in s.exprs) { String *why = [self against:e]; if (why.length > 0) { return why; } }
     String *why = [self againstAll:s.body];
@@ -290,14 +373,80 @@
     for (UInteger i = 0; i < e.parts.count; i++) { if (i == 0 || !isHalf) { if ([self reads:e.parts[i]]) { return YES; } } }
     return NO;
 }
+- (BOOL)isStruct:(String *)type
+{
+    // a row of an array of arrays is one for the compiler, and has no name that a program can write
+    if ([type containsString:@"["] || [type containsString:@"$"] || [type containsString:@" "] || ![self.program structNamed:type]) { return NO; }
+    for (Named *o in self.program.heap) { if ([o.name isEqualToString:type]) { return NO; } }
+    return YES;
+}
+- (String *)elementOf:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; String *t = [Ways last:[self typeOf:parts[0]]]; Flat *p = self.program;
+    if (parts.count == 1) { return t; }
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *next = [p partOf:t field:parts[i]];
+        for (Named *o in p.heap) { if ([o.name isEqualToString:t]) { for (Field f in o.fields) { if ([f.name isEqualToString:parts[i]] && next.length == 0) { next = f.of; } } } }
+        t = next;
+    }
+    // of an `Object` it is `strong vals$Ball`, and `fixv$` for one that cannot change
+    String *own = [Ways last:t];
+    for (String *how in @[@"vals$", @"fixv$"]) { if ([own hasPrefix:how]) { return [own substringFromIndex:how.length]; } }
+    return [t hasPrefix:@"["] ? [Ways held:t] : @"";
+}
+- (BOOL)isElsewhere:(Stmt *)s
+{
+    // `Array<Ball> *row = rows[0];` looks the same here. So it is only said where the array is known to have these in it
+    String *name = s.name; String *type = s.type; String *from = @""; BOOL isLoop = s.kind == IfStmt;
+    if (isLoop) {
+        if (s.body.count != 2) { return NO; }
+        Stmt *these = s.body[0]; Stmt *loop = s.body[1];
+        if (![Spots isThese:these] || loop.kind != LoopStmt || ![loop.name hasPrefix:@".each."] || loop.body.count == 0) { return NO; }
+        Stmt *first = loop.body[0];
+        if (first.kind != PointerStmt || first.exprs.count != 1) { return NO; }
+        if (first.exprs[0].kind != IndexExpr || ![first.exprs[0].name isEqualToString:these.name]) { return NO; }
+        name = first.name; type = first.type; from = these.exprs[0].name;
+    } else {
+        if (s.kind != PointerStmt || s.exprs.count != 1 || [s.name hasPrefix:@"these$"]) { return NO; }
+        Expr *e = s.exprs[0]; BOOL isEnd = e.kind == VarExpr && ([e.name hasSuffix:@".lastObject"] || [e.name hasSuffix:@".firstObject"]);
+        if (e.kind != IndexExpr && !isEnd) { return NO; }
+        from = isEnd ? [e.name substringToIndex:[Ways lastDot:e.name]] : e.name;
+    }
+    if (![self isStruct:type] || ![[self elementOf:from] isEqualToString:type]) { return NO; }
+    String *how = isLoop ? [String stringWithFormat:@"`for (%@ *%@ in …)` goes through", type, name] : [String stringWithFormat:@"`%@ *%@ = …;` is a place in", type, name];
+    [self.program unsupported:[String stringWithFormat:@"%@ an array of structs that is a variable or an `Array<%@> *` parameter, and nothing else yet. Without the `*` it is a copy; to change the element write it out, as in `self.all[i].x = 1;`", how, type] line:s.line];
+    return YES;
+}
+- (Stmt *)look:(Expr *)way type:(String *)type line:(UInteger)line
+{
+    Flat *p = self.program; Named *t = [p structNamed:type];
+    if (!t) { return nil; }
+    self.count += 1; String *x = [String stringWithFormat:@"spot$%llu", (UInt64)self.count];
+    for (Field f in t.fields) { if ([p partOf:type field:f.name].length == 0 && f.number != NoNumber) { return [Stmt declare:f.number name:x of:[Ways field:f.name of:way] line:line]; } }
+    for (Field f in t.fields) {
+        String *of = [p partOf:type field:f.name]; Expr *at = [Ways field:f.name of:way];
+        if ([p structNamed:of] && [Spots inside:of].length == 0) { Stmt *in = [self look:at type:of line:line]; if (in) { return in; } continue; }
+        if (of.length > 0) { return [Stmt declare:UInt64Number name:x of:[Ways field:[of isEqualToString:@"Wyve$String"] ? @"length" : @"count" of:at] line:line]; }
+    }
+    return nil;
+}
+- (void)texts:(String *)type before:(String *)before into:(MutableArray<String *> *)out
+{
+    Named *t = [self.program structNamed:type];
+    if (!t) { return; }
+    for (Field f in t.fields) {
+        String *of = [self.program partOf:type field:f.name]; String *path = [before stringByAppendingString:f.name];
+        if ([of isEqualToString:@"Wyve$String"]) { [out addObject:path]; } else if (of.length > 0 && ![Spots isKept:of]) { [self texts:of before:[path stringByAppendingString:@"."] into:out]; }
+    }
+}
 /// `Ball *b = balls[i];`, where `balls` is an array of these that the method made, was given, or got from another. Somebody else may have the last two.
 - (BOOL)isSpot:(Stmt *)s
 {
     if (s.kind != PointerStmt || s.exprs.count != 1) { return NO; }
     if (s.exprs[0].kind != IndexExpr || ![self.program structNamed:s.type]) { return NO; }
-    for (Named *o in self.program.heap) { if ([o.name isEqualToString:s.type]) { return NO; } }
+    if (![self isStruct:s.type]) { return NO; }
     String *t = [self typeOf:s.exprs[0].name];
-    for (String *how in @[@"own ", @"growing ", @"reading ", @"mutable "]) { if ([t isEqualToString:[how stringByAppendingString:s.type]]) { return YES; } }
+    for (String *how in @[@"own ", @"growing ", @"reading ", @"mutable ", @""]) { if ([t isEqualToString:[how stringByAppendingString:s.type]]) { return YES; } }
     return NO;
 }
 + (BOOL)isThese:(Stmt *)s { return s.kind == RecordStmt && [s.name hasPrefix:@"these$"] && s.exprs.count == 1 && s.exprs[0].kind == VarExpr; }
@@ -341,7 +490,7 @@
         if (self.program.mistakes.count > 0) { return; }
         Stmt *s = body[k]; Stmt *loop = [self through:s];
         if (self.program.mistakes.count > 0) { return; }
-        if (loop) { s = loop; }
+        if (loop) { s = loop; } else if (![self isSpot:s]) { if ([self isElsewhere:s]) { return; } }
         if (![self isSpot:s]) {
             Stmt *new = [Walk copy:s];
             for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
@@ -373,14 +522,13 @@
         }
         if (!isSeen) {
             // is there such an element? That is asked here, as in Objective-C, and not where it is first used
-            for (Field f in [self.program structNamed:s.type].fields) {
-                if (isSeen || f.of.length > 0 || f.number == NoNumber) { continue; }
-                self.count += 1; [out addObject:[Stmt declare:f.number name:[String stringWithFormat:@"spot$%llu", (UInt64)self.count] of:[Ways field:f.name of:way] line:s.line]]; isSeen = YES;
-            }
-            if (!isSeen) { [self.program unsupported:[String stringWithFormat:@"`%@`, a place in an array of `%@`, which has no number in it", s.name, s.type] line:s.line]; return; }
+            Stmt *look = [self look:way type:s.type line:s.line];
+            if (look) { [out addObject:look]; isSeen = YES; }
+            if (!isSeen) { [self.program unsupported:[String stringWithFormat:@"`%@`, a place in an array of `%@`, which has nothing in it", s.name, s.type] line:s.line]; return; }
         }
         MutableArray<Stmt *> *rest = [MutableArray array]; MutableArray<Stmt *> *made = [MutableArray array];
         for (UInteger i = k + 1; i < body.count; i++) { Stmt *t = body[i]; [rest addObject:t]; }
+        [self.instead.texts removeAllObjects]; [self texts:s.type before:@"" into:self.instead.texts]; self.instead.isOne = YES;
         [self.instead write:rest from:0 name:s.name way:way out:made];
         // what was before it in the round is not in `made` any more
         [self statements:made round:nil out:out];
@@ -394,7 +542,8 @@
         for (Method *m in i.methods) {
             if (![Spots mayHave:m.body]) { continue; }
             o.names = [MutableArray array]; o.whole = m.body;
-            for (Param *q in m.sig.params) { [o.names addObject:(NamePair){.first = q.name, .second = q.typeName.length > 0 ? q.typeName : @"number"}]; }
+            for (Param *q in m.sig.params) { [o.names addObject:(NamePair){.first = q.name, .second = q.typeName.length == 0 ? @"number" : [q.typeName containsString:@" "] ? q.typeName : [@"one " stringByAppendingString:q.typeName]}]; }
+            if (m.sig.isMethod) { [o.names addObject:(NamePair){.first = @"self", .second = [@"one " stringByAppendingString:i.name]}]; }
             [o declared:m.body];
             MutableArray<Stmt *> *made = [MutableArray array]; [o statements:m.body round:nil out:made];
             if (p.mistakes.count > 0) { return; }
