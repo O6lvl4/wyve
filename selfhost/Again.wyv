@@ -190,7 +190,7 @@
         for (Method *m in n.methods) {
             if ([Again isKept:m.body]) { continue; }
             String *key = [Target of:n.name sig:m.sig].key; Method *then = all[key]; if (!then) { [t differs:[@"there is a new " stringByAppendingString:key]]; return NO; }
-            if (![[Again outside:m] isEqualToString:[Again outside:then]]) { [t differs:[@"what is declared of " stringByAppendingString:key]]; return NO; }
+            if (![[Again outside:m] isEqualToString:[Again outside:then]]) { [t differs:[String stringWithFormat:@"what is declared of %@: %@, and it was %@", key, [Again outside:m], [Again outside:then]]]; return NO; }
             String *now = [Again calledBy:m of:made]; String *before = [calls containsObject:key] ? was.made[key] : @"";
             if (![now isEqualToString:before]) { [t differs:[String stringWithFormat:@"what passes made for %@: %@, and it was %@", key, now, before]]; return NO; }
             [done addObject:key]; then.body = m.body;

@@ -64,8 +64,9 @@
 + (void)moveNamed:(Array<Named *> *)all to:(ToldLines *)lines
 {
     for (Named *n in all) {
-        n.line = [lines of:n.line]; for (Sig *s in n.sigs) { s.line = [lines of:s.line]; s.contracts.peakLine = [lines of:s.contracts.peakLine]; }
-        for (Method *m in n.methods) { m.sig.line = [lines of:m.sig.line]; m.sig.contracts.peakLine = [lines of:m.sig.contracts.peakLine]; }
+        if (n.line >> 32 != 0 || ![n.name hasPrefix:@"Wyve$"]) { n.line = [lines of:n.line]; }
+        for (Sig *s in n.sigs) { if (![Overall isGiven:n.name selector:s.selector line:s.line]) { s.line = [lines of:s.line]; s.contracts.peakLine = [lines of:s.contracts.peakLine]; } }
+        for (Method *m in n.methods) { if (![Overall isGiven:n.name selector:m.sig.selector line:m.sig.line]) { m.sig.line = [lines of:m.sig.line]; m.sig.contracts.peakLine = [lines of:m.sig.contracts.peakLine]; } }
     }
 }
 + (void)move:(Flat *)p to:(ToldLines *)lines
