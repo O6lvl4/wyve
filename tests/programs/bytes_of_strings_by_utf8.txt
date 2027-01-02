@@ -1,0 +1,106 @@
+# the bytes of a string by `utf8`
+== run 0 a.wyv
+@interface P : Struct
+@property String *name;
+@end
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; P p = {.name = s}; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"]; int t = 0;
+    Log(@"%zu %zu %d", s.utf8.count, s.length, (int)s.utf8[1]); Log(@"%d", s.utf8[1] + 1);
+    for (Byte b in s.utf8) { t += b; } Log(@"%d", t);
+    for (UInteger i = 0; i < s.utf8.count; i++) { t += s.utf8[i]; } Log(@"%d", t);
+    Log(@"%d %d %zu", (int)ws[0].utf8[1], (int)p.name.utf8[1], p.name.utf8.count); Log(@"%d %zu", (int)o.name.utf8[1], o.name.utf8.count);
+    for (Byte b in p.name.utf8) { t += b; } Log(@"%d", t);
+    Log(@"%zu %zu", [o twice].utf8.count, @"日本語".utf8.count); Log(@"%d %d", s.utf8[s.utf8.count - 1] == '!', s.utf8[s.utf8[3] - 32] == 195);
+    return 0;
+}
+-- gives
+4 4 195
+196
+501
+1002
+195 195 4
+195 4
+1503
+8 9
+1 1
+== run 0 a.wyv
+@interface P : Struct
+@property String *name;
+@end
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; P p = {.name = s}; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"]; int t = 0;
+    int (^f)(int) = ^(int k) { return s.utf8[0] + k; }; Log(@"%d", f(1));
+    [ws enumerateObjectsUsingBlock:^(String *w, UInteger i, BOOL *stop) { Log(@"%zu %d", w.utf8.count, (int)w.utf8[0]); }];
+    MutableString *m = [MutableString string]; [m appendString:@"ab"]; Log(@"%zu %d", m.utf8.count, (int)m.utf8[1]);
+    String *e = @""; Log(@"%zu", e.utf8.count); for (Byte b in e.utf8) { t += b; } Log(@"%d", t);
+    return 0;
+}
+-- gives
+105
+4 104
+1 98
+2 98
+0
+0
+== run stops a.wyv
+@interface P : Struct
+@property String *name;
+@end
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; P p = {.name = s}; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"]; int t = 0;
+    Log(@"%d", (int)s.utf8[9]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 3 a.wyv
+@interface P : Struct
+@property String *name;
+@end
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; P p = {.name = s}; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"]; int t = 0;
+    Array<Byte> *all = s.utf8; Log(@"%zu", all.count);
+    return 0;
+}
+-- gives
+unsupported: `utf8` as an array of its own: there are `s.utf8[i]`, `s.utf8.count` and `for (Byte b in s.utf8)`, where `s` is a name or a property. This
+  --> @/a.wyv:14
+== run 0 a.wyv
+@interface P : Struct
+@property int utf8;
+@end
+int main(void) { P p = {3}; p.utf8 += 1; Log(@"%d", p.utf8); return 0; }
+-- gives
+4

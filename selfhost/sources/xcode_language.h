@@ -157,6 +157,8 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @class Array<T>, MutableArray<T>, Turned<T>, Dictionary<K, V>;
 @interface String : Struct
+/// The bytes of it, which are not copied
+@property(readonly) Array<Byte> *utf8;
 @property(readonly) UInteger length;
 - (BOOL)isEqualToString:(String *)other;
 - (BOOL)hasPrefix:(String *)start;
