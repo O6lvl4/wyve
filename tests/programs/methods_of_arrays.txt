@@ -22,27 +22,27 @@ none 0
 == run stops a2.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeAllObjects]; [a removeObjectAtIndex:0]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a2.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a0.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeObjectAtIndex:2]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a0.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a1.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a insertObject:1 atIndex:3]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a1.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a3.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [n removeObjectAtIndex:1]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a3.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a4.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [n insertObject:@"b" atIndex:2]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a4.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a5.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; n[1] = @"b"; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a5.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 1 a9.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Array<int> *b = @[1]; [b removeObjectAtIndex:0]; return 0; }
 -- gives
@@ -93,12 +93,12 @@ unsupported: looking for a `P`: a struct has no order and no equality of its own
 == run stops a6.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeAllObjects]; Log(@"%d", a.lastObject); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a6.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a7.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; [a removeAllObjects]; Log(@"%d", a.firstObject); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a7.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a8.wyv
 int main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@"a"]; MutableArray<P> *ps = [MutableArray array]; Log(@"%d", [a objectAtIndex:2]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a8.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

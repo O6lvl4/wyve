@@ -349,7 +349,7 @@
         if (!isApart) { isApart = [self apart:s into:instead]; }
         if (isApart) { for (UInteger k = i + 1; k < all.count; k++) { [instead addObject:all[k]]; } [self statements:instead from:0 into:out]; return; }
         BOOL isMarked = [self isMarked]; if (isMarked) { [out addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
-        [self statement:s into:out];
+        UInteger had = out.count; [self statement:s into:out]; [Code give:s.line to:out from:had];
         if (self.later || [self failed]) { return; }
         if (isMarked && self.program.isNamed) { [self markNamed:s into:out]; }
         if (self.jump.length == 0 || i + 1 == all.count || ![Looks leaves:s]) { continue; }

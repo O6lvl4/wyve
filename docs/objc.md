@@ -40,6 +40,7 @@ The same lines build in both languages, and give another result.
 | `[xs removeObjectsInArray:ys]` with two or more in `ys`, of a type with its own `isEqual:` and no `hash` | takes out only the same objects, as it looks by the `hash` first | takes out those that are equal. There is no `hash` |
 | An `isEqual:` that changes the array in which `containsObject:`, `removeObject:` and the like are looking | may end with an exception | goes on with what is there then |
 | One array given to a method twice, which goes through it by `for (x in a)` and adds to it by the other name | ends with an exception, "was mutated while being enumerated" | is refused, at the line of the call |
+| One array of an object given to a method both to read and to change, `[T go:a.items into:a.items]` | what is added is seen by both names | is refused for numbers, strings and structs. Where `a` and `b` are one object, `[T go:a.items into:b.items]` is taken, and what is added is not seen in the first |
 
 ### Arrays are copied
 

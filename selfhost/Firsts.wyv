@@ -67,10 +67,10 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind == SetCode) {
-            Val *v = [self later:c.values[0]]; [out addObject:[Code set:c.type name:c.name to:v]];
+            Val *v = [self later:c.values[0]]; [out addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]];
             if (c.type == BoolNumber) { [self forget:c.name]; if (v.kind == LitVal) { if (v.bits != 0) { [self.yes addObject:c.name]; } else { [self.no addObject:c.name]; } } }
         }
-        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[self later:c.values[0]] value:[self later:c.values[1]]]]; }
+        else if (c.kind == StoreCode) { [out addObject:[[Code store:c.type into:c.name length:c.limit at:[self later:c.values[0]] value:[self later:c.values[1]]] inPlaceOf:c]]; }
         else if (c.kind == IfCode) {
             Val *test = [self later:c.values[0]];
             if (test.kind == LitVal) { [out addObjectsFromArray:[self laterAll:test.bits != 0 ? c.body : c.otherwise]]; }

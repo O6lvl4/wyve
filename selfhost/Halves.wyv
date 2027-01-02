@@ -76,19 +76,19 @@
     Number t = self.type;
     switch (c.kind) {
         case AssumeCode: case RetCode: return c;
-        case GiveCode: { Code *g = [Code make:GiveCode]; g.type = c.type; [g.values addObject:[self halvedValue:c.values[0]]]; return g; }
-        case IfCode: { Code *new = [Code when:[self halvedValue:c.values[0]]]; [new.body addObjectsFromArray:[self halvedCodes:c.body]]; [new.otherwise addObjectsFromArray:[self halvedCodes:c.otherwise]]; return new; }
+        case GiveCode: { Code *g = [[Code make:GiveCode] inPlaceOf:c]; g.type = c.type; [g.values addObject:[self halvedValue:c.values[0]]]; return g; }
+        case IfCode: { Code *new = [[Code when:[self halvedValue:c.values[0]]] inPlaceOf:c]; [new.body addObjectsFromArray:[self halvedCodes:c.body]]; [new.otherwise addObjectsFromArray:[self halvedCodes:c.otherwise]]; return new; }
         case SetCode: {
             BOOL up = [c.name isEqualToString:self.low]; Val *e = c.values[0];
             if (!up && ![c.name isEqualToString:self.high]) {
                 if ([c.name isEqualToString:self.middle]) { self.failed = YES; return c; }
-                return [Code set:c.type name:c.name to:[self halvedValue:e]];
+                return [[Code set:c.type name:c.name to:[self halvedValue:e]] inPlaceOf:c];
             }
             if ([Bitwise is:e type:c.type variable:self.middle]) { return c; }
             if (e.kind != BinVal || e.type != t || e.op != (up ? Add : Sub)) { self.failed = YES; return c; }
             if (![Bitwise is:e.parts[0] type:t variable:self.middle] || e.parts[1].type != t || ![Bitwise is:e.parts[1] number:1]) { self.failed = YES; return c; }
             // a `UInteger` that is 0 has nothing below it, so that is asked as before
-            return [Code set:c.type name:c.name to:[Rounds make:t op:(up ? WrapAdd : t == IntNumber ? WrapSub : Sub) of:e.parts[0] and:e.parts[1]]];
+            return [[Code set:c.type name:c.name to:[Rounds make:t op:(up ? WrapAdd : t == IntNumber ? WrapSub : Sub) of:e.parts[0] and:e.parts[1]]] inPlaceOf:c];
         }
         default: self.failed = YES; return c;
     }
