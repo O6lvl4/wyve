@@ -153,7 +153,6 @@ Most errors say what to write.
 
 - A getter or a setter of your own for an array, a dictionary or a set of numbers, strings or structs, as a method would return a copy of it.
 - A struct with an array or a dictionary in it as a property.
-- `+ f` and `- f` by the same name.
 
 **Elsewhere**
 

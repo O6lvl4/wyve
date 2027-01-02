@@ -1,0 +1,124 @@
+// `+ size` and `- size` in one type of object. A method of an object is a function that gets the object, so both would have one name. The one of the type
+// gets another, `+ size$type`, in front of all that looks at objects, and who calls it does so by that name.
+//
+// Structs need nothing of the kind: their methods stay methods.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+
+@interface Twofold : Object
+/// `Node size` for each that is there twice
+@property (strong) MutableSet<String *> *both;
+/// The type whose `+` method is gone through, where `self` is the type
+@property (copy) String *whose;
++ (void)run:(Flat *)p;
+/// `named:as:` is `named$type:as:`, and `size` is `size$type`
++ (String *)name:(String *)selector;
+- (void)find:(Flat *)p;
+- (String *)type:(String *)name;
+- (BOOL)has:(String *)name selector:(String *)selector;
+- (Expr *)expression:(Expr *)e;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+/// The selector of the message in a block whose first word is the token `i`
++ (String *)selectorIn:(Array<Token> *)all at:(UInteger)i;
+- (Expr *)block:(Expr *)e;
+@end
+@implementation Twofold
++ (String *)name:(String *)selector
+{
+    for (UInteger i = 0; i < selector.length; i++) { if (selector[i] == ':') { return [String stringWithFormat:@"%@$type%@", [selector substringToIndex:i], [selector substringFromIndex:i]]; } }
+    return [selector stringByAppendingString:@"$type"];
+}
+- (void)find:(Flat *)p
+{
+    for (Named *c in p.heap) {
+        MutableSet<String *> *own = [MutableSet set]; MutableSet<String *> *types = [MutableSet set];
+        for (Named *n in p.interfaces) { if ([n.name isEqualToString:c.name]) { for (Sig *s in n.sigs) { if (s.isMethod) { [own addObject:s.selector]; } else { [types addObject:s.selector]; } } } }
+        for (Named *n in p.extensions) { if ([n.name isEqualToString:c.name]) { for (Sig *s in n.sigs) { if (s.isMethod) { [own addObject:s.selector]; } else { [types addObject:s.selector]; } } } }
+        for (Named *n in p.implementations) {
+            if ([n.name isEqualToString:c.name]) { for (Method *m in n.methods) { if (m.sig.isMethod) { [own addObject:m.sig.selector]; } else { [types addObject:m.sig.selector]; } } }
+        }
+        for (String *s in types) { if ([own containsObject:s]) { [self.both addObject:[String stringWithFormat:@"%@ %@", c.name, s]]; } }
+    }
+}
+- (String *)type:(String *)name { return self.whose.length > 0 && [name isEqualToString:@"self"] ? self.whose : name; }
+- (BOOL)has:(String *)name selector:(String *)selector { return [self.both containsObject:[String stringWithFormat:@"%@ %@", [self type:name], selector]]; }
++ (String *)selectorIn:(Array<Token> *)all at:(UInteger)i
+{
+    if (i + 1 >= all.count) { return @""; }
+    if (all[i + 1].kind != SymbolToken || ![all[i + 1].text isEqualToString:@":"]) { return all[i].text; }
+    MutableString *s = [MutableString string]; int depth = 0; int asks = 0;
+    for (UInteger k = i; k < all.count; k++) {
+        Token t = all[k]; if (t.kind != SymbolToken) { continue; }
+        if ([@[@"(", @"[", @"{"] containsObject:t.text]) { depth += 1; }
+        if ([@[@")", @"]", @"}"] containsObject:t.text]) { if (depth == 0) { break; } depth -= 1; }
+        if (depth > 0) { continue; }
+        if ([t.text isEqualToString:@"?"]) { asks += 1; }
+        if ([t.text isEqualToString:@":"]) { if (asks > 0) { asks -= 1; } else if (k > i) { if (all[k - 1].kind == WordToken) { [s appendFormat:@"%@:", all[k - 1].text]; } } }
+    }
+    return s;
+}
+/// The text of a block is only read later
+- (Expr *)block:(Expr *)e
+{
+    Expr *new = [Expr make:BlockExpr number:0]; new.line = e.line;
+    for (BlockParam p in e.params) { [new.params addObject:p]; }
+    for (Stmt *s in e.said) { Stmt *c = [Walk copy:s]; for (Expr *x in s.exprs) { [c.exprs addObject:[self expression:x]]; } [self statements:s.body out:c.body]; [self statements:s.other out:c.other]; [new.said addObject:c]; }
+    for (UInteger i = 0; i < e.body.count; i++) {
+        Token t = e.body[i];
+        if (t.kind == WordToken && i >= 2) {
+            Token before = e.body[i - 1]; Token first = e.body[i - 2];
+            if (before.kind == WordToken && first.kind == SymbolToken && [first.text isEqualToString:@"["]) { if ([self has:before.text selector:[Twofold selectorIn:e.body at:i]]) { t.text = [t.text stringByAppendingString:@"$type"]; } }
+            if (before.kind == SymbolToken && [before.text isEqualToString:@"."] && first.kind == WordToken) {
+                BOOL isFirst = YES; if (i >= 3) { if (e.body[i - 3].kind == SymbolToken && [e.body[i - 3].text isEqualToString:@"."]) { isFirst = NO; } }
+                if (isFirst && [self has:first.text selector:t.text]) { t.text = [t.text stringByAppendingString:@"$type"]; }
+            }
+        }
+        [new.body addObject:t];
+    }
+    return new;
+}
+- (Expr *)expression:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return [self block:e]; }
+    if (e.kind == VarExpr) {
+        // `Node.size`
+        Array<String *> *all = [e.name componentsSeparatedByString:@"."];
+        if (all.count < 2) { return e; }
+        if (![self has:all[0] selector:all[1]]) { return e; }
+        MutableString *x = [MutableString string]; for (UInteger i = 0; i < all.count; i++) { [x appendFormat:@"%@%@%@", i > 0 ? @"." : @"", all[i], i == 1 ? @"$type" : @""]; }
+        return [Expr make:VarExpr name:x];
+    }
+    if (e.parts.count == 0 && e.kind != CallExpr) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array]; for (Expr *p in e.parts) { [parts addObject:[self expression:p]]; }
+    Expr *new = [Ways copied:e parts:parts];
+    if (e.kind == CallExpr) { if ([self has:e.name selector:e.selector]) { new.selector = [Twofold name:e.selector]; } }
+    return new;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s]; for (Expr *e in s.exprs) { [new.exprs addObject:[self expression:e]]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other]; [out addObject:new];
+    }
+}
++ (void)run:(Flat *)p
+{
+    if (p.heap.count == 0) { return; }
+    Twofold *t = [[Twofold alloc] init]; t.both = [MutableSet set]; t.whose = @""; [t find:p];
+    if (t.both.count == 0) { return; }
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { if (!s.isMethod && [t has:n.name selector:s.selector]) { s.selector = [Twofold name:s.selector]; } } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { if (!s.isMethod && [t has:n.name selector:s.selector]) { s.selector = [Twofold name:s.selector]; } } }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            t.whose = m.sig.isMethod ? @"" : n.name;
+            if (!m.sig.isMethod && [t has:n.name selector:m.sig.selector]) { m.sig.selector = [Twofold name:m.sig.selector]; }
+            MutableArray<Stmt *> *body = [MutableArray array]; [t statements:m.body out:body]; [m.body removeAllObjects]; [m.body addObjectsFromArray:body];
+        }
+    }
+}
+@end

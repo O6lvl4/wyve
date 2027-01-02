@@ -1,0 +1,47 @@
+// A method of a type and one of its objects by the same name, `+ size` and `- size`, in all the ways they are called
+
+@protocol Sized
+- (int)size;
+@end
+@interface Node : Object <Sized>
+@property int k;
+@property (strong) Node *next;
++ (int)size;
+- (int)size;
++ (int)twice;
++ (Node *)named:(String *)s;
+- (Node *)named:(String *)s;
++ (int)add:(int)a to:(int)b;
+- (int)add:(int)a to:(int)b;
++ (void)drop;
+- (void)drop;
+@end
+@implementation Node
++ (int)size { return 7; }
+- (int)size { return self.k; }
++ (int)twice { return [self size] * 2 + [self add:1 to:[self size]]; }
++ (Node *)named:(String *)s { Node *n = [[Node alloc] init]; n.k = (int)s.length; return n; }
+- (Node *)named:(String *)s { self.k = self.k * 10 + [Node size]; return self; }
++ (int)add:(int)a to:(int)b { return a + b; }
+- (int)add:(int)a to:(int)b { return self.k * 1000 + [Node add:a to:b]; }
++ (void)drop { @autoreleasepool { Node *n = [Node named:@"gone"]; Log(@"dropped %d", [n size]); } }
+- (void)drop { self.next = nil; }
+@end
+@interface Box : Struct
+@end
+@implementation Box
++ (int)size { return 100; }
++ (int)of:(Node *)n { return [n size] + [Node size]; }
+@end
+int main(void)
+{
+    Node *n = [Node named:@"abc"]; Log(@"%d %d %d", [Node size], [n size], [Node twice]); Log(@"%d", [[n named:@"x"] size]);
+    Log(@"%d %d %d %d", [Node add:1 to:2], [n add:1 to:2], Node.size, [Box size]);
+    int (^f)(int) = ^(int x) { return x > 0 ? [Node size] + Node.size : [Node add:x > 1 ? 1 : 2 to:[Node size]]; }; Log(@"%d %d", f(1), f(-1));
+    n.next = [Node named:@"four"]; n.next.next = [[Node named:@"a"] named:@"b"]; Log(@"%d %d %d", n.next.size, [n.next.next size], [Box of:n.next]);
+    id<Sized> s = n; Log(@"%d", [s size]);
+    MutableArray<Node *> *all = [MutableArray array]; for (int i = 0; i < 3; i++) { [all addObject:[Node named:@"xy"]]; [all[i] named:@""]; }
+    int t = 0; for (Node *x in all) { t += [x size] + [Node size]; } Log(@"%d %d", t, [all[1] add:1 to:1]);
+    [n drop]; [Node drop]; Log(@"%d %d", n.next == nil, [n size]);
+    return 0;
+}
