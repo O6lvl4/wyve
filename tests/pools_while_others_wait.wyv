@@ -7,11 +7,11 @@
 @implementation Node
 @end
 @interface Work
-@async + (int)long:(int)n;
-@async + (int)short:(int)n;
++ (int)long:(int)n async;
++ (int)short:(int)n async;
 @end
 @implementation Work
-+ (int)long:(int)n
++ (int)long:(int)n async
 {
     int s = 0;
     @autoreleasepool {
@@ -22,7 +22,7 @@
     }
     return s;
 }
-+ (int)short:(int)n
++ (int)short:(int)n async
 {
     int s = 0;
     for (int i = 0; i < 3; i++) {

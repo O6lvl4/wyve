@@ -4,11 +4,10 @@
 @property int a;
 @end
 @interface N
-@async
-+ (Data)get:(int)k;
++ (Data)get:(int)k async;
 @end
 @implementation N
-+ (Data)get:(int)k { await [Async sleepForTimeInterval:0.0]; return (Data){.a = k}; }
++ (Data)get:(int)k async { await [Async sleepForTimeInterval:0.0]; return (Data){.a = k}; }
 @end
 int main(void) { auto d = [N get:5]; Log(@"%d", (await d).a); return 0; }
 -- gives
