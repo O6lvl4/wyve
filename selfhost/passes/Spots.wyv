@@ -29,6 +29,7 @@
 /// How much is in a variable, `xs.count`, and not in a property, which may have a method
 + (BOOL)isCount:(String *)x;
 - (void)declared:(Array<Stmt *> *)body;
+- (void)refuse:(String *)why line:(UInteger)line;
 /// The type of the variable of that name, or `@""`. Two loops may each have an `i`, but no name is there twice at once: then both have to be of one type.
 - (String *)typeOf:(String *)name;
 /// Does `e` have the array as a whole, which could give it another name, or is it in a block?
@@ -63,6 +64,10 @@
 /// And in any case, where `e` is worked out?
 - (BOOL)reads:(Expr *)e;
 - (BOOL)isSpot:(Stmt *)s;
+/// `for (Ball *b in balls)` by its subscripts; nil for any other statement. No round may change the array, also after the last use of `b`.
+- (Stmt *)through:(Stmt *)all;
+/// The name that such a loop has for the array. No program can write it, so nothing is done by it
++ (BOOL)isThese:(Stmt *)s;
 /// `round` is the loop that all of `body` is a round of, if it is one
 - (void)statements:(Array<Stmt *> *)body round:(Stmt *)round out:(MutableArray<Stmt *> *)out;
 /// Does the loop go through the array by the subscript, and is that as it was when the round began? Then there is such an element.
@@ -79,6 +84,7 @@
     return NO;
 }
 + (BOOL)isCount:(String *)x { UInteger dot = [Ways lastDot:x]; return ([x hasSuffix:@".count"] || [x hasSuffix:@".#"]) && ![[x substringToIndex:dot] containsString:@"."]; }
+- (void)refuse:(String *)why line:(UInteger)line { [self.program unsupported:[String stringWithFormat:@"`%@`, a place in the array `%@`, where %@", self.spot, self.array, why] line:line]; }
 - (void)declared:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
@@ -105,6 +111,7 @@
 - (BOOL)givesAwayIn:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
+        if ([Spots isThese:s]) { continue; }
         if (s.kind == SetStmt && [s.name isEqualToString:self.array]) { return YES; }
         for (Expr *e in s.exprs) { if ([self givesAway:e]) { return YES; } }
         if ([self givesAwayIn:s.body] || [self givesAwayIn:s.other]) { return YES; }
@@ -235,6 +242,7 @@
         String *t = [s.name containsString:@"."] ? @"number" : [self typeOf:s.name];
         if (t.length == 0 || [[Ways last:t] isEqualToString:self.type]) { return @"another array of these is changed, which may be the same one"; }
     }
+    if ([Spots isThese:s]) { return [s.exprs[0].name containsString:@"."] && !self.isOwn ? @"something else has a property read, and the array came from outside" : @""; }
     if (s.kind == LogStmt && !self.isOwn) {
         for (UInteger i = 0; i < s.exprs.count; i++) { if (i < s.pieces.count) { if ([s.pieces[i] isEqualToString:@"x"] && s.exprs[i].kind != TextExpr) { return @"`%@` may call a method, and the array came from outside"; } } }
     }
@@ -292,6 +300,30 @@
     for (String *how in @[@"own ", @"growing ", @"reading ", @"mutable "]) { if ([t isEqualToString:[how stringByAppendingString:s.type]]) { return YES; } }
     return NO;
 }
++ (BOOL)isThese:(Stmt *)s { return s.kind == RecordStmt && [s.name hasPrefix:@"these$"] && s.exprs.count == 1 && s.exprs[0].kind == VarExpr; }
+- (Stmt *)through:(Stmt *)all
+{
+    // `if (YES) { auto these$b = balls; … }`, with the loop over `these$b`
+    if (all.kind != IfStmt || all.body.count != 2 || all.other.count > 0) { return nil; }
+    Stmt *these = all.body[0]; Stmt *s = all.body[1];
+    if (![Spots isThese:these] || s.kind != LoopStmt || ![s.name hasPrefix:@".each."] || s.body.count == 0) { return nil; }
+    Stmt *first = s.body[0]; Expr *each = [Expr make:IndexExpr name:these.exprs[0].name];
+    if (first.kind != PointerStmt || first.exprs.count != 1) { return nil; }
+    Expr *e = first.exprs[0];
+    if (e.kind != IndexExpr || ![e.name isEqualToString:these.name] || e.parts[0].kind != VarExpr || ![e.parts[0].name isEqualToString:s.name]) { return nil; }
+    if (![self isSpot:[Stmt make:PointerStmt type:first.type name:first.name of:each line:s.line]]) { return nil; }
+    self.spot = first.name; self.array = each.name; self.type = first.type; self.isOwn = [[self typeOf:each.name] hasPrefix:@"own "] && ![self givesAwayIn:self.whole];
+    for (UInteger i = 1; i < s.body.count; i++) {
+        String *why = [self againstStatement:s.body[i]];
+        if (why.length > 0) { [self refuse:why line:s.body[i].line]; return nil; }
+    }
+    self.count += 1; String *nth = [String stringWithFormat:@"nth$s%llu", (UInt64)self.count]; [self.names addObject:(NamePair){.first = nth, .second = @"number"}];
+    Stmt *loop = [Stmt make:LoopStmt name:nth line:s.line]; loop.low = s.low; loop.sub = s.sub;
+    [loop.exprs addObject:[Ways variable:[each.name stringByAppendingString:@".count"]]];
+    [loop.body addObject:[Stmt make:PointerStmt type:first.type name:first.name of:[[Expr make:IndexExpr name:each.name] with:[Ways variable:nth]] line:first.line]];
+    for (UInteger i = 1; i < s.body.count; i++) { Stmt *t = s.body[i]; [loop.body addObject:t]; }
+    return loop;
+}
 - (BOOL)goes:(Stmt *)round by:(Expr *)at before:(Array<Stmt *> *)done
 {
     if (!round) { return NO; }
@@ -307,7 +339,9 @@
 {
     for (UInteger k = 0; k < body.count; k++) {
         if (self.program.mistakes.count > 0) { return; }
-        Stmt *s = body[k];
+        Stmt *s = body[k]; Stmt *loop = [self through:s];
+        if (self.program.mistakes.count > 0) { return; }
+        if (loop) { s = loop; }
         if (![self isSpot:s]) {
             Stmt *new = [Walk copy:s];
             for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
@@ -322,7 +356,7 @@
         for (UInteger i = k + 1; i < end; i++) {
             String *why = [self againstStatement:body[i]];
             if (why.length == 0) { continue; }
-            [self.program unsupported:[String stringWithFormat:@"`%@`, a place in the array `%@`, where %@", s.name, e.name, why] line:body[i].line]; return;
+            [self refuse:why line:body[i].line]; return;
         }
         Expr *at = e.parts[0]; MutableArray<Stmt *> *during = [MutableArray array];
         for (UInteger i = k + 1; i < end; i++) { Stmt *t = body[i]; [during addObject:t]; }

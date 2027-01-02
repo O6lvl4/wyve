@@ -889,3 +889,249 @@ int main(void)
 }
 -- gives
 wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { b.speed += 1; } Log(@"%g %g %g", balls[0].speed, balls[1].speed, balls[2].speed);
+    return 0;
+}
+-- gives
+2 4 8
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { [b moveBy:2]; } Log(@"%g %g %g", balls[0].speed, balls[1].speed, balls[2].speed);
+    return 0;
+}
+-- gives
+3 5 9
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { if (b.hits == 2) { break; } b.speed = 9; } Log(@"%g %g %g", balls[0].speed, balls[1].speed, balls[2].speed);
+    return 0;
+}
+-- gives
+9 3 7
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { if (b.hits == 2) { continue; } b.speed = 9; } Log(@"%g %g %g", balls[0].speed, balls[1].speed, balls[2].speed);
+    return 0;
+}
+-- gives
+9 3 9
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    [balls removeAllObjects]; for (Ball *b in balls) { b.speed = 1; } Log(@"%lu", balls.count);
+    return 0;
+}
+-- gives
+0
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { b.speed = 0; } double s = 0; for (Ball *b in balls) { b.speed += 7; s += b.speed; } Log(@"%g", s);
+    return 0;
+}
+-- gives
+21
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *a in balls) { for (Ball *b in balls) { if (a.hits != b.hits) { a.speed += b.hits; } } } Log(@"%g", balls[0].speed + balls[1].speed + balls[2].speed - 3);
+    return 0;
+}
+-- gives
+20
+== run 0 a.wyv
+@interface U
++ (void)set:(MutableArray<Ball> *)xs at:(UInteger)i;
+@end
+@implementation U
++ (void)set:(MutableArray<Ball> *)xs at:(UInteger)i { for (Ball *b in xs) { b.speed = b.speed + b.hits; } }
+@end
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    [U set:balls at:0]; Log(@"%g", balls[0].speed + balls[1].speed);
+    return 0;
+}
+-- gives
+7
+== run 0 a.wyv
+@interface U
++ (double)read:(Array<Ball> *)xs at:(UInteger)i;
+@end
+@implementation U
++ (double)read:(Array<Ball> *)xs at:(UInteger)i { double s = 0; for (Ball *b in xs) { s += b.speed; } return s; }
+@end
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    Log(@"%g", [U read:balls at:0]);
+    return 0;
+}
+-- gives
+11
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { b.speed += 1; } [balls addObject:(Ball){8}]; Log(@"%lu %g", balls.count, balls[0].speed);
+    return 0;
+}
+-- gives
+4 2
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *a in balls) { Ball *b = balls[0]; b.speed += 1; } Log(@"%g", balls[0].speed);
+    return 0;
+}
+-- gives
+4
+== run 0 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball b in balls) { double y = b.speed; if (y > 99) { break; } } Log(@"%g", balls[0].speed);
+    return 0;
+}
+-- gives
+1
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { b.speed = 1; [balls addObject:(Ball){8}]; }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where `addObject:` is sent to the array
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { [balls addObject:(Ball){8}]; if (balls.count > 9) { break; } }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where `addObject:` is sent to the array
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { if (b.hits == 2) { [balls removeAllObjects]; } }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where `removeAllObjects` is sent to the array
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { balls[0] = (Ball){8}; b.speed = 1; }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where the array, or a whole element of it, is replaced
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *a in balls) { for (Ball *b in balls) { b.speed = 1; [balls removeLastObject]; } a.speed = 1; }
+    return 0;
+}
+-- gives
+unsupported: `a`, a place in the array `balls`, where `removeLastObject` is sent to the array
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { b.speed = 1; [T more:balls]; }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where `more:` is called, and the array came from outside, or has another name
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    MutableArray<Ball> *o = balls; for (Ball *b in balls) { b.speed = 1; [o removeLastObject]; }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where `removeLastObject` is called, and the array came from outside, or has another name
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { Ball c = b; Log(@"%g", c.speed); }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where it is used as a whole: only its properties and methods can be, and `Ball x = balls[i];` takes a copy
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { b = balls[0]; b.speed = 1; }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where it is given another place: use another variable
+  --> @/a.wyv:27
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    for (Ball *b in balls) { void (^go)(int) = ^(int k) { b.speed = k; }; go(3); }
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `balls`, where a block has it
+  --> @/a.wyv:27
+== check 3 a.wyv
+@interface U
++ (void)two:(MutableArray<Ball> *)xs and:(MutableArray<Ball> *)ys;
+@end
+@implementation U
++ (void)two:(MutableArray<Ball> *)xs and:(MutableArray<Ball> *)ys { for (Ball *b in xs) { [ys addObject:(Ball){8}]; b.speed = 4; } }
+@end
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    [U two:balls and:balls];
+    return 0;
+}
+-- gives
+unsupported: `b`, a place in the array `xs`, where `addObject:` is called, and the array came from outside, or has another name
+  --> @/a.wyv:28
+== check 3 a.wyv
+int main(void)
+{
+    MutableArray<Ball> *balls = [MutableArray array]; [balls addObject:(Ball){1, 1}]; [balls addObject:(Ball){3, 2}]; [balls addObject:(Ball){7, 3}]; int i = 1;
+    Ball *a = balls[0]; for (Ball *b in balls) { b.speed = 1; [balls removeLastObject]; } a.speed = 1;
+    return 0;
+}
+-- gives
+unsupported: `a`, a place in the array `balls`, where `removeLastObject` is sent to the array
+  --> @/a.wyv:27
