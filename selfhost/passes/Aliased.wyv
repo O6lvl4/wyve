@@ -7,6 +7,7 @@
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
+#import "../Show.wyv"
 
 @interface Aliased
 + (void)run:(Flat *)p;
@@ -31,6 +32,8 @@
 /// Can a method make this longer or change what is in it? And does it only look at this one?
 + (BOOL)changes:(Param *)p;
 + (BOOL)reads:(Param *)p;
+/// An array that an object has is given as a copy to what only reads it. Is `a` that, of the array `b` as the object has it?
++ (BOOL)is:(Expr *)a copyOf:(Expr *)b;
 /// All such calls of the program, before what an array in a struct is passed as is changed
 + (void)once:(Flat *)p;
 /// Is it done with such calls? NO: there are new versions, in which there may be others
@@ -44,6 +47,11 @@
 - (instancetype)init { self.made = [MutableArray array]; return self; }
 + (BOOL)changes:(Param *)p { return p.isPointer && !p.isConst && ([p.typeName hasPrefix:@"growing "] || [p.typeName hasPrefix:@"dictionary "]); }
 + (BOOL)reads:(Param *)p { return p.isPointer && p.isConst && (p.typeName.length == 0 || [p.typeName hasPrefix:@"reading "] || [p.typeName hasPrefix:@"dictionary "] || ![p.typeName containsString:@" "]); }
++ (BOOL)is:(Expr *)a copyOf:(Expr *)b
+{
+    if (a.kind != CallExpr || b.kind != CallExpr || ![a.name hasPrefix:@"Wyve$List$"] || ![a.selector isEqualToString:@"copied:"] || ![b.name isEqualToString:@"Wyve$Heap"]) { return NO; }
+    MutableString *x = [MutableString string]; MutableString *y = [MutableString string]; [Show expression:a.parts[0] into:x]; [Show expression:b into:y]; return [x isEqualToString:y];
+}
 - (String *)version:(Expr *)e of:(UInteger)i as:(UInteger)j shown:(String *)shown line:(UInteger)line
 {
     BOOL isSend = e.kind == SendExpr; MutableArray<Named *> *whose = [MutableArray array]; MutableArray<Method *> *all = [MutableArray array]; UInteger many = isSend ? e.parts.count - 1 : e.parts.count;
@@ -93,6 +101,11 @@
     UInteger from = e.kind == SendExpr ? 1 : 0;
     for (UInteger i = from; i < parts.count; i++) {
         for (UInteger j = from; j < parts.count; j++) {
+            if (i != j && [e.selector containsString:@"$own"] && [Twice is:parts[i] copyOf:parts[j]]) {
+                UInteger end = 0; while (end < e.selector.length && e.selector[end] != '$') { end += 1; }
+                [self.program unsupported:[String stringWithFormat:@"giving one array of an object to `%@:` both to read and to change, as what is added would not be seen in the one that is read. Make a copy before, `Array<…> *before = [a.items copy];`, and give that to be read", [e.selector substringToIndex:end]] line:line];
+                return new;
+            }
             if (i == j || parts[i].kind != VarExpr || ![parts[j] isName:parts[i].name]) { continue; }
             String *selector = [self version:new of:i - from as:j - from shown:parts[i].name line:line]; if (selector.length == 0) { continue; }
             MutableArray<Expr *> *fewer = [MutableArray array]; for (UInteger k = 0; k < parts.count; k++) { if (k != i) { [fewer addObject:parts[k]]; } }
