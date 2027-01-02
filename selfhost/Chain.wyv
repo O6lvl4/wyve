@@ -164,6 +164,8 @@
     [Chain apart:p];
     if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
+    // four whole programs are kept in here next to this one, and what comes after does not ask for them
+    @autoreleasepool {
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
     Flat *declared = [Copies program:p bodies:NO];
     if (![Chain row:@[@"without_dots", @"results", @"listed_results", @"aliased", @"handed", @"rowed", @"boxed"] on:p]) { return; }
@@ -186,6 +188,7 @@
     if (![Chain row:@[@"surfaced"] on:p]) { return; }
     // nobody asks after this how it was written, and that is another whole program
     p.written = nil;
+    }
     [Copies sortsInBlocks:p];
     [Left run:p];
     if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
