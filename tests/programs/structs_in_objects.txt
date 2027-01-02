@@ -1,0 +1,471 @@
+# structs, bytes and dates as properties of objects
+== begins
+@interface Pt : Struct
+@property int x;
+@property int y;
+- (int)sum;
+- (void)grow;
+@end
+@implementation Pt
+- (int)sum { return self.x + self.y; }
+- (void)grow { self.x += 1; }
+@end
+@interface Tag : Struct
+@property String *name;
+@property BOOL on;
+@property Byte b;
+@end
+@implementation Tag
+@end
+== run 0 a.wyv
+@interface P : Object
+@property (copy) Data *d;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; Log(@"%zu", p.d.length); p.d = [@"abc" dataUsingEncoding:UTF8StringEncoding]; Data *e = p.d; Log(@"%zu %zu %d", p.d.length, e.length, (int)e.bytes[1]); return 0; }
+-- gives
+0
+3 3 98
+== run 0 a.wyv
+@interface P : Object
+@property Date *d;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.d = [Date dateWithTimeIntervalSince1970:5]; Log(@"%.1f", p.d.timeIntervalSince1970); Date *e = [p.d dateByAddingTimeInterval:2]; Log(@"%.1f", e.timeIntervalSince1970); return 0; }
+-- gives
+5.0
+7.0
+== run 0 a.wyv
+@interface P : Object
+@property Tag t;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.t = (Tag){.name = @"q", .on = YES, .b = 200}; Log(@"%@ %d %d", p.t.name, p.t.on, (int)p.t.b); return 0; }
+-- gives
+q 1 200
+== run 0 a.wyv
+@interface P : Object
+@property Tag t;
+@end
+@implementation P
+@end
+int main(void) { P *k = [P new]; for (int i = 0; i < 3000; i++) { @autoreleasepool { P *o = [P new]; o.t = (Tag){.name = [String stringWithFormat:@"n%d", i], .on = YES}; if (o.t.name.length == 0) { return 1; } } } k.t = (Tag){.name = [String stringWithFormat:@"kept %d", 1]}; for (int i = 0; i < 3000; i++) { @autoreleasepool { P *o = [P new]; o.t = (Tag){.name = [String stringWithFormat:@"n%d", i], .on = YES}; if (o.t.name.length == 0) { return 1; } } } Log(@"%@", k.t.name); return 0; }
+-- gives
+kept 1
+== run 0 a.wyv
+@interface P : Object
+@property Tag t;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.t = (Tag){.name = [String stringWithFormat:@"a%d", 1]}; p.t = p.t; Tag u = p.t; u.on = YES; p.t = u; Log(@"%@ %d", p.t.name, p.t.on); return 0; }
+-- gives
+a1 1
+== run 0 a.wyv
+@interface P : Object
+@property Tag t;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; P *q = [P new]; p.t = (Tag){.name = [String stringWithFormat:@"a%d", 1]}; q.t = (Tag){.name = [String stringWithFormat:@"b%d", 1]}; Tag u = p.t; p.t = q.t; q.t = u; Log(@"%@ %@", p.t.name, q.t.name); return 0; }
+-- gives
+b1 a1
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+- (void)go;
+@end
+@implementation P
+- (void)go { _a.x = 3; _a.y += 2; self.a = (Pt){.x = self.a.x * 2, .y = _a.y}; }
+@end
+int main(void) { P *p = [P new]; [p go]; Log(@"%d %d", p.a.x, p.a.y); return 0; }
+-- gives
+6 2
+== run 0 a.wyv
+@interface P : Object
+@property (readonly) Pt a;
+- (instancetype)initWith:(Pt)a;
+@end
+@implementation P
+- (instancetype)initWith:(Pt)a { self = [super init]; if (self) { _a = a; } return self; }
+@end
+int main(void) { P *p = [[P alloc] initWith:(Pt){.x = 1, .y = 2}]; Log(@"%d", [p.a sum]); return 0; }
+-- gives
+3
+== run 1 a.wyv
+@interface P : Object
+@property (readonly) Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = 1}; return 0; }
+-- gives
+error: `a` of `P` is `readonly`: only its own methods can set it, as `_a`
+  --> @/a.wyv:23
+== run 1 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.a.x = 3; return 0; }
+-- gives
+error: `x` would be set in a copy of `a`, as in Objective-C: give that a name, change it, and put it back. In the methods of a `P`, `_a.x = …` sets it
+  --> @/a.wyv:23
+== run 1 a.wyv
+@interface P : Object
+@property Pt a;
+- (void)go;
+@end
+@implementation P
+- (void)go { self.a.x = 3; }
+@end
+int main(void) { P *p = [P new]; [p go]; return 0; }
+-- gives
+error: `x` would be set in a copy of `a`, as in Objective-C: give that a name, change it, and put it back. In the methods of a `P`, `_a.x = …` sets it
+  --> @/a.wyv:23
+== run 1 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; [p.a grow]; return 0; }
+-- gives
+error: `grow` would change a copy of `p.a`: give that a name, change it, and put it back
+  --> @/a.wyv:23
+== run 1 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; [[p a] grow]; return 0; }
+-- gives
+error: `grow` would change a copy of `a`: give that a name, change it, and put it back
+  --> @/a.wyv:23
+== run 1 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.a.z = 3; return 0; }
+-- gives
+error: `Pt` has no property `z`
+  --> @/a.wyv:23
+== run stops a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p; Log(@"%d", p.a.x); return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p; p.a = (Pt){.x = 1}; return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+@interface P : Object
+@property Pt a; @property Tag t;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; void (^f)(int) = ^(int k) { p.a = (Pt){.x = k, .y = p.a.y + 1}; }; f(3); f(4); Log(@"%d %d", p.a.x, p.a.y); return 0; }
+-- gives
+4 2
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+- (void)go;
+@end
+@implementation P
+- (void)go { void (^f)(int) = ^(int k) { self.a = (Pt){.x = k + self.a.x, .y = 1}; }; f(3); f(4); }
+@end
+int main(void) { P *p = [P new]; [p go]; Log(@"%d %d", p.a.x, p.a.y); return 0; }
+-- gives
+7 1
+== run 0 a.wyv
+@interface P : Object
+@property Pt a; @property Tag t;
++ (int)of:(Pt)a tag:(Tag)t;
+@end
+@implementation P
++ (int)of:(Pt)a tag:(Tag)t { return a.x + (int)t.name.length; }
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = 4}; p.t = (Tag){.name = @"abc"}; Log(@"%d", [P of:p.a tag:p.t]); return 0; }
+-- gives
+7
+== run 0 a.wyv
+@interface P : Object
+@property Pt a; @property Tag t;
+- (Tag)give;
+- (Pt)giveA;
+@end
+@implementation P
+- (Tag)give { return self.t; }
+- (Pt)giveA { return _a; }
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = 4}; p.t = (Tag){.name = @"abc"}; Tag g = [p give]; Log(@"%@ %d", g.name, [p giveA].x); return 0; }
+-- gives
+abc 4
+== run 0 a.wyv
+@interface P : Object
+@property Pt a; @property (strong) MutableArray<Pt> *v;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.v = [MutableArray array]; p.a = (Pt){.x = 4}; [p.v addObject:p.a]; p.a = (Pt){.x = 5}; [p.v addObject:p.a]; MutableArray<Pt> *w = [MutableArray array]; [w addObject:p.a]; p.a = p.v[0]; Log(@"%d %d %d %d", p.v[0].x, p.v[1].x, w[0].x, p.a.x); return 0; }
+-- gives
+4 5 5 4
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; P *q = [P new]; q.a = (Pt){.x = 9}; Pt c = p.a.x > 0 ? p.a : q.a; Log(@"%d", c.x); return 0; }
+-- gives
+9
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+- (String *)description { return [String stringWithFormat:@"<%d>", self.a.x]; }
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = 4}; Log(@"%@", p); return 0; }
+-- gives
+<4>
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+- (void)go;
+@end
+@implementation P
+- (void)go { _a.x++; _a.x -= 3; }
+@end
+int main(void) { P *p = [P new]; [p go]; Log(@"%d", p.a.x); return 0; }
+-- gives
+-2
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
++ (P *)make:(int)k;
+@end
+@implementation P
++ (P *)make:(int)k { P *p = [P new]; p.a = (Pt){.x = k, .y = k}; return p; }
+@end
+int main(void) { Log(@"%d %d %d", [P make:3].a.x, [[P make:4].a sum], [[P make:5] a].y); return 0; }
+-- gives
+3 8 5
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+@interface N
+@async
++ (int)f:(P *)p;
+@end
+@implementation N
++ (int)f:(P *)p { await [Async sleepForTimeInterval:0.001]; p.a = (Pt){.x = p.a.x + 1}; return p.a.x; }
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = 4}; int k = await [N f:p]; Log(@"%d %d", k, p.a.x); return 0; }
+-- gives
+5 5
+== run 1 a.wyv
+@interface P : Object
+@property (weak) Data *d;
+@end
+@implementation P
+@end
+int main(void) {  return 0; }
+-- gives
+error: a `Data` is a value, so nobody else has it that it could go with: leave out `weak`
+  --> @/a.wyv:19
+== run 3 a.wyv
+@interface Q : Struct
+@property MutableArray<int> *v;
+@end
+@implementation Q
+@end
+@interface P : Object
+@property Q q;
+@end
+@implementation P
+@end
+int main(void) {  return 0; }
+-- gives
+unsupported: `q`, a `Q` with something in it that is no number, no string and no struct of these, in an `Object`
+  --> @/a.wyv:23
+== run 0 a.wyv
+@protocol HasPt
+@property Pt a;
+@end
+@interface P : Object <HasPt>
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.a = (Pt){.x = 4}; id<HasPt> h = p; Log(@"%d", h.a.x); h.a = (Pt){.x = 6}; Log(@"%d", p.a.x); return 0; }
+-- gives
+4
+6
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
++ (Result<P *> *)get:(int)k;
+@end
+@implementation P
++ (Result<P *> *)get:(int)k { if (k < 0) { return [Result error:NotFound]; } P *p = [P new]; p.a = (Pt){.x = k}; return [Result value:p]; }
+@end
+int main(void) { Result<P *> *r = [P get:3]; if (r.ok) { Log(@"%d", r.value.a.x); } return 0; }
+-- gives
+3
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { MutableDictionary<String *, P *> *d = [MutableDictionary dictionary]; d[@"k"] = [P new]; d[@"k"].a = (Pt){.x = 3}; Log(@"%d", d[@"k"].a.x); return 0; }
+-- gives
+3
+== run 0 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { MutableArray<P *> *v = [MutableArray array]; [v addObject:[P new]]; v[0].a = (Pt){.x = 3}; Log(@"%d %d", v[0].a.x, [v[0].a sum]); return 0; }
+-- gives
+3 3
+== run 0 a.wyv
+@interface P : Object
+@property (copy) Data *d; @property int k;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.d = [@"hello" dataUsingEncoding:UTF8StringEncoding]; int n = 0; for (UInteger i = 0; i < p.d.length; i++) { n += p.d.bytes[i]; } Data *q = [p.d subdataWithRange:MakeRange(1, 2)]; p.d = q; Log(@"%d %zu %d %d", n, p.d.length, (int)p.d.bytes[0], [p.d isEqualToData:q]); return 0; }
+-- gives
+532 2 101 1
+== run stops a.wyv
+@interface P : Object
+@property (copy) Data *d;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.d = [@"he" dataUsingEncoding:UTF8StringEncoding]; Log(@"%d", (int)p.d.bytes[2]); return 0; }
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+@interface Q : Struct
+@property int k;
+@property Data *d;
+@end
+@implementation Q
+@end
+@interface P : Object
+@property Q q;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; Q a; a.k = 3; a.d = [@"hey" dataUsingEncoding:UTF8StringEncoding]; p.q = a; a.k = 4; Log(@"%d %zu %zu %d", p.q.k, p.q.d.length, [p.q.d length], (int)p.q.d.bytes[1]); P *r = [P new]; r.q = p.q; p.q = a; Log(@"%d %@", r.q.k, [r.q.d hexString]); return 0; }
+-- gives
+3 3 3 101
+3 686579
+== run 0 a.wyv
+@interface P : Object
+@property Data *d;
+@end
+@implementation P
+@end
+int main(void) { P *k = [P new]; for (int i = 0; i < 2000; i++) { @autoreleasepool { P *o = [P new]; o.d = [[String stringWithFormat:@"n%d", i] dataUsingEncoding:UTF8StringEncoding]; if (i == 7) { k.d = o.d; } } } Log(@"%@", [k.d hexString]); return 0; }
+-- gives
+6e37
+== run 0 a.wyv
+@protocol HasT
+@property Tag t;
+- (int)z;
+@end
+@interface P : Object <HasT>
+@property Tag t;
+- (int)z;
+@end
+@implementation P
+- (int)z { return 1; }
+@end
+@interface R : Object <HasT>
+@property Tag t;
+- (int)z;
+@end
+@implementation R
+- (int)z { return 2; }
+@end
+int main(void) { MutableArray<id<HasT>> *v = [MutableArray array]; [v addObject:[P new]]; [v addObject:[R new]]; for (id<HasT> h in v) { h.t = (Tag){.name = [String stringWithFormat:@"s%d", h.z]}; } for (id<HasT> h in v) { Log(@"%@", h.t.name); } return 0; }
+-- gives
+s1
+s2
+== run 0 a.wyv
+@protocol HasPt
+@property (readonly) Pt a;
+@end
+@interface P : Object <HasPt>
+@end
+@implementation P
+- (Pt)a { return (Pt){.x = 2, .y = 3}; }
+@end
+int main(void) { P *p = [P new]; id<HasPt> h = p; Log(@"%d %d %d", h.a.x, p.a.y, [h.a sum]); return 0; }
+-- gives
+2 3 5
+== run 0 a.wyv
+@interface P : Object
+@property Range r;
+@end
+@implementation P
+@end
+int main(void) { P *p = [P new]; p.r = MakeRange(2, 3); Log(@"%zu %zu", p.r.location, p.r.length); return 0; }
+-- gives
+2 3
+== run 1 a.wyv
+@interface P : Object
+@property Pt a;
+@end
+@implementation P
+@end
+int main(void) { MutableArray<P *> *v = [MutableArray array]; [v addObject:[P new]]; v[0].a.x = 3; Log(@"%d", v[0].a.x); return 0; }
+-- gives
+error: `x` would be set in a copy, as in Objective-C: give what it is in a name, change it, and put it back
+  --> @/a.wyv:23
+== exe 12MB 0 a.wyv
+@interface P : Object
+@property Tag t;
+@property Data *d;
+@end
+@implementation P
+@end
+int main(void)
+{
+    P *k = [P new]; int n = 0;
+    for (int i = 0; i < 300000; i++) { @autoreleasepool {
+        k.t = (Tag){.name = [String stringWithFormat:@"a name that is not short, %d", i]}; k.d = [k.t.name dataUsingEncoding:UTF8StringEncoding];
+        P *o = [P new]; o.t = k.t; o.d = k.d; n += (int)o.d.length;
+    } }
+    Log(@"%d %@", n, k.t.name); return 0;
+}
+-- gives
+9488890 a name that is not short, 299999
