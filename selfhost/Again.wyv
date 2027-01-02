@@ -11,6 +11,7 @@
 #import "Told.wyv"
 #import "Storage.wyv"
 #import "Show.wyv"
+#import "Format.wyv"
 #import "Copies.wyv"
 #import "passes/Unblock.wyv"
 
@@ -25,6 +26,8 @@
 + (void)begin:(String *)pass on:(Flat *)p;
 + (BOOL)isKept:(Array<Stmt *> *)body;
 /// Takes the bodies of all but `changed` out. Those that take a block stay: a version of them is made for each who calls them
+/// A method that takes a block is made once more for each block that it is given, by those who call it. If it changes, they have to be done anew as well
++ (void)reach:(Flat *)p from:(MutableArray<String *> *)changed;
 + (void)keep:(Flat *)p but:(Array<String *> *)changed;
 /// The passes asked whether there are functions that were blocks: what was so the last time, as those of the others are not made now
 + (BOOL)was:(BOOL)is on:(Flat *)p;
@@ -113,6 +116,23 @@
     for (Named *n in p.implementations) {
         at += 1;
         for (Method *m in n.methods) { if (![Again isKept:m.body]) { String *key = [Target of:n.name sig:m.sig].key; [t.changed addObject:key]; if (!t.hasOtherLibrary || at <= p.mine) { [t.looked addObject:key]; } } }
+    }
+}
++ (void)reach:(Flat *)p from:(MutableArray<String *> *)changed
+{
+    MutableSet<String *> *all = [MutableSet set]; for (String *k in changed) { [all addObject:k]; } MutableArray<String *> *names = [MutableArray array];
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Unblock takes:m.sig] && [all containsObject:[Target of:n.name sig:m.sig].key]) { [names addObject:[m.sig.selector componentsSeparatedByString:@":"][0]]; } } }
+    for (UInteger k = 0; k < names.count; k++) {
+        String *name = names[k]; String *inBlock = [Format hexadecimal:name];
+        for (Named *n in p.implementations) {
+            for (Method *m in n.methods) {
+                String *key = [Target of:n.name sig:m.sig].key; if ([all containsObject:key]) { continue; }
+                @autoreleasepool {
+                    Writer *w = [[Writer alloc] init]; [w wholeStatements:m.body]; String *text = [w written];
+                    if ([text containsString:name] || [text containsString:inBlock]) { [all addObject:key]; [changed addObject:key]; if ([Unblock takes:m.sig]) { [names addObject:[m.sig.selector componentsSeparatedByString:@":"][0]]; } }
+                }
+            }
+        }
     }
 }
 + (void)keep:(Flat *)p but:(Array<String *> *)changed

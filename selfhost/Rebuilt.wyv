@@ -18,6 +18,7 @@
 #import "scripts/Shell.wyv"
 #import "passes/Unblock.wyv"
 #import "Paths.wyv"
+#import "Format.wyv"
 
 @interface Rebuilt : Object
 /// The file, and what it has to begin with: this `wyvec`, where, and how it was called
@@ -104,8 +105,8 @@
     if (a.count != b.count) { return NO; } for (UInteger i = 0; i < a.count; i++) { if (![a[i] isEqualToString:b[i]]) { return NO; } }
     return YES;
 }
-/// Anywhere in it: a name that is a part of another only makes more anew
-+ (BOOL)has:(Array<String *> *)names in:(String *)text { for (String *n in names) { if ([text containsString:n]) { return YES; } } return NO; }
+/// Anywhere in it: a name that is a part of another only makes more anew. What is between two braces or after a `case` is written in hexadecimal: see `token:of:` of `Writer`
++ (BOOL)has:(Array<String *> *)names in:(String *)text { for (String *n in names) { if ([text containsString:n] || [text containsString:[Format hexadecimal:n]]) { return YES; } } return NO; }
 + (String *)written:(Flat *)p lines:(MutableArray<UInteger> *)lines
 {
     Writer *w = [[Writer alloc] init]; w.way = LinesApart; MutableArray<FileValues *> *constants = p.constants; p.constants = [MutableArray array]; [w declarations:p]; p.constants = constants; [lines addObjectsFromArray:w.lines];
@@ -150,7 +151,7 @@
         String *name = [a[i] substringToIndex:x]; if (![name isEqualToString:[b[i] substringToIndex:y]]) { [self lap:@"other methods"]; return nil; }
         [changed addObject:name];
     }
-    [self lap:[String stringWithFormat:@"%zu methods changed", changed.count]]; if (changed.count > 40) { return nil; }
+    [Again reach:p from:changed]; [self lap:[String stringWithFormat:@"%zu methods changed", changed.count]]; if (changed.count > 40) { return nil; }
     Reading *told = [[Reading alloc] init]; [told take:parts[2]]; Told *was = [told told]; Reading *declared = [[Reading alloc] init]; [declared take:parts[3]]; Flat *old = [declared declarations]; MutableArray<UInteger> *began = [MutableArray array]; Reading *places = [[Reading alloc] init]; [places take:parts[5]]; [places places:began];
     ToldLines *moved = [ToldLines from:began to:lines]; if (!moved) { [self lap:@"what began in one line does not any more"]; return nil; } [Rebuilt move:old to:moved]; [self lap:@"read back"];
     [Again keep:p but:changed]; p.told = [was toRead]; @autoreleasepool { [Chain allPassesOn:p]; } [self lap:@"the passes"];
