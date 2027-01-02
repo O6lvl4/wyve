@@ -882,7 +882,8 @@
                 // the name is only a hash, so the text is kept with it and compared
                 String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, piece]; name = [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:text], text.length];
                 Result<String *> *old = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@.ll", cache, name]]; if (old.ok) { isKept = [old.value isEqualToString:text]; }
-                if (isKept) { isKept = [Shell run:[String stringWithFormat:@"cp %@ %@ 2>/dev/null", [Shell quoted:[String stringWithFormat:@"%@/%@.o", cache, name]], [Shell quoted:[base stringByAppendingString:@".o"]]]]; }
+                // copied here: to start a program for each takes longer than all the rest. One that cannot be read, or is empty, is made as if it had never been there
+                if (isKept) { Result<Data *> *object = [Data dataWithContentsOfFile:[String stringWithFormat:@"%@/%@.o", cache, name]]; isKept = NO; if (object.ok) { isKept = object.value.length > 0 && [object.value writeToFile:[base stringByAppendingString:@".o"]]; } }
                 if (!isKept) { [text writeToFile:[base stringByAppendingString:@".text"]]; }
             }
             if (!isKept) {

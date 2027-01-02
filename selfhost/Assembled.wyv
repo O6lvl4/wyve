@@ -486,10 +486,16 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// The number that the system has for the file, or 0
 @property int file;
 @property BOOL failed;
-/// What came since the last function began: what is said of it comes behind its name, and what it takes of the stack comes first
-@property (copy) String *waiting;
+/// What came since the last function began, in the pieces that it came in: what is said of it comes behind its name, and what it takes of the stack comes first.
+/// Thousands of short lines come one by one, so they are only put together when the next function begins
+@property (strong) MutableArray<String *> *waiting;
+/// The last letters of that, as a function may begin between two pieces
+@property (copy) String *tail;
+- (instancetype)init;
 /// NO if it cannot be written
 - (BOOL)open:(String *)path;
+/// All of `waiting`, which is empty then
+- (String *)takeWaiting;
 - (void)put:(String *)text;
 /// NO if something could not be written
 - (BOOL)close;
@@ -506,6 +512,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (UInteger)lineAfter:(UInteger)at in:(String *)text;
 @end
 @implementation Sheet
+- (instancetype)init { self.parts = [MutableArray array]; self.waiting = [MutableArray array]; self.tail = @""; return self; }
 + (UInteger)lineAfter:(UInteger)at in:(String *)text { UInteger end = [Around find:@"\n" in:text from:at]; return end < text.length ? end + 1 : text.length; }
 + (String *)takenFirst:(String *)f
 {
@@ -561,14 +568,22 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     UInteger at = 0; while (at < text.length && !self.failed) { String *rest = at == 0 ? text : [text substringFromIndex:at]; Integer n = [SheetCalls file:self.file write:rest count:rest.length]; if (n <= 0) { self.failed = YES; } else { at += (UInteger)n; } }
 }
 - (void)function:(String *)text { [self write:self.isX86 ? [Around anyWidth:text] : text]; }
+- (String *)takeWaiting
+{
+    MutableString *s = [MutableString string]; for (UInteger i = 0; i < self.waiting.count; i++) { [s appendString:self.waiting[i]]; }
+    [self.waiting removeAllObjects];
+    return [s copy];
+}
 - (void)put:(String *)text
 {
     if (!self.isX86 && !self.hasGuard) { [self write:text]; return; }
-    String *all = [self.waiting stringByAppendingString:text]; UInteger at = 0; UInteger next = [Around find:@"\ndefine " in:all from:0]; if (next == 0) { next = [Around find:@"\ndefine " in:all from:1]; }
+    String *seen = [self.tail stringByAppendingString:text]; [self.waiting addObject:text]; self.tail = seen.length > 7 ? [seen substringFromIndex:seen.length - 7] : seen;
+    if ([Around find:@"\ndefine " in:seen from:0] == seen.length) { return; }
+    String *all = [self takeWaiting]; UInteger at = 0; UInteger next = [Around find:@"\ndefine " in:all from:0]; if (next == 0) { next = [Around find:@"\ndefine " in:all from:1]; }
     while (next < all.length) { [self function:[all substringFrom:at length:next - at]]; at = next; next = [Around find:@"\ndefine " in:all from:at + 1]; }
-    self.waiting = [all substringFromIndex:at];
+    [self.waiting addObject:[all substringFromIndex:at]];
 }
-- (BOOL)close { if (self.waiting.length > 0) { [self function:self.waiting]; self.waiting = @""; } if (self.file > 0) { if ([SheetCalls close:self.file] != 0) { self.failed = YES; } self.file = 0; } return !self.failed; }
+- (BOOL)close { if (self.waiting.count > 0) { [self function:[self takeWaiting]]; self.tail = @""; } if (self.file > 0) { if ([SheetCalls close:self.file] != 0) { self.failed = YES; } self.file = 0; } return !self.failed; }
 @end
 
 /// A text of the language's own for WebAssembly: how a file is to be opened is said by other numbers there, and there is no `dup`, with which the

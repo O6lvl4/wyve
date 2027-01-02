@@ -159,7 +159,7 @@
 /// With `d[key]` as the string in there. What is so already stays as it is, as the bodies of blocks are read later than the rest.
 + (Expr *)expression:(Expr *)e with:(Array<String *> *)names
 {
-    if (e.kind == IndexExpr) { Expr *new = [Boxed parts:e with:names]; new.name = [Boxed path:e.name with:names]; return new; }
+    if (e.kind == IndexExpr) { Expr *new = [Ways copied:e parts:[Boxed parts:e with:names].parts]; new.name = [Boxed path:e.name with:names]; return new; }
     if ([Boxed isValue:e with:names]) { return [Expr send:@".$is" to:[Boxed parts:e with:names]]; }
     if (e.kind != SendExpr || ![Boxed isValue:e.parts[0] with:names]) { return [Boxed parts:e with:names]; }
     // what is sent to one
@@ -508,7 +508,7 @@
         // `[[Ball alloc] init]` and `[Ball new]`, without an `init` of its own, are a struct of zeros
         if ([Braced isMade:to] && [e.selector isEqualToString:@"init"]) { return [self.program structNamed:to.name] && ![self hasMethod:@"init" of:to.name] ? to : e; }
         if (to.kind == IndexExpr && [self isOnlyField:e.selector of:[self.scope held:to.name]]) {
-            Expr *new = [Ways rebuilt:to parts:to.parts]; new.name = [String stringWithFormat:@"%@.%@", to.name, e.selector];
+            Expr *new = [Ways copied:to parts:to.parts]; new.name = [String stringWithFormat:@"%@.%@", to.name, e.selector];
             return new;
         }
         return e;
