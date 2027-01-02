@@ -1,0 +1,1 @@
+#[no_mangle] pub unsafe extern "C" fn r_scale(a: f32, x: *const f32, y: *mut f32, n: usize) { let (x, y) = (std::slice::from_raw_parts(x, n), std::slice::from_raw_parts_mut(y, n)); for (y, x) in y.iter_mut().zip(x) { *y = a * x + *y; } }

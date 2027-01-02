@@ -1,0 +1,7 @@
+@interface S
+@bounds(x: n, y: n)
++ (void)scale:(float)a of:(const float *)x onto:(float *)y count:(UInteger)n;
+@end
+@implementation S
++ (void)scale:(float)a of:(const float *)x onto:(float *)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { y[i] = a * x[i] + y[i]; } }
+@end
