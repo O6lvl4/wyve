@@ -1,0 +1,80 @@
+// The place of the least so far, or of the largest: what lies there stays in a variable. `place_of_the_least.c` says what each has to give, and when it has to
+// stop, which is where a place lies outside in the first round.
+@interface Least
+@bounds(xs: n, ds: n)
++ (UInteger)first:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)last:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)number:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)otherWay:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)both:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)steps:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)moving:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, ds: n)
++ (UInteger)beside:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at;
+@bounds(xs: n, out: n)
++ (void)sort:(const int *)xs into:(int *)out count:(UInteger)n;
+@end
+@implementation Least
++ (UInteger)first:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < xs[at]) { at = i; } }
+    return at;
+}
++ (UInteger)last:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    for (UInteger i = 0; i < n; i++) { if (xs[i] >= xs[at]) { at = i; } }
+    return at;
+}
+// with what is not a number, which is neither less nor more
++ (UInteger)number:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    for (UInteger i = 0; i < n; i++) { if (ds[i] < ds[at]) { at = i; } }
+    return at;
+}
++ (UInteger)otherWay:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    for (UInteger i = n; i > 0; i--) { if (ds[at] <= ds[i - 1]) { at = i - 1; } }
+    return at;
+}
+// two at once, and something else beside them
++ (UInteger)both:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    UInteger to = at; UInteger odd = 0;
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < xs[at]) { at = i; } if (xs[i] > xs[to]) { to = i; } odd += (UInteger)(xs[i] & 1); }
+    return at * 1000000 + to * 1000 + odd;
+}
++ (UInteger)steps:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    UInteger i = 0;
+    while (i < n) { if (xs[i] < xs[at]) { at = i; } i += 1 + (UInteger)(xs[i] & 3); }
+    return at;
+}
+// here it is moved elsewhere as well, and so has to be read again
++ (UInteger)moving:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    for (UInteger i = 0; i < n; i++) { if (xs[i] < xs[at]) { at = i; } if (i % 16 == 15) { at = i / 2; } }
+    return at;
+}
+// what it is compared with lies elsewhere
++ (UInteger)beside:(const int *)xs and:(const double *)ds count:(UInteger)n from:(UInteger)at
+{
+    for (UInteger i = 1; i < n; i++) { if (xs[i - 1] < xs[at]) { at = i; } }
+    return at;
+}
+// the array changes between the loops, and not in them
++ (void)sort:(const int *)xs into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i]; }
+    for (UInteger i = 0; i + 1 < n; i++) {
+        UInteger at = i;
+        for (UInteger j = i + 1; j < n; j++) { if (out[j] < out[at]) { at = j; } }
+        int x = out[i]; out[i] = out[at]; out[at] = x;
+    }
+}
+@end

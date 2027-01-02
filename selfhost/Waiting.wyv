@@ -56,7 +56,7 @@
 }
 + (String *)task:(Fun *)f lines:(Array<String *> *)lines writer:(Emitted *)e
 {
-    Waiting *w = [[Waiting alloc] init]; Emitted *other = [[Emitted alloc] init]; other.near = e.near; other.isX86 = e.isX86; other.isMasked = e.isMasked; other.isFull = e.isFull; other.scatter = e.scatter;
+    Waiting *w = [[Waiting alloc] init]; Emitted *other = [[Emitted alloc] init]; other.near = e.near; other.isX86 = e.isX86; other.isMasked = e.isMasked; other.isFull = e.isFull; other.scatter = e.scatter; other.isInside = e.isInside;
     w.writer = other; w.within = [MutableArray array]; [w.within addObject:f.symbol]; w.room = [MutableArray array]; w.places = [MutableArray array];
     for (Buffer *b in f.buffers) { if ([Waiting isLeft:b.name]) { [w.room addObject:[@"store i64 0, ptr %" stringByAppendingString:b.name]]; [w.places addObject:b.name]; } }
     MutableArray<String *> *all = [MutableArray array]; [w all:lines into:all]; if (w.fails) { return @""; }
