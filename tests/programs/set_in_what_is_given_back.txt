@@ -48,7 +48,6 @@ asked
     n.next.next = n;
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == check 1 d.wyv
     [T last:n].k += 1;
 -- gives

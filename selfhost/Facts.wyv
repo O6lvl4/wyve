@@ -225,7 +225,7 @@
     MutableArray<String *> *left = [low mutableCopy];
     for (Code *c in all) {
         Code *new = c;
-        if (c.kind == IfCode) { new = [Code when:c.values[0]]; [Facts loosen:c.body below:left into:new.body]; [Facts loosen:c.otherwise below:left into:new.otherwise]; }
+        if (c.kind == IfCode) { new = [[Code when:c.values[0]] inPlaceOf:c]; [Facts loosen:c.body below:left into:new.body]; [Facts loosen:c.otherwise below:left into:new.otherwise]; }
         if (c.kind == SetCode && c.type == UInt64Number) {
             Val *v = c.values[0];
             if (v.kind == BinVal && v.op == Add) {
@@ -247,7 +247,7 @@
     if (c.kind == IfCode) {
         MutableSet<String *> *asked = [MutableSet set]; [Facts places:c.values[0] into:asked]; MutableArray<Behind *> *rest = [MutableArray array];
         for (Behind *p in u) { if ([asked containsObject:p.first]) { [Facts assume:p into:out]; } else { [rest addObject:p]; } }
-        Code *new = [Code when:c.values[0]]; [Facts tell:c.body from:0 places:places facts:rest into:new.body]; [Facts tell:c.otherwise from:0 places:places facts:rest into:new.otherwise];
+        Code *new = [[Code when:c.values[0]] inPlaceOf:c]; [Facts tell:c.body from:0 places:places facts:rest into:new.body]; [Facts tell:c.otherwise from:0 places:places facts:rest into:new.otherwise];
         [out addObject:new]; return;
     }
     MutableSet<String *> *own = [Facts needs:c places:places];
@@ -317,7 +317,7 @@
                 MutableArray<Code *> *quick = [Facts shorten:c.body counter:i end:h];
                 if (quick != nil) {
                     if (![Facts areStraight:all from:at + 1]) { return nil; }
-                    Code *less = [Code when:c.values[0]]; [less.body addObjectsFromArray:quick]; [less.otherwise addObjectsFromArray:c.otherwise];
+                    Code *less = [[Code when:c.values[0]] inPlaceOf:c]; [less.body addObjectsFromArray:quick]; [less.otherwise addObjectsFromArray:c.otherwise];
                     Code *new = [Code when:[Val compare:UInt64Number with:Less of:[Facts square:i] and:[Val var:UInt64Number name:h]]]; [new.body addObject:c]; [new.otherwise addObject:less];
                     [out addObject:new];
                     for (UInteger k = at + 1; k < all.count; k++) { [out addObject:all[k]]; }
@@ -401,7 +401,7 @@
             [out addObject:new]; [Facts tell:all after:at facts:now into:out];
         }
         else if (c.kind == IfCode) {
-            Code *new = [Code when:c.values[0]]; [new.body addObjectsFromArray:[Facts tellAll:c.body facts:now]]; [new.otherwise addObjectsFromArray:[Facts tellAll:c.otherwise facts:now]];
+            Code *new = [[Code when:c.values[0]] inPlaceOf:c]; [new.body addObjectsFromArray:[Facts tellAll:c.body facts:now]]; [new.otherwise addObjectsFromArray:[Facts tellAll:c.otherwise facts:now]];
             [out addObject:new];
         } else { [out addObject:c]; }
         MutableArray<Behind *> *then = [Facts known:now after:c]; [now removeAllObjects]; [now addObjectsFromArray:then];

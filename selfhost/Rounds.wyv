@@ -299,7 +299,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind == IfCode) { [out addObject:[Rounds when:c.values[0] then:[Rounds cheapAll:c.body] otherwise:[Rounds cheapAll:c.otherwise]]]; }
-        else if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Rounds cheap:c.values[0]]]]; }
+        else if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:[Rounds cheap:c.values[0]]] inPlaceOf:c]]; }
         else { [out addObject:c]; }
     }
     return out;
@@ -683,7 +683,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
         BOOL was = past[0];
         if (c.kind == SetCode) {
             Val *v = was ? c.values[0] : [Rounds there:c.values[0] at:i of:h]; if ([c.name isEqualToString:i]) { past[0] = YES; }
-            [out addObject:[Code set:c.type name:c.name to:v]];
+            [out addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]];
         } else if (c.kind == IfCode) {
             Val *q = was ? c.values[0] : [Rounds there:c.values[0] at:i of:h]; MutableArray<BOOL> *other = [MutableArray array]; [other addObject:was];
             MutableArray<Code *> *a = [Rounds thereIn:c.body at:i of:h past:past]; MutableArray<Code *> *b = [Rounds thereIn:c.otherwise at:i of:h past:other];

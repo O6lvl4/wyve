@@ -11,16 +11,20 @@
 @property (strong) Flat *program;
 /// For the names that are made
 @property UInteger count;
+/// Is the way one struct, and no array? Then `r.xs[i]` is an element of what it has. And what in it is a string, as `name` and `in.name`
+@property BOOL isOne;
+@property (strong) MutableArray<String *> *texts;
 + (Instead *)in:(Flat *)p;
 + (Expr *)longer:(Expr *)way by:(String *)more;
 - (Expr *)expression:(Expr *)e name:(String *)r way:(Expr *)way;
+- (Stmt *)throughOne:(Stmt *)s name:(String *)r way:(Expr *)way;
 /// `for (int x in r)`; nil for any other statement
 - (Stmt *)through:(Stmt *)s name:(String *)r way:(Expr *)way;
 - (Stmt *)statement:(Stmt *)s name:(String *)r way:(Expr *)way;
 - (void)write:(Array<Stmt *> *)body from:(UInteger)from name:(String *)r way:(Expr *)way out:(MutableArray<Stmt *> *)out;
 @end
 @implementation Instead
-+ (Instead *)in:(Flat *)p { Instead *n = [[Instead alloc] init]; n.program = p; return n; }
++ (Instead *)in:(Flat *)p { Instead *n = [[Instead alloc] init]; n.program = p; n.texts = [MutableArray array]; return n; }
 + (Expr *)longer:(Expr *)way by:(String *)more { return more.length == 0 ? way : [Ways field:[more substringFromIndex:1] of:way]; }
 - (Expr *)expression:(Expr *)e name:(String *)r way:(Expr *)way
 {
@@ -30,13 +34,42 @@
     if ((e.kind != VarExpr && e.kind != IndexExpr && e.kind != CallExpr) || ![Ways is:e.name in:r]) { return new; }
     String *more = [e.name substringFromIndex:r.length];
     if (e.kind == VarExpr) { return [Instead longer:way by:more]; }
+    if (e.kind == IndexExpr && self.isOne) { return [[Expr send:@"#character:" to:[Instead longer:way by:more]] with:new.parts[0]]; }
     if (e.kind == IndexExpr) { return [Instead longer:[[Expr send:@"#character:" to:way] with:new.parts[0]] by:more]; }
     Expr *sent = [Expr send:e.selector to:[Instead longer:way by:more]];
     for (Expr *p in new.parts) { [sent.parts addObject:p]; }
     return sent;
 }
+/// `for (int x in r.xs)` for an `r` that is one struct: what it goes through gets a name of its own first
+- (Stmt *)throughOne:(Stmt *)s name:(String *)r way:(Expr *)way
+{
+    if (s.kind != LoopStmt || ![s.name hasPrefix:@".each."] || s.body.count == 0 || s.exprs[0].kind != VarExpr) { return nil; }
+    String *end = s.exprs[0].name;
+    if (![end hasSuffix:@".#"]) { return nil; }
+    String *array = [end substringToIndex:end.length - 2]; String *start = [String stringWithFormat:@".each.%@.", array];
+    if (array.length <= r.length || ![Ways is:array in:r] || ![s.name hasPrefix:start]) { return nil; }
+    String *path = [array substringFromIndex:r.length]; Stmt *first = s.body[0]; String *type = first.type;
+    BOOL isText = [self.texts containsObject:[path substringFromIndex:1]];
+    if (first.kind == DeclareStmt) { type = [Numbers nameOf:first.number]; }
+    else if (first.kind != RecordStmt) { [self.program unsupported:[String stringWithFormat:@"going through `%@`, where `%@` is an element of an array: write that out", array, r] line:s.line]; return s; }
+    self.count += 1;
+    String *these = [String stringWithFormat:@"these$o%llu", (UInt64)self.count]; String *to = [String stringWithFormat:@".each.%@.%@", these, [s.name substringFromIndex:start.length]];
+    Stmt *loop = [Stmt make:LoopStmt name:to line:s.line]; loop.low = s.low; loop.sub = s.sub;
+    [loop.exprs addObject:[Ways variable:[these stringByAppendingString:@".#"]]];
+    Stmt *new = [Walk copy:first];
+    for (Expr *e in first.exprs) {
+        Expr *each = [Expr make:e.kind name:[e.name isEqualToString:array] ? these : e.name]; each.selector = e.selector; each.line = e.line;
+        for (Expr *p in e.parts) { [each.parts addObject:[p isName:s.name] ? [Ways variable:to] : p]; }
+        [new.exprs addObject:each];
+    }
+    [loop.body addObject:new]; [self write:s.body from:1 name:r way:way out:loop.body];
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:s.line];
+    [all.body addObject:[Stmt make:isText ? RecordStmt : PointerStmt type:isText ? @"Wyve$String" : type name:these of:[Instead longer:way by:path] line:s.line]]; [all.body addObject:loop];
+    return all;
+}
 - (Stmt *)through:(Stmt *)s name:(String *)r way:(Expr *)way
 {
+    if (self.isOne) { return [self throughOne:s name:r way:way]; }
     String *start = [String stringWithFormat:@".each.%@.", r];
     if (s.kind != LoopStmt || ![s.name hasPrefix:start] || s.body.count == 0) { return nil; }
     String *x = [s.name substringFromIndex:start.length]; Stmt *first = s.body[0]; String *type = @"";

@@ -34,11 +34,11 @@ typedef struct { int k; float f; } B;
 == run stops a4.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Log(@"%d", [a at:3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a4.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a8.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; UInteger i = 3; Log(@"%d", ps[0].xs[i]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a8.wyv:32: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a12.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [a twice]; Log(@"%d %d", a.xs[0], ps[0].xs[0]); return 0; }
 -- gives

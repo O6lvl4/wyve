@@ -7,6 +7,7 @@
 // gives back what it is called.
 
 #import "Telling.wyv"
+#import "Reasons.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Join.wyv"
@@ -191,6 +192,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property UInteger round;
 @property UInteger count;
 @property UInteger registers;
+/// The line of the statement that is written now, and whether it is only the last one that was known
+@property UInteger line;
+@property BOOL isNear;
 + (Emitted *)of:(Array<Fun *> *)all;
 /// Its text, or `@""` if there is something in it that is not written in Wyve yet
 - (String *)function:(Fun *)f;
@@ -439,7 +443,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 /// Is `a` a number that was just said to fit where it goes?
 - (BOOL)isHeld:(String *)a;
 /// Traps if `bad`, or goes on at a new label.
-- (void)guard:(String *)bad tag:(String *)tag;
+- (void)guard:(String *)bad tag:(String *)tag for:(Reason)why;
 /// The next instruction of this block, as a part of the names that it makes
 - (String *)tag;
 /// The next register
@@ -474,9 +478,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (UInteger i = many; i > 0 && i + 12 > many; i--) { if ([self.lines[i - 1] hasPrefix:start]) { return YES; } }
     return NO;
 }
-- (void)guard:(String *)bad tag:(String *)tag
+- (void)guard:(String *)bad tag:(String *)tag for:(Reason)why
 {
-    [self line:[String stringWithFormat:@"br i1 %@, label %%.trap, label %%.go%@", bad, tag]];
+    [self line:[String stringWithFormat:@"br i1 %@, label %%.trap, label %%.go%@%@", bad, tag, [Reasons note:self.line of:self.f.line isNear:self.isNear for:why]]];
     [self line:[String stringWithFormat:@".go%@:", tag]];
 }
 - (String *)tag { UInteger n = self.count; self.count += 1; return [String stringWithFormat:@"%zu.%zu", self.label, n]; }
@@ -508,7 +512,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // a struct in memory is an array of one, and its place is known to be there
     if (![n isEqualToString:@"#within"] && ![n isEqualToString:@"#alone"] && ![Spelled is:i below:p.second]) {
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
-        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag];
+        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag for:PlaceReason];
     }
     String *at = [self address:[Spelled stored:t] of:x from:p.first at:i];
     [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
@@ -522,12 +526,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (isProduct && (isZero || [a isEqualToString:@"0"])) { [self line:[String stringWithFormat:@"%@ = add %@ 0, 0", d, ty]]; return; }
     // of a subtraction without a sign, LLVM can only drop the test if it is a comparison
     if ([sign isEqualToString:@"u"] && [op isEqualToString:@"sub"]) {
-        [self line:[String stringWithFormat:@"%@ = icmp ult %@ %@, %@", bad, ty, a, b]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp ult %@ %@, %@", bad, ty, a, b]]; [self guard:bad tag:tag for:NumberReason];
         [self line:[String stringWithFormat:@"%@ = sub nuw %@ %@, %@", d, ty, a, b]];
         return;
     }
     [self line:[String stringWithFormat:@"%%.w%@ = call {%@, i1} @llvm.%@%@.with.overflow.%@(%@ %@, %@ %@)", tag, ty, sign, op, ty, ty, a, ty, b]];
-    [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 1", bad, ty, tag]]; [self guard:bad tag:tag];
+    [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 1", bad, ty, tag]]; [self guard:bad tag:tag for:NumberReason];
     [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 0", d, ty, tag]];
 }
 - (void)product:(String *)d of:(String *)a and:(String *)b
@@ -599,7 +603,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         Val *last = v.parts[0]; a = [self value:last.parts[0]]; [self noteOf:last]; String *k = [self result]; c = [self tag];
         [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]]; [self noteOf:v];
         String *left = [self result]; String *where = [self tag];
-        [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
+        [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where for:PlaceReason];
         [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
     }
     if (v.kind == ApartVal) { return [self apart:v]; }
@@ -663,11 +667,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (op == Add || op == Sub || op == Mul) { [self overflow:sign op:name type:ty to:d of:a and:b tag:tag]; return; }
     if (op == Div || op == Rem) {
         String *zero = [@"%.z" stringByAppendingString:tag];
-        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", zero, ty, b]]; [self guard:zero tag:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", zero, ty, b]]; [self guard:zero tag:tag for:ZeroReason];
         if ([Spelled isSigned:t]) {
             [self line:[String stringWithFormat:@"%%.m%@ = icmp eq %@ %@, %@", tag, ty, a, t == IntNumber ? @"-2147483648" : @"-9223372036854775808"]];
             [self line:[String stringWithFormat:@"%%.n%@ = icmp eq %@ %@, -1", tag, ty, b]];
-            [self line:[String stringWithFormat:@"%@ = and i1 %%.m%@, %%.n%@", bad, tag, tag]]; [self guard:bad tag:[tag stringByAppendingString:@"b"]];
+            [self line:[String stringWithFormat:@"%@ = and i1 %%.m%@, %%.n%@", bad, tag, tag]]; [self guard:bad tag:[tag stringByAppendingString:@"b"] for:NumberReason];
         }
         // it fits 32 bits: which way is the faster depends on the vectors, see `near_rem.ll`
         if (op == Rem && t != IntNumber && [self isHeld:a]) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_near_%@rem(i64 %@, i64 %@)", d, sign, a, b]]; return; }
@@ -676,7 +680,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     if (op == ShiftLeft || op == ShiftRight) {
         String *bits = [String stringWithFormat:@"%zu", 8 * [Spelled bytes:t]];
-        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag]; }
+        if (![Spelled is:b below:bits]) { [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %@", bad, ty, b, bits]]; [self guard:bad tag:tag for:SomeReason]; }
         name = op == ShiftLeft ? @"shl" : [Spelled isSigned:t] ? @"ashr" : @"lshr";
     }
     if (op == Unpack) { name = @"shr"; }
@@ -702,13 +706,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if ([f isEqualToString:@"__builtin_ctzll"]) {
         // C leaves open what it is of 0, and there is no such bit
         String *bad = [@"%.o" stringByAppendingString:tag];
-        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", bad, ty, a]]; [self guard:bad tag:tag for:SomeReason];
         [self line:[String stringWithFormat:@"%@ = call %@ @llvm.cttz.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
         return;
     }
     if ([f isEqualToString:@"abs"]) {
         String *bad = [@"%.o" stringByAppendingString:tag];
-        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, %@", bad, ty, a, [ty isEqualToString:@"i32"] ? @"-2147483648" : @"-9223372036854775808"]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, %@", bad, ty, a, [ty isEqualToString:@"i32"] ? @"-2147483648" : @"-9223372036854775808"]]; [self guard:bad tag:tag for:NumberReason];
         [self line:[String stringWithFormat:@"%@ = call %@ @llvm.abs.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
         return;
     }
@@ -734,7 +738,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         [self line:[String stringWithFormat:@"%%.lo%@ = fcmp %@ %@ %@, %@", tag, far ? @"oge" : @"ogt", from, v, low]];
         [self line:[String stringWithFormat:@"%%.hi%@ = fcmp olt %@ %@, %@", tag, from, v, high]];
         [self line:[String stringWithFormat:@"%%.in%@ = and i1 %%.lo%@, %%.hi%@", tag, tag, tag]];
-        [self line:[String stringWithFormat:@"%@ = xor i1 %%.in%@, true", bad, tag]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = xor i1 %%.in%@, true", bad, tag]]; [self guard:bad tag:tag for:NumberReason];
         [self line:[String stringWithFormat:@"%@ = %@ %@ %@ to %@", d, [Spelled isSigned:b] ? @"fptosi" : @"fptoui", from, v, to]];
         return;
     }
@@ -761,7 +765,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     } else {
         [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %@, 2147483647", bad, v]]; last = [String stringWithFormat:@"trunc i64 %@ to i32", v];
     }
-    [self guard:bad tag:tag]; [self line:[String stringWithFormat:@"%@ = %@", d, last]];
+    [self guard:bad tag:tag for:NumberReason]; [self line:[String stringWithFormat:@"%@ = %@", d, last]];
 }
 - (void)bitsFrom:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag
 {
@@ -770,7 +774,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (b == DoubleNumber) { [self line:[String stringWithFormat:@"%@ = bitcast i64 %@ to double", d, v]]; return; }
     if (b == FloatNumber) {
         String *bad = [@"%.o" stringByAppendingString:tag];
-        [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %@, 4294967295", bad, v]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %@, 4294967295", bad, v]]; [self guard:bad tag:tag for:NumberReason];
         [self line:[String stringWithFormat:@"%%.s%@ = trunc i64 %@ to i32", tag, v]];
         [self line:[String stringWithFormat:@"%@ = bitcast i32 %%.s%@ to float", d, tag]];
         return;
@@ -793,7 +797,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.e%@ = add i64 %@, 7", tag, i]];
     [self line:[String stringWithFormat:@"%%.f%@ = icmp uge i64 %@, %@", tag, i, p.second]];
     [self line:[String stringWithFormat:@"%%.h%@ = icmp uge i64 %%.e%@, %@", tag, tag, p.second]];
-    [self line:[String stringWithFormat:@"%@ = or i1 %%.f%@, %%.h%@", bad, tag, tag]]; [self guard:bad tag:tag];
+    [self line:[String stringWithFormat:@"%@ = or i1 %%.f%@, %%.h%@", bad, tag, tag]]; [self guard:bad tag:tag for:PlaceReason];
     String *at = [self address:@"i32" of:v.name from:p.first at:i]; [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
     if (h.length > 0) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight(ptr %%.p%@, i64 %@)", d, tag, h]]; }
     else { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight_taken(ptr %%.p%@)", d, tag]]; }
@@ -905,10 +909,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         }
         String *left = length;
         if (!known || [Spelled number:off] != 0) {
-            [self line:[String stringWithFormat:@"%%.f%@ = icmp ugt i64 %@, %@", tag, off, length]]; [self guard:[@"%.f" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"a"]];
+            [self line:[String stringWithFormat:@"%%.f%@ = icmp ugt i64 %@, %@", tag, off, length]]; [self guard:[@"%.f" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"a"] for:PlaceReason];
             left = [@"%.e" stringByAppendingString:tag]; [self line:[String stringWithFormat:@"%@ = sub i64 %@, %@", left, length, off]];
         }
-        [self line:[String stringWithFormat:@"%%.g%@ = icmp ugt i64 %@, %@", tag, n, left]]; [self guard:[@"%.g" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"b"]];
+        [self line:[String stringWithFormat:@"%%.g%@ = icmp ugt i64 %@, %@", tag, n, left]]; [self guard:[@"%.g" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"b"] for:PlaceReason];
     }
 }
 - (UInteger)part:(UInteger)j of:(Calling *)c
@@ -951,7 +955,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         NamePair p = [self fetch:a.name length:@"" tag:[String stringWithFormat:@"%zu.p%zu", l, j]];
         if (j < c.names.count && [c.names[j] hasPrefix:@".in."] && [self.steady of:[self.homes base:a.name]] == 0) {
             String *none = [String stringWithFormat:@"%%.pg%zu.%zu", l, j];
-            [self line:[String stringWithFormat:@"%@ = icmp eq ptr %@, null", none, p.first]]; [self guard:none tag:[String stringWithFormat:@"%zu.g%zu", l, j]];
+            [self line:[String stringWithFormat:@"%@ = icmp eq ptr %@, null", none, p.first]]; [self guard:none tag:[String stringWithFormat:@"%zu.g%zu", l, j] for:MemoryReason];
         }
         String *element = [self element:a.name];
         String *address = [self address:element of:a.name from:p.first at:given[j]]; [self line:[String stringWithFormat:@"%%.a%zu.%zu = %@", l, j, address]];
@@ -1117,6 +1121,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 }
 - (void)one:(Code *)c from:(UInteger)s to:(UInteger)e
 {
+    if (c.line != 0) { self.line = c.line; self.isNear = NO; } else { self.isNear = YES; }
     [self begin:s]; [self ask:c];
     switch (c.kind) {
         case SetCode: { String *v = [self value:c.values[0]]; [self note:@""]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
@@ -1156,7 +1161,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             // the fields of an array of structs come from one allocation, made for the first
             if (![self.homes isFirst:c.name]) { break; }
             String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
-            [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag];
+            [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag for:MemoryReason];
             [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:n and:[String stringWithFormat:@"%zu", [self elementBytes:c.name type:c.type]] tag:[tag stringByAppendingString:@"y"]];
             String *base = [self.homes base:c.name]; BOOL isEmpty = [Emitted startsEmpty:base in:self.f];
             [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc%@(i64 %%.y%@)%@", tag, isEmpty ? @"_raw" : @"", tag, [self kindOfPlace]]];
@@ -1168,7 +1173,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             [self noteRoom:c.name];
             String *tag = [self tag]; String *n = [Spelled length:c.limit]; String *m = [Spelled length:c.other]; String *bad = [@"%.o" stringByAppendingString:tag];
             [self line:[String stringWithFormat:@"%%.y%@ = add i64 %@, %@", tag, n, m]];
-            [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.y%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
+            [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.y%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag for:MemoryReason];
             [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc_raw(i64 %%.y%@)%@", tag, tag, [self kindOfPlace]]];
             [self line:[String stringWithFormat:@"%%.e%@ = getelementptr inbounds i8, ptr %%.d%@, i64 %@", tag, tag, n]];
             [self line:[String stringWithFormat:@"call void @llvm.memcpy.p0.p0.i64(ptr %%.d%@, ptr %%%@, i64 %@, i1 false)", tag, c.of, n]];
@@ -1187,7 +1192,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
             // small methods that put something into an array, or take it out, up to 2.7 times as long in a loop.)
             if ([c.of hasPrefix:@".room."] && !self.isInside && ![Bare isPrelude:self.f.interface] && !self.f.isHere) {
                 String *bad = [@"%.o" stringByAppendingString:tag];
-                [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %%.a%@, %%.b%@", bad, tag, tag]]; [self guard:bad tag:tag]; break;
+                [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %%.a%@, %%.b%@", bad, tag, tag]]; [self guard:bad tag:tag for:PlaceReason]; break;
             }
             [self line:[String stringWithFormat:@"%%.c%@ = icmp ule i64 %%.a%@, %%.b%@", tag, tag, tag]];
             [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
@@ -1205,12 +1210,12 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // the fields of a struct move together, with the first
     String *tag = [self tag]; String *base = [self.homes base:c.name]; UInt64 bytes = [self elementBytes:c.name type:c.type]; String *bad = [@"%.o" stringByAppendingString:tag];
     [self line:[String stringWithFormat:@"%%.n%@ = load i64, ptr %@", tag, [Spelled word:c.amount]]];
-    [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.n%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
+    [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.n%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag for:MemoryReason];
     [self line:[String stringWithFormat:@"%%.h%@ = load i64, ptr %%.len.%@", tag, base]];
-    [self line:[String stringWithFormat:@"%%.u%@ = icmp ugt i64 %%.h%@, %%.n%@", tag, tag, tag]]; [self guard:[@"%.u" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"u"]];
+    [self line:[String stringWithFormat:@"%%.u%@ = icmp ugt i64 %%.h%@, %%.n%@", tag, tag, tag]]; [self guard:[@"%.u" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"u"] for:MemoryReason];
     // null after its pool has closed
     [self line:[String stringWithFormat:@"%%.f%@ = load ptr, ptr %%.ptr.%@", tag, base]];
-    [self line:[String stringWithFormat:@"%%.w%@ = icmp eq ptr %%.f%@, null", tag, tag]]; [self guard:[@"%.w" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"w"]];
+    [self line:[String stringWithFormat:@"%%.w%@ = icmp eq ptr %%.f%@, null", tag, tag]]; [self guard:[@"%.w" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"w"] for:MemoryReason];
     [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:[@"%.n" stringByAppendingString:tag] and:[String stringWithFormat:@"%zu", bytes] tag:[tag stringByAppendingString:@"y"]];
     [self line:[String stringWithFormat:@"%%.g%@ = mul i64 %%.h%@, %zu", tag, tag, bytes]];
     [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)%@", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false", [self kindOfPlace]]];
@@ -1349,9 +1354,9 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     UInteger l = self.label; NamePair p = [self fetch:c.name length:c.limit tag:[String stringWithFormat:@"%zu.r", l]];
     [self line:[String stringWithFormat:@"%%.off%zu = load i64, ptr %@", l, [Spelled word:c.of]]];
     [self line:[String stringWithFormat:@"%%.n%zu = load i64, ptr %@", l, [Spelled word:c.amount]]];
-    [self line:[String stringWithFormat:@"%%.f%zu = icmp ugt i64 %%.off%zu, %@", l, l, p.second]]; [self guard:[String stringWithFormat:@"%%.f%zu", l] tag:[String stringWithFormat:@"%zu.ra", l]];
+    [self line:[String stringWithFormat:@"%%.f%zu = icmp ugt i64 %%.off%zu, %@", l, l, p.second]]; [self guard:[String stringWithFormat:@"%%.f%zu", l] tag:[String stringWithFormat:@"%zu.ra", l] for:PlaceReason];
     [self line:[String stringWithFormat:@"%%.e%zu = sub i64 %@, %%.off%zu", l, p.second, l]];
-    [self line:[String stringWithFormat:@"%%.g%zu = icmp ugt i64 %%.n%zu, %%.e%zu", l, l, l]]; [self guard:[String stringWithFormat:@"%%.g%zu", l] tag:[String stringWithFormat:@"%zu.rb", l]];
+    [self line:[String stringWithFormat:@"%%.g%zu = icmp ugt i64 %%.n%zu, %%.e%zu", l, l, l]]; [self guard:[String stringWithFormat:@"%%.g%zu", l] tag:[String stringWithFormat:@"%zu.rb", l] for:PlaceReason];
     [self frees]; String *element = [self element:c.name];
     String *at = [self address:element of:c.name from:p.first at:[String stringWithFormat:@"%%.off%zu", l]]; [self line:[String stringWithFormat:@"%%.at%zu = %@", l, at]];
     [self line:[String stringWithFormat:@"%%.r1%zu = insertvalue {ptr, i64} undef, ptr %%.at%zu, 0", l, l]];
@@ -1366,7 +1371,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         String *t = [String stringWithFormat:@"%zu.%zu", l, j]; String *base = [self.homes base:x.first];
         [self line:[String stringWithFormat:@"%%.hp%@ = load ptr, ptr %%.ptr.%@", t, base]];
         if ([self.steady of:base] == 0) {
-            [self line:[String stringWithFormat:@"%%.hg%@ = icmp eq ptr %%.hp%@, null", t, t]]; [self guard:[@"%.hg" stringByAppendingString:t] tag:[String stringWithFormat:@"%zu.h%zu", l, j]];
+            [self line:[String stringWithFormat:@"%%.hg%@ = icmp eq ptr %%.hp%@, null", t, t]]; [self guard:[@"%.hg" stringByAppendingString:t] tag:[String stringWithFormat:@"%zu.h%zu", l, j] for:MemoryReason];
         }
         [self line:[String stringWithFormat:@"%%.hn%@ = load i64, ptr %%.len.%@", t, base]];
         [self line:[String stringWithFormat:@"%%.hc%@ = load i64, ptr %@", t, [Spelled word:x.second]]];
@@ -1424,11 +1429,11 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     }
     if (self.f.isMarked) { [self line:[String stringWithFormat:@"; @%zu", self.f.line]]; [self noteRoom:b.name]; self.isQuiet = YES; }
     self.label = l; self.count = 0; self.registers = 0; String *n = [self value:b.count]; self.isQuiet = NO; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", size, n]];
-    [self line:[String stringWithFormat:@"%%.b%zu = icmp uge i64 %@, 4611686018427387904", l, size]]; [self guard:[String stringWithFormat:@"%%.b%zu", l] tag:[String stringWithFormat:@"b%zu", l]];
+    [self line:[String stringWithFormat:@"%%.b%zu = icmp uge i64 %@, 4611686018427387904", l, size]]; [self guard:[String stringWithFormat:@"%%.b%zu", l] tag:[String stringWithFormat:@"b%zu", l] for:MemoryReason];
     // one element more, so that an empty buffer still has an address
     [self line:[String stringWithFormat:@"%%.m%zu = add i64 %@, 1", l, size]];
     [self line:[String stringWithFormat:@"%@ = call ptr @calloc(i64 %%.m%zu, i64 %zu)", name, l, [self elementBytes:b.name type:b.type]]];
-    [self line:[String stringWithFormat:@"%%.e%zu = icmp eq ptr %@, null", l, name]]; [self guard:[String stringWithFormat:@"%%.e%zu", l] tag:[String stringWithFormat:@"e%zu", l]];
+    [self line:[String stringWithFormat:@"%%.e%zu = icmp eq ptr %@, null", l, name]]; [self guard:[String stringWithFormat:@"%%.e%zu", l] tag:[String stringWithFormat:@"e%zu", l] for:MemoryReason];
 }
 @end
 

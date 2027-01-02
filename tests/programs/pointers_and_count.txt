@@ -48,24 +48,24 @@ return 0; }
 == run stops a.wyv
     [P go:v count:7];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     [P go:v + 2 count:5];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     [P go:v + k count:1];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     [P put:v count:k + 1];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     Log(@"%d", [P two:v rows:2 by:4]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops a.wyv
     [v removeLastObject]; [P go:v count:6];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:15: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

@@ -34,7 +34,7 @@ typedef struct { int k; float f; } B;
 == run stops a9.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; UInteger i = 3; Log(@"%d", ps[0].xs[i]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a9.wyv:32: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a1.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; B b = {4, 1.0f}; Array<B> *l = @[b, b]; q.bs = l; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; B c = qs[0].bs[1]; MutableArray<B> *m = [MutableArray array]; [m addObject:qs[0].bs[0]]; m[0] = qs[0].bs[1]; Log(@"%d %d", c.k, m[0].k); return 0; }
 -- gives
@@ -42,7 +42,7 @@ int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [Mutabl
 == run stops a5.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; Log(@"%d", [a at:3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a5.wyv:23: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a13.wyv
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; [a twice]; Log(@"%d %d", a.xs[0], ps[0].xs[0]); return 0; }
 -- gives

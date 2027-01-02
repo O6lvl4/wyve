@@ -244,4 +244,4 @@ unsupported: @vectorize, @limit and @profile apply to kernels, and this uses mor
 int main(void) { Log(@"%d", [A f:20]); Log(@"%d", [A f:21]); return 0; }
 -- gives
 1162261467
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:6: the program was stopped: a number is too large or too small for where it goes

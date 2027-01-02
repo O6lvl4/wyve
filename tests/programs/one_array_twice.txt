@@ -1,0 +1,563 @@
+# A method that gets one array both to read and to change sees under each name what is done under the other, as in Objective-C (#1126)
+== run 0 a.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation P
+@end
+@interface N : Object
+@property int n;
+- (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
+- (int)both:(MutableArray<int> *)y;
+@end
+@implementation N
+- (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:self.n]; return (int)x.count * 100 + x.lastObject; }
+- (int)both:(MutableArray<int> *)y { return [self go:y into:y]; }
+@end
+@interface T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)deep:(Array<int> *)x into:(MutableArray<int> *)y n:(int)n;
++ (int)pass:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)walk:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)drop:(Array<int> *)x from:(MutableArray<int> *)y;
++ (int)order:(Array<int> *)x of:(MutableArray<int> *)y;
++ (int)block:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)three:(Array<int> *)x and:(Array<int> *)z into:(MutableArray<int> *)y;
++ (int)texts:(Array<String *> *)x into:(MutableArray<String *> *)y;
++ (int)keys:(Dictionary<String *, int> *)x into:(MutableDictionary<String *, int> *)y;
+@end
+@implementation T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count * 10 + x[0]; }
++ (int)deep:(Array<int> *)x into:(MutableArray<int> *)y n:(int)n { if (n == 0) { return (int)x.count; } [y addObject:n]; return [T deep:x into:y n:n - 1] + x.lastObject; }
++ (int)pass:(Array<int> *)x into:(MutableArray<int> *)y { int a = [T go:x into:y]; return a * 10 + (int)x.count; }
++ (int)walk:(Array<int> *)x into:(MutableArray<int> *)y { int s = 0; UInteger n = x.count; for (UInteger i = 0; i < n; i++) { [y addObject:x[i] * 2]; s += x[x.count - 1]; } return s; }
++ (int)drop:(Array<int> *)x from:(MutableArray<int> *)y { [y removeObjectAtIndex:0]; return (int)x.count * 10 + x[0]; }
++ (int)order:(Array<int> *)x of:(MutableArray<int> *)y { [y sortUsingComparator:^(int a, int b) { return a < b ? -1 : a > b ? 1 : 0; }]; return x[0] * 10 + x[1]; }
++ (int)block:(Array<int> *)x into:(MutableArray<int> *)y { void (^f)(int) = ^(int k) { [y addObject:k]; }; f(7); f(8); return (int)x.count * 10 + x.lastObject; }
++ (int)three:(Array<int> *)x and:(Array<int> *)z into:(MutableArray<int> *)y { [y addObject:4]; return (int)(x.count * 10 + z.count); }
++ (int)texts:(Array<String *> *)x into:(MutableArray<String *> *)y { [y addObject:@"bcd"]; int n = 0; for (String *s in x) { n += (int)s.length; } return n; }
++ (int)keys:(Dictionary<String *, int> *)x into:(MutableDictionary<String *, int> *)y { y[@"b"] = 6; return x[@"b"] * 10 + (int)x.count; }
+@end
+int main(void)
+{
+    MutableArray<int> *m = [MutableArray array]; [m addObject:3];
+    Log(@"%d %zu", [T go:m into:m], m.count); Log(@"%d %zu", [T deep:m into:m n:3], m.count); Log(@"%d %zu", [T pass:m into:m], m.count);
+    MutableArray<int> *w = [MutableArray array]; [w addObject:3]; [w addObject:1]; [w addObject:2];
+    Log(@"%d %zu", [T walk:w into:w], w.count); Log(@"%d %zu", [T drop:w from:w], w.count); Log(@"%d %d", [T order:w of:w], w[4]); Log(@"%d %zu", [T three:w and:w into:w], w.count);
+    N *o = [[N alloc] init]; o.n = 42; Log(@"%d %d %zu", [o go:w into:w], [o both:w], w.count);
+    MutableArray<String *> *s = [MutableArray array]; [s addObject:@"a"]; Log(@"%d %zu", [T texts:s into:s], s.count);
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; Log(@"%d %zu", [T keys:d into:d], d.count);
+    Array<int> *v = m; Log(@"%d", [T go:v into:m]);
+    Log(@"%d %zu", [T block:w into:w], w.count);
+    P p; [p.xs addObject:1]; Log(@"%d %zu", [T go:p.xs into:p.xs], p.xs.count);
+    return 0;
+}
+-- gives
+23 2
+8 5
+636 6
+12 6
+51 5
+12 6
+66 6
+742 842 8
+4 2
+62 2
+73
+108 10
+21 2
+== run 0 b.wyv
+int main(void)
+{
+MutableArray<int> *a = [MutableArray array]; Array<int> *b = a; void (^f)(int) = ^(int x) { [a addObject:x]; [a addObject:(int)b.count]; }; f(3); f(3); Log(@"%d %d %zu", a[1], a[3], b.count);
+    return 0;
+}
+-- gives
+1 3 4
+== run 0 c.wyv
+int main(void)
+{
+MutableArray<int> *a = [MutableArray array]; [a addObject:1]; Array<int> *b = a; void (^f)(void) = ^{ a[0] = 9; Log(@"%d", b[0]); }; f();
+    return 0;
+}
+-- gives
+9
+== run 0 d.wyv
+int main(void)
+{
+MutableArray<String *> *a = [MutableArray array]; [a addObject:@"x"]; Array<String *> *b = a; void (^f)(void) = ^{ [a addObject:@"y"]; Log(@"%zu %@", b.count, b.lastObject); }; f();
+    return 0;
+}
+-- gives
+2 y
+== run 0 e.wyv
+@interface B : Struct
+@property int k;
+@end
+@implementation B
+@end
+@interface P : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation P
+@end
+@interface T
++ (int)go:(Array<String *> *)x into:(MutableArray<String *> *)y;
+@end
+@implementation T
++ (int)go:(Array<String *> *)x into:(MutableArray<String *> *)y { [y addObject:@"b"]; return (int)x.count; }
+@end
+int main(void) { MutableArray<String *> *m = [MutableArray array]; [m addObject:@"a"]; Log(@"strings %d, 2 in Objective-C", [T go:m into:m]); return 0; }
+-- gives
+strings 2, 2 in Objective-C
+== run 0 f.wyv
+@interface B : Struct
+@property int k;
+@end
+@implementation B
+@end
+@interface P : Struct
+@property MutableArray<int> *xs;
+@end
+@implementation P
+@end
+@interface T
++ (int)go:(Array<B> *)x into:(MutableArray<B> *)y;
+@end
+@implementation T
++ (int)go:(Array<B> *)x into:(MutableArray<B> *)y { [y addObject:(B){.k = 2}]; return (int)x.count; }
+@end
+int main(void) { MutableArray<B> *m = [MutableArray array]; [m addObject:(B){.k = 1}]; Log(@"structs %d, 2", [T go:m into:m]); return 0; }
+-- gives
+structs 2, 2
+== run 0 apart_fields.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U all:p.xs to:p.ys];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+2 2 2 0
+== run 0 same_counted.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U counted:v to:v];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+2 0 4 0
+== run 0 same_field_counted.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U counted:p.xs to:p.xs];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+4 0 2 0
+== run 1 same_field.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U all:p.xs to:p.xs];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+error: `p.xs` is given to `all:to:` twice, which goes through it by `for (… in …)` and changes it meanwhile
+  --> @/same_field.wyv:22
+note: let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two
+== run 1 through.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U outer:v to:v];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+error: `v` is given to `outer:to:` twice, which goes through it by `for (… in …)` and changes it meanwhile
+  --> @/through.wyv:22
+note: let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two
+== run 0 with_room.wyv
+// one array under two names, and arrays that grow and shrink while loops go over them
+@interface Ball : Struct
+@property double place;
+@property int hits;
+@end
+@implementation Ball
+@end
+@interface Two
++ (int)add:(Array<int> *)xs to:(MutableArray<int> *)ys times:(int)n;
++ (int)drop:(MutableArray<int> *)xs and:(Array<int> *)ys;
++ (int)deep:(MutableArray<int> *)xs and:(MutableArray<int> *)ys level:(int)n;
++ (UInteger)least:(Array<int> *)xs and:(MutableArray<int> *)ys;
++ (int)balls:(MutableArray<Ball> *)a and:(Array<Ball> *)b seed:(int)s;
++ (int)past:(Array<int> *)xs and:(MutableArray<int> *)ys;
+@end
+@implementation Two
++ (int)add:(Array<int> *)xs to:(MutableArray<int> *)ys times:(int)n
+{
+    int s = 0;
+    for (int k = 0; k < n; k++) { [ys addObject:k]; if (k % 3 == 2) { [ys removeLastObject]; } for (UInteger i = 0; i < xs.count; i++) { s = (s * 3 + xs[i]) % 10007; } s = (s + (int)ys.count) % 10007; }
+    return s;
+}
++ (int)drop:(MutableArray<int> *)xs and:(Array<int> *)ys
+{
+    int s = 0;
+    while (xs.count > 0) { s = (s * 5 + xs[xs.count - 1] + (int)ys.count) % 10007; [xs removeLastObject]; if (ys.count % 7 == 3) { [xs addObject:s % 50]; [xs removeLastObject]; if (xs.count == 0) { break; } } }
+    return s;
+}
++ (int)deep:(MutableArray<int> *)xs and:(MutableArray<int> *)ys level:(int)n
+{
+    if (n == 0) { return (int)[Two least:xs and:ys]; }
+    for (int i = 0; i < n; i++) { [xs addObject:i * n % 17]; }
+    int s = [Two deep:ys and:xs level:n - 1]; [ys removeLastObject];
+    for (UInteger i = 1; i < xs.count; i++) { s = (s + xs[i - 1] * xs[i]) % 10007; }
+    return s;
+}
++ (UInteger)least:(Array<int> *)xs and:(MutableArray<int> *)ys
+{
+    UInteger at = 0;
+    for (UInteger i = 1; i < xs.count; i++) { if (xs[i] < xs[at]) { at = i; } }
+    for (UInteger round = 0; round < 3; round++) { [ys addObject:-(int)round]; for (UInteger i = 0; i < xs.count; i++) { if (xs[i] < xs[at]) { at = i; } } }
+    return at;
+}
++ (int)balls:(MutableArray<Ball> *)a and:(Array<Ball> *)b seed:(int)s
+{
+    for (int k = 0; k < 40; k++) {
+        if ((k * s) % 5 < 3) { [a addObject:(Ball){.place = (double)k, .hits = s}]; } else if (a.count > 2) { [a removeLastObject]; }
+        for (UInteger i = 1; i < a.count; i++) { a[i].place = a[i - 1].place + 1; a[i].hits = (a[i].hits + b[b.count - 1].hits) % 1009; }
+    }
+    int sum = 0; for (UInteger i = 0; i < b.count; i++) { sum = (sum * 7 + b[i].hits + (int)b[i].place) % 10007; } return sum;
+}
++ (int)past:(Array<int> *)xs and:(MutableArray<int> *)ys { [ys removeLastObject]; int s = 0; for (UInteger i = 0; i <= ys.count; i++) { s += xs[i]; } return s; }
+@end
+int main(int argc, const char *argv[])
+{
+    for (int k = 0; k < 9; k++) {
+        MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; for (int i = 0; i < k * k; i++) { [xs addObject:i]; [ys addObject:-i]; }
+        int a = [Two add:xs to:ys times:k * 5 + 3]; int b = [Two add:xs to:xs times:k * 5 + 3];
+        int c = [Two deep:xs and:ys level:k]; int d = (int)[Two least:xs and:xs];
+        int e = [Two drop:xs and:xs]; int f = [Two drop:ys and:xs];
+        MutableArray<Ball> *p = [MutableArray array]; MutableArray<Ball> *q = [MutableArray array]; for (int i = 0; i < 4; i++) { [p addObject:(Ball){.place = 1, .hits = i}]; [q addObject:(Ball){.place = 2, .hits = i}]; }
+        int g = [Two balls:p and:q seed:k]; int h = [Two balls:p and:p seed:k];
+        Log(@"%d %d %d %d %d %d %d %d", a, b, c, d, e, f, g, h);
+    }
+    if (argc > 1) { MutableArray<int> *z = [MutableArray array]; for (int i = 0; i < 9; i++) { [z addObject:i]; } Log(@"%d", [Two past:z and:z]); }
+    return 0;
+}
+-- gives
+5 111 0 4 2341 -1370 866 6060
+7819 2529 83 10 1931 1636 866 2790
+8242 10006 726 16 3743 -7540 866 9909
+1188 2284 3385 29 3136 2491 866 2055
+6059 6023 4511 38 5349 1767 866 337
+8689 5188 5238 56 76 1752 866 3974
+713 4740 7811 69 1063 2186 866 8364
+5685 5777 764 93 4483 6538 866 5476
+5600 2817 550 111 7799 9347 866 4532
+== run 3 property.wyv
+@interface B : Object
+@property int n;
+@end
+@implementation B
+@end
+@interface A : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ss;
+@property (strong) MutableDictionary<String *, int> *ds;
+@property (strong) MutableArray<B *> *bs;
+@property (strong) MutableSet<String *> *es;
+@end
+@implementation A
+- (instancetype)init { self.xs = [MutableArray array]; self.ss = [MutableArray array]; self.ds = [MutableDictionary dictionary]; self.bs = [MutableArray array]; self.es = [MutableSet set]; return self; }
+@end
+@interface T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y;
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y;
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y;
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y;
++ (int)go:(Array<int> *)x both:(Array<int> *)y;
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y;
+@end
+@implementation T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y { y[@"k"] = 1; return (int)x.count; }
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y { B *b = [[B alloc] init]; [y addObject:b]; return (int)x.count; }
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Array<int> *)x both:(Array<int> *)y { return (int)(x.count + y.count); }
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init];
+    Log(@"%d", [T go:a.xs into:a.xs]);
+    return 0;
+}
+-- gives
+unsupported: giving one array of an object to `go:into:` both to read and to change, as what is added would not be seen in the one that is read. Make a copy before, `Array<…> *before = [a.items copy];`, and give that to be read
+  --> @/property.wyv:37
+== run 3 property_strings.wyv
+@interface B : Object
+@property int n;
+@end
+@implementation B
+@end
+@interface A : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ss;
+@property (strong) MutableDictionary<String *, int> *ds;
+@property (strong) MutableArray<B *> *bs;
+@property (strong) MutableSet<String *> *es;
+@end
+@implementation A
+- (instancetype)init { self.xs = [MutableArray array]; self.ss = [MutableArray array]; self.ds = [MutableDictionary dictionary]; self.bs = [MutableArray array]; self.es = [MutableSet set]; return self; }
+@end
+@interface T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y;
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y;
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y;
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y;
++ (int)go:(Array<int> *)x both:(Array<int> *)y;
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y;
+@end
+@implementation T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y { y[@"k"] = 1; return (int)x.count; }
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y { B *b = [[B alloc] init]; [y addObject:b]; return (int)x.count; }
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Array<int> *)x both:(Array<int> *)y { return (int)(x.count + y.count); }
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init];
+    Log(@"%d", [T go:a.ss strings:a.ss]);
+    return 0;
+}
+-- gives
+unsupported: giving one array of an object to `go:strings:` both to read and to change, as what is added would not be seen in the one that is read. Make a copy before, `Array<…> *before = [a.items copy];`, and give that to be read
+  --> @/property_strings.wyv:37
+== run 3 property_in_a_block.wyv
+@interface B : Object
+@property int n;
+@end
+@implementation B
+@end
+@interface A : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ss;
+@property (strong) MutableDictionary<String *, int> *ds;
+@property (strong) MutableArray<B *> *bs;
+@property (strong) MutableSet<String *> *es;
+@end
+@implementation A
+- (instancetype)init { self.xs = [MutableArray array]; self.ss = [MutableArray array]; self.ds = [MutableDictionary dictionary]; self.bs = [MutableArray array]; self.es = [MutableSet set]; return self; }
+@end
+@interface T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y;
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y;
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y;
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y;
++ (int)go:(Array<int> *)x both:(Array<int> *)y;
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y;
+@end
+@implementation T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y { y[@"k"] = 1; return (int)x.count; }
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y { B *b = [[B alloc] init]; [y addObject:b]; return (int)x.count; }
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Array<int> *)x both:(Array<int> *)y { return (int)(x.count + y.count); }
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init];
+    void (^f)(void) = ^{ Log(@"%d", [T go:a.xs into:a.xs]); }; f();
+    return 0;
+}
+-- gives
+unsupported: giving one array of an object to `go:into:` both to read and to change, as what is added would not be seen in the one that is read. Make a copy before, `Array<…> *before = [a.items copy];`, and give that to be read
+  --> @/property_in_a_block.wyv:37
+== run 0 properties_apart.wyv
+@interface B : Object
+@property int n;
+@end
+@implementation B
+@end
+@interface A : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ss;
+@property (strong) MutableDictionary<String *, int> *ds;
+@property (strong) MutableArray<B *> *bs;
+@property (strong) MutableSet<String *> *es;
+@end
+@implementation A
+- (instancetype)init { self.xs = [MutableArray array]; self.ss = [MutableArray array]; self.ds = [MutableDictionary dictionary]; self.bs = [MutableArray array]; self.es = [MutableSet set]; return self; }
+@end
+@interface T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y;
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y;
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y;
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y;
++ (int)go:(Array<int> *)x both:(Array<int> *)y;
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y;
+@end
+@implementation T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y { y[@"k"] = 1; return (int)x.count; }
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y { B *b = [[B alloc] init]; [y addObject:b]; return (int)x.count; }
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Array<int> *)x both:(Array<int> *)y { return (int)(x.count + y.count); }
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init];
+    [a.xs addObject:1]; A *b = [[A alloc] init]; Log(@"%d %d %d", [T go:a.xs into:b.xs], [T go:b.ss strings:a.ss], [T go:b.xs into:a.xs]);
+    return 0;
+}
+-- gives
+1 0 1
+== run 0 property_copied.wyv
+@interface B : Object
+@property int n;
+@end
+@implementation B
+@end
+@interface A : Object
+@property (strong) MutableArray<int> *xs;
+@property (strong) MutableArray<String *> *ss;
+@property (strong) MutableDictionary<String *, int> *ds;
+@property (strong) MutableArray<B *> *bs;
+@property (strong) MutableSet<String *> *es;
+@end
+@implementation A
+- (instancetype)init { self.xs = [MutableArray array]; self.ss = [MutableArray array]; self.ds = [MutableDictionary dictionary]; self.bs = [MutableArray array]; self.es = [MutableSet set]; return self; }
+@end
+@interface T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y;
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y;
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y;
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y;
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y;
++ (int)go:(Array<int> *)x both:(Array<int> *)y;
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y;
+@end
+@implementation T
++ (int)go:(Array<int> *)x into:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
++ (int)go:(Array<String *> *)x strings:(MutableArray<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Dictionary<String *, int> *)x keys:(MutableDictionary<String *, int> *)y { y[@"k"] = 1; return (int)x.count; }
++ (int)go:(Array<B *> *)x objects:(MutableArray<B *> *)y { B *b = [[B alloc] init]; [y addObject:b]; return (int)x.count; }
++ (int)go:(Set<String *> *)x sets:(MutableSet<String *> *)y { [y addObject:@"k"]; return (int)x.count; }
++ (int)go:(Array<int> *)x both:(Array<int> *)y { return (int)(x.count + y.count); }
++ (int)go:(MutableArray<int> *)x two:(MutableArray<int> *)y { [y addObject:5]; return (int)x.count; }
+@end
+int main(void)
+{
+    A *a = [[A alloc] init];
+    [a.xs addObject:1]; Array<int> *before = [a.xs copy]; Log(@"%d %zu", [T go:before into:a.xs], a.xs.count); Log(@"%d %d %d", [T go:a.bs objects:a.bs], [T go:a.xs both:a.xs], [T go:a.xs two:a.xs]);
+    return 0;
+}
+-- gives
+1 2
+1 4 3

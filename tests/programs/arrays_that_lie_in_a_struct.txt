@@ -29,14 +29,14 @@ typedef struct { int a, b; } In;
 typedef struct { In i; int k; } Out;
 int main(void) { Four f = {0}; int i = 4; f.xs[i] = 1; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [Array set:at:]
 == run stops a.wyv
 typedef struct { int xs[4]; int k; } Four;
 typedef struct { int a, b; } In;
 typedef struct { In i; int k; } Out;
 int main(void) { Four f = {0}; int i = -1; Log(@"%d", f.xs[i]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:4: the program was stopped: a number is too large or too small for where it goes
 == run 1 a.wyv
 typedef struct { int xs[4]; int k; } Four;
 typedef struct { int a, b; } In;

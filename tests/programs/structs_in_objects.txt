@@ -166,7 +166,6 @@ error: `Pt` has no property `z`
 int main(void) { P *p; Log(@"%d", p.a.x); return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 @interface P : Object
 @property Pt a;
@@ -176,7 +175,6 @@ wyvec: the program was stopped by one of its run-time checks
 int main(void) { P *p; p.a = (Pt){.x = 1}; return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 0 a.wyv
 @interface P : Object
 @property Pt a; @property Tag t;
@@ -371,7 +369,7 @@ int main(void) { P *p = [P new]; p.d = [@"hello" dataUsingEncoding:UTF8StringEnc
 @end
 int main(void) { P *p = [P new]; p.d = [@"he" dataUsingEncoding:UTF8StringEncoding]; Log(@"%d", (int)p.d.bytes[2]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run 0 a.wyv
 @interface Q : Struct
 @property int k;

@@ -39,7 +39,7 @@ dot 10
 1008
 3414 0
 stops
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run 1 1.wyv
 + (int)go:(id<L>)l with:(V *)v { return l.two; }
 -- gives

@@ -197,6 +197,8 @@
     MutableString *out = [MutableString string]; BOOL isX86 = [Host isX86];
     // `-O3` also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of `-O2`
     [out appendString:quick ? @" -O1" : @" -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700"]; [out appendString:@" -Wno-override-module"];
+    // Apple's clang makes a function of its own of what is hardly ever done: with a reason for each stop that is tens of thousands of a few bytes, each with a name
+    if (isProgram && [Host isMac]) { [out appendString:@" -Xclang -fno-split-cold-code"]; }
     String *cpu = [Host setting:@"WYVE_CPU"];
     if (cpu.length > 0) { [out appendString:isX86 ? @" -march=" : @" -mcpu="]; [out appendString:[Shell quoted:cpu]]; }
     if (isX86) {
