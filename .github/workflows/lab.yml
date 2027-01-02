@@ -14,4 +14,4 @@ jobs:
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
           h=many; grep -q 7763 /proc/cpuinfo && h=under; [ $(uname -m) = aarch64 ] && h=pairs; sed -i '/^target triple/d; /^target datalayout/d' *.ll
-          for v in $h plain; do [ -f w-$v.ll ] || continue; clang -O3 -w -Wno-override-module w-$v.ll -o x -lm -lpthread; for w in 1 2; do ./x | sed "s/^row/$v/"; done; done
+          for v in $h plain; do [ -f w-$v.ll ] || continue; clang -O3 -w -Wno-override-module w-$v.ll start.c -o x -lm -lpthread; for w in 1 2; do ./x | sed "s/^row/$v/"; done; done
