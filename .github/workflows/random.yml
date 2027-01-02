@@ -65,10 +65,12 @@ jobs:
       - run: |
           seed=${SEED:-$((RUN * 1000 + PART * 500))}; mkdir wrong; export WYVEC=$PWD/bin/wyvec
           "$WYVEC" exe tests/scripts/again.wyv -o again; "$WYVEC" exe tests/scripts/steps.wyv -o steps; "$WYVEC" exe tests/scripts/watched.wyv -o watched
-          if [ "$WHAT" = rounds ]; then ./again 300 "$seed" 100000 "$PWD/wrong"; says="300 programs from seed $seed on, 100,000 rounds of each"
+          if [ "$WHAT" = rounds ]; then ./again 1000 "$seed" 100000 "$PWD/wrong"; says="1000 programs from seed $seed on, 100,000 rounds of each"
           else
+            # does the watch find what is put in for it?
+            "$WYVEC" exe tests/scripts/sessions.wyv -o sessions; ./sessions "$WYVEC" watched
             export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=16
-            ./steps "$WYVEC" 4 "$seed" all; ./again 60 "$seed" 100 "$PWD/wrong"; says="watched: 4 of each kind and 60 others from seed $seed on"
+            ./steps "$WYVEC" 12 "$seed" all; ./again 200 "$seed" 100 "$PWD/wrong"; says="watched: 12 of each kind and 200 others from seed $seed on"
           fi
           echo "$SYSTEM, $(git rev-parse --short HEAD): $says, $((SECONDS / 60)) minutes: nothing wrong" >> "$GITHUB_STEP_SUMMARY"
       - if: failure()
