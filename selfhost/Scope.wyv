@@ -42,8 +42,8 @@
 + (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
 + (Expr *)rename:(Expr *)e by:(String *(^)(String *))name;
 + (void)rename:(Array<Stmt *> *)body from:(UInteger)from by:(String *(^)(String *))name loops:(BOOL)loops out:(MutableArray<Stmt *> *)out;
-/// The arguments that no method of these changes, as `among:is:#1`: each one with that selector takes an array or a dictionary there that it only reads. `texts`: only arrays of strings
-+ (MutableArray<String *> *)readersIn:(Array<Named *> *)interfaces texts:(BOOL)texts;
+/// The arguments that none of these methods changes, as `among:is:#1`. It takes all that there are: each one with that selector takes an array or a dictionary there that it only reads. `texts`: only arrays of strings
++ (MutableArray<String *> *)readersIn:(Array<Sig *> *)all texts:(BOOL)texts;
 /// Does something get into the array `x` there?
 + (BOOL)grows:(String *)x in:(Array<Stmt *> *)body;
 /// The same, where some arguments are known to be read only: `readers` has them as `among:is:#1`
@@ -246,15 +246,13 @@
     }
 }
 /// Does it change how much is in `x`, or may it, by passing `x` on?
-+ (MutableArray<String *> *)readersIn:(Array<Named *> *)interfaces texts:(BOOL)texts
++ (MutableArray<String *> *)readersIn:(Array<Sig *> *)all texts:(BOOL)texts
 {
     MutableArray<String *> *found = [MutableArray array]; MutableArray<String *> *others = [MutableArray array]; MutableArray<String *> *out = [MutableArray array];
-    for (Named *n in interfaces) {
-        for (Sig *s in n.sigs) {
-            for (UInteger i = 0; i < s.params.count; i++) {
-                Param *p = s.params[i]; BOOL reads = texts ? [p.typeName isEqualToString:@"reading Wyve$String"] : p.isPointer && p.isConst; String *place = [String stringWithFormat:@"%@#%lu", s.selector, i];
-                if (reads) { [found addObject:place]; } else { [others addObject:place]; }
-            }
+    for (Sig *s in all) {
+        for (UInteger i = 0; i < s.params.count; i++) {
+            Param *p = s.params[i]; BOOL reads = texts ? [p.typeName isEqualToString:@"reading Wyve$String"] : p.isPointer && p.isConst; String *place = [String stringWithFormat:@"%@#%lu", s.selector, i];
+            if (reads) { [found addObject:place]; } else { [others addObject:place]; }
         }
     }
     for (String *place in found) { if (![others containsObject:place]) { [out addObject:place]; } }

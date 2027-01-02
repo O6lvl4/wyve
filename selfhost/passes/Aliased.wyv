@@ -101,7 +101,7 @@
 }
 + (void)run:(Flat *)p
 {
-    Array<String *> *readers = [Bodies readersIn:p.interfaces texts:NO];
+    Array<String *> *readers = [Bodies readersIn:[p signatures] texts:NO];
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
             MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] readers:readers out:made];

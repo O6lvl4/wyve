@@ -526,7 +526,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         if (k.kind == BlockKept) { continue; }
         BOOL onlyReads = k.kind == GrowingKept && ![Bodies grows:k.name in:body];
         if (k.kind == GrowingKept && !onlyReads && [k.of isEqualToString:@"Wyve$String"]) {
-            if (!self.readers) { self.readers = [Bodies readersIn:self.program.interfaces texts:YES]; }
+            if (!self.readers) { self.readers = [Bodies readersIn:[self.program signatures] texts:YES]; }
             onlyReads = ![Bodies grows:k.name in:body but:self.readers];
         }
         if (!onlyReads) { [brought.all addObject:k]; continue; }
