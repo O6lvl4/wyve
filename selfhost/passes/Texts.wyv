@@ -400,15 +400,6 @@
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
             FirstLook *known = first[looked]; looked += 1; MutableArray<Stmt *> *last = known.last; known.last = nil; known.body = nil;
-            // one whose body is not here is declared as the others are
-            BOOL isKept = NO; if (isRead) { isKept = ![p.told asks:[Target of:n.name sig:m.sig].key]; }
-            if (isKept) {
-                @autoreleasepool {
-                    Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Method *new = [Method with:[[Stored in:p shapes:shapes sigs:sigs grown:grown own:own] signature]]; new.body = m.body; [bodies addObject:new];
-                }
-                if (p.mistakes.count > 0) { return; }
-                continue;
-            }
             if (![touched method:m of:n.name]) { Method *same = [Method with:m.sig]; same.body = m.body; [bodies addObject:same]; continue; }
             @autoreleasepool {
                 Target *own = [Target of:n.name sig:[Texts boxed:m.sig of:n.name shapes:shapes grown:grown]]; Stored *t = [Stored in:p shapes:shapes sigs:sigs grown:grown own:own];
