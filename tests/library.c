@@ -588,9 +588,9 @@ int main(int argc, char **argv) {
     if (argc > 1) printf("%s0x%016llX,", f ? " " : "", (unsigned long long)h); else IS(h == same[s][f], "%s%s is not what it is elsewhere: 0x%016llX", names[f], s ? "f" : "", (unsigned long long)h);
   }
   // the ends of what there is
-  double inf = INFINITY; double e[] = {0, 1, 2, 3, 0.5, 1e-310, 1e300, 0x1p53, 0x1p53 + 2, 9007199254740991.0, 1e80, 745.2, 1024, inf};
-  for (int i = 0; i < 28; i++) for (int j = 0; j < 28; j++) {
-    double x = i < 14 ? e[i] : -e[i - 14], y = j < 14 ? e[j] : -e[j - 14], p = Library_pow_to_(x, y), q = pow(x, y);
+  double inf = INFINITY; double e[] = {0, 1, 2, 3, 0.5, 1e-310, 1e300, 0x1p53, 0x1p53 + 2, 9007199254740991.0, 1e80, 745.2, 1024, 0x1.fffffffffffffp1023, inf};
+  for (int i = 0; i < 30; i++) for (int j = 0; j < 30; j++) {
+    double x = i < 15 ? e[i] : -e[i - 15], y = j < 15 ? e[j] : -e[j - 15], p = Library_pow_to_(x, y), q = pow(x, y);
     IS(isinf(q) || q == 0 || q != q || q == 1 ? bits(p) == bits(q) : fabs(p - q) <= fabs(q) * 0x1p-51 + 5e-324, "pow(%a, %a) = %a, not %a", x, y, p, q);
     p = Library_atan2_x_(x, y); q = atan2(x, y);
     IS(q == 0 ? bits(p) == bits(q) : fabs(p - q) <= fabs(q) * 0x1p-51 + 5e-324, "atan2(%a, %a) = %a, not %a", x, y, p, q);

@@ -99,4 +99,4 @@ ok: 0 kernel(s), contracts verified; 15 function(s), checked as they run
 == check 0 a.wyv
 int main(void) { double d = exp(1.0); Log(@"%.4f %.3f", d, pow(2, 0.5)); return 0; }
 -- gives
-ok: 0 kernel(s), contracts verified; 21 function(s), checked as they run
+ok: 0 kernel(s), contracts verified; 19 function(s), checked as they run
