@@ -24,19 +24,19 @@
 12345 1
 24 1
 4 1
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops 3.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs removeLastObject]; [xs removeLastObject]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops 1.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; Log(@"%d", xs[1].key); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops 2.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; int i = -1; Log(@"%d", xs[i].key); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+2.wyv:11: the program was stopped: a number is too large or too small for where it goes
 == run 1 6.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs addObject:[[M alloc] init]]; return 0; }
 -- gives
@@ -95,12 +95,10 @@ int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [Mu
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; [xs addObject:nil]; return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops 5.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; MutableArray<N *> *none; Log(@"%d", (int)none.count); return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 0 16.wyv
 int main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; n.kids = xs; n.kids[0].key += 2; Log(@"%d", n.key); n.kids = nil; return 0; }
 -- gives

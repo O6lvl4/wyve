@@ -24,13 +24,13 @@ int main(void)
 -- gives
 14 -2 30202
 2147483647
-wyvec: the program was stopped by one of its run-time checks
+a.wyv: the program was stopped: a number is too large or too small for where it goes, near line 7
 == run quick stops a.wyv
 }
 -- gives
 14 -2 30202
 2147483647
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == build 0 a.wyv
 }
 -- gives

@@ -133,9 +133,9 @@
         if (c.kind == SetCode) {
             Val *v = c.values[0]; BOOL climbs = NO;
             if (c.type == UInt64Number && v.kind == BinVal && v.type == UInt64Number && v.op == Add) { for (Climber *x in self.climbers) { if ([x.name isEqualToString:c.name]) { climbs = YES; } } }
-            [out addObject:[Code set:c.type name:c.name to:climbs ? [Val make:WrapAdd of:v.parts[0] and:v.parts[1]] : [self value:v]]];
+            [out addObject:[[Code set:c.type name:c.name to:climbs ? [Val make:WrapAdd of:v.parts[0] and:v.parts[1]] : [self value:v]] inPlaceOf:c]];
         } else if (c.kind == StoreCode) {
-            There *t = [self there:c.name length:c.limit at:c.values[0]]; Val *v = [self value:c.values[1]]; [out addObject:[Code store:c.type into:c.name length:t.isKnown ? @"#within" : c.limit at:t.at value:v]];
+            There *t = [self there:c.name length:c.limit at:c.values[0]]; Val *v = [self value:c.values[1]]; [out addObject:[[Code store:c.type into:c.name length:t.isKnown ? @"#within" : c.limit at:t.at value:v] inPlaceOf:c]];
         } else if (c.kind == IfCode) {
             Val *v = [self value:c.values[0]]; MutableArray<Code *> *then = [self body:c.body]; MutableArray<Code *> *or = [self body:c.otherwise]; [out addObject:[Swept when:v then:then otherwise:or]];
         }

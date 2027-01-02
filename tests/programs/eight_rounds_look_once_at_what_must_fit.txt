@@ -142,7 +142,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+aabovep.wyv:15: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops abelowp.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -187,7 +187,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+abelowp.wyv:15: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops babovep.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -232,7 +232,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+babovep.wyv:21: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops bbelowp.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -277,7 +277,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+bbelowp.wyv:21: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops cabovep.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -322,7 +322,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+cabovep.wyv:27: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops cbelowp.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -367,7 +367,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+cbelowp.wyv:27: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops dabovep.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -412,7 +412,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+dabovep.wyv:33: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops dbelowp.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -457,7 +457,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+dbelowp.wyv:33: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= 0 fitss.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -601,7 +601,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+aaboves.wyv:15: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops abelows.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -646,7 +646,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+abelows.wyv:15: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops baboves.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -691,7 +691,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+baboves.wyv:21: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops bbelows.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -736,7 +736,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+bbelows.wyv:21: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops caboves.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -781,7 +781,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+caboves.wyv:27: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops cbelows.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -826,7 +826,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+cbelows.wyv:27: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops daboves.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -871,7 +871,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+daboves.wyv:33: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_ASK=small WYVE_CACHE= stops dbelows.wyv
 @interface O
 @vectorize(require, width: 8)
@@ -916,4 +916,4 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+dbelows.wyv:33: the program was stopped: this divides by 0, or a number is too large or too small for where it goes

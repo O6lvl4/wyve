@@ -373,12 +373,11 @@ error: `v` is an `Array`, which does not change, and `hit` may write through `se
 == run stops a.wyv
     int i = -1; [t.balls[i] hit];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:74: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
     Team *u = nil; [u.balls[0] hit]; Log(@"after");
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 0 a.wyv
     MutableDictionary<Team *> *d = [MutableDictionary dictionary]; d[@"a"] = t; [d[@"a"].balls[0] hit]; [[d objectForKey:@"a"].balls[0] hit]; Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives
@@ -412,11 +411,11 @@ wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
     [t.balls[3] hit];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops a.wyv
     t.balls = [MutableArray array]; [t.balls.lastObject hit];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:74: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
     Team *u = [[Team alloc] init]; u.balls = [t.balls mutableCopy]; [u.balls[0] hit]; Log(@"%d", u.balls[0].hits); Log(@"%d %d %d", t.balls[0].hits, t.balls[1].hits, t.balls[2].hits);
 -- gives

@@ -12,7 +12,7 @@ out
 == run stops e.wyv
 int main(void) { Array<String *> *n = @[@"abc"]; Byte b = n[0][3]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [String characterAtIndex:]
 == run 1 e.wyv
 int main(void) { Array<String *> *n = @[@"abc"]; n[0][1] = 97; return 0; }
 -- gives
@@ -35,4 +35,4 @@ error: expected `;`, found `,`
 == run stops e.wyv
 int main(void) { int i = -1; int xs[2]; xs[i] += abs(-3) + [@"4" intValue]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+e.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

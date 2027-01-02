@@ -7,7 +7,7 @@
 0 29 46 0
 39 -1 20
 0 0 1558
-wyvec: the program was stopped by one of its run-time checks
+@/seeking.wyv: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes, near line 30
 == build 0 tests/seeking.wyv
 -- gives
 8 .found = alloca

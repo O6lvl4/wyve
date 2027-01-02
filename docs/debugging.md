@@ -1,5 +1,21 @@
 # Debugging
 
+## Why it was stopped
+
+A program made by `wyvec exe` or `wyvec run` says it by itself when a check stops it, without `--debug`:
+
+```
+balls.wyv:14: the program was stopped: there is nothing at this place of the array or string
+```
+
+The line is where the statement begins: [more about it](language.md#when-a-check-stops-the-program). What it cannot say:
+
+- In a method of the language, such as `substringFromIndex:`, it names that method, and not the line of yours that called it. A debugger shows that.
+- Where two checks on one line ask different things, it gives both reasons. One for each would make short loops a third slower.
+- On a thread of a parallel loop it does not see that the stack is used up. The program ends there with a memory fault.
+
+## With a debugger
+
 ```console
 $ wyvec exe ball.wyv --debug -o ball
 $ lldb ball
