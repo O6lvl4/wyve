@@ -1,0 +1,23 @@
+typedef struct { int f0; int f1; int f2; int f3; int f4; int f5; int f6; int f7; int f8; int f9; int f10; int f11; int f12; int f13; int f14; int f15; } Row;
+@interface S
++ (int)step:(int)x into:(MutableArray<Row> *)all;
+@end
+@implementation S
++ (int)step:(int)x into:(MutableArray<Row> *)all
+{
+    int t = x;
+    for (int i = 0; i < 4; i++) {
+        t = (t * 31 + 7) % 100003;
+        if (t % 1024 == 5) { String *s = [String stringWithFormat:@"%d,%d", i, t]; [all addObject:(Row){.f0 = (int)s.length, .f15 = i}]; t += 1; }
+        if (t % 3 == 0) { return t; }
+    }
+    return t;
+}
+@end
+int main(void)
+{
+    MutableArray<Row> *all = [MutableArray array]; int t = 1;
+    for (int i = 0; i < 4000000; i++) { t = [S step:t ^ (i & 1023) into:all]; }
+    Log(@"%d %zu", t, all.count);
+    return 0;
+}

@@ -8,14 +8,21 @@ jobs:
   lab:
     strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3]}}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env: {GH_TOKEN: '${{ github.token }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: {repository: wyve-lang/wjq, path: wjq, ref: sort-by-first-bytes}
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=x86; [ $(uname -m) = aarch64 ] && k=arm
-          gunzip $k-*.gz; sed -i '/^target triple/d; /^target datalayout/d' $k-*.ll; a=
-          for f in $k-*.ll; do v=${f#$k-}; v=${v%.ll}; clang -O3 -w -Wno-override-module $f start.c -o out-$v -lm -lpthread || exit 1; echo "row size $v $(size out-$v | tail -1)"; a="$a $v=out-$v"; done
-          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 5 $a | sed 's/^/row /'
+          k=x86_64; [ $(uname -m) = aarch64 ] && k=arm64
+          mkdir -p rel && gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D rel; (cd rel; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz); W=$(realpath "$(find rel -type f -name wyvec | head -1)")
+          git clone -q --filter=blob:none https://github.com/wyve-lang/wyve src; mkdir -p out comp
+          build() { git -C src checkout -qf "$2"; [ -z "$3" ] || sed -i "s/mostMoved { return [0-9]*; }/mostMoved { return $3; }/" src/selfhost/Looping.wyv; (cd src && WYVE_SOURCES= "$W" run selfhost/scripts/build.wyv --release -- "$W" "$OLDPWD/comp/$1") > log 2>&1 || { tail -20 log; exit 1; }; WYVE_CACHE= comp/$1 exe wjq/wjq.wyv --static -o out/$1 || exit 1; echo "row size $1 $(size out/$1 | tail -1)"; }
+          WYVE_CACHE= "$W" exe wjq/wjq.wyv --static -o out/v094; echo "row size v094 $(size out/v094 | tail -1)"
+          build dev origin/develop; build way 82d86acd; build few origin/few-to-move
+          for n in 8 48 1000; do build n$n origin/few-to-move $n; done
+          for m in 0 1000; do [ $m = 0 ] && build n0 origin/few-to-move 0; for f in *.wyv; do WYVE_CACHE= comp/n$m exe $f -o loop-n$m-${f%.wyv}; done; done
+          python3 loops.py | sed 's/^/row /'
+          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 5 $(for v in v094 dev way few n8 n48 n1000; do echo "$v=out/$v"; done) | sed 's/^/row /'

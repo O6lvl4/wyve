@@ -1,0 +1,12 @@
+typedef struct { int f0; int f1; int f2; int f3; } Row;
+int main(void)
+{
+    int n = 400000; MutableArray<Row> *all = [MutableArray array]; int t = 0;
+    for (int i = 0; i < n; i++) {
+        String *s = [String stringWithFormat:@"%d,%d", i, t];
+        if (i % 64 == 0) { [all addObject:(Row){.f0 = (int)s.length, .f3 = i}]; }
+        t = (t + (int)s.length * 7 + s[s.length - 1]) % 1000;
+    }
+    Log(@"%d %zu", t, all.count);
+    return 0;
+}
