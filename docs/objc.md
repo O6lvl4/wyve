@@ -39,6 +39,8 @@ The same lines build in both languages, and give another result.
 | `[s hasPrefix:@""]` | `NO` | `YES` |
 | `[xs removeObjectsInArray:ys]` with two or more in `ys`, of a type with its own `isEqual:` and no `hash` | takes out only the same objects, as it looks by the `hash` first | takes out those that are equal. There is no `hash` |
 | An `isEqual:` that changes the array in which `containsObject:`, `removeObject:` and the like are looking | may end with an exception | goes on with what is there then |
+| One array given to a method twice, which goes through it by `for (x in a)` and adds to it by the other name | ends with an exception, "was mutated while being enumerated" | is refused, at the line of the call |
+| One array of an object given to a method both to read and to change, `[T go:a.items into:a.items]` | what is added is seen by both names | is refused for numbers, strings and structs. Where `a` and `b` are one object, `[T go:a.items into:b.items]` is taken, and what is added is not seen in the first |
 
 ### Arrays are copied
 
@@ -103,6 +105,8 @@ Most errors say what to write.
 | Not in Wyve | Instead, and why |
 |---|---|
 | One kind of class | Two kinds. `@interface Node : Object` is an object behind a pointer, `Node *n`, as in Objective-C. `@interface Ball : Struct` is a value, `Ball b`, also from `[[Ball alloc] init]`: it is not retained, released or shared, so it costs nothing. See [Objects](language.md#objects) |
+| An element of an array is always the object itself | For an array of structs the `*` says which: `Ball *b = balls[i];` is the element, and `b.speed = 5;` changes it, as in Objective-C. `Ball b = balls[i];` is a copy. The same in `for (Ball *b in balls)`. The array may not change while `b` is in use. See [An element itself, or a copy](language.md#an-element-itself-or-a-copy) |
+| `[balls addObject:ball]` puts in the same object | For a struct it puts in a copy: what is done to `ball` afterwards does not reach the array |
 | Inheritance | Protocols and categories. Which method a call runs is known when compiling, or is one of a few |
 | `nil` or `isKindOfClass:` for anything but an `Object` | Any other name always leads to something, and its type is known |
 | `id` without a protocol | `id<Player>`. As a parameter it can be a struct too, without a `*`; elsewhere it is an object |
@@ -154,6 +158,7 @@ Most errors say what to write.
 **Elsewhere**
 
 - Objects in a struct.
+- `Ball *b` for a struct that is not an element of an array in a variable: in an array of a property, from `[[Ball alloc] init]`, or as an argument.
 - An array, a dictionary or a `__block` variable from outside in a block that is kept in a property, arrays of blocks, and a block as a property of a struct.
 - A `static` variable that changes, so also `+ (instancetype)shared` with one object for all. Make it in `main` and pass it on.
 - Sorting an array of objects, or searching it with a block.

@@ -80,7 +80,7 @@
 {
     MutableArray<Expr *> *parts = [MutableArray array];
     for (Expr *p in e.parts) { Expr *made = [self plain:p]; [parts addObject:made]; }
-    Expr *new = [Ways rebuilt:e parts:parts];
+    Expr *new = [Ways copied:e parts:parts];
     if (e.kind == IndexExpr && [e.name containsString:@"."]) { new.name = [self through:e.name]; }
     if (e.kind == SendExpr && [e.selector hasPrefix:@"."] && parts.count == 1) { new.selector = [self through:e.selector]; }
     return new;

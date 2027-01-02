@@ -76,7 +76,7 @@
     if (![m.b isEqualToString:k.b]) { [self.program wrong:[String stringWithFormat:@"what `%@` returns is a `%@`, and not a `%@`", m.a, m.b, k.b] line:line]; return e; }
     for (Expr *p in e.parts) { [self noCalls:p line:line]; }
     // the call puts what there is into `x`
-    Expr *new = [Ways rebuilt:e parts:e.parts];
+    Expr *new = [Ways copied:e parts:e.parts];
     if (e.parts.count == 0) { new = [Expr call:e.name selector:e.selector]; }
     new.selector = [e.selector stringByAppendingString:@"__into:"]; [new.parts addObject:[Ways variable:x]];
     return new;

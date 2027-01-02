@@ -77,7 +77,7 @@ int main(void)
     Log(@"%zu %zu %d %d", [T find:@"two" in:b.own from:0], [T find:@"five" in:b.own from:0], [b uses:@"three"], [b uses:@"thre"]);
     Log(@"%@ %d %d %d", [T longest:b.all], [T twice:b.all of:@"one"], [T twice:b.all of:@"1"], [T pairs:b.all]);
     Log(@"%@", [b joined:b.own with:@"/"]);
-    Log(@"%d %zu", [T move:b.all to:b.all], b.all.count);
+    Log(@"%d %zu", [T move:[b.all copy] to:b.all], b.all.count);
     MutableArray<Tok> *flat = [MutableArray array]; Log(@"%d %zu", [T move:b.all to:flat], flat.count);
     Array<Tok> *same = [T same:b.all]; Log(@"%zu %@", same.count, same[1].text);
     int k = 3; Log(@"%d %d", [T sum:b.all by:^(int x) { return x * k; }], [T pooled:b.all]);

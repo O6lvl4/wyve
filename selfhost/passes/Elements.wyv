@@ -291,7 +291,7 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
     if (e.kind != IndexExpr) { return e; }
     for (String *f in @[@".firstObject", @".lastObject"]) {
         if (![e.name hasSuffix:f]) { continue; }
-        Expr *inner = [Ways rebuilt:e parts:e.parts]; inner.name = [Elements without:f in:e.name];
+        Expr *inner = [Ways copied:e parts:e.parts]; inner.name = [Elements without:f in:e.name];
         if ([self arrayIn:inner].length == 0) { continue; }
         return [Elements at:inner index:[f isEqualToString:@".firstObject"] ? [Elements number:0] : [Elements last:[Elements many:inner]]];
     }

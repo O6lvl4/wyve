@@ -173,9 +173,9 @@
 {
     Building *b = [[Building alloc] init]; if (![Building link:o into:b]) { return b; }
     Linked *l = b.linked; Flat *p = o.program;
-    [Unused leaveOut:l]; l.givesBack = YES; [Alone run:l]; [Threads run:l program:p];
+    [Unused leaveOut:l]; l.givesBack = YES; @autoreleasepool { [Alone run:l]; } [Threads run:l program:p];
     if ([o failed]) { return b; }
-    Proved *last = [[Proved alloc] init]; last.program = l; [last run:p];
+    @autoreleasepool { Proved *last = [[Proved alloc] init]; last.program = l; [last run:p]; }
     if ([o failed]) { return b; }
     [b gather:o]; return b;
 }
@@ -274,6 +274,6 @@
     BOOL hasMain = NO; for (Emittable *d in self.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { hasMain = YES; } }
     Cutting *c = [Cutting of:self.all]; Pieces *p = [[Pieces alloc] init]; p.all = [MutableArray array]; p.why = @""; p.file = file; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:p.all]; self.why = @"";
     Assembled *a = [Assembled of:self.all sources:sources]; a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
-    p.assembled = a; return p;
+    p.assembled = a; a.sections = p.all; return p;
 }
 @end

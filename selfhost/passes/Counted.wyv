@@ -107,7 +107,7 @@
     if (e.kind == BlockExpr || e.parts.count == 0) { return e; }
     MutableArray<Expr *> *parts = [MutableArray array];
     for (Expr *p in e.parts) { Expr *new = [self mapped:p values:values arrays:arrays]; [parts addObject:new]; }
-    Expr *new = [Ways rebuilt:e parts:parts];
+    Expr *new = [Ways copied:e parts:parts];
     if (e.kind == IndexExpr) { new.name = [self array:e.name values:values arrays:arrays]; }
     if (e.kind == SendExpr && parts.count == 1 && [e.selector hasPrefix:@"."]) {
         String *type = [self given:parts[0]];

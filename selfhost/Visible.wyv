@@ -108,6 +108,8 @@
 /// Each of these has the index and 1, or 0
 - (UInteger)local:(String *)x;
 - (UInteger)array:(String *)x;
+/// For `z.bytes`, the string `z` if it is a variable. The bytes of a parameter are an array by that name.
+- (Stretch *)stringWithBytes:(String *)x;
 /// `NoNumber` if there is no such variable
 - (Number)typeOfLocal:(String *)x;
 /// The name of the length that `x` is checked against, or `@""`
@@ -235,6 +237,7 @@
     [self.fixed addObject:x];
 }
 - (UInteger)local:(String *)x { for (UInteger i = self.locals.count; i > 0; i--) { if ([self.locals[i - 1].name isEqualToString:x]) { return i; } } return 0; }
+- (Stretch *)stringWithBytes:(String *)x { return [x hasSuffix:@".bytes"] && [self array:x] == 0 ? [self string:[x substringToIndex:x.length - 6]] : nil; }
 - (UInteger)array:(String *)x { for (UInteger i = self.arrays.count; i > 0; i--) { if ([self.arrays[i - 1].name isEqualToString:x]) { return i; } } return 0; }
 - (Number)typeOfLocal:(String *)x { UInteger k = [self local:x]; return k > 0 ? self.locals[k - 1].type : NoNumber; }
 - (UInt64)sizeOf:(String *)x

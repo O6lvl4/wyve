@@ -47,7 +47,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values]; MutableArray<String *> *set = [MutableArray array]; MutableArray<Code *> *stores = [MutableArray array];
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values]; MutableArray<String *> *set = [MutableArray array]; MutableArray<Code *> *stores = [MutableArray array];
         BOOL isPlain = c.kind == WhileCode && [Narrowed isOfBytes:c.body set:set stores:stores];
         MutableArray<String *> *first = [MutableArray array];
         if (isPlain && stores.count > 0) { Learnt *none = [[Learnt alloc] init]; [new.body addObjectsFromArray:[Narrowed marked:c.body set:set known:none inBranch:NO first:first]]; } else { [new.body addObjectsFromArray:[Narrowed of:c.body]]; }
@@ -61,7 +61,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.limit;
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; new.limit = c.limit;
         for (Val *v in c.values) { [new.values addObject:[Narrowed value:v set:set known:known first:first]]; }
         if (c.kind == IfCode) { [new.body addObjectsFromArray:[Narrowed marked:c.body set:set known:known inBranch:YES first:first]]; [new.otherwise addObjectsFromArray:[Narrowed marked:c.otherwise set:set known:known inBranch:YES first:first]]; }
         // what is set in each round, and only there, is known from there on
