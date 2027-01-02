@@ -1176,3 +1176,27 @@ x
 x
 x
 x
+== run 0 a.wyv
+typedef struct { int k; } B;
+@interface Q : Struct
+@property MutableArray<B> *bs;
+@end
+@interface R : Struct
+@property MutableArray<Q> *qs;
+@end
+@interface T
++ (int)of:(Array<Q> *)qs;
++ (int)in:(MutableArray<Q> *)qs;
+@end
+@implementation T
++ (int)of:(Array<Q> *)qs { Array<B> *l = qs[0].bs; return l[0].k; }
++ (int)in:(MutableArray<Q> *)qs { Array<B> *l = qs[0].bs; int s = 0; for (Q q in qs) { Array<B> *z = q.bs; s += z[0].k; } return s + l[0].k; }
+@end
+int main(void)
+{
+    MutableArray<Q> *qs = [MutableArray array]; Q q = [Q new]; q.bs = [MutableArray array]; [q.bs addObject:(B){.k = 7}]; [qs addObject:q];
+    Array<B> *l = qs[0].bs; R r = [R new]; r.qs = [qs mutableCopy]; Array<B> *a = r.qs[0].bs; Array<B> *c = r.qs[qs.count - 1].bs; Array<Q> *z = r.qs; Array<B> *e = z[0].bs;
+    Log(@"%d %d %d %d %d %d %d", l[0].k, [T of:qs], [T in:qs], e[0].k, a[0].k, c[0].k, (int)l.count); return 0;
+}
+-- gives
+7 7 14 7 7 7 1
