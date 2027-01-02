@@ -90,13 +90,13 @@ const UInteger different = 16;
         else if (l.length > 1 && l[0] != ' ' && l[l.length - 1] == ':') { stops = [l isEqualToString:@".trap:"]; }
         else if (stops && [l isEqualToString:@"  call void @llvm.trap()"]) {
             [Reasons few:numbers lines:lines];
-            stops = NO; UInteger first = numbers.count == 0 ? 0 : numbers[0]; [out addObject:[String stringWithFormat:@"%@%zu)", call, first]]; if (stays) { [out addObject:l]; }
+            stops = NO; UInteger first = numbers.count == 0 ? 0 : numbers[0]; [out addObject:[String stringWithFormat:@"%@%zu)", call, first]]; if (stays) { [out addObject:@"  call ccc void @llvm.trap()"]; }
             MutableSet<UInteger> *there = [MutableSet set]; [there addObject:first];
             for (UInteger i = 0; i < numbers.count; i++) {
                 UInteger n = numbers[i]; if (n == first) { continue; }
                 UInteger k = places[i]; out[k] = [out[k] stringByReplacingOccurrencesOfString:@"label %.trap" withString:[String stringWithFormat:@"label %%.trap.%zu", n]];
                 if ([there containsObject:n]) { continue; }
-                [there addObject:n]; [out addObject:@"  unreachable"]; [out addObject:[String stringWithFormat:@".trap.%zu:", n]]; [out addObject:[String stringWithFormat:@"%@%zu)", call, n]]; if (stays) { [out addObject:l]; }
+                [there addObject:n]; [out addObject:@"  unreachable"]; [out addObject:[String stringWithFormat:@".trap.%zu:", n]]; [out addObject:[String stringWithFormat:@"%@%zu)", call, n]]; if (stays) { [out addObject:@"  call ccc void @llvm.trap()"]; }
             }
             continue;
         }

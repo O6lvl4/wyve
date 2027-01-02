@@ -106,3 +106,106 @@ stops
 1
 2
 1
+== `--debug`: a program that is stopped says why, on the same line as one without it, and ends in the same way
+>> place.wyv
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array]; [xs addObject:1];
+    int i = (int)xs.count + 2;
+    return xs[i];
+}
+>> zero.wyv
+int main(void)
+{
+    int n = (int)ProcessInfo.arguments.count - 1; Log(@"first");
+    return 7 / n;
+}
+>> library.wyv
+int main(void) { Log(@"%@", [@"abc" substringFromIndex:ProcessInfo.arguments.count + 8]); return 0; }
+$ for f in place zero library; do for how in --debug --quick; do wyvec exe $f.wyv $how -o e; { ./e; } > all 2>&1; [ $? -gt 128 ] && echo "$f is stopped"; grep "^first\|the program was stopped" all > said$how; done; cmp said--debug said--quick; grep -o '^[a-z]*.wyv:[0-9]*: the program was stopped\|^first\|in \[.*' said--debug; done
+place is stopped
+place is stopped
+place.wyv:5: the program was stopped
+zero is stopped
+zero is stopped
+first
+zero.wyv:4: the program was stopped
+library is stopped
+library is stopped
+in [String substringFromIndex:]
+== "near line" is no more than 16 lines off, also in a loop that is written twice
+>> far.wyv
+@interface T
++ (int)f11:(MutableArray<int> *)a b:(Array<int> *)b n:(int)n m:(int)m p:(int)p q:(int)q;
+@end
+@implementation T
++ (int)f11:(MutableArray<int> *)a b:(Array<int> *)b n:(int)n m:(int)m p:(int)p q:(int)q {
+    int s = 0;
+    for (int i = 0; i < m; i++) {
+        if ((b[n + 1] + p) > 3) {
+            for (int j = 1; j < m; j++) {
+                for (int k = 1; k < n; k++) {
+                    if (p > 3) {
+                    }
+                    if (b[j + 2] > 3) {
+                    }
+                    s = (s + b[n - 1]);
+                }
+                a[j] = (j % b[i + 1]);
+                if (s > 3) {
+                    s = (s + n);
+                }
+            }
+            a[i] = b[i + 2];
+            for (int j = 1; j < n; j++) {
+                a[j] = a[n + 1];
+            }
+        }
+        for (int j = 1; j < n - 1; j++) {
+            for (int k = 0; k < n; k++) {
+                a[k + 1] = a[j + 1];
+                s = (s + (a[j + 1] % b[i - 1]));
+                a[i - 1] = a[k - 1];
+            }
+            s = (s + p);
+            s = (s + b[n + 1]);
+        }
+    }
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n; j++) {
+            for (int k = 0; k < n; k++) {
+                if ((b[n] + a[j + 1]) > 3) {
+                }
+            }
+            if (a[j] > 3) {
+                if (((j + j) + a[i + 1]) > 3) {
+                }
+            }
+            for (int k = 0; k < n - 1; k++) {
+                if (((j + p) + b[n + 1]) > 3) {
+                }
+            }
+        }
+        for (int j = 0; j < n; j++) {
+            if (a[i - 1] > 3) {
+                if ((j + (n % b[i])) > 3) {
+                }
+            }
+        }
+        if (b[i + 1] > 3) {
+            s = (s + (b[n] + a[i]));
+        }
+    }
+    a[n + 3] = a[n - 1];
+    return s;
+}
+@end
+int main(void)
+{
+    MutableArray<int> *a = [MutableArray array]; for (int i = 0; i < 6; i++) { [a addObject:i % 7 - 1]; }
+    MutableArray<int> *b = [MutableArray array]; [b addObject:0]; int n = (int)ProcessInfo.arguments.count - 1;
+    Log(@"%d", [T f11:a b:b n:n m:8 p:3 q:2]); return 0;
+}
+$ for how in --quick ""; do wyvec exe far.wyv $how -o e; { ./e; } 2> said; n=$(grep -oE '(wyv:|near line )[0-9]+' said | grep -oE '[0-9]+'); [ "$n" -ge -8 ] && [ "$n" -le 24 ] && echo near || cat said; done
+near
+near
