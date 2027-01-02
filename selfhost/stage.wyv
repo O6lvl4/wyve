@@ -24,8 +24,8 @@
 @implementation Stage
 + (void)later:(Flat *)p
 {
-    [Writer number:p.later.count];
-    for (Later l in p.later) { [Writer text:l.type]; [Writer text:l.selector]; [Writer number:l.isMethod ? 1 : 0]; [Writer number:l.line]; [Writer text:[Format hexadecimal:l.text]]; }
+    [[Writer shown] number:p.later.count];
+    for (Later l in p.later) { [[Writer shown] text:l.type]; [[Writer shown] text:l.selector]; [[Writer shown] number:l.isMethod ? 1 : 0]; [[Writer shown] number:l.line]; [[Writer shown] text:[Format hexadecimal:l.text]]; }
 }
 + (void)file:(String *)path pass:(String *)pass sources:(String *)sources
 {
@@ -37,7 +37,7 @@
     if ([pass hasPrefix:@"surfaced"]) { p.written = [r program]; }
     if ([pass isEqualToString:@"with_prelude"]) { p.hasTables = [r yes]; [r names:p.sorts]; }
     if (![Passes run:pass on:p]) { Log(@"there is no pass `%@` here yet", pass); return; }
-    [Writer program:p];
+    [[Writer shown] program:p];
     if (![pass isEqualToString:@"with_prelude"] || p.mistakes.count > 0) { return; }
     [Stage later:p];
 }
@@ -52,7 +52,7 @@
     Flat *p = [Parsed from:w sources:sources];
     p.x86 = at % 3 > 0; p.masked = at % 3 == 2; p.readsAll = at % 11 == 0;
     [Chain allPassesOn:p];
-    [Writer program:p];
+    [[Writer shown] program:p];
     if (p.mistakes.count == 0) { [Stage later:p]; }
 }
 @end

@@ -259,19 +259,19 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @end
 
 @interface Writer (Typed)
-+ (void)yes:(BOOL)b;
-+ (void)type:(Number)t;
-+ (void)param:(Param *)p;
-+ (void)pairs:(Array<NamePair> *)all;
-+ (void)typed:(Array<Typed> *)all;
-+ (void)bytes:(Array<Byte> *)all;
-+ (void)fields:(Fields *)r;
-+ (void)shape:(Shape *)f;
-+ (void)value:(Val *)v;
-+ (void)calling:(Calling *)c;
-+ (void)codes:(Array<Code *> *)all;
-+ (void)code:(Code *)c;
-+ (void)function:(Fun *)f;
+- (void)yes:(BOOL)b;
+- (void)type:(Number)t;
+- (void)param:(Param *)p;
+- (void)pairs:(Array<NamePair> *)all;
+- (void)typed:(Array<Typed> *)all;
+- (void)bytes:(Array<Byte> *)all;
+- (void)fields:(Fields *)r;
+- (void)shape:(Shape *)f;
+- (void)value:(Val *)v;
+- (void)calling:(Calling *)c;
+- (void)codes:(Array<Code *> *)all;
+- (void)code:(Code *)c;
+- (void)function:(Fun *)f;
 @end
 
 /// The words for the kinds, in their order
@@ -572,97 +572,97 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @end
 
 @implementation Writer (Typed)
-+ (void)yes:(BOOL)b { [Writer number:b ? 1 : 0]; }
-+ (void)type:(Number)t { [Writer text:[Numbers nameOf:t]]; }
-+ (void)param:(Param *)p { [Writer text:p.name]; [Writer type:p.number]; [Writer text:p.typeName]; [Writer yes:p.isPointer]; [Writer yes:p.isConst]; [Writer yes:p.noalias]; [Writer yes:p.isLent]; }
-+ (void)pairs:(Array<NamePair> *)all { [Writer number:all.count]; for (NamePair p in all) { [Writer text:p.first]; [Writer text:p.second]; } }
-+ (void)typed:(Array<Typed> *)all { [Writer number:all.count]; for (Typed t in all) { [Writer type:t.type]; [Writer text:t.name]; [Writer number:t.level]; } }
-+ (void)bytes:(Array<Byte> *)all { [Writer text:[Format hexadecimal:[String stringWithBytes:all length:all.count]]]; }
-+ (void)fields:(Fields *)r
+- (void)yes:(BOOL)b { [self number:b ? 1 : 0]; }
+- (void)type:(Number)t { [self text:[Numbers nameOf:t]]; }
+- (void)param:(Param *)p { [self text:p.name]; [self type:p.number]; [self text:p.typeName]; [self yes:p.isPointer]; [self yes:p.isConst]; [self yes:p.noalias]; [self yes:p.isLent]; }
+- (void)pairs:(Array<NamePair> *)all { [self number:all.count]; for (NamePair p in all) { [self text:p.first]; [self text:p.second]; } }
+- (void)typed:(Array<Typed> *)all { [self number:all.count]; for (Typed t in all) { [self type:t.type]; [self text:t.name]; [self number:t.level]; } }
+- (void)bytes:(Array<Byte> *)all { [self text:[Format hexadecimal:[String stringWithBytes:all length:all.count]]]; }
+- (void)fields:(Fields *)r
 {
-    [Writer text:r.name]; [Writer text:r.type]; [Writer number:r.all.count];
-    for (Typed t in r.all) { [Writer text:t.name]; [Writer type:t.type]; }
-    [Writer yes:r.isColumns]; [Writer yes:r.hasLayout];
-    if (r.hasLayout) { [Writer number:r.starts.count]; for (UInt64 at in r.starts) { [Writer number:at]; } [Writer number:r.size]; }
+    [self text:r.name]; [self text:r.type]; [self number:r.all.count];
+    for (Typed t in r.all) { [self text:t.name]; [self type:t.type]; }
+    [self yes:r.isColumns]; [self yes:r.hasLayout];
+    if (r.hasLayout) { [self number:r.starts.count]; for (UInt64 at in r.starts) { [self number:at]; } [self number:r.size]; }
 }
-+ (void)shape:(Shape *)s
+- (void)shape:(Shape *)s
 {
-    [Writer type:s.gives]; [Writer number:s.also.count]; for (Number t in s.also) { [Writer type:t]; }
-    [Writer number:s.params.count]; UInteger k = 0;
-    for (NamePair p in s.params) { [Writer text:p.first]; [Writer yes:p.isLocked]; if (p.isLocked) { [Writer fields:s.structs[k]]; k += 1; } }
-    [Writer names:s.values]; [Writer names:s.strings]; [Writer pairs:s.grows]; [Writer names:s.reads];
+    [self type:s.gives]; [self number:s.also.count]; for (Number t in s.also) { [self type:t]; }
+    [self number:s.params.count]; UInteger k = 0;
+    for (NamePair p in s.params) { [self text:p.first]; [self yes:p.isLocked]; if (p.isLocked) { [self fields:s.structs[k]]; k += 1; } }
+    [self names:s.values]; [self names:s.strings]; [self pairs:s.grows]; [self names:s.reads];
 }
-+ (void)value:(Val *)v
+- (void)value:(Val *)v
 {
-    [Writer text:[Words ofValue:v.kind]];
-    if (v.kind != SizeVal && v.kind != EightVal) { [Writer type:v.type]; }
+    [self text:[Words ofValue:v.kind]];
+    if (v.kind != SizeVal && v.kind != EightVal) { [self type:v.type]; }
     switch (v.kind) {
-        case VarVal: case MathVal: [Writer text:v.name]; break;
-        case LitVal: [Writer number:v.bits]; break;
-        case BinVal: case CmpVal: [Writer text:[Numbers signOf:v.op]]; break;
-        case ConvVal: case BitsVal: [Writer type:v.to]; break;
-        case LoadVal: case SizeVal: [Writer text:v.name]; [Writer text:v.limit]; break;
-        case EightVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 1]; break;
-        case RunVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer number:v.bits]; break;
-        case ApartVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 2]; break;
+        case VarVal: case MathVal: [self text:v.name]; break;
+        case LitVal: [self number:v.bits]; break;
+        case BinVal: case CmpVal: [self text:[Numbers signOf:v.op]]; break;
+        case ConvVal: case BitsVal: [self type:v.to]; break;
+        case LoadVal: case SizeVal: [self text:v.name]; [self text:v.limit]; break;
+        case EightVal: [self text:v.name]; [self text:v.limit]; [self yes:v.parts.count > 1]; break;
+        case RunVal: [self text:v.name]; [self text:v.limit]; [self number:v.bits]; break;
+        case ApartVal: [self text:v.name]; [self text:v.limit]; [self yes:v.parts.count > 2]; break;
         case NegVal: case FmaVal: break;
     }
-    for (Val *p in v.parts) { [Writer value:p]; }
+    for (Val *p in v.parts) { [self value:p]; }
 }
-+ (void)calling:(Calling *)c
+- (void)calling:(Calling *)c
 {
-    [Writer yes:c.hasResult]; if (c.hasResult) { [Writer type:c.result[0].type]; [Writer text:c.result[0].name]; }
-    [Writer text:c.symbol]; [Writer type:c.gives]; [Writer names:c.names]; [Writer number:c.args.count];
-    for (Argument *a in c.args) { if (a.isPointer) { [Writer text:@"ptr"]; [Writer text:a.name]; } else { [Writer text:@"val"]; [Writer type:a.type]; } [Writer value:a.value]; }
-    [Writer number:c.checks.count]; for (Fits f in c.checks) { [Writer text:f.name]; [Writer text:f.limit]; [Writer text:f.within]; }
-    [Writer yes:c.hasArray]; if (c.hasArray) { [Writer text:c.array[0].name]; [Writer type:c.array[0].type]; [Writer number:c.array[0].level]; }
-    [Writer number:c.takes.count]; for (Taken t in c.takes) { [Writer text:t.name]; [Writer type:t.type]; [Writer number:t.level]; [Writer text:t.amount]; }
-    [Writer typed:c.also];
+    [self yes:c.hasResult]; if (c.hasResult) { [self type:c.result[0].type]; [self text:c.result[0].name]; }
+    [self text:c.symbol]; [self type:c.gives]; [self names:c.names]; [self number:c.args.count];
+    for (Argument *a in c.args) { if (a.isPointer) { [self text:@"ptr"]; [self text:a.name]; } else { [self text:@"val"]; [self type:a.type]; } [self value:a.value]; }
+    [self number:c.checks.count]; for (Fits f in c.checks) { [self text:f.name]; [self text:f.limit]; [self text:f.within]; }
+    [self yes:c.hasArray]; if (c.hasArray) { [self text:c.array[0].name]; [self type:c.array[0].type]; [self number:c.array[0].level]; }
+    [self number:c.takes.count]; for (Taken t in c.takes) { [self text:t.name]; [self type:t.type]; [self number:t.level]; [self text:t.amount]; }
+    [self typed:c.also];
 }
-+ (void)codes:(Array<Code *> *)all { [Writer number:all.count]; for (Code *c in all) { [Writer code:c]; } }
-+ (void)code:(Code *)c
+- (void)codes:(Array<Code *> *)all { [self number:all.count]; for (Code *c in all) { [self code:c]; } }
+- (void)code:(Code *)c
 {
-    [Writer text:[Words ofCode:c.kind]];
+    [self text:[Words ofCode:c.kind]];
     switch (c.kind) {
-        case SetCode: [Writer type:c.type]; [Writer text:c.name]; break;
-        case StoreCode: [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.limit]; break;
-        case GiveCode: [Writer type:c.type]; break;
-        case PartCode: [Writer text:c.name]; [Writer text:c.limit]; [Writer text:c.of]; [Writer text:c.amount]; break;
+        case SetCode: [self type:c.type]; [self text:c.name]; break;
+        case StoreCode: [self type:c.type]; [self text:c.name]; [self text:c.limit]; break;
+        case GiveCode: [self type:c.type]; break;
+        case PartCode: [self text:c.name]; [self text:c.limit]; [self text:c.of]; [self text:c.amount]; break;
         case HandCode: {
-            [Writer yes:c.gives]; if (c.gives) { [Writer type:c.kept[0].type]; [Writer text:c.kept[0].name]; [Writer number:c.kept[0].level]; }
-            [Writer pairs:c.arrays]; UInteger first = c.gives ? 1 : 0; [Writer number:c.kept.count - first];
-            for (UInteger i = first; i < c.kept.count; i++) { [Writer type:c.kept[i].type]; [Writer text:c.kept[i].name]; [Writer number:c.kept[i].level]; }
+            [self yes:c.gives]; if (c.gives) { [self type:c.kept[0].type]; [self text:c.kept[0].name]; [self number:c.kept[0].level]; }
+            [self pairs:c.arrays]; UInteger first = c.gives ? 1 : 0; [self number:c.kept.count - first];
+            for (UInteger i = first; i < c.kept.count; i++) { [self type:c.kept[i].type]; [self text:c.kept[i].name]; [self number:c.kept[i].level]; }
             break;
         }
-        case CallCode: [Writer calling:c.call]; break;
-        case NameCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.of]; [Writer text:c.limit]; break;
-        case AllocCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; break;
-        case BytesCode: [Writer number:c.level]; [Writer text:c.name]; [Writer bytes:c.bytes]; break;
-        case JoinCode: [Writer number:c.level]; [Writer text:c.name]; [Writer text:c.of]; [Writer text:c.limit]; [Writer text:c.with]; [Writer text:c.other]; break;
-        case GrowCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.amount]; break;
-        case AssumeCode: [Writer text:c.name]; [Writer text:c.of]; break;
-        case OpenCode: case CloseCode: [Writer number:c.level]; [Writer text:c.name]; [Writer number:c.kept.count]; for (Typed t in c.kept) { [Writer text:t.name]; [Writer type:t.type]; [Writer number:t.level]; } break;
-        case PackedCode: [Writer text:c.name]; [Writer text:c.of]; [Writer yes:c.gives]; [Writer number:c.level]; [Writer number:c.values.count]; break;
+        case CallCode: [self calling:c.call]; break;
+        case NameCode: [self number:c.level]; [self type:c.type]; [self text:c.name]; [self text:c.of]; [self text:c.limit]; break;
+        case AllocCode: [self number:c.level]; [self type:c.type]; [self text:c.name]; break;
+        case BytesCode: [self number:c.level]; [self text:c.name]; [self bytes:c.bytes]; break;
+        case JoinCode: [self number:c.level]; [self text:c.name]; [self text:c.of]; [self text:c.limit]; [self text:c.with]; [self text:c.other]; break;
+        case GrowCode: [self number:c.level]; [self type:c.type]; [self text:c.name]; [self text:c.amount]; break;
+        case AssumeCode: [self text:c.name]; [self text:c.of]; break;
+        case OpenCode: case CloseCode: [self number:c.level]; [self text:c.name]; [self number:c.kept.count]; for (Typed t in c.kept) { [self text:t.name]; [self type:t.type]; [self number:t.level]; } break;
+        case PackedCode: [self text:c.name]; [self text:c.of]; [self yes:c.gives]; [self number:c.level]; [self number:c.values.count]; break;
         case IfCode: case WhileCode: case RetCode: break;
     }
-    for (Val *v in c.values) { [Writer value:v]; }
-    if (c.kind == IfCode || c.kind == WhileCode) { [Writer codes:c.body]; }
-    if (c.kind == IfCode) { [Writer codes:c.otherwise]; }
+    for (Val *v in c.values) { [self value:v]; }
+    if (c.kind == IfCode || c.kind == WhileCode) { [self codes:c.body]; }
+    if (c.kind == IfCode) { [self codes:c.otherwise]; }
 }
-+ (void)function:(Fun *)f
+- (void)function:(Fun *)f
 {
-    [Writer text:f.interface]; [Writer text:f.selector]; [Writer text:f.symbol]; [Writer number:f.params.count];
-    for (Param *p in f.params) { [Writer param:p]; }
-    [Writer type:f.gives]; [Writer type:f.givesArray]; [Writer pairs:f.hands]; [Writer number:f.also.count];
-    for (Number t in f.also) { [Writer type:t]; }
-    [Writer yes:f.hasEffect]; if (f.hasEffect) { [Writer names:f.reads]; [Writer names:f.writes]; }
-    [Writer pairs:f.bounds]; [Writer number:f.buffers.count];
-    for (Buffer *b in f.buffers) { [Writer text:b.name]; [Writer type:b.type]; [Writer value:b.count]; [Writer bytes:b.bytes]; }
-    [Writer codes:f.body]; [Writer number:f.accel]; [Writer number:f.threads]; [Writer yes:f.isTask]; if (f.isTask) { [Writer number:f.task]; }
-    [Writer yes:f.isHere]; [Writer yes:f.isApart]; if (f.isApart) { [Writer names:f.written]; [Writer number:f.weight]; }
-    [Writer number:f.within.count]; for (Count w in f.within) { [Writer text:w.name]; [Writer number:w.count]; }
-    [Writer yes:f.inLanes]; [Writer names:f.alone]; [Writer number:f.records.count];
-    for (Fields *r in f.records) { [Writer fields:r]; }
-    [Writer number:f.line]; [Writer number:f.peak]; [Writer number:f.peakSize]; [Writer number:f.peakLine]; [Writer yes:f.isMarked];
+    [self text:f.interface]; [self text:f.selector]; [self text:f.symbol]; [self number:f.params.count];
+    for (Param *p in f.params) { [self param:p]; }
+    [self type:f.gives]; [self type:f.givesArray]; [self pairs:f.hands]; [self number:f.also.count];
+    for (Number t in f.also) { [self type:t]; }
+    [self yes:f.hasEffect]; if (f.hasEffect) { [self names:f.reads]; [self names:f.writes]; }
+    [self pairs:f.bounds]; [self number:f.buffers.count];
+    for (Buffer *b in f.buffers) { [self text:b.name]; [self type:b.type]; [self value:b.count]; [self bytes:b.bytes]; }
+    [self codes:f.body]; [self number:f.accel]; [self number:f.threads]; [self yes:f.isTask]; if (f.isTask) { [self number:f.task]; }
+    [self yes:f.isHere]; [self yes:f.isApart]; if (f.isApart) { [self names:f.written]; [self number:f.weight]; }
+    [self number:f.within.count]; for (Count w in f.within) { [self text:w.name]; [self number:w.count]; }
+    [self yes:f.inLanes]; [self names:f.alone]; [self number:f.records.count];
+    for (Fields *r in f.records) { [self fields:r]; }
+    [self number:f.line]; [self number:f.peak]; [self number:f.peakSize]; [self number:f.peakLine]; [self yes:f.isMarked];
 }
 @end
