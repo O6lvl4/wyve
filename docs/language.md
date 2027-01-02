@@ -1806,7 +1806,7 @@ passed on: pass the array.
 ## Strings and output
 
 `@"…"` is a `String *`, which may also be written without the `*`: UTF-8, never changed and never copied. `name.length` counts bytes and
-`name[i]` is a `Byte`.
+`name[i]` is a `Byte`. [`name.utf8`](#the-bytes-of-a-string) says that it is bytes that are meant.
 
 ```objc
 String *part = [name substringFrom:2 length:3];
@@ -1917,6 +1917,30 @@ A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppending
 
 All of these are written in Wyve ([`library/`](../selfhost/sources/library/)). A program has them without an `#import`, and
 one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
+
+### The bytes of a string
+
+`s.utf8` are the bytes of `s`, as in Swift. Nothing is copied for it, and it is as fast as `s[i]`:
+
+```objc
+String *s = @"日本語.txt";
+Log(@"%zu %d", s.utf8.count, (int)s.utf8[0]);             // 13 230
+int dots = 0;
+for (Byte b in s.utf8) { if (b == '.') { dots += 1; } }
+```
+
+`prefix:`, `suffix:`, `dropFirst:` and `dropLast:` are parts of them, counted in bytes, and `.string` makes a string of a part. That copies nothing either:
+
+```objc
+Log(@"%@", [s.utf8 suffix:4].string);                     // .txt
+Log(@"%@", [[s.utf8 dropFirst:3] prefix:6].string);       // 本語
+```
+
+- More than there is gives what there is: `[s.utf8 prefix:99].string` is all of `s`.
+- A part may end in the middle of a character, and can be counted and read. `.string` of such a part stops the program.
+- Bytes from elsewhere may be no string at all. `[String stringValidatingUTF8:bytes]` gives a [`Result`](#results), which is `NotValid` then.
+- `[x sum:s.utf8]` passes them to a method that takes an `Array<Byte> *`. Another name for them, `Array<Byte> *v = s.utf8;`, is refused.
+- `[s utf8]` and `[[s.utf8 prefix:3] string]` are the same in brackets. A program that has something of its own called `utf8` keeps it.
 
 ## Regular expressions
 
