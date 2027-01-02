@@ -590,6 +590,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property (strong) Sheet *sheet;
 @property (strong) MutableArray<String *> *more;
 @property (strong) MutableArray<String *> *marks;
+/// Is there a task anywhere in the program? Each part of it has the functions of the pool, and the linker takes those of any part: so they have to be the same in all.
+@property BOOL hasTasks;
 /// Something that is not written in Wyve yet, or that cannot be read
 @property (copy) String *why;
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources;
@@ -619,6 +621,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources
 {
     [Reaching mark:all]; Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
+    for (Fun *f in funs) { if (f.isTask) { a.hasTasks = YES; } }
     a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
 }
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
@@ -747,13 +750,13 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:![self isLinux] ? @"" : [self source:@"pool_whole.ll"]];
         t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:![self isLinux] ? @"at" : @"first"];
         // large arrays that grow get places of their own, which go with the pool. Not where tasks change pools, nor without a system that gives memory late
-        BOOL places = moves && !self.isBare && ![self has:@"wyve_async_pool_swap"];
+        BOOL places = moves && !self.isBare && !self.hasTasks;
         // where there is one module only, nobody else has such places
-        BOOL leaves = places || (!self.isWasm && !self.isBare && ![self has:@"wyve_async_pool_swap"]);
+        BOOL leaves = places || (!self.isWasm && !self.isBare && !self.hasTasks);
         if (leaves) {
             t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"];
         }
-        if (self.isMac && [self has:@"wyve_async_pool_swap"]) {
+        if (self.isMac && self.hasTasks) {
             t = [t stringByReplacingOccurrencesOfString:@"call ptr @calloc(i64 1, " withString:@"call ptr @wyve_async_chunk("]; t = [t stringByReplacingOccurrencesOfString:@"call void @free(" withString:@"call void @wyve_async_chunk_gone("];
             [self add:[self source:@"async_chunk.ll"]];
         }
