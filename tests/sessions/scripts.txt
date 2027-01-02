@@ -24,3 +24,42 @@ Index:
 $ (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/switches.wyv --release -- 25 60) > said 2>&1 || cat said
 == dictionaries with numbers as keys that are of one hash or of one group
 $ for k in 0 1 2; do (cd "$REPO"; WYVEC="$W" "$W" run tests/scripts/hashes.wyv --release -- $k) > said 2>&1 || cat said; done
+== a program that goes wrong is made small, and goes wrong in the same way
+>> a.wyv
+@interface T
++ (int)first:(Array<int> *)xs;
++ (int)never:(int)k;
+@end
+@implementation T
++ (int)first:(Array<int> *)xs { return xs[0]; }
++ (int)never:(int)k
+{
+    return k * 2;
+}
+@end
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 3; i++) {
+        s += i;
+        Log(@"%d", s);
+    }
+    MutableArray<int> *xs = [MutableArray array];
+    Log(@"%d", [T first:xs]);
+    return 0;
+}
+$ wyvec exe "$REPO/tests/scripts/small.wyv" -o small; export WYVEC="$W"; ./small a.wyv b.wyv 2 | sed 's/the same: [0-9]*/the same:/; s/ ([0-9]* tried)//'; cat b.wyv
+a.wyv: 22 lines, and 10 were enough for the same: the program was stopped: there is nothing at this place of the array or string
+@interface T
+@end
+@implementation T
++ (int)first:(Array<int> *)xs { return xs[0]; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [MutableArray array];
+    Log(@"%d", [T first:xs]);
+}
+$ export WYVEC="$W"; echo 'int main(void) { Log(@"fine"); return 0; }' > c.wyv; ./small c.wyv d.wyv 1; echo $?
+c.wyv does not go wrong
+1

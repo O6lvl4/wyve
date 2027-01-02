@@ -64,13 +64,15 @@ jobs:
       - run: WYVE_ONCE=1 .github/generations.sh "$SYSTEM" bin
       - run: |
           seed=${SEED:-$((RUN * 1000 + PART * 500))}; mkdir wrong; export WYVEC=$PWD/bin/wyvec
-          "$WYVEC" exe tests/scripts/again.wyv -o again; "$WYVEC" exe tests/scripts/steps.wyv -o steps; "$WYVEC" exe tests/scripts/watched.wyv -o watched
-          if [ "$WHAT" = rounds ]; then ./again 1000 "$seed" 100000 "$PWD/wrong"; says="1000 programs from seed $seed on, 100,000 rounds of each"
+          "$WYVEC" exe tests/scripts/again.wyv -o again; "$WYVEC" exe tests/scripts/steps.wyv -o steps; "$WYVEC" exe tests/scripts/watched.wyv -o watched; "$WYVEC" exe tests/scripts/small.wyv -o small
+          # the first two that go wrong are made small, and stay with the run
+          shrink() { for f in $(ls wrong/*.wyv | head -2); do ./small "$f" "${f%.wyv}-small.wyv" 12 && cat "${f%.wyv}-small.wyv"; done; exit 1; }
+          if [ "$WHAT" = rounds ]; then ./again 1000 "$seed" 100000 "$PWD/wrong" || shrink; says="1000 programs from seed $seed on, 100,000 rounds of each"
           else
             # does the watch find what is put in for it?
             "$WYVEC" exe tests/scripts/sessions.wyv -o sessions; ./sessions "$WYVEC" watched
             export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=16 WYVE_WIDTH=2 # each takes up to 4 GB while it is made
-            ./steps "$WYVEC" 6 "$seed" all; ./again 200 "$seed" 100 "$PWD/wrong"; says="watched: 6 of each kind and 200 others from seed $seed on"
+            ./steps "$WYVEC" 6 "$seed" all; ./again 200 "$seed" 100 "$PWD/wrong" || shrink; says="watched: 6 of each kind and 200 others from seed $seed on"
           fi
           echo "$SYSTEM, $(git rev-parse --short HEAD): $says, $((SECONDS / 60)) minutes: nothing wrong" >> "$GITHUB_STEP_SUMMARY"
       - if: failure()
