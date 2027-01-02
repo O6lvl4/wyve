@@ -560,10 +560,11 @@
         f.of = [String stringWithFormat:@"%@ %@%@$member", isWeak ? @"weak" : @"strong", [n isEqualToString:@"Wyve$Set"] ? @"keyw$" : @"keyv$", by];
     } else {
         if ([self is:@"*" on:1] || [self is:@"<" on:1]) { [self unsupported:[String stringWithFormat:@"a `%@` in an `Object`", n] line:line]; }
-        if (how.length > 0) { [self wrong:@"`strong` and `weak` are for objects, and this is a value" line:line]; }
-        UInteger before = out.count;
+        // as nobody can change bytes or a moment, `strong` is the same as `copy`
+        BOOL stays = [n isEqualToString:@"Data"] || [n isEqualToString:@"Date"];
+        if (isWeak && stays) { [self wrong:[String stringWithFormat:@"a `%@` is a value, so nobody else has it that it could go with: leave out `weak`", n] line:line]; }
+        if (how.length > 0 && !stays) { [self wrong:[String stringWithFormat:@"`%@` is for %@, and this is a value", how, [how isEqualToString:@"copy"] ? @"strings and arrays" : @"objects"] line:line]; }
         [self fieldLine:out];
-        for (UInteger i = before; i < out.count; i++) { if (out[i].of.length > 0) { [self unsupported:@"a struct in an `Object`" line:line]; } }
         return;
     }
     while (YES) {
