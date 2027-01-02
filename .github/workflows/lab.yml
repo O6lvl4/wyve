@@ -18,4 +18,4 @@ jobs:
           k=x86; [ $(uname -m) = aarch64 ] && k=arm
           gunzip $k-*.gz; sed -i '/^target triple/d; /^target datalayout/d' $k-*.ll; a=
           for f in $k-*.ll; do v=${f#$k-}; v=${v%.ll}; clang -O3 -w -Wno-override-module $f start.c -o out-$v -lm -lpthread || exit 1; echo "row size $v $(size out-$v | tail -1)"; a="$a $v=out-$v"; done
-          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 3 $a | sed 's/^/row /'
+          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 5 $a | sed 's/^/row /'
