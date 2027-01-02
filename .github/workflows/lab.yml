@@ -12,7 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          cd eq; echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; sed -i '/^target triple/d; /^target datalayout/d' eq.ll eq2.ll
-          clang -O3 -mcpu=native -w -c v.c -o v.o
-          for v in eq eq2; do for o in "" "-mcpu=native -Xclang -target-feature -Xclang +use-fixed-over-scalable-if-equal-cost"; do n=$v; [ -n "$o" ] && n=$v-own; clang -O3 $o -w -Wno-override-module -c $v.ll -o w.o; clang -O3 -fno-builtin-memcmp -w m.c v.o w.o -o m-$n -lm; done; done
-          for k in 1 2 3; do for n in eq eq2 eq-own eq2-own; do ./m-$n | sed "s/^row/row $n/"; done; done
+          cd eq; echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; sed -i '/^target triple/d; /^target datalayout/d' or.ll or2.ll
+          for v in or or2; do for o in "" "-mcpu=native -Xclang -target-feature -Xclang +use-fixed-over-scalable-if-equal-cost"; do n=$v; [ -n "$o" ] && n=$v-own; clang -O3 $o -w -Wno-override-module -c $v.ll -o w.o; clang -O3 -fno-builtin-memcmp -w o.c w.o -o m-$n -lm; done; done
+          for k in 1 2 3; do for n in or or2 or-own or2-own; do ./m-$n | sed "s/^row/row $n/"; done; done
