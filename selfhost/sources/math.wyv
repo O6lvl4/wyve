@@ -1004,7 +1004,9 @@
 + (double)plainPow:(double)x to:(double)y less:(double)few
 {
     // x = m * 2^k, and m is close to 1 once it is multiplied by one of 128 numbers whose logarithms are known
-    Wyve$Int64 b = (Wyve$Int64)([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) - 0x3FE6955500000000;
+    // (x is above 0. It is not masked to say so: on x86 a mask of the low bits is `bzhi`, which LLVM gives its count in the last byte of a register that the call before has written late,
+    // so each call would wait for that one)
+    Wyve$Int64 b = (Wyve$Int64)[Wyve$Bits ofDouble:x] - 0x3FE6955500000000;
     Wyve$UInt64 j = (Wyve$UInt64)((b >> 45) & 127);
     double k = (double)(b >> 52) - few;
     double m = [Wyve$Bits toDouble:(Wyve$UInt64)(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
