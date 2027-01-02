@@ -203,6 +203,9 @@
         String *said = [Host setting:@"WYVE_GATHER"]; OwnCpu *c = [OwnCpu here];
         if ([said isEqualToString:@"no"] || ![c gathers]) { [out appendString:@" -mno-gather"]; }
     }
+    // Where SVE has registers of 128 bits, as on most servers, plain vectors do the same with fewer steps: LLVM takes them for an equal cost on a Neoverse-V2, and
+    // from 23 on everywhere. With wider registers the costs are not equal.
+    if (!isX86 && ![Host isMac] && cpu.length > 0) { [out appendString:@" -Xclang -target-feature -Xclang +use-fixed-over-scalable-if-equal-cost"]; }
     // on Linux a shared library has to be made of code that can lie anywhere
     if (!isProgram && ![Host isMac]) { [out appendString:@" -fPIC"]; }
     return [out copy];
