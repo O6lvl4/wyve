@@ -225,7 +225,7 @@
 {
     Told *t = self.told; if (!t) { return x; }
     String *mark = [t mark:what of:name sig:s]; if (!t.isRead) { t.words[mark] = x; return x; }
-    String *was = @""; if ([t.words.allKeys containsObject:mark]) { was = t.words[mark]; }
+    String *was = @""; if ([t.words containsKey:mark]) { was = t.words[mark]; } else { [t differs:[@"what nobody asked before: " stringByAppendingString:mark]]; }
     if ([self looksAt:name sig:s]) { [t method:[String stringWithFormat:@"%@ %@", name, s.selector] was:YES is:[was isEqualToString:x] in:what]; return x; }
     return was;
 }
