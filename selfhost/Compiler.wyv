@@ -191,11 +191,11 @@
     Log(@"@@ %@", self.path);
     if (self.says) { Judged *r = [self reachAll]; if (r) { [self tell:r.checked.program.mistakes]; } return; }
     Overall *o = [self readAndCheck]; if (!o) { return; }
-    if ([o failed]) { [Writer program:o.program]; return; }
+    if ([o failed]) { [[Writer shown] program:o.program]; return; }
     for (Definition *d in o.all) {
         Log(@"== %@", d.symbol);
         switch (d.kind) {
-            case FunMade: Log(@"function"); [Writer function:d.made]; break;
+            case FunMade: Log(@"function"); [[Writer shown] function:d.made]; break;
             case KernelMade: Log(@"kernel"); [d.kernel write]; break;
             case SystemMade: Log(@"system"); break;
             case ForeignMade: Log(@"foreign"); break;
