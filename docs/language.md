@@ -222,8 +222,8 @@ in hexadecimal or as `'a'`.
   them, and for the files that `#import` this one. What is left out is 0, or empty. A method may return `names[n]`.
 - `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`, for any type. Comments are `// …` and `/* … */`.
 
-`for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
+`for (UInteger i = 0; i < n; i++)` is the form that kernels are made of. Where `i` is changed
+inside, it is a loop like any other, and no kernel. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
 round asks if `i` still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 

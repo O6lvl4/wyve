@@ -1,0 +1,73 @@
+# a loop variable that is changed inside the loop
+== run 0 a.wyv
+int main(void)
+{
+    String *s = @"abc"; Array<String *> *ws = @[s, @"b"];
+    { for (UInteger i = 0; i < 9; i++) { if (i == 3) { i += 2; } Log(@"%zu", i); } }
+    { for (UInteger i = 0; i < 9; i++) { i++; if (i == 4) { continue; } if (i == 8) { break; } Log(@"%zu", i); } }
+    { for (UInteger i = 0; i < 9; i++) { i = i * 2; Log(@"%zu", i); } }
+    { for (UInteger i = 0; i + 1 < 6; i++) { while (i < 3) { i += 1; } Log(@"%zu", i); } }
+    { for (UInteger i = 0; i < ws.count; i++) { if ([ws[i] isEqualToString:@"b"]) { i = 9; } Log(@"%zu", i); } }
+    { for (UInteger i = 0; i < 3; i++) { for (UInteger j = 0; j < 3; j++) { if (j == 1) { i++; } Log(@"%zu %zu", i, j); } } }
+    { UInteger k = 0; for (UInteger i = 0; i < 4; i++) { @autoreleasepool { String *q = [s uppercaseString]; i += q.length > 2 ? 1 : 0; k += i; } } Log(@"%zu", k); }
+    { for (UInteger i = 0; i < 3; i++) { UInteger j = i; j += 1; Log(@"%zu", j); } }
+    // the same for an int
+    for (int i = 0; i < 9; i++) { if (i == 3) { i += 2; } Log(@"%d", i); }
+    return 0;
+}
+-- gives
+0
+1
+2
+5
+6
+7
+8
+1
+3
+5
+7
+9
+0
+2
+6
+14
+3
+4
+0
+9
+0 0
+1 1
+1 2
+2 0
+3 1
+3 2
+4
+1
+2
+3
+0
+1
+2
+5
+6
+7
+8
+== run stops a.wyv
+int main(void)
+{
+    String *s = @"abc"; Array<String *> *ws = @[s, @"b"];
+    for (UInteger i = 0; i < 3; i++) { i -= 1; Log(@"x"); }
+    return (int)ws.count;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void)
+{
+    String *s = @"abc"; Array<String *> *ws = @[s, @"b"];
+    for (UInteger i = 3; i < 9; i++) { Log(@"%zu", ws[i].length); i += 1; }
+    return (int)ws.count;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
