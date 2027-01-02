@@ -109,7 +109,7 @@
             if (i == j || parts[i].kind != VarExpr || ![parts[j] isName:parts[i].name]) { continue; }
             String *selector = [self version:new of:i - from as:j - from shown:parts[i].name line:line]; if (selector.length == 0) { continue; }
             MutableArray<Expr *> *fewer = [MutableArray array]; for (UInteger k = 0; k < parts.count; k++) { if (k != i) { [fewer addObject:parts[k]]; } }
-            Expr *once = [Ways rebuilt:new parts:fewer]; once.selector = selector;
+            Expr *once = [Ways copied:new parts:fewer]; once.selector = selector;
             return [self expression:once line:line];
         }
     }
