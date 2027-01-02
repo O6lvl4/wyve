@@ -166,7 +166,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
     ToldChecks *all = self.program.checks; String *text = all.texts[symbol]; if (text.length == 0) { return nil; }
     ExactReading *r = [[ExactReading alloc] init]; Definition *d = [Definition named:symbol kind:FunMade]; UInteger began = (UInteger)[r number:text]; ToldLines *lines = mine ? all.lines : [ToldLines moving:began to:line]; d.isPooled = [r yes:text]; BOOL isOwn = [r yes:text]; d.made = [r function:text]; if (isOwn) { d.own = [r function:text]; }
     if (r.isBroken || r.isCalledByC || d.made == nil || (isOwn && d.own == nil)) { all.isMissing = YES; return nil; }
-    if (mine && !lines.isSame && [symbol hasPrefix:@"Wyve$"]) { BOOL isUnclear = [Overall isUnclear:d.made.body in:lines]; if (d.own && !isUnclear) { isUnclear = [Overall isUnclear:d.own.body in:lines]; } if (isUnclear) { all.isMissing = YES; return nil; } }
+    if (mine && !lines.isSame && [symbol hasPrefix:@"Wyve$"]) { BOOL isUnclear = began >> 32 == 0 && [lines of:began] != began; if (!isUnclear) { isUnclear = [Overall isUnclear:d.made.body in:lines]; } if (d.own && !isUnclear) { isUnclear = [Overall isUnclear:d.own.body in:lines]; } if (isUnclear) { all.isMissing = YES; return nil; } }
     [Overall move:d.made to:lines]; if (d.own) { [Overall move:d.own to:lines]; }
     return d;
 }
