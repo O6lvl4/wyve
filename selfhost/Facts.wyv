@@ -408,11 +408,18 @@
     }
     return out;
 }
-+ (MutableArray<Code *> *)of:(Array<Code *> *)body { MutableArray<Behind *> *none = [MutableArray array]; return [Facts fitting:[Facts tellAll:[Extremes of:body] facts:none]]; }
++ (MutableArray<Code *> *)of:(Array<Code *> *)body
+{
+    MutableArray<Behind *> *none = [MutableArray array];
+    if ([Extremes isIn:body]) { return [Facts fitting:[Facts tellAll:[Extremes of:body] facts:none]]; }
+    return [Facts fitting:[Facts tellAll:body facts:none]];
+}
 // An array that is handed to a method comes as a place, how many it has room for, and how many are in it. Never are there more than there is room for,
 // but LLVM sees two numbers: a loop up to `xs.count` asked for the room in each round.
 + (MutableArray<Code *> *)fitting:(MutableArray<Code *> *)all
 {
+    BOOL comes = NO; for (Code *c in all) { if (c.kind == SetCode) { if (c.values[0].kind == VarVal && [c.values[0].name hasPrefix:@".had."]) { comes = YES; break; } } }
+    if (!comes) { return all; }
     MutableArray<Code *> *out = [MutableArray array];
     for (UInteger at = 0; at < all.count; at++) {
         Code *c = all[at]; [out addObject:c];

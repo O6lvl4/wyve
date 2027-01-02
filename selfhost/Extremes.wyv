@@ -18,6 +18,8 @@
 + (UInteger)side:(UInteger)k of:(Array<Code *> *)all;
 /// The loop `c` with the least in a variable, or `nil`
 + (Code *)kept:(Code *)c;
+/// Is there such a loop among these? Mostly there is none, and then nothing is made anew.
++ (BOOL)isIn:(Array<Code *> *)all;
 /// Is it the condition of an `if` that this has made? Of numbers in no order the first is less than all before it, then one of two, one of three: in a thousand that
 /// happens seven times, and where they fall or rise all the way always or never. So a processor foresees it.
 + (BOOL)isFound:(Val *)v;
@@ -94,10 +96,20 @@
     for (Val *p in v.parts) { if (p.kind == VarVal && [p.name isEqualToString:@".found"]) { return YES; } }
     return NO;
 }
++ (BOOL)isIn:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind != IfCode && c.kind != WhileCode) { continue; }
+        if (c.kind == WhileCode && [Extremes isPlain:c.body]) { for (UInteger k = 0; k < c.body.count; k++) { if ([Extremes side:k of:c.body] < 2) { return YES; } } }
+        if ([Extremes isIn:c.body] || [Extremes isIn:c.otherwise]) { return YES; }
+    }
+    return NO;
+}
 + (MutableArray<Code *> *)of:(Array<Code *> *)all
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
+        if ((c.kind == IfCode || c.kind == WhileCode) && ![Extremes isIn:@[c]]) { [out addObject:c]; continue; }
         if (c.kind == IfCode) {
             Code *new = [Code when:c.values[0]]; [new.body addObjectsFromArray:[Extremes of:c.body]]; [new.otherwise addObjectsFromArray:[Extremes of:c.otherwise]]; [out addObject:new]; continue;
         }
