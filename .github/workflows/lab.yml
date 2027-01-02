@@ -8,12 +8,9 @@ jobs:
   lab:
     strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4]}}
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 40
-    env: {GH_TOKEN: '${{ github.token }}'}
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - run: |
-          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=arm64; mkdir -p rel && gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D rel; (cd rel; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz); W=$(realpath "$(find rel -type f -name wyvec | head -1)")
-          git clone -q --filter=blob:none https://github.com/wyve-lang/wyve src; cd src
-          for b in half-turns fixed-vectors; do git checkout -qf origin/$b; WYVE_SOURCES= "$W" run selfhost/scripts/build.wyv --release -- "$W" "$PWD/../$b" > log 2>&1 || { tail -20 log; exit 1; }; done
-          for r in 1 2; do for b in half-turns fixed-vectors; do WYVEC="$PWD/../$b" ../$b run bench/race/speed.wyv -- --report > out.txt 2>&1; echo "row exit $b $?"; sed "s/^/row $b /" out.txt; done; done
+          cd eq; echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; sed -i '/^target triple/d; /^target datalayout/d' eq.ll
+          clang -O3 -mcpu=native -w -c v.c -o v.o; clang -O3 -mcpu=native -Xclang -target-feature -Xclang +use-fixed-over-scalable-if-equal-cost -w -Wno-override-module -c eq.ll -o w.o; clang -O3 -fno-builtin-memcmp -w m.c v.o w.o -o m -lm && for k in 1 2 3; do ./m; done
