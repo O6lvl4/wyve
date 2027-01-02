@@ -641,6 +641,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet;
 - (void)definitions:(Section *)q;
 - (String *)placed:(String *)t;
+/// A large array that does not fit in the chunk would get one of its own, which stays until the pool closes. In a place of its own it can go after its last use.
++ (String *)apart:(String *)t;
 + (String *)held:(String *)t;
 - (String *)places;
 - (String *)waitsForFiles:(BOOL)prints programs:(BOOL)runs;
@@ -830,6 +832,11 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     t = [t stringByReplacingOccurrencesOfString:@"TURN_ROOM" withString:isNear ? @"81920" : @"327680"]; t = [t stringByReplacingOccurrencesOfString:@"TURN_NEXT" withString:isNear ? @"65552" : @"262160"];
     return [t stringByReplacingOccurrencesOfString:@"TURN_DUE" withString:isNear ? @"65536" : @"262144"];
 }
++ (String *)apart:(String *)t
+{
+    String *own = @"grow:\n  %large = icmp uge i64 %up, 32768\n  br i1 %large, label %place, label %chunk\nplace:\n  %p = call ptr @wyve_pool_place(ptr %cur, i64 0, i64 %up, i1 false)\n  %no = icmp eq ptr %p, null\n  br i1 %no, label %chunk, label %placed\nplaced:\n  ret ptr %p\nchunk:\n";
+    return [t stringByReplacingOccurrencesOfString:@"grow:\n" withString:own];
+}
 /// One in a place of its own holds nothing of the pool.
 + (String *)held:(String *)t
 {
@@ -884,12 +891,13 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (leaves) {
             t = [t stringByReplacingOccurrencesOfString:@"  %came = load ptr, ptr %s\n" withString:@"  call void @wyve_pool_leave(ptr %s, ptr %cur, ptr %chunk)\n  %came = load ptr, ptr %s\n"];
         }
+        BOOL apart = self.isWasm && places && [self has:@"wyve_pool_done"]; if (apart) { t = [Assembled apart:t]; }
         if (self.isMac && self.hasTasks) {
             t = [t stringByReplacingOccurrencesOfString:@"call ptr @calloc(i64 1, " withString:@"call ptr @wyve_async_chunk("]; t = [t stringByReplacingOccurrencesOfString:@"call void @free(" withString:@"call void @wyve_async_chunk_gone("];
             [self add:[self source:@"async_chunk.ll"]];
         }
         [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isWasm || self.isBare ? @"67108864" : @"134217728"]];
-        if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
+        if (raw) { String *u = [self source:@"pool_raw.ll"]; [self add:apart ? [Assembled apart:u] : u]; }
         if (moves) {
             // four times of what is needed are only addresses elsewhere. Here they are memory.
             String *move = [self source:@"pool_move.ll"];

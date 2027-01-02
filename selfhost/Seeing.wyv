@@ -67,6 +67,9 @@
 + (Seeing *)of:(Flat *)p kinds:(Array<Kind *> *)kinds elements:(Array<Element *> *)elements sigs:(Array<Named *> *)sigs;
 - (instancetype)init;
 - (void)look:(Array<Named *> *)written;
+/// What `look:` found, to write it down, and the same the other way round
+- (void)tell:(MutableArray<String *> *)noisy seers:(MutableArray<NamePair> *)seers;
+- (void)know:(Array<String *> *)noisy seers:(Array<NamePair> *)seers;
 + (BOOL)isChanging:(String *)s;
 + (String *)whole:(String *)of selector:(String *)s;
 + (String *)any:(String *)one;
@@ -406,6 +409,16 @@
     return YES;
 }
 /// `written`: the methods as they were before anything was changed
+- (void)tell:(MutableArray<String *> *)noisy seers:(MutableArray<NamePair> *)seers
+{
+    for (String *k in self.noisy.allKeys) { [noisy addObject:k]; }
+    for (Seer *w in self.seers) { Sig *s = w.method.sig; [seers addObject:(NamePair){.first = w.of, .second = s.selector, .line = w.at, .isLocked = s.isMethod}]; }
+}
+- (void)know:(Array<String *> *)noisy seers:(Array<NamePair> *)seers
+{
+    Owners *mark = [[Owners alloc] init]; for (String *k in noisy) { self.noisy[k] = mark; }
+    for (NamePair p in seers) { Seer *w = [[Seer alloc] init]; w.of = p.first; w.at = p.line; Sig *s = [Sig named:p.second line:1]; s.isMethod = p.isLocked; w.method = [Method with:s]; [self.seers addObject:w]; }
+}
 - (void)look:(Array<Named *> *)written
 {
     BOOL has = NO;

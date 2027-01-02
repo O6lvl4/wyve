@@ -20,6 +20,8 @@
 @property (strong) MutableArray<Four> *found;
 @property BOOL failed;
 @property BOOL isEarly;
+/// For each of `found`, the round in which it was there first
+@property (strong) MutableArray<UInteger> *foundAt;
 - (instancetype)init;
 /// Those methods
 + (Changing *)of:(Flat *)p;
@@ -30,6 +32,8 @@
 + (Changing *)after:(Flat *)p;
 - (void)know:(Array<Four> *)all;
 - (void)find:(Array<Named *> *)all;
+/// Does `m`, as `after:` sees it, write to `self`, where only these are known to do so?
++ (BOOL)after:(Flat *)p method:(Method *)m of:(String *)name known:(Array<Four> *)known;
 - (BOOL)has:(String *)selector of:(String *)type;
 - (BOOL)isMap:(String *)f;
 - (BOOL)endsOnMap:(String *)x;
@@ -55,7 +59,7 @@
 @implementation Changing
 - (instancetype)init
 {
-    self.fields = [MutableArray array]; self.maps = [MutableArray array]; self.lists = [MutableArray array]; self.found = [MutableArray array];
+    self.fields = [MutableArray array]; self.maps = [MutableArray array]; self.lists = [MutableArray array]; self.found = [MutableArray array]; self.foundAt = [MutableArray array];
     return self;
 }
 - (BOOL)has:(String *)selector of:(String *)type
@@ -329,15 +333,23 @@
     }
 }
 /// Those that do so themselves, then those that call these
++ (BOOL)after:(Flat *)p method:(Method *)m of:(String *)name known:(Array<Four> *)known
+{
+    if (!m.sig.isMethod) { return NO; }
+    Changing *c = [[Changing alloc] init]; c.program = p; [c know:p.parts]; [c know:p.lists]; for (Four f in known) { [c.found addObject:f]; }
+    if ([name isEqualToString:@"Wyve$String"] || [name isEqualToString:@"WYVString_added"]) { return [c changesIn:m.body in:name]; }
+    MutableArray<Stmt *> *body = [MutableArray array]; [Changing selves:m.body out:body]; return [c changesIn:body in:name];
+}
 - (void)find:(Array<Named *> *)all
 {
+    UInteger round = 0;
     while (YES) {
-        MutableArray<Four> *next = [MutableArray array];
+        MutableArray<Four> *next = [MutableArray array]; MutableArray<UInteger> *nextAt = [MutableArray array];
         for (Named *i in all) {
-            for (Method *m in i.methods) { Sig *s = m.sig; if (s.isMethod && [self changesIn:m.body in:i.name]) { [next addObject:(Four){.a = i.name, .b = s.selector}]; } }
+            for (Method *m in i.methods) { Sig *s = m.sig; if (s.isMethod && [self changesIn:m.body in:i.name]) { UInteger at = round; for (UInteger k = 0; k < self.found.count; k++) { if ([self.found[k].b isEqualToString:s.selector] && [self.found[k].a isEqualToString:i.name]) { at = self.foundAt[k]; } } [next addObject:(Four){.a = i.name, .b = s.selector}]; [nextAt addObject:at]; } }
         }
         BOOL done = next.count == self.found.count;
-        self.found = next;
+        self.found = next; self.foundAt = nextAt; round += 1;
         if (done) { return; }
     }
 }

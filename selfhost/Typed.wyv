@@ -441,11 +441,11 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 - (Number)type { String *w = [self word]; return [Numbers named:w]; }
 - (Param *)param
 {
-    Param *p = [Param of:[Type new]]; p.name = [self word]; p.number = [self type]; p.typeName = [self word]; p.isPointer = [self yes]; p.isConst = [self yes]; p.noalias = [self yes];
+    Param *p = [Param of:[Type new]]; p.name = [self word]; p.number = [self type]; p.typeName = [self word]; p.isPointer = [self yes]; p.isConst = [self yes]; p.noalias = [self yes]; p.isLent = [self yes];
     return p;
 }
 - (void)pairs:(MutableArray<NamePair> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair p = [NamePair new]; p.first = [self word]; p.second = [self word]; [out addObject:p]; } }
-- (void)typed:(MutableArray<Typed> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; [out addObject:t]; } }
+- (void)typed:(MutableArray<Typed> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; t.level = [self number]; [out addObject:t]; } }
 - (Fields *)fields
 {
     Fields *r = [[Fields alloc] init]; r.name = [self word]; r.type = [self word]; UInt64 count = [self number];
@@ -523,7 +523,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case PartCode: c.name = [self word]; c.limit = [self word]; c.of = [self word]; c.amount = [self word]; break;
         case HandCode:
             c.gives = [self yes];
-            if (c.gives) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; [c.kept addObject:t]; }
+            if (c.gives) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; t.level = [self number]; [c.kept addObject:t]; }
             [self pairs:c.arrays]; [self typed:c.kept];
             break;
         case CallCode: c.call = [self calling]; break;
@@ -534,8 +534,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case GrowCode: c.level = [self number]; c.type = [self type]; c.name = [self word]; c.amount = [self word]; break;
         case AssumeCode: c.name = [self word]; c.of = [self word]; break;
         case OpenCode: case CloseCode: {
-            c.level = [self number]; UInt64 count = [self number];
-            for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; [c.kept addObject:t]; }
+            c.level = [self number]; c.name = [self word]; UInt64 count = [self number];
+            for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; t.level = [self number]; [c.kept addObject:t]; }
             break;
         }
         case PackedCode: c.name = [self word]; c.of = [self word]; c.gives = [self yes]; c.level = [self number]; values = (int)[self number]; break;
@@ -572,9 +572,9 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @implementation Writer (Typed)
 + (void)yes:(BOOL)b { [Writer number:b ? 1 : 0]; }
 + (void)type:(Number)t { [Writer text:[Numbers nameOf:t]]; }
-+ (void)param:(Param *)p { [Writer text:p.name]; [Writer type:p.number]; [Writer text:p.typeName]; [Writer yes:p.isPointer]; [Writer yes:p.isConst]; [Writer yes:p.noalias]; }
++ (void)param:(Param *)p { [Writer text:p.name]; [Writer type:p.number]; [Writer text:p.typeName]; [Writer yes:p.isPointer]; [Writer yes:p.isConst]; [Writer yes:p.noalias]; [Writer yes:p.isLent]; }
 + (void)pairs:(Array<NamePair> *)all { [Writer number:all.count]; for (NamePair p in all) { [Writer text:p.first]; [Writer text:p.second]; } }
-+ (void)typed:(Array<Typed> *)all { [Writer number:all.count]; for (Typed t in all) { [Writer type:t.type]; [Writer text:t.name]; } }
++ (void)typed:(Array<Typed> *)all { [Writer number:all.count]; for (Typed t in all) { [Writer type:t.type]; [Writer text:t.name]; [Writer number:t.level]; } }
 + (void)bytes:(Array<Byte> *)all { [Writer text:[Format hexadecimal:[String stringWithBytes:all length:all.count]]]; }
 + (void)fields:(Fields *)r
 {
@@ -627,9 +627,9 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case GiveCode: [Writer type:c.type]; break;
         case PartCode: [Writer text:c.name]; [Writer text:c.limit]; [Writer text:c.of]; [Writer text:c.amount]; break;
         case HandCode: {
-            [Writer yes:c.gives]; if (c.gives) { [Writer type:c.kept[0].type]; [Writer text:c.kept[0].name]; }
+            [Writer yes:c.gives]; if (c.gives) { [Writer type:c.kept[0].type]; [Writer text:c.kept[0].name]; [Writer number:c.kept[0].level]; }
             [Writer pairs:c.arrays]; UInteger first = c.gives ? 1 : 0; [Writer number:c.kept.count - first];
-            for (UInteger i = first; i < c.kept.count; i++) { [Writer type:c.kept[i].type]; [Writer text:c.kept[i].name]; }
+            for (UInteger i = first; i < c.kept.count; i++) { [Writer type:c.kept[i].type]; [Writer text:c.kept[i].name]; [Writer number:c.kept[i].level]; }
             break;
         }
         case CallCode: [Writer calling:c.call]; break;
@@ -639,7 +639,7 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
         case JoinCode: [Writer number:c.level]; [Writer text:c.name]; [Writer text:c.of]; [Writer text:c.limit]; [Writer text:c.with]; [Writer text:c.other]; break;
         case GrowCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.amount]; break;
         case AssumeCode: [Writer text:c.name]; [Writer text:c.of]; break;
-        case OpenCode: case CloseCode: [Writer number:c.level]; [Writer number:c.kept.count]; for (Typed t in c.kept) { [Writer text:t.name]; [Writer type:t.type]; } break;
+        case OpenCode: case CloseCode: [Writer number:c.level]; [Writer text:c.name]; [Writer number:c.kept.count]; for (Typed t in c.kept) { [Writer text:t.name]; [Writer type:t.type]; [Writer number:t.level]; } break;
         case PackedCode: [Writer text:c.name]; [Writer text:c.of]; [Writer yes:c.gives]; [Writer number:c.level]; [Writer number:c.values.count]; break;
         case IfCode: case WhileCode: case RetCode: break;
     }
