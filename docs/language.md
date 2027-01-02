@@ -1436,6 +1436,11 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 - `%@` shows one by its `- (String *)description`. Without that method it is refused, and `nil` stops the program.
 - `@property (copy) String *name;` is a string of its own, which goes with the object. Reading it makes a copy, but `length`, `compare:`,
   `isEqualToString:` and `n.name[i]` look at it where it is.
+- A getter or a setter can be a method of your own, `- (Node *)next { if (!_next) { _next = [Node new]; } return _next; }` or `- (void)setKey:(int)key { _key = MAX(key, 0); }`. Then
+  `n.next`, `n.key = 3` and `self.key = 3` call it, and `_key` is what is kept. If you write only one of the two, the other does what it always does. For a `readonly` property with a
+  getter that does not use `_area`, nothing is kept.
+- `@interface Node ()` in the same file adds properties, and so does `@implementation Node { int _count; Node *_last; }`. A property that is `readonly` before can be `readwrite` there:
+  then the methods of a `Node` can set it by `self.count`, and nobody else can.
 - A struct of numbers, strings and such structs can be a property, and so can `Data` and `Date`, which are `strong` or `copy` as in Objective-C or say neither:
 
 ```objc

@@ -921,13 +921,11 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
     [few addObject:[Facts repeat:c body:@[eight ? [Rounds when:[Rounds left:c atLeast:8] then:@[eight] otherwise:@[calm]] : calm]]];
     Quicker *q = [self longer:c body:b];
     if (q == nil) { [out addObjectsFromArray:few]; } else { [out addObject:[Rounds when:q.test then:@[[Facts repeat:c body:q.body]] otherwise:few]]; }
-    // On x86, with numbers of any length, a list of 12 to 60 bytes takes 0.5 to 0.8 times as long so. On an M4 all of them got slower.
+    // Without jumps a list of 12 to 60 bytes took 0.5 to 0.8 times as long on x86 if its numbers were of any length, but up to 3.4 times as long as C if most had the
+    // same, as most lists do. So only long ones try it, by the clock.
     if (self.how != UnderAsked && self.how != ManyAsked) { return out; }
-    MutableArray<Code *> *ahead = [Rounds unjumped:c body:b type:Int64Number];
-    MutableArray<Code *> *tried = [MutableArray array]; if (ahead) { [tried addObject:[Rounds when:[Rounds left:c atLeast:16384] then:ahead otherwise:@[]]]; }
-    Code *late = [Rounds late:c body:b type:Int64Number first:tried slow:out];
-    if (late == nil) { return out; }
-    MutableArray<Code *> *one = [MutableArray array]; [one addObject:late]; return one;
+    MutableArray<Code *> *ahead = [Rounds unjumped:c body:b type:Int64Number]; if (!ahead) { return out; }
+    MutableArray<Code *> *tried = [@[[Rounds when:[Rounds left:c atLeast:16384] then:ahead otherwise:@[]]] mutableCopy]; [tried addObjectsFromArray:out]; return tried;
 }
 + (BOOL)does:(Val *)e ask:(String *)answer
 {

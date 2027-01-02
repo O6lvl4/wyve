@@ -35,18 +35,27 @@ define weak_odr hidden void @wyve_async_pool_end(ptr %pool) nounwind {
 entry:
   %newest = getelementptr ptr, ptr %pool, i64 2
   %first = load ptr, ptr %newest
+  ; of the newest it is known how far it was used. It may have 512 MB of addresses, and hardly any memory
+  %came = load ptr, ptr %pool
+  %high = getelementptr ptr, ptr %pool, i64 3
+  %was = load ptr, ptr %high
+  %past = icmp ugt ptr %came, %was
+  %now = select i1 %past, ptr %came, ptr %was
   br label %each
 each:
   %c = phi ptr [ %first, %entry ], [ %before, %more ]
+  %c.used = phi ptr [ %now, %entry ], [ null, %more ]
   %before = load ptr, ptr %c
   %own = icmp eq ptr %before, null
   br i1 %own, label %last, label %more
 more:
-  ; how far it was used, nobody has kept
+  ; and of the others nobody has kept it
   %c.end = getelementptr i8, ptr %c, i64 8
   %end = load ptr, ptr %c.end
+  %unknown = icmp eq ptr %c.used, null
+  %until = select i1 %unknown, ptr %end, ptr %c.used
   %c.high = getelementptr i8, ptr %c, i64 16
-  store ptr %end, ptr %c.high
+  store ptr %until, ptr %c.high
   call void @wyve_pool_keep(ptr %c)
   br label %each
 last:

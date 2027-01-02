@@ -17,7 +17,7 @@
 + (String *)wrong:(UInteger)n compiler:(String *)compiler folder:(String *)folder;
 @end
 @implementation Little
-+ (Array<String *> *)programs { return @[@"own_pools", @"own_pools_structs", @"own_rounds", @"changes_given", @"structs_of_a_round"]; }
++ (Array<String *> *)programs { return @[@"own_pools", @"own_pools_structs", @"own_rounds", @"changes_given", @"structs_of_a_round", @"tasks_with_large_arrays"]; }
 + (String *)name:(UInteger)n { Array<String *> *all = [Little programs]; return all[n / 2]; }
 + (String *)how:(UInteger)n { return n % 2 == 0 ? @"" : @"--quick"; }
 + (String *)wrong:(UInteger)n compiler:(String *)compiler folder:(String *)folder
