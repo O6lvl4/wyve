@@ -173,6 +173,7 @@
     Either *c = [[Either alloc] init]; c.program = p;
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
+            c.count = 0;
             BOOL any = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CondExpr; }];
             if (!any) { continue; }
             MutableArray<Stmt *> *made = [MutableArray array]; [c statements:m.body out:made]; m.body = made;

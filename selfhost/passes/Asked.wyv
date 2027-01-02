@@ -188,6 +188,7 @@
     Asked *a = [[Asked alloc] init]; a.program = p;
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            a.count = 0;
             Scope *scope = [Holds passed:m.sig to:i.name]; a.scope = scope;
             MutableArray<Stmt *> *made = [MutableArray array]; [a statements:m.body out:made]; m.body = made;
             if (p.mistakes.count > 0) { return; }

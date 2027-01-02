@@ -612,7 +612,7 @@
     if (e.kind == BlockExpr || e.parts.count == 0) { return e; }
     MutableArray<Expr *> *parts = [MutableArray array];
     for (Expr *p in e.parts) { Expr *new = [self fitted:p]; [parts addObject:new]; }
-    Expr *new = [Ways rebuilt:e parts:parts]; BOOL isPart = [Fit isCall:e] && [e.selector isEqualToString:@"substringFrom:length:"];
+    Expr *new = [Ways copied:e parts:parts]; BOOL isPart = [Fit isCall:e] && [e.selector isEqualToString:@"substringFrom:length:"];
     if (e.kind == CallExpr) {
         if ([e.selector isEqualToString:@"#make"]) {
             // too many of them stay, so that it is told

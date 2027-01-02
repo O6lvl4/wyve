@@ -172,6 +172,7 @@
     Fixed *f = [[Fixed alloc] init]; f.program = p;
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            f.count = 0;
             Scope *scope = [Holds passed:m.sig to:i.name]; f.scope = scope;
             MutableArray<Stmt *> *made = [MutableArray array]; [f statements:m.body out:made]; m.body = made;
             if (p.mistakes.count > 0) { return; }
