@@ -95,6 +95,8 @@
 @interface ToldObjects : Object
 /// Does anybody ask for a place, or put something in order? Then the types get methods for that
 @property BOOL asksPlaces;
+/// Or for an array put together as a string?
+@property BOOL asksJoined;
 @property BOOL asksOrders;
 @property BOOL asksAnyPlaces;
 @property BOOL counts;

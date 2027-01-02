@@ -1,0 +1,393 @@
+# an array or a dictionary that was made in a pool is given to a variable from outside: what the pool had is written over before it is read again (#1010)
+== run 0 given.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [MutableArray array]; @autoreleasepool { MutableArray<int> *b = [MutableArray array]; for (int i = 0; i < 20; i++) { [b addObject:i * n]; } a = b; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    return 0;
+}
+-- gives
+0
+5
+10
+15
+20
+25
+30
+35
+40
+45
+50
+55
+60
+65
+70
+75
+80
+85
+90
+95
+== run 0 given_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<int> *a = [MutableArray array]; @autoreleasepool { MutableArray<int> *b = [MutableArray array]; for (int i = 0; i < 20; i++) { [b addObject:i * n]; } a = b; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+0
+5
+10
+15
+20
+25
+30
+35
+40
+45
+50
+55
+60
+65
+70
+75
+80
+85
+90
+95
+== check 1 alias_after_a_b.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [MutableArray array]; @autoreleasepool { MutableArray<int> *b = [MutableArray array]; [b addObject:n]; a = b; [b addObject:7]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    return 0;
+}
+-- gives
+error: both would be one array from here on: take a copy, `a = [b mutableCopy];`
+  --> @/alias_after_a_b.wyv:4
+== run 0 strings_made_inside.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { MutableArray<String *> *b = [MutableArray array]; for (int i = 0; i < 4; i++) { [b addObject:[String stringWithFormat:@"made %d", i + n]]; } a = b; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    return 0;
+}
+-- gives
+made 5
+made 6
+made 7
+made 8
+== run 0 strings_made_inside_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { MutableArray<String *> *b = [MutableArray array]; for (int i = 0; i < 4; i++) { [b addObject:[String stringWithFormat:@"made %d", i + n]]; } a = b; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+made 5
+made 6
+made 7
+made 8
+== run 0 strings_copy.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { MutableArray<String *> *b = [MutableArray array]; [b addObject:[String stringWithFormat:@"made %d", n]]; a = [b mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    return 0;
+}
+-- gives
+made 5
+== run 0 strings_copy_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { MutableArray<String *> *b = [MutableArray array]; [b addObject:[String stringWithFormat:@"made %d", n]]; a = [b mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+made 5
+== run 0 a_string_added_inside.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { [a addObject:[String stringWithFormat:@"made %d", n]]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    return 0;
+}
+-- gives
+made 5
+== run 0 a_string_added_inside_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { [a addObject:[String stringWithFormat:@"made %d", n]]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+made 5
+== run 0 sorted.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [MutableArray array]; [a addObject:9]; [a addObject:n]; @autoreleasepool { a = [[a sortedArrayUsingSelector:@selector(compare:)] mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    return 0;
+}
+-- gives
+5
+9
+== run 0 sorted_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<int> *a = [MutableArray array]; [a addObject:9]; [a addObject:n]; @autoreleasepool { a = [[a sortedArrayUsingSelector:@selector(compare:)] mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+5
+9
+== run 0 split.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { String *s = [String stringWithFormat:@"x,y%d", n]; a = [[s componentsSeparatedByString:@","] mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    return 0;
+}
+-- gives
+x
+y5
+== run 0 split_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<String *> *a = [MutableArray array]; @autoreleasepool { String *s = [String stringWithFormat:@"x,y%d", n]; a = [[s componentsSeparatedByString:@","] mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (String *x in a) { Log(@"%@", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+x
+y5
+== run 0 break_out.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [MutableArray array]; for (int i = 0; i < 9; i++) { @autoreleasepool { MutableArray<int> *b = [MutableArray array]; [b addObject:i]; a = b; if (i == n) { break; } } }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    return 0;
+}
+-- gives
+5
+== run 0 break_out_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<int> *a = [MutableArray array]; for (int i = 0; i < 9; i++) { @autoreleasepool { MutableArray<int> *b = [MutableArray array]; [b addObject:i]; a = b; if (i == n) { break; } } }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+5
+== check 1 if_inside.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [MutableArray array]; [a addObject:1]; @autoreleasepool { MutableArray<int> *b = [MutableArray array]; [b addObject:2]; if (n > 9) { a = b; } }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+    for (int x in a) { Log(@"%d", x); }
+    return 0;
+}
+-- gives
+error: both would be one array from here on: take a copy, `a = [b mutableCopy];`
+  --> @/if_inside.wyv:4
+== run 0 dictionary.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableDictionary<String *, int> *a = [MutableDictionary dictionary]; @autoreleasepool { MutableDictionary<String *, int> *b = [MutableDictionary dictionary]; b[[String stringWithFormat:@"k%d", n]] = 3; a = b; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+     Log(@"%d %zu", a[@"k5"], a.count);
+    return 0;
+}
+-- gives
+3 1
+== run 0 dictionary_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableDictionary<String *, int> *a = [MutableDictionary dictionary]; @autoreleasepool { MutableDictionary<String *, int> *b = [MutableDictionary dictionary]; b[[String stringWithFormat:@"k%d", n]] = 3; a = b; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+     Log(@"%d %zu", a[@"k5"], a.count);
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+3 1
+== run 0 dictionary_copy.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableDictionary<String *, int> *a = [MutableDictionary dictionary]; @autoreleasepool { MutableDictionary<String *, int> *b = [MutableDictionary dictionary]; b[[String stringWithFormat:@"k%d", n]] = 3; a = [b mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+     Log(@"%d %zu", a[@"k5"], a.count);
+    return 0;
+}
+-- gives
+3 1
+== run 0 dictionary_copy_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableDictionary<String *, int> *a = [MutableDictionary dictionary]; @autoreleasepool { MutableDictionary<String *, int> *b = [MutableDictionary dictionary]; b[[String stringWithFormat:@"k%d", n]] = 3; a = [b mutableCopy]; }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+     Log(@"%d %zu", a[@"k5"], a.count);
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+3 1
+== run 0 20000_rounds.wyv
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [MutableArray array]; [a addObject:0]; for (int i = 0; i < 20000; i++) { @autoreleasepool { MutableArray<int> *b = [a mutableCopy]; b[0] += 1; if (b.count < 1000) { [b addObject:i]; } a = b; } }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+     Log(@"%d %zu", a[0], a.count);
+    return 0;
+}
+-- gives
+20000 1000
+== run 0 20000_rounds_with_objects.wyv
+@interface W : Object
+@property int k;
+@end
+@implementation W
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    W *w = [W new]; w.k = 1;
+    MutableArray<int> *a = [MutableArray array]; [a addObject:0]; for (int i = 0; i < 20000; i++) { @autoreleasepool { MutableArray<int> *b = [a mutableCopy]; b[0] += 1; if (b.count < 1000) { [b addObject:i]; } a = b; } }
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } String *zs = [String stringWithFormat:@"zzzzzzzzzzzz%d%zu", q, z.count]; if (zs.length == 1) { Log(@"%@", zs); } } }
+     Log(@"%d %zu", a[0], a.count);
+    if (w.k == 2) { Log(@"no"); }
+    return 0;
+}
+-- gives
+20000 1000
+== run 0 returned_from_a_loop.wyv
+@interface T
++ (MutableArray<int> *)first:(int)n;
++ (MutableArray<String *> *)named:(int)n;
+@end
+@implementation T
++ (MutableArray<int> *)first:(int)n
+{
+    for (int i = 0; i < 9; i++) { @autoreleasepool { MutableArray<int> *t = [MutableArray array]; [t addObject:i]; [t addObject:i * 2]; if (i == n) { return t; } } }
+    return [MutableArray array];
+}
++ (MutableArray<String *> *)named:(int)n
+{
+    @autoreleasepool { for (int i = 0; i < 9; i++) { @autoreleasepool { MutableArray<String *> *t = [MutableArray array]; [t addObject:[String stringWithFormat:@"made %d", i]]; if (i == n) { return t; } } } }
+    return [MutableArray array];
+}
+@end
+int main(void)
+{
+    Array<String *> *g = ProcessInfo.arguments; int n = (int)g.count + 4;
+    MutableArray<int> *a = [T first:n]; MutableArray<String *> *b = [T named:n]; MutableArray<int> *none = [T first:n + 9];
+    for (int q = 0; q < 50; q++) { @autoreleasepool { MutableArray<int> *z = [MutableArray arrayWithLength:40]; for (UInteger i = 0; i < 40; i++) { z[i] = -9; } if (z[3] == q) { Log(@"no"); } } }
+    for (int x in a) { Log(@"%d", x); } for (String *x in b) { Log(@"%@", x); } Log(@"%zu", none.count);
+    return 0;
+}
+-- gives
+5
+10
+made 5
+0

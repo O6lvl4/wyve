@@ -1,9 +1,9 @@
-// The random programs of `objc.wyv`, each of them 100,000 times in a pool: does the last round say what the first did, does it stop on the way, and does it take more
+// The random programs of https://github.com/wyve-lang/objc-parallax, each of them 100,000 times in a pool: does the last round say what the first did, does it stop on the way, and does it take more
 // and more memory? Nothing else is needed for that, so it runs on each system.
 //
 //     WYVEC=build/wyvec wyvec run tests/scripts/again.wyv -- [COUNT [SEED [ROUNDS [FOLDER]]]]
 //
-// Every fourth is of JSON (`MixedJSON.wyv`), and one of ten of tasks (`MixedTasks.wyv`). What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen by `objc.wyv`.
+// Every fourth is of JSON (`MixedJSON.wyv`), and one of ten of tasks (`MixedTasks.wyv`). What is wrong stays in FOLDER as SEED.wyv. What is only found after many rounds, such as a sweep of what was let go, is not seen there.
 
 #import "Mixed.wyv"
 #import "MixedKeys.wyv"

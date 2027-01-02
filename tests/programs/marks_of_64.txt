@@ -215,7 +215,7 @@ a.wyv:6: the program was stopped: one of its run-time checks
 @end
 int main(void) { UInt64 z = 0; Log(@"%d", __builtin_ctzll(z)); return 0; }
 -- gives
-a.wyv:8: the program was stopped: one of its run-time checks
+a.wyv:8: the program was stopped: a number is too large or too small for where it goes, or a bit that is 1 was looked for in a 0
 == run 0 a.wyv
 @interface M
 @bounds(a: n) @scan(require)

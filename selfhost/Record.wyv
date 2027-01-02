@@ -123,7 +123,7 @@
 }
 - (void)objects:(ToldObjects *)t
 {
-    [self is:t.asksPlaces]; [self is:t.asksOrders]; [self is:t.asksAnyPlaces]; [self is:t.counts]; [self is:t.isAtOnce]; [self is:t.isParallel]; [self names:t.drains]; [self names:t.drainsBy]; [self names:t.known]; [self places:t.drainsAt];
+    [self is:t.asksPlaces]; [self is:t.asksJoined]; [self is:t.asksOrders]; [self is:t.asksAnyPlaces]; [self is:t.counts]; [self is:t.isAtOnce]; [self is:t.isParallel]; [self names:t.drains]; [self names:t.drainsBy]; [self names:t.known]; [self places:t.drainsAt];
     [self names:t.noisy]; [self names:t.noisyTexts]; [self couples:t.seers]; [self couples:t.outs]; [self places:t.outsAt];
 }
 - (void)told:(Told *)t
@@ -226,7 +226,7 @@
 }
 - (ToldObjects *)objects
 {
-    ToldObjects *t = [[ToldObjects alloc] init]; t.asksPlaces = [self yes]; t.asksOrders = [self yes]; t.asksAnyPlaces = [self yes]; t.counts = [self yes]; t.isAtOnce = [self yes]; t.isParallel = [self yes];
+    ToldObjects *t = [[ToldObjects alloc] init]; t.asksPlaces = [self yes]; t.asksJoined = [self yes]; t.asksOrders = [self yes]; t.asksAnyPlaces = [self yes]; t.counts = [self yes]; t.isAtOnce = [self yes]; t.isParallel = [self yes];
     [self names:t.drains]; [self names:t.drainsBy]; [self names:t.known]; [self places:t.drainsAt]; [self names:t.noisy]; [self names:t.noisyTexts]; [self couples:t.seers]; [self couples:t.outs]; [self places:t.outsAt]; return t;
 }
 - (Told *)told
