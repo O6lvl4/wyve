@@ -1,5 +1,5 @@
 // JSON made, changed, written and read at random, for `again.wyv`: see `Mixed.wyv`. What the text has to be is worked out here, beside the program, and the program stops if it
-// is another one. Foundation has other types for this, so it is not for `objc.wyv`.
+// is another one. Foundation has other types for this, so it is not in https://github.com/wyve-lang/objc-parallax.
 
 #import "Mixed.wyv"
 
