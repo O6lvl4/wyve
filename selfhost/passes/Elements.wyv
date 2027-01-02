@@ -4,6 +4,8 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Told.wyv"
+#import "../Storage.wyv"
 #import "../Walk.wyv"
 #import "../Scope.wyv"
 #import "../Ways.wyv"
@@ -52,6 +54,8 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
 
 @interface Elements : Object
 @property (strong) Flat *program;
+/// The method at hand, where somebody writes down what it asks for
+@property (copy) String *at;
 /// The variables, and what they hold: a struct, an array of what follows `[`, with `+` if that can grow, or a dictionary of what follows `{`
 @property (strong) Scope *names;
 @property (strong) MutableArray<Search> *asked;
@@ -109,7 +113,7 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 @end
 @implementation Elements
-- (instancetype)init { self.names = [[Scope alloc] init]; self.asked = [MutableArray array]; self.passed = [MutableArray array]; return self; }
+- (instancetype)init { self.names = [[Scope alloc] init]; self.asked = [MutableArray array]; self.passed = [MutableArray array]; self.at = @""; return self; }
 /// Where `part` starts in `x` for the first time, or -1
 + (int)place:(String *)part in:(String *)x
 {
@@ -299,6 +303,7 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
 }
 - (void)ask:(Question)what of:(String *)of
 {
+    if (self.at.length > 0) { [self.program.told method:self.at says:[String stringWithFormat:@"asks %d of %@", (int)what, of]]; }
     for (Search s in self.asked) { if (s.what == what && [s.of isEqualToString:of]) { return; } }
     [self.asked addObject:(Search){.of = of, .what = what}];
 }
@@ -703,9 +708,10 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
 + (void)run:(Flat *)p early:(BOOL)early
 {
     Elements *o = [[Elements alloc] init]; o.program = p; o.early = early;
+    ToldAdded *last = nil; if (p.told) { last = [p.told nextAdded]; if (p.told.isRead) { for (Four x in last.all) { [o.asked addObject:(Search){.of = x.a, .what = (Question)(int)x.line}]; } } }
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) {
-            o.copies = 0;
+            o.copies = 0; if (last) { o.at = [Target of:n.name sig:m.sig].key; }
             o.names = [Scope of:m.sig]; [o.passed removeAllObjects];
             for (Param *q in m.sig.params) { [o.passed addObject:q.name]; }
             if (m.sig.isMethod && ![o.names knows:@"self"]) { [o.names add:@"self" as:n.name]; }
@@ -714,6 +720,7 @@ typedef enum { AsksWhether, AsksWhere, AsksSame } Question;
             m.body = out;
         }
     }
+    if (last) { if (!p.told.isRead) { for (Search s in o.asked) { [last.all addObject:(Four){.a = s.of, .b = @"", .c = @"", .d = @"", .line = (UInteger)(int)s.what}]; } } }
     if (o.asked.count > 0) { [Templates add:[Elements source:o.asked] to:p]; }
 }
 @end

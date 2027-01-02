@@ -1227,7 +1227,7 @@ typedef enum { ValuesTable, StructsTable, StringsTable } TableKind;
 + (void)run:(Flat *)p
 {
     BOOL has = p.texts.count > 0;
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!has) { has = [Tabled hasTable:m.body]; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!has || p.told) { if ([p fact:@"has a dictionary" of:n.name sig:m.sig is:[Tabled hasTable:m.body]]) { has = YES; } } } }
     for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { for (Param *q in s.params) { if ([Tabled kind:q].length > 0) { has = YES; } } } }
     p.hasTables = has;
     if (!has) { return; }

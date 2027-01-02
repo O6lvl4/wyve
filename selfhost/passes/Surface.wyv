@@ -213,7 +213,7 @@
             for (Param *q in m.sig.params) { if ([Boxed isBoxes:q.typeName]) { [names addObject:q.name]; } }
             [Boxed statements:m.body with:names out:body];
             m.body = body;
-            if (names.count > 0 || [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return s.kind == GrowingStmt && [Boxed isBoxes:s.type]; }]) { needed = YES; }
+            if (names.count > 0 || [p fact:@"has boxes" of:n.name sig:m.sig is:[Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return s.kind == GrowingStmt && [Boxed isBoxes:s.type]; }]]) { needed = YES; }
             // a method that can make an array longer returns a string in one, too: see `texts.rt`
             if (m.sig.gift == StringGiven && (hasStrings || [Boxed canGrow:m.sig])) { returned = YES; }
         }

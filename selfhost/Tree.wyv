@@ -194,7 +194,7 @@ typedef enum { NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven,
 @end
 
 typedef enum { LogStmt, AssignStmt, SetStmt, DeclareStmt, IfStmt, WhileStmt, ReturnStmt, DoStmt, LeaveStmt, RecordStmt, RecordsStmt, PointerStmt, GrowingStmt,
-               PoolStmt, BufferStmt, LoopStmt } StmtKind;
+               PoolStmt, BufferStmt, LoopStmt, KeptStmt } StmtKind;
 
 /// A statement. What is in which property depends on the kind:
 ///
@@ -205,6 +205,7 @@ typedef enum { LogStmt, AssignStmt, SetStmt, DeclareStmt, IfStmt, WhileStmt, Ret
 /// - `ReturnStmt`: one of `exprs`, or none. `DoStmt`: `exprs[0]`. `LeaveStmt`: a `continue` if `flag`, or else a `break`
 /// - `RecordStmt`: `type name = {exprs…}`, by its fields if `flag`. `RecordsStmt`: `type name[exprs[0]]`
 /// - `PointerStmt`: `type *name = exprs[0]`. `GrowingStmt`: an array `name` of `type` with room for `exprs[0]`
+/// - `KeptStmt`: in the place of a whole body that did not change since the last time, see `Again.wyv`. Passes leave it where it is
 /// - `PoolStmt`: `body`. `LoopStmt`: `name` from `low` on, while `name + sub < exprs[0]`
 @interface Stmt : Object
 @property StmtKind kind;
