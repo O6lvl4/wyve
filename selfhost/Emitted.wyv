@@ -1900,7 +1900,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_fewSame_and_count_"]) {
         Scanned *u = [Scanned differenceBy:self]; String *body = [u fewSame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
     }
-    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
+    if ((self.isX86 || self.isServer) && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) {
         Scanned *u = [Scanned differenceBy:self]; String *body = [u manySame]; [s appendString:body]; [s appendString:@"}\n"]; return [s copy];
     }
     UInteger plain = f.isTask ? start : self.lines.count;
