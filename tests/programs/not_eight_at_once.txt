@@ -15,7 +15,7 @@
 -- gives
 error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
   --> @/a.wyv:6
-note: there is no loop with another inside it
+note: there is no loop with another inside it, and for a loop by itself this is more than a kernel can be
 == check 1 a.wyv
 @interface A
 @vectorize(require, width: 8)
@@ -245,3 +245,37 @@ int main(void) { Log(@"%d", [A f:20]); Log(@"%d", [A f:21]); return 0; }
 -- gives
 1162261467
 a.wyv:6: the program was stopped: a number is too large or too small for where it goes
+== check 1 int.wyv
+@interface G
+@bounds(input: n, output: n)
+@vectorize(require, width: 8)
++ (void)mix:(const float *)input into:(float *)output gain:(float)gain count:(UInteger)n;
+@end
+@implementation G
++ (void)mix:(const float *)input into:(float *)output gain:(float)gain count:(UInteger)n
+{
+    for (int i = 0; i < n; i++) { output[i] = gain * input[i] + output[i]; }
+}
+@end
+int main(void) { return 0; }
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/int.wyv:7
+note: a loop by itself needs a `UInteger` to count with, `for (UInteger i = 0; i < n; i++)`, and `n` has to be one, too. Here `i` is `int`
+== check 1 UInt32.wyv
+@interface G
+@bounds(input: n, output: n)
+@vectorize(require, width: 8)
++ (void)mix:(const float *)input into:(float *)output gain:(float)gain count:(UInteger)n;
+@end
+@implementation G
++ (void)mix:(const float *)input into:(float *)output gain:(float)gain count:(UInteger)n
+{
+    for (UInt32 i = 0; i < n; i++) { output[i] = gain * input[i] + output[i]; }
+}
+@end
+int main(void) { return 0; }
+-- gives
+error: the rounds of this loop cannot be taken eight at once, which `@vectorize(require, width: 8)` asks for
+  --> @/UInt32.wyv:7
+note: a loop by itself needs a `UInteger` to count with, `for (UInteger i = 0; i < n; i++)`, and `n` has to be one, too. Here `i` is `UInt32`
