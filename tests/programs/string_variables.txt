@@ -61,7 +61,7 @@ int main(void)
 {
     String s = @"abc"; s = [s substringFromIndex:4];
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [String substringFromIndex:]
 == run 3 a.wyv
 + (String)f:(String)p { return p; }
 @end

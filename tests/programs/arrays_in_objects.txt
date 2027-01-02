@@ -26,7 +26,7 @@ typedef struct { int k; double d; } P;
 4 76
 1000 1
 40071
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run 0 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [T grow:n.xs]; Log(@"%d", (int)n.xs.count); return 0; }
 -- gives
@@ -80,11 +80,10 @@ unsupported: `sort` of an array that is a property of an object
 int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; [n.ro lastObject]; return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; n.xs[2] = 1; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run 0 a.wyv
 int main(void) { N *n = [[N alloc] init]; n.xs = [@[4, 5] mutableCopy]; int (^f)(int) = ^(int i) { return n.xs[i]; }; auto a = n.xs; [a addObject:6]; Log(@"%d %d", f(2), (int)n.xs.count); return 0; }
 -- gives

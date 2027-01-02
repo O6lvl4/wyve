@@ -42,7 +42,7 @@ int main(void) { @autoreleasepool {
 -- gives
 12 345 567
 345 799
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:17: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 1 a.wyv
 - (int)from:(UInteger)at { [K fill:self.bytes + at count:3]; return 0; }
 - (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }

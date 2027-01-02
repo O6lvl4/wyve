@@ -44,7 +44,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+over.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == run stops plain.wyv
 int main(void)
 {
@@ -55,7 +55,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+plain.wyv:13: the program was stopped: a number is too large or too small for where it goes
 == run stops under.wyv
 int main(void)
 {
@@ -66,7 +66,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+under.wyv:14: the program was stopped: a number is too large or too small for where it goes
 == run stops past.wyv
 int main(void)
 {
@@ -77,4 +77,4 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+past.wyv: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes, near line 15

@@ -1058,13 +1058,12 @@
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset hasPrefix:(Wyve$String *)text
 {
     if (text.length > [Wyve$Heap readUInt64:place offset:offset + 8]) { return NO; }
-    return [[Wyve$Objects at:place offset:offset from:0 length:text.length] isEqualToString:text];
+    return [[Wyve$Heap textAt:place offset:offset] hasPrefix:text];
 }
 + (BOOL)at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset hasSuffix:(Wyve$String *)text
 {
-    Wyve$UInteger all = [Wyve$Heap readUInt64:place offset:offset + 8];
-    if (text.length > all) { return NO; }
-    return [[Wyve$Objects at:place offset:offset from:all - text.length length:text.length] isEqualToString:text];
+    if (text.length > [Wyve$Heap readUInt64:place offset:offset + 8]) { return NO; }
+    return [[Wyve$Heap textAt:place offset:offset] hasSuffix:text];
 }
 
 @end

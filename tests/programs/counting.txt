@@ -89,7 +89,7 @@ int main(void)
     for (int i = 0; i < 2; i++) { Print(@"%d", i); } for (int i = 0; i < 2; i++) { Print(@"%d", -i); }
 -- gives
 0 0 9
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 // `for (int i = 0; i < n; i++)`, which counts in a UInteger, does what an `int` does.
 @interface C
@@ -131,7 +131,7 @@ int main(void)
     for (int i = 0; i < 2; i++) { Print(@"%d", i); } for (int i = 0; i < 2; i++) { Print(@"%d", -i); }
 -- gives
 0 0 9
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 // `for (int i = 0; i < n; i++)`, which counts in a UInteger, does what an `int` does.
 @interface C
@@ -173,7 +173,7 @@ int main(void)
     for (int i = 0; i < 2; i++) { Print(@"%d", i); } for (int i = 0; i < 2; i++) { Print(@"%d", -i); }
 -- gives
 0 0 9
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == run 0 a.wyv
 // `for (int i = 0; !(i >= n); i++)`, which counts in a UInteger, does what an `int` does.
 @interface C
@@ -260,7 +260,7 @@ int main(void)
     for (int i = 0; !(i >= 2); i++) { Print(@"%d", i); } for (int i = 0; !(i >= 2); i++) { Print(@"%d", -i); }
 -- gives
 0 0 9
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 // `for (int i = 0; !(i >= n); i++)`, which counts in a UInteger, does what an `int` does.
 @interface C
@@ -302,7 +302,7 @@ int main(void)
     for (int i = 0; !(i >= 2); i++) { Print(@"%d", i); } for (int i = 0; !(i >= 2); i++) { Print(@"%d", -i); }
 -- gives
 0 0 9
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 // `for (int i = 0; !(i >= n); i++)`, which counts in a UInteger, does what an `int` does.
 @interface C
@@ -344,7 +344,7 @@ int main(void)
     for (int i = 0; !(i >= 2); i++) { Print(@"%d", i); } for (int i = 0; !(i >= 2); i++) { Print(@"%d", -i); }
 -- gives
 0 0 9
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:12: the program was stopped: a number is too large or too small for where it goes
 == build 0 tests/counting.wyv
 -- gives
 in C_sum_n_: none sadd.with.overflow.i32

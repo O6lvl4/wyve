@@ -448,11 +448,11 @@
         if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode) { continue; }
         Val *v = [Sweeping placed:c.values[0] of:i at:at down:down];
         if (!v) { return nil; }
-        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:v]]; continue; }
+        if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]]; continue; }
         if (c.kind == StoreCode) {
             Val *e = [Sweeping placed:c.values[1] of:i at:at down:down];
             if (!e) { return nil; }
-            [out addObject:[Code store:c.type into:c.name length:c.limit at:v value:e]]; continue;
+            [out addObject:[[Code store:c.type into:c.name length:c.limit at:v value:e] inPlaceOf:c]]; continue;
         }
         MutableArray<Code *> *then = [Sweeping bodyOf:c.body of:i at:at down:down]; MutableArray<Code *> *or = [Sweeping bodyOf:c.otherwise of:i at:at down:down];
         if (!then || !or) { return nil; }

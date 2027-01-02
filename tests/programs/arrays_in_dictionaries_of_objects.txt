@@ -156,7 +156,7 @@ b.other = [[B alloc] init]; b.other.d = b.d; [b add:1 to:@"n"]; Log(@"%zu", b.ot
 == run stops bad_index.wyv
 Log(@"%d", b.d[@"a"][5]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run 0 many.wyv
 for (int i = 0; i < 3000; i++) { [b add:i to:[String stringWithFormat:@"%d", i % 700]]; } int n = 0; for (String *k in b.d) { n += (int)b.d[k].count; } Log(@"%zu %d", b.d.count, n);
 -- gives

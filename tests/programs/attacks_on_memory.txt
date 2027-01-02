@@ -68,7 +68,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+divide_by_zero.wyv:3: the program was stopped: there is nothing at this place of the array or string, a number is too large or too small for where it goes, or this divides by 0
 == run stops float_to_int_big.wyv
 int main(void)
 {
@@ -76,7 +76,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+float_to_int_big.wyv:3: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 1 grow_while_looping.wyv
 int main(void)
 {
@@ -111,7 +111,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+huge_array.wyv:3: the program was stopped: there is no memory for this
 == run stops index_negative.wyv
 int main(void)
 {
@@ -119,7 +119,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+index_negative.wyv:3: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops index_past.wyv
 int main(void)
 {
@@ -127,7 +127,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+index_past.wyv:3: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 long_chain_freed.wyv
 @interface Node : Object
 @property int key;
@@ -169,7 +169,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+min_by_minus_one.wyv:3: the program was stopped: there is nothing at this place of the array or string, a number is too large or too small for where it goes, or this divides by 0
 == run stops nan_to_int.wyv
 int main(void)
 {
@@ -177,7 +177,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+nan_to_int.wyv:3: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 not_set.wyv
 int main(void)
 {
@@ -220,7 +220,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+overflow_add.wyv:3: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops overflow_mul64.wyv
 int main(void)
 {
@@ -228,7 +228,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+overflow_mul64.wyv:3: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 replace_while_used.wyv
 @interface Node : Object
 @property int key;
@@ -253,7 +253,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+shift_too_far.wyv:3: the program was stopped: one of its run-time checks
 == run 0 strong_after_pool.wyv
 @interface Node : Object
 @property int key;
@@ -302,4 +302,4 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+wrong_length.wyv:10: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
