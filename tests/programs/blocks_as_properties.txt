@@ -1,0 +1,1406 @@
+# a block that is a property of an object, and `__weak` variables
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^(int b) { Log(@"got %d", b); }; d.done(5); Log(@"%d", d.total); return 0; }
+-- gives
+got 5
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.other = ^(int b) { Log(@"got %d", b); }; d.other(6); Log(@"%d", d.total); return 0; }
+-- gives
+got 6
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; if (d.done) { Log(@"no"); } d.done = ^(int b) { }; if (d.done) { Log(@"yes"); } d.done = nil; if (d.done == nil) { Log(@"gone"); } if (!d.done) { Log(@"gone"); } Log(@"%d", d.total); return 0; }
+-- gives
+yes
+gone
+gone
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; if (d.done) { d.done(1); } d.done = ^(int b) { d.total += b; }; if (d.done) { d.done(30); } Log(@"%d", d.total); return 0; }
+-- gives
+30
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; int k = 3; d.done = ^(int b) { Log(@"%d", k * b); }; k = 9; d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+6
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; String *s = @"a"; d.done = ^(int b) { Log(@"%@ %d", s, b); }; s = @"b"; d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+a 2
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; Pt p = {1, 2}; d.done = ^(int b) { Log(@"%d", p.x + p.y + b); }; p.x = 50; d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+5
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; Node *n = [Node new]; n.n = 4; d.done = ^(int b) { n.n += b; }; d.done(2); Log(@"%d %d", n.n, [n twice]); Log(@"%d", d.total); return 0; }
+-- gives
+6 12
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; @autoreleasepool { Node *n = [Node new]; n.n = 4; n.name = @"kept"; d.done = ^(int b) { Log(@"%@ %d", n.name, n.n + b); }; } @autoreleasepool { for (int i = 0; i < 100; i++) { Node *m = [Node new]; m.n = i; m.name = @"x"; } } d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+kept 6
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; double x = 1.5; float y = 2.5f; UInteger u = 7; BOOL f = YES; Byte q = 200; d.done = ^(int b) { Log(@"%.1f %.1f %lu %d %d", x, y, u, f, (int)q); }; d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+1.5 2.5 7 1 200
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; int k = 10; d.sum = ^(int a, int b) { return a + b + k; }; d.total = d.sum(1, 2); Log(@"%d", d.total); return 0; }
+-- gives
+13
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.sum = ^int(int a, int b) { if (a > b) { return a; } return b; }; d.total = d.sum(1, 2) + d.sum(9, 4); Log(@"%d", d.total); return 0; }
+-- gives
+11
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.plain = ^{ Log(@"hi"); }; d.plain(); Log(@"%d", d.total); return 0; }
+-- gives
+hi
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.plain = ^(void) { Log(@"hi"); }; d.plain(); Log(@"%d", d.total); return 0; }
+-- gives
+hi
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.make = ^(int n) { Node *m = [Node new]; m.n = n; return m; }; Node *z = d.make(8); d.total = z.n; Log(@"%d", d.total); return 0; }
+-- gives
+8
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.say = ^(String *s) { return [s stringByAppendingString:@"!"]; }; Log(@"%@", d.say(@"hey")); Log(@"%d", d.total); return 0; }
+-- gives
+hey!
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { self.done = ^(int b) { self.total += b; [self more]; }; self.done(3); self.done = nil; }
+- (void)more { self.total *= 2; }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+6
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { self.done = ^(int b) { _total += b; }; _done(3); _done(4); self.done = nil; }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+7
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { __weak D *w = self; self.done = ^(int b) { D *s = w; if (s) { s.total += b; } }; self.done(3); }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+3
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { __weak typeof(self) w = self; self.done = ^(int b) { __strong typeof(w) s = w; if (!s) { return; } s.total += b; }; self.done(3); }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+3
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { __weak D *w = self; self.done = ^(int b) { w.total += b; [w more]; }; self.done(3); }
+- (void)more { self.total *= 2; }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+6
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; @autoreleasepool { Node *n = [Node new]; n.n = 5; __weak Node *w = n; d.done = ^(int b) { Node *s = w; if (s) { Log(@"there"); } else { Log(@"gone"); } }; d.done(1); } d.done(1); Log(@"%d", d.total); return 0; }
+-- gives
+there
+gone
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; Node *n = [Node new]; n.n = 2; __weak Node *w = n; Log(@"%d", w.n); w.n = 4; Log(@"%d %d", n.n, [w twice]); w = nil; if (w == nil) { Log(@"nil"); } Log(@"%d", d.total); return 0; }
+-- gives
+2
+4 8
+nil
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)when:(void (^)(int))f;
+@end
+@implementation D
+- (void)when:(void (^)(int))f { self.done = f; }
+@end
+int main(void) { D *d = [D new]; int k = 2; [d when:^(int b) { Log(@"%d", b * k); }]; d.done(4); Log(@"%d", d.total); return 0; }
+-- gives
+8
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)when:(Done)f and:(int)n;
+@end
+@implementation D
+- (void)when:(Done)f and:(int)n { self.total = n; self.done = f; }
+@end
+int main(void) { D *d = [D new]; [d when:^(int b) { Log(@"%d", b); } and:3]; d.done(4); Log(@"%d", d.total); return 0; }
+-- gives
+4
+3
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)when:(Done)f;
+@end
+@implementation D
+- (void)when:(Done)f { f(1); if (f) { f(2); } self.done = f; }
+@end
+int main(void) { D *d = [D new]; [d when:^(int b) { Log(@"%d", b); }]; d.done(4); Log(@"%d", d.total); return 0; }
+-- gives
+1
+2
+4
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)when:(Done)f;
+- (void)outer:(Done)f;
+@end
+@implementation D
+- (void)when:(Done)f { self.done = f; }
+- (void)outer:(Done)f { [self when:f]; }
+@end
+int main(void) { D *d = [D new]; [d outer:^(int b) { Log(@"%d", b); }]; d.done(4); Log(@"%d", d.total); return 0; }
+-- gives
+4
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)when:(Done)f;
+@end
+@implementation D
+- (void)when:(Done)f { self.done = f; }
+@end
+int main(void) { D *d = [D new]; [d when:nil]; if (d.done == nil) { Log(@"nil"); } Log(@"%d", d.total); return 0; }
+-- gives
+nil
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)when:(Done)f;
+@end
+@implementation D
+- (void)when:(Done)f { self.done = ^(int b) { f(b + 1); }; }
+@end
+int main(void) { D *d = [D new]; [d when:^(int b) { Log(@"%d", b); }]; d.done(4); Log(@"%d", d.total); return 0; }
+-- gives
+5
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; [d setDone:^(int b) { Log(@"%d", b); }]; d.done(4); Log(@"%d", d.total); return 0; }
+-- gives
+4
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^(int b) { Log(@"%d", b); }; void (^f)(int) = d.done; d.done = nil; f(3); Log(@"%d", d.total); return 0; }
+-- gives
+3
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; int k = 5; void (^f)(int) = ^(int b) { Log(@"%d", b + k); }; d.done = f; f(1); d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+6
+7
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^(int b) { Log(@"%d", b); }; d.other = d.done; d.done = nil; d.other(3); Log(@"%d", d.total); return 0; }
+-- gives
+3
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; int k = 1; d.done = k > 0 ? ^(int b) { Log(@"a"); } : ^(int b) { Log(@"b"); }; d.done(3); Log(@"%d", d.total); return 0; }
+-- gives
+a
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; for (int i = 0; i < 3; i++) { d.done = ^(int b) { Log(@"%d", i + b); }; d.done(10); } Log(@"%d", d.total); return 0; }
+-- gives
+10
+11
+12
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.plain = ^{ d.done = ^(int b) { Log(@"in %d", b); }; }; d.plain(); d.done(2); Log(@"%d", d.total); return 0; }
+-- gives
+in 2
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; Array<int> *xs = @[@1, @2]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { d.done = ^(int b) { Log(@"%d", b + x); }; }]; d.done(5); Log(@"%d", d.total); return 0; }
+-- gives
+7
+0
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^(int b) { d.total += b; }; Array<int> *xs = @[@1, @2]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { d.done(x); }]; Log(@"%d", d.total); return 0; }
+-- gives
+3
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^(int b) { Array<int> *xs = @[@1, @2]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { d.total += x * b; }]; }; d.done(5); Log(@"%d", d.total); return 0; }
+-- gives
+15
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { self.done = ^(int b) { Array<int> *xs = @[@1, @2]; [xs enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { self.total += x * b; _total += 1; }]; }; self.done(5); self.done = nil; }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+17
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+- (void)go;
+@end
+@implementation D
+- (void)go { self.done = ^(int b) { self.done = nil; self.total = b; }; self.done(3); if (!self.done) { Log(@"nil"); } }
+@end
+int main(void) { D *d = [D new]; [d go]; Log(@"%d", d.total); return 0; }
+-- gives
+nil
+3
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; int (^add)(int, int) = ^(int a, int b) { return a + b; }; d.total = add(1, 2); Log(@"%d", d.total); return 0; }
+-- gives
+3
+== run 0 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@property (strong) D *next;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.next = [D new]; d.next.done = ^(int b) { Log(@"%d", b); }; d.next.done(3); Log(@"%d", d.total); return 0; }
+-- gives
+3
+0
+== run 3 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; MutableArray<int> *xs = [MutableArray array]; d.done = ^(int b) { [xs addObject:b]; }; Log(@"%d", d.total); return 0; }
+-- gives
+unsupported: `xs` in a block that is kept: it can have numbers, strings, structs and objects. An array or a dictionary goes into an object, and so does what the block is to change. This
+  --> @/a.wyv:23
+== run 1 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; int k = 0; d.done = ^(int b) { k += b; }; Log(@"%d", d.total); return 0; }
+-- gives
+error: `k` is a copy in a block that is kept, so it cannot change there: put it into an object
+  --> @/a.wyv:23
+== run 1 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^{ }; Log(@"%d", d.total); return 0; }
+-- gives
+error: this block gets 0 values, and what it goes to is called with 1
+  --> @/a.wyv:23
+== run 1 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done = ^(float b) { }; Log(@"%d", d.total); return 0; }
+-- gives
+error: `b` is of another type than what this block is called with
+  --> @/a.wyv:23
+== run 1 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.total(3); Log(@"%d", d.total); return 0; }
+-- gives
+error: `d.total` is no block, so it cannot be called
+  --> @/a.wyv:23
+== run stops a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; d.done(3); Log(@"%d", d.total); return 0; }
+-- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+== run 1 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new]; __weak int x = 3; Log(@"%d", d.total); return 0; }
+-- gives
+error: nothing here becomes `nil`, and nothing is counted: leave it out
+  --> @/a.wyv:23
+== run 1 a.wyv
+typedef void (^Done)(int bytes);
+typedef struct { int x; int y; } Pt;
+@interface Node : Object
+@property int n;
+@property String *name;
+- (int)twice;
+@end
+@implementation Node
+- (int)twice { return self.n * 2; }
+@end
+@interface D : Object
+@property (copy) void (^done)(int bytes);
+@property (copy) Done other;
+@property (nonatomic, copy) int (^sum)(int a, int b);
+@property (copy) void (^plain)(void);
+@property (copy) Node *(^make)(int n);
+@property (copy) String *(^say)(String *s);
+@property (strong) Node *node;
+@property int total;
+@property (weak) void (^w)(int);
+@end
+@implementation D
+@end
+int main(void) { D *d = [D new];  Log(@"%d", d.total); return 0; }
+-- gives
+error: a block that is only seen by `weak` would be gone at once, as nobody has it: write `copy`
+  --> @/a.wyv:20

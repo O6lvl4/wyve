@@ -1,0 +1,120 @@
+// The part of a program made at random that is about long loops that make arrays, dictionaries and strings outside of them longer, without a pool: see `Mixed.wyv`. What a
+// round makes is kept by a variable, an array, a dictionary, an object or a block, or by nobody. One loop makes some 10 MB, as wyvec lets go of what is left over
+// only after some MB. Everything that is kept is read to the last letter.
+
+#import "Mixed.wyv"
+#import "MixedKeys.wyv"
+#import "MixedAway.wyv"
+
+@interface MixedGrows : Object
+@property (strong) Mixed *m;
+/// The strings and the objects that can be seen in the loop
+@property (strong) MutableArray<String *> *strings;
+@property (strong) MutableArray<String *> *objects;
+/// Is the loop in a method, which can be left by `return`?
+@property BOOL isMethod;
++ (void)make:(Mixed *)m;
+/// One of twenty-four is of this kind, one of twelve is of `MixedAway.wyv`, and the others are those of `MixedKeys.wyv`
++ (Mixed *)program:(UInteger)seed;
+- (String *)string;
+- (String *)object;
+- (String *)newString;
+/// One thing that is done in each round. `deep` is how many loops this is in
+- (void)step:(int)deep in:(String *)space;
+/// The loop, with the variables `last` and `kept` of its own
+- (void)loop:(String *)space;
+@end
+@implementation MixedGrows
++ (Mixed *)program:(UInteger)seed
+{
+    if (seed % 24 != 9 && seed % 12 != 4) { return [MixedKeys program:seed]; }
+    Mixed *m = [Mixed bare:seed]; if (seed % 24 == 9) { [MixedGrows make:m]; } else { [MixedAway make:m]; } return m;
+}
+- (String *)string { return self.strings[[self.m.r below:self.strings.count]]; }
+- (String *)object { return self.objects[[self.m.r below:self.objects.count]]; }
+- (String *)newString
+{
+    switch ([self.m.r below:7]) {
+        case 0: case 1: return [String stringWithFormat:@"[String stringWithFormat:@\"%%d%%@\", i, %@]", @"wide"];
+        case 2: return @"[wide stringByAppendingString:[String stringWithFormat:@\"%d\", i % 1000]]";
+        case 3: return [String stringWithFormat:@"[String stringWithFormat:@\"%%@/%%d\", [Walks cut:%@], i]", [self string]];
+        case 4: return [String stringWithFormat:@"[Walks walk:%@ to:i %% 5]", [self string]];
+        case 5: return [String stringWithFormat:@"[%@ substringFromIndex:%@.length / 2]", @"wide", @"wide"];
+        default: return [String stringWithFormat:@"(i %% 3 == 0 ? %@ : [String stringWithFormat:@\"%%d\", i * 7])", [self string]];
+    }
+}
+- (void)step:(int)deep in:(String *)space
+{
+    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; String *some = [String stringWithFormat:@"if (i %% %zu == 0) ", 2 + [m.r below:30]]; String *every = [m.r in:33] ? some : @"";
+    switch ([m.r below:deep > 1 ? 15 : 19]) {
+        case 0: case 1: { String *t = [String stringWithFormat:@"t%zu", m.names]; m.names += 1; [m use:@"a string of a round" line:[String stringWithFormat:@"%@String *%@ = %@;", space, t, [self newString]]]; [self.strings addObject:t]; break; }
+        case 2: { String *t = [String stringWithFormat:@"q%zu", m.names]; m.names += 1; [m use:@"an object of a round" line:[String stringWithFormat:@"%@Node *%@ = [Node of:i]; %@.name = %@;", space, t, t, [self string]]]; [self.objects addObject:t]; break; }
+        case 3: case 4: [m use:@"longer: an array of strings" line:[String stringWithFormat:@"%@%@{ [v addObject:%@]; }", space, every, [m.r in:50] ? [self string] : [self newString]]]; break;
+        case 5: [m use:@"longer: an array of objects" line:[String stringWithFormat:@"%@%@{ [w addObject:%@]; }", space, every, [m.r in:60] ? [self object] : @"[Node of:i]"]]; break;
+        case 6: [m use:@"longer: a dictionary" line:[String stringWithFormat:@"%@%@{ d[[String stringWithFormat:@\"%%d\", i %% %@]] = %@; }", space, every, [m.r pick:@[@"10", @"1000", @"100000"]], [self string]]]; break;
+        case 7: {
+            String *a = [String stringWithFormat:@"[ms appendString:%@];", [self string]]; String *b = [String stringWithFormat:@"[ms appendFormat:@\"%%d-%%@\", i, %@];", [self string]]; String *added = [m.r pick:@[a, b, @"[ms appendFormat:@\"%c\", 97 + i % 26];"]];
+            [m use:@"longer: a string" line:[String stringWithFormat:@"%@if (ms.length < 200000) { %@ }", space, added]]; break;
+        }
+        case 8: [m use:@"longer: an array of an object" line:[String stringWithFormat:@"%@%@{ [h.all addObject:%@]; }", space, every, [self string]]]; break;
+        case 9: [m use:@"kept by a variable" line:[String stringWithFormat:@"%@%@{ last = %@; }", space, every, [m.r in:60] ? [self string] : [self newString]]]; break;
+        case 10: [m use:@"an object kept by a variable" line:[String stringWithFormat:@"%@%@{ kept = %@; }", space, every, [m.r in:60] ? [self object] : @"[Node of:i]"]]; break;
+        case 11: [m use:@"what a round before made" line:[String stringWithFormat:@"%@sum = (sum * 7 + [Walks sum:%@] + (v.count > 3 ? [Walks sum:v[v.count - 3]] : 0) + %@.k) %% 100003;", space, [self string], [self object]]]; break;
+        case 12: [m use:@"kept by a block" line:[String stringWithFormat:@"%@sum = (sum + [Walks twice:i %% 9 with:^(int x) { return x + (int)%@.length + %@.k; }]) %% 100003;", space, [self string], [self object]]]; break;
+        case 13: [m use:@"less in an array" line:[String stringWithFormat:@"%@if (v.count > %@) { %@ }", space, [m.r pick:@[@"10", @"500"]], [m.r pick:@[@"[v removeObjectAtIndex:0];", @"[v removeLastObject];", @"[v removeAllObjects];"]]]]; break;
+        case 14: [m use:@"weak" line:[String stringWithFormat:@"%@%@{ h.seen = %@; } if (kept.name.length > 0) { %@.left = [Node of:i %% 50]; }", space, every, [self object], [self object]]]; break;
+        case 15: [m use:@"out of a loop" line:[String stringWithFormat:@"%@if (i %% %zu == 5) { sum += 1; continue; }", space, 7 + [m.r below:90]]]; break;
+        case 16: {
+            String *out = self.isMethod && [m.r in:60] ? [String stringWithFormat:@"return %@;", [self string]] : @"break;"; if (deep > 1) { break; }
+            [m use:self.isMethod ? @"return" : @"break" line:[String stringWithFormat:@"%@if (i > n - %zu) { sum += 3; %@ }", space, 1 + [m.r below:300], out]]; break;
+        }
+        default: {
+            BOOL isPool = [m.r in:50]; UInteger s = self.strings.count; UInteger o = self.objects.count; String *j = [String stringWithFormat:@"j%zu", m.names]; m.names += 1;
+            // no string goes out of a pool by a variable, and none of the loop around is kept in one by `last`
+            [m use:isPool ? @"a loop in it, with a pool" : @"a loop in it" line:[String stringWithFormat:@"%@for (int %@ = 0; %@ < %zu; %@++) {%@", space, j, j, 1 + [m.r below:4], j, isPool ? @" @autoreleasepool {" : @""]];
+            String *t = [String stringWithFormat:@"t%zu", m.names]; m.names += 1; [m line:[String stringWithFormat:@"%@String *%@ = [String stringWithFormat:@\"%%d.%%d%%@\", i, %@, %@];", further, t, j, [m.r in:50] ? @"wide" : @"@\"\""]]; [self.strings addObject:t];
+            String *a = [String stringWithFormat:@"[v addObject:%@];", t]; String *b = [String stringWithFormat:@"[h.all addObject:%@];", t]; String *c = [String stringWithFormat:@"{ Node *x = [Node of:%@]; x.name = %@; [w addObject:x]; }", j, t]; String *e = [String stringWithFormat:@"if (%@ == 1) { %@; }", j, [m.r pick:@[@"break", @"continue"]]];
+            [m line:[further stringByAppendingString:[m.r pick:@[a, b, c, @"d[@\"in\"] = last;", e]]]];
+            if (!isPool) { [self step:deep + 1 in:further]; }
+            while (self.strings.count > s) { [self.strings removeLastObject]; } while (self.objects.count > o) { [self.objects removeLastObject]; }
+            [m line:[String stringWithFormat:@"%@}%@", space, isPool ? @" }" : @""]]; break;
+        }
+    }
+}
+- (void)loop:(String *)space
+{
+    Mixed *m = self.m; self.strings = [@[@"last", @"wide"] mutableCopy]; self.objects = [@[@"kept"] mutableCopy]; String *further = [space stringByAppendingString:@"    "];
+    [m line:[String stringWithFormat:@"%@String *last = @\"none\"; Node *kept = [Node of:0];\n%@for (int i = 0; i < n; i++) {", space, space]];
+    UInteger steps = 3 + [m.r below:5];
+    [m line:[further stringByAppendingString:@"if (i == 7) { h.seen = kept; }"]];
+    for (UInteger i = 0; i < steps; i++) { [self step:1 in:further]; }
+    [m line:[space stringByAppendingString:@"}"]];
+    [m line:[String stringWithFormat:@"%@sum = (sum + [Walks sum:last] + kept.k + (h.seen == kept ? 1 : 0)) %% 100003;", space]];
+}
++ (void)make:(Mixed *)m
+{
+    MixedGrows *x = [[MixedGrows alloc] init]; x.m = m; UInteger loops = 1 + [m.r below:2];
+    [m line:@"@interface Node : Object\n@property int k;\n@property (strong) Node *left;\n@property (copy) String *name;\n+ (Node *)of:(int)k;\n@end\n@implementation Node\n+ (Node *)of:(int)k { Node *n = [[Node alloc] init]; n.k = k; n.name = [String stringWithFormat:@\"n%d\", k]; return n; }\n@end"];
+    [m line:@"@interface Holder : Object\n@property (strong) MutableArray<String *> *all;\n@property (weak) Node *seen;\n+ (Holder *)empty;\n@end\n@implementation Holder\n+ (Holder *)empty { Holder *h = [[Holder alloc] init]; h.all = [MutableArray array]; return h; }\n@end"];
+    MutableString *heads = [MutableString string]; String *head = @"from:(String *)wide times:(int)n v:(MutableArray<String *> *)v w:(MutableArray<Node *> *)w d:(MutableDictionary<String *, String *> *)d s:(MutableString *)ms h:(Holder *)h";
+    for (UInteger k = 0; k < loops; k++) { [heads appendFormat:@"+ (String *)go%zu%@;\n", k, [head stringByReplacingOccurrencesOfString:@"from:" withString:@":"]]; }
+    [m line:[String stringWithFormat:@"@interface Walks‹¦ : NSObject›\n+ (int)sum:(String *)s;\n+ (String *)walk:(String *)s to:(int)n;\n+ (String *)cut:(String *)s;\n+ (int)twice:(int)n with:(int (^)(int))f;\n%@@end\n@implementation Walks\n+ (int)sum:(String *)s { int n = 7; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (int)[s characterAtIndex:i]) %% 1000003; } return n; }", heads]];
+    [m line:@"+ (String *)cut:(String *)s { if (s.length > 60) { return [s substringToIndex:60]; } return s; }\n+ (int)twice:(int)n with:(int (^)(int))f { return f(n) + f(n + 1); }"];
+    [m line:@"+ (String *)walk:(String *)s to:(int)n\n{\n    MutableString *all = [MutableString string];\n    for (int i = 0; i < 3; i++) { String *t = [String stringWithFormat:@\"%@%d\", [Walks cut:s], i]; [all appendString:t]; if (i == n) { break; } }\n    return [all copy];\n}"];
+    MutableArray<BOOL> *methods = [MutableArray array];
+    for (UInteger k = 0; k < loops; k++) {
+        [methods addObject:[m.r in:60]]; if (!methods[k]) { [m line:[String stringWithFormat:@"+ (String *)go%zu%@ { return wide; }", k, [head stringByReplacingOccurrencesOfString:@"from:" withString:@":"]]]; continue; }
+        x.isMethod = YES; [m line:[String stringWithFormat:@"+ (String *)go%zu%@\n{\n    int sum = 0;", k, [head stringByReplacingOccurrencesOfString:@"from:" withString:@":"]]];
+        [x loop:@"    "]; [m line:@"    return [String stringWithFormat:@\"%d %@\", sum, last];\n}"];
+    }
+    [m line:@"@end\nint main(void) { @autoreleasepool {\n    int sum = 0; MutableArray<String *> *v = [MutableArray array]; MutableArray<Node *> *w = [MutableArray array]; MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; MutableString *ms = [MutableString string]; Holder *h = [Holder empty];"];
+    for (UInteger k = 0; k < loops; k++) {
+        UInteger wide = 100 + [m.r below:3] * 700; x.isMethod = NO;
+        [m line:[String stringWithFormat:@"    @autoreleasepool { int n = %zu; MutableString *pad = [MutableString string]; for (int i = 0; i < %zu; i++) { [pad appendFormat:@\"%%d\", i %% 10]; } String *wide = [pad copy];", 10000000 / (wide + 300), wide]];
+        if (methods[k]) { [m line:[String stringWithFormat:@"        sum = (sum + [Walks sum:[Walks go%zu:wide times:n v:v w:w d:d s:ms h:h]]) %% 100003;", k]]; } else { [x loop:@"        "]; }
+        [m line:@"    }\n    { int all = 0; for (String *s in v) { all = (all * 3 + [Walks sum:s]) % 100003; } for (String *s in h.all) { all = (all * 3 + [Walks sum:s]) % 100003; } for (Node *q in w) { all = (all * 3 + [Walks sum:q.name] + q.k + (q.left == nil ? 0 : q.left.k)) % 100003; }"];
+        [m line:@"      for (int i = 0; i < 1000; i++) { String *s = d[[String stringWithFormat:@\"%d\", i]]‹¦ ?: @\"\"›; all = (all * 3 + [Walks sum:s]) % 100003; } Log(@\"%d %d %d %d %d %d %d %d\", h.seen == nil ? -1 : h.seen.k, sum, all, (int)v.count, (int)w.count, (int)d.count, (int)h.all.count, [Walks sum:ms]); }"];
+    }
+    [m line:@"} return 0; }"];
+}
+@end

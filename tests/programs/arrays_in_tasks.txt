@@ -1,0 +1,136 @@
+# Arrays of numbers that a task is given, and that it gives: it has one of its own, and who waits gets a copy
+== run 0 a.wyv
+@interface N
+@async
++ (int)sum:(Array<int> *)x after:(double)t;
+@async
++ (Array<int> *)make:(int)n;
+@async
++ (Array<double> *)half:(Array<int> *)x;
+@async
++ (Array<int> *)both:(Array<int> *)a and:(Array<int> *)b;
+@end
+@implementation N
++ (int)sum:(Array<int> *)x after:(double)t { await [Async sleepForTimeInterval:t]; int s = 0; for (int v in x) { s += v; } return s; }
++ (Array<int> *)make:(int)n { MutableArray<int> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:i]; } await [Async sleepForTimeInterval:0.0001]; return r; }
++ (Array<double> *)half:(Array<int> *)x { await [Async sleepForTimeInterval:0.0]; MutableArray<double> *r = [MutableArray array]; for (int v in x) { [r addObject:(double)v / 2.0]; } return r; }
++ (Array<int> *)both:(Array<int> *)a and:(Array<int> *)b { Array<int> *m = await [N make:3]; MutableArray<int> *r = [a mutableCopy]; [r addObjectsFromArray:b]; [r addObjectsFromArray:m]; return r; }
+@end
+int main(void)
+{
+    MutableArray<int> *xs = [@[1, 2, 3] mutableCopy]; auto t = [N sum:xs after:0.0005]; [xs addObject:100]; xs[0] = 50; Log(@"%d %d", await t, await [N sum:xs after:0.0]);
+    Array<int> *a = await [N make:5]; Log(@"%zu %d", a.count, a[4]);
+    Async<Array<int> *> *u = [N make:4]; Array<int> *b = await u; Array<double> *h = await [N half:b]; Log(@"%zu %.1f", h.count, h[3]);
+    MutableArray<Async<Array<int> *> *> *all = [MutableArray array]; for (int i = 0; i < 5; i++) { [all addObject:[N make:i]]; }
+    int s = 0; for (Async<Array<int> *> *one in all) { Array<int> *x = await one; s += (int)x.count; } Log(@"%d", s);
+    Array<int> *j = await [N both:a and:b]; Log(@"%zu %d %zu", j.count, j[11], (await [N make:0]).count);
+    return 0;
+}
+-- gives
+6 155
+5 4
+4 1.5
+10
+12 2 0
+== run 0 a.wyv
+@interface K
+@async
++ (Array<BOOL> *)tBOOL:(Array<BOOL> *)x;
+@async
++ (Array<Byte> *)tByte:(Array<Byte> *)x;
+@async
++ (Array<UInt32> *)tUInt32:(Array<UInt32> *)x;
+@async
++ (Array<Int64> *)tInt64:(Array<Int64> *)x;
+@async
++ (Array<UInt64> *)tUInt64:(Array<UInt64> *)x;
+@async
++ (Array<Integer> *)tInteger:(Array<Integer> *)x;
+@async
++ (Array<UInteger> *)tUInteger:(Array<UInteger> *)x;
+@async
++ (Array<float> *)tfloat:(Array<float> *)x;
+@async
++ (Array<double> *)tdouble:(Array<double> *)x;
+@end
+@implementation K
++ (Array<BOOL> *)tBOOL:(Array<BOOL> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<Byte> *)tByte:(Array<Byte> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<UInt32> *)tUInt32:(Array<UInt32> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<Int64> *)tInt64:(Array<Int64> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<UInt64> *)tUInt64:(Array<UInt64> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<Integer> *)tInteger:(Array<Integer> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<UInteger> *)tUInteger:(Array<UInteger> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<float> *)tfloat:(Array<float> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
++ (Array<double> *)tdouble:(Array<double> *)x { await [Async sleepForTimeInterval:0.0]; return x; }
+@end
+int main(void) {
+Array<BOOL> *a = await [K tBOOL:@[YES, NO, YES]]; Log(@"%zu %d%d%d", a.count, a[0] ? 1 : 0, a[1] ? 1 : 0, a[2] ? 1 : 0);
+Array<Byte> *vByte = await [K tByte:@[7, 8, 9]]; Log(@"%zu %lld", vByte.count, (Int64)vByte[2]);
+Array<UInt32> *vUInt32 = await [K tUInt32:@[7, 8, 9]]; Log(@"%zu %lld", vUInt32.count, (Int64)vUInt32[2]);
+Array<Int64> *vInt64 = await [K tInt64:@[7, 8, 9]]; Log(@"%zu %lld", vInt64.count, (Int64)vInt64[2]);
+Array<UInt64> *vUInt64 = await [K tUInt64:@[7, 8, 9]]; Log(@"%zu %lld", vUInt64.count, (Int64)vUInt64[2]);
+Array<Integer> *vInteger = await [K tInteger:@[7, 8, 9]]; Log(@"%zu %lld", vInteger.count, (Int64)vInteger[2]);
+Array<UInteger> *vUInteger = await [K tUInteger:@[7, 8, 9]]; Log(@"%zu %lld", vUInteger.count, (Int64)vUInteger[2]);
+Array<float> *vfloat = await [K tfloat:@[7.5f, 8.5f]]; Log(@"%zu %.1f", vfloat.count, (double)vfloat[1]);
+Array<double> *vdouble = await [K tdouble:@[7.5, 8.5]]; Log(@"%zu %.1f", vdouble.count, (double)vdouble[1]);
+return 0; }
+-- gives
+3 101
+3 9
+3 9
+3 9
+3 9
+3 9
+3 9
+2 8.5
+2 8.5
+== run 0 a.wyv
+@interface N
+@async
++ (Array<int> *)make:(int)n;
+@async
++ (Array<int> *)plus:(Array<int> *)x;
+@async
++ (int)never:(Array<int> *)x;
+@end
+@implementation N
++ (Array<int> *)make:(int)n { MutableArray<int> *r = [MutableArray array]; for (int i = 0; i < n; i++) { [r addObject:i]; } await [Async sleepForTimeInterval:0.0]; [r addObject:n]; return r; }
++ (Array<int> *)plus:(Array<int> *)x { await [Async sleepForTimeInterval:0.0]; MutableArray<int> *r = [x mutableCopy]; for (UInteger i = 0; i < r.count; i++) { r[i] += 1; } return r; }
++ (int)never:(Array<int> *)x { await [Async sleepForTimeInterval:1000.0]; return x[0]; }
+@end
+int main(int argc, char **argv)
+{
+    int s = 0; int many = argc > 1 ? 40000 : 200;
+    for (int i = 0; i < many; i++) { @autoreleasepool {
+        auto t = [N make:i % 50]; @autoreleasepool { MutableArray<int> *gone = [@[i % 7, 2] mutableCopy]; auto v = [N plus:gone]; auto left = [N never:gone]; gone[0] = 999; await [Async sleepForTimeInterval:0.0]; Array<int> *r = await v; s += r[0]; if (i == many) { s += await left; } }
+        Array<int> *a = await t; Array<int> *b = await t; s = (s + a[(UInteger)(i % 50)] + (int)b.count) % 1000003;
+    } }
+    Log(@"%d", s); return 0;
+}
+-- gives
+10794
+== check 1 a.wyv
+@interface N
+@async
++ (Array<int> *)f;
+@end
+@implementation N
++ (Array<int> *)f { return @[1]; }
+@end
+int main(void) { Async<int> *t = [N f]; Log(@"%d", await t); return 0; }
+-- gives
+error: this gives an `Async<Array<int> *> *`, and not an `Async<int> *`
+  --> @/a.wyv:8
+== check 3 a.wyv
+@interface N
+@async
++ (int)f:(MutableArray<int> *)x;
+@end
+@implementation N
++ (int)f:(MutableArray<int> *)x { return 1; }
+@end
+int main(void) { return 0; }
+-- gives
+unsupported: passing `x` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+  --> @/a.wyv:3

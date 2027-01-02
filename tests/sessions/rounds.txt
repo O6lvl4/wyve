@@ -208,3 +208,122 @@ plain: many, 0 wrong; 400 have to stop, 0 go on
 under: many, 0 wrong; 400 have to stop, 0 go on
 many: many, 0 wrong; 400 have to stop, 0 go on
 3
+== loops whose first rounds are not like the others are the same in each way
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/first_rounds.wyv" -o d.o; clang -O1 -w "$REPO/tests/first_rounds.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/first_rounds.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 100000 lists, 0 wrong
+pairs: 100000 lists, 0 wrong
+plain: 100000 lists, 0 wrong
+under: 100000 lists, 0 wrong
+many: 100000 lists, 0 wrong
+3
+== bytes that count only beside others are the same in each way, and none behind the last is read
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/bytes_beside_others.wyv" -o d.o; clang -O1 -w "$REPO/tests/bytes_beside_others.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/bytes_beside_others.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: many, 0 wrong; 300 have to stop, 0 go on
+pairs: many, 0 wrong; 300 have to stop, 0 go on
+plain: many, 0 wrong; 300 have to stop, 0 go on
+under: many, 0 wrong; 300 have to stop, 0 go on
+many: many, 0 wrong; 300 have to stop, 0 go on
+3
+== what counts only where a condition holds is the same in each way, and only there it may stop
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/where_it_holds.wyv" -o d.o; clang -O1 -w "$REPO/tests/where_it_holds.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/where_it_holds.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: many, 0 wrong; 400 have to stop, 0 go on
+pairs: many, 0 wrong; 400 have to stop, 0 go on
+plain: many, 0 wrong; 400 have to stop, 0 go on
+under: many, 0 wrong; 400 have to stop, 0 go on
+many: many, 0 wrong; 400 have to stop, 0 go on
+3
+== a number that goes on from round to round has to fit in each of them, also where the most or the least of it is taken next
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/goes_on.wyv" -o d.o; clang -O1 -w "$REPO/tests/goes_on.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/goes_on.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
+== a loop that takes some of a list leaves all behind them as it was, wherever the lists lie, and stops where there is no room
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/some_of_a_list.wyv" -o d.o; clang -O1 -w "$REPO/tests/some_of_a_list.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/some_of_a_list.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+> wyvec build "$REPO/tests/some_of_a_list.wyv" | grep -c 'store i32 0, ptr %.s.i32..take.count$' | awk '{ print ($1 >= 7 ? "without a jump" : "with one") }'
+small: 0 wrong; many have no room, many lie together
+pairs: 0 wrong; many have no room, many lie together
+plain: 0 wrong; many have no room, many lie together
+under: 0 wrong; many have no room, many lie together
+many: 0 wrong; many have no room, many lie together
+3
+without a jump
+== a table that is filled from places some steps away in it is the same for steps of every size, and stops where it has to
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/filled_by_steps.wyv" -o d.o; clang -O1 -w "$REPO/tests/filled_by_steps.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/filled_by_steps.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
+== a sum with a part that is known not to be below 0 stops where it goes over, and nowhere else
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/known_signs.wyv" -o d.o; clang -O1 -w "$REPO/tests/known_signs.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/known_signs.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, many have not, 0 go on
+pairs: 0 wrong; many have to stop, many have not, 0 go on
+plain: 0 wrong; many have to stop, many have not, 0 go on
+under: 0 wrong; many have to stop, many have not, 0 go on
+many: 0 wrong; many have to stop, many have not, 0 go on
+3
+== loops that go on while two things hold, and counters that only get less, do what is written, and stop where they have to
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/while_it_holds.wyv" -o d.o; clang -O1 -w "$REPO/tests/while_it_holds.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/while_it_holds.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
+== what is added may be set in either way of an if, and is as large as the larger of both; short lists are looked through without a jump
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/parts_of_either.wyv" -o d.o; clang -O1 -w "$REPO/tests/parts_of_either.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/parts_of_either.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
+== an array that is handed over holds no more than it has room for, and what is past the last element still stops
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec run "$REPO/tests/within_its_room.wyv"; done | sort -u
+> wyvec build "$REPO/tests/within_its_room.wyv" | grep -A2 'load i64, ptr %.s.i64.balls.count' | grep -A1 'load i64, ptr %.s.i64..room.balls' | grep -c 'icmp ugt'
+> wyvec exe "$REPO/tests/within_its_room.wyv" -o w && { (./w past; echo "stops: $(( $? > 128 ))") 2>/dev/null; }
+5875 124 35
+2
+36
+stops: 1
+== where C can call it, how many are in an array is asked once
+$ wyvec lib "$REPO/tests/room_from_c.wyv" -o r.o && clang -O1 -w "$REPO/tests/room_from_c.c" r.o -o r && for n in 3 4 5 9000000; do (./r $n; echo "$n: $(( $? > 128 ))") 2>/dev/null; done
+6
+3: 0
+10
+4: 0
+5: 1
+9000000: 1
+== the place of the least so far, where what lies there stays in a variable
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/place_of_the_least.wyv" -o d.o; clang -O1 -w "$REPO/tests/place_of_the_least.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/place_of_the_least.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+> wyvec build "$REPO/tests/place_of_the_least.wyv" | awk '/store .*[.][.]found/{n++} END{print (n > 15) ? "kept" : n}'
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
+kept
+== loops up to and with a number, which may be the last one there is, and rounds that read what the last one wrote
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/up_to_and_with.wyv" -o d.o; clang -O1 -w "$REPO/tests/up_to_and_with.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/up_to_and_with.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3

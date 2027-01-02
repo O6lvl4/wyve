@@ -1,0 +1,271 @@
+# loops that make something only on the way out have no pool of their own
+== run 0 a.wyv
+@interface T : Struct
+@property MutableArray<int> *seen;
+@property String *why;
+- (int)fail:(String *)why;
+- (int)run:(Array<int> *)ops;
+- (String *)name:(Array<int> *)ops;
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops;
+- (int)deep:(Array<int> *)ops;
+- (int)both:(Array<int> *)ops;
+- (UInteger)words:(int)n;
+@end
+@implementation T
+- (int)fail:(String *)why { self.why = why; return -1; }
+// strings only on the way out, while an array from outside gets longer
+- (int)run:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) {
+        switch (ops[i]) {
+            case 0: [self.seen addObject:t]; break;
+            case 1: t += 1; break;
+            case 2: if (t > 2) { return [self fail:[String stringWithFormat:@"%d is too much at %zu", t, i]]; } t += 2; break;
+            default: return [self fail:[String stringWithFormat:@"no such step: %d", ops[i]]];
+        }
+    }
+    return t;
+}
+// what goes out is made there
+- (String *)name:(Array<int> *)ops { for (UInteger i = 0; i < ops.count; i++) { [self.seen addObject:ops[i]]; if (ops[i] > 2) { String *s = [String stringWithFormat:@"<%d at %zu>", ops[i], i]; return [s stringByAppendingString:s]; } } return @"none"; }
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops { for (int x in ops) { [self.seen addObject:x]; if (x == n) { MutableArray<int> *all = [MutableArray array]; for (int y in self.seen) { [all addObject:y * 10]; } return all; } } return [MutableArray array]; }
+// out of two loops
+- (int)deep:(Array<int> *)ops
+{
+    for (UInteger i = 0; i < 3; i++) {
+        for (UInteger j = 0; j < ops.count; j++) { [self.seen addObject:(int)(i * j)]; if (i == 1 && ops[j] == 2) { if (j > 2) { return [self fail:[String stringWithFormat:@"far: %zu %zu", i, j]]; } else { return [self fail:[String stringWithFormat:@"near: %zu %zu", i, j]]; } } }
+    }
+    return 0;
+}
+// in each round as well as on the way out
+- (int)both:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) { String *s = [String stringWithFormat:@"%d/%d", ops[i], t]; [self.seen addObject:(int)s.length]; if ([s hasPrefix:@"9"]) { return [self fail:[@"nine: " stringByAppendingString:s]]; } t += (int)s.length; }
+    return t;
+}
+// a branch of which one way goes on
+- (UInteger)words:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { if (i % 2 == 0) { String *s = [String stringWithFormat:@"w%d", i % 10]; if (i < 0) { return 0; } d[s] += 1; } } return d.count; }
+@end
+int main(void)
+{
+    T t = {.why = @""}; Log(@"%d %@|", [t run:@[1, 0, 2, 0]], t.why); Log(@"%d %@", [t run:@[1, 2, 0, 2]], t.why); Log(@"%d %@", [t run:@[7]], t.why); Log(@"%zu", t.seen.count);
+    Log(@"%@ %@", [t name:@[1, 2, 5]], [t name:@[1]]); MutableArray<int> *all = [t until:2 in:@[4, 2, 9]]; Log(@"%zu %d", all.count, all[all.count - 1]);
+    Log(@"%d %@", [t deep:@[1, 2]], t.why); Log(@"%d %@", [t deep:@[1, 1, 1, 2]], t.why); Log(@"%d %d %@", [t both:@[1, 2, 3]], [t both:@[1, 9]], t.why); Log(@"%zu", [t words:1000]);
+    for (int i = 0; i < 20000; i++) { @autoreleasepool { if ([t run:@[1, 2, 2]] != -1 || ![t.why isEqualToString:@"3 is too much at 2"]) { Log(@"wrong"); } } }
+    return 0;
+}
+-- gives
+3 |
+-1 3 is too much at 3
+-1 no such step: 7
+3
+<5 at 2><5 at 2> none
+9 20
+-1 near: 1 1
+-1 far: 1 3
+9 -1 nine: 9/3
+5
+== run quick 0 a.wyv
+@interface T : Struct
+@property MutableArray<int> *seen;
+@property String *why;
+- (int)fail:(String *)why;
+- (int)run:(Array<int> *)ops;
+- (String *)name:(Array<int> *)ops;
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops;
+- (int)deep:(Array<int> *)ops;
+- (int)both:(Array<int> *)ops;
+- (UInteger)words:(int)n;
+@end
+@implementation T
+- (int)fail:(String *)why { self.why = why; return -1; }
+// strings only on the way out, while an array from outside gets longer
+- (int)run:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) {
+        switch (ops[i]) {
+            case 0: [self.seen addObject:t]; break;
+            case 1: t += 1; break;
+            case 2: if (t > 2) { return [self fail:[String stringWithFormat:@"%d is too much at %zu", t, i]]; } t += 2; break;
+            default: return [self fail:[String stringWithFormat:@"no such step: %d", ops[i]]];
+        }
+    }
+    return t;
+}
+// what goes out is made there
+- (String *)name:(Array<int> *)ops { for (UInteger i = 0; i < ops.count; i++) { [self.seen addObject:ops[i]]; if (ops[i] > 2) { String *s = [String stringWithFormat:@"<%d at %zu>", ops[i], i]; return [s stringByAppendingString:s]; } } return @"none"; }
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops { for (int x in ops) { [self.seen addObject:x]; if (x == n) { MutableArray<int> *all = [MutableArray array]; for (int y in self.seen) { [all addObject:y * 10]; } return all; } } return [MutableArray array]; }
+// out of two loops
+- (int)deep:(Array<int> *)ops
+{
+    for (UInteger i = 0; i < 3; i++) {
+        for (UInteger j = 0; j < ops.count; j++) { [self.seen addObject:(int)(i * j)]; if (i == 1 && ops[j] == 2) { if (j > 2) { return [self fail:[String stringWithFormat:@"far: %zu %zu", i, j]]; } else { return [self fail:[String stringWithFormat:@"near: %zu %zu", i, j]]; } } }
+    }
+    return 0;
+}
+// in each round as well as on the way out
+- (int)both:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) { String *s = [String stringWithFormat:@"%d/%d", ops[i], t]; [self.seen addObject:(int)s.length]; if ([s hasPrefix:@"9"]) { return [self fail:[@"nine: " stringByAppendingString:s]]; } t += (int)s.length; }
+    return t;
+}
+// a branch of which one way goes on
+- (UInteger)words:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { if (i % 2 == 0) { String *s = [String stringWithFormat:@"w%d", i % 10]; if (i < 0) { return 0; } d[s] += 1; } } return d.count; }
+@end
+int main(void)
+{
+    T t = {.why = @""}; Log(@"%d %@|", [t run:@[1, 0, 2, 0]], t.why); Log(@"%d %@", [t run:@[1, 2, 0, 2]], t.why); Log(@"%d %@", [t run:@[7]], t.why); Log(@"%zu", t.seen.count);
+    Log(@"%@ %@", [t name:@[1, 2, 5]], [t name:@[1]]); MutableArray<int> *all = [t until:2 in:@[4, 2, 9]]; Log(@"%zu %d", all.count, all[all.count - 1]);
+    Log(@"%d %@", [t deep:@[1, 2]], t.why); Log(@"%d %@", [t deep:@[1, 1, 1, 2]], t.why); Log(@"%d %d %@", [t both:@[1, 2, 3]], [t both:@[1, 9]], t.why); Log(@"%zu", [t words:1000]);
+    for (int i = 0; i < 20000; i++) { @autoreleasepool { if ([t run:@[1, 2, 2]] != -1 || ![t.why isEqualToString:@"3 is too much at 2"]) { Log(@"wrong"); } } }
+    return 0;
+}
+-- gives
+3 |
+-1 3 is too much at 3
+-1 no such step: 7
+3
+<5 at 2><5 at 2> none
+9 20
+-1 near: 1 1
+-1 far: 1 3
+9 -1 nine: 9/3
+5
+== run 0 a.wyv
+// the same of an object
+@interface T : Object
+@property (strong) MutableArray<int> *seen;
+@property (copy) String *why;
+- (int)fail:(String *)why;
+- (int)run:(Array<int> *)ops;
+- (String *)name:(Array<int> *)ops;
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops;
+- (int)deep:(Array<int> *)ops;
+- (int)both:(Array<int> *)ops;
+- (UInteger)words:(int)n;
+@end
+@implementation T
+- (instancetype)init { self = [super init]; if (self) { _seen = [MutableArray array]; _why = @""; } return self; }
+- (int)fail:(String *)why { self.why = why; return -1; }
+// strings only on the way out, while an array from outside gets longer
+- (int)run:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) {
+        switch (ops[i]) {
+            case 0: [self.seen addObject:t]; break;
+            case 1: t += 1; break;
+            case 2: if (t > 2) { return [self fail:[String stringWithFormat:@"%d is too much at %zu", t, i]]; } t += 2; break;
+            default: return [self fail:[String stringWithFormat:@"no such step: %d", ops[i]]];
+        }
+    }
+    return t;
+}
+// what goes out is made there
+- (String *)name:(Array<int> *)ops { for (UInteger i = 0; i < ops.count; i++) { [self.seen addObject:ops[i]]; if (ops[i] > 2) { String *s = [String stringWithFormat:@"<%d at %zu>", ops[i], i]; return [s stringByAppendingString:s]; } } return @"none"; }
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops { for (int x in ops) { [self.seen addObject:x]; if (x == n) { MutableArray<int> *all = [MutableArray array]; for (int y in self.seen) { [all addObject:y * 10]; } return all; } } return [MutableArray array]; }
+// out of two loops
+- (int)deep:(Array<int> *)ops
+{
+    for (UInteger i = 0; i < 3; i++) {
+        for (UInteger j = 0; j < ops.count; j++) { [self.seen addObject:(int)(i * j)]; if (i == 1 && ops[j] == 2) { if (j > 2) { return [self fail:[String stringWithFormat:@"far: %zu %zu", i, j]]; } else { return [self fail:[String stringWithFormat:@"near: %zu %zu", i, j]]; } } }
+    }
+    return 0;
+}
+// in each round as well as on the way out
+- (int)both:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) { String *s = [String stringWithFormat:@"%d/%d", ops[i], t]; [self.seen addObject:(int)s.length]; if ([s hasPrefix:@"9"]) { return [self fail:[@"nine: " stringByAppendingString:s]]; } t += (int)s.length; }
+    return t;
+}
+// a branch of which one way goes on
+- (UInteger)words:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { if (i % 2 == 0) { String *s = [String stringWithFormat:@"w%d", i % 10]; if (i < 0) { return 0; } d[s] += 1; } } return d.count; }
+@end
+int main(void)
+{
+    T *t = [T new]; Log(@"%d %@|", [t run:@[1, 0, 2, 0]], t.why); Log(@"%d %@", [t run:@[1, 2, 0, 2]], t.why); Log(@"%d %@", [t run:@[7]], t.why); Log(@"%zu", t.seen.count);
+    Log(@"%@ %@", [t name:@[1, 2, 5]], [t name:@[1]]); MutableArray<int> *all = [t until:2 in:@[4, 2, 9]]; Log(@"%zu %d", all.count, all[all.count - 1]);
+    Log(@"%d %@", [t deep:@[1, 2]], t.why); Log(@"%d %@", [t deep:@[1, 1, 1, 2]], t.why); Log(@"%d %d %@", [t both:@[1, 2, 3]], [t both:@[1, 9]], t.why); Log(@"%zu", [t words:1000]);
+    for (int i = 0; i < 20000; i++) { @autoreleasepool { if ([t run:@[1, 2, 2]] != -1 || ![t.why isEqualToString:@"3 is too much at 2"]) { Log(@"wrong"); } } }
+    return 0;
+}
+-- gives
+3 |
+-1 3 is too much at 3
+-1 no such step: 7
+3
+<5 at 2><5 at 2> none
+9 20
+-1 near: 1 1
+-1 far: 1 3
+9 -1 nine: 9/3
+5
+== build 0 a.wyv
+@interface T : Struct
+@property MutableArray<int> *seen;
+@property String *why;
+- (int)fail:(String *)why;
+- (int)run:(Array<int> *)ops;
+- (String *)name:(Array<int> *)ops;
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops;
+- (int)deep:(Array<int> *)ops;
+- (int)both:(Array<int> *)ops;
+- (UInteger)words:(int)n;
+@end
+@implementation T
+- (int)fail:(String *)why { self.why = why; return -1; }
+// strings only on the way out, while an array from outside gets longer
+- (int)run:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) {
+        switch (ops[i]) {
+            case 0: [self.seen addObject:t]; break;
+            case 1: t += 1; break;
+            case 2: if (t > 2) { return [self fail:[String stringWithFormat:@"%d is too much at %zu", t, i]]; } t += 2; break;
+            default: return [self fail:[String stringWithFormat:@"no such step: %d", ops[i]]];
+        }
+    }
+    return t;
+}
+// what goes out is made there
+- (String *)name:(Array<int> *)ops { for (UInteger i = 0; i < ops.count; i++) { [self.seen addObject:ops[i]]; if (ops[i] > 2) { String *s = [String stringWithFormat:@"<%d at %zu>", ops[i], i]; return [s stringByAppendingString:s]; } } return @"none"; }
+- (MutableArray<int> *)until:(int)n in:(Array<int> *)ops { for (int x in ops) { [self.seen addObject:x]; if (x == n) { MutableArray<int> *all = [MutableArray array]; for (int y in self.seen) { [all addObject:y * 10]; } return all; } } return [MutableArray array]; }
+// out of two loops
+- (int)deep:(Array<int> *)ops
+{
+    for (UInteger i = 0; i < 3; i++) {
+        for (UInteger j = 0; j < ops.count; j++) { [self.seen addObject:(int)(i * j)]; if (i == 1 && ops[j] == 2) { if (j > 2) { return [self fail:[String stringWithFormat:@"far: %zu %zu", i, j]]; } else { return [self fail:[String stringWithFormat:@"near: %zu %zu", i, j]]; } } }
+    }
+    return 0;
+}
+// in each round as well as on the way out
+- (int)both:(Array<int> *)ops
+{
+    int t = 0;
+    for (UInteger i = 0; i < ops.count; i++) { String *s = [String stringWithFormat:@"%d/%d", ops[i], t]; [self.seen addObject:(int)s.length]; if ([s hasPrefix:@"9"]) { return [self fail:[@"nine: " stringByAppendingString:s]]; } t += (int)s.length; }
+    return t;
+}
+// a branch of which one way goes on
+- (UInteger)words:(int)n { MutableDictionary<int> *d = [MutableDictionary dictionary]; for (int i = 0; i < n; i++) { if (i % 2 == 0) { String *s = [String stringWithFormat:@"w%d", i % 10]; if (i < 0) { return 0; } d[s] += 1; } } return d.count; }
+@end
+int main(void)
+{
+    T t = {.why = @""}; Log(@"%d %@|", [t run:@[1, 0, 2, 0]], t.why); Log(@"%d %@", [t run:@[1, 2, 0, 2]], t.why); Log(@"%d %@", [t run:@[7]], t.why); Log(@"%zu", t.seen.count);
+    Log(@"%@ %@", [t name:@[1, 2, 5]], [t name:@[1]]); MutableArray<int> *all = [t until:2 in:@[4, 2, 9]]; Log(@"%zu %d", all.count, all[all.count - 1]);
+    Log(@"%d %@", [t deep:@[1, 2]], t.why); Log(@"%d %@", [t deep:@[1, 1, 1, 2]], t.why); Log(@"%d %d %@", [t both:@[1, 2, 3]], [t both:@[1, 9]], t.why); Log(@"%zu", [t words:1000]);
+    for (int i = 0; i < 20000; i++) { @autoreleasepool { if ([t run:@[1, 2, 2]] != -1 || ![t.why isEqualToString:@"3 is too much at 2"]) { Log(@"wrong"); } } }
+    return 0;
+}
+-- gives
+in T__run_: none … @wyve_pool_full
+in T__name_: none … @wyve_pool_full
+in T__deep_: none … @wyve_pool_full
+in T__both_: 1+ … @wyve_pool_full
+in T__words_: 1+ … @wyve_pool_full
+in T__until_in__1_1into_: none … @wyve_pool_full

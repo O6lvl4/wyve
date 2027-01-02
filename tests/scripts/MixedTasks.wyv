@@ -1,0 +1,167 @@
+// Tasks made at random, for `again.wyv`: see `Mixed.wyv`. Each method is there twice, with `@async` and without, and what the tasks give has to be what the same work gives
+// without waiting. They wait for different times, so that one goes on while another is in the middle of something, and pools are closed in between. What is gone is written
+// over by many new objects, as it would still look right otherwise. Nothing here depends on how long a wait really takes.
+
+#import "Mixed.wyv"
+
+@interface MixedTasks : Object
+@property (strong) Mixed *m;
+/// The objects and the strings that can be seen here
+@property (strong) MutableArray<String *> *objects;
+@property (strong) MutableArray<String *> *strings;
+/// The method that is being made: it calls those before it, and itself with less
+@property UInteger at;
+/// How many calls it may still make: each of them makes some of its own
+@property int calls;
++ (Mixed *)program:(UInteger)seed;
+- (String *)object;
+- (String *)name:(String *)head;
+/// A number that the method can work out, between 0 and 9
+- (String *)small;
+/// A wait, or nothing without `@async`
+- (String *)pause;
+- (void)block:(int)deep in:(String *)space;
+- (void)step:(int)deep in:(String *)space;
+/// `await` in conditions, lists of tasks, and objects, bytes and strings that go to tasks and come from them
+- (void)more:(int)deep in:(String *)space;
+- (void)method:(UInteger)k;
+@end
+@implementation MixedTasks
+- (String *)object { return self.objects[[self.m.r below:self.objects.count]]; }
+- (String *)name:(String *)head { self.m.names += 1; return [String stringWithFormat:@"%@%zu", head, self.m.names]; }
+- (String *)small { String *a = [String stringWithFormat:@"(s + %zu) %% 10", [self.m.r below:10]]; return [self.m.r pick:@[@"k", a, a]]; }
+- (String *)pause { return [String stringWithFormat:@"‹await [Async sleepForTimeInterval:%@];¦›", [self.m.r pick:@[@"0.0005", @"0.001", @"0.002", @"0.004"]]]; }
+- (void)block:(int)deep in:(String *)space
+{
+    UInteger o = self.objects.count; UInteger t = self.strings.count; UInteger n = 2 + [self.m.r below:4];
+    for (UInteger i = 0; i < n; i++) { [self step:deep in:space]; }
+    while (self.objects.count > o) { [self.objects removeLastObject]; } while (self.strings.count > t) { [self.strings removeLastObject]; }
+}
+- (void)step:(int)deep in:(String *)space
+{
+    if (deep < 3 && [self.m.r in:25]) { [self more:deep in:space]; return; }
+    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; UInteger what = [m.r below:deep > 2 ? 13 : 18];
+    if (what >= 9 && what <= 11 && (self.calls == 0 || self.at == 0)) { what = 0; }
+    switch (what) {
+        case 0: case 1: { String *b = [self name:@"b"]; [m line:[String stringWithFormat:@"%@Box *%@ = [N make:%@];", space, b, [self small]]]; [self.objects addObject:b]; break; }
+        case 2: case 3: { String *b = [self object]; [m line:[String stringWithFormat:@"%@s = (s * 7 + %@.k + (%@.next == nil ? 3 : %@.next.k)) %% 100003;", space, b, b, b]]; break; }
+        case 4: [m line:[String stringWithFormat:@"%@%@.next = [N make:%@];", space, [self object], [self small]]]; break;
+        case 5: case 6: [m line:[space stringByAppendingString:[self pause]]]; break;
+        case 7: [m line:[String stringWithFormat:@"%@for (int i = 0; i < 45; i++) { Box *x = [N make:7000 + i]; s += x.k > 0 ? 0 : 1; }", space]]; break;
+        case 8: {
+            String *t = [self name:@"t"]; [m line:[String stringWithFormat:@"%@String *%@ = [String stringWithFormat:@\"%%d and %%@\", s, %@.name]; %@ s = (s * 3 + [N sum:%@]) %% 100003;", space, t, [self object], [m.r in:60] ? [self pause] : @"", t]];
+            [self.strings addObject:t]; break;
+        }
+        case 9: { UInteger j = [m.r below:self.at]; String *x = [self small]; self.calls -= 1; [m line:[String stringWithFormat:@"%@s = (s + ‹await [N a%zu:%@]¦[N p%zu:%@]›) %% 100003;", space, j, x, j, x]]; break; }
+        case 10: {
+            UInteger j = [m.r below:self.at]; String *u = [self name:@"u"]; String *x = [self small]; self.calls -= 1;
+            [m line:[String stringWithFormat:@"%@‹auto¦int› %@ = [N ‹a¦p›%zu:%@];", space, u, j, x]]; [self step:deep + 1 in:space];
+            // left by `return`: the rest of the other is not done then
+            if ([m.r in:30]) { [m line:[String stringWithFormat:@"%@if ((k + %zu) %% 4 == 1) { return s + %@.k; }", space, [m.r below:4], [self object]]]; }
+            [m line:[String stringWithFormat:@"%@s = (s * 5 + ‹await ¦›%@) %% 100003;", space, u]]; break;
+        }
+        case 11: self.calls -= 1; [m line:[String stringWithFormat:@"%@if (k > 0) { s = (s + ‹await [N a%zu:k / 2]¦[N p%zu:k / 2]›) %% 100003; }", space, self.at, self.at]]; break;
+        case 12: [m line:[String stringWithFormat:@"%@[w addObject:%@]; [v addObject:%@.name];", space, [self object], [self object]]]; break;
+        case 13: case 14: [m line:[space stringByAppendingString:@"@autoreleasepool {"]]; [self block:deep + 1 in:further]; [m line:[space stringByAppendingString:@"}"]]; break;
+        case 15: { String *q = [self name:@"q"]; [m line:[String stringWithFormat:@"%@for (Box *%@ in w) { %@ s = (s * 3 + %@.k) %% 100003; }", space, q, [self pause], q]]; break; }
+        case 16: {
+            String *f = [self name:@"f"]; String *b = [self object];
+            [m line:[String stringWithFormat:@"%@int (^%@)(int) = ^(int x) { return x + %@.k; }; %@ s = (s + %@(2)) %% 100003;", space, f, b, [self pause], f]]; break;
+        }
+        default: { String *i = [self name:@"i"]; int had = self.calls; self.calls = 0; [m line:[String stringWithFormat:@"%@for (int %@ = 0; %@ < 3; %@++) {", space, i, i, i]]; [self block:deep + 1 in:further]; [m line:[space stringByAppendingString:@"}"]]; self.calls = had; break; }
+    }
+}
+- (void)more:(int)deep in:(String *)space
+{
+    Mixed *m = self.m; String *further = [space stringByAppendingString:@"    "]; int had = self.calls; String *i = [self name:@"i"]; UInteger n = 1 + [m.r below:3];
+    switch ([m.r below:10]) {
+        case 0: case 1: {
+            // in the condition of a loop: what the loop makes is let go before the next question
+            if ([m.r in:50]) { [m line:[String stringWithFormat:@"%@int %@ = 0;\n%@while (‹await [N a¦[N p›Is:%@ below:%zu]) {\n%@%@ += 1;", space, i, space, i, n, further, i]]; }
+            else { [m line:[String stringWithFormat:@"%@for (int %@ = 0; ‹await [N a¦[N p›Is:%@ below:%zu]; %@++) {", space, i, i, n, i]]; }
+            self.calls = 0; [self block:deep + 1 in:further]; self.calls = had; [m line:[space stringByAppendingString:@"}"]]; break;
+        }
+        case 2: {
+            // right of `&&` and `||`, where it is not always asked
+            [m line:[String stringWithFormat:@"%@if (%@ > %zu %@ ‹await [N a¦[N p›Is:%@ below:%zu]) {", space, [self small], [m.r below:9], [m.r pick:@[@"&&", @"||"]], [self small], [m.r below:9]]];
+            [self block:deep + 1 in:further]; [m line:[space stringByAppendingString:@"}"]]; break;
+        }
+        case 3: {
+            // the object may be held by nothing but the task
+            String *b = [m.r in:50] ? [self object] : [String stringWithFormat:@"[N make:%@]", [self small]];
+            [m line:[String stringWithFormat:@"%@‹auto¦int› %@ = [N ‹a¦p›With:%@ and:%@];", space, i, b, [self small]]]; [self step:deep + 1 in:space];
+            [m line:[String stringWithFormat:@"%@s = (s * 5 + ‹await ¦›%@) %% 100003;", space, i]]; break;
+        }
+        case 4: case 5: {
+            // bytes that the one before has made, and that only the task still needs then
+            String *d = [self name:@"d"]; String *e = [self name:@"e"]; [m line:[String stringWithFormat:@"%@Data *%@ = [N bytes:%@];", space, d, [self small]]];
+            [m line:[String stringWithFormat:@"%@‹auto¦int› %@ = [N ‹a¦p›Bytes:%@ and:%@];", space, i, [m.r in:50] ? d : [String stringWithFormat:@"[N bytes:%@]", [self small]], [self small]]]; [self step:deep + 1 in:space];
+            [m line:[String stringWithFormat:@"%@Data *%@ = ‹await ¦›[N ‹a¦p›More:%@]; %@ s = (s * 3 + [N sumOf:%@] + [N sumOf:%@] + ‹await ¦›%@) %% 100003;", space, e, d, [self pause], d, e, i]]; break;
+        }
+        case 6: case 7: {
+            // an object and a string that a task has made
+            String *b = [self name:@"b"]; String *t = [self name:@"t"]; String *k = [self small];
+            [m line:[String stringWithFormat:@"%@‹auto¦Box *› %@ = [N ‹a¦p›Box:%@];", space, i, k]]; [self step:deep + 1 in:space];
+            [m line:[String stringWithFormat:@"%@Box *%@ = ‹await ¦›%@; %@ s = (s * 3 + %@.k + %@.next.k) %% 100003;", space, b, i, [self pause], b, b]]; [self.objects addObject:b];
+            [m line:[String stringWithFormat:@"%@String *%@ = ‹await ¦›[N ‹a¦p›Text:%@ and:%@]; %@ s = (s * 3 + [N sum:%@]) %% 100003;", space, t, [self object], [self small], [self pause], t]]; [self.strings addObject:t]; break;
+        }
+        default: {
+            String *j = [self name:@"j"]; String *x = [self name:@"x"]; String *ask = [String stringWithFormat:@"With:[N make:%@ + 3] and:s", j];
+            if (self.at > 0 && self.calls > 0 && [m.r in:50]) { self.calls -= 1; n = 2; ask = [String stringWithFormat:@"%zu:%@", [m.r below:self.at], j]; }
+            had = self.calls;
+            [m line:[String stringWithFormat:@"%@‹MutableArray<Async<int> *>¦MutableArray<int>› *%@ = [MutableArray array];", space, i]];
+            [m line:[String stringWithFormat:@"%@for (int %@ = 0; %@ < %zu; %@++) { [%@ addObject:[N ‹a¦p›%@]]; }", space, j, j, n, j, i, ask]]; [self step:deep + 1 in:space];
+            if ([m.r in:30]) { [m line:[String stringWithFormat:@"%@s = (s * 3 + ‹await ¦›%@[%zu]) %% 100003;", space, i, [m.r below:n]]]; break; }
+            [m line:[String stringWithFormat:@"%@for (‹Async<int> *¦int ›%@ in %@) {\n%@s = (s * 3 + ‹await ¦›%@) %% 100003;", space, x, i, further, x]];
+            self.calls = 0; [self block:deep + 1 in:further]; self.calls = had;
+            // the others are not waited for then
+            if ([m.r in:25]) { [m line:[String stringWithFormat:@"%@if (s %% 4 == 1) { return s + %@.k; }", further, [self object]]]; }
+            [m line:[space stringByAppendingString:@"}"]]; break;
+        }
+    }
+}
+- (void)method:(UInteger)k
+{
+    Mixed *m = self.m; self.at = k; self.calls = 2; self.objects = [@[@"b"] mutableCopy]; self.strings = [MutableArray array];
+    [m line:[String stringWithFormat:@"+ (int)‹a¦p›%zu:(int)k\n{\n    int s = k; Box *b = [N make:k + 1]; MutableArray<Box *> *w = [MutableArray array]; MutableArray<String *> *v = [MutableArray array];", k]];
+    for (int i = 0; i < 2; i++) { [self block:0 in:@"    "]; if (i == 0) { [m line:[@"    " stringByAppendingString:[self pause]]]; } }
+    [m line:@"    for (Box *q in w) { s = (s * 3 + q.k) % 100003; } for (String *t in v) { s = (s * 3 + [N sum:t]) % 100003; }\n    return (s + b.k) % 100003;\n}"];
+}
++ (Mixed *)program:(UInteger)seed
+{
+    Mixed *m = [Mixed bare:seed]; MixedTasks *x = [[MixedTasks alloc] init]; x.m = m; UInteger n = 2 + [m.r below:3]; Mixed *all = [Mixed bare:seed];
+    [all line:@"@interface Box : Object\n@property int k;\n@property (strong) Box *next;\n@property (copy) String *name;\n@end\n@implementation Box\n@end\n@interface N\n+ (Box *)make:(int)k;\n+ (Data *)bytes:(int)k;\n+ (int)sumOf:(Data *)d;\n+ (int)sum:(String *)s;"];
+    [all line:@"@async\n+ (BOOL)aIs:(int)i below:(int)n;\n+ (BOOL)pIs:(int)i below:(int)n;\n@async\n+ (int)aWith:(Box *)b and:(int)k;\n+ (int)pWith:(Box *)b and:(int)k;"];
+    for (String *d in @[@"(int)‹›Bytes:(Data *)d and:(int)k;", @"(Data *)‹›More:(Data *)d;", @"(Box *)‹›Box:(int)k;", @"(String *)‹›Text:(Box *)b and:(int)k;"]) {
+        [all line:[String stringWithFormat:@"@async\n+ %@\n+ %@", [d stringByReplacingOccurrencesOfString:@"‹›" withString:@"a"], [d stringByReplacingOccurrencesOfString:@"‹›" withString:@"p"]]];
+    }
+    for (UInteger k = 0; k < n; k++) { [all line:[String stringWithFormat:@"@async\n+ (int)a%zu:(int)k;\n+ (int)p%zu:(int)k;", k, k]]; }
+    [all line:@"@end\n@implementation N\n+ (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.name = [String stringWithFormat:@\"box %d\", k]; b.next = [Box new]; b.next.k = k * 10; return b; }"];
+    [all line:@"+ (Data *)bytes:(int)k { return [[String stringWithFormat:@\"%d bytes\", k] dataUsingEncoding:UTF8StringEncoding]; }"];
+    [all line:@"+ (int)sumOf:(Data *)d { const Byte *p = d.bytes; int n = 7; for (UInteger i = 0; i < d.length; i++) { n = (n * 31 + p[i]) % 100003; } return n; }"];
+    [all line:@"+ (int)sum:(String *)s { int n = 7; for (UInteger i = 0; i < s.length; i++) { n = (n * 31 + (int)[s characterAtIndex:i]) % 100003; } return n; }"];
+    for (UInteger k = 0; k < 2; k++) {
+        String *a = k == 0 ? @"a" : @"p"; String *wait = k == 0 ? @"await [Async sleepForTimeInterval:0.001]; " : @"";
+        [all line:[String stringWithFormat:@"+ (BOOL)%@Is:(int)i below:(int)n { %@return i < n; }", a, wait]];
+        [all line:[String stringWithFormat:@"+ (int)%@With:(Box *)b and:(int)k { %@return (b.k * 11 + [N sum:b.name] + k) %% 100003; }", a, wait]];
+        [all line:[String stringWithFormat:@"+ (int)%@Bytes:(Data *)d and:(int)k { %@return ([N sumOf:d] + k) %% 100003; }", a, wait]];
+        [all line:[String stringWithFormat:@"+ (Data *)%@More:(Data *)d { int n = [N sumOf:d]; %@Data *e = [N bytes:n]; %@return e; }", a, wait, wait]];
+        [all line:[String stringWithFormat:@"+ (Box *)%@Box:(int)k { Box *b = [N make:k]; %@b.next = [N make:k + 1]; %@return b; }", a, wait, wait]];
+        [all line:[String stringWithFormat:@"+ (String *)%@Text:(Box *)b and:(int)k { String *t = [String stringWithFormat:@\"%%d of %%@\", k, b.name]; %@return t; }", a, wait]];
+    }
+    for (UInteger k = 0; k < n; k++) { [x method:k]; }
+    [all line:[Mixed side:YES of:[m text]]]; [all line:[Mixed side:NO of:[m text]]];
+    // several at once from `main`, which has an object of its own, and closes pools while the others wait
+    [all line:@"@end\nint main(void)\n{\n    int wrong = 0;\n    for (int r = 0; r < 6; r++) {"];
+    UInteger many = 2 + [m.r below:3]; MutableString *ask = [MutableString string];
+    for (UInteger k = 0; k < many; k++) {
+        UInteger j = k == 0 ? n - 1 : [m.r below:n]; [all line:[String stringWithFormat:@"        auto u%zu = [N a%zu:(r + %zu) %% 10];", k, j, k]];
+        [ask appendFormat:@"        { int got = await u%zu; int want = [N p%zu:(r + %zu) %% 10]; if (got != want) { Log(@\"round %%d, a%zu: %%d, and %%d without waiting\", r, got, want); wrong += 1; } }\n", k, j, k, j];
+    }
+    [all line:@"        Box *own = [N make:r + 1]; String *said = [String stringWithFormat:@\"own %d\", r];"];
+    [all line:[String stringWithFormat:@"        for (int i = 0; i < %zu; i++) { @autoreleasepool { Box *in = [N make:i + 3]; await [Async sleepForTimeInterval:0.001]; for (int j = 0; j < 45; j++) { Box *x = [N make:8000 + j]; wrong += x.k > 0 ? 0 : 1; } if (in.k != i + 3 || in.next.k != i * 10 + 30) { Log(@\"round %%d: what main has in a pool is %%d\", r, in.k); wrong += 1; } } }", 1 + [m.r below:6]]];
+    [all line:[ask copy]];
+    [all line:@"        if (own.k != r + 1 || own.next.k != r * 10 + 10 || said.length != 5) { Log(@\"round %d: what main has is %d\", r, own.k); wrong += 1; }\n    }\n    return wrong == 0 ? 0 : 2;\n}"];
+    return all;
+}
+@end

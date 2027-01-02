@@ -1,0 +1,83 @@
+# A string that is made of an array of C is a copy, so a method can give it back. The array itself it cannot, see `names_given_back`
+== run 0 a.wyv
+@interface K
++ (String *)plain:(UInteger)n;
++ (String *)named:(UInteger)n;
++ (String *)further:(UInteger)n;
++ (String *)large:(UInteger)n;
++ (String *)digits:(UInteger)x;
+@end
+@implementation K
++ (String *)plain:(UInteger)n { Byte t[6]; for (UInteger k = 0; k < 6; k++) { t[k] = (Byte)(65 + k); } return [String stringWithBytes:t length:n]; }
++ (String *)named:(UInteger)n { Byte t[6] = {97, 98, 99, 100, 101, 102}; String *s = [String stringWithBytes:t length:n]; t[0] = 48; return s; }
++ (String *)further:(UInteger)n
+{
+    Byte t[6]; for (UInteger k = 0; k < 6; k++) { t[k] = (Byte)(97 + k); }
+    String *s = [String stringWithBytes:t length:n]; String *u = [s uppercaseString]; t[0] = 48;
+    return [[u stringByAppendingString:[s lowercaseString]] substringFromIndex:1];
+}
+// this one does not lie on the stack
++ (String *)large:(UInteger)n { Byte t[60000]; for (UInteger k = 0; k < 60000; k++) { t[k] = (Byte)(65 + k % 26); } String *s = [String stringWithBytes:t + 1 length:n]; t[1] = 48; return s; }
++ (String *)digits:(UInteger)x
+{
+    Byte t[20]; UInteger at = 20;
+    do { at -= 1; t[at] = (Byte)(48 + x % 10); x /= 10; } while (x > 0);
+    return [String stringWithBytes:t + at length:20 - at];
+}
+@end
+int main(void)
+{
+    String *a = [K plain:3]; String *b = [K named:4]; String *c = [K further:3]; String *d = [K large:5]; String *e = [K large:59999]; String *f = [K digits:1234567]; String *g = [K digits:0];
+    Log(@"%@ %@ %@ %@ %zu %@ %@ %@", a, b, c, d, e.length, [e substringFromIndex:59995], f, g);
+    return 0;
+}
+-- gives
+ABC abcd BCabc BCDEF 59999 OPQR 1234567 0
+== run 0 a.wyv
+// What lies where the array was, and what the pool gives out afterwards, does not change the strings
+@interface Pair : Struct
+@property String *s;
+@property UInteger n;
+@end
+@interface Box : Object
+@property (copy) String *s;
+@end
+@interface K
++ (String *)same:(String *)s;
++ (String *)byMethod:(UInteger)n;
++ (String *)chosen:(UInteger)n;
++ (String *)later:(UInteger)n;
++ (String *)nothingAdded:(UInteger)n;
++ (Array<String *> *)list:(UInteger)n;
++ (Pair)pair:(UInteger)n;
++ (Box *)box:(UInteger)n;
+@bounds(t: n) + (void)fill:(Byte *)t count:(UInteger)n;
++ (UInteger)over:(UInteger)n;
+@end
+@implementation K
++ (void)fill:(Byte *)t count:(UInteger)n { for (UInteger k = 0; k < n; k++) { t[k] = (Byte)(65 + k % 26); } }
++ (String *)same:(String *)s { return s; }
++ (String *)byMethod:(UInteger)n { Byte t[n]; [K fill:t count:n]; String *a = [String stringWithBytes:t length:n]; String *b = [K same:a]; return b; }
++ (String *)chosen:(UInteger)n { Byte t[40]; [K fill:t count:40]; return n > 3 ? [String stringWithBytes:t length:n] : @"x"; }
++ (String *)later:(UInteger)n { Byte t[40]; [K fill:t count:40]; String *s = @"x"; if (n > 3) { s = [String stringWithBytes:t + 2 length:n]; } return s; }
++ (String *)nothingAdded:(UInteger)n { Byte t[40]; [K fill:t count:40]; return [[String stringWithBytes:t length:n] stringByAppendingString:@""]; }
++ (Array<String *> *)list:(UInteger)n { Byte t[40]; [K fill:t count:40]; MutableArray<String *> *o = [MutableArray array]; [o addObject:[String stringWithBytes:t length:n]]; [o addObject:@"y"]; return o; }
++ (Pair)pair:(UInteger)n { Byte t[40]; [K fill:t count:40]; return (Pair){.s = [String stringWithBytes:t length:n], .n = n}; }
++ (Box *)box:(UInteger)n { Byte t[40]; [K fill:t count:40]; Box *b = [Box new]; b.s = [String stringWithBytes:t length:n]; return b; }
++ (UInteger)over:(UInteger)n
+{
+    Byte x[4000]; for (UInteger k = 0; k < 4000; k++) { x[k] = 35; }
+    UInteger s = 0; for (UInteger k = 0; k < n; k++) { s += (UInteger)x[(k * 7) % 4000]; }
+    for (UInteger k = 0; k < 50; k++) { String *w = [String stringWithFormat:@"##############%zu", k + n]; s += w.length; }
+    return s;
+}
+@end
+int main(void)
+{
+    String *a = [K byMethod:5]; String *b = [K chosen:6]; String *c = [K later:5]; String *d = [K nothingAdded:4]; Array<String *> *e = [K list:7]; Pair f = [K pair:3]; Box *g = [K box:8];
+    UInteger s = [K over:4000]; s += [K over:300];
+    Log(@"%@ %@ %@ %@ %@ %@ %@ %@ %zu", a, b, c, d, e[0], e[1], f.s, g.s, s);
+    return 0;
+}
+-- gives
+ABCDE ABCDEF CDEFG ABCD ABCDEFG y ABC ABCDEFGH 152250

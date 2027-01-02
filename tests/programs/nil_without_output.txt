@@ -12,17 +12,14 @@
 int main(void) { Q *q = [Q new]; q.next.k = 3; return 0; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run stops b.wyv
 int main(void) { Q *q = [Q new]; return q.next.k; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run quick stops c.wyv
 int main(void) { Q *q = [Q new]; return [q.next twice]; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 6 d.wyv
 int main(void) { Q *q = [Q new]; q.k = 3; return [q twice]; }
 -- gives
@@ -30,4 +27,3 @@ int main(void) { Q *q = [Q new]; q.k = 3; return [q twice]; }
 int main(void) { if (ProcessInfo.arguments.count == 0) { return 1; } Q *q = [Q new]; return q.next.next.k; }
 -- gives
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks

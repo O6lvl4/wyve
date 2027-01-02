@@ -21,7 +21,6 @@ int main(void) { D *d = [[D alloc] init]; Log(@"%d", [T of:d]); Log(@"%d", [T of
 -- gives
 5
 wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
-wyvec: the program was stopped by one of its run-time checks
 == run 0 2.wyv
 @interface T
 + (int)of:(id<Engine>)e;

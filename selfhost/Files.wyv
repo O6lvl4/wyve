@@ -186,7 +186,7 @@
 /// `@interface Node : Object`: the names of these
 - (void)objectsIn:(Array<Token> *)ts into:(MutableArray<String *> *)out;
 - (void)withLibrary;
-- (BOOL)does:(Source *)f use:(String *)name;
+- (Array<String *> *)libraryOf:(Source *)f;
 - (void)load:(String *)path;
 - (void)loadGiven:(String *)name;
 - (void)readFiles;
@@ -472,13 +472,13 @@
     }
     [f take:out];
 }
-/// `[File contentsOfDirectoryAtPath:…]` and `ProcessInfo.arguments` are in the library, by another name
+/// `[File contentsOfDirectoryAtPath:…]`, `[File read:…]` and `ProcessInfo.arguments` are in the library, by another name
 - (void)place:(Source *)f
 {
     Array<Token> *ts = f.tokens;
     for (UInteger i = 0; i + 1 < ts.count; i++) {
         Token t = ts[i];
-        if (![t isWord:@"File"] && ![t isWord:@"ProcessInfo"]) { continue; }
+        if (![t isWord:@"File"] && ![t isWord:@"ProcessInfo"] && ![t isWord:@"Process"]) { continue; }
         if ([self.own containsObject:t.text]) { continue; }
         UInteger k = [ts[i + 1] isSymbol:@"."] ? i + 2 : i + 1;
         if (![Scan hasWord:ts at:k]) { continue; }
@@ -505,10 +505,10 @@
         MutableArray<String *> *names = [MutableArray array]; MutableArray<UInteger> *ends = [MutableArray array];
         for (Source *f in self.files) { [Scan enumNames:f.tokens into:names ends:ends]; }
         // and those of the library that are used here: the files of it are not there yet
+        MutableSet<String *> *used = [MutableSet set];
+        for (Source *f in self.files) { @autoreleasepool { for (String *name in [self libraryOf:f]) { [used addObject:name]; } } }
         for (String *name in [Library files]) {
-            BOOL isUsed = NO;
-            for (Source *f in self.files) { if (!isUsed && [self does:f use:name]) { isUsed = YES; } }
-            if (!isUsed) { continue; }
+            if (![used containsObject:name]) { continue; }
             String *text = [self ownText:[@"library/" stringByAppendingString:name]];
             if ([self failed]) { return; }
             if (![text containsString:@"typedef enum"]) { continue; }
@@ -577,10 +577,9 @@
                 if (![self.own containsObject:m] && [f uses:m]) { ResultType of = [Library resultOf:m]; isUser = YES; [r find:of.name star:of.star]; }
             }
             // a file of the library comes as a whole, with the results of methods that nobody here calls
-            for (String *name in [Library files]) {
+            for (String *name in [self libraryOf:f]) {
                 // once is enough, whoever uses it
                 if ([known containsObject:name]) { continue; }
-                if (![self does:f use:name]) { continue; }
                 [known addObject:name];
                 String *text = [self ownText:[@"library/" stringByAppendingString:name]];
                 if ([self failed]) { return 0; }
@@ -590,9 +589,12 @@
                 BOOL isRead = [lexer readAll]; MutableArray<Token> *all = [lexer.tokens mutableCopy]; [self objectsIn:all into:objects];
                 if (!isRead || ![r read:all]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
             }
+            // their results have no name there where `auto` keeps them
+            if ([f uses:@"Wyve$AsyncFiles"] || [f uses:@"Wyve$Processes"]) { isUser = YES; }
             if ([f uses:@"Result"]) {
                 isUser = YES; [r.out removeAllObjects];
-                if (![r read:f.tokens]) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
+                r.isProgram = YES; BOOL isRead = [r read:f.tokens]; r.isProgram = NO;
+                if (!isRead) { self.isMissing = r.isMissing; return [self wrong:r.why line:r.whyLine]; }
                 [f take:r.out];
             }
         }
@@ -620,13 +622,11 @@
     for (UInteger k in users) { [self.files[k].sees addObject:count]; }
     return count + 1;
 }
-/// Does a file use this file of the library? With a pool, as the arrays of an object are copied on the way (#674).
-- (BOOL)does:(Source *)f use:(String *)name
+/// The files of the library that a file uses. Once for each file, as the arrays of an object are copied on the way (#674).
+- (Array<String *> *)libraryOf:(Source *)f
 {
-    BOOL is = NO;
     BOOL isLibrary = [f.real hasPrefix:@"<wyvec>/"];
-    @autoreleasepool { is = [Library uses:f.tokens file:name own:isLibrary ? self.ownForLibrary : self.own]; }
-    return is;
+    return [Library usedIn:f.tokens own:isLibrary ? self.ownForLibrary : self.own];
 }
 /// Lets each file see what it uses of the library, as if it imported that
 - (void)withLibrary
@@ -643,10 +643,9 @@
     while (k < self.files.count && ![self failed]) {
         @autoreleasepool {
         Source *f = self.files[k];
-        for (String *name in [Library files]) {
+        for (String *name in [self libraryOf:f]) {
             String *shown = [@"<wyvec>/" stringByAppendingString:name];
             if ([f.shown isEqualToString:shown]) { continue; }
-            if (![self does:f use:name]) { continue; }
             UInteger j = 0;
             while (j < self.files.count && ![self.files[j].real isEqualToString:shown]) { j += 1; }
             if (j == self.files.count) {

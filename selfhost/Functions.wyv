@@ -292,7 +292,7 @@
         UInt64 size = 8;
         for (Fields *r in f.records) { if ([r has:b.name]) { size = 8 * r.all.count; break; } }
         if (b.bytes.count > 0 || (b.count.kind == LitVal && b.count.bits <= 4096 / size)) { continue; }
-        [self cannot:@"an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"]; return NO;
+        [self cannot:@"an array of more than 4096 bytes, or of a length that is not known here, in an `async` method"]; return NO;
     }
     return YES;
 }
@@ -349,7 +349,7 @@
         if (!isApart) { isApart = [self apart:s into:instead]; }
         if (isApart) { for (UInteger k = i + 1; k < all.count; k++) { [instead addObject:all[k]]; } [self statements:instead from:0 into:out]; return; }
         BOOL isMarked = [self isMarked]; if (isMarked) { [out addObject:[self markOf:[String stringWithFormat:@"%zu", s.line]]]; }
-        [self statement:s into:out];
+        UInteger had = out.count; [self statement:s into:out]; [Code give:s.line to:out from:had];
         if (self.later || [self failed]) { return; }
         if (isMarked && self.program.isNamed) { [self markNamed:s into:out]; }
         if (self.jump.length == 0 || i + 1 == all.count || ![Looks leaves:s]) { continue; }
@@ -385,6 +385,16 @@
     switch (s.kind) {
         case DeclareStmt: {
             if (![self isFresh:s.name]) { return; }
+            Expr *given = s.exprs[0];
+            // one letter of a format that is wanted as a byte, see `Lettered.wyv`
+            if (s.number == ByteNumber && given.kind == CallExpr && [given.name isEqualToString:@"Wyve$Format"]) {
+                Extent e = [self mark]; Expr *left = [self ahead:given.parts[0] into:out];
+                if (self.later || [self failed]) { return; }
+                [self spell:[Spelling of:@"c"] of:left in:s.name into:out]; [self back:e];
+                if (self.later || [self failed]) { return; }
+                [self.seen declare:s.name type:ByteNumber free:YES];
+                return;
+            }
             [self put:[Fit fit:s.exprs[0] to:s.number] as:s.number in:s.name into:out];
             [self.seen declare:s.name type:s.number free:YES];
             return;

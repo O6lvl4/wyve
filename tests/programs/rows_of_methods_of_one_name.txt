@@ -1,0 +1,104 @@
+# methods of the same name in two classes, of which one changes rows that it is passed and the other does not
+== run 1 a.wyv
+@interface A : Object
+- (int)go:(MutableArray<Array<int> *> *)a and:(int)b;
+@end
+@implementation A
+- (int)go:(MutableArray<Array<int> *> *)a and:(int)b { [a removeAllObjects]; return b; }
+@end
+@interface B : Object
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b;
+@end
+@implementation B
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b { for (int i = 0; i < 50; i++) { [b[0] addObject:i]; } return a; }
+@end
+@interface H : Object
+@property (strong) B *o;
+@end
+@implementation H
+@end
+int main(void)
+{
+    H *h = [H new]; h.o = [B new]; B *b = h.o; MutableArray<B *> *all = [MutableArray array]; [all addObject:b]; MutableArray<MutableArray<int> *> *v = [MutableArray array];
+    [v addObject:[@[1, 2, 3] mutableCopy]]; Array<int> *r = v[0]; int s = [b go:1 and:v]; Log(@"%d %d %d", s, r[0], (int)r.count); return 0;
+}
+-- gives
+error: `go:and:` could take rows out of `v`, and `r` is one of them
+  --> @/a.wyv:21
+== run 1 a.wyv
+@interface A : Object
+- (int)go:(MutableArray<Array<int> *> *)a and:(int)b;
+@end
+@implementation A
+- (int)go:(MutableArray<Array<int> *> *)a and:(int)b { [a removeAllObjects]; return b; }
+@end
+@interface B : Object
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b;
+@end
+@implementation B
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b { for (int i = 0; i < 50; i++) { [b[0] addObject:i]; } return a; }
+@end
+@interface H : Object
+@property (strong) B *o;
+@end
+@implementation H
+@end
+int main(void)
+{
+    H *h = [H new]; h.o = [B new]; B *b = h.o; MutableArray<B *> *all = [MutableArray array]; [all addObject:b]; MutableArray<MutableArray<int> *> *v = [MutableArray array];
+    [v addObject:[@[1, 2, 3] mutableCopy]]; Array<int> *r = v[0]; int s = [h.o go:1 and:v]; Log(@"%d %d %d", s, r[0], (int)r.count); return 0;
+}
+-- gives
+error: `go:and:` could take rows out of `v`, and `r` is one of them
+  --> @/a.wyv:21
+== run 1 a.wyv
+@interface A : Object
+- (int)go:(MutableArray<Array<int> *> *)a and:(int)b;
+@end
+@implementation A
+- (int)go:(MutableArray<Array<int> *> *)a and:(int)b { [a removeAllObjects]; return b; }
+@end
+@interface B : Object
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b;
+@end
+@implementation B
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b { for (int i = 0; i < 50; i++) { [b[0] addObject:i]; } return a; }
+@end
+@interface H : Object
+@property (strong) B *o;
+@end
+@implementation H
+@end
+int main(void)
+{
+    H *h = [H new]; h.o = [B new]; B *b = h.o; MutableArray<B *> *all = [MutableArray array]; [all addObject:b]; MutableArray<MutableArray<int> *> *v = [MutableArray array];
+    [v addObject:[@[1, 2, 3] mutableCopy]]; Array<int> *r = v[0]; int s = [all[0] go:1 and:v]; Log(@"%d %d %d", s, r[0], (int)r.count); return 0;
+}
+-- gives
+error: `go:and:` could take rows out of `v`, and `r` is one of them
+  --> @/a.wyv:21
+== run 0 a.wyv
+@interface A : Object
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b;
+@end
+@implementation A
+- (int)go:(int)a and:(MutableArray<MutableArray<int> *> *)b { [b[0] addObject:3]; return a; }
+@end
+@interface B : Object
+- (int)go:(int)a and:(MutableArray<Array<int> *> *)b;
+@end
+@implementation B
+- (int)go:(int)a and:(MutableArray<Array<int> *> *)b { [b removeAllObjects]; [b addObject:@[7, 8, 9]]; return a; }
+@end
+@interface H : Object
+@property (strong) B *o;
+@end
+@implementation H
+@end
+int main(void)
+{
+    H *h = [H new]; h.o = [B new]; B *b = h.o; MutableArray<B *> *all = [MutableArray array]; [all addObject:b]; MutableArray<Array<int> *> *v = [MutableArray array];
+    [v addObject:@[1, 2, 3]]; int s = [b go:1 and:v]; s += [h.o go:2 and:v]; s += [all[0] go:3 and:v]; s += [[B new] go:4 and:v]; Log(@"%d %d %d", s, (int)v.count, v[0][2]); return 0;
+}
+-- gives
+10 1 9

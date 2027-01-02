@@ -18,7 +18,7 @@ int main(void)
 -- gives
 error: nobody waits for `a`: it would be stopped where this scope ends. Write `await a`
   --> @/async_forgotten.wyv:13
-== check 3 async_in_condition.wyv
+== run 0 async_in_condition.wyv
 @interface J
 @async
 + (int)one:(int)n;
@@ -35,8 +35,7 @@ int main(void)
     return 0;
 }
 -- gives
-unsupported: `await` in the condition of a loop: call it in the loop, and leave with `break`. It
-  --> @/async_in_condition.wyv:13
+4
 == run 0 async_string.wyv
 @interface J
 @async
@@ -80,7 +79,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+past_end.wyv:3: the program was stopped: there is nothing at this place of the array or string
 == check 1 race_by_index.wyv
 int main(void)
 {
@@ -166,4 +165,4 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in a parallel loop

@@ -357,6 +357,28 @@ int main(void)
 $ wyvec build a.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm
 1000000 999999 499999500000
 fits
+== wasi: what stays the same in a format is copied there, too
+>> run.js
+const { WASI } = require("wasi"), file = process.argv[1];
+const w = new WASI({ version: "preview1", args: ["p"], env: process.env, returnOnExit: true });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject()).then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> a.wyv
+int main(void)
+{
+    String *s = @"é"; MutableString *m = [MutableString string];
+    for (int i = 0; i < 3; i++) { [m appendFormat:@"{\"key%d\": \"%@\"}\n", i, s]; [m appendFormat:@"ab%d", i]; [m appendFormat:@"no value\n"]; }
+    Log(@"%@%zu", m, m.length); Log(@"[%@] [%@] [%@]", [String stringWithFormat:@""], [String stringWithFormat:@"%%"], [String stringWithFormat:@"日本語%@日本%d日%%", s, -5]);
+    return 0;
+}
+$ wyvec build a.wyv --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm && node --no-warnings -e "$(cat run.js)" p.wasm
+{"key0": "é"}
+ab0no value
+{"key1": "é"}
+ab1no value
+{"key2": "é"}
+ab2no value
+81
+[] [%] [日本語é日本-5日%]
 == wasi: an old place of a large array goes back as soon as it has a larger one, unless somebody else still reads there
 >> run.js
 const { WASI } = require("wasi"), [file, most, ...args] = process.argv.slice(1);
@@ -486,3 +508,65 @@ same
 21
 less than half
 2
+== wasi: with -Oz objects without strings and arrays stand in one row
+$ # only there: everywhere else a program is compiled in parts, and two ways to make an object must not meet. Trees larger than a part of the row, pools in pools, rounds left early
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> a.wyv
+@interface Node : Object
+@property (strong) Node *left;
+@property (strong) Node *right;
+@property (weak) Node *over;
+@property int n;
+@end
+@implementation Node
+@end
+@interface Wide : Object
+@property (strong) Node *of;
+@property double a;
+@property double b;
+@property UInt64 c;
+@end
+@implementation Wide
+@end
+@interface T
++ (Node *)tree:(int)depth number:(int)n;
++ (int)sum:(Node *)t;
++ (int)inner:(int)n;
+@end
+@implementation T
++ (Node *)tree:(int)depth number:(int)n { Node *t = [[Node alloc] init]; t.n = n; if (depth > 0) { t.left = [T tree:depth - 1 number:n + 1]; t.right = [T tree:depth - 1 number:n + 2]; t.left.over = t; } return t; }
++ (int)sum:(Node *)t { int s = t.n % 100; if (t.left != nil) { s += [T sum:t.left]; if (t.left.over == t) { s += 1; } } if (t.right != nil) { s += [T sum:t.right]; } return s % 1000003; }
++ (int)inner:(int)n { int s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { Wide *w = [[Wide alloc] init]; w.c = (UInt64)i; w.a = 1.5; if (i == 2) { continue; } w.of = [T tree:i number:i]; s += [T sum:w.of] + (int)(w.a + w.b) + (int)w.c; if (i == 5) { return s; } } } return s; }
+@end
+int main(void)
+{
+    int s = 0;
+    for (int i = 0; i < 300000; i++) { @autoreleasepool { s += [T inner:i % 8]; s = (s + [T sum:[T tree:i % 30000 == 29999 ? 14 : i % 4 number:i % 1000]]) % 1000003; } s = (s + [T inner:1]) % 1000003; }
+    Log(@"%d", s); return 0;
+}
+$ . ./f.sh; wyvec run a.wyv > here; make a.wyv; cp p.ll large.ll; there > large; wyvec build a.wyv --target wasm32-wasip1 -Oz -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; there > small
+> cat here; cmp here large && cmp here small && echo same; grep -q wyve_heap_row p.ll && echo in a row; grep -c wyve_heap_row large.ll || true
+374890
+same
+in a row
+0
+== wasi: with -Oz, too, a loop that fills a list gives back what its rounds made
+>> a.wyv
+int main(void)
+{
+    MutableArray<UInteger> *all = [MutableArray array];
+    for (UInteger i = 0; i < 9; i++) { String *w = [String stringWithFormat:@"%zu", i]; [all addObject:w.length]; }
+    Log(@"%zu", all.count); return 0;
+}
+> for o in "" -Oz; do wyvec build a.wyv --target wasm32-wasip1 $o -o a.ll; grep -c "call ptr @wyve_pool_full" a.ll; done
+1
+1

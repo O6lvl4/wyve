@@ -24,13 +24,36 @@ a b
 == run stops b.wyv
     [g[0] removeLastObject]; [g[0] removeLastObject]; Log(@"%d", g[0].lastObject);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+b.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run stops c.wyv
     Log(@"%d", g[2].lastObject);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+c.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == check 1 d.wyv
     Log(@"%d", g[0].other);
 -- gives
 error: a row has no field `other`
   --> @/d.wyv:9
+== run 0 e.wyv
+    int i = 0; Log(@"%d %d %d %zu", [g[1] lastObject], [g[i] firstObject], [g[i + 1] objectAtIndex:1], [g[1] count]);
+    Log(@"%zu %zu %d %d", g.lastObject.count, g.firstObject.count, g.lastObject.lastObject, g.firstObject.firstObject);
+    MutableArray<MutableArray<String *> *> *s = [MutableArray array]; [s addObject:@[@"a"]]; [s addObject:@[@"b", @"c"]];
+    Log(@"%@ %@ %@ %zu", [s[1] lastObject], [s[i] objectAtIndex:0], s.lastObject.firstObject, s.lastObject.count);
+    R r; [r.g addObject:@[@4, @5]]; Log(@"%d %d %zu %d", [r.g[0] lastObject], [r.g[0] objectAtIndex:0], r.g.lastObject.count, r.g.lastObject.lastObject);
+-- gives
+8 1 4 3
+3 2 8 1
+c a b 2
+5 4 2 5
+== run stops f.wyv
+    Log(@"%d", [g[1] objectAtIndex:3]);
+-- gives
+f.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
+== run stops g.wyv
+    [g removeAllObjects]; Log(@"%zu", g.lastObject.count);
+-- gives
+g.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
+== run stops h.wyv
+    [g[0] removeAllObjects]; Log(@"%d", [g[0] lastObject]);
+-- gives
+h.wyv:9: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

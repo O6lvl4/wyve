@@ -61,6 +61,9 @@ typedef enum { SkimLook, EachLook, OnceLook, OverLook, LinedLook, MaskedLook, La
 - (String *)text;
 /// The function that the body calls for what is long, if it has one, or `@""`
 - (String *)rest;
+/// Are 8 to 32 bytes the same? The first eight and the last, and the last eight of the first `most` and the first of the last: with `most` no less than 8 and than
+/// `n - 8`, that is all of them. Numbers that overlap, without a jump on how many there are
+- (String *)fewSame;
 /// `manySame:` of the prelude on x86
 - (String *)manySame;
 + (String *)joined:(Array<String *> *)lines;
@@ -547,6 +550,22 @@ typedef enum { SkimLook, EachLook, OnceLook, OverLook, LinedLook, MaskedLook, La
     if (over) { s.isFar = NO; s.isAfter = YES; body = [s text]; } else { [s longer]; body = [s end]; }
     return [String stringWithFormat:@"\ndefine private preserve_mostcc i64 @Wyve$Bytes.rest(ptr %%%@, ptr %%%@, i64 %%%@) nounwind noinline %@{\n.entry:\n%@}\n", self.tests[0].array, self.tests[0].other, self.n,
         over ? @"" : @"align 64 ", body];
+}
+- (String *)fewSame
+{
+    for (String *l in @[@"%.by = sub i64 %n, 8", @"%.few = icmp ule i64 %.by, 24", @"br i1 %.few, label %.short, label %.other", @".other:", @"%.d = call i64 @Wyve$Bytes_differenceOf_and_count_(ptr %a, ptr %b, i64 %n)",
+                        @"%.whole = icmp eq i64 %.d, %n", @"ret i1 %.whole", @".short:", @"%.most = call i64 @llvm.umax.i64(i64 %.by, i64 8)", @"%.back = sub i64 %n, %.most", @"%.on = sub i64 %.most, 8"]) { [self line:l]; }
+    for (String *x in @[@"a", @"b"]) {
+        Array<String *> *at = @[@"0", @"%.by", @"%.back", @"%.on"];
+        for (UInteger k = 0; k < 4; k++) {
+            [self line:[String stringWithFormat:@"%%.%@p%zu = getelementptr i8, ptr %%%@, i64 %@", x, k, x, at[k]]]; [self line:[String stringWithFormat:@"%%.%@%zu = load i64, ptr %%.%@p%zu, align 1", x, k, x, k]];
+        }
+        for (UInteger k = 0; k < 2; k++) {
+            [self line:[String stringWithFormat:@"%%.%@h%zu = insertelement <2 x i64> poison, i64 %%.%@%zu, i64 0", x, k, x, 2 * k]]; [self line:[String stringWithFormat:@"%%.%@v%zu = insertelement <2 x i64> %%.%@h%zu, i64 %%.%@%zu, i64 1", x, k, x, k, x, 2 * k + 1]];
+        }
+    }
+    for (String *l in @[@"%.x0 = xor <2 x i64> %.av0, %.bv0", @"%.x1 = xor <2 x i64> %.av1, %.bv1", @"%.x = or <2 x i64> %.x0, %.x1", @"%.bits = bitcast <2 x i64> %.x to i128", @"%.same = icmp eq i128 %.bits, 0", @"ret i1 %.same"]) { [self line:l]; }
+    return [Scanned joined:self.lines];
 }
 - (String *)manySame
 {

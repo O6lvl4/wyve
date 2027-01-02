@@ -70,6 +70,15 @@
 @property String *text;
 @end
 
+/// A version of a method that gets one array only once: how its name begins, the line of the method, and the call in the source that gives it twice: its line, its selector and the array
+@interface GivenTwice : Struct
+@property String *first;
+@property UInteger own;
+@property UInteger line;
+@property String *selector;
+@property String *shown;
+@end
+
 @interface Flat : Object
 /// Is it for `why` or a debugger? Then each statement has a mark with its line in front of it. For a debugger, after one that gives a string or a struct its
 /// name another mark says where that leads.
@@ -139,6 +148,8 @@
 /// And how they lie in memory: the type in `a`, a property, what it is, and at which byte. `[Ball` is an element of an array of these, and without a property it is
 /// how many bytes there are.
 @property (strong) MutableArray<Four> *laid;
+/// Versions of methods for calls that give one array twice
+@property (strong) MutableArray<GivenTwice> *twice;
 /// What is wrong with it: all mistakes that a pass found
 @property (strong) MutableArray<Four> *mistakes;
 - (instancetype)init;
@@ -149,6 +160,10 @@
 /// With a code, `WVN050` and the like
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note code:(String *)code;
 - (void)unsupported:(String *)why line:(UInteger)line;
+/// Every method there is, with each way to declare it: in an interface, an extension or a protocol, or only where it is written
+- (MutableArray<Sig *> *)signatures;
+/// Of the version that `s` is, the call that it was made for first. `line` is 0 if it is none
+- (GivenTwice)twiceOf:(Sig *)s;
 - (Named *)interfaceNamed:(String *)name;
 - (Named *)structNamed:(String *)name;
 - (String *)partOf:(String *)type field:(String *)field;
@@ -164,7 +179,7 @@
     self.heap = [MutableArray array]; self.objects = [MutableArray array]; self.here = [MutableArray array]; self.constants = [MutableArray array];
     self.giving = [MutableArray array]; self.early = [MutableArray array]; self.protocols = [MutableArray array]; self.keeps = [MutableArray array];
     self.asked = [MutableArray array]; self.anys = [MutableArray array]; self.rows = [MutableArray array]; self.optional = [MutableArray array]; self.forwards = [MutableArray array];
-    self.pointed = [MutableArray array]; self.laid = [MutableArray array]; self.mistakes = [MutableArray array]; self.sources = @"";
+    self.pointed = [MutableArray array]; self.laid = [MutableArray array]; self.mistakes = [MutableArray array]; self.sources = @""; self.twice = [MutableArray array];
     return self;
 }
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }
@@ -172,6 +187,16 @@
 - (void)wrong:(String *)why line:(UInteger)line note:(String *)note code:(String *)code { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = note, .c = code, .line = line}]; } }
 - (void)unsupported:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = [Written message:why], .b = @"", .line = line, .yes = YES}]; } }
 /// `nil` if there is none
+- (GivenTwice)twiceOf:(Sig *)s { for (GivenTwice g in self.twice) { if (g.own == s.line && [s.selector hasPrefix:g.first]) { return g; } } return [GivenTwice new]; }
+- (MutableArray<Sig *> *)signatures
+{
+    MutableArray<Sig *> *all = [MutableArray array];
+    for (Named *n in self.interfaces) { [all addObjectsFromArray:n.sigs]; }
+    for (Named *n in self.extensions) { [all addObjectsFromArray:n.sigs]; }
+    for (Named *n in self.protocols) { [all addObjectsFromArray:n.sigs]; }
+    for (Named *n in self.implementations) { [all addObjectsFromArray:n.sigs]; for (Method *m in n.methods) { [all addObject:m.sig]; } }
+    return all;
+}
 - (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
 - (Named *)structNamed:(String *)name { for (Named *n in self.structs) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
 /// What struct or string the field is, or `@""`

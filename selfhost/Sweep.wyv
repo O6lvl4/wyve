@@ -90,6 +90,10 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 + (Int64)simple:(Array<Code *> *)all;
 + (void)sets:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
 + (BOOL)does:(Val *)e read:(String *)x;
+/// Is it `MAX(x, …)` or `MIN(x, …)`, with no other `x` in it?
++ (BOOL)isMostOrLeast:(Val *)e of:(String *)x;
+/// Is `x` set to `op` of itself and something everywhere in `all`, and read nowhere else?
++ (BOOL)isOnly:(Op)op of:(String *)x in:(Array<Code *> *)all;
 /// Does `e` stay the same in all rounds, whatever it takes to work it out? `set` is what they set, and `i`. What it loads may change.
 + (BOOL)isStill:(Val *)e set:(Array<String *> *)set;
 /// `e` with a name for each `int` in it that is worked out anew in each round and stays the same. Not in subscripts, which are looked at by themselves.
@@ -146,6 +150,21 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 {
     for (Code *c in all) { if (c.kind == SetCode) { [out addObject:c]; } [Swept sets:c.body into:out]; [Swept sets:c.otherwise into:out]; }
 }
++ (BOOL)isOnly:(Op)op of:(String *)x in:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == SetCode && [c.name isEqualToString:x]) { if (![Swept isMostOrLeast:c.values[0] of:x] || c.values[0].op != op) { return NO; } }
+        else { for (Val *v in c.values) { if ([Swept does:v read:x]) { return NO; } } }
+        if (![Swept isOnly:op of:x in:c.body] || ![Swept isOnly:op of:x in:c.otherwise]) { return NO; }
+    }
+    return YES;
+}
++ (BOOL)isMostOrLeast:(Val *)e of:(String *)x
+{
+    if (e.kind != BinVal || (e.op != Most && e.op != Least)) { return NO; }
+    Val *a = e.parts[0], *b = e.parts[1];
+    return (a.kind == VarVal && [a.name isEqualToString:x] && ![Swept does:b read:x]) || (b.kind == VarVal && [b.name isEqualToString:x] && ![Swept does:a read:x]);
+}
 + (BOOL)does:(Val *)e read:(String *)x
 {
     if (e.kind == VarVal) { return [e.name isEqualToString:x]; }
@@ -182,8 +201,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 {
     MutableArray<Code *> *made = [MutableArray array];
     for (Code *c in all) {
-        if (c.kind == SetCode) { [made addObject:[Code set:c.type name:c.name to:[Swept held:c.values[0] set:set into:out]]]; }
-        else if (c.kind == StoreCode) { [made addObject:[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[Swept held:c.values[1] set:set into:out]]]; }
+        if (c.kind == SetCode) { [made addObject:[[Code set:c.type name:c.name to:[Swept held:c.values[0] set:set into:out]] inPlaceOf:c]]; }
+        else if (c.kind == StoreCode) { [made addObject:[[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[Swept held:c.values[1] set:set into:out]] inPlaceOf:c]]; }
         else if (c.kind == IfCode) { [made addObject:[Swept when:[Swept held:c.values[0] set:set into:out] then:c.body otherwise:c.otherwise]]; }
         else { [made addObject:c]; }
     }
@@ -377,8 +396,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         Distance *d = [Distance from:began by:by.bits]; d.isDown = NO;
         return d;
     }
-    // With a known number beside it: one that is taken away may go round, and is no place then. Only one, as with a second the first may go round and back
-    if ((at.op != Add && at.op != Sub && at.op != WrapSub) || ![Loop isKnown:k] || (a.kind == BinVal && (a.op == Add || a.op == Sub))) { return nil; }
+    // With a known number beside it, or one that stays and is taken away: that may go round, and is no place then. Only one, as with a second the first may go round and back
+    if ((at.op != Add && at.op != Sub && at.op != WrapSub) || (![Loop isKnown:k] && !(k.kind == VarVal && k.type == UInt64Number && at.op != Add)) || (a.kind == BinVal && (a.op == Add || a.op == Sub))) { return nil; }
     Distance *d = [Loop farFrom:a];
     if (!d) { return nil; }
     if (![Swept is:d.base word:@".began"]) { return nil; }
@@ -449,6 +468,12 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 @property BOOL pairs;
 /// Is it in a branch?
 @property BOOL inside;
+@property BOOL isForApple;
+/// Of these only the most, or only the least, is looked for, and nothing in the loop reads them
+@property (strong) MutableArray<String *> *sought;
+/// `x`, `y` in turns, where `x` is not above `y` since `x = MIN(x, y)`; and where it is not below
+@property (strong) MutableArray<Val *> *under;
+@property (strong) MutableArray<Val *> *over;
 /// How many notes it takes, and which
 @property UInteger notes;
 @property BOOL note;
@@ -501,15 +526,38 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 - (MutableArray<Code *> *)body:(Array<Code *> *)all brought:(Array<String *> *)brought;
 - (MutableArray<Code *> *)statement:(Code *)c brought:(Array<String *> *)brought;
 - (MutableArray<Code *> *)fork:(Code *)c brought:(Array<String *> *)brought;
+/// What `if (test) { … }` does, without a jump: each number that goes on gets what changes nothing where `test` is not so. `nil` where that cannot be said.
+/// All that is read is known to be within, so it can be read in any case. LLVM does not know that, and takes one round after the other.
+- (MutableArray<Code *> *)flat:(Array<Code *> *)all when:(Val *)test;
+/// `if (test) { x = p; } else { x = q; }` with an `x` that is YES or NO, as `test && p` becomes: the two are joined, without a jump. `nil` if it is no such thing.
++ (MutableArray<Code *> *)answer:(Val *)test then:(Array<Code *> *)a otherwise:(Array<Code *> *)b;
+/// Does nothing in `all` but the last last longer than a round, and does that set a truth value?
++ (BOOL)isAnswer:(Array<Code *> *)all;
+/// Is something read in `all` at a place where `test` does not read?
+- (BOOL)reads:(Array<Code *> *)all besides:(Val *)test;
+- (BOOL)does:(Val *)e readBesides:(Val *)test;
+/// Is each of `all` `x = MAX(x, …)` or `x = MIN(x, …)`, in conditions or not?
++ (BOOL)looksFor:(Array<Code *> *)all;
+/// Is each of `all` `x += k` with a known number? One that is 1 is left to LLVM.
++ (BOOL)counts:(Array<Code *> *)all;
+/// Is all that `all` reads bytes? What reads only some places at once is made for larger numbers.
++ (BOOL)readsBytes:(Array<Code *> *)all;
++ (BOOL)isOfBytes:(Val *)e;
++ (BOOL)does:(Val *)e load:(Val *)x;
 - (MutableArray<Code *> *)setting:(Code *)c brought:(Array<String *> *)brought;
+- (BOOL)seek:(Code *)c;
 - (BOOL)starts:(Code *)c;
+/// Forgets what was known of `x`, and learns from `x = MIN(x, y)`
+- (void)learn:(String *)x from:(Val *)e;
+/// Is `a - b` known to be 0 or more, as one of them is the least or the most of both?
+- (BOOL)isOrdered:(Val *)a above:(Val *)b;
 @end
 @implementation Sweep
 - (instancetype)init
 {
     self.i = @""; self.set = [MutableArray array]; self.totals = [MutableArray array]; self.longs = [MutableArray array]; self.plain = [MutableArray array]; self.big = @"";
     self.beside = [MutableArray array]; self.ways = [MutableArray array]; self.counts = [MutableArray array]; self.before = [MutableArray array]; self.spans = [[Learnt alloc] init];
-    self.raised = [MutableArray array]; self.starts = [MutableArray array]; self.ends = [MutableArray array];
+    self.raised = [MutableArray array]; self.sought = [MutableArray array]; self.under = [MutableArray array]; self.over = [MutableArray array]; self.starts = [MutableArray array]; self.ends = [MutableArray array];
     return self;
 }
 - (BOOL)isSet:(String *)x { for (Code *c in self.set) { if ([c.name isEqualToString:x]) { return YES; } } return NO; }
@@ -810,6 +858,20 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         return r;
     }
     self.note = YES;
+    // what is 0 or more goes over just if it comes out below 0
+    if (op == Sub && [self isOrdered:e.parts[0] above:e.parts[1]]) { r = [self named:IntNumber of:r]; [self note:IntNumber name:@".note" with:r]; return r; }
+    // where one of them is known not to be below 0, two signs tell: a sum goes over only from 0 or more to below 0, a difference the other way round
+    if (op != Mul) {
+        BOOL aIsUp = ![Spans of:e.parts[0] known:self.spans].least.isMinus, bIsUp = ![Spans of:e.parts[1] known:self.spans].least.isMinus;
+        if (bIsUp || aIsUp) {
+            r = [self named:IntNumber of:r]; Val *all = [Swept number:IntNumber is:4294967295], *x = bIsUp ? a : b; BOOL isMore = op == Add; Val *odd = nil;
+            if (isMore) { odd = [Swept int:BitAnd of:r and:[Swept int:BitXor of:x and:all]]; }
+            else if (bIsUp) { odd = [Swept int:BitAnd of:a and:[Swept int:BitXor of:r and:all]]; }
+            // from 0 or more, something below 0 is taken away
+            else { odd = [Swept int:BitAnd of:b and:r]; }
+            [self note:IntNumber name:@".note" with:odd]; return r;
+        }
+    }
     if (self.pairs && op == Add) {
         // half of the sum, as it really is, is from -2^30 to 2^30 if the sum fits
         Val *half = [Swept int:WrapAdd of:[Swept int:BitAnd of:a and:b] and:[Swept int:ShiftRight of:[Swept int:BitXor of:a and:b] and:[Swept number:IntNumber is:1]]];
@@ -936,14 +998,123 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 }
 - (MutableArray<Code *> *)statement:(Code *)c brought:(Array<String *> *)brought
 {
-    if (c.kind == IfCode) { return [self fork:c brought:brought]; }
+    if (c.kind == IfCode) {
+        self.under = [MutableArray array]; self.over = [MutableArray array]; MutableArray<Code *> *both = [self fork:c brought:brought];
+        self.under = [MutableArray array]; self.over = [MutableArray array]; return both;
+    }
     if (c.kind == SetCode) { return [self setting:c brought:brought]; }
     if (c.kind != StoreCode || self.totals.count > 0) { return nil; }
     Val *e = [self calm:c.values[1]];
     if (!e) { return nil; }
     Val *at = [self spot:c.name length:c.limit at:c.values[0]];
     if (!at) { return nil; }
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Code store:c.type into:c.name length:@"#within" at:at value:e]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[[Code store:c.type into:c.name length:@"#within" at:at value:e] inPlaceOf:c]];
+    self.under = [MutableArray array]; self.over = [MutableArray array];
+    return out;
+}
+- (BOOL)does:(Val *)e readBesides:(Val *)test
+{
+    if (e.kind == LoadVal && ![Sweep does:test load:e]) { return YES; }
+    for (Val *p in e.parts) { if ([self does:p readBesides:test]) { return YES; } }
+    return NO;
+}
++ (BOOL)isOfBytes:(Val *)e
+{
+    if (e.kind == LoadVal && e.type != ByteNumber) { return NO; }
+    for (Val *p in e.parts) { if (![Sweep isOfBytes:p]) { return NO; } }
+    return YES;
+}
++ (BOOL)readsBytes:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        for (Val *v in c.values) { if (![Sweep isOfBytes:v]) { return NO; } }
+        if (![Sweep readsBytes:c.body] || ![Sweep readsBytes:c.otherwise]) { return NO; }
+    }
+    return YES;
+}
++ (BOOL)counts:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        Val *e = c.kind == SetCode ? [Swept addedTo:c.name by:c.values[0]] : nil;
+        if (!e) { return NO; }
+        if (e.kind != LitVal || e.bits == 1 || (c.type != IntNumber && c.type != Int64Number)) { return NO; }
+    }
+    return all.count > 0;
+}
++ (BOOL)looksFor:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { if (![Sweep looksFor:c.body] || ![Sweep looksFor:c.otherwise]) { return NO; } }
+        else if (c.kind != SetCode || ![Swept isMostOrLeast:c.values[0] of:c.name]) { return NO; }
+    }
+    return YES;
+}
++ (BOOL)does:(Val *)e load:(Val *)x
+{
+    if (e.kind == LoadVal && [e isSame:x]) { return YES; }
+    for (Val *p in e.parts) { if ([Sweep does:p load:x]) { return YES; } }
+    return NO;
+}
+- (BOOL)reads:(Array<Code *> *)all besides:(Val *)test
+{
+    for (Code *c in all) { for (Val *v in c.values) { if ([self does:v readBesides:test]) { return YES; } } }
+    return NO;
+}
++ (BOOL)isAnswer:(Array<Code *> *)all
+{
+    if (all.count == 0) { return NO; }
+    for (UInteger k = 0; k < all.count; k++) { if (all[k].kind != SetCode || (k + 1 < all.count && ![all[k].name hasPrefix:@".swept."])) { return NO; } }
+    return all[all.count - 1].type == BoolNumber;
+}
++ (MutableArray<Code *> *)answer:(Val *)test then:(Array<Code *> *)a otherwise:(Array<Code *> *)b
+{
+    // `x = p; if (x) { } else { x = q; }` is how `p || q` comes, and the other way round `p && q`
+    if (test.kind == VarVal && (a.count == 0 || b.count == 0)) {
+        Array<Code *> *all = a.count == 0 ? b : a; if (![Sweep isAnswer:all]) { return nil; }
+        Code *last = all[all.count - 1]; if (![last.name isEqualToString:test.name]) { return nil; }
+        MutableArray<Code *> *out = [MutableArray array]; for (UInteger k = 0; k + 1 < all.count; k++) { [out addObject:all[k]]; }
+        [out addObject:[Code set:BoolNumber name:test.name to:[Swept make:BoolNumber op:a.count == 0 ? BitOr : BitAnd of:test and:last.values[0]]]]; return out;
+    }
+    if (![Sweep isAnswer:a] || ![Sweep isAnswer:b] || ![a[a.count - 1].name isEqualToString:b[b.count - 1].name]) { return nil; }
+    String *x = a[a.count - 1].name; Val *p = a[a.count - 1].values[0], *q = b[b.count - 1].values[0]; Number t = BoolNumber;
+    if ([Swept does:test read:x]) { return nil; }
+    Val *not = [Swept make:t op:BitXor of:test and:[Val lit:t bits:1]];
+    Val *first = p.kind == LitVal ? (p.bits != 0 ? test : nil) : [Swept make:t op:BitAnd of:test and:p], *second = q.kind == LitVal ? (q.bits != 0 ? not : nil) : [Swept make:t op:BitAnd of:not and:q];
+    MutableArray<Code *> *out = [MutableArray array]; for (UInteger k = 0; k + 1 < a.count; k++) { [out addObject:a[k]]; } for (UInteger k = 0; k + 1 < b.count; k++) { [out addObject:b[k]]; }
+    Val *is = first && second ? [Swept make:t op:BitOr of:first and:second] : first ? first : second ? second : [Val lit:t bits:0];
+    [out addObject:[Code set:t name:x to:is]]; return out;
+}
+- (MutableArray<Code *> *)flat:(Array<Code *> *)given when:(Val *)test
+{
+    // It stays one bit for as long as it can: LLVM takes as many at once as fit the widest number, and a mask of 32 bits for each byte is four times as wide
+    MutableArray<Code *> *out = [MutableArray array]; UInteger k = self.names; self.names += 1; String *word = [String stringWithFormat:@".when.%zu", k]; Val *holds = [Val var:BoolNumber name:word];
+    [out addObject:[Code set:BoolNumber name:word to:test]];
+    for (Code *c in given) {
+        if (c.kind == IfCode) {
+            MutableArray<Code *> *inner = c.otherwise.count > 0 ? nil : [self flat:c.body when:[Swept make:BoolNumber op:BitAnd of:holds and:c.values[0]]];
+            if (!inner) { return nil; }
+            [out addObjectsFromArray:inner]; continue;
+        }
+        if (c.kind != SetCode) { return nil; }
+        Number t = c.type; String *x = c.name; Val *e = c.values[0];
+        // of this round only
+        if ([x hasPrefix:@".swept."] || (t == BoolNumber && ([x hasPrefix:@".c"] || [x hasPrefix:@".when."]))) { [out addObject:c]; continue; }
+        if ((t != IntNumber && t != Int64Number) || e.kind != BinVal || e.parts.count != 2) { return nil; }
+        Val *now = e.parts[0], *by = e.parts[1];
+        if (now.kind != VarVal || ![now.name isEqualToString:x] || [Swept does:by read:x]) {
+            Val *other = now; now = by; by = other;
+            if (e.op == WrapSub || now.kind != VarVal || ![now.name isEqualToString:x] || [Swept does:by read:x]) { return nil; }
+        }
+        Val *one = [Val from:BoolNumber to:t of:holds], *is = [Swept make:t op:WrapSub of:[Swept number:t is:0] and:one];
+        // to count is to add that bit
+        Val *some = e.op != Most && e.op != Least && by.kind == LitVal && by.bits == 1 ? one : [Swept make:t op:BitAnd of:by and:is];
+        if (e.op == Most || e.op == Least) {
+            // the lowest number of the type changes no most, and the highest no least
+            UInt64 low = t == IntNumber ? 2147483648 : (UInt64)1 << 63, every = t == IntNumber ? 4294967295 : UINT64_MAX;
+            some = [Swept make:t op:BitOr of:some and:[Swept make:t op:BitAnd of:[Swept number:t is:e.op == Most ? low : low - 1] and:[Swept make:t op:BitXor of:is and:[Swept number:t is:every]]]];
+        } else if (e.op != BitOr && e.op != WrapAdd && e.op != WrapSub && e.op != BitXor) { return nil; }
+        [out addObject:[Code set:t name:x to:[Swept make:t op:e.op of:now and:some]]];
+    }
     return out;
 }
 - (MutableArray<Code *> *)fork:(Code *)c brought:(Array<String *> *)brought
@@ -961,16 +1132,71 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (!test) { return nil; }
     BOOL was = self.inside; self.inside = YES; Learnt *known = [self.spans another]; MutableArray<Code *> *a = [self body:c.body brought:brought];
     if (!a) { return nil; }
+    self.under = [MutableArray array]; self.over = [MutableArray array];
     Learnt *then = self.spans; self.spans = known; MutableArray<Code *> *b = [self body:c.otherwise brought:brought];
     if (!b) { return nil; }
     [then join:self.spans]; self.spans = then; self.inside = was;
+    MutableArray<Code *> *both = [Sweep answer:test then:a otherwise:b]; if (both) { return both; }
+    // LLVM makes one number of two out of `if (test) { s += 2; }`, the sum and what it was, and then takes it for no sum. With 2 or 0 that is added it is one.
+    if (b.count == 0 && [Sweep counts:c.body]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
+    // A sum of wider numbers was slower so on servers, where they can be read in some places only: 1.35 to 1.74 of C on a Neoverse-V3. So was one of bytes on Arm,
+    // and on x86 it took 0.03 to 0.9
+    if (!was && b.count == 0 && (self.isForApple || [Sweep looksFor:c.body] || (!self.pairs && [Sweep readsBytes:c.body])) && [self reads:c.body besides:c.values[0]]) { MutableArray<Code *> *flat = [self flat:a when:test]; if (flat) { return flat; } }
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Swept when:test then:a otherwise:b]];
     return out;
+}
+- (void)learn:(String *)x from:(Val *)e
+{
+    for (int way = 0; way < 2; way++) {
+        MutableArray<Val *> *was = way == 0 ? self.under : self.over; MutableArray<Val *> *now = [MutableArray array];
+        for (UInteger k = 0; k + 1 < was.count; k += 2) { if (![was[k].name isEqualToString:x] && ![Swept does:was[k + 1] read:x]) { [now addObject:was[k]]; [now addObject:was[k + 1]]; } }
+        if (e.type == IntNumber && e.kind == BinVal && e.op == (way == 0 ? Least : Most)) { for (Val *y in e.parts) { if (![Swept does:y read:x]) { [now addObject:[Swept whole:x]]; [now addObject:y]; } } }
+        if (way == 0) { self.under = now; } else { self.over = now; }
+    }
+}
+- (BOOL)isOrdered:(Val *)a above:(Val *)b
+{
+    for (UInteger k = 0; k + 1 < self.under.count; k += 2) { if ([self.under[k] isSame:b] && [self.under[k + 1] isSame:a]) { return YES; } }
+    for (UInteger k = 0; k + 1 < self.over.count; k += 2) { if ([self.over[k] isSame:a] && [self.over[k + 1] isSame:b]) { return YES; } }
+    return NO;
+}
+/// `x = MAX(x, y + 3)`: the most of `y` is looked for, and 3 is added to that once behind the loop. It fits there just if it did in each round.
+- (BOOL)seek:(Code *)c
+{
+    Val *all = c.values[0]; BOOL first = all.parts[0].kind == VarVal && [all.parts[0].name isEqualToString:c.name]; Val *e = first ? all.parts[1] : all.parts[0];
+    // The largest of differences that are 0 or more: taken without a sign, one that goes over stays the largest, and only the last of all has to be asked about
+    if (all.op == Most && e.kind == BinVal && e.type == IntNumber && e.op == Sub && [self isOrdered:e.parts[0] above:e.parts[1]]) {
+        Val *p = [self calm:e.parts[0]], *q = [self calm:e.parts[1]];
+        if (!p || !q) { return NO; }
+        // in 32 bits on Arm: a Neoverse took 1.24 to 1.35 times as long to compare 64. To choose by what has no sign takes an Intel two steps, and it took 1.06 to 1.16 for 0.97
+        Number l = Int64Number, u = self.pairs ? UInt32Number : l; UInteger n = self.names; self.names += 1; self.notes += 1;
+        String *far = [String stringWithFormat:@".far.%zu", n], *seen = [String stringWithFormat:@".seen.%zu", n]; Val *most = [Val var:u name:far];
+        [self.starts addObject:[Code set:u name:far to:[Swept number:u is:0]]]; [self.starts addObject:[Code set:IntNumber name:seen to:[Swept number:IntNumber is:0]]];
+        Val *d = [self named:IntNumber of:[Swept int:WrapSub of:p and:q]]; Val *bits = [Swept make:l op:BitAnd of:[Val from:IntNumber to:l of:d] and:[Swept number:l is:4294967295]];
+        [self put:u name:far to:[Swept make:u op:Most of:most and:(self.pairs ? [Val from:l to:u of:bits] : bits)]]; [self note:IntNumber name:seen with:[Swept number:IntNumber is:4294967295]];
+        Code *then = [Code set:IntNumber name:c.name to:[Swept int:Most of:[Swept whole:c.name] and:[Val from:u to:IntNumber of:most]]];
+        [self.ends addObject:[Swept when:[Val compare:IntNumber with:NotEqual of:[Swept whole:seen] and:[Swept number:IntNumber is:0]] then:@[then] otherwise:@[]]];
+        return YES;
+    }
+    if (e.kind != BinVal || e.type != IntNumber || (e.op != Add && e.op != Sub) || e.parts[1].kind != LitVal) { return NO; }
+    // the other way the least would have to be known as well
+    int up = [self signOf:e.parts[1]]; if (e.op == Sub) { up = -up; }
+    if (all.op == Most ? up <= 0 : up >= 0) { return NO; }
+    Val *y = [self calm:e.parts[0]];
+    if (!y) { return NO; }
+    y = [self named:IntNumber of:y]; UInteger n = self.names; self.names += 1; self.notes += 1;
+    String *end = [String stringWithFormat:@".end.%zu", n], *seen = [String stringWithFormat:@".seen.%zu", n]; Val *now = [Swept whole:end];
+    [self.starts addObject:[Code set:IntNumber name:end to:[Swept number:IntNumber is:all.op == Most ? 2147483648 : 2147483647]]]; [self.starts addObject:[Code set:IntNumber name:seen to:[Swept number:IntNumber is:0]]];
+    [self put:IntNumber name:end to:[Swept int:all.op of:now and:y]]; [self note:IntNumber name:seen with:[Swept number:IntNumber is:4294967295]];
+    Val *was = [Swept whole:c.name]; Code *then = [Code set:IntNumber name:c.name to:[Swept int:all.op of:was and:[Swept int:e.op of:now and:e.parts[1]]]];
+    [self.ends addObject:[Swept when:[Val compare:IntNumber with:NotEqual of:[Swept whole:seen] and:[Swept number:IntNumber is:0]] then:@[then] otherwise:@[]]];
+    return YES;
 }
 - (MutableArray<Code *> *)setting:(Code *)c brought:(Array<String *> *)brought
 {
     MutableArray<Code *> *out = [MutableArray array]; Number t = c.type; String *x = c.name; Val *now = [Val var:t name:x]; Val *e = [Swept addedTo:x by:c.values[0]];
     BOOL isBig = self.big.length > 0 && [self.big isEqualToString:x]; Number l = Int64Number;
+    [self learn:x from:now];
     if (t == IntNumber && [self.totals containsObject:x]) {
         if (!e) { return nil; }
         // not with a known number, of which `sized:by:` takes no note
@@ -978,8 +1204,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         Learnt *spans = self.spans; Limits to = [Spans of:e known:spans]; e = [self calm:e];
         if (!e) { return nil; }
         e = [self named:IntNumber of:e];
-        // that of a byte is never large
-        if (to.least.isMinus || to.most.isHuge || to.most.size >= 1048576) { [self sized:isProduct ? @".large.product" : @".large" by:e]; if (isProduct) { self.products = YES; } }
+        // that of a byte is never large, nor is `c - 48`
+        if (to.least.isHuge || to.most.isHuge || to.least.size >= 1048576 || to.most.size >= 1048576) { [self sized:isProduct ? @".large.product" : @".large" by:e]; if (isProduct) { self.products = YES; } }
         [out addObject:[Code set:t name:x to:[Swept int:WrapAdd of:now and:e]]];
         return out;
     }
@@ -1039,11 +1265,13 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
         [out addObject:[Code set:t name:x to:[Swept make:t op:WrapAdd of:now and:e]]];
         return out;
     }
+    if (t == IntNumber && [self.sought containsObject:x]) { if ([self seek:c]) { return out; } }
     UInteger notes = self.notes; Learnt *spans = self.spans; Limits to = [Spans of:c.values[0] known:spans]; Val *v = [self calm:c.values[0]];
     if (!v) { return nil; }
     if ([Spans isWhole:t]) { [spans put:x type:t in:to]; }
-    // LLVM would have to take one round after the other
-    if (self.notes > notes && [brought containsObject:x]) { return nil; }
+    // LLVM would have to take one round after the other, but for the most and the least of what is worked out without `x`
+    if (self.notes > notes && [brought containsObject:x] && ![Swept isMostOrLeast:c.values[0] of:x]) { return nil; }
+    [self learn:x from:c.values[0]];
     [out addObject:[Code set:t name:x to:v]];
     return out;
 }

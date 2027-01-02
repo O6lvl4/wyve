@@ -233,6 +233,8 @@
     // none at all would be a table of nothing, and a division by 0
     UInteger many = kinds.count > 0 ? kinds.count : 1; if (many > 256) { return ir; }
     String *t = [[s copy] stringByReplacingOccurrencesOfString:@"[256 x %wyve.kind]" withString:[String stringWithFormat:@"[%zu x %%wyve.kind]", many]];
+    // those of them that have a piece
+    t = [t stringByReplacingOccurrencesOfString:@"{i64, [256 x ptr]}" withString:[String stringWithFormat:@"{i64, [%zu x ptr]}", many]];
     t = [t stringByReplacingOccurrencesOfString:@"  %over = icmp eq i64 %i, 256\n" withString:[String stringWithFormat:@"  %%over = icmp eq i64 %%i, %zu\n", many]];
     return [t stringByReplacingOccurrencesOfString:@"  %at = and i64 %sum, 255\n" withString:[String stringWithFormat:@"  %%at = urem i64 %%sum, %zu\n", many]];
 }

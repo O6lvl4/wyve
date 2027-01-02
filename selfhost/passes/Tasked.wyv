@@ -1,0 +1,180 @@
+// `@async` over a method with `-`, of an object: `[box read:1]`, which starts a task, becomes `[Box on$:box read:1]`, and that method with `+` is the task. What it
+// does stays in the method with `-`, by the name `read:$here`, and the task calls it. So `Waits`, which comes next, sees only methods with `+`, and the object is a
+// parameter as any other, which the task holds.
+//
+// Which type `box` has is not known yet for everything. It is for `self`, a variable with its type written out, a parameter, and the properties of those. Otherwise it is
+// the one type that has such a method, if there is only one.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Ways.wyv"
+
+@interface Tasked : Object
+@property (strong) Flat *program;
+/// The method that is gone through, and whose it is
+@property (strong) Method *method;
+@property (copy) String *owner;
+/// The type in `a` and the selector in `b` of each such method, and of every other one with `-`
+@property (strong) MutableArray<Four> *tasks;
+@property (strong) MutableArray<Four> *others;
++ (void)run:(Flat *)p;
++ (void)agree:(Flat *)p declared:(Array<Named *> *)all;
+- (BOOL)isObject:(String *)type;
++ (BOOL)has:(Array<Four> *)all type:(String *)type selector:(String *)selector;
+- (void)declared:(Array<Stmt *> *)body name:(String *)x into:(MutableArray<String *> *)out;
+- (String *)field:(String *)f of:(String *)type;
+- (String *)typeOf:(String *)way;
+- (String *)whose:(String *)selector way:(String *)way line:(UInteger)line;
+- (void)expression:(Expr *)e line:(UInteger)line;
+- (void)statements:(Array<Stmt *> *)body;
+- (void)declare:(Named *)i;
+- (void)define:(Named *)i;
+@end
+@implementation Tasked
+- (instancetype)init { self.tasks = [MutableArray array]; self.others = [MutableArray array]; return self; }
+- (BOOL)isObject:(String *)type
+{
+    for (Named *c in self.program.heap) { if ([c.name isEqualToString:type]) { return YES; } }
+    return NO;
+}
++ (BOOL)has:(Array<Four> *)all type:(String *)type selector:(String *)selector
+{
+    for (Four x in all) { if ([x.a isEqualToString:type] && [x.b isEqualToString:selector]) { return YES; } }
+    return NO;
+}
+/// The types that `x` is declared with
+- (void)declared:(Array<Stmt *> *)body name:(String *)x into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if ((s.kind == PointerStmt || s.kind == RecordStmt) && [s.name isEqualToString:x]) { [out addObject:[s.type hasPrefix:@"* "] ? [s.type substringFromIndex:2] : s.type]; }
+        [self declared:s.body name:x into:out]; [self declared:s.other name:x into:out];
+    }
+}
+- (String *)field:(String *)f of:(String *)type
+{
+    for (Named *c in self.program.heap) {
+        if (![c.name isEqualToString:type]) { continue; }
+        for (Field x in c.fields) {
+            if (![x.name isEqualToString:f]) { continue; }
+            for (String *how in @[@"strong ", @"weak "]) { if ([x.of hasPrefix:how]) { return [x.of substringFromIndex:how.length]; } }
+        }
+    }
+    return @"";
+}
+/// The type of `box`, `self.box` or `_box`, or nothing if it is not known here
+- (String *)typeOf:(String *)way
+{
+    Array<String *> *parts = [way componentsSeparatedByString:@"."]; String *head = parts[0]; String *type = @"";
+    if ([head isEqualToString:@"self"]) { type = self.method.sig.isMethod ? self.owner : @""; }
+    else if ([head hasPrefix:@"_"]) { type = [self field:[head substringFromIndex:1] of:self.owner]; }
+    else {
+        MutableArray<String *> *all = [MutableArray array];
+        for (Param *q in self.method.sig.params) { if ([q.name isEqualToString:head]) { [all addObject:q.typeName]; } }
+        [self declared:self.method.body name:head into:all];
+        for (String *t in all) { if (![t isEqualToString:all[0]]) { return @""; } }
+        if (all.count > 0) { type = all[0]; }
+    }
+    for (UInteger i = 1; i < parts.count; i++) { if (type.length > 0) { type = [self field:parts[i] of:type]; } }
+    return [self isObject:type] ? type : @"";
+}
+/// The type whose task this starts, or nothing: it is no task
+- (String *)whose:(String *)selector way:(String *)way line:(UInteger)line
+{
+    String *type = way.length > 0 ? [self typeOf:way] : @"";
+    if (type.length > 0) { return [Tasked has:self.tasks type:type selector:selector] ? type : @""; }
+    UInteger many = 0;
+    for (Four x in self.tasks) { if ([x.b isEqualToString:selector]) { many += 1; type = x.a; } }
+    if (many == 0) { return @""; }
+    for (Four x in self.others) { if ([x.b isEqualToString:selector]) { many += 1; } }
+    if (many == 1) { return type; }
+    [self.program wrong:[String stringWithFormat:@"there is more than one `- %@`, and which one this is, is not known here: give what it is sent to a variable of its type first", selector] line:line];
+    return @"";
+}
+- (void)expression:(Expr *)e line:(UInteger)line
+{
+    for (Expr *p in e.parts) { [self expression:p line:line]; }
+    BOOL isCall = e.kind == CallExpr && e.name.length > 0 && ![e.name hasPrefix:@"#"]; BOOL isSent = e.kind == SendExpr && e.parts.count > 0;
+    if (!isCall && !isSent) { return; }
+    // a type is sent something: that is a method with `+`
+    if (isCall) { for (Named *i in self.program.interfaces) { if ([i.name isEqualToString:e.name]) { return; } } }
+    String *way = isCall ? e.name : e.parts[0].kind == VarExpr ? e.parts[0].name : @"";
+    String *type = [self whose:e.selector way:way line:line];
+    if (type.length == 0) { return; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    if (isCall) { [parts addObject:[Ways variable:e.name]]; }
+    for (Expr *p in e.parts) { [parts addObject:p]; }
+    e.kind = CallExpr; e.name = type; e.selector = [@"on$:" stringByAppendingString:e.selector]; e.parts = parts;
+}
+- (void)statements:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) { for (Expr *e in s.exprs) { [self expression:e line:s.line]; } [self statements:s.body]; [self statements:s.other]; }
+}
+/// The declarations: the method with `-` by its other name, and the task
+- (void)declare:(Named *)i
+{
+    MutableArray<Sig *> *all = [MutableArray array];
+    for (Sig *s in i.sigs) {
+        if (!s.isMethod || ![Tasked has:self.tasks type:i.name selector:s.selector]) { [all addObject:s]; continue; }
+        Sig *task = [s copied]; task.isMethod = NO; task.selector = [@"on$:" stringByAppendingString:s.selector];
+        MutableArray<Param *> *params = [MutableArray array]; [params addObject:[Tasked object:i.name]]; for (Param *q in s.params) { [params addObject:q]; } task.params = params;
+        Sig *does = [s copied]; Contracts *none = [Contracts none]; none.isHere = YES; does.contracts = none; does.selector = [s.selector stringByAppendingString:@"$here"];
+        [all addObject:does]; [all addObject:task];
+    }
+    i.sigs = all;
+}
++ (Param *)object:(String *)type { Param *o = [Param of:(Type){.number = NoNumber, .name = type, .isPointer = YES}]; o.name = @"on$"; return o; }
+- (void)define:(Named *)i
+{
+    MutableArray<Method *> *tasks = [MutableArray array];
+    for (Method *m in i.methods) {
+        Sig *d = m.sig;
+        if (!d.isMethod || ![Tasked has:self.tasks type:i.name selector:d.selector]) { continue; }
+        Sig *s = [d copied]; s.isMethod = NO; s.selector = [@"on$:" stringByAppendingString:d.selector]; d.selector = [d.selector stringByAppendingString:@"$here"]; d.contracts.isTask = NO;
+        Expr *call = [Expr call:@"on$" selector:d.selector]; MutableArray<Param *> *params = [MutableArray array]; [params addObject:[Tasked object:i.name]];
+        for (Param *q in d.params) { [params addObject:q]; [call.parts addObject:[Ways variable:q.name]]; }
+        s.params = params; Method *t = [Method with:s]; [t.body addObject:s.gift == NothingGiven ? [Stmt doing:call line:d.line] : [[Stmt make:ReturnStmt name:@"" line:d.line] with:call]];
+        [tasks addObject:t];
+    }
+    for (Method *t in tasks) { [i.methods addObject:t]; }
+}
+/// As in Swift, `async` stands at the declaration and at the body, or at neither of them.
++ (void)agree:(Flat *)p declared:(Array<Named *> *)all
+{
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Sig *s = m.sig; Sig *d = nil;
+            for (Named *n in all) { if (![n.name isEqualToString:i.name]) { continue; } for (Sig *o in n.sigs) { if (o.isMethod == s.isMethod && [o.selector isEqualToString:s.selector]) { d = o; } } }
+            String *shown = [(s.isMethod ? @"- " : @"+ ") stringByAppendingString:s.selector];
+            if (s.isAsync) {
+                BOOL says = NO; if (d) { Contracts *c = d.contracts; says = c.isTask; }
+                if (!says) { [p wrong:[String stringWithFormat:@"`%@` has `async` here, and not in the `@interface`: write it there, too, before the `;`", shown] line:s.line]; return; }
+            } else if (d) {
+                if (d.isAsync) { [p wrong:[String stringWithFormat:@"`%@` is `async` in the `@interface`: write that here, too, before the `{`", shown] line:s.line]; return; }
+            }
+        }
+    }
+}
++ (void)run:(Flat *)p
+{
+    Tasked *t = [[Tasked alloc] init]; t.program = p; MutableArray<Named *> *all = [MutableArray array];
+    for (Named *i in p.interfaces) { [all addObject:i]; }
+    for (Named *i in p.extensions) { [all addObject:i]; }
+    [Tasked agree:p declared:all]; if (p.mistakes.count > 0) { return; }
+    for (Named *i in all) {
+        for (Sig *s in i.sigs) {
+            if (!s.isMethod) { continue; }
+            if (!s.contracts.isTask) { [t.others addObject:(Four){.a = i.name, .b = s.selector}]; continue; }
+            if (![t isObject:i.name]) { [p unsupported:[String stringWithFormat:@"an `async` method with `-` of a struct, as `- %@`,", s.selector] line:s.line]; return; }
+            [t.tasks addObject:(Four){.a = i.name, .b = s.selector}];
+        }
+    }
+    if (t.tasks.count == 0) { return; }
+    for (Named *i in p.implementations) {
+        t.owner = i.name;
+        for (Method *m in i.methods) { t.method = m; [t statements:m.body]; if (p.mistakes.count > 0) { return; } }
+    }
+    for (Named *i in all) { [t declare:i]; }
+    for (Named *i in p.implementations) { [t define:i]; }
+}
+@end

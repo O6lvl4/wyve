@@ -9,17 +9,18 @@
 + (BOOL)file:(String *)name hasWord:(String *)word;
 + (Array<String *> *)resultMethods;
 + (ResultType)resultOf:(String *)method;
-+ (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own;
+/// The files of the library that have one of the words in `ts`, but for those in `own`, in the order of `files`
++ (Array<String *> *)usedIn:(Array<Token> *)ts own:(Array<String *> *)own;
 + (String *)placeOf:(String *)type method:(String *)method;
 @end
 @implementation Library
 + (Array<String *> *)files
 {
-    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"AsyncFiles.wyv", @"Processes.wyv", @"Letters.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
-    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex"] containsObject:word]; }
+    if ([name isEqualToString:@"Errors.wyv"]) { return [@[@"Error", @"NotFound", @"NotReadable", @"NotANumber", @"NotValid", @"WrongType", @"TooComplex", @"NotWritable"] containsObject:word]; }
     if ([name isEqualToString:@"Orders.wyv"]) { return [@[@"ComparisonResult", @"OrderedAscending", @"OrderedSame", @"OrderedDescending"] containsObject:word]; }
     if ([name isEqualToString:@"Ranges.wyv"]) { return [@[@"Range", @"MakeRange", @"MaxRange", @"LocationInRange", @"EqualRanges", @"UnionRange", @"IntersectionRange", @"substringWithRange", @"subarrayWithRange", @"stringByReplacingCharactersInRange"] containsObject:word]; }
     if ([name isEqualToString:@"Search.wyv"]) { return [@[@"rangeOfString"] containsObject:word]; }
@@ -38,6 +39,8 @@
     if ([name isEqualToString:@"Folders.wyv"]) { return [@[@"Wyve$Folders"] containsObject:word]; }
     if ([name isEqualToString:@"Arguments.wyv"]) { return [@[@"Wyve$Arguments"] containsObject:word]; }
     if ([name isEqualToString:@"Files.wyv"]) { return [@[@"stringWithContentsOfFile"] containsObject:word]; }
+    if ([name isEqualToString:@"AsyncFiles.wyv"]) { return [@[@"Wyve$AsyncFiles"] containsObject:word]; }
+    if ([name isEqualToString:@"Processes.wyv"]) { return [@[@"Wyve$Processes", @"ProcessOutput"] containsObject:word]; }
     if ([name isEqualToString:@"Letters.wyv"]) { return [@[@"capitalizedString", @"caseInsensitiveCompare", @"stringByPaddingToLength"] containsObject:word]; }
     if ([name isEqualToString:@"Characters.wyv"]) { return [@[@"CharacterSet", @"stringByTrimmingCharactersInSet", @"componentsSeparatedByCharactersInSet"] containsObject:word]; }
     if ([name isEqualToString:@"Copies.wyv"]) { return [@[@"copy"] containsObject:word]; }
@@ -52,10 +55,17 @@
     if ([name isEqualToString:@"RegularExpressions.wyv"]) { return [@[@"RegularExpression", @"RegularExpressionMatch", @"RegularExpressionMatches", @"RegularExpressionOptions"] containsObject:word]; }
     return NO;
 }
-+ (BOOL)uses:(Array<Token> *)ts file:(String *)name own:(Array<String *> *)own
++ (Array<String *> *)usedIn:(Array<Token> *)ts own:(Array<String *> *)own
 {
-    for (Token t in ts) { if (t.kind == WordToken && [Library file:name hasWord:t.text] && ![own containsObject:t.text]) { return YES; } }
-    return NO;
+    // a file has the same few words again and again, and each is looked for in all files of the library
+    MutableSet<String *> *seen = [MutableSet set]; MutableArray<String *> *words = [MutableArray array]; MutableArray<String *> *out = [MutableArray array];
+    for (Token t in ts) { if (t.kind == WordToken && ![seen containsObject:t.text]) { [seen addObject:t.text]; [words addObject:t.text]; } }
+    for (String *name in [Library files]) {
+        BOOL isUsed = NO;
+        for (String *w in words) { if (!isUsed && [Library file:name hasWord:w] && ![own containsObject:w]) { isUsed = YES; } }
+        if (isUsed) { [out addObject:name]; }
+    }
+    return out;
 }
 /// The methods of the library that return a result, by the first word of their names
 + (Array<String *> *)resultMethods
@@ -77,7 +87,8 @@
 /// Which interface of the library has this method of one of the language's, or `@""`
 + (String *)placeOf:(String *)type method:(String *)method
 {
-    if ([type isEqualToString:@"File"]) { return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
+    if ([type isEqualToString:@"Process"]) { return [method isEqualToString:@"run"] ? @"Wyve$Processes" : @""; }
+    if ([type isEqualToString:@"File"]) { if ([method isEqualToString:@"read"] || [method isEqualToString:@"write"]) { return @"Wyve$AsyncFiles"; } return [method isEqualToString:@"contentsOfDirectoryAtPath"] ? @"Wyve$Folders" : @""; }
     if (![type isEqualToString:@"ProcessInfo"]) { return @""; }
     return [method isEqualToString:@"arguments"] ? @"Wyve$Arguments" : [method isEqualToString:@"systemUptime"] ? @"Wyve$Uptime" : @"";
 }

@@ -77,11 +77,51 @@
 // Work that waits, by the numbers that stand for it: see `waits.rt`.
 @interface Wyve$Async
 + (Wyve$UInt64)sleepForTimeInterval:(double)seconds;
+// A file, by a thread that only does that. 0 reads it, 1 writes the text, 2 adds it at the end. Gives a byte that is 0, or 1 if it failed, and what was read.
++ (Wyve$UInt64)workOf:(Wyve$UInt64)kind path:(Wyve$String *)path text:(Wyve$String *)text;
+// Another program, with its arguments and a zero behind each. Gives a byte that is 1 or 2 if it could not be started; else 0, how it ended, how much it printed, that, and its errors.
++ (Wyve$UInt64)runOf:(Wyve$String *)path text:(Wyve$String *)text;
 + (void)waitFor:(Wyve$UInt64)task;
+// Many tasks that are one to who stops them
++ (Wyve$UInt64)group;
++ (void)add:(Wyve$UInt64)task to:(Wyve$UInt64)group;
++ (Wyve$UInteger)countOf:(Wyve$UInt64)group;
++ (Wyve$UInt64)at:(Wyve$UInteger)i of:(Wyve$UInt64)group;
 + (void)drop:(Wyve$UInt64)task;
 + (void)giveAt:(Wyve$UInt64)place string:(Wyve$String *)text;
 @bounds(into: count)
 + (void)bytesAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
+// An array of numbers: where it is, and how many there are
+@bounds(values: count)
++ (void)giveInt32s:(const int *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)int32sAt:(Wyve$UInt64)address into:(int *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveUInt32s:(const Wyve$UInt32 *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)uint32sAt:(Wyve$UInt64)address into:(Wyve$UInt32 *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveUInt64s:(const Wyve$UInt64 *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)uint64sAt:(Wyve$UInt64)address into:(Wyve$UInt64 *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveFloats:(const float *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)floatsAt:(Wyve$UInt64)address into:(float *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveDoubles:(const double *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)doublesAt:(Wyve$UInt64)address into:(double *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveBytes:(const Wyve$Byte *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(values: count)
++ (void)giveInt64s:(const Wyve$Int64 *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)int64sAt:(Wyve$UInt64)address into:(Wyve$Int64 *)into count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (void)giveBools:(const BOOL *)values count:(Wyve$UInteger)count at:(Wyve$UInt64)place;
+@bounds(into: count)
++ (void)boolsAt:(Wyve$UInt64)address into:(BOOL *)into count:(Wyve$UInteger)count;
 + (void)giveInt32:(int)value at:(Wyve$UInt64)place;
 + (int)takeInt32:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (void)giveUInt32:(Wyve$UInt32)value at:(Wyve$UInt64)place;
@@ -102,6 +142,17 @@
 
 @interface Wyve$Tasks
 + (Wyve$String *)stringAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<int> *)int32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$UInt32> *)uint32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$UInt64> *)uint64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
+// An array of strings is all its letters, and where each one ends, with a 0 in front
++ (Wyve$UInt64)after:(Wyve$UInt64)end comes:(Wyve$String *)text;
++ (Wyve$String *)part:(Wyve$UInteger)i of:(Wyve$String *)letters ends:(Wyve$Array<Wyve$UInt64> *)ends;
++ (Wyve$Array<float> *)floatsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<double> *)doublesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$Byte> *)bytesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<Wyve$Int64> *)int64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
++ (Wyve$Array<BOOL> *)boolsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 @end
 
 // The registers of devices, one access for each call: see `devices.rt`.
@@ -147,6 +198,8 @@
 + (void)see:(Wyve$UInt64)object at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$UInt64)seenAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 + (Wyve$UInt64)mark;
++ (Wyve$UInt64)enter;
++ (void)leave:(Wyve$UInt64)mark;
 + (void)drain:(Wyve$UInt64)mark;
 + (void)drain:(Wyve$UInt64)mark since:(Wyve$UInt64)turns but:(Wyve$UInt64)a and:(Wyve$UInt64)b and:(Wyve$UInt64)c and:(Wyve$UInt64)d;
 + (void)giveAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
@@ -223,6 +276,8 @@
 @bounds(a: n, b: n)
 + (BOOL)manySame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
 @bounds(a: n, b: n)
++ (BOOL)fewSame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
+@bounds(a: n, b: n)
 + (BOOL)restSame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (Wyve$UInteger)differenceOf:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n;
@@ -278,6 +333,13 @@
     }
     // 32 of them once more: so many are passed over where the scan gets in line with the cache
     return [Wyve$Bytes restSame:a + 96 and:b + 96 count:n - 96];
+}
+
+// 8 to 32 on one way, which x86 takes for strings of so many. There it is made of two registers, each with eight bytes from two places.
++ (BOOL)fewSame:(const Wyve$Byte *)a and:(const Wyve$Byte *)b count:(Wyve$UInteger)n
+{
+    for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
+    return YES;
 }
 
 // What comes after the first 96 bytes, with more than 160 left.
@@ -843,6 +905,79 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Async bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
+}
+
++ (Wyve$UInt64)after:(Wyve$UInt64)end comes:(Wyve$String *)text { return end + (Wyve$UInt64)text.length; }
++ (Wyve$String *)part:(Wyve$UInteger)i of:(Wyve$String *)letters ends:(Wyve$Array<Wyve$UInt64> *)ends
+{
+    Wyve$UInteger from = (Wyve$UInteger)ends[i];
+    return [letters substringFrom:from length:(Wyve$UInteger)ends[i + 1] - from];
+}
+
+// The same for its arrays of numbers
++ (Wyve$Array<int> *)int32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    int *all = [Wyve$MutableArray<int> arrayWithLength:length];
+    [Wyve$Async int32sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$UInt32> *)uint32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$UInt32 *all = [Wyve$MutableArray<Wyve$UInt32> arrayWithLength:length];
+    [Wyve$Async uint32sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$UInt64> *)uint64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$UInt64 *all = [Wyve$MutableArray<Wyve$UInt64> arrayWithLength:length];
+    [Wyve$Async uint64sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<float> *)floatsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    float *all = [Wyve$MutableArray<float> arrayWithLength:length];
+    [Wyve$Async floatsAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<double> *)doublesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    double *all = [Wyve$MutableArray<double> arrayWithLength:length];
+    [Wyve$Async doublesAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$Byte> *)bytesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$Byte *all = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
+    [Wyve$Async bytesAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<Wyve$Int64> *)int64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    Wyve$Int64 *all = [Wyve$MutableArray<Wyve$Int64> arrayWithLength:length];
+    [Wyve$Async int64sAt:address into:all count:all.length];
+    return all;
+}
++ (Wyve$Array<BOOL> *)boolsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task
+{
+    Wyve$UInt64 address = [Wyve$Async takeUInt64:place of:task];
+    Wyve$UInteger length = [Wyve$Async takeUInt64:place + 1 of:task];
+    BOOL *all = [Wyve$MutableArray<BOOL> arrayWithLength:length];
+    [Wyve$Async boolsAt:address into:all count:all.length];
+    return all;
 }
 
 @end

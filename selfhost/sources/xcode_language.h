@@ -80,7 +80,7 @@ BOOL LocationInRange(UInteger location, Range range);
 BOOL EqualRanges(Range one, Range other);
 Range UnionRange(Range one, Range other);
 Range IntersectionRange(Range one, Range other);
-typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex } Error;
+typedef enum : int { NotFound = 1, NotReadable, NotANumber, NotValid, WrongType, TooComplex, NotWritable } Error;
 typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
 #if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
@@ -110,7 +110,8 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define interrupt(...) WYV_CONTRACT
 #define symbol(...) WYV_CONTRACT
 #define link(...) WYV_CONTRACT
-#define async WYV_CONTRACT
+// For `@async` before a method clang skips up to the `;`, and for `+ (User)userFor:(int)number async;` and `… async { … }` this is an attribute. One `;` more does no harm.
+#define async __attribute__((annotate("async")));
 // clang takes `await x` for `x`, and so may complain about its type
 #define await
 #define layout(...) class Struct;
@@ -157,6 +158,8 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @class Array<T>, MutableArray<T>, Turned<T>, Dictionary<K, V>;
 @interface String : Struct
+/// The bytes of it, which are not copied
+@property(readonly) Array<Byte> *utf8;
 @property(readonly) UInteger length;
 - (BOOL)isEqualToString:(String *)other;
 - (BOOL)hasPrefix:(String *)start;
@@ -367,6 +370,9 @@ __attribute__((objc_root_class)) @interface Struct
 + (BOOL)removeItemAtPath:(String *)path;
 + (BOOL)createDirectoryAtPath:(String *)path;
 + (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path;
+/// For tasks: `await` both
++ (Result<String *> *)read:(String *)path;
++ (Result *)write:(String *)text to:(String *)path;
 @end
 @interface Environment : Struct
 + (Result<String *> *)valueForName:(String *)name;

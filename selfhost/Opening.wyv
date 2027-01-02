@@ -54,8 +54,8 @@
     for (Code *c in all) {
         if (c.kind == IfCode) { [out addObject:[Rounds when:[Opening wrap:c.values[0] sums:sums] then:[Opening wrapAll:c.body sums:sums] otherwise:[Opening wrapAll:c.otherwise sums:sums]]]; }
         else if (c.kind == WhileCode) { [out addObject:[Facts repeat:[Opening wrap:c.values[0] sums:sums] body:[Opening wrapAll:c.body sums:sums]]]; }
-        else if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[Opening wrap:c.values[0] sums:sums]]]; }
-        else if (c.kind == GiveCode) { Code *g = [Code make:GiveCode]; g.type = c.type; [g.values addObject:[Opening wrap:c.values[0] sums:sums]]; [out addObject:g]; }
+        else if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:[Opening wrap:c.values[0] sums:sums]] inPlaceOf:c]]; }
+        else if (c.kind == GiveCode) { Code *g = [[Code make:GiveCode] inPlaceOf:c]; g.type = c.type; [g.values addObject:[Opening wrap:c.values[0] sums:sums]]; [out addObject:g]; }
         else if (c.kind == CallCode) {
             Calling *k = [Opening copy:c.call]; for (Argument *a in c.call.args) { [k.args addObject:a.isPointer ? a : [Argument of:[Opening wrap:a.value sums:sums] type:a.type]]; }
             [out addObject:[Code calling:k]];
@@ -82,7 +82,7 @@
     for (Code *c in all) {
         // what a call takes is read with the questions
         if (c.kind != SetCode && c.kind != StoreCode && c.kind != IfCode && c.kind != WhileCode && c.kind != GiveCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; new.limit = c.limit;
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; new.limit = c.limit;
         if (c.kind == StoreCode && [arrays containsObject:c.name]) { new.limit = @"#within"; }
         for (Val *v in c.values) { [new.values addObject:[Opening open:v arrays:arrays]]; }
         [new.body addObjectsFromArray:[Opening openAll:c.body arrays:arrays]]; [new.otherwise addObjectsFromArray:[Opening openAll:c.otherwise arrays:arrays]]; [out addObject:new];

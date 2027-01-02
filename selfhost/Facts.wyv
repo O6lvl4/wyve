@@ -2,6 +2,7 @@
 // overflow, and that `i * i` cannot below 2^32. Does what `told_facts` in `opt.rt` does. Statements are shared between what goes in and what comes out, and
 // none is changed.
 
+#import "Extremes.wyv"
 #import "Telling.wyv"
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -80,8 +81,11 @@
 /// The loop, twice if its body can do with less: up to 2^32, `i * i` cannot overflow
 + (Code *)split:(Val *)c body:(Array<Code *> *)b;
 + (Code *)loop:(Code *)c facts:(Array<Behind *> *)f;
+/// What is known after the loop `all[at]` of a variable that got less in it, if what comes then reads or writes there
++ (void)tell:(Array<Code *> *)all after:(UInteger)at facts:(Array<Behind *> *)f into:(MutableArray<Code *> *)out;
 + (MutableArray<Code *> *)tellAll:(Array<Code *> *)all facts:(Array<Behind *> *)f;
 /// What a function's body becomes
++ (MutableArray<Code *> *)fitting:(MutableArray<Code *> *)all;
 + (MutableArray<Code *> *)of:(Array<Code *> *)body;
 @end
 
@@ -108,7 +112,11 @@
         if (!b.isKnown) { return none; }
         return (Moved){.isKnown = YES, .least = MIN(a.least, b.least), .most = MAX(a.most, b.most)};
     }
-    if (c.kind == WhileCode) { return [Facts rests:x during:c.body] ? still : none; }
+    if (c.kind == WhileCode) {
+        // any number of rounds, and with each of them it goes the same way, if at all
+        Moved m = [Facts moves:c.body of:x]; if (!m.isKnown || (m.least < 0 && m.most > 0)) { return none; }
+        Int64 far = 1099511627776; return (Moved){.isKnown = YES, .least = m.least < 0 ? -far : 0, .most = m.most > 0 ? far : 0};
+    }
     if (c.kind == CallCode) {
         Calling *k = c.call;
         if (k.hasResult) { if (k.result[0].type == UInt64Number && [k.result[0].name isEqualToString:x]) { return none; } }
@@ -217,7 +225,7 @@
     MutableArray<String *> *left = [low mutableCopy];
     for (Code *c in all) {
         Code *new = c;
-        if (c.kind == IfCode) { new = [Code when:c.values[0]]; [Facts loosen:c.body below:left into:new.body]; [Facts loosen:c.otherwise below:left into:new.otherwise]; }
+        if (c.kind == IfCode) { new = [[Code when:c.values[0]] inPlaceOf:c]; [Facts loosen:c.body below:left into:new.body]; [Facts loosen:c.otherwise below:left into:new.otherwise]; }
         if (c.kind == SetCode && c.type == UInt64Number) {
             Val *v = c.values[0];
             if (v.kind == BinVal && v.op == Add) {
@@ -239,7 +247,7 @@
     if (c.kind == IfCode) {
         MutableSet<String *> *asked = [MutableSet set]; [Facts places:c.values[0] into:asked]; MutableArray<Behind *> *rest = [MutableArray array];
         for (Behind *p in u) { if ([asked containsObject:p.first]) { [Facts assume:p into:out]; } else { [rest addObject:p]; } }
-        Code *new = [Code when:c.values[0]]; [Facts tell:c.body from:0 places:places facts:rest into:new.body]; [Facts tell:c.otherwise from:0 places:places facts:rest into:new.otherwise];
+        Code *new = [[Code when:c.values[0]] inPlaceOf:c]; [Facts tell:c.body from:0 places:places facts:rest into:new.body]; [Facts tell:c.otherwise from:0 places:places facts:rest into:new.otherwise];
         [out addObject:new]; return;
     }
     MutableSet<String *> *own = [Facts needs:c places:places];
@@ -259,6 +267,10 @@
             BOOL isHere = [here containsObject:p.first]; BOOL isThen = [then containsObject:p.first];
             if (isHere && !isThen) { [only addObject:p]; continue; }
             if (!isHere) { if ([Facts rests:p.first at:c] && [Facts rests:p.second at:c]) { [late addObject:p]; continue; } }
+            // what gets less is no more than it was: that is told again when it has
+            Moved m = [Facts moved:c of:p.first]; BOOL gets = NO;
+            for (UInteger k = at; k < all.count; k++) { Moved one = [Facts moved:all[k] of:p.first]; if (one.isKnown && one.least < 0) { gets = YES; } }
+            if (m.isKnown && m.most <= 0 && isThen && gets && [Facts rests:p.second at:c]) { [late addObject:p]; if (!isHere) { continue; } }
             if (isHere || isThen) { [Facts assume:p into:out]; }
         }
         [Facts tell:c places:places facts:only into:out]; [left removeAllObjects]; [left addObjectsFromArray:late];
@@ -305,7 +317,7 @@
                 MutableArray<Code *> *quick = [Facts shorten:c.body counter:i end:h];
                 if (quick != nil) {
                     if (![Facts areStraight:all from:at + 1]) { return nil; }
-                    Code *less = [Code when:c.values[0]]; [less.body addObjectsFromArray:quick]; [less.otherwise addObjectsFromArray:c.otherwise];
+                    Code *less = [[Code when:c.values[0]] inPlaceOf:c]; [less.body addObjectsFromArray:quick]; [less.otherwise addObjectsFromArray:c.otherwise];
                     Code *new = [Code when:[Val compare:UInt64Number with:Less of:[Facts square:i] and:[Val var:UInt64Number name:h]]]; [new.body addObject:c]; [new.otherwise addObject:less];
                     [out addObject:new];
                     for (UInteger k = at + 1; k < all.count; k++) { [out addObject:all[k]]; }
@@ -356,32 +368,66 @@
             for (Behind *p in still) { if (![p.first isEqualToString:@"0"] && [p.second isEqualToString:i]) { [low addObject:p.first]; } }
         }
     }
-    // LLVM sees for itself what does not change, and needs only what bounds an access.
+    // LLVM sees for itself what does not change, and needs only what bounds an access. That `j` is at most `i` if it starts there and only gets less, it does not
+    // see where nobody knows when the loop ends.
     MutableArray<Behind *> *useful = [MutableArray array];
     for (Behind *p in still) {
         if (useful.count == 8) { break; }
         if ([p.first isEqualToString:@"0"] || [p.second isEqualToString:@"0"] || ![all containsObject:p.first]) { continue; }
-        if (![Facts rests:p.first during:c.body] && ![Facts rests:p.second during:c.body]) { [useful addObject:p]; }
+        if (![Facts rests:p.first during:c.body]) { [useful addObject:p]; }
     }
     MutableArray<Code *> *body = [Facts tellAll:c.body facts:still]; MutableArray<Code *> *loose = [MutableArray array]; [Facts loosen:body below:low into:loose];
     MutableArray<Code *> *told = [MutableArray array]; [Facts tell:loose from:0 places:all facts:useful into:told];
     return [Facts split:test body:told];
 }
++ (void)tell:(Array<Code *> *)all after:(UInteger)at facts:(Array<Behind *> *)f into:(MutableArray<Code *> *)out
+{
+    if (at + 1 >= all.count) { return; }
+    // only until the next loop, which is told for itself
+    MutableArray<Code *> *each = [MutableArray array]; UInteger to = at + 1; while (to < all.count) { if (![Facts isStraight:all[to]]) { break; } [each addObject:all[to]]; to++; }
+    MutableSet<String *> *own = [MutableSet set]; MutableArray<Code *> *whole = [MutableArray array]; [Coded each:each into:whole]; [Facts placesIn:whole into:own]; if (own.count == 0) { return; }
+    for (Behind *p in [Facts kept:f during:@[all[at]]]) {
+        if ([p.first isEqualToString:@"0"] || [p.second isEqualToString:@"0"] || ![own containsObject:p.first]) { continue; }
+        if (![Facts rests:p.first at:all[at]] && [Facts rests:p.second at:all[at]]) { [Facts assume:p into:out]; }
+    }
+}
 + (MutableArray<Code *> *)tellAll:(Array<Code *> *)all facts:(Array<Behind *> *)f
 {
     MutableArray<Code *> *out = [MutableArray array]; MutableArray<Behind *> *now = [f mutableCopy];
-    for (Code *c in all) {
+    for (UInteger at = 0; at < all.count; at++) {
+        Code *c = all[at];
         if (c.kind == WhileCode) {
             Code *new = [Facts loop:c facts:now]; if (new.kind == IfCode && [Telling hasMarks:c.body]) { if ([Telling isMark:new.body[0]]) { [out addObject:[Telling mark:@"-"]]; } }
-            [out addObject:new];
+            [out addObject:new]; [Facts tell:all after:at facts:now into:out];
         }
         else if (c.kind == IfCode) {
-            Code *new = [Code when:c.values[0]]; [new.body addObjectsFromArray:[Facts tellAll:c.body facts:now]]; [new.otherwise addObjectsFromArray:[Facts tellAll:c.otherwise facts:now]];
+            Code *new = [[Code when:c.values[0]] inPlaceOf:c]; [new.body addObjectsFromArray:[Facts tellAll:c.body facts:now]]; [new.otherwise addObjectsFromArray:[Facts tellAll:c.otherwise facts:now]];
             [out addObject:new];
         } else { [out addObject:c]; }
         MutableArray<Behind *> *then = [Facts known:now after:c]; [now removeAllObjects]; [now addObjectsFromArray:then];
     }
     return out;
 }
-+ (MutableArray<Code *> *)of:(Array<Code *> *)body { MutableArray<Behind *> *none = [MutableArray array]; return [Facts tellAll:body facts:none]; }
++ (MutableArray<Code *> *)of:(Array<Code *> *)body
+{
+    MutableArray<Behind *> *none = [MutableArray array];
+    if ([Extremes isIn:body]) { return [Facts fitting:[Facts tellAll:[Extremes of:body] facts:none]]; }
+    return [Facts fitting:[Facts tellAll:body facts:none]];
+}
+// An array that is handed to a method comes as a place, how many it has room for, and how many are in it. Never are there more than there is room for,
+// but LLVM sees two numbers: a loop up to `xs.count` asked for the room in each round.
++ (MutableArray<Code *> *)fitting:(MutableArray<Code *> *)all
+{
+    BOOL comes = NO; for (Code *c in all) { if (c.kind == SetCode) { if (c.values[0].kind == VarVal && [c.values[0].name hasPrefix:@".had."]) { comes = YES; break; } } }
+    if (!comes) { return all; }
+    MutableArray<Code *> *out = [MutableArray array];
+    for (UInteger at = 0; at < all.count; at++) {
+        Code *c = all[at]; [out addObject:c];
+        if (c.kind != SetCode || c.values[0].kind != VarVal || ![c.values[0].name hasPrefix:@".had."]) { continue; }
+        String *room = [@".room." stringByAppendingString:[c.values[0].name substringFromIndex:5]];
+        if (at + 1 < all.count) { Code *next = all[at + 1]; if (next.kind == AssumeCode && [next.name isEqualToString:c.name] && [next.of isEqualToString:room]) { continue; } }
+        Behind *p = [[Behind alloc] init]; p.first = c.name; p.second = room; [Facts assume:p into:out];
+    }
+    return out;
+}
 @end

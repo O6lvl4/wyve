@@ -107,6 +107,8 @@
 - (String *)keyType;
 - (String *)rowType:(BOOL)keys;
 - (String *)held:(BOOL)keys;
+/// `<int>` or `<Box *>`, after `Async`: what the task gives, with a `* ` before the name of an object
+- (String *)given;
 - (String *)holds:(BOOL)keys;
 - (String *)member:(String *)name;
 - (String *)typeWord;
@@ -278,6 +280,11 @@
     if (t.kind != WordToken) { [self wrong:@"expected what it holds" line:t.line]; return @""; }
     [self expect:@">"];
     return [by stringByAppendingString:t.text];
+}
+- (String *)given
+{
+    if ([self is:@"<"] && [self is:@"*" on:2] && [self is:@">" on:3]) { String *n = [self ahead:1].text; [self skip:4]; return [@"* " stringByAppendingString:n]; }
+    return [self held:NO];
 }
 /// `<int>`, after the name of a kind of array
 - (String *)holds:(BOOL)keys
@@ -523,6 +530,8 @@
         return [self fieldOf:[[Expr send:@"#character:" to:one] with:i]];
     }
     String *y = [self fields:x];
+    // `self.done(3)`, a block that is a property
+    if (y.length > x.length && [self took:@"("]) { Expr *call = [Expr call:[@"^" stringByAppendingString:y] selector:@""]; call.line = line; [self list:@")" into:call]; return [self fieldOf:call]; }
     if (y.length == x.length || ![self took:@"["]) { return [Expr make:VarExpr name:y]; }
     // a character of a string in a struct
     Expr *e = [self expression]; [self expect:@"]"];

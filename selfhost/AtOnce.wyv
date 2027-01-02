@@ -304,9 +304,9 @@
 {
     if (c.kind == SetCode) {
         Val *v = [self value:c.values[0] on:on]; [self forget:c.name]; Val *asks = [self.kept containsObject:c.name] ? on : within;
-        if (!asks) { [self.out addObject:[Code set:c.type name:c.name to:v]]; return; }
+        if (!asks) { [self.out addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]]; return; }
         v = [self named:c.type value:v]; Code *when = [Code when:[Val compare:self.mask with:NotEqual of:asks and:[Val lit:self.mask bits:0]]];
-        [when.body addObject:[Code set:c.type name:c.name to:v]]; [self.out addObject:when]; return;
+        [when.body addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]]; [self.out addObject:when]; return;
     }
     if (c.kind != IfCode) { return; }
     Val *q = [self value:c.values[0] on:on]; q = [self yes:q];
@@ -424,10 +424,10 @@
 {
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
-        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:[AtOnce renamed:c.values[0] from:i]]]; }
-        else if (c.kind == StoreCode) { [out addObject:[Code store:c.type into:c.name length:c.limit at:[AtOnce renamed:c.values[0] from:i] value:[AtOnce renamed:c.values[1] from:i]]]; }
+        if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:[AtOnce renamed:c.values[0] from:i]] inPlaceOf:c]]; }
+        else if (c.kind == StoreCode) { [out addObject:[[Code store:c.type into:c.name length:c.limit at:[AtOnce renamed:c.values[0] from:i] value:[AtOnce renamed:c.values[1] from:i]] inPlaceOf:c]]; }
         else if (c.kind == IfCode) {
-            Code *new = [Code when:[AtOnce renamed:c.values[0] from:i]]; MutableArray<Code *> *a = [AtOnce allRenamed:c.body from:i]; MutableArray<Code *> *b = [AtOnce allRenamed:c.otherwise from:i];
+            Code *new = [[Code when:[AtOnce renamed:c.values[0] from:i]] inPlaceOf:c]; MutableArray<Code *> *a = [AtOnce allRenamed:c.body from:i]; MutableArray<Code *> *b = [AtOnce allRenamed:c.otherwise from:i];
             [new.body addObjectsFromArray:a]; [new.otherwise addObjectsFromArray:b]; [out addObject:new];
         } else { [out addObject:c]; }
     }
@@ -628,7 +628,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind == IfCode) {
-            Code *new = [Code when:c.values[0]]; MutableArray<Code *> *a = [self walked:c.body]; MutableArray<Code *> *b = [self walked:c.otherwise];
+            Code *new = [[Code when:c.values[0]] inPlaceOf:c]; MutableArray<Code *> *a = [self walked:c.body]; MutableArray<Code *> *b = [self walked:c.otherwise];
             [new.body addObjectsFromArray:a]; [new.otherwise addObjectsFromArray:b]; [out addObject:new]; continue;
         }
         if (c.kind != WhileCode || ![AtOnce hasLoop:c.body]) { [out addObject:c]; continue; }

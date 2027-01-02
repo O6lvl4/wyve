@@ -457,7 +457,7 @@
                 return v;
             }
             if (![e.name isEqualToString:@"Wyve$Eight"] || t != UInt64Number || e.parts.count < 2 || e.parts.count > 3 || e.parts[0].kind != VarExpr) { return [self not:t]; }
-            String *a = e.parts[0].name; Val *v = [Val make:EightVal type:t]; v.name = a; v.limit = [self use:a as:t write:NO];
+            String *a = e.parts[0].name; Val *v = [Val make:EightVal type:t]; v.name = a; v.limit = [self use:a as:UInt32Number write:NO];
             Val *hash = e.parts.count == 3 ? [self value:e.parts[2] as:t] : nil;
             Val *at = [self value:e.parts[1] as:t]; [v.parts addObject:at];
             if (hash) { [v.parts addObject:hash]; }
@@ -503,7 +503,7 @@
 }
 - (Val *)many:(String *)x
 {
-    Stretch *s = [self.seen string:x];
+    Stretch *s = [self.seen string:x]; if (!s) { s = [self.seen stringWithBytes:x]; }
     if (s) { return [self value:s.length as:UInt64Number]; }
     for (Growth g in self.seen.growing) { if ([g.name isEqualToString:x]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".count"]]; } }
     String *first = [self firstOf:x];

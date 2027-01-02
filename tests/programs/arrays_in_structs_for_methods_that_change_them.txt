@@ -484,7 +484,7 @@ int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.p
 int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; P r; [U from:p.xs to:r.xs]; Log(@"%zu %zu", p.xs.count, r.xs.count); return 0; }
 -- gives
 0 2
-== run 0 a.wyv
+== run 1 a.wyv
 @interface P : Struct
 @property MutableArray<int> *xs;
 @property MutableArray<int> *ys;
@@ -527,7 +527,9 @@ int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.p
 @end
 int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; [U all:p.xs to:p.ys]; [U all:p.xs to:p.xs]; Log(@"%zu %zu", p.xs.count, p.ys.count); return 0; }
 -- gives
-4 2
+error: `p.xs` is given to `all:to:` twice, which goes through it by `for (… in …)` and changes it meanwhile
+  --> @/a.wyv:41
+note: let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two
 == run 0 a.wyv
 @interface P : Struct
 @property MutableArray<int> *xs;

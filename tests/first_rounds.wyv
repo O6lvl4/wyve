@@ -1,0 +1,62 @@
+// Loops whose first rounds differ from the others. Each begins at `from`, which may be behind those.
+@interface First
+@bounds(xs: n, out: n)
++ (int)moving:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n, out: n)
++ (int)fewer:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n, out: n)
++ (int)middle:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n, out: n)
++ (int)least:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n, out: n)
++ (int)steps:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n, out: n)
++ (int)both:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@bounds(xs: n, out: n)
++ (int)late:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from;
+@end
+
+@implementation First
++ (int)moving:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    int s = 0;
+    for (UInteger i = from; i < n; i++) { s += xs[i]; if (i >= 8) { s -= xs[i - 8]; } out[i] = s / 8; }
+    return s;
+}
++ (int)fewer:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    UInteger k = 0;
+    for (UInteger i = from; i < n; i++) { if (i == 0 || xs[i] != xs[i - 1]) { out[k] = xs[i]; k++; } }
+    return (int)k;
+}
++ (int)middle:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    int s = 0;
+    for (UInteger i = from; i < n; i++) { if (i != 5) { s += xs[i]; } else { s -= 3; } out[i] = s; }
+    return s;
+}
++ (int)least:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    int k = 2147483647;
+    for (UInteger i = from; i < n; i++) { if (i > 2) { k = MIN(k, xs[i] - xs[i - 3]); } }
+    return k;
+}
++ (int)steps:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    int s = 0;
+    for (UInteger i = from; i < n; i++) { if (i <= 1) { s += 100; } else { if (xs[i - 1] > xs[i - 2]) { s++; } } }
+    return s;
+}
++ (int)both:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    int s = 0;
+    for (UInteger i = from; i < n; i++) { if (i < 4 || (xs[i] > 0 && xs[i - 4] < 0)) { s += 2; } }
+    return s;
+}
++ (int)late:(const int *)xs into:(int *)out count:(UInteger)n from:(UInteger)from
+{
+    int s = 0;
+    for (UInteger i = from; i < n; i++) { if (i == 100) { s += 1000; } s += xs[i] & 3; }
+    return s;
+}
+@end

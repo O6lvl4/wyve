@@ -20,12 +20,16 @@
 @property (strong) MutableArray<String *> *places;
 @property (strong) MutableArray<Sig *> *started;
 @property (strong) MutableArray<String *> *open;
+/// The interfaces, and the categories and extensions, which can have such methods as well
+@property (strong) MutableArray<Named *> *declared;
 /// The body that is gone through: may it wait, what does it return, and how many names it has made
 @property BOOL may;
 @property (strong) Sig *gives;
 @property UInteger made;
 /// The next value that is taken out
 @property UInt64 at;
+/// The arrays of tasks that a loop goes through here
+@property (strong) MutableDictionary<String *, int> *through;
 - (instancetype)init;
 /// Without `@async` and `await`
 + (void)run:(Flat *)p;
@@ -33,13 +37,30 @@
 + (void)none:(Flat *)p;
 + (BOOL)isAwait:(Expr *)e;
 + (BOOL)hasAwait:(Expr *)e;
+/// Is this the struct of the library with bytes? It goes where a string does, and is made of that again. A program can have a `Data` of its own.
+- (BOOL)isData:(String *)type;
+/// Is this the type of an object of the program? What a task gives is held by it until it goes, see `giveObject:at:` in `Heap.wyv`.
+- (BOOL)isObject:(String *)type;
+/// Does it give a `Result` with an object in it?
+- (BOOL)hasObject:(Sig *)s;
+/// The name of a type without the `*` of an object
++ (String *)bare:(String *)type;
 + (Expr *)zero;
 + (Expr *)numberIn:(String *)place;
 + (Expr *)told:(String *)selector;
 + (String *)word:(Number)n;
++ (String *)words:(Number)n;
 + (String *)shown:(Sig *)s;
 + (String *)typeOf:(Sig *)s;
+/// The same as a program has it between `<` and `>`
++ (String *)written:(String *)type;
 + (Contracts *)task;
+- (String *)groupOf:(String *)x;
+- (Expr *)group:(String *)x asks:(String *)selector;
++ (Sig *)giving:(String *)type;
+- (String *)oneOf:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)group:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)i out:(MutableArray<Stmt *> *)out;
+- (void)add:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (String *)name:(String *)what;
 - (Sig *)taskOf:(Expr *)e;
 - (Sig *)taskOf:(String *)name selector:(String *)selector isMethod:(BOOL)isMethod;
@@ -52,24 +73,44 @@
 - (Expr *)text:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)number:(Number)n place:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)waited:(Expr *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+/// `a && await b`, and the same with `||`: what is on the right starts only if it is asked for.
+- (Expr *)either:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)expression:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
 - (Expr *)kept:(String *)what gives:(Sig *)s value:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)waiting:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out;
-/// Does it give a `Result` with an object in it? The task holds that one until it goes itself.
-- (BOOL)hasObject:(Sig *)s;
 - (BOOL)record:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)i out:(MutableArray<Stmt *> *)out;
 - (void)returns:(Stmt *)s out:(MutableArray<Stmt *> *)out;
 - (void)statements:(Array<Stmt *> *)body inside:(UInteger)inside out:(MutableArray<Stmt *> *)out;
 - (BOOL)passes:(Param *)p;
+/// Does it give an array of strings?
++ (BOOL)isTexts:(Sig *)s;
+- (Array<String *> *)apart:(String *)all line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (String *)joined:(String *)letters ends:(String *)ends line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+/// The numbers in the array that this is, or `NoNumber`
++ (Number)inArray:(Param *)p;
 - (void)plain:(Sig *)s;
 - (void)noneIn:(Array<Stmt *> *)body;
 - (BOOL)startsIn:(Expr *)e;
 - (void)interfaces:(Array<Named *> *)all;
 @end
 @implementation Waits
-- (instancetype)init { self.places = [MutableArray array]; self.started = [MutableArray array]; self.open = [MutableArray array]; return self; }
+- (instancetype)init { self.places = [MutableArray array]; self.started = [MutableArray array]; self.open = [MutableArray array]; self.through = [MutableDictionary dictionary]; return self; }
 + (BOOL)isAwait:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#await"]; }
 + (BOOL)hasAwait:(Expr *)e { return [Bodies any:e is:^BOOL(Expr *x) { return [Waits isAwait:x]; }]; }
++ (String *)bare:(String *)type { return [type hasPrefix:@"* "] ? [type substringFromIndex:2] : type; }
+- (BOOL)hasObject:(Sig *)s { return s.gift == StructGiven && [s.of hasPrefix:@"Wyve$Result_"] && [self isObject:[s.of substringFromIndex:12]]; }
+- (BOOL)isObject:(String *)type
+{
+    for (Named *c in self.program.heap) { if ([c.name isEqualToString:[Waits bare:type]]) { return YES; } }
+    return NO;
+}
+- (BOOL)isData:(String *)type
+{
+    if (![type isEqualToString:@"Data"]) { return NO; }
+    for (Named *i in self.program.interfaces) { if ([i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:@"Wyve$of:"]) { return YES; } } } }
+    return NO;
+}
 + (Expr *)zero { return [Expr make:IntExpr number:0]; }
 + (Expr *)numberIn:(String *)place { return [[Expr make:IndexExpr name:place] with:[Waits zero]]; }
 + (Expr *)told:(String *)selector { return [Expr call:@"Wyve$Async" selector:selector]; }
@@ -81,10 +122,23 @@
         case ByteNumber: return @"Byte"; case Int64Number: return @"Int64"; case BoolNumber: return @"Bool"; default: return @"Int32";
     }
 }
-+ (String *)shown:(Sig *)s { return [(s.isMethod ? @"- " : @"+ ") stringByAppendingString:s.selector]; }
+/// `int32s`, for an array of them
++ (String *)words:(Number)n
+{
+    switch (n) {
+        case UInt32Number: return @"uint32s"; case UInt64Number: case WideNumber: return @"uint64s"; case FloatNumber: return @"floats"; case DoubleNumber: return @"doubles";
+        case ByteNumber: return @"bytes"; case Int64Number: return @"int64s"; case BoolNumber: return @"bools"; default: return @"int32s";
+    }
+}
++ (String *)shown:(Sig *)s { if ([s.selector hasPrefix:@"on$:"]) { return [@"- " stringByAppendingString:[s.selector substringFromIndex:4]]; } return [(s.isMethod ? @"- " : @"+ ") stringByAppendingString:s.selector]; }
 + (String *)typeOf:(Sig *)s
 {
-    switch (s.gift) { case NumberGiven: return [Numbers nameOf:s.number]; case StructGiven: return s.of; case StringGiven: return @"Wyve$String"; default: return @"void"; }
+    switch (s.gift) { case NumberGiven: return [Numbers nameOf:s.number]; case StructGiven: return s.of; case StringGiven: return @"Wyve$String"; case NumberArray: return [String stringWithFormat:@"[%@]", [Numbers nameOf:s.number]]; default: return [Waits isTexts:s] ? @"[Wyve$String]" : @"void"; }
+}
++ (String *)written:(String *)type
+{
+    if ([type hasPrefix:@"["]) { return [String stringWithFormat:@"Array<%@> *", [Waits written:[type substringFrom:1 length:type.length - 2]]]; }
+    return [type hasPrefix:@"* "] || [type isEqualToString:@"Wyve$String"] ? [[Waits bare:type] stringByAppendingString:@" *"] : type;
 }
 + (Contracts *)task { Contracts *c = [Contracts none]; c.isTask = YES; return c; }
 - (String *)name:(String *)what { self.made += 1; return [String stringWithFormat:@"%@%llu", what, (UInt64)self.made]; }
@@ -92,27 +146,85 @@
 - (Sig *)taskOf:(Expr *)e
 {
     if (e.kind != CallExpr) { return nil; }
-    for (Named *i in self.program.interfaces) {
+    for (Named *i in self.declared) {
         if (![i.name isEqualToString:e.name]) { continue; }
         for (Sig *s in i.sigs) { Contracts *c = s.contracts; if (c.isTask && [s.selector isEqualToString:e.selector]) { return s; } }
     }
     // the prelude, which comes later, has it as what is left of it
-    if (![e.name isEqualToString:@"Wyve$Async"] || ![e.selector isEqualToString:@"sleepForTimeInterval:"]) { return nil; }
+    BOOL works = [e.selector isEqualToString:@"workOf:path:text:"] || [e.selector isEqualToString:@"runOf:text:"];
+    if (![e.name isEqualToString:@"Wyve$Async"] || (!works && ![e.selector isEqualToString:@"sleepForTimeInterval:"])) { return nil; }
     Sig *s = [Sig named:e.selector line:1]; s.contracts = [Waits task];
+    if (works) { [s give:(Gives){.kind = StringGiven, .number = NoNumber, .how = @"", .name = @""}]; }
     return s;
 }
 - (Sig *)taskOf:(String *)name selector:(String *)selector isMethod:(BOOL)isMethod
 {
-    for (Named *i in self.program.interfaces) {
+    for (Named *i in self.declared) {
         if (![i.name isEqualToString:name]) { continue; }
         for (Sig *s in i.sigs) { Contracts *c = s.contracts; if (c.isTask && s.isMethod == isMethod && [s.selector isEqualToString:selector]) { return s; } }
     }
     return nil;
 }
-/// The numbers and strings that a struct is made of, with the way to each in `a`, and its type in `b`, which is empty for a string. NO: there is
+/// The type of what is in this array of tasks, or `@""`. `held` in `scope` is `*` and the array that has its number.
+- (String *)groupOf:(String *)x { String *at = [self.scope held:x]; return [at hasPrefix:@"*"] ? [at substringFromIndex:1] : @""; }
+- (Expr *)group:(String *)x asks:(String *)selector
+{
+    return [[Waits told:selector] with:[Waits numberIn:[self groupOf:x]]];
+}
+/// What gives a `type`, as `typeOf:` shows it
++ (Sig *)giving:(String *)type
+{
+    Sig *s = [Sig named:@"" line:1]; Number n = [Numbers named:type]; GiftKind kind = StructGiven;
+    if (n != NoNumber) { kind = NumberGiven; }
+    if ([type isEqualToString:@"Wyve$String"]) { kind = StringGiven; }
+    if ([type isEqualToString:@"[Wyve$String]"]) { [s give:(Gives){.kind = HeldGift, .number = NoNumber, .how = @"reading", .name = @"Wyve$String"}]; return s; }
+    if ([type hasPrefix:@"["]) { n = [Numbers named:[type substringFrom:1 length:type.length - 2]]; if (n != NoNumber) { kind = NumberArray; } }
+    [s give:(Gives){.kind = kind, .number = n, .how = @"", .name = kind == StructGiven ? type : @""}];
+    return s;
+}
+/// One of them, by a name of its own: the group stops it, and not that name. Gives the array with its number.
+- (String *)oneOf:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *at = [self groupOf:e.name]; Sig *gives = nil; String *one = [self name:@".one."]; Stmt *room = [Stmt make:BufferStmt name:one line:line]; room.number = UInt64Number;
+    for (UInteger k = 0; k < self.places.count; k++) { if ([self.places[k] isEqualToString:at]) { gives = self.started[k]; } }
+    Expr *i = [self expression:e.parts[0] line:line out:out]; [out addObject:[room with:[Expr make:IntExpr number:1]]];
+    [out addObject:[[[Stmt make:AssignStmt name:one line:line] with:[Waits zero]] with:[[[Waits told:@"at:of:"] with:i] with:[Waits numberIn:at]]]];
+    [self.places addObject:one]; [self.started addObject:gives];
+    return one;
+}
+/// `MutableArray<Async<User> *> *users = …;`
+- (void)group:(Stmt *)s in:(Array<Stmt *> *)body at:(UInteger)i out:(MutableArray<Stmt *> *)out
+{
+    String *x = s.name; UInteger line = s.line; String *place = [self name:@".task."]; Stmt *room = [Stmt make:BufferStmt name:place line:line]; room.number = UInt64Number;
+    if (!self.may) { [self.program wrong:@"only an `async` method and `main` can have tasks, as somebody has to wait for them: write `async` behind the declaration and the body of this one, too" line:line]; return; }
+    String *each = [@".each." stringByAppendingString:x];
+    BOOL waits = [Bodies any:body from:i + 1 is:^BOOL(Expr *e) { if (![Waits isAwait:e] || e.parts.count != 1) { return NO; } return e.parts[0].kind == IndexExpr && [e.parts[0].name isEqualToString:x]; }];
+    if (!waits) { waits = [Bodies anyStatement:body from:i + 1 is:^BOOL(Stmt *l) { return l.kind == LoopStmt && [l.name hasPrefix:each]; }]; }
+    if (!waits) { [self.program wrong:[String stringWithFormat:@"nobody waits for what is in `%@`: it would be stopped where this scope ends. Write `for (Async<…> *one in %@) { await one; }`", x, x] line:line]; return; }
+    [out addObject:[room with:[Expr make:IntExpr number:1]]]; [out addObject:[[[Stmt make:AssignStmt name:place line:line] with:[Waits zero]] with:[Waits told:@"group"]]];
+    [self.places addObject:place]; [self.started addObject:[Waits giving:[s.type substringFromIndex:7]]]; [self.open addObject:place]; [self.scope add:x as:[@"*" stringByAppendingString:place]];
+}
+/// `[users addObject:[Network userFor:i]];`
+- (void)add:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Flat *p = self.program; String *x = e.name; String *at = [self groupOf:x]; Sig *gives = nil; Sig *s = nil;
+    for (UInteger k = 0; k < self.places.count; k++) { if ([self.places[k] isEqualToString:at]) { gives = self.started[k]; } }
+    if (![e.selector isEqualToString:@"addObject:"] || e.parts.count != 1) { [p unsupported:[String stringWithFormat:@"anything but `addObject:`, `count`, `await %@[i]` and a loop for an array of tasks, as `%@`,", x, e.selector] line:line]; return; }
+    if (self.through[x] > 0) { [p wrong:[String stringWithFormat:@"`%@` cannot get longer while a loop goes through it", x] line:line]; return; }
+    s = [self taskOf:e.parts[0]];
+    if (!s) { [p wrong:[String stringWithFormat:@"`%@` takes what starts here, a call of an `async` method", x] line:line]; return; }
+    String *is = [Waits typeOf:s]; String *wanted = [Waits typeOf:gives];
+    if (![is isEqualToString:wanted]) { [p wrong:[String stringWithFormat:@"this gives an `Async<%@> *`, and `%@` has `Async<%@> *`", [Waits written:is], x, [Waits written:wanted]] line:line]; return; }
+    Expr *call = [Expr call:e.parts[0].name selector:e.parts[0].selector];
+    for (Expr *a in e.parts[0].parts) { Expr *made = [self expression:a line:line out:out]; [call.parts addObject:made]; }
+    String *one = [self name:@".one."]; Stmt *room = [Stmt make:BufferStmt name:one line:line]; room.number = UInt64Number; [out addObject:[room with:[Expr make:IntExpr number:1]]];
+    [out addObject:[[[Stmt make:AssignStmt name:one line:line] with:[Waits zero]] with:call]]; [out addObject:[Stmt doing:[[[Waits told:@"add:to:"] with:[Waits numberIn:one]] with:[Waits numberIn:at]] line:line]];
+}
+/// The numbers and strings that a struct is made of, with the way to each in `a`, and its type in `b`, which is empty for a string. `Data` is one, too. NO: there is
 /// something else in it.
 - (BOOL)leaves:(String *)type way:(String *)way out:(MutableArray<Four> *)out
 {
+    if ([self isData:type]) { [out addObject:(Four){.a = way, .b = type}]; return YES; }
     Flat *p = self.program; Named *s = [p structNamed:type];
     if (!s) { return NO; }
     for (Field f in s.fields) {
@@ -123,13 +235,14 @@
     }
     return YES;
 }
-/// Does it give a struct with strings, and nothing else than those and numbers in it?
+/// Does it give an array of numbers, or a struct with strings or `Data`, and nothing else than those and numbers in it?
 - (BOOL)hasText:(Sig *)s
 {
     MutableArray<Four> *all = [MutableArray array];
+    if (s.gift == NumberArray || [Waits isTexts:s]) { return YES; }
     if (s.gift != StructGiven) { return NO; }
     if (![self leaves:s.of way:@"" out:all]) { return NO; }
-    for (Four l in all) { if (l.b.length == 0) { return YES; } }
+    for (Four l in all) { if (l.b.length == 0 || [self isData:l.b]) { return YES; } }
     return NO;
 }
 - (void)drop:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out
@@ -146,7 +259,7 @@
     Sig *s = [self taskOf:e]; UInteger k = self.started.count;
     if (!s) { return k; }
     if (!self.may) {
-        [self.program wrong:[String stringWithFormat:@"only an `@async` method and `main` can start `%@`, as somebody has to wait for it: write `@async` over the declaration of this one too", [Waits shown:s]] line:line];
+        [self.program wrong:[String stringWithFormat:@"only an `async` method and `main` can start `%@`, as somebody has to wait for it: write `async` behind the declaration and the body of this one, too", [Waits shown:s]] line:line];
         return k;
     }
     Expr *call = [Expr call:e.name selector:e.selector];
@@ -159,6 +272,11 @@
 /// Takes the struct out of what is done, and gives the variable that has it.
 - (Expr *)taken:(String *)type place:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
+    if ([self isData:type]) {
+        Expr *text = [self text:place line:line out:out]; String *x = [self name:@".got"];
+        [out addObject:[Stmt make:RecordStmt type:type name:x of:[[Expr call:type selector:@"Wyve$of:"] with:text] line:line]];
+        return [Ways variable:x];
+    }
     Flat *p = self.program; Named *s = [p structNamed:type]; Stmt *new = [Stmt make:RecordStmt name:@"" line:line]; new.type = type; new.flag = YES;
     if (s) {
         for (Field f in s.fields) {
@@ -180,19 +298,23 @@
 }
 - (Expr *)number:(Number)n place:(String *)place line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
-    String *x = [self name:@".got"]; Expr *take = [Waits told:[String stringWithFormat:@"take%@:of:", [Waits word:n]]];
+    String *x = [self name:@"object$"]; Expr *take = [Waits told:[String stringWithFormat:@"take%@:of:", [Waits word:n]]];
     [out addObject:[Stmt declare:n name:x of:[[take with:[Expr make:IntExpr number:self.at]] with:[Waits numberIn:place]] line:line]]; self.at += 1;
     return [Ways variable:x];
 }
 /// Works `e` out now, and gives the variable that has it, or nil if it gives nothing.
 - (Expr *)kept:(String *)what gives:(Sig *)s value:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
-    String *x = [self name:what];
+    // a name with a `.` is a way to a property, where it is an object
+    String *x = [self name:s.gift == StructGiven && [self isObject:s.of] ? @"object$" : what];
     switch (s.gift) {
         case NumberGiven: [out addObject:[Stmt declare:s.number name:x of:e line:line]]; break;
-        case StructGiven: [out addObject:[Stmt make:RecordStmt type:s.of name:x of:e line:line]]; break;
+        case StructGiven: [out addObject:[Stmt make:[self isObject:s.of] ? PointerStmt : RecordStmt type:[Waits bare:s.of] name:x of:e line:line]]; break;
         case StringGiven: [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:e line:line]]; break;
-        default: [out addObject:[Stmt doing:e line:line]]; return nil;
+        case NumberArray: [out addObject:[Stmt make:PointerStmt type:[Numbers nameOf:s.number] name:x of:e line:line]]; break;
+        default:
+            if (![Waits isTexts:s]) { [out addObject:[Stmt doing:e line:line]]; return nil; }
+            [out addObject:[Stmt make:PointerStmt type:@"Wyve$String" name:x of:e line:line]];
     }
     return [Ways variable:x];
 }
@@ -200,7 +322,7 @@
 - (Expr *)waited:(Expr *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
     Flat *p = self.program; Sig *s = [self taskOf:of]; Scope *scope = self.scope;
-    if (!self.may) { [p wrong:@"only an `@async` method and `main` can wait: write `@async` over the declaration of this one too" line:line]; return nil; }
+    if (!self.may) { [p wrong:@"only an `async` method and `main` can wait: write `async` behind the declaration and the body of this one, too" line:line]; return nil; }
     // a struct with strings is handed back in memory of the caller's, which a task does not know if one has to be started
     if (s) { if (![of.name isEqualToString:@"Wyve$Async"] && ![self hasText:s]) {
         Expr *call = [Expr call:of.name selector:[of.selector stringByAppendingString:@"$here"]];
@@ -210,18 +332,34 @@
     String *place = @""; BOOL own = NO; Sig *gives = nil;
     if (of.kind == VarExpr) {
         place = [scope held:of.name];
-        if (place.length == 0) { [p wrong:[String stringWithFormat:@"`%@` is there already: `await` is for what an `@async` method gives", of.name] line:line]; return nil; }
+        if ([place hasPrefix:@"*"]) { [p wrong:[String stringWithFormat:@"`%@` has many tasks: `for (Async<…> *one in %@) { await one; }`, or `await %@[i]`", of.name, of.name, of.name] line:line]; return nil; }
+        if (place.length == 0) { [p wrong:[String stringWithFormat:@"`%@` is there already: `await` is for what an `async` method gives", of.name] line:line]; return nil; }
         for (UInteger k = 0; k < self.places.count; k++) { if ([self.places[k] isEqualToString:place]) { gives = self.started[k]; } }
+    } else if (of.kind == IndexExpr && [self groupOf:of.name].length > 0) {
+        place = [self oneOf:of line:line out:out]; gives = self.started[self.started.count - 1];
     } else {
         UInteger k = [self start:of line:line out:out];
-        if (k == self.started.count) { [p wrong:@"this is there already: `await` is for what an `@async` method gives" line:line]; return nil; }
+        if (k == self.started.count) { [p wrong:@"this is there already: `await` is for what an `async` method gives" line:line]; return nil; }
         place = self.places[k]; gives = self.started[k]; own = YES;
     }
     [out addObject:[Stmt doing:[[Waits told:@"waitFor:"] with:[Waits numberIn:place]] line:line]];
     Expr *got = nil; self.at = 0;
     if (gives.gift == NumberGiven) { got = [self number:gives.number place:place line:line out:out]; }
     if (gives.gift == StringGiven) { got = [self text:place line:line out:out]; }
-    if (gives.gift == StructGiven) { got = [self taken:gives.of place:place line:line out:out]; }
+    if ([Waits isTexts:gives]) {
+        Expr *letters = [self text:place line:line out:out]; String *ends = [self name:@".ends"]; Expr *copy = [[Expr call:@"Wyve$Tasks" selector:@"uint64sAt:of:"] with:[Expr make:IntExpr number:2]];
+        [out addObject:[Stmt make:PointerStmt type:@"Wyve$UInt64" name:ends of:[copy with:[Waits numberIn:place]] line:line]]; got = [Ways variable:[self joined:letters.name ends:ends line:line out:out]];
+    }
+    if (gives.gift == NumberArray) {
+        String *x = [self name:@".got"]; Expr *copy = [[Expr call:@"Wyve$Tasks" selector:[[Waits words:gives.number] stringByAppendingString:@"At:of:"]] with:[Waits zero]];
+        [out addObject:[Stmt make:PointerStmt type:[Numbers nameOf:gives.number] name:x of:[copy with:[Waits numberIn:place]] line:line]]; got = [Ways variable:x];
+    }
+    BOOL isObject = gives.gift == StructGiven && [self isObject:gives.of];
+    if (isObject) {
+        String *x = [self name:@"object$"]; Expr *take = [Waits told:[String stringWithFormat:@"takeObject$%@:of:", [Waits bare:gives.of]]];
+        [out addObject:[Stmt make:PointerStmt type:[Waits bare:gives.of] name:x of:[[take with:[Waits zero]] with:[Waits numberIn:place]] line:line]]; got = [Ways variable:x];
+    }
+    if (gives.gift == StructGiven && !isObject) { got = [self taken:gives.of place:place line:line out:out]; }
     if (own) { [self drop:place line:line out:out]; }
     return got;
 }
@@ -237,11 +375,15 @@
     }
     if (e.kind == VarExpr) {
         String *head = [Walk head:e.name];
+        if ([self groupOf:head].length > 0) {
+            if ([e.name isEqualToString:[head stringByAppendingString:@".count"]] || [e.name isEqualToString:[head stringByAppendingString:@".#"]]) { return [self group:head asks:@"countOf:"]; }
+            [p unsupported:[String stringWithFormat:@"handing on `%@`, an array of tasks,", head] line:line]; return e;
+        }
         if ([scope held:head].length > 0) { [p wrong:[String stringWithFormat:@"`%@` may still be on its way: `await %@` is what it gives", head, head] line:line]; }
         return e;
     }
     if (e.kind == BinaryExpr && (e.op == And || e.op == Or)) {
-        if ([Waits hasAwait:e.parts[1]]) { [p unsupported:@"`await` after `&&` or `||`, where it may not be needed: give it a name first, or use `if`. It" line:line]; return e; }
+        if ([Waits hasAwait:e.parts[1]]) { return [self either:e line:line out:out]; }
     }
     if (e.kind == CondExpr) {
         if ([Waits hasAwait:e.parts[1]] || [Waits hasAwait:e.parts[2]]) { [p unsupported:@"`await` after `?`, where it may not be needed: use `if`. It" line:line]; return e; }
@@ -252,6 +394,11 @@
         if (says) { [p unsupported:@"`await` in a block" line:line]; }
         return e;
     }
+    if (e.kind == CallExpr && [self groupOf:e.name].length > 0) {
+        if ([e.selector isEqualToString:@"count"] && e.parts.count == 0) { return [self group:e.name asks:@"countOf:"]; }
+        [self add:e line:line out:out]; return e;
+    }
+    if (e.kind == IndexExpr && [self groupOf:e.name].length > 0) { [p wrong:[String stringWithFormat:@"`%@[…]` may still be on its way: `await %@[…]` is what it gives", e.name, e.name] line:line]; return e; }
     Sig *s = [self taskOf:e];
     if (s) { [p wrong:[String stringWithFormat:@"`%@` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later", [Waits shown:s]] line:line]; return e; }
     if (e.parts.count == 0) { return e; }
@@ -264,23 +411,97 @@
     }
     return [Ways rebuilt:e parts:parts];
 }
-- (BOOL)hasObject:(Sig *)s
+- (Expr *)either:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
-    if (s.gift != StructGiven || ![s.of hasPrefix:@"Wyve$Result_"]) { return NO; }
-    String *of = [s.of substringFromIndex:12]; for (Named *c in self.program.heap) { if ([c.name isEqualToString:of]) { return YES; } }
-    return NO;
+    String *x = [self name:@".either"]; BOOL isAnd = e.op == And; [out addObject:[Stmt declare:BoolNumber name:x of:[Expr make:BoolExpr number:isAnd ? 0 : 1] line:line]];
+    // as an `if`, so that what the left side has asked is known on the right, as for a result
+    Stmt *when = [Stmt when:[self expression:e.parts[0] line:line out:out] line:line]; MutableArray<Stmt *> *then = isAnd ? when.body : when.other;
+    Expr *right = [self expression:e.parts[1] line:line out:then]; Stmt *isSo = [Stmt when:right line:line];
+    [isSo.body addObject:[Stmt set:x to:[Expr make:BoolExpr number:1] line:line]]; [isSo.other addObject:[Stmt set:x to:[Expr make:BoolExpr number:0] line:line]];
+    [then addObject:isSo]; [out addObject:when];
+    // and it stays known where this is asked: `if (r.ok && await …) { … r.value … }`. What calls nothing can be asked again.
+    Expr *all = [Ways variable:x]; MutableArray<Expr *> *left = [MutableArray array]; [left addObject:e.parts[0]];
+    while (left.count > 0) {
+        Expr *a = left[left.count - 1]; [left removeLastObject];
+        if (a.kind == BinaryExpr && a.op == e.op) { [left addObject:a.parts[0]]; [left addObject:a.parts[1]]; continue; }
+        if (![Bodies any:a is:^BOOL(Expr *p) { return p.kind == CallExpr || p.kind == SendExpr || p.kind == BlockExpr; }]) { all = [Expr make:e.op of:a and:all]; }
+    }
+    return all;
+}
+/// A loop that waits in its condition: each round waits first, and leaves if that is how it ends.
+- (void)waiting:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    UInteger line = s.line; UInteger known = [self.scope count]; Expr *test = s.exprs[0]; Stmt *round = [[Stmt make:WhileStmt name:@"" line:line] with:[Expr make:BoolExpr number:1]];
+    MutableArray<Stmt *> *step = [MutableArray array]; [step addObjectsFromArray:s.other]; MutableArray<Stmt *> *all = [MutableArray array];
+    if (s.kind == LoopStmt) {
+        // it asks for its end in each round, as in C
+        Expr *i = [Ways variable:s.name]; [all addObject:[Stmt declare:UInt64Number name:s.name of:[Expr make:IntExpr number:s.low] line:line]]; [self.scope add:s.name as:@""];
+        test = [Expr make:Less of:s.sub == 0 ? i : [Expr make:Add of:i and:[Expr make:IntExpr number:s.sub]] and:test];
+        [step addObject:[Stmt set:s.name to:[Expr make:Add of:i and:[Expr make:IntExpr number:1]] line:line]];
+    }
+    Stmt *ends = [Stmt when:[self expression:test line:line out:round.body] line:line]; [ends.other addObject:[Stmt leave:NO line:line]]; [round.body addObject:ends];
+    [self statements:s.body inside:self.open.count out:round.body]; [self statements:step inside:self.open.count out:round.other];
+    [self.scope forget:known]; [all addObject:round]; [out addObject:[Flow block:all line:line]];
+}
+/// An array of strings as all its letters and where each string ends, with a 0 in front: the names of the two
+- (Array<String *> *)apart:(String *)all line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *letters = [self name:@".letters"]; String *ends = [self name:@".ends"]; String *end = [self name:@".end"]; String *i = [self name:@".i"];
+    [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:letters of:[[Expr call:all selector:@"componentsJoinedByString:"] with:[Ways text:@""]] line:line]];
+    [out addObject:[Stmt make:GrowingStmt type:@"Wyve$UInt64" name:ends of:[Waits zero] line:line]]; [out addObject:[Flow send:@"addObject:" to:ends with:[Waits zero] line:line]];
+    [out addObject:[Stmt declare:UInt64Number name:end of:[Waits zero] line:line]];
+    Stmt *each = [[Stmt make:LoopStmt name:i line:line] with:[Ways variable:[all stringByAppendingString:@".count"]]];
+    Expr *next = [[[Expr call:@"Wyve$Tasks" selector:@"after:comes:"] with:[Ways variable:end]] with:[Flow index:all at:[Ways variable:i]]];
+    [each.body addObject:[Stmt set:end to:next line:line]]; [each.body addObject:[Flow send:@"addObject:" to:ends with:[Ways variable:end] line:line]]; [out addObject:each];
+    return @[letters, ends];
+}
+/// And the array of them again: its name
+- (String *)joined:(String *)letters ends:(String *)ends line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *all = [self name:@".got"]; String *i = [self name:@".i"]; Expr *many = [Expr make:Sub of:[Ways variable:[ends stringByAppendingString:@".count"]] and:[Expr make:IntExpr number:1]];
+    [out addObject:[Stmt make:GrowingStmt type:@"Wyve$String" name:all of:[Waits zero] line:line]]; Stmt *each = [[Stmt make:LoopStmt name:i line:line] with:many];
+    Expr *one = [[[[Expr call:@"Wyve$Tasks" selector:@"part:of:ends:"] with:[Ways variable:i]] with:[Ways variable:letters]] with:[Ways variable:ends]];
+    [each.body addObject:[Flow send:@"addObject:" to:all with:one line:line]]; [out addObject:each];
+    // it does not change any more, so another name for it can go to methods
+    [out addObject:[Flow mark:@"frozen" name:all line:line]];
+    return all;
 }
 /// The task: it does the same as the method for who waits at once, and then gives the values to who waits.
 - (void)task:(String *)name of:(Sig *)d line:(UInteger)line out:(MutableArray<Stmt *> *)out
 {
-    Waits *w = [[Waits alloc] init]; w.program = self.program; Expr *call = [Expr call:name selector:[d.selector stringByAppendingString:@"$here"]];
+    Waits *w = [[Waits alloc] init]; w.program = self.program; w.declared = self.declared; Expr *call = [Expr call:name selector:[d.selector stringByAppendingString:@"$here"]];
     for (Param *q in d.params) {
         // who started it goes on, and may change what the string was taken from
-        Expr *x = [Ways variable:q.name];
+        Expr *x = [Ways variable:q.name]; Number many = [Waits inArray:q];
+        if ([q.typeName isEqualToString:@"reading Wyve$String"]) {
+            Array<String *> *two = [w apart:q.name line:line out:out]; [call.parts addObject:[Ways variable:[w joined:two[0] ends:two[1] line:line out:out]]]; continue;
+        }
+        if (many != NoNumber) {
+            String *own = [w name:@".own"]; [out addObject:[Stmt make:PointerStmt type:[@"mutable " stringByAppendingString:[Numbers nameOf:many]] name:own of:[Expr call:q.name selector:@"mutableCopy"] line:line]];
+            [call.parts addObject:[Ways variable:own]]; continue;
+        }
+        if ([self isData:q.typeName]) {
+            Expr *own = [[Expr send:@"stringByAppendingString:" to:[Expr call:q.name selector:@"Wyve$held"]] with:[Ways text:@""]];
+            [call.parts addObject:[[Expr call:q.typeName selector:@"Wyve$of:"] with:own]]; continue;
+        }
         [call.parts addObject:[q.typeName isEqualToString:@"Wyve$String"] ? [[Expr send:@"stringByAppendingString:" to:x] with:[Ways text:@""]] : x];
     }
-    Expr *given = [w kept:@".given" gives:d value:call line:line out:out]; MutableArray<Four> *leaves = [MutableArray array]; UInt64 k = 0;
+    Expr *given = [w kept:@".given" gives:d value:call line:line out:out];
+    if (given && d.gift == StructGiven && [self isObject:d.of]) {
+        [out addObject:[Stmt doing:[[[Waits told:@"giveObject:at:"] with:given] with:[Waits zero]] line:line]]; [out addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Waits zero]]]; return;
+    }
     if (given && [self hasObject:d]) { [out addObject:[Stmt doing:[[Waits told:@"keepObject:"] with:[Ways variable:[given.name stringByAppendingString:@".value"]]] line:line]]; }
+    if (given && [Waits isTexts:d]) {
+        Array<String *> *two = [w apart:given.name line:line out:out]; Expr *ends = [Ways variable:two[1]];
+        [out addObject:[Stmt doing:[[[Waits told:@"giveAt:string:"] with:[Waits zero]] with:[Ways variable:two[0]]] line:line]];
+        [out addObject:[Stmt doing:[[[[Waits told:@"giveUInt64s:count:at:"] with:ends] with:[Expr call:two[1] selector:@"count"]] with:[Expr make:IntExpr number:2]] line:line]];
+        [out addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Waits zero]]]; return;
+    }
+    if (given && d.gift == NumberArray) {
+        Expr *give = [[Waits told:[String stringWithFormat:@"give%@s:count:at:", [Waits word:d.number]]] with:given];
+        [out addObject:[Stmt doing:[[give with:[Expr call:given.name selector:@"count"]] with:[Waits zero]] line:line]]; [out addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Waits zero]]]; return;
+    }
+    MutableArray<Four> *leaves = [MutableArray array]; UInt64 k = 0;
     if (given) {
         if (d.gift == StructGiven) { [self leaves:d.of way:given.name out:leaves]; }
         if (d.gift == NumberGiven) { [leaves addObject:(Four){.a = given.name, .b = [Numbers nameOf:d.number]}]; }
@@ -288,7 +509,9 @@
     }
     for (Four l in leaves) {
         Expr *x = [Ways variable:l.a]; Expr *at = [Expr make:IntExpr number:k];
-        if (l.b.length == 0) { [out addObject:[Stmt doing:[[[Waits told:@"giveAt:string:"] with:at] with:x] line:line]]; k += 2; continue; }
+        // the pool of the task has the bytes until they are taken
+        if ([self isData:l.b]) { String *held = [self name:@".held"]; [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:held of:[Expr call:l.a selector:@"Wyve$held"] line:line]]; x = [Ways variable:held]; }
+        if (l.b.length == 0 || [self isData:l.b]) { [out addObject:[Stmt doing:[[[Waits told:@"giveAt:string:"] with:at] with:x] line:line]]; k += 2; continue; }
         [out addObject:[Stmt doing:[[[Waits told:[String stringWithFormat:@"give%@:at:", [Waits word:[Numbers named:l.b]]]] with:x] with:at] line:line]]; k += 1;
     }
     [out addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Waits zero]]];
@@ -298,16 +521,22 @@
 {
     BOOL isAuto = [s.type isEqualToString:@"#auto"]; Flat *p = self.program; String *x = s.name; UInteger k = self.started.count; Scope *scope = self.scope;
     if (!isAuto && ![s.type hasPrefix:@"#async "]) { return NO; }
+    if (s.exprs.count == 1 && s.exprs[0].kind == IndexExpr && [self groupOf:s.exprs[0].name].length > 0) {
+        String *one = [self oneOf:s.exprs[0] line:s.line out:out]; Sig *gives = self.started[self.started.count - 1]; String *is = [Waits typeOf:gives];
+        if (!isAuto && ![is isEqualToString:[s.type substringFromIndex:7]]) { [p wrong:[String stringWithFormat:@"this is an `Async<%@> *`, and not an `Async<%@> *`", [Waits written:is], [Waits written:[s.type substringFromIndex:7]]] line:s.line]; }
+        BOOL waits = [Bodies any:body from:i + 1 is:^BOOL(Expr *e) { if (![Waits isAwait:e] || e.parts.count != 1) { return NO; } return [e.parts[0] isName:x]; }];
+        if (!waits) { [p wrong:[String stringWithFormat:@"nobody waits for `%@`: write `await %@`", x, x] line:s.line]; }
+        [scope add:x as:one]; return YES;
+    }
     if (s.exprs.count == 1) { k = [self start:s.exprs[0] line:s.line out:out]; }
     if (k == self.started.count) {
         if (isAuto) { return NO; }
-        [p wrong:[String stringWithFormat:@"only a call of an `@async` method gives an `Async<T> *`, and `%@` is to be one", x] line:s.line]; return YES;
+        [p wrong:[String stringWithFormat:@"only a call of an `async` method gives an `Async<T> *`, and `%@` is to be one", x] line:s.line]; return YES;
     }
     if (!isAuto) {
         String *is = [Waits typeOf:self.started[k]]; String *said = [s.type substringFromIndex:7];
         if (![said isEqualToString:is]) {
-            String *a = [is isEqualToString:@"Wyve$String"] ? @" *" : @""; String *b = [said isEqualToString:@"Wyve$String"] ? @" *" : @"";
-            [p wrong:[String stringWithFormat:@"this gives an `Async<%@%@> *`, and not an `Async<%@%@> *`", is, a, said, b] line:s.line]; return YES;
+            [p wrong:[String stringWithFormat:@"this gives an `Async<%@> *`, and not an `Async<%@> *`", [Waits written:is], [Waits written:said]] line:s.line]; return YES;
         }
     }
     BOOL waits = [Bodies any:body from:i + 1 is:^BOOL(Expr *e) { if (![Waits isAwait:e] || e.parts.count != 1) { return NO; } return [e.parts[0] isName:x]; }];
@@ -333,16 +562,20 @@
         Stmt *s = body[i]; UInteger line = s.line;
         if (p.mistakes.count > 0) { return; }
         if (s.kind == RecordStmt) { if ([self record:s in:body at:i out:out]) { continue; } }
+        if (s.kind == GrowingStmt && [s.type hasPrefix:@"#tasks "]) { [self group:s in:body at:i out:out]; continue; }
+        if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if (e.kind == CallExpr && [self groupOf:e.name].length > 0) { [self add:e line:line out:out]; continue; } }
         if (s.kind == DoStmt) { Expr *e = s.exprs[0]; if ([Waits isAwait:e] && e.parts.count == 1) { [self waited:e.parts[0] line:line out:out]; continue; } }
         if (s.kind == SetStmt) { if ([scope held:s.name].length > 0) { [p wrong:[String stringWithFormat:@"`%@` stands for what it was started as, and cannot be another", s.name] line:line]; return; } }
         if (s.kind == LeaveStmt) { [self dropFrom:inside line:line out:out]; }
         if (s.kind == ReturnStmt) { [self returns:s out:out]; continue; }
         BOOL isLoop = s.kind == WhileStmt || s.kind == LoopStmt;
-        if (isLoop) { if ([Waits hasAwait:s.exprs[0]]) { [p unsupported:@"`await` in the condition of a loop: call it in the loop, and leave with `break`. It" line:line]; return; } }
+        if (isLoop) { if ([Waits hasAwait:s.exprs[0]]) { [self waiting:s out:out]; continue; } }
         Stmt *new = [Walk copy:s]; UInteger here = [scope count];
         for (Expr *e in s.exprs) { Expr *made = [self expression:e line:line out:out]; [new.exprs addObject:made]; }
         if (s.kind == LoopStmt) { [scope add:s.name as:@""]; }
+        String *over = @""; if (s.kind == LoopStmt && s.exprs[0].kind == VarExpr) { String *of = [Walk head:s.exprs[0].name]; if ([self groupOf:of].length > 0 && [s.name hasPrefix:[@".each." stringByAppendingString:of]]) { over = of; self.through[of] += 1; } }
         [self statements:s.body inside:isLoop ? self.open.count : inside out:new.body]; [self statements:s.other inside:isLoop ? self.open.count : inside out:new.other];
+        if (over.length > 0) { self.through[over] -= 1; }
         [scope forget:here]; String *own = [Scope declaredBy:s];
         if (s.kind == GrowingStmt) { own = s.name; }
         if (own.length > 0) { [scope add:own as:@""]; }
@@ -355,14 +588,19 @@
     [scope forget:known];
 }
 /// A number, a string or a struct of numbers
++ (BOOL)isTexts:(Sig *)s { return s.gift == HeldGift && [s.how isEqualToString:@"reading"] && [s.of isEqualToString:@"Wyve$String"]; }
++ (Number)inArray:(Param *)p { return [p.typeName hasPrefix:@"reading "] ? [Numbers named:[p.typeName substringFromIndex:8]] : NoNumber; }
 - (BOOL)passes:(Param *)p
 {
+    if ([Waits inArray:p] != NoNumber || [p.typeName isEqualToString:@"reading Wyve$String"]) { return YES; }
     if (p.typeName.length == 0) { return !p.isPointer; }
-    if ([p.typeName isEqualToString:@"Wyve$String"]) { return YES; }
+    if ([p.typeName isEqualToString:@"Wyve$String"] || [self isData:p.typeName]) { return YES; }
+    // an object of the program: the task holds it while it waits
+    if (p.isPointer && [self isObject:p.typeName]) { return YES; }
     MutableArray<Four> *all = [MutableArray array];
     if (p.isPointer) { return NO; }
     if (![self leaves:p.typeName way:@"" out:all]) { return NO; }
-    for (Four l in all) { if (l.b.length == 0) { return NO; } }
+    for (Four l in all) { if (l.b.length == 0 || [self isData:l.b]) { return NO; } }
     return YES;
 }
 /// As the rest of the compiler knows it: it gives the number that stands for it, and `task` says how many values it will have.
@@ -370,14 +608,16 @@
 {
     Contracts *c = s.contracts; Flat *p = self.program; MutableArray<Four> *leaves = [MutableArray array]; UInt64 many = 0; BOOL ok = YES;
     if (!c.isTask) { return; }
-    if (s.isMethod) { [p unsupported:[String stringWithFormat:@"`@async` over a method with `-`, as `%@`,", [Waits shown:s]] line:s.line]; return; }
+    if (s.isMethod) { [p unsupported:[String stringWithFormat:@"an `async` method with `-`, as `%@`,", [Waits shown:s]] line:s.line]; return; }
     for (String *x in c.seen) { if (![x isEqualToString:@"async"]) { [p unsupported:[String stringWithFormat:@"`@%@` beside `@async`", x] line:s.line]; return; } }
-    for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `@async` method, other than a number, a string or a struct of numbers,", q.name] line:s.line]; return; } }
+    for (Param *q in s.params) { if (![self passes:q]) { [p unsupported:[String stringWithFormat:@"passing `%@` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,", q.name] line:s.line]; return; } }
     if (s.gift == NumberGiven) { many = 1; }
-    else if (s.gift == StringGiven) { many = 2; }
-    else if (s.gift == StructGiven) { ok = [self leaves:s.of way:@"" out:leaves]; for (Four l in leaves) { many += l.b.length > 0 ? 1 : 2; } }
+    else if (s.gift == StringGiven || s.gift == NumberArray) { many = 2; }
+    else if ([Waits isTexts:s]) { many = 4; }
+    else if (s.gift == StructGiven && [self isObject:s.of]) { many = 1; }
+    else if (s.gift == StructGiven) { ok = [self leaves:s.of way:@"" out:leaves]; for (Four l in leaves) { many += l.b.length > 0 && ![self isData:l.b] ? 1 : 2; } }
     else { ok = s.gift == NothingGiven; }
-    if (!ok) { [p unsupported:[String stringWithFormat:@"returning anything but a number, a string or a struct of those from an `@async` method, as `%@`,", [Waits shown:s]] line:s.line]; return; }
+    if (!ok) { [p unsupported:[String stringWithFormat:@"returning anything but a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers and strings from an `async` method, as `%@`,", [Waits shown:s]] line:s.line]; return; }
     c.task = many; [s give:(Gives){.kind = NumberGiven, .number = UInt64Number, .how = @"", .name = @""}];
 }
 - (void)interfaces:(Array<Named *> *)all
@@ -396,14 +636,15 @@
 }
 + (void)run:(Flat *)p
 {
+    MutableArray<Named *> *declared = [p.interfaces mutableCopy]; [declared addObjectsFromArray:p.extensions];
     for (Named *i in p.implementations) {
         MutableArray<Method *> *tasks = [MutableArray array];
         for (Method *m in i.methods) {
-            Waits *w = [[Waits alloc] init]; w.program = p; Sig *d = m.sig; Contracts *c = d.contracts; Scope *scope = [[Scope alloc] init];
+            Waits *w = [[Waits alloc] init]; w.program = p; w.declared = declared; Sig *d = m.sig; Contracts *c = d.contracts; Scope *scope = [[Scope alloc] init];
             Sig *task = [w taskOf:i.name selector:d.selector isMethod:d.isMethod];
             if (!task && c.isTask) { [p wrong:@"`@async` belongs in the @interface, like the other contracts" line:d.line]; return; }
             for (UInteger k = d.params.count; k > 0; k--) { [scope add:d.params[k - 1].name as:@""]; }
-            w.scope = scope; w.may = task || [d.selector isEqualToString:@"main"]; w.gives = d;
+            w.scope = scope; w.may = task || (d.isMethod && [d.selector hasSuffix:@"$here"]) || [d.selector isEqualToString:@"main"]; w.gives = d;
             MutableArray<Stmt *> *made = [MutableArray array]; [w statements:m.body inside:0 out:made]; m.body = made;
             if (p.mistakes.count > 0) { return; }
             if (!task) { continue; }
@@ -415,18 +656,18 @@
         }
         for (Method *t in tasks) { [i.methods addObject:t]; }
     }
-    Waits *w = [[Waits alloc] init]; w.program = p;
+    Waits *w = [[Waits alloc] init]; w.program = p; w.declared = declared;
     [w interfaces:p.interfaces];
     if (p.mistakes.count == 0) { [w interfaces:p.extensions]; }
 }
 - (void)noneIn:(Array<Stmt *> *)body
 {
     for (Stmt *s in body) {
-        BOOL starts = s.kind == AssignStmt && [s.name hasPrefix:@".task."];
+        BOOL starts = s.kind == AssignStmt && ([s.name hasPrefix:@".task."] || [s.name hasPrefix:@".one."]);
         for (Expr *e in s.exprs) {
             BOOL has = [Waits hasAwait:e];
             if (!has && !starts) { has = [self startsIn:e]; }
-            if (has) { [self.program unsupported:@"`await`, or starting an `@async` method, in a block" line:s.line]; return; }
+            if (has) { [self.program unsupported:@"`await`, or starting an `async` method, in a block" line:s.line]; return; }
         }
         [self noneIn:s.body]; [self noneIn:s.other];
     }
@@ -439,5 +680,5 @@
     for (Expr *a in e.parts) { if ([self startsIn:a]) { return YES; } }
     return NO;
 }
-+ (void)none:(Flat *)p { Waits *w = [[Waits alloc] init]; w.program = p; for (Named *i in p.implementations) { for (Method *m in i.methods) { [w noneIn:m.body]; } } }
++ (void)none:(Flat *)p { Waits *w = [[Waits alloc] init]; w.program = p; w.declared = [p.interfaces mutableCopy]; [w.declared addObjectsFromArray:p.extensions]; for (Named *i in p.implementations) { for (Method *m in i.methods) { [w noneIn:m.body]; } } }
 @end

@@ -14,13 +14,43 @@ b
 == run stops a.wyv
 int main(void) { int k = 300; Log(@"%c", k); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { int k = -1; Log(@"%c", k); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == check 1 a.wyv
 int main(void) { Log(@"%c", 2.5); return 0; }
+-- gives
+error: `%c` needs a `Byte`, not double
+  --> @/a.wyv:1
+== run 0 a.wyv
+// one letter after the other is added without a string in between
+@interface K
++ (int)next:(int)k;
+@end
+@implementation K
++ (int)next:(int)k { Log(@"next"); return k + 1; }
+@end
+int main(void)
+{
+    MutableString *t = [MutableString string]; Byte b = 'q'; UInteger u = 70; Int64 w = 71; String *s = @"xyz";
+    [t appendFormat:@"%c", b]; [t appendFormat:@"%c", 'a' + 1]; [t appendFormat:@"%c", 65]; [t appendFormat:@"%c", u]; [t appendFormat:@"%c", w]; [t appendFormat:@"%c", s[1]];
+    [t appendFormat:@"%c", [K next:80]]; [t appendFormat:@"%c", t[0]]; [t appendFormat:@"%c", (Byte)(t.length + 48)]; [t appendFormat:@"%c", b > 3 ? '+' : '-'];
+    [t appendFormat:@"%3c", b]; [t appendFormat:@"%c%c", b, 'e']; for (int k = 0; k < 3; k++) { [t appendFormat:@"%c", '0' + k]; if (k == 1) { continue; } [t appendFormat:@"%c", '.']; }
+    void (^f)(Byte) = ^(Byte x) { [t appendFormat:@"%c", x]; }; f('!');
+    Log(@"%@ %zu", t, t.length);
+    return 0;
+}
+-- gives
+next
+qbAFGyQq8+  qqe0.12.! 21
+== run stops a.wyv
+int main(void) { MutableString *t = [MutableString string]; int k = 300; [t appendFormat:@"%c", k]; Log(@"%@", t); return 0; }
+-- gives
+a.wyv:1: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
+== check 1 a.wyv
+int main(void) { MutableString *t = [MutableString string]; [t appendFormat:@"%c", 2.5]; return 0; }
 -- gives
 error: `%c` needs a `Byte`, not double
   --> @/a.wyv:1

@@ -38,7 +38,7 @@ int main(void) { Log(@"before"); UInteger n = 0; Log(@"%zu", 1 / n); }
 $ wyvec run t.wyv
 before
 …
-wyvec: the program was stopped by one of its run-time checks
+t.wyv:1: the program was stopped: this divides by 0
 ? not 0
 >> q.wyv
 @interface T

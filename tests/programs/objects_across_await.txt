@@ -80,3 +80,25 @@ int main(void)
 -- gives
 114 16 1338 446 2345 898 1114, 30 1001
 197
+== run 0 a.wyv
+// the one that waits has made an object after the task opened its pool
+@interface Box : Object
+@property int k;
+@property (strong) Box *next;
+@end
+@implementation Box
+@end
+@interface N
+@async
++ (int)closes:(int)k;
+@end
+@implementation N
++ (Box *)make:(int)k { Box *b = [Box new]; b.k = k; b.next = [Box new]; b.next.k = k * 10; return b; }
++ (int)closes:(int)k { int s = 0; @autoreleasepool { Box *b = [N make:k]; s += b.k; await [Async sleepForTimeInterval:0.002]; } for (int i = 0; i < 50; i++) { Box *x = [N make:7000 + i]; s += x.k > 0 ? 0 : 1; } return s; }
+@end
+int main(void)
+{
+    auto a = [N closes:1]; Box *own = [N make:1]; int s = await a; Log(@"%d %d", own.k + own.next.k, s); return 0;
+}
+-- gives
+11 1

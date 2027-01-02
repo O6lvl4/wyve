@@ -62,6 +62,8 @@
 @property UInteger pools;
 /// Does each round of a loop give back what it made?
 @property BOOL byRounds;
+/// The pools around here that give back only now and then, by their levels: those of loops in which an array from outside gets longer
+@property (strong) MutableArray<UInteger> *late;
 /// The array that is to receive what the next call returns, and the variable for a struct that it returns, or `@""`
 @property BOOL hasInto;
 @property (strong) MutableArray<Typed> *into;
@@ -238,7 +240,7 @@
     self.constants = [MutableArray array];
  self.literals = [MutableArray array];
  self.resets = [MutableArray array];
- self.into = [MutableArray array]; self.mistakes = [MutableArray array];
+ self.into = [MutableArray array]; self.late = [MutableArray array]; self.mistakes = [MutableArray array];
     self.temp = @".c"; self.jump = @""; self.base = @"";
     return self;
 }
@@ -250,7 +252,7 @@
     return e;
 }
 - (BOOL)stops { return self.later || [self failed]; }
-- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; [out addObject:c]; } }
+- (void)closing:(MutableArray<Code *> *)out { for (UInteger k = self.pools; k > 0; k--) { Code *c = [Code make:CloseCode]; c.level = k - 1; c.name = [self.late containsObject:k - 1] ? @"late" : @""; [out addObject:c]; } }
 - (void)back:(Extent)e { [self.seen back:e.seen]; [self resume:e]; }
 - (void)resume:(Extent)e
 {
@@ -284,7 +286,12 @@
     for (UInteger i = self.seen.walked.count; i > 0; i--) {
         String *w = self.seen.walked[i - 1];
         if (![Ways is:w in:x] && ![Ways is:x in:w]) { continue; }
-        String *said = [Plainly beforeDollar:w];
+        String *said = [Plainly beforeDollar:w]; GivenTwice g = [self.program twiceOf:self.sig];
+        if (g.line > 0) {
+            self.line = g.line;
+            [self wrong:[String stringWithFormat:@"`%@` is given to `%@` twice, which goes through it by `for (… in …)` and changes it meanwhile", [Plainly beforeDollar:g.shown], g.selector] note:@"let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two"];
+            return NO;
+        }
         [self wrong:[String stringWithFormat:@"`%@` cannot change while `for (… in %@)` goes through it", said, said] note:@"collect the changes, and make them after the loop"];
         return NO;
     }

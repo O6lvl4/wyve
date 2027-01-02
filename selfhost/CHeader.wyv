@@ -65,6 +65,9 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @property (strong) MutableArray<String *> *texts;
 /// And for those that call what they are passed only before they return
 @property (strong) MutableArray<String *> *during;
+/// Handles, as `CURL`, and functions that were named for them: these are also taken from the other headers of the same folder, as `easy.h` of curl is one
+@property (strong) MutableArray<String *> *handles;
+@property (strong) MutableArray<String *> *wanted;
 @property (strong) MutableArray<FunctionOfC *> *all;
 /// What a `typedef` stands for
 @property (strong) NameTable *types;
@@ -158,7 +161,7 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 @implementation CHeader
 - (instancetype)init
 {
-    self.path = @""; self.link = @""; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
+    self.path = @""; self.link = @""; self.handles = [MutableArray array]; self.wanted = [MutableArray array]; self.prefix = @""; self.all = [MutableArray array]; self.types = [[NameTable alloc] init]; self.meanings = [MutableArray array]; self.known = [[NameTable alloc] init];
     self.nulls = [MutableArray array]; self.freers = [MutableArray array]; self.texts = [MutableArray array]; self.during = [MutableArray array]; self.enums = [MutableArray array]; self.structs = [MutableArray array]; self.used = [MutableArray array]; self.usedAs = [MutableArray array]; self.namelessId = @""; self.taken = [MutableArray array]; self.left = [MutableArray array]; return self;
 }
 + (String *)text:(Json *)d of:(String *)key { Json *v = [d of:key]; return v ? v.text : @""; }
@@ -224,11 +227,11 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
 - (void)read:(String *)said
 {
     // One declaration at a time: of most headers nearly all is what they include. clang names a file only where it is another one than before, in the order of the text
-    String *file = @""; BOOL isIncluded = NO; BOOL isIn = NO; BOOL isOwn = NO; BOOL isType = NO; BOOL isRecord = NO; BOOL isPlaced = NO; UInteger start = 0; UInteger at = 0; UInteger from = 0;
+    String *file = @""; BOOL isIncluded = NO; BOOL isIn = NO; BOOL isOwn = NO; BOOL isType = NO; BOOL isRecord = NO; BOOL isPlaced = NO; BOOL isBeside = NO; UInteger start = 0; UInteger at = 0; UInteger from = 0; String *own = self.path; String *folder = [own substringToIndex:own.length - own.lastPathComponent.length];
     while (from < said.length) {
         UInteger end = from; while (end < said.length) { if (said[end] == '\n') { break; } end += 1; }
         String *line = [said substringWithRange:MakeRange(from, end - from)];
-        if ([line isEqualToString:@"    {"]) { isIn = YES; start = from; isOwn = NO; isType = NO; isRecord = NO; isPlaced = NO; }
+        if ([line isEqualToString:@"    {"]) { isIn = YES; start = from; isOwn = NO; isBeside = NO; isType = NO; isRecord = NO; isPlaced = NO; }
         else if (isIn) {
             if ([line hasPrefix:@"      \"kind\": \"TypedefDecl\""]) { isType = YES; }
             if ([line hasPrefix:@"      \"kind\": \"RecordDecl\""]) { isRecord = YES; }
@@ -236,10 +239,10 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
             if ([bare hasPrefix:@"\"file\": \""] && !isIncluded) { file = [bare substringWithRange:MakeRange(9, bare.length - ([bare hasSuffix:@","] ? 11 : 10))]; }
             isIncluded = [bare hasPrefix:@"\"includedFrom\": {"];
             // its own place comes first, and what is inside it may be elsewhere
-            if (!isPlaced && ([line isEqualToString:@"      },"] || [line isEqualToString:@"      \"loc\": {},"])) { isPlaced = YES; isOwn = [line isEqualToString:@"      },"] && [file isEqualToString:self.path]; }
+            if (!isPlaced && ([line isEqualToString:@"      },"] || [line isEqualToString:@"      \"loc\": {},"])) { isPlaced = YES; isOwn = [line isEqualToString:@"      },"] && [file isEqualToString:self.path]; if (!isOwn && self.wanted.count > 0 && [line isEqualToString:@"      },"]) { String *beside = [folder stringByAppendingString:file.lastPathComponent]; isBeside = [file isEqualToString:beside] || [file isEqualToString:[@"./" stringByAppendingString:beside]]; } }
             if ([line isEqualToString:@"    }"] || [line isEqualToString:@"    },"]) {
                 isIn = NO; at += 1;
-                if (isOwn || isType || isRecord) {
+                if (isOwn || isBeside || isType || isRecord) {
                     JsonReader *reader = [[JsonReader alloc] init]; Json *d = [JsonReader read:[said substringWithRange:MakeRange(start, from + 5 - start)] by:reader];
                     if (d) {
                         String *kind = [CHeader text:d of:@"kind"];
@@ -249,6 +252,9 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
                             [self nameBy:d];
                         } else if (isRecord) { if ([CHeader is:d said:@"completeDefinition"]) { [self structure:d]; } }
                         if (isOwn) { if ([kind isEqualToString:@"FunctionDecl"] || [kind isEqualToString:@"EnumDecl"]) { [self take:d]; } }
+                        if (isBeside && [kind isEqualToString:@"FunctionDecl"]) {
+                            UInteger before = self.all.count; [self take:d]; if (self.all.count > before) { FunctionOfC *f = self.all[before]; BOOL isAsked = [self.wanted containsObject:f.name]; if (f.params.count > 0) { for (String *n in self.handles) { if ([f.params[0].type.said isEqualToString:[n stringByAppendingString:@" *"]] || [f.params[0].type.said isEqualToString:n]) { isAsked = YES; } } } if (!isAsked) { [self.all removeLastObject]; } }
+                        }
                     }
                 }
             }
@@ -704,6 +710,6 @@ typedef enum { NothingOfC, NumberOfC, TextOfC, ArrayOfC, ObjectOfC, PlaceOfC, Re
     for (String *t in tags) { [out appendFormat:@"/// `%@` of C. It is closed where the scope of its variable ends\n@interface %@ : CObject\n\n%@@end\n\n", t, [self nameOf:t], bodies[t]]; }
     String *rest = [free copy]; if (rest.length > 0) { [out appendFormat:@"@interface %@ : CLibrary\n\n%@@end\n\n", name, rest]; }
     if (self.left.count > 0) { [out appendString:@"// Left out:\n"]; for (String *l in self.left) { [out appendFormat:@"//     %@\n", l]; } }
-    return [self linked:[out copy]];
+    return [out copy];
 }
 @end

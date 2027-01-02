@@ -5,6 +5,7 @@
 #import "Format.wyv"
 #import "Parser.wyv"
 #import "Ways.wyv"
+#import "Walk.wyv"
 
 /// One case of a `switch`: its labels, whether it is the `default`, and what it does
 @interface Case : Object
@@ -34,6 +35,7 @@
 + (Op)changing:(String *)sign;
 + (String *)notNeeded:(String *)word;
 + (BOOL)isAuto:(String *)word;
++ (BOOL)isTypeOf:(Token)t;
 + (Stmt *)mark:(String *)how name:(String *)x line:(UInteger)line;
 + (Stmt *)unchanging:(String *)type name:(String *)x line:(UInteger)line;
 + (BOOL)isTurned:(Expr *)e;
@@ -153,6 +155,7 @@
     if ([word isEqualToString:@"__strong"] || [word isEqualToString:@"__autoreleasing"]) { return @"leave it out: whatever has a name stays as long as the name does"; }
     return @"";
 }
++ (BOOL)isTypeOf:(Token)t { return t.kind == WordToken && ([t.text isEqualToString:@"typeof"] || [t.text isEqualToString:@"__typeof__"] || [t.text isEqualToString:@"__typeof"]); }
 + (BOOL)isAuto:(String *)word { return [word isEqualToString:@"auto"] || [word isEqualToString:@"__auto_type"]; }
 /// What says something of the array or the variable `x` from there on: `fixed`, or `frozen`
 + (Stmt *)mark:(String *)how name:(String *)x line:(UInteger)line { return [Stmt make:GrowingStmt type:how name:x of:[Flow number:0] line:line]; }
@@ -186,6 +189,7 @@
 - (Stmt *)change:(UInteger)line;
 - (Stmt *)available:(BOOL)not;
 - (void)steps:(UInteger)line into:(MutableArray<Stmt *> *)out;
+- (void)tasks:(UInteger)line into:(MutableArray<Stmt *> *)out;
 - (Stmt *)loop:(UInteger)line;
 - (Stmt *)constantLoop:(UInteger)line;
 - (Stmt *)loopOverMade:(UInteger)line;
@@ -338,6 +342,8 @@
     }
     n = [self fields:n];
     if (ways.parts.count > 0) { now = [Flow index:n at:ways.parts[0]]; }
+    // `self.done(3);`, a block that is a property
+    else if ([n containsString:@"."] && [self took:@"("]) { Expr *call = [Expr call:[@"^" stringByAppendingString:n] selector:@""]; call.line = line; [self list:@")" into:call]; return [Stmt doing:call line:line]; }
     // `p.xs[i] = …`; whether that can be is known once the types are. And `p.balls[i].hits[j] = …`, as deep as one likes: the names on
     // the way are together, and so are the subscripts. `now` is what is there now.
     while ([n containsString:@"."] && [self took:@"["]) {
@@ -536,6 +542,17 @@
     return [Flow block:out line:line];
 }
 /// What follows `for`. Counting up from a literal to something is a loop that a kernel can have; any other is a `while` with a step.
+/// `MutableArray<Async<User> *> *users = [[MutableArray alloc] init];`
+- (void)tasks:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    [self skip:3]; String *type = [@"#tasks " stringByAppendingString:[self given]]; [self expect:@"*"]; [self expect:@">"]; [self expect:@"*"];
+    String *x = [self name:@"a variable name"]; [self expect:@"="];
+    if ([self failed]) { return; }
+    MutableArray<String *> *said = [MutableArray array]; while (said.count < 9 && ![self is:@";"] && [self ahead:0].kind != EndToken) { [said addObject:[self next].text]; }
+    String *all = [said componentsJoinedByString:@" "];
+    if (![@[@"[ [ Wyve$MutableArray alloc ] init ]", @"[ Wyve$MutableArray array ]"] containsObject:all]) { [self wrong:@"an array of tasks begins empty: `[[MutableArray alloc] init]` or `[MutableArray array]`" line:line]; return; }
+    [self expect:@";"]; [out addObject:[Stmt make:GrowingStmt type:type name:x of:[Flow number:0] line:line]];
+}
 - (Stmt *)loop:(UInteger)line
 {
     if ([self is:@"("] && [self isWord:@"const" on:1] && [self isWord:@"in" on:4]) { return [self constantLoop:line]; }
@@ -546,6 +563,8 @@
     [self expect:@"("];
     Token t = [self ahead:0]; String *type = t.kind == WordToken ? t.text : @""; BOOL own = type.length > 0 && [Known mayBeStruct:type] && ![Known isKeyword:type];
     if (own && [self is:@"*" on:1] && [self isWord:@"in" on:3] && ![type hasPrefix:@"Wyve$"]) { return [self loopOverObjects:type line:line]; }
+    BOOL isTask = [type isEqualToString:@"Wyve$Async"] && [self is:@"<" on:1];
+    if (isTask) { [self skip:1]; type = [@"#async " stringByAppendingString:[self given]]; if (![self is:@"*"]) { [self expect:@"*"]; return [Stmt make:LoopStmt name:@"" line:line]; } }
     if ([type isEqualToString:@"Wyve$Array"] || [type isEqualToString:@"Wyve$MutableArray"] || [type isEqualToString:@"Wyve$Dictionary"] || [type isEqualToString:@"Wyve$MutableDictionary"]) {
         return [self loopOverRows:type line:line];
     }
@@ -582,7 +601,9 @@
     if (start.count == 1 && step.count == 1 && [Flow countsUp:start[0] step:step[0]] && test.kind == BinaryExpr && test.op == Less) {
         String *x = start[0].name; UInt64 low = start[0].exprs[0].number; Expr *a = test.parts[0];
         BOOL further = a.kind == BinaryExpr && a.op == Add && [a.parts[0] isName:x] && a.parts[1].kind == IntExpr;
-        if (further || [a isName:x]) {
+        // what changes `x` inside makes it a loop like any other
+        MutableArray<String *> *set = [MutableArray array]; [Walk sets:s.body into:set];
+        if ((further || [a isName:x]) && ![set containsObject:x]) {
             UInt64 sub = further ? a.parts[1].number : 0;
             if (sub > UIntegerMax - low) { [self wrong:@"the loop condition overflows 64 bits" line:line]; }
             Stmt *round = [[Stmt make:LoopStmt name:x line:line] with:test.parts[1]]; round.low = low; round.sub = sub;
@@ -1419,6 +1440,19 @@
     [self expect:@";"];
     [out addObject:[Stmt make:RecordStmt type:t.name name:name of:e line:line]];
 }
+/// `__weak Node *w = self;`, with `typeof(self)` for the type if one likes, and `__strong`, which is so anyway. Of what the variable is, the pass `Callbacks` knows.
+- (BOOL)counted:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
+{
+    BOOL isWeak = [n isEqualToString:@"__weak"]; BOOL isStrong = [n isEqualToString:@"__strong"]; UInteger at = isWeak || isStrong ? 1 : 0;
+    BOOL isType = [Flow isTypeOf:[self ahead:at]] && [self is:@"(" on:at + 1] && [self isSomeWordOn:at + 2] && [self is:@")" on:at + 3];
+    if (!isType && (at == 0 || ![self isSomeWordOn:1] || ![self is:@"*" on:2])) { return NO; }
+    [self skip:at];
+    String *type = [self ahead:0].text; if (isType) { type = [@"#typeof " stringByAppendingString:[self ahead:2].text]; [self skip:4]; [self took:@"*"]; } else { [self skip:2]; }
+    String *x = [self name:@"a variable name"]; [self expect:@"="];
+    Expr *e = [self expression]; [self expect:@";"];
+    [out addObject:[Stmt make:PointerStmt type:isWeak ? [@"weak " stringByAppendingString:type] : type name:x of:e line:line]];
+    return YES;
+}
 /// The words that say what runs next, and the like. NO if it is another one.
 - (BOOL)flowWord:(String *)n line:(UInteger)line into:(MutableArray<Stmt *> *)out
 {
@@ -1442,9 +1476,10 @@
         return YES;
     }
     if ([n isEqualToString:@"await"]) { Expr *e = [self expression]; [self expect:@";"]; [out addObject:[Stmt doing:e line:line]]; return YES; }
+    if ([n isEqualToString:@"Wyve$MutableArray"] && [self is:@"<" on:1] && [self isWord:@"Wyve$Async" on:2]) { [self tasks:line into:out]; return YES; }
     if ([n isEqualToString:@"Wyve$Async"] && [self is:@"<" on:1]) {
         [self skip:1];
-        String *type = [@"#async " stringByAppendingString:[self held:NO]]; [self expect:@"*"];
+        String *type = [@"#async " stringByAppendingString:[self given]]; [self expect:@"*"];
         String *x = [self name:@"a variable name"]; [self expect:@"="];
         Expr *e = [self expression]; [self expect:@";"];
         [out addObject:[Stmt make:RecordStmt type:type name:x of:e line:line]];
@@ -1460,6 +1495,7 @@
         if (isConst) { [out addObject:[Flow mark:@"fixed" name:x line:line]]; }
         return YES;
     }
+    if ([self counted:n line:line into:out]) { return YES; }
     String *why = [Flow notNeeded:n];
     if (why.length > 0) { [self wrong:why line:line]; return YES; }
     return NO;

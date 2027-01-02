@@ -48,7 +48,7 @@ int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInt
 == run stops n19.wyv
 int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n removeLastObject]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: a number is too large or too small for where it goes, in [Rooms less:]
 == run 0 n27.wyv
 int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n addObject:@"a"]; [p.n addObject:@"bb"]; [ps addObject:p]; [ps[i].n replaceObjectAtIndex:1 withObject:@"R"]; [ps[i].n addObjectsFromArray:@[@"u", ps[i].n[1]]]; Log(@"%@", [ps[0].n componentsJoinedByString:@","]); return 0; }
 -- gives

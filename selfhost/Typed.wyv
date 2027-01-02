@@ -119,8 +119,11 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property (copy) String *limit;
 @property (copy) String *other;
 @property (copy) String *amount;
+/// The line of the statement that it is from, with the file above it as in a `Stmt`. 0 for what a pass made: nothing but the text of a stop may ask for it
+@property UInteger line;
 /// Which pool, from the outside
 @property UInteger level;
+/// (The `name` of an `OpenCode` or a `CloseCode` is empty, or `late` or `turn` for the pool of a loop that gives back only now and then: see `Looping.wyv`.)
 /// Is there something that a `HandCode` returns?
 @property BOOL gives;
 /// Nothing is put into this pool: where the code is written, it is neither opened nor closed. Asked only then, see `IdlePools.wyv`
@@ -141,6 +144,10 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 + (Code *)store:(Number)t into:(String *)a length:(String *)n at:(Val *)i value:(Val *)v;
 + (Code *)when:(Val *)test;
 + (Code *)calling:(Calling *)c;
+/// The same, with the line of the one that it is made of
+- (Code *)inPlaceOf:(Code *)old;
+/// Gives those from `from` on, and what is in them, this line, if they have none.
++ (void)give:(UInteger)line to:(Array<Code *> *)all from:(UInteger)from;
 /// Does every way through these return?
 + (BOOL)ends:(Array<Code *> *)all;
 /// What an array's length is called; no name of a source can start with a dot.
@@ -189,6 +196,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @end
 
 @interface Fun : Object
+/// Is it for the Arm of Apple? That has no instruction that reads only some places at once. The Arm of servers has one, and so has x86 for what is wider than a byte
+@property BOOL isForApple;
 @property (copy) String *interface;
 @property (copy) String *selector;
 @property (copy) String *symbol;
@@ -364,6 +373,14 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 }
 + (Code *)when:(Val *)test { Code *c = [Code make:IfCode]; [c.values addObject:test]; return c; }
 + (Code *)calling:(Calling *)call { Code *c = [Code make:CallCode]; c.call = call; return c; }
+- (Code *)inPlaceOf:(Code *)old { self.line = old.line; return self; }
++ (void)give:(UInteger)line to:(Array<Code *> *)all from:(UInteger)from
+{
+    for (UInteger i = from; i < all.count; i++) {
+        Code *c = all[i]; if (c.line != 0) { continue; }
+        c.line = line; [Code give:line to:c.body from:0]; [Code give:line to:c.otherwise from:0];
+    }
+}
 + (BOOL)ends:(Array<Code *> *)all
 {
     for (Code *c in all) {

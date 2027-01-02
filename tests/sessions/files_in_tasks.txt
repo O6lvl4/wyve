@@ -1,0 +1,80 @@
+# Files for tasks: another thread reads and writes, and the other tasks go on meanwhile
+== files in tasks
+>> a.wyv
+@interface N
+@async
++ (int)copy:(String *)from to:(String *)to;
+@async
++ (int)ticks:(int)n;
+@end
+@implementation N
++ (int)copy:(String *)from to:(String *)to { auto r = await [File read:from]; if (r.error) { return -1; } Result *ok = await [File write:r.value to:to]; return ok.ok ? (int)r.value.length : -2; }
++ (int)ticks:(int)n { int k = 0; for (int i = 0; i < n; i++) { await [Async sleepForTimeInterval:0.0]; k += 1; } return k; }
+@end
+int main(int argc, char **argv)
+{
+    int many = argc > 1 ? 20000 : 50; String *d = @"wyve_async_files"; int s = 0;
+    MutableString *big = [MutableString string]; for (int i = 0; i < 300000; i++) { [big appendFormat:@"%d,", i]; } String *all = [big copy];
+    Result *wrote = await [File write:all to:[d stringByAppendingString:@".big"]]; Result<String *> *back = await [File read:[d stringByAppendingString:@".big"]];
+    if (back.error) { return 1; } Log(@"%d %zu %d", wrote.ok ? 1 : 0, back.value.length, [back.value isEqualToString:all] ? 1 : 0);
+    for (int k = 0; k < 40; k++) { Result *one = await [File write:[String stringWithFormat:@"file %d", k] to:[String stringWithFormat:@"%@.%d", d, k]]; if (one.error) { return 3; } }
+    for (int i = 0; i < many; i++) { @autoreleasepool {
+        MutableArray<Async<int> *> *t = [MutableArray array]; for (int k = 0; k < 8; k++) { [t addObject:[N copy:[String stringWithFormat:@"%@.%d", d, (i + k) % 40] to:[String stringWithFormat:@"%@.to%d", d, k]]]; }
+        auto left = [File read:[d stringByAppendingString:@".big"]]; auto ticks = [N ticks:3];
+        int n = 0; for (Async<int> *one in t) { int c = await one; if (c < 0) { return 4; } n += 1; if (i % 3 == 0 && n == 4) { break; } s = (s + c) % 1000003; }
+        s += await ticks; if (i == many) { auto r = await left; if (!r.error) { s += 1; } }
+    } }
+    Log(@"%d", s); Result *no = await [File write:@"x" to:@"/no/such/folder/x"]; Log(@"%d %d", no.ok ? 1 : 0, await [N copy:@"/no/such" to:@"x"]); return 0;
+}
+$ wyvec exe a.wyv -o a && ./a
+1 1988890 1
+2250
+0 -1
+== files in tasks, by the type of what they give
+>> a.wyv
+int main(void)
+{
+    Result *wrote = await [File write:@"hello\nthere" to:@"a.txt"]; Log(@"%d", wrote.ok ? 1 : 0);
+    Result<String *> *r = await [File read:@"a.txt"]; if (r.error) { return 1; } Log(@"%@ %zu", r.value, r.value.length);
+    auto none = await [File read:@"/tmp/no/such/file"]; if (none.error == NotReadable) { Log(@"not there"); }
+    auto a = [File read:@"a.txt"]; auto b = [File read:@"a.txt"];
+    auto x = await a; auto y = await b; if (x.error || y.error) { return 2; } Log(@"%zu", x.value.length + y.value.length);
+    return 0;
+}
+$ wyvec exe a.wyv -o a && ./a
+1
+hello
+there 11
+not there
+22
+== the example of the documentation, and an object that two tasks change
+>> a.wyv
+@interface Purse : Object
+@property int money;
+@async
+- (void)forget:(int)price;
+@async
+- (void)pay:(int)price;
+@end
+@implementation Purse
+- (void)forget:(int)price { int had = self.money; await [Async sleepForTimeInterval:0.001]; self.money = had - price; }
+- (void)pay:(int)price { await [Async sleepForTimeInterval:0.001]; self.money -= price; }
+@end
+int main(void)
+{
+    Result *p = await [File write:@"one " to:@"a.txt"]; Result *q = await [File write:@"two" to:@"b.txt"]; if (p.error || q.error) { return 1; }
+    auto a = [File read:@"a.txt"];
+    auto b = [File read:@"b.txt"];
+    Result<String *> *one = await a;
+    Result<String *> *two = await b;
+    if (one.error || two.error) { return 2; }
+    Result *w = await [File write:[one.value stringByAppendingString:two.value] to:@"c.txt"];
+    if (w.error) { Log(@"it could not be written"); }
+    Purse *s = [[Purse alloc] init]; s.money = 10; auto c = [s forget:3]; auto d = [s forget:4]; await c; await d; Log(@"%d", s.money);
+    s.money = 10; auto e = [s pay:3]; auto f = [s pay:4]; await e; await f; Log(@"%d", s.money);
+    return 0;
+}
+$ wyvec run a.wyv && cat c.txt && echo
+6
+3
+one two
