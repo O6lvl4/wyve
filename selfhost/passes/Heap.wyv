@@ -1981,6 +1981,18 @@
         }
         if (own.length > 0) { [self unsupported:[String stringWithFormat:@"`%@` where `%@` has its own `isEqual:`: it would only find the same object. Go through the array and ask `[one isEqual:…]` of each, or `one == …` for the same object", selector, own] line:line]; return none; }
     }
+    if (n == 1 && !values && [selector isEqualToString:@"filteredArrayUsingPredicate:"] && all[0].kind == CallExpr && [all[0].name isEqualToString:@"Predicate"] && [all[0].selector isEqualToString:@"predicateWithBlock:"] && all[0].parts.count == 1) {
+        // see `addOrders`
+        String *how = [of stringByAppendingString:@":where:"]; Expr *test = all[0].parts[0];
+        for (Named *i in self.sigs) {
+            for (Sig *s in i.sigs) {
+                if (s.isMethod || ![s.selector isEqualToString:how]) { continue; }
+                [self fits:test wants:s.params[1].typeName line:line]; Expr *by = [self block:test gives:@"" line:line];
+                [self apart:@[test, [Things number:0]] after:@[[Worth of:by type:@""], to] line:line];
+                return [Worth of:[Ways call:i.name selector:how with:@[to.e, by]] type:[Rows kind:ty changes:NO]];
+            }
+        }
+    }
     BOOL isOrder = [selector isEqualToString:@"sortUsingComparator:"];
     if (n == 1 && !values && (isOrder || [selector isEqualToString:@"sortedArrayUsingComparator:"])) {
         // see `addOrders`
@@ -4111,19 +4123,28 @@
     [s appendFormat:@"list$%@ *next = was; was = now; now = next;\n}\nif (was != all) { for (Wyve$UInteger k = 0; k < n; k++) { all[k] = was[k]; } }\n}\n@end\n", of];
     return s;
 }
-/// With these for each type of object of which there is an array, if one is put in order somewhere. Not for an `id<…>`: no block can have one as a parameter
+/// `[all filteredArrayUsingPredicate:…]` of an array of `of`, in the same way
++ (String *)filterOf:(String *)of in:(String *)type
+{
+    String *head = [String stringWithFormat:@"+ (kept$%@ *)%@:(kept$%@ *)all where:(BOOL (^)(%@ *x))test", of, of, of, of];
+    return [String stringWithFormat:@"@interface %@ : Wyve$Object\n%@;\n@end\n@implementation %@\n%@\n{\nif (all == nil) { return nil; }\nlist$%@ *some = [Wyve$MutableArray array];\nfor (%@ *x in all) { if (test(x)) { [some addObject:x]; } }\nreturn some;\n}\n@end\n", type, head, type, head, of, of];
+}
+/// With these for each type of object of which there is an array, if one is put in order or filtered somewhere. Not for an `id<…>`: no block can have one as a parameter
 - (void)addOrders
 {
     Flat *p = self.program; BOOL asked = NO; MutableArray<String *> *every = [MutableArray array];
     for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!asked && ([Heap mentions:@"sortUsingComparator:" in:m.body] || [Heap mentions:@"sortedArrayUsingComparator:" in:m.body])) { asked = YES; } } }
     if (self.isTold) { asked = self.told.asksOrders; } else if (self.told) { self.told.asksOrders = asked; }
-    if (!asked) { return; }
+    BOOL filters = NO; for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!filters && [Heap mentions:@"filteredArrayUsingPredicate:" in:m.body]) { filters = YES; } } }
+    if (self.isTold) { filters = self.told.asksFilters; } else if (self.told) { self.told.asksFilters = filters; }
+    if (!asked && !filters) { return; }
     for (Four r in p.rows) { String *of = [Rows heldBy:r.a]; if (of.length > 0 && ![Rows isKeyed:r.a] && ![Rows hasValues:r.a] && ![every containsObject:of]) { [every addObject:of]; } }
     for (String *of in every) {
         if ([Things isAny:of]) { continue; }
         Named *own = nil; for (Named *n in p.implementations) { if (!own && [n.name isEqualToString:of]) { own = n; } }
         if (!own || ![p interfaceNamed:own.name]) { continue; }
-        [self join:[Heap orderOf:of in:own.name] to:own]; if ([self failed]) { return; }
+        if (asked) { [self join:[Heap orderOf:of in:own.name] to:own]; } if ([self failed]) { return; }
+        if (filters) { [self join:[Heap filterOf:of in:own.name] to:own]; } if ([self failed]) { return; }
         for (String *start in @[@"list$", @"kept$"]) {
             String *t = [start stringByAppendingString:of]; BOOL there = NO; for (Four r in p.rows) { if ([r.a isEqualToString:t]) { there = YES; } }
             if (!there) { Four r = { .a = t, .line = 1 }; [p.rows addObject:r]; }
