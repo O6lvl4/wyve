@@ -79,6 +79,8 @@
 - (BOOL)isElsewhere:(Stmt *)s;
 /// What is in the array `x`, a variable or a property: a struct, or `@""` where that is not known
 - (String *)elementOf:(String *)x;
+- (BOOL)isMany:(String *)name;
++ (BOOL)holdsMany:(String *)type;
 - (BOOL)isStruct:(String *)type;
 /// Reads something of the element: a number if there is one, and else how much is in a string or an array. Nil for a struct with nothing in it
 - (Stmt *)look:(Expr *)way type:(String *)type line:(UInteger)line;
@@ -380,11 +382,27 @@
     for (Named *o in self.program.heap) { if ([o.name isEqualToString:type]) { return NO; } }
     return YES;
 }
+/// A variable or parameter with many structs in it, not one
+- (BOOL)isMany:(String *)name
+{
+    if ([name isEqualToString:@"self"]) { return NO; }
+    String *type = [self typeOf:name]; for (Named *o in self.program.heap) { if ([o.name isEqualToString:[Ways last:type]]) { return NO; } }
+    for (String *how in @[@"own ", @"growing ", @"reading ", @"mutable "]) { if ([type hasPrefix:how]) { return YES; } }
+    return NO;
+}
+/// The same of the type of a property
++ (BOOL)holdsMany:(String *)type
+{
+    String *own = [Ways last:type]; return [type hasPrefix:@"["] || [own hasPrefix:@"vals$"] || [own hasPrefix:@"fixv$"];
+}
 - (String *)elementOf:(String *)x
 {
     Array<String *> *parts = [x componentsSeparatedByString:@"."]; String *t = [Ways last:[self typeOf:parts[0]]]; Flat *p = self.program;
     if (parts.count == 1) { return t; }
+    // `rows[0].xs` is `rows.xs` at 0: the number is for `rows`, and what it gives is all of `xs`
+    if ([self isMany:parts[0]]) { return @""; }
     for (UInteger i = 1; i < parts.count; i++) {
+        if (i > 1 && [Spots holdsMany:t]) { return @""; }
         String *next = [p partOf:t field:parts[i]];
         for (Named *o in p.heap) { if ([o.name isEqualToString:t]) { for (Field f in o.fields) { if ([f.name isEqualToString:parts[i]] && next.length == 0) { next = f.of; } } } }
         t = next;
