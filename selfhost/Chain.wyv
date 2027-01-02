@@ -19,6 +19,7 @@
 #import "passes/Checked.wyv"
 #import "passes/Closed.wyv"
 #import "passes/Computed.wyv"
+#import "passes/Plain.wyv"
 #import "passes/Conform.wyv"
 #import "passes/Counted.wyv"
 #import "passes/Described.wyv"
@@ -79,6 +80,7 @@
     if ([pass isEqualToString:@"through"]) { [Through run:p]; return YES; }
     if ([pass isEqualToString:@"either"]) { [Either run:p]; return YES; }
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
+    if ([pass isEqualToString:@"plain"]) { [Plain run:p]; return YES; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
     if ([pass isEqualToString:@"conform"]) { [Conform run:p]; return YES; }
     if ([pass isEqualToString:@"copied"]) { [Flattened copy:p]; return YES; }
@@ -158,7 +160,7 @@
 + (void)allPassesOn:(Flat *)p
 {
     [Chain apart:p];
-    if (![Chain row:@[@"apart", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+    if (![Chain row:@[@"apart", @"plain", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
     Flat *declared = [Copies program:p bodies:NO];
@@ -167,7 +169,7 @@
     if (![Chain row:@[@"gridded"] on:p]) { return; }
     p.written = written;
     if (![Chain row:@[@"surfaced", @"owned2", @"conform", @"reassociated", @"settle", @"unblock"] on:p]) { return; }
-    Array<String *> *words = @[@"apart", @"no_waits", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"through", @"either", @"without_literals", @"described", @"fixed", @"mapped",
+    Array<String *> *words = @[@"apart", @"plain", @"no_waits", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"through", @"either", @"without_literals", @"described", @"fixed", @"mapped",
                                @"gathered", @"lettered", @"without_dots", @"results", @"listed_results", @"aliased", @"handed"];
     if ([Copies hadBlocks:p]) {
         Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES];

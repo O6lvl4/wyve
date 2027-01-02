@@ -1,0 +1,296 @@
+# types in brackets, as clang wants them
+== run 0 a.wyv
+@interface Ball : Struct
+@property double speed;
+@property int value;
+@end
+@interface Row : Struct
+@property Array<Number<int> *> *cells;
+@end
+@interface Node : Object
+@property (strong) MutableArray<Number<int> *> *notes;
+@property (strong) MutableDictionary<String *, Number<int> *> *byName;
+@property (strong) MutableArray<Ball *> *balls;
+@property (strong) MutableArray<Node *> *more;
+- (instancetype)init;
+- (int)sum;
+@end
+@implementation Node
+- (instancetype)init { self.notes = [MutableArray array]; self.byName = [MutableDictionary dictionary]; self.balls = [MutableArray array]; self.more = [MutableArray array]; return self; }
+- (int)sum { int s = 0; for (UInteger i = 0; i < self.notes.count; i++) { s += self.notes[i].value; } return s + self.balls[0].value; }
+@end
+@interface T
++ (int)first:(Array<Number<int> *> *)xs;
++ (MutableArray<Number<int> *> *)twice:(Array<Number<int> *> *)xs;
++ (void)raise:(MutableArray<Ball *> *)balls;
++ (int)of:(Dictionary<String *, Number<int> *> *)d;
+@end
+@implementation T
++ (int)first:(Array<Number<int> *> *)xs { return xs[0].value + xs.lastObject.value; }
++ (MutableArray<Number<int> *> *)twice:(Array<Number<int> *> *)xs { MutableArray<Number<int> *> *out = [MutableArray array]; for (int x in xs) { [out addObject:@(x * 2)]; } out[0].value += 1; return out; }
++ (void)raise:(MutableArray<Ball *> *)balls { for (UInteger i = 0; i < balls.count; i++) { balls[i].value += 1; } }
++ (int)of:(Dictionary<String *, Number<int> *> *)d { return d[@"a"].value + [d objectForKey:@"a"].value; }
+@end
+int main(void)
+{
+    Array<Number<int> *> *xs = @[@1, @2, @3]; Log(@"%d", [T first:xs]);
+    Array<Number<int> *> *ys = [T twice:xs]; Log(@"%d %d", ys[0].value, ys[2].value);
+    Node *n = [[Node alloc] init]; [n.notes addObject:@4]; [n.notes addObject:@5]; n.notes[1].value = 7; n.notes[0].value *= 2;
+    n.byName[@"x"] = @3; n.byName[@"x"] = @(n.byName[@"x"].value + 1); Log(@"%d", n.byName[@"x"].value);
+    Ball b = {.speed = 1.5, .value = 9}; [n.balls addObject:b]; [T raise:n.balls]; n.balls[0].value += 1; Log(@"%d %d %.1f", [n sum], n.balls[0].value, n.balls[0].speed);
+    Dictionary<String *, Number<int> *> *d = @{@"a": @5}; Log(@"%d", [T of:d]);
+    Row r = {.cells = xs}; Log(@"%d", r.cells[1].value);
+    int (^f)(int) = ^(int i) { return xs[i].value * 10; }; Log(@"%d", f(2));
+    Array<Number<int> *> *s = [xs sortedArrayUsingComparator:^(int a, int c) { return c - a; }]; Log(@"%d", s[0].value);
+    Array<Array<Number<int> *> *> *g = @[@[@1, @2], @[@3]]; Log(@"%d", g[1][0].value);
+    Set<Number<int> *> *q = [Set setWithArray:xs]; Log(@"%zu", q.count);
+    Log(@"%@", xs[0].value > 0 && xs[1].value < 5 ? @"yes" : @"no");
+    return 0;
+}
+-- gives
+4
+3 6
+4
+26 11 1.5
+10
+2
+30
+3
+3
+3
+yes
+== run 0 a.wyv
+@interface A : Struct
+@property int k;
+@property MutableArray<Number<int> *> *count;
+@end
+@interface D : Struct
+@property MutableDictionary<String *, MutableArray<A *> *> *cs;
+@property MutableDictionary<String *, Number<int> *> *ns;
+@property MutableDictionary<Number<int> *, Number<UInteger> *> *is;
+@end
+@interface T
++ (Array<Number<int> *> *)above:(int)n of:(Array<Number<int> *> *)xs;
+@end
+@implementation T
++ (Array<Number<int> *> *)above:(int)n of:(Array<Number<int> *> *)xs { MutableArray<Number<int> *> *r = [MutableArray array]; for (Number<int> *x in xs) { if (x.value > n) { [r addObject:x]; } } return r; }
+@end
+int main(void)
+{
+    MutableDictionary<String *, MutableArray<A *> *> *cs = [MutableDictionary dictionary]; A a = {.k = 1, .count = [@[@5, @6] mutableCopy]};
+    cs[@"k"] = [MutableArray array]; [cs[@"k"] addObject:a]; D d = {.cs = cs, .ns = [MutableDictionary dictionary], .is = [MutableDictionary dictionary]};
+    d.ns[@"q"] = @2; d.is[3] = @4; Log(@"%d %d", cs[@"k"][0].count[1].value, d.cs[@"k"][0].count[0].value);
+    d.ns[@"q"] = @(d.ns[@"q"].value + 1); d.ns[@"q"].value += 1; d.is[3].value += 1; Log(@"%d %zu", d.ns[@"q"].value, d.is[3].value);
+    Array<Number<int> *> *xs = @[@1, @2, @3]; int s = 0; for (Number<int> *x in xs) { for (Number<int> *y in xs) { s += x.value * y.value; } } Log(@"%d %zu", s, [T above:1 of:xs].count);
+    Dictionary<Number<int> *, Number<double> *> *by = @{@1: @2.5}; for (Number<int> *k in by) { Log(@"%d %.1f", k.value, by[k].value); }
+    s = 0; for (Number<int> *x in xs) { int (^f)(int) = ^(int i) { return x.value + xs[i].value; }; s += f(0); } Log(@"%d", s);
+    MutableArray<Number<int> *> *mine = [xs mutableCopy]; void (^g)(int) = ^(int i) { mine[i].value += 3; }; g(1); Log(@"%d", mine[1].value);
+    int i = 1; int c = 3; int e = 4; BOOL z = i < c * e; Log(@"%d", z);
+    return 0;
+}
+-- gives
+6 5
+4 5
+36 2
+1 2.5
+9
+5
+1
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Result<Number<int> *> *r = nil;
+    return 0;
+}
+-- gives
+error: a `Result` has the number itself in it: `Result<int> *`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Array<Number<int>> *y = @[@1];
+    return 0;
+}
+-- gives
+error: a number in `Array<>` is written with a `*`: `Array<Number<int> *>`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Array<Number<Ball> *> *y = @[];
+    return 0;
+}
+-- gives
+error: `Ball` is no number: an array of them is `Array<Ball *> *`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Array<Number<N> *> *y = @[];
+    return 0;
+}
+-- gives
+error: `N` is no number: an array of them is `Array<N *> *`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Array<Plain *> *y = @[];
+    return 0;
+}
+-- gives
+error: `Plain` is no object: there is no `@interface Plain : Object`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Array<Nope *> *y = @[];
+    return 0;
+}
+-- gives
+error: `Nope` is no object: there is no `@interface Nope : Object`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    for (Number<int> *x in xs) { x.value = 3; }
+    return 0;
+}
+-- gives
+error: `x` is the number that this round got, and what is in the array does not change with it: `xs[i].value = …` changes that
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    for (Number<int> *x in xs) { x.value++; }
+    return 0;
+}
+-- gives
+error: `x` is the number that this round got, and what is in the array does not change with it: `xs[i].value = …` changes that
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    ys[0].value = 2;
+    return 0;
+}
+-- gives
+error: `ys` is an `Array`, which does not change: make it a `MutableArray<…>`
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Log(@"%d", xs[0].values);
+    return 0;
+}
+-- gives
+error: `xs.values` is not defined
+  --> @/a.wyv:12
+== check 1 a.wyv
+@interface Ball : Struct
+@property double speed;
+@end
+@interface N : Object
+@end
+@implementation N
+@end
+typedef struct { int a; } Plain;
+int main(void)
+{
+    MutableArray<Number<int> *> *xs = [@[@1, @2] mutableCopy]; Array<Number<int> *> *ys = @[@1];
+    Result<String *> *r = [@"1" parseDouble]; if (r.ok) { Log(@"%@", r.value); }
+    return 0;
+}
+-- gives
+error: this is a `Result<double>`, and a `Result<String>` is needed here
+  --> @/a.wyv:12

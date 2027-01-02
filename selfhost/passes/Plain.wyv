@@ -1,0 +1,206 @@
+// `xs[0].value`, as an array of `Number<double> *` has it in Objective-C, is the number itself: `xs[0]`. So are `xs.lastObject.value` and
+// `numbers[key].value`. What is an element of a struct with a property `value` stays, and so does all whose type is not known here.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Plain : Object
+@property (strong) Flat *program;
+@property (strong) Scope *names;
++ (void)run:(Flat *)p;
+/// What is in an array or a dictionary of this type, empty if it is neither
++ (String *)inside:(String *)type;
++ (String *)number:(String *)name;
++ (UInteger)subscripts:(Expr *)e;
+/// A type as all of this has it: `[int` for an array of them, `{int` for a dictionary, `Node` for an object
+- (String *)said:(String *)type;
+- (BOOL)isObject:(String *)name;
+- (String *)property:(String *)name of:(String *)type;
+- (String *)step:(String *)name of:(String *)type;
+/// Of a name, and of `a.b.c`
+- (String *)typeOf:(String *)x;
+/// Of what may have a number in it: an element, and one of an element
+- (String *)typeAt:(Expr *)e;
+/// Is it a number in an array or a dictionary? `e` is without the `.value`.
+- (BOOL)isNumber:(Expr *)e;
+- (String *)typeIn:(Array<Token> *)ts to:(UInteger)end;
+- (void)block:(Expr *)e;
+- (Expr *)plain:(Expr *)e;
+- (void)body:(Array<Stmt *> *)body;
+- (void)method:(Method *)m of:(String *)name;
+@end
+@implementation Plain
++ (String *)inside:(String *)type
+{
+    BOOL isKeyed = [type hasPrefix:@"{"] || [type hasPrefix:@"dictionary "] || [type hasPrefix:@"[dictionary "];
+    if (!isKeyed) { return [type hasPrefix:@"["] ? [Ways held:type] : @""; }
+    for (UInteger i = 0; i + 1 < type.length; i++) { if (type[i] == ',' && type[i + 1] == ' ') { return [type substringFromIndex:i + 2]; } }
+    // with strings as keys there is only what it holds
+    return [type hasPrefix:@"{"] ? [type substringFromIndex:1] : [type substringFromIndex:[type hasPrefix:@"["] ? 12 : 11];
+}
+/// A number as all others call it here, `Wyve$UInt64` for a `UInteger`. Anything else stays.
++ (String *)number:(String *)name
+{
+    if ([name isEqualToString:@"UInteger"]) { return [Numbers nameOf:UInt64Number]; }
+    if ([name isEqualToString:@"Integer"]) { return [Numbers nameOf:Int64Number]; }
+    if ([name isEqualToString:@"Int32"]) { return [Numbers nameOf:IntNumber]; }
+    return [@[@"Byte", @"UInt32", @"Int64", @"UInt64"] containsObject:name] ? [@"Wyve$" stringByAppendingString:name] : name;
+}
+/// How many subscripts are in this one: `xs[i][j]`, and `o.all[i].xs[j]` where it is set, have both in one
++ (UInteger)subscripts:(Expr *)e
+{
+    if (e.kind != CallExpr || ![e.name isEqualToString:@"#at"]) { return 1; }
+    UInteger n = 0; for (Expr *p in e.parts) { n += [Plain subscripts:p]; }
+    return n;
+}
+- (BOOL)isObject:(String *)name { for (Named *c in self.program.heap) { if ([c.name isEqualToString:name]) { return YES; } } return NO; }
+- (String *)said:(String *)type
+{
+    String *t = type;
+    for (String *how in @[@"strong ", @"weak "]) { if ([t hasPrefix:how]) { t = [t substringFromIndex:how.length]; } }
+    // a pointer to what stands for an array of objects, `[list$Node`
+    if ([t hasPrefix:@"["] && [t containsString:@"$"] && ![t containsString:@"Wyve$"]) { t = [t substringFromIndex:1]; }
+    for (String *how in @[@"vals$", @"fixv$", @"list$", @"kept$"]) { if ([t hasPrefix:how]) { return [@"[" stringByAppendingString:[t substringFromIndex:how.length]]; } }
+    for (String *how in @[@"keyv$", @"keyw$", @"dict$", @"dicf$"]) {
+        if (![t hasPrefix:how]) { continue; }
+        // the key of `UInteger$by$int` is of no interest
+        Array<String *> *both = [[t substringFromIndex:how.length] componentsSeparatedByString:@"$by$"]; return [@"{" stringByAppendingString:both[both.count - 1]];
+    }
+    // what `Held.wyv` makes of a dictionary or an array in a struct says in its name what it holds: `Wyve$Map_$int_Ball`, `Wyve$Group_Ball`
+    for (String *how in @[@"Wyve$Map_", @"Wyve$KeptMap_", @"Wyve$Group_", @"Wyve$KeptGroup_", @"Wyve$Row_", @"Wyve$KeptRow_"]) {
+        if (![t hasPrefix:how]) { continue; }
+        String *of = [t substringFromIndex:how.length]; BOOL isKeyed = [how hasSuffix:@"Map_"];
+        if (isKeyed && [of hasPrefix:@"$"]) { Array<String *> *both = [of componentsSeparatedByString:@"_"]; of = [of substringFromIndex:both[0].length + 1]; }
+        return [(isKeyed ? @"{" : @"[") stringByAppendingString:[Plain number:of]];
+    }
+    // a pointer to an object is the object
+    if ([t hasPrefix:@"["] && [self isObject:[t substringFromIndex:1]]) { return [t substringFromIndex:1]; }
+    return t;
+}
+- (String *)property:(String *)name of:(String *)type
+{
+    if (type.length == 0) { return @""; }
+    String *t = [self.program partOf:type field:name];
+    if (t.length > 0) { return [self said:t]; }
+    for (Named *c in self.program.heap) {
+        if (![c.name isEqualToString:type]) { continue; }
+        for (Field f in c.fields) { if ([f.name isEqualToString:name]) { return f.of.length == 0 ? [Numbers nameOf:f.number] : [self said:f.of]; } }
+    }
+    return @"";
+}
+/// The property, or the first or last one of an array
+- (String *)step:(String *)name of:(String *)type
+{
+    BOOL isOne = [type hasPrefix:@"["] && ([name isEqualToString:@"lastObject"] || [name isEqualToString:@"firstObject"]);
+    return isOne ? [self said:[Plain inside:type]] : [self property:name of:type];
+}
+- (String *)typeOf:(String *)x
+{
+    Array<String *> *way = [x componentsSeparatedByString:@"."]; String *ty = [self said:[self.names held:way[0]]];
+    for (UInteger k = 1; k < way.count; k++) { ty = [self step:way[k] of:ty]; }
+    return ty;
+}
+- (String *)typeAt:(Expr *)e
+{
+    if (e.kind == VarExpr) { return [self typeOf:e.name]; }
+    if (e.kind == CallExpr || e.kind == SendExpr) {
+        BOOL isSent = e.kind == SendExpr; String *to = isSent ? [self typeAt:e.parts[0]] : [self typeOf:e.name];
+        if (isSent && [e.selector hasPrefix:@"."]) { for (String *f in [[e.selector substringFromIndex:1] componentsSeparatedByString:@"."]) { to = [self step:f of:to]; } return to; }
+        return [@[@"lastObject", @"firstObject", @"objectAtIndex:", @"objectForKey:", @"#character:"] containsObject:e.selector] ? [Plain inside:to] : @"";
+    }
+    if (e.kind != IndexExpr) { return @""; }
+    Array<String *> *way = [e.name componentsSeparatedByString:@"."]; String *ty = [self said:[self.names held:way[0]]]; UInteger open = [Plain subscripts:e.parts[0]];
+    // each array on the way takes a subscript, as long as there are any
+    for (UInteger k = 0; k < way.count; k++) {
+        if (k > 0) { ty = [self step:way[k] of:ty]; }
+        while (open > 0 && [Plain inside:ty].length > 0) { ty = [self said:[Plain inside:ty]]; open -= 1; }
+    }
+    return open == 0 ? ty : @"";
+}
+/// Of a name with what is asked of it, as in `o.all[i].xs[j]`, which ends before `end`
+- (String *)typeIn:(Array<Token> *)ts to:(UInteger)end
+{
+    UInteger from = end;
+    while (from > 0) {
+        if ([ts[from - 1] isSymbol:@"]"]) {
+            UInteger deep = 0;
+            while (from > 0) { from -= 1; if ([ts[from] isSymbol:@"]"]) { deep += 1; } if ([ts[from] isSymbol:@"["]) { deep -= 1; } if (deep == 0) { break; } }
+            continue;
+        }
+        if (ts[from - 1].kind != WordToken) { return @""; }
+        from -= 1;
+        if (from == 0 || ![ts[from - 1] isSymbol:@"."]) { break; }
+        from -= 1;
+    }
+    if (from >= end || ts[from].kind != WordToken) { return @""; }
+    String *ty = [self said:[self.names held:ts[from].text]]; UInteger i = from + 1;
+    while (i < end && ty.length > 0) {
+        if ([ts[i] isSymbol:@"."]) { ty = [self step:ts[i + 1].text of:ty]; i += 2; continue; }
+        UInteger deep = 0;
+        while (i < end) { if ([ts[i] isSymbol:@"["]) { deep += 1; } if ([ts[i] isSymbol:@"]"]) { deep -= 1; } i += 1; if (deep == 0) { break; } }
+        ty = [self said:[Plain inside:ty]];
+    }
+    return ty;
+}
+- (BOOL)isNumber:(Expr *)e
+{
+    // a variable that is a number has no `value`, in Objective-C neither
+    if (e.kind == VarExpr && !([e.name hasSuffix:@".lastObject"] || [e.name hasSuffix:@".firstObject"])) { return NO; }
+    String *type = [self typeAt:e];
+    return type.length > 0 && [Numbers named:type] != NoNumber;
+}
+/// A block is read later, and nothing tells then what the names around it were: `xs[i].value` of these goes here
+- (void)block:(Expr *)e
+{
+    UInteger i = 0;
+    while (i + 2 < e.body.count) {
+        BOOL isValue = [e.body[i] isSymbol:@"]"] && [e.body[i + 1] isSymbol:@"."] && [e.body[i + 2] isWord:@"value"] && !(i + 3 < e.body.count && [e.body[i + 3] isSymbol:@"."]);
+        if (isValue) { String *type = [self typeIn:e.body to:i + 1]; isValue = [Numbers named:type] != NoNumber; }
+        if (isValue) { [e.body removeObjectAtIndex:i + 2]; [e.body removeObjectAtIndex:i + 1]; }
+        i += 1;
+    }
+}
+- (Expr *)plain:(Expr *)e
+{
+    if (e.kind == BlockExpr) { [self block:e]; return e; }
+    for (UInteger i = 0; i < e.parts.count; i++) { e.parts[i] = [self plain:e.parts[i]]; }
+    if ((e.kind == VarExpr || e.kind == IndexExpr) && [e.name hasSuffix:@".value"]) {
+        Expr *bare = [Expr make:e.kind name:[e.name substringToIndex:e.name.length - 6]]; bare.line = e.line;
+        for (Expr *p in e.parts) { [bare.parts addObject:p]; }
+        if ([self isNumber:bare]) { return bare; }
+    }
+    if (e.kind == SendExpr && [e.selector isEqualToString:@".value"] && e.parts.count == 1) { if ([self isNumber:e.parts[0]]) { return e.parts[0]; } }
+    return e;
+}
+- (void)body:(Array<Stmt *> *)body
+{
+    UInteger before = [self.names count];
+    for (Stmt *s in body) {
+        for (UInteger i = 0; i < s.exprs.count; i++) { s.exprs[i] = [self plain:s.exprs[i]]; }
+        if (s.kind == AssignStmt && [s.name hasSuffix:@".value"]) {
+            Expr *bare = [[Expr make:IndexExpr name:[s.name substringToIndex:s.name.length - 6]] with:s.exprs[0]];
+            // of `o.all[i].xs[j]` only one of the two subscripts may be there
+            BOOL isOne = [self isNumber:bare]; if (!isOne) { String *row = [self typeAt:bare]; String *of = [Plain inside:row]; isOne = [Numbers named:of] != NoNumber; }
+            if (isOne) { s.name = bare.name; }
+        }
+        [self.names declare:s];
+        [self body:s.body]; [self body:s.other];
+    }
+    [self.names forget:before];
+}
+- (void)method:(Method *)m of:(String *)name
+{
+    self.names = [Scope of:m.sig]; if (m.sig.isMethod) { [self.names add:@"self" as:name]; }
+    [self body:m.body];
+}
++ (void)run:(Flat *)p
+{
+    Plain *all = [[Plain alloc] init]; all.program = p;
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { [all method:m of:i.name]; } }
+}
+@end

@@ -1,0 +1,118 @@
+// `Array<Ball *> *` and `Array<Number<double> *> *`, the types as clang wants them, become `Array<Ball> *` and `Array<double> *` before anything else
+// is read: a struct and a number lie in an array as they are, so that there is one type for both ways to write it. `Array<Node *> *` with an `Object`
+// stays, as there the array has the address of each.
+
+#import "Lexer.wyv"
+#import "Scan.wyv"
+
+@interface Brackets : Object
+/// What the whole program declares as a `Struct`, and what as an `Object`
+@property (strong) MutableSet<String *> *structs;
+@property (strong) MutableSet<String *> *objects;
+/// The same for the file that is read, which come first
+@property (strong) MutableSet<String *> *ownStructs;
+@property (strong) MutableSet<String *> *ownObjects;
+@property (copy) String *why;
+@property UInteger whyLine;
+- (instancetype)init;
+/// What these tokens declare. `isOwn`: they are the file that is read next
+- (void)learn:(Array<Token> *)ts own:(BOOL)isOwn;
+/// `name` is what this file calls `from` of another package
+- (void)call:(String *)from as:(String *)name;
+- (BOOL)isStruct:(String *)name;
+- (BOOL)isObject:(String *)name;
+/// Is there something in `<>` with a `*` that is no string?
++ (BOOL)concerns:(Array<Token> *)ts;
++ (BOOL)holds:(Token)t;
+/// Does `for (Number<int> *x in` begin here?
+- (BOOL)loops:(Array<Token> *)ts at:(UInteger)i;
+/// The tokens without these `*` and `Number<>` come into `out`. If it gives NO, `why` says what is wrong.
+- (BOOL)read:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+@end
+@implementation Brackets
+- (instancetype)init
+{
+    self.structs = [MutableSet set]; self.objects = [MutableSet set]; self.ownStructs = [MutableSet set]; self.ownObjects = [MutableSet set]; self.why = @"";
+    return self;
+}
+- (void)learn:(Array<Token> *)ts own:(BOOL)isOwn
+{
+    if (isOwn) { self.ownStructs = [MutableSet set]; self.ownObjects = [MutableSet set]; }
+    for (UInteger i = 0; i + 3 < ts.count; i++) {
+        if (![Scan isAt:@"interface" in:ts at:i] || ![Scan hasWord:ts at:i + 1] || ![ts[i + 2] isSymbol:@":"]) { continue; }
+        String *name = ts[i + 1].text;
+        if ([ts[i + 3] isWord:@"Struct"]) { if (isOwn) { [self.ownStructs addObject:name]; } else { [self.structs addObject:name]; } }
+        else if (isOwn) { [self.ownObjects addObject:name]; } else { [self.objects addObject:name]; }
+    }
+}
+- (void)call:(String *)from as:(String *)name
+{
+    if ([from isEqualToString:name]) { return; }
+    if ([self.structs containsObject:from] && ![self.objects containsObject:from]) { [self.ownStructs addObject:name]; } else { [self.ownObjects addObject:name]; }
+}
+- (BOOL)isStruct:(String *)name
+{
+    if ([self.ownStructs containsObject:name]) { return YES; }
+    return ![self.ownObjects containsObject:name] && [self.structs containsObject:name] && ![self.objects containsObject:name];
+}
+- (BOOL)isObject:(String *)name { return [self.ownObjects containsObject:name] || (![self.ownStructs containsObject:name] && [self.objects containsObject:name]); }
++ (BOOL)holds:(Token)t
+{
+    if (t.kind != WordToken) { return NO; }
+    return [@[@"Array", @"MutableArray", @"Dictionary", @"MutableDictionary", @"Set", @"MutableSet", @"PriorityQueue", @"Result", @"Async"] containsObject:t.text];
+}
++ (BOOL)concerns:(Array<Token> *)ts
+{
+    for (UInteger i = 1; i + 2 < ts.count; i++) {
+        if ([ts[i] isWord:@"Number"] && [ts[i + 1] isSymbol:@"<"]) { return YES; }
+        if (ts[i].kind != WordToken || !([ts[i - 1] isSymbol:@"<"] || [ts[i - 1] isSymbol:@","])) { continue; }
+        if ([ts[i + 1] isSymbol:@"*"] && ([ts[i + 2] isSymbol:@">"] || [ts[i + 2] isSymbol:@","]) && ![ts[i] isWord:@"String"]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)loops:(Array<Token> *)ts at:(UInteger)i
+{
+    if (![ts[i] isWord:@"for"] || ![Scan is:@"(" in:ts at:i + 1] || ![Scan isWord:@"Number" in:ts at:i + 2] || ![Scan is:@"<" in:ts at:i + 3]) { return NO; }
+    return [Scan hasWord:ts at:i + 4] && [Scan is:@">" in:ts at:i + 5] && [Scan is:@"*" in:ts at:i + 6] && [Scan hasWord:ts at:i + 7] && [Scan isWord:@"in" in:ts at:i + 8];
+}
+- (BOOL)read:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    // what each `<` that is open belongs to
+    MutableArray<String *> *open = [MutableArray array]; UInteger i = 0;
+    // the variables of `for (Number<int> *x in xs)`, and where the loop of each ends
+    MutableArray<String *> *each = [MutableArray array]; MutableArray<UInteger> *ends = [MutableArray array];
+    while (i < ts.count) {
+        Token t = ts[i];
+        while (ends.count > 0 && i >= ends[ends.count - 1]) { [ends removeLastObject]; [each removeLastObject]; }
+        if ([self loops:ts at:i]) {
+            [each addObject:ts[i + 7].text]; [ends addObject:[Scan endOf:ts at:i]];
+            [out addObject:t]; [out addObject:ts[i + 1]]; [out addObject:ts[i + 4]]; [out addObject:ts[i + 7]]; i += 8; continue;
+        }
+        if (t.kind == WordToken && [each containsObject:t.text] && [Scan is:@"." in:ts at:i + 1] && [Scan isWord:@"value" in:ts at:i + 2] && !(i > 0 && [ts[i - 1] isSymbol:@"."])) {
+            String *next = i + 3 < ts.count ? ts[i + 3].text : @"";
+            if ([@[@"=", @"+=", @"-=", @"*=", @"/=", @"%=", @"&=", @"|=", @"^=", @"<<=", @">>=", @"++", @"--"] containsObject:next]) {
+                self.why = [String stringWithFormat:@"`%@` is the number that this round got, and what is in the array does not change with it: `xs[i].value = …` changes that", t.text]; self.whyLine = t.line; return NO;
+            }
+            [out addObject:t]; i += 3; continue;
+        }
+        if ([t isSymbol:@"<"] && i > 0 && (open.count > 0 || [Brackets holds:ts[i - 1]])) { [open addObject:ts[i - 1].text]; }
+        else if ([t isSymbol:@">"] && open.count > 0) { [open removeLastObject]; }
+        else if ([t isSymbol:@">>"] && open.count > 0) { [open removeLastObject]; if (open.count > 0) { [open removeLastObject]; } }
+        // no type goes over one of these: it was a comparison
+        else if ([t isSymbol:@";"] || [t isSymbol:@"{"]) { [open removeAllObjects]; }
+        BOOL starts = open.count > 0 && t.kind == WordToken && ([ts[i - 1] isSymbol:@"<"] || [ts[i - 1] isSymbol:@","]);
+        if (starts && [t isWord:@"Number"] && [Scan is:@"<" in:ts at:i + 1] && [Scan hasWord:ts at:i + 2] && ([Scan is:@">" in:ts at:i + 3] || [Scan is:@">>" in:ts at:i + 3])) {
+            String *of = ts[i + 2].text; String *in = open[open.count - 1]; BOOL hasStar = [ts[i + 3] isSymbol:@">"] && [Scan is:@"*" in:ts at:i + 4];
+            if ([in isEqualToString:@"Result"]) {
+                self.why = [String stringWithFormat:@"a `Result` has the number itself in it: `Result<%@> *`", of]; self.whyLine = t.line; return NO;
+            }
+            if ([self isStruct:of] || [self isObject:of]) { self.why = [String stringWithFormat:@"`%@` is no number: an array of them is `%@<%@ *> *`", of, in, of]; self.whyLine = t.line; return NO; }
+            if (!hasStar) { self.why = [String stringWithFormat:@"a number in `%@<>` is written with a `*`: `%@<Number<%@> *>`", in, in, of]; self.whyLine = t.line; return NO; }
+            [out addObject:ts[i + 2]]; i += 5; continue;
+        }
+        [out addObject:t]; i += 1;
+        if (starts && [Scan is:@"*" in:ts at:i] && ([Scan is:@">" in:ts at:i + 1] || [Scan is:@"," in:ts at:i + 1]) && [self isStruct:t.text]) { i += 1; }
+    }
+    return YES;
+}
+@end

@@ -13,6 +13,7 @@
 #import "Loops.wyv"
 #import "Results.wyv"
 #import "Queues.wyv"
+#import "Brackets.wyv"
 #import "Held.wyv"
 #import "Library.wyv"
 
@@ -179,6 +180,7 @@
 - (String *)folderOf:(Need)need for:(Package *)here;
 - (void)filesUnder:(String *)folder path:(String *)path into:(MutableArray<String *> *)lines;
 - (void)imports:(UInteger)k;
+- (void)bracketed;
 - (void)simplify;
 - (void)numbers:(Source *)f;
 - (void)place:(Source *)f;
@@ -488,6 +490,24 @@
     }
 }
 /// What a file uses is made simpler before it is known what of the library that takes. A word that the program declares is its own.
+/// One type for both ways to write what is in `<>`
+- (void)bracketed
+{
+    BOOL any = NO; for (Source *f in self.files) { if ([Brackets concerns:f.tokens]) { any = YES; } }
+    if (!any) { return; }
+    Brackets *b = [[Brackets alloc] init];
+    for (Source *f in self.files) { [b learn:f.tokens own:NO]; }
+    for (Source *f in self.files) {
+        if (![Brackets concerns:f.tokens]) { continue; }
+        @autoreleasepool {
+            [b learn:f.tokens own:YES];
+            for (Import *i in f.packages) { for (UInteger k = 0; k < i.from.count; k++) { [b call:i.from[k] as:i.as[k]]; } }
+            MutableArray<Token> *out = [MutableArray array];
+            if (![b read:f.tokens into:out]) { [self wrong:b.why line:b.whyLine]; return; }
+            [f take:out];
+        }
+    }
+}
 - (void)simplify
 {
     Array<String *> *values = @[@"Date", @"CharacterSet", @"Data", @"JSONError", @"DateFormatter", @"ISO8601DateFormatter", @"TimeZone", @"DateComponents"]; BOOL switches = NO;
@@ -633,6 +653,8 @@
         Array<Token> *ts = f.tokens; for (UInteger k = 0; k + 2 < ts.count; k++) { if ([ts[k] isWord:@"String"] && [ts[k + 1] isSymbol:@"("] && k > 0) { if ([ts[k - 1].text hasSuffix:@"interface"]) { self.addsToString = YES; } } }
     }
     for (String *x in self.own) { if (self.addsToString || x.length == 0) { [self.ownForLibrary addObject:x]; } else if (x[0] < 'a' || x[0] > 'z') { [self.ownForLibrary addObject:x]; } }
+    [self bracketed];
+    if ([self failed]) { return; }
     [self simplify];
     if ([self failed]) { return; }
     UInteger results = [self withResults]; BOOL ranges = ![self.own containsObject:@"MakeRange"];
