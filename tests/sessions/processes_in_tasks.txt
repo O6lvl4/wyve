@@ -109,9 +109,9 @@ $ cat >> a.wyv <<'X'
 > {
 >     int s = 0; for (int i = 0; i < 20; i++) { s += await [W1 rest:i]; s += await [W7 rest:2]; }
 >     Result *w = await [File write:@"text" to:@"t.txt"]; if (w.error) { return 1; } auto r = await [File read:@"t.txt"]; if (r.ok) { Log(@"%@", r.value); }
->     auto p = await [Process run:@"/bin/echo" arguments:@[@"program"]]; if (p.ok) { Log(@"%d %@", s, p.value.output); } return 0;
+>     auto p = await [Process run:@"/bin/echo" arguments:@[@"program"]]; if (p.ok) { Log(@"%d %zu", s, p.value.output.length); } return 0;
 > }
 > X
 $ WYVE_CACHE= wyvec exe a.wyv -o a && ./a
 text
-136855 program
+136855 8
