@@ -63,6 +63,7 @@ enum { UTF8StringEncoding = 4 };
 @interface String (Data)
 - (Data)dataUsingEncoding:(int)encoding;
 + (Result<String *> *)stringWithData:(Data)data encoding:(int)encoding;
++ (Result<String *> *)stringValidatingUTF8:(Array<Byte> *)bytes;
 - (BOOL)Wyve$isUTF8;
 @end
 
@@ -410,6 +411,13 @@ enum { UTF8StringEncoding = 4 };
 + (Result<String *> *)stringWithData:(Data)data encoding:(int)encoding
 {
     String *text = [data Wyve$held];
+    if (![text Wyve$isUTF8]) { return [Result error:NotValid]; }
+    return [Result value:text];
+}
+
++ (Result<String *> *)stringValidatingUTF8:(Array<Byte> *)bytes
+{
+    String *text = [String stringWithBytes:bytes length:bytes.count];
     if (![text Wyve$isUTF8]) { return [Result error:NotValid]; }
     return [Result value:text];
 }

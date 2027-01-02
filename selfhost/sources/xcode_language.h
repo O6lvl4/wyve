@@ -270,6 +270,13 @@ __attribute__((objc_root_class)) @interface Struct
 - (Array<T> *)sortedArrayUsingSelector:(SEL)comparator;
 - (void)enumerateObjectsUsingBlock:(void (^)(T object, UInteger index, BOOL *stop))block;
 - (T)objectAtIndexedSubscript:(UInteger)index;
+/// Of `s.utf8`: its first `n`. More than there is gives what there is.
+- (Array<T> *)prefix:(UInteger)n;
+- (Array<T> *)suffix:(UInteger)n;
+- (Array<T> *)dropFirst:(UInteger)n;
+- (Array<T> *)dropLast:(UInteger)n;
+/// Of a part of `s.utf8`: the string that it is. It stops the program if that was cut in the middle of a character.
+@property(readonly) String *string;
 @end
 // an array from its end
 @interface Turned<T> : Array<T>
@@ -471,6 +478,8 @@ enum { UTF8StringEncoding = 4 };
 @interface String (Data)
 - (Data *)dataUsingEncoding:(int)encoding;
 + (Result<String *> *)stringWithData:(Data *)data encoding:(int)encoding;
+/// `NotValid` if the bytes are no UTF-8
++ (Result<String *> *)stringValidatingUTF8:(Array<Byte> *)bytes;
 @end
 typedef enum : int { JSONTypeNull, JSONTypeBool, JSONTypeNumber, JSONTypeString, JSONTypeArray, JSONTypeObject } JSONType;
 typedef enum : int { JSONWritingPrettyPrinted = 1, JSONWritingSortedKeys = 2 } JSONWritingOptions;
