@@ -116,6 +116,15 @@
 /// Does it set what the loop goes by?
 - (BOOL)steers:(Code *)s;
 @end
+/// A place `i + by` in an array
+@interface PlaceBy : Struct
+@property String *array;
+@property Int64 by;
+@property BOOL isKnown;
+@end
+@implementation PlaceBy
+@end
+
 @interface Sweeping
 /// These and all that is in them
 + (void)every:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
@@ -139,6 +148,14 @@
 /// `out[j] = MAX(out[j], out[j - w] + v)`: one array that is read elsewhere than it is written, by what is not known before. Of as many rounds
 /// as that is places, none has to do with another. How far each is, or `nil`. LLVM asks whether all that is read lies apart from all that is written, which it never does
 + (MutableArray<Val *> *)farIn:(Sweep *)w body:(Array<Code *> *)body;
+/// Does a round read what one of the last 15 has written, as `out[j - 1]` beside `out[j] = …`? Then no two rounds can be done side by side.
++ (BOOL)isChain:(Array<Code *> *)b of:(String *)i;
+/// Is there such a loop among these?
++ (BOOL)hasChain:(Array<Code *> *)all;
++ (void)steps:(Array<Code *> *)b of:(String *)i read:(MutableArray<PlaceBy> *)read written:(MutableArray<PlaceBy> *)written;
++ (void)steps:(Val *)e of:(String *)i read:(MutableArray<PlaceBy> *)read;
+/// `i`, `i + 2` or `i - 1`
++ (PlaceBy)step:(Val *)at of:(String *)i in:(String *)x;
 /// Where `b` is for an `i` or a `.turn` of 0
 + (Val *)startOf:(Beside *)b;
 /// The place itself, as `spot` gives it
@@ -837,6 +854,8 @@
     MutableArray<Val *> *far = w.totals.count == 0 && !isBig && !run && longs.count == 0 && w.plain.count == 0 ? [Sweeping farIn:w body:body] : nil;
     MutableArray<Code *> *many = !far && longs.count == 0 && !inSteps && (isNear || (pairs && [Sweeping isGrouped:w])) ? [Packing rounds:f sweep:w body:all] : nil;
     BOOL isFar = far && !many;
+    // Only an Apple is faster without one question at the end then: an edit distance took 0.79 of C and not 1.29. A Xeon took 1.97 and not 1.05, an N2 1.31 and not 1.09.
+    if (!isFar && !many && w.isForApple && w.totals.count == 0 && longs.count == 0 && !isBig && [Sweeping isChain:b of:i]) { return nil; }
     BOOL isDot = many && w.totals.count > 0; Val *at = [Swept word:i]; [body addObject:[Asking word:i to:[Val make:WrapAdd of:at and:[Val count:1]]]];
     Val *below = [Asking is:at below:[Swept word:@".until"]]; MutableArray<Code *> *quick = [MutableArray array];
     // `s += us[i]` of numbers without a sign and nothing else: these only grow, so it is enough to ask at the end
@@ -1102,6 +1121,43 @@
     if (e.kind == LitVal) { return e.bits < 256; }
     if (e.kind == VarVal) { return [names containsObject:e.name]; }
     return e.kind == BinVal && e.op == BitAnd && ([Sweeping isTiny:e.parts[0] names:names] || [Sweeping isTiny:e.parts[1] names:names]);
+}
++ (PlaceBy)step:(Val *)at of:(String *)i in:(String *)x
+{
+    PlaceBy s = {.array = x, .by = 0, .isKnown = NO}; if ([Swept is:at word:i]) { s.isKnown = YES; return s; }
+    if (at.kind != BinVal || at.type != UInt64Number || ![Swept is:at.parts[0] word:i] || at.parts[1].kind != LitVal || at.parts[1].bits > 64) { return s; }
+    if (at.op == Add || at.op == WrapAdd) { s.isKnown = YES; s.by = (Int64)at.parts[1].bits; }
+    if (at.op == Sub || at.op == WrapSub) { s.isKnown = YES; s.by = -(Int64)at.parts[1].bits; }
+    return s;
+}
++ (void)steps:(Val *)e of:(String *)i read:(MutableArray<PlaceBy> *)read
+{
+    if (e.kind == LoadVal) { PlaceBy s = [Sweeping step:e.parts[0] of:i in:e.name]; if (s.isKnown) { [read addObject:s]; } }
+    for (Val *a in e.parts) { [Sweeping steps:a of:i read:read]; }
+}
++ (void)steps:(Array<Code *> *)b of:(String *)i read:(MutableArray<PlaceBy> *)read written:(MutableArray<PlaceBy> *)written
+{
+    for (Code *c in b) {
+        for (Val *v in c.values) { [Sweeping steps:v of:i read:read]; }
+        if (c.kind == StoreCode) { PlaceBy s = [Sweeping step:c.values[0] of:i in:c.name]; if (s.isKnown) { [written addObject:s]; } }
+        if (c.kind == IfCode) { [Sweeping steps:c.body of:i read:read written:written]; [Sweeping steps:c.otherwise of:i read:read written:written]; }
+    }
+}
++ (BOOL)hasChain:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == IfCode) { if ([Sweeping hasChain:c.body] || [Sweeping hasChain:c.otherwise]) { return YES; } }
+        if (c.kind != WhileCode) { continue; }
+        Val *v = c.values[0]; if (v.kind == CmpVal) { if (v.parts[0].kind == VarVal && [Sweeping isChain:c.body of:v.parts[0].name]) { return YES; } }
+        if ([Sweeping hasChain:c.body]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isChain:(Array<Code *> *)b of:(String *)i
+{
+    MutableArray<PlaceBy> *read = [MutableArray array], *written = [MutableArray array]; [Sweeping steps:b of:i read:read written:written];
+    for (PlaceBy w in written) { for (PlaceBy r in read) { if ([w.array isEqualToString:r.array] && w.by > r.by && w.by - r.by < 16) { return YES; } } }
+    return NO;
 }
 + (BOOL)addsBytes:(Sweep *)w in:(Array<Code *> *)body
 {
