@@ -6,12 +6,15 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4]}}
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-26.04, ubuntu-26.04-arm], turn: [1, 2, 3, 4]}}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    env: {GH_TOKEN: '${{ github.token }}'}
     steps:
-      - uses: actions/checkout@v4
       - run: |
-          cd eq; echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; sed -i '/^target triple/d; /^target datalayout/d' or.ll or2.ll
-          for v in or or2; do for o in "" "-mcpu=native -Xclang -target-feature -Xclang +use-fixed-over-scalable-if-equal-cost"; do n=$v; [ -n "$o" ] && n=$v-own; clang -O3 $o -w -Wno-override-module -c $v.ll -o w.o; clang -O3 -fno-builtin-memcmp -w o.c w.o -o m-$n -lm; done; done
-          for k in 1 2 3; do for n in or or2 or-own or2-own; do ./m-$n | sed "s/^row/row $n/"; done; done
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          k=x86_64; [ $(uname -m) = aarch64 ] && k=arm64; mkdir -p rel && gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -p SHA256SUMS -D rel; (cd rel; sha256sum -c --ignore-missing --quiet SHA256SUMS; tar -xJf wyvec-linux-$k.tar.xz); W=$(realpath "$(find rel -type f -name wyvec | head -1)")
+          git clone -q --filter=blob:none https://github.com/wyve-lang/wyve src; cd src
+          for b in develop long-same; do git checkout -qf origin/$b; WYVE_SOURCES= "$W" run selfhost/scripts/build.wyv --release -- "$W" "$PWD/../$b" > log 2>&1 || { tail -20 log; exit 1; }; done
+          git checkout -qf origin/long-same
+          for r in 1 2 3; do for b in develop long-same; do WYVEC="$PWD/../$b" ../$b run bench/race/speed.wyv -- --report > out.txt 2>&1; echo "row exit $b $?"; sed "s/^/row $b /" out.txt; done; done
