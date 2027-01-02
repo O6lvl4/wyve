@@ -7,12 +7,11 @@ permissions:
   actions: read
 jobs:
   logs:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8], on: [ubuntu-26.04-arm, ubuntu-26.04]}}
+    strategy: {fail-fast: false, matrix: {turn: [1], on: [ubuntu-26.04]}}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"; clang --version | head -1
-          if [ $(uname -m) = aarch64 ]; then cs="neoverse-n2"; k=arm; f=-mcpu; else cs="x86-64-v3 x86-64-v4"; k=x86; f=-march; grep -q avx512f /proc/cpuinfo || cs=x86-64-v3; fi
-          for c in $cs; do for v in a b; do clang -O3 $f=$c -Wno-override-module -c $k-$c-$v.ll -o $v.o; done; clang -O3 $f=native -ffp-contract=off m.c a.o b.o -o m -lm; for i in 1 2; do echo "for $c"; ./m; done; done
+          clang --version | head -1; clang -O3 -march=x86-64-v3 -Wno-override-module -S x86-x86-64-v3-a.ll -o a.s; echo "row asm"; awk '/^LA_all_1pow_and_count_:/{p=1} p{print} /Lfunc_end/{if(p)exit}' a.s | grep -v '^[[:space:]]*[.]' ; echo "row asm2"; awk '/^Wyve.*plainPow.*:/{p=1} p{print} /Lfunc_end/{if(p)exit}' a.s | grep -v '^[[:space:]]*[.]'
