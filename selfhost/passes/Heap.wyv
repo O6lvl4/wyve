@@ -321,6 +321,8 @@
 @property (strong) MutableArray<Element *> *elements;
 /// The structs that are properties, and those in them: of which type, their way, and which struct
 @property (strong) MutableArray<Four> *structs;
+/// The properties with a getter or a setter of the program, as `Node key`
+@property (strong) MutableArray<String *> *accessed;
 /// Only what is a property itself can have `Data` in it, and no element of an array yet
 @property BOOL takesBytes;
 @property (strong) MutableArray<Wanting> *wanted;
@@ -392,6 +394,11 @@
 - (void)settle:(Method *)m of:(String *)name;
 // ways
 - (Seat *)seat:(String *)f of:(String *)t;
+- (String *)bare:(String *)x;
+/// Getters and setters that the program has for a property itself
+- (void)ownAccessors;
+- (BOOL)accessorsOf:(Field)f in:(Named *)c;
++ (BOOL)names:(String *)x in:(Array<Stmt *> *)body;
 - (Expr *)ofText:(Expr *)from seat:(Seat *)p selector:(String *)selector with:(Array<Expr *> *)all;
 - (FoundSeat *)property:(String *)path line:(UInteger)line;
 - (FoundSeat *)text:(String *)to line:(UInteger)line;
@@ -876,6 +883,59 @@
     if (![shape hasPrefix:@"{"] || e.pieces.count == 0) { return nil; }
     e.shape = shape; return e;
 }
+/// Is `x` or something in it read or set there?
++ (BOOL)names:(String *)x in:(Array<Stmt *> *)body
+{
+    if ([Bodies any:body from:0 is:^BOOL(Expr *e) { return e.kind == BlockExpr ? [Bodies block:e says:x] : [[Walk head:e.name] isEqualToString:x]; }]) { return YES; }
+    return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return [[Walk head:s.name] isEqualToString:x]; }];
+}
+- (BOOL)accessorsOf:(Field)f in:(Named *)c
+{
+    Flat *p = self.program; String *set = [Ways setterOf:f.name]; Method *getter = nil; Method *setter = nil; Named *to = nil; BOOL isLocked = NO; BOOL isOpen = NO; BOOL isUsed = NO; String *mine = [@"_" stringByAppendingString:f.name];
+    for (Named *n in p.implementations) {
+        if (![n.name isEqualToString:c.name]) { continue; }
+        if (!to) { to = n; }
+        for (Method *m in n.methods) { if (m.sig.isMethod && m.sig.params.count == 0 && [m.sig.selector isEqualToString:f.name]) { getter = m; } if (m.sig.isMethod && [m.sig.selector isEqualToString:set]) { setter = m; } }
+    }
+    if (!getter && !setter) { return NO; }
+    for (Four r in p.readonly) { if ([r.b isEqualToString:f.name]) { if ([r.a isEqualToString:c.name]) { isLocked = YES; } if ([r.a isEqualToString:[c.name stringByAppendingString:@" own"]]) { isOpen = YES; } } }
+    UInteger line = getter ? getter.sig.line : setter.sig.line; Sig *s = [Sig named:f.name line:line]; s.isMethod = YES; Gives g = (Gives){.kind = NumberGiven, .number = f.number, .how = @"", .name = @""};
+    if ([f.of isEqualToString:@"text"]) { g.kind = StringGiven; g.number = NoNumber; }
+    else if ([f.of hasPrefix:@"strong "] || [f.of hasPrefix:@"weak "]) {
+        String *t = [f.of substringFromIndex:[f.of hasPrefix:@"weak "] ? 5 : 7]; g.kind = StructGiven; g.number = NoNumber; g.name = [@"* " stringByAppendingString:t];
+        if ([Rows hasValues:t] || [Rows isKeyed:t]) { [self unsupported:[String stringWithFormat:@"a getter or a setter of your own for `%@`, as a method would return a copy of such an array or dictionary,", f.name] line:line]; return YES; }
+    }
+    else if (f.of.length > 0) { g.kind = StructGiven; g.number = NoNumber; g.name = f.of; }
+    [s give:g]; Sig *sets = [Ways setting:s]; [self.accessed addObject:[String stringWithFormat:@"%@ %@", c.name, f.name]];
+    if (getter) {
+        Gives is = [getter.sig gives];
+        if (is.kind != g.kind || is.number != g.number || ![is.name isEqualToString:g.name]) { [self wrong:[String stringWithFormat:@"the getter `%@` of `%@` returns something else than the property is", f.name, c.name] line:line]; return YES; }
+    }
+    if (setter) {
+        Param *a = setter.sig.params.count == 1 ? setter.sig.params[0] : nil; Param *b = sets.params[0]; BOOL isSame = NO;
+        if (a) { isSame = a.number == b.number && [a.typeName isEqualToString:b.typeName] && a.isPointer == b.isPointer; }
+        if (!isSame) { [self wrong:[String stringWithFormat:@"the setter `%@` of `%@` takes something else than the property is", set, c.name] line:setter.sig.line]; return YES; }
+    }
+    for (Named *n in p.implementations) { if ([n.name isEqualToString:c.name]) { for (Method *m in n.methods) { if ([Heap names:mine in:m.body]) { isUsed = YES; } } } }
+    Named *face = [p interfaceNamed:c.name];
+    // nothing is kept for one that is only worked out
+    if (getter && !setter && isLocked && !isOpen && !isUsed) { return YES; }
+    if (!getter) {
+        Method *m = [Method with:s]; [m.body addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Ways variable:mine]]]; [to.methods addObject:m]; [face.sigs addObject:[s copied]];
+    }
+    if (!setter && (!isLocked || isOpen)) {
+        Method *m = [Method with:sets]; [m.body addObject:[Stmt set:mine to:[Ways variable:sets.params[0].name] line:line]]; [to.methods addObject:m]; [face.sigs addObject:[sets copied]];
+    }
+    Field kept = f; kept.name = mine; [c.fields addObject:kept];
+    return YES;
+}
+- (void)ownAccessors
+{
+    for (Named *c in self.program.heap) {
+        Array<Field> *all = [c.fields copy]; [c.fields removeAllObjects];
+        for (Field f in all) { BOOL isDone = [self accessorsOf:f in:c]; if ([self failed]) { return; } if (!isDone) { [c.fields addObject:f]; } }
+    }
+}
 /// A struct that is a property lies in the object as its numbers and strings, each with its way for a name
 - (void)structsIn
 {
@@ -1024,6 +1084,8 @@
     [self plainSig:d in:name];
 }
 
+/// The property that `_x` is. One with a getter or a setter of the program is kept by that name, as `x` is what calls them
+- (String *)bare:(String *)x { return [self seat:x of:self.of] ? x : [x substringFromIndex:1]; }
 - (Seat *)seat:(String *)f of:(String *)t { Kind *k = [self kind:t]; return k ? [k seat:f] : nil; }
 /// What is asked of a string of an object, without a copy where that can be: `[n.name isEqualToString:s]`, or `n.name.length`
 - (Expr *)ofText:(Expr *)from seat:(Seat *)p selector:(String *)selector with:(Array<Expr *> *)all
@@ -1071,10 +1133,10 @@
         from = [Ways variable:[head isEqualToString:@"self"] ? @"self$" : head]; rest = [rest substringFromIndex:1];
     } else {
         if (self.of.length == 0 || ![path hasPrefix:@"_"]) { return nil; }
-        Seat *own = [self seat:[head substringFromIndex:1] of:self.of];
+        String *bare = [self bare:head]; Seat *own = [self seat:bare of:self.of];
         if (!own) { return nil; }
         if (own.by.length > 0) { return nil; }
-        from = [Ways variable:@"self$"]; ty = self.of; rest = [path substringFromIndex:1];
+        from = [Ways variable:@"self$"]; ty = self.of; rest = [bare stringByAppendingString:[path substringFromIndex:head.length]];
     }
     Array<String *> *fields = [rest componentsSeparatedByString:@"."];
     UInteger i = 0;
@@ -2182,7 +2244,7 @@
 {
     BOOL isFirst = YES;
     for (String *f in [way componentsSeparatedByString:@"."]) {
-        String *x = isFirst ? ([f hasPrefix:@"_"] ? [f substringFromIndex:1] : @"") : f; isFirst = NO;
+        String *x = isFirst ? ([f hasPrefix:@"_"] ? [self bare:f] : @"") : f; isFirst = NO;
         if (x.length == 0) { continue; }
         for (Kind *k in self.kinds) { Seat *a = [k seat:x]; if (a) { if ([Rows hasValues:a.type]) { return YES; } } }
     }
@@ -2375,6 +2437,9 @@
     Seat *p = to.seat; Expr *new = e;
     if (!own) {
         for (Four r in self.program.readonly) {
+            // `readonly` for others, and `readwrite` in `@interface Node ()`
+            BOOL isOpen = NO; if ([self.of isEqualToString:to.type]) { for (Four o in self.program.readonly) { if ([o.b isEqualToString:p.name] && [o.a hasSuffix:@" own"] && [o.a isEqualToString:[to.type stringByAppendingString:@" own"]]) { isOpen = YES; } } }
+            if (isOpen) { break; }
             if ([r.a isEqualToString:to.type] && [r.b isEqualToString:p.name]) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: only its own methods can set it, as `_%@`", p.name, to.type, p.name] line:line]; return e; }
         }
     }
@@ -2436,7 +2501,7 @@
 {
     if (self.of.length == 0) { return NO; }
     if ([x isEqualToString:@"self"]) { return YES; }
-    return [x hasPrefix:@"_"] && [self seat:[x substringFromIndex:1] of:self.of];
+    return [x hasPrefix:@"_"] && [self seat:[self bare:x] of:self.of];
 }
 /// A block, of which `gives` says what it returns, if that is an object
 - (Expr *)block:(Expr *)e gives:(String *)gives line:(UInteger)line
@@ -2984,7 +3049,7 @@
         t = w.type;
     } else {
         String *head = names[0];
-        if (![self knows:head] && self.of.length > 0 && [head hasPrefix:@"_"]) { names[0] = [head substringFromIndex:1]; [names insertObject:@"self" atIndex:0]; head = @"self"; }
+        if (![self knows:head] && self.of.length > 0 && [head hasPrefix:@"_"]) { names[0] = [self bare:head]; [names insertObject:@"self" atIndex:0]; head = @"self"; }
         t = [self typeOf:head]; now = [Ways variable:head]; n = 1;
         // the object in a result
         if (t.length == 0 && names.count > 1) { if ([names[1] isEqualToString:@"value"]) { t = [self objectIn:head]; now = [Ways variable:[head stringByAppendingString:@".value"]]; n = 2; } }
@@ -3522,6 +3587,7 @@
         for (Sig *s in all) {
             if (s.params.count > 0) { continue; }
             Seat *seat = [Heap seatOf:s];
+            if (!seat && s.gift == StructGiven && [self.accessed containsObject:[String stringWithFormat:@"%@ %@", k.name, s.selector]]) { if ([p structNamed:s.of]) { seat = [Seat named:s.selector number:NoNumber at:0]; seat.whole = s.of; } }
             if (!seat || [k seat:s.selector]) { continue; }
             String *set = [Ways setterOf:s.selector]; BOOL can = NO;
             for (Sig *o in all) { if ([o.selector isEqualToString:set]) { can = YES; } }
@@ -4074,6 +4140,8 @@
     [self addAnyOnes];
     if ([self failed]) { return; }
     [self keepersFirst];
+    [self ownAccessors];
+    if ([self failed]) { return; }
     [self structsIn];
     if ([self failed]) { return; }
     for (Named *c in p.heap) { Kind *k = [Kind of:c]; [self wholesOf:k]; [self.kinds addObject:k]; }
@@ -4213,12 +4281,12 @@
 {
     Flat *p = self.program;
     MutableArray<Four> *open = [MutableArray array];
-    for (Four r in p.readonly) { if (![self kind:r.a]) { [open addObject:r]; } }
+    for (Four r in p.readonly) { if (![self kind:[r.a hasSuffix:@" own"] ? [r.a substringToIndex:r.a.length - 4] : r.a]) { [open addObject:r]; } }
     [p.readonly removeAllObjects]; [p.readonly addObjectsFromArray:open];
 }
 + (void)run:(Flat *)p
 {
-    Heap *h = [[Heap alloc] init]; h.program = p; h.turns = @""; h.kinds = [MutableArray array]; h.sigs = [MutableArray array]; h.drains = [Drains none]; h.elements = [MutableArray array]; h.structs = [MutableArray array]; h.wanted = [MutableArray array]; h.env = [MutableArray array]; h.of = @"";
+    Heap *h = [[Heap alloc] init]; h.program = p; h.turns = @""; h.kinds = [MutableArray array]; h.sigs = [MutableArray array]; h.drains = [Drains none]; h.elements = [MutableArray array]; h.structs = [MutableArray array]; h.accessed = [MutableArray array]; h.wanted = [MutableArray array]; h.env = [MutableArray array]; h.of = @"";
     [h work];
 }
 @end

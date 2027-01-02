@@ -86,17 +86,6 @@ int main(void) { Node *n = [[Node alloc] init]; Leaf *l = [[Leaf alloc] init]; i
 -- gives
 error: only two objects of the same type can be the same one
   --> @/a.wyv:12
-== check 3 a.wyv
-@property (readonly) int total;
-@property (strong) Node *left;
-@end
-@implementation Node
-- (int)total { return 3; }
-@end
-int main(void) { return 0; }
--- gives
-unsupported: a method `total` for the property `total` of an `Object`
-  --> @/a.wyv:11
 == run stops a.wyv
 @property (readonly) int total;
 @property (strong) Node *left;

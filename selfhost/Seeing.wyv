@@ -148,7 +148,7 @@
     BOOL isFirst = YES;
     for (String *f in [x componentsSeparatedByString:@"."]) {
         if (!isFirst && [self isStrongName:f]) { return YES; }
-        if (isFirst && [f hasPrefix:@"_"]) { if ([self isStrongName:[f substringFromIndex:1]]) { return YES; } }
+        if (isFirst && [f hasPrefix:@"_"]) { if ([self isStrongName:[f substringFromIndex:1]] || [self isStrongName:f]) { return YES; } }
         isFirst = NO;
     }
     return NO;
@@ -209,7 +209,11 @@
         if (!isFirst) { t = [self step:f of:t]; continue; }
         isFirst = NO; BOOL isThere = NO;
         if ([f hasPrefix:@"_"]) { for (Sees s in self.env) { if ([s.name isEqualToString:f]) { isThere = YES; } } }
-        if ([f hasPrefix:@"_"] && !isThere) { t = [self step:[f substringFromIndex:1] of:[self typeOf:@"self"]]; } else { t = [self typeOf:f]; }
+        if ([f hasPrefix:@"_"] && !isThere) {
+            // one with a getter or a setter of the program is kept by this name
+            String *mine = [self typeOf:@"self"]; Kind *k = self.kinds[mine]; BOOL isKept = NO; if (k) { isKept = [k seat:f] != nil; }
+            t = [self step:isKept ? f : [f substringFromIndex:1] of:mine];
+        } else { t = [self typeOf:f]; }
     }
     return t;
 }

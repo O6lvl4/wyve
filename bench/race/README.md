@@ -18,7 +18,9 @@ rounding gives other results, and Wyve does it only where it is asked for. The c
 `mixed` have no pattern that the processor could learn, as in sorting; the others repeat. Those that
 repeat are marked `~`: they are there to read, and nothing is lost by them. What was won there was
 often lost where nothing repeats, and that is how programs are. The numbers in `sum a 1 MB list` have six digits each: Wyve takes a seventh of C's
-time there, and three quarters of it with 1 to 6 digits, in `sum a 1 MB list, mixed`.
+time there, and three quarters of it with 1 to 6 digits, in `sum a 1 MB list, mixed`. In short lists that are
+`mostly alike` nine numbers of ten have five digits. On x86 a way without jumps wins where each length is
+random and takes up to three times as long as C there, so short lists go with jumps. With `int`, in `largest of`, they do not yet.
 
 `all the same` compares strings to their very end, where the others mostly differ early. With 1000 bytes for each, how
 often a loop goes round may suit one way by luck, up to 5% on some machines; so there are lengths in no order as well.

@@ -1,0 +1,472 @@
+// A block that is kept is an object. `@property (copy) void (^done)(int bytes);` is an `id<…>` of a protocol with one method, and what is written for it,
+// `^(int bytes) { … }`, is a type of object that keeps this protocol. What it uses are its properties: numbers, strings and structs as copies, and objects
+// `strong`. `self.done(3)` is a message to it.
+//
+// A parameter or a variable that goes to such a property is one, too. All other blocks stay what they are, and are compiled into what calls them.
+//
+// `__weak Node *w = self;` is an object with one property, which is `weak`, and `w` is that property. So a kept block that uses `w` has nothing of it.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Names.wyv"
+#import "../Parser.wyv"
+#import "../Declarations.wyv"
+#import "../Scope.wyv"
+#import "../Walk.wyv"
+#import "../Ways.wyv"
+#import "../Blocks.wyv"
+
+@interface Callbacks : Object
+@property (strong) Flat *program;
+/// The names that are there now, and what each is: `int`, `Ball`, `* Node`, `^void|int`, or `?` for what no kept block can have
+@property (strong) Scope *names;
+/// Whose method is gone through, and which
+@property (copy) String *owner;
+@property (copy) String *method;
+/// The arguments and variables that are kept: `when:#0`, and `Download when: done`
+@property (strong) MutableArray<NamePair> *slots;
+@property (strong) MutableSet<String *> *marks;
+@property BOOL isMore;
+/// Is it only looked for what is kept?
+@property BOOL looks;
+/// What is added to the program, and what the blocks in it do, one after the other
+@property (strong) MutableArray<String *> *text;
+@property (strong) MutableArray<Named *> *bodies;
+@property (strong) MutableSet<String *> *made;
+/// The types of blocks that are kept: `^void|int`
+@property (strong) MutableArray<String *> *types;
+@property UInteger count;
++ (void)run:(Flat *)p;
++ (BOOL)isNeeded:(Flat *)p;
++ (BOOL)isWeak:(Array<Stmt *> *)body;
+- (void)open:(Array<Stmt *> *)body;
+- (void)openIn:(Expr *)e;
+- (BOOL)isObject:(String *)t;
+- (String *)field:(String *)f of:(String *)type;
+- (String *)typeOf:(String *)path;
+- (String *)described:(Type)t;
++ (String *)written:(String *)t;
++ (String *)protocol:(String *)block;
++ (String *)selector:(UInteger)count;
++ (BOOL)sets:(String *)x isObject:(BOOL)isObject in:(Array<Stmt *> *)body;
+- (String *)blockOf:(String *)type;
+- (String *)inBlock:(String *)x but:(Array<String *> *)inside;
+- (String *)keeping:(String *)block;
+- (void)mark:(String *)x type:(String *)t;
+/// Which type of block the argument `i` of these methods is kept as, or nothing
+- (String *)slot:(String *)selector at:(UInteger)i;
+- (Expr *)value:(Expr *)e of:(String *)block line:(UInteger)line;
+- (Expr *)literal:(Expr *)e of:(String *)block line:(UInteger)line;
+- (void)expression:(Expr *)e line:(UInteger)line;
+- (void)statements:(MutableArray<Stmt *> *)body;
+- (void)weakly:(Stmt *)s in:(MutableArray<Stmt *> *)body at:(UInteger)k;
+- (void)method:(Method *)m of:(String *)type;
+- (void)all;
+- (void)sig:(Sig *)s;
+- (void)idle;
+- (void)add;
+@end
+@implementation Callbacks
+- (instancetype)init
+{
+    self.owner = @""; self.method = @""; self.names = [[Scope alloc] init]; self.slots = [MutableArray array]; self.marks = [MutableSet set]; self.text = [MutableArray array];
+    self.bodies = [MutableArray array]; self.made = [MutableSet set]; self.types = [MutableArray array];
+    return self;
+}
++ (BOOL)isWeak:(Array<Stmt *> *)body
+{
+    return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return s.kind == PointerStmt && ([s.type hasPrefix:@"weak "] || [s.type hasPrefix:@"#typeof "]); }]
+        || [Bodies any:body from:0 is:^BOOL(Expr *e) {
+            if (e.kind == BlockExpr) { for (Token t in e.body) { if (t.kind == WordToken && ([t.text isEqualToString:@"__weak"] || [t.text hasPrefix:@"__typeof"] || [t.text isEqualToString:@"typeof"])) { return YES; } } }
+            return NO;
+        }];
+}
++ (BOOL)isNeeded:(Flat *)p
+{
+    for (Named *c in p.heap) { for (Field f in c.fields) { if ([f.of hasPrefix:@"block "]) { return YES; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if ([Callbacks isWeak:m.body]) { return YES; } } }
+    return NO;
+}
+
+// Blocks with their statements in place of the tokens
+
+- (void)openIn:(Expr *)e
+{
+    for (Expr *q in e.parts) { [self openIn:q]; }
+    if (e.kind != BlockExpr) { return; }
+    Stmt *all = [Blocks read:e];
+    if (all.name.length > 0) { [self.program wrong:all.name line:all.line]; return; }
+    Expr *new = [Blocks made:e.params body:all.body line:e.line]; e.said = new.said; e.body = new.body;
+    [self open:e.said[0].body];
+}
+- (void)open:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) { for (Expr *e in s.exprs) { [self openIn:e]; } [self open:s.body]; [self open:s.other]; }
+}
+
+// Types
+
+- (BOOL)isObject:(String *)t
+{
+    if ([t hasPrefix:@"any$"]) { return YES; }
+    for (Named *c in self.program.heap) { if ([c.name isEqualToString:t]) { return YES; } }
+    return NO;
+}
+- (String *)field:(String *)f of:(String *)type
+{
+    String *of = [type hasPrefix:@"* "] ? [type substringFromIndex:2] : type;
+    for (Named *c in self.program.heap) {
+        if (![c.name isEqualToString:of]) { continue; }
+        for (Field x in c.fields) {
+            if (![x.name isEqualToString:f]) { continue; }
+            if ([x.of hasPrefix:@"block "]) { return [x.of substringFromIndex:6]; }
+            if ([x.of isEqualToString:@"text"]) { return @"Wyve$String"; }
+            String *t = [x.of hasPrefix:@"strong "] ? [x.of substringFromIndex:7] : [x.of hasPrefix:@"weak "] ? [x.of substringFromIndex:5] : @"";
+            if (t.length > 0) { return [self isObject:t] ? [@"* " stringByAppendingString:t] : @"?"; }
+            return x.of.length > 0 ? x.of : [Numbers nameOf:x.number];
+        }
+    }
+    return @"";
+}
+- (String *)typeOf:(String *)path
+{
+    Array<String *> *parts = [path componentsSeparatedByString:@"."]; String *type = [self.names held:parts[0]];
+    if (type.length == 0 && [parts[0] hasPrefix:@"_"]) { type = [self field:[parts[0] substringFromIndex:1] of:self.owner]; }
+    for (UInteger i = 1; i < parts.count; i++) { type = [self field:parts[i] of:type]; }
+    return type;
+}
+- (String *)described:(Type)t
+{
+    if (t.name.length == 0) { return t.isPointer ? @"?" : [Numbers nameOf:t.number]; }
+    if ([t.name hasPrefix:@"^"]) { return t.name; }
+    if (t.isPointer) { return [self isObject:t.name] ? [@"* " stringByAppendingString:t.name] : @"?"; }
+    return [t.name containsString:@" "] ? @"?" : t.name;
+}
+/// As the parser reads it
++ (String *)written:(String *)t { return [t hasPrefix:@"* "] ? [[t substringFromIndex:2] stringByAppendingString:@" *"] : [t stringByAppendingString:@" "]; }
+/// `^void|int` is `block$void$int`, and `^void|* Node` is `block$void$to$Node`.
++ (String *)protocol:(String *)block
+{
+    return [@"block$" stringByAppendingString:[[[block substringFromIndex:1] stringByReplacingOccurrencesOfString:@"* " withString:@"to$"] stringByReplacingOccurrencesOfString:@"|" withString:@"$"]];
+}
+/// The type of an object that keeps it, and its protocol is there from now on
+- (String *)keeping:(String *)block
+{
+    String *name = [Callbacks protocol:block];
+    if ([self.made containsObject:name]) { return [@"any$" stringByAppendingString:name]; }
+    [self.made addObject:name]; [self.types addObject:block]; [self.program.anys addObject:(Four){.a = name}];
+    Array<String *> *all = [[block substringFromIndex:1] componentsSeparatedByString:@"|"];
+    MutableString *s = [MutableString string]; [s appendFormat:@"@protocol %@\n- (%@)call", name, [Callbacks written:all[0]]];
+    for (UInteger i = 1; i < all.count; i++) { if (i > 1) { [s appendFormat:@" and%lu", i]; } [s appendFormat:@":(%@)a%lu", [Callbacks written:all[i]], i]; }
+    [s appendString:@";\n@end\n"]; [self.text addObject:[s copy]];
+    return [@"any$" stringByAppendingString:name];
+}
++ (String *)selector:(UInteger)count
+{
+    MutableString *s = [MutableString string]; [s appendString:@"call"];
+    for (UInteger i = 1; i <= count; i++) { if (i > 1) { [s appendFormat:@"and%lu", i]; } [s appendString:@":"]; }
+    return [s copy];
+}
+
+// Which parameters and variables are kept
+
+- (void)mark:(String *)x type:(String *)t
+{
+    if (![t hasPrefix:@"^"]) { return; }
+    String *name = [String stringWithFormat:@"%@ %@ %@", self.owner, self.method, x];
+    if ([self.marks containsObject:name]) { return; }
+    [self.marks addObject:name]; self.isMore = YES;
+}
+- (String *)slot:(String *)selector at:(UInteger)i
+{
+    String *key = [String stringWithFormat:@"%@#%lu", selector, i];
+    for (NamePair s in self.slots) { if ([s.first isEqualToString:key]) { return s.second; } }
+    return @"";
+}
+/// What goes to something that is kept
+- (Expr *)value:(Expr *)e of:(String *)block line:(UInteger)line
+{
+    if (e.kind == BlockExpr) { return [self literal:e of:block line:line]; }
+    if (e.kind == CondExpr) {
+        [self expression:e.parts[0] line:line];
+        for (UInteger i = 1; i < e.parts.count; i++) { Expr *made = [self value:e.parts[i] of:block line:line]; e.parts[i] = made; }
+        return e;
+    }
+    if (e.kind == VarExpr) {
+        String *t = [self typeOf:e.name];
+        if ([t hasPrefix:@"^"] && ![t isEqualToString:block]) { [self.program wrong:[String stringWithFormat:@"the block `%@` is of another type than what it goes to", e.name] line:line]; return e; }
+        if (self.looks && ![e.name containsString:@"."]) { [self mark:e.name type:t]; }
+        return e;
+    }
+    [self expression:e line:line];
+    return e;
+}
+- (Expr *)literal:(Expr *)e of:(String *)block line:(UInteger)line
+{
+    Array<String *> *all = [[block substringFromIndex:1] componentsSeparatedByString:@"|"]; Flat *p = self.program; MutableArray<Stmt *> *body = e.said[0].body;
+    if (e.params.count + 1 != all.count) { [p wrong:[String stringWithFormat:@"this block gets %lu values, and what it goes to is called with %lu", e.params.count, all.count - 1] line:line]; return e; }
+    for (UInteger i = 0; i < e.params.count; i++) {
+        if (![e.params[i].type isEqualToString:all[i + 1]]) { [p wrong:[String stringWithFormat:@"`%@` is of another type than what this block is called with", e.params[i].name] line:line]; return e; }
+    }
+    // what it has from outside
+    MutableArray<String *> *used = [MutableArray array]; MutableArray<String *> *inside = [MutableArray array]; MutableArray<String *> *taken = [MutableArray array]; BOOL hasSelf = NO;
+    [Bodies usesAll:body into:used]; [Walk declares:body into:inside];
+    for (BlockParam q in e.params) { [inside addObject:q.name]; }
+    for (String *u in used) {
+        String *x = [Walk head:u];
+        if ([inside containsObject:x] || [taken containsObject:x]) { continue; }
+        if ([x isEqualToString:@"self"] || ([x hasPrefix:@"_"] && ![self.names knows:x] && [self field:[x substringFromIndex:1] of:self.owner].length > 0)) { hasSelf = YES; continue; }
+        String *t = [self.names held:x]; if (t.length == 0) { continue; }
+        if (self.looks) { [self mark:x type:t]; }
+        else if ([t isEqualToString:@"?"]) { [p unsupported:[String stringWithFormat:@"`%@` in a block that is kept: it can have numbers, strings, structs and objects. An array or a dictionary goes into an object, and so does what the block is to change. This", x] line:line]; return e; }
+        [taken addObject:x];
+    }
+    UInteger count = self.names.count;
+    for (BlockParam q in e.params) { [self.names add:q.name as:q.type]; }
+    // a variable that is a copy does not change outside, so it does not change here either
+    if (!self.looks) { for (String *x in taken) { String *t = [self.names held:x]; if ([Callbacks sets:x isObject:[t hasPrefix:@"* "] in:body]) { [p wrong:[String stringWithFormat:@"`%@` is a copy in a block that is kept, so it cannot change there: put it into an object", x] line:line]; return e; } } }
+    [self statements:body];
+    [self.names forget:count];
+    if (self.looks || p.mistakes.count > 0) { return e; }
+    String *protocol = [Callbacks protocol:block]; [self keeping:block]; self.count += 1;
+    String *name = [String stringWithFormat:@"%@$block$%lu", self.owner, self.count]; MutableString *s = [MutableString string]; Expr *made = [Expr call:name selector:@""]; made.line = line;
+    MutableString *fields = [MutableString string]; MutableString *takes = [MutableString string]; MutableString *gives = [MutableString string]; MutableString *has = [MutableString string]; MutableString *selector = [MutableString string];
+    [selector appendString:@"made"]; [takes appendString:@"made"];
+    if (hasSelf) { [taken addObject:@"self"]; }
+    UInteger k = 0;
+    for (String *x in taken) {
+        BOOL isSelf = [x isEqualToString:@"self"]; String *y = isSelf ? @"me$" : x; String *t = isSelf ? [@"* " stringByAppendingString:self.owner] : [self.names held:x]; String *w = [Callbacks written:t];
+        [fields appendFormat:@"@property %@%@%@;\n", [t hasPrefix:@"* "] ? @"(strong) " : @"", w, y];
+        if (k > 0) { [takes appendFormat:@" v%lu", k]; [selector appendFormat:@"v%lu", k]; }
+        [takes appendFormat:@":(%@)v$%lu", w, k]; [selector appendString:@":"]; [gives appendFormat:@" it$.%@ = v$%lu;", y, k]; [has appendFormat:@" %@%@ = self.%@;", w, y, y];
+        [made.parts addObject:[Ways variable:x]]; k += 1;
+    }
+    made.selector = [selector copy];
+    [s appendFormat:@"@interface %@ : Wyve$Object\n%@+ (%@ *)%@;\n- (%@)call", name, fields, name, takes, [Callbacks written:all[0]]];
+    MutableString *call = [MutableString string];
+    for (UInteger i = 0; i < e.params.count; i++) { if (i > 0) { [call appendFormat:@" and%lu", i + 1]; } [call appendFormat:@":(%@)%@", [Callbacks written:e.params[i].type], e.params[i].name]; }
+    [s appendFormat:@"%@;\n@end\n@implementation %@\n+ (%@ *)%@ { %@ *it$ = [%@ new];%@ return it$; }\n- (%@)call%@ {%@ }\n@end\n", call, name, name, takes, name, name, gives, [Callbacks written:all[0]], call, has];
+    [self.text addObject:[s copy]];
+    // what `self` is there is the block
+    Named *does = [Named called:name line:line]; Callbacks *mine = self;
+    [Bodies rename:body from:0 by:^String *(String *x) { return [mine inBlock:x but:inside]; } loops:NO out:does.body];
+    [self.bodies addObject:does];
+    [p.keeps addObject:(Four){.a = name, .b = protocol, .line = line}];
+    return made;
+}
+- (String *)inBlock:(String *)x but:(Array<String *> *)inside
+{
+    String *head = [Walk head:x];
+    if ([head isEqualToString:@"self"]) { return [@"me$" stringByAppendingString:[x substringFromIndex:4]]; }
+    if (![head hasPrefix:@"_"] || [inside containsObject:head] || [self.names knows:head]) { return x; }
+    String *f = [head substringFromIndex:1];
+    if ([self field:f of:self.owner].length == 0) { return x; }
+    // `_x` is the property itself where the program has a getter or a setter for it
+    BOOL isOwn = NO;
+    for (Named *n in self.program.implementations) {
+        if (![n.name isEqualToString:self.owner]) { continue; }
+        for (Method *m in n.methods) { if (m.sig.isMethod && ([m.sig.selector isEqualToString:f] || [m.sig.selector isEqualToString:[Ways setterOf:f]])) { isOwn = YES; } }
+    }
+    return [String stringWithFormat:@"me$.%@", isOwn ? x : [x substringFromIndex:1]];
+}
+/// Is the variable `x` given something, or a part of it if it is a value?
++ (BOOL)sets:(String *)x isObject:(BOOL)isObject in:(Array<Stmt *> *)body
+{
+    for (Stmt *s in body) {
+        if (s.kind == SetStmt || s.kind == AssignStmt) { if ([s.name isEqualToString:x] || (!isObject && [[Walk head:s.name] isEqualToString:x])) { return YES; } }
+        if ([Callbacks sets:x isObject:isObject in:s.body] || [Callbacks sets:x isObject:isObject in:s.other]) { return YES; }
+    }
+    return NO;
+}
+
+// What is written
+
+- (void)expression:(Expr *)e line:(UInteger)line
+{
+    if (e.kind == BlockExpr) {
+        UInteger count = self.names.count;
+        for (BlockParam q in e.params) { [self.names add:q.name as:[q.type hasPrefix:@"* "] && ![self isObject:[q.type substringFromIndex:2]] ? @"?" : q.type]; }
+        [self statements:e.said[0].body]; [self.names forget:count];
+        return;
+    }
+    BOOL isCall = e.kind == CallExpr; BOOL isSent = e.kind == SendExpr; UInteger first = isSent ? 1 : 0;
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        String *block = @"";
+        if ((isCall || isSent) && i >= first && e.selector.length > 0) { block = [self slot:e.selector at:i - first]; }
+        if (block.length == 0) { [self expression:e.parts[i] line:line]; continue; }
+        Expr *made = [self value:e.parts[i] of:block line:line]; e.parts[i] = made;
+    }
+    if (!isCall || ![e.name hasPrefix:@"^"] || self.looks) { return; }
+    String *x = [e.name substringFromIndex:1]; String *t = [self typeOf:x];
+    BOOL isKept = [t hasPrefix:@"^"] && ([x containsString:@"."] || ![self.names knows:x]);
+    if ([t hasPrefix:@"* any$block$"]) { isKept = YES; }
+    if (isKept) { e.name = x; e.selector = [Callbacks selector:e.parts.count]; return; }
+    if ([x containsString:@"."]) { [self.program wrong:[String stringWithFormat:@"`%@` is no block, so it cannot be called", x] line:line]; }
+}
+- (void)weakly:(Stmt *)s in:(MutableArray<Stmt *> *)body at:(UInteger)k
+{
+    BOOL isWeak = [s.type hasPrefix:@"weak "]; String *t = isWeak ? [s.type substringFromIndex:5] : s.type;
+    if ([t hasPrefix:@"#typeof "]) {
+        String *of = [t substringFromIndex:8]; String *is = [self typeOf:of];
+        // `typeof(w)`, where `w` is weak itself
+        if (![is hasPrefix:@"* "]) { [self.program unsupported:[String stringWithFormat:@"`typeof(%@)`, which is no object here,", of] line:s.line]; return; }
+        t = [is substringFromIndex:2];
+    }
+    s.type = t;
+    if (!isWeak) { return; }
+    if (![self isObject:t]) { [self.program wrong:@"nothing here becomes `nil`, and nothing is counted: leave it out" line:s.line]; return; }
+    String *box = [@"weak$" stringByAppendingString:t];
+    if (![self.made containsObject:box]) {
+        [self.made addObject:box];
+        [self.text addObject:[String stringWithFormat:@"@interface %@ : Wyve$Object\n@property (weak) %@ *it;\n+ (%@ *)made:(%@ *)v$;\n@end\n@implementation %@\n+ (%@ *)made:(%@ *)v$ { %@ *it$ = [%@ new]; it$.it = v$; return it$; }\n@end\n",
+            box, t, box, t, box, box, t, box, box]];
+        Named *c = [Named called:box line:s.line]; [c.fields addObject:(Field){.name = @"it", .number = UInt64Number, .of = [@"weak " stringByAppendingString:t]}]; [self.program.heap addObject:c];
+    }
+    String *was = s.name; String *held = [s.name stringByAppendingString:@"$weak"]; String *way = [held stringByAppendingString:@".it"];
+    Expr *made = [[Expr call:box selector:@"made:"] with:s.exprs[0]]; s.exprs[0] = made; s.type = box; s.name = held;
+    MutableArray<Stmt *> *rest = [MutableArray array];
+    [Bodies rename:body from:k + 1 by:^String *(String *x) {
+        if ([x hasPrefix:@"^"]) { return x; }
+        return [[Walk head:x] isEqualToString:was] ? [way stringByAppendingString:[x substringFromIndex:was.length]] : x;
+    } loops:NO out:rest];
+    while (body.count > k + 1) { [body removeLastObject]; }
+    [body addObjectsFromArray:rest];
+    // for a `typeof(w)`
+    [self.names add:was as:[@"* " stringByAppendingString:t]];
+}
+- (void)statements:(MutableArray<Stmt *> *)body
+{
+    UInteger count = self.names.count;
+    for (UInteger k = 0; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (self.program.mistakes.count > 0) { return; }
+        if (s.kind == PointerStmt && ([s.type hasPrefix:@"weak "] || [s.type hasPrefix:@"#typeof "])) { [self weakly:s in:body at:k]; if (self.program.mistakes.count > 0) { return; } }
+        if (s.kind == SetStmt && s.exprs.count == 1 && !s.flag) {
+            String *t = [self typeOf:s.name]; BOOL isName = [self.names knows:s.name]; BOOL isKept = [t hasPrefix:@"* any$block$"];
+            if (s.exprs[0].kind == BlockExpr && t.length == 0 && !isName) { [self.program wrong:[String stringWithFormat:@"`%@` is no property that is a block, as far as is known here: give what it belongs to a variable of its type first", s.name] line:s.line]; return; }
+            if (([t hasPrefix:@"^"] && !isName) || isKept) {
+                String *block = isKept ? [self blockOf:[t substringFromIndex:6]] : t; Expr *made = [self value:s.exprs[0] of:block line:s.line]; s.exprs[0] = made;
+                continue;
+            }
+        }
+        if (s.kind == RecordStmt && [s.type hasPrefix:@"^"] && s.exprs.count == 1) {
+            String *block = s.type; Expr *e = s.exprs[0]; String *name = [String stringWithFormat:@"%@ %@ %@", self.owner, self.method, s.name];
+            BOOL fromKept = e.kind == VarExpr && ([self.marks containsObject:[String stringWithFormat:@"%@ %@ %@", self.owner, self.method, e.name]] || ([[self typeOf:e.name] hasPrefix:@"^"] && ![self.names knows:e.name]));
+            if (self.looks && fromKept) { [self mark:s.name type:block]; }
+            if (![self.marks containsObject:name]) { [self expression:e line:s.line]; [self.names add:s.name as:block]; continue; }
+            Expr *made = [self value:e of:block line:s.line]; s.exprs[0] = made;
+            if (self.looks) { [self.names add:s.name as:block]; continue; }
+            s.kind = PointerStmt; s.type = [self keeping:block];
+            [self.names add:s.name as:[@"* " stringByAppendingString:s.type]];
+            continue;
+        }
+        for (Expr *e in s.exprs) { [self expression:e line:s.line]; }
+        if (s.kind == LoopStmt) { [self.names add:s.name as:@"Wyve$UInt64"]; }
+        [self statements:s.body]; [self statements:s.other];
+        switch (s.kind) {
+            case DeclareStmt: [self.names add:s.name as:[Numbers nameOf:s.number]]; break;
+            case RecordStmt: [self.names add:s.name as:[s.type hasPrefix:@"#"] ? @"?" : s.type]; break;
+            case PointerStmt: [self.names add:s.name as:[self isObject:s.type] ? [@"* " stringByAppendingString:s.type] : @"?"]; break;
+            case RecordsStmt: case BufferStmt: [self.names add:s.name as:@"?"]; break;
+            case GrowingStmt: if (![s.type isEqualToString:@"fixed"] && ![s.type isEqualToString:@"frozen"]) { [self.names add:s.name as:@"?"]; } break;
+            default: break;
+        }
+    }
+    [self.names forget:count];
+}
+/// `any$block$void$int` is of `^void|int`
+- (String *)blockOf:(String *)type
+{
+    for (String *b in self.types) { if ([[Callbacks protocol:b] isEqualToString:type]) { return b; } }
+    return @"";
+}
+- (void)method:(Method *)m of:(String *)type
+{
+    self.owner = type; self.method = m.sig.selector; [self.names forget:0];
+    if (m.sig.isMethod) { [self.names add:@"self" as:[@"* " stringByAppendingString:type]]; }
+    for (Param *q in m.sig.params) { [self.names add:q.name as:[self described:[q type]]]; }
+    [self statements:m.body];
+    if (!self.looks) { return; }
+    for (UInteger i = 0; i < m.sig.params.count; i++) {
+        Param *q = m.sig.params[i];
+        if (![q.typeName hasPrefix:@"^"] || ![self.marks containsObject:[String stringWithFormat:@"%@ %@ %@", type, m.sig.selector, q.name]]) { continue; }
+        if (q.isLent) { [self.program wrong:[String stringWithFormat:@"`%@` is kept here, and `NS_NOESCAPE` says that it is not", q.name] line:m.sig.line]; return; }
+        String *slot = [String stringWithFormat:@"%@#%lu", m.sig.selector, i];
+        if ([self slot:m.sig.selector at:i].length == 0) { [self.slots addObject:(NamePair){.first = slot, .second = q.typeName}]; self.isMore = YES; }
+    }
+}
+- (void)all
+{
+    for (UInteger i = 0; i < self.program.implementations.count; i++) {
+        Named *n = self.program.implementations[i];
+        for (Method *m in n.methods) { if (self.program.mistakes.count > 0) { return; } [self method:m of:n.name]; }
+    }
+}
+/// The parameters that are kept are objects, and so they are in every method of this selector, as it is not always known which one is called.
+- (void)sig:(Sig *)s
+{
+    for (UInteger i = 0; i < s.params.count; i++) {
+        Param *q = s.params[i]; String *block = [self slot:s.selector at:i];
+        if (block.length == 0 || ![q.typeName isEqualToString:block]) { continue; }
+        q.typeName = [self keeping:block]; q.isPointer = YES;
+    }
+}
+/// Where no block is written for a property, there still is a type that it could be of. None of these is ever made.
+- (void)idle
+{
+    for (String *block in self.types) {
+        String *protocol = [Callbacks protocol:block]; BOOL isKept = NO;
+        for (Four k in self.program.keeps) { if ([k.b isEqualToString:protocol]) { isKept = YES; } }
+        if (isKept) { continue; }
+        Array<String *> *all = [[block substringFromIndex:1] componentsSeparatedByString:@"|"]; MutableString *head = [MutableString string]; MutableString *on = [MutableString string];
+        for (UInteger i = 1; i < all.count; i++) {
+            if (i > 1) { [head appendFormat:@" and%lu", i]; [on appendFormat:@" and%lu", i]; }
+            [head appendFormat:@":(%@)a%lu", [Callbacks written:all[i]], i]; [on appendFormat:@":a%lu", i];
+        }
+        String *gives = [Callbacks written:all[0]]; String *name = [protocol stringByAppendingString:@"$none"];
+        [self.text addObject:[String stringWithFormat:@"@interface %@ : Wyve$Object\n- (%@)call%@;\n@end\n@implementation %@\n- (%@)call%@ { %@[self call%@]; }\n@end\n",
+            name, gives, head, name, gives, head, [all[0] isEqualToString:@"void"] ? @"" : @"return ", on]];
+        [self.program.keeps addObject:(Four){.a = name, .b = protocol}];
+    }
+}
+- (void)add
+{
+    Flat *p = self.program; [self idle];
+    MutableString *all = [MutableString string]; for (String *s in self.text) { [all appendString:s]; }
+    Lexer lexer = [Lexer new]; lexer.text = [all copy]; lexer.line = 1; lexer.inside = YES;
+    if (![lexer readAll]) { [p wrong:[@"in a kept block: " stringByAppendingString:lexer.why] line:lexer.whyLine]; return; }
+    Namer n = [Namer new]; [n readOwn:lexer.tokens];
+    Parser q = [Parser new]; for (Token t in n.tokens) { [q.tokens addObject:t]; }
+    Module *m = [Module empty]; [q moduleInto:m];
+    if (q.why.length > 0) { [p wrong:[@"in a kept block: " stringByAppendingString:q.why] line:q.whyLine]; return; }
+    for (Named *does in self.bodies) {
+        for (Named *i in m.implementations) { if ([i.name isEqualToString:does.name]) { [i.methods.lastObject.body addObjectsFromArray:does.body]; } }
+    }
+    for (Named *c in m.heap) { if (![self isObject:c.name]) { [p.heap addObject:c]; } }
+    [p.protocols addObjectsFromArray:m.protocols]; [p.interfaces addObjectsFromArray:m.interfaces]; [p.implementations addObjectsFromArray:m.implementations];
+}
++ (void)run:(Flat *)p
+{
+    if (![Callbacks isNeeded:p]) { return; }
+    Callbacks *c = [[Callbacks alloc] init]; c.program = p;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [c open:m.body]; } }
+    if (p.mistakes.count > 0) { return; }
+    for (Named *h in p.heap) { for (Field f in h.fields) { if ([f.of hasPrefix:@"block "]) { [c.slots addObject:(NamePair){.first = [[Ways setterOf:f.name] stringByAppendingString:@"#0"], .second = [f.of substringFromIndex:6]}]; } } }
+    c.looks = YES; c.isMore = YES;
+    while (c.isMore && p.mistakes.count == 0) { c.isMore = NO; [c all]; }
+    if (p.mistakes.count > 0) { return; }
+    c.looks = NO;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [c sig:m.sig]; } }
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [c sig:s]; } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [c sig:s]; } }
+    for (Named *n in p.protocols) { for (Sig *s in n.sigs) { [c sig:s]; } }
+    [c all];
+    if (p.mistakes.count > 0) { return; }
+    for (Named *h in p.heap) {
+        for (UInteger i = 0; i < h.fields.count; i++) { Field f = h.fields[i]; if ([f.of hasPrefix:@"block "]) { f.of = [@"strong " stringByAppendingString:[c keeping:[f.of substringFromIndex:6]]]; h.fields[i] = f; } }
+    }
+    [c add];
+}
+@end
