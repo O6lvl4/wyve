@@ -20,6 +20,8 @@
 /// What is made in a pool and returned out of it goes there
 @property (copy) String *last;
 @property BOOL isUsed;
+/// Is this a program with objects?
+@property BOOL hasObjects;
 - (instancetype)init;
 + (void)run:(Flat *)p;
 /// Is this `String *s = …;`?
@@ -99,7 +101,8 @@
             [self put:s.exprs[0] into:s.name line:s.line out:out]; continue;
         }
         if (s.kind == ReturnStmt && self.gives && self.pools > 0 && s.exprs.count == 1) {
-            if (![self stays:s.exprs[0]]) {
+            // with objects, a string may go with the one that has it
+            if (self.hasObjects ? s.exprs[0].kind != TextExpr : ![self stays:s.exprs[0]]) {
                 self.isUsed = YES;
                 [self put:s.exprs[0] into:self.last line:s.line out:out];
                 [out addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Ways variable:self.last]]]; continue;
@@ -121,7 +124,7 @@
             // the second time only the bodies of blocks are new
             if (gives) { if (m.body[0].kind == GrowingStmt && [m.body[0].name isEqualToString:@"given$out"]) { gives = NO; } }
             if (!gives && ![Leaving any:m.body]) { continue; }
-            Leaving *l = [[Leaving alloc] init]; MutableArray<Stmt *> *made = [MutableArray array]; l.gives = gives; l.last = @"given$out"; [l statements:m.body out:made];
+            Leaving *l = [[Leaving alloc] init]; MutableArray<Stmt *> *made = [MutableArray array]; l.gives = gives; l.hasObjects = p.heap.count > 0; l.last = @"given$out"; [l statements:m.body out:made];
             m.body = [MutableArray array]; UInteger line = m.sig.line;
             if (l.isUsed) { [m.body addObject:[Stmt make:GrowingStmt type:@"$letters" name:l.last of:[Expr make:IntExpr number:16] line:line]]; }
             [m.body addObjectsFromArray:made];
