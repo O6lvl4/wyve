@@ -1188,7 +1188,7 @@ int main(void) { D *d = [D new]; d.next = [D new]; d.next.done = ^(int b) { Log(
 -- gives
 3
 0
-== run 1 a.wyv
+== run 3 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
 @interface Node : Object
@@ -1213,6 +1213,8 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; MutableArray<int> *xs = [MutableArray array]; d.done = ^(int b) { [xs addObject:b]; }; Log(@"%d", d.total); return 0; }
 -- gives
+unsupported: `xs` in a block that is kept: it can have numbers, strings, structs and objects. An array or a dictionary goes into an object, and so does what the block is to change. This
+  --> @/a.wyv:23
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
@@ -1238,6 +1240,8 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; int k = 0; d.done = ^(int b) { k += b; }; Log(@"%d", d.total); return 0; }
 -- gives
+error: `k` is a copy in a block that is kept, so it cannot change there: put it into an object
+  --> @/a.wyv:23
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
@@ -1263,6 +1267,8 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; d.done = ^{ }; Log(@"%d", d.total); return 0; }
 -- gives
+error: this block gets 0 values, and what it goes to is called with 1
+  --> @/a.wyv:23
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
@@ -1288,6 +1294,8 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; d.done = ^(float b) { }; Log(@"%d", d.total); return 0; }
 -- gives
+error: `b` is of another type than what this block is called with
+  --> @/a.wyv:23
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
@@ -1313,7 +1321,9 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; d.total(3); Log(@"%d", d.total); return 0; }
 -- gives
-== run 1 a.wyv
+error: `d.total` is no block, so it cannot be called
+  --> @/a.wyv:23
+== run stops a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
 @interface Node : Object
@@ -1338,6 +1348,8 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; d.done(3); Log(@"%d", d.total); return 0; }
 -- gives
+wyve: a property of `nil` was asked for, or a message was sent to it. Was the object made, and in `init` the arrays in it?
+wyvec: the program was stopped by one of its run-time checks
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
@@ -1363,6 +1375,8 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new]; __weak int x = 3; Log(@"%d", d.total); return 0; }
 -- gives
+error: nothing here becomes `nil`, and nothing is counted: leave it out
+  --> @/a.wyv:23
 == run 1 a.wyv
 typedef void (^Done)(int bytes);
 typedef struct { int x; int y; } Pt;
@@ -1389,3 +1403,5 @@ typedef struct { int x; int y; } Pt;
 @end
 int main(void) { D *d = [D new];  Log(@"%d", d.total); return 0; }
 -- gives
+error: a block that is only seen by `weak` would be gone at once, as nobody has it: write `copy`
+  --> @/a.wyv:20
