@@ -7,7 +7,9 @@
 //
 // Only the last is a mistake, and then this ends with 1. But a program with `-- only right` has to be right, and one with `-- only refused` refused.
 //
-//     wyvec exe tests/scripts/places.wyv -o places && ./places build/wyvec [part of a name]
+//     wyvec exe tests/scripts/places.wyv -o places && ./places build/wyvec [--inside] [part of a name]
+//
+// With `--inside` an array of structs is written `Array<Ball> *` and not `Array<Ball *> *`, and the same for dictionaries and tasks.
 
 #import "../../selfhost/scripts/Shell.wyv"
 #import "../../selfhost/scripts/Programs.wyv"
@@ -44,8 +46,8 @@
 int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments;
-    if (given.count < 2) { Log(@"usage: places wyvec [part of a name]"); return 2; }
-    String *part = given.count > 2 ? given[2] : @""; String *begins = @""; String *start = @""; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *types = [MutableArray array]; String *ends = @""; String *folder = [Shell folder]; int wrong = 0; int all = 0;
+    if (given.count < 2) { Log(@"usage: places wyvec [--inside] [part of a name]"); return 2; }
+    BOOL isInside = given.count > 2 && [given[2] isEqualToString:@"--inside"]; UInteger at = isInside ? 3 : 2; String *part = given.count > at ? given[at] : @""; String *begins = @""; String *start = @""; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *types = [MutableArray array]; String *ends = @""; String *folder = [Shell folder]; int wrong = 0; int all = 0;
     Array<String *> *parts = [[Programs read:@"tests/places.txt"] componentsSeparatedByString:@"\n== "];
     for (UInteger i = 1; i < parts.count; i++) {
         String *name = [Places before:@"\n" in:parts[i]]; String *body = [[Places after:@"\n" in:parts[i]] stringByAppendingString:@"\n"];
@@ -57,7 +59,9 @@ int main(void)
         String *only = [body containsString:@"\n-- only right\n"] ? @"right" : [body containsString:@"\n-- only refused\n"] ? @"refused" : @"";
         String *mark = only.length > 0 ? [String stringWithFormat:@"\n-- only %@\n", only] : @"\n-- right\n"; String *own = [Places before:mark in:body]; MutableString *with = [MutableString string];
         for (UInteger k = 0; k < names.count; k++) { if ([own containsString:[@"[" stringByAppendingString:[names[k] stringByAppendingString:@" "]]] || [own containsString:[names[k] stringByAppendingString:@" *"]]) { [with appendString:types[k]]; } }
-        String *program = [String stringWithFormat:@"%@%@%@%@\n%@", begins, [with copy], start, own, ends]; String *right = [Places after:mark in:body];
+        String *program = [String stringWithFormat:@"%@%@%@%@\n%@", begins, [with copy], start, own, ends];
+        if (isInside) { program = [program stringByReplacingOccurrencesOfString:@"Ball *>" withString:@"Ball>"]; program = [program stringByReplacingOccurrencesOfString:@"Box *>" withString:@"Box>"]; }
+        String *right = [Places after:mark in:body];
         while ([right hasSuffix:@"\n\n"]) { right = [right substringToIndex:right.length - 1]; }
         String *v = [Places verdict:program right:right wyvec:given[1] folder:folder]; all += 1;
         BOOL isWrong = [v hasPrefix:@"WRONG"] || ![v hasPrefix:only]; if (isWrong) { wrong += 1; }
