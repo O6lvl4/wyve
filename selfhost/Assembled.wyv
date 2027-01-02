@@ -724,6 +724,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     String *interface = d.made ? d.made.interface : d.kernel.interface; UInteger file = (d.made ? d.made.line : d.kernel.line) >> 32; String *selector = d.made ? d.made.selector : d.kernel.sig.selector;
     // the rounds of a parallel loop are of a type of the language, and from the program all the same; but not its own parts, which get a block as `body`
+    // what asks for the type of an object: made for the program, and on no line of it
+    if ([interface isEqualToString:@"any$"]) { return NO; }
     if ([Bare isPrelude:interface] && (![selector containsString:@"$block"] || [selector containsString:@"_body_"])) { return NO; }
     return file < self.files.count ? self.files[file].length > 0 : NO;
 }
