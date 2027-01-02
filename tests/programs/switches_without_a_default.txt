@@ -24,7 +24,7 @@ typedef enum : int { Red, Green = 5, Blue } Color;
 @end
 int main(void) { int n = 1; for (int i = 0; i < 2; i++) { n += 1; } Log(@"%d", [T of:(Color)n]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+s.wyv:7: the program was stopped: there is nothing at this place of the array or string
 == run 1 s.wyv
 typedef enum : int { Red, Green = 5, Blue } Color;
 @interface T

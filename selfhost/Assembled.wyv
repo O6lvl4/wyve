@@ -13,6 +13,7 @@
 #import "Functions.wyv"
 #import "Kernels.wyv"
 #import "Emitted.wyv"
+#import "Reasons.wyv"
 #import "EmittedKernel.wyv"
 #import "EmittedPacked.wyv"
 #import "EmittedPlaces.wyv"
@@ -104,14 +105,20 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL hasArguments;
 /// Does it have the program's `main`?
 @property BOOL hasMain;
+/// The place of each in the table of this piece, which says where they are from, and whether its name was said
+@property (strong) NameTable *places;
+@property BOOL isTold;
 - (instancetype)init;
+/// Those that have a text here
+- (MutableArray<Emittable *> *)all;
 @end
 @implementation Section
 - (instancetype)init
 {
     self.own = [MutableArray array]; self.copied = [MutableArray array]; self.declared = [MutableArray array]; self.reached = [[NameTable alloc] init];
-    return self;
+    self.places = [[NameTable alloc] init]; return self;
 }
+- (MutableArray<Emittable *> *)all { MutableArray<Emittable *> *all = [MutableArray array]; [all addObjectsFromArray:self.own]; [all addObjectsFromArray:self.copied]; return all; }
 @end
 
 /// The text of a function, taken apart: what stands before it, the line up to its name, its parameters, and all after the `(` that follows the name
@@ -583,6 +590,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL isThumb;
 /// A RISC-V with 64 bits, in the mode of a kernel
 @property BOOL isRiscV;
+/// For a program that says why it was stopped: what each file of the source is called
+@property (strong) MutableArray<String *> *files;
+/// Its pieces
+@property (strong) Array<Section *> *sections;
 /// Linux has more ways to get memory.
 - (BOOL)isLinux;
 /// Every `@name` in the texts, 0 for one that is taken out again
@@ -592,6 +603,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property (strong) MutableArray<String *> *marks;
 /// Is there a task anywhere in the program? Each part of it has the functions of the pool, and the linker takes those of any part: so they have to be the same in all.
 @property BOOL hasTasks;
+/// Does a task in it read or write files, or run other programs? Each part has the same functions for waiting then, as the linker takes those of any part.
+@property BOOL readsFiles;
+@property BOOL runsPrograms;
 /// Something that is not written in Wyve yet, or that cannot be read
 @property (copy) String *why;
 + (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources;
@@ -604,12 +618,22 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (String *)placed:(String *)t;
 + (String *)held:(String *)t;
 - (String *)places;
+- (String *)waitsForFiles:(BOOL)prints programs:(BOOL)runs;
+- (String *)programsForTasks;
 - (void)language:(Section *)q;
 - (void)system:(Section *)q;
 - (void)ends:(Section *)q;
 - (void)note:(String *)text;
 /// Writes the text of a function
 - (void)take:(String *)text in:(Section *)q;
+/// Does this piece belong to a program that says why it was stopped?
+- (BOOL)tells:(Section *)q;
+/// For each function that can stop, where it is from
+- (void)table;
+/// Is it of the program, and not of the language?
+- (BOOL)isOwn:(Emittable *)d;
+- (void)list:(Array<String *> *)all as:(String *)name into:(MutableString *)out;
+- (String *)told:(String *)text of:(Emittable *)d in:(Section *)q;
 - (void)add:(String *)text;
 - (BOOL)has:(String *)name;
 - (BOOL)hasAny:(String *)start;
@@ -622,7 +646,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     [Reaching mark:all]; Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
     for (Fun *f in funs) { if (f.isTask) { a.hasTasks = YES; } }
-    a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
+    for (Emittable *d in all) { if ([d.symbol hasPrefix:@"Wyve$Processes_"]) { a.runsPrograms = YES; } if ([d.symbol hasPrefix:@"Wyve$AsyncFiles_"]) { a.readsFiles = YES; } }
+    a.emitted = [Emitted of:funs]; a.sources = sources; a.files = [MutableArray array]; a.sections = [MutableArray array]; a.why = @""; return a;
 }
 - (BOOL)isLinux { return !self.isMac && !self.isWasm && !self.isBare; }
 - (String *)source:(String *)name
@@ -649,6 +674,52 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
     }
 }
+- (BOOL)tells:(Section *)q { return q.isInside && !self.isBare && !self.isWasm && self.files.count > 0; }
+- (String *)told:(String *)text of:(Emittable *)d in:(Section *)q
+{
+    if (![self tells:q]) { return [Reasons without:text]; }
+    if (![text containsString:@"call void @llvm.trap()"]) { return text; }
+    String *table = [Reasons table:q.own[0].symbol]; if (!q.hasMain && !q.isTold) { q.isTold = YES; [self.more addObject:[String stringWithFormat:@"@%@ = external hidden constant [0 x [2 x i32]]\n", table]]; }
+    if (q.places.names.count == 0) { UInteger n = 0; for (Emittable *x in [q all]) { n += 1; [q.places set:x.symbol to:n]; } }
+    return [Reasons telling:text table:table at:[q.places of:d.symbol] - 1 lines:(d.made || d.kernel) && [self isOwn:d]];
+}
+- (BOOL)isOwn:(Emittable *)d
+{
+    String *interface = d.made ? d.made.interface : d.kernel.interface; UInteger file = (d.made ? d.made.line : d.kernel.line) >> 32; String *selector = d.made ? d.made.selector : d.kernel.sig.selector;
+    // the rounds of a parallel loop are of a type of the language, and from the program all the same; but not its own parts, which get a block as `body`
+    if ([Bare isPrelude:interface] && (![selector containsString:@"$block"] || [selector containsString:@"_body_"])) { return NO; }
+    return file < self.files.count ? self.files[file].length > 0 : NO;
+}
+- (void)table
+{
+    // one for each piece, so that there are few names. Of each of its functions two numbers: its file and its first line, or for one of the language which name it has, and 0
+    MutableString *out = [MutableString string]; MutableArray<String *> *names = [MutableArray array]; NameTable *known = [[NameTable alloc] init]; [out appendString:@"\n"];
+    for (Section *q in self.sections) {
+        if (q.own.count == 0) { continue; }
+        MutableArray<Emittable *> *all = [q all]; [out appendFormat:@"@%@ = hidden constant [%zu x [2 x i32]] [", [Reasons table:q.own[0].symbol], all.count];
+        for (UInteger i = 0; i < all.count; i++) {
+            Emittable *d = all[i]; BOOL isOwn = NO; UInteger which = 0; UInteger line = 0;
+            if (d.made || d.kernel) {
+                isOwn = [self isOwn:d]; line = d.made ? d.made.line : d.kernel.line; which = line >> 32;
+                if (!isOwn) {
+                    // one that is there for many types has one name
+                    String *name = [Reasons method:d.made ? d.made.selector : d.kernel.sig.selector of:d.made ? d.made.interface : d.kernel.interface];
+                    if ([known of:name] == 0) { [names addObject:name]; [known set:name to:names.count]; }
+                    which = [known of:name] - 1;
+                }
+            }
+            [out appendFormat:@"%@[2 x i32] [i32 %zu, i32 %zu]", i == 0 ? @"" : @", ", which, isOwn ? line & 0xffffffff : (UInteger)0];
+        }
+        [out appendString:@"], align 4\n"];
+    }
+    [self list:self.files as:@"files" into:out]; [self list:names as:@"names" into:out]; [self.more addObject:[out copy]];
+}
+/// The texts one after the other, each with a 0 at its end
+- (void)list:(Array<String *> *)all as:(String *)name into:(MutableString *)out
+{
+    UInteger size = 1; for (String *s in all) { size += s.length + 1; }
+    [out appendFormat:@"@wyve_why.%@ = private unnamed_addr constant [%zu x i8] c\"", name, size]; for (String *s in all) { [out appendString:[Reasons quoted:s]]; [out appendString:@"\\00"]; } [out appendString:@"\\00\"\n"];
+}
 - (void)take:(String *)given in:(Section *)q
 {
     String *text = given; String *plain = @"= call ptr @calloc(i64 %.m";
@@ -656,6 +727,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     if ([self isLinux] && [text containsString:plain]) { text = [text stringByReplacingOccurrencesOfString:plain withString:@"= call ptr @wyve_room(i64 %.m"]; }
     [self note:text];
     // what was printed before a trap has to come out
+    if ([self tells:q] && [text containsString:@"call void @llvm.trap()"]) { text = [text stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop_at(ptr null, i64 0)"]; [self.names set:@"wyve_stop_at" to:1]; }
     [self.sheet put:q.prints ? [text stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"] : text];
 }
 - (void)add:(String *)text { [self note:text]; [self.more addObject:text]; }
@@ -687,7 +759,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 {
     // each is written as soon as it is there: all of them at once are much
     for (Emittable *d in q.own) { @autoreleasepool {
-        String *t = [self definition:d whole:YES]; BOOL isHidden = [d isMade] || (q.isInside && [d isOwn] && ![d.symbol isEqualToString:@"WYVProgram_main"]);
+        String *t = [self told:[self definition:d whole:YES] of:d in:q]; BOOL isHidden = [d isMade] || (q.isInside && [d isOwn] && ![d.symbol isEqualToString:@"WYVProgram_main"]);
         // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
         if (isHidden && [q.reached of:d.symbol] == 0) { t = [Around inside:t symbol:d.symbol]; }
         // once it is in place wherever it is called, nobody needs the function itself
@@ -695,7 +767,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     } }
     // only its own functions are written for the matrix unit
     BOOL hasUnit = self.emitted.hasUnit; self.emitted.hasUnit = NO;
-    for (Emittable *d in q.copied) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self take:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "] in:q]; } }
+    for (Emittable *d in q.copied) { @autoreleasepool { String *t = [self told:[self definition:d whole:NO] of:d in:q]; [self take:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "] in:q]; } }
     UInteger known = self.marks.count;
     for (Emittable *d in q.declared) { @autoreleasepool { String *t = [self definition:d whole:NO]; [self take:[Around declaration:t] in:q]; } }
     while (self.marks.count > known) { [self.marks removeLastObject]; }
@@ -732,11 +804,33 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     String *copy = @"some:\n  %c = call ptr @wyve_pool_copy("; String *moves = @"some:\n  %own = call i1 @wyve_pool_place_out(ptr %now)\n  br i1 %own, label %none, label %copy\ncopy:\n  %c = call ptr @wyve_pool_copy(";
     return [[t stringByReplacingOccurrencesOfString:copy withString:moves] stringByReplacingOccurrencesOfString:@"  store ptr %end, ptr %s\n" withString:own];
 }
+/// On a Mac the other program gets nothing that is open here but what it is given, and on Linux the pipes say so themselves
+- (String *)programsForTasks
+{
+    String *t = [self source:@"async_process.ll"]; BOOL isMac = self.isMac;
+    t = [[t stringByReplacingOccurrencesOfString:@" PIPED)" withString:isMac ? @")" : @", i32 524288)"] stringByReplacingOccurrencesOfString:@"i32 PIPE(" withString:isMac ? @"i32 @pipe(" : @"i32 @pipe2("];
+    t = [[t stringByReplacingOccurrencesOfString:@"i16 CLOSES" withString:isMac ? @"i16 16384" : @"i16 0"] stringByReplacingOccurrencesOfString:@"i32 STAYS" withString:isMac ? @"i32 36" : @"i32 16777220"];
+    return [t stringByReplacingOccurrencesOfString:@"  %env = ENVIRON\n" withString:isMac ? @"  %envp = call ptr @_NSGetEnviron()\n  %env = load ptr, ptr %envp\n" : @"  %env = load ptr, ptr @environ\n"];
+}
+/// What the numbers for `open` are, and where C keeps its last error, goes by the system
+- (String *)waitsForFiles:(BOOL)prints programs:(BOOL)runs
+{
+    String *t = [[self source:@"async_work.ll"] stringByReplacingOccurrencesOfString:@"FLUSH" withString:prints ? @"call void @wyve_out_flush()" : @""]; BOOL isMac = self.isMac;
+    String *first = @"  %kp = getelementptr %wyve.job, ptr %job, i64 0, i32 2\n  %kind = load i64, ptr %kp\n  %program = icmp eq i64 %kind, 3\n  br i1 %program, label %run, label %file\nrun:\n  call void @wyve_work_run(ptr %job)\n  ret void\nfile:\n";
+    t = [[t stringByReplacingOccurrencesOfString:@"RUNS" withString:runs ? first : @""] stringByReplacingOccurrencesOfString:@"DROPS" withString:runs ? @"  call void @wyve_work_drop(ptr %lj)\n" : @""];
+    if (runs) { t = [t stringByAppendingString:[self programsForTasks]]; }
+    t = [[t stringByReplacingOccurrencesOfString:@"ERRNO" withString:isMac ? @"__error" : @"__errno_location"] stringByReplacingOccurrencesOfString:@"i32 READ" withString:isMac ? @"i32 16777216" : @"i32 524288"];
+    return [[t stringByReplacingOccurrencesOfString:@"i32 ADD" withString:isMac ? @"i32 16777737" : @"i32 525377"] stringByReplacingOccurrencesOfString:@"i32 WRITE" withString:isMac ? @"i32 16778753" : @"i32 524865"];
+}
 - (void)language:(Section *)q
 {
     if ([self hasAny:@"wyve_async_"] || [self hasAny:@"Wyve$Async_"]) {
         String *t = [[self source:@"async.ll"] stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"];
+        // files for tasks: then to wait is to wait for those, too
+        BOOL runs = self.runsPrograms; BOOL works = runs || self.readsFiles; String *turn = @"  %jobs = load i64, ptr @wyve_work_busy\n  %no.jobs = icmp eq i64 %jobs, 0\n  br i1 %no.jobs, label %alone, label %files\nfiles:\n  call void @wyve_work_turn()\n  br label %ask\nalone:\n";
+        t = [t stringByReplacingOccurrencesOfString:@"WORK" withString:works ? turn : @""];
         [self add:[t stringByReplacingOccurrencesOfString:@"FLUSH" withString:q.prints ? @"call void @wyve_out_flush()" : @""]];
+        if (works) { [self add:[self waitsForFiles:q.prints programs:runs]]; }
     }
     if ([self has:@"Wyve$Async_group"]) { [self add:[self source:@"async_group.ll"]]; }
     if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
@@ -874,6 +968,13 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if ([self has:@"wyve_room"]) { [self add:[self source:@"room.ll"]]; }
         if ([self has:@"wyve_large"]) { [self add:[self source:@"large.ll"]]; }
     }
+    if ([self tells:q]) {
+        // the language's own parts know no line, but for the one that has said already that it was `nil`
+        for (UInteger i = 0; i < self.more.count; i++) {
+            if (![self.more[i] containsString:@"call void @llvm.trap()"] || [self.more[i] containsString:@"void @wyve_heap_nothing(i32 %signal)"]) { continue; }
+            self.more[i] = [self.more[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop_at(ptr null, i64 0)"]; [self.names set:@"wyve_stop_at" to:1];
+        }
+    }
     if (q.prints) {
         // what was printed before a trap has to come out
         BOOL traps = [self has:@"llvm.trap"];
@@ -881,9 +982,20 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         if (q.hasMain || [self has:@"Wyve$Output_print_"] || [self has:@"wyve_out_flush"]) { [self add:[self source:@"print.ll"]]; }
         else { [self.names set:@"llvm.trap" to:0]; if (traps) { [self.more addObject:@"\ndeclare void @wyve_stop() nounwind cold noreturn\n"]; } }
     }
+    if (q.hasMain && [self tells:q]) {
+        String *says = [self source:@"stop_says.ll"]; [self table]; [self add:q.prints ? says : [says stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""]];
+        [self.names set:@"wyve_stop_at" to:0];
+        // an address that is no place in the stack is `nil` to a program with objects, and as without this to any other
+        String *deep = [self source:@"stop_deep.ll"]; if (!q.prints) { deep = [deep stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""]; }
+        deep = [deep stringByReplacingOccurrencesOfString:@"OTHER" withString:[self has:@"wyve_heap_watch"] ? @"  call void @wyve_heap_nothing(i32 %signal)" : @"  %o = call ptr @signal(i32 %signal, ptr null)"];
+        deep = [deep stringByReplacingOccurrencesOfString:@"INFO" withString:self.isMac ? @"24" : @"16"]; deep = [deep stringByReplacingOccurrencesOfString:@"SECOND" withString:self.isMac ? @"65536" : @"0"];
+        deep = [deep stringByReplacingOccurrencesOfString:@"THIRD" withString:self.isMac ? @"0" : @"65536"]; deep = [deep stringByReplacingOccurrencesOfString:@"FLAGSAT" withString:self.isMac ? @"12" : @"136"];
+        deep = [deep stringByReplacingOccurrencesOfString:@"FLAGS" withString:self.isMac ? @"65" : @"134217732"]; [self add:[deep stringByReplacingOccurrencesOfString:@"BUS" withString:self.isMac ? @"10" : @"7"]];
+    }
     if (q.hasMain) {
         String *t = [self source:q.prints ? (q.hasArguments ? @"main_prints_args.ll" : @"main_prints.ll") : q.hasArguments ? @"main_args.ll" : @"main.ll"];
-        if ([self has:@"signal"]) { t = [t stringByReplacingOccurrencesOfString:@"  %r = call i32 @WYVProgram_main()\n" withString:@"  call void @wyve_heap_watch()\n  %r = call i32 @WYVProgram_main()\n"]; }
+        if ([self tells:q]) { t = [t stringByReplacingOccurrencesOfString:@"  %r = call i32 @WYVProgram_main()\n" withString:@"  %here = call ptr @llvm.frameaddress.p0(i32 0)\n  call void @wyve_deep_watch(ptr %here)\n  %r = call i32 @WYVProgram_main()\n"]; }
+        else if ([self has:@"signal"]) { t = [t stringByReplacingOccurrencesOfString:@"  %r = call i32 @WYVProgram_main()\n" withString:@"  call void @wyve_heap_watch()\n  %r = call i32 @WYVProgram_main()\n"]; }
         [self.more addObject:t];
     }
     MutableArray<NamePair> *known = [MutableArray array]; [self list:@"declarations.ll" into:known]; MutableArray<String *> *used = [MutableArray array]; MutableSet<String *> *declared = [MutableSet set];
@@ -903,7 +1015,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 - (void)section:(Section *)q file:(String *)file to:(Sheet *)sheet
 {
-    self.emitted.isServer = !self.emitted.isX86 && [self isLinux];
+    self.emitted.isServer = !self.emitted.isX86 && [self isLinux]; self.emitted.isInside = q.isInside;
     self.emitted.isLoose = !self.emitted.isX86 && (!self.isMac || self.isBare) && !self.isWasm && !self.isThumb && !self.isRiscV;
     self.why = @""; self.names = [[NameTable alloc] init]; self.sheet = sheet; sheet.isX86 = self.emitted.isX86; sheet.hasGuard = !self.isWasm && !self.isBare; self.more = [MutableArray array]; self.marks = [MutableArray array];
     [sheet put:[String stringWithFormat:@"; generated by wyvec\n; source: %@\n", [[file stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]]];

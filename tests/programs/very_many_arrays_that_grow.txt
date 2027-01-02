@@ -1,0 +1,80 @@
+# a loop that may make very many arrays longer has no pool of its own, and does the same
+== run 0 a.wyv
+typedef struct { int f0; int f1; int f2; int f3; int f4; int f5; int f6; int f7; int f8; int f9; int f10; int f11; int f12; int f13; int f14; int f15; int f16; int f17; int f18; int f19; int f20; int f21; int f22; int f23; int f24; } Wide;
+typedef struct { int f0; int f1; int f2; } Narrow;
+@interface W
++ (int)wide:(int)n;
++ (int)narrow:(int)n;
+@end
+@implementation W
+// twenty-five fields: asking about each of them would cost more than the strings
++ (int)wide:(int)n
+{
+    MutableArray<Wide> *all = [MutableArray array]; int t = 0;
+    for (int i = 0; i < n; i++) {
+        String *s = [String stringWithFormat:@"%d,", i];
+        if ([s isEqualToString:@"4000,"]) { break; }
+        Wide w = (Wide){.f0 = i, .f24 = (int)s.length}; [all addObject:w];
+    }
+    for (Wide w in all) { t += w.f24 + w.f0 % 2 + w.f12; }
+    return t;
+}
++ (int)narrow:(int)n
+{
+    MutableArray<Narrow> *all = [MutableArray array]; int t = 0;
+    for (int i = 0; i < n; i++) {
+        String *s = [String stringWithFormat:@"%d,", i];
+        if ([s isEqualToString:@"4000,"]) { break; }
+        Narrow w = (Narrow){.f0 = i, .f2 = (int)s.length}; [all addObject:w];
+    }
+    for (Narrow w in all) { t += w.f2 + w.f0 % 2 + w.f1; }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"%d %d %d %d", [W wide:10], [W wide:5000], [W narrow:10], [W narrow:5000]);
+    return 0;
+}
+-- gives
+25 20890 25 20890
+== build 0 a.wyv
+typedef struct { int f0; int f1; int f2; int f3; int f4; int f5; int f6; int f7; int f8; int f9; int f10; int f11; int f12; int f13; int f14; int f15; int f16; int f17; int f18; int f19; int f20; int f21; int f22; int f23; int f24; } Wide;
+typedef struct { int f0; int f1; int f2; } Narrow;
+@interface W
++ (int)wide:(int)n;
++ (int)narrow:(int)n;
+@end
+@implementation W
+// twenty-five fields: asking about each of them would cost more than the strings
++ (int)wide:(int)n
+{
+    MutableArray<Wide> *all = [MutableArray array]; int t = 0;
+    for (int i = 0; i < n; i++) {
+        String *s = [String stringWithFormat:@"%d,", i];
+        if ([s isEqualToString:@"4000,"]) { break; }
+        Wide w = (Wide){.f0 = i, .f24 = (int)s.length}; [all addObject:w];
+    }
+    for (Wide w in all) { t += w.f24 + w.f0 % 2 + w.f12; }
+    return t;
+}
++ (int)narrow:(int)n
+{
+    MutableArray<Narrow> *all = [MutableArray array]; int t = 0;
+    for (int i = 0; i < n; i++) {
+        String *s = [String stringWithFormat:@"%d,", i];
+        if ([s isEqualToString:@"4000,"]) { break; }
+        Narrow w = (Narrow){.f0 = i, .f2 = (int)s.length}; [all addObject:w];
+    }
+    for (Narrow w in all) { t += w.f2 + w.f0 % 2 + w.f1; }
+    return t;
+}
+@end
+int main(void)
+{
+    Log(@"%d %d %d %d", [W wide:10], [W wide:5000], [W narrow:10], [W narrow:5000]);
+    return 0;
+}
+-- gives
+in W_wide_: none … @wyve_pool_full
+in W_narrow_: 1+ … @wyve_pool_full

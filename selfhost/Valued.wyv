@@ -503,7 +503,7 @@
 }
 - (Val *)many:(String *)x
 {
-    Stretch *s = [self.seen string:x];
+    Stretch *s = [self.seen string:x]; if (!s) { s = [self.seen stringWithBytes:x]; }
     if (s) { return [self value:s.length as:UInt64Number]; }
     for (Growth g in self.seen.growing) { if ([g.name isEqualToString:x]) { return [Val var:UInt64Number name:[x stringByAppendingString:@".count"]]; } }
     String *first = [self firstOf:x];

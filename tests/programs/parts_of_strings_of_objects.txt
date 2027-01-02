@@ -59,16 +59,16 @@ ef7
 == run stops a.wyv
     Log(@"%@", [h.text substringFromIndex:8]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops a.wyv
     Log(@"%@", [h.text substringToIndex:8]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops a.wyv
     Log(@"%@", [h.text substringWithRange:MakeRange(6, 2)]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops a.wyv
     Log(@"%@", [h.text substringWithRange:MakeRange(8, 0)]);
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks

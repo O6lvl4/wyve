@@ -31,4 +31,4 @@
 int main(void) { Log(@"before"); UInteger x = [T over:0]; Log(@"%zu", x); return 0; }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:5: the program was stopped: this divides by 0

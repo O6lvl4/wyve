@@ -1,0 +1,57 @@
+# a `Result *` without a value, as `[File write:to:]` gives it
+== check 1 a.wyv
+int main(void) { Result *w = await [File write:@"x" to:@"a.txt"]; Log(@"%d", w.value); return 0; }
+-- gives
+error: `w` is a `Result *`, which has no value: `w.ok` says whether it went well, and `w.error` why not
+  --> @/a.wyv:1
+== check 3 a.wyv
+@interface T
++ (Result *)save;
+@end
+@implementation T
++ (Result *)save { return [Result error:NotWritable]; }
+@end
+int main(void) { Result *w = [T save]; if (w.error) { return 1; } return 0; }
+-- gives
+unsupported: a method of the program that returns a `Result` without a value
+  --> @/a.wyv:2
+== check 1 a.wyv
+int main(void) { [File write:@"x" to:@"a.txt"]; return 0; }
+-- gives
+error: `+ write:to:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Result *w = [File write:@"x" to:@"a.txt"]; return 0; }
+-- gives
+error: `+ write:to:` only starts here: `await` it, or give it a name, `auto x = …;`, and `await x` later
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Result<String *> *w = await [File write:@"x" to:@"a.txt"]; if (w.ok) { Log(@"%@", w.value); } return 0; }
+-- gives
+error: a `Result<String>` is needed here: a variable, or an element of an array
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Result *w = await [File read:@"a.txt"]; if (w.ok) { return 1; } return 0; }
+-- gives
+error: a `Result` is needed here: a variable, or an element of an array
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { Result *w = [Result value:3]; return 0; }
+-- gives
+error: a `Result *` has no value
+  --> @/a.wyv:1
+== check 1 a.wyv
+int main(void) { auto r = await [File read:@"a.txt"]; switch (r.error) { case NotFound: case NotReadable: case NotANumber: case NotValid: case WrongType: case TooComplex: return 1; } return 0; }
+-- gives
+error: this `switch` has nothing for `NotWritable`: add a `case`, or a `default`
+  --> @/a.wyv:1
+== run 0 a.wyv
+@interface File
++ (int)read:(int)n;
+@end
+@implementation File
++ (int)read:(int)n { return n + 1; }
+@end
+int main(void) { Log(@"%d", [File read:3]); return 0; }
+-- gives
+4

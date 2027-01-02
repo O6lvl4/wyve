@@ -45,7 +45,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
         [new.body addObjectsFromArray:c.kind == WhileCode ? [SmallPlaces round:c.body] : [SmallPlaces asDoubles:c.body]]; [new.otherwise addObjectsFromArray:[SmallPlaces asDoubles:c.otherwise]]; [out addObject:new];
     }
     return out;
@@ -71,12 +71,12 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (UInteger k = 0; k < all.count; k++) {
         Code *c = all[k];
-        if (c.kind == SetCode && [SmallPlaces has:c.values[0]]) { [out addObject:[Code set:c.type name:c.name to:[SmallPlaces small:c.values[0] in:[SmallPlaces around:all at:k] set:set]]]; continue; }
+        if (c.kind == SetCode && [SmallPlaces has:c.values[0]]) { [out addObject:[[Code set:c.type name:c.name to:[SmallPlaces small:c.values[0] in:[SmallPlaces around:all at:k] set:set]] inPlaceOf:c]]; continue; }
         if (c.kind == StoreCode && [SmallPlaces has:c.values[1]]) {
-            [out addObject:[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[SmallPlaces small:c.values[1] in:[SmallPlaces around:all at:k] set:set]]]; continue;
+            [out addObject:[[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[SmallPlaces small:c.values[1] in:[SmallPlaces around:all at:k] set:set]] inPlaceOf:c]]; continue;
         }
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
         [new.body addObjectsFromArray:c.kind == WhileCode ? [SmallPlaces round:c.body] : [SmallPlaces round:c.body set:set]]; [new.otherwise addObjectsFromArray:[SmallPlaces round:c.otherwise set:set]]; [out addObject:new];
     }
     return out;

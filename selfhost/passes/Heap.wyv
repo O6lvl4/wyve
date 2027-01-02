@@ -1059,7 +1059,7 @@
 {
     Sig *d = m.sig; self.of = d.isMethod && [self kind:name] ? name : @""; self.method = d; self.whose = name;
     self.isTask = d.contracts.isTask; self.isVersion = [d.selector containsString:@"$as_"];
-    if (d.contracts.isCounted && !d.contracts.isHere && d.gift == StructGiven) { if ([self inResult:d.of].length > 0) { [self unsupported:@"an object in an `@async` method" line:d.line]; return; } }
+    if (d.contracts.isCounted && !d.contracts.isHere && d.gift == StructGiven) { if ([self inResult:d.of].length > 0) { [self unsupported:@"an object in an `async` method" line:d.line]; return; } }
     self.isTask = d.contracts.isCounted; self.turns = @"";
     [self forget:0];
     // what is asked for last comes first
@@ -1255,7 +1255,7 @@
 - (Worth *)typed:(Expr *)e line:(UInteger)line
 {
     Worth *w = [self value:e line:line];
-    if (self.isTask && w.type.length > 0) { [self unsupported:@"an object in an `@async` method" line:line]; }
+    if (self.isTask && w.type.length > 0) { [self unsupported:@"an object in an `async` method" line:line]; }
     return w;
 }
 /// A number, or whatever else is no object
@@ -2436,12 +2436,14 @@
 {
     Seat *p = to.seat; Expr *new = e;
     if (!own) {
-        for (Four r in self.program.readonly) {
-            // `readonly` for others, and `readwrite` in `@interface Node ()`
-            BOOL isOpen = NO; if ([self.of isEqualToString:to.type]) { for (Four o in self.program.readonly) { if ([o.b isEqualToString:p.name] && [o.a hasSuffix:@" own"] && [o.a isEqualToString:[to.type stringByAppendingString:@" own"]]) { isOpen = YES; } } }
-            if (isOpen) { break; }
-            if ([r.a isEqualToString:to.type] && [r.b isEqualToString:p.name]) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: only its own methods can set it, as `_%@`", p.name, to.type, p.name] line:line]; return e; }
+        // `readonly` for others, and `readwrite` in `@interface Node ()`
+        Array<Four> *all = self.program.readonly; BOOL isLocked = NO; BOOL isOpen = NO; BOOL isInside = [self.of isEqualToString:to.type]; String *inside = [to.type stringByAppendingString:@" own"];
+        for (UInteger i = 0; i < all.count; i++) {
+            if (![all[i].b isEqualToString:p.name]) { continue; }
+            if ([all[i].a isEqualToString:to.type]) { isLocked = YES; }
+            if (isInside && [all[i].a isEqualToString:inside]) { isOpen = YES; }
         }
+        if (isLocked && !isOpen) { [self wrong:[String stringWithFormat:@"`%@` of `%@` is `readonly`: only its own methods can set it, as `_%@`", p.name, to.type, p.name] line:line]; return e; }
     }
     if (p.whole.length > 0) {
         if (add) { [self wrong:[String stringWithFormat:@"a `%@` has no `+=`", p.whole] line:line]; }
@@ -3179,7 +3181,7 @@
     Sig *s = [self declared:at.type selector:e.selector isMethod:YES];
     if (!s) { return nil; }
     if ([Things isAny:at.ownerType]) { [self unsupported:[String stringWithFormat:@"`%@`, which changes a `%@` in an array of an object that is only known by its protocol,", e.selector, at.type] line:line]; return nil; }
-    if (s.contracts.isTask || s.contracts.isCounted) { [self unsupported:[String stringWithFormat:@"`%@`, an `@async` method that changes a `%@` in an array of an object,", e.selector, at.type] line:line]; return nil; }
+    if (s.contracts.isTask || s.contracts.isCounted) { [self unsupported:[String stringWithFormat:@"`%@`, an `async` method that changes a `%@` in an array of an object,", e.selector, at.type] line:line]; return nil; }
     MutableArray<Expr *> *all = [MutableArray array]; for (UInteger i = from; i < e.parts.count; i++) { [all addObject:e.parts[i]]; }
     [self check:s of:at.type given:all at:at line:line];
     if ([self failed]) { return nil; }
@@ -3274,7 +3276,7 @@
                 if ([self isGiven:x in:body from:k + 1]) { new = [Things had:new]; }
                 [self forget:before];
             }
-            if (self.isTask) { [self unsupported:@"an object in an `@async` method" line:l]; return YES; }
+            if (self.isTask) { [self unsupported:@"an object in an `async` method" line:l]; return YES; }
             [self put:[Stmt declare:UInt64Number name:x of:new line:l] around:around out:out]; [self see:x type:t];
             return YES;
         }
@@ -3482,7 +3484,7 @@
         inside = [self inResult:t];
         if (inside.length == 0 && [t hasPrefix:@"#"] && s.exprs.count == 1) { inside = [self result:s.exprs[0]]; }
     }
-    if (self.isTask && inside.length > 0) { [self unsupported:@"an object in an `@async` method" line:l]; return; }
+    if (self.isTask && inside.length > 0) { [self unsupported:@"an object in an `async` method" line:l]; return; }
     if (s.kind == RecordStmt || s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt) {
         if (![t isEqualToString:@"frozen"] && ![t isEqualToString:@"fixed"]) {
             [self see:x type:@""];
