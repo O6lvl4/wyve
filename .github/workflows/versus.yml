@@ -4,23 +4,114 @@ on:
 permissions:
   contents: read
 jobs:
-  some:
+  make:
+    strategy:
+      matrix:
+        include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
+    runs-on: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - run: |
+          mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.4/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
+          by="$PWD/$(find by -name wyvec -type f)"; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/wyvec"; ./wyvec --version | sed 's/^/Z /'; ./wyvec exe tests/scripts/watched.wyv -o watched
+      - uses: actions/upload-artifact@v4
+        with:
+          name: made-${{ matrix.arch }}
+          path: |
+            wyvec
+            watched
+  tests:
+    needs: make
     strategy:
       fail-fast: false
       matrix:
-        what: [kept, texts]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+        include:
+          - {part: 1/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 2/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 3/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 4/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 5/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 6/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 7/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 8/8, on: ubuntu-24.04, arch: x86_64}
+          - {part: 1/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 2/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 3/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 4/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 5/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 6/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: 7/7, on: ubuntu-24.04-arm, arch: arm64}
+          - {part: extra, on: ubuntu-24.04, arch: x86_64}
+          - {part: extra, on: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "9ea3f0f0986007e69be5d5a5fc364c06e885ce8f", path: new}
+        with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - uses: actions/download-artifact@v4
+        with: {name: "made-${{ matrix.arch }}"}
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
-          set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-x86_64.tar.xz | tar -xJ -C by
-          by="$PWD/$(find by -name wyvec -type f)"; cd new; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -3; N=$PWD/build/wyvec
-          if [ "${{ matrix.what }}" = kept ]; then $N exe selfhost/scripts/kept.wyv -o kept; ./kept $N --write 2>&1 | tail -3 | cut -c1-200 | sed 's/^/Z /'; cp selfhost/kept.txt ../seen
-          else export WYVE_CACHE=; $N exe tests/scripts/programs.wyv -o programs
-            for f in $(grep -rlE '^== .* stops ' tests/programs); do ./programs $N --write=$(basename $f .txt) > w.log 2>&1 || echo "Z $f $(tail -1 w.log | cut -c1-150)"; done; git diff > ../seen; fi
-          echo "Z $(git diff --stat | tail -1)"
+          set +e; chmod +x wyvec watched; W=$PWD/wyvec; sed -i "s/^const UInteger width = 6;/const UInteger width = 3;/" tests/scripts/programs.wyv; echo "Z width 3: $(grep -c "width = 3;" tests/scripts/programs.wyv)"; $W exe tests/scripts/programs.wyv -o programs; $W exe tests/scripts/hashes.wyv -o hashes; $W exe tests/scripts/sessions.wyv -o sessions
+          if [ ${{ matrix.part }} = extra ]; then ./sessions $W watched 2>&1 | head -c 3000 | sed 's/^/Z mistakes put in: /'; fi
+          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
+          if [ ${{ matrix.part }} = extra ]; then for k in 0 1 2; do WYVEC=$W timeout 900 ./hashes $k > o 2>&1; echo "Z hashes $k: exit $? $(head -c 300 o | tr '\n' '~')"; cat o >> out.txt; done
+          else echo 'timeout 2900 ./programs "$1" "$2" > out.txt 2>&1; echo $? > e; cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak > peak; grep oom_kill /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events > oom' > one.sh; echo none > e; echo 0 > peak; echo "not written" > oom
+          sudo systemd-run --quiet --scope -p MemoryMax=13G -p MemorySwapMax=0 --uid=$(id -u) --setenv=PATH="$PATH" --setenv=HOME="$HOME" --setenv=WYVE_CACHE= --setenv=WYVE_CLANG="$WYVE_CLANG" --setenv=WATCHED_BOOK="$WATCHED_BOOK" --setenv=ASAN_OPTIONS="$ASAN_OPTIONS" bash one.sh $W ${{ matrix.part }}; echo "Z ended $(cat e), $(( $(cat peak) / 1048576 )) MB, $(tr '\n' ' ' < oom)"; fi
+          echo "Z last: $(tail -3 out.txt | cut -c1-200 | tr '\n' '~')"; echo "Z asan: $(grep -c 'ERROR: AddressSanitizer' out.txt), missing: $(grep -c 'watched pools' out.txt), heap: $(grep -c 'watched heap' out.txt), took: $(grep -c 'MB, and may take' out.txt), not as they should: $(grep -cE '^-- (should give|is not so)' out.txt)"
+          grep -hoE '^[a-z_0-9]+\.txt: == .*' out.txt | cut -c1-120 | sort | uniq -c | sed 's/^/Z differs: /'
+          grep -E 'ERROR: AddressSanitizer|watched pools|watched heap|MB, and may take' out.txt | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-200 | sort | uniq -c | sort -rn | head -20 | sed 's/^/Z /'
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: "seen-${{ matrix.what }}", path: seen}
+        with: {name: "out-${{ strategy.job-index }}", path: out.txt}
+  sessions:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        texts: ["bare bind_rust_that_looks lengths_of_c with_c links_in_order", "bind_cpp bind_rust files scripts tasks_in_parts floats_in_parts", "bind_handles bind.txt from_the_end output text_of_c_in_blocks files_in_tasks processes_in_tasks", "bind_held diff protocols tools", "bind_lent errors kept read_by_clang", "evidence made header_for_cpp_and_rust rounds ways"]
+        on: [ubuntu-24.04, ubuntu-24.04-arm]
+        include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - uses: actions/download-artifact@v4
+        with: {name: "made-${{ matrix.arch }}"}
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+      - run: |
+          set +e; chmod +x wyvec watched; W=$PWD/wyvec; sed -i "s/^const UInteger together = 4;/const UInteger together = 2;/" tests/scripts/sessions.wyv; $W exe tests/scripts/sessions.wyv -o sessions
+          export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
+          case "${{ matrix.texts }}" in evidence*) clang -O1 -fsanitize=address -c tests/watched_heap.c -o book.o; export CCC_OVERRIDE_OPTIONS="# +-fsanitize=address +$PWD/book.o +-Wno-unused-command-line-argument";; esac
+          for n in ${{ matrix.texts }}; do t=$SECONDS; timeout 1500 ./sessions $W $n > one 2>&1; echo "Z $n: exit $?, $((SECONDS - t)) s, $(tail -1 one | cut -c1-120)"; grep -hE '^[a-z_0-9]+\.txt' one | sort -u | cut -c1-150 | sed 's/^/Z    differs: /'
+            grep -hE 'ERROR: Addr|watched (heap|pools)|undefined reference|undefined symbol' one | sed -E 's/0x[0-9a-f]+/X/g; s/==[0-9]+==//' | cut -c1-220 | sort | uniq -c | sort -rn | head -6 | sed 's/^/Z    /'; cat one >> seen; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "sessions-${{ strategy.job-index }}", path: seen}
+  rounds:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [951000, 952000]
+        on: [ubuntu-24.04, ubuntu-24.04-arm]
+        include: [{on: ubuntu-24.04, arch: x86_64}, {on: ubuntu-24.04-arm, arch: arm64}]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "c9ce122cb670b77d5afecc20ad93de4c28238f32"}
+      - uses: actions/download-artifact@v4
+        with: {name: "made-${{ matrix.arch }}"}
+      - run: sudo sysctl -w kernel.core_pattern=/dev/null
+      - run: |
+          set +e; chmod +x wyvec; W=$PWD/wyvec; export WYVEC=$W; S=${{ matrix.seed }}; [ "${{ matrix.arch }}" = arm64 ] && S=$((S + 500))
+          for p in tests/many_rounds.wyv tests/many_rounds_that_fill.wyv; do for how in exe build; do if [ $how = exe ]; then $W exe $p -o m; else $W build $p -o m.ll && clang -O3 -Wno-override-module m.ll -o m -lm; fi; timeout 600 ./m > mo 2>&1; echo "Z $p $how: exit $? $(tr '\n' ' ' < mo | cut -c1-160)"; done; done
+          $W exe tests/scripts/programs.wyv -o programs; ./programs $W stops_say_why 2>&1 | tail -3 | cut -c1-300 | sed 's/^/Z stops_say_why: /'
+          grep -lE '^== .* stops ' tests/programs/*.txt | while read -r f; do ./programs $W $(basename $f .txt) > w 2>&1 || echo "Z stops, differs: $f $(tail -1 w | cut -c1-120)"; done; echo "Z texts with stops: $(grep -lE '^== .* stops ' tests/programs/*.txt | wc -l)"
+          $W exe tests/scripts/again.wyv -o again; mkdir kept; timeout 2200 ./again 400 $S 100000 $PWD/kept > seen 2>&1; echo "Z again from $S: exit $? $(tail -4 seen | cut -c1-300 | tr '\n' '~')"; cp kept/* . 2>/dev/null; ls kept | head -20 | sed 's/^/Z kept: /'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "rounds-${{ strategy.job-index }}", path: seen}
