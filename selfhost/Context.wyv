@@ -286,7 +286,12 @@
     for (UInteger i = self.seen.walked.count; i > 0; i--) {
         String *w = self.seen.walked[i - 1];
         if (![Ways is:w in:x] && ![Ways is:x in:w]) { continue; }
-        String *said = [Plainly beforeDollar:w];
+        String *said = [Plainly beforeDollar:w]; GivenTwice g = [self.program twiceOf:self.sig];
+        if (g.line > 0) {
+            self.line = g.line;
+            [self wrong:[String stringWithFormat:@"`%@` is given to `%@` twice, which goes through it by `for (… in …)` and changes it meanwhile", [Plainly beforeDollar:g.shown], g.selector] note:@"let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two"];
+            return NO;
+        }
         [self wrong:[String stringWithFormat:@"`%@` cannot change while `for (… in %@)` goes through it", said, said] note:@"collect the changes, and make them after the loop"];
         return NO;
     }

@@ -23,6 +23,8 @@
 @interface Twice : Object
 @property (strong) Flat *program;
 @property (strong) MutableArray<String *> *made;
+/// The method that is looked at
+@property (strong) Sig *around;
 - (instancetype)init;
 /// Can a method make this longer or change what is in it? And does it only look at this one?
 + (BOOL)changes:(Param *)p;
@@ -34,13 +36,13 @@
 - (Expr *)expression:(Expr *)e line:(UInteger)line;
 - (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
 /// The selector without argument `i`, which is `j` as well. Empty: there is no such method, or one of them cannot be made so
-- (String *)version:(Expr *)e of:(UInteger)i as:(UInteger)j line:(UInteger)line;
+- (String *)version:(Expr *)e of:(UInteger)i as:(UInteger)j shown:(String *)shown line:(UInteger)line;
 @end
 @implementation Twice
 - (instancetype)init { self.made = [MutableArray array]; return self; }
 + (BOOL)changes:(Param *)p { return p.isPointer && !p.isConst && ([p.typeName hasPrefix:@"growing "] || [p.typeName hasPrefix:@"dictionary "]); }
 + (BOOL)reads:(Param *)p { return p.isPointer && p.isConst && (p.typeName.length == 0 || [p.typeName hasPrefix:@"reading "] || [p.typeName hasPrefix:@"dictionary "] || ![p.typeName containsString:@" "]); }
-- (String *)version:(Expr *)e of:(UInteger)i as:(UInteger)j line:(UInteger)line
+- (String *)version:(Expr *)e of:(UInteger)i as:(UInteger)j shown:(String *)shown line:(UInteger)line
 {
     BOOL isSend = e.kind == SendExpr; MutableArray<Named *> *whose = [MutableArray array]; MutableArray<Method *> *all = [MutableArray array]; UInteger many = isSend ? e.parts.count - 1 : e.parts.count;
     // what it is sent to may be of any type that has such a method, but where a class is named
@@ -61,6 +63,9 @@
         BOOL isThere = [self.made containsObject:key]; for (Method *m in whose[k].methods) { if ([m.sig.selector isEqualToString:name]) { isThere = YES; } }
         if (isThere) { continue; }
         [self.made addObject:key];
+        // in such a version another may be called: what the source says is the call that led to the first
+        GivenTwice g = [self.program twiceOf:self.around]; if (g.line == 0) { g.line = line; g.selector = e.selector; g.shown = shown; }
+        g.first = first; g.own = s.line; [self.program.twice addObject:g];
         Sig *new = [s copied]; new.selector = name; new.first = first; [new.params removeAllObjects]; for (UInteger a = 0; a < s.params.count; a++) { if (a != i) { [new.params addObject:s.params[a]]; } }
         Param *x = s.params[i]; String *t = x.typeName; String *of = t;
         if (t.length == 0) { of = [Numbers nameOf:x.number]; } else if ([t hasPrefix:@"reading "]) { of = [t substringFromIndex:8]; } else if ([t hasPrefix:@"dictionary "]) { of = [@"keys " stringByAppendingString:[t substringFromIndex:11]]; }
@@ -87,7 +92,7 @@
     for (UInteger i = from; i < parts.count; i++) {
         for (UInteger j = from; j < parts.count; j++) {
             if (i == j || parts[i].kind != VarExpr || ![parts[j] isName:parts[i].name]) { continue; }
-            String *selector = [self version:new of:i - from as:j - from line:line]; if (selector.length == 0) { continue; }
+            String *selector = [self version:new of:i - from as:j - from shown:parts[i].name line:line]; if (selector.length == 0) { continue; }
             MutableArray<Expr *> *fewer = [MutableArray array]; for (UInteger k = 0; k < parts.count; k++) { if (k != i) { [fewer addObject:parts[k]]; } }
             Expr *once = [Ways rebuilt:new parts:fewer]; once.selector = selector;
             return [self expression:once line:line];
@@ -113,7 +118,7 @@
     for (UInteger n = 0; n < self.program.implementations.count; n++) {
         Named *i = self.program.implementations[n];
         for (UInteger k = 0; k < i.methods.count; k++) {
-            Method *m = i.methods[k]; MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made];
+            Method *m = i.methods[k]; self.around = m.sig; MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made];
             [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
         }
     }

@@ -130,3 +130,142 @@ strings 2, 2 in Objective-C
 int main(void) { MutableArray<B> *m = [MutableArray array]; [m addObject:(B){.k = 1}]; Log(@"structs %d, 2", [T go:m into:m]); return 0; }
 -- gives
 structs 2, 2
+== run 0 apart_fields.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U all:p.xs to:p.ys];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+2 2 2 0
+== run 0 same_counted.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U counted:v to:v];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+2 0 4 0
+== run 0 same_field_counted.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U counted:p.xs to:p.xs];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+4 0 2 0
+== run 1 same_field.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U all:p.xs to:p.xs];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+error: `p.xs` is given to `all:to:` twice, which goes through it by `for (… in …)` and changes it meanwhile
+  --> @/same_field.wyv:22
+note: let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two
+== run 1 through.wyv
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@end
+@implementation P
+@end
+@interface U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b;
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d;
+@end
+@implementation U
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)counted:(Array<int> *)a to:(MutableArray<int> *)b { UInteger n = a.count; for (UInteger i = 0; i < n; i++) { [b addObject:a[i]]; } }
++ (void)raise:(Array<int> *)a in:(MutableArray<int> *)b { for (UInteger i = 0; i < a.count; i++) { b[i] = a[i] + 1; } }
++ (void)outer:(Array<int> *)c to:(MutableArray<int> *)d { [U all:c to:d]; }
+@end
+int main(void)
+{
+    P p; [p.xs addObject:4]; [p.xs addObject:2]; MutableArray<int> *v = [MutableArray array]; [v addObject:7]; [v addObject:8]; MutableArray<int> *w = [MutableArray array];
+    [U outer:v to:v];
+    Log(@"%zu %zu %zu %zu", p.xs.count, p.ys.count, v.count, w.count); return 0;
+}
+-- gives
+error: `v` is given to `outer:to:` twice, which goes through it by `for (… in …)` and changes it meanwhile
+  --> @/through.wyv:22
+note: let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two
