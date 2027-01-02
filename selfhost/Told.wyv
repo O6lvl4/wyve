@@ -119,7 +119,9 @@
 @property UInteger pass;
 @property UInteger at;
 /// Where this is read: the methods that were written anew. Each is asked whether it would say the same for the others as the one that was there before
-@property (strong) MutableArray<String *> *changed;
+@property (strong) MutableSet<String *> *changed;
+/// All that were in `changed` in any pass
+@property (strong) MutableSet<String *> *looked;
 /// Did one of them say something else? Then all has to be done again, and nothing that came out here counts. `why` is for who looks into it
 @property BOOL isOther;
 @property (copy) String *why;
@@ -143,11 +145,14 @@
 - (void)method:(String *)key says:(String *)what;
 /// All that the method said, in its order
 - (String *)saidBy:(String *)key;
+/// Whether those that were looked at said the same as is written down here. `was`: the one that wrote it
+- (BOOL)saysAs:(Told *)was;
+- (MutableDictionary<String *, String *> *)allSaid;
 /// The same to be read, from the beginning, with nothing said yet
 - (Told *)toRead;
 @end
 @implementation Told
-- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableArray array]; self.why = @"";
+- (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableSet set]; self.looked = [MutableSet set]; self.why = @"";
     self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
 }
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
@@ -181,6 +186,24 @@
     MutableString *all = [MutableString string];
     for (NamePair s in self.said) { if ([s.first isEqualToString:key]) { [all appendString:s.second]; [all appendString:@"\n"]; } }
     return [all copy];
+}
+- (MutableDictionary<String *, String *> *)allSaid
+{
+    MutableDictionary<String *, String *> *all = [MutableDictionary dictionary]; MutableSet<String *> *has = [MutableSet set];
+    for (NamePair s in self.said) {
+        if ([has containsObject:s.first]) { all[s.first] = [String stringWithFormat:@"%@%@\n", all[s.first], s.second]; } else { [has addObject:s.first]; all[s.first] = [s.second stringByAppendingString:@"\n"]; }
+    }
+    return all;
+}
+- (BOOL)saysAs:(Told *)was
+{
+    MutableDictionary<String *, String *> *a = [self allSaid]; MutableDictionary<String *, String *> *b = [was allSaid]; MutableSet<String *> *inA = [MutableSet set]; MutableSet<String *> *inB = [MutableSet set];
+    for (String *k in a.allKeys) { [inA addObject:k]; } for (String *k in b.allKeys) { [inB addObject:k]; }
+    for (String *k in self.looked.allObjects) {
+        String *now = [inA containsObject:k] ? a[k] : @""; String *then = [inB containsObject:k] ? b[k] : @"";
+        if (![now isEqualToString:then]) { [self differs:[@"what is said by " stringByAppendingString:k]]; return NO; }
+    }
+    return YES;
 }
 - (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.words = self.words; return t; }
 @end

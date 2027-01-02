@@ -399,6 +399,8 @@
             [self.seen declare:s.name type:s.number free:YES];
             return;
         }
+        // what came out of it the last time is used: see `Again.wyv`
+        case KeptStmt: return;
         case SetStmt: [self set:s into:out]; return;
         case RecordStmt: [self record:s into:out]; return;
         case PointerStmt: [self name:s.name array:s.exprs[0] of:s.type into:out]; return;
