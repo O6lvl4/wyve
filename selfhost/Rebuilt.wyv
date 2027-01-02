@@ -58,6 +58,7 @@
     String *text = [all substringFromIndex:k + 1]; return [[String stringWithFormat:@"%zu %llx", text.length, (UInt64)[Cutting hash:text]] isEqualToString:[all substringToIndex:k]] ? text : @"";
 }
 + (String *)next { return @"\n== method\n"; }
++ (String *)constant { return @"\n== constant\n"; }
 - (void)lap:(String *)what { double t = ProcessInfo.systemUptime; if (self.isTimed) { [Host tell:[String stringWithFormat:@"again: %.1f ms %@\n", (t - self.began) * 1000, what]]; } self.began = t; }
 + (void)moveExpression:(Expr *)e to:(ToldLines *)lines { e.line = [lines of:e.line]; for (Expr *a in e.parts) { [Rebuilt moveExpression:a to:lines]; } }
 + (void)moveNamed:(Array<Named *> *)all to:(ToldLines *)lines
@@ -74,13 +75,52 @@
     for (UInteger i = 0; i < p.twice.count; i++) { GivenTwice g = p.twice[i]; g.own = [lines of:g.own]; g.line = [lines of:g.line]; p.twice[i] = g; } for (UInteger i = 0; i < p.interrupts.count; i++) { Interrupt t = p.interrupts[i]; t.line = [lines of:t.line]; p.interrupts[i] = t; }
     for (FileValues *f in p.constants) { for (Expr *e in f.values) { [Rebuilt moveExpression:e to:lines]; } }
 }
+/// Each constant apart, with the file that sees it, after how many files there are. A line in a value is as it is.
++ (String *)constants:(Flat *)p
+{
+    MutableString *all = [MutableString string]; [all appendString:[Rebuilt constant]]; [all appendFormat:@"%zu", p.constants.count];
+    for (UInteger k = 0; k < p.constants.count; k++) {
+        FileValues *f = p.constants[k];
+        for (UInteger i = 0; i < f.names.count; i++) { Writer *w = [[Writer alloc] init]; [w text:f.names[i]]; [w number:k]; [w number:i < f.numbers.count ? (UInt64)(int)f.numbers[i] + 1 : 0]; [w wholeExpression:f.values[i]]; [all appendString:[Rebuilt constant]]; [all appendString:[w written]]; }
+    }
+    return [all copy];
+}
++ (String *)firstLine:(String *)text { UInteger n = 0; while (n < text.length && text[n] != '\n') { n += 1; } return [text substringToIndex:n]; }
+/// The names of those that are not as they were, with those whose value has such a name in it. `NO`: what stays is in another order, or there are other files
++ (BOOL)constants:(Array<String *> *)now against:(Array<String *> *)was into:(MutableArray<String *> *)names
+{
+    if (![now[1] isEqualToString:was[1]]) { return NO; }
+    MutableSet<String *> *inNow = [MutableSet set]; MutableSet<String *> *inWas = [MutableSet set]; for (UInteger i = 2; i < now.count; i++) { [inNow addObject:now[i]]; } for (UInteger i = 2; i < was.count; i++) { [inWas addObject:was[i]]; }
+    for (UInteger i = 2; i < now.count; i++) { String *x = [Rebuilt firstLine:now[i]]; if (![inWas containsObject:now[i]] && ![names containsObject:x]) { [names addObject:x]; } }
+    for (UInteger i = 2; i < was.count; i++) { String *x = [Rebuilt firstLine:was[i]]; if (![inNow containsObject:was[i]] && ![names containsObject:x]) { [names addObject:x]; } }
+    BOOL isMore = names.count > 0;
+    while (isMore) {
+        isMore = NO;
+        for (UInteger i = 2; i < now.count; i++) { String *x = [Rebuilt firstLine:now[i]]; if (![names containsObject:x] && [Rebuilt has:names in:now[i]]) { [names addObject:x]; isMore = YES; } }
+    }
+    MutableArray<String *> *a = [MutableArray array]; MutableArray<String *> *b = [MutableArray array];
+    for (UInteger i = 2; i < now.count; i++) { if (![names containsObject:[Rebuilt firstLine:now[i]]]) { [a addObject:now[i]]; } } for (UInteger i = 2; i < was.count; i++) { if (![names containsObject:[Rebuilt firstLine:was[i]]]) { [b addObject:was[i]]; } }
+    if (a.count != b.count) { return NO; } for (UInteger i = 0; i < a.count; i++) { if (![a[i] isEqualToString:b[i]]) { return NO; } }
+    return YES;
+}
+/// Anywhere in it: a name that is a part of another only makes more anew
++ (BOOL)has:(Array<String *> *)names in:(String *)text { for (String *n in names) { if ([text containsString:n]) { return YES; } } return NO; }
 + (String *)written:(Flat *)p lines:(MutableArray<UInteger> *)lines
 {
-    Writer *w = [[Writer alloc] init]; w.way = LinesApart; [w declarations:p]; [lines addObjectsFromArray:w.lines]; MutableString *all = [MutableString string]; [all appendString:[w written]];
+    Writer *w = [[Writer alloc] init]; w.way = LinesApart; MutableArray<FileValues *> *constants = p.constants; p.constants = [MutableArray array]; [w declarations:p]; p.constants = constants; [lines addObjectsFromArray:w.lines];
+    MutableString *all = [MutableString string]; [all appendString:[w written]]; [all appendString:[Rebuilt constants:p]];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) { @autoreleasepool { Writer *b = [[Writer alloc] init]; b.way = LinesFromHere; b.base = m.sig.line; [b text:[Target of:n.name sig:m.sig].key]; [b wholeStatements:m.body]; [all appendString:[Rebuilt next]]; [all appendString:[b written]]; } }
     }
     return [all copy];
+}
+/// The part in the middle that is not the same
++ (void)tell:(String *)a against:(String *)b
+{
+    UInteger i = 0; while (i < a.length && i < b.length && a[i] == b[i]) { i += 1; }
+    UInteger x = a.length, y = b.length; while (x > i && y > i && a[x - 1] == b[y - 1]) { x -= 1; y -= 1; }
+    UInteger from = i > 60 ? i - 60 : 0;
+    [Host tell:[String stringWithFormat:@"now: %@\nwas: %@\n", [a substringFrom:from length:MIN(x - from, 1500)], [b substringFrom:from length:MIN(y - from, 1500)]]];
 }
 - (Overall *)check:(Flat *)p
 {
@@ -97,10 +137,14 @@
     // the name is only a hash
     if (![parts[0] isEqualToString:self.asked]) { return nil; }
     Array<String *> *a = [now componentsSeparatedByString:[Rebuilt next]]; Array<String *> *b = [parts[1] componentsSeparatedByString:[Rebuilt next]]; if (a.count != b.count) { [self lap:@"another number of methods"]; return nil; }
-    if (![a[0] isEqualToString:b[0]]) { [self lap:@"what is declared is different"]; return nil; }
+    Array<String *> *given = [a[0] componentsSeparatedByString:[Rebuilt constant]]; Array<String *> *then = [b[0] componentsSeparatedByString:[Rebuilt constant]];
+    if (![given[0] isEqualToString:then[0]]) { [self lap:@"what is declared is different"]; if (self.isTimed) { [Rebuilt tell:given[0] against:then[0]]; } return nil; }
+    if (given.count < 2 || then.count < 2) { return nil; } MutableArray<String *> *values = [MutableArray array]; if (![Rebuilt constants:given against:then into:values]) { [self lap:@"the constants are in another order"]; return nil; }
+    // a parameter, a field or a size in a contract with that name
+    if (values.count > 0 && [Rebuilt has:values in:given[0]]) { [self lap:@"a constant that is not the same is in what is declared"]; return nil; }
     MutableArray<String *> *changed = [MutableArray array];
     for (UInteger i = 1; i < a.count; i++) {
-        if ([a[i] isEqualToString:b[i]]) { continue; }
+        if ([a[i] isEqualToString:b[i]] && !(values.count > 0 && [Rebuilt has:values in:a[i]])) { continue; }
         UInteger x = 0; while (x < a[i].length && a[i][x] != '\n') { x += 1; } UInteger y = 0; while (y < b[i].length && b[i][y] != '\n') { y += 1; }
         String *name = [a[i] substringToIndex:x]; if (![name isEqualToString:[b[i] substringToIndex:y]]) { [self lap:@"other methods"]; return nil; }
         [changed addObject:name];
@@ -110,7 +154,7 @@
     ToldLines *moved = [ToldLines from:began to:lines]; if (!moved) { [self lap:@"what began in one line does not any more"]; return nil; } [Rebuilt move:old to:moved]; [self lap:@"read back"];
     [Again keep:p but:changed]; p.told = [was toRead]; @autoreleasepool { [Chain allPassesOn:p]; } [self lap:@"the passes"];
     if (![Again put:p into:old told:was changed:changed]) { [self lap:p.told.why]; return nil; }
-    old.later = [p.later mutableCopy]; old.sources = p.sources; ToldChecks *checks = [[ToldChecks alloc] init]; checks.isRead = YES; checks.lines = moved;
+    old.constants = p.constants; old.later = [p.later mutableCopy]; old.sources = p.sources; ToldChecks *checks = [[ToldChecks alloc] init]; checks.isRead = YES; checks.lines = moved;
     for (String *x in [parts[4] componentsSeparatedByString:[Rebuilt next]]) { UInteger k = 0; while (k < x.length && x[k] != '\n') { k += 1; } if (k < x.length) { checks.texts[[x substringToIndex:k]] = [x substringFromIndex:k + 1]; } }
     old.checks = checks; [self lap:@"put together"]; Overall *o = nil; @autoreleasepool { o = [Overall ofProgram:old]; } [self lap:@"the check"];
     if ([o failed] || checks.isMissing) { [self lap:@"the check says no"]; return nil; }
