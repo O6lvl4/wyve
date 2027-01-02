@@ -6354,89 +6354,101 @@ define weak_odr hidden double @Wyve$Math_fmod_by_(double %x, double %y) nounwind
   br label %.trap
 .L0:
   %.r0.0 = load double, ptr %.s.double.x
-  %.r0.1 = load double, ptr %.s.double.y
-  %.r0.2 = fdiv double %.r0.0, %.r0.1
-  store double %.r0.2, ptr %.s.double.q
+  %.r0.1 = call double @llvm.fabs.f64(double %.r0.0)
+  %.r0.2 = load double, ptr %.s.double.y
+  %.r0.3 = call double @llvm.fabs.f64(double %.r0.2)
+  %.r0.4 = fcmp olt double %.r0.1, %.r0.3
+  br i1 %.r0.4, label %.L3, label %.L4
+.L3:
+  %.r3.0 = load double, ptr %.s.double.x
+  ret double %.r3.0
+.L4:
   br label %.L2
 .L2:
-  %.r2.0 = load double, ptr %.s.double.q
-  %.r2.1 = call double @llvm.trunc.f64(double %.r2.0)
-  %.r2.2 = fneg double %.r2.1
-  %.r2.3 = load double, ptr %.s.double.y
-  %.r2.4 = load double, ptr %.s.double.x
-  %.r2.5 = call double @llvm.fma.f64(double %.r2.2, double %.r2.3, double %.r2.4)
-  store double %.r2.5, ptr %.s.double.r
-  br label %.L3
-.L3:
-  %.r3.0 = load double, ptr %.s.double.r
-  %.r3.1 = load double, ptr %.s.double.x
-  %.r3.2 = call double @llvm.copysign.f64(double %.r3.0, double %.r3.1)
-  store double %.r3.2, ptr %.s.double.v
-  br label %.L4
-.L4:
-  %.r4.0 = load double, ptr %.s.double.v
-  %.r4.1 = load double, ptr %.s.double.r
-  %.r4.2 = fcmp oeq double %.r4.0, %.r4.1
-  store i1 %.r4.2, ptr %.s.i1..c0.0
+  %.r2.0 = load double, ptr %.s.double.x
+  %.r2.1 = load double, ptr %.s.double.y
+  %.r2.2 = fdiv double %.r2.0, %.r2.1
+  store double %.r2.2, ptr %.s.double.q
   br label %.L5
 .L5:
-  %.r5.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r5.0, label %.L7, label %.L8, !unpredictable !{}
-.L7:
-  %.r7.0 = icmp ne i64 0, 0
-  store i1 %.r7.0, ptr %.s.i1..c0.0
-  br label %.L6
-.L8:
-  %.r8.0 = icmp eq i64 0, 0
-  store i1 %.r8.0, ptr %.s.i1..c0.0
+  %.r5.0 = load double, ptr %.s.double.q
+  %.r5.1 = call double @llvm.trunc.f64(double %.r5.0)
+  %.r5.2 = fneg double %.r5.1
+  %.r5.3 = load double, ptr %.s.double.y
+  %.r5.4 = load double, ptr %.s.double.x
+  %.r5.5 = call double @llvm.fma.f64(double %.r5.2, double %.r5.3, double %.r5.4)
+  store double %.r5.5, ptr %.s.double.r
   br label %.L6
 .L6:
-  %.r6.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r6.0, ptr %.s.i1..c0
+  %.r6.0 = load double, ptr %.s.double.r
+  %.r6.1 = load double, ptr %.s.double.x
+  %.r6.2 = call double @llvm.copysign.f64(double %.r6.0, double %.r6.1)
+  store double %.r6.2, ptr %.s.double.v
+  br label %.L7
+.L7:
+  %.r7.0 = load double, ptr %.s.double.v
+  %.r7.1 = load double, ptr %.s.double.r
+  %.r7.2 = fcmp oeq double %.r7.0, %.r7.1
+  store i1 %.r7.2, ptr %.s.i1..c0.0
+  br label %.L8
+.L8:
+  %.r8.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r8.0, label %.L10, label %.L11, !unpredictable !{}
+.L10:
+  %.r10.0 = icmp ne i64 0, 0
+  store i1 %.r10.0, ptr %.s.i1..c0.0
+  br label %.L9
+.L11:
+  %.r11.0 = icmp eq i64 0, 0
+  store i1 %.r11.0, ptr %.s.i1..c0.0
   br label %.L9
 .L9:
-  %.r9.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r9.0, label %.L11, label %.L12
-.L11:
-  br label %.L10
+  %.r9.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r9.0, ptr %.s.i1..c0
+  br label %.L12
 .L12:
-  %.r12.0 = load double, ptr %.s.double.q
-  %.r12.1 = call double @llvm.fabs.f64(double %.r12.0)
-  %.r12.2 = fcmp olt double %.r12.1, 0x4340000000000000
-  store i1 %.r12.2, ptr %.s.i1..c0.0
-  br label %.L13
-.L13:
-  %.r13.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r13.0, label %.L15, label %.L16, !unpredictable !{}
-.L15:
-  %.r15.0 = icmp ne i64 0, 0
-  store i1 %.r15.0, ptr %.s.i1..c0.0
-  br label %.L14
-.L16:
-  %.r16.0 = icmp eq i64 0, 0
-  store i1 %.r16.0, ptr %.s.i1..c0.0
-  br label %.L14
+  %.r12.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r12.0, label %.L14, label %.L15
 .L14:
-  %.r14.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r14.0, ptr %.s.i1..c0
-  br label %.L10
-.L10:
-  %.r10.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r10.0, label %.L18, label %.L19
+  br label %.L13
+.L15:
+  %.r15.0 = load double, ptr %.s.double.q
+  %.r15.1 = call double @llvm.fabs.f64(double %.r15.0)
+  %.r15.2 = fcmp olt double %.r15.1, 0x4340000000000000
+  store i1 %.r15.2, ptr %.s.i1..c0.0
+  br label %.L16
+.L16:
+  %.r16.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r16.0, label %.L18, label %.L19, !unpredictable !{}
 .L18:
-  %.r18.0 = load double, ptr %.s.double.x
-  %.r18.1 = load double, ptr %.s.double.y
-  %.v18 = call double @Wyve$Math_oddFmod_by_(double %.r18.0, double %.r18.1)
-  store double %.v18, ptr %.s.double..c0
-  br label %.L20
-.L20:
-  %.r20.0 = load double, ptr %.s.double..c0
-  ret double %.r20.0
+  %.r18.0 = icmp ne i64 0, 0
+  store i1 %.r18.0, ptr %.s.i1..c0.0
+  br label %.L17
 .L19:
+  %.r19.0 = icmp eq i64 0, 0
+  store i1 %.r19.0, ptr %.s.i1..c0.0
   br label %.L17
 .L17:
-  %.r17.0 = load double, ptr %.s.double.v
-  ret double %.r17.0
+  %.r17.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r17.0, ptr %.s.i1..c0
+  br label %.L13
+.L13:
+  %.r13.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r13.0, label %.L21, label %.L22
+.L21:
+  %.r21.0 = load double, ptr %.s.double.x
+  %.r21.1 = load double, ptr %.s.double.y
+  %.v21 = call double @Wyve$Math_oddFmod_by_(double %.r21.0, double %.r21.1)
+  store double %.v21, ptr %.s.double..c0
+  br label %.L23
+.L23:
+  %.r23.0 = load double, ptr %.s.double..c0
+  ret double %.r23.0
+.L22:
+  br label %.L20
+.L20:
+  %.r20.0 = load double, ptr %.s.double.v
+  ret double %.r20.0
 .trap:
   call void @llvm.trap()
   unreachable
