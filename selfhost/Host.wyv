@@ -61,6 +61,8 @@
 + (String *)output:(String *)command in:(String *)folder;
 /// `clang`, or what `WYVE_CLANG` says, as a word for the shell
 + (String *)compiler;
+/// For a shell: says which compiler that is. Two that have the same version are not the same one, as one may be a script that changes what it is given
++ (String *)whichCompiler;
 /// How hard clang is to work, and for what, up to the files. `quick`: for a program that is built again and again
 + (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram;
 /// The folder with the texts of the library: `WYVE_SOURCES`, or none if the program has them inside, or `sources` beside it
@@ -192,6 +194,10 @@
     return t;
 }
 + (String *)compiler { String *path = [Host setting:@"WYVE_CLANG"]; return [Shell quoted:path.length > 0 ? path : @"clang"]; }
++ (String *)whichCompiler
+{
+    return [String stringWithFormat:@"{ %@ --version && { set -- \"$(command -v %@)\"; echo \"$1\"; if [ -r /proc/cpuinfo ]; then stat -L -c '%%s %%y' \"$1\"; else stat -L -f '%%z %%Fm' \"$1\"; fi; true; }; }", [Host compiler], [Host compiler]];
+}
 + (String *)flags:(BOOL)quick isProgram:(BOOL)isProgram
 {
     MutableString *out = [MutableString string]; BOOL isX86 = [Host isX86];
