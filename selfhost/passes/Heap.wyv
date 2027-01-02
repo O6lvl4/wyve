@@ -404,6 +404,7 @@
 - (BOOL)accessorsOf:(Field)f in:(Named *)c;
 + (BOOL)names:(String *)x in:(Array<Stmt *> *)body;
 - (Expr *)ofText:(Expr *)from seat:(Seat *)p selector:(String *)selector with:(Array<Expr *> *)all;
+- (Expr *)ofText:(Expr *)from at:(Expr *)at selector:(String *)selector with:(Array<Expr *> *)all;
 - (FoundSeat *)property:(String *)path line:(UInteger)line;
 - (FoundSeat *)text:(String *)to line:(UInteger)line;
 - (FoundSeat *)arrayIn:(String *)x line:(UInteger)line;
@@ -474,6 +475,12 @@
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (void)shown:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given;
 + (BOOL)isCopiedText:(Expr *)e;
+/// Is `e` a string of an object, and is the object got to by nothing but reading?
++ (BOOL)isTextThere:(Expr *)e;
++ (BOOL)isWay:(Expr *)e;
+/// Does this method of a string only look at the letters that it is given, and is done with them when it is over?
++ (BOOL)looks:(String *)selector;
++ (Expr *)lent:(Expr *)e;
 /// A variable, or an object that is a property of one
 + (BOOL)isOnlyRead:(Expr *)e;
 - (Worth *)sent:(Expr *)whole to:(Worth *)to selector:(String *)selector with:(Array<Expr *> *)all line:(UInteger)line;
@@ -1095,38 +1102,44 @@
 /// What is asked of a string of an object, without a copy where that can be: `[n.name isEqualToString:s]`, or `n.name.length`
 - (Expr *)ofText:(Expr *)from seat:(Seat *)p selector:(String *)selector with:(Array<Expr *> *)all
 {
-    String *what = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector; Expr *at = [Things number:p.offset];
-    if (p.by.length == 0) {
-        // only the library says this, where nothing changes the object as long as the text is used
-        if ([selector isEqualToString:@"Wyve$view"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
-        // see `lent:`
-        if ([selector isEqualToString:@"#there"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
-        if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, [Things number:p.offset + 8]]]; }
-        if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
-        if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
-        if (all.count == 1 && [@[@"#character:", @"characterAtIndex:"] containsObject:what]) { return [Things ask:@"byte:at:offset:" with:@[all[0], from, at]]; }
-        // a part of it copies no more than that
-        String *objects = @"Wyve$Objects"; String *part = @"at:offset:from:length:";
-        if (all.count == 1 && [selector isEqualToString:@"substringWithRange:"]) {
-            Expr *r = all[0];
-            if (r.kind == VarExpr) { return [Ways call:objects selector:part with:@[from, at, [Ways field:@"location" of:r], [Ways field:@"length" of:r]]]; }
-            if (r.kind == CallExpr && [r.selector isEqualToString:@"#make"] && r.parts.count == 2) { return [Ways call:objects selector:part with:@[from, at, r.parts[0], r.parts[1]]]; }
-        }
-        if (all.count == 2 && [selector isEqualToString:@"substringFrom:length:"]) { return [Ways call:objects selector:part with:@[from, at, all[0], all[1]]]; }
-        if (all.count == 1 && [selector isEqualToString:@"substringToIndex:"]) { return [Ways call:objects selector:part with:@[from, at, [Things number:0], all[0]]]; }
-        if (all.count == 1 && [selector isEqualToString:@"substringFromIndex:"]) { return [Ways call:objects selector:@"at:offset:after:" with:@[from, at, all[0]]]; }
-        if (all.count == 1 && ([selector isEqualToString:@"hasPrefix:"] || [selector isEqualToString:@"hasSuffix:"])) {
-            return [Ways call:objects selector:[@"at:offset:" stringByAppendingString:selector] with:@[from, at, all[0]]];
-        }
-        // these give a number, look at the letters only, and call nothing of the program: nobody can let go of the string meanwhile
-        BOOL looks = all.count == 1 && [@[@"containsString:", @"indexOfString:"] containsObject:selector];
-        looks = looks || (all.count == 0 && [@[@"integerValue", @"intValue", @"doubleValue", @"floatValue", @"boolValue", @"longLongValue"] containsObject:what]);
-        // and what is given may not do so either, as the place is taken before it
-        for (Expr *a in all) { if (![Things onlyReads:a]) { looks = NO; } }
-        if (looks && [self isOfLibrary:what]) { return [Ways send:selector to:[Things ask:@"textAt:offset:" with:@[from, at]] with:all]; }
-    }
+    if (p.by.length == 0) { Expr *there = [self ofText:from at:[Things number:p.offset] selector:selector with:all]; if (there) { return there; } }
     Worth *w = [self read:from seat:p];
     return [Ways send:selector to:w.e with:all];
+}
+/// The same of a string that is `at` so many bytes, or nil if that needs a copy
+- (Expr *)ofText:(Expr *)from at:(Expr *)at selector:(String *)selector with:(Array<Expr *> *)given
+{
+    String *what = [selector hasPrefix:@"."] ? [selector substringFromIndex:1] : selector; MutableArray<Expr *> *all = [MutableArray array]; BOOL isLast = given.count == 1 && [Heap looks:what];
+    // what it is compared with is read last, and looked at right after that
+    for (Expr *a in given) { Expr *e = isLast ? [Heap lent:a] : a; [all addObject:e]; }
+    // only the library says this, where nothing changes the object as long as the text is used
+    if ([selector isEqualToString:@"Wyve$view"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
+    // see `lent:`
+    if ([selector isEqualToString:@"#there"]) { return [Things ask:@"textAt:offset:" with:@[from, at]]; }
+    if ([what isEqualToString:@"length"] && all.count == 0) { return [Things ask:@"readUInt64:offset:" with:@[from, at.kind == IntExpr ? [Things number:at.number + 8] : [Expr make:Add of:at and:[Things number:8]]]]; }
+    if (all.count == 1 && [selector isEqualToString:@"compare:"]) { return [Things ask:@"compareAt:offset:string:" with:@[from, at, all[0]]]; }
+    if (all.count == 1 && [@[@"isEqualToString:", @"isEqual:", @"compare:"] containsObject:what]) { return [Ways call:@"Wyve$Objects" selector:@"at:offset:isString:" with:@[from, at, all[0]]]; }
+    if (all.count == 1 && [@[@"#character:", @"characterAtIndex:"] containsObject:what]) { return [Things ask:@"byte:at:offset:" with:@[all[0], from, at]]; }
+    // a part of it copies no more than that
+    String *objects = @"Wyve$Objects"; String *part = @"at:offset:from:length:";
+    if (all.count == 1 && [selector isEqualToString:@"substringWithRange:"]) {
+        Expr *r = all[0];
+        if (r.kind == VarExpr) { return [Ways call:objects selector:part with:@[from, at, [Ways field:@"location" of:r], [Ways field:@"length" of:r]]]; }
+        if (r.kind == CallExpr && [r.selector isEqualToString:@"#make"] && r.parts.count == 2) { return [Ways call:objects selector:part with:@[from, at, r.parts[0], r.parts[1]]]; }
+    }
+    if (all.count == 2 && [selector isEqualToString:@"substringFrom:length:"]) { return [Ways call:objects selector:part with:@[from, at, all[0], all[1]]]; }
+    if (all.count == 1 && [selector isEqualToString:@"substringToIndex:"]) { return [Ways call:objects selector:part with:@[from, at, [Things number:0], all[0]]]; }
+    if (all.count == 1 && [selector isEqualToString:@"substringFromIndex:"]) { return [Ways call:objects selector:@"at:offset:after:" with:@[from, at, all[0]]]; }
+    if (all.count == 1 && ([selector isEqualToString:@"hasPrefix:"] || [selector isEqualToString:@"hasSuffix:"])) {
+        return [Ways call:objects selector:[@"at:offset:" stringByAppendingString:selector] with:@[from, at, all[0]]];
+    }
+    // these give a number, look at the letters only, and call nothing of the program: nobody can let go of the string meanwhile
+    BOOL looks = all.count == 1 && [@[@"containsString:", @"indexOfString:"] containsObject:selector];
+    looks = looks || (all.count == 0 && [@[@"integerValue", @"intValue", @"doubleValue", @"floatValue", @"boolValue", @"longLongValue"] containsObject:what]);
+    // and what is given may not do so either, as the place is taken before it
+    for (Expr *a in all) { if (![Things onlyReads:a]) { looks = NO; } }
+    if (looks && [self isOfLibrary:what]) { return [Ways send:selector to:[Things ask:@"textAt:offset:" with:@[from, at]] with:all]; }
+    return nil;
 }
 /// The object whose property `path` is, and which one, if it starts at an object. `_key` is `self.key`. Else nil
 - (FoundSeat *)property:(String *)path line:(UInteger)line
@@ -1643,6 +1656,7 @@
     new.selector = [self version:whose sig:s selector:selector all:e.parts from:0 given:given line:line];
     if (![new.selector isEqualToString:selector] && [self isUpToC:whose selector:selector]) { new.name = [Heap besideC:whose]; }
     [self apart:e.parts after:given line:line];
+    if (!s && whose.length == 0 && given.count == 1) { if ([Heap looks:selector] && [self isOfLibrary:selector]) { given[0].e = [Heap lent:given[0].e]; } }
     for (Worth *g in given) { [new.parts addObject:g.e]; }
     return [Worth of:new type:s ? [self givenBy:s] : @""];
 }
@@ -1729,6 +1743,15 @@
         Expr *own = [Expr send:[self version:whose sig:s selector:e.selector all:e.parts from:1 given:given line:line] to:to.e];
         for (Worth *g in given) { [own.parts addObject:g.e]; }
         return [Worth of:own type:[self givenBy:s]];
+    }
+    if (!s && [self isOfLibrary:e.selector]) {
+        if (given.count == 1 && [Heap looks:e.selector]) { given[0].e = [Heap lent:given[0].e]; }
+        // `ns[i - 1].name`, which is no property of a variable: see `ofText:`
+        BOOL reads = [Heap isTextThere:to.e]; for (Worth *g in given) { if (reads) { reads = [Things onlyReads:g.e]; } }
+        if (reads) {
+            MutableArray<Expr *> *all = [MutableArray array]; for (Worth *g in given) { [all addObject:g.e]; }
+            Expr *there = [self ofText:to.e.parts[0] at:to.e.parts[1] selector:e.selector with:all]; if (there) { return [Worth of:there type:@""]; }
+        }
     }
     String *same = [self version:@"" sig:s selector:e.selector all:e.parts from:1 given:given line:line];
     Expr *new = [Expr send:same.length > 0 ? e.selector : same to:to.e];
@@ -2047,6 +2070,25 @@
     if (e.kind == VarExpr) { return YES; }
     return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Heap"] && [e.selector isEqualToString:@"readUInt64:offset:"] && [Heap isOnlyRead:e.parts[0]];
 }
+/// The list of the library is asked for an element by this name
++ (BOOL)isWay:(Expr *)e
+{
+    if (e.kind == VarExpr || e.kind == IntExpr) { return YES; }
+    BOOL reads = e.kind == BinaryExpr || e.kind == CastExpr;
+    if (e.kind == CallExpr) {
+        reads = [e.name isEqualToString:@"Wyve$Heap"] && ([e.selector hasPrefix:@"read"] || [e.selector isEqualToString:@"there:"]);
+        reads = reads || ([e.name isEqualToString:@"Wyve$List"] && [e.selector isEqualToString:@"in:at:"]);
+    }
+    if (!reads) { return NO; }
+    for (Expr *p in e.parts) { if (![Heap isWay:p]) { return NO; } }
+    return YES;
+}
++ (BOOL)isTextThere:(Expr *)e { return [Heap isCopiedText:e] && [Heap isWay:e.parts[0]] && [Heap isWay:e.parts[1]]; }
++ (BOOL)looks:(String *)selector
+{
+    return [@[@"isEqualToString:", @"isEqual:", @"compare:", @"hasPrefix:", @"hasSuffix:", @"containsString:", @"indexOfString:", @"stringByAppendingString:"] containsObject:selector];
+}
++ (Expr *)lent:(Expr *)e { return [Heap isTextThere:e] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; }
 + (BOOL)isCopiedText:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Objects"] && [e.selector isEqualToString:@"stringAt:offset:"]; }
 /// The variable `x` is an array or a dictionary of structs, if the last word of its type is one
 - (void)holds:(String *)x type:(String *)t
@@ -2784,7 +2826,7 @@
         if (!new) { return nil; }
         [parts addObject:new];
     }
-    Expr *all = [Ways rebuilt:e parts:parts];
+    Expr *all = [Ways copied:e parts:parts];
     if (isPart) { all.name = way; }
     return all;
 }

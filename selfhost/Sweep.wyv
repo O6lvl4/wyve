@@ -201,8 +201,8 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
 {
     MutableArray<Code *> *made = [MutableArray array];
     for (Code *c in all) {
-        if (c.kind == SetCode) { [made addObject:[Code set:c.type name:c.name to:[Swept held:c.values[0] set:set into:out]]]; }
-        else if (c.kind == StoreCode) { [made addObject:[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[Swept held:c.values[1] set:set into:out]]]; }
+        if (c.kind == SetCode) { [made addObject:[[Code set:c.type name:c.name to:[Swept held:c.values[0] set:set into:out]] inPlaceOf:c]]; }
+        else if (c.kind == StoreCode) { [made addObject:[[Code store:c.type into:c.name length:c.limit at:c.values[0] value:[Swept held:c.values[1] set:set into:out]] inPlaceOf:c]]; }
         else if (c.kind == IfCode) { [made addObject:[Swept when:[Swept held:c.values[0] set:set into:out] then:c.body otherwise:c.otherwise]]; }
         else { [made addObject:c]; }
     }
@@ -1008,7 +1008,7 @@ typedef enum { NoBeside, MoreBeside, LessBeside, UnderBeside, FarBeside, LooseBe
     if (!e) { return nil; }
     Val *at = [self spot:c.name length:c.limit at:c.values[0]];
     if (!at) { return nil; }
-    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Code store:c.type into:c.name length:@"#within" at:at value:e]];
+    MutableArray<Code *> *out = [MutableArray array]; [out addObject:[[Code store:c.type into:c.name length:@"#within" at:at value:e] inPlaceOf:c]];
     self.under = [MutableArray array]; self.over = [MutableArray array];
     return out;
 }

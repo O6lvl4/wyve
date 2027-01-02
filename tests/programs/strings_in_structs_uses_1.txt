@@ -9,7 +9,7 @@ int main(void)
 == run stops a.wyv
     @autoreleasepool { P p = {@"abc", 1}; UInteger i = 3; Log(@"%c", p.name[i]); }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [Names byte:in:of:count:]
 == run 1 a.wyv
     @autoreleasepool { P p = {@"abc", 1}; P q = {3, 1}; }
 -- gives

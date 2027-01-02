@@ -63,7 +63,7 @@
     MutableArray<Code *> *out = [MutableArray array];
     for (Code *c in all) {
         if (c.kind != IfCode && c.kind != WhileCode) { [out addObject:c]; continue; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; [new.values addObjectsFromArray:c.values];
         MutableArray<Code *> *body = [Stride walked:c.body fixed:fixed]; Stride *r = nil;
         if (c.kind == WhileCode) { r = [Stride of:c.values[0]]; if (r && (![fixed containsObject:r.length] || [r goesByOne:body])) { r = nil; } }
         if (r) { Learnt *known = [[Learnt alloc] init]; [r codes:body known:known holds:YES into:new.body]; } else { [new.body addObjectsFromArray:body]; }
@@ -97,19 +97,19 @@
     BOOL holds = had;
     for (Code *c in all) {
         if (c.kind == SetCode) {
-            Limits to = [Spans of:c.values[0] known:known]; [out addObject:[Code set:c.type name:c.name to:[self value:c.values[0] known:known holds:holds]]];
+            Limits to = [Spans of:c.values[0] known:known]; [out addObject:[[Code set:c.type name:c.name to:[self value:c.values[0] known:known holds:holds]] inPlaceOf:c]];
             [known put:c.name type:c.type in:to]; if ([c.name isEqualToString:self.at]) { holds = NO; }
             continue;
         }
         if (c.kind == StoreCode) {
             Val *i = [self place:c.values[0] of:c.limit known:known holds:holds]; Val *e = [self value:c.values[1] known:known holds:holds];
-            if (i) { [out addObject:[Code store:c.type into:c.name length:@"#within" at:i value:e]]; }
-            else { [out addObject:[Code store:c.type into:c.name length:c.limit at:[self value:c.values[0] known:known holds:holds] value:e]]; }
+            if (i) { [out addObject:[[Code store:c.type into:c.name length:@"#within" at:i value:e] inPlaceOf:c]]; }
+            else { [out addObject:[[Code store:c.type into:c.name length:c.limit at:[self value:c.values[0] known:known holds:holds] value:e] inPlaceOf:c]]; }
             continue;
         }
         if (c.kind != IfCode && c.kind != WhileCode) { MutableArray<Code *> *one = [MutableArray array]; [one addObject:c]; holds = [self forget:one known:known holds:holds]; [out addObject:c]; continue; }
         if (c.kind == WhileCode) { holds = [self forget:c.body known:known holds:holds]; }
-        Code *new = [Code make:c.kind]; new.type = c.type; new.name = c.name; [new.values addObject:[self value:c.values[0] known:known holds:holds]]; Learnt *other = [known another];
+        Code *new = [[Code make:c.kind] inPlaceOf:c]; new.type = c.type; new.name = c.name; [new.values addObject:[self value:c.values[0] known:known holds:holds]]; Learnt *other = [known another];
         if (c.kind == IfCode) {
             BOOL a = [self codes:c.body known:known holds:holds into:new.body]; BOOL b = [self codes:c.otherwise known:other holds:holds into:new.otherwise];
             [known join:other]; holds = a && b; [out addObject:new]; continue;

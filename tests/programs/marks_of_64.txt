@@ -204,7 +204,7 @@ int main(void) { Byte xs[65] = {0}; Log(@"%llu", [M m:xs count:65]); return 0; }
 @end
 int main(void) { Byte xs[65] = {0}; xs[64] = 3; Log(@"%llu", [M m:xs count:65]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:6: the program was stopped: one of its run-time checks
 == run stops a.wyv
 @interface M
 @bounds(a: n) @scan(require)
@@ -215,7 +215,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { UInt64 z = 0; Log(@"%d", __builtin_ctzll(z)); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: one of its run-time checks
 == run 0 a.wyv
 @interface M
 @bounds(a: n) @scan(require)

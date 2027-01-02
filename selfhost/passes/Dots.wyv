@@ -41,7 +41,7 @@
 {
     if (!self.value) { self.name = [String stringWithFormat:@"%@.%@", self.name, f]; return; }
     Expr *v = self.value; String *more = [@"." stringByAppendingString:f];
-    if (v.kind == SendExpr && [v.selector hasPrefix:@"."]) { Expr *new = [Ways rebuilt:v parts:v.parts]; new.selector = [v.selector stringByAppendingString:more]; self.value = new; return; }
+    if (v.kind == SendExpr && [v.selector hasPrefix:@"."]) { Expr *new = [Ways copied:v parts:v.parts]; new.selector = [v.selector stringByAppendingString:more]; self.value = new; return; }
     self.value = [Expr send:more to:v];
 }
 - (void)call:(String *)f

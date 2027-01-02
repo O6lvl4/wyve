@@ -58,4 +58,4 @@ b2q1123
 == run stops 8.wyv
 int main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; MutableArray<int> *m = [a mutableCopy]; MutableArray<String *> *q = [s mutableCopy]; MutableArray<P> *r = [p mutableCopy]; [m removeObjectsInRange:MakeRange(2, 2)]; } return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+8.wyv:2: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

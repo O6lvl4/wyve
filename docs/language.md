@@ -292,7 +292,8 @@ As in Objective-C, what is made by a method like `arrayWithLength:` belongs to t
 that is open, or, in a function that opens none, to its caller's. What only a method itself
 uses is freed when it returns, and what only a round of a loop uses when the round is over, as if there were a pool. That is so where nothing made there
 is given back, kept for later or added to an array from outside; else it waits for the pool that is open, and an `@autoreleasepool` in the loop is of use. If an array or a dictionary
-from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time. There is no `alloc`, as nothing
+from outside gets longer in the loop, what its rounds made is freed now and then: some MB of it may be there at a time.
+Where more than 24 arrays may get longer, it waits for the pool that is open: an array of structs counts once for each field, a dictionary four times, and arrays of the same type together once. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
@@ -2108,6 +2109,20 @@ for (String *line in lines) {
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
+
+## When a check stops the program
+
+A program made by `wyvec exe` or `wyvec run` says why it was stopped, and where. What it printed before comes out first.
+
+```
+balls.wyv:14: the program was stopped: there is nothing at this place of the array or string
+```
+
+The line is the one on which the statement begins. In a method with more than 16 stops that differ it may be one close to it, as each that is told apart makes the program larger: then it says
+`near line 14`. If it was a method of the language, such as `substringFromIndex:`, it says `in [String substringFromIndex:]` and no line, and does not know the call that led there. Methods that call each
+other until the stack is used up say so too, but for those on a thread of a parallel loop. The program ends by a signal: 133 on a Mac and on Arm, 132 on x86.
+
+It costs no check more. With `--debug` a debugger stops there instead, and a program made with `--bare`, for WebAssembly or as a library only stops.
 
 ## Parallel loops
 

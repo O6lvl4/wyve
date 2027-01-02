@@ -127,7 +127,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+toldabove.wyv:10: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops toldbelow.wyv
 @interface O
 + (Integer)a:(Integer)n told:(BOOL)told;
@@ -167,7 +167,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+toldbelow.wyv:10: the program was stopped: this divides by 0, or a number is too large or too small for where it goes
 == run WYVE_CACHE= stops toldsum.wyv
 @interface O
 + (Integer)a:(Integer)n told:(BOOL)told;
@@ -207,7 +207,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+toldsum.wyv:17: the program was stopped: a number is too large or too small for where it goes
 == run WYVE_CACHE= stops tolddifference.wyv
 @interface O
 + (Integer)a:(Integer)n told:(BOOL)told;
@@ -247,7 +247,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+tolddifference.wyv:17: the program was stopped: a number is too large or too small for where it goes
 == run WYVE_CACHE= stops toldlowest.wyv
 @interface O
 + (Integer)a:(Integer)n told:(BOOL)told;
@@ -287,7 +287,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+toldlowest.wyv:17: the program was stopped: a number is too large or too small for where it goes
 == run WYVE_CACHE= stops toldnegated.wyv
 @interface O
 + (Integer)a:(Integer)n told:(BOOL)told;
@@ -327,7 +327,7 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+toldnegated.wyv:28: the program was stopped: a number is too large or too small for where it goes
 == run WYVE_CACHE= stops toldonemore.wyv
 @interface O
 + (Integer)a:(Integer)n told:(BOOL)told;
@@ -367,4 +367,4 @@ int main(void)
 }
 -- gives
 before
-wyvec: the program was stopped by one of its run-time checks
+toldonemore.wyv:28: the program was stopped: a number is too large or too small for where it goes

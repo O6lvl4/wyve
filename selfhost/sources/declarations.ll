@@ -306,6 +306,12 @@ declare i8 @llvm.cttz.i8(i8, i1 immarg)
 declare <16 x i8> @llvm.aarch64.neon.addp.v16i8(<16 x i8>, <16 x i8>)
 ;;;; @llvm.aarch64.neon.umaxp.v16i8
 declare <16 x i8> @llvm.aarch64.neon.umaxp.v16i8(<16 x i8>, <16 x i8>)
+;;;; @dprintf
+declare i32 @dprintf(i32, ptr, ...)
+;;;; @wyve_stop_at
+declare hidden void @wyve_stop_at(ptr, i64) nounwind cold noreturn
+;;;; @pause
+declare i32 @pause() nounwind
 ;;;; @pipe
 declare i32 @pipe(ptr)
 ;;;; @fcntl

@@ -164,12 +164,12 @@
 }
 - (Code *)besideRow:(Code *)c
 {
-    if (c.kind == SetCode && c.type != UInt64Number) { Val *e = [self quiet:c.values[0]]; return e ? [Code set:c.type name:c.name to:e] : nil; }
+    if (c.kind == SetCode && c.type != UInt64Number) { Val *e = [self quiet:c.values[0]]; return e ? [[Code set:c.type name:c.name to:e] inPlaceOf:c] : nil; }
     if (c.kind != StoreCode) { return nil; }
     Val *e = [self quiet:c.values[1]];
     if (!e) { return nil; }
     Val *at = [self placeIn:c.name limit:c.limit at:c.values[0]];
-    return at ? [Code store:c.type into:c.name length:@"#within" at:at value:e] : nil;
+    return at ? [[Code store:c.type into:c.name length:@"#within" at:at value:e] inPlaceOf:c] : nil;
 }
 + (Val *)fitting:(Val *)e
 {
@@ -337,11 +337,11 @@
         if (c.kind == AssumeCode) { continue; }
         Val *a = [Nests onOne:c.values[0] row:r each:k wide:m];
         if (!a) { return nil; }
-        if (c.kind == SetCode) { [out addObject:[Code set:c.type name:c.name to:a]]; continue; }
+        if (c.kind == SetCode) { [out addObject:[[Code set:c.type name:c.name to:a] inPlaceOf:c]]; continue; }
         if (c.kind == StoreCode) {
             Val *e = [Nests onOne:c.values[1] row:r each:k wide:m];
             if (!e) { return nil; }
-            [out addObject:[Code store:c.type into:c.name length:c.limit at:a value:e]]; continue;
+            [out addObject:[[Code store:c.type into:c.name length:c.limit at:a value:e] inPlaceOf:c]]; continue;
         }
         MutableArray<Code *> *then = [Nests allOnOne:c.body row:r each:k wide:m];
         if (!then) { return nil; }

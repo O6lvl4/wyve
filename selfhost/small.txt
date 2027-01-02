@@ -57298,8 +57298,8 @@ int main(void)
     Log(@"");
     [Lexer words:p.names];
     Log(@"%@ %@", p.names[0], p.names[1]);
-    // what is only read is a copy, so that it does not grow meanwhile
-    Log(@"%d %d", [Lexer look:p.lines while:p.lines], (int)p.lines.count);
+    // a copy is read, so that it does not grow meanwhile
+    Log(@"%d %d", [Lexer look:[p.lines copy] while:p.lines], (int)p.lines.count);
     p.next = [[Twice alloc] init];
     [p.next take:9 into:p.lines];
     p.next = p;
