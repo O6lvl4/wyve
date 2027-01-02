@@ -5,7 +5,7 @@ typedef uint64_t U; typedef int64_t I;
 static inline int mul(int a,int b){int r;T(__builtin_mul_overflow(a,b,&r));return r;}
 static inline int add(int a,int b){int r;T(__builtin_add_overflow(a,b,&r));return r;}
 static inline int sub(int a,int b){int r;T(__builtin_sub_overflow(a,b,&r));return r;}
-#define LOOP(E) int b=0,v=0;for(U i=0;i<n;i++){uint8_t c=s[i];if(c==','){if(v>b)b=v;v=0;}else{E}}return v>b?v:b;
+#define LOOP(...) int b=0,v=0;for(U i=0;i<n;i++){uint8_t c=s[i];if(c==','){if(v>b)b=v;v=0;}else{__VA_ARGS__}}return v>b?v:b;
 N int p0(const uint8_t*s,U n){LOOP(v=v*10+c-48;)}
 N int p1(const uint8_t*s,U n){LOOP(v=sub(add(mul(v,10),c),48);)}
 // one question: is it below 2^27 either way?
