@@ -1509,6 +1509,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 {
     if (!self.idle) { self.idle = [IdlePools new]; }
     self.idle.near = self.near; [self.idle look:f];
+    // the line of the function before is none of this one
+    self.line = 0; self.isNear = NO;
     self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
     self.blocks = [MutableArray array]; self.stores = [MutableArray array]; self.alone = [MutableArray array]; self.marks = [MutableArray array];
     self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];

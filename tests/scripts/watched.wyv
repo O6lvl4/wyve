@@ -73,6 +73,9 @@
     for (String *at in @[@"clean:", @"small:"]) { [out addObject:(Hook){.name = @"wyve_pool_place_get", .line = at, .isBefore = NO, .call = @"  call void @wyve_watch_place(ptr %p)\n"}]; }
     [out addObject:(Hook){.name = @"wyve_pool_place_back", .line = @"  %used = load i64, ptr %u", .isBefore = NO, .call = @"  call void @wyve_watch_idle(ptr %p.0)\n"}];
     [out addObject:(Hook){.name = @"wyve_pool_place_back", .line = @"  %gone = call i32 @munmap(ptr %q, i64 %n)", .isBefore = YES, .call = @"  call void @wyve_watch_place(ptr %q)\n"}];
+    // What a call of an `async` method has for itself, and the first chunk of its pool, are used again by size: for the next one all of it is there, and for nobody in between
+    [out addObject:(Hook){.name = @"wyve_async_memory", .line = @"  ret ptr %spare", .isBefore = YES, .call = @"  call void @wyve_watch_allow(ptr %spare, i64 %size)\n"}];
+    [out addObject:(Hook){.name = @"wyve_async_free", .line = @"  store ptr %next, ptr %frame", .isBefore = NO, .call = @"  call void @wyve_watch_trim(ptr %frame, i64 8, i64 %size)\n"}];
     return [out copy];
 }
 + (int)sizes:(String *)name
