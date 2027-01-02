@@ -1,0 +1,101 @@
+# parts of `s.utf8`, which are strings again with `.string`
+== run 0 a.wyv
+@interface P : Struct
+@property String *name;
+@end
+@interface O : Object
+@property String *name;
+@property MutableArray<String *> *all;
+@end
+@implementation O
+- (instancetype)init { self = [super init]; if (self) { _all = [MutableArray array]; } return self; }
+@end
+@interface T : Struct
++ (String *)made:(int)n;
++ (UInteger)two;
+@end
+@implementation T
++ (String *)made:(int)n { String *s = [String stringWithFormat:@"number %d here", n]; return [[s.utf8 dropFirst:7] prefix:3].string; }
++ (UInteger)two { Log(@"two"); return 2; }
+@end
+int main(void)
+{
+    String *s = @"hello world"; String *j = @"日本語.txt"; String *e = @"";
+    Log(@"%@ %@ %@ %@", [j.utf8 prefix:3].string, [j.utf8 suffix:4].string, [j.utf8 dropFirst:6].string, [j.utf8 dropLast:4].string);
+    // more than there is, and nothing
+    Log(@"%@|%@|%@|%@", [j.utf8 prefix:99].string, [j.utf8 suffix:99].string, [j.utf8 dropFirst:99].string, [j.utf8 dropLast:99].string);
+    Log(@"[%@] [%@] [%@]", [s.utf8 prefix:0].string, [s.utf8 suffix:0].string, [e.utf8 prefix:3].string);
+    // counts need not be at the end of a character
+    Log(@"%zu %zu %zu", [j.utf8 prefix:4].count, [[j.utf8 dropFirst:1] prefix:5].count, [[j.utf8 dropFirst:12] prefix:5].count);
+    Log(@"%@ %@", [[@"key=value".utf8 dropFirst:4] prefix:3].string, [[[[s.utf8 dropFirst:1] dropLast:1] suffix:5] prefix:2].string);
+    // what it is cut from changes, or is gone
+    MutableString *m = [MutableString stringWithString:s]; String *w = [m.utf8 prefix:5].string; [m setString:@"other text"]; Log(@"%@ %@", w, m);
+    P p = {.name = s}; w = [p.name.utf8 prefix:5].string; p.name = [p.name.utf8 dropFirst:6].string; Log(@"%@ %@", w, p.name);
+    O *o = [O new]; o.name = s; w = [o.name.utf8 suffix:5].string; for (int i = 0; i < 3; i++) { o.name = [o.name.utf8 dropFirst:1].string; } Log(@"%@ %@", w, o.name);
+    [o.all addObject:[s.utf8 prefix:5].string]; w = [[o.all[0].utf8 dropFirst:1] prefix:3].string; [o.all removeAllObjects]; [o.all addObject:@"zzzzzz"]; Log(@"%@ %@", w, o.all[0]);
+    w = s; while (w.length > 4) { w = [w.utf8 dropFirst:2].string; } Log(@"%@", w);
+    MutableDictionary<int> *d = [MutableDictionary dictionary]; d[[s.utf8 prefix:5].string] = 3; Log(@"%d %d", d[@"hello"], [[s.utf8 prefix:5].string isEqualToString:@"hello"]);
+    // each count is worked out once, from left to right
+    Log(@"%@ %@", [T made:42], [[s.utf8 dropFirst:[T two]] prefix:[T two]].string);
+    return 0;
+}
+-- gives
+日 .txt 語.txt 日本語
+日本語.txt|日本語.txt||
+[] [] []
+4 5 1
+val  w
+hello other text
+hello world
+world lo world
+ell zzzzzz
+rld
+3 1
+two
+two
+42  ll
+== run stops a.wyv
+int main(void)
+{
+    String *j = @"é日👨"; Log(@"%@", [j.utf8 prefix:1].string);
+    return 0;
+}
+-- gives
+wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void)
+{
+    String *j = @"é日👨"; Log(@"%@", [j.utf8 dropFirst:1].string);
+    return 0;
+}
+-- gives
+wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+int main(void)
+{
+    String *j = @"é日👨"; Log(@"%@", [[j.utf8 dropFirst:4] prefix:5].string);
+    return 0;
+}
+-- gives
+wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
+wyvec: the program was stopped by one of its run-time checks
+== build 0 a.wyv
+@interface C : Struct
++ (UInteger)words:(String *)s;
+@end
+@implementation C
+// no copy of any word
++ (UInteger)words:(String *)s
+{
+    UInteger n = 0; UInteger from = 0;
+    for (UInteger i = 0; i < s.utf8.count; i++) {
+        if (s.utf8[i] == ' ') { String *w = [[s.utf8 dropFirst:from] prefix:i - from].string; if ([w isEqualToString:@"word"]) { n += 1; } from = i + 1; }
+    }
+    return n;
+}
+@end
+-- gives
+in C_words_: none = call {ptr
+in C_words_: none … @wyve_pool

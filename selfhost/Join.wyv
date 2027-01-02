@@ -406,9 +406,9 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
             if ([self cuts:ts at:i]) { [out addObject:[Scan word:[@"Wyve$" stringByAppendingString:ts[i].text] line:t.line]]; [ends addObject:[Joiner closing:ts from:i]]; i += 1; continue; }
             BOOL isString = [Scan isWord:@"string" in:ts at:i + 1]; BOOL isCount = [Scan isWord:@"count" in:ts at:i + 1] || [Scan isWord:@"length" in:ts at:i + 1];
             if ([Scan is:@"." in:ts at:i] && (isString || isCount)) {
-                // `[… .string` becomes `[[…] Wyve$whole]`
+                // `[… .string` becomes `[[…] Wyve$string]`
                 [out insertObject:[Scan symbol:@"[" line:t.line] atIndex:[Joiner opening:out]];
-                [out addObject:[Scan word:isString ? @"Wyve$whole" : @"length" line:t.line]]; [out addObject:[Scan symbol:@"]" line:t.line]]; i += 2; continue;
+                [out addObject:[Scan word:isString ? @"Wyve$string" : @"length" line:t.line]]; [out addObject:[Scan symbol:@"]" line:t.line]]; i += 2; continue;
             }
             self.isMissing = YES;
             [self wrong:@"a part of `s.utf8` but for `[s.utf8 prefix:n].string` and `.count`: this" line:t.line note:@""]; return;

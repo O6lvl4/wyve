@@ -4,7 +4,9 @@
 - (String *)Wyve$suffix:(UInteger)n;
 - (String *)Wyve$dropFirst:(UInteger)n;
 - (String *)Wyve$dropLast:(UInteger)n;
-- (String *)Wyve$whole;
+- (String *)Wyve$string;
+/// How long it is, if it is a string
+- (UInteger)Wyve$whole;
 + (void)Wyve$cut;
 @end
 @implementation String (Bytes)
@@ -13,10 +15,11 @@
 - (String *)Wyve$dropFirst:(UInteger)n { return [self substringFromIndex:n < self.length ? n : self.length]; }
 - (String *)Wyve$dropLast:(UInteger)n { return [self substringToIndex:n < self.length ? self.length - n : 0]; }
 // What was cut from a string is one, but for its two ends: it may begin with the rest of a character, or end before the last one is there.
-- (String *)Wyve$whole
+- (String *)Wyve$string { return [self substringToIndex:[self Wyve$whole]]; }
+- (UInteger)Wyve$whole
 {
     UInteger n = self.length;
-    if (n == 0) { return self; }
+    if (n == 0) { return 0; }
     if (self[0] >= 128 && self[0] < 192) { [String Wyve$cut]; }
     if (self[n - 1] >= 128) {
         // the last one begins at most four bytes before the end, and its first byte says how many it has
@@ -26,7 +29,7 @@
         UInteger has = c < 192 ? 0 : c < 224 ? 2 : c < 240 ? 3 : 4;
         if (many != has) { [String Wyve$cut]; }
     }
-    return self;
+    return n;
 }
 + (void)Wyve$cut
 {
