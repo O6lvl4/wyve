@@ -475,6 +475,8 @@
 - (void)seen:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s of:(String *)of selector:(String *)selector given:(Array<Worth *> *)given into:(MutableArray<String *> *)which;
 - (void)shown:(Array<Expr *> *)all from:(UInteger)from by:(Sig *)s selector:(String *)selector given:(Array<Worth *> *)given;
 + (BOOL)isCopiedText:(Expr *)e;
+/// What `e` adds to the string at this place, if it is that string with more at its end, as in `p.text = [p.text stringByAppendingString:x]`. `nil` if it is not
++ (Expr *)addedTo:(Expr *)to at:(Expr *)at by:(Expr *)e;
 /// Is `e` a string of an object, and is the object got to by nothing but reading?
 + (BOOL)isTextThere:(Expr *)e;
 + (BOOL)isWay:(Expr *)e;
@@ -866,6 +868,7 @@
     if (p.above > 0) { return [Ways call:@"any$" selector:p.holds == StrongSeat ? @"own$:" : @"see$:" with:@[e, to, at, [Things number:p.above]]]; }
     // of a string that another object has, or this one, one copy is enough: the old one goes after that. A call that finds the
     // place to go to comes before this is read, and could change it otherwise. That order is not promised here, so with a call it is copied as before
+    if (p.holds == TextSeat) { Expr *more = [Heap addedTo:to at:at by:e]; if (more) { return [Things ask:@"addAt:offset:string:" with:@[to, at, more]]; } }
     if (p.holds == TextSeat) { Expr *text = [Heap isCopiedText:e] && [Heap isOnlyRead:to] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; return [Things ask:@"giveAt:offset:string:" with:@[to, at, text]]; }
     String *how = p.holds == WeakSeat ? @"see:at:offset:" : p.holds == StrongSeat ? (self.counts ? @"own:at:offset:" : @"writeUInt64:at:offset:") : [String stringWithFormat:@"writeOwn%@:at:offset:", [Kind wordFor:p.number]];
     // where an address has 32 bits the check has to know which of the two the property is
@@ -2107,6 +2110,21 @@
     return [@[@"isEqualToString:", @"isEqual:", @"compare:", @"hasPrefix:", @"hasSuffix:", @"containsString:", @"indexOfString:", @"stringByAppendingString:"] containsObject:selector];
 }
 + (Expr *)lent:(Expr *)e { return [Heap isTextThere:e] ? [Things ask:@"textAt:offset:" with:@[e.parts[0], e.parts[1]]] : e; }
++ (Expr *)addedTo:(Expr *)to at:(Expr *)at by:(Expr *)e
+{
+    if ((e.kind != SendExpr && e.kind != CallExpr) || ![e.selector isEqualToString:@"stringByAppendingString:"] || e.parts.count != 2) { return nil; }
+    Expr *was = e.parts[0]; Expr *more = e.parts[1];
+    if ([was.selector isEqualToString:@"stringByAppendingString:"]) {
+        // the string was read long before this is worked out, so nothing may be called in it
+        Expr *first = [more isSteady] ? [Heap addedTo:to at:at by:was] : nil;
+        return first ? [[Expr send:@"stringByAppendingString:" to:first] with:more] : nil;
+    }
+    BOOL isThere = was.kind == CallExpr && [was.name isEqualToString:@"Wyve$Heap"] && [was.selector isEqualToString:@"textAt:offset:"];
+    if (!isThere && ![Heap isCopiedText:was]) { return nil; }
+    if (![Heap isOnlyRead:to] || ![was.parts[0] isSame:to] || ![was.parts[1] isSame:at]) { return nil; }
+    // the string is read first, and what comes after could change it. Where it is read in its place, that is known not to be so
+    return isThere || [more isSteady] ? more : nil;
+}
 + (BOOL)isCopiedText:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Objects"] && [e.selector isEqualToString:@"stringAt:offset:"]; }
 /// The variable `x` is an array or a dictionary of structs, if the last word of its type is one
 - (void)holds:(String *)x type:(String *)t

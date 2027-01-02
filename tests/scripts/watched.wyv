@@ -195,7 +195,7 @@
     if ([s isEqualToString:@"see_at_offset_"]) { return [String stringWithFormat:@"%@%@16)\n", there, in]; }
     if ([s isEqualToString:@"enter"]) { return @"  call void @wyve_watch_enter()\n"; }
     if ([s isEqualToString:@"grow_size_"] || [s isEqualToString:@"fit_bytes_"]) { return @"  call void @wyve_watch_in(i64 %object, i64 8, i64 24)\n"; }
-    for (String *x in @[@"seenAt_offset_", @"giveAt_offset_string_", @"compareAt_offset_string_", @"textAt_offset_", @"byte_at_offset_"]) { if ([s isEqualToString:x]) { return [in stringByAppendingString:@"16)\n"]; } }
+    for (String *x in @[@"seenAt_offset_", @"giveAt_offset_string_", @"addAt_offset_string_", @"compareAt_offset_string_", @"textAt_offset_", @"byte_at_offset_"]) { if ([s isEqualToString:x]) { return [in stringByAppendingString:@"16)\n"]; } }
     if ([s hasPrefix:@"read"] || [s hasPrefix:@"write"]) { return [String stringWithFormat:@"%@%d)\n", in, [Watch bytes:s]]; }
     return @"";
 }

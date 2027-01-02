@@ -1,0 +1,33 @@
+// More at the end of a string that an object has, in its place: also where the string is added to itself, where what is added changes it, and where another name sees it
+@interface Page : Object
+@property (copy) String *text;
+@property (copy) String *other;
+@property (strong) Page *next;
+@property int k;
+@end
+@implementation Page
+- (String *)change { self.text = @"changed"; return @"+given"; }
+- (void)add:(String *)s { self.text = [self.text stringByAppendingString:s]; }
+- (String *)same { return self.text; }
+@end
+int main(void)
+{
+    Page *p = [[Page alloc] init]; p.text = @"a"; p.next = [[Page alloc] init]; p.next.text = @"n"; p.other = @"o";
+    p.text = [p.text stringByAppendingString:p.text]; Log(@"%@", p.text);
+    for (int i = 0; i < 6; i++) { p.text = [p.text stringByAppendingString:p.text]; } Log(@"%zu", p.text.length);
+    p.text = [p.text stringByAppendingString:[p.text substringFromIndex:100]]; Log(@"%zu", p.text.length);
+    String *before = p.text; p.text = [p.text stringByAppendingString:@"!"]; Log(@"%zu %zu", before.length, p.text.length);
+    p.text = @"x"; p.text = [p.text stringByAppendingString:[p change]]; Log(@"%@", p.text);
+    p.text = @"x"; p.text = [[p.text stringByAppendingString:p.text] stringByAppendingString:p.text]; Log(@"%@", p.text);
+    p.text = [[p.text stringByAppendingString:@"1"] stringByAppendingString:[p change]]; Log(@"%@", p.text);
+    p.next.text = [p.next.text stringByAppendingString:p.text]; p.text = [p.text stringByAppendingString:p.next.text]; Log(@"%@ %@", p.text, p.next.text);
+    p.text = [p.other stringByAppendingString:p.text]; p.other = [p.text stringByAppendingString:@"z"]; Log(@"%@ %@", p.text, p.other);
+    Page *q = p; q.text = [p.text stringByAppendingString:q.text]; p.text = [q.text stringByAppendingString:@"."]; Log(@"%@", q.text);
+    for (int i = 0; i < 40; i++) { @autoreleasepool { [p add:[String stringWithFormat:@" %d", i]]; if (i % 7 == 0) { [p add:p.same]; } if (i == 20) { p.text = @""; } [p add:@""]; } } Log(@"%zu %@", p.text.length, p.text);
+    p.text = @""; p.text = [p.text stringByAppendingString:@""]; Log(@"%zu", p.text.length);
+    p.text = [p.text stringByAppendingString:p.k > 0 ? @"more" : p.other]; Log(@"%@", p.text);
+    MutableArray<Page *> *all = [MutableArray array]; [all addObject:p]; [all addObject:p.next];
+    all[1].text = [all[1].text stringByAppendingString:all[0].text]; Log(@"%@", all[1].text);
+    p.text = [p.text stringByAppendingFormat:@"<%d>", 5]; Log(@"%@", p.text);
+    return 0;
+}

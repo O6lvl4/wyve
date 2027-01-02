@@ -362,7 +362,7 @@
     UInteger none = call.parts.count; UInteger k = 0; String *s = call.selector;
     if (![Surfaced isCall:call]) { return none; }
     if ([s isEqualToString:@"replaceObjectAtIndex:withObject:"]) { k = 1; }
-    else if ([s isEqualToString:@"giveAt:offset:string:"]) { k = 2; }
+    else if ([s isEqualToString:@"giveAt:offset:string:"] || [s isEqualToString:@"addAt:offset:string:"]) { k = 2; }
     else if (![s isEqualToString:@"addObject:"] && ![s isEqualToString:@"insertObject:atIndex:"]) { return none; }
     if (call.kind == SendExpr) { k += 1; }
     return k < none && call.parts[k].kind == CondExpr ? k : none;
@@ -622,7 +622,7 @@
 {
     UInteger k = [Surfaced chosen:call];
     if (k == call.parts.count) { return NO; }
-    if (call.kind == CallExpr && ([call.selector isEqualToString:@"giveAt:offset:string:"] || [self isHeld:[self.scope held:call.name]])) { return YES; }
+    if (call.kind == CallExpr && ([call.selector isEqualToString:@"giveAt:offset:string:"] || [call.selector isEqualToString:@"addAt:offset:string:"] || [self isHeld:[self.scope held:call.name]])) { return YES; }
     return [self seen:call.parts[k]].length > 0;
 }
 /// Is there a choice between strings, or structs, that is an argument? Not where it may be that nobody asks for it.
