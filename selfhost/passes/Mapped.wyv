@@ -1119,7 +1119,7 @@
     for (Stmt *s in body) { [self statement:s out:out]; if (p.mistakes.count > 0) { return; } }
     [scope forget:before];
 }
-- (void)enter:(Sig *)s of:(String *)name { self.scope = [Holds passed:s to:name]; self.at = self.program.told ? [Target of:name sig:s].key : @""; }
+- (void)enter:(Sig *)s of:(String *)name { self.count = 0; self.scope = [Holds passed:s to:name]; self.at = self.program.told ? [Target of:name sig:s].key : @""; }
 + (void)mapAll:(Flat *)p
 {
     // where it stays there is no property for it

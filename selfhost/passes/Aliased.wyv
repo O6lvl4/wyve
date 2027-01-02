@@ -8,6 +8,8 @@
 #import "../Scope.wyv"
 #import "../Ways.wyv"
 #import "../Show.wyv"
+#import "../Storage.wyv"
+#import "../Told.wyv"
 
 @interface Aliased
 + (void)run:(Flat *)p;
@@ -28,6 +30,8 @@
 @property (strong) MutableArray<String *> *made;
 /// The method that is looked at
 @property (strong) Sig *around;
+/// Whose it is
+@property (copy) String *at;
 - (instancetype)init;
 /// Can a method make this longer or change what is in it? And does it only look at this one?
 + (BOOL)changes:(Param *)p;
@@ -44,7 +48,7 @@
 - (String *)version:(Expr *)e of:(UInteger)i as:(UInteger)j shown:(String *)shown line:(UInteger)line;
 @end
 @implementation Twice
-- (instancetype)init { self.made = [MutableArray array]; return self; }
+- (instancetype)init { self.made = [MutableArray array]; self.at = @""; return self; }
 + (BOOL)changes:(Param *)p { return p.isPointer && !p.isConst && ([p.typeName hasPrefix:@"growing "] || [p.typeName hasPrefix:@"dictionary "]); }
 + (BOOL)reads:(Param *)p { return p.isPointer && p.isConst && (p.typeName.length == 0 || [p.typeName hasPrefix:@"reading "] || [p.typeName hasPrefix:@"dictionary "] || ![p.typeName containsString:@" "]); }
 + (BOOL)is:(Expr *)a copyOf:(Expr *)b
@@ -65,6 +69,10 @@
         }
     }
     if (all.count == 0) { return @""; }
+    if (self.program.told) {
+        for (UInteger k = 0; k < all.count; k++) { [self.program.told reads:[Target of:whose[k].name sig:all[k].sig].key]; }
+        [self.program.told method:[Target of:self.at sig:self.around].key says:[String stringWithFormat:@"once %@ %zu %zu", e.selector, i, j]];
+    }
     MutableString *selector = [MutableString string]; UInteger end = 0; while (end < e.selector.length && e.selector[end] != ':') { end += 1; }
     String *first = [String stringWithFormat:@"%@$same%zu_%zu", [e.selector substringToIndex:end], i, j]; [selector appendString:first]; for (UInteger k = 1; k < many; k++) { [selector appendString:k == 1 ? @":" : @"a:"]; }
     String *name = [selector copy];
@@ -133,7 +141,7 @@
     for (UInteger n = 0; n < self.program.implementations.count; n++) {
         Named *i = self.program.implementations[n];
         for (UInteger k = 0; k < i.methods.count; k++) {
-            Method *m = i.methods[k]; self.around = m.sig; MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made];
+            Method *m = i.methods[k]; self.around = m.sig; self.at = i.name; MutableArray<Stmt *> *made = [MutableArray array]; [self statements:m.body out:made];
             [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
         }
     }
