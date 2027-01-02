@@ -2,7 +2,8 @@
 # right, and never another thing. What is right was printed by the same text with Apple's clang and Foundation.
 # A program has the types of `with …` only if it names them.
 # After `-- right` any of the three will do. `-- only right` has to work, and `-- only refused` has to be refused: after `[xs addObject:other]` both are one thing in Objective-C and
-# two here, so `other` can be read and not changed. Parallel loops and tasks were run one after the other for the answers.
+# two here, so `other` can be read and not changed. That is for the place `Ball *other`. `Ball one` is a struct of its own, as in
+# C: what is added is a copy, both can be changed, and neither sees the other. Those answers were not asked of clang. Parallel loops and tasks were run one after the other for the answers.
 == begins
 @interface Ball : Struct
 @property int k;
@@ -484,3 +485,43 @@ int main(void)
     [xs addObject:other]; [[W raise:other] await]; Log(@"%d %d", xs[3].k, other.k);
 -- only refused
 78 78
+== a struct of its own is changed after it is added
+    Ball one = [Ball new]; one.k = 7; [xs addObject:one]; one.k = 5; Log(@"%d %d", xs[3].k, one.k);
+-- only right
+7 5
+== a struct of its own is added, and the array is changed
+    Ball one = [Ball new]; one.k = 7; [xs addObject:one]; xs[3].k = 5; Log(@"%d %d", xs[3].k, one.k);
+-- only right
+5 7
+== a struct of its own is added in each round of a loop, and changed in the next
+    Ball one = [Ball new]; for (int i = 0; i < 3; i++) { one.k = i; [xs addObject:one]; } Log(@"%d %d %d", xs[3].k, xs[4].k, xs[5].k);
+-- only right
+0 1 2
+== a struct of its own is changed by its method after it is added
+    Ball one = [Ball new]; one.k = 7; [xs addObject:one]; [one add:3]; Log(@"%d %d", xs[3].k, one.k);
+-- only right
+7 10
+== a struct of its own is added in one way of an if, and then changed
+    Ball one = [Ball new]; one.k = 7; if (xs.count > 2) { [xs addObject:one]; } one.k = 5; Log(@"%d %d", xs.lastObject.k, one.k);
+-- only right
+7 5
+== a struct of its own is put over an element, and then changed
+    Ball one = [Ball new]; one.k = 7; xs[1] = one; one.k = 5; Log(@"%d %d %d", xs[0].k, xs[1].k, one.k);
+-- only right
+1 7 5
+== a struct of its own is put into a dictionary, and then changed
+    Ball one = [Ball new]; one.k = 7; MutableDictionary<String *, Ball *> *d = [MutableDictionary dictionary]; d[@"a"] = one; one.k = 5; Log(@"%d %d", d[@"a"].k, one.k);
+-- only right
+7 5
+== a struct of its own is put into a literal, and then changed
+    Ball one = [Ball new]; one.k = 7; Array<Ball *> *ys = @[one, one]; one.k = 5; Log(@"%d %d %d", ys[0].k, ys[1].k, one.k);
+-- only right
+7 7 5
+== a struct of its own is added to two arrays, and then changed
+    MutableArray<Ball *> *ys = [T three]; Ball one = [Ball new]; one.k = 7; [xs addObject:one]; [ys addObject:one]; one.k = 5; xs[3].k += 1; Log(@"%d %d %d", xs[3].k, ys[3].k, one.k);
+-- only right
+8 7 5
+== a struct of its own is taken from an element, and both are changed
+    Ball one = xs[0]; one.k = 5; xs[0].k += 10; Log(@"%d %d", xs[0].k, one.k);
+-- only right
+11 5
