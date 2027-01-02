@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "7470e396ce8f434058f248b091c09e4d1422cccf", path: new}
+        with: {ref: "9ea3f0f0986007e69be5d5a5fc364c06e885ce8f", path: new}
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.1/wyvec-linux-x86_64.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; cd new; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -3; N=$PWD/build/wyvec
