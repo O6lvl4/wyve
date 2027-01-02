@@ -1589,6 +1589,33 @@ variable. Two that are the same stay as they were. `sortUsingSelector:` and `sor
 An array of objects is put in order in the same way, `[nodes sortUsingComparator:^(Node *a, Node *b) { return a.key - b.key; }]`, also where it is a property, and
 `sortedArrayUsingComparator:` gives another array of the same objects. The blocks cannot have an `id<…>` as a parameter yet.
 
+### Blocks that are kept
+
+A block can be a property of an [object](#objects), to be called later:
+
+```objc
+@interface Download : Object
+@property (copy) void (^done)(int bytes);
+@end
+
+download.done = ^(int bytes) { Log(@"%d of %@", bytes, name); };
+if (download.done) { download.done(30); }
+download.done = nil;
+```
+
+As in Objective-C it has copies of the numbers, strings and structs that it uses, and keeps the objects, `self` too. Two that would keep each other need a `__weak` one:
+
+```objc
+__weak typeof(self) weak = self;
+self.done = ^(int bytes) { Download *me = weak; if (me) { me.total += bytes; } };
+```
+
+`weak` is `nil` once the object is gone. Calling a block that is `nil` stops the program, so ask first.
+
+A parameter or a variable that goes to such a property is kept as well, and so is what is passed for it: `- (void)whenDone:(void (^)(int))done { self.done = done; }`. A kept block is
+an object of its own, and calling it costs what a message to an `id<…>` does. All other blocks are as above, and cost neither. An array, a dictionary or a `__block` variable from
+outside cannot be used in a kept block yet: put it into an object.
+
 Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.
 

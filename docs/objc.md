@@ -115,7 +115,7 @@ Most errors say what to write.
 
 | Not in Wyve | Instead, and why |
 |---|---|
-| `[x retain]`, `[x release]`, `atomic`, `__weak`, `__strong` | `strong` and `weak`, for the properties of an `Object`. A struct and a variable are not counted |
+| `[x retain]`, `[x release]`, `atomic` | `strong` and `weak`, for the properties of an `Object`, and `__weak` for a variable that is one. A struct is not counted |
 | `dealloc` in an `Object` | A method of your own, such as `close`, which you call. What an object has goes with it, so there is mostly nothing to do. [Objects of C](language.md#objects-of-c) do have a `dealloc`, to close them |
 | `MutableData` | A `Data` has its bytes as an `Array<Byte> *`, and a `MutableArray<Byte> *` can be changed |
 
@@ -154,7 +154,7 @@ Most errors say what to write.
 **Elsewhere**
 
 - Objects in a struct.
-- A block as a property.
+- An array, a dictionary or a `__block` variable from outside in a block that is kept in a property, arrays of blocks, and a block as a property of a struct.
 - A `static` variable that changes, so also `+ (instancetype)shared` with one object for all. Make it in `main` and pass it on.
 - Sorting an array of objects, or searching it with a block.
 - Adding to an array of arrays in a block, taking from it, or sorting a row of it. Reading it there, and writing to an element, works.

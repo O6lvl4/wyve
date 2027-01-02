@@ -513,9 +513,23 @@
     [self expect:@")"];
     return made;
 }
+/// `void (^done)(int bytes)`, or with the name last, as a `typedef` leaves it. NO if it is no block.
+- (BOOL)blockField:(String *)how into:(MutableArray<Field> *)out
+{
+    UInteger at = [self is:@"*" on:1] ? 2 : 1; UInteger line = [self ahead:0].line;
+    if (![self is:@"(" on:at] || ![self is:@"^" on:at + 1]) { return NO; }
+    if ([how isEqualToString:@"weak"]) { [self wrong:@"a block that is only seen by `weak` would be gone at once, as nobody has it: write `copy`" line:line]; }
+    String *gives = [self typeWord]; if ([self took:@"*"]) { gives = [@"* " stringByAppendingString:gives]; }
+    BOOL isNamed = [self isSomeWordOn:2]; Field f = [Field new]; f.number = UInt64Number; if (isNamed) { f.name = [self ahead:2].text; }
+    f.of = [@"block " stringByAppendingString:[self blockType:gives named:isNamed].name];
+    if (!isNamed) { f.name = [self name:@"a name for the property"]; }
+    [out addObject:f]; [self expect:@";"];
+    return YES;
+}
 /// The type and the names of a property of an `Object` that is held as `how` says
 - (void)heapFields:(String *)how into:(MutableArray<Field> *)out
 {
+    if ([self blockField:how into:out]) { return; }
     Token t = [self ahead:0]; UInteger line = t.line; String *n = t.kind == WordToken ? t.text : @""; BOOL isWeak = [how isEqualToString:@"weak"]; Field f = [Field new]; f.number = UInt64Number;
     BOOL isObject = n.length > 0 && [self is:@"*" on:1] && [Known mayBeStruct:n] && ![Known isKeyword:n] && ![n hasPrefix:@"Wyve$"]; BOOL reads = [n isEqualToString:@"Wyve$Array"];
     // as nobody can change a string, `strong` is the same as `copy`
