@@ -1,0 +1,67 @@
+// Runs the programs of `tests/places.txt`, which use the place of a struct after it may have moved or gone. For each there are four ways to end:
+//
+//     right      it prints what Objective-C prints
+//     refused    wyvec does not take it
+//     stops      a check stops it while it runs
+//     WRONG      it prints another thing, or ends with a signal that is no check
+//
+// Only the last is a mistake, and then this ends with 1. But the first program has to be right.
+//
+//     wyvec exe tests/scripts/places.wyv -o places && ./places build/wyvec [part of a name]
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+@interface Places
+/// The text up to `mark`, or all of it
++ (String *)before:(String *)mark in:(String *)s;
++ (String *)after:(String *)mark in:(String *)s;
+/// `right`, `refused`, `stops` or `WRONG`, and what was printed
++ (String *)verdict:(String *)program right:(String *)right wyvec:(String *)wyvec folder:(String *)folder;
+@end
+@implementation Places
++ (String *)before:(String *)mark in:(String *)s { UInteger at = [Programs find:mark in:s from:0]; return at < s.length ? [s substringToIndex:at] : s; }
++ (String *)after:(String *)mark in:(String *)s { UInteger at = [Programs find:mark in:s from:0]; return at < s.length ? [s substringFromIndex:at + mark.length] : @""; }
++ (String *)verdict:(String *)program right:(String *)right wyvec:(String *)wyvec folder:(String *)folder
+{
+    String *file = [folder stringByAppendingString:@"/a.wyv"]; String *made = [folder stringByAppendingString:@"/a"]; String *said = [folder stringByAppendingString:@"/said"]; String *code = [folder stringByAppendingString:@"/code"];
+    if (![program writeToFile:file]) { return @"WRONG: it cannot be written"; }
+    [Shell run:[String stringWithFormat:@"rm -f %@; %@ exe %@ -o %@ > %@ 2>&1; echo $? > %@", [Shell quoted:made], [Shell program:wyvec], [Shell quoted:file], [Shell quoted:made], [Shell quoted:said], [Shell quoted:code]]];
+    String *first = [Places before:@"\n" in:[Programs read:said]];
+    if (![[Programs read:code] isEqualToString:@"0\n"]) {
+        // 1 is for a mistake in the program and 3 for what wyvec does not do. With anything else it ended by itself
+        BOOL isSaid = [[Programs read:code] isEqualToString:@"1\n"] || [[Programs read:code] isEqualToString:@"3\n"];
+        return [String stringWithFormat:@"%@: %@", isSaid ? @"refused" : @"WRONG", first];
+    }
+    [Shell run:[String stringWithFormat:@"{ %@ > %@; } 2> /dev/null; echo $? > %@", [Shell quoted:made], [Shell quoted:said], [Shell quoted:code]]];
+    String *end = [Places before:@"\n" in:[Programs read:code]]; String *printed = [Programs read:said];
+    if ([end isEqualToString:@"132"] || [end isEqualToString:@"133"]) { return @"stops"; }
+    if ([end isEqualToString:@"0"] && [printed isEqualToString:right]) { return @"right"; }
+    return [String stringWithFormat:@"WRONG: ends with %@ and prints %@", end, [printed stringByReplacingOccurrencesOfString:@"\n" withString:@" "]];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    if (given.count < 2) { Log(@"usage: places wyvec [part of a name]"); return 2; }
+    String *part = given.count > 2 ? given[2] : @""; String *begins = @""; String *start = @""; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *types = [MutableArray array]; String *ends = @""; String *folder = [Shell folder]; int wrong = 0; int all = 0;
+    Array<String *> *parts = [[Programs read:@"tests/places.txt"] componentsSeparatedByString:@"\n== "];
+    for (UInteger i = 1; i < parts.count; i++) {
+        String *name = [Places before:@"\n" in:parts[i]]; String *body = [[Places after:@"\n" in:parts[i]] stringByAppendingString:@"\n"];
+        if ([name isEqualToString:@"begins"]) { begins = body; continue; }
+        if ([name isEqualToString:@"main"]) { start = body; continue; }
+        if ([name hasPrefix:@"with "]) { [names addObject:[name substringFromIndex:5]]; [types addObject:body]; continue; }
+        if ([name isEqualToString:@"ends"]) { ends = body; continue; }
+        if (part.length > 0 && ![name containsString:part]) { continue; }
+        String *own = [Places before:@"\n-- right\n" in:body]; MutableString *with = [MutableString string];
+        for (UInteger k = 0; k < names.count; k++) { if ([own containsString:[@"[" stringByAppendingString:[names[k] stringByAppendingString:@" "]]] || [own containsString:[names[k] stringByAppendingString:@" *"]]) { [with appendString:types[k]]; } }
+        String *program = [String stringWithFormat:@"%@%@%@%@\n%@", begins, [with copy], start, own, ends]; String *right = [Places after:@"\n-- right\n" in:body];
+        while ([right hasSuffix:@"\n\n"]) { right = [right substringToIndex:right.length - 1]; }
+        String *v = [Places verdict:program right:right wyvec:given[1] folder:folder]; all += 1;
+        BOOL isWrong = [v hasPrefix:@"WRONG"] || ([name hasPrefix:@"the plain use"] && ![v isEqualToString:@"right"]); if (isWrong) { wrong += 1; }
+        Log(@"%@ | %@", name, v);
+    }
+    [Shell remove:folder]; Log(@"%d programs, %d wrong", all, wrong);
+    return all == 0 || wrong > 0 ? 1 : 0;
+}

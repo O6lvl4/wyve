@@ -1,0 +1,302 @@
+# Programs that hold the place of a struct, `Ball *b = xs[0]`, while it may move or go (#1134). `tests/scripts/places.wyv` runs them: each is refused, stops, or prints what is
+# right, and never another thing. What is right was printed by the same text with Apple's clang and Foundation.
+# A program has the types of `with …` only if it names them.
+== begins
+@interface Ball : Struct
+@property int k;
+@property double speed;
+- (void)add:(int)n;
+@end
+@implementation Ball
+- (void)add:(int)n { self.k += n; }
+@end
+@interface T : Object
++ (MutableArray<Ball *> *)three;
++ (void)grow:(MutableArray<Ball *> *)xs;
++ (void)empty:(MutableArray<Ball *> *)xs;
+@end
+@implementation T
++ (MutableArray<Ball *> *)three { MutableArray<Ball *> *xs = [MutableArray array]; for (int i = 0; i < 3; i++) { Ball *n = [Ball new]; n.k = i + 1; [xs addObject:n]; } return xs; }
++ (void)grow:(MutableArray<Ball *> *)xs { for (int i = 0; i < 100; i++) { Ball *n = [Ball new]; n.k = 900 + i; [xs addObject:n]; } }
++ (void)empty:(MutableArray<Ball *> *)xs { [xs removeAllObjects]; }
+@end
+== with Box
+@interface Box : Struct
+@property (strong) Ball *ball;
+@property (strong) MutableArray<Ball *> *all;
+@end
+@implementation Box
+@end
+== with Keeper
+@interface Keeper : Object
+@property (strong) MutableArray<Ball *> *all;
+@property int seen;
+- (void)grow;
+- (int)first;
+@end
+@implementation Keeper
+- (instancetype)init { self = [super init]; self.all = [MutableArray array]; return self; }
+- (void)grow { for (int i = 0; i < 100; i++) { Ball *n = [Ball new]; n.k = 500 + i; [self.all addObject:n]; } }
+- (int)first { Ball *b = self.all[0]; [self grow]; b.k += 1; return self.all[0].k * 1000 + b.k; }
+@end
+== with U
+@interface U : Object
++ (int)use:(Ball *)b after:(MutableArray<Ball *> *)xs;
++ (int)two:(Ball *)a and:(Ball *)b;
+@end
+@implementation U
++ (int)use:(Ball *)b after:(MutableArray<Ball *> *)xs { [T grow:xs]; b.k += 10; return xs[0].k * 1000 + b.k; }
++ (int)two:(Ball *)a and:(Ball *)b { a.k = 7; b.k += 1; return a.k * 10 + b.k; }
+@end
+== with R
+@interface R : Object
++ (void)run:(void (^)(void))f;
+@end
+@implementation R
++ (void)run:(void (^)(void))f { f(); }
+@end
+== main
+int main(void)
+{
+    @autoreleasepool {
+    MutableArray<Ball *> *xs = [T three]; Ball *other = [Ball new]; other.k = 77;
+== ends
+    }
+    return 0;
+}
+== the plain use, which has to be right
+    Ball *b = xs[0]; b.k = 5; [b add:2]; Log(@"%d %d", xs[0].k, b.k);
+-- right
+7 7
+== one more is added, and the array moves
+    Ball *b = xs[0]; [T grow:xs]; b.k = 5; Log(@"%d %d", xs[0].k, b.k);
+-- right
+5 5
+== added here, many times
+    Ball *b = xs[1]; for (int i = 0; i < 200; i++) { [xs addObject:[Ball new]]; } b.k += 40; Log(@"%d %d", xs[1].k, b.k);
+-- right
+42 42
+== added once, where there may be room
+    Ball *b = xs[0]; [xs addObject:other]; b.k = 6; Log(@"%d %d", xs[0].k, b.k);
+-- right
+6 6
+== the last one is taken away
+    Ball *b = xs[2]; [xs removeLastObject]; b.k += 1; Log(@"%d %zu", b.k, xs.count);
+-- right
+4 2
+== taken away, and another one comes to its place
+    Ball *b = xs[2]; [xs removeLastObject]; [xs addObject:other]; b.k = 9; Log(@"%d %d", b.k, xs[2].k);
+-- right
+9 77
+== one before it is taken away
+    Ball *b = xs[1]; [xs removeObjectAtIndex:0]; b.k += 100; Log(@"%d %d %d", b.k, xs[0].k, xs[1].k);
+-- right
+102 102 3
+== one is put in before it
+    Ball *b = xs[0]; [xs insertObject:other atIndex:0]; b.k += 100; Log(@"%d %d %d", b.k, xs[0].k, xs[1].k);
+-- right
+101 77 101
+== all are taken away
+    Ball *b = xs[0]; [xs removeAllObjects]; Log(@"%d", b.k);
+-- right
+1
+== all are taken away and others come
+    Ball *b = xs[0]; [xs removeAllObjects]; [xs addObject:other]; b.k += 1; Log(@"%d %d", b.k, xs[0].k);
+-- right
+2 77
+== a method takes all away
+    Ball *b = xs[0]; [T empty:xs]; [T grow:xs]; Log(@"%d", b.k);
+-- right
+1
+== the place gets another one
+    Ball *b = xs[0]; xs[0] = other; b.k = 3; Log(@"%d %d %d", b.k, xs[0].k, other.k);
+-- right
+3 77 77
+== two are exchanged
+    Ball *b = xs[0]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:2]; b.k += 50; Log(@"%d %d %d", b.k, xs[0].k, xs[2].k);
+-- right
+51 3 51
+== they are put in order
+    Ball *b = xs[0]; [xs sortUsingComparator:^(Ball *p, Ball *q) { return q.k < p.k ? -1 : q.k > p.k ? 1 : 0; }]; b.k += 50; Log(@"%d %d %d", b.k, xs[0].k, xs[2].k);
+-- right
+51 3 51
+== the variable gets another array
+    Ball *b = xs[0]; xs = [T three]; b.k = 40; Log(@"%d %d", b.k, xs[0].k);
+-- right
+40 1
+== another name for the array adds
+    MutableArray<Ball *> *ys = xs; Ball *b = xs[0]; [T grow:ys]; b.k = 8; Log(@"%d %d", xs[0].k, ys[0].k);
+-- right
+8 8
+== the place is from the other name
+    MutableArray<Ball *> *ys = xs; Ball *b = ys[0]; [T grow:xs]; b.k = 8; Log(@"%d %d", xs[0].k, ys[0].k);
+-- right
+8 8
+== a copy has places of its own
+    MutableArray<Ball *> *ys = [xs mutableCopy]; Ball *b = xs[0]; [ys removeAllObjects]; b.k = 8; Log(@"%d %zu", xs[0].k, ys.count);
+-- right
+8 0
+== in one way of an if
+    Ball *b = xs[0]; if (xs.count > 2) { [T grow:xs]; } b.k = 5; Log(@"%d", xs[0].k);
+-- right
+5
+== in the way that is not taken
+    Ball *b = xs[0]; if (xs.count > 50) { [T grow:xs]; } b.k = 5; Log(@"%d", xs[0].k);
+-- right
+5
+== in a loop, from one round to the next
+    Ball *b = xs[0]; for (int i = 0; i < 3; i++) { b.k += 1; [T grow:xs]; } Log(@"%d %d", xs[0].k, b.k);
+-- right
+4 4
+== taken anew in each round
+    for (int i = 0; i < 3; i++) { Ball *b = xs[0]; b.k += 1; [T grow:xs]; } Log(@"%d", xs[0].k);
+-- right
+4
+== the same variable for another place, while the array grows
+    Ball *b = xs[0]; for (int i = 0; i < 3; i++) { [T grow:xs]; b = xs[i]; b.k += 10; } Log(@"%d %d %d", xs[0].k, xs[1].k, xs[2].k);
+-- right
+11 12 13
+== going through the array while it grows by another
+    int n = 0; for (Ball *b in [xs copy]) { [T grow:xs]; b.k += 1; n += b.k; } Log(@"%d %d", n, xs[0].k);
+-- right
+9 2
+== going through the array, and what stays after the loop
+    Ball *last = xs[0]; for (Ball *b in xs) { last = b; } last.k = 33; Log(@"%d %d", xs[2].k, last.k);
+-- right
+33 33
+== a block adds
+    Ball *b = xs[0]; void (^f)(void) = ^{ [T grow:xs]; }; f(); b.k = 5; Log(@"%d", xs[0].k);
+-- right
+5
+== a block has the place, and the array grows before it runs
+    Ball *b = xs[0]; void (^f)(void) = ^{ b.k += 5; }; [T grow:xs]; f(); Log(@"%d %d", xs[0].k, b.k);
+-- right
+6 6
+== a block that a method runs
+    Ball *b = xs[0]; [R run:^{ [T grow:xs]; }]; b.k = 5; Log(@"%d", xs[0].k);
+-- right
+5
+== a block with the place that a method runs
+    Ball *b = xs[1]; [R run:^{ [T grow:xs]; b.k = 5; }]; Log(@"%d", xs[1].k);
+-- right
+5
+== a method gets the place and the array
+    Log(@"%d", [U use:xs[0] after:xs]);
+-- right
+11011
+== a method gets the place by a variable, and the array
+    Ball *b = xs[0]; int n = [U use:b after:xs]; Log(@"%d %d", n, b.k);
+-- right
+11011 11
+== a method gets one place twice
+    Ball *b = xs[0]; Log(@"%d %d", [U two:b and:b], xs[0].k);
+-- right
+88 8
+== one place under two names
+    Ball *a = xs[0]; Ball *b = xs[0]; a.k = 5; b.k += 1; Log(@"%d %d %d", a.k, b.k, xs[0].k);
+-- right
+6 6 6
+== one name, and then the other after the array grew
+    Ball *a = xs[0]; Ball *b = a; [T grow:xs]; b.k = 12; Log(@"%d %d", a.k, xs[0].k);
+-- right
+12 12
+== what is added is the same thing
+    [xs addObject:other]; other.k = 5; Log(@"%d %d", xs[3].k, other.k);
+-- right
+5 5
+== an element is added once more
+    Ball *b = xs[0]; [xs addObject:b]; b.k = 5; Log(@"%d %d", xs[0].k, xs[3].k);
+-- right
+5 5
+== an element is added by its place, as the array moves
+    for (int i = 0; i < 60; i++) { [xs addObject:xs[0]]; } Log(@"%d %zu", xs[62].k, xs.count);
+-- right
+1 63
+== an element is given to another place
+    xs[1] = xs[0]; xs[0].k = 20; Log(@"%d %d", xs[0].k, xs[1].k);
+-- right
+20 20
+== a place in another array
+    MutableArray<Ball *> *ys = [T three]; Ball *b = xs[0]; [ys addObject:b]; [T grow:xs]; b.k = 15; Log(@"%d %d", xs[0].k, ys[3].k);
+-- right
+15 15
+== a variable takes a struct and the array takes another
+    Ball *b = xs[0]; Ball *c = b; b = other; b.k = 1; Log(@"%d %d %d", c.k, xs[0].k, other.k);
+-- right
+1 1 1
+== a pool ends after the array was made in it
+    Ball *b = other; @autoreleasepool { MutableArray<Ball *> *in = [T three]; b = in[1]; } Log(@"%d", b.k);
+-- right
+2
+== a pool ends in which the array grew
+    Ball *b = xs[0]; @autoreleasepool { [T grow:xs]; } b.k = 5; Log(@"%d", xs[0].k);
+-- right
+5
+== the array is in a scope that ends
+    Ball *b = other; { MutableArray<Ball *> *in = [T three]; b = in[2]; } [T three]; Log(@"%d", b.k);
+-- right
+3
+== a struct in a struct
+    Box *x = [Box new]; x.ball = other; Ball *b = x.ball; b.k = 4; Log(@"%d %d", x.ball.k, other.k);
+-- right
+4 4
+== a struct in a struct that gets another one
+    Box *x = [Box new]; x.ball = [Ball new]; Ball *b = x.ball; x.ball = other; b.k = 4; Log(@"%d %d", x.ball.k, b.k);
+-- right
+77 4
+== an array in a struct
+    Box *x = [Box new]; x.all = [T three]; Ball *b = x.all[0]; [T grow:x.all]; b.k = 4; Log(@"%d %d", x.all[0].k, b.k);
+-- right
+4 4
+== an array in a struct that gets another one
+    Box *x = [Box new]; x.all = [T three]; Ball *b = x.all[0]; x.all = [T three]; b.k = 4; Log(@"%d %d", x.all[0].k, b.k);
+-- right
+1 4
+== arrays in structs in an array that grows
+    MutableArray<Box *> *bs = [MutableArray array]; for (int i = 0; i < 2; i++) { Box *x = [Box new]; x.all = [T three]; [bs addObject:x]; } Ball *b = bs[0].all[1]; for (int i = 0; i < 50; i++) { [bs addObject:[Box new]]; } b.k = 4; Log(@"%d %d", bs[0].all[1].k, b.k);
+-- right
+4 4
+== the outer one is taken away
+    MutableArray<Box *> *bs = [MutableArray array]; for (int i = 0; i < 2; i++) { Box *x = [Box new]; x.all = [T three]; [bs addObject:x]; } Ball *b = bs[1].all[1]; [bs removeLastObject]; Log(@"%d", b.k);
+-- right
+2
+== an array of an object, which adds by itself
+    Keeper *o = [[Keeper alloc] init]; [o.all addObject:other]; Ball *b = o.all[0]; [o grow]; b.k = 4; Log(@"%d %d", o.all[0].k, b.k);
+-- right
+4 4
+== an object that grows its own array with a place in hand
+    Keeper *o = [[Keeper alloc] init]; [o.all addObject:other]; Log(@"%d", [o first]);
+-- right
+78078
+== the object under another name adds
+    Keeper *o = [[Keeper alloc] init]; [o.all addObject:other]; Keeper *q = o; Ball *b = o.all[0]; [q grow]; b.k = 4; Log(@"%d %d", o.all[0].k, b.k);
+-- right
+4 4
+== the object is gone
+    Ball *b = other; { Keeper *o = [[Keeper alloc] init]; [o.all addObject:[Ball new]]; o.all[0].k = 21; b = o.all[0]; } Keeper *p = [[Keeper alloc] init]; [p grow]; Log(@"%d", b.k);
+-- right
+21
+== the object gets another array
+    Keeper *o = [[Keeper alloc] init]; [o.all addObject:other]; Ball *b = o.all[0]; o.all = [T three]; b.k = 4; Log(@"%d %d", o.all[0].k, b.k);
+-- right
+1 4
+== a dictionary that grows
+    MutableDictionary<String *, Ball *> *d = [MutableDictionary dictionary]; d[@"a"] = other; Ball *b = d[@"a"]; for (int i = 0; i < 100; i++) { d[[String stringWithFormat:@"%d", i]] = [Ball new]; } b.k = 4; Log(@"%d %d", d[@"a"].k, b.k);
+-- right
+4 4
+== a key that is taken away
+    MutableDictionary<String *, Ball *> *d = [MutableDictionary dictionary]; d[@"a"] = other; d[@"b"] = [Ball new]; Ball *b = d[@"a"]; [d removeObjectForKey:@"a"]; b.k += 1; Log(@"%d %zu %d", b.k, d.count, d[@"b"].k);
+-- right
+78 1 0
+== an index that is worked out from what changes
+    int i = 0; Ball *b = xs[i]; i = 2; b.k = 50; Log(@"%d %d", xs[0].k, xs[2].k);
+-- right
+50 3
+== the place is used while its array is given away in the same line
+    Ball *b = xs[0]; [T grow:xs]; Log(@"%d", b.k + xs[0].k);
+-- right
+2
+== nothing is there
+    MutableArray<Ball *> *none = [MutableArray array]; [none addObject:other]; Ball *b = none.lastObject; [none removeLastObject]; b.k += 1; Log(@"%d %zu", b.k, none.count);
+-- right
+78 0
