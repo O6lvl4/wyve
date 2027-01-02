@@ -77,10 +77,7 @@ int main(void)
 }
 -- gives
 wyvec: the program was stopped by one of its run-time checks
-== run 3 a.wyv
-@interface P : Struct
-@property String *name;
-@end
+== run 0 a.wyv
 @interface O : Object
 @property String *name;
 - (String *)twice;
@@ -88,15 +85,188 @@ wyvec: the program was stopped by one of its run-time checks
 @implementation O
 - (String *)twice { return [self.name stringByAppendingString:self.name]; }
 @end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
 int main(void)
 {
-    String *s = @"hé!"; P p = {.name = s}; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"]; int t = 0;
-    Array<Byte> *all = s.utf8; Log(@"%zu", all.count);
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    Log(@"%d %d", [T sum:s.utf8], [T add:s.utf8 count:s.utf8.count]); String *z = [o twice]; Log(@"%d %d", [T sum:z.utf8], [T sum:s.utf8]);
+    String *a = [s substringFromIndex:1]; String *b = [s substringToIndex:1]; Log(@"%d %d", [T sum:a.utf8], [T sum:b.utf8]); for (String *w in ws) { Log(@"%d", [T sum:w.utf8]); }
+    z = [b stringByAppendingString:s]; Log(@"%d", [T sum:z.utf8]); z = @""; Log(@"%d", [T sum:z.utf8]);
+    int (^f)(String *) = ^(String *q) { return [T sum:q.utf8] + [T sum:s.utf8]; }; Log(@"%d", f(@"a"));
+    MutableArray<Byte> *m = [s.utf8 mutableCopy]; [m addObject:1]; Log(@"%zu %zu", m.count, s.utf8.count);
     return 0;
 }
 -- gives
-unsupported: `utf8` as an array of its own: there are `s.utf8[i]`, `s.utf8.count` and `for (Byte b in s.utf8)`, where `s` is a name or a property. This
-  --> @/a.wyv:14
+501 501
+1002 501
+397 104
+501
+98
+605
+0
+598
+5 4
+== run stops a.wyv
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    String *z = [s substringToIndex:1]; Log(@"%d", [T add:z.utf8 count:3]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    String *z = [s substringFromIndex:3]; Log(@"%d", [T add:z.utf8 count:2]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run stops a.wyv
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    String *z = [o twice]; Log(@"%d", [T add:z.utf8 count:9]);
+    return 0;
+}
+-- gives
+wyvec: the program was stopped by one of its run-time checks
+== run 3 a.wyv
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    Array<Byte> *v = s.utf8; Log(@"%zu", v.count);
+    return 0;
+}
+-- gives
+unsupported: another name for the bytes of a string: pass `s.utf8` where it is needed, or use `s.utf8[i]`. This
+  --> @/a.wyv:20
+== run 3 a.wyv
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    Log(@"%d", [T sum:o.name.utf8]);
+    return 0;
+}
+-- gives
+unsupported: `utf8` of a string that has no name, passed as an array: write `String *s = …;` first, and then `s.utf8`. This
+  --> @/a.wyv:20
+== run 3 a.wyv
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@bounds(xs: n)
++ (int)add:(const Byte *)xs count:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
++ (int)add:(const Byte *)xs count:(UInteger)n { int t = 0; for (UInteger i = 0; i < n; i++) { t += xs[i]; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    Log(@"%d", [T sum:@"abc".utf8]);
+    return 0;
+}
+-- gives
+unsupported: `utf8` of a string that has no name, passed as an array: write `String *s = …;` first, and then `s.utf8`. This
+  --> @/a.wyv:20
 == run 0 a.wyv
 @interface P : Struct
 @property int utf8;

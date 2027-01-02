@@ -377,8 +377,14 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
         // `for (Byte b in p.name.utf8)`
         UInteger from = i; while (from > 0 && ([ts[from - 1] isSymbol:@"."] || ts[from - 1].kind == WordToken) && ![ts[from - 1] isWord:@"in"]) { from -= 1; }
         if ([Scan is:@")" in:ts at:i + 2] && from > 0 && from < i && [ts[from - 1] isWord:@"in"]) { i += 2; continue; }
+        if ([Scan is:@";" in:ts at:i + 2] && from > 0 && [ts[from - 1] isSymbol:@"="]) {
+            self.isMissing = YES;
+            [self wrong:@"another name for the bytes of a string: pass `s.utf8` where it is needed, or use `s.utf8[i]`. This" line:t.line note:@""]; return;
+        }
+        // `[x sum:s.utf8]` gets the bytes from where they are
+        if (from + 1 == i && from > 0 && ![ts[from - 1] isSymbol:@"."] && ![ts[from] isWord:@"self"]) { [out addObject:t]; [out addObject:[Scan word:@"bytes" line:t.line]]; i += 2; continue; }
         self.isMissing = YES;
-        [self wrong:@"`utf8` as an array of its own: there are `s.utf8[i]`, `s.utf8.count` and `for (Wyve$Byte b in s.utf8)`, where `s` is a name or a property. This" line:t.line note:@""]; return;
+        [self wrong:@"`utf8` of a string that has no name, passed as an array: write `Wyve$String *s = …;` first, and then `s.utf8`. This" line:t.line note:@""]; return;
     }
 }
 /// `id<Engine> e = car.engine;`, and so a property and what a method returns: the parser reads it as `any$Engine *e`
