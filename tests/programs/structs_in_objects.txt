@@ -278,11 +278,10 @@ int main(void) { Log(@"%d %d %d", [P make:3].a.x, [[P make:4].a sum], [[P make:5
 @implementation P
 @end
 @interface N
-@async
-+ (int)f:(P *)p;
++ (int)f:(P *)p async;
 @end
 @implementation N
-+ (int)f:(P *)p { await [Async sleepForTimeInterval:0.001]; p.a = (Pt){.x = p.a.x + 1}; return p.a.x; }
++ (int)f:(P *)p async { await [Async sleepForTimeInterval:0.001]; p.a = (Pt){.x = p.a.x + 1}; return p.a.x; }
 @end
 int main(void) { P *p = [P new]; p.a = (Pt){.x = 4}; int k = await [N f:p]; Log(@"%d %d", k, p.a.x); return 0; }
 -- gives

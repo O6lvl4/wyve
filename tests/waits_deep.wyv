@@ -5,54 +5,48 @@
 @end
 
 @interface T
-@async
-+ (int)add:(int)n;
-@async
-+ (String *)name:(int)n;
-@async
-+ (Range)range:(int)n;
-@async
-+ (int)both:(int)n;
-@async
-+ (void)count:(int)n;
-@async
-+ (int)run;
++ (int)add:(int)n async;
++ (String *)name:(int)n async;
++ (Range)range:(int)n async;
++ (int)both:(int)n async;
++ (void)count:(int)n async;
++ (int)run async;
 @end
 
 @implementation T
-+ (int)add:(int)n
++ (int)add:(int)n async
 {
     await [Async sleepForTimeInterval:0.0];
     if (n <= 0) { return 0; }
     int rest = await [T add:n - 1];
     return rest + n;
 }
-+ (String *)name:(int)n
++ (String *)name:(int)n async
 {
     await [Async sleepForTimeInterval:0.0];
     if (n <= 0) { return @"end"; }
     String *rest = await [T name:n - 1];
     return [String stringWithFormat:@"%d %@", n, rest];
 }
-+ (Range)range:(int)n
++ (Range)range:(int)n async
 {
     await [Async sleepForTimeInterval:0.0];
     if (n <= 0) { return (Range){0, 0.5}; }
     Range r = await [T range:n - 1];
     return (Range){r.low - 1, r.high + 1};
 }
-+ (int)both:(int)n
++ (int)both:(int)n async
 {
     int a = await [T add:n];
     Range r = await [T range:n];
     return a + r.low;
 }
-+ (void)count:(int)n
++ (void)count:(int)n async
 {
     await [Async sleepForTimeInterval:0.0];
     if (n > 0) { await [T count:n - 1]; }
 }
-+ (int)run
++ (int)run async
 {
     int sum = await [T add:9];
     String *all = await [T name:8];
