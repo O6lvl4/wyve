@@ -2919,44 +2919,52 @@ define weak_odr hidden float @Wyve$Math_exp_(float %x) nounwind "probe-stack"="i
   br label %.L12
 .L12:
   %.r12.0 = load i1, ptr %.s.i1..c0.if
-  %.r12.1 = fdiv float 0x3FF0000000000000, 0x0000000000000000
-  %.q12.2 = select i1 %.r12.0, float %.r12.1, float 0x0000000000000000, !unpredictable !{}
-  store float %.q12.2, ptr %.s.float..c0
+  br i1 %.r12.0, label %.L14, label %.L15, !unpredictable !{}
+.L14:
+  %.r14.0 = fdiv float 0x3FF0000000000000, 0x0000000000000000
+  store float %.r14.0, ptr %.s.float..c0
+  br label %.L13
+.L15:
+  store float 0x0000000000000000, ptr %.s.float..c0
   br label %.L13
 .L13:
   %.r13.0 = load float, ptr %.s.float..c0
   store float %.r13.0, ptr %.s.float.past
-  br label %.L14
-.L14:
-  %.r14.0 = load float, ptr %.s.float.x
-  %.r14.1 = fcmp ogt float %.r14.0, 0x4056400000000000
-  store i1 %.r14.1, ptr %.s.i1..c0.0
-  br label %.L15
-.L15:
-  %.r15.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r15.0, label %.L17, label %.L18, !unpredictable !{}
-.L17:
-  br label %.L16
-.L18:
-  %.r18.0 = load float, ptr %.s.float.x
-  %.r18.1 = fneg float 0x405A000000000000
-  %.r18.2 = fcmp olt float %.r18.0, %.r18.1
-  store i1 %.r18.2, ptr %.s.i1..c0.0
   br label %.L16
 .L16:
-  %.r16.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r16.0, ptr %.s.i1..c0.if
-  br label %.L19
+  %.r16.0 = load float, ptr %.s.float.x
+  %.r16.1 = fcmp ogt float %.r16.0, 0x4056400000000000
+  store i1 %.r16.1, ptr %.s.i1..c0.0
+  br label %.L17
+.L17:
+  %.r17.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r17.0, label %.L19, label %.L20, !unpredictable !{}
 .L19:
-  %.r19.0 = load i1, ptr %.s.i1..c0.if
-  %.r19.1 = load float, ptr %.s.float.past
-  %.r19.2 = load float, ptr %.s.float.v
-  %.q19.3 = select i1 %.r19.0, float %.r19.1, float %.r19.2, !unpredictable !{}
-  store float %.q19.3, ptr %.s.float..c0
-  br label %.L20
+  br label %.L18
 .L20:
-  %.r20.0 = load float, ptr %.s.float..c0
-  ret float %.r20.0
+  %.r20.0 = load float, ptr %.s.float.x
+  %.r20.1 = fneg float 0x405A000000000000
+  %.r20.2 = fcmp olt float %.r20.0, %.r20.1
+  store i1 %.r20.2, ptr %.s.i1..c0.0
+  br label %.L18
+.L18:
+  %.r18.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r18.0, ptr %.s.i1..c0.if
+  br label %.L21
+.L21:
+  %.r21.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r21.0, label %.L23, label %.L24, !unpredictable !{}
+.L23:
+  %.r23.0 = load float, ptr %.s.float.past
+  store float %.r23.0, ptr %.s.float..c0
+  br label %.L22
+.L24:
+  %.r24.0 = load float, ptr %.s.float.v
+  store float %.r24.0, ptr %.s.float..c0
+  br label %.L22
+.L22:
+  %.r22.0 = load float, ptr %.s.float..c0
+  ret float %.r22.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -3197,34 +3205,42 @@ define weak_odr hidden i64 @Wyve$Math_beyond_(double %x) nounwind "probe-stack"=
   br label %.L2
 .L2:
   %.r2.0 = load i1, ptr %.s.i1..c0.if
-  %.q2.1 = select i1 %.r2.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q2.1, ptr %.s.i64..c0
+  br i1 %.r2.0, label %.L4, label %.L5, !unpredictable !{}
+.L4:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L3
+.L5:
+  store i64 0, ptr %.s.i64..c0
   br label %.L3
 .L3:
   %.r3.0 = load i64, ptr %.s.i64..c0
   store i64 %.r3.0, ptr %.s.i64.large
-  br label %.L4
-.L4:
-  %.r4.0 = load double, ptr %.s.double.x
-  %.r4.1 = call double @llvm.fabs.f64(double %.r4.0)
-  %.r4.2 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r4.3 = fcmp olt double %.r4.1, %.r4.2
-  store i1 %.r4.3, ptr %.s.i1..c0.if
-  br label %.L5
-.L5:
-  %.r5.0 = load i1, ptr %.s.i1..c0.if
-  %.q5.1 = select i1 %.r5.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q5.1, ptr %.s.i64..c0
   br label %.L6
 .L6:
-  %.r6.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r6.0, ptr %.s.i64.plain
+  %.r6.0 = load double, ptr %.s.double.x
+  %.r6.1 = call double @llvm.fabs.f64(double %.r6.0)
+  %.r6.2 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r6.3 = fcmp olt double %.r6.1, %.r6.2
+  store i1 %.r6.3, ptr %.s.i1..c0.if
   br label %.L7
 .L7:
-  %.r7.0 = load i64, ptr %.s.i64.large
-  %.r7.1 = load i64, ptr %.s.i64.plain
-  %.r7.2 = and i64 %.r7.0, %.r7.1
-  ret i64 %.r7.2
+  %.r7.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r7.0, label %.L9, label %.L10, !unpredictable !{}
+.L9:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L8
+.L10:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L8
+.L8:
+  %.r8.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r8.0, ptr %.s.i64.plain
+  br label %.L11
+.L11:
+  %.r11.0 = load i64, ptr %.s.i64.large
+  %.r11.1 = load i64, ptr %.s.i64.plain
+  %.r11.2 = and i64 %.r11.0, %.r11.1
+  ret i64 %.r11.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -3254,34 +3270,42 @@ define weak_odr hidden i64 @Wyve$Math_beyondf_(double %x) nounwind "probe-stack"
   br label %.L2
 .L2:
   %.r2.0 = load i1, ptr %.s.i1..c0.if
-  %.q2.1 = select i1 %.r2.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q2.1, ptr %.s.i64..c0
+  br i1 %.r2.0, label %.L4, label %.L5, !unpredictable !{}
+.L4:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L3
+.L5:
+  store i64 0, ptr %.s.i64..c0
   br label %.L3
 .L3:
   %.r3.0 = load i64, ptr %.s.i64..c0
   store i64 %.r3.0, ptr %.s.i64.large
-  br label %.L4
-.L4:
-  %.r4.0 = load double, ptr %.s.double.x
-  %.r4.1 = call double @llvm.fabs.f64(double %.r4.0)
-  %.r4.2 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r4.3 = fcmp olt double %.r4.1, %.r4.2
-  store i1 %.r4.3, ptr %.s.i1..c0.if
-  br label %.L5
-.L5:
-  %.r5.0 = load i1, ptr %.s.i1..c0.if
-  %.q5.1 = select i1 %.r5.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q5.1, ptr %.s.i64..c0
   br label %.L6
 .L6:
-  %.r6.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r6.0, ptr %.s.i64.plain
+  %.r6.0 = load double, ptr %.s.double.x
+  %.r6.1 = call double @llvm.fabs.f64(double %.r6.0)
+  %.r6.2 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r6.3 = fcmp olt double %.r6.1, %.r6.2
+  store i1 %.r6.3, ptr %.s.i1..c0.if
   br label %.L7
 .L7:
-  %.r7.0 = load i64, ptr %.s.i64.large
-  %.r7.1 = load i64, ptr %.s.i64.plain
-  %.r7.2 = and i64 %.r7.0, %.r7.1
-  ret i64 %.r7.2
+  %.r7.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r7.0, label %.L9, label %.L10, !unpredictable !{}
+.L9:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L8
+.L10:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L8
+.L8:
+  %.r8.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r8.0, ptr %.s.i64.plain
+  br label %.L11
+.L11:
+  %.r11.0 = load i64, ptr %.s.i64.large
+  %.r11.1 = load i64, ptr %.s.i64.plain
+  %.r11.2 = and i64 %.r11.0, %.r11.1
+  ret i64 %.r11.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -3355,10 +3379,14 @@ define weak_odr hidden double @Wyve$Math_sinNear_(double %x) nounwind "probe-sta
   br label %.L4
 .L4:
   %.r4.0 = load i1, ptr %.s.i1..c0.if
-  %.r4.1 = load double, ptr %.s.double.x
-  %.r4.2 = load double, ptr %.s.double.v
-  %.q4.3 = select i1 %.r4.0, double %.r4.1, double %.r4.2, !unpredictable !{}
-  store double %.q4.3, ptr %.s.double..c0
+  br i1 %.r4.0, label %.L6, label %.L7, !unpredictable !{}
+.L6:
+  %.r6.0 = load double, ptr %.s.double.x
+  store double %.r6.0, ptr %.s.double..c0
+  br label %.L5
+.L7:
+  %.r7.0 = load double, ptr %.s.double.v
+  store double %.r7.0, ptr %.s.double..c0
   br label %.L5
 .L5:
   %.r5.0 = load double, ptr %.s.double..c0
@@ -3796,10 +3824,14 @@ define weak_odr hidden double @Wyve$Math_tanNear_(double %x) nounwind "probe-sta
   br label %.L10
 .L10:
   %.r10.0 = load i1, ptr %.s.i1..c0.if
-  %.r10.1 = load double, ptr %.s.double.x
-  %.r10.2 = load double, ptr %.s.double.v
-  %.q10.3 = select i1 %.r10.0, double %.r10.1, double %.r10.2, !unpredictable !{}
-  store double %.q10.3, ptr %.s.double..c0
+  br i1 %.r10.0, label %.L12, label %.L13, !unpredictable !{}
+.L12:
+  %.r12.0 = load double, ptr %.s.double.x
+  store double %.r12.0, ptr %.s.double..c0
+  br label %.L11
+.L13:
+  %.r13.0 = load double, ptr %.s.double.v
+  store double %.r13.0, ptr %.s.double..c0
   br label %.L11
 .L11:
   %.r11.0 = load double, ptr %.s.double..c0
@@ -3986,89 +4018,105 @@ define weak_odr hidden double @Wyve$Math_tanOf_and_by_(double %r, double %t, i64
   br label %.L17
 .L17:
   %.r17.0 = load i1, ptr %.s.i1..c0.if
-  %.r17.1 = load double, ptr %.s.double.k
-  %.r17.2 = fneg double %.r17.1
-  %.r17.3 = load double, ptr %.s.double.s
-  %.q17.4 = select i1 %.r17.0, double %.r17.2, double %.r17.3, !unpredictable !{}
-  store double %.q17.4, ptr %.s.double..c0
+  br i1 %.r17.0, label %.L19, label %.L20, !unpredictable !{}
+.L19:
+  %.r19.0 = load double, ptr %.s.double.k
+  %.r19.1 = fneg double %.r19.0
+  store double %.r19.1, ptr %.s.double..c0
+  br label %.L18
+.L20:
+  %.r20.0 = load double, ptr %.s.double.s
+  store double %.r20.0, ptr %.s.double..c0
   br label %.L18
 .L18:
   %.r18.0 = load double, ptr %.s.double..c0
   store double %.r18.0, ptr %.s.double.u
-  br label %.L19
-.L19:
-  %.r19.0 = load i1, ptr %.s.i1.odd
-  store i1 %.r19.0, ptr %.s.i1..c0.if
-  br label %.L20
-.L20:
-  %.r20.0 = load i1, ptr %.s.i1..c0.if
-  %.r20.1 = load double, ptr %.s.double.kl
-  %.r20.2 = fneg double %.r20.1
-  %.r20.3 = load double, ptr %.s.double.sl
-  %.q20.4 = select i1 %.r20.0, double %.r20.2, double %.r20.3, !unpredictable !{}
-  store double %.q20.4, ptr %.s.double..c0
   br label %.L21
 .L21:
-  %.r21.0 = load double, ptr %.s.double..c0
-  store double %.r21.0, ptr %.s.double.ul
+  %.r21.0 = load i1, ptr %.s.i1.odd
+  store i1 %.r21.0, ptr %.s.i1..c0.if
   br label %.L22
 .L22:
-  %.r22.0 = load i1, ptr %.s.i1.odd
-  store i1 %.r22.0, ptr %.s.i1..c0.if
+  %.r22.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r22.0, label %.L24, label %.L25, !unpredictable !{}
+.L24:
+  %.r24.0 = load double, ptr %.s.double.kl
+  %.r24.1 = fneg double %.r24.0
+  store double %.r24.1, ptr %.s.double..c0
+  br label %.L23
+.L25:
+  %.r25.0 = load double, ptr %.s.double.sl
+  store double %.r25.0, ptr %.s.double..c0
   br label %.L23
 .L23:
-  %.r23.0 = load i1, ptr %.s.i1..c0.if
-  %.r23.1 = load double, ptr %.s.double.s
-  %.r23.2 = load double, ptr %.s.double.k
-  %.q23.3 = select i1 %.r23.0, double %.r23.1, double %.r23.2, !unpredictable !{}
-  store double %.q23.3, ptr %.s.double..c0
-  br label %.L24
-.L24:
-  %.r24.0 = load double, ptr %.s.double..c0
-  store double %.r24.0, ptr %.s.double.d
-  br label %.L25
-.L25:
-  %.r25.0 = load i1, ptr %.s.i1.odd
-  store i1 %.r25.0, ptr %.s.i1..c0.if
+  %.r23.0 = load double, ptr %.s.double..c0
+  store double %.r23.0, ptr %.s.double.ul
   br label %.L26
 .L26:
-  %.r26.0 = load i1, ptr %.s.i1..c0.if
-  %.r26.1 = load double, ptr %.s.double.sl
-  %.r26.2 = load double, ptr %.s.double.kl
-  %.q26.3 = select i1 %.r26.0, double %.r26.1, double %.r26.2, !unpredictable !{}
-  store double %.q26.3, ptr %.s.double..c0
+  %.r26.0 = load i1, ptr %.s.i1.odd
+  store i1 %.r26.0, ptr %.s.i1..c0.if
   br label %.L27
 .L27:
-  %.r27.0 = load double, ptr %.s.double..c0
-  store double %.r27.0, ptr %.s.double.dl
+  %.r27.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r27.0, label %.L29, label %.L30, !unpredictable !{}
+.L29:
+  %.r29.0 = load double, ptr %.s.double.s
+  store double %.r29.0, ptr %.s.double..c0
+  br label %.L28
+.L30:
+  %.r30.0 = load double, ptr %.s.double.k
+  store double %.r30.0, ptr %.s.double..c0
   br label %.L28
 .L28:
-  %.r28.0 = load double, ptr %.s.double.d
-  %.r28.1 = fdiv double 0x3FF0000000000000, %.r28.0
-  store double %.r28.1, ptr %.s.double.i
-  br label %.L29
-.L29:
-  %.r29.0 = load double, ptr %.s.double.u
-  %.r29.1 = load double, ptr %.s.double.d
-  %.r29.2 = fdiv double %.r29.0, %.r29.1
-  store double %.r29.2, ptr %.s.double.v
-  br label %.L30
-.L30:
-  %.r30.0 = load double, ptr %.s.double.v
-  %.r30.1 = fneg double %.r30.0
-  %.r30.2 = load double, ptr %.s.double.d
-  %.r30.3 = load double, ptr %.s.double.u
-  %.r30.4 = call double @llvm.fma.f64(double %.r30.1, double %.r30.2, double %.r30.3)
-  %.r30.5 = load double, ptr %.s.double.ul
-  %.r30.6 = load double, ptr %.s.double.v
-  %.r30.7 = load double, ptr %.s.double.dl
-  %.r30.8 = fmul double %.r30.6, %.r30.7
-  %.r30.9 = fsub double %.r30.5, %.r30.8
-  %.r30.10 = fadd double %.r30.4, %.r30.9
-  %.r30.11 = load double, ptr %.s.double.i
-  %.r30.12 = load double, ptr %.s.double.v
-  %.r30.13 = call double @llvm.fma.f64(double %.r30.10, double %.r30.11, double %.r30.12)
-  ret double %.r30.13
+  %.r28.0 = load double, ptr %.s.double..c0
+  store double %.r28.0, ptr %.s.double.d
+  br label %.L31
+.L31:
+  %.r31.0 = load i1, ptr %.s.i1.odd
+  store i1 %.r31.0, ptr %.s.i1..c0.if
+  br label %.L32
+.L32:
+  %.r32.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r32.0, label %.L34, label %.L35, !unpredictable !{}
+.L34:
+  %.r34.0 = load double, ptr %.s.double.sl
+  store double %.r34.0, ptr %.s.double..c0
+  br label %.L33
+.L35:
+  %.r35.0 = load double, ptr %.s.double.kl
+  store double %.r35.0, ptr %.s.double..c0
+  br label %.L33
+.L33:
+  %.r33.0 = load double, ptr %.s.double..c0
+  store double %.r33.0, ptr %.s.double.dl
+  br label %.L36
+.L36:
+  %.r36.0 = load double, ptr %.s.double.d
+  %.r36.1 = fdiv double 0x3FF0000000000000, %.r36.0
+  store double %.r36.1, ptr %.s.double.i
+  br label %.L37
+.L37:
+  %.r37.0 = load double, ptr %.s.double.u
+  %.r37.1 = load double, ptr %.s.double.d
+  %.r37.2 = fdiv double %.r37.0, %.r37.1
+  store double %.r37.2, ptr %.s.double.v
+  br label %.L38
+.L38:
+  %.r38.0 = load double, ptr %.s.double.v
+  %.r38.1 = fneg double %.r38.0
+  %.r38.2 = load double, ptr %.s.double.d
+  %.r38.3 = load double, ptr %.s.double.u
+  %.r38.4 = call double @llvm.fma.f64(double %.r38.1, double %.r38.2, double %.r38.3)
+  %.r38.5 = load double, ptr %.s.double.ul
+  %.r38.6 = load double, ptr %.s.double.v
+  %.r38.7 = load double, ptr %.s.double.dl
+  %.r38.8 = fmul double %.r38.6, %.r38.7
+  %.r38.9 = fsub double %.r38.5, %.r38.8
+  %.r38.10 = fadd double %.r38.4, %.r38.9
+  %.r38.11 = load double, ptr %.s.double.i
+  %.r38.12 = load double, ptr %.s.double.v
+  %.r38.13 = call double @llvm.fma.f64(double %.r38.10, double %.r38.11, double %.r38.12)
+  ret double %.r38.13
 .trap:
   call void @llvm.trap()
   unreachable
@@ -5247,44 +5295,52 @@ define weak_odr hidden double @Wyve$Math_expd_(double %x) nounwind "probe-stack"
   br label %.L13
 .L13:
   %.r13.0 = load i1, ptr %.s.i1..c0.if
-  %.r13.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.q13.2 = select i1 %.r13.0, double %.r13.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q13.2, ptr %.s.double..c0
+  br i1 %.r13.0, label %.L15, label %.L16, !unpredictable !{}
+.L15:
+  %.r15.0 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  store double %.r15.0, ptr %.s.double..c0
+  br label %.L14
+.L16:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L14
 .L14:
   %.r14.0 = load double, ptr %.s.double..c0
   store double %.r14.0, ptr %.s.double.past
-  br label %.L15
-.L15:
-  %.r15.0 = load double, ptr %.s.double.x
-  %.r15.1 = fcmp ogt double %.r15.0, 0x40862E51EB851EB8
-  store i1 %.r15.1, ptr %.s.i1..c0.0
-  br label %.L16
-.L16:
-  %.r16.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r16.0, label %.L18, label %.L19, !unpredictable !{}
-.L18:
-  br label %.L17
-.L19:
-  %.r19.0 = load double, ptr %.s.double.x
-  %.r19.1 = fneg double 0x4087500000000000
-  %.r19.2 = fcmp olt double %.r19.0, %.r19.1
-  store i1 %.r19.2, ptr %.s.i1..c0.0
   br label %.L17
 .L17:
-  %.r17.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r17.0, ptr %.s.i1..c0.if
-  br label %.L20
+  %.r17.0 = load double, ptr %.s.double.x
+  %.r17.1 = fcmp ogt double %.r17.0, 0x40862E51EB851EB8
+  store i1 %.r17.1, ptr %.s.i1..c0.0
+  br label %.L18
+.L18:
+  %.r18.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r18.0, label %.L20, label %.L21, !unpredictable !{}
 .L20:
-  %.r20.0 = load i1, ptr %.s.i1..c0.if
-  %.r20.1 = load double, ptr %.s.double.past
-  %.r20.2 = load double, ptr %.s.double.v
-  %.q20.3 = select i1 %.r20.0, double %.r20.1, double %.r20.2, !unpredictable !{}
-  store double %.q20.3, ptr %.s.double..c0
-  br label %.L21
+  br label %.L19
 .L21:
-  %.r21.0 = load double, ptr %.s.double..c0
-  ret double %.r21.0
+  %.r21.0 = load double, ptr %.s.double.x
+  %.r21.1 = fneg double 0x4087500000000000
+  %.r21.2 = fcmp olt double %.r21.0, %.r21.1
+  store i1 %.r21.2, ptr %.s.i1..c0.0
+  br label %.L19
+.L19:
+  %.r19.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r19.0, ptr %.s.i1..c0.if
+  br label %.L22
+.L22:
+  %.r22.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r22.0, label %.L24, label %.L25, !unpredictable !{}
+.L24:
+  %.r24.0 = load double, ptr %.s.double.past
+  store double %.r24.0, ptr %.s.double..c0
+  br label %.L23
+.L25:
+  %.r25.0 = load double, ptr %.s.double.v
+  store double %.r25.0, ptr %.s.double..c0
+  br label %.L23
+.L23:
+  %.r23.0 = load double, ptr %.s.double..c0
+  ret double %.r23.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -5517,33 +5573,41 @@ define weak_odr hidden i64 @Wyve$Math_logBeyond_(double %x) nounwind "probe-stac
   br label %.L2
 .L2:
   %.r2.0 = load i1, ptr %.s.i1..c0.if
-  %.q2.1 = select i1 %.r2.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q2.1, ptr %.s.i64..c0
+  br i1 %.r2.0, label %.L4, label %.L5, !unpredictable !{}
+.L4:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L3
+.L5:
+  store i64 0, ptr %.s.i64..c0
   br label %.L3
 .L3:
   %.r3.0 = load i64, ptr %.s.i64..c0
   store i64 %.r3.0, ptr %.s.i64.low
-  br label %.L4
-.L4:
-  %.r4.0 = load double, ptr %.s.double.x
-  %.r4.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r4.2 = fcmp olt double %.r4.0, %.r4.1
-  store i1 %.r4.2, ptr %.s.i1..c0.if
-  br label %.L5
-.L5:
-  %.r5.0 = load i1, ptr %.s.i1..c0.if
-  %.q5.1 = select i1 %.r5.0, i64 0, i64 1, !unpredictable !{}
-  store i64 %.q5.1, ptr %.s.i64..c0
   br label %.L6
 .L6:
-  %.r6.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r6.0, ptr %.s.i64.plain
+  %.r6.0 = load double, ptr %.s.double.x
+  %.r6.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r6.2 = fcmp olt double %.r6.0, %.r6.1
+  store i1 %.r6.2, ptr %.s.i1..c0.if
   br label %.L7
 .L7:
-  %.r7.0 = load i64, ptr %.s.i64.low
-  %.r7.1 = load i64, ptr %.s.i64.plain
-  %.r7.2 = or i64 %.r7.0, %.r7.1
-  ret i64 %.r7.2
+  %.r7.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r7.0, label %.L9, label %.L10, !unpredictable !{}
+.L9:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L8
+.L10:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L8
+.L8:
+  %.r8.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r8.0, ptr %.s.i64.plain
+  br label %.L11
+.L11:
+  %.r11.0 = load i64, ptr %.s.i64.low
+  %.r11.1 = load i64, ptr %.s.i64.plain
+  %.r11.2 = or i64 %.r11.0, %.r11.1
+  ret i64 %.r11.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -5908,69 +5972,54 @@ define weak_odr hidden double @Wyve$Math_atan_(double %x) nounwind "probe-stack"
   br label %.L9
 .L9:
   %.r9.0 = load i1, ptr %.s.i1..c0.if
-  %.r9.1 = load double, ptr %.s.double.less
-  %.r9.2 = load double, ptr %.s.double.a
-  %.q9.3 = select i1 %.r9.0, double %.r9.1, double %.r9.2, !unpredictable !{}
-  store double %.q9.3, ptr %.s.double..c0
+  br i1 %.r9.0, label %.L11, label %.L12, !unpredictable !{}
+.L11:
+  %.r11.0 = load double, ptr %.s.double.less
+  store double %.r11.0, ptr %.s.double..c0
+  br label %.L10
+.L12:
+  %.r12.0 = load double, ptr %.s.double.a
+  store double %.r12.0, ptr %.s.double..c0
   br label %.L10
 .L10:
   %.r10.0 = load double, ptr %.s.double..c0
   store double %.r10.0, ptr %.s.double.u
-  br label %.L11
-.L11:
-  %.r11.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r11.0, ptr %.s.i1..c0.if
-  br label %.L12
-.L12:
-  %.r12.0 = load i1, ptr %.s.i1..c0.if
-  %.r12.1 = load double, ptr %.s.double.more
-  %.q12.2 = select i1 %.r12.0, double %.r12.1, double 0x3FF0000000000000, !unpredictable !{}
-  store double %.q12.2, ptr %.s.double..c0
   br label %.L13
 .L13:
-  %.r13.0 = load double, ptr %.s.double..c0
-  store double %.r13.0, ptr %.s.double.d
+  %.r13.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r13.0, ptr %.s.i1..c0.if
   br label %.L14
 .L14:
-  %.r14.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r14.0, ptr %.s.i1..c0.if
+  %.r14.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r14.0, label %.L16, label %.L17, !unpredictable !{}
+.L16:
+  %.r16.0 = load double, ptr %.s.double.more
+  store double %.r16.0, ptr %.s.double..c0
+  br label %.L15
+.L17:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
   br label %.L15
 .L15:
-  %.r15.0 = load i1, ptr %.s.i1..c0.if
-  %.r15.1 = load double, ptr %.s.double.lessl
-  %.q15.2 = select i1 %.r15.0, double %.r15.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q15.2, ptr %.s.double..c0
-  br label %.L16
-.L16:
-  %.r16.0 = load double, ptr %.s.double..c0
-  store double %.r16.0, ptr %.s.double.ul
-  br label %.L17
-.L17:
-  %.r17.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r17.0, ptr %.s.i1..c0.if
+  %.r15.0 = load double, ptr %.s.double..c0
+  store double %.r15.0, ptr %.s.double.d
   br label %.L18
 .L18:
-  %.r18.0 = load i1, ptr %.s.i1..c0.if
-  %.r18.1 = load double, ptr %.s.double.morel
-  %.q18.2 = select i1 %.r18.0, double %.r18.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q18.2, ptr %.s.double..c0
+  %.r18.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r18.0, ptr %.s.i1..c0.if
   br label %.L19
 .L19:
-  %.r19.0 = load double, ptr %.s.double..c0
-  store double %.r19.0, ptr %.s.double.dl
+  %.r19.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r19.0, label %.L21, label %.L22, !unpredictable !{}
+.L21:
+  %.r21.0 = load double, ptr %.s.double.lessl
+  store double %.r21.0, ptr %.s.double..c0
+  br label %.L20
+.L22:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L20
 .L20:
-  %.r20.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r20.0, ptr %.s.i1..c0.if
-  br label %.L21
-.L21:
-  %.r21.0 = load i1, ptr %.s.i1..c0.if
-  %.q21.1 = select i1 %.r21.0, double 0x3FE921FB54442D18, double 0x0000000000000000, !unpredictable !{}
-  store double %.q21.1, ptr %.s.double..c0
-  br label %.L22
-.L22:
-  %.r22.0 = load double, ptr %.s.double..c0
-  store double %.r22.0, ptr %.s.double.b
+  %.r20.0 = load double, ptr %.s.double..c0
+  store double %.r20.0, ptr %.s.double.ul
   br label %.L23
 .L23:
   %.r23.0 = load i1, ptr %.s.i1.mid
@@ -5978,70 +6027,51 @@ define weak_odr hidden double @Wyve$Math_atan_(double %x) nounwind "probe-stack"
   br label %.L24
 .L24:
   %.r24.0 = load i1, ptr %.s.i1..c0.if
-  %.q24.1 = select i1 %.r24.0, double 0x3C81A62633145C07, double 0x0000000000000000, !unpredictable !{}
-  store double %.q24.1, ptr %.s.double..c0
+  br i1 %.r24.0, label %.L26, label %.L27, !unpredictable !{}
+.L26:
+  %.r26.0 = load double, ptr %.s.double.morel
+  store double %.r26.0, ptr %.s.double..c0
+  br label %.L25
+.L27:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L25
 .L25:
   %.r25.0 = load double, ptr %.s.double..c0
-  store double %.r25.0, ptr %.s.double.bl
-  br label %.L26
-.L26:
-  %.r26.0 = load i1, ptr %.s.i1.far
-  store i1 %.r26.0, ptr %.s.i1..c0.if
-  br label %.L27
-.L27:
-  %.r27.0 = load i1, ptr %.s.i1..c0.if
-  %.r27.1 = fneg double 0x3FF0000000000000
-  %.r27.2 = load double, ptr %.s.double.u
-  %.q27.3 = select i1 %.r27.0, double %.r27.1, double %.r27.2, !unpredictable !{}
-  store double %.q27.3, ptr %.s.double..c0
+  store double %.r25.0, ptr %.s.double.dl
   br label %.L28
 .L28:
-  %.r28.0 = load double, ptr %.s.double..c0
-  store double %.r28.0, ptr %.s.double.u
+  %.r28.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r28.0, ptr %.s.i1..c0.if
   br label %.L29
 .L29:
-  %.r29.0 = load i1, ptr %.s.i1.far
-  store i1 %.r29.0, ptr %.s.i1..c0.if
+  %.r29.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r29.0, label %.L31, label %.L32, !unpredictable !{}
+.L31:
+  store double 0x3FE921FB54442D18, ptr %.s.double..c0
+  br label %.L30
+.L32:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L30
 .L30:
-  %.r30.0 = load i1, ptr %.s.i1..c0.if
-  %.r30.1 = load double, ptr %.s.double.a
-  %.r30.2 = load double, ptr %.s.double.d
-  %.q30.3 = select i1 %.r30.0, double %.r30.1, double %.r30.2, !unpredictable !{}
-  store double %.q30.3, ptr %.s.double..c0
-  br label %.L31
-.L31:
-  %.r31.0 = load double, ptr %.s.double..c0
-  store double %.r31.0, ptr %.s.double.d
-  br label %.L32
-.L32:
-  %.r32.0 = load i1, ptr %.s.i1.far
-  store i1 %.r32.0, ptr %.s.i1..c0.if
+  %.r30.0 = load double, ptr %.s.double..c0
+  store double %.r30.0, ptr %.s.double.b
   br label %.L33
 .L33:
-  %.r33.0 = load i1, ptr %.s.i1..c0.if
-  %.r33.1 = load double, ptr %.s.double.ul
-  %.q33.2 = select i1 %.r33.0, double 0x0000000000000000, double %.r33.1, !unpredictable !{}
-  store double %.q33.2, ptr %.s.double..c0
+  %.r33.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r33.0, ptr %.s.i1..c0.if
   br label %.L34
 .L34:
-  %.r34.0 = load double, ptr %.s.double..c0
-  store double %.r34.0, ptr %.s.double.ul
+  %.r34.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r34.0, label %.L36, label %.L37, !unpredictable !{}
+.L36:
+  store double 0x3C81A62633145C07, ptr %.s.double..c0
+  br label %.L35
+.L37:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L35
 .L35:
-  %.r35.0 = load i1, ptr %.s.i1.far
-  store i1 %.r35.0, ptr %.s.i1..c0.if
-  br label %.L36
-.L36:
-  %.r36.0 = load i1, ptr %.s.i1..c0.if
-  %.r36.1 = load double, ptr %.s.double.dl
-  %.q36.2 = select i1 %.r36.0, double 0x0000000000000000, double %.r36.1, !unpredictable !{}
-  store double %.q36.2, ptr %.s.double..c0
-  br label %.L37
-.L37:
-  %.r37.0 = load double, ptr %.s.double..c0
-  store double %.r37.0, ptr %.s.double.dl
+  %.r35.0 = load double, ptr %.s.double..c0
+  store double %.r35.0, ptr %.s.double.bl
   br label %.L38
 .L38:
   %.r38.0 = load i1, ptr %.s.i1.far
@@ -6049,158 +6079,244 @@ define weak_odr hidden double @Wyve$Math_atan_(double %x) nounwind "probe-stack"
   br label %.L39
 .L39:
   %.r39.0 = load i1, ptr %.s.i1..c0.if
-  %.r39.1 = load double, ptr %.s.double.b
-  %.q39.2 = select i1 %.r39.0, double 0x3FF921FB54442D18, double %.r39.1, !unpredictable !{}
-  store double %.q39.2, ptr %.s.double..c0
+  br i1 %.r39.0, label %.L41, label %.L42, !unpredictable !{}
+.L41:
+  %.r41.0 = fneg double 0x3FF0000000000000
+  store double %.r41.0, ptr %.s.double..c0
+  br label %.L40
+.L42:
+  %.r42.0 = load double, ptr %.s.double.u
+  store double %.r42.0, ptr %.s.double..c0
   br label %.L40
 .L40:
   %.r40.0 = load double, ptr %.s.double..c0
-  store double %.r40.0, ptr %.s.double.b
-  br label %.L41
-.L41:
-  %.r41.0 = load i1, ptr %.s.i1.far
-  store i1 %.r41.0, ptr %.s.i1..c0.if
-  br label %.L42
-.L42:
-  %.r42.0 = load i1, ptr %.s.i1..c0.if
-  %.r42.1 = load double, ptr %.s.double.bl
-  %.q42.2 = select i1 %.r42.0, double 0x3C91A62633145C07, double %.r42.1, !unpredictable !{}
-  store double %.q42.2, ptr %.s.double..c0
+  store double %.r40.0, ptr %.s.double.u
   br label %.L43
 .L43:
-  %.r43.0 = load double, ptr %.s.double..c0
-  store double %.r43.0, ptr %.s.double.bl
+  %.r43.0 = load i1, ptr %.s.i1.far
+  store i1 %.r43.0, ptr %.s.i1..c0.if
   br label %.L44
 .L44:
-  %.r44.0 = load double, ptr %.s.double.d
-  %.r44.1 = fdiv double 0x3FF0000000000000, %.r44.0
-  store double %.r44.1, ptr %.s.double.i
+  %.r44.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r44.0, label %.L46, label %.L47, !unpredictable !{}
+.L46:
+  %.r46.0 = load double, ptr %.s.double.a
+  store double %.r46.0, ptr %.s.double..c0
+  br label %.L45
+.L47:
+  %.r47.0 = load double, ptr %.s.double.d
+  store double %.r47.0, ptr %.s.double..c0
   br label %.L45
 .L45:
-  %.r45.0 = load double, ptr %.s.double.u
-  %.r45.1 = load double, ptr %.s.double.d
-  %.r45.2 = fdiv double %.r45.0, %.r45.1
-  store double %.r45.2, ptr %.s.double.r
-  br label %.L46
-.L46:
-  %.r46.0 = load double, ptr %.s.double.r
-  %.r46.1 = fneg double %.r46.0
-  %.r46.2 = load double, ptr %.s.double.d
-  %.r46.3 = load double, ptr %.s.double.u
-  %.r46.4 = call double @llvm.fma.f64(double %.r46.1, double %.r46.2, double %.r46.3)
-  %.r46.5 = load double, ptr %.s.double.ul
-  %.r46.6 = load double, ptr %.s.double.r
-  %.r46.7 = load double, ptr %.s.double.dl
-  %.r46.8 = fmul double %.r46.6, %.r46.7
-  %.r46.9 = fsub double %.r46.5, %.r46.8
-  %.r46.10 = fadd double %.r46.4, %.r46.9
-  %.r46.11 = load double, ptr %.s.double.i
-  %.r46.12 = fmul double %.r46.10, %.r46.11
-  store double %.r46.12, ptr %.s.double.l
-  br label %.L47
-.L47:
-  %.r47.0 = load double, ptr %.s.double.a
-  %.r47.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r47.2 = fcmp olt double %.r47.0, %.r47.1
-  store i1 %.r47.2, ptr %.s.i1..c0.if
+  %.r45.0 = load double, ptr %.s.double..c0
+  store double %.r45.0, ptr %.s.double.d
   br label %.L48
 .L48:
-  %.r48.0 = load i1, ptr %.s.i1..c0.if
-  %.r48.1 = load double, ptr %.s.double.l
-  %.q48.2 = select i1 %.r48.0, double %.r48.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q48.2, ptr %.s.double..c0
+  %.r48.0 = load i1, ptr %.s.i1.far
+  store i1 %.r48.0, ptr %.s.i1..c0.if
   br label %.L49
 .L49:
-  %.r49.0 = load double, ptr %.s.double..c0
-  store double %.r49.0, ptr %.s.double.l
+  %.r49.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r49.0, label %.L51, label %.L52, !unpredictable !{}
+.L51:
+  store double 0x0000000000000000, ptr %.s.double..c0
+  br label %.L50
+.L52:
+  %.r52.0 = load double, ptr %.s.double.ul
+  store double %.r52.0, ptr %.s.double..c0
   br label %.L50
 .L50:
-  %.r50.0 = load double, ptr %.s.double.r
-  %.r50.1 = load double, ptr %.s.double.r
-  %.r50.2 = fmul double %.r50.0, %.r50.1
-  store double %.r50.2, ptr %.s.double.z
-  br label %.L51
-.L51:
-  %.r51.0 = load double, ptr %.s.double.z
-  %.r51.1 = load double, ptr %.s.double.z
-  %.r51.2 = fmul double %.r51.0, %.r51.1
-  store double %.r51.2, ptr %.s.double.w
-  br label %.L52
-.L52:
-  %.r52.0 = load double, ptr %.s.double.w
-  %.r52.1 = fneg double 0x3F9259D45B1FDD17
-  %.r52.2 = load double, ptr %.s.double.z
-  %.r52.3 = fneg double 0x3FA9CDC2738F708F
-  %.r52.4 = call double @llvm.fma.f64(double %.r52.2, double 0x3FA37ED3FE6514A3, double %.r52.3)
-  %.r52.5 = call double @llvm.fma.f64(double %.r52.0, double %.r52.1, double %.r52.4)
-  %.r52.6 = load double, ptr %.s.double.w
-  %.r52.7 = load double, ptr %.s.double.w
-  %.r52.8 = fmul double %.r52.6, %.r52.7
-  %.r52.9 = load double, ptr %.s.double.z
-  %.r52.10 = fneg double 0x3FB10EBDDA3BF766
-  %.r52.11 = call double @llvm.fma.f64(double %.r52.9, double 0x3FADF1167B0C4E4C, double %.r52.10)
-  %.r52.12 = load double, ptr %.s.double.w
-  %.r52.13 = load double, ptr %.s.double.z
-  %.r52.14 = fneg double 0x3FB745CF90B261C1
-  %.r52.15 = call double @llvm.fma.f64(double %.r52.13, double 0x3FB3B111C652E96A, double %.r52.14)
-  %.r52.16 = call double @llvm.fma.f64(double %.r52.11, double %.r52.12, double %.r52.15)
-  %.r52.17 = call double @llvm.fma.f64(double %.r52.5, double %.r52.8, double %.r52.16)
-  store double %.r52.17, ptr %.s.double.p
+  %.r50.0 = load double, ptr %.s.double..c0
+  store double %.r50.0, ptr %.s.double.ul
   br label %.L53
 .L53:
-  %.r53.0 = load double, ptr %.s.double.p
-  %.r53.1 = load double, ptr %.s.double.w
-  %.r53.2 = load double, ptr %.s.double.w
-  %.r53.3 = fmul double %.r53.1, %.r53.2
-  %.r53.4 = load double, ptr %.s.double.z
-  %.r53.5 = fneg double 0x3FC24924922B121A
-  %.r53.6 = call double @llvm.fma.f64(double %.r53.4, double 0x3FBC71C70E7A2BC8, double %.r53.5)
-  %.r53.7 = load double, ptr %.s.double.w
-  %.r53.8 = load double, ptr %.s.double.z
-  %.r53.9 = fneg double 0x3FD555555555553D
-  %.r53.10 = call double @llvm.fma.f64(double %.r53.8, double 0x3FC99999999958EB, double %.r53.9)
-  %.r53.11 = call double @llvm.fma.f64(double %.r53.6, double %.r53.7, double %.r53.10)
-  %.r53.12 = call double @llvm.fma.f64(double %.r53.0, double %.r53.3, double %.r53.11)
-  store double %.r53.12, ptr %.s.double.p
+  %.r53.0 = load i1, ptr %.s.i1.far
+  store i1 %.r53.0, ptr %.s.i1..c0.if
   br label %.L54
 .L54:
-  %.r54.0 = load double, ptr %.s.double.r
-  %.r54.1 = load double, ptr %.s.double.z
-  %.r54.2 = fmul double %.r54.0, %.r54.1
-  %.r54.3 = load double, ptr %.s.double.p
-  %.r54.4 = load double, ptr %.s.double.z
-  %.r54.5 = fneg double %.r54.4
-  %.r54.6 = load double, ptr %.s.double.l
-  %.r54.7 = load double, ptr %.s.double.l
-  %.r54.8 = call double @llvm.fma.f64(double %.r54.5, double %.r54.6, double %.r54.7)
-  %.r54.9 = call double @llvm.fma.f64(double %.r54.2, double %.r54.3, double %.r54.8)
-  store double %.r54.9, ptr %.s.double.p
+  %.r54.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r54.0, label %.L56, label %.L57, !unpredictable !{}
+.L56:
+  store double 0x0000000000000000, ptr %.s.double..c0
+  br label %.L55
+.L57:
+  %.r57.0 = load double, ptr %.s.double.dl
+  store double %.r57.0, ptr %.s.double..c0
   br label %.L55
 .L55:
-  %.r55.0 = load double, ptr %.s.double.b
-  %.r55.1 = load double, ptr %.s.double.r
-  %.r55.2 = fadd double %.r55.0, %.r55.1
-  store double %.r55.2, ptr %.s.double.v
-  br label %.L56
-.L56:
-  %.r56.0 = load double, ptr %.s.double.v
-  %.r56.1 = load double, ptr %.s.double.b
-  %.r56.2 = load double, ptr %.s.double.v
-  %.r56.3 = fsub double %.r56.1, %.r56.2
-  %.r56.4 = load double, ptr %.s.double.r
-  %.r56.5 = fadd double %.r56.3, %.r56.4
-  %.r56.6 = load double, ptr %.s.double.bl
-  %.r56.7 = fadd double %.r56.5, %.r56.6
-  %.r56.8 = load double, ptr %.s.double.p
-  %.r56.9 = fadd double %.r56.7, %.r56.8
-  %.r56.10 = fadd double %.r56.0, %.r56.9
-  store double %.r56.10, ptr %.s.double.v
-  br label %.L57
-.L57:
-  %.r57.0 = load double, ptr %.s.double.v
-  %.r57.1 = load double, ptr %.s.double.x
-  %.r57.2 = call double @llvm.copysign.f64(double %.r57.0, double %.r57.1)
-  ret double %.r57.2
+  %.r55.0 = load double, ptr %.s.double..c0
+  store double %.r55.0, ptr %.s.double.dl
+  br label %.L58
+.L58:
+  %.r58.0 = load i1, ptr %.s.i1.far
+  store i1 %.r58.0, ptr %.s.i1..c0.if
+  br label %.L59
+.L59:
+  %.r59.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r59.0, label %.L61, label %.L62, !unpredictable !{}
+.L61:
+  store double 0x3FF921FB54442D18, ptr %.s.double..c0
+  br label %.L60
+.L62:
+  %.r62.0 = load double, ptr %.s.double.b
+  store double %.r62.0, ptr %.s.double..c0
+  br label %.L60
+.L60:
+  %.r60.0 = load double, ptr %.s.double..c0
+  store double %.r60.0, ptr %.s.double.b
+  br label %.L63
+.L63:
+  %.r63.0 = load i1, ptr %.s.i1.far
+  store i1 %.r63.0, ptr %.s.i1..c0.if
+  br label %.L64
+.L64:
+  %.r64.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r64.0, label %.L66, label %.L67, !unpredictable !{}
+.L66:
+  store double 0x3C91A62633145C07, ptr %.s.double..c0
+  br label %.L65
+.L67:
+  %.r67.0 = load double, ptr %.s.double.bl
+  store double %.r67.0, ptr %.s.double..c0
+  br label %.L65
+.L65:
+  %.r65.0 = load double, ptr %.s.double..c0
+  store double %.r65.0, ptr %.s.double.bl
+  br label %.L68
+.L68:
+  %.r68.0 = load double, ptr %.s.double.d
+  %.r68.1 = fdiv double 0x3FF0000000000000, %.r68.0
+  store double %.r68.1, ptr %.s.double.i
+  br label %.L69
+.L69:
+  %.r69.0 = load double, ptr %.s.double.u
+  %.r69.1 = load double, ptr %.s.double.d
+  %.r69.2 = fdiv double %.r69.0, %.r69.1
+  store double %.r69.2, ptr %.s.double.r
+  br label %.L70
+.L70:
+  %.r70.0 = load double, ptr %.s.double.r
+  %.r70.1 = fneg double %.r70.0
+  %.r70.2 = load double, ptr %.s.double.d
+  %.r70.3 = load double, ptr %.s.double.u
+  %.r70.4 = call double @llvm.fma.f64(double %.r70.1, double %.r70.2, double %.r70.3)
+  %.r70.5 = load double, ptr %.s.double.ul
+  %.r70.6 = load double, ptr %.s.double.r
+  %.r70.7 = load double, ptr %.s.double.dl
+  %.r70.8 = fmul double %.r70.6, %.r70.7
+  %.r70.9 = fsub double %.r70.5, %.r70.8
+  %.r70.10 = fadd double %.r70.4, %.r70.9
+  %.r70.11 = load double, ptr %.s.double.i
+  %.r70.12 = fmul double %.r70.10, %.r70.11
+  store double %.r70.12, ptr %.s.double.l
+  br label %.L71
+.L71:
+  %.r71.0 = load double, ptr %.s.double.a
+  %.r71.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r71.2 = fcmp olt double %.r71.0, %.r71.1
+  store i1 %.r71.2, ptr %.s.i1..c0.if
+  br label %.L72
+.L72:
+  %.r72.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r72.0, label %.L74, label %.L75, !unpredictable !{}
+.L74:
+  %.r74.0 = load double, ptr %.s.double.l
+  store double %.r74.0, ptr %.s.double..c0
+  br label %.L73
+.L75:
+  store double 0x0000000000000000, ptr %.s.double..c0
+  br label %.L73
+.L73:
+  %.r73.0 = load double, ptr %.s.double..c0
+  store double %.r73.0, ptr %.s.double.l
+  br label %.L76
+.L76:
+  %.r76.0 = load double, ptr %.s.double.r
+  %.r76.1 = load double, ptr %.s.double.r
+  %.r76.2 = fmul double %.r76.0, %.r76.1
+  store double %.r76.2, ptr %.s.double.z
+  br label %.L77
+.L77:
+  %.r77.0 = load double, ptr %.s.double.z
+  %.r77.1 = load double, ptr %.s.double.z
+  %.r77.2 = fmul double %.r77.0, %.r77.1
+  store double %.r77.2, ptr %.s.double.w
+  br label %.L78
+.L78:
+  %.r78.0 = load double, ptr %.s.double.w
+  %.r78.1 = fneg double 0x3F9259D45B1FDD17
+  %.r78.2 = load double, ptr %.s.double.z
+  %.r78.3 = fneg double 0x3FA9CDC2738F708F
+  %.r78.4 = call double @llvm.fma.f64(double %.r78.2, double 0x3FA37ED3FE6514A3, double %.r78.3)
+  %.r78.5 = call double @llvm.fma.f64(double %.r78.0, double %.r78.1, double %.r78.4)
+  %.r78.6 = load double, ptr %.s.double.w
+  %.r78.7 = load double, ptr %.s.double.w
+  %.r78.8 = fmul double %.r78.6, %.r78.7
+  %.r78.9 = load double, ptr %.s.double.z
+  %.r78.10 = fneg double 0x3FB10EBDDA3BF766
+  %.r78.11 = call double @llvm.fma.f64(double %.r78.9, double 0x3FADF1167B0C4E4C, double %.r78.10)
+  %.r78.12 = load double, ptr %.s.double.w
+  %.r78.13 = load double, ptr %.s.double.z
+  %.r78.14 = fneg double 0x3FB745CF90B261C1
+  %.r78.15 = call double @llvm.fma.f64(double %.r78.13, double 0x3FB3B111C652E96A, double %.r78.14)
+  %.r78.16 = call double @llvm.fma.f64(double %.r78.11, double %.r78.12, double %.r78.15)
+  %.r78.17 = call double @llvm.fma.f64(double %.r78.5, double %.r78.8, double %.r78.16)
+  store double %.r78.17, ptr %.s.double.p
+  br label %.L79
+.L79:
+  %.r79.0 = load double, ptr %.s.double.p
+  %.r79.1 = load double, ptr %.s.double.w
+  %.r79.2 = load double, ptr %.s.double.w
+  %.r79.3 = fmul double %.r79.1, %.r79.2
+  %.r79.4 = load double, ptr %.s.double.z
+  %.r79.5 = fneg double 0x3FC24924922B121A
+  %.r79.6 = call double @llvm.fma.f64(double %.r79.4, double 0x3FBC71C70E7A2BC8, double %.r79.5)
+  %.r79.7 = load double, ptr %.s.double.w
+  %.r79.8 = load double, ptr %.s.double.z
+  %.r79.9 = fneg double 0x3FD555555555553D
+  %.r79.10 = call double @llvm.fma.f64(double %.r79.8, double 0x3FC99999999958EB, double %.r79.9)
+  %.r79.11 = call double @llvm.fma.f64(double %.r79.6, double %.r79.7, double %.r79.10)
+  %.r79.12 = call double @llvm.fma.f64(double %.r79.0, double %.r79.3, double %.r79.11)
+  store double %.r79.12, ptr %.s.double.p
+  br label %.L80
+.L80:
+  %.r80.0 = load double, ptr %.s.double.r
+  %.r80.1 = load double, ptr %.s.double.z
+  %.r80.2 = fmul double %.r80.0, %.r80.1
+  %.r80.3 = load double, ptr %.s.double.p
+  %.r80.4 = load double, ptr %.s.double.z
+  %.r80.5 = fneg double %.r80.4
+  %.r80.6 = load double, ptr %.s.double.l
+  %.r80.7 = load double, ptr %.s.double.l
+  %.r80.8 = call double @llvm.fma.f64(double %.r80.5, double %.r80.6, double %.r80.7)
+  %.r80.9 = call double @llvm.fma.f64(double %.r80.2, double %.r80.3, double %.r80.8)
+  store double %.r80.9, ptr %.s.double.p
+  br label %.L81
+.L81:
+  %.r81.0 = load double, ptr %.s.double.b
+  %.r81.1 = load double, ptr %.s.double.r
+  %.r81.2 = fadd double %.r81.0, %.r81.1
+  store double %.r81.2, ptr %.s.double.v
+  br label %.L82
+.L82:
+  %.r82.0 = load double, ptr %.s.double.v
+  %.r82.1 = load double, ptr %.s.double.b
+  %.r82.2 = load double, ptr %.s.double.v
+  %.r82.3 = fsub double %.r82.1, %.r82.2
+  %.r82.4 = load double, ptr %.s.double.r
+  %.r82.5 = fadd double %.r82.3, %.r82.4
+  %.r82.6 = load double, ptr %.s.double.bl
+  %.r82.7 = fadd double %.r82.5, %.r82.6
+  %.r82.8 = load double, ptr %.s.double.p
+  %.r82.9 = fadd double %.r82.7, %.r82.8
+  %.r82.10 = fadd double %.r82.0, %.r82.9
+  store double %.r82.10, ptr %.s.double.v
+  br label %.L83
+.L83:
+  %.r83.0 = load double, ptr %.s.double.v
+  %.r83.1 = load double, ptr %.s.double.x
+  %.r83.2 = call double @llvm.copysign.f64(double %.r83.0, double %.r83.1)
+  ret double %.r83.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -6334,12 +6450,16 @@ define weak_odr hidden double @Wyve$Math_fmod_by_(double %x, double %y) nounwind
   br label %.L25
 .L25:
   %.r25.0 = load i1, ptr %.s.i1..c0.if
-  %.r25.1 = load double, ptr %.s.double.r
-  %.r25.2 = load double, ptr %.s.double.c
-  %.r25.3 = fadd double %.r25.1, %.r25.2
-  %.r25.4 = load double, ptr %.s.double.r
-  %.q25.5 = select i1 %.r25.0, double %.r25.3, double %.r25.4, !unpredictable !{}
-  store double %.q25.5, ptr %.s.double..c0
+  br i1 %.r25.0, label %.L27, label %.L28, !unpredictable !{}
+.L27:
+  %.r27.0 = load double, ptr %.s.double.r
+  %.r27.1 = load double, ptr %.s.double.c
+  %.r27.2 = fadd double %.r27.0, %.r27.1
+  store double %.r27.2, ptr %.s.double..c0
+  br label %.L26
+.L28:
+  %.r28.0 = load double, ptr %.s.double.r
+  store double %.r28.0, ptr %.s.double..c0
   br label %.L26
 .L26:
   %.r26.0 = load double, ptr %.s.double..c0
@@ -7257,10 +7377,14 @@ define weak_odr hidden double @Wyve$Math_cosh_(double %x) nounwind "probe-stack"
   br label %.L14
 .L14:
   %.r14.0 = load i1, ptr %.s.i1..c0.if
-  %.r14.1 = load double, ptr %.s.double.x
-  %.r14.2 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.q14.3 = select i1 %.r14.0, double %.r14.1, double %.r14.2, !unpredictable !{}
-  store double %.q14.3, ptr %.s.double..c0
+  br i1 %.r14.0, label %.L16, label %.L17, !unpredictable !{}
+.L16:
+  %.r16.0 = load double, ptr %.s.double.x
+  store double %.r16.0, ptr %.s.double..c0
+  br label %.L15
+.L17:
+  %.r17.0 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  store double %.r17.0, ptr %.s.double..c0
   br label %.L15
 .L15:
   %.r15.0 = load double, ptr %.s.double..c0
@@ -7271,10 +7395,10 @@ define weak_odr hidden double @Wyve$Math_cosh_(double %x) nounwind "probe-stack"
   %.r11.0 = load double, ptr %.s.double.a
   %.v11 = call double @Wyve$Math_farSum_sign_(double %.r11.0, double 0x3FF0000000000000)
   store double %.v11, ptr %.s.double..c0
-  br label %.L16
-.L16:
-  %.r16.0 = load double, ptr %.s.double..c0
-  ret double %.r16.0
+  br label %.L18
+.L18:
+  %.r18.0 = load double, ptr %.s.double..c0
+  ret double %.r18.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -7390,10 +7514,14 @@ define weak_odr hidden double @Wyve$Math_log2_(double %x) nounwind "probe-stack"
   br label %.L27
 .L27:
   %.r27.0 = load i1, ptr %.s.i1..c0b0.if
-  %.r27.1 = load double, ptr %.s.double.x
-  %.r27.2 = fdiv double 0x0000000000000000, 0x0000000000000000
-  %.q27.3 = select i1 %.r27.0, double %.r27.1, double %.r27.2, !unpredictable !{}
-  store double %.q27.3, ptr %.s.double..c0b0
+  br i1 %.r27.0, label %.L29, label %.L30, !unpredictable !{}
+.L29:
+  %.r29.0 = load double, ptr %.s.double.x
+  store double %.r29.0, ptr %.s.double..c0b0
+  br label %.L28
+.L30:
+  %.r30.0 = fdiv double 0x0000000000000000, 0x0000000000000000
+  store double %.r30.0, ptr %.s.double..c0b0
   br label %.L28
 .L28:
   %.r28.0 = load double, ptr %.s.double..c0b0
@@ -7408,10 +7536,10 @@ define weak_odr hidden double @Wyve$Math_log2_(double %x) nounwind "probe-stack"
   %.r14.0 = load double, ptr %.s.double.x
   %.v14 = call double @Wyve$Math_log2Of_less_(double %.r14.0, double 0x0000000000000000)
   store double %.v14, ptr %.s.double..c0
-  br label %.L29
-.L29:
-  %.r29.0 = load double, ptr %.s.double..c0
-  ret double %.r29.0
+  br label %.L31
+.L31:
+  %.r31.0 = load double, ptr %.s.double..c0
+  ret double %.r31.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -7696,10 +7824,14 @@ define weak_odr hidden double @Wyve$Math_log10_(double %x) nounwind "probe-stack
   br label %.L27
 .L27:
   %.r27.0 = load i1, ptr %.s.i1..c0b0.if
-  %.r27.1 = load double, ptr %.s.double.x
-  %.r27.2 = fdiv double 0x0000000000000000, 0x0000000000000000
-  %.q27.3 = select i1 %.r27.0, double %.r27.1, double %.r27.2, !unpredictable !{}
-  store double %.q27.3, ptr %.s.double..c0b0
+  br i1 %.r27.0, label %.L29, label %.L30, !unpredictable !{}
+.L29:
+  %.r29.0 = load double, ptr %.s.double.x
+  store double %.r29.0, ptr %.s.double..c0b0
+  br label %.L28
+.L30:
+  %.r30.0 = fdiv double 0x0000000000000000, 0x0000000000000000
+  store double %.r30.0, ptr %.s.double..c0b0
   br label %.L28
 .L28:
   %.r28.0 = load double, ptr %.s.double..c0b0
@@ -7714,10 +7846,10 @@ define weak_odr hidden double @Wyve$Math_log10_(double %x) nounwind "probe-stack
   %.r14.0 = load double, ptr %.s.double.x
   %.v14 = call double @Wyve$Math_log10Of_less_(double %.r14.0, double 0x0000000000000000)
   store double %.v14, ptr %.s.double..c0
-  br label %.L29
-.L29:
-  %.r29.0 = load double, ptr %.s.double..c0
-  ret double %.r29.0
+  br label %.L31
+.L31:
+  %.r31.0 = load double, ptr %.s.double..c0
+  ret double %.r31.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -8024,44 +8156,52 @@ define weak_odr hidden double @Wyve$Math_exp2_(double %x) nounwind "probe-stack"
   br label %.L12
 .L12:
   %.r12.0 = load i1, ptr %.s.i1..c0.if
-  %.r12.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.q12.2 = select i1 %.r12.0, double %.r12.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q12.2, ptr %.s.double..c0
+  br i1 %.r12.0, label %.L14, label %.L15, !unpredictable !{}
+.L14:
+  %.r14.0 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  store double %.r14.0, ptr %.s.double..c0
+  br label %.L13
+.L15:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L13
 .L13:
   %.r13.0 = load double, ptr %.s.double..c0
   store double %.r13.0, ptr %.s.double.past
-  br label %.L14
-.L14:
-  %.r14.0 = load double, ptr %.s.double.x
-  %.r14.1 = fcmp oge double %.r14.0, 0x4090000000000000
-  store i1 %.r14.1, ptr %.s.i1..c0.0
-  br label %.L15
-.L15:
-  %.r15.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r15.0, label %.L17, label %.L18, !unpredictable !{}
-.L17:
-  br label %.L16
-.L18:
-  %.r18.0 = load double, ptr %.s.double.x
-  %.r18.1 = fneg double 0x4090D00000000000
-  %.r18.2 = fcmp olt double %.r18.0, %.r18.1
-  store i1 %.r18.2, ptr %.s.i1..c0.0
   br label %.L16
 .L16:
-  %.r16.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r16.0, ptr %.s.i1..c0.if
-  br label %.L19
+  %.r16.0 = load double, ptr %.s.double.x
+  %.r16.1 = fcmp oge double %.r16.0, 0x4090000000000000
+  store i1 %.r16.1, ptr %.s.i1..c0.0
+  br label %.L17
+.L17:
+  %.r17.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r17.0, label %.L19, label %.L20, !unpredictable !{}
 .L19:
-  %.r19.0 = load i1, ptr %.s.i1..c0.if
-  %.r19.1 = load double, ptr %.s.double.past
-  %.r19.2 = load double, ptr %.s.double.v
-  %.q19.3 = select i1 %.r19.0, double %.r19.1, double %.r19.2, !unpredictable !{}
-  store double %.q19.3, ptr %.s.double..c0
-  br label %.L20
+  br label %.L18
 .L20:
-  %.r20.0 = load double, ptr %.s.double..c0
-  ret double %.r20.0
+  %.r20.0 = load double, ptr %.s.double.x
+  %.r20.1 = fneg double 0x4090D00000000000
+  %.r20.2 = fcmp olt double %.r20.0, %.r20.1
+  store i1 %.r20.2, ptr %.s.i1..c0.0
+  br label %.L18
+.L18:
+  %.r18.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r18.0, ptr %.s.i1..c0.if
+  br label %.L21
+.L21:
+  %.r21.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r21.0, label %.L23, label %.L24, !unpredictable !{}
+.L23:
+  %.r23.0 = load double, ptr %.s.double.past
+  store double %.r23.0, ptr %.s.double..c0
+  br label %.L22
+.L24:
+  %.r24.0 = load double, ptr %.s.double.v
+  store double %.r24.0, ptr %.s.double..c0
+  br label %.L22
+.L22:
+  %.r22.0 = load double, ptr %.s.double..c0
+  ret double %.r22.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -8681,246 +8821,282 @@ define weak_odr hidden double @Wyve$Math_oddHypot_and_(double %x, double %y) nou
   br label %.L4
 .L4:
   %.r4.0 = load i1, ptr %.s.i1..c0.if
-  %.r4.1 = load double, ptr %.s.double.p
-  %.r4.2 = load double, ptr %.s.double.q
-  %.q4.3 = select i1 %.r4.0, double %.r4.1, double %.r4.2, !unpredictable !{}
-  store double %.q4.3, ptr %.s.double..c0
+  br i1 %.r4.0, label %.L6, label %.L7, !unpredictable !{}
+.L6:
+  %.r6.0 = load double, ptr %.s.double.p
+  store double %.r6.0, ptr %.s.double..c0
+  br label %.L5
+.L7:
+  %.r7.0 = load double, ptr %.s.double.q
+  store double %.r7.0, ptr %.s.double..c0
   br label %.L5
 .L5:
   %.r5.0 = load double, ptr %.s.double..c0
   store double %.r5.0, ptr %.s.double.m
-  br label %.L6
-.L6:
-  %.r6.0 = load double, ptr %.s.double.p
-  %.r6.1 = load double, ptr %.s.double.q
-  %.r6.2 = fcmp ogt double %.r6.0, %.r6.1
-  store i1 %.r6.2, ptr %.s.i1..c0.if
-  br label %.L7
-.L7:
-  %.r7.0 = load i1, ptr %.s.i1..c0.if
-  %.r7.1 = load double, ptr %.s.double.q
-  %.r7.2 = load double, ptr %.s.double.p
-  %.q7.3 = select i1 %.r7.0, double %.r7.1, double %.r7.2, !unpredictable !{}
-  store double %.q7.3, ptr %.s.double..c0
   br label %.L8
 .L8:
-  %.r8.0 = load double, ptr %.s.double..c0
-  store double %.r8.0, ptr %.s.double.n
+  %.r8.0 = load double, ptr %.s.double.p
+  %.r8.1 = load double, ptr %.s.double.q
+  %.r8.2 = fcmp ogt double %.r8.0, %.r8.1
+  store i1 %.r8.2, ptr %.s.i1..c0.if
   br label %.L9
 .L9:
-  %.r9.0 = load double, ptr %.s.double.m
-  %.r9.1 = fcmp ogt double %.r9.0, 0x5F30000000000000
-  store i1 %.r9.1, ptr %.s.i1..c0.if
+  %.r9.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r9.0, label %.L11, label %.L12, !unpredictable !{}
+.L11:
+  %.r11.0 = load double, ptr %.s.double.q
+  store double %.r11.0, ptr %.s.double..c0
+  br label %.L10
+.L12:
+  %.r12.0 = load double, ptr %.s.double.p
+  store double %.r12.0, ptr %.s.double..c0
   br label %.L10
 .L10:
-  %.r10.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r10.0, label %.L12, label %.L13
-.L12:
-  store double 0x1A70000000000000, ptr %.s.double..c0
-  br label %.L11
+  %.r10.0 = load double, ptr %.s.double..c0
+  store double %.r10.0, ptr %.s.double.n
+  br label %.L13
 .L13:
   %.r13.0 = load double, ptr %.s.double.m
-  %.r13.1 = fcmp olt double %.r13.0, 0x26F0000000000000
-  store i1 %.r13.1, ptr %.s.i1..c0b0.if
+  %.r13.1 = fcmp ogt double %.r13.0, 0x5F30000000000000
+  store i1 %.r13.1, ptr %.s.i1..c0.if
   br label %.L14
 .L14:
-  %.r14.0 = load i1, ptr %.s.i1..c0b0.if
-  %.q14.1 = select i1 %.r14.0, double 0x6570000000000000, double 0x3FF0000000000000, !unpredictable !{}
-  store double %.q14.1, ptr %.s.double..c0b0
-  br label %.L15
-.L15:
-  %.r15.0 = load double, ptr %.s.double..c0b0
-  store double %.r15.0, ptr %.s.double..c0
-  br label %.L11
-.L11:
-  %.r11.0 = load double, ptr %.s.double..c0
-  store double %.r11.0, ptr %.s.double.scale
-  br label %.L16
+  %.r14.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r14.0, label %.L16, label %.L17
 .L16:
-  %.r16.0 = load double, ptr %.s.double.m
-  %.r16.1 = fcmp ogt double %.r16.0, 0x5F30000000000000
-  store i1 %.r16.1, ptr %.s.i1..c0.if
-  br label %.L17
+  store double 0x1A70000000000000, ptr %.s.double..c0
+  br label %.L15
 .L17:
-  %.r17.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r17.0, label %.L19, label %.L20
-.L19:
-  store double 0x6570000000000000, ptr %.s.double..c0
-  br label %.L18
-.L20:
-  %.r20.0 = load double, ptr %.s.double.m
-  %.r20.1 = fcmp olt double %.r20.0, 0x26F0000000000000
-  store i1 %.r20.1, ptr %.s.i1..c0b0.if
-  br label %.L21
-.L21:
-  %.r21.0 = load i1, ptr %.s.i1..c0b0.if
-  %.q21.1 = select i1 %.r21.0, double 0x1A70000000000000, double 0x3FF0000000000000, !unpredictable !{}
-  store double %.q21.1, ptr %.s.double..c0b0
-  br label %.L22
-.L22:
-  %.r22.0 = load double, ptr %.s.double..c0b0
-  store double %.r22.0, ptr %.s.double..c0
+  %.r17.0 = load double, ptr %.s.double.m
+  %.r17.1 = fcmp olt double %.r17.0, 0x26F0000000000000
+  store i1 %.r17.1, ptr %.s.i1..c0b0.if
   br label %.L18
 .L18:
-  %.r18.0 = load double, ptr %.s.double..c0
-  store double %.r18.0, ptr %.s.double.back
+  %.r18.0 = load i1, ptr %.s.i1..c0b0.if
+  br i1 %.r18.0, label %.L20, label %.L21, !unpredictable !{}
+.L20:
+  store double 0x6570000000000000, ptr %.s.double..c0b0
+  br label %.L19
+.L21:
+  store double 0x3FF0000000000000, ptr %.s.double..c0b0
+  br label %.L19
+.L19:
+  %.r19.0 = load double, ptr %.s.double..c0b0
+  store double %.r19.0, ptr %.s.double..c0
+  br label %.L15
+.L15:
+  %.r15.0 = load double, ptr %.s.double..c0
+  store double %.r15.0, ptr %.s.double.scale
+  br label %.L22
+.L22:
+  %.r22.0 = load double, ptr %.s.double.m
+  %.r22.1 = fcmp ogt double %.r22.0, 0x5F30000000000000
+  store i1 %.r22.1, ptr %.s.i1..c0.if
   br label %.L23
 .L23:
-  %.r23.0 = load double, ptr %.s.double.m
-  %.r23.1 = load double, ptr %.s.double.scale
-  %.r23.2 = fmul double %.r23.0, %.r23.1
-  store double %.r23.2, ptr %.s.double.m
-  br label %.L24
-.L24:
-  %.r24.0 = load double, ptr %.s.double.n
-  %.r24.1 = load double, ptr %.s.double.scale
-  %.r24.2 = fmul double %.r24.0, %.r24.1
-  store double %.r24.2, ptr %.s.double.n
-  br label %.L25
+  %.r23.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r23.0, label %.L25, label %.L26
 .L25:
-  %.r25.0 = load double, ptr %.s.double.m
-  %.r25.1 = load double, ptr %.s.double.m
-  %.r25.2 = load double, ptr %.s.double.n
-  %.r25.3 = load double, ptr %.s.double.n
-  %.r25.4 = fmul double %.r25.2, %.r25.3
-  %.r25.5 = call double @llvm.fma.f64(double %.r25.0, double %.r25.1, double %.r25.4)
-  %.r25.6 = call double @llvm.sqrt.f64(double %.r25.5)
-  store double %.r25.6, ptr %.s.double.h
-  br label %.L26
+  store double 0x6570000000000000, ptr %.s.double..c0
+  br label %.L24
 .L26:
-  %.r26.0 = load double, ptr %.s.double.h
-  %.r26.1 = load double, ptr %.s.double.h
-  %.r26.2 = fmul double %.r26.0, %.r26.1
-  store double %.r26.2, ptr %.s.double.u
+  %.r26.0 = load double, ptr %.s.double.m
+  %.r26.1 = fcmp olt double %.r26.0, 0x26F0000000000000
+  store i1 %.r26.1, ptr %.s.i1..c0b0.if
   br label %.L27
 .L27:
-  %.r27.0 = load double, ptr %.s.double.m
-  %.r27.1 = load double, ptr %.s.double.m
-  %.r27.2 = fmul double %.r27.0, %.r27.1
-  store double %.r27.2, ptr %.s.double.v
+  %.r27.0 = load i1, ptr %.s.i1..c0b0.if
+  br i1 %.r27.0, label %.L29, label %.L30, !unpredictable !{}
+.L29:
+  store double 0x1A70000000000000, ptr %.s.double..c0b0
+  br label %.L28
+.L30:
+  store double 0x3FF0000000000000, ptr %.s.double..c0b0
   br label %.L28
 .L28:
-  %.r28.0 = load double, ptr %.s.double.n
-  %.r28.1 = fneg double %.r28.0
-  %.r28.2 = load double, ptr %.s.double.n
-  %.r28.3 = load double, ptr %.s.double.u
-  %.r28.4 = load double, ptr %.s.double.v
-  %.r28.5 = fsub double %.r28.3, %.r28.4
-  %.r28.6 = call double @llvm.fma.f64(double %.r28.1, double %.r28.2, double %.r28.5)
-  %.r28.7 = load double, ptr %.s.double.h
-  %.r28.8 = load double, ptr %.s.double.h
-  %.r28.9 = load double, ptr %.s.double.u
-  %.r28.10 = fneg double %.r28.9
-  %.r28.11 = call double @llvm.fma.f64(double %.r28.7, double %.r28.8, double %.r28.10)
-  %.r28.12 = load double, ptr %.s.double.m
-  %.r28.13 = load double, ptr %.s.double.m
-  %.r28.14 = load double, ptr %.s.double.v
-  %.r28.15 = fneg double %.r28.14
-  %.r28.16 = call double @llvm.fma.f64(double %.r28.12, double %.r28.13, double %.r28.15)
-  %.r28.17 = fsub double %.r28.11, %.r28.16
-  %.r28.18 = fadd double %.r28.6, %.r28.17
-  store double %.r28.18, ptr %.s.double.e
-  br label %.L29
-.L29:
-  %.r29.0 = load double, ptr %.s.double.h
-  %.r29.1 = fcmp olt double %.r29.0, 0x6570000000000000
-  store i1 %.r29.1, ptr %.s.i1..c0.if
-  br label %.L30
-.L30:
-  %.r30.0 = load i1, ptr %.s.i1..c0.if
-  %.r30.1 = load double, ptr %.s.double.h
-  %.q30.2 = select i1 %.r30.0, double %.r30.1, double 0x3FF0000000000000, !unpredictable !{}
-  store double %.q30.2, ptr %.s.double..c0
+  %.r28.0 = load double, ptr %.s.double..c0b0
+  store double %.r28.0, ptr %.s.double..c0
+  br label %.L24
+.L24:
+  %.r24.0 = load double, ptr %.s.double..c0
+  store double %.r24.0, ptr %.s.double.back
   br label %.L31
 .L31:
-  %.r31.0 = load double, ptr %.s.double..c0
-  store double %.r31.0, ptr %.s.double.g
+  %.r31.0 = load double, ptr %.s.double.m
+  %.r31.1 = load double, ptr %.s.double.scale
+  %.r31.2 = fmul double %.r31.0, %.r31.1
+  store double %.r31.2, ptr %.s.double.m
   br label %.L32
 .L32:
-  %.r32.0 = load double, ptr %.s.double.e
-  %.r32.1 = fneg double %.r32.0
-  %.r32.2 = load double, ptr %.s.double.g
-  %.b32.3 = bitcast double %.r32.2 to i64
-  %.s32.3 = add i64 %.b32.3, 0
-  %.r32.3 = add i64 %.s32.3, 0
-  %.o32.4 = icmp ult i64 9209406282021504186, %.r32.3
-  br i1 %.o32.4, label %.trap, label %.go32.4
-.go32.4:
-  %.r32.4 = sub nuw i64 9209406282021504186, %.r32.3
-  %.r32.5 = bitcast i64 %.r32.4 to double
-  %.r32.6 = load double, ptr %.s.double.h
-  %.r32.7 = call double @llvm.fma.f64(double %.r32.1, double %.r32.5, double %.r32.6)
-  %.r32.8 = load double, ptr %.s.double.back
-  %.r32.9 = fmul double %.r32.7, %.r32.8
-  store double %.r32.9, ptr %.s.double.h
+  %.r32.0 = load double, ptr %.s.double.n
+  %.r32.1 = load double, ptr %.s.double.scale
+  %.r32.2 = fmul double %.r32.0, %.r32.1
+  store double %.r32.2, ptr %.s.double.n
   br label %.L33
 .L33:
-  %.r33.0 = load double, ptr %.s.double.q
-  %.r33.1 = load double, ptr %.s.double.p
-  %.r33.2 = fcmp ogt double %.r33.0, %.r33.1
-  store i1 %.r33.2, ptr %.s.i1..c0.if
+  %.r33.0 = load double, ptr %.s.double.m
+  %.r33.1 = load double, ptr %.s.double.m
+  %.r33.2 = load double, ptr %.s.double.n
+  %.r33.3 = load double, ptr %.s.double.n
+  %.r33.4 = fmul double %.r33.2, %.r33.3
+  %.r33.5 = call double @llvm.fma.f64(double %.r33.0, double %.r33.1, double %.r33.4)
+  %.r33.6 = call double @llvm.sqrt.f64(double %.r33.5)
+  store double %.r33.6, ptr %.s.double.h
   br label %.L34
 .L34:
-  %.r34.0 = load i1, ptr %.s.i1..c0.if
-  %.r34.1 = load double, ptr %.s.double.q
-  %.r34.2 = load double, ptr %.s.double.p
-  %.q34.3 = select i1 %.r34.0, double %.r34.1, double %.r34.2, !unpredictable !{}
-  store double %.q34.3, ptr %.s.double..c0
+  %.r34.0 = load double, ptr %.s.double.h
+  %.r34.1 = load double, ptr %.s.double.h
+  %.r34.2 = fmul double %.r34.0, %.r34.1
+  store double %.r34.2, ptr %.s.double.u
   br label %.L35
 .L35:
-  %.r35.0 = load double, ptr %.s.double..c0
-  store double %.r35.0, ptr %.s.double.either
+  %.r35.0 = load double, ptr %.s.double.m
+  %.r35.1 = load double, ptr %.s.double.m
+  %.r35.2 = fmul double %.r35.0, %.r35.1
+  store double %.r35.2, ptr %.s.double.v
   br label %.L36
 .L36:
-  %.r36.0 = load double, ptr %.s.double.p
-  %.r36.1 = load double, ptr %.s.double.q
-  %.r36.2 = fcmp ogt double %.r36.0, %.r36.1
-  store i1 %.r36.2, ptr %.s.i1..c0.if
+  %.r36.0 = load double, ptr %.s.double.n
+  %.r36.1 = fneg double %.r36.0
+  %.r36.2 = load double, ptr %.s.double.n
+  %.r36.3 = load double, ptr %.s.double.u
+  %.r36.4 = load double, ptr %.s.double.v
+  %.r36.5 = fsub double %.r36.3, %.r36.4
+  %.r36.6 = call double @llvm.fma.f64(double %.r36.1, double %.r36.2, double %.r36.5)
+  %.r36.7 = load double, ptr %.s.double.h
+  %.r36.8 = load double, ptr %.s.double.h
+  %.r36.9 = load double, ptr %.s.double.u
+  %.r36.10 = fneg double %.r36.9
+  %.r36.11 = call double @llvm.fma.f64(double %.r36.7, double %.r36.8, double %.r36.10)
+  %.r36.12 = load double, ptr %.s.double.m
+  %.r36.13 = load double, ptr %.s.double.m
+  %.r36.14 = load double, ptr %.s.double.v
+  %.r36.15 = fneg double %.r36.14
+  %.r36.16 = call double @llvm.fma.f64(double %.r36.12, double %.r36.13, double %.r36.15)
+  %.r36.17 = fsub double %.r36.11, %.r36.16
+  %.r36.18 = fadd double %.r36.6, %.r36.17
+  store double %.r36.18, ptr %.s.double.e
   br label %.L37
 .L37:
-  %.r37.0 = load i1, ptr %.s.i1..c0.if
-  %.r37.1 = load double, ptr %.s.double.p
-  %.r37.2 = load double, ptr %.s.double.either
-  %.q37.3 = select i1 %.r37.0, double %.r37.1, double %.r37.2, !unpredictable !{}
-  store double %.q37.3, ptr %.s.double..c0
+  %.r37.0 = load double, ptr %.s.double.h
+  %.r37.1 = fcmp olt double %.r37.0, 0x6570000000000000
+  store i1 %.r37.1, ptr %.s.i1..c0.if
   br label %.L38
 .L38:
-  %.r38.0 = load double, ptr %.s.double..c0
-  store double %.r38.0, ptr %.s.double.either
+  %.r38.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r38.0, label %.L40, label %.L41, !unpredictable !{}
+.L40:
+  %.r40.0 = load double, ptr %.s.double.h
+  store double %.r40.0, ptr %.s.double..c0
+  br label %.L39
+.L41:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
   br label %.L39
 .L39:
-  %.r39.0 = load double, ptr %.s.double.q
-  %.r39.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r39.2 = fcmp oeq double %.r39.0, %.r39.1
-  store i1 %.r39.2, ptr %.s.i1..c0.if
-  br label %.L40
-.L40:
-  %.r40.0 = load i1, ptr %.s.i1..c0.if
-  %.r40.1 = load double, ptr %.s.double.q
-  %.r40.2 = load double, ptr %.s.double.either
-  %.q40.3 = select i1 %.r40.0, double %.r40.1, double %.r40.2, !unpredictable !{}
-  store double %.q40.3, ptr %.s.double..c0
-  br label %.L41
-.L41:
-  %.r41.0 = load double, ptr %.s.double..c0
-  store double %.r41.0, ptr %.s.double.either
+  %.r39.0 = load double, ptr %.s.double..c0
+  store double %.r39.0, ptr %.s.double.g
   br label %.L42
 .L42:
-  %.r42.0 = load double, ptr %.s.double.either
-  %.r42.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r42.2 = fcmp oeq double %.r42.0, %.r42.1
-  store i1 %.r42.2, ptr %.s.i1..c0.if
+  %.r42.0 = load double, ptr %.s.double.e
+  %.r42.1 = fneg double %.r42.0
+  %.r42.2 = load double, ptr %.s.double.g
+  %.b42.3 = bitcast double %.r42.2 to i64
+  %.s42.3 = add i64 %.b42.3, 0
+  %.r42.3 = add i64 %.s42.3, 0
+  %.o42.4 = icmp ult i64 9209406282021504186, %.r42.3
+  br i1 %.o42.4, label %.trap, label %.go42.4
+.go42.4:
+  %.r42.4 = sub nuw i64 9209406282021504186, %.r42.3
+  %.r42.5 = bitcast i64 %.r42.4 to double
+  %.r42.6 = load double, ptr %.s.double.h
+  %.r42.7 = call double @llvm.fma.f64(double %.r42.1, double %.r42.5, double %.r42.6)
+  %.r42.8 = load double, ptr %.s.double.back
+  %.r42.9 = fmul double %.r42.7, %.r42.8
+  store double %.r42.9, ptr %.s.double.h
   br label %.L43
 .L43:
-  %.r43.0 = load i1, ptr %.s.i1..c0.if
-  %.r43.1 = load double, ptr %.s.double.either
-  %.r43.2 = load double, ptr %.s.double.h
-  %.q43.3 = select i1 %.r43.0, double %.r43.1, double %.r43.2, !unpredictable !{}
-  store double %.q43.3, ptr %.s.double..c0
+  %.r43.0 = load double, ptr %.s.double.q
+  %.r43.1 = load double, ptr %.s.double.p
+  %.r43.2 = fcmp ogt double %.r43.0, %.r43.1
+  store i1 %.r43.2, ptr %.s.i1..c0.if
   br label %.L44
 .L44:
-  %.r44.0 = load double, ptr %.s.double..c0
-  ret double %.r44.0
+  %.r44.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r44.0, label %.L46, label %.L47, !unpredictable !{}
+.L46:
+  %.r46.0 = load double, ptr %.s.double.q
+  store double %.r46.0, ptr %.s.double..c0
+  br label %.L45
+.L47:
+  %.r47.0 = load double, ptr %.s.double.p
+  store double %.r47.0, ptr %.s.double..c0
+  br label %.L45
+.L45:
+  %.r45.0 = load double, ptr %.s.double..c0
+  store double %.r45.0, ptr %.s.double.either
+  br label %.L48
+.L48:
+  %.r48.0 = load double, ptr %.s.double.p
+  %.r48.1 = load double, ptr %.s.double.q
+  %.r48.2 = fcmp ogt double %.r48.0, %.r48.1
+  store i1 %.r48.2, ptr %.s.i1..c0.if
+  br label %.L49
+.L49:
+  %.r49.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r49.0, label %.L51, label %.L52, !unpredictable !{}
+.L51:
+  %.r51.0 = load double, ptr %.s.double.p
+  store double %.r51.0, ptr %.s.double..c0
+  br label %.L50
+.L52:
+  %.r52.0 = load double, ptr %.s.double.either
+  store double %.r52.0, ptr %.s.double..c0
+  br label %.L50
+.L50:
+  %.r50.0 = load double, ptr %.s.double..c0
+  store double %.r50.0, ptr %.s.double.either
+  br label %.L53
+.L53:
+  %.r53.0 = load double, ptr %.s.double.q
+  %.r53.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r53.2 = fcmp oeq double %.r53.0, %.r53.1
+  store i1 %.r53.2, ptr %.s.i1..c0.if
+  br label %.L54
+.L54:
+  %.r54.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r54.0, label %.L56, label %.L57, !unpredictable !{}
+.L56:
+  %.r56.0 = load double, ptr %.s.double.q
+  store double %.r56.0, ptr %.s.double..c0
+  br label %.L55
+.L57:
+  %.r57.0 = load double, ptr %.s.double.either
+  store double %.r57.0, ptr %.s.double..c0
+  br label %.L55
+.L55:
+  %.r55.0 = load double, ptr %.s.double..c0
+  store double %.r55.0, ptr %.s.double.either
+  br label %.L58
+.L58:
+  %.r58.0 = load double, ptr %.s.double.either
+  %.r58.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r58.2 = fcmp oeq double %.r58.0, %.r58.1
+  store i1 %.r58.2, ptr %.s.i1..c0.if
+  br label %.L59
+.L59:
+  %.r59.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r59.0, label %.L61, label %.L62, !unpredictable !{}
+.L61:
+  %.r61.0 = load double, ptr %.s.double.either
+  store double %.r61.0, ptr %.s.double..c0
+  br label %.L60
+.L62:
+  %.r62.0 = load double, ptr %.s.double.h
+  store double %.r62.0, ptr %.s.double..c0
+  br label %.L60
+.L60:
+  %.r60.0 = load double, ptr %.s.double..c0
+  ret double %.r60.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -9037,446 +9213,498 @@ define weak_odr hidden double @Wyve$Math_atan2_x_(double %y, double %x) nounwind
   br label %.L11
 .L11:
   %.r11.0 = load i1, ptr %.s.i1..c0.if
-  %.r11.1 = load double, ptr %.s.double.ay
-  %.r11.2 = load double, ptr %.s.double.ax
-  %.q11.3 = select i1 %.r11.0, double %.r11.1, double %.r11.2, !unpredictable !{}
-  store double %.q11.3, ptr %.s.double..c0
+  br i1 %.r11.0, label %.L13, label %.L14, !unpredictable !{}
+.L13:
+  %.r13.0 = load double, ptr %.s.double.ay
+  store double %.r13.0, ptr %.s.double..c0
+  br label %.L12
+.L14:
+  %.r14.0 = load double, ptr %.s.double.ax
+  store double %.r14.0, ptr %.s.double..c0
   br label %.L12
 .L12:
   %.r12.0 = load double, ptr %.s.double..c0
   store double %.r12.0, ptr %.s.double.top
-  br label %.L13
-.L13:
-  %.r13.0 = load double, ptr %.s.double.top
-  %.r13.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r13.2 = fcmp oeq double %.r13.0, %.r13.1
-  br i1 %.r13.2, label %.L15, label %.L16
+  br label %.L15
 .L15:
-  %.r15.0 = load double, ptr %.s.double.ax
+  %.r15.0 = load double, ptr %.s.double.top
   %.r15.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
   %.r15.2 = fcmp oeq double %.r15.0, %.r15.1
-  store i1 %.r15.2, ptr %.s.i1..c0.if
-  br label %.L17
+  br i1 %.r15.2, label %.L17, label %.L18
 .L17:
-  %.r17.0 = load i1, ptr %.s.i1..c0.if
-  %.q17.1 = select i1 %.r17.0, double 0x3FF0000000000000, double 0x0000000000000000, !unpredictable !{}
-  store double %.q17.1, ptr %.s.double..c0
-  br label %.L18
-.L18:
-  %.r18.0 = load double, ptr %.s.double..c0
-  store double %.r18.0, ptr %.s.double.ax
+  %.r17.0 = load double, ptr %.s.double.ax
+  %.r17.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r17.2 = fcmp oeq double %.r17.0, %.r17.1
+  store i1 %.r17.2, ptr %.s.i1..c0.if
   br label %.L19
 .L19:
-  %.r19.0 = load double, ptr %.s.double.ay
-  %.r19.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r19.2 = fcmp oeq double %.r19.0, %.r19.1
-  store i1 %.r19.2, ptr %.s.i1..c0.if
+  %.r19.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r19.0, label %.L21, label %.L22, !unpredictable !{}
+.L21:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L20
+.L22:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L20
 .L20:
-  %.r20.0 = load i1, ptr %.s.i1..c0.if
-  %.q20.1 = select i1 %.r20.0, double 0x3FF0000000000000, double 0x0000000000000000, !unpredictable !{}
-  store double %.q20.1, ptr %.s.double..c0
-  br label %.L21
-.L21:
-  %.r21.0 = load double, ptr %.s.double..c0
-  store double %.r21.0, ptr %.s.double.ay
-  br label %.L22
-.L22:
-  store double 0x3FF0000000000000, ptr %.s.double.top
-  br label %.L14
-.L16:
-  br label %.L14
-.L14:
-  %.r14.0 = load double, ptr %.s.double.top
-  %.r14.1 = fcmp ogt double %.r14.0, 0x5F30000000000000
-  store i1 %.r14.1, ptr %.s.i1..c0.if
+  %.r20.0 = load double, ptr %.s.double..c0
+  store double %.r20.0, ptr %.s.double.ax
   br label %.L23
 .L23:
-  %.r23.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r23.0, label %.L25, label %.L26
-.L25:
-  store double 0x1A70000000000000, ptr %.s.double..c0
-  br label %.L24
-.L26:
-  %.r26.0 = load double, ptr %.s.double.top
-  %.r26.1 = fcmp olt double %.r26.0, 0x26F0000000000000
-  store i1 %.r26.1, ptr %.s.i1..c0b0.if
-  br label %.L27
-.L27:
-  %.r27.0 = load i1, ptr %.s.i1..c0b0.if
-  %.q27.1 = select i1 %.r27.0, double 0x6570000000000000, double 0x3FF0000000000000, !unpredictable !{}
-  store double %.q27.1, ptr %.s.double..c0b0
-  br label %.L28
-.L28:
-  %.r28.0 = load double, ptr %.s.double..c0b0
-  store double %.r28.0, ptr %.s.double..c0
+  %.r23.0 = load double, ptr %.s.double.ay
+  %.r23.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r23.2 = fcmp oeq double %.r23.0, %.r23.1
+  store i1 %.r23.2, ptr %.s.i1..c0.if
   br label %.L24
 .L24:
-  %.r24.0 = load double, ptr %.s.double..c0
-  store double %.r24.0, ptr %.s.double.scale
+  %.r24.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r24.0, label %.L26, label %.L27, !unpredictable !{}
+.L26:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L25
+.L27:
+  store double 0x0000000000000000, ptr %.s.double..c0
+  br label %.L25
+.L25:
+  %.r25.0 = load double, ptr %.s.double..c0
+  store double %.r25.0, ptr %.s.double.ay
+  br label %.L28
+.L28:
+  store double 0x3FF0000000000000, ptr %.s.double.top
+  br label %.L16
+.L18:
+  br label %.L16
+.L16:
+  %.r16.0 = load double, ptr %.s.double.top
+  %.r16.1 = fcmp ogt double %.r16.0, 0x5F30000000000000
+  store i1 %.r16.1, ptr %.s.i1..c0.if
   br label %.L29
 .L29:
-  %.r29.0 = load double, ptr %.s.double.ay
-  %.r29.1 = load double, ptr %.s.double.scale
-  %.r29.2 = fmul double %.r29.0, %.r29.1
-  store double %.r29.2, ptr %.s.double.ay
-  br label %.L30
-.L30:
-  %.r30.0 = load double, ptr %.s.double.ax
-  %.r30.1 = load double, ptr %.s.double.scale
-  %.r30.2 = fmul double %.r30.0, %.r30.1
-  store double %.r30.2, ptr %.s.double.ax
-  br label %.L31
+  %.r29.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r29.0, label %.L31, label %.L32
 .L31:
-  %.r31.0 = load double, ptr %.s.double.ay
-  %.r31.1 = load double, ptr %.s.double.ax
-  %.r31.2 = fcmp ogt double %.r31.0, %.r31.1
-  store i1 %.r31.2, ptr %.s.i1.steep
-  br label %.L32
+  store double 0x1A70000000000000, ptr %.s.double..c0
+  br label %.L30
 .L32:
-  %.r32.0 = load i1, ptr %.s.i1.steep
-  store i1 %.r32.0, ptr %.s.i1..c0.if
+  %.r32.0 = load double, ptr %.s.double.top
+  %.r32.1 = fcmp olt double %.r32.0, 0x26F0000000000000
+  store i1 %.r32.1, ptr %.s.i1..c0b0.if
   br label %.L33
 .L33:
-  %.r33.0 = load i1, ptr %.s.i1..c0.if
-  %.r33.1 = load double, ptr %.s.double.ax
-  %.r33.2 = load double, ptr %.s.double.ay
-  %.q33.3 = select i1 %.r33.0, double %.r33.1, double %.r33.2, !unpredictable !{}
-  store double %.q33.3, ptr %.s.double..c0
+  %.r33.0 = load i1, ptr %.s.i1..c0b0.if
+  br i1 %.r33.0, label %.L35, label %.L36, !unpredictable !{}
+.L35:
+  store double 0x6570000000000000, ptr %.s.double..c0b0
+  br label %.L34
+.L36:
+  store double 0x3FF0000000000000, ptr %.s.double..c0b0
   br label %.L34
 .L34:
-  %.r34.0 = load double, ptr %.s.double..c0
-  store double %.r34.0, ptr %.s.double.n
-  br label %.L35
-.L35:
-  %.r35.0 = load i1, ptr %.s.i1.steep
-  store i1 %.r35.0, ptr %.s.i1..c0.if
-  br label %.L36
-.L36:
-  %.r36.0 = load i1, ptr %.s.i1..c0.if
-  %.r36.1 = load double, ptr %.s.double.ay
-  %.r36.2 = load double, ptr %.s.double.ax
-  %.q36.3 = select i1 %.r36.0, double %.r36.1, double %.r36.2, !unpredictable !{}
-  store double %.q36.3, ptr %.s.double..c0
+  %.r34.0 = load double, ptr %.s.double..c0b0
+  store double %.r34.0, ptr %.s.double..c0
+  br label %.L30
+.L30:
+  %.r30.0 = load double, ptr %.s.double..c0
+  store double %.r30.0, ptr %.s.double.scale
   br label %.L37
 .L37:
-  %.r37.0 = load double, ptr %.s.double..c0
-  store double %.r37.0, ptr %.s.double.m
+  %.r37.0 = load double, ptr %.s.double.ay
+  %.r37.1 = load double, ptr %.s.double.scale
+  %.r37.2 = fmul double %.r37.0, %.r37.1
+  store double %.r37.2, ptr %.s.double.ay
   br label %.L38
 .L38:
-  %.r38.0 = load double, ptr %.s.double.n
-  %.r38.1 = load double, ptr %.s.double.m
-  %.r38.2 = fmul double 0x3FDA827999FCEF34, %.r38.1
-  %.r38.3 = fcmp ogt double %.r38.0, %.r38.2
-  store i1 %.r38.3, ptr %.s.i1.mid
+  %.r38.0 = load double, ptr %.s.double.ax
+  %.r38.1 = load double, ptr %.s.double.scale
+  %.r38.2 = fmul double %.r38.0, %.r38.1
+  store double %.r38.2, ptr %.s.double.ax
   br label %.L39
 .L39:
-  %.r39.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r39.0, ptr %.s.i1..c0.if
+  %.r39.0 = load double, ptr %.s.double.ay
+  %.r39.1 = load double, ptr %.s.double.ax
+  %.r39.2 = fcmp ogt double %.r39.0, %.r39.1
+  store i1 %.r39.2, ptr %.s.i1.steep
   br label %.L40
 .L40:
-  %.r40.0 = load i1, ptr %.s.i1..c0.if
-  %.r40.1 = load double, ptr %.s.double.n
-  %.r40.2 = load double, ptr %.s.double.m
-  %.r40.3 = fsub double %.r40.1, %.r40.2
-  %.r40.4 = load double, ptr %.s.double.n
-  %.q40.5 = select i1 %.r40.0, double %.r40.3, double %.r40.4, !unpredictable !{}
-  store double %.q40.5, ptr %.s.double..c0
+  %.r40.0 = load i1, ptr %.s.i1.steep
+  store i1 %.r40.0, ptr %.s.i1..c0.if
   br label %.L41
 .L41:
-  %.r41.0 = load double, ptr %.s.double..c0
-  store double %.r41.0, ptr %.s.double.u
+  %.r41.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r41.0, label %.L43, label %.L44, !unpredictable !{}
+.L43:
+  %.r43.0 = load double, ptr %.s.double.ax
+  store double %.r43.0, ptr %.s.double..c0
+  br label %.L42
+.L44:
+  %.r44.0 = load double, ptr %.s.double.ay
+  store double %.r44.0, ptr %.s.double..c0
   br label %.L42
 .L42:
-  %.r42.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r42.0, ptr %.s.i1..c0.if
-  br label %.L43
-.L43:
-  %.r43.0 = load i1, ptr %.s.i1..c0.if
-  %.r43.1 = load double, ptr %.s.double.n
-  %.r43.2 = load double, ptr %.s.double.m
-  %.r43.3 = fadd double %.r43.1, %.r43.2
-  %.r43.4 = load double, ptr %.s.double.m
-  %.q43.5 = select i1 %.r43.0, double %.r43.3, double %.r43.4, !unpredictable !{}
-  store double %.q43.5, ptr %.s.double..c0
-  br label %.L44
-.L44:
-  %.r44.0 = load double, ptr %.s.double..c0
-  store double %.r44.0, ptr %.s.double.d
+  %.r42.0 = load double, ptr %.s.double..c0
+  store double %.r42.0, ptr %.s.double.n
   br label %.L45
 .L45:
-  %.r45.0 = load i1, ptr %.s.i1.mid
+  %.r45.0 = load i1, ptr %.s.i1.steep
   store i1 %.r45.0, ptr %.s.i1..c0.if
   br label %.L46
 .L46:
   %.r46.0 = load i1, ptr %.s.i1..c0.if
   br i1 %.r46.0, label %.L48, label %.L49, !unpredictable !{}
 .L48:
-  %.r48.0 = load double, ptr %.s.double.m
-  %.r48.1 = fneg double %.r48.0
-  %.r48.2 = load double, ptr %.s.double.u
-  %.r48.3 = fsub double %.r48.1, %.r48.2
-  %.r48.4 = load double, ptr %.s.double.n
-  %.r48.5 = fadd double %.r48.3, %.r48.4
-  store double %.r48.5, ptr %.s.double..c0
+  %.r48.0 = load double, ptr %.s.double.ay
+  store double %.r48.0, ptr %.s.double..c0
   br label %.L47
 .L49:
-  store double 0x0000000000000000, ptr %.s.double..c0
+  %.r49.0 = load double, ptr %.s.double.ax
+  store double %.r49.0, ptr %.s.double..c0
   br label %.L47
 .L47:
   %.r47.0 = load double, ptr %.s.double..c0
-  store double %.r47.0, ptr %.s.double.ul
+  store double %.r47.0, ptr %.s.double.m
   br label %.L50
 .L50:
-  %.r50.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r50.0, ptr %.s.i1..c0.if
+  %.r50.0 = load double, ptr %.s.double.n
+  %.r50.1 = load double, ptr %.s.double.m
+  %.r50.2 = fmul double 0x3FDA827999FCEF34, %.r50.1
+  %.r50.3 = fcmp ogt double %.r50.0, %.r50.2
+  store i1 %.r50.3, ptr %.s.i1.mid
   br label %.L51
 .L51:
-  %.r51.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r51.0, label %.L53, label %.L54, !unpredictable !{}
-.L53:
-  %.r53.0 = load double, ptr %.s.double.m
-  %.r53.1 = load double, ptr %.s.double.d
-  %.r53.2 = fsub double %.r53.0, %.r53.1
-  %.r53.3 = load double, ptr %.s.double.n
-  %.r53.4 = fadd double %.r53.2, %.r53.3
-  store double %.r53.4, ptr %.s.double..c0
-  br label %.L52
-.L54:
-  store double 0x0000000000000000, ptr %.s.double..c0
+  %.r51.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r51.0, ptr %.s.i1..c0.if
   br label %.L52
 .L52:
-  %.r52.0 = load double, ptr %.s.double..c0
-  store double %.r52.0, ptr %.s.double.dl
-  br label %.L55
+  %.r52.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r52.0, label %.L54, label %.L55, !unpredictable !{}
+.L54:
+  %.r54.0 = load double, ptr %.s.double.n
+  %.r54.1 = load double, ptr %.s.double.m
+  %.r54.2 = fsub double %.r54.0, %.r54.1
+  store double %.r54.2, ptr %.s.double..c0
+  br label %.L53
 .L55:
-  %.r55.0 = load double, ptr %.s.double.top
-  %.r55.1 = fcmp oeq double %.r55.0, 0x0000000000000000
-  store i1 %.r55.1, ptr %.s.i1..c0.if
+  %.r55.0 = load double, ptr %.s.double.n
+  store double %.r55.0, ptr %.s.double..c0
+  br label %.L53
+.L53:
+  %.r53.0 = load double, ptr %.s.double..c0
+  store double %.r53.0, ptr %.s.double.u
   br label %.L56
 .L56:
-  %.r56.0 = load i1, ptr %.s.i1..c0.if
-  %.r56.1 = load double, ptr %.s.double.d
-  %.q56.2 = select i1 %.r56.0, double 0x3FF0000000000000, double %.r56.1, !unpredictable !{}
-  store double %.q56.2, ptr %.s.double..c0
+  %.r56.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r56.0, ptr %.s.i1..c0.if
   br label %.L57
 .L57:
-  %.r57.0 = load double, ptr %.s.double..c0
-  store double %.r57.0, ptr %.s.double.d
+  %.r57.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r57.0, label %.L59, label %.L60, !unpredictable !{}
+.L59:
+  %.r59.0 = load double, ptr %.s.double.n
+  %.r59.1 = load double, ptr %.s.double.m
+  %.r59.2 = fadd double %.r59.0, %.r59.1
+  store double %.r59.2, ptr %.s.double..c0
+  br label %.L58
+.L60:
+  %.r60.0 = load double, ptr %.s.double.m
+  store double %.r60.0, ptr %.s.double..c0
   br label %.L58
 .L58:
-  %.r58.0 = load double, ptr %.s.double.d
-  %.r58.1 = fdiv double 0x3FF0000000000000, %.r58.0
-  store double %.r58.1, ptr %.s.double.i
-  br label %.L59
-.L59:
-  %.r59.0 = load double, ptr %.s.double.u
-  %.r59.1 = load double, ptr %.s.double.d
-  %.r59.2 = fdiv double %.r59.0, %.r59.1
-  store double %.r59.2, ptr %.s.double.r
-  br label %.L60
-.L60:
-  %.r60.0 = load double, ptr %.s.double.r
-  %.r60.1 = fneg double %.r60.0
-  %.r60.2 = load double, ptr %.s.double.d
-  %.r60.3 = load double, ptr %.s.double.u
-  %.r60.4 = call double @llvm.fma.f64(double %.r60.1, double %.r60.2, double %.r60.3)
-  %.r60.5 = load double, ptr %.s.double.ul
-  %.r60.6 = load double, ptr %.s.double.r
-  %.r60.7 = load double, ptr %.s.double.dl
-  %.r60.8 = fmul double %.r60.6, %.r60.7
-  %.r60.9 = fsub double %.r60.5, %.r60.8
-  %.r60.10 = fadd double %.r60.4, %.r60.9
-  %.r60.11 = load double, ptr %.s.double.i
-  %.r60.12 = fmul double %.r60.10, %.r60.11
-  store double %.r60.12, ptr %.s.double.l
+  %.r58.0 = load double, ptr %.s.double..c0
+  store double %.r58.0, ptr %.s.double.d
   br label %.L61
 .L61:
-  %.r61.0 = load double, ptr %.s.double.r
-  %.r61.1 = load double, ptr %.s.double.r
-  %.r61.2 = fmul double %.r61.0, %.r61.1
-  store double %.r61.2, ptr %.s.double.z
+  %.r61.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r61.0, ptr %.s.i1..c0.if
   br label %.L62
 .L62:
-  %.r62.0 = load double, ptr %.s.double.z
-  %.r62.1 = load double, ptr %.s.double.z
-  %.r62.2 = fmul double %.r62.0, %.r62.1
-  store double %.r62.2, ptr %.s.double.w
+  %.r62.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r62.0, label %.L64, label %.L65, !unpredictable !{}
+.L64:
+  %.r64.0 = load double, ptr %.s.double.m
+  %.r64.1 = fneg double %.r64.0
+  %.r64.2 = load double, ptr %.s.double.u
+  %.r64.3 = fsub double %.r64.1, %.r64.2
+  %.r64.4 = load double, ptr %.s.double.n
+  %.r64.5 = fadd double %.r64.3, %.r64.4
+  store double %.r64.5, ptr %.s.double..c0
+  br label %.L63
+.L65:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L63
 .L63:
-  %.r63.0 = load double, ptr %.s.double.w
-  %.r63.1 = fneg double 0x3F9259D45B1FDD17
-  %.r63.2 = load double, ptr %.s.double.z
-  %.r63.3 = fneg double 0x3FA9CDC2738F708F
-  %.r63.4 = call double @llvm.fma.f64(double %.r63.2, double 0x3FA37ED3FE6514A3, double %.r63.3)
-  %.r63.5 = call double @llvm.fma.f64(double %.r63.0, double %.r63.1, double %.r63.4)
-  %.r63.6 = load double, ptr %.s.double.w
-  %.r63.7 = load double, ptr %.s.double.w
-  %.r63.8 = fmul double %.r63.6, %.r63.7
-  %.r63.9 = load double, ptr %.s.double.z
-  %.r63.10 = fneg double 0x3FB10EBDDA3BF766
-  %.r63.11 = call double @llvm.fma.f64(double %.r63.9, double 0x3FADF1167B0C4E4C, double %.r63.10)
-  %.r63.12 = load double, ptr %.s.double.w
-  %.r63.13 = load double, ptr %.s.double.z
-  %.r63.14 = fneg double 0x3FB745CF90B261C1
-  %.r63.15 = call double @llvm.fma.f64(double %.r63.13, double 0x3FB3B111C652E96A, double %.r63.14)
-  %.r63.16 = call double @llvm.fma.f64(double %.r63.11, double %.r63.12, double %.r63.15)
-  %.r63.17 = call double @llvm.fma.f64(double %.r63.5, double %.r63.8, double %.r63.16)
-  store double %.r63.17, ptr %.s.double.p
-  br label %.L64
-.L64:
-  %.r64.0 = load double, ptr %.s.double.p
-  %.r64.1 = load double, ptr %.s.double.w
-  %.r64.2 = load double, ptr %.s.double.w
-  %.r64.3 = fmul double %.r64.1, %.r64.2
-  %.r64.4 = load double, ptr %.s.double.z
-  %.r64.5 = fneg double 0x3FC24924922B121A
-  %.r64.6 = call double @llvm.fma.f64(double %.r64.4, double 0x3FBC71C70E7A2BC8, double %.r64.5)
-  %.r64.7 = load double, ptr %.s.double.w
-  %.r64.8 = load double, ptr %.s.double.z
-  %.r64.9 = fneg double 0x3FD555555555553D
-  %.r64.10 = call double @llvm.fma.f64(double %.r64.8, double 0x3FC99999999958EB, double %.r64.9)
-  %.r64.11 = call double @llvm.fma.f64(double %.r64.6, double %.r64.7, double %.r64.10)
-  %.r64.12 = call double @llvm.fma.f64(double %.r64.0, double %.r64.3, double %.r64.11)
-  store double %.r64.12, ptr %.s.double.p
-  br label %.L65
-.L65:
-  %.r65.0 = load double, ptr %.s.double.r
-  %.r65.1 = load double, ptr %.s.double.z
-  %.r65.2 = fmul double %.r65.0, %.r65.1
-  %.r65.3 = load double, ptr %.s.double.p
-  %.r65.4 = load double, ptr %.s.double.z
-  %.r65.5 = fneg double %.r65.4
-  %.r65.6 = load double, ptr %.s.double.l
-  %.r65.7 = load double, ptr %.s.double.l
-  %.r65.8 = call double @llvm.fma.f64(double %.r65.5, double %.r65.6, double %.r65.7)
-  %.r65.9 = call double @llvm.fma.f64(double %.r65.2, double %.r65.3, double %.r65.8)
-  store double %.r65.9, ptr %.s.double.p
+  %.r63.0 = load double, ptr %.s.double..c0
+  store double %.r63.0, ptr %.s.double.ul
   br label %.L66
 .L66:
-  %.r66.0 = load double, ptr %.s.double.x
-  %.b66.1 = bitcast double %.r66.0 to i64
-  %.s66.1 = add i64 %.b66.1, 0
-  %.r66.1 = add i64 %.s66.1, 0
-  %.r66.2 = lshr i64 %.r66.1, 63
-  %.r66.3 = icmp eq i64 %.r66.2, 1
-  store i1 %.r66.3, ptr %.s.i1.left
+  %.r66.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r66.0, ptr %.s.i1..c0.if
   br label %.L67
 .L67:
-  %.r67.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r67.0, ptr %.s.i1..c0.if
+  %.r67.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r67.0, label %.L69, label %.L70, !unpredictable !{}
+.L69:
+  %.r69.0 = load double, ptr %.s.double.m
+  %.r69.1 = load double, ptr %.s.double.d
+  %.r69.2 = fsub double %.r69.0, %.r69.1
+  %.r69.3 = load double, ptr %.s.double.n
+  %.r69.4 = fadd double %.r69.2, %.r69.3
+  store double %.r69.4, ptr %.s.double..c0
+  br label %.L68
+.L70:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L68
 .L68:
-  %.r68.0 = load i1, ptr %.s.i1..c0.if
-  %.q68.1 = select i1 %.r68.0, double 0x3FF0000000000000, double 0x0000000000000000, !unpredictable !{}
-  store double %.q68.1, ptr %.s.double..c0
-  br label %.L69
-.L69:
-  %.r69.0 = load double, ptr %.s.double..c0
-  store double %.r69.0, ptr %.s.double.k
-  br label %.L70
-.L70:
-  %.r70.0 = load i1, ptr %.s.i1.steep
-  store i1 %.r70.0, ptr %.s.i1..c0.if
+  %.r68.0 = load double, ptr %.s.double..c0
+  store double %.r68.0, ptr %.s.double.dl
   br label %.L71
 .L71:
-  %.r71.0 = load i1, ptr %.s.i1..c0.if
-  %.r71.1 = load double, ptr %.s.double.k
-  %.r71.2 = fsub double 0x4000000000000000, %.r71.1
-  %.r71.3 = load double, ptr %.s.double.k
-  %.q71.4 = select i1 %.r71.0, double %.r71.2, double %.r71.3, !unpredictable !{}
-  store double %.q71.4, ptr %.s.double..c0
+  %.r71.0 = load double, ptr %.s.double.top
+  %.r71.1 = fcmp oeq double %.r71.0, 0x0000000000000000
+  store i1 %.r71.1, ptr %.s.i1..c0.if
   br label %.L72
 .L72:
-  %.r72.0 = load double, ptr %.s.double..c0
-  store double %.r72.0, ptr %.s.double.k
+  %.r72.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r72.0, label %.L74, label %.L75, !unpredictable !{}
+.L74:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L73
+.L75:
+  %.r75.0 = load double, ptr %.s.double.d
+  store double %.r75.0, ptr %.s.double..c0
   br label %.L73
 .L73:
-  %.r73.0 = load i1, ptr %.s.i1.left
-  store i1 %.r73.0, ptr %.s.i1..c0.if
-  br label %.L74
-.L74:
-  %.r74.0 = load i1, ptr %.s.i1..c0.if
-  %.r74.1 = load double, ptr %.s.double.k
-  %.r74.2 = fsub double 0x4010000000000000, %.r74.1
-  %.r74.3 = load double, ptr %.s.double.k
-  %.q74.4 = select i1 %.r74.0, double %.r74.2, double %.r74.3, !unpredictable !{}
-  store double %.q74.4, ptr %.s.double..c0
-  br label %.L75
-.L75:
-  %.r75.0 = load double, ptr %.s.double..c0
-  store double %.r75.0, ptr %.s.double.k
+  %.r73.0 = load double, ptr %.s.double..c0
+  store double %.r73.0, ptr %.s.double.d
   br label %.L76
 .L76:
-  %.r76.0 = load i1, ptr %.s.i1.steep
-  %.r76.1 = load i1, ptr %.s.i1.left
-  %.r76.2 = icmp eq i1 %.r76.0, %.r76.1
-  store i1 %.r76.2, ptr %.s.i1..c0.if
+  %.r76.0 = load double, ptr %.s.double.d
+  %.r76.1 = fdiv double 0x3FF0000000000000, %.r76.0
+  store double %.r76.1, ptr %.s.double.i
   br label %.L77
 .L77:
-  %.r77.0 = load i1, ptr %.s.i1..c0.if
-  %.r77.1 = fneg double 0x3FF0000000000000
-  %.q77.2 = select i1 %.r77.0, double 0x3FF0000000000000, double %.r77.1, !unpredictable !{}
-  store double %.q77.2, ptr %.s.double..c0
+  %.r77.0 = load double, ptr %.s.double.u
+  %.r77.1 = load double, ptr %.s.double.d
+  %.r77.2 = fdiv double %.r77.0, %.r77.1
+  store double %.r77.2, ptr %.s.double.r
   br label %.L78
 .L78:
-  %.r78.0 = load double, ptr %.s.double..c0
-  store double %.r78.0, ptr %.s.double.way
+  %.r78.0 = load double, ptr %.s.double.r
+  %.r78.1 = fneg double %.r78.0
+  %.r78.2 = load double, ptr %.s.double.d
+  %.r78.3 = load double, ptr %.s.double.u
+  %.r78.4 = call double @llvm.fma.f64(double %.r78.1, double %.r78.2, double %.r78.3)
+  %.r78.5 = load double, ptr %.s.double.ul
+  %.r78.6 = load double, ptr %.s.double.r
+  %.r78.7 = load double, ptr %.s.double.dl
+  %.r78.8 = fmul double %.r78.6, %.r78.7
+  %.r78.9 = fsub double %.r78.5, %.r78.8
+  %.r78.10 = fadd double %.r78.4, %.r78.9
+  %.r78.11 = load double, ptr %.s.double.i
+  %.r78.12 = fmul double %.r78.10, %.r78.11
+  store double %.r78.12, ptr %.s.double.l
   br label %.L79
 .L79:
-  %.r79.0 = load double, ptr %.s.double.k
-  %.r79.1 = fmul double %.r79.0, 0x3FE921FB54442D18
-  store double %.r79.1, ptr %.s.double.b
+  %.r79.0 = load double, ptr %.s.double.r
+  %.r79.1 = load double, ptr %.s.double.r
+  %.r79.2 = fmul double %.r79.0, %.r79.1
+  store double %.r79.2, ptr %.s.double.z
   br label %.L80
 .L80:
-  %.r80.0 = load double, ptr %.s.double.k
-  %.r80.1 = fmul double %.r80.0, 0x3C81A62633145C07
-  store double %.r80.1, ptr %.s.double.bl
+  %.r80.0 = load double, ptr %.s.double.z
+  %.r80.1 = load double, ptr %.s.double.z
+  %.r80.2 = fmul double %.r80.0, %.r80.1
+  store double %.r80.2, ptr %.s.double.w
   br label %.L81
 .L81:
-  %.r81.0 = load double, ptr %.s.double.k
-  %.r81.1 = fcmp oeq double %.r81.0, 0x4008000000000000
-  br i1 %.r81.1, label %.L83, label %.L84
-.L83:
-  store double 0x4002D97C7F3321D2, ptr %.s.double.b
-  br label %.L85
-.L85:
-  store double 0x3C9A79394C9E8A0A, ptr %.s.double.bl
-  br label %.L82
-.L84:
+  %.r81.0 = load double, ptr %.s.double.w
+  %.r81.1 = fneg double 0x3F9259D45B1FDD17
+  %.r81.2 = load double, ptr %.s.double.z
+  %.r81.3 = fneg double 0x3FA9CDC2738F708F
+  %.r81.4 = call double @llvm.fma.f64(double %.r81.2, double 0x3FA37ED3FE6514A3, double %.r81.3)
+  %.r81.5 = call double @llvm.fma.f64(double %.r81.0, double %.r81.1, double %.r81.4)
+  %.r81.6 = load double, ptr %.s.double.w
+  %.r81.7 = load double, ptr %.s.double.w
+  %.r81.8 = fmul double %.r81.6, %.r81.7
+  %.r81.9 = load double, ptr %.s.double.z
+  %.r81.10 = fneg double 0x3FB10EBDDA3BF766
+  %.r81.11 = call double @llvm.fma.f64(double %.r81.9, double 0x3FADF1167B0C4E4C, double %.r81.10)
+  %.r81.12 = load double, ptr %.s.double.w
+  %.r81.13 = load double, ptr %.s.double.z
+  %.r81.14 = fneg double 0x3FB745CF90B261C1
+  %.r81.15 = call double @llvm.fma.f64(double %.r81.13, double 0x3FB3B111C652E96A, double %.r81.14)
+  %.r81.16 = call double @llvm.fma.f64(double %.r81.11, double %.r81.12, double %.r81.15)
+  %.r81.17 = call double @llvm.fma.f64(double %.r81.5, double %.r81.8, double %.r81.16)
+  store double %.r81.17, ptr %.s.double.p
   br label %.L82
 .L82:
-  %.r82.0 = load double, ptr %.s.double.way
-  %.r82.1 = load double, ptr %.s.double.r
-  %.r82.2 = fmul double %.r82.0, %.r82.1
-  store double %.r82.2, ptr %.s.double.r
+  %.r82.0 = load double, ptr %.s.double.p
+  %.r82.1 = load double, ptr %.s.double.w
+  %.r82.2 = load double, ptr %.s.double.w
+  %.r82.3 = fmul double %.r82.1, %.r82.2
+  %.r82.4 = load double, ptr %.s.double.z
+  %.r82.5 = fneg double 0x3FC24924922B121A
+  %.r82.6 = call double @llvm.fma.f64(double %.r82.4, double 0x3FBC71C70E7A2BC8, double %.r82.5)
+  %.r82.7 = load double, ptr %.s.double.w
+  %.r82.8 = load double, ptr %.s.double.z
+  %.r82.9 = fneg double 0x3FD555555555553D
+  %.r82.10 = call double @llvm.fma.f64(double %.r82.8, double 0x3FC99999999958EB, double %.r82.9)
+  %.r82.11 = call double @llvm.fma.f64(double %.r82.6, double %.r82.7, double %.r82.10)
+  %.r82.12 = call double @llvm.fma.f64(double %.r82.0, double %.r82.3, double %.r82.11)
+  store double %.r82.12, ptr %.s.double.p
+  br label %.L83
+.L83:
+  %.r83.0 = load double, ptr %.s.double.r
+  %.r83.1 = load double, ptr %.s.double.z
+  %.r83.2 = fmul double %.r83.0, %.r83.1
+  %.r83.3 = load double, ptr %.s.double.p
+  %.r83.4 = load double, ptr %.s.double.z
+  %.r83.5 = fneg double %.r83.4
+  %.r83.6 = load double, ptr %.s.double.l
+  %.r83.7 = load double, ptr %.s.double.l
+  %.r83.8 = call double @llvm.fma.f64(double %.r83.5, double %.r83.6, double %.r83.7)
+  %.r83.9 = call double @llvm.fma.f64(double %.r83.2, double %.r83.3, double %.r83.8)
+  store double %.r83.9, ptr %.s.double.p
+  br label %.L84
+.L84:
+  %.r84.0 = load double, ptr %.s.double.x
+  %.b84.1 = bitcast double %.r84.0 to i64
+  %.s84.1 = add i64 %.b84.1, 0
+  %.r84.1 = add i64 %.s84.1, 0
+  %.r84.2 = lshr i64 %.r84.1, 63
+  %.r84.3 = icmp eq i64 %.r84.2, 1
+  store i1 %.r84.3, ptr %.s.i1.left
+  br label %.L85
+.L85:
+  %.r85.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r85.0, ptr %.s.i1..c0.if
   br label %.L86
 .L86:
-  %.r86.0 = load double, ptr %.s.double.b
-  %.r86.1 = load double, ptr %.s.double.r
-  %.r86.2 = fadd double %.r86.0, %.r86.1
-  store double %.r86.2, ptr %.s.double.v
+  %.r86.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r86.0, label %.L88, label %.L89, !unpredictable !{}
+.L88:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L87
+.L89:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L87
 .L87:
-  %.r87.0 = load double, ptr %.s.double.v
-  %.r87.1 = load double, ptr %.s.double.way
-  %.r87.2 = load double, ptr %.s.double.p
-  %.r87.3 = load double, ptr %.s.double.b
-  %.r87.4 = load double, ptr %.s.double.v
-  %.r87.5 = fsub double %.r87.3, %.r87.4
-  %.r87.6 = load double, ptr %.s.double.r
-  %.r87.7 = fadd double %.r87.5, %.r87.6
-  %.r87.8 = load double, ptr %.s.double.bl
-  %.r87.9 = fadd double %.r87.7, %.r87.8
-  %.r87.10 = call double @llvm.fma.f64(double %.r87.1, double %.r87.2, double %.r87.9)
-  %.r87.11 = fadd double %.r87.0, %.r87.10
-  store double %.r87.11, ptr %.s.double.v
-  br label %.L88
-.L88:
-  %.r88.0 = load double, ptr %.s.double.v
-  %.r88.1 = load double, ptr %.s.double.y
-  %.r88.2 = call double @llvm.copysign.f64(double %.r88.0, double %.r88.1)
-  ret double %.r88.2
+  %.r87.0 = load double, ptr %.s.double..c0
+  store double %.r87.0, ptr %.s.double.k
+  br label %.L90
+.L90:
+  %.r90.0 = load i1, ptr %.s.i1.steep
+  store i1 %.r90.0, ptr %.s.i1..c0.if
+  br label %.L91
+.L91:
+  %.r91.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r91.0, label %.L93, label %.L94, !unpredictable !{}
+.L93:
+  %.r93.0 = load double, ptr %.s.double.k
+  %.r93.1 = fsub double 0x4000000000000000, %.r93.0
+  store double %.r93.1, ptr %.s.double..c0
+  br label %.L92
+.L94:
+  %.r94.0 = load double, ptr %.s.double.k
+  store double %.r94.0, ptr %.s.double..c0
+  br label %.L92
+.L92:
+  %.r92.0 = load double, ptr %.s.double..c0
+  store double %.r92.0, ptr %.s.double.k
+  br label %.L95
+.L95:
+  %.r95.0 = load i1, ptr %.s.i1.left
+  store i1 %.r95.0, ptr %.s.i1..c0.if
+  br label %.L96
+.L96:
+  %.r96.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r96.0, label %.L98, label %.L99, !unpredictable !{}
+.L98:
+  %.r98.0 = load double, ptr %.s.double.k
+  %.r98.1 = fsub double 0x4010000000000000, %.r98.0
+  store double %.r98.1, ptr %.s.double..c0
+  br label %.L97
+.L99:
+  %.r99.0 = load double, ptr %.s.double.k
+  store double %.r99.0, ptr %.s.double..c0
+  br label %.L97
+.L97:
+  %.r97.0 = load double, ptr %.s.double..c0
+  store double %.r97.0, ptr %.s.double.k
+  br label %.L100
+.L100:
+  %.r100.0 = load i1, ptr %.s.i1.steep
+  %.r100.1 = load i1, ptr %.s.i1.left
+  %.r100.2 = icmp eq i1 %.r100.0, %.r100.1
+  store i1 %.r100.2, ptr %.s.i1..c0.if
+  br label %.L101
+.L101:
+  %.r101.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r101.0, label %.L103, label %.L104, !unpredictable !{}
+.L103:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L102
+.L104:
+  %.r104.0 = fneg double 0x3FF0000000000000
+  store double %.r104.0, ptr %.s.double..c0
+  br label %.L102
+.L102:
+  %.r102.0 = load double, ptr %.s.double..c0
+  store double %.r102.0, ptr %.s.double.way
+  br label %.L105
+.L105:
+  %.r105.0 = load double, ptr %.s.double.k
+  %.r105.1 = fmul double %.r105.0, 0x3FE921FB54442D18
+  store double %.r105.1, ptr %.s.double.b
+  br label %.L106
+.L106:
+  %.r106.0 = load double, ptr %.s.double.k
+  %.r106.1 = fmul double %.r106.0, 0x3C81A62633145C07
+  store double %.r106.1, ptr %.s.double.bl
+  br label %.L107
+.L107:
+  %.r107.0 = load double, ptr %.s.double.k
+  %.r107.1 = fcmp oeq double %.r107.0, 0x4008000000000000
+  br i1 %.r107.1, label %.L109, label %.L110
+.L109:
+  store double 0x4002D97C7F3321D2, ptr %.s.double.b
+  br label %.L111
+.L111:
+  store double 0x3C9A79394C9E8A0A, ptr %.s.double.bl
+  br label %.L108
+.L110:
+  br label %.L108
+.L108:
+  %.r108.0 = load double, ptr %.s.double.way
+  %.r108.1 = load double, ptr %.s.double.r
+  %.r108.2 = fmul double %.r108.0, %.r108.1
+  store double %.r108.2, ptr %.s.double.r
+  br label %.L112
+.L112:
+  %.r112.0 = load double, ptr %.s.double.b
+  %.r112.1 = load double, ptr %.s.double.r
+  %.r112.2 = fadd double %.r112.0, %.r112.1
+  store double %.r112.2, ptr %.s.double.v
+  br label %.L113
+.L113:
+  %.r113.0 = load double, ptr %.s.double.v
+  %.r113.1 = load double, ptr %.s.double.way
+  %.r113.2 = load double, ptr %.s.double.p
+  %.r113.3 = load double, ptr %.s.double.b
+  %.r113.4 = load double, ptr %.s.double.v
+  %.r113.5 = fsub double %.r113.3, %.r113.4
+  %.r113.6 = load double, ptr %.s.double.r
+  %.r113.7 = fadd double %.r113.5, %.r113.6
+  %.r113.8 = load double, ptr %.s.double.bl
+  %.r113.9 = fadd double %.r113.7, %.r113.8
+  %.r113.10 = call double @llvm.fma.f64(double %.r113.1, double %.r113.2, double %.r113.9)
+  %.r113.11 = fadd double %.r113.0, %.r113.10
+  store double %.r113.11, ptr %.s.double.v
+  br label %.L114
+.L114:
+  %.r114.0 = load double, ptr %.s.double.v
+  %.r114.1 = load double, ptr %.s.double.y
+  %.r114.2 = call double @llvm.copysign.f64(double %.r114.0, double %.r114.1)
+  ret double %.r114.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -9631,329 +9859,361 @@ define weak_odr hidden double @Wyve$Math_atan2One_x_(double %y, double %x) nounw
   br label %.L21
 .L21:
   %.r21.0 = load i1, ptr %.s.i1..c0.if
-  %.r21.1 = load double, ptr %.s.double.ax
-  %.r21.2 = load double, ptr %.s.double.ay
-  %.q21.3 = select i1 %.r21.0, double %.r21.1, double %.r21.2, !unpredictable !{}
-  store double %.q21.3, ptr %.s.double..c0
+  br i1 %.r21.0, label %.L23, label %.L24, !unpredictable !{}
+.L23:
+  %.r23.0 = load double, ptr %.s.double.ax
+  store double %.r23.0, ptr %.s.double..c0
+  br label %.L22
+.L24:
+  %.r24.0 = load double, ptr %.s.double.ay
+  store double %.r24.0, ptr %.s.double..c0
   br label %.L22
 .L22:
   %.r22.0 = load double, ptr %.s.double..c0
   store double %.r22.0, ptr %.s.double.n
-  br label %.L23
-.L23:
-  %.r23.0 = load i1, ptr %.s.i1.steep
-  store i1 %.r23.0, ptr %.s.i1..c0.if
-  br label %.L24
-.L24:
-  %.r24.0 = load i1, ptr %.s.i1..c0.if
-  %.r24.1 = load double, ptr %.s.double.ay
-  %.r24.2 = load double, ptr %.s.double.ax
-  %.q24.3 = select i1 %.r24.0, double %.r24.1, double %.r24.2, !unpredictable !{}
-  store double %.q24.3, ptr %.s.double..c0
   br label %.L25
 .L25:
-  %.r25.0 = load double, ptr %.s.double..c0
-  store double %.r25.0, ptr %.s.double.m
+  %.r25.0 = load i1, ptr %.s.i1.steep
+  store i1 %.r25.0, ptr %.s.i1..c0.if
   br label %.L26
 .L26:
-  %.r26.0 = load double, ptr %.s.double.n
-  %.r26.1 = load double, ptr %.s.double.m
-  %.r26.2 = fmul double 0x3FDA827999FCEF34, %.r26.1
-  %.r26.3 = fcmp ogt double %.r26.0, %.r26.2
-  store i1 %.r26.3, ptr %.s.i1.mid
+  %.r26.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r26.0, label %.L28, label %.L29, !unpredictable !{}
+.L28:
+  %.r28.0 = load double, ptr %.s.double.ay
+  store double %.r28.0, ptr %.s.double..c0
+  br label %.L27
+.L29:
+  %.r29.0 = load double, ptr %.s.double.ax
+  store double %.r29.0, ptr %.s.double..c0
   br label %.L27
 .L27:
-  %.r27.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r27.0, ptr %.s.i1..c0.if
-  br label %.L28
-.L28:
-  %.r28.0 = load i1, ptr %.s.i1..c0.if
-  %.r28.1 = load double, ptr %.s.double.n
-  %.r28.2 = load double, ptr %.s.double.m
-  %.r28.3 = fsub double %.r28.1, %.r28.2
-  %.r28.4 = load double, ptr %.s.double.n
-  %.q28.5 = select i1 %.r28.0, double %.r28.3, double %.r28.4, !unpredictable !{}
-  store double %.q28.5, ptr %.s.double..c0
-  br label %.L29
-.L29:
-  %.r29.0 = load double, ptr %.s.double..c0
-  store double %.r29.0, ptr %.s.double.u
+  %.r27.0 = load double, ptr %.s.double..c0
+  store double %.r27.0, ptr %.s.double.m
   br label %.L30
 .L30:
-  %.r30.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r30.0, ptr %.s.i1..c0.if
+  %.r30.0 = load double, ptr %.s.double.n
+  %.r30.1 = load double, ptr %.s.double.m
+  %.r30.2 = fmul double 0x3FDA827999FCEF34, %.r30.1
+  %.r30.3 = fcmp ogt double %.r30.0, %.r30.2
+  store i1 %.r30.3, ptr %.s.i1.mid
   br label %.L31
 .L31:
-  %.r31.0 = load i1, ptr %.s.i1..c0.if
-  %.r31.1 = load double, ptr %.s.double.n
-  %.r31.2 = load double, ptr %.s.double.m
-  %.r31.3 = fadd double %.r31.1, %.r31.2
-  %.r31.4 = load double, ptr %.s.double.m
-  %.q31.5 = select i1 %.r31.0, double %.r31.3, double %.r31.4, !unpredictable !{}
-  store double %.q31.5, ptr %.s.double..c0
+  %.r31.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r31.0, ptr %.s.i1..c0.if
   br label %.L32
 .L32:
-  %.r32.0 = load double, ptr %.s.double..c0
-  store double %.r32.0, ptr %.s.double.d
+  %.r32.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r32.0, label %.L34, label %.L35, !unpredictable !{}
+.L34:
+  %.r34.0 = load double, ptr %.s.double.n
+  %.r34.1 = load double, ptr %.s.double.m
+  %.r34.2 = fsub double %.r34.0, %.r34.1
+  store double %.r34.2, ptr %.s.double..c0
+  br label %.L33
+.L35:
+  %.r35.0 = load double, ptr %.s.double.n
+  store double %.r35.0, ptr %.s.double..c0
   br label %.L33
 .L33:
-  %.r33.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r33.0, ptr %.s.i1..c0.if
-  br label %.L34
-.L34:
-  %.r34.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r34.0, label %.L36, label %.L37, !unpredictable !{}
+  %.r33.0 = load double, ptr %.s.double..c0
+  store double %.r33.0, ptr %.s.double.u
+  br label %.L36
 .L36:
-  %.r36.0 = load double, ptr %.s.double.m
-  %.r36.1 = fneg double %.r36.0
-  %.r36.2 = load double, ptr %.s.double.u
-  %.r36.3 = fsub double %.r36.1, %.r36.2
-  %.r36.4 = load double, ptr %.s.double.n
-  %.r36.5 = fadd double %.r36.3, %.r36.4
-  store double %.r36.5, ptr %.s.double..c0
-  br label %.L35
+  %.r36.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r36.0, ptr %.s.i1..c0.if
+  br label %.L37
 .L37:
-  store double 0x0000000000000000, ptr %.s.double..c0
-  br label %.L35
-.L35:
-  %.r35.0 = load double, ptr %.s.double..c0
-  store double %.r35.0, ptr %.s.double.ul
+  %.r37.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r37.0, label %.L39, label %.L40, !unpredictable !{}
+.L39:
+  %.r39.0 = load double, ptr %.s.double.n
+  %.r39.1 = load double, ptr %.s.double.m
+  %.r39.2 = fadd double %.r39.0, %.r39.1
+  store double %.r39.2, ptr %.s.double..c0
+  br label %.L38
+.L40:
+  %.r40.0 = load double, ptr %.s.double.m
+  store double %.r40.0, ptr %.s.double..c0
   br label %.L38
 .L38:
-  %.r38.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r38.0, ptr %.s.i1..c0.if
-  br label %.L39
-.L39:
-  %.r39.0 = load i1, ptr %.s.i1..c0.if
-  br i1 %.r39.0, label %.L41, label %.L42, !unpredictable !{}
+  %.r38.0 = load double, ptr %.s.double..c0
+  store double %.r38.0, ptr %.s.double.d
+  br label %.L41
 .L41:
-  %.r41.0 = load double, ptr %.s.double.m
-  %.r41.1 = load double, ptr %.s.double.d
-  %.r41.2 = fsub double %.r41.0, %.r41.1
-  %.r41.3 = load double, ptr %.s.double.n
-  %.r41.4 = fadd double %.r41.2, %.r41.3
-  store double %.r41.4, ptr %.s.double..c0
-  br label %.L40
+  %.r41.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r41.0, ptr %.s.i1..c0.if
+  br label %.L42
 .L42:
+  %.r42.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r42.0, label %.L44, label %.L45, !unpredictable !{}
+.L44:
+  %.r44.0 = load double, ptr %.s.double.m
+  %.r44.1 = fneg double %.r44.0
+  %.r44.2 = load double, ptr %.s.double.u
+  %.r44.3 = fsub double %.r44.1, %.r44.2
+  %.r44.4 = load double, ptr %.s.double.n
+  %.r44.5 = fadd double %.r44.3, %.r44.4
+  store double %.r44.5, ptr %.s.double..c0
+  br label %.L43
+.L45:
   store double 0x0000000000000000, ptr %.s.double..c0
-  br label %.L40
-.L40:
-  %.r40.0 = load double, ptr %.s.double..c0
-  store double %.r40.0, ptr %.s.double.dl
   br label %.L43
 .L43:
-  %.r43.0 = load double, ptr %.s.double.d
-  %.r43.1 = fdiv double 0x3FF0000000000000, %.r43.0
-  store double %.r43.1, ptr %.s.double.i
-  br label %.L44
-.L44:
-  %.r44.0 = load double, ptr %.s.double.u
-  %.r44.1 = load double, ptr %.s.double.d
-  %.r44.2 = fdiv double %.r44.0, %.r44.1
-  store double %.r44.2, ptr %.s.double.r
-  br label %.L45
-.L45:
-  %.r45.0 = load double, ptr %.s.double.r
-  %.r45.1 = fneg double %.r45.0
-  %.r45.2 = load double, ptr %.s.double.d
-  %.r45.3 = load double, ptr %.s.double.u
-  %.r45.4 = call double @llvm.fma.f64(double %.r45.1, double %.r45.2, double %.r45.3)
-  %.r45.5 = load double, ptr %.s.double.ul
-  %.r45.6 = load double, ptr %.s.double.r
-  %.r45.7 = load double, ptr %.s.double.dl
-  %.r45.8 = fmul double %.r45.6, %.r45.7
-  %.r45.9 = fsub double %.r45.5, %.r45.8
-  %.r45.10 = fadd double %.r45.4, %.r45.9
-  %.r45.11 = load double, ptr %.s.double.i
-  %.r45.12 = fmul double %.r45.10, %.r45.11
-  store double %.r45.12, ptr %.s.double.l
+  %.r43.0 = load double, ptr %.s.double..c0
+  store double %.r43.0, ptr %.s.double.ul
   br label %.L46
 .L46:
-  %.r46.0 = load double, ptr %.s.double.r
-  %.r46.1 = load double, ptr %.s.double.r
-  %.r46.2 = fmul double %.r46.0, %.r46.1
-  store double %.r46.2, ptr %.s.double.z
+  %.r46.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r46.0, ptr %.s.i1..c0.if
   br label %.L47
 .L47:
-  %.r47.0 = load double, ptr %.s.double.z
-  %.r47.1 = load double, ptr %.s.double.z
-  %.r47.2 = fmul double %.r47.0, %.r47.1
-  store double %.r47.2, ptr %.s.double.w
+  %.r47.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r47.0, label %.L49, label %.L50, !unpredictable !{}
+.L49:
+  %.r49.0 = load double, ptr %.s.double.m
+  %.r49.1 = load double, ptr %.s.double.d
+  %.r49.2 = fsub double %.r49.0, %.r49.1
+  %.r49.3 = load double, ptr %.s.double.n
+  %.r49.4 = fadd double %.r49.2, %.r49.3
+  store double %.r49.4, ptr %.s.double..c0
+  br label %.L48
+.L50:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L48
 .L48:
-  %.r48.0 = load double, ptr %.s.double.w
-  %.r48.1 = fneg double 0x3F9259D45B1FDD17
-  %.r48.2 = load double, ptr %.s.double.z
-  %.r48.3 = fneg double 0x3FA9CDC2738F708F
-  %.r48.4 = call double @llvm.fma.f64(double %.r48.2, double 0x3FA37ED3FE6514A3, double %.r48.3)
-  %.r48.5 = call double @llvm.fma.f64(double %.r48.0, double %.r48.1, double %.r48.4)
-  %.r48.6 = load double, ptr %.s.double.w
-  %.r48.7 = load double, ptr %.s.double.w
-  %.r48.8 = fmul double %.r48.6, %.r48.7
-  %.r48.9 = load double, ptr %.s.double.z
-  %.r48.10 = fneg double 0x3FB10EBDDA3BF766
-  %.r48.11 = call double @llvm.fma.f64(double %.r48.9, double 0x3FADF1167B0C4E4C, double %.r48.10)
-  %.r48.12 = load double, ptr %.s.double.w
-  %.r48.13 = load double, ptr %.s.double.z
-  %.r48.14 = fneg double 0x3FB745CF90B261C1
-  %.r48.15 = call double @llvm.fma.f64(double %.r48.13, double 0x3FB3B111C652E96A, double %.r48.14)
-  %.r48.16 = call double @llvm.fma.f64(double %.r48.11, double %.r48.12, double %.r48.15)
-  %.r48.17 = call double @llvm.fma.f64(double %.r48.5, double %.r48.8, double %.r48.16)
-  store double %.r48.17, ptr %.s.double.p
-  br label %.L49
-.L49:
-  %.r49.0 = load double, ptr %.s.double.p
-  %.r49.1 = load double, ptr %.s.double.w
-  %.r49.2 = load double, ptr %.s.double.w
-  %.r49.3 = fmul double %.r49.1, %.r49.2
-  %.r49.4 = load double, ptr %.s.double.z
-  %.r49.5 = fneg double 0x3FC24924922B121A
-  %.r49.6 = call double @llvm.fma.f64(double %.r49.4, double 0x3FBC71C70E7A2BC8, double %.r49.5)
-  %.r49.7 = load double, ptr %.s.double.w
-  %.r49.8 = load double, ptr %.s.double.z
-  %.r49.9 = fneg double 0x3FD555555555553D
-  %.r49.10 = call double @llvm.fma.f64(double %.r49.8, double 0x3FC99999999958EB, double %.r49.9)
-  %.r49.11 = call double @llvm.fma.f64(double %.r49.6, double %.r49.7, double %.r49.10)
-  %.r49.12 = call double @llvm.fma.f64(double %.r49.0, double %.r49.3, double %.r49.11)
-  store double %.r49.12, ptr %.s.double.p
-  br label %.L50
-.L50:
-  %.r50.0 = load double, ptr %.s.double.r
-  %.r50.1 = load double, ptr %.s.double.z
-  %.r50.2 = fmul double %.r50.0, %.r50.1
-  %.r50.3 = load double, ptr %.s.double.p
-  %.r50.4 = load double, ptr %.s.double.z
-  %.r50.5 = fneg double %.r50.4
-  %.r50.6 = load double, ptr %.s.double.l
-  %.r50.7 = load double, ptr %.s.double.l
-  %.r50.8 = call double @llvm.fma.f64(double %.r50.5, double %.r50.6, double %.r50.7)
-  %.r50.9 = call double @llvm.fma.f64(double %.r50.2, double %.r50.3, double %.r50.8)
-  store double %.r50.9, ptr %.s.double.p
+  %.r48.0 = load double, ptr %.s.double..c0
+  store double %.r48.0, ptr %.s.double.dl
   br label %.L51
 .L51:
-  %.r51.0 = load double, ptr %.s.double.x
-  %.b51.1 = bitcast double %.r51.0 to i64
-  %.s51.1 = add i64 %.b51.1, 0
-  %.r51.1 = add i64 %.s51.1, 0
-  %.r51.2 = lshr i64 %.r51.1, 63
-  %.r51.3 = icmp eq i64 %.r51.2, 1
-  store i1 %.r51.3, ptr %.s.i1.left
+  %.r51.0 = load double, ptr %.s.double.d
+  %.r51.1 = fdiv double 0x3FF0000000000000, %.r51.0
+  store double %.r51.1, ptr %.s.double.i
   br label %.L52
 .L52:
-  %.r52.0 = load i1, ptr %.s.i1.mid
-  store i1 %.r52.0, ptr %.s.i1..c0.if
+  %.r52.0 = load double, ptr %.s.double.u
+  %.r52.1 = load double, ptr %.s.double.d
+  %.r52.2 = fdiv double %.r52.0, %.r52.1
+  store double %.r52.2, ptr %.s.double.r
   br label %.L53
 .L53:
-  %.r53.0 = load i1, ptr %.s.i1..c0.if
-  %.q53.1 = select i1 %.r53.0, double 0x3FF0000000000000, double 0x0000000000000000, !unpredictable !{}
-  store double %.q53.1, ptr %.s.double..c0
+  %.r53.0 = load double, ptr %.s.double.r
+  %.r53.1 = fneg double %.r53.0
+  %.r53.2 = load double, ptr %.s.double.d
+  %.r53.3 = load double, ptr %.s.double.u
+  %.r53.4 = call double @llvm.fma.f64(double %.r53.1, double %.r53.2, double %.r53.3)
+  %.r53.5 = load double, ptr %.s.double.ul
+  %.r53.6 = load double, ptr %.s.double.r
+  %.r53.7 = load double, ptr %.s.double.dl
+  %.r53.8 = fmul double %.r53.6, %.r53.7
+  %.r53.9 = fsub double %.r53.5, %.r53.8
+  %.r53.10 = fadd double %.r53.4, %.r53.9
+  %.r53.11 = load double, ptr %.s.double.i
+  %.r53.12 = fmul double %.r53.10, %.r53.11
+  store double %.r53.12, ptr %.s.double.l
   br label %.L54
 .L54:
-  %.r54.0 = load double, ptr %.s.double..c0
-  store double %.r54.0, ptr %.s.double.k
+  %.r54.0 = load double, ptr %.s.double.r
+  %.r54.1 = load double, ptr %.s.double.r
+  %.r54.2 = fmul double %.r54.0, %.r54.1
+  store double %.r54.2, ptr %.s.double.z
   br label %.L55
 .L55:
-  %.r55.0 = load i1, ptr %.s.i1.steep
-  store i1 %.r55.0, ptr %.s.i1..c0.if
+  %.r55.0 = load double, ptr %.s.double.z
+  %.r55.1 = load double, ptr %.s.double.z
+  %.r55.2 = fmul double %.r55.0, %.r55.1
+  store double %.r55.2, ptr %.s.double.w
   br label %.L56
 .L56:
-  %.r56.0 = load i1, ptr %.s.i1..c0.if
-  %.r56.1 = load double, ptr %.s.double.k
-  %.r56.2 = fsub double 0x4000000000000000, %.r56.1
-  %.r56.3 = load double, ptr %.s.double.k
-  %.q56.4 = select i1 %.r56.0, double %.r56.2, double %.r56.3, !unpredictable !{}
-  store double %.q56.4, ptr %.s.double..c0
+  %.r56.0 = load double, ptr %.s.double.w
+  %.r56.1 = fneg double 0x3F9259D45B1FDD17
+  %.r56.2 = load double, ptr %.s.double.z
+  %.r56.3 = fneg double 0x3FA9CDC2738F708F
+  %.r56.4 = call double @llvm.fma.f64(double %.r56.2, double 0x3FA37ED3FE6514A3, double %.r56.3)
+  %.r56.5 = call double @llvm.fma.f64(double %.r56.0, double %.r56.1, double %.r56.4)
+  %.r56.6 = load double, ptr %.s.double.w
+  %.r56.7 = load double, ptr %.s.double.w
+  %.r56.8 = fmul double %.r56.6, %.r56.7
+  %.r56.9 = load double, ptr %.s.double.z
+  %.r56.10 = fneg double 0x3FB10EBDDA3BF766
+  %.r56.11 = call double @llvm.fma.f64(double %.r56.9, double 0x3FADF1167B0C4E4C, double %.r56.10)
+  %.r56.12 = load double, ptr %.s.double.w
+  %.r56.13 = load double, ptr %.s.double.z
+  %.r56.14 = fneg double 0x3FB745CF90B261C1
+  %.r56.15 = call double @llvm.fma.f64(double %.r56.13, double 0x3FB3B111C652E96A, double %.r56.14)
+  %.r56.16 = call double @llvm.fma.f64(double %.r56.11, double %.r56.12, double %.r56.15)
+  %.r56.17 = call double @llvm.fma.f64(double %.r56.5, double %.r56.8, double %.r56.16)
+  store double %.r56.17, ptr %.s.double.p
   br label %.L57
 .L57:
-  %.r57.0 = load double, ptr %.s.double..c0
-  store double %.r57.0, ptr %.s.double.k
+  %.r57.0 = load double, ptr %.s.double.p
+  %.r57.1 = load double, ptr %.s.double.w
+  %.r57.2 = load double, ptr %.s.double.w
+  %.r57.3 = fmul double %.r57.1, %.r57.2
+  %.r57.4 = load double, ptr %.s.double.z
+  %.r57.5 = fneg double 0x3FC24924922B121A
+  %.r57.6 = call double @llvm.fma.f64(double %.r57.4, double 0x3FBC71C70E7A2BC8, double %.r57.5)
+  %.r57.7 = load double, ptr %.s.double.w
+  %.r57.8 = load double, ptr %.s.double.z
+  %.r57.9 = fneg double 0x3FD555555555553D
+  %.r57.10 = call double @llvm.fma.f64(double %.r57.8, double 0x3FC99999999958EB, double %.r57.9)
+  %.r57.11 = call double @llvm.fma.f64(double %.r57.6, double %.r57.7, double %.r57.10)
+  %.r57.12 = call double @llvm.fma.f64(double %.r57.0, double %.r57.3, double %.r57.11)
+  store double %.r57.12, ptr %.s.double.p
   br label %.L58
 .L58:
-  %.r58.0 = load i1, ptr %.s.i1.left
-  store i1 %.r58.0, ptr %.s.i1..c0.if
+  %.r58.0 = load double, ptr %.s.double.r
+  %.r58.1 = load double, ptr %.s.double.z
+  %.r58.2 = fmul double %.r58.0, %.r58.1
+  %.r58.3 = load double, ptr %.s.double.p
+  %.r58.4 = load double, ptr %.s.double.z
+  %.r58.5 = fneg double %.r58.4
+  %.r58.6 = load double, ptr %.s.double.l
+  %.r58.7 = load double, ptr %.s.double.l
+  %.r58.8 = call double @llvm.fma.f64(double %.r58.5, double %.r58.6, double %.r58.7)
+  %.r58.9 = call double @llvm.fma.f64(double %.r58.2, double %.r58.3, double %.r58.8)
+  store double %.r58.9, ptr %.s.double.p
   br label %.L59
 .L59:
-  %.r59.0 = load i1, ptr %.s.i1..c0.if
-  %.r59.1 = load double, ptr %.s.double.k
-  %.r59.2 = fsub double 0x4010000000000000, %.r59.1
-  %.r59.3 = load double, ptr %.s.double.k
-  %.q59.4 = select i1 %.r59.0, double %.r59.2, double %.r59.3, !unpredictable !{}
-  store double %.q59.4, ptr %.s.double..c0
+  %.r59.0 = load double, ptr %.s.double.x
+  %.b59.1 = bitcast double %.r59.0 to i64
+  %.s59.1 = add i64 %.b59.1, 0
+  %.r59.1 = add i64 %.s59.1, 0
+  %.r59.2 = lshr i64 %.r59.1, 63
+  %.r59.3 = icmp eq i64 %.r59.2, 1
+  store i1 %.r59.3, ptr %.s.i1.left
   br label %.L60
 .L60:
-  %.r60.0 = load double, ptr %.s.double..c0
-  store double %.r60.0, ptr %.s.double.k
+  %.r60.0 = load i1, ptr %.s.i1.mid
+  store i1 %.r60.0, ptr %.s.i1..c0.if
   br label %.L61
 .L61:
-  %.r61.0 = load i1, ptr %.s.i1.steep
-  %.r61.1 = load i1, ptr %.s.i1.left
-  %.r61.2 = icmp eq i1 %.r61.0, %.r61.1
-  store i1 %.r61.2, ptr %.s.i1..c0.if
+  %.r61.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r61.0, label %.L63, label %.L64, !unpredictable !{}
+.L63:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L62
+.L64:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L62
 .L62:
-  %.r62.0 = load i1, ptr %.s.i1..c0.if
-  %.r62.1 = fneg double 0x3FF0000000000000
-  %.q62.2 = select i1 %.r62.0, double 0x3FF0000000000000, double %.r62.1, !unpredictable !{}
-  store double %.q62.2, ptr %.s.double..c0
-  br label %.L63
-.L63:
-  %.r63.0 = load double, ptr %.s.double..c0
-  store double %.r63.0, ptr %.s.double.way
-  br label %.L64
-.L64:
-  %.r64.0 = load double, ptr %.s.double.k
-  %.r64.1 = fmul double %.r64.0, 0x3FE921FB54442D18
-  store double %.r64.1, ptr %.s.double.b
+  %.r62.0 = load double, ptr %.s.double..c0
+  store double %.r62.0, ptr %.s.double.k
   br label %.L65
 .L65:
-  %.r65.0 = load double, ptr %.s.double.k
-  %.r65.1 = fmul double %.r65.0, 0x3C81A62633145C07
-  store double %.r65.1, ptr %.s.double.bl
+  %.r65.0 = load i1, ptr %.s.i1.steep
+  store i1 %.r65.0, ptr %.s.i1..c0.if
   br label %.L66
 .L66:
-  %.r66.0 = load double, ptr %.s.double.k
-  %.r66.1 = fcmp oeq double %.r66.0, 0x4008000000000000
-  br i1 %.r66.1, label %.L68, label %.L69
+  %.r66.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r66.0, label %.L68, label %.L69, !unpredictable !{}
 .L68:
-  store double 0x4002D97C7F3321D2, ptr %.s.double.b
-  br label %.L70
-.L70:
-  store double 0x3C9A79394C9E8A0A, ptr %.s.double.bl
+  %.r68.0 = load double, ptr %.s.double.k
+  %.r68.1 = fsub double 0x4000000000000000, %.r68.0
+  store double %.r68.1, ptr %.s.double..c0
   br label %.L67
 .L69:
+  %.r69.0 = load double, ptr %.s.double.k
+  store double %.r69.0, ptr %.s.double..c0
   br label %.L67
 .L67:
-  %.r67.0 = load double, ptr %.s.double.way
-  %.r67.1 = load double, ptr %.s.double.r
-  %.r67.2 = fmul double %.r67.0, %.r67.1
-  store double %.r67.2, ptr %.s.double.r
+  %.r67.0 = load double, ptr %.s.double..c0
+  store double %.r67.0, ptr %.s.double.k
+  br label %.L70
+.L70:
+  %.r70.0 = load i1, ptr %.s.i1.left
+  store i1 %.r70.0, ptr %.s.i1..c0.if
   br label %.L71
 .L71:
-  %.r71.0 = load double, ptr %.s.double.b
-  %.r71.1 = load double, ptr %.s.double.r
-  %.r71.2 = fadd double %.r71.0, %.r71.1
-  store double %.r71.2, ptr %.s.double.v
+  %.r71.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r71.0, label %.L73, label %.L74, !unpredictable !{}
+.L73:
+  %.r73.0 = load double, ptr %.s.double.k
+  %.r73.1 = fsub double 0x4010000000000000, %.r73.0
+  store double %.r73.1, ptr %.s.double..c0
+  br label %.L72
+.L74:
+  %.r74.0 = load double, ptr %.s.double.k
+  store double %.r74.0, ptr %.s.double..c0
   br label %.L72
 .L72:
-  %.r72.0 = load double, ptr %.s.double.v
-  %.r72.1 = load double, ptr %.s.double.way
-  %.r72.2 = load double, ptr %.s.double.p
-  %.r72.3 = load double, ptr %.s.double.b
-  %.r72.4 = load double, ptr %.s.double.v
-  %.r72.5 = fsub double %.r72.3, %.r72.4
-  %.r72.6 = load double, ptr %.s.double.r
-  %.r72.7 = fadd double %.r72.5, %.r72.6
-  %.r72.8 = load double, ptr %.s.double.bl
-  %.r72.9 = fadd double %.r72.7, %.r72.8
-  %.r72.10 = call double @llvm.fma.f64(double %.r72.1, double %.r72.2, double %.r72.9)
-  %.r72.11 = fadd double %.r72.0, %.r72.10
-  store double %.r72.11, ptr %.s.double.v
-  br label %.L73
-.L73:
-  %.r73.0 = load double, ptr %.s.double.v
-  %.r73.1 = load double, ptr %.s.double.y
-  %.r73.2 = call double @llvm.copysign.f64(double %.r73.0, double %.r73.1)
-  ret double %.r73.2
+  %.r72.0 = load double, ptr %.s.double..c0
+  store double %.r72.0, ptr %.s.double.k
+  br label %.L75
+.L75:
+  %.r75.0 = load i1, ptr %.s.i1.steep
+  %.r75.1 = load i1, ptr %.s.i1.left
+  %.r75.2 = icmp eq i1 %.r75.0, %.r75.1
+  store i1 %.r75.2, ptr %.s.i1..c0.if
+  br label %.L76
+.L76:
+  %.r76.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r76.0, label %.L78, label %.L79, !unpredictable !{}
+.L78:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L77
+.L79:
+  %.r79.0 = fneg double 0x3FF0000000000000
+  store double %.r79.0, ptr %.s.double..c0
+  br label %.L77
+.L77:
+  %.r77.0 = load double, ptr %.s.double..c0
+  store double %.r77.0, ptr %.s.double.way
+  br label %.L80
+.L80:
+  %.r80.0 = load double, ptr %.s.double.k
+  %.r80.1 = fmul double %.r80.0, 0x3FE921FB54442D18
+  store double %.r80.1, ptr %.s.double.b
+  br label %.L81
+.L81:
+  %.r81.0 = load double, ptr %.s.double.k
+  %.r81.1 = fmul double %.r81.0, 0x3C81A62633145C07
+  store double %.r81.1, ptr %.s.double.bl
+  br label %.L82
+.L82:
+  %.r82.0 = load double, ptr %.s.double.k
+  %.r82.1 = fcmp oeq double %.r82.0, 0x4008000000000000
+  br i1 %.r82.1, label %.L84, label %.L85
+.L84:
+  store double 0x4002D97C7F3321D2, ptr %.s.double.b
+  br label %.L86
+.L86:
+  store double 0x3C9A79394C9E8A0A, ptr %.s.double.bl
+  br label %.L83
+.L85:
+  br label %.L83
+.L83:
+  %.r83.0 = load double, ptr %.s.double.way
+  %.r83.1 = load double, ptr %.s.double.r
+  %.r83.2 = fmul double %.r83.0, %.r83.1
+  store double %.r83.2, ptr %.s.double.r
+  br label %.L87
+.L87:
+  %.r87.0 = load double, ptr %.s.double.b
+  %.r87.1 = load double, ptr %.s.double.r
+  %.r87.2 = fadd double %.r87.0, %.r87.1
+  store double %.r87.2, ptr %.s.double.v
+  br label %.L88
+.L88:
+  %.r88.0 = load double, ptr %.s.double.v
+  %.r88.1 = load double, ptr %.s.double.way
+  %.r88.2 = load double, ptr %.s.double.p
+  %.r88.3 = load double, ptr %.s.double.b
+  %.r88.4 = load double, ptr %.s.double.v
+  %.r88.5 = fsub double %.r88.3, %.r88.4
+  %.r88.6 = load double, ptr %.s.double.r
+  %.r88.7 = fadd double %.r88.5, %.r88.6
+  %.r88.8 = load double, ptr %.s.double.bl
+  %.r88.9 = fadd double %.r88.7, %.r88.8
+  %.r88.10 = call double @llvm.fma.f64(double %.r88.1, double %.r88.2, double %.r88.9)
+  %.r88.11 = fadd double %.r88.0, %.r88.10
+  store double %.r88.11, ptr %.s.double.v
+  br label %.L89
+.L89:
+  %.r89.0 = load double, ptr %.s.double.v
+  %.r89.1 = load double, ptr %.s.double.y
+  %.r89.2 = call double @llvm.copysign.f64(double %.r89.0, double %.r89.1)
+  ret double %.r89.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -10235,19 +10495,23 @@ define weak_odr hidden double @Wyve$Math_tanh_(double %x) nounwind "probe-stack"
   br label %.L26
 .L26:
   %.r26.0 = load i1, ptr %.s.i1..c0.if
-  %.r26.1 = load double, ptr %.s.double.v
-  %.q26.2 = select i1 %.r26.0, double 0x3FF0000000000000, double %.r26.1, !unpredictable !{}
-  store double %.q26.2, ptr %.s.double..c0
+  br i1 %.r26.0, label %.L28, label %.L29, !unpredictable !{}
+.L28:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L27
+.L29:
+  %.r29.0 = load double, ptr %.s.double.v
+  store double %.r29.0, ptr %.s.double..c0
   br label %.L27
 .L27:
   %.r27.0 = load double, ptr %.s.double..c0
   store double %.r27.0, ptr %.s.double.v
-  br label %.L28
-.L28:
-  %.r28.0 = load double, ptr %.s.double.v
-  %.r28.1 = load double, ptr %.s.double.x
-  %.r28.2 = call double @llvm.copysign.f64(double %.r28.0, double %.r28.1)
-  ret double %.r28.2
+  br label %.L30
+.L30:
+  %.r30.0 = load double, ptr %.s.double.v
+  %.r30.1 = load double, ptr %.s.double.x
+  %.r30.2 = call double @llvm.copysign.f64(double %.r30.0, double %.r30.1)
+  ret double %.r30.2
 .trap:
   call void @llvm.trap()
   unreachable
@@ -10664,49 +10928,61 @@ define weak_odr hidden i64 @Wyve$Math_powBeyond_to_(double %x, double %y) nounwi
   br label %.L4
 .L4:
   %.r4.0 = load i1, ptr %.s.i1..c0.if
-  %.q4.1 = select i1 %.r4.0, i64 0, i64 1, !unpredictable !{}
-  store i64 %.q4.1, ptr %.s.i64..c0
+  br i1 %.r4.0, label %.L6, label %.L7, !unpredictable !{}
+.L6:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L5
+.L7:
+  store i64 1, ptr %.s.i64..c0
   br label %.L5
 .L5:
   %.r5.0 = load i64, ptr %.s.i64..c0
   store i64 %.r5.0, ptr %.s.i64.large
-  br label %.L6
-.L6:
-  %.r6.0 = load double, ptr %.s.double.x
-  %.r6.1 = fcmp olt double %.r6.0, 0x0010000000000000
-  store i1 %.r6.1, ptr %.s.i1..c0.if
-  br label %.L7
-.L7:
-  %.r7.0 = load i1, ptr %.s.i1..c0.if
-  %.q7.1 = select i1 %.r7.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q7.1, ptr %.s.i64..c0
   br label %.L8
 .L8:
-  %.r8.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r8.0, ptr %.s.i64.low
+  %.r8.0 = load double, ptr %.s.double.x
+  %.r8.1 = fcmp olt double %.r8.0, 0x0010000000000000
+  store i1 %.r8.1, ptr %.s.i1..c0.if
   br label %.L9
 .L9:
-  %.r9.0 = load double, ptr %.s.double.x
-  %.r9.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r9.2 = fcmp olt double %.r9.0, %.r9.1
-  store i1 %.r9.2, ptr %.s.i1..c0.if
+  %.r9.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r9.0, label %.L11, label %.L12, !unpredictable !{}
+.L11:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L10
+.L12:
+  store i64 0, ptr %.s.i64..c0
   br label %.L10
 .L10:
-  %.r10.0 = load i1, ptr %.s.i1..c0.if
-  %.q10.1 = select i1 %.r10.0, i64 0, i64 1, !unpredictable !{}
-  store i64 %.q10.1, ptr %.s.i64..c0
-  br label %.L11
-.L11:
-  %.r11.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r11.0, ptr %.s.i64.plain
-  br label %.L12
-.L12:
-  %.r12.0 = load i64, ptr %.s.i64.large
-  %.r12.1 = load i64, ptr %.s.i64.low
-  %.r12.2 = or i64 %.r12.0, %.r12.1
-  %.r12.3 = load i64, ptr %.s.i64.plain
-  %.r12.4 = or i64 %.r12.2, %.r12.3
-  ret i64 %.r12.4
+  %.r10.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r10.0, ptr %.s.i64.low
+  br label %.L13
+.L13:
+  %.r13.0 = load double, ptr %.s.double.x
+  %.r13.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r13.2 = fcmp olt double %.r13.0, %.r13.1
+  store i1 %.r13.2, ptr %.s.i1..c0.if
+  br label %.L14
+.L14:
+  %.r14.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r14.0, label %.L16, label %.L17, !unpredictable !{}
+.L16:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L15
+.L17:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L15
+.L15:
+  %.r15.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r15.0, ptr %.s.i64.plain
+  br label %.L18
+.L18:
+  %.r18.0 = load i64, ptr %.s.i64.large
+  %.r18.1 = load i64, ptr %.s.i64.low
+  %.r18.2 = or i64 %.r18.0, %.r18.1
+  %.r18.3 = load i64, ptr %.s.i64.plain
+  %.r18.4 = or i64 %.r18.2, %.r18.3
+  ret i64 %.r18.4
 .trap:
   call void @llvm.trap()
   unreachable
@@ -11445,147 +11721,159 @@ define weak_odr hidden double @Wyve$Math_oddPower_and_(double %e, double %rest) 
   br label %.L2
 .L2:
   %.r2.0 = load i1, ptr %.s.i1..c0.if
-  %.r2.1 = fneg double 0x4091300000000000
-  %.r2.2 = load double, ptr %.s.double.e
-  %.q2.3 = select i1 %.r2.0, double %.r2.1, double %.r2.2, !unpredictable !{}
-  store double %.q2.3, ptr %.s.double..c0
+  br i1 %.r2.0, label %.L4, label %.L5, !unpredictable !{}
+.L4:
+  %.r4.0 = fneg double 0x4091300000000000
+  store double %.r4.0, ptr %.s.double..c0
+  br label %.L3
+.L5:
+  %.r5.0 = load double, ptr %.s.double.e
+  store double %.r5.0, ptr %.s.double..c0
   br label %.L3
 .L3:
   %.r3.0 = load double, ptr %.s.double..c0
   store double %.r3.0, ptr %.s.double.c
-  br label %.L4
-.L4:
-  %.r4.0 = load double, ptr %.s.double.c
-  %.r4.1 = fcmp ogt double %.r4.0, 0x4091300000000000
-  store i1 %.r4.1, ptr %.s.i1..c0.if
-  br label %.L5
-.L5:
-  %.r5.0 = load i1, ptr %.s.i1..c0.if
-  %.r5.1 = load double, ptr %.s.double.c
-  %.q5.2 = select i1 %.r5.0, double 0x4091300000000000, double %.r5.1, !unpredictable !{}
-  store double %.q5.2, ptr %.s.double..c0
   br label %.L6
 .L6:
-  %.r6.0 = load double, ptr %.s.double..c0
-  store double %.r6.0, ptr %.s.double.c
+  %.r6.0 = load double, ptr %.s.double.c
+  %.r6.1 = fcmp ogt double %.r6.0, 0x4091300000000000
+  store i1 %.r6.1, ptr %.s.i1..c0.if
   br label %.L7
 .L7:
-  %.r7.0 = load double, ptr %.s.double.c
-  %.r7.1 = load double, ptr %.s.double.e
-  %.r7.2 = fcmp oeq double %.r7.0, %.r7.1
-  store i1 %.r7.2, ptr %.s.i1..c0.if
-  br label %.L8
-.L8:
-  %.r8.0 = load i1, ptr %.s.i1..c0.if
-  %.r8.1 = load double, ptr %.s.double.rest
-  %.q8.2 = select i1 %.r8.0, double %.r8.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q8.2, ptr %.s.double..c0
-  br label %.L9
+  %.r7.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r7.0, label %.L9, label %.L10, !unpredictable !{}
 .L9:
-  %.r9.0 = load double, ptr %.s.double..c0
-  store double %.r9.0, ptr %.s.double.el
-  br label %.L10
+  store double 0x4091300000000000, ptr %.s.double..c0
+  br label %.L8
 .L10:
   %.r10.0 = load double, ptr %.s.double.c
-  %.r10.1 = call double @llvm.fma.f64(double %.r10.0, double 0x40671547652B82FE, double 0x3FE0000000000000)
-  %.r10.2 = call double @llvm.floor.f64(double %.r10.1)
-  store double %.r10.2, ptr %.s.double.n
+  store double %.r10.0, ptr %.s.double..c0
+  br label %.L8
+.L8:
+  %.r8.0 = load double, ptr %.s.double..c0
+  store double %.r8.0, ptr %.s.double.c
   br label %.L11
 .L11:
-  %.r11.0 = load double, ptr %.s.double.n
-  %.r11.1 = fadd double %.r11.0, 0x433800000001FF80
-  %.b11.2 = bitcast double %.r11.1 to i64
-  %.s11.2 = add i64 %.b11.2, 0
-  %.r11.2 = add i64 %.s11.2, 0
-  store i64 %.r11.2, ptr %.s.i64.q
+  %.r11.0 = load double, ptr %.s.double.c
+  %.r11.1 = load double, ptr %.s.double.e
+  %.r11.2 = fcmp oeq double %.r11.0, %.r11.1
+  store i1 %.r11.2, ptr %.s.i1..c0.if
   br label %.L12
 .L12:
-  %.r12.0 = load i64, ptr %.s.i64.q
-  %.r12.1 = and i64 %.r12.0, 127
-  store i64 %.r12.1, ptr %.s.i64.i
+  %.r12.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r12.0, label %.L14, label %.L15, !unpredictable !{}
+.L14:
+  %.r14.0 = load double, ptr %.s.double.rest
+  store double %.r14.0, ptr %.s.double..c0
+  br label %.L13
+.L15:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L13
 .L13:
-  %.r13.0 = load double, ptr %.s.double.n
-  %.r13.1 = fneg double %.r13.0
-  %.r13.2 = load double, ptr %.s.double.c
-  %.r13.3 = call double @llvm.fma.f64(double %.r13.1, double 0x3F762E42FEFA39EF, double %.r13.2)
-  %.r13.4 = load double, ptr %.s.double.n
-  %.r13.5 = fmul double %.r13.4, 0x3C0ABC9E3B39803F
-  %.r13.6 = fsub double %.r13.3, %.r13.5
-  %.r13.7 = load double, ptr %.s.double.el
-  %.r13.8 = fadd double %.r13.6, %.r13.7
-  store double %.r13.8, ptr %.s.double.d
-  br label %.L14
-.L14:
-  %.r14.0 = load double, ptr %.s.double.d
-  %.r14.1 = load double, ptr %.s.double.d
-  %.r14.2 = fmul double %.r14.0, %.r14.1
-  store double %.r14.2, ptr %.s.double.w
-  br label %.L15
-.L15:
-  %.r15.0 = load i64, ptr %.s.i64.i
-  %.v15 = call i64 @Wyve$Math_tablePower_(i64 %.r15.0)
-  store i64 %.v15, ptr %.s.i64..c0
+  %.r13.0 = load double, ptr %.s.double..c0
+  store double %.r13.0, ptr %.s.double.el
   br label %.L16
 .L16:
-  %.r16.0 = load i64, ptr %.s.i64..c0
-  %.r16.1 = or i64 4607182418800017408, %.r16.0
-  %.r16.2 = bitcast i64 %.r16.1 to double
-  store double %.r16.2, ptr %.s.double.v
+  %.r16.0 = load double, ptr %.s.double.c
+  %.r16.1 = call double @llvm.fma.f64(double %.r16.0, double 0x40671547652B82FE, double 0x3FE0000000000000)
+  %.r16.2 = call double @llvm.floor.f64(double %.r16.1)
+  store double %.r16.2, ptr %.s.double.n
   br label %.L17
 .L17:
-  %.r17.0 = load i64, ptr %.s.i64.i
-  %.v17 = call double @Wyve$Math_tablePowerRest_(i64 %.r17.0)
-  store double %.v17, ptr %.s.double..c0
+  %.r17.0 = load double, ptr %.s.double.n
+  %.r17.1 = fadd double %.r17.0, 0x433800000001FF80
+  %.b17.2 = bitcast double %.r17.1 to i64
+  %.s17.2 = add i64 %.b17.2, 0
+  %.r17.2 = add i64 %.s17.2, 0
+  store i64 %.r17.2, ptr %.s.i64.q
   br label %.L18
 .L18:
-  %.r18.0 = load double, ptr %.s.double.w
-  %.r18.1 = load double, ptr %.s.double.d
-  %.r18.2 = call double @llvm.fma.f64(double 0x3F8111115C2F8786, double %.r18.1, double 0x3FA55555ACF8DF9A)
-  %.r18.3 = load double, ptr %.s.double.w
-  %.r18.4 = load double, ptr %.s.double.d
-  %.r18.5 = call double @llvm.fma.f64(double 0x3FC5555555555494, double %.r18.4, double 0x3FDFFFFFFFFFFF57)
-  %.r18.6 = call double @llvm.fma.f64(double %.r18.2, double %.r18.3, double %.r18.5)
-  %.r18.7 = load double, ptr %.s.double..c0
-  %.r18.8 = load double, ptr %.s.double.d
-  %.r18.9 = fadd double %.r18.7, %.r18.8
-  %.r18.10 = call double @llvm.fma.f64(double %.r18.0, double %.r18.6, double %.r18.9)
-  store double %.r18.10, ptr %.s.double.p
+  %.r18.0 = load i64, ptr %.s.i64.q
+  %.r18.1 = and i64 %.r18.0, 127
+  store i64 %.r18.1, ptr %.s.i64.i
   br label %.L19
 .L19:
   %.r19.0 = load double, ptr %.s.double.n
-  %.r19.1 = fmul double %.r19.0, 0x3F80000000000000
-  %.r19.2 = call double @llvm.floor.f64(double %.r19.1)
-  store double %.r19.2, ptr %.s.double.whole
+  %.r19.1 = fneg double %.r19.0
+  %.r19.2 = load double, ptr %.s.double.c
+  %.r19.3 = call double @llvm.fma.f64(double %.r19.1, double 0x3F762E42FEFA39EF, double %.r19.2)
+  %.r19.4 = load double, ptr %.s.double.n
+  %.r19.5 = fmul double %.r19.4, 0x3C0ABC9E3B39803F
+  %.r19.6 = fsub double %.r19.3, %.r19.5
+  %.r19.7 = load double, ptr %.s.double.el
+  %.r19.8 = fadd double %.r19.6, %.r19.7
+  store double %.r19.8, ptr %.s.double.d
   br label %.L20
 .L20:
-  %.r20.0 = load double, ptr %.s.double.whole
-  %.r20.1 = fmul double %.r20.0, 0x3FE0000000000000
-  %.r20.2 = call double @llvm.floor.f64(double %.r20.1)
-  store double %.r20.2, ptr %.s.double.half
+  %.r20.0 = load double, ptr %.s.double.d
+  %.r20.1 = load double, ptr %.s.double.d
+  %.r20.2 = fmul double %.r20.0, %.r20.1
+  store double %.r20.2, ptr %.s.double.w
   br label %.L21
 .L21:
-  %.r21.0 = load double, ptr %.s.double.half
-  %.v21 = call double @Wyve$Math_power_(double %.r21.0)
-  store double %.v21, ptr %.s.double..c0
+  %.r21.0 = load i64, ptr %.s.i64.i
+  %.v21 = call i64 @Wyve$Math_tablePower_(i64 %.r21.0)
+  store i64 %.v21, ptr %.s.i64..c0
   br label %.L22
 .L22:
-  %.r22.0 = load double, ptr %.s.double.whole
-  %.r22.1 = load double, ptr %.s.double.half
-  %.r22.2 = fsub double %.r22.0, %.r22.1
-  %.v22 = call double @Wyve$Math_power_(double %.r22.2)
-  store double %.v22, ptr %.s.double..c1
+  %.r22.0 = load i64, ptr %.s.i64..c0
+  %.r22.1 = or i64 4607182418800017408, %.r22.0
+  %.r22.2 = bitcast i64 %.r22.1 to double
+  store double %.r22.2, ptr %.s.double.v
   br label %.L23
 .L23:
-  %.r23.0 = load double, ptr %.s.double.v
-  %.r23.1 = load double, ptr %.s.double.p
-  %.r23.2 = load double, ptr %.s.double.v
-  %.r23.3 = call double @llvm.fma.f64(double %.r23.0, double %.r23.1, double %.r23.2)
-  %.r23.4 = load double, ptr %.s.double..c0
-  %.r23.5 = fmul double %.r23.3, %.r23.4
-  %.r23.6 = load double, ptr %.s.double..c1
-  %.r23.7 = fmul double %.r23.5, %.r23.6
-  ret double %.r23.7
+  %.r23.0 = load i64, ptr %.s.i64.i
+  %.v23 = call double @Wyve$Math_tablePowerRest_(i64 %.r23.0)
+  store double %.v23, ptr %.s.double..c0
+  br label %.L24
+.L24:
+  %.r24.0 = load double, ptr %.s.double.w
+  %.r24.1 = load double, ptr %.s.double.d
+  %.r24.2 = call double @llvm.fma.f64(double 0x3F8111115C2F8786, double %.r24.1, double 0x3FA55555ACF8DF9A)
+  %.r24.3 = load double, ptr %.s.double.w
+  %.r24.4 = load double, ptr %.s.double.d
+  %.r24.5 = call double @llvm.fma.f64(double 0x3FC5555555555494, double %.r24.4, double 0x3FDFFFFFFFFFFF57)
+  %.r24.6 = call double @llvm.fma.f64(double %.r24.2, double %.r24.3, double %.r24.5)
+  %.r24.7 = load double, ptr %.s.double..c0
+  %.r24.8 = load double, ptr %.s.double.d
+  %.r24.9 = fadd double %.r24.7, %.r24.8
+  %.r24.10 = call double @llvm.fma.f64(double %.r24.0, double %.r24.6, double %.r24.9)
+  store double %.r24.10, ptr %.s.double.p
+  br label %.L25
+.L25:
+  %.r25.0 = load double, ptr %.s.double.n
+  %.r25.1 = fmul double %.r25.0, 0x3F80000000000000
+  %.r25.2 = call double @llvm.floor.f64(double %.r25.1)
+  store double %.r25.2, ptr %.s.double.whole
+  br label %.L26
+.L26:
+  %.r26.0 = load double, ptr %.s.double.whole
+  %.r26.1 = fmul double %.r26.0, 0x3FE0000000000000
+  %.r26.2 = call double @llvm.floor.f64(double %.r26.1)
+  store double %.r26.2, ptr %.s.double.half
+  br label %.L27
+.L27:
+  %.r27.0 = load double, ptr %.s.double.half
+  %.v27 = call double @Wyve$Math_power_(double %.r27.0)
+  store double %.v27, ptr %.s.double..c0
+  br label %.L28
+.L28:
+  %.r28.0 = load double, ptr %.s.double.whole
+  %.r28.1 = load double, ptr %.s.double.half
+  %.r28.2 = fsub double %.r28.0, %.r28.1
+  %.v28 = call double @Wyve$Math_power_(double %.r28.2)
+  store double %.v28, ptr %.s.double..c1
+  br label %.L29
+.L29:
+  %.r29.0 = load double, ptr %.s.double.v
+  %.r29.1 = load double, ptr %.s.double.p
+  %.r29.2 = load double, ptr %.s.double.v
+  %.r29.3 = call double @llvm.fma.f64(double %.r29.0, double %.r29.1, double %.r29.2)
+  %.r29.4 = load double, ptr %.s.double..c0
+  %.r29.5 = fmul double %.r29.3, %.r29.4
+  %.r29.6 = load double, ptr %.s.double..c1
+  %.r29.7 = fmul double %.r29.5, %.r29.6
+  ret double %.r29.7
 .trap:
   call void @llvm.trap()
   unreachable
@@ -11694,9 +11982,13 @@ define weak_odr hidden double @Wyve$Math_oddPow_to_(double %x, double %y) nounwi
   br label %.L23
 .L23:
   %.r23.0 = load i1, ptr %.s.i1..c0.if
-  %.r23.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.q23.2 = select i1 %.r23.0, double %.r23.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q23.2, ptr %.s.double..c0
+  br i1 %.r23.0, label %.L25, label %.L26, !unpredictable !{}
+.L25:
+  %.r25.0 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  store double %.r25.0, ptr %.s.double..c0
+  br label %.L24
+.L26:
+  store double 0x0000000000000000, ptr %.s.double..c0
   br label %.L24
 .L24:
   %.r24.0 = load double, ptr %.s.double..c0
@@ -11709,168 +12001,180 @@ define weak_odr hidden double @Wyve$Math_oddPow_to_(double %x, double %y) nounwi
   %.r17.2 = load double, ptr %.s.double.y
   %.r17.3 = fcmp oeq double %.r17.1, %.r17.2
   store i1 %.r17.3, ptr %.s.i1.whole
-  br label %.L25
-.L25:
-  %.r25.0 = load i1, ptr %.s.i1.whole
-  store i1 %.r25.0, ptr %.s.i1..c0
-  br label %.L26
-.L26:
-  %.r26.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r26.0, label %.L28, label %.L29, !unpredictable !{}
-.L28:
-  %.r28.0 = load double, ptr %.s.double.y
-  %.r28.1 = fmul double %.r28.0, 0x3FE0000000000000
-  %.r28.2 = call double @llvm.floor.f64(double %.r28.1)
-  %.r28.3 = fmul double %.r28.2, 0x4000000000000000
-  %.r28.4 = load double, ptr %.s.double.y
-  %.r28.5 = fcmp une double %.r28.3, %.r28.4
-  store i1 %.r28.5, ptr %.s.i1..c0
-  br label %.L27
-.L29:
   br label %.L27
 .L27:
-  %.r27.0 = load i1, ptr %.s.i1..c0
-  store i1 %.r27.0, ptr %.s.i1.odd
-  br label %.L30
+  %.r27.0 = load i1, ptr %.s.i1.whole
+  store i1 %.r27.0, ptr %.s.i1..c0
+  br label %.L28
+.L28:
+  %.r28.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r28.0, label %.L30, label %.L31, !unpredictable !{}
 .L30:
-  store double 0x0000000000000000, ptr %.s.double.v
-  br label %.L31
+  %.r30.0 = load double, ptr %.s.double.y
+  %.r30.1 = fmul double %.r30.0, 0x3FE0000000000000
+  %.r30.2 = call double @llvm.floor.f64(double %.r30.1)
+  %.r30.3 = fmul double %.r30.2, 0x4000000000000000
+  %.r30.4 = load double, ptr %.s.double.y
+  %.r30.5 = fcmp une double %.r30.3, %.r30.4
+  store i1 %.r30.5, ptr %.s.i1..c0
+  br label %.L29
 .L31:
-  %.r31.0 = load double, ptr %.s.double.a
-  %.r31.1 = fcmp oeq double %.r31.0, 0x0000000000000000
-  br i1 %.r31.1, label %.L33, label %.L34
-.L33:
-  %.r33.0 = load double, ptr %.s.double.y
-  %.r33.1 = fcmp olt double %.r33.0, 0x0000000000000000
-  store i1 %.r33.1, ptr %.s.i1..c0.if
-  br label %.L35
-.L35:
-  %.r35.0 = load i1, ptr %.s.i1..c0.if
-  %.r35.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.q35.2 = select i1 %.r35.0, double %.r35.1, double 0x0000000000000000, !unpredictable !{}
-  store double %.q35.2, ptr %.s.double..c0
-  br label %.L36
-.L36:
-  %.r36.0 = load double, ptr %.s.double..c0
-  store double %.r36.0, ptr %.s.double.v
-  br label %.L32
-.L34:
-  %.r34.0 = load double, ptr %.s.double.a
-  %.r34.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r34.2 = fcmp oeq double %.r34.0, %.r34.1
-  br i1 %.r34.2, label %.L37, label %.L38
-.L37:
-  %.r37.0 = load double, ptr %.s.double.y
-  %.r37.1 = fcmp olt double %.r37.0, 0x0000000000000000
-  store i1 %.r37.1, ptr %.s.i1..c0.if
-  br label %.L39
-.L39:
-  %.r39.0 = load i1, ptr %.s.i1..c0.if
-  %.r39.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.q39.2 = select i1 %.r39.0, double 0x0000000000000000, double %.r39.1, !unpredictable !{}
-  store double %.q39.2, ptr %.s.double..c0
-  br label %.L40
-.L40:
-  %.r40.0 = load double, ptr %.s.double..c0
-  store double %.r40.0, ptr %.s.double.v
-  br label %.L32
-.L38:
-  %.r38.0 = load double, ptr %.s.double.x
-  %.r38.1 = fcmp olt double %.r38.0, 0x0000000000000000
-  store i1 %.r38.1, ptr %.s.i1..c0
-  br label %.L41
-.L41:
-  %.r41.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r41.0, label %.L43, label %.L44
-.L43:
-  %.r43.0 = load i1, ptr %.s.i1.whole
-  store i1 %.r43.0, ptr %.s.i1..c0.0
-  br label %.L45
-.L45:
-  %.r45.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r45.0, label %.L47, label %.L48, !unpredictable !{}
-.L47:
-  %.r47.0 = icmp ne i64 0, 0
-  store i1 %.r47.0, ptr %.s.i1..c0.0
-  br label %.L46
-.L48:
-  %.r48.0 = icmp eq i64 0, 0
-  store i1 %.r48.0, ptr %.s.i1..c0.0
-  br label %.L46
-.L46:
-  %.r46.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r46.0, ptr %.s.i1..c0
-  br label %.L42
-.L44:
-  br label %.L42
-.L42:
-  %.r42.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r42.0, label %.L49, label %.L50
-.L49:
-  %.r49.0 = fdiv double 0x0000000000000000, 0x0000000000000000
-  ret double %.r49.0
-.L50:
-  %.r50.0 = load double, ptr %.s.double.a
-  %.r50.1 = fcmp olt double %.r50.0, 0x0010000000000000
-  br i1 %.r50.1, label %.L51, label %.L52
-.L51:
-  %.r51.0 = load double, ptr %.s.double.a
-  %.r51.1 = fmul double %.r51.0, 0x4330000000000000
-  %.r51.2 = load double, ptr %.s.double.y
-  %.v51 = call double @Wyve$Math_oddPlainPow_to_less_(double %.r51.1, double %.r51.2, double 0x404A000000000000)
-  store double %.v51, ptr %.s.double..c0
-  br label %.L53
-.L53:
-  %.r53.0 = load double, ptr %.s.double..c0
-  store double %.r53.0, ptr %.s.double.v
-  br label %.L32
-.L52:
-  %.r52.0 = load double, ptr %.s.double.a
-  %.r52.1 = load double, ptr %.s.double.y
-  %.v52 = call double @Wyve$Math_oddPlainPow_to_less_(double %.r52.0, double %.r52.1, double 0x0000000000000000)
-  store double %.v52, ptr %.s.double..c0
-  br label %.L54
-.L54:
-  %.r54.0 = load double, ptr %.s.double..c0
-  store double %.r54.0, ptr %.s.double.v
+  br label %.L29
+.L29:
+  %.r29.0 = load i1, ptr %.s.i1..c0
+  store i1 %.r29.0, ptr %.s.i1.odd
   br label %.L32
 .L32:
-  %.r32.0 = load double, ptr %.s.double.x
-  %.b32.1 = bitcast double %.r32.0 to i64
-  %.s32.1 = add i64 %.b32.1, 0
-  %.r32.1 = add i64 %.s32.1, 0
-  %.r32.2 = lshr i64 %.r32.1, 63
-  %.r32.3 = icmp eq i64 %.r32.2, 1
-  store i1 %.r32.3, ptr %.s.i1.minus
-  br label %.L55
+  store double 0x0000000000000000, ptr %.s.double.v
+  br label %.L33
+.L33:
+  %.r33.0 = load double, ptr %.s.double.a
+  %.r33.1 = fcmp oeq double %.r33.0, 0x0000000000000000
+  br i1 %.r33.1, label %.L35, label %.L36
+.L35:
+  %.r35.0 = load double, ptr %.s.double.y
+  %.r35.1 = fcmp olt double %.r35.0, 0x0000000000000000
+  store i1 %.r35.1, ptr %.s.i1..c0.if
+  br label %.L37
+.L37:
+  %.r37.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r37.0, label %.L39, label %.L40, !unpredictable !{}
+.L39:
+  %.r39.0 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  store double %.r39.0, ptr %.s.double..c0
+  br label %.L38
+.L40:
+  store double 0x0000000000000000, ptr %.s.double..c0
+  br label %.L38
+.L38:
+  %.r38.0 = load double, ptr %.s.double..c0
+  store double %.r38.0, ptr %.s.double.v
+  br label %.L34
+.L36:
+  %.r36.0 = load double, ptr %.s.double.a
+  %.r36.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r36.2 = fcmp oeq double %.r36.0, %.r36.1
+  br i1 %.r36.2, label %.L41, label %.L42
+.L41:
+  %.r41.0 = load double, ptr %.s.double.y
+  %.r41.1 = fcmp olt double %.r41.0, 0x0000000000000000
+  store i1 %.r41.1, ptr %.s.i1..c0.if
+  br label %.L43
+.L43:
+  %.r43.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r43.0, label %.L45, label %.L46, !unpredictable !{}
+.L45:
+  store double 0x0000000000000000, ptr %.s.double..c0
+  br label %.L44
+.L46:
+  %.r46.0 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  store double %.r46.0, ptr %.s.double..c0
+  br label %.L44
+.L44:
+  %.r44.0 = load double, ptr %.s.double..c0
+  store double %.r44.0, ptr %.s.double.v
+  br label %.L34
+.L42:
+  %.r42.0 = load double, ptr %.s.double.x
+  %.r42.1 = fcmp olt double %.r42.0, 0x0000000000000000
+  store i1 %.r42.1, ptr %.s.i1..c0
+  br label %.L47
+.L47:
+  %.r47.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r47.0, label %.L49, label %.L50
+.L49:
+  %.r49.0 = load i1, ptr %.s.i1.whole
+  store i1 %.r49.0, ptr %.s.i1..c0.0
+  br label %.L51
+.L51:
+  %.r51.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r51.0, label %.L53, label %.L54, !unpredictable !{}
+.L53:
+  %.r53.0 = icmp ne i64 0, 0
+  store i1 %.r53.0, ptr %.s.i1..c0.0
+  br label %.L52
+.L54:
+  %.r54.0 = icmp eq i64 0, 0
+  store i1 %.r54.0, ptr %.s.i1..c0.0
+  br label %.L52
+.L52:
+  %.r52.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r52.0, ptr %.s.i1..c0
+  br label %.L48
+.L50:
+  br label %.L48
+.L48:
+  %.r48.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r48.0, label %.L55, label %.L56
 .L55:
-  %.r55.0 = load i1, ptr %.s.i1.odd
-  store i1 %.r55.0, ptr %.s.i1..c0.0
-  br label %.L56
+  %.r55.0 = fdiv double 0x0000000000000000, 0x0000000000000000
+  ret double %.r55.0
 .L56:
-  %.r56.0 = load i1, ptr %.s.i1..c0.0
-  br i1 %.r56.0, label %.L58, label %.L59, !unpredictable !{}
-.L58:
-  %.r58.0 = load i1, ptr %.s.i1.minus
-  store i1 %.r58.0, ptr %.s.i1..c0.0
-  br label %.L57
-.L59:
-  br label %.L57
+  %.r56.0 = load double, ptr %.s.double.a
+  %.r56.1 = fcmp olt double %.r56.0, 0x0010000000000000
+  br i1 %.r56.1, label %.L57, label %.L58
 .L57:
-  %.r57.0 = load i1, ptr %.s.i1..c0.0
-  store i1 %.r57.0, ptr %.s.i1..c0.if
+  %.r57.0 = load double, ptr %.s.double.a
+  %.r57.1 = fmul double %.r57.0, 0x4330000000000000
+  %.r57.2 = load double, ptr %.s.double.y
+  %.v57 = call double @Wyve$Math_oddPlainPow_to_less_(double %.r57.1, double %.r57.2, double 0x404A000000000000)
+  store double %.v57, ptr %.s.double..c0
+  br label %.L59
+.L59:
+  %.r59.0 = load double, ptr %.s.double..c0
+  store double %.r59.0, ptr %.s.double.v
+  br label %.L34
+.L58:
+  %.r58.0 = load double, ptr %.s.double.a
+  %.r58.1 = load double, ptr %.s.double.y
+  %.v58 = call double @Wyve$Math_oddPlainPow_to_less_(double %.r58.0, double %.r58.1, double 0x0000000000000000)
+  store double %.v58, ptr %.s.double..c0
   br label %.L60
 .L60:
-  %.r60.0 = load i1, ptr %.s.i1..c0.if
-  %.r60.1 = load double, ptr %.s.double.v
-  %.r60.2 = fneg double %.r60.1
-  %.r60.3 = load double, ptr %.s.double.v
-  %.q60.4 = select i1 %.r60.0, double %.r60.2, double %.r60.3, !unpredictable !{}
-  store double %.q60.4, ptr %.s.double..c0
+  %.r60.0 = load double, ptr %.s.double..c0
+  store double %.r60.0, ptr %.s.double.v
+  br label %.L34
+.L34:
+  %.r34.0 = load double, ptr %.s.double.x
+  %.b34.1 = bitcast double %.r34.0 to i64
+  %.s34.1 = add i64 %.b34.1, 0
+  %.r34.1 = add i64 %.s34.1, 0
+  %.r34.2 = lshr i64 %.r34.1, 63
+  %.r34.3 = icmp eq i64 %.r34.2, 1
+  store i1 %.r34.3, ptr %.s.i1.minus
   br label %.L61
 .L61:
-  %.r61.0 = load double, ptr %.s.double..c0
-  ret double %.r61.0
+  %.r61.0 = load i1, ptr %.s.i1.odd
+  store i1 %.r61.0, ptr %.s.i1..c0.0
+  br label %.L62
+.L62:
+  %.r62.0 = load i1, ptr %.s.i1..c0.0
+  br i1 %.r62.0, label %.L64, label %.L65, !unpredictable !{}
+.L64:
+  %.r64.0 = load i1, ptr %.s.i1.minus
+  store i1 %.r64.0, ptr %.s.i1..c0.0
+  br label %.L63
+.L65:
+  br label %.L63
+.L63:
+  %.r63.0 = load i1, ptr %.s.i1..c0.0
+  store i1 %.r63.0, ptr %.s.i1..c0.if
+  br label %.L66
+.L66:
+  %.r66.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r66.0, label %.L68, label %.L69, !unpredictable !{}
+.L68:
+  %.r68.0 = load double, ptr %.s.double.v
+  %.r68.1 = fneg double %.r68.0
+  store double %.r68.1, ptr %.s.double..c0
+  br label %.L67
+.L69:
+  %.r69.0 = load double, ptr %.s.double.v
+  store double %.r69.0, ptr %.s.double..c0
+  br label %.L67
+.L67:
+  %.r67.0 = load double, ptr %.s.double..c0
+  ret double %.r67.0
 .trap:
   call void @llvm.trap()
   unreachable
@@ -12031,10 +12335,14 @@ define weak_odr hidden float @Wyve$Math_sinfNear_(float %x) nounwind "probe-stac
   br label %.L4
 .L4:
   %.r4.0 = load i1, ptr %.s.i1..c0.if
-  %.r4.1 = load float, ptr %.s.float.x
-  %.r4.2 = load float, ptr %.s.float.v
-  %.q4.3 = select i1 %.r4.0, float %.r4.1, float %.r4.2, !unpredictable !{}
-  store float %.q4.3, ptr %.s.float..c0
+  br i1 %.r4.0, label %.L6, label %.L7, !unpredictable !{}
+.L6:
+  %.r6.0 = load float, ptr %.s.float.x
+  store float %.r6.0, ptr %.s.float..c0
+  br label %.L5
+.L7:
+  %.r7.0 = load float, ptr %.s.float.v
+  store float %.r7.0, ptr %.s.float..c0
   br label %.L5
 .L5:
   %.r5.0 = load float, ptr %.s.float..c0
@@ -12376,49 +12684,61 @@ define weak_odr hidden i64 @Wyve$Math_powfBeyond_to_(double %x, double %y) nounw
   br label %.L4
 .L4:
   %.r4.0 = load i1, ptr %.s.i1..c0.if
-  %.q4.1 = select i1 %.r4.0, i64 0, i64 1, !unpredictable !{}
-  store i64 %.q4.1, ptr %.s.i64..c0
+  br i1 %.r4.0, label %.L6, label %.L7, !unpredictable !{}
+.L6:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L5
+.L7:
+  store i64 1, ptr %.s.i64..c0
   br label %.L5
 .L5:
   %.r5.0 = load i64, ptr %.s.i64..c0
   store i64 %.r5.0, ptr %.s.i64.large
-  br label %.L6
-.L6:
-  %.r6.0 = load double, ptr %.s.double.x
-  %.r6.1 = fcmp olt double %.r6.0, 0x3810000000000000
-  store i1 %.r6.1, ptr %.s.i1..c0.if
-  br label %.L7
-.L7:
-  %.r7.0 = load i1, ptr %.s.i1..c0.if
-  %.q7.1 = select i1 %.r7.0, i64 1, i64 0, !unpredictable !{}
-  store i64 %.q7.1, ptr %.s.i64..c0
   br label %.L8
 .L8:
-  %.r8.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r8.0, ptr %.s.i64.low
+  %.r8.0 = load double, ptr %.s.double.x
+  %.r8.1 = fcmp olt double %.r8.0, 0x3810000000000000
+  store i1 %.r8.1, ptr %.s.i1..c0.if
   br label %.L9
 .L9:
-  %.r9.0 = load double, ptr %.s.double.x
-  %.r9.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
-  %.r9.2 = fcmp olt double %.r9.0, %.r9.1
-  store i1 %.r9.2, ptr %.s.i1..c0.if
+  %.r9.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r9.0, label %.L11, label %.L12, !unpredictable !{}
+.L11:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L10
+.L12:
+  store i64 0, ptr %.s.i64..c0
   br label %.L10
 .L10:
-  %.r10.0 = load i1, ptr %.s.i1..c0.if
-  %.q10.1 = select i1 %.r10.0, i64 0, i64 1, !unpredictable !{}
-  store i64 %.q10.1, ptr %.s.i64..c0
-  br label %.L11
-.L11:
-  %.r11.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r11.0, ptr %.s.i64.plain
-  br label %.L12
-.L12:
-  %.r12.0 = load i64, ptr %.s.i64.large
-  %.r12.1 = load i64, ptr %.s.i64.low
-  %.r12.2 = or i64 %.r12.0, %.r12.1
-  %.r12.3 = load i64, ptr %.s.i64.plain
-  %.r12.4 = or i64 %.r12.2, %.r12.3
-  ret i64 %.r12.4
+  %.r10.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r10.0, ptr %.s.i64.low
+  br label %.L13
+.L13:
+  %.r13.0 = load double, ptr %.s.double.x
+  %.r13.1 = fdiv double 0x3FF0000000000000, 0x0000000000000000
+  %.r13.2 = fcmp olt double %.r13.0, %.r13.1
+  store i1 %.r13.2, ptr %.s.i1..c0.if
+  br label %.L14
+.L14:
+  %.r14.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r14.0, label %.L16, label %.L17, !unpredictable !{}
+.L16:
+  store i64 0, ptr %.s.i64..c0
+  br label %.L15
+.L17:
+  store i64 1, ptr %.s.i64..c0
+  br label %.L15
+.L15:
+  %.r15.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r15.0, ptr %.s.i64.plain
+  br label %.L18
+.L18:
+  %.r18.0 = load i64, ptr %.s.i64.large
+  %.r18.1 = load i64, ptr %.s.i64.low
+  %.r18.2 = or i64 %.r18.0, %.r18.1
+  %.r18.3 = load i64, ptr %.s.i64.plain
+  %.r18.4 = or i64 %.r18.2, %.r18.3
+  ret i64 %.r18.4
 .trap:
   call void @llvm.trap()
   unreachable
