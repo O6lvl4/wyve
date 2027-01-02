@@ -52,8 +52,8 @@ first:
   %c.a = ptrtoint ptr %c to i64
   %c.b = ptrtoint ptr %c.end to i64
   %size = sub i64 %c.b, %c.a
-  %large = icmp uge i64 %size, 524288
-  %least = select i1 %large, i64 262144, i64 4194304
+  %large = icmp uge i64 %size, TURN_CHUNK
+  %least = select i1 %large, i64 TURN_DUE, i64 TURN_FIRST
   %much = icmp ugt i64 %all, %least
   %enough = or i1 %much, %due
   %other = icmp ne ptr %c, %chunk
@@ -93,10 +93,10 @@ define weak_odr hidden {ptr, ptr} @wyve_pool_again() nounwind noinline {
   %a = ptrtoint ptr %cur to i64
   %b = ptrtoint ptr %end to i64
   %left = sub i64 %b, %a
-  %few = icmp ult i64 %left, 327680
+  %few = icmp ult i64 %left, TURN_ROOM
   br i1 %few, label %more, label %open
 more:
-  %new = call ptr @wyve_pool_grow(ptr %s, i64 0, i64 524288, i1 false)
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 0, i64 TURN_CHUNK, i1 false)
   br label %open
 open:
   %m = call {ptr, ptr} @wyve_pool_open()

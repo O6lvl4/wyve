@@ -139,6 +139,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 @property BOOL isX86;
 /// 64-bit Arm but for Apple's: C leaves what is above a `Byte` or a `BOOL` in a register as it was, for a parameter and for a result. So a function does
 /// not count on zeros there, and neither does who calls C.
+/// For WebAssembly: a loop asks sooner whether its pool is to close, as `turning:` in `Assembled` says
+@property BOOL isNear;
 @property BOOL isLoose;
 /// Is it an Arm with Linux, as in a server? Strings are ordered in another way there: see `order_arm.ll`
 @property BOOL isServer;
@@ -1265,7 +1267,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     [self line:[String stringWithFormat:@"%%.ta%@ = ptrtoint ptr %%.tc%@ to i64", tag, tag]];
     [self line:[String stringWithFormat:@"%%.te%@ = ptrtoint ptr %%.tb%@ to i64", tag, tag]];
     [self line:[String stringWithFormat:@"%%.tu%@ = sub i64 %%.ta%@, %%.te%@", tag, tag, tag]];
-    [self line:[String stringWithFormat:@"%%.tf%@ = icmp ugt i64 %%.tu%@, 262144", tag, tag]];
+    [self line:[String stringWithFormat:@"%%.tf%@ = icmp ugt i64 %%.tu%@, %d", tag, tag, self.isNear ? 65536 : 262144]];
     String *rare = @"!prof !{!\"branch_weights\", i32 1, i32 1000}";
     [self line:[String stringWithFormat:@"br i1 %%.tf%@, label %%.ask%@, label %%.on%@, %@", tag, tag, tag, rare]];
     [self line:[String stringWithFormat:@".ask%@:", tag]];

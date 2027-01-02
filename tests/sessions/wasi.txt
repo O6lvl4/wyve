@@ -123,6 +123,67 @@ int main(void)
 }
 $ . ./f.sh; make b.wyv && there
 3 99999 77777 300000
+== wasi: a list of strings gets longer where it is, a loop gives back soon, and objects take little
+>> run.js
+const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
+    .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });
+>> f.sh
+make() { wyvec build "$1" --target wasm32-wasip1 -o p.ll && llvm-irlink p.ll --target wasm32-wasip1 -o p.wasm; }
+# what a program does there: `stopped`, or how it ends if not with 0. It sees the folder that this is called in
+there() { node --no-warnings -e "$(cat "$AT/run.js")" "$AT/p.wasm" "$@" 2> "$AT/errors"; c=$?; if grep -q 'RuntimeError: unreachable' "$AT/errors"; then echo stopped; elif [ $c != 0 ]; then echo "ends with $c"; fi; }
+AT=${AT:-$PWD}
+>> memory.js
+// how much memory it has at the end: more than `most` MB?
+const { WASI } = require("wasi"), fs = require("fs"); const w = new WASI({ version: "preview1", args: ["p"], returnOnExit: true });
+WebAssembly.instantiate(fs.readFileSync("p.wasm"), w.getImportObject()).then(m => { w.start(m.instance); console.log(m.instance.exports.memory.buffer.byteLength > process.argv[2] * 1048576 ? "more" : "no more"); });
+>> a.wyv
+int main(void)
+{
+    MutableArray<String *> *lines = [MutableArray array]; UInteger sum = 0;
+    for (int i = 0; i < 60000; i++) { [lines addObject:[String stringWithFormat:@"line %d;%d", i % 1000, i % 7]]; }
+    // what is made in each round goes soon, and that a part of `p` goes to a call says nothing about `lines`
+    for (String *line in lines) { Array<String *> *p = [line componentsSeparatedByString:@";"]; sum += p[0].length + (UInteger)p[1].integerValue; }
+    Log(@"%zu %@", sum, lines[59999]);
+    return 0;
+}
+$ . ./f.sh; make a.wyv && node --no-warnings memory.js 5
+653394 line 999;2
+no more
+>> b.wyv
+// strings that are a part of what gets longer, in a round that makes it anew and in the next one
+int main(void)
+{
+    UInteger sum = 0; String *kept = @"none";
+    for (int i = 0; i < 300; i++) {
+        MutableArray<String *> *p = [[[String stringWithFormat:@"%d;%d;%d", i, i * 7, i * i] componentsSeparatedByString:@";"] mutableCopy]; String *head = p[0]; String *was = kept;
+        for (int k = 0; k < 9000; k += 1 + i * 40) { [p addObject:[String stringWithFormat:@"%d-%d", k, i]]; }
+        if (head.integerValue != i) { Log(@"%d became %@", i, head); }
+        sum += p.count + was.length + head.length; kept = p[p.count - 1];
+    }
+    Log(@"%zu %@", sum, kept);
+    return 0;
+}
+$ . ./f.sh; make b.wyv && there
+14298 0-299
+>> c.wyv
+// two objects do not need a megabyte
+@interface One : Object
+@property int n;
+@property (strong) One *next;
+@end
+@implementation One
+@end
+int main(void)
+{
+    One *a = [[One alloc] init]; a.n = 3; a.next = [[One alloc] init]; a.next.n = 4;
+    Log(@"%d", a.n + a.next.n);
+    return 0;
+}
+$ . ./f.sh; make c.wyv && node --no-warnings memory.js 1.7
+7
+no more
 == wasi: what is worked out with 32 and with 64 bits, and what stops the program
 >> run.js
 const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
