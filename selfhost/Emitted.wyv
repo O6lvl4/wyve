@@ -369,7 +369,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     for (Val *p in v.parts) { Val *q = p.kind == NegVal ? p.parts[0] : p; if (q.kind != VarVal && q.kind != LitVal) { return NO; } }
     return YES;
 }
-+ (BOOL)turns:(String *)symbol { return [@[@"Wyve$Math_sinOf_and_by_", @"Wyve$Math_turned_by_", @"Wyve$Math_turnf_by_"] containsObject:symbol]; }
++ (BOOL)turns:(String *)symbol { return [@[@"Wyve$Math_sinOf_and_by_", @"Wyve$Math_turned_by_", @"Wyve$Math_turnf_by_minus_"] containsObject:symbol]; }
 + (BOOL)isChoice:(Code *)c
 {
     if (c.kind != IfCode || c.body.count != 1 || c.otherwise.count != 1) { return NO; }
