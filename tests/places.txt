@@ -1,6 +1,8 @@
 # Programs that hold the place of a struct, `Ball *b = xs[0]`, while it may move or go (#1134). `tests/scripts/places.wyv` runs them: each is refused, stops, or prints what is
 # right, and never another thing. What is right was printed by the same text with Apple's clang and Foundation.
 # A program has the types of `with …` only if it names them.
+# After `-- right` any of the three will do. `-- only right` has to work, and `-- only refused` has to be refused: after `[xs addObject:other]` both are one thing in Objective-C and
+# two here, so `other` can be read and not changed. Parallel loops and tasks were run one after the other for the answers.
 == begins
 @interface Ball : Struct
 @property int k;
@@ -55,6 +57,44 @@
 @implementation R
 + (void)run:(void (^)(void))f { f(); }
 @end
+== with V
+@interface V : Object
++ (void)raise:(MutableArray<Ball *> *)xs;
++ (void)add:(Ball *)b to:(MutableArray<Ball *> *)xs;
++ (Ball *)first:(MutableArray<Ball *> *)xs;
++ (Ball *)own;
++ (int (^)(void))reader:(Ball *)b;
+@end
+@implementation V
++ (void)raise:(MutableArray<Ball *> *)xs { xs[3].k += 1; }
++ (void)add:(Ball *)b to:(MutableArray<Ball *> *)xs { [xs addObject:b]; }
++ (Ball *)first:(MutableArray<Ball *> *)xs { return xs[0]; }
++ (Ball *)own { MutableArray<Ball *> *in = [T three]; return in[1]; }
++ (int (^)(void))reader:(Ball *)b { return ^int{ return b.k; }; }
+@end
+== with Holder
+@interface Holder : Object
+@property (strong) Ball *ball;
+@end
+@implementation Holder
+@end
+== with W
+@interface W : Object
+@async
++ (Async<Ball *> *)grow:(MutableArray<Ball *> *)xs;
+@async
++ (Async<Ball *> *)own;
+@async
++ (Async<Ball *> *)later:(Ball *)b;
+@async
++ (Async<Ball *> *)raise:(Ball *)b;
+@end
+@implementation W
++ (Async<Ball *> *)grow:(MutableArray<Ball *> *)xs { [[Async sleepForTimeInterval:0.01] await]; [T grow:xs]; return xs[0]; }
++ (Async<Ball *> *)own { MutableArray<Ball *> *in = [T three]; [[Async sleepForTimeInterval:0.01] await]; return in[1]; }
++ (Async<Ball *> *)later:(Ball *)b { [[Async sleepForTimeInterval:0.01] await]; return b; }
++ (Async<Ball *> *)raise:(Ball *)b { [[Async sleepForTimeInterval:0.01] await]; b.k += 1; return b; }
+@end
 == main
 int main(void)
 {
@@ -66,7 +106,7 @@ int main(void)
 }
 == the plain use, which has to be right
     Ball *b = xs[0]; b.k = 5; [b add:2]; Log(@"%d %d", xs[0].k, b.k);
--- right
+-- only right
 7 7
 == one more is added, and the array moves
     Ball *b = xs[0]; [T grow:xs]; b.k = 5; Log(@"%d %d", xs[0].k, b.k);
@@ -202,11 +242,11 @@ int main(void)
 12 12
 == what is added is the same thing
     [xs addObject:other]; other.k = 5; Log(@"%d %d", xs[3].k, other.k);
--- right
+-- only refused
 5 5
 == an element is added once more
     Ball *b = xs[0]; [xs addObject:b]; b.k = 5; Log(@"%d %d", xs[0].k, xs[3].k);
--- right
+-- only refused
 5 5
 == an element is added by its place, as the array moves
     for (int i = 0; i < 60; i++) { [xs addObject:xs[0]]; } Log(@"%d %zu", xs[62].k, xs.count);
@@ -214,11 +254,11 @@ int main(void)
 1 63
 == an element is given to another place
     xs[1] = xs[0]; xs[0].k = 20; Log(@"%d %d", xs[0].k, xs[1].k);
--- right
+-- only refused
 20 20
 == a place in another array
     MutableArray<Ball *> *ys = [T three]; Ball *b = xs[0]; [ys addObject:b]; [T grow:xs]; b.k = 15; Log(@"%d %d", xs[0].k, ys[3].k);
--- right
+-- only refused
 15 15
 == a variable takes a struct and the array takes another
     Ball *b = xs[0]; Ball *c = b; b = other; b.k = 1; Log(@"%d %d %d", c.k, xs[0].k, other.k);
@@ -238,7 +278,7 @@ int main(void)
 3
 == a struct in a struct
     Box *x = [Box new]; x.ball = other; Ball *b = x.ball; b.k = 4; Log(@"%d %d", x.ball.k, other.k);
--- right
+-- only refused
 4 4
 == a struct in a struct that gets another one
     Box *x = [Box new]; x.ball = [Ball new]; Ball *b = x.ball; x.ball = other; b.k = 4; Log(@"%d %d", x.ball.k, b.k);
@@ -300,3 +340,147 @@ int main(void)
     MutableArray<Ball *> *none = [MutableArray array]; [none addObject:other]; Ball *b = none.lastObject; [none removeLastObject]; b.k += 1; Log(@"%d %zu", b.k, none.count);
 -- right
 78 0
+== added, and then only read
+    [xs addObject:other]; Log(@"%d %d %d", other.k, xs[3].k, other.k + 1);
+-- only right
+77 77 78
+== added twice, and only read
+    [xs addObject:other]; [xs addObject:other]; Log(@"%d %d %d", other.k, xs[3].k, xs[4].k);
+-- only right
+77 77 77
+== added to two arrays, and only read
+    MutableArray<Ball *> *ys = [T three]; [xs addObject:other]; [ys addObject:other]; Log(@"%d %d", xs[3].k + ys[3].k, other.k);
+-- only right
+154 77
+== changed before it is added
+    other.k = 5; [other add:1]; [xs addObject:other]; Log(@"%d %d", xs[3].k, other.k);
+-- only right
+6 6
+== an element is added and only read
+    Ball *b = xs[0]; int k = b.k; [xs addObject:b]; Log(@"%d %d", k, xs[3].k);
+-- only right
+1 1
+== a new one in each round, which is changed before it is added
+    for (int i = 0; i < 5; i++) { Ball *n = [Ball new]; n.k = i; [xs addObject:n]; } Log(@"%d %zu", xs[7].k, xs.count);
+-- only right
+4 8
+== added, and the array is changed before it is read
+    [xs addObject:other]; xs[3].k = 5; Log(@"%d", other.k);
+-- only refused
+5
+== added, and changed by a method of its own
+    [xs addObject:other]; [other add:3]; Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+80 80
+== added, and changed by a method that gets it
+    [xs addObject:other]; [U two:other and:xs[0]]; Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+7 7
+== added in one way of an if, and then changed
+    if (xs.count > 2) { [xs addObject:other]; } other.k = 5; Log(@"%d %d", xs.lastObject.k, other.k);
+-- only refused
+5 5
+== added in a loop, and changed in the next round
+    for (int i = 0; i < 3; i++) { other.k = i; [xs addObject:other]; } Log(@"%d %d %d", xs[3].k, xs[4].k, xs[5].k);
+-- only refused
+2 2 2
+== added, and the array is changed in a loop
+    [xs addObject:other]; for (Ball *b in xs) { b.k += 1; } Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+78 78
+== added, and the array is changed by a callee
+    [xs addObject:other]; [V raise:xs]; Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+78 78
+== added by a callee, and then changed
+    [V add:other to:xs]; other.k = 5; Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+5 5
+== added, and changed in a block
+    [xs addObject:other]; void (^f)(void) = ^{ other.k = 5; }; f(); Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+5 5
+== put into a dictionary, and then changed
+    MutableDictionary<String *, Ball *> *d = [MutableDictionary dictionary]; d[@"a"] = other; other.k = 5; Log(@"%d %d", d[@"a"].k, other.k);
+-- only refused
+5 5
+== put into a literal, and then changed
+    Array<Ball *> *ys = @[other, other]; other.k = 5; Log(@"%d %d", ys[0].k, ys[1].k);
+-- only refused
+5 5
+== a place is returned
+    Ball *b = [V first:xs]; b.k = 5; Log(@"%d %d", xs[0].k, b.k);
+-- right
+5 5
+== a place is returned, and the array grows
+    Ball *b = [V first:xs]; [T grow:xs]; b.k = 5; Log(@"%d %d", xs[0].k, b.k);
+-- right
+5 5
+== the place of an array that ends with its method is returned
+    Ball *b = [V own]; [T three]; Log(@"%d", b.k);
+-- right
+2
+== a place is kept in an object, and the array grows
+    Holder *h = [[Holder alloc] init]; h.ball = xs[0]; [T grow:xs]; h.ball.k = 5; Log(@"%d %d", xs[0].k, h.ball.k);
+-- right
+5 5
+== a place is kept in an object, and all are taken away
+    Holder *h = [[Holder alloc] init]; h.ball = xs[1]; [xs removeAllObjects]; [T grow:xs]; Log(@"%d", h.ball.k);
+-- right
+2
+== a place is kept in a block that is called later
+    int (^f)(void) = [V reader:xs[0]]; [xs removeAllObjects]; [T grow:xs]; Log(@"%d", f());
+-- right
+1
+== places in an array of places
+    MutableArray<Ball *> *ys = [MutableArray array]; for (Ball *b in xs) { [ys addObject:b]; } [T grow:xs]; xs[0].k = 30; Log(@"%d %d", xs[0].k, ys[0].k);
+-- only refused
+30 30
+== a place from the array of a result
+    Ball *b = [T three][1]; [T three]; Log(@"%d", b.k);
+-- right
+2
+== a place of its own in each round of a parallel loop
+    [Parallel forCount:xs.count body:^(UInteger i) { Ball *b = xs[i]; b.k = (int)i * 10; }]; Log(@"%d %d %d", xs[0].k, xs[1].k, xs[2].k);
+-- right
+0 10 20
+== a place is held while a parallel loop changes the array
+    Ball *b = xs[1]; [Parallel forCount:xs.count body:^(UInteger i) { xs[i].k = (int)i * 10; }]; Log(@"%d %d", b.k, xs[1].k);
+-- right
+10 10
+== all rounds of a parallel loop change one place
+    Ball *b = xs[0]; [Parallel forCount:1000 body:^(UInteger i) { b.k += 1; }]; Log(@"%d", b.k);
+-- only refused
+1001
+== a round of a parallel loop has the place of another
+    [Parallel forCount:xs.count body:^(UInteger i) { Ball *b = xs[(i + 1) % 3]; b.k = xs[i].k; }]; Log(@"%d %d %d", xs[0].k, xs[1].k, xs[2].k);
+-- only refused
+1 1 1
+== the array grows in a parallel loop
+    Ball *b = xs[0]; [Parallel forCount:100 body:^(UInteger i) { [xs addObject:other]; }]; Log(@"%d %zu", b.k, xs.count);
+-- only refused
+1 103
+== a place is held while a task makes the array grow
+    Ball *b = xs[0]; [[W grow:xs] await]; b.k = 5; Log(@"%d %d", xs[0].k, b.k);
+-- right
+5 5
+== a task gives a place of its own array
+    Ball *b = [[W own] await]; [T three]; Log(@"%d", b.k);
+-- right
+2
+== a task has a place, and all are taken away while it waits
+    Async<Ball *> *t = [W later:xs[0]]; [xs removeAllObjects]; [T grow:xs]; Ball *b = [t await]; Log(@"%d", b.k);
+-- right
+1
+== a task changes the place that it is given
+    [[W raise:xs[0]] await]; Log(@"%d", xs[0].k);
+-- right
+2
+== added, and changed after a task was waited for
+    [xs addObject:other]; [[W later:xs[0]] await]; other.k = 5; Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+5 5
+== added, and changed by a task
+    [xs addObject:other]; [[W raise:other] await]; Log(@"%d %d", xs[3].k, other.k);
+-- only refused
+78 78

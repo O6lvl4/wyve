@@ -5,7 +5,7 @@
 //     stops      a check stops it while it runs
 //     WRONG      it prints another thing, or ends with a signal that is no check
 //
-// Only the last is a mistake, and then this ends with 1. But the first program has to be right.
+// Only the last is a mistake, and then this ends with 1. But a program with `-- only right` has to be right, and one with `-- only refused` refused.
 //
 //     wyvec exe tests/scripts/places.wyv -o places && ./places build/wyvec [part of a name]
 
@@ -54,13 +54,14 @@ int main(void)
         if ([name hasPrefix:@"with "]) { [names addObject:[name substringFromIndex:5]]; [types addObject:body]; continue; }
         if ([name isEqualToString:@"ends"]) { ends = body; continue; }
         if (part.length > 0 && ![name containsString:part]) { continue; }
-        String *own = [Places before:@"\n-- right\n" in:body]; MutableString *with = [MutableString string];
+        String *only = [body containsString:@"\n-- only right\n"] ? @"right" : [body containsString:@"\n-- only refused\n"] ? @"refused" : @"";
+        String *mark = only.length > 0 ? [String stringWithFormat:@"\n-- only %@\n", only] : @"\n-- right\n"; String *own = [Places before:mark in:body]; MutableString *with = [MutableString string];
         for (UInteger k = 0; k < names.count; k++) { if ([own containsString:[@"[" stringByAppendingString:[names[k] stringByAppendingString:@" "]]] || [own containsString:[names[k] stringByAppendingString:@" *"]]) { [with appendString:types[k]]; } }
-        String *program = [String stringWithFormat:@"%@%@%@%@\n%@", begins, [with copy], start, own, ends]; String *right = [Places after:@"\n-- right\n" in:body];
+        String *program = [String stringWithFormat:@"%@%@%@%@\n%@", begins, [with copy], start, own, ends]; String *right = [Places after:mark in:body];
         while ([right hasSuffix:@"\n\n"]) { right = [right substringToIndex:right.length - 1]; }
         String *v = [Places verdict:program right:right wyvec:given[1] folder:folder]; all += 1;
-        BOOL isWrong = [v hasPrefix:@"WRONG"] || ([name hasPrefix:@"the plain use"] && ![v isEqualToString:@"right"]); if (isWrong) { wrong += 1; }
-        Log(@"%@ | %@", name, v);
+        BOOL isWrong = [v hasPrefix:@"WRONG"] || ![v hasPrefix:only]; if (isWrong) { wrong += 1; }
+        Log(@"%@ | %@%@", name, v, isWrong && only.length > 0 ? [String stringWithFormat:@" (WRONG: it has to be %@)", only] : @"");
     }
     [Shell remove:folder]; Log(@"%d programs, %d wrong", all, wrong);
     return all == 0 || wrong > 0 ? 1 : 0;
