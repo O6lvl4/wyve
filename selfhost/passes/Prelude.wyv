@@ -11,6 +11,7 @@
 #import "../Formats.wyv"
 #import "Unblock.wyv"
 #import "../Told.wyv"
+#import "../Storage.wyv"
 
 @interface Prelude : Object
 @property (strong) Flat *program;
@@ -76,12 +77,16 @@
 - (void)gather
 {
     Flat *p = self.program; self.uses = [MutableArray array]; MutableSet<String *> *seen = [MutableSet set];
-    for (Named *n in p.implementations) {
-        for (Method *m in n.methods) {
-            String *own = [p looksAt:n.name sig:m.sig] ? [self usedBy:m] : @"";
-            for (String *x in [[p note:@"uses of the library" of:n.name sig:m.sig is:own] componentsSeparatedByString:@"\n"]) { if (x.length > 0 && ![seen containsObject:x]) { [seen addObject:x]; [self.uses addObject:x]; } }
-        }
+    ToldAdded *all = [p.told nextAdded]; MutableArray<String *> *given = [MutableArray array];
+    if (p.told.isRead) {
+        // some of them are not made this time, as those who ask for them did not change
+        MutableDictionary<String *, Method *> *new = [MutableDictionary dictionary]; for (Named *n in p.implementations) { for (Method *m in n.methods) { String *key = [Target of:n.name sig:m.sig].key; if ([p.told asks:key]) { new[key] = m; } } }
+        for (Four x in all.all) { Method *m = new[x.a]; if (m) { [given addObject:[self usedBy:m]]; [new removeObjectForKey:x.a]; } else { [given addObject:x.b]; } }
+        if (new.count > 0) { [p.told differs:@"a method that was not there uses the library"]; }
+    } else {
+        for (Named *n in p.implementations) { for (Method *m in n.methods) { String *own = [self usedBy:m]; [all.all addObject:(Four){.a = [Target of:n.name sig:m.sig].key, .b = own, .c = @"", .d = @""}]; [given addObject:own]; } }
     }
+    for (String *own in given) { for (String *x in [own componentsSeparatedByString:@"\n"]) { if (x.length > 0 && ![seen containsObject:x]) { [seen addObject:x]; [self.uses addObject:x]; } } }
 }
 - (BOOL)uses:(String *)what { for (String *x in self.uses) { if ([x isEqualToString:what]) { return YES; } } return NO; }
 /// Is there a `%g`, or a `%@` in so many places?

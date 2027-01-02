@@ -164,6 +164,7 @@
 + (BOOL)declareOn:(Flat *)p { return [Chain row:@[@"kept_blocks", @"answered", @"conform"] on:p]; }
 + (void)allPassesOn:(Flat *)p
 {
+    if (p.told) { [Again start:p]; }
     [Chain apart:p];
     if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
                       @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"once", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }

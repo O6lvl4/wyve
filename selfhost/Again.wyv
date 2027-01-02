@@ -14,6 +14,8 @@
 #import "passes/Unblock.wyv"
 
 @interface Again
+/// Before the first pass
++ (void)start:(Flat *)p;
 /// A pass begins
 + (void)begin:(String *)pass on:(Flat *)p;
 + (BOOL)isKept:(Array<Stmt *> *)body;
@@ -25,6 +27,9 @@
 + (void)sorts:(Flat *)p;
 /// Puts the bodies of `new` into `old`, which is the whole program as it came out the last time. NO: that cannot be done, and `new.told.why` is why
 + (BOOL)put:(Flat *)new into:(Flat *)old told:(Told *)was changed:(Array<String *> *)changed;
+/// What passes made for this method: which of `made` it calls, as `Wyve$Find int:contains:`, and where it is not plain whose it is, `.int:contains:`
++ (void)calls:(Array<Stmt *> *)body of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out;
++ (void)called:(Expr *)e of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out;
 /// All that is said of a method but its body
 + (String *)outside:(Method *)m;
 @end
@@ -33,6 +38,22 @@
 {
     for (Stmt *s in body) { if (s.kind == KeptStmt || [Again isKept:s.body] || [Again isKept:s.other]) { return YES; } }
     return NO;
+}
++ (void)start:(Flat *)p
+{
+    if (p.told.isRead) { return; }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [p.told.own addObject:[Target of:n.name sig:m.sig].key]; } }
+}
++ (void)called:(Expr *)e of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out
+{
+    String *x = @""; if (e.kind == CallExpr) { x = [String stringWithFormat:@"%@ %@", e.name, e.selector]; }
+    if (x.length > 0 && [made containsObject:x]) { [out addObject:x]; }
+    else if (e.kind == CallExpr || e.kind == SendExpr) { x = [@"." stringByAppendingString:e.selector]; if ([made containsObject:x]) { [out addObject:x]; } }
+    for (Expr *a in e.parts) { [Again called:a of:made into:out]; }
+}
++ (void)calls:(Array<Stmt *> *)body of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out
+{
+    for (Stmt *s in body) { for (Expr *e in s.exprs) { [Again called:e of:made into:out]; } [Again calls:s.body of:made into:out]; [Again calls:s.other of:made into:out]; }
 }
 + (void)begin:(String *)pass on:(Flat *)p
 {
@@ -76,13 +97,20 @@
     if (t.isOther) { return NO; }
     if (![t saysAs:was]) { return NO; }
     MutableDictionary<String *, Method *> *all = [MutableDictionary dictionary]; MutableSet<String *> *done = [MutableSet set];
+    MutableSet<String *> *made = [MutableSet set]; UInteger at = 0;
+    // what joins at the end has been compared as a whole
+    for (Named *n in old.implementations) { at += 1; if (at > old.mine) { break; } for (Method *m in n.methods) { if (![was.own containsObject:[Target of:n.name sig:m.sig].key]) { [made addObject:[String stringWithFormat:@"%@ %@", n.name, m.sig.selector]]; [made addObject:[@"." stringByAppendingString:m.sig.selector]]; } } }
     for (Named *n in old.implementations) { for (Method *m in n.methods) { String *key = [Target of:n.name sig:m.sig].key; if (all[key]) { [t differs:[@"two methods called " stringByAppendingString:key]]; return NO; } all[key] = m; } }
     for (Named *n in new.implementations) {
         for (Method *m in n.methods) {
             if ([Again isKept:m.body]) { continue; }
             String *key = [Target of:n.name sig:m.sig].key; Method *then = all[key]; if (!then) { [t differs:[@"there is a new " stringByAppendingString:key]]; return NO; }
             if (![[Again outside:m] isEqualToString:[Again outside:then]]) { [t differs:[@"what is declared of " stringByAppendingString:key]]; return NO; }
+            MutableSet<String *> *now = [MutableSet set]; MutableSet<String *> *before = [MutableSet set]; [Again calls:m.body of:made into:now]; [Again calls:then.body of:made into:before];
+            BOOL isSame = now.count == before.count; for (String *x in now.allObjects) { if (![before containsObject:x]) { isSame = NO; } }
+            if (!isSame) { [t differs:[@"what passes made for " stringByAppendingString:key]]; return NO; }
             [done addObject:key]; then.body = m.body;
+
         }
     }
     for (String *k in changed) { if (all[k] && ![done containsObject:k]) { [t differs:[@"nothing came out of " stringByAppendingString:k]]; return NO; } }

@@ -115,6 +115,8 @@
 @property (strong) MutableSet<String *> *facts;
 /// The same for what is a name, and not only so or not
 @property (strong) MutableDictionary<String *, String *> *words;
+/// The methods that the program has of its own, before any pass
+@property (strong) MutableSet<String *> *own;
 /// How many passes have begun. The same pass can be run more than once
 @property UInteger pass;
 @property UInteger at;
@@ -153,7 +155,7 @@
 @end
 @implementation Told
 - (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableSet set]; self.looked = [MutableSet set]; self.why = @"";
-    self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
+    self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.own = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
 }
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
 - (void)method:(String *)key was:(BOOL)was is:(BOOL)is in:(String *)what { if (was != is && !self.isOther) { self.isOther = YES; self.why = [String stringWithFormat:@"%@ of %@", what, key]; } }
@@ -205,5 +207,5 @@
     }
     return YES;
 }
-- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.words = self.words; return t; }
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.own = self.own; t.words = self.words; return t; }
 @end

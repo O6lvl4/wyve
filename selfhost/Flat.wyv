@@ -174,8 +174,6 @@
 /// and what was written down does
 - (BOOL)fact:(String *)what of:(String *)name sig:(Sig *)s is:(BOOL)x;
 - (String *)word:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x;
-/// The same where it may be another one than it was, and who asks sees to that
-- (String *)note:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x;
 - (Named *)structNamed:(String *)name;
 - (String *)partOf:(String *)type field:(String *)field;
 @end
@@ -220,13 +218,6 @@
     if (!t.isRead) { if (x) { [t.facts addObject:mark]; } return x; }
     BOOL was = [t.facts containsObject:mark]; if ([self looksAt:name sig:s]) { [t method:[String stringWithFormat:@"%@ %@", name, s.selector] was:was is:x in:what]; return x; }
     return was;
-}
-- (String *)note:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x
-{
-    Told *t = self.told; if (!t) { return x; }
-    String *mark = [t mark:what of:name sig:s]; if (!t.isRead) { t.words[mark] = x; return x; }
-    if ([self looksAt:name sig:s]) { return x; }
-    return [t.words.allKeys containsObject:mark] ? t.words[mark] : @"";
 }
 - (String *)word:(String *)what of:(String *)name sig:(Sig *)s is:(String *)x
 {
