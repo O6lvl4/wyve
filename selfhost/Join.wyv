@@ -170,6 +170,8 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
 - (void)lists:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 - (void)objects:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 - (BOOL)namesUTF8;
+/// Is that the message in `[s utf8]`?
++ (BOOL)asks:(Array<Token> *)ts at:(UInteger)i;
 /// Is that `prefix:`, `suffix:`, `dropFirst:` or `dropLast:`?
 - (BOOL)cuts:(Array<Token> *)ts at:(UInteger)i;
 /// The `]` of the message that `i` is in
@@ -365,9 +367,13 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
 - (BOOL)namesUTF8
 {
     for (Source *f in self.files.files) {
-        for (UInteger i = 1; i < f.tokens.count; i++) { if ([f.tokens[i] isWord:@"utf8"] && ![f.tokens[i - 1] isSymbol:@"."]) { return YES; } }
+        for (UInteger i = 1; i < f.tokens.count; i++) { if ([f.tokens[i] isWord:@"utf8"] && ![f.tokens[i - 1] isSymbol:@"."] && ![Joiner asks:f.tokens at:i]) { return YES; } }
     }
     return NO;
+}
++ (BOOL)asks:(Array<Token> *)ts at:(UInteger)i
+{
+    return i > 0 && [ts[i] isWord:@"utf8"] && [Scan is:@"]" in:ts at:i + 1] && (ts[i - 1].kind == WordToken || [ts[i - 1] isSymbol:@"]"]);
 }
 - (BOOL)cuts:(Array<Token> *)ts at:(UInteger)i
 {
@@ -393,10 +399,18 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
     return ts.count;
 }
 /// The bytes of a string, which are what the string is made of: `s.utf8[i]` is `s[i]`, `s.utf8.count` is `s.length`, and `for (Byte b in s.utf8)` goes through `s`.
-- (void)utf8:(Array<Token> *)ts into:(MutableArray<Token> *)out
+- (void)utf8:(Array<Token> *)all into:(MutableArray<Token> *)out
 {
-    BOOL has = NO; for (UInteger i = 1; i < ts.count; i++) { if ([ts[i] isWord:@"utf8"] && [ts[i - 1] isSymbol:@"."]) { has = YES; break; } }
-    if (!has || [self namesUTF8]) { [out addObjectsFromArray:ts]; return; }
+    BOOL has = NO; for (UInteger i = 1; i < all.count; i++) { if ([all[i] isWord:@"utf8"] && ([all[i - 1] isSymbol:@"."] || [Joiner asks:all at:i])) { has = YES; break; } }
+    if (!has || [self namesUTF8]) { [out addObjectsFromArray:all]; return; }
+    // `[s utf8]` is `s.utf8`
+    MutableArray<Token> *ts = [MutableArray array]; UInteger k = 0;
+    while (k < all.count) {
+        if (![Joiner asks:all at:k]) { [ts addObject:all[k]]; k += 1; continue; }
+        // the `[` of this message: with its `]` it is the last one that closes
+        [ts addObject:all[k + 1]]; UInteger from = [Joiner opening:ts]; [ts removeLastObject]; [ts removeObjectAtIndex:from];
+        [ts addObject:[Scan symbol:@"." line:all[k].line]]; [ts addObject:all[k]]; k += 2;
+    }
     // where the `]` of each `[s.utf8 prefix:n]` is
     MutableArray<UInteger> *ends = [MutableArray array]; UInteger i = 0;
     while (i < ts.count) {
@@ -410,6 +424,9 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
                 [out insertObject:[Scan symbol:@"[" line:t.line] atIndex:[Joiner opening:out]];
                 [out addObject:[Scan word:isString ? @"Wyve$string" : @"length" line:t.line]]; [out addObject:[Scan symbol:@"]" line:t.line]]; i += 2; continue;
             }
+            BOOL asksString = [Scan isWord:@"string" in:ts at:i]; BOOL asksCount = [Scan isWord:@"count" in:ts at:i] || [Scan isWord:@"length" in:ts at:i];
+            // `[[…] string]` is the same as `[…].string`
+            if ((asksString || asksCount) && [Scan is:@"]" in:ts at:i + 1]) { [out addObject:[Scan word:asksString ? @"Wyve$string" : @"length" line:t.line]]; i += 1; continue; }
             self.isMissing = YES;
             [self wrong:@"a part of `s.utf8` but for `[s.utf8 prefix:n].string` and `.count`: this" line:t.line note:@""]; return;
         }

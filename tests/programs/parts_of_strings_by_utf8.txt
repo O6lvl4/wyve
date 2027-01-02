@@ -81,6 +81,33 @@ int main(void)
 -- gives
 wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
 wyvec: the program was stopped by one of its run-time checks
+== run 0 a.wyv
+// with brackets in place of dots
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+@interface T : Struct
++ (int)sum:(Array<Byte> *)xs;
+@end
+@implementation T
++ (int)sum:(Array<Byte> *)xs { int t = 0; for (Byte b in xs) { t += b; } return t; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; O *o = [O new]; o.name = s; int t = 0;
+    Log(@"%@ %zu %@", [[s.utf8 prefix:3] string], [[s.utf8 prefix:2] count], [[[[s utf8] dropFirst:1] prefix:2] string]);
+    Log(@"%d %zu %zu %@", (int)[s utf8][1], [[s utf8] count], [[o twice] utf8].count, [[[o.name utf8] prefix:1] string]);
+    for (Byte b in [s utf8]) { t += b; } Log(@"%d %d", t, [T sum:[s utf8]]);
+    return 0;
+}
+-- gives
+hé 2 é
+195 4 8 h
+501 501
 == build 0 a.wyv
 @interface C : Struct
 + (UInteger)words:(String *)s;
