@@ -1,0 +1,212 @@
+# arrays and dictionaries of objects go into a task, and come out of it
+== run 0 a.wyv
+@interface O : Object
+@property int k;
+@property (copy) String *s;
+@end
+@implementation O
+@end
+@interface T : Object
++ (Array<O *> *)make:(int)n async;
++ (int)sum:(Array<O *> *)all async;
+@end
+@implementation T
++ (Array<O *> *)make:(int)n async
+{
+    MutableArray<O *> *a = [MutableArray array]; for (int i = 0; i < n; i++) { O *o = [O new]; o.k = i; o.s = [String stringWithFormat:@"o%d", i]; [a addObject:o]; }
+    await [Async sleepForTimeInterval:0.0]; return [a copy];
+}
++ (int)sum:(Array<O *> *)all async { await [Async sleepForTimeInterval:0.0]; int s = 0; for (O *o in all) { s += o.k; o.k += 10; } return s; }
+@end
+int main(void)
+{
+    for (int r = 0; r < 2; r++) {
+        Array<O *> *b = await [T make:4]; for (O *o in b) { Log(@"%d %@", o.k, o.s); }
+        Log(@"%d", await [T sum:b]); Log(@"%d", b[3].k);
+    }
+    return 0;
+}
+-- gives
+0 o0
+1 o1
+2 o2
+3 o3
+6
+13
+0 o0
+1 o1
+2 o2
+3 o3
+6
+13
+== run 0 b.wyv
+@interface O : Object
+@property int k;
+@property (copy) String *s;
+@end
+@implementation O
++ (O *)k:(int)k { O *o = [O new]; o.k = k; o.s = [String stringWithFormat:@"o%d", k]; return o; }
+@end
+@interface T : Object
++ (Array<O *> *)upTo:(int)n async;
++ (Array<O *> *)late:(Array<O *> *)all async;
++ (int)over:(int)n async;
+@end
+@implementation T
++ (Array<O *> *)upTo:(int)n async
+{
+    MutableArray<O *> *m = [MutableArray array]; if (n == 0) { return m; }
+    Array<O *> *b = await [T upTo:n - 1]; for (O *o in b) { [m addObject:o]; } [m addObject:[O k:n]]; return m;
+}
++ (Array<O *> *)late:(Array<O *> *)all async
+{
+    MutableArray<O *> *m = [all mutableCopy]; await [Async sleepForTimeInterval:0.001]; [m removeLastObject]; return m;
+}
++ (int)over:(int)n async { int s = 0; for (int i = 0; i < n; i++) { @autoreleasepool { O *o = [O k:i]; s += o.k; await [Async sleepForTimeInterval:0.0]; } } return s; }
+@end
+int main(void)
+{
+    UInt64 sum = 0;
+    for (int r = 0; r < 20; r++) {
+        @autoreleasepool {
+            auto a = [T upTo:8]; auto b = [T upTo:9]; auto o = [T over:5];
+            Array<O *> *x = await a; auto c = [T late:x]; Array<O *> *y = await b; auto gone = [T late:y];
+            int z = await o; Array<O *> *w = await c;
+            for (O *q in w) { sum += (UInt64)q.k + q.s.length; } for (O *q in y) { sum += (UInt64)q.k; } sum += (UInt64)z; if (sum == 1) { await gone; }
+        }
+    }
+    Log(@"%llu", sum); return 0;
+}
+-- gives
+1940
+== run 0 t1.wyv
+@interface O : Object
+@property int k;
+@end
+@implementation O
++ (O *)k:(int)k { O *o = [O new]; o.k = k; return o; }
+@end
+@protocol Q
+- (int)q;
+@end
+@interface T : Object
++ (MutableArray<O *> *)f:(int)n async;
+@end
+@implementation T
++ (MutableArray<O *> *)f:(int)n async
+{
+    MutableArray<O *> *a = [MutableArray array]; [a addObject:[O k:n]]; return a;
+}
+@end
+int main(void)
+{
+    MutableArray<O *> *a = await [T f:3]; [a addObject:[O k:4]]; Log(@"%d %zu", a[0].k, a.count);
+    return 0;
+}
+-- gives
+3 2
+== run 0 t2.wyv
+@interface O : Object
+@property int k;
+@end
+@implementation O
++ (O *)k:(int)k { O *o = [O new]; o.k = k; return o; }
+@end
+@protocol Q
+- (int)q;
+@end
+@interface T : Object
++ (void)f:(MutableArray<O *> *)a async;
+@end
+@implementation T
++ (void)f:(MutableArray<O *> *)a async
+{
+    await [Async sleepForTimeInterval:0.0]; [a addObject:[O k:7]];
+}
+@end
+int main(void)
+{
+    MutableArray<O *> *a = [MutableArray array]; await [T f:a]; Log(@"%d", a[0].k);
+    return 0;
+}
+-- gives
+7
+== run 0 t3.wyv
+@interface O : Object
+@property int k;
+@end
+@implementation O
++ (O *)k:(int)k { O *o = [O new]; o.k = k; return o; }
+@end
+@protocol Q
+- (int)q;
+@end
+@interface T : Object
++ (Dictionary<String *, O *> *)f:(int)n async;
+@end
+@implementation T
++ (Dictionary<String *, O *> *)f:(int)n async
+{
+    MutableDictionary<String *, O *> *d = [MutableDictionary dictionary]; d[@"x"] = [O k:n]; return d;
+}
+@end
+int main(void)
+{
+    Dictionary<String *, O *> *d = await [T f:5]; Log(@"%d", d[@"x"].k);
+    return 0;
+}
+-- gives
+5
+== run 0 t4.wyv
+@interface O : Object
+@property int k;
+@end
+@implementation O
++ (O *)k:(int)k { O *o = [O new]; o.k = k; return o; }
+@end
+@protocol Q
+- (int)q;
+@end
+@interface T : Object
++ (int)f:(Dictionary<String *, O *> *)d async;
+@end
+@implementation T
++ (int)f:(Dictionary<String *, O *> *)d async
+{
+    await [Async sleepForTimeInterval:0.0]; return d[@"x"].k;
+}
+@end
+int main(void)
+{
+    MutableDictionary<String *, O *> *d = [MutableDictionary dictionary]; d[@"x"] = [O k:6]; Log(@"%d", await [T f:d]);
+    return 0;
+}
+-- gives
+6
+== check 3 t.wyv
+@interface O : Object
+@property int k;
+@end
+@implementation O
++ (O *)k:(int)k { O *o = [O new]; o.k = k; return o; }
+@end
+@protocol Q
+- (int)q;
+@end
+@interface T : Object
++ (int)f:(Array<id<Q>> *)a async;
+@end
+@implementation T
++ (int)f:(Array<id<Q>> *)a async
+{
+    return 1;
+}
+@end
+int main(void)
+{
+    
+    return 0;
+}
+-- gives
+unsupported: passing `a` to an `async` method, other than a number, a string, an object, `Data`, an array or a dictionary of objects, an array of numbers, strings or structs of these, or a struct of numbers,
+  --> @/t.wyv:11
