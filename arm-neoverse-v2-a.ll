@@ -1512,7 +1512,7 @@ define weak_odr hidden double @WyveA$Math_pow_to_(double %x, double %y) nounwind
 .L3:
   %.r3.0 = load double, ptr %.s.double.x
   %.r3.1 = load double, ptr %.s.double.y
-  %.v3 = call double @WyveA$Math_powNear_to_(double %.r3.0, double %.r3.1)
+  %.v3 = call double @WyveA$Math_plainPow_to_less_(double %.r3.0, double %.r3.1, double 0x0000000000000000)
   store double %.v3, ptr %.s.double..c0
   br label %.L7
 .L7:
@@ -1523,378 +1523,8 @@ define weak_odr hidden double @WyveA$Math_pow_to_(double %x, double %y) nounwind
   unreachable
 }
 
-; function WyveA$Math [powNear:to:]
-define weak_odr hidden double @WyveA$Math_powNear_to_(double %x, double %y) nounwind "probe-stack"="inline-asm" inlinehint "target-features"="-fuse-literals" {
-.entry:
-  %.s.double.x = alloca double
-  %.s.double.y = alloca double
-  %.s.long.b = alloca i64
-  %.s.i64.j = alloca i64
-  %.s.double.k = alloca double
-  %.s.double.m = alloca double
-  %.s.double..c0 = alloca double
-  %.s.double.r = alloca double
-  %.s.double.t = alloca double
-  %.s.double.h = alloca double
-  %.s.double.l = alloca double
-  %.s.double.o = alloca double
-  %.s.double.s = alloca double
-  %.s.double.g = alloca double
-  %.s.double.p = alloca double
-  %.s.double.e = alloca double
-  %.s.double.el = alloca double
-  %.s.i1..c0 = alloca i1
-  %.s.double.q = alloca double
-  %.s.double.n = alloca double
-  %.s.i64.b2 = alloca i64
-  %.s.i64.i = alloca i64
-  %.s.double.d = alloca double
-  %.s.double.w = alloca double
-  %.s.i64..c0 = alloca i64
-  %.s.double.v = alloca double
-  store double %x, ptr %.s.double.x
-  store double %y, ptr %.s.double.y
-  store i64 0, ptr %.s.long.b
-  store i64 0, ptr %.s.i64.j
-  store double 0.0, ptr %.s.double.k
-  store double 0.0, ptr %.s.double.m
-  store double 0.0, ptr %.s.double..c0
-  store double 0.0, ptr %.s.double.r
-  store double 0.0, ptr %.s.double.t
-  store double 0.0, ptr %.s.double.h
-  store double 0.0, ptr %.s.double.l
-  store double 0.0, ptr %.s.double.o
-  store double 0.0, ptr %.s.double.s
-  store double 0.0, ptr %.s.double.g
-  store double 0.0, ptr %.s.double.p
-  store double 0.0, ptr %.s.double.e
-  store double 0.0, ptr %.s.double.el
-  store i1 false, ptr %.s.i1..c0
-  store double 0.0, ptr %.s.double.q
-  store double 0.0, ptr %.s.double.n
-  store i64 0, ptr %.s.i64.b2
-  store i64 0, ptr %.s.i64.i
-  store double 0.0, ptr %.s.double.d
-  store double 0.0, ptr %.s.double.w
-  store i64 0, ptr %.s.i64..c0
-  store double 0.0, ptr %.s.double.v
-  br label %.L0
-.L1:
-  br label %.trap
-.L0:
-  %.r0.0 = load double, ptr %.s.double.x
-  %.b0.1 = bitcast double %.r0.0 to i64
-  %.s0.1 = add i64 %.b0.1, 0
-  %.r0.1 = add i64 %.s0.1, 0
-  %.r0.2 = and i64 %.r0.1, 9223372036854775807
-  %.o0.3 = icmp slt i64 %.r0.2, 0
-  br i1 %.o0.3, label %.trap, label %.go0.3
-.go0.3:
-  %.r0.3 = add i64 %.r0.2, 0
-  %.w0.4 = call {i64, i1} @llvm.ssub.with.overflow.i64(i64 %.r0.3, i64 4604531861337669632)
-  %.o0.4 = extractvalue {i64, i1} %.w0.4, 1
-  br i1 %.o0.4, label %.trap, label %.go0.4
-.go0.4:
-  %.r0.4 = extractvalue {i64, i1} %.w0.4, 0
-  store i64 %.r0.4, ptr %.s.long.b
-  br label %.L2
-.L2:
-  %.r2.0 = load i64, ptr %.s.long.b
-  %.r2.1 = ashr i64 %.r2.0, 45
-  %.r2.2 = and i64 %.r2.1, 127
-  %.o2.3 = icmp slt i64 %.r2.2, 0
-  br i1 %.o2.3, label %.trap, label %.go2.3
-.go2.3:
-  %.r2.3 = add i64 %.r2.2, 0
-  store i64 %.r2.3, ptr %.s.i64.j
-  br label %.L3
-.L3:
-  %.r3.0 = load i64, ptr %.s.long.b
-  %.r3.1 = ashr i64 %.r3.0, 52
-  %.r3.2 = sitofp i64 %.r3.1 to double
-  store double %.r3.2, ptr %.s.double.k
-  br label %.L4
-.L4:
-  %.r4.0 = load i64, ptr %.s.long.b
-  %.r4.1 = and i64 %.r4.0, 4503599627370495
-  %.o4.2 = icmp slt i64 %.r4.1, 0
-  br i1 %.o4.2, label %.trap, label %.go4.2
-.go4.2:
-  %.r4.2 = add i64 %.r4.1, 0
-  %.w4.3 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r4.2, i64 4604531861337669632)
-  %.o4.3 = extractvalue {i64, i1} %.w4.3, 1
-  br i1 %.o4.3, label %.trap, label %.go4.3
-.go4.3:
-  %.r4.3 = extractvalue {i64, i1} %.w4.3, 0
-  %.r4.4 = bitcast i64 %.r4.3 to double
-  store double %.r4.4, ptr %.s.double.m
-  br label %.L5
-.L5:
-  %.r5.0 = load i64, ptr %.s.i64.j
-  %.v5 = call double @WyveA$Math_tableNear_(i64 %.r5.0)
-  store double %.v5, ptr %.s.double..c0
-  br label %.L6
-.L6:
-  %.r6.0 = load double, ptr %.s.double.m
-  %.r6.1 = load double, ptr %.s.double..c0
-  %.r6.2 = fneg double 0x3FF0000000000000
-  %.r6.3 = call double @llvm.fma.f64(double %.r6.0, double %.r6.1, double %.r6.2)
-  store double %.r6.3, ptr %.s.double.r
-  br label %.L7
-.L7:
-  %.r7.0 = load i64, ptr %.s.i64.j
-  %.w7.1 = call {i64, i1} @llvm.umul.with.overflow.i64(i64 %.r7.0, i64 2)
-  %.o7.1 = extractvalue {i64, i1} %.w7.1, 1
-  br i1 %.o7.1, label %.trap, label %.go7.1
-.go7.1:
-  %.r7.1 = extractvalue {i64, i1} %.w7.1, 0
-  %.v7 = call double @WyveA$Math_tableNearLogs_(i64 %.r7.1)
-  store double %.v7, ptr %.s.double..c0
-  br label %.L8
-.L8:
-  %.r8.0 = load double, ptr %.s.double.k
-  %.r8.1 = load double, ptr %.s.double..c0
-  %.r8.2 = call double @llvm.fma.f64(double %.r8.0, double 0x3FE62E42FEFA3800, double %.r8.1)
-  store double %.r8.2, ptr %.s.double.t
-  br label %.L9
-.L9:
-  %.r9.0 = load double, ptr %.s.double.t
-  %.r9.1 = load double, ptr %.s.double.r
-  %.r9.2 = fadd double %.r9.0, %.r9.1
-  store double %.r9.2, ptr %.s.double.h
-  br label %.L10
-.L10:
-  %.r10.0 = load i64, ptr %.s.i64.j
-  %.w10.1 = call {i64, i1} @llvm.umul.with.overflow.i64(i64 %.r10.0, i64 2)
-  %.o10.1 = extractvalue {i64, i1} %.w10.1, 1
-  br i1 %.o10.1, label %.trap, label %.go10.1
-.go10.1:
-  %.r10.1 = extractvalue {i64, i1} %.w10.1, 0
-  %.w10.2 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %.r10.1, i64 1)
-  %.o10.2 = extractvalue {i64, i1} %.w10.2, 1
-  br i1 %.o10.2, label %.trap, label %.go10.2
-.go10.2:
-  %.r10.2 = extractvalue {i64, i1} %.w10.2, 0
-  %.v10 = call double @WyveA$Math_tableNearLogs_(i64 %.r10.2)
-  store double %.v10, ptr %.s.double..c0
-  br label %.L11
-.L11:
-  %.r11.0 = load double, ptr %.s.double.k
-  %.r11.1 = load double, ptr %.s.double..c0
-  %.r11.2 = call double @llvm.fma.f64(double %.r11.0, double 0x3D2EF35793C76730, double %.r11.1)
-  %.r11.3 = load double, ptr %.s.double.t
-  %.r11.4 = load double, ptr %.s.double.h
-  %.r11.5 = fsub double %.r11.3, %.r11.4
-  %.r11.6 = load double, ptr %.s.double.r
-  %.r11.7 = fadd double %.r11.5, %.r11.6
-  %.r11.8 = fadd double %.r11.2, %.r11.7
-  store double %.r11.8, ptr %.s.double.l
-  br label %.L12
-.L12:
-  %.r12.0 = fneg double 0x3FE0000000000000
-  %.r12.1 = load double, ptr %.s.double.r
-  %.r12.2 = fmul double %.r12.0, %.r12.1
-  store double %.r12.2, ptr %.s.double.o
-  br label %.L13
-.L13:
-  %.r13.0 = load double, ptr %.s.double.r
-  %.r13.1 = load double, ptr %.s.double.o
-  %.r13.2 = fmul double %.r13.0, %.r13.1
-  store double %.r13.2, ptr %.s.double.s
-  br label %.L14
-.L14:
-  %.r14.0 = load double, ptr %.s.double.h
-  %.r14.1 = load double, ptr %.s.double.s
-  %.r14.2 = fadd double %.r14.0, %.r14.1
-  store double %.r14.2, ptr %.s.double.g
-  br label %.L15
-.L15:
-  %.r15.0 = load double, ptr %.s.double.s
-  %.r15.1 = load double, ptr %.s.double.s
-  %.r15.2 = load double, ptr %.s.double.r
-  %.r15.3 = fneg double 0x3FF2495E24C57E55
-  %.r15.4 = call double @llvm.fma.f64(double %.r15.2, double 0x3FEFFDDE81FDBDA9, double %.r15.3)
-  %.r15.5 = load double, ptr %.s.double.r
-  %.r15.6 = fneg double 0x3FE55555589F5E1C
-  %.r15.7 = call double @llvm.fma.f64(double %.r15.5, double %.r15.6, double 0x3FE9999999537365)
-  %.r15.8 = call double @llvm.fma.f64(double %.r15.1, double %.r15.4, double %.r15.7)
-  %.r15.9 = load double, ptr %.s.double.r
-  %.r15.10 = fneg double 0x3FE5555555555561
-  %.r15.11 = call double @llvm.fma.f64(double %.r15.9, double 0x3FDFFFFFFFFFFDD1, double %.r15.10)
-  %.r15.12 = call double @llvm.fma.f64(double %.r15.0, double %.r15.8, double %.r15.11)
-  store double %.r15.12, ptr %.s.double.p
-  br label %.L16
-.L16:
-  %.r16.0 = load double, ptr %.s.double.l
-  %.r16.1 = load double, ptr %.s.double.s
-  %.r16.2 = load double, ptr %.s.double.r
-  %.r16.3 = fmul double %.r16.1, %.r16.2
-  %.r16.4 = load double, ptr %.s.double.p
-  %.r16.5 = load double, ptr %.s.double.o
-  %.r16.6 = load double, ptr %.s.double.r
-  %.r16.7 = load double, ptr %.s.double.s
-  %.r16.8 = fneg double %.r16.7
-  %.r16.9 = call double @llvm.fma.f64(double %.r16.5, double %.r16.6, double %.r16.8)
-  %.r16.10 = load double, ptr %.s.double.h
-  %.r16.11 = load double, ptr %.s.double.g
-  %.r16.12 = fsub double %.r16.10, %.r16.11
-  %.r16.13 = load double, ptr %.s.double.s
-  %.r16.14 = fadd double %.r16.12, %.r16.13
-  %.r16.15 = fadd double %.r16.9, %.r16.14
-  %.r16.16 = call double @llvm.fma.f64(double %.r16.3, double %.r16.4, double %.r16.15)
-  %.r16.17 = fadd double %.r16.0, %.r16.16
-  store double %.r16.17, ptr %.s.double.l
-  br label %.L17
-.L17:
-  %.r17.0 = load double, ptr %.s.double.g
-  %.r17.1 = load double, ptr %.s.double.l
-  %.r17.2 = fadd double %.r17.0, %.r17.1
-  store double %.r17.2, ptr %.s.double.h
-  br label %.L18
-.L18:
-  %.r18.0 = load double, ptr %.s.double.g
-  %.r18.1 = load double, ptr %.s.double.h
-  %.r18.2 = fsub double %.r18.0, %.r18.1
-  %.r18.3 = load double, ptr %.s.double.l
-  %.r18.4 = fadd double %.r18.2, %.r18.3
-  store double %.r18.4, ptr %.s.double.l
-  br label %.L19
-.L19:
-  %.r19.0 = load double, ptr %.s.double.y
-  %.r19.1 = load double, ptr %.s.double.h
-  %.r19.2 = fmul double %.r19.0, %.r19.1
-  store double %.r19.2, ptr %.s.double.e
-  br label %.L20
-.L20:
-  %.r20.0 = load double, ptr %.s.double.y
-  %.r20.1 = load double, ptr %.s.double.l
-  %.r20.2 = load double, ptr %.s.double.y
-  %.r20.3 = load double, ptr %.s.double.h
-  %.r20.4 = load double, ptr %.s.double.e
-  %.r20.5 = fneg double %.r20.4
-  %.r20.6 = call double @llvm.fma.f64(double %.r20.2, double %.r20.3, double %.r20.5)
-  %.r20.7 = call double @llvm.fma.f64(double %.r20.0, double %.r20.1, double %.r20.6)
-  store double %.r20.7, ptr %.s.double.el
-  br label %.L21
-.L21:
-  %.r21.0 = load double, ptr %.s.double.e
-  %.r21.1 = call double @llvm.fabs.f64(double %.r21.0)
-  %.r21.2 = fcmp olt double %.r21.1, 0x4085900000000000
-  store i1 %.r21.2, ptr %.s.i1..c0
-  br label %.L22
-.L22:
-  %.r22.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r22.0, label %.L24, label %.L25, !unpredictable !{}
-.L24:
-  %.r24.0 = icmp ne i64 0, 0
-  store i1 %.r24.0, ptr %.s.i1..c0
-  br label %.L23
-.L25:
-  %.r25.0 = icmp eq i64 0, 0
-  store i1 %.r25.0, ptr %.s.i1..c0
-  br label %.L23
-.L23:
-  %.r23.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r23.0, label %.L27, label %.L28
-.L27:
-  %.r27.0 = load double, ptr %.s.double.x
-  %.r27.1 = load double, ptr %.s.double.y
-  %.v27 = call double @WyveA$Math_oddPow_to_(double %.r27.0, double %.r27.1)
-  store double %.v27, ptr %.s.double..c0
-  br label %.L29
-.L29:
-  %.r29.0 = load double, ptr %.s.double..c0
-  ret double %.r29.0
-.L28:
-  br label %.L26
-.L26:
-  %.r26.0 = load double, ptr %.s.double.y
-  %.r26.1 = fmul double %.r26.0, 0x40671547652B82FE
-  %.r26.2 = load double, ptr %.s.double.h
-  %.r26.3 = call double @llvm.fma.f64(double %.r26.1, double %.r26.2, double 0x433800000001FF80)
-  store double %.r26.3, ptr %.s.double.q
-  br label %.L30
-.L30:
-  %.r30.0 = load double, ptr %.s.double.q
-  %.r30.1 = fsub double %.r30.0, 0x433800000001FF80
-  store double %.r30.1, ptr %.s.double.n
-  br label %.L31
-.L31:
-  %.r31.0 = load double, ptr %.s.double.q
-  %.b31.1 = bitcast double %.r31.0 to i64
-  %.s31.1 = add i64 %.b31.1, 0
-  %.r31.1 = add i64 %.s31.1, 0
-  store i64 %.r31.1, ptr %.s.i64.b2
-  br label %.L32
-.L32:
-  %.r32.0 = load i64, ptr %.s.i64.b2
-  %.r32.1 = and i64 %.r32.0, 127
-  store i64 %.r32.1, ptr %.s.i64.i
-  br label %.L33
-.L33:
-  %.r33.0 = load double, ptr %.s.double.n
-  %.r33.1 = fneg double %.r33.0
-  %.r33.2 = load double, ptr %.s.double.n
-  %.r33.3 = fneg double %.r33.2
-  %.r33.4 = load double, ptr %.s.double.e
-  %.r33.5 = call double @llvm.fma.f64(double %.r33.3, double 0x3F762E42FEFA39EF, double %.r33.4)
-  %.r33.6 = call double @llvm.fma.f64(double %.r33.1, double 0x3C0ABC9E3B39803F, double %.r33.5)
-  %.r33.7 = load double, ptr %.s.double.el
-  %.r33.8 = fadd double %.r33.6, %.r33.7
-  store double %.r33.8, ptr %.s.double.d
-  br label %.L34
-.L34:
-  %.r34.0 = load double, ptr %.s.double.d
-  %.r34.1 = load double, ptr %.s.double.d
-  %.r34.2 = fmul double %.r34.0, %.r34.1
-  store double %.r34.2, ptr %.s.double.w
-  br label %.L35
-.L35:
-  %.r35.0 = load i64, ptr %.s.i64.i
-  %.v35 = call i64 @WyveA$Math_tablePower_(i64 %.r35.0)
-  store i64 %.v35, ptr %.s.i64..c0
-  br label %.L36
-.L36:
-  %.r36.0 = load i64, ptr %.s.i64.b2
-  %.r36.1 = lshr i64 %.r36.0, 7
-  %.r36.2 = shl i64 %.r36.1, 52
-  %.r36.3 = load i64, ptr %.s.i64..c0
-  %.r36.4 = or i64 %.r36.2, %.r36.3
-  %.r36.5 = bitcast i64 %.r36.4 to double
-  store double %.r36.5, ptr %.s.double.v
-  br label %.L37
-.L37:
-  %.r37.0 = load i64, ptr %.s.i64.i
-  %.v37 = call double @WyveA$Math_tablePowerRest_(i64 %.r37.0)
-  store double %.v37, ptr %.s.double..c0
-  br label %.L38
-.L38:
-  %.r38.0 = load double, ptr %.s.double.w
-  %.r38.1 = load double, ptr %.s.double.d
-  %.r38.2 = call double @llvm.fma.f64(double 0x3F8111115C2F8786, double %.r38.1, double 0x3FA55555ACF8DF9A)
-  %.r38.3 = load double, ptr %.s.double.w
-  %.r38.4 = load double, ptr %.s.double.d
-  %.r38.5 = call double @llvm.fma.f64(double 0x3FC5555555555494, double %.r38.4, double 0x3FDFFFFFFFFFFF57)
-  %.r38.6 = call double @llvm.fma.f64(double %.r38.2, double %.r38.3, double %.r38.5)
-  %.r38.7 = load double, ptr %.s.double..c0
-  %.r38.8 = load double, ptr %.s.double.d
-  %.r38.9 = fadd double %.r38.7, %.r38.8
-  %.r38.10 = call double @llvm.fma.f64(double %.r38.0, double %.r38.6, double %.r38.9)
-  store double %.r38.10, ptr %.s.double.p
-  br label %.L39
-.L39:
-  %.r39.0 = load double, ptr %.s.double.v
-  %.r39.1 = load double, ptr %.s.double.p
-  %.r39.2 = load double, ptr %.s.double.v
-  %.r39.3 = call double @llvm.fma.f64(double %.r39.0, double %.r39.1, double %.r39.2)
-  ret double %.r39.3
-.trap:
-  call void @llvm.trap()
-  unreachable
-}
-
-; function WyveA$Math [oddPlainPow:to:less:]
-define weak_odr hidden double @WyveA$Math_oddPlainPow_to_less_(double %x, double %y, double %few) nounwind "probe-stack"="inline-asm" noinline "target-features"="-fuse-literals" {
+; function WyveA$Math [plainPow:to:less:]
+define weak_odr hidden double @WyveA$Math_plainPow_to_less_(double %x, double %y, double %few) nounwind "probe-stack"="inline-asm" inlinehint "target-features"="-fuse-literals" {
 .entry:
   %.s.double.x = alloca double
   %.s.double.y = alloca double
@@ -1915,6 +1545,8 @@ define weak_odr hidden double @WyveA$Math_oddPlainPow_to_less_(double %x, double
   %.s.double.e = alloca double
   %.s.double.el = alloca double
   %.s.i1..c0 = alloca i1
+  %.s.i1..c0.if = alloca i1
+  %.s.double..c0b0 = alloca double
   %.s.double.q = alloca double
   %.s.double.n = alloca double
   %.s.i64.b2 = alloca i64
@@ -1942,6 +1574,8 @@ define weak_odr hidden double @WyveA$Math_oddPlainPow_to_less_(double %x, double
   store double 0.0, ptr %.s.double.e
   store double 0.0, ptr %.s.double.el
   store i1 false, ptr %.s.i1..c0
+  store i1 false, ptr %.s.i1..c0.if
+  store double 0.0, ptr %.s.double..c0b0
   store double 0.0, ptr %.s.double.q
   store double 0.0, ptr %.s.double.n
   store i64 0, ptr %.s.i64.b2
@@ -2171,95 +1805,112 @@ define weak_odr hidden double @WyveA$Math_oddPlainPow_to_less_(double %x, double
   %.r23.0 = load i1, ptr %.s.i1..c0
   br i1 %.r23.0, label %.L27, label %.L28
 .L27:
-  %.r27.0 = load double, ptr %.s.double.e
-  %.r27.1 = load double, ptr %.s.double.el
-  %.v27 = call double @WyveA$Math_oddPower_and_(double %.r27.0, double %.r27.1)
-  store double %.v27, ptr %.s.double..c0
+  %.r27.0 = load double, ptr %.s.double.h
+  %.r27.1 = fcmp oeq double %.r27.0, 0x0000000000000000
+  store i1 %.r27.1, ptr %.s.i1..c0.if
   br label %.L29
 .L29:
-  %.r29.0 = load double, ptr %.s.double..c0
-  ret double %.r29.0
+  %.r29.0 = load i1, ptr %.s.i1..c0.if
+  br i1 %.r29.0, label %.L31, label %.L32
+.L31:
+  store double 0x3FF0000000000000, ptr %.s.double..c0
+  br label %.L30
+.L32:
+  %.r32.0 = load double, ptr %.s.double.e
+  %.r32.1 = load double, ptr %.s.double.el
+  %.v32 = call double @WyveA$Math_oddPower_and_(double %.r32.0, double %.r32.1)
+  store double %.v32, ptr %.s.double..c0b0
+  br label %.L33
+.L33:
+  %.r33.0 = load double, ptr %.s.double..c0b0
+  store double %.r33.0, ptr %.s.double..c0
+  br label %.L30
+.L30:
+  %.r30.0 = load double, ptr %.s.double..c0
+  ret double %.r30.0
 .L28:
   br label %.L26
 .L26:
-  %.r26.0 = load double, ptr %.s.double.e
-  %.r26.1 = call double @llvm.fma.f64(double %.r26.0, double 0x40671547652B82FE, double 0x433800000001FF80)
-  store double %.r26.1, ptr %.s.double.q
-  br label %.L30
-.L30:
-  %.r30.0 = load double, ptr %.s.double.q
-  %.r30.1 = fsub double %.r30.0, 0x433800000001FF80
-  store double %.r30.1, ptr %.s.double.n
-  br label %.L31
-.L31:
-  %.r31.0 = load double, ptr %.s.double.q
-  %.b31.1 = bitcast double %.r31.0 to i64
-  %.s31.1 = add i64 %.b31.1, 0
-  %.r31.1 = add i64 %.s31.1, 0
-  store i64 %.r31.1, ptr %.s.i64.b2
-  br label %.L32
-.L32:
-  %.r32.0 = load i64, ptr %.s.i64.b2
-  %.r32.1 = and i64 %.r32.0, 127
-  store i64 %.r32.1, ptr %.s.i64.i
-  br label %.L33
-.L33:
-  %.r33.0 = load double, ptr %.s.double.n
-  %.r33.1 = fneg double %.r33.0
-  %.r33.2 = load double, ptr %.s.double.n
-  %.r33.3 = fneg double %.r33.2
-  %.r33.4 = load double, ptr %.s.double.e
-  %.r33.5 = call double @llvm.fma.f64(double %.r33.3, double 0x3F762E42FEFA39EF, double %.r33.4)
-  %.r33.6 = call double @llvm.fma.f64(double %.r33.1, double 0x3C0ABC9E3B39803F, double %.r33.5)
-  %.r33.7 = load double, ptr %.s.double.el
-  %.r33.8 = fadd double %.r33.6, %.r33.7
-  store double %.r33.8, ptr %.s.double.d
+  %.r26.0 = load double, ptr %.s.double.y
+  %.r26.1 = fmul double %.r26.0, 0x3FE71547652B82FE
+  %.r26.2 = load double, ptr %.s.double.h
+  %.r26.3 = call double @llvm.fma.f64(double %.r26.1, double %.r26.2, double 0x42B800000001FF80)
+  store double %.r26.3, ptr %.s.double.q
   br label %.L34
 .L34:
-  %.r34.0 = load double, ptr %.s.double.d
-  %.r34.1 = load double, ptr %.s.double.d
-  %.r34.2 = fmul double %.r34.0, %.r34.1
-  store double %.r34.2, ptr %.s.double.w
+  %.r34.0 = load double, ptr %.s.double.q
+  %.r34.1 = fsub double %.r34.0, 0x42B800000001FF80
+  store double %.r34.1, ptr %.s.double.n
   br label %.L35
 .L35:
-  %.r35.0 = load i64, ptr %.s.i64.i
-  %.v35 = call i64 @WyveA$Math_tablePower_(i64 %.r35.0)
-  store i64 %.v35, ptr %.s.i64..c0
+  %.r35.0 = load double, ptr %.s.double.q
+  %.b35.1 = bitcast double %.r35.0 to i64
+  %.s35.1 = add i64 %.b35.1, 0
+  %.r35.1 = add i64 %.s35.1, 0
+  store i64 %.r35.1, ptr %.s.i64.b2
   br label %.L36
 .L36:
   %.r36.0 = load i64, ptr %.s.i64.b2
-  %.r36.1 = lshr i64 %.r36.0, 7
-  %.r36.2 = shl i64 %.r36.1, 52
-  %.r36.3 = load i64, ptr %.s.i64..c0
-  %.r36.4 = or i64 %.r36.2, %.r36.3
-  %.r36.5 = bitcast i64 %.r36.4 to double
-  store double %.r36.5, ptr %.s.double.v
+  %.r36.1 = and i64 %.r36.0, 127
+  store i64 %.r36.1, ptr %.s.i64.i
   br label %.L37
 .L37:
-  %.r37.0 = load i64, ptr %.s.i64.i
-  %.v37 = call double @WyveA$Math_tablePowerRest_(i64 %.r37.0)
-  store double %.v37, ptr %.s.double..c0
+  %.r37.0 = load double, ptr %.s.double.n
+  %.r37.1 = fneg double %.r37.0
+  %.r37.2 = load double, ptr %.s.double.n
+  %.r37.3 = fneg double %.r37.2
+  %.r37.4 = load double, ptr %.s.double.e
+  %.r37.5 = call double @llvm.fma.f64(double %.r37.3, double 0x3FF62E42FEFA39EF, double %.r37.4)
+  %.r37.6 = call double @llvm.fma.f64(double %.r37.1, double 0x3C8ABC9E3B39803F, double %.r37.5)
+  %.r37.7 = load double, ptr %.s.double.el
+  %.r37.8 = fadd double %.r37.6, %.r37.7
+  store double %.r37.8, ptr %.s.double.d
   br label %.L38
 .L38:
-  %.r38.0 = load double, ptr %.s.double.w
+  %.r38.0 = load double, ptr %.s.double.d
   %.r38.1 = load double, ptr %.s.double.d
-  %.r38.2 = call double @llvm.fma.f64(double 0x3F8111115C2F8786, double %.r38.1, double 0x3FA55555ACF8DF9A)
-  %.r38.3 = load double, ptr %.s.double.w
-  %.r38.4 = load double, ptr %.s.double.d
-  %.r38.5 = call double @llvm.fma.f64(double 0x3FC5555555555494, double %.r38.4, double 0x3FDFFFFFFFFFFF57)
-  %.r38.6 = call double @llvm.fma.f64(double %.r38.2, double %.r38.3, double %.r38.5)
-  %.r38.7 = load double, ptr %.s.double..c0
-  %.r38.8 = load double, ptr %.s.double.d
-  %.r38.9 = fadd double %.r38.7, %.r38.8
-  %.r38.10 = call double @llvm.fma.f64(double %.r38.0, double %.r38.6, double %.r38.9)
-  store double %.r38.10, ptr %.s.double.p
+  %.r38.2 = fmul double %.r38.0, %.r38.1
+  store double %.r38.2, ptr %.s.double.w
   br label %.L39
 .L39:
-  %.r39.0 = load double, ptr %.s.double.v
-  %.r39.1 = load double, ptr %.s.double.p
-  %.r39.2 = load double, ptr %.s.double.v
-  %.r39.3 = call double @llvm.fma.f64(double %.r39.0, double %.r39.1, double %.r39.2)
-  ret double %.r39.3
+  %.r39.0 = load i64, ptr %.s.i64.i
+  %.v39 = call i64 @WyveA$Math_tablePower_(i64 %.r39.0)
+  store i64 %.v39, ptr %.s.i64..c0
+  br label %.L40
+.L40:
+  %.r40.0 = load i64, ptr %.s.i64.b2
+  %.r40.1 = lshr i64 %.r40.0, 7
+  %.r40.2 = shl i64 %.r40.1, 52
+  %.r40.3 = load i64, ptr %.s.i64..c0
+  %.r40.4 = or i64 %.r40.2, %.r40.3
+  %.r40.5 = bitcast i64 %.r40.4 to double
+  store double %.r40.5, ptr %.s.double.v
+  br label %.L41
+.L41:
+  %.r41.0 = load i64, ptr %.s.i64.i
+  %.v41 = call double @WyveA$Math_tablePowerRest_(i64 %.r41.0)
+  store double %.v41, ptr %.s.double..c0
+  br label %.L42
+.L42:
+  %.r42.0 = load double, ptr %.s.double.w
+  %.r42.1 = load double, ptr %.s.double.d
+  %.r42.2 = call double @llvm.fma.f64(double 0x3F8111115C2F8786, double %.r42.1, double 0x3FA55555ACF8DF9A)
+  %.r42.3 = load double, ptr %.s.double.w
+  %.r42.4 = load double, ptr %.s.double.d
+  %.r42.5 = call double @llvm.fma.f64(double 0x3FC5555555555494, double %.r42.4, double 0x3FDFFFFFFFFFFF57)
+  %.r42.6 = call double @llvm.fma.f64(double %.r42.2, double %.r42.3, double %.r42.5)
+  %.r42.7 = load double, ptr %.s.double..c0
+  %.r42.8 = load double, ptr %.s.double.d
+  %.r42.9 = fadd double %.r42.7, %.r42.8
+  %.r42.10 = call double @llvm.fma.f64(double %.r42.0, double %.r42.6, double %.r42.9)
+  store double %.r42.10, ptr %.s.double.p
+  br label %.L43
+.L43:
+  %.r43.0 = load double, ptr %.s.double.v
+  %.r43.1 = load double, ptr %.s.double.p
+  %.r43.2 = load double, ptr %.s.double.v
+  %.r43.3 = call double @llvm.fma.f64(double %.r43.0, double %.r43.1, double %.r43.2)
+  ret double %.r43.3
 .trap:
   call void @llvm.trap()
   unreachable
@@ -2709,7 +2360,7 @@ define weak_odr hidden double @WyveA$Math_oddPow_to_(double %x, double %y) nounw
   %.r57.0 = load double, ptr %.s.double.a
   %.r57.1 = fmul double %.r57.0, 0x4330000000000000
   %.r57.2 = load double, ptr %.s.double.y
-  %.v57 = call double @WyveA$Math_oddPlainPow_to_less_(double %.r57.1, double %.r57.2, double 0x404A000000000000)
+  %.v57 = call double @WyveA$Math_plainPow_to_less_(double %.r57.1, double %.r57.2, double 0x404A000000000000)
   store double %.v57, ptr %.s.double..c0
   br label %.L59
 .L59:
@@ -2719,7 +2370,7 @@ define weak_odr hidden double @WyveA$Math_oddPow_to_(double %x, double %y) nounw
 .L58:
   %.r58.0 = load double, ptr %.s.double.a
   %.r58.1 = load double, ptr %.s.double.y
-  %.v58 = call double @WyveA$Math_oddPlainPow_to_less_(double %.r58.0, double %.r58.1, double 0x0000000000000000)
+  %.v58 = call double @WyveA$Math_plainPow_to_less_(double %.r58.0, double %.r58.1, double 0x0000000000000000)
   store double %.v58, ptr %.s.double..c0
   br label %.L60
 .L60:
