@@ -80,8 +80,7 @@ typedef enum : int { ISO8601DateFormatWithFractionalSeconds = 2048, ISO8601DateF
     [Wyve$System complain:why];
     [Wyve$System complain:what];
     [Wyve$System complain:@"\n"];
-    UInteger none = 0;
-    none = none - 1;
+    [Wyve$Heap stop:0];
 }
 // Days since the first one of 1970. The year begins with March here, so that the day that is not in each year is its last.
 + (Int64)dayOf:(Int64)year month:(Int64)month day:(Int64)day

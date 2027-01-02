@@ -2685,7 +2685,7 @@ error: there is no `sizeof`: nothing here is counted in bytes, and an array know
   --> @/a.wyv:13
 //////// small.txt 973 stops
 wyve: cannot find that argument of the program
-the program was stopped: a number is too large or too small for where it goes, in [File cannot:path:]
+the program was stopped by one of its run-time checks
 //////// small.txt 974 0
 6 5 8
 //////// small.txt 975 0
