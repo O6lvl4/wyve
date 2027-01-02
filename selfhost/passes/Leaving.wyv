@@ -1,0 +1,134 @@
+// `String *s = @"a"; … @autoreleasepool { s = [s stringByAppendingString:@"b"]; }`: what `s` is given there would be gone when the pool closes. So `s` is a `MutableString`
+// outside, and what is assigned takes the place of what is in it. That keeps one place and writes over it, a string that was made of it does not change later, and what it is
+// given may be a part of itself. What is made in a pool and returned out of it goes the same way. Only for a variable that is given another string in a pool that is inside the one it is from: any other stays as it was written.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Walk.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Leaving : Object
+/// The variables of this method that are `MutableString`s now, and with nothing behind it a name that hides one of them
+@property (strong) Scope *known;
+/// How many names have been made up
+@property UInteger made;
+/// In how many pools this is, and whether the method returns a string
+@property UInteger pools;
+@property BOOL gives;
+/// What is made in a pool and returned out of it goes there
+@property (copy) String *last;
+@property BOOL isUsed;
+/// Is this a program with objects?
+@property BOOL hasObjects;
+- (instancetype)init;
++ (void)run:(Flat *)p;
+/// Is this `String *s = …;`?
++ (BOOL)isText:(Stmt *)s;
+/// Is `x` given another string in a pool, from statement `from` on? `inside`: are these in one already?
++ (BOOL)leaves:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from inside:(BOOL)inside;
++ (BOOL)any:(Array<Stmt *> *)body;
+/// Is it in a block, which would have to get it in another way?
++ (BOOL)isTaken:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from;
+/// Is something returned from within a pool that may be made in it?
++ (BOOL)returns:(Array<Stmt *> *)body inside:(BOOL)inside;
+/// Is the string there anyway, as a literal is and what has a name from outside? `known` has the strings that were made in a pool, as `made`
+- (BOOL)stays:(Expr *)e;
+/// `x` gets what is in `e`, which may be made of `x` itself
+- (void)put:(Expr *)e into:(String *)x line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+
+@implementation Leaving
+- (instancetype)init { self.known = [[Scope alloc] init]; self.last = @""; return self; }
++ (BOOL)isText:(Stmt *)s { return s.kind == RecordStmt && !s.flag && s.exprs.count == 1 && [s.type isEqualToString:@"Wyve$String"]; }
++ (BOOL)leaves:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from inside:(BOOL)inside
+{
+    for (UInteger i = from; i < body.count; i++) {
+        Stmt *s = body[i]; if (inside && s.kind == SetStmt && !s.flag && [s.name isEqualToString:x]) { return YES; }
+        if ([Leaving leaves:x in:s.body from:0 inside:inside || s.kind == PoolStmt] || [Leaving leaves:x in:s.other from:0 inside:inside]) { return YES; }
+        // from here on the name is that of another
+        if ([[Scope declaredBy:s] isEqualToString:x]) { return NO; }
+    }
+    return NO;
+}
++ (BOOL)any:(Array<Stmt *> *)body
+{
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i]; if ([Leaving isText:s]) { if ([Leaving leaves:s.name in:body from:i + 1 inside:NO]) { return YES; } }
+        if ([Leaving any:s.body] || [Leaving any:s.other]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)isTaken:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from
+{
+    return [Bodies any:body from:from is:^BOOL(Expr *e) { return e.kind == BlockExpr && [Bodies block:e says:x]; }];
+}
++ (BOOL)returns:(Array<Stmt *> *)body inside:(BOOL)inside
+{
+    for (Stmt *s in body) {
+        if (inside && s.kind == ReturnStmt && s.exprs.count == 1) { if (s.exprs[0].kind != TextExpr) { return YES; } }
+        if ([Leaving returns:s.body inside:inside || s.kind == PoolStmt] || [Leaving returns:s.other inside:inside]) { return YES; }
+    }
+    return NO;
+}
+- (BOOL)stays:(Expr *)e
+{
+    if (e.kind == TextExpr) { return YES; }
+    return e.kind == VarExpr && ![[self.known held:e.name] isEqualToString:@"made"];
+}
+- (void)put:(Expr *)e into:(String *)x line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    // Not `setString:`, which is in a file of the library that is only there for a program that says `MutableString`
+    self.made += 1; String *given = [String stringWithFormat:@".left%zu", self.made];
+    [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:given of:e line:line]];
+    [out addObject:[Stmt doing:[Expr call:x selector:@"removeAllObjects"] line:line]];
+    [out addObject:[Stmt doing:[[Expr call:x selector:@"appendString:"] with:[Ways variable:given]] line:line]];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *known = self.known; UInteger before = [known count];
+    for (UInteger i = 0; i < body.count; i++) {
+        Stmt *s = body[i]; BOOL moves = NO;
+        if ([Leaving isText:s]) { if ([Leaving leaves:s.name in:body from:i + 1 inside:NO]) { moves = ![Leaving isTaken:s.name in:body from:i + 1]; } }
+        if (moves) {
+            [out addObject:[Stmt make:GrowingStmt type:@"$letters" name:s.name of:[Expr make:IntExpr number:16] line:s.line]];
+            [out addObject:[Stmt doing:[[Expr call:s.name selector:@"appendString:"] with:s.exprs[0]] line:s.line]];
+            [known add:s.name as:@"moved"]; continue;
+        }
+        if (s.kind == SetStmt && !s.flag && s.exprs.count == 1 && [[known held:s.name] isEqualToString:@"moved"]) {
+            [self put:s.exprs[0] into:s.name line:s.line out:out]; continue;
+        }
+        if (s.kind == ReturnStmt && self.gives && self.pools > 0 && s.exprs.count == 1) {
+            // with objects, a string may go with the one that has it
+            if (self.hasObjects ? s.exprs[0].kind != TextExpr : ![self stays:s.exprs[0]]) {
+                self.isUsed = YES;
+                [self put:s.exprs[0] into:self.last line:s.line out:out];
+                [out addObject:[[Stmt make:ReturnStmt name:@"" line:s.line] with:[Ways variable:self.last]]]; continue;
+            }
+        }
+        Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs]; UInteger pools = self.pools; if (s.kind == PoolStmt) { self.pools = pools + 1; }
+        [self statements:s.body out:new.body]; self.pools = pools; [self statements:s.other out:new.other]; [out addObject:new];
+        String *own = [Scope declaredBy:s]; if (own.length == 0) { continue; }
+        BOOL isMade = pools > 0 && [Leaving isText:s]; if (isMade) { isMade = ![self stays:s.exprs[0]]; }
+        [known add:own as:isMade ? @"made" : @""];
+    }
+    [known forget:before];
+}
++ (void)run:(Flat *)p
+{
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            BOOL gives = m.sig.gift == StringGiven && [Leaving returns:m.body inside:NO];
+            // the second time only the bodies of blocks are new
+            if (gives) { if (m.body[0].kind == GrowingStmt && [m.body[0].name isEqualToString:@"given$out"]) { gives = NO; } }
+            if (!gives && ![Leaving any:m.body]) { continue; }
+            Leaving *l = [[Leaving alloc] init]; MutableArray<Stmt *> *made = [MutableArray array]; l.gives = gives; l.hasObjects = p.heap.count > 0; l.last = @"given$out"; [l statements:m.body out:made];
+            m.body = [MutableArray array]; UInteger line = m.sig.line;
+            if (l.isUsed) { [m.body addObject:[Stmt make:GrowingStmt type:@"$letters" name:l.last of:[Expr make:IntExpr number:16] line:line]]; }
+            [m.body addObjectsFromArray:made];
+        }
+    }
+}
+@end

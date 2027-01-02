@@ -3482,6 +3482,9 @@
     }
     if ([self failed]) { return; }
     if (pools.count == 0) { [out addObject:[[Stmt make:ReturnStmt name:@"" line:l] with:e]]; return; }
+    // what `Leaving` has put outside is of no object, and neither is a literal
+    BOOL isApart = self.method.gift == StringGiven && (s.exprs[0].kind == TextExpr || (s.exprs[0].kind == VarExpr && [s.exprs[0].name isEqualToString:@"given$out"]));
+    if (isApart) { MutableArray<Expr *> *none = [MutableArray array]; [self drain:pools[0].mark since:@"" keep:none line:l out:out]; [out addObject:[[Stmt make:ReturnStmt name:@"" line:l] with:e]]; return; }
     if (self.method.gift != NumberGiven && object.length == 0) { [self unsupported:@"returning anything but a number or an object from an `@autoreleasepool`, in a program with objects," line:l]; return; }
     [out addObject:[Stmt declare:self.method.gift == NumberGiven ? self.method.number : UInt64Number name:given of:e line:l]];
     MutableArray<Expr *> *kept = [MutableArray array];

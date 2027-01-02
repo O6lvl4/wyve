@@ -1821,9 +1821,20 @@ String *longest = @"";
 for (String *name in names) { if (name.length > longest.length) { longest = name; } }
 ```
 
-What `longest` was before is not changed by that, whoever else has it. A variable from outside an
-`@autoreleasepool` cannot be given a string inside it, as that could be gone when the pool closes. A
-parameter keeps the string it was passed.
+What `longest` was before is not changed by that, whoever else has it. A parameter keeps the string
+it was passed.
+
+A string that was made in an `@autoreleasepool` can leave it by a variable from outside, and by `return`:
+
+```objc
+String *all = @"";
+for (String *name in names) {
+    @autoreleasepool { all = [all stringByAppendingString:name]; }   // what the round made is gone, `all` is not
+}
+```
+
+Such a variable has one place of its own outside, as a `MutableString` has, and what it is given is copied
+there: the memory does not grow with the rounds. It cannot be used in a block.
 
 `Log` prints a line; `Print` stays on it. The compiler checks the format:
 
