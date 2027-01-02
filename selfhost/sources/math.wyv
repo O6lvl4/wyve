@@ -30,6 +30,7 @@
 + (double)atan:(double)x;
 + (double)atan2:(double)y x:(double)x;
 + (double)fmod:(double)x by:(double)y;
++ (double)oddFmod:(double)x by:(double)y;
 + (float)fmodf:(float)x by:(float)y;
 + (double)asin:(double)x;
 + (float)asinf:(float)x;
@@ -82,7 +83,7 @@
 + (float)sinf:(float)x;
 + (float)oddSinf:(float)x;
 + (float)sinfNear:(float)x;
-+ (float)turnf:(double)y by:(Wyve$UInt64)more;
++ (float)turnf:(double)y by:(double)n minus:(Wyve$UInt64)odd;
 + (float)cosf:(float)x;
 + (float)cosfNear:(float)x;
 + (float)tanf:(float)x;
@@ -511,6 +512,18 @@
 // What is left of `x` after taking `y` away as often as it goes, exactly. A quotient below 2^53 is off by one at most, and what
 // `fma` gives with it is exact; a larger one is taken away in steps.
 + (double)fmod:(double)x by:(double)y
+{
+    // often it is there already, as for an angle that is turned a little
+    if (fabs(x) < fabs(y)) { return x; }
+    double q = x / y;
+    double r = fma(-trunc(q), y, x);
+    double v = copysign(r, x);
+    // it has the sign of `x`. If that is not the sign that came out, the quotient was rounded up to a whole number, and if it is no number, one of the two was
+    // none, or had no end, or `y` was 0
+    if (!(v == r) || !(fabs(q) < 0x1p53)) { return [Wyve$Math oddFmod:x by:y]; }
+    return v;
+}
++ (double)oddFmod:(double)x by:(double)y
 {
     double a = fabs(x);
     double b = fabs(y);
@@ -1066,7 +1079,8 @@
     // -0 is its own sine, and only here is that asked
     double y = fabs((double)x);
     if (!(y <= 16777216.0) || y == 0.0) { return [Wyve$Math oddSinf:x]; }
-    return [Wyve$Math turnf:x by:0];
+    double m = fma((double)x, 0x1.45f306dc9c883p-2, 6755399441055744.0);
+    return [Wyve$Math turnf:x by:m - 6755399441055744.0 minus:[Wyve$Bits ofDouble:m]];
 }
 
 + (float)oddSinf:(float)x
@@ -1076,31 +1090,25 @@
 
 + (float)sinfNear:(float)x
 {
-    float v = [Wyve$Math turnf:x by:0];
+    double m = fma((double)x, 0x1.45f306dc9c883p-2, 6755399441055744.0);
+    float v = [Wyve$Math turnf:x by:m - 6755399441055744.0 minus:[Wyve$Bits ofDouble:m]];
     return x == 0.0f ? x : v;
 }
 
-+ (float)turnf:(double)y by:(Wyve$UInt64)more
+// The sine of `y` less `n` half turns, for an `n` that may end in 1/2; the other way round if `odd` is. One polynomial goes as far as a quarter turn to
+// both sides, so that there is none to choose, and the sign is there while `r` is multiplied by itself. Up to 2^24 the second part of a half turn is too small
+// for more than the last sum.
++ (float)turnf:(double)y by:(double)n minus:(Wyve$UInt64)odd
 {
-    // to the nearest quarter turn; up to 2^24 the second part of that is too small for more than the last sum
-    double m = fma(y, 0x1.45f306dc9c883p-1, 6755399441055744.0);
-    double n = m - 6755399441055744.0;
-    double r = fma(-n, 0x1.921fb54442d18p0, y);
-    double rest = r - n * 0x1.1a62633145c07p-54;
-    Wyve$UInt64 q = [Wyve$Bits ofDouble:m] + more;
-    // a sine is rest + z * r * part, and a cosine 1 - z / 2 + z * z * part: both parts are there before it is known which
-    BOOL odd = (q & 1) == 1;
-    BOOL minus = (q & 2) == 2;
+    double r = fma(-n, 0x1.921fb54442d18p1, y);
+    double rest = r - n * 0x1.1a62633145c07p-53;
+    BOOL minus = (odd & 1) == 1;
     double z = r * r;
     double w = z * z;
-    double sine = fma(w, fma(z, 0x1.6cd83982cc1dp-19, -0x1.a00f9d28ad11p-13), fma(z, 0x1.11110895b61c5p-7, -0x1.5555554cb9315p-3));
-    double cosine = fma(w, fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5));
-    double part = odd ? cosine : sine;
-    double first = odd ? w : z * r;
-    double last = odd ? fma(z, -0.5, 1.0) : rest;
-    first = minus ? -first : first;
-    last = minus ? -last : last;
-    return (float)fma(first, part, last);
+    double t = z * (minus ? -r : r);
+    rest = minus ? -rest : rest;
+    double far = fma(w, -0x1.9a68856b2c3ffp-26, fma(z, 0x1.7170800b23819p-19, -0x1.a017d99f88699p-13));
+    return (float)fma(t * w, far, fma(t, fma(z, 0x1.11110c49fedbfp-7, -0x1.55555547695eep-3), rest));
 }
 
 + (float)cosf:(float)x
@@ -1112,7 +1120,10 @@
 
 + (float)cosfNear:(float)x
 {
-    return [Wyve$Math turnf:x by:1];
+    // a cosine is a sine that is a quarter turn ahead, and the same for -x
+    double y = fabs((double)x);
+    double m = fma(y, 0x1.45f306dc9c883p-2, -0.5) + 6755399441055744.0;
+    return [Wyve$Math turnf:y by:(m - 6755399441055744.0) + 0.5 minus:[Wyve$Bits ofDouble:m] + 1];
 }
 
 + (float)tanf:(float)x

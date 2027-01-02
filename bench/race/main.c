@@ -91,13 +91,17 @@ enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) MIXED };
 static double na[L], nb[L], nc[N]; static float fa[L], fb[L], fc[N];
 #define ARRAYS_double na, nb
 #define ARRAYS_float fa, fb
+// an array of 4096 is another one each time, for the same reason: of the same ones a Neoverse-V3 knew each branch, and was twice as fast there
+static U place;
+#define HERE_double na + place, nb + place
+#define HERE_float fa + place, fb + place
 #define OUT_double nc
 #define OUT_float fc
 static const U sizes[] = {12, 25, 60};
 #define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(list + i, size); *out = r = h
 static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}}, whole[][2] = {{1000, 1000}, {300, 1000}, {129, 300}};
 static void prepare(int t) {
-  memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
+  place = 0; memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
   if (t >= 11 && t < LISTS) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 #define FILL(f, t_, lo, hi) if (t == AT_##f || t == CHAIN_##f) { srand(3); for (int i = 0; i < L; i++) { na[i] = fa[i] = lo + (hi - (lo)) * (rand() / (double)RAND_MAX); nb[i] = fb[i] = 6.0 * (rand() / (double)RAND_MAX) - 3; } }
@@ -138,7 +142,7 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case WORDS: case WORDS + 1: case WORDS + 2: { U size = sizes[t - WORDS]; const uint8_t* list = uneven; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0, { EACH(z_largest); }) }
   case WORDS + 3: case WORDS + 4: case WORDS + 5: { U size = sizes[t - WORDS - 3]; const uint8_t* list = uneven; FOUR({ EACH(c_sum); }, { EACH(Race_sumOf_count_); }, { EACH(r_sum); }, { EACH(b_sum); }, { EACH(z_sum); }) }
   // the last places may differ from the system's, which are not the same everywhere: so it is seen to four digits
-#define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0, z_##f(ARRAYS_##t, OUT_##t, N)) \
+#define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(HERE_##t, OUT_##t, N), Numbers_##f##_and_into_count_(HERE_##t, OUT_##t, N), r_##f(HERE_##t, OUT_##t, N), return 0, z_##f(HERE_##t, OUT_##t, N)) \
   case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, L); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, L); break; RUST_CHAIN(f, t) ZIG_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
   EACH_NUMBER(RUN)
   case SAME: case SAME + 1: case SAME + 2: case SAME + 3: case SAME + 4: case SAME + 5: b = again; // the same, but not in the same place, or Zig's library does not look. On to the next
@@ -167,10 +171,10 @@ int main(int argc, char** argv) {
     I got[ALL]; int there[ALL], same = 1;
     for (int w = 0; w < ALL; w++) { I r = 0; prepare(t); there[w] = run(t, w, &r); got[w] = result(t, r); same &= !there[w] || got[w] == got[0]; }
     prepare(t);
-    I r = 0; long reps = 1; for (;; reps *= 2) { double s = now(); for (long i = 0; i < reps; i++) run(t, CC, &r); if (now() - s > 2000) break; }
+    I r = 0; long reps = 1; for (;; reps *= 2) { double s = now(); for (long i = 0; i < reps; i++) { run(t, CC, &r); place = (place + N) % L; } if (now() - s > 2000) break; }
     double time[ALL][R];
     for (int k = 0; k < R; k++) for (int j = 0; j < ALL; j++) { int w = (j + k) % ALL; if (!there[w]) continue;
-      double s = now(); for (long i = 0; i < reps; i++) run(t, w, &r); time[w][k] = (now() - s) / reps; }
+      place = (U)k * N % L; double s = now(); for (long i = 0; i < reps; i++) { run(t, w, &r); place = (place + N) % L; } time[w][k] = (now() - s) / reps; }
     sink = r;
     printf("%s", names[t]);
     for (int w = 0; w < ALL; w++) if (there[w]) { qsort(time[w], R, sizeof(double), cmp); printf("\t%.4f", time[w][R / 2]); } else printf("\t-");
