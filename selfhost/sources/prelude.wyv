@@ -141,6 +141,9 @@
 + (Wyve$Array<int> *)int32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (Wyve$Array<Wyve$UInt32> *)uint32sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (Wyve$Array<Wyve$UInt64> *)uint64sAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
+// An array of strings is all its letters, and where each one ends, with a 0 in front
++ (Wyve$UInt64)after:(Wyve$UInt64)end comes:(Wyve$String *)text;
++ (Wyve$String *)part:(Wyve$UInteger)i of:(Wyve$String *)letters ends:(Wyve$Array<Wyve$UInt64> *)ends;
 + (Wyve$Array<float> *)floatsAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (Wyve$Array<double> *)doublesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
 + (Wyve$Array<Wyve$Byte> *)bytesAt:(Wyve$UInt64)place of:(Wyve$UInt64)task;
@@ -898,6 +901,13 @@
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:length];
     [Wyve$Async bytesAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:length];
+}
+
++ (Wyve$UInt64)after:(Wyve$UInt64)end comes:(Wyve$String *)text { return end + (Wyve$UInt64)text.length; }
++ (Wyve$String *)part:(Wyve$UInteger)i of:(Wyve$String *)letters ends:(Wyve$Array<Wyve$UInt64> *)ends
+{
+    Wyve$UInteger from = (Wyve$UInteger)ends[i];
+    return [letters substringFrom:from length:(Wyve$UInteger)ends[i + 1] - from];
 }
 
 // The same for its arrays of numbers
