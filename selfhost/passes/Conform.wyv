@@ -54,6 +54,7 @@
     for (Named *x in p.extensions) {
         if (![x.name isEqualToString:string]) { continue; }
         if (!found) { found = YES; line = x.line; }
+        for (Sig *s in x.sigs) { if (s.isMethod && [s.selector isEqualToString:@"count"]) { [p wrong:@"`- count` is a method that every `Wyve$String` has already" line:s.line]; return; } }
         x.name = added;
     }
     if (found) {

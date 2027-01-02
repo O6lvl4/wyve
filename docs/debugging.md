@@ -2,7 +2,7 @@
 
 ## Why it was stopped
 
-A program made by `wyvec exe` or `wyvec run` says it by itself when a check stops it, without `--debug`:
+A program made by `wyvec exe` or `wyvec run` says it by itself when a check stops it, with `--debug` and without:
 
 ```
 balls.wyv:14: the program was stopped: there is nothing at this place of the array or string
@@ -30,7 +30,7 @@ In [Xcode](xcode.md), the Debug configuration does the same.
 Without `--debug` nothing changes in what is compiled.
 
 - Breakpoints, steps and backtraces go by the lines of the `.wyv` files, in methods, kernels and `main`.
-- A check that fails stops the program in `wyve_stop`. The frame above it, one `up`, is the line with the check.
+- A check that fails says why, and stops the program on its line. In a method of the language, one or more `up` lead to the line of yours that called it.
 - `p` takes expressions of C: `p b.x`, `p xs[0]`, `p self.hits + 1`. Messages, as `[b moveBy:1]`, it cannot send.
 
 What it shows otherwise than Wyve has it:

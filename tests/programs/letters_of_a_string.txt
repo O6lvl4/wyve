@@ -1,0 +1,107 @@
+# how many letters a string has
+== run 0 a.wyv
+@interface P : Struct
+@property String *name;
+@property MutableArray<String *> *all;
+@end
+@interface O : Object
+@property String *name;
+- (String *)twice;
+@end
+@implementation O
+- (String *)twice { return [self.name stringByAppendingString:self.name]; }
+@end
+int main(void)
+{
+    String *s = @"hé!"; P p = {.name = s}; [p.all addObject:s]; O *o = [O new]; o.name = s; Array<String *> *ws = @[s, @"b"];
+    Log(@"%zu %zu %zu %zu", s.count, [s count], s.length, s.utf8.count); Log(@"%zu %zu", @"日本語".count, @"".count);
+    Log(@"%zu %zu %zu", @"👨‍👩‍👧".count, @"🇯🇵🇫🇷".count, @"a\r\nb".count);
+    Log(@"%zu %zu %zu", ws.count, ws[0].count, [ws[1] count]); Log(@"%zu %zu", ws.firstObject.count, [ws.lastObject count]);
+    Log(@"%zu %zu %zu %zu", p.name.count, [p.name count], p.all.count, p.all[0].count);
+    Log(@"%zu %zu %zu %zu", o.name.count, [o.name count], o.twice.count, [o twice].count);
+    Array<O *> *os = @[o, o]; Log(@"%zu", os[1].name.count); for (O *x in os) { Log(@"%zu", x.name.count); } Array<P> *ps = @[p, p]; Log(@"%zu", ps[1].name.count);
+    MutableString *m = [MutableString string]; [m appendString:@"日本é"]; Log(@"%zu %zu %zu", m.count, [m count], m.length);
+    MutableDictionary<String *, String *> *d = [MutableDictionary dictionary]; d[@"é"] = @"日本"; Log(@"%zu %zu", d.count, d[@"é"].count); for (String *k in d) { Log(@"%zu %zu", k.count, d[k].count); }
+    auto n = s.count; Log(@"%zu", n + 1); Log(@"%zu", [(n > 5 ? s : @"日") count]); Log(@"%zu", [s stringByAppendingString:@"日本"].count);
+    String *(^brief)(String *) = ^String *(String *x) { return x.count > 2 ? @"long" : @"short"; }; Log(@"%@ %@", brief(s), brief(@"é日"));
+    Array<String *> *up = [ws sortedArrayUsingComparator:^(String *a, String *b) { return a.count < b.count ? OrderedAscending : OrderedDescending; }]; Log(@"%@", up[0]);
+    return 0;
+}
+-- gives
+3 3 4 4
+3 0
+1 2 3
+2 3 1
+3 1
+3 3 1 3
+3 3 6 6
+3
+3
+3
+3
+3 3 8
+1 2
+1 2
+4
+1
+5
+long short
+b
+== run 0 a.wyv
+// long ones, where many bytes are looked at at once, with what is no ASCII at every place
+int main(void)
+{
+    int wrong = 0;
+    for (UInteger n = 0; n < 200; n++) {
+        @autoreleasepool {
+            MutableString *m = [MutableString string]; for (UInteger i = 0; i < n; i++) { [m appendString:@"a"]; }
+            String *s = [m copy]; if (s.count != n) { wrong += 1; }
+            for (UInteger at = 0; at < n; at += 7) {
+                String *t = [String stringWithFormat:@"%@é%@", [s substringToIndex:at], [s substringFromIndex:at]]; if (t.count != n + 1) { wrong += 1; }
+                String *u = [String stringWithFormat:@"%@\r\n%@", [s substringToIndex:at], [s substringFromIndex:at]]; if (u.count != n + 1) { wrong += 1; }
+                String *v = [String stringWithFormat:@"%@が漢%@", [s substringToIndex:at], [s substringFromIndex:at]]; if (v.count != n + 2) { wrong += 1; }
+            }
+        }
+    }
+    Log(@"%d wrong", wrong);
+    return 0;
+}
+-- gives
+0 wrong
+== run 0 a.wyv
+// the count of an array of bytes is that of the array, also beside strings that change and in blocks
+@interface T : Struct
++ (UInteger)many:(MutableArray<Byte> *)all;
++ (UInteger)letters:(MutableString *)m;
+@end
+@implementation T
++ (UInteger)many:(MutableArray<Byte> *)all { [all addObject:65]; return all.count; }
++ (UInteger)letters:(MutableString *)m { [m appendString:@"é"]; return m.count + [m count]; }
+@end
+int main(void)
+{
+    MutableString *m = [MutableString string]; [m appendString:@"日本"]; MutableArray<Byte> *all = [MutableArray array]; String *two = @"日本"; for (Byte b in two.utf8) { [all addObject:b]; }
+    Log(@"%zu %zu %zu", all.count, [all count], [T many:all]); Log(@"%zu %zu", [T letters:m], m.length);
+    void (^show)(int) = ^(int k) { Log(@"%d: %zu %zu %zu, %zu %zu", k, m.count, [m count], m.length, all.count, [all count]); };
+    show(1); [m insertString:@"ん" atIndex:0]; [m setString:@"か゚き"]; show(2);
+    for (int i = 0; i < 1; i++) { [@[@1, @2] enumerateObjectsUsingBlock:^(int x, UInteger at, BOOL *stop) { MutableString *in = [MutableString string]; [in appendString:@"é"]; Log(@"%d %zu %zu %zu", x, in.count, m.count, all.count); }]; }
+    return 0;
+}
+-- gives
+6 6 7
+6 8
+1: 3 3 8, 7 7
+2: 2 2 9, 7 7
+1 1 2 7
+2 1 2 7
+== check 1 a.wyv
+@interface String (Mine)
+- (UInteger)count;
+@end
+@implementation String (Mine)
+- (UInteger)count { return 77; }
+@end
+int main(void) { String *s = @"abc"; Log(@"%zu %zu", s.count, [s count]); return 0; }
+-- gives
+error: `- count` is a method that every `String` has already
+  --> @/a.wyv:2

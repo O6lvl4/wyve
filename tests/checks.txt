@@ -2459,7 +2459,7 @@ return;
 + (void)f:(String)s into:(Byte *)b count:(UInteger)n { return; }
 + (void)g:(String)t { return; }
 @end
-== refused: pool: string returned from inside
+== ok: pool: string returned from inside
 @interface T
  @bounds(b: n) + (void)f:(String)s into:(Byte *)b count:(UInteger)n;
 + (void)g:(String)t;
@@ -4701,7 +4701,7 @@ int main(void) { int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2
 @implementation T
 + (String *)h:(UInteger)n { Byte t[40]; for (UInteger k = 0; k < 40; k++) { t[k] = 65; } return t; }
 @end
-== refused: return: a string made of a buffer in a pool
+== ok: return: a string made of a buffer in a pool
 @interface T
 + (String *)h:(UInteger)n;
 @end

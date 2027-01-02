@@ -16,6 +16,8 @@
 /// Nil for what is no way
 + (Way *)of:(Expr *)e;
 + (Expr *)field:(String *)f of:(Expr *)e;
+/// How many letters a string has
++ (Expr *)letters:(Expr *)text;
 + (Stmt *)place:(String *)x of:(Expr *)e line:(UInteger)line;
 + (Expr *)rebuilt:(Expr *)e parts:(Array<Expr *> *)parts;
 /// The same as a new one, which may be changed
@@ -95,6 +97,7 @@
     for (Expr *p in parts) { [new.parts addObject:p]; }
     return new;
 }
++ (Expr *)letters:(Expr *)text { return [[Expr call:@"Wyve$Letters" selector:@"count:"] with:text]; }
 + (Expr *)field:(String *)f of:(Expr *)e
 {
     String *more = [@"." stringByAppendingString:f];

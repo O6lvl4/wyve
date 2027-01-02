@@ -203,16 +203,14 @@ int main(void)
 }
 -- gives
 7
-== check 3 outer_string.wyv
+== run 0 outer_string.wyv
 int main(void)
 {
     String *s = @""; @autoreleasepool { s = [String stringWithFormat:@"%d-%d", 1, 2]; } Log(@"%@", s);
     return 0;
 }
 -- gives
-unsupported: another string for `s` from inside this @autoreleasepool
-  --> @/outer_string.wyv:3
-note: what it is given here could be gone when the pool closes
+1-2
 == run stops overflow_add.wyv
 int main(void)
 {
