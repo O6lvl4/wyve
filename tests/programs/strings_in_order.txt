@@ -1,0 +1,24 @@
+# an array of strings in order: with what all of them begin with, zero bytes, empty ones and the same one twice, against a plain sort
+== run 0 a.wyv
+int main(void)
+{
+    UInt64 x = 88172645463325252; int wrong = 0; int tried = 0; Array<String *> *heads = @[@"", @"ab", @"abcdefgh", @"abcdefghijk", @"日本語", @"é"];
+    for (int r = 0; r < 3000; r++) { @autoreleasepool {
+        x = x ^ (x << 13); x = x ^ (x >> 7); x = x ^ (x << 17); int n = (int)(x % 12); int which = (int)((x >> 8) % 7);
+        MutableArray<String *> *all = [MutableArray array]; MutableArray<String *> *mine = [MutableArray array];
+        for (int i = 0; i < n; i++) {
+            x = x ^ (x << 13); x = x ^ (x >> 7); x = x ^ (x << 17); MutableString *m = [MutableString stringWithString:heads[which < 6 ? (UInteger)which : (UInteger)((x >> 40) % 6)]]; int many = (int)((x >> 9) % 11);
+            for (int k = 0; k < many; k++) { x = x ^ (x << 13); x = x ^ (x >> 7); x = x ^ (x << 17); int c = (int)((x >> 20) % 4); [m appendString:c == 0 ? @"\0" : c == 1 ? @"a" : c == 2 ? @"b" : @"語"]; }
+            [all addObject:[m copy]]; [mine addObject:[m copy]];
+        }
+        for (UInteger i = 1; i < mine.count; i++) { for (UInteger j = i; j > 0; j--) { if ([mine[j - 1] compare:mine[j]] > 0) { String *a = [mine[j - 1] copy]; String *b = [mine[j] copy]; mine[j - 1] = b; mine[j] = a; } } }
+        [all sortUsingSelector:@selector(compare:)]; tried += 1;
+        for (UInteger i = 0; i < all.count; i++) { if (![all[i] isEqualToString:mine[i]]) { wrong += 1; break; } }
+        MutableDictionary<int> *d = [MutableDictionary dictionary]; for (String *s in all) { d[s] = 1; } Array<String *> *keys = [d.allKeys sortedArrayUsingSelector:@selector(compare:)];
+        for (UInteger i = 1; i < keys.count; i++) { if ([keys[i - 1] compare:keys[i]] >= 0) { wrong += 1; break; } }
+    } }
+    Log(@"%d tried, %d wrong", tried, wrong);
+    return 0;
+}
+-- gives
+3000 tried, 0 wrong
