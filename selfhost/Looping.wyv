@@ -34,6 +34,9 @@
 @interface Coded
 /// Each statement, and those inside of it after it
 + (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
+/// The same without what runs only on the way out of the function, as `if (wrong) { return [self fail:[String stringWithFormat:…]]; }`
++ (void)staying:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
++ (BOOL)goes:(Array<Code *> *)all;
 /// Whatever grows in the pool `k` and is from outside of it is kept when that closes.
 + (void)keep:(Array<Code *> *)all pool:(UInteger)k;
 /// The same, handing back these arrays wherever it returns
@@ -156,6 +159,17 @@
 
 @implementation Coded
 + (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out { for (Code *c in all) { [out addObject:c]; [Coded each:c.body into:out]; [Coded each:c.otherwise into:out]; } }
++ (void)staying:(Array<Code *> *)all into:(MutableArray<Code *> *)out
+{
+    if ([Coded goes:all]) { return; }
+    for (Code *c in all) { [out addObject:c]; [Coded staying:c.body into:out]; [Coded staying:c.otherwise into:out]; }
+}
++ (BOOL)goes:(Array<Code *> *)all
+{
+    if (all.count == 0) { return NO; }
+    Code *c = all.lastObject;
+    return c.kind == RetCode || c.kind == GiveCode || c.kind == PartCode || c.kind == HandCode || (c.kind == IfCode && [Coded goes:c.body] && [Coded goes:c.otherwise]);
+}
 + (void)keep:(Array<Code *> *)all pool:(UInteger)k
 {
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:all into:each]; MutableArray<Typed> *kept = [MutableArray array]; MutableSet<String *> *names = [MutableSet set];
@@ -564,10 +578,11 @@
     }
     return NO;
 }
-/// Does the round take memory for something of its own? A part of a string is only read where it is.
+/// Does the round take memory for something of its own? A part of a string is only read where it is. What is made on the way out is made once, and not in each round:
+/// for the message of an error a loop needs no pool.
 - (BOOL)makes:(Array<Code *> *)code
 {
-    MutableArray<Code *> *each = [MutableArray array]; [Coded each:code into:each];
+    MutableArray<Code *> *each = [MutableArray array]; [Coded staying:code into:each];
     for (Code *c in each) {
         if ((c.kind == AllocCode || c.kind == JoinCode) && c.level == self.pools) { return YES; }
         if (c.kind == GrowCode && c.level == self.pools && [self.seen array:c.name] == 0) { return YES; }
