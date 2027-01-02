@@ -1,5 +1,5 @@
-// All that there is of a definition, as a text: two that are written alike are alike. It is only compared and never read back, so it has every property, also
-// those that `Writer` leaves out where nobody asks for them. `tests/sessions/kept_pieces.txt` finds one that is missing here.
+// All that there is of a definition, as a text, and a function back from it: two that are written alike are alike. It has every property, also those that
+// `Writer` leaves out where nobody asks for them. `tests/sessions/kept_pieces.txt` finds one that is missing here.
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -118,5 +118,130 @@
     MutableString *out = [MutableString string]; [Exact text:d.symbol into:out]; [Exact number:(UInt64)d.kind into:out]; [Exact number:(UInt64)d.weight into:out]; [Exact names:d.calls into:out];
     if (d.made) { [Exact function:d.made into:out]; } if (d.foreign) { [out appendString:@"c "]; [Exact foreign:d.foreign into:out]; }
     return [out copy];
+}
+@end
+
+/// A function back from its text. Who reads has the text: what an object has is copied to take a part of it, so this is only how far it was read.
+/// What C calls back is not in the text, but for the question whether there is something.
+@interface ExactReading : Object
+@property UInteger at;
+/// Was there something else than what is written here? Then what was read is of no use.
+@property BOOL isBroken;
+@property BOOL isCalledByC;
+- (UInt64)number:(String *)t;
+- (UInteger)count:(String *)t;
+- (BOOL)yes:(String *)t;
+/// Is it `- `, for something that is not there?
+- (BOOL)isNone:(String *)t;
+- (String *)text:(String *)t;
+- (MutableArray<String *> *)names:(String *)t;
+- (MutableArray<Number> *)numbers:(String *)t;
+- (MutableArray<Byte> *)bytes:(String *)t;
+- (MutableArray<NamePair> *)pairs:(String *)t;
+- (MutableArray<Typed> *)typed:(String *)t;
+- (Param *)param:(String *)t;
+- (Val *)value:(String *)t;
+- (Calling *)calling:(String *)t;
+- (Code *)code:(String *)t;
+- (MutableArray<Code *> *)codes:(String *)t;
+- (Fields *)fields:(String *)t;
+- (Buffer *)buffer:(String *)t;
+- (Fun *)function:(String *)t;
+@end
+@implementation ExactReading
+- (UInt64)number:(String *)t
+{
+    UInt64 n = 0; UInteger i = self.at; UInteger first = i;
+    while (i < t.length && i - first < 16) {
+        Byte c = t[i]; if (c >= '0' && c <= '9') { n = n << 4 | (UInt64)(c - '0'); } else if (c >= 'a' && c <= 'f') { n = n << 4 | (UInt64)(c - 'a' + 10); } else { break; }
+        i += 1;
+    }
+    if (i == first || i >= t.length) { self.isBroken = YES; return 0; }
+    if (t[i] != ' ') { self.isBroken = YES; return 0; }
+    self.at = i + 1; return n;
+}
+/// How many follow, each at least one byte
+- (UInteger)count:(String *)t { UInt64 n = [self number:t]; if (self.isBroken || n > (UInt64)(t.length - self.at)) { self.isBroken = YES; return 0; } return (UInteger)n; }
+- (BOOL)yes:(String *)t
+{
+    if (self.at >= t.length) { self.isBroken = YES; return NO; }
+    Byte c = t[self.at]; self.at += 1; if (c != 'y' && c != 'n') { self.isBroken = YES; } return c == 'y';
+}
+- (BOOL)isNone:(String *)t
+{
+    if (self.at + 1 >= t.length) { return NO; }
+    if (t[self.at] != '-') { return NO; }
+    self.at += 2; return YES;
+}
+- (String *)text:(String *)t { UInteger n = [self count:t]; if (n == 0) { return @""; } String *s = [t substringWithRange:MakeRange(self.at, n)]; self.at += n; return s; }
+- (MutableArray<String *> *)names:(String *)t { MutableArray<String *> *all = [MutableArray array]; UInteger n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [all addObject:[self text:t]]; } return all; }
+- (MutableArray<Number> *)numbers:(String *)t { MutableArray<Number> *all = [MutableArray array]; UInteger n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [all addObject:(Number)[self number:t]]; } return all; }
+- (MutableArray<Byte> *)bytes:(String *)t { MutableArray<Byte> *all = [MutableArray array]; UInteger n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [all addObject:(Byte)([self number:t] & 255)]; } return all; }
+- (MutableArray<NamePair> *)pairs:(String *)t
+{
+    MutableArray<NamePair> *all = [MutableArray array]; UInteger n = [self count:t];
+    for (UInteger i = 0; i < n && !self.isBroken; i++) { NamePair p = [NamePair new]; p.first = [self text:t]; p.second = [self text:t]; p.line = (UInteger)[self number:t]; p.isLocked = [self yes:t]; [all addObject:p]; }
+    return all;
+}
+- (MutableArray<Typed> *)typed:(String *)t
+{
+    MutableArray<Typed> *all = [MutableArray array]; UInteger n = [self count:t];
+    for (UInteger i = 0; i < n && !self.isBroken; i++) { Typed x = [Typed new]; x.type = (Number)[self number:t]; x.name = [self text:t]; x.level = (UInteger)[self number:t]; [all addObject:x]; }
+    return all;
+}
+- (Param *)param:(String *)t
+{
+    Param *p = [[Param alloc] init]; p.name = [self text:t]; p.number = (Number)[self number:t]; p.typeName = [self text:t];
+    p.isPointer = [self yes:t]; p.isConst = [self yes:t]; p.noalias = [self yes:t]; p.isLent = [self yes:t]; return p;
+}
+- (Val *)value:(String *)t
+{
+    if ([self isNone:t]) { return nil; }
+    ValKind kind = (ValKind)[self number:t]; Val *v = [Val make:kind type:(Number)[self number:t]]; v.to = (Number)[self number:t]; v.op = (Op)[self number:t];
+    v.name = [self text:t]; v.limit = [self text:t]; v.bits = [self number:t]; UInteger n = [self count:t];
+    for (UInteger i = 0; i < n && !self.isBroken; i++) { Val *p = [self value:t]; if (p) { [v.parts addObject:p]; } else { self.isBroken = YES; } }
+    return v;
+}
+- (Calling *)calling:(String *)t
+{
+    if ([self isNone:t]) { return nil; }
+    Calling *c = [[Calling alloc] init]; c.hasResult = [self yes:t]; c.hasArray = [self yes:t]; c.apart = [self names:t]; c.result = [self typed:t]; c.array = [self typed:t];
+    c.symbol = [self text:t]; c.gives = (Number)[self number:t]; c.names = [self names:t]; UInteger n = [self count:t];
+    for (UInteger i = 0; i < n && !self.isBroken; i++) { Argument *a = [[Argument alloc] init]; a.isPointer = [self yes:t]; a.type = (Number)[self number:t]; a.name = [self text:t]; a.value = [self value:t]; [c.args addObject:a]; }
+    n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { Fits f = [Fits new]; f.name = [self text:t]; f.limit = [self text:t]; f.within = [self text:t]; [c.checks addObject:f]; }
+    n = [self count:t];
+    for (UInteger i = 0; i < n && !self.isBroken; i++) { Taken k = [Taken new]; k.type = (Number)[self number:t]; k.name = [self text:t]; k.level = (UInteger)[self number:t]; k.amount = [self text:t]; [c.takes addObject:k]; }
+    c.also = [self typed:t]; return c;
+}
+- (MutableArray<Code *> *)codes:(String *)t { MutableArray<Code *> *all = [MutableArray array]; UInteger n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [all addObject:[self code:t]]; } return all; }
+- (Code *)code:(String *)t
+{
+    Code *c = [Code make:SetCode]; c.kind = (CodeKind)[self number:t]; c.type = (Number)[self number:t]; c.name = [self text:t]; c.of = [self text:t]; c.with = [self text:t];
+    c.limit = [self text:t]; c.other = [self text:t]; c.amount = [self text:t]; c.line = (UInteger)[self number:t]; c.level = (UInteger)[self number:t];
+    c.gives = [self yes:t]; c.isIdle = [self yes:t]; UInteger n = [self count:t];
+    for (UInteger i = 0; i < n && !self.isBroken; i++) { Val *v = [self value:t]; if (v) { [c.values addObject:v]; } else { self.isBroken = YES; } }
+    c.body = [self codes:t]; c.otherwise = [self codes:t];
+    if (![self isNone:t]) { c.bytes = [self bytes:t]; } if (![self isNone:t]) { c.kept = [self typed:t]; } if (![self isNone:t]) { c.arrays = [self pairs:t]; }
+    c.call = [self calling:t]; return c;
+}
+- (Fields *)fields:(String *)t
+{
+    Fields *r = [[Fields alloc] init]; r.name = [self text:t]; r.type = [self text:t]; r.all = [self typed:t]; r.isColumns = [self yes:t]; r.hasLayout = [self yes:t];
+    UInteger n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [r.starts addObject:[self number:t]]; } r.size = [self number:t]; return r;
+}
+- (Buffer *)buffer:(String *)t { Buffer *b = [[Buffer alloc] init]; b.name = [self text:t]; b.type = (Number)[self number:t]; b.count = [self value:t]; b.bytes = [self bytes:t]; return b; }
+- (Fun *)function:(String *)t
+{
+    Fun *f = [[Fun alloc] init]; f.isForApple = [self yes:t]; f.interface = [self text:t]; f.selector = [self text:t]; f.symbol = [self text:t];
+    UInteger n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [f.params addObject:[self param:t]]; }
+    f.gives = (Number)[self number:t]; f.givesArray = (Number)[self number:t]; f.hands = [self pairs:t]; f.also = [self numbers:t];
+    f.hasEffect = [self yes:t]; f.reads = [self names:t]; f.writes = [self names:t]; f.bounds = [self pairs:t];
+    n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [f.buffers addObject:[self buffer:t]]; }
+    f.body = [self codes:t]; f.accel = [self number:t]; f.threads = [self number:t]; f.isTask = [self yes:t]; f.task = [self number:t];
+    f.isHere = [self yes:t]; f.isApart = [self yes:t]; f.written = [self names:t]; f.weight = [self number:t];
+    n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { Count w = [Count new]; w.name = [self text:t]; w.count = [self number:t]; [f.within addObject:w]; }
+    f.inLanes = [self yes:t]; f.alone = [self names:t]; n = [self count:t]; for (UInteger i = 0; i < n && !self.isBroken; i++) { [f.records addObject:[self fields:t]]; }
+    f.line = (UInteger)[self number:t]; f.peak = [self number:t]; f.peakSize = [self number:t]; f.peakLine = (UInteger)[self number:t];
+    f.seesObjects = [self yes:t]; f.isMarked = [self yes:t]; self.isCalledByC = [self yes:t]; return self.isBroken ? nil : f;
 }
 @end

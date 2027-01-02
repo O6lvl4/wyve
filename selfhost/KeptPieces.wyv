@@ -36,6 +36,8 @@
 /// All that a piece is made from, but for the definitions themselves, which are named here
 + (String *)piece:(Section *)q of:(Pieces *)p;
 + (String *)table:(Array<Section *> *)all;
+/// For tests: is a function the same after it was written and read back?
++ (void)tellOfReading:(Array<Emittable *> *)all;
 + (void)list:(Array<Emittable *> *)all into:(MutableString *)out;
 + (void)values:(NameTable *)t into:(MutableString *)out;
 - (void)readWith:(Array<Emittable *> *)all sections:(Array<Section *> *)sections;
@@ -43,6 +45,17 @@
 - (void)keep;
 @end
 @implementation KeptPieces
++ (void)tellOfReading:(Array<Emittable *> *)all
+{
+    for (Emittable *d in all) {
+        if (!d.made) { continue; }
+        @autoreleasepool {
+            MutableString *a = [MutableString string]; [Exact function:d.made into:a]; String *first = [a copy]; ExactReading *r = [[ExactReading alloc] init]; Fun *g = [r function:first];
+            MutableString *b = [MutableString string]; if (g) { [Exact function:g into:b]; }
+            if (!g || r.at != first.length || ![[b copy] isEqualToString:first]) { [Host tell:[String stringWithFormat:@"function %@: OTHER after it was read back\n", d.symbol]]; }
+        }
+    }
+}
 + (void)list:(Array<Emittable *> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Emittable *d in all) { [Exact text:d.symbol into:out]; } }
 + (void)values:(NameTable *)t into:(MutableString *)out
 {
@@ -76,6 +89,7 @@
     k.now = [MutableArray array]; k.places = [[NameTable alloc] init]; k.isSame = [MutableArray array]; k.pieces = [MutableArray array]; k.names = [MutableArray array];
     for (UInteger i = 0; i < all.count; i++) { @autoreleasepool { [k.now addObject:[Exact definition:all[i]]]; } [k.places set:all[i].symbol to:i + 1]; [k.isSame addObject:NO]; }
     for (Section *q in p.all) { @autoreleasepool { [k.pieces addObject:[KeptPieces piece:q of:p]]; } [k.names addObject:@""]; }
+    if ([[Host setting:@"WYVE_CHECK_KEPT"] isEqualToString:@"1"]) { [KeptPieces tellOfReading:all]; }
     [k readWith:all sections:p.all]; return k;
 }
 - (void)readWith:(Array<Emittable *> *)all sections:(Array<Section *> *)sections
