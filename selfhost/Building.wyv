@@ -68,6 +68,8 @@
 
 @interface Pieces : Object
 @property (strong) MutableArray<Section *> *all;
+/// What they are pieces of
+@property (strong) Array<Emittable *> *program;
 @property (strong) Assembled *assembled;
 /// What they say that they come from
 @property (copy) String *file;
@@ -283,6 +285,6 @@
     BOOL hasMain = NO; for (Emittable *d in self.all) { if ([d.symbol isEqualToString:@"WYVProgram_main"]) { hasMain = YES; } }
     Cutting *c = [Cutting of:self.all]; c.isQuick = t.isQuick; Pieces *p = [[Pieces alloc] init]; p.all = [MutableArray array]; p.why = @""; p.file = file; [c pieces:t.weight main:t.isProgram && hasMain many:t.many into:p.all]; self.why = @"";
     Assembled *a = [Assembled of:self.all sources:sources]; a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
-    p.assembled = a; a.sections = p.all; return p;
+    p.assembled = a; a.sections = p.all; p.program = self.all; return p;
 }
 @end

@@ -1,0 +1,122 @@
+// All that there is of a definition, as a text: two that are written alike are alike. It is only compared and never read back, so it has every property, also
+// those that `Writer` leaves out where nobody asks for them. `tests/sessions/kept_pieces.txt` finds one that is missing here.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Assembled.wyv"
+
+@interface Exact
+/// Each text has its length before it, so that it does not matter what is in it
++ (void)text:(String *)s into:(MutableString *)out;
++ (void)number:(UInt64)n into:(MutableString *)out;
++ (void)yes:(BOOL)b into:(MutableString *)out;
++ (void)names:(Array<String *> *)all into:(MutableString *)out;
++ (void)numbers:(Array<Number> *)all into:(MutableString *)out;
++ (void)bytes:(Array<Byte> *)all into:(MutableString *)out;
++ (void)pairs:(Array<NamePair> *)all into:(MutableString *)out;
++ (void)typed:(Array<Typed> *)all into:(MutableString *)out;
++ (void)param:(Param *)p into:(MutableString *)out;
++ (void)value:(Val *)v into:(MutableString *)out;
++ (void)calling:(Calling *)c into:(MutableString *)out;
++ (void)code:(Code *)c into:(MutableString *)out;
++ (void)codes:(Array<Code *> *)all into:(MutableString *)out;
++ (void)fields:(Fields *)r into:(MutableString *)out;
++ (void)buffer:(Buffer *)b into:(MutableString *)out;
++ (void)function:(Fun *)f into:(MutableString *)out;
++ (void)foreign:(Foreign *)f into:(MutableString *)out;
+/// Is there more to this one than is written here? A kernel is checked and written in other words, and what C calls back goes by its declaration.
++ (BOOL)isMore:(Emittable *)d;
++ (String *)definition:(Emittable *)d;
+@end
+@implementation Exact
++ (void)number:(UInt64)n into:(MutableString *)out
+{
+    if (n < 10) { [out appendString:[@"0 1 2 3 4 5 6 7 8 9 " substringWithRange:MakeRange((UInteger)n * 2, 2)]]; return; }
+    [out appendFormat:@"%llx ", n];
+}
++ (void)yes:(BOOL)b into:(MutableString *)out { [out appendString:b ? @"y" : @"n"]; }
++ (void)text:(String *)s into:(MutableString *)out { [Exact number:(UInt64)s.length into:out]; [out appendString:s]; }
++ (void)names:(Array<String *> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (String *s in all) { [Exact text:s into:out]; } }
++ (void)numbers:(Array<Number> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Number n in all) { [Exact number:(UInt64)n into:out]; } }
++ (void)bytes:(Array<Byte> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Byte b in all) { [Exact number:(UInt64)b into:out]; } }
++ (void)pairs:(Array<NamePair> *)all into:(MutableString *)out
+{
+    [Exact number:(UInt64)all.count into:out];
+    for (NamePair p in all) { [Exact text:p.first into:out]; [Exact text:p.second into:out]; [Exact number:(UInt64)p.line into:out]; [Exact yes:p.isLocked into:out]; }
+}
++ (void)typed:(Array<Typed> *)all into:(MutableString *)out
+{
+    [Exact number:(UInt64)all.count into:out]; for (Typed t in all) { [Exact number:(UInt64)t.type into:out]; [Exact text:t.name into:out]; [Exact number:(UInt64)t.level into:out]; }
+}
++ (void)param:(Param *)p into:(MutableString *)out
+{
+    [Exact text:p.name into:out]; [Exact number:(UInt64)p.number into:out]; [Exact text:p.typeName into:out];
+    [Exact yes:p.isPointer into:out]; [Exact yes:p.isConst into:out]; [Exact yes:p.noalias into:out]; [Exact yes:p.isLent into:out];
+}
++ (void)value:(Val *)v into:(MutableString *)out
+{
+    if (!v) { [out appendString:@"- "]; return; }
+    [Exact number:(UInt64)v.kind into:out]; [Exact number:(UInt64)v.type into:out]; [Exact number:(UInt64)v.to into:out]; [Exact number:(UInt64)v.op into:out];
+    [Exact text:v.name into:out]; [Exact text:v.limit into:out]; [Exact number:v.bits into:out]; [Exact number:(UInt64)v.parts.count into:out];
+    for (Val *p in v.parts) { [Exact value:p into:out]; }
+}
++ (void)calling:(Calling *)c into:(MutableString *)out
+{
+    if (!c) { [out appendString:@"- "]; return; }
+    [Exact yes:c.hasResult into:out]; [Exact yes:c.hasArray into:out]; [Exact names:c.apart into:out]; [Exact typed:c.result into:out]; [Exact typed:c.array into:out];
+    [Exact text:c.symbol into:out]; [Exact number:(UInt64)c.gives into:out]; [Exact names:c.names into:out]; [Exact number:(UInt64)c.args.count into:out];
+    for (Argument *a in c.args) { [Exact yes:a.isPointer into:out]; [Exact number:(UInt64)a.type into:out]; [Exact text:a.name into:out]; [Exact value:a.value into:out]; }
+    [Exact number:(UInt64)c.checks.count into:out]; for (Fits f in c.checks) { [Exact text:f.name into:out]; [Exact text:f.limit into:out]; [Exact text:f.within into:out]; }
+    [Exact number:(UInt64)c.takes.count into:out];
+    for (Taken t in c.takes) { [Exact number:(UInt64)t.type into:out]; [Exact text:t.name into:out]; [Exact number:(UInt64)t.level into:out]; [Exact text:t.amount into:out]; }
+    [Exact typed:c.also into:out];
+}
++ (void)codes:(Array<Code *> *)all into:(MutableString *)out { [Exact number:(UInt64)all.count into:out]; for (Code *c in all) { [Exact code:c into:out]; } }
++ (void)code:(Code *)c into:(MutableString *)out
+{
+    [Exact number:(UInt64)c.kind into:out]; [Exact number:(UInt64)c.type into:out]; [Exact text:c.name into:out]; [Exact text:c.of into:out]; [Exact text:c.with into:out];
+    [Exact text:c.limit into:out]; [Exact text:c.other into:out]; [Exact text:c.amount into:out]; [Exact number:(UInt64)c.line into:out]; [Exact number:(UInt64)c.level into:out];
+    [Exact yes:c.gives into:out]; [Exact yes:c.isIdle into:out]; [Exact number:(UInt64)c.values.count into:out]; for (Val *v in c.values) { [Exact value:v into:out]; }
+    [Exact codes:c.body into:out]; [Exact codes:c.otherwise into:out];
+    // these three are `nil` where nobody has a use for them
+    if (c.bytes) { [Exact bytes:c.bytes into:out]; } else { [out appendString:@"- "]; }
+    if (c.kept) { [Exact typed:c.kept into:out]; } else { [out appendString:@"- "]; }
+    if (c.arrays) { [Exact pairs:c.arrays into:out]; } else { [out appendString:@"- "]; }
+    [Exact calling:c.call into:out];
+}
++ (void)fields:(Fields *)r into:(MutableString *)out
+{
+    [Exact text:r.name into:out]; [Exact text:r.type into:out]; [Exact typed:r.all into:out]; [Exact yes:r.isColumns into:out]; [Exact yes:r.hasLayout into:out];
+    [Exact number:(UInt64)r.starts.count into:out]; for (UInt64 n in r.starts) { [Exact number:n into:out]; } [Exact number:r.size into:out];
+}
++ (void)buffer:(Buffer *)b into:(MutableString *)out { [Exact text:b.name into:out]; [Exact number:(UInt64)b.type into:out]; [Exact value:b.count into:out]; [Exact bytes:b.bytes into:out]; }
++ (void)function:(Fun *)f into:(MutableString *)out
+{
+    [Exact yes:f.isForApple into:out]; [Exact text:f.interface into:out]; [Exact text:f.selector into:out]; [Exact text:f.symbol into:out];
+    [Exact number:(UInt64)f.params.count into:out]; for (Param *p in f.params) { [Exact param:p into:out]; }
+    [Exact number:(UInt64)f.gives into:out]; [Exact number:(UInt64)f.givesArray into:out]; [Exact pairs:f.hands into:out]; [Exact numbers:f.also into:out];
+    [Exact yes:f.hasEffect into:out]; [Exact names:f.reads into:out]; [Exact names:f.writes into:out]; [Exact pairs:f.bounds into:out];
+    [Exact number:(UInt64)f.buffers.count into:out]; for (Buffer *b in f.buffers) { [Exact buffer:b into:out]; }
+    [Exact codes:f.body into:out]; [Exact number:f.accel into:out]; [Exact number:f.threads into:out]; [Exact yes:f.isTask into:out]; [Exact number:f.task into:out];
+    [Exact yes:f.isHere into:out]; [Exact yes:f.isApart into:out]; [Exact names:f.written into:out]; [Exact number:f.weight into:out];
+    [Exact number:(UInt64)f.within.count into:out]; for (Count w in f.within) { [Exact text:w.name into:out]; [Exact number:w.count into:out]; }
+    [Exact yes:f.inLanes into:out]; [Exact names:f.alone into:out]; [Exact number:(UInt64)f.records.count into:out]; for (Fields *r in f.records) { [Exact fields:r into:out]; }
+    [Exact number:(UInt64)f.line into:out]; [Exact number:f.peak into:out]; [Exact number:f.peakSize into:out]; [Exact number:(UInt64)f.peakLine into:out];
+    [Exact yes:f.seesObjects into:out]; [Exact yes:f.isMarked into:out]; [Exact yes:f.viaC != nil into:out];
+}
++ (void)foreign:(Foreign *)f into:(MutableString *)out
+{
+    [Exact text:f.interface into:out]; [Exact text:f.selector into:out]; [Exact text:f.name into:out]; [Exact number:(UInt64)f.params.count into:out];
+    for (Param *p in f.params) { [Exact param:p into:out]; }
+    [Exact number:(UInt64)f.gives into:out]; [Exact number:(UInt64)f.line into:out]; [Exact names:f.objects into:out]; [Exact names:f.sizes into:out]; [Exact names:f.shorts into:out];
+    [Exact yes:f.givesSize into:out]; [Exact yes:f.givesPlace into:out];
+}
++ (BOOL)isMore:(Emittable *)d { if (d.kernel) { return YES; } return d.made ? d.made.viaC != nil : NO; }
++ (String *)definition:(Emittable *)d
+{
+    MutableString *out = [MutableString string]; [Exact text:d.symbol into:out]; [Exact number:(UInt64)d.kind into:out]; [Exact number:(UInt64)d.weight into:out]; [Exact names:d.calls into:out];
+    if (d.made) { [Exact function:d.made into:out]; } if (d.foreign) { [out appendString:@"c "]; [Exact foreign:d.foreign into:out]; }
+    return [out copy];
+}
+@end
