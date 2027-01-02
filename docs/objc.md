@@ -147,8 +147,8 @@ Most errors say what to write.
 
 **In an `Object`**
 
-- A getter or a setter of your own, also one that makes the value when it is first asked for. Write a method with another name, and make arrays in `init`. In a `Struct` a `readonly` property can be a method.
-- A struct as a property, and dictionaries of anything but objects.
+- A getter or a setter of your own for an array, a dictionary or a set of numbers, strings or structs, as a method would return a copy of it.
+- A struct with an array or a dictionary in it as a property.
 - `+ f` and `- f` by the same name.
 
 **Elsewhere**
