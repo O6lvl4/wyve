@@ -1056,7 +1056,7 @@ int main(void)
     f.dateFormat = @"d MMM"; Log(@"%@", [f stringFromDate:[Date date]]);
 -- gives
 wyve: `MMM` is not known in a date format. There are y yy yyyy, M MM, d dd, H HH, m mm, s ss, S and more of it, Z ZZZZZ X XX XXX x xx xxx, and text in '…': d MMM
-the program was stopped: a number is too large or too small for where it goes, in [Calendar stop:with:]
+the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void)
 {
@@ -1064,7 +1064,7 @@ int main(void)
     f.dateFormat = @"hh:mm"; Result<Date *> *r = [f dateFromString:@"10:20"]; Log(@"%d", r.ok);
 -- gives
 wyve: `hh` is not known in a date format. There are y yy yyyy, M MM, d dd, H HH, m mm, s ss, S and more of it, Z ZZZZZ X XX XXX x xx xxx, and text in '…': hh:mm
-the program was stopped: a number is too large or too small for where it goes, in [Calendar stop:with:]
+the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void)
 {
@@ -1072,7 +1072,7 @@ int main(void)
     f.dateFormat = @"HH 'h"; Log(@"%@", [f stringFromDate:[Date date]]);
 -- gives
 wyve: a `'` has no other one in the date format HH 'h
-the program was stopped: a number is too large or too small for where it goes, in [Calendar stop:with:]
+the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void)
 {
@@ -1080,7 +1080,7 @@ int main(void)
     f.timeZone = [TimeZone timeZoneForSecondsFromGMT:90000];
 -- gives
 wyve: a time zone is at most 18 hours from GMT, and not so many seconds: 90000
-the program was stopped: a number is too large or too small for where it goes, in [Calendar stop:with:]
+the program was stopped by one of its run-time checks
 == run 0 a.wyv
 int main(void)
 {

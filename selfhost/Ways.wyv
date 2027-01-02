@@ -49,6 +49,8 @@
 + (String *)held:(String *)type;
 /// Of the strings' own methods, those that return a string
 + (BOOL)givesText:(String *)selector;
+/// A part of `s.utf8`, or `Wyve$string`, the string that it is: no copy of either
++ (BOOL)isCut:(String *)selector;
 /// `@[…]`
 + (BOOL)isList:(Expr *)e;
 /// Is it `[@[@"a", @"b"] containsObject:x]`?
@@ -152,8 +154,9 @@
 {
     Array<String *> *all = @[@"stringBy", @"stringWith", @"substring", @"uppercaseString", @"lowercaseString"];
     for (String *s in all) { if ([selector hasPrefix:s]) { return YES; } }
-    return NO;
+    return [Ways isCut:selector];
 }
++ (BOOL)isCut:(String *)selector { return [selector hasPrefix:@"Wyve$"] && [@[@"Wyve$prefix:", @"Wyve$suffix:", @"Wyve$dropFirst:", @"Wyve$dropLast:", @"Wyve$string"] containsObject:selector]; }
 + (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
 + (BOOL)isAmong:(Expr *)e
 {
