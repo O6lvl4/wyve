@@ -231,7 +231,7 @@ error: `q` may still be on its way: `await q` is what it gives
 @end
 int main(void) { int x = await 3; return 0; }
 -- gives
-error: this is there already: `await` is for what an `@async` method gives
+error: this is there already: `await` is for what an `async` method gives
   --> @/a.wyv:19
 == check 1 a.wyv
 + (int)plain:(int)n;
@@ -283,7 +283,7 @@ unsupported: `await` in a block
 @end
 int main(void) { [Parallel forCount:3 body:^(UInteger i) { [T v]; }]; return 0; }
 -- gives
-unsupported: `await`, or starting an `@async` method, in a block
+unsupported: `await`, or starting an `async` method, in a block
   --> @/a.wyv:19
 == check 1 a.wyv
 + (int)plain:(int)n;
@@ -309,7 +309,7 @@ error: `await` is reserved; expected a variable name
 @end
 int main(void) {  return 0; }
 -- gives
-error: only an `@async` method and `main` can wait: write `@async` over the declaration of this one too
+error: only an `async` method and `main` can wait: write `async` behind the declaration and the body of this one, too
   --> @/a.wyv:17
 == check 1 a.wyv
 + (int)plain:(int)n;
@@ -322,7 +322,7 @@ error: only an `@async` method and `main` can wait: write `@async` over the decl
 @end
 int main(void) {  return 0; }
 -- gives
-error: only an `@async` method and `main` can start `+ f:`, as somebody has to wait for it: write `@async` over the declaration of this one too
+error: only an `async` method and `main` can start `+ f:`, as somebody has to wait for it: write `async` behind the declaration and the body of this one, too
   --> @/a.wyv:17
 == check 3 a.wyv
 @async
@@ -338,7 +338,7 @@ error: only an `@async` method and `main` can start `+ f:`, as somebody has to w
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: returning anything but a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers and strings from an `@async` method, as `+ s:`,
+unsupported: returning anything but a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers and strings from an `async` method, as `+ s:`,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
@@ -354,7 +354,7 @@ unsupported: returning anything but a number, a string, an object, `Data`, an ar
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: passing `n` to an `@async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
+unsupported: passing `n` to an `async` method, other than a number, a string, an object, `Data`, an array of numbers or strings or a struct of numbers,
   --> @/a.wyv:12
 == check 3 a.wyv
 @async
@@ -370,7 +370,7 @@ unsupported: passing `n` to an `@async` method, other than a number, a string, a
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: `@async` over a method with `-` of a struct, as `- s:`,
+unsupported: an `async` method with `-` of a struct, as `- s:`,
   --> @/a.wyv:12
 == check 1 a.wyv
 @async
@@ -402,7 +402,7 @@ error: not every path returns a value
 @end
 int main(void) {  return 0; }
 -- gives
-unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method
+unsupported: an array of more than 4096 bytes, or of a length that is not known here, in an `async` method
   --> @/a.wyv:19
 == run 0 tests/waits_data.wyv
 -- gives
