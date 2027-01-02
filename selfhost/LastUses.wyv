@@ -54,6 +54,8 @@
     for (Code *c in each) {
         if (c.kind == AllocCode) { [mine addObject:[homes base:c.name]]; } if (c.kind == BytesCode) { [not addObject:[homes base:c.name]]; } if (c.kind != CallCode) { continue; }
         for (Typed t in c.call.array) { [mine addObject:[homes base:t.name]]; } Callable *to = [l find:c.call.symbol]; BOOL isKnown = to != nil; if (to) { isKnown = to.kind != ForeignCall; if (to.made) { if (to.made.viaC) { isKnown = NO; } } }
+        // what a program is called with is small
+        if ([c.call.symbol hasPrefix:@"Wyve$Arguments_"]) { isKnown = NO; for (Taken t in c.call.takes) { [not addObject:[homes base:t.name]]; } }
         if (!isKnown) { for (Argument *a in c.call.args) { if (a.isPointer) { [not addObject:[homes base:a.name]]; } } }
     }
     if (mine.count == 0) { return; }
