@@ -64,7 +64,7 @@
         s = next;
     }
     s = [Said unhidden:[Said results:s]];
-    return [[s stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""] stringByReplacingOccurrencesOfString:@".row$items" withString:@""];
+    return [[[s stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""] stringByReplacingOccurrencesOfString:@"$type" withString:@""] stringByReplacingOccurrencesOfString:@".row$items" withString:@""];
 }
 + (String *)held:(String *)text
 {
@@ -160,7 +160,7 @@
     String *s = text;
     // a fetched file goes by its address
     if (files.hasStore) { s = [s stringByReplacingOccurrencesOfString:[files.store stringByAppendingString:@"/"] withString:@""]; }
-    s = [s stringByReplacingOccurrencesOfString:@"WYVString_added" withString:@"String"]; s = [s stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""];
+    s = [s stringByReplacingOccurrencesOfString:@"WYVString_added" withString:@"String"]; s = [s stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""]; s = [s stringByReplacingOccurrencesOfString:@"$type" withString:@""];
     for (Package *p in files.packages) { s = [s stringByReplacingOccurrencesOfString:[p.unique stringByAppendingString:@"$"] withString:@""]; }
     if (![s containsString:@"⟦"]) { return s; }
     Array<String *> *parts = [s componentsSeparatedByString:@"⟦"]; MutableString *out = [MutableString string]; [out appendString:parts[0]];

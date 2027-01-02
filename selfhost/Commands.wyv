@@ -881,7 +881,7 @@
 }
 - (BOOL)compilePieces:(Pieces *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
 {
-    String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
+    String *cache = [Commands cache]; if (cache.length > 0 && ![File fileExistsAtPath:[cache stringByAppendingString:@"/."]]) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
     String *how = self.before ? self.before.clang : cache.length > 0 ? [Host output:[Host whichCompiler] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
     // each file appears whole or not at all, the text last; a cache that cannot be written is no error
     [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.all.count - 1, [Host compiler], linking];
@@ -940,6 +940,8 @@
 }
 + (void)clear:(String *)cache
 {
+    // mostly there are few, and no shell is needed to see that
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:cache]; if (names.ok) { if (names.value.count < 500) { return; } }
     // Forget the oldest ones while all together take more than 2 GB, until 1.5 are left: else the next run would do it all again. And once there are
     // many, those that are more than a week old.
     [Shell run:[String stringWithFormat:@"cd %@ 2>/dev/null && n=$(ls | wc -l) && if [ $n -ge 500 ]; then ls -lnt | awk 'substr($1,1,1)==\"-\" {s[n]=$5; f[n++]=$NF; t+=$5} END {if (t>2147483648) for (i=0;i<n;i++) {l+=s[i]; if (l>1610612736) print f[i]}}' | xargs rm -f; if [ $n -ge 4000 ]; then find . -maxdepth 1 -type f -mtime +7 -exec rm -f {} +; fi; fi 2>/dev/null", [Shell quoted:cache]]];

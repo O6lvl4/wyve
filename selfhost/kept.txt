@@ -2363,7 +2363,7 @@ error: a block gets a copy of `self`, so it cannot change it; what it finds can 
 //////// small.txt 856 0
 4
 //////// small.txt 857 stops
-a.wyv:7: the program was stopped: there is nothing at this place of the array or string
+a.wyv:7: the program was stopped: no case of a `switch` has this number
 //////// small.txt 858 0
 1
 
@@ -4145,7 +4145,7 @@ error: a `id<Expr>` is never a `Other *`
 unsupported: a result with an array that has no name: give it to a variable of its own first
   --> @/a.wyv:37
 //////// small.txt 1453 stops
-the program was stopped by one of its run-time checks
+the program was stopped: an object is of another type than a cast says, in a cast
 //////// small.txt 1454 0
 the    3
 brown  1
@@ -12440,7 +12440,7 @@ error: `side` of `Sq` is a number, and has no properties
 error: no object is a `Other`: there is no `@interface … : Object <Other>`
   --> @/a.wyv:72
 //////// aimed-heap.txt 11 stops
-the program was stopped by one of its run-time checks
+the program was stopped: an object is of another type than a cast says, in a cast
 //////// aimed-heap.txt 12 0
 3 3
 //////// aimed-heap.txt 13 0
@@ -12658,9 +12658,7 @@ unsupported: a pointer in a struct is not implemented yet
 unsupported: `b`, an array of the struct `S`, where `a` of `S` is no number, no string and no struct of these, in an `Object`
   --> @/a.wyv:4
 //////// aimed-heap.txt 102 0
-//////// aimed-heap.txt 103 3
-unsupported: `+ f` and `- f` in one interface
-  --> @/a.wyv:7
+//////// aimed-heap.txt 103 0
 //////// aimed-heap.txt 104 3
 unsupported: more than 4096 bytes in an object: `A` has 4168
   --> @/a.wyv:1
