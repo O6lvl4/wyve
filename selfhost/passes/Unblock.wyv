@@ -157,7 +157,6 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 - (BOOL)leaves:(Near *)around unchanged:(Array<Stmt *> *)body line:(UInteger)line;
 - (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env;
 /// The arguments that an array of strings can be, which no method of that name changes: `among:is:#1`
-- (void)findReaders;
 - (BOOL)let:(Sig *)sig give:(String *)ret;
 - (BOOL)write:(Array<Stmt *> *)body of:(Expr *)block as:(Sig *)sig with:(Near *)brought at:(Site *)spot in:(Near *)env;
 - (Expr *)version:(String *)x to:(Expr *)to selector:(String *)s args:(Array<Expr *> *)args at:(Site *)spot in:(Near *)env line:(UInteger)line;
@@ -520,19 +519,6 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
     return YES;
 }
 /// What comes along with the block: what it uses, and what a block that is called in it needs
-- (void)findReaders
-{
-    self.readers = [MutableArray array]; MutableArray<String *> *found = [MutableArray array]; MutableArray<String *> *others = [MutableArray array];
-    for (Named *n in self.program.interfaces) {
-        for (Sig *s in n.sigs) {
-            for (UInteger i = 0; i < s.params.count; i++) {
-                BOOL reads = [s.params[i].typeName isEqualToString:@"reading Wyve$String"]; String *place = [String stringWithFormat:@"%@#%lu", s.selector, i];
-                if (reads) { [found addObject:place]; } else { [others addObject:place]; }
-            }
-        }
-    }
-    for (String *place in found) { if (![others containsObject:place]) { [self.readers addObject:place]; } }
-}
 - (Near *)broughtFrom:(Near *)around to:(Array<Stmt *> *)body in:(Near *)env
 {
     Near *brought = [Near none];
@@ -540,7 +526,7 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
         if (k.kind == BlockKept) { continue; }
         BOOL onlyReads = k.kind == GrowingKept && ![Bodies grows:k.name in:body];
         if (k.kind == GrowingKept && !onlyReads && [k.of isEqualToString:@"Wyve$String"]) {
-            if (!self.readers) { [self findReaders]; }
+            if (!self.readers) { self.readers = [Bodies readersIn:[self.program signatures] texts:YES]; }
             onlyReads = ![Bodies grows:k.name in:body but:self.readers];
         }
         if (!onlyReads) { [brought.all addObject:k]; continue; }
