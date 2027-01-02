@@ -17,13 +17,16 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 /// Where the number of the type is, if only a protocol is known of it; 0 for none
 @property UInt64 above;
 @property (copy) String *by;
+/// Of a struct that is a property: which struct, and of which type of object. What it is made of are seats of their own, as `position.x`
+@property (copy) String *whole;
+@property (copy) String *owner;
 + (Seat *)named:(String *)name holds:(SeatKind)holds type:(String *)type at:(UInt64)offset;
 + (Seat *)named:(String *)name number:(Number)number at:(UInt64)offset;
 - (BOOL)isObject;
 - (Seat *)by:(String *)type;
 @end
 @implementation Seat
-- (instancetype)init { self.name = @""; self.type = @""; self.by = @""; return self; }
+- (instancetype)init { self.name = @""; self.type = @""; self.by = @""; self.whole = @""; self.owner = @""; return self; }
 + (Seat *)named:(String *)name holds:(SeatKind)holds type:(String *)type at:(UInt64)offset
 {
     Seat *s = [[Seat alloc] init]; s.name = name; s.holds = holds; s.type = type; s.offset = offset;

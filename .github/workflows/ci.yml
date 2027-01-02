@@ -68,9 +68,16 @@ jobs:
         run: .github/frames.sh build/wyvec
 
   # Programs made at random that change arrays, dictionaries and structs, however far down, have to print what they should.
+  # On two machines, as it takes up to 25 minutes on one.
   steps:
     needs: [asked, itself]
     if: needs.asked.outputs.passed != 'true' && needs.asked.outputs.less != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # the first of 20 seeds
+        seed: [1, 21]
+    name: steps from ${{ matrix.seed }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -78,12 +85,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: wyve-bin
-      - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 40
+      - run: tar -xzf bin.tar.gz && bin/wyvec exe tests/scripts/steps.wyv -o steps && ./steps bin/wyvec 20 ${{ matrix.seed }}
       # and others a hundred thousand times each, as what was let go is only tidied up after many
-      - run: bin/wyvec exe tests/scripts/again.wyv -o again && WYVEC=$PWD/bin/wyvec ./again 80
+      - if: matrix.seed == 21
+        run: bin/wyvec exe tests/scripts/again.wyv -o again && WYVEC=$PWD/bin/wyvec ./again 80
       # and loops over numbers stop where one does not fit, also where they go several rounds at once
-      - run: bin/wyvec exe tests/scripts/fits.wyv -o fits && export WYVEC=$PWD/bin/wyvec && ./fits 40 && WYVE_CPU=x86-64-v3 ./fits 40 2
-      - run: bin/wyvec exe tests/scripts/writes.wyv -o writes && export WYVEC=$PWD/bin/wyvec && ./writes 10 && WYVE_CPU=x86-64-v3 ./writes 10 101
+      - if: matrix.seed == 21
+        run: bin/wyvec exe tests/scripts/fits.wyv -o fits && export WYVEC=$PWD/bin/wyvec && ./fits 40 && WYVE_CPU=x86-64-v3 ./fits 40 2
+      - if: matrix.seed == 21
+        run: bin/wyvec exe tests/scripts/writes.wyv -o writes && export WYVEC=$PWD/bin/wyvec && ./writes 10 && WYVE_CPU=x86-64-v3 ./writes 10 101
 
   # Programs without an operating system, started in QEMU.
   bare:

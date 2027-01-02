@@ -745,7 +745,7 @@ typedef enum { SmallAsked, PairsAsked, PlainAsked, UnderAsked, ManyAsked } Asked
 }
 - (MutableArray<Code *> *)freed:(Val *)c body:(Array<Code *> *)b
 {
-    MutableArray<Code *> *free = [MutableArray array]; Freed *n = [Freed nest:c body:b server:self.how == PairsAsked && self.f && !self.f.isForApple into:free];
+    MutableArray<Code *> *free = [MutableArray array]; Freed *n = [Freed nest:c body:b server:self.how == PairsAsked && self.f && !self.f.isForApple with:self.f && self.f.isForApple && [Sweeping hasChain:b] into:free];
     if (n == nil) { return nil; }
     Learnt *none = [[Learnt alloc] init]; MutableArray<Code *> *quick = [self all:free known:none];
     if (self.f) {
