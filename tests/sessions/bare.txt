@@ -122,6 +122,17 @@ $ . ./f.sh; up="ticks.count += 1;"; cp "$bare/clock.wyv" t.wyv; wyvec build t.wy
 $ # what the program names with `@symbol` is for the linker to find, in assembly or in C that goes with it
 > printf '%s\n' '@interface Own : CLibrary' '@symbol("own_stack")' '+ (UInt64)stack;' '@end' 'int main(void) { return (int)([Own stack] % 7); }' > t.wyv; wyvec build t.wyv --bare -o t.ll; grep -c 'declare i64 @own_stack()' t.ll
 1
+== a format with fixed parts asks for nothing that a program without a system does not have
+>> a.wyv
+@interface M
++ (UInteger)of:(UInteger)n;
+@end
+@implementation M
++ (UInteger)of:(UInteger)n { String *s = [String stringWithFormat:@"number %zu, and \"%zu\"", n, n + 1]; return s.length + s[3]; }
+@end
+int main(void) { return (int)[M of:7]; }
+$ wyvec build a.wyv --bare --heap -o a.ll && grep '^declare' a.ll | grep -v '@llvm\.' | wc -l | tr -d ' '
+0
 == `@interruptible`: looked at by itself and through others, on a struct, an object and a class
 >> f.sh
 bare="$REPO/examples/bare"; m="$REPO/examples/cortex-m"; thumb=thumbv7em-none-eabihf
