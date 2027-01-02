@@ -78,8 +78,9 @@
 + (double)tanhOne:(double)x;
 + (double)oddTanh:(double)x;
 + (double)pow:(double)x to:(double)y;
++ (Wyve$UInt64)powBeyond:(double)x to:(double)y;
 + (double)powNear:(double)x to:(double)y;
-+ (double)oddPlainPow:(double)x to:(double)y less:(double)few;
++ (double)plainPow:(double)x to:(double)y less:(double)few;
 + (double)oddPower:(double)e and:(double)rest;
 + (double)oddPow:(double)x to:(double)y;
 + (float)sinf:(float)x;
@@ -948,14 +949,25 @@
 
 + (double)pow:(double)x to:(double)y
 {
-    // what is no plain number goes the long way, and in `powNear` what comes out too large or too small
+    // what is no plain number goes the long way
     if ([Wyve$Math logBeyond:x] != 0) { return [Wyve$Math oddPow:x to:y]; }
-    return [Wyve$Math powNear:x to:y];
+    return [Wyve$Math plainPow:x to:y less:0.0];
+}
+
++ (Wyve$UInt64)powBeyond:(double)x to:(double)y
+{
+    // for loops that fill, where `powNear` is taken several at once if this is 0 for all. y * log(x) is less than this, as log(x) is close to k * log(2)
+    double k = [Wyve$Bits toDouble:((([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000) >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double most = fabs(y) * fma(fabs(k), 0.7, 0.36);
+    Wyve$UInt64 large = most < 690.0 ? 0 : 1;
+    Wyve$UInt64 low = x < 0x1p-1022 ? 1 : 0;
+    Wyve$UInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
+    return large | low | plain;
 }
 
 + (double)powNear:(double)x to:(double)y
 {
-    // as `oddPlainPow`
+    // as `plainPow`, where that asks nothing
     // x = m * 2^k, and m is close to 1 once it is multiplied by one of 128 numbers whose logarithms are known
     Wyve$Int64 b = (Wyve$Int64)([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) - 0x3FE6955500000000;
     Wyve$UInt64 j = (Wyve$UInt64)((b >> 45) & 127);
@@ -978,20 +990,18 @@
     // times y, and then the power of e, with 128 steps from one power of 2 to the next
     double e = y * h;
     double el = fma(y, l, fma(y, h, -e));
-    if (!(fabs(e) < 690.0)) { return [Wyve$Math oddPow:x to:y]; }
-    // (y is multiplied first, as that has not to wait for the logarithm)
-    double q = fma(y * 0x1.71547652b82fep7, h, 6755399441186688.0);
-    double n = q - 6755399441186688.0;
+    double q = fma(y * 0x1.71547652b82fep-1, h, 26388279067135.5);
+    double n = q - 26388279067135.5;
     Wyve$UInt64 b2 = [Wyve$Bits ofDouble:q];
     Wyve$UInt64 i = b2 & 127;
-    double d = fma(-n, 0x1.abc9e3b39803fp-63, fma(-n, 0x1.62e42fefa39efp-8, e)) + el;
+    double d = fma(-n, 0x1.abc9e3b39803fp-55, fma(-n, 0x1.62e42fefa39efp+0, e)) + el;
     double w = d * d;
     double v = [Wyve$Bits toDouble:((b2 >> 7) << 52) | [Wyve$Math tablePower:i]];
     p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:i] + d);
     return fma(v, p, v);
 }
 
-+ (double)oddPlainPow:(double)x to:(double)y less:(double)few
++ (double)plainPow:(double)x to:(double)y less:(double)few
 {
     // x = m * 2^k, and m is close to 1 once it is multiplied by one of 128 numbers whose logarithms are known
     Wyve$Int64 b = (Wyve$Int64)([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) - 0x3FE6955500000000;
@@ -1015,12 +1025,14 @@
     // times y, and then the power of e, with 128 steps from one power of 2 to the next
     double e = y * h;
     double el = fma(y, l, fma(y, h, -e));
-    if (!(fabs(e) < 700.0)) { return [Wyve$Math oddPower:e and:el]; }
-    double q = fma(e, 0x1.71547652b82fep7, 6755399441186688.0);
-    double n = q - 6755399441186688.0;
+    // too large or too small, or no number, and then 1 to the power of it is 1 all the same
+    if (!(fabs(e) < 700.0)) { return h == 0.0 ? 1.0 : [Wyve$Math oddPower:e and:el]; }
+    // (y is multiplied first, as that has not to wait for the logarithm. All is divided by 256 here, as the largest y would be infinite else, and 1 to the power of it)
+    double q = fma(y * 0x1.71547652b82fep-1, h, 26388279067135.5);
+    double n = q - 26388279067135.5;
     Wyve$UInt64 b2 = [Wyve$Bits ofDouble:q];
     Wyve$UInt64 i = b2 & 127;
-    double d = fma(-n, 0x1.abc9e3b39803fp-63, fma(-n, 0x1.62e42fefa39efp-8, e)) + el;
+    double d = fma(-n, 0x1.abc9e3b39803fp-55, fma(-n, 0x1.62e42fefa39efp+0, e)) + el;
     double w = d * d;
     double v = [Wyve$Bits toDouble:((b2 >> 7) << 52) | [Wyve$Math tablePower:i]];
     p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:i] + d);
@@ -1065,9 +1077,9 @@
     } else if (x < 0.0 && !whole) {
         return (0.0 / 0.0);
     } else if (a < 0x1p-1022) {
-        v = [Wyve$Math oddPlainPow:a * 0x1p52 to:y less:52.0];
+        v = [Wyve$Math plainPow:a * 0x1p52 to:y less:52.0];
     } else {
-        v = [Wyve$Math oddPlainPow:a to:y less:0.0];
+        v = [Wyve$Math plainPow:a to:y less:0.0];
     }
     BOOL minus = ([Wyve$Bits ofDouble:x] >> 63) == 1;
     return odd && minus ? -v : v;
