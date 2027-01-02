@@ -3898,7 +3898,9 @@
     Expr *there = [Things isThere:[Things address:e type:@"any$"]]; Expr *isOne = [Expr make:Equal of:[Expr make:ShiftRight of:e and:above] and:kind];
     Method *is = [Method with:[Things named:@"is$:" takes:@[@"e", @"kind"] gives:BoolNumber]]; [is.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Expr make:And of:there and:isOne]]]; [does.methods addObject:is];
     Method *as = [Method with:[Things named:@"as$:" takes:@[@"e", @"kind"] gives:UInt64Number]]; Stmt *other = [Stmt when:[Expr make:And of:there and:[Expr make:NotExpr of:isOne]] line:1];
-    [other.body addObject:[Stmt doing:[Things ask:@"stop:" with:@[[Things number:0]]] line:1]]; [as.body addObject:other]; [as.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Things address:e type:@"any$"]]]; [does.methods addObject:as];
+    Stmt *place = [[Stmt make:BufferStmt name:@"other$" line:1] with:[Things number:1]]; place.number = UInt64Number; [other.body addObject:place];
+    // there is no such place in it, as `e` is not 0: this stops the program
+    [other.body addObject:[[[Stmt make:AssignStmt name:@"other$" line:1] with:e] with:[Things number:0]]]; [as.body addObject:other]; [as.body addObject:[[Stmt make:ReturnStmt name:@"" line:1] with:[Things address:e type:@"any$"]]]; [does.methods addObject:as];
     Named *face = [Named called:@"any$" line:1];
     for (Method *m in does.methods) { [face.sigs addObject:[m.sig copied]]; }
     [self.program.interfaces addObject:face]; [self.program.implementations addObject:does];

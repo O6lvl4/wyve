@@ -45,7 +45,7 @@ Not promised: that memory is given back. Objects that have each other by `strong
 |---|---|---|---|
 | T1 | A format has the values that it asks for, of the types that it asks for | an error | `known_mistakes/too_few_values` |
 | T2 | A `switch` over the names of an enumeration has all of them, or a `default` | an error | `known_mistakes/switch_without_a_case` |
-| T3 | A number without a name does not pass through a `switch` that returns in each case | the program stops, for now with a wrong reason: #1235 | `promises/number_without_a_name` |
+| T3 | A number without a name does not pass through a `switch` that returns in each case | the program stops | `promises/number_without_a_name` |
 | T4 | A name of one enumeration is not taken for another | an error | `promises/name_of_another_enumeration` |
 | T5 | Each path returns a value | an error | `known_mistakes/no_return` |
 | T6 | A `Result` is looked at, and its value is only read where there is one | an error | `known_mistakes/result_dropped`, `known_mistakes/value_not_asked_for` |

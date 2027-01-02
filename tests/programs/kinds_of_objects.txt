@@ -86,4 +86,4 @@ error: only an object can be taken for another type by `(Node *)x`, one with an 
 == run stops a.wyv
     id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);
 -- gives
-the program was stopped by one of its run-time checks
+the program was stopped: an object is of another type than a cast says, in a cast

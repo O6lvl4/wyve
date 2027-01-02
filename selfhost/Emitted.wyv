@@ -543,7 +543,7 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     // a struct in memory is an array of one, and its place is known to be there
     if (![n isEqualToString:@"#within"] && ![n isEqualToString:@"#alone"] && ![Spelled is:i below:p.second]) {
         [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
-        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag for:PlaceReason];
+        [self guard:[@"%.o" stringByAppendingString:tag] tag:tag for:[Reasons placeIn:x]];
     }
     String *at = [self address:[Spelled stored:t] of:x from:p.first at:i];
     [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
