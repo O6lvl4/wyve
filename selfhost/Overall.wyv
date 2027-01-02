@@ -173,7 +173,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 - (void)keep:(Definition *)d line:(UInteger)line
 {
     ToldChecks *all = self.program.checks; if (d.kind != FunMade) { all.isMissing = YES; return; } if (d.made.viaC) { all.isMissing = YES; return; }
-    MutableString *out = [MutableString string]; [Exact number:line into:out]; [Exact yes:d.isPooled into:out]; [Exact yes:d.own != nil into:out]; [Exact function:d.made into:out]; if (d.own) { [Exact function:d.own into:out]; } all.texts[d.symbol] = [out copy];
+    MutableString *out = [MutableString string]; [Exact number:line into:out]; [Exact yes:d.isPooled into:out]; [Exact yes:d.own != nil into:out]; [Exact function:d.made lines:YES into:out]; if (d.own) { [Exact function:d.own lines:YES into:out]; } all.texts[d.symbol] = [out copy];
 }
 - (Definition *)defined:(Method *)m of:(Named *)n hasBody:(BOOL)hasBody
 {

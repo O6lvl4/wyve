@@ -15,6 +15,7 @@
 #import "Overall.wyv"
 #import "Host.wyv"
 #import "Cutting.wyv"
+#import "Exact.wyv"
 #import "scripts/Shell.wyv"
 #import "passes/Unblock.wyv"
 #import "Paths.wyv"
@@ -43,6 +44,8 @@
 - (Overall *)check:(Flat *)p;
 /// `nil`: all of it has to be made
 - (Overall *)again:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines;
+- (Overall *)hold:(Overall *)o against:(Flat *)p;
++ (String *)whole:(Definition *)d;
 - (Overall *)anew:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines;
 - (void)lap:(String *)what;
 /// With its length and its sum in front, and without these again: nothing if they are not right
@@ -127,8 +130,22 @@
 - (Overall *)check:(Flat *)p
 {
     MutableArray<UInteger> *lines = [MutableArray array]; String *now = [Rebuilt written:p lines:lines]; [self lap:@"how it is written"]; Flat *copy = [Copies program:p bodies:YES]; [self lap:@"a copy"];
-    Overall *o = [self again:p written:now lines:lines]; if (o) { return o; }
-    return [self anew:copy written:now lines:lines];
+    Overall *o = [self again:p written:now lines:lines]; if (!o) { return [self anew:copy written:now lines:lines]; }
+    if ([[Host setting:@"WYVE_CHECK_KEPT"] isEqualToString:@"1"]) { return [self hold:o against:copy]; }
+    return o;
+}
+/// All is made again as well, and it is told whether that is the same. What was made now is what counts.
+- (Overall *)hold:(Overall *)o against:(Flat *)p
+{
+    Overall *all = nil; @autoreleasepool { [Chain allPassesOn:p]; } @autoreleasepool { all = [Overall ofProgram:p]; } String *other = @"";
+    if ([all failed]) { other = [@"it is refused: " stringByAppendingString:p.mistakes.count > 0 ? p.mistakes[0].a : @""]; }
+    else if (all.all.count != o.all.count) { other = [String stringWithFormat:@"%zu functions, and %zu", all.all.count, o.all.count]; }
+    for (UInteger i = 0; other.length == 0 && i < all.all.count; i++) { BOOL isSame = NO; @autoreleasepool { isSame = [[Rebuilt whole:all.all[i]] isEqualToString:[Rebuilt whole:o.all[i]]]; } if (!isSame) { other = all.all[i].symbol; [Rebuilt tell:[Rebuilt whole:o.all[i]] against:[Rebuilt whole:all.all[i]]]; } }
+    [Host tell:other.length == 0 ? @"kept methods: the same\n" : [String stringWithFormat:@"kept methods: OTHER, %@\n", other]]; return all;
+}
++ (String *)whole:(Definition *)d
+{
+    MutableString *out = [MutableString string]; [out appendFormat:@"%@ %d %d ", d.symbol, (int)d.kind, d.isPooled]; if (d.made) { [Exact function:d.made lines:YES into:out]; } if (d.own) { [out appendString:@" own "]; [Exact function:d.own lines:YES into:out]; } return [out copy];
 }
 - (Overall *)again:(Flat *)p written:(String *)now lines:(Array<UInteger> *)lines
 {
