@@ -28,6 +28,6 @@ jobs:
           cd wyve; "$O" run selfhost/scripts/build.wyv --release -- "$O" $A/first || exit 1
           b() { PGO="$2" WYVE_CLANG=$A/cl.sh WYVE_CACHE= $A/first run selfhost/scripts/build.wyv --release -- $A/first $A/$1 || exit 1; echo "row size $1 $(size $A/$1 | tail -1)"; }
           b plain ''; b gen "-fprofile-generate=$A/raw"
-          export LLVM_PROFILE_FILE="$A/raw/t-%4m.profraw" WYVE_CACHE=; L="$(ls examples/*.wyv; ls tests/*.wyv | awk 'NR%5==0')"; for f in $L; do $A/gen check $f; $A/gen build $f; done >/dev/null 2>&1; for f in $(echo "$L" | awk 'NR%6==0'); do $A/gen exe --quick $f -o /tmp/t; $A/gen exe $f -o /tmp/t; done >/dev/null 2>&1; unset LLVM_PROFILE_FILE
+          set +e; export LLVM_PROFILE_FILE="$A/raw/t-%4m.profraw" WYVE_CACHE=; L="$(ls examples/*.wyv; ls tests/*.wyv | awk 'NR%5==0')"; for f in $L; do $A/gen check $f; $A/gen build $f; done >/dev/null 2>&1; for f in $(echo "$L" | awk 'NR%6==0'); do $A/gen exe --quick $f -o /tmp/t; $A/gen exe $f -o /tmp/t; done >/dev/null 2>&1; unset LLVM_PROFILE_FILE; set -e; ls raw $A/raw | head
           $PD merge -o $A/p.profdata $A/raw/t-*.profraw || exit 1; b used "-fprofile-use=$A/p.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date"
           cd $A; printf 'int main(void)\n{\n    Log(@"hello");\n    return 0;\n}\n' > hello.wyv; python3 pgo/lin.py
