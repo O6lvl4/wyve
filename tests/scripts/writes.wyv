@@ -34,6 +34,11 @@
 - (Twin)halves;
 - (Twin)sums;
 - (Twin)points;
+/// Two that are in order become one, and one is put in order: `while` with `&&`, where the second part may only be asked after the first
+- (Twin)orders;
+/// What both sides of an `if` set, and the most of a few in a loop
+- (Twin)sides;
+- (Twin)few;
 - (Twin)loop;
 @end
 @implementation Writes
@@ -132,15 +137,55 @@
     if ([self.r in:40]) { b = [Writes own:@"ps[i].vx -= ps[i].y;" model:@"v = FIT((Wide)ps[i].vx - ps[i].y); END ps[i].vx = v;"]; } else if ([self.r in:20]) { b = [Writes own:@"" model:@""]; }
     return [Writes twin:[Writes own:@"for (UInteger i = 0; i < m; i++) { ‹a› ‹b› } return 0;" model:@"for (Count i = 0; i < m; i++) { Wide v; if (i >= n) { *over = 1; return 0; } ‹a› ‹b› } return 0;"] with:a and:b];
 }
+- (Twin)orders
+{
+    String *is = [self.r pick:@[@"<", @"<=", @">"]]; Twin t;
+    switch ([self.r below:5]) {
+        case 0: case 1:
+            // what is left of the first, and of the second. `w` and `h` are where they end, which may be too far
+            t = [Writes own:@"UInteger a = 0; UInteger b = 0; UInteger k = 0; while (a < w && b < h) { if (xs[a] # ys[b]) { zs[k] = xs[a]; a += 1; } else { zs[k] = ys[b]; b += 1; } k += 1; } while (a < w) { zs[k] = xs[a]; a += 1; k += 1; } while (b < h) { zs[k] = ys[b]; b += 1; k += 1; } return (int)k;"
+                model:@"Count a = 0, b = 0, k = 0; while (a < w && b < h) { Wide x = AT(xs, a), y = AT(ys, b); if (k >= n) { *over = 1; } END if (x # y) { zs[k] = x; a++; } else { zs[k] = y; b++; } k++; } while (a < w) { Wide x = AT(xs, a); if (k >= n) { *over = 1; } END zs[k++] = x; a++; } while (b < h) { Wide y = AT(ys, b); if (k >= n) { *over = 1; } END zs[k++] = y; b++; } return k;"]; break;
+        case 2: case 3:
+            t = [Writes own:@"for (UInteger i = 1; i < m; i++) { int v = zs[i]; UInteger j = i; while (j > 0 && v # zs[j - 1]) { zs[j] = zs[j - 1]; j -= 1; } zs[j] = v; } return 0;"
+                model:@"for (Count i = 1; i < m; i++) { Wide v = AT(zs, i); END Count j = i; while (j > 0 && v # zs[j - 1]) { zs[j] = zs[j - 1]; j--; } zs[j] = v; } return 0;"];
+            // with `<=` those that are equal go past each other, which is the same numbers
+            break;
+        default:
+            t = [Writes own:@"UInteger i = 0; int s = 0; while (i < m && xs[i] # p) { s += ys[i]; i += 1; } return s / 2 + (int)i;"
+                model:@"Count i = 0; Wide s = 0; while (i < m) { Wide x = AT(xs, i); END if (!(x # p)) { break; } s = FIT(s + AT(ys, i)); END i++; } return s / 2 + i;"]; break;
+    }
+    return [Writes own:[t.own stringByReplacingOccurrencesOfString:@"#" withString:is] model:[t.model stringByReplacingOccurrencesOfString:@"#" withString:is]];
+}
+- (Twin)sides
+{
+    Twin a = [self work:1]; Twin b = [self work:1]; Twin both = [Writes own:@"int v = 0; if (xs[i] < ys[i]) { v = ‹a›; } else { v = ‹b›; }" model:@"Wide v, x = AT(xs, i), y = AT(ys, i); END if (x < y) { v = ‹a›; } else { v = ‹b›; } END"];
+    both = [Writes twin:both with:a and:b]; Twin all;
+    switch ([self.r below:4]) {
+        case 0: all = [Writes own:@"int s = 0; for (UInteger i = 0; i < m; i++) { ‹a› s += v; } return s;" model:@"Wide s = 0; for (Count i = 0; i < m; i++) { ‹a› s = FIT(s + v); END } return s;"]; break;
+        case 1: all = [Writes own:@"int l = p; for (UInteger i = 0; i < m; i++) { ‹a› if (v > 7) { l = MAX(l, v); } zs[i] = l; } return l;" model:@"Wide l = p; for (Count i = 0; i < m; i++) { ‹a› if (v > 7) { l = most(l, v); } zs[i] = l; } return l;"]; break;
+        case 2: all = [Writes own:@"int l = p; for (UInteger i = 0; i < m; i++) { ‹a› if (xs[i] > 3) { l = MIN(l, v); } } return l;" model:@"Wide l = p; for (Count i = 0; i < m; i++) { ‹a› if (x > 3) { l = least(l, v); } } return l;"]; break;
+        default: all = [Writes own:@"for (UInteger i = m; i > 0; i--) { zs[i - 1] = xs[i - 1] - ys[i - 1]; } return 0; // ‹a›" model:@"for (Count i = m; i > 0; i--) { Wide v = FIT(AT(xs, i - 1) - AT(ys, i - 1)); END zs[i - 1] = v; } return 0; // ‹a›"]; break;
+    }
+    return [Writes twin:all with:both and:both];
+}
+- (Twin)few
+{
+    String *many = [self.r pick:@[@"2", @"3", @"4", @"5", @"7", @"9", @"w"]]; String *is = [self.r pick:@[@"MAX", @"MAX", @"MIN"]]; Twin some = [self.r in:50] ? [Writes own:@"" model:@""] : [Writes own:@"if (xs[i + k] % 3 != 1) " model:@"if (x % 3 != 1) "];
+    return [Writes twin:[Writes own:[String stringWithFormat:@"for (UInteger i = 0; i + ‹b› <= m; i++) { int l = ys[i]; for (UInteger k = 0; k < ‹b›; k++) { ‹a›{ l = %@(l, xs[i + k] + zs[k]); } } zs[i] = l; } return 0;", is]
+        model:[String stringWithFormat:@"for (Count i = 0; i + ‹b› <= m; i++) { Wide l = AT(ys, i); END for (Count k = 0; k < ‹b›; k++) { Wide x = AT(xs, i + k); END ‹a›{ l = %@(l, FIT(x + AT(zs, k))); } END } if (i >= n) { *over = 1; return 0; } zs[i] = l; } return 0;", [is isEqualToString:@"MAX"] ? @"most" : @"least"]] with:some and:[Writes own:many model:many]];
+}
 - (Twin)loop
 {
-    switch ([self.r below:11]) {
+    switch ([self.r below:16]) {
         case 0: case 1: case 2: case 3: return [self stores];
         case 4: case 5: return [self rows];
         case 6: return [self beside];
         case 7: return [self counts];
         case 8: return [self halves];
         case 9: return [self sums];
+        case 10: case 11: return [self orders];
+        case 12: case 13: return [self sides];
+        case 14: return [self few];
         default: return [self points];
     }
 }
