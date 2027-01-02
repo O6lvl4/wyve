@@ -14,7 +14,7 @@
 + (String *)program:(String *)path;
 /// Did the command end with 0?
 + (BOOL)run:(String *)command;
-/// `count` commands, `width` at a time: the script itself, with `arguments` and a number from 0 on. YES if all of them end with 0
+/// `count` commands, `width` at a time, or as many as `WYVE_WIDTH` says, which is for programs that take much memory while they are made: the script itself, with `arguments` and a number from 0 on. YES if all of them end with 0
 + (BOOL)again:(String *)arguments count:(UInteger)count width:(UInteger)width;
 /// A new folder that nobody else has
 + (String *)folder;
@@ -29,7 +29,7 @@
 + (BOOL)again:(String *)arguments count:(UInteger)count width:(UInteger)width
 {
     String *own = [Shell program:[ProcessInfo argumentAtIndex:0]];
-    return [Shell run:[String stringWithFormat:@"i=0; while [ $i -lt %zu ]; do echo $i; i=$((i+1)); done | xargs -P %zu -I @@ %@ %@ @@", count, width, own, arguments]];
+    return [Shell run:[String stringWithFormat:@"i=0; while [ $i -lt %zu ]; do echo $i; i=$((i+1)); done | xargs -P ${WYVE_WIDTH:-%zu} -I @@ %@ %@ @@", count, width, own, arguments]];
 }
 + (String *)folder
 {

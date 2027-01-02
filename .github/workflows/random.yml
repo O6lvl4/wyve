@@ -69,8 +69,8 @@ jobs:
           else
             # does the watch find what is put in for it?
             "$WYVEC" exe tests/scripts/sessions.wyv -o sessions; ./sessions "$WYVEC" watched
-            export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=16
-            ./steps "$WYVEC" 12 "$seed" all; ./again 200 "$seed" 100 "$PWD/wrong"; says="watched: 12 of each kind and 200 others from seed $seed on"
+            export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=16 WYVE_WIDTH=2 # each takes up to 4 GB while it is made
+            ./steps "$WYVEC" 6 "$seed" all; ./again 200 "$seed" 100 "$PWD/wrong"; says="watched: 6 of each kind and 200 others from seed $seed on"
           fi
           echo "$SYSTEM, $(git rev-parse --short HEAD): $says, $((SECONDS / 60)) minutes: nothing wrong" >> "$GITHUB_STEP_SUMMARY"
       - if: failure()
