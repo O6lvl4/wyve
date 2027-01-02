@@ -11,11 +11,16 @@
 #import "Told.wyv"
 #import "Storage.wyv"
 #import "Show.wyv"
+#import "Copies.wyv"
 #import "passes/Unblock.wyv"
 
 @interface Again
 /// Before the first pass
 + (void)start:(Flat *)p;
+/// What the program as a whole has, in lines. Where it is read: all of that is there which was there the last time, and there has to be nothing else
++ (void)whole:(Flat *)p;
++ (void)fours:(Array<Four> *)a named:(String *)n into:(MutableArray<String *> *)out;
++ (MutableArray<String *> *)lines:(Flat *)p;
 /// A pass begins
 + (void)begin:(String *)pass on:(Flat *)p;
 + (BOOL)isKept:(Array<Stmt *> *)body;
@@ -44,6 +49,39 @@
     if (p.told.isRead) { return; }
     for (Named *n in p.implementations) { for (Method *m in n.methods) { [p.told.own addObject:[Target of:n.name sig:m.sig].key]; } }
 }
++ (void)fours:(Array<Four> *)a named:(String *)n into:(MutableArray<String *> *)out { for (Four f in a) { [out addObject:[String stringWithFormat:@"%@ %@ %@ %@ %@ %d", n, f.a, f.b, f.c, f.d, f.yes]]; } }
++ (MutableArray<String *> *)lines:(Flat *)p
+{
+    MutableArray<String *> *s = [MutableArray array];
+    for (Named *n in p.structs) { MutableString *one = [MutableString string]; [one appendFormat:@"struct %@", n.name]; for (Field f in n.fields) { [one appendFormat:@" %@:%@:%d", f.name, f.of, (int)f.number]; } [s addObject:[one copy]]; }
+    [Again fours:p.parts named:@"part" into:s]; [Again fours:p.texts named:@"text" into:s]; [Again fours:p.lists named:@"list" into:s]; [Again fours:p.sets named:@"set" into:s]; [Again fours:p.listings named:@"listing" into:s];
+    [Again fours:p.giving named:@"giving" into:s]; [Again fours:p.shared named:@"shared" into:s]; [Again fours:p.readonly named:@"readonly" into:s]; [Again fours:p.asked named:@"asked" into:s]; [Again fours:p.anys named:@"any" into:s]; [Again fours:p.rows named:@"row" into:s];
+    for (Named *n in p.interfaces) { [s addObject:[@"interface " stringByAppendingString:n.name]]; }
+    for (String *x in p.early) { [s addObject:[@"early " stringByAppendingString:x]]; } for (String *x in p.sorts) { [s addObject:[@"sort " stringByAppendingString:x]]; }
+    for (String *x in p.objects) { [s addObject:[@"object " stringByAppendingString:x]]; } for (String *x in p.columnar) { [s addObject:[@"columnar " stringByAppendingString:x]]; }
+    if (p.hasTables) { [s addObject:@"has tables"]; } if (p.ownsStrings) { [s addObject:@"owns strings"]; } if (p.hasLetters) { [s addObject:@"has letters"]; }
+    return s;
+}
++ (void)whole:(Flat *)p
+{
+    Told *t = p.told; MutableArray<String *> *now = [Again lines:p];
+    if (!t.isRead) {
+        // most passes change nothing of it
+        if (t.wholes.count > 0) { ToldWhole *last = t.wholes[t.wholes.count - 1]; BOOL isSame = last.lines.count == now.count; for (UInteger i = 0; isSame && i < now.count; i++) { if (![last.lines[i] isEqualToString:now[i]]) { isSame = NO; } } if (isSame) { [t.wholes addObject:last]; return; } }
+        ToldWhole *new = [[ToldWhole alloc] init]; new.lines = now; new.things = [Copies program:p bodies:NO]; new.things.sorts = [p.sorts mutableCopy]; new.things.written = nil; new.things.answers = nil; [t.wholes addObject:new]; return;
+    }
+    if (t.pass > t.wholes.count) { [t differs:@"how many passes there are"]; return; }
+    ToldWhole *was = t.wholes[t.pass - 1]; BOOL isSame = was.lines.count == now.count; for (UInteger i = 0; isSame && i < now.count; i++) { if (![was.lines[i] isEqualToString:now[i]]) { isSame = NO; } }
+    if (isSame) { return; }
+    MutableSet<String *> *known = [MutableSet set]; for (String *x in was.lines) { [known addObject:x]; }
+    for (String *x in now) { if (![known containsObject:x]) { [t differs:[@"in the whole program: " stringByAppendingString:x]]; return; } }
+    Flat *c = [Copies program:was.things bodies:NO]; p.structs = c.structs; p.parts = c.parts; p.texts = c.texts; p.lists = c.lists; p.sets = c.sets; p.listings = c.listings; p.giving = c.giving; p.shared = c.shared; p.readonly = c.readonly;
+    p.asked = c.asked; p.anys = c.anys; p.rows = c.rows; p.early = c.early; p.sorts = [was.things.sorts mutableCopy]; p.objects = c.objects; p.columnar = c.columnar; p.hasTables = c.hasTables; p.ownsStrings = c.ownsStrings; p.hasLetters = c.hasLetters;
+    // in the same order, and what is declared of those that are there is as the passes have it now
+    MutableDictionary<String *, Named *> *there = [MutableDictionary dictionary]; for (Named *n in p.interfaces) { there[n.name] = n; }
+    if (there.count != p.interfaces.count) { return; }
+    MutableArray<Named *> *all = [MutableArray array]; for (Named *n in c.interfaces) { Named *own = there[n.name]; [all addObject:own ? own : n]; } p.interfaces = all;
+}
 + (void)called:(Expr *)e of:(MutableSet<String *> *)made into:(MutableSet<String *> *)out
 {
     String *x = @""; if (e.kind == CallExpr) { x = [String stringWithFormat:@"%@ %@", e.name, e.selector]; }
@@ -57,7 +95,7 @@
 }
 + (void)begin:(String *)pass on:(Flat *)p
 {
-    Told *t = p.told; t.pass += 1; if (!t.isRead) { return; }
+    Told *t = p.told; t.pass += 1; [Again whole:p]; if (!t.isRead) { return; }
     [t.changed removeAllObjects];
     for (Named *n in p.implementations) {
         for (Method *m in n.methods) { if (![Again isKept:m.body]) { String *key = [Target of:n.name sig:m.sig].key; [t.changed addObject:key]; [t.looked addObject:key]; } }

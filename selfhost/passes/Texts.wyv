@@ -481,7 +481,7 @@
         [lists addObject:new];
     }
     if (any) {
-        Flat *q = [Texts copy:p]; [Texts takeListsOut:q];
+        Flat *q = [Texts copy:p]; q.told = p.told; [Texts takeListsOut:q];
         for (Four m in q.mistakes) { [p.mistakes addObject:m]; }
         if (p.mistakes.count > 0) { return; }
         p.lists = lists;

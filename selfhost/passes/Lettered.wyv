@@ -168,7 +168,7 @@
     BOOL again = p.hasLetters; BOOL has = again; Lettered *l = [[Lettered alloc] init]; l.program = p; MutableArray<Sig *> *sigs = [MutableArray array];
     for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
     for (Named *i in p.extensions) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
-    for (Named *i in p.implementations) { for (Method *m in i.methods) { Sig *s = m.sig; [sigs addObject:s]; if (!has) { has = [Lettered any:m.body]; } } }
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { Sig *s = m.sig; [sigs addObject:s]; if (!has || p.told) { if ([p fact:@"has a string that changes" of:i.name sig:s is:[Lettered any:m.body]]) { has = YES; } } } }
     for (Sig *s in sigs) { for (Param *q in s.params) { if (!has) { has = [Lettered grows:q of:@"$letters"]; } } }
     p.hasLetters = has;
     if (!has) { return; }

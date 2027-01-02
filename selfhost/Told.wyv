@@ -62,6 +62,13 @@
 @property (copy) String *library;
 - (instancetype)init;
 @end
+/// What the program as a whole has before a pass, and no method: its structs, what is in them, and so on. See `Again.wyv`
+@interface ToldWhole : Object
+/// Of each thing one line, to compare them
+@property (strong) MutableArray<String *> *lines;
+/// The things themselves
+@property (strong) Flat *things;
+@end
 @interface ToldObjects : Object
 /// Does anybody ask for a place, or put something in order? Then the types get methods for that
 @property BOOL asksPlaces;
@@ -92,6 +99,8 @@
 @implementation ToldAdded
 - (instancetype)init { self.all = [MutableArray array]; self.sorts = [MutableArray array]; self.library = @""; return self; }
 @end
+@implementation ToldWhole
+@end
 @implementation ToldObjects
 - (instancetype)init
 {
@@ -117,6 +126,8 @@
 @property (strong) MutableDictionary<String *, String *> *words;
 /// The methods that the program has of its own, before any pass
 @property (strong) MutableSet<String *> *own;
+/// For each pass
+@property (strong) MutableArray<ToldWhole *> *wholes;
 /// How many passes have begun. The same pass can be run more than once
 @property UInteger pass;
 @property UInteger at;
@@ -155,7 +166,7 @@
 @end
 @implementation Told
 - (instancetype)init { self.texts = [MutableArray array]; self.objects = [MutableArray array]; self.said = [MutableArray array]; self.bodies = [MutableArray array]; self.changed = [MutableSet set]; self.looked = [MutableSet set]; self.why = @"";
-    self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.own = [MutableSet set]; self.words = [MutableDictionary dictionary]; return self;
+    self.added = [MutableArray array]; self.changings = [MutableArray array]; self.facts = [MutableSet set]; self.own = [MutableSet set]; self.wholes = [MutableArray array]; self.words = [MutableDictionary dictionary]; return self;
 }
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
 - (void)method:(String *)key was:(BOOL)was is:(BOOL)is in:(String *)what { if (was != is && !self.isOther) { self.isOther = YES; self.why = [String stringWithFormat:@"%@ of %@", what, key]; } }
@@ -207,5 +218,5 @@
     }
     return YES;
 }
-- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.own = self.own; t.words = self.words; return t; }
+- (Told *)toRead { Told *t = [[Told alloc] init]; t.isRead = YES; t.texts = self.texts; t.objects = self.objects; t.changings = self.changings; t.added = self.added; t.facts = self.facts; t.own = self.own; t.wholes = self.wholes; t.words = self.words; return t; }
 @end
