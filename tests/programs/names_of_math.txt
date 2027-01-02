@@ -77,8 +77,8 @@ error: this expression is not float
 == run stops a.wyv
 int main(void) { int x = INT_MIN; x += (int)[ProcessInfo argumentCount] - 1; int y = abs(x); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes
 == run stops a.wyv
 int main(void) { Int64 x = INT64_MIN; x += (int)[ProcessInfo argumentCount] - 1; Int64 y = abs(x); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:1: the program was stopped: a number is too large or too small for where it goes

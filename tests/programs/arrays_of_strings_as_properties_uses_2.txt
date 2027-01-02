@@ -55,7 +55,7 @@ bb.a.
 == run stops n18.wyv
 int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; Log(@"%@", p.n[0]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped: there is nothing at this place of the array or string, in [MutableArray textAt:]
 == run 0 n30.wyv
 int main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; [p.n addObject:@"a"]; [p.n addObject:@"bb"]; if (p.n.count == 2 && p.n[0].length == 1) { Log(@"%lu %@", p.n.count * 2, p.n[p.n.count - 1]); } return 0; }
 -- gives
