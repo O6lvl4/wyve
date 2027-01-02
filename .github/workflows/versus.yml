@@ -15,13 +15,13 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "218715a223e6913d810778f8fce9c5582dcb5995"}
+        with: {ref: "b5e61e3b7dba32904d4c59345a59e35c3e3e0a85"}
       - run: sudo sysctl -w kernel.core_pattern=/dev/null
       - run: |
           set +e; mkdir by; curl -sSfL https://github.com/wyve-lang/wyve/releases/download/v0.9.4/wyvec-linux-${{ matrix.arch }}.tar.xz | tar -xJ -C by
           by="$PWD/$(find by -name wyvec -type f)"; mkdir -p build; "$by" run selfhost/scripts/build.wyv --release -- "$by" "$PWD/build/wyvec" 2>&1 | tail -3; W=$PWD/build/wyvec; export WYVEC=$W; touch seen
           if [ ${{ matrix.what }} = rounds ]; then
-            S=961000; [ ${{ matrix.arch }} = arm64 ] && S=962000; $W exe tests/scripts/again.wyv -o again; mkdir kept; timeout 2400 ./again 400 $S 100000 $PWD/kept > seen 2>&1; echo "Z again from $S: exit $? $(tail -4 seen | cut -c1-300 | tr '\n' '~')"; for f in $(ls kept | sed -n 1,3p); do echo "Z kept $f"; done; exit 0; fi
+            S=963000; [ ${{ matrix.arch }} = arm64 ] && S=964000; $W exe tests/scripts/again.wyv -o again; mkdir kept; timeout 2400 ./again 400 $S 100000 $PWD/kept > seen 2>&1; echo "Z again from $S: exit $? $(tail -4 seen | cut -c1-300 | tr '\n' '~')"; for f in $(ls kept | sed -n 1,3p); do echo "Z kept $f"; done; exit 0; fi
           sed -i "s/^const UInteger width = 6;/const UInteger width = 3;/" tests/scripts/programs.wyv; $W exe tests/scripts/programs.wyv -o programs; $W exe tests/scripts/watched.wyv -o watched
           export WYVE_CACHE= WYVE_CLANG=$PWD/watched WATCHED_BOOK=$PWD/tests/watched_heap.c ASAN_OPTIONS=detect_leaks=0
           for h in "" 1; do export WATCHED_HUNGRY=$h; for n in strings_that_leave pool string task attacks_on_memory return; do timeout 1500 ./programs $W $n > o 2>&1; echo "Z hungry=$h $n: exit $? $(tail -1 o | cut -c1-120) reports: $(grep -cE 'ERROR: Addr|watched heap|watched pools' o)"; grep -hE '^[a-z_0-9]+\.txt: == |ERROR: Addr|watched (heap|pools)' o | cut -c1-200 | sed 's/^/Z    /'; cat o >> seen; done; done
