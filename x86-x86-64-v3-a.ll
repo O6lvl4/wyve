@@ -1592,17 +1592,16 @@ define weak_odr hidden double @WyveA$Math_plainPow_to_less_(double %x, double %y
   %.b0.1 = bitcast double %.r0.0 to i64
   %.s0.1 = add i64 %.b0.1, 0
   %.r0.1 = add i64 %.s0.1, 0
-  %.r0.2 = and i64 %.r0.1, 9223372036854775807
-  %.o0.3 = icmp slt i64 %.r0.2, 0
+  %.o0.2 = icmp slt i64 %.r0.1, 0
+  br i1 %.o0.2, label %.trap, label %.go0.2
+.go0.2:
+  %.r0.2 = add i64 %.r0.1, 0
+  %.w0.3 = call {i64, i1} @llvm.ssub.with.overflow.i64(i64 %.r0.2, i64 4604531861337669632)
+  %.o0.3 = extractvalue {i64, i1} %.w0.3, 1
   br i1 %.o0.3, label %.trap, label %.go0.3
 .go0.3:
-  %.r0.3 = add i64 %.r0.2, 0
-  %.w0.4 = call {i64, i1} @llvm.ssub.with.overflow.i64(i64 %.r0.3, i64 4604531861337669632)
-  %.o0.4 = extractvalue {i64, i1} %.w0.4, 1
-  br i1 %.o0.4, label %.trap, label %.go0.4
-.go0.4:
-  %.r0.4 = extractvalue {i64, i1} %.w0.4, 0
-  store i64 %.r0.4, ptr %.s.long.b
+  %.r0.3 = extractvalue {i64, i1} %.w0.3, 0
+  store i64 %.r0.3, ptr %.s.long.b
   br label %.L2
 .L2:
   %.r2.0 = load i64, ptr %.s.long.b
