@@ -266,6 +266,8 @@
     if (a.isWasm && !a.hasTasks) { [LastUses run:self.linked]; }
     Cutting *c = [Cutting of:self.all]; Section *q = [[Section alloc] init]; [q.own addObjectsFromArray:self.all]; q.prints = c.prints && !isQuiet; q.hasArguments = c.hasArguments && !isQuiet; q.hasMain = hasMain;
     a.isMac = t.isMac; a.emitted.isX86 = t.isX86; a.emitted.hasUnit = t.hasUnit; a.emitted.isMasked = t.isMasked; a.emitted.isFull = t.isFull; a.emitted.scatter = t.scatter;
+    // in one piece, which is the one that the table is of
+    if (a.isDebugged) { a.sections = @[q]; }
     [a section:q file:file to:sheet]; self.why = a.why;
 }
 - (String *)whole:(Aim *)t assembled:(Assembled *)a hasMain:(BOOL)hasMain isQuiet:(BOOL)isQuiet file:(String *)file

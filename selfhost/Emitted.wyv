@@ -253,6 +253,8 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 + (UInteger)labels:(Array<Code *> *)all;
 /// Is it at most one statement, after which it goes on?
 + (BOOL)goesOn:(Array<Code *> *)all;
+/// The first line that is known in it, and 0 if there is none
++ (UInteger)lineIn:(Code *)c;
 /// Can it be worked out whether it is needed or not? It asks nothing and takes little
 + (BOOL)isFree:(Val *)v;
 /// Is it where the quarter turn says which of two polynomials is the sine, and with which sign? For any numbers that is as good as thrown by a coin. (In `atan` and
@@ -366,6 +368,13 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         if (c.kind == WhileCode) { n += 1 + [Spelled labels:c.body]; }
     }
     return n;
+}
++ (UInteger)lineIn:(Code *)c
+{
+    if (c.line != 0) { return c.line; }
+    for (Code *x in c.body) { UInteger l = [Spelled lineIn:x]; if (l != 0) { return l; } }
+    for (Code *x in c.otherwise) { UInteger l = [Spelled lineIn:x]; if (l != 0) { return l; } }
+    return 0;
 }
 + (BOOL)isFree:(Val *)v
 {
@@ -1138,12 +1147,14 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
         UInteger next = e;
         if (i + 1 < all.count) { next = self.labels; self.labels += 1; }
         if (all[i].kind == WhileCode && !self.f.isMarked) { [self.told removeAllObjects]; for (Val *v in [Conditions of:all at:i]) { [self.told addObject:v]; } }
+        // What a pass made has no line. What comes next is nearer than what was written before: that may be the end of the same loop, written in another way.
+        if (all[i].line == 0) { for (UInteger k = i + 1; k < MIN(all.count, i + 8); k++) { UInteger near = [Spelled lineIn:all[k]]; if (near != 0) { self.line = near; break; } } }
         [self one:all[i] from:from to:next]; from = next;
     }
 }
 - (void)one:(Code *)c from:(UInteger)s to:(UInteger)e
 {
-    if (c.line != 0) { self.line = c.line; self.isNear = NO; } else { self.isNear = YES; }
+    if (c.line != 0) { self.line = c.line; self.isNear = NO; } else { self.isNear = YES; UInteger near = [Spelled lineIn:c]; if (near != 0) { self.line = near; } }
     [self begin:s]; [self ask:c];
     switch (c.kind) {
         case SetCode: { String *v = [self value:c.values[0]]; [self note:@""]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
