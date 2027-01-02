@@ -6,6 +6,8 @@
 #import "../Tree.wyv"
 #import "../Module.wyv"
 #import "../Flat.wyv"
+#import "../Told.wyv"
+#import "../Storage.wyv"
 #import "../Join.wyv"
 #import "../Walk.wyv"
 #import "../Scope.wyv"
@@ -48,6 +50,8 @@
 
 @interface Lending : Object
 @property (strong) Flat *program;
+/// The method at hand, where somebody writes down what it asks for
+@property (copy) String *at;
 /// Knows the variables, and counts the copies
 @property (strong) Lender *lender;
 @property (strong) MutableArray<Wanted *> *wanted;
@@ -102,7 +106,7 @@
 @end
 
 @implementation Lending
-- (instancetype)init { self.wanted = [MutableArray array]; return self; }
+- (instancetype)init { self.wanted = [MutableArray array]; self.at = @""; return self; }
 + (BOOL)says:(String *)x in:(Expr *)e
 {
     // what is in a block is only read later
@@ -182,6 +186,10 @@
 }
 - (UInteger)want:(Wanted *)w
 {
+    if (self.at.length > 0) {
+        MutableString *all = [MutableString string]; [all appendFormat:@"lends %@ %@ %@", w.name, w.method.sig.selector, w.of]; for (LentPlace x in w.lent) { [all appendFormat:@" %zu %@ %zu", x.place, x.path, x.ways]; }
+        [self.program.told method:self.at says:[all copy]]; [self.program.told reads:[Target of:w.name sig:w.method.sig].key];
+    }
     for (UInteger k = 0; k < self.wanted.count; k++) { if ([self.wanted[k] isSame:w]) { return k; } }
     [self.wanted addObject:w];
     return self.wanted.count - 1;
@@ -324,11 +332,13 @@
     Lending *l = [[Lending alloc] init]; l.program = p; l.lender = [[Lender alloc] init]; l.lender.program = p; MutableArray<Stmt *> *bodies = [MutableArray array];
     for (Named *i in p.implementations) {
         for (Method *m in i.methods) {
+            if (p.told) { l.at = [Target of:i.name sig:m.sig].key; }
             Scope *scope = [Holds passed:m.sig to:i.name]; l.lender.scope = scope; Stmt *made = [Stmt make:PoolStmt name:@"" line:0];
             [l statements:m.body out:made.body]; [bodies addObject:made];
             if (p.mistakes.count > 0) { return; }
         }
     }
+    l.at = @"";
     // a version may need others
     MutableArray<Method *> *versions = [MutableArray array]; MutableArray<Four> *whose = [MutableArray array]; UInteger k = 0;
     while (k < l.wanted.count) {

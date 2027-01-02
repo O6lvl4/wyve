@@ -8,6 +8,13 @@
 2 * pi => 6.28
 (1 +  => error
 1 2 => error
+== run 0 tests/arrays_beside_pools.wyv
+-- gives
+90 node 100 of a name that is long NODE 100 OF A NAME THAT IS LONG node 2900 of a name that is long
+7995 130 1999 NODE 1004 OF A NAME THAT IS LONG node 5902 of a name that is longnode 2951 of a name that is long 2998
+7 7 7 429 node 4 of a name that is long
+NODE 2500 OF A NAME THAT IS LONG 6 2501 188
+376198
 == run 0 tests/program_lru.wyv
 -- gives
 1

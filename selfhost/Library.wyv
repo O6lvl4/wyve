@@ -16,7 +16,7 @@
 @implementation Library
 + (Array<String *> *)files
 {
-    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"AsyncFiles.wyv", @"Processes.wyv", @"Letters.wyv", @"Bytes.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
+    return @[@"Errors.wyv", @"Orders.wyv", @"Ranges.wyv", @"Search.wyv", @"Environment.wyv", @"Dates.wyv", @"DateFormats.wyv", @"JSON.wyv", @"Data.wyv", @"Uptime.wyv", @"Random.wyv", @"Folders.wyv", @"Arguments.wyv", @"Files.wyv", @"AsyncFiles.wyv", @"Processes.wyv", @"Letters.wyv", @"Parts.wyv", @"Bytes.wyv", @"Characters.wyv", @"Copies.wyv", @"Equal.wyv", @"Options.wyv", @"Lines.wyv", @"Sets.wyv", @"Mutable.wyv", @"Numbers.wyv", @"Parse.wyv", @"Paths.wyv", @"RegularExpressions.wyv"];
 }
 + (BOOL)file:(String *)name hasWord:(String *)word
 {
@@ -41,6 +41,7 @@
     if ([name isEqualToString:@"Files.wyv"]) { return [@[@"stringWithContentsOfFile"] containsObject:word]; }
     if ([name isEqualToString:@"AsyncFiles.wyv"]) { return [@[@"Wyve$AsyncFiles"] containsObject:word]; }
     if ([name isEqualToString:@"Processes.wyv"]) { return [@[@"Wyve$Processes", @"ProcessOutput"] containsObject:word]; }
+    if ([name isEqualToString:@"Parts.wyv"]) { return [@[@"prefix:", @"suffix:", @"dropFirst:", @"dropLast:", @"trimmingPrefix:"] containsObject:word]; }
     if ([name isEqualToString:@"Bytes.wyv"]) { return [@[@"utf8"] containsObject:word]; }
     if ([name isEqualToString:@"Letters.wyv"]) { return [@[@"capitalizedString", @"caseInsensitiveCompare", @"stringByPaddingToLength"] containsObject:word]; }
     if ([name isEqualToString:@"Characters.wyv"]) { return [@[@"CharacterSet", @"stringByTrimmingCharactersInSet", @"componentsSeparatedByCharactersInSet"] containsObject:word]; }
@@ -61,6 +62,12 @@
     // a file has the same few words again and again, and each is looked for in all files of the library
     MutableSet<String *> *seen = [MutableSet set]; MutableArray<String *> *words = [MutableArray array]; MutableArray<String *> *out = [MutableArray array];
     for (Token t in ts) { if (t.kind == WordToken && ![seen containsObject:t.text]) { [seen addObject:t.text]; [words addObject:t.text]; } }
+    // `prefix` is a good name for a variable, so these count only where something is sent: `[s prefix:3]`
+    for (UInteger i = 1; i + 1 < ts.count; i++) {
+        if (ts[i].kind != WordToken || ![ts[i + 1] isSymbol:@":"] || ![@[@"prefix", @"suffix", @"dropFirst", @"dropLast", @"trimmingPrefix"] containsObject:ts[i].text]) { continue; }
+        // `[s.utf8 prefix:3]` is another one
+        String *w = [ts[i].text stringByAppendingString:@":"]; if ([ts[i - 1] isWord:@"utf8"] || [own containsObject:ts[i].text] || [seen containsObject:w]) { continue; } [seen addObject:w]; [words addObject:w];
+    }
     for (String *name in [Library files]) {
         BOOL isUsed = NO;
         for (String *w in words) { if (!isUsed && [Library file:name hasWord:w] && ![own containsObject:w]) { isUsed = YES; } }

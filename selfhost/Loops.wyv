@@ -32,18 +32,19 @@
 - (void)copy:(UInteger)from to:(UInteger)to;
 - (void)put:(String *)words line:(UInteger)line;
 - (BOOL)loop:(UInteger)i count:(UInteger)count;
+- (BOOL)find:(UInteger)i count:(UInteger)count;
 - (BOOL)bodyLoop:(String *)x says:(String *)says line:(UInteger)line stop:(String *)stop from:(UInteger)from to:(UInteger)end;
 - (void)blockLoop:(String *)says stop:(String *)stop from:(UInteger)from to:(UInteger)end line:(UInteger)line;
 @end
 @implementation Looper
 - (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
-+ (BOOL)isEach:(String *)name { return [@[@"enumerateObjectsUsingBlock", @"enumerateKeysAndObjectsUsingBlock", @"enumerateLinesUsingBlock"] containsObject:name]; }
++ (BOOL)isEach:(String *)name { return [@[@"enumerateObjectsUsingBlock", @"enumerateKeysAndObjectsUsingBlock", @"enumerateLinesUsingBlock", @"indexOfObjectPassingTest"] containsObject:name]; }
 /// The last one that is there, or the number of all tokens
 - (UInteger)last
 {
     for (UInteger i = self.ts.count; i > 0; i--) {
-        if (self.ts[i - 1].kind != WordToken || ![self.ts[i - 1].text hasPrefix:@"enumerate"] || ![Looper isEach:self.ts[i - 1].text]) { continue; }
-        if (![Scan is:@":" in:self.ts at:i] || ![Scan is:@"^" in:self.ts at:i + 1]) { continue; }
+        if (self.ts[i - 1].kind != WordToken || !([self.ts[i - 1].text hasPrefix:@"enumerate"] || [self.ts[i - 1].text hasPrefix:@"indexOf"]) || ![Looper isEach:self.ts[i - 1].text]) { continue; }
+        if (![Scan is:@":" in:self.ts at:i] || (![Scan is:@"^" in:self.ts at:i + 1] && [self.ts[i - 1].text hasPrefix:@"enumerate"])) { continue; }
         if (![self.own containsObject:self.ts[i - 1].text]) { return i - 1; }
     }
     return self.ts.count;
@@ -169,7 +170,7 @@
     for (UInteger i = [self last]; i < self.ts.count; i = [self last]) {
         count += 1;
         [self.out removeAllObjects];
-        if (![self loop:i count:count]) { return NO; }
+        if (![self.ts[i].text hasPrefix:@"enumerate"] ? ![self find:i count:count] : ![self loop:i count:count]) { return NO; }
         [self.ts removeAllObjects];
         for (Token t in self.out) { [self.ts addObject:t]; }
     }
@@ -243,6 +244,48 @@
         [self put:@"} }" line:line];
     }
     [self copy:end + 3 to:all];
+    return YES;
+}
+/// `r = [xs indexOfObjectPassingTest:^BOOL(int x, UInteger i, BOOL *stop) { … }];`, or after `return`: the loop comes before that statement, and its result goes in place of the message
+- (BOOL)find:(UInteger)i count:(UInteger)count
+{
+    UInteger all = self.ts.count; UInteger line = self.ts[i].line; UInteger start = [self startOf:i]; UInteger open = [Scan isWord:@"BOOL" in:self.ts at:i + 3] ? i + 4 : i + 3;
+    String *no = @"`indexOfObjectPassingTest:` takes a block like `^BOOL(int x, UInteger i, BOOL *stop) { … }`";
+    if (start == all || ![Scan is:@"(" in:self.ts at:open]) { return [self wrong:no line:line]; }
+    UInteger shut = [Scan endOf:self.ts from:open]; if (shut == all || ![Scan is:@"{" in:self.ts at:shut + 1]) { return [self wrong:no line:line]; }
+    UInteger end = [Scan endOf:self.ts from:shut + 1]; if (end == all || ![Scan is:@"]" in:self.ts at:end + 1]) { return [self wrong:no line:line]; }
+    MutableArray<Span> *params = [MutableArray array]; [self split:open + 1 to:shut into:params]; Span last = params[params.count - 1];
+    BOOL fits = params.count == 3 && last.to - last.from == 3 && [self.ts[last.from] isWord:@"BOOL"] && [self.ts[last.from + 1] isSymbol:@"*"];
+    for (Span p in params) { if (p.to - p.from < 2 || self.ts[p.to - 1].kind != WordToken) { fits = NO; } }
+    if (!fits) { return [self wrong:no line:line]; }
+    // it is worked out before all else in the statement, so nothing may stand before it there, and it may not be one that is done only at times
+    UInteger before = start; while (before > 0 && [self.ts[before - 1] isSymbol:@"["]) { before -= 1; }
+    BOOL isFirst = before > 0 && ([self.ts[before - 1] isSymbol:@"="] || [self.ts[before - 1] isWord:@"return"]); UInteger from = before;
+    while (from > 0 && ![self.ts[from - 1] isSymbol:@";"] && ![self.ts[from - 1] isSymbol:@"{"] && ![self.ts[from - 1] isSymbol:@"}"]) {
+        from -= 1; Token t = self.ts[from];
+        if ([t isSymbol:@"("] || [t isSymbol:@")"]) { isFirst = NO; }
+        for (String *w in @[@"if", @"else", @"for", @"while", @"do", @"case", @"default"]) { if ([t isWord:w]) { isFirst = NO; } }
+    }
+    if (!isFirst) { return [self wrong:@"give what `indexOfObjectPassingTest:` finds a name first, in a statement of its own: `auto found = [xs indexOfObjectPassingTest:^BOOL(…) { … }];`" line:line]; }
+    String *stop = self.ts[last.from + 2].text; String *own = [String stringWithFormat:@"$%zu$%zu", line, count]; Span one = params[0]; Span two = params[1];
+    [self copy:0 to:from];
+    // what the block gives: 0 to go on, 1 to stop, and 2 if this is the one
+    [self put:[String stringWithFormat:@"int ( ^ each%@ ) (", own] line:line]; [self copy:one.from to:one.to - 1]; [self put:@"," line:line]; [self copy:two.from to:two.to - 1];
+    [self put:@") = ^ int (" line:line]; [self copy:one.from to:one.to]; [self put:@"," line:line]; [self copy:two.from to:two.to]; [self put:[String stringWithFormat:@") { BOOL stop%@ = NO ;", own] line:line];
+    UInteger inner = shut + 2; UInteger given = all;
+    for (UInteger k = shut + 2; k < end; k++) {
+        Token t = self.ts[k];
+        if ([self startsBlock:k from:shut + 2 to:end]) { UInteger e = [self blockEnd:k in:end]; if (e < all) { inner = MAX(inner, e + 1); } }
+        if ([t isSymbol:@"*"] && k + 2 < end && [self.ts[k + 2] isSymbol:@"="] && [self.ts[k + 1] isWord:stop]) { [self.out addObject:[Scan word:[@"stop" stringByAppendingString:own] line:line]]; k += 1; continue; }
+        if ([t isSymbol:@";"] && given < all && k >= inner) { [self put:[String stringWithFormat:@") ? 2 : stop%@ ? 1 : 0", own] line:t.line]; given = all; }
+        [self.out addObject:t];
+        if ([t isWord:@"return"] && k >= inner) { [self put:@"(" line:t.line]; given = k; }
+    }
+    [self put:[String stringWithFormat:@"} ; UInteger at%@ = 0 ; int got%@ = 0 ; for (", own, own] line:line]; [self copy:one.from to:one.to - 1]; [self put:[String stringWithFormat:@"one%@ in", own] line:line]; [self copy:start + 1 to:i];
+    [self put:[String stringWithFormat:@") { got%@ = each%@ ( one%@ , at%@ ) ; if ( got%@ > 0 ) { break ; } at%@ += 1 ; }", own, own, own, own, own, own] line:line];
+    [self put:[String stringWithFormat:@"Result < UInteger > * found%@ = got%@ == 2 ? [ Result value : at%@ ] : [ Result error : NotFound ] ;", own, own, own] line:line];
+    BOOL isAuto = before == start && start - from == 3 && [self.ts[from] isWord:@"auto"]; if (isAuto) { [self put:@"Result < UInteger > *" line:line]; }
+    [self copy:isAuto ? from + 1 : from to:start]; [self put:[@"found" stringByAppendingString:own] line:line]; [self copy:end + 2 to:all];
     return YES;
 }
 /// The body of a block as that of a loop: `return` goes on with the next one

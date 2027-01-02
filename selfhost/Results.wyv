@@ -108,7 +108,9 @@
 + (String *)source:(Array<ResultType> *)found objects:(Array<String *> *)objects
 {
     MutableString *out = [MutableString string];
-    for (ResultType f in found) {
+    // by name, and not as they were found: one more use somewhere leaves the rest as it was
+    MutableArray<ResultType> *all = [found mutableCopy]; [all sortUsingComparator:^ComparisonResult(ResultType a, ResultType b) { return [a.name compare:b.name]; }];
+    for (ResultType f in all) {
         String *star = f.star ? @" *" : @" "; BOOL reads = [f.name hasPrefix:@"Array_"]; BOOL isObject = NO;
         if (reads || [f.name hasPrefix:@"MutableArray_"]) {
             String *how = reads ? @"list" : @"listThatChanges"; UInteger from = reads ? 6 : 13; String *of = [f.name substringFromIndex:from];

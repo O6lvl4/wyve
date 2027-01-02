@@ -1,0 +1,143 @@
+// What is used again from the build before has to be what would be made now. Each program in tests, examples and bench is changed a little, again and again, and built with the
+// cache of the time before: wyvec then makes the text of each piece that it took from there all the same, and tells whether that is another one (`WYVE_CHECK_KEPT=1`). The same
+// goes for the methods that did not go through the passes again (`WYVE_AGAIN=1`): all of them do then, and each function is compared with its lines. What
+// it says of a program that is wrong has to be what it says without a cache. Each program is built in the usual pieces, and with every function as one of its own.
+//
+//     wyvec exe tests/scripts/edits.wyv -o edits && ./edits wyvec [1/6 [EDITS [SEED]]]
+//
+// It is run from the root of the repository. What is wrong is told with the change that led to it.
+
+#import "../../selfhost/scripts/Shell.wyv"
+#import "../../selfhost/scripts/Programs.wyv"
+
+const UInteger width = 4;
+
+@interface Edits : Object
+@property (copy) String *wyvec;
+@property (copy) String *folder;
+@property (strong) Chance *chance;
+@property UInteger builds;
+@property UInteger refused;
+@property UInteger used;
+/// How often only what was changed went through the passes
+@property UInteger again;
+@property UInteger wrong;
+/// What was changed last
+@property (copy) String *last;
+/// The text with a number one higher, an empty line more, a format and a file of the language more, a statement less, or an enumerator more: the first is what a method does,
+/// the others move what stands below as well, or what other constants are
+- (String *)edited:(String *)text;
+/// `NO` if the program is refused
+- (BOOL)builds:(String *)file each:(BOOL)isEach;
+- (void)program:(String *)name edits:(UInteger)edits each:(BOOL)isEach;
+@end
+@implementation Edits
+- (String *)edited:(String *)text
+{
+    MutableArray<String *> *lines = [MutableArray array]; [lines addObjectsFromArray:[text componentsSeparatedByString:@"\n"]]; UInteger n = [self.chance below:lines.count];
+    // from there on to the first one that it can be done to
+    switch ((int)[self.chance below:6]) {
+        case 0:
+            for (UInteger i = n; i < lines.count; i++) {
+                String *l = lines[i]; if ([l containsString:@"\""] || [l containsString:@"'"] || [l containsString:@"//"] || [l hasPrefix:@"#"]) { continue; }
+                for (UInteger k = 1; k < l.length; k++) {
+                    if (l[k] < '0' || l[k] > '9' || [Programs isInWord:l[k - 1]] || l[k - 1] == '.') { continue; }
+                    UInteger end = k; while (end < l.length && l[end] >= '0' && l[end] <= '9') { end += 1; }
+                    BOOL isWhole = end - k < 9; if (end < l.length) { if ([Programs isInWord:l[end]] || l[end] == '.') { isWhole = NO; } }
+                    if (!isWhole) { k = end; continue; }
+                    Integer was = [l substringFrom:k length:end - k].integerValue;
+                    lines[i] = [String stringWithFormat:@"%@%zd%@", [l substringToIndex:k], was + 1, [l substringFromIndex:end]];
+                    self.last = [String stringWithFormat:@"line %zu: a number one higher, `%@`", i + 1, lines[i]]; return [lines componentsJoinedByString:@"\n"];
+                }
+            }
+            break;
+        case 1: [lines insertObject:@"" atIndex:n]; self.last = [String stringWithFormat:@"line %zu: an empty line", n + 1]; return [lines componentsJoinedByString:@"\n"];
+        case 2:
+            for (UInteger i = n; i < lines.count; i++) {
+                if (![lines[i] isEqualToString:@"{"]) { continue; }
+                UInteger z = [self.chance below:1000];
+                [lines insertObject:[String stringWithFormat:@"    if (ProcessInfo.argumentCount == %zu) { Log(@\"%zu of %%d\", 1); }", z + 900, z] atIndex:i + 1];
+                self.last = [String stringWithFormat:@"line %zu: `%@`", i + 2, lines[i + 1]]; return [lines componentsJoinedByString:@"\n"];
+            }
+            break;
+        case 3:
+            for (UInteger i = 0; i < lines.count; i++) {
+                String *l = lines[i]; if (![l containsString:@"enum"] || ![l containsString:@"{ "] || [l containsString:@"//"]) { continue; }
+                Array<String *> *two = [l componentsSeparatedByString:@"{ "]; if (two.count != 2) { continue; }
+                lines[i] = [String stringWithFormat:@"%@{ OneMore%zu, %@", two[0], [self.chance below:100000], two[1]];
+                self.last = [String stringWithFormat:@"line %zu: an enumerator more, `%@`", i + 1, lines[i]]; return [lines componentsJoinedByString:@"\n"];
+            }
+            break;
+        case 4: self.last = @"a line more at the top"; return [@"// one line more\n" stringByAppendingString:text];
+        default:
+            for (UInteger i = n; i < lines.count; i++) {
+                String *l = lines[i]; if (![l hasPrefix:@"    "] || ![l hasSuffix:@";"] || [l containsString:@"{"] || [l containsString:@"}"]) { continue; }
+                lines[i] = @""; self.last = [String stringWithFormat:@"line %zu: without `%@`", i + 1, l]; return [lines componentsJoinedByString:@"\n"];
+            }
+            break;
+    }
+    return text;
+}
+- (BOOL)builds:(String *)file each:(BOOL)isEach
+{
+    String *own = [Shell quoted:self.folder]; String *how = [String stringWithFormat:@"exe %@ --quick -o %@/x", [Shell quoted:file], own]; self.builds += 1;
+    BOOL isFine = [Shell run:[String stringWithFormat:@"WYVE_CHECK_KEPT=1 WYVE_AGAIN=1 %@WYVE_CACHE=%@/cache %@ %@ > %@/said 2>&1", isEach ? @"WYVE_PIECE=1 " : @"", own, self.wyvec, how, own]];
+    String *said = [Programs read:[self.folder stringByAppendingString:@"/said"]]; self.used += [Programs count:@": the same" in:said]; self.again += [Programs count:@"kept methods: the same" in:said];
+    if ([said containsString:@": OTHER"]) { self.wrong += 1; Log(@"%@%@: %@\n%@", file, isEach ? @", each function a piece" : @"", self.last, said); }
+    if (isFine) { return YES; }
+    self.refused += 1; [Shell run:[String stringWithFormat:@"WYVE_CACHE= %@ %@ > %@/plain 2>&1", self.wyvec, how, own]];
+    String *plain = [Programs read:[self.folder stringByAppendingString:@"/plain"]];
+    // a linker names files of its own, which have other names each time
+    if ([plain containsString:@"clang failed:"] && [said containsString:@"clang failed:"]) { return NO; }
+    // what was compared before the mistake was found is of the cache alone
+    MutableArray<String *> *rest = [MutableArray array]; for (String *l in [said componentsSeparatedByString:@"\n"]) { if (![l hasPrefix:@"kept piece "] && ![l hasPrefix:@"kept methods"]) { [rest addObject:l]; } }
+    String *cached = [rest componentsJoinedByString:@"\n"];
+    if (![cached isEqualToString:plain]) { self.wrong += 1; Log(@"%@: %@\n-- with the cache\n%@\n-- and without\n%@", file, self.last, cached, plain); }
+    return NO;
+}
+- (void)program:(String *)name edits:(UInteger)edits each:(BOOL)isEach
+{
+    // in a copy of the folders, as it may import what is next to it
+    String *file = [String stringWithFormat:@"%@/%@", self.folder, name]; String *first = [Programs read:file]; String *text = first; self.last = @"as it is";
+    [Shell remove:[self.folder stringByAppendingString:@"/cache"]];
+    if ([self builds:file each:isEach]) {
+        for (UInteger i = 0; i < edits; i++) {
+            @autoreleasepool {
+                String *next = [self edited:text]; if (![next writeToFile:file]) { Log(@"%@ cannot be written", file); self.wrong += 1; break; }
+                if ([self builds:file each:isEach]) { text = next; }
+            }
+        }
+    }
+    if (![first writeToFile:file]) { self.wrong += 1; }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    if (given.count < 2) { Log(@"usage: edits wyvec [1/6 [EDITS [SEED]]]"); return 2; }
+    String *wyvec = given[1]; String *share = given.count > 2 ? given[2] : @"1/1"; UInteger edits = given.count > 3 ? (UInteger)given[3].integerValue : 4; UInteger seed = given.count > 4 ? (UInteger)given[4].integerValue : 1;
+    if (given.count < 7) {
+        String *folder = [Shell folder]; if (folder.length == 0) { Log(@"there is no place for the files on the way"); return 1; }
+        BOOL ok = [Shell again:[String stringWithFormat:@"%@ %@ %zu %zu %@", [Shell quoted:wyvec], [Shell quoted:share], edits, seed, [Shell quoted:folder]] count:width width:width];
+        UInteger used = 0; UInteger again = 0; UInteger builds = 0; UInteger refused = 0;
+        for (UInteger i = 0; i < width; i++) {
+            Array<String *> *n = [[Programs read:[String stringWithFormat:@"%@/%zu.count", folder, i]] componentsSeparatedByString:@" "]; if (n.count != 4) { ok = NO; continue; }
+            builds += (UInteger)n[0].integerValue; refused += (UInteger)n[1].integerValue; used += (UInteger)n[2].integerValue; again += (UInteger)n[3].integerValue;
+        }
+        [Shell remove:folder]; Log(@"seed %zu: %zu builds, %zu of them refused and %zu with only the methods that changed, %zu pieces and lists of methods used again%@", seed, builds, refused, again, used, ok ? @", and all are what would be made now" : @"");
+        // a test that compares nothing would say that all is well
+        if (used == 0 || again == 0) { Log(@"nothing was used again, so nothing was compared"); return 1; }
+        return ok ? 0 : 1;
+    }
+    UInteger n = (UInteger)given[6].integerValue; Array<String *> *two = [share componentsSeparatedByString:@"/"]; UInteger part = (UInteger)two[0].integerValue - 1; UInteger of = (UInteger)two[1].integerValue;
+    Edits *e = [[Edits alloc] init]; e.wyvec = [Shell program:wyvec]; e.folder = [String stringWithFormat:@"%@/%zu", given[5], n]; String *own = [Shell quoted:e.folder];
+    if (![Shell run:[String stringWithFormat:@"mkdir %@ && cp -R tests examples bench selfhost %@/", own, own]]) { return 1; }
+    MutableArray<String *> *all = [MutableArray array]; [Programs files:all];
+    for (UInteger i = 0; i < all.count; i++) {
+        if (i % of != part || i / of % width != n) { continue; }
+        @autoreleasepool { e.chance = [Chance seed:seed * 1000 + i]; [e program:all[i] edits:edits each:NO]; [e program:all[i] edits:edits each:YES]; }
+    }
+    [[String stringWithFormat:@"%zu %zu %zu %zu", e.builds, e.refused, e.used, e.again] writeToFile:[String stringWithFormat:@"%@/%zu.count", given[5], n]];
+    return e.wrong == 0 ? 0 : 1;
+}

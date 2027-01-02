@@ -27,6 +27,7 @@
 #import "Chain.wyv"
 #import "Targets.wyv"
 #import "Compiler.wyv"
+#import "Rebuilt.wyv"
 #import "Projects.wyv"
 #import "Files.wyv"
 #import "Oracle.wyv"
@@ -34,6 +35,7 @@
 #import "Header.wyv"
 #import "Wrappers.wyv"
 #import "Host.wyv"
+#import "KeptPieces.wyv"
 #import "Unchanged.wyv"
 #import "Paths.wyv"
 #import "CHeader.wyv"
@@ -161,6 +163,9 @@
 /// `exe` and `run`: is the program there, as nothing has changed? Then it is done, with a status; or -1
 - (int)again;
 /// Once there are many files in the cache, the oldest go
+/// Copies an object file of the cache: to start a program for each takes longer than all the rest. NO if it cannot be read, or is empty
++ (BOOL)give:(String *)object to:(String *)place;
++ (BOOL)checks:(Pieces *)texts at:(UInteger)i was:(String *)path how:(String *)how flags:(String *)flags;
 + (void)clear:(String *)cache;
 @end
 @implementation Commands
@@ -359,6 +364,8 @@
     Compiler *c = [[Compiler alloc] init]; c.path = self.path; c.sources = [Host sources]; c.says = YES; c.isCommand = YES; c.isLikeClang = self.isLikeClang; c.isNarrow = self.target.length > 0 && ![Alonely isRiscV:self.target]; c.isSmallest = self.isSmallest;
     if (self.isWhole && [Host isMac]) { [Host tell:@"wyvec: `--static` is for Linux: macOS has its system library only as a shared one\n"]; return 1; }
     int known = [self again]; if (known >= 0) { return known; }
+    // asked for, until it has been held against all of it made anew for some time
+    if (self.before && self.isQuick) { if ([Host setting:@"WYVE_AGAIN"].length > 0) { c.rebuilt = [Rebuilt at:[String stringWithFormat:@"%@/%@.again", self.before.cache, self.before.name] asked:self.before.asked]; } }
     Judged *r = [c reachAll]; self.askers = c.askers; self.read = c.files;
     // also where something is wrong: it may be in a file that is new
     if (self.listed.length > 0) { if (![self list:c.files]) { return 1; } }
@@ -874,24 +881,34 @@
 }
 - (BOOL)compilePieces:(Pieces *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
 {
-    String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
+    String *cache = [Commands cache]; if (cache.length > 0 && ![File fileExistsAtPath:[cache stringByAppendingString:@"/."]]) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
     String *how = self.before ? self.before.clang : cache.length > 0 ? [Host output:[Host whichCompiler] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
     // each file appears whole or not at all, the text last; a cache that cannot be written is no error
     [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.all.count - 1, [Host compiler], linking];
     [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",
         [Shell quoted:folder], [Shell quoted:cache], [Host compiler], flags];
-    MutableArray<UInteger> *made = [MutableArray array];
+    MutableArray<UInteger> *made = [MutableArray array]; KeptPieces *kept = cache.length > 0 && self.before && !self.isWhole ? [KeptPieces of:texts all:texts.program before:self.before how:[String stringWithFormat:@"%@ %@", how, flags]] : nil;
     for (UInteger i = 0; i < texts.all.count; i++) {
         @autoreleasepool {
-            String *name = @""; BOOL isKept = NO; String *base = [String stringWithFormat:@"%@/%zu", folder, i]; String *piece = [texts text:i];
+            String *name = @""; BOOL isKept = NO; String *base = [String stringWithFormat:@"%@/%zu", folder, i];
+            if (kept) {
+                // the same as the last time, so there is no need for its text
+                String *was = kept.names[i];
+                if (was.length > 0) {
+                    if ([Commands give:[String stringWithFormat:@"%@/%@.o", cache, was] to:[base stringByAppendingString:@".o"]]) { if (![Commands checks:texts at:i was:[String stringWithFormat:@"%@/%@.ll", cache, was] how:how flags:flags]) { return NO; } continue; }
+                    kept.names[i] = @"";
+                }
+            }
+            String *piece = [texts text:i];
             if (texts.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", texts.why]]; return NO; }
             if (cache.length > 0) {
                 // the name is only a hash, so the text is kept with it and compared
                 String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, piece]; name = [String stringWithFormat:@"%llx-%zu", (UInt64)[Cutting hash:text], text.length];
                 Result<String *> *old = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@.ll", cache, name]]; if (old.ok) { isKept = [old.value isEqualToString:text]; }
                 // copied here: to start a program for each takes longer than all the rest. One that cannot be read, or is empty, is made as if it had never been there
-                if (isKept) { Result<Data *> *object = [Data dataWithContentsOfFile:[String stringWithFormat:@"%@/%@.o", cache, name]]; isKept = NO; if (object.ok) { isKept = object.value.length > 0 && [object.value writeToFile:[base stringByAppendingString:@".o"]]; } }
+                if (isKept) { isKept = [Commands give:[String stringWithFormat:@"%@/%@.o", cache, name] to:[base stringByAppendingString:@".o"]]; }
                 if (!isKept) { [text writeToFile:[base stringByAppendingString:@".text"]]; }
+                if (kept) { kept.names[i] = name; }
             }
             if (!isKept) {
                 if (![piece writeToFile:[base stringByAppendingString:@".ll"]]) { [Host tell:[String stringWithFormat:@"wyvec: %@.ll: it cannot be written\n", base]]; return NO; }
@@ -905,11 +922,26 @@
         BOOL isMissing = NO; if (code.ok) { isMissing = [code.value isEqualToString:@"127\n"]; }
         [Shell run:[String stringWithFormat:@"mv %@ %@", [Shell quoted:[base stringByAppendingString:@".err"]], [Shell quoted:[folder stringByAppendingString:@"/err"]]]]; [Host explain:isMissing ? 127 : 1 in:folder]; return NO;
     }
+    if (kept) { [kept keep]; }
     if (isMade && cache.length > 0) { [Commands clear:cache]; }
     return YES;
 }
++ (BOOL)give:(String *)object to:(String *)place
+{
+    Result<Data *> *o = [Data dataWithContentsOfFile:object]; if (!o.ok) { return NO; }
+    return o.value.length > 0 && [o.value writeToFile:place];
+}
++ (BOOL)checks:(Pieces *)texts at:(UInteger)i was:(String *)path how:(String *)how flags:(String *)flags
+{
+    // for tests: is the text that was not made the one of the last time?
+    if (![[Host setting:@"WYVE_CHECK_KEPT"] isEqualToString:@"1"]) { return YES; }
+    Result<String *> *old = [String stringWithContentsOfFile:path]; String *text = [String stringWithFormat:@"; %@ %@\n%@", how, flags, [texts text:i]]; BOOL isSame = NO; if (old.ok) { isSame = [old.value isEqualToString:text]; }
+    [Host tell:[String stringWithFormat:@"kept piece %zu: %@\n", i, isSame ? @"the same" : @"OTHER"]]; if (!isSame) { [text writeToFile:[path stringByAppendingString:@".other"]]; } return isSame;
+}
 + (void)clear:(String *)cache
 {
+    // mostly there are few, and no shell is needed to see that
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:cache]; if (names.ok) { if (names.value.count < 500) { return; } }
     // Forget the oldest ones while all together take more than 2 GB, until 1.5 are left: else the next run would do it all again. And once there are
     // many, those that are more than a week old.
     [Shell run:[String stringWithFormat:@"cd %@ 2>/dev/null && n=$(ls | wc -l) && if [ $n -ge 500 ]; then ls -lnt | awk 'substr($1,1,1)==\"-\" {s[n]=$5; f[n++]=$NF; t+=$5} END {if (t>2147483648) for (i=0;i<n;i++) {l+=s[i]; if (l>1610612736) print f[i]}}' | xargs rm -f; if [ $n -ge 4000 ]; then find . -maxdepth 1 -type f -mtime +7 -exec rm -f {} +; fi; fi 2>/dev/null", [Shell quoted:cache]]];

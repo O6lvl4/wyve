@@ -73,7 +73,7 @@ typedef enum { OtherEnd, StructEnd, TextEnd, LengthEnd, ItemEnd } EndKind;
 + (Shapes *)of:(Flat *)p
 {
     Shapes *s = [[Shapes alloc] init]; s.program = p; s.changing = [Changing after:p]; s.texts = [p.texts mutableCopy]; s.elem = @"";
-    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!s.removes && [Shapes takes:m.body]) { s.removes = YES; } } }
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { if (!s.removes || p.told) { if ([p fact:@"takes something out" of:n.name sig:m.sig is:[Shapes takes:m.body]]) { s.removes = YES; } } } }
     return s;
 }
 + (BOOL)takes:(Array<Stmt *> *)body

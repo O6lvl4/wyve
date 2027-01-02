@@ -14,7 +14,7 @@
 + (String *)program:(String *)path;
 /// Did the command end with 0?
 + (BOOL)run:(String *)command;
-/// `count` commands, `width` at a time: the script itself, with `arguments` and a number from 0 on. YES if all of them end with 0
+/// `count` commands, `width` at a time, or as many as `WYVE_WIDTH` says, which is for programs that take much memory while they are made: the script itself, with `arguments` and a number from 0 on. YES if all of them end with 0
 + (BOOL)again:(String *)arguments count:(UInteger)count width:(UInteger)width;
 /// A new folder that nobody else has
 + (String *)folder;
@@ -29,7 +29,7 @@
 + (BOOL)again:(String *)arguments count:(UInteger)count width:(UInteger)width
 {
     String *own = [Shell program:[ProcessInfo argumentAtIndex:0]];
-    return [Shell run:[String stringWithFormat:@"i=0; while [ $i -lt %zu ]; do echo $i; i=$((i+1)); done | xargs -P %zu -I @@ %@ %@ @@", count, width, own, arguments]];
+    return [Shell run:[String stringWithFormat:@"i=0; while [ $i -lt %zu ]; do echo $i; i=$((i+1)); done | xargs -P ${WYVE_WIDTH:-%zu} -I @@ %@ %@ @@", count, width, own, arguments]];
 }
 + (String *)folder
 {
@@ -40,7 +40,15 @@
         n += 1; if (n > 1000) { return @""; }
     }
 }
-+ (void)remove:(String *)folder { if (folder.length > 1) { [Shell run:[@"rm -rf " stringByAppendingString:[Shell quoted:folder]]]; } }
++ (void)remove:(String *)folder
+{
+    if (folder.length < 2) { return; }
+    // an empty one, or only a link to one
+    if ([File removeItemAtPath:folder]) { return; }
+    // what is in it, without a shell. A folder in there is left to `rm`, and nothing behind a link is touched
+    Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:folder]; if (names.ok) { for (String *n in names.value) { [File removeItemAtPath:[String stringWithFormat:@"%@/%@", folder, n]]; } }
+    if (![File removeItemAtPath:folder]) { [Shell run:[@"rm -rf " stringByAppendingString:[Shell quoted:folder]]]; }
+}
 + (void)below:(String *)folder end:(String *)end without:(Array<String *> *)without into:(MutableArray<String *> *)out
 {
     Result<Array<String *> *> *names = [File contentsOfDirectoryAtPath:folder]; if (!names.ok) { return; }

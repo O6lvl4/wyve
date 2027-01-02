@@ -1,0 +1,57 @@
+// Arrays, sets and dictionaries of numbers and strings are in sight when pools with objects begin, and get longer there. No object can be in them, so all objects of a pool go at once
+@interface Node : Object
+@property int k;
+@property String *name;
+@property Array<String *> *words;
+@property (strong) Node *next;
+@property (weak) Node *back;
+@end
+@implementation Node
++ (Node *)of:(int)k
+{
+    Node *n = [[Node alloc] init]; n.k = k; n.name = [String stringWithFormat:@"node %d of a name that is long", k]; n.words = @[@"a", n.name];
+    n.next = [[Node alloc] init]; n.next.k = k + 1; n.next.name = [n.name uppercaseString]; n.next.back = n; return n;
+}
+@end
+@interface T : Struct
+@end
+@implementation T
++ (void)strings:(int)a into:(MutableArray<String *> *)v
+{
+    for (int i = 0; i < a; i++) { @autoreleasepool { Node *q = [Node of:i]; if (i % 100 == 0) { [v addObject:q.name]; [v addObject:q.next.name]; [v addObject:q.words[1]]; } } }
+}
++ (int)early:(int)a into:(MutableArray<String *> *)v numbers:(MutableArray<int> *)m
+{
+    for (int i = 0; i < a; i++) {
+        @autoreleasepool {
+            Node *q = [Node of:i]; if (i % 3 == 0) { continue; }
+            [m addObject:q.next.back.k];
+            if (i >= 0) { Node *p = [Node of:i * 2]; if (i % 50 == 1) { [v addObject:[p.name stringByAppendingString:q.name]]; } if (i == a - 2) { return p.k + (int)m.count; } }
+            if (i % 1000 == 4) { v[0] = q.next.name; }
+        }
+    }
+    return -1;
+}
++ (void)count:(int)a in:(MutableDictionary<int> *)d names:(MutableDictionary<String *> *)e seen:(MutableSet<String *> *)s
+{
+    for (int i = 0; i < a; i++) { @autoreleasepool { Node *q = [Node of:i % 7]; d[q.name] = d[q.name] + 1; e[q.next.name] = q.name; [s addObject:q.words[1]]; } }
+}
++ (String *)last:(int)a of:(MutableArray<Array<int> *> *)rows text:(MutableString *)t
+{
+    String *s = @"none";
+    for (int i = 0; i < a; i++) { @autoreleasepool { Node *q = [Node of:i]; if (i % 500 == 0) { [rows addObject:@[q.k, q.next.k]]; [t appendString:q.name]; s = q.next.name; } } }
+    return s;
+}
+@end
+int main(void)
+{
+    int n = 3000; MutableArray<String *> *v = [MutableArray array]; MutableArray<int> *m = [MutableArray array];
+    [T strings:n into:v]; Log(@"%zu %@ %@ %@", v.count, v[3], v[4], v[v.count - 1]);
+    int r = [T early:n into:v numbers:m]; Log(@"%d %zu %zu %@ %@ %d", r, v.count, m.count, v[0], v[v.count - 1], m[m.count - 1]);
+    MutableDictionary<int> *d = [MutableDictionary dictionary]; MutableDictionary<String *> *e = [MutableDictionary dictionary]; MutableSet<String *> *s = [MutableSet set];
+    [T count:n in:d names:e seen:s]; Log(@"%zu %zu %zu %d %@", d.count, e.count, s.count, d[@"node 3 of a name that is long"], e[@"NODE 4 OF A NAME THAT IS LONG"]);
+    MutableArray<Array<int> *> *rows = [MutableArray array]; MutableString *t = [MutableString string]; String *l = [T last:n of:rows text:t];
+    Log(@"%@ %zu %d %zu", l, rows.count, rows[rows.count - 1][1], t.length);
+    UInteger all = 0; for (String *x in v) { all = all * 31 % 1000003 + x.length + x[x.length - 1]; } Log(@"%zu", all);
+    return 0;
+}
