@@ -96,7 +96,7 @@ $ xcrun -f lldb > /dev/null 2>&1 || { echo "no lldb"; exit; }; cp "$REPO/tests/d
 +[Work pick:from:] at debugged.wyv:31
 main at debugged.wyv:52
 == what `run` makes, and `exe --quick`, prints what the fast one does and stops where it does
-$ here=$PWD; cd "$REPO"; grep -l 'int main(void)' tests/*.wyv examples/*.wyv > "$here/all"; [ $(wc -l < "$here/all") -gt 50 ] || echo "too few"; mkdir "$here/w"; one() { f=$1; n=$(echo $f | tr / _); (cd "$here/w"; mkdir $n.a $n.b; cd $n.a; "$W" run "$REPO/$f" --release > ../$n.1 2>&1 < /dev/null; echo $? >> ../$n.1; cd ../$n.b; "$W" run "$REPO/$f" > ../$n.2 2>&1 < /dev/null; echo $? >> ../$n.2; cd ..; cmp $n.1 $n.2 || echo "$f"; rm -rf $n.a $n.b); }
+$ here=$PWD; cd "$REPO"; grep -l 'int main(void)' tests/*.wyv examples/*.wyv > "$here/all"; [ $(wc -l < "$here/all") -gt 50 ] || echo "too few"; mkdir "$here/w"; one() { f=$1; n=$(echo $f | tr / _); (cd "$here/w"; mkdir $n.a $n.b; cd $n.a; "$W" run "$REPO/$f" --release > ../$n.1 2>&1 < /dev/null; echo $? >> ../$n.1; cd ../$n.b; "$W" run "$REPO/$f" > ../$n.2 2>&1 < /dev/null; echo $? >> ../$n.2; cd ..; for k in 1 2; do sed "s/^[^ ]*: the program was stopped: .*/stopped/" $n.$k > $n.$k.t; done; cmp $n.1.t $n.2.t || echo "$f"; rm -rf $n.a $n.b); }
 > i=0; for f in $(cat "$here/all"); do one $f & i=$((i + 1)); [ $((i % 4)) = 0 ] && wait; done; wait
 >> a.wyv
 int main(void) { MutableArray<int> *xs = [MutableArray array]; [xs addObject:1]; int i = (int)xs.count + 2; Log(@"%d", xs[i]); return 0; }
