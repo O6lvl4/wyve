@@ -1,0 +1,91 @@
+// The four loops of #1041, over numbers that are new in each round. Each line of the answer: the loop, and nanoseconds for one element.
+@interface K
++ (int)at:(Array<int> *)a of:(Array<int> *)at;
++ (int)remainders:(Array<int> *)a by:(int)m;
++ (void)count:(Array<int> *)a into:(MutableArray<int> *)n;
++ (void)sort:(MutableArray<int> *)a;
++ (void)smooth:(MutableArray<int> *)a from:(Array<int> *)b with:(Array<int> *)c;
+@end
+@implementation K
++ (int)at:(Array<int> *)a of:(Array<int> *)at
+{
+    int s = 0;
+    for (UInteger i = 0; i < at.count; i++) {
+        s ^= a[(UInteger)at[i]];
+    }
+    return s;
+}
++ (int)remainders:(Array<int> *)a by:(int)m
+{
+    int s = 0;
+    for (UInteger i = 0; i < a.count; i++) {
+        s += a[i] % m;
+    }
+    return s;
+}
++ (void)count:(Array<int> *)a into:(MutableArray<int> *)n
+{
+    for (UInteger i = 0; i < a.count; i++) {
+        n[(UInteger)a[i]] += 1;
+    }
+}
++ (void)sort:(MutableArray<int> *)a
+{
+    for (UInteger i = 1; i < a.count; i++) {
+        int x = a[i];
+        UInteger k = i;
+        while (k > 0 && a[k - 1] > x) {
+            a[k] = a[k - 1];
+            k -= 1;
+        }
+        a[k] = x;
+    }
+}
++ (void)smooth:(MutableArray<int> *)a from:(Array<int> *)b with:(Array<int> *)c
+{
+    for (UInteger i = 1; i + 1 < b.count; i++) {
+        int l = b[i - 1];
+        int r = b[i + 1];
+        int m = c[i];
+        if (l < r) {
+            a[i] = l + m;
+        } else {
+            a[i] = r - m;
+        }
+    }
+}
+@end
+int main(void)
+{
+    int n = 4096;
+    int sum = 0;
+    for (int round = 0; round < 200; round++) {
+        MutableArray<int> *a = [MutableArray array];
+        MutableArray<int> *at = [MutableArray array];
+        MutableArray<int> *few = [MutableArray array];
+        MutableArray<int> *counts = [MutableArray array];
+        MutableArray<int> *out = [MutableArray array];
+        for (int i = 0; i < n; i++) {
+            [a addObject:(int)arc4random_uniform(100000)];
+            [at addObject:(int)arc4random_uniform((UInteger)n)];
+            [counts addObject:0];
+            [out addObject:0];
+            if (i < 256) {
+                [few addObject:(int)arc4random_uniform(100000)];
+            }
+        }
+        double t0 = ProcessInfo.systemUptime;
+        sum ^= [K at:a of:at];
+        double t1 = ProcessInfo.systemUptime;
+        sum ^= [K remainders:a by:(int)arc4random_uniform(90) + 7];
+        double t2 = ProcessInfo.systemUptime;
+        [K count:at into:counts];
+        double t3 = ProcessInfo.systemUptime;
+        [K sort:few];
+        double t4 = ProcessInfo.systemUptime;
+        [K smooth:out from:a with:at];
+        double t5 = ProcessInfo.systemUptime;
+        Log(@"%.0f %.0f %.0f %.0f %.0f", (t1 - t0) * 1e9, (t2 - t1) * 1e9, (t3 - t2) * 1e9, (t4 - t3) * 1e9, (t5 - t4) * 1e9);
+    }
+    return sum == 1 ? 1 : 0;
+}

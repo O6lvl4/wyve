@@ -6,18 +6,36 @@ permissions:
   contents: read
   actions: read
 jobs:
-  lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3]}}
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
+  loops:
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4], on: [ubuntu-26.04-arm, ubuntu-26.04]}}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
     env: {GH_TOKEN: '${{ github.token }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {repository: wyve-lang/bench, path: bench, ref: padded}
+        with: {repository: wyve-lang/wyve, path: wyve, ref: accf72a28fc47f9e0cc5c75c9533f6eb6d543d2b}
       - run: |
           echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
-          k=arm64; mkdir -p od nw; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D od; (cd od; tar -xJf *.xz); gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D nw; (cd nw; tar -xJf *.xz)
-          A=$PWD; for v in old new; do d=od; [ $v = new ] && d=nw; W=$A/$(find $d -type f -name wyvec | head -1); (cd bench/arena; WYVE_CACHE= $W exe main.wyv -o $A/$v-exe; WYVE_CACHE= $W build main.wyv -o $A/$v.ll; cd $A; clang -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -Wno-override-module $v.ll start.c -o $v-build -lm -lpthread) || exit 1; done
-          python3 shift.py old-exe new-exe old-build new-build; python3 shift.py old-exe new-exe old-build new-build
-          for v in old new; do objdump -d --no-show-raw-insn $v-exe > $v.d; grep -c . $v.d | sed "s/^/row lines $v /"; grep -oE '<[A-Za-z_0-9$.]*[Ll]ife[A-Za-z_0-9$.]*>:' $v.d | sed "s/^/row sym $v /"; done
+          k=$(uname -m | sed s/aarch64/arm64/); mkdir -p old mid; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D old; (cd old; tar -xJf *.xz); gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D mid; (cd mid; tar -xJf *.xz)
+          O=$PWD/$(find old -type f -name wyvec | head -1); M=$PWD/$(find mid -type f -name wyvec | head -1); (cd wyve; mkdir -p build; "$O" run selfhost/scripts/build.wyv --release -- "$O" build/wyvec) || exit 1
+          WYVE_CACHE= $O exe kernels.wyv -o k94; WYVE_CACHE= $M exe kernels.wyv -o k95; WYVE_CACHE= wyve/build/wyvec exe kernels.wyv -o kapart
+          python3 -I kern.py ./k94 ./k95 ./kapart; python3 -I kern.py ./k94 ./k95 ./kapart
+  filters:
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: wyve-lang/wjq, path: wjq, ref: 1d15c49c61ab7be64de6106ba6b704282316e540}
+      - uses: actions/checkout@v4
+        with: {repository: wyve-lang/wyve, path: wyve, ref: accf72a28fc47f9e0cc5c75c9533f6eb6d543d2b}
+      - run: |
+          echo "model name: $(lscpu | grep -i 'model name' | sed 's/.*: *//')"
+          k=x86_64; mkdir -p old mid out; gh release download v0.9.4 -R wyve-lang/wyve -p "wyvec-linux-$k.tar.xz" -D old; (cd old; tar -xJf *.xz); gh run download 53286572238 -R wyve-lang/wyve -n wyvec-linux-$k -D mid; (cd mid; tar -xJf *.xz)
+          O=$PWD/$(find old -type f -name wyvec | head -1); M=$PWD/$(find mid -type f -name wyvec | head -1); (cd wyve; mkdir -p build; "$O" run selfhost/scripts/build.wyv --release -- "$O" build/wyvec) || exit 1
+          for v in old:$O mid:$M new:$PWD/wyve/build/wyvec; do WYVE_CACHE= ${v#*:} exe wjq/wjq.wyv --static -o out/${v%%:*} || exit 1; echo "row size ${v%%:*} $(size out/${v%%:*} | tail -1)"; done
+          echo "row size compiler mid $(size $M | tail -1)"; echo "row size compiler new $(size wyve/build/wyvec | tail -1)"
+          sudo sysctl -w kernel.perf_event_paranoid=-1 >/dev/null; which perf || sudo apt-get -qq install -y linux-tools-common linux-tools-$(uname -r) >/dev/null 2>&1; for v in old mid new; do perf stat -e instructions:u,cycles:u out/$v -n '[range(200000)|.*2]|add' 2>&1 | grep -E 'instr|cycles|not supported' | sed "s/^/row perf $v /"; done
+          wjq/tests/race38.sh "$RUNNER_TEMP/race" -r 7 v094=out/old v095=out/mid apart=out/new | sed 's/^/row /'
