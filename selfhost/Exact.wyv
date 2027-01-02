@@ -197,7 +197,7 @@
 - (Val *)value:(String *)t
 {
     if ([self isNone:t]) { return nil; }
-    ValKind kind = (ValKind)[self number:t]; Val *v = [Val make:kind type:(Number)[self number:t]]; v.to = (Number)[self number:t]; v.op = (Op)[self number:t];
+    Val *v = [Val make:LitVal type:NoNumber]; v.kind = (ValKind)[self number:t]; v.type = (Number)[self number:t]; v.to = (Number)[self number:t]; v.op = (Op)[self number:t];
     v.name = [self text:t]; v.limit = [self text:t]; v.bits = [self number:t]; UInteger n = [self count:t];
     for (UInteger i = 0; i < n && !self.isBroken; i++) { Val *p = [self value:t]; if (p) { [v.parts addObject:p]; } else { self.isBroken = YES; } }
     return v;
