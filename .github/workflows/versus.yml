@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "4a98909718c3876ac0e19007caae6717609b6590", path: new}
+        with: {ref: "d9fd333ef2c7b463d1543b6fddf07e878551a87b", path: new}
       - uses: actions/checkout@v4
         with: {ref: "fca3b4aa8252279057856af2de55d3d01091304a", path: old}
       - run: |
