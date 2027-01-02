@@ -56,14 +56,12 @@ define double @LA_all_1log_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inlin
 }
 
 ; function L [chain_log:count:]
-define double @LA_chain_1log_count_(double %x, i64 %n) nounwind "probe-stack"="inline-asm" align 64 {
+define double @LA_chain_1log_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm" align 64 {
 .entry:
-  %.s.double.x = alloca double
   %.s.i64.n = alloca i64
   %.s.double.s = alloca double
   %.s.i64.i = alloca i64
   %.s.double..c0 = alloca double
-  store double %x, ptr %.s.double.x
   store i64 %n, ptr %.s.i64.n
   store double 0.0, ptr %.s.double.s
   store i64 0, ptr %.s.i64.i
@@ -72,8 +70,7 @@ define double @LA_chain_1log_count_(double %x, i64 %n) nounwind "probe-stack"="i
 .L1:
   br label %.trap
 .L0:
-  %.r0.0 = load double, ptr %.s.double.x
-  store double %.r0.0, ptr %.s.double.s
+  store double 0x3FF0000000000000, ptr %.s.double.s
   br label %.L2
 .L2:
   store i64 0, ptr %.s.i64.i
@@ -85,13 +82,21 @@ define double @LA_chain_1log_count_(double %x, i64 %n) nounwind "probe-stack"="i
   br i1 %.r3.2, label %.L5, label %.L4
 .L5:
   %.r5.0 = load double, ptr %.s.double.s
-  %.v5 = call double @WyveA$Math_log_(double %.r5.0)
+  %.r5.1 = load double, ptr %.s.double.s
+  %.r5.2 = fmul double %.r5.0, %.r5.1
+  %.r5.3 = load i64, ptr %.s.i64.i
+  %.o5.4 = icmp uge i64 %.r5.3, %n
+  br i1 %.o5.4, label %.trap, label %.go5.4
+.go5.4:
+  %.p5.4 = getelementptr inbounds double, ptr %xs, i64 %.r5.3
+  %.r5.4 = load double, ptr %.p5.4, align 8
+  %.r5.5 = fadd double %.r5.2, %.r5.4
+  %.v5 = call double @WyveA$Math_log_(double %.r5.5)
   store double %.v5, ptr %.s.double..c0
   br label %.L6
 .L6:
   %.r6.0 = load double, ptr %.s.double..c0
-  %.r6.1 = fadd double %.r6.0, 0x400C000000000000
-  store double %.r6.1, ptr %.s.double.s
+  store double %.r6.0, ptr %.s.double.s
   br label %.L7
 .L7:
   %.r7.0 = load i64, ptr %.s.i64.i
@@ -161,14 +166,12 @@ define double @LA_all_1log2_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inli
 }
 
 ; function L [chain_log2:count:]
-define double @LA_chain_1log2_count_(double %x, i64 %n) nounwind "probe-stack"="inline-asm" align 64 {
+define double @LA_chain_1log2_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm" align 64 {
 .entry:
-  %.s.double.x = alloca double
   %.s.i64.n = alloca i64
   %.s.double.s = alloca double
   %.s.i64.i = alloca i64
   %.s.double..c0 = alloca double
-  store double %x, ptr %.s.double.x
   store i64 %n, ptr %.s.i64.n
   store double 0.0, ptr %.s.double.s
   store i64 0, ptr %.s.i64.i
@@ -177,8 +180,7 @@ define double @LA_chain_1log2_count_(double %x, i64 %n) nounwind "probe-stack"="
 .L1:
   br label %.trap
 .L0:
-  %.r0.0 = load double, ptr %.s.double.x
-  store double %.r0.0, ptr %.s.double.s
+  store double 0x3FF0000000000000, ptr %.s.double.s
   br label %.L2
 .L2:
   store i64 0, ptr %.s.i64.i
@@ -190,13 +192,21 @@ define double @LA_chain_1log2_count_(double %x, i64 %n) nounwind "probe-stack"="
   br i1 %.r3.2, label %.L5, label %.L4
 .L5:
   %.r5.0 = load double, ptr %.s.double.s
-  %.v5 = call double @WyveA$Math_log2_(double %.r5.0)
+  %.r5.1 = load double, ptr %.s.double.s
+  %.r5.2 = fmul double %.r5.0, %.r5.1
+  %.r5.3 = load i64, ptr %.s.i64.i
+  %.o5.4 = icmp uge i64 %.r5.3, %n
+  br i1 %.o5.4, label %.trap, label %.go5.4
+.go5.4:
+  %.p5.4 = getelementptr inbounds double, ptr %xs, i64 %.r5.3
+  %.r5.4 = load double, ptr %.p5.4, align 8
+  %.r5.5 = fadd double %.r5.2, %.r5.4
+  %.v5 = call double @WyveA$Math_log2_(double %.r5.5)
   store double %.v5, ptr %.s.double..c0
   br label %.L6
 .L6:
   %.r6.0 = load double, ptr %.s.double..c0
-  %.r6.1 = fadd double %.r6.0, 0x400C000000000000
-  store double %.r6.1, ptr %.s.double.s
+  store double %.r6.0, ptr %.s.double.s
   br label %.L7
 .L7:
   %.r7.0 = load i64, ptr %.s.i64.i
@@ -266,14 +276,12 @@ define double @LA_all_1log10_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inl
 }
 
 ; function L [chain_log10:count:]
-define double @LA_chain_1log10_count_(double %x, i64 %n) nounwind "probe-stack"="inline-asm" align 64 {
+define double @LA_chain_1log10_count_(ptr %xs, i64 %n) nounwind "probe-stack"="inline-asm" align 64 {
 .entry:
-  %.s.double.x = alloca double
   %.s.i64.n = alloca i64
   %.s.double.s = alloca double
   %.s.i64.i = alloca i64
   %.s.double..c0 = alloca double
-  store double %x, ptr %.s.double.x
   store i64 %n, ptr %.s.i64.n
   store double 0.0, ptr %.s.double.s
   store i64 0, ptr %.s.i64.i
@@ -282,8 +290,7 @@ define double @LA_chain_1log10_count_(double %x, i64 %n) nounwind "probe-stack"=
 .L1:
   br label %.trap
 .L0:
-  %.r0.0 = load double, ptr %.s.double.x
-  store double %.r0.0, ptr %.s.double.s
+  store double 0x3FF0000000000000, ptr %.s.double.s
   br label %.L2
 .L2:
   store i64 0, ptr %.s.i64.i
@@ -295,13 +302,21 @@ define double @LA_chain_1log10_count_(double %x, i64 %n) nounwind "probe-stack"=
   br i1 %.r3.2, label %.L5, label %.L4
 .L5:
   %.r5.0 = load double, ptr %.s.double.s
-  %.v5 = call double @WyveA$Math_log10_(double %.r5.0)
+  %.r5.1 = load double, ptr %.s.double.s
+  %.r5.2 = fmul double %.r5.0, %.r5.1
+  %.r5.3 = load i64, ptr %.s.i64.i
+  %.o5.4 = icmp uge i64 %.r5.3, %n
+  br i1 %.o5.4, label %.trap, label %.go5.4
+.go5.4:
+  %.p5.4 = getelementptr inbounds double, ptr %xs, i64 %.r5.3
+  %.r5.4 = load double, ptr %.p5.4, align 8
+  %.r5.5 = fadd double %.r5.2, %.r5.4
+  %.v5 = call double @WyveA$Math_log10_(double %.r5.5)
   store double %.v5, ptr %.s.double..c0
   br label %.L6
 .L6:
   %.r6.0 = load double, ptr %.s.double..c0
-  %.r6.1 = fadd double %.r6.0, 0x400C000000000000
-  store double %.r6.1, ptr %.s.double.s
+  store double %.r6.0, ptr %.s.double.s
   br label %.L7
 .L7:
   %.r7.0 = load i64, ptr %.s.i64.i
