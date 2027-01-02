@@ -607,6 +607,8 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property BOOL isRiscV;
 /// For a program that says why it was stopped: what each file of the source is called
 @property (strong) MutableArray<String *> *files;
+/// Is this for a debugger?
+@property BOOL isDebugged;
 /// Its pieces
 @property (strong) Array<Section *> *sections;
 /// Linux has more ways to get memory.
@@ -689,14 +691,14 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
     }
 }
-- (BOOL)tells:(Section *)q { return q.isInside && !self.isBare && !self.isWasm && self.files.count > 0; }
+- (BOOL)tells:(Section *)q { return (q.isInside || self.isDebugged) && !self.isBare && !self.isWasm && self.files.count > 0; }
 - (String *)told:(String *)text of:(Emittable *)d in:(Section *)q
 {
     if (![self tells:q]) { return [Reasons without:text]; }
     if (![text containsString:@"call void @llvm.trap()"]) { return text; }
     String *table = [Reasons table:q.own[0].symbol]; if (!q.hasMain && !q.isTold) { q.isTold = YES; [self.more addObject:[String stringWithFormat:@"@%@ = external hidden constant [0 x [2 x i32]]\n", table]]; }
     if (q.places.names.count == 0) { UInteger n = 0; for (Emittable *x in [q all]) { n += 1; [q.places set:x.symbol to:n]; } }
-    return [Reasons telling:text table:table at:[q.places of:d.symbol] - 1 lines:(d.made || d.kernel) && [self isOwn:d]];
+    return [Reasons telling:text table:table at:[q.places of:d.symbol] - 1 lines:(d.made || d.kernel) && [self isOwn:d] stays:self.isDebugged];
 }
 - (BOOL)isOwn:(Emittable *)d
 {
@@ -999,7 +1001,10 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
         else { [self.names set:@"llvm.trap" to:0]; if (traps) { [self.more addObject:@"\ndeclare void @wyve_stop() nounwind cold noreturn\n"]; } }
     }
     if (q.hasMain && [self tells:q]) {
-        String *says = [self source:@"stop_says.ll"]; [self table]; [self add:q.prints ? says : [says stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""]];
+        String *says = [self source:@"stop_says.ll"]; [self table];
+        // in a debugger the method that is stopped is the one to be seen, so this one comes back to it
+        if (self.isDebugged) { says = [[says stringByReplacingOccurrencesOfString:@"cold noreturn {" withString:@"cold {"] stringByReplacingOccurrencesOfString:@"  call void @llvm.trap()\n  unreachable" withString:@"  ret void"]; }
+        [self add:q.prints ? says : [says stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""]];
         [self.names set:@"wyve_stop_at" to:0];
         // an address that is no place in the stack is `nil` to a program with objects, and as without this to any other
         String *deep = [self source:@"stop_deep.ll"]; if (!q.prints) { deep = [deep stringByReplacingOccurrencesOfString:@"  call void @wyve_out_flush()\n" withString:@""]; }
