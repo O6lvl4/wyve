@@ -232,11 +232,12 @@
             case ReturnStmt: case LeaveStmt: ends = YES; break;
             case SetStmt: case AssignStmt: if (![self give:s known:k]) { return nil; } break;
             case RecordStmt: {
-                [k remove:s.name]; BOOL is = [s.type hasPrefix:@"Wyve$Result_"];
+                BOOL is = [s.type hasPrefix:@"Wyve$Result_"];
                 if (([s.type isEqualToString:@"#same"] || [s.type isEqualToString:@"#auto"]) && s.exprs.count > 0) {
                     Expr *e = s.exprs[0]; is = [self makes:e sure:NO];
-                    if (e.kind == VarExpr) { is = [before.all containsObject:e.name]; }
+                    if (e.kind == VarExpr) { is = [k.all containsObject:e.name]; }
                 }
+                [k remove:s.name];
                 if (is) { [k.all addObject:s.name]; }
                 if ([s.type isEqualToString:@"Wyve$Result_Nothing"]) { [self.empty addObject:s.name]; }
                 break;

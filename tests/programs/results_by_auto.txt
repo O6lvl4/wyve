@@ -1,0 +1,61 @@
+# `auto z = q;` of a result is a result, also in a block, and has to be asked before its value is read
+== run 0 v2.wyv
+int main(void)
+{
+    Array<int> *xs = @[4, 5, 6];
+    BOOL (^f)(int) = ^BOOL(int x) { Result<UInteger> *q = [xs indexOfObject:x]; auto z = q; return z.ok; }; Log(@"%d %d", f(5), f(9));
+    return 0;
+}
+-- gives
+1 0
+== run 0 v3.wyv
+int main(void)
+{
+    Array<int> *xs = @[4, 5, 6];
+    UInteger (^f)(int) = ^UInteger(int x) { Result<UInteger> *q = [xs indexOfObject:x]; if (q.error) { return 7; } auto z = q; if (!z.ok) { return 8; } return z.value; }; Log(@"%zu %zu", f(5), f(9));
+    return 0;
+}
+-- gives
+1 7
+== run 0 v4.wyv
+int main(void)
+{
+    Array<int> *xs = @[4, 5, 6];
+    UInteger (^f)(int) = ^UInteger(int x) { if (x > 0) { auto q = [xs indexOfObject:x]; auto z = q; auto w = z; if (w.error) { return 9; } return w.value; } return 1; }; Log(@"%zu %zu", f(6), f(9));
+    return 0;
+}
+-- gives
+2 9
+== check 1 v1.wyv
+int main(void)
+{
+    Array<int> *xs = @[4, 5, 6];
+    UInteger (^f)(int) = ^UInteger(int x) { Result<UInteger> *q = [xs indexOfObject:x]; auto z = q; return z.value; }; Log(@"%zu", f(9));
+    return 0;
+}
+-- gives
+error: `z` may have no value here
+  --> @/v1.wyv:4
+note: ask first: `if (!z.ok) { return; }`, or `if (z.ok) { … }`, or take `[z valueOr:…]`
+== check 1 w4.wyv
+int main(void)
+{
+    Array<int> *xs = @[4, 5, 6];
+    int x = 8; Result<UInteger> *q = [xs indexOfObject:9]; Result<UInteger> *w = [xs indexOfObject:x]; if (x > 2) { auto z = q; Log(@"%zu", z.value); }
+    return 0;
+}
+-- gives
+error: `z` may have no value here
+  --> @/w4.wyv:4
+note: ask first: `if (!z.ok) { return; }`, or `if (z.ok) { … }`, or take `[z valueOr:…]`
+== check 1 w7.wyv
+int main(void)
+{
+    Array<int> *xs = @[4, 5, 6];
+    int x = 8; Result<UInteger> *q = [xs indexOfObject:9]; Result<UInteger> *w = [xs indexOfObject:x]; UInteger (^g)(void) = ^UInteger(void) { auto z = q; return z.value; }; Log(@"%zu", g());
+    return 0;
+}
+-- gives
+error: `z` may have no value here
+  --> @/w7.wyv:4
+note: ask first: `if (!z.ok) { return; }`, or `if (z.ok) { … }`, or take `[z valueOr:…]`
