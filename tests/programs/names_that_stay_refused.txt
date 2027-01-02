@@ -1,4 +1,4 @@
-# Another name for an array stays refused where a method in an extension could change the array by it
+# Another name for an array stays refused where a method could change the array by it, and the error says which one to give
 == check 1 a.wyv
 @interface T
 + (int)f:(Array<int> *)x;
@@ -16,7 +16,7 @@
 @end
 int main(void) { MutableArray<int> *g = [MutableArray array]; [g addObject:5]; Array<int> *b = g; [U f:b]; return [T f:b]; }
 -- gives
-error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
+error: `b` is an `Array`, which is only read, and a method `f:` takes a `MutableArray`: give it `g`
   --> @/a.wyv:15
 == run 0 b.wyv
 @interface T
@@ -36,3 +36,24 @@ error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or fr
 int main(void) { MutableArray<String *> *g = [MutableArray array]; [g addObject:@"a"]; void (^go)(void) = ^{ [U f:g]; }; go(); Log(@"%zu", g.count); return 0; }
 -- gives
 2
+== check 1 f.wyv
+@interface T
++ (void)more:(MutableArray<String *> *)x;
+@end
+@implementation T
++ (void)more:(MutableArray<String *> *)x { [x addObject:@"a"]; }
+@end
+int main(void) { MutableArray<String *> *g = [MutableArray array]; Array<String *> *b = g; [T more:b]; return 0; }
+-- gives
+error: `b` is an `Array`, which is only read, and a method `more:` takes a `MutableArray`: give it `g`
+  --> @/f.wyv:7
+== run 0 g.wyv
+@interface T
++ (void)more:(MutableArray<String *> *)x;
+@end
+@implementation T
++ (void)more:(MutableArray<String *> *)x { [x addObject:@"a"]; }
+@end
+int main(void) { MutableArray<String *> *g = [MutableArray array]; Array<String *> *b = g; [T more:g]; Log(@"%zu", b.count); return 0; }
+-- gives
+1

@@ -16,7 +16,9 @@
 /// Does a method get `x` that may change it? Not those of `readers`
 + (BOOL)does:(Expr *)e pass:(String *)x but:(Array<String *> *)readers;
 + (BOOL)passes:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from but:(Array<String *> *)readers;
-+ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope readers:(Array<String *> *)readers out:(MutableArray<Stmt *> *)out;
++ (String *)changer:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from sigs:(Array<Sig *> *)sigs;
++ (String *)refused:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope of:(Flat *)p;
++ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope readers:(Array<String *> *)readers of:(Flat *)p out:(MutableArray<Stmt *> *)out;
 @end
 /// One array that a method gets twice, `[T go:m into:m]`: what it adds to the one has to be in the other. So another version of the method gets it once, and begins with
 /// `Array<int> *x = y;`
@@ -77,7 +79,7 @@
         if (bounds.count < new.contracts.bounds.count) { new.contracts.bounds = bounds; }
         String *now = [s.params[j].name stringByAppendingString:@".count"]; String *was = length;
         [Bodies rename:old.body from:0 by:^String *(String *z) { return was.length > 0 && [z isEqualToString:was] ? now : z; } loops:NO out:body];
-        [Aliased statements:body scope:[Scope of:new] readers:[Bodies readersIn:[self.program signatures] texts:NO] out:m.body];
+        [Aliased statements:body scope:[Scope of:new] readers:[Bodies readersIn:[self.program signatures] texts:NO] of:self.program out:m.body];
         [whose[k].methods addObject:m];
         Named *there = [self.program interfaceNamed:whose[k].name]; if (there) { [there.sigs addObject:[new copied]]; }
     }
@@ -182,7 +184,35 @@
     if (![[a substringFromIndex:aGrows ? 2 : 1] isEqualToString:[b substringFromIndex:bGrows ? 2 : 1]]) { return NO; }
     return aGrows == bGrows || [Aliased reads:x in:body from:from but:readers];
 }
-+ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope readers:(Array<String *> *)readers out:(MutableArray<Stmt *> *)out
+/// The first method that gets `x` there and takes what it may change, or `@""`
++ (String *)changer:(String *)x in:(Array<Stmt *> *)body from:(UInteger)from sigs:(Array<Sig *> *)sigs
+{
+    MutableArray<String *> *found = [MutableArray array];
+    BOOL any = [Bodies any:body from:from is:^BOOL(Expr *e) {
+        if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+        UInteger first = e.kind == SendExpr ? 1 : 0;
+        for (UInteger i = first; i < e.parts.count; i++) {
+            if (![e.parts[i] isName:x]) { continue; }
+            for (Sig *s in sigs) {
+                if (![s.selector isEqualToString:e.selector] || i - first >= s.params.count) { continue; }
+                Param *q = s.params[i - first];
+                if ([q.typeName hasPrefix:@"growing "] || (q.typeName.length == 0 && q.isPointer && !q.isConst)) { [found addObject:e.selector]; return YES; }
+            }
+        }
+        return NO;
+    }];
+    return any ? found[0] : @"";
+}
+/// Why `x`, an `Array`, cannot be another name for `y`, which may change, if that is for a method that takes a `MutableArray`. Else `@""`, and it is told later
++ (String *)refused:(Stmt *)s to:(String *)y in:(Array<Stmt *> *)body from:(UInteger)from scope:(Scope *)scope of:(Flat *)p
+{
+    String *x = s.name; String *a = [scope held:y]; UInteger known = [scope count]; [scope declare:s]; String *b = [scope held:x]; [scope forget:known];
+    if ([x containsString:@"$"] || [y containsString:@"$"] || ![a hasPrefix:@"[+"] || ![b hasPrefix:@"["] || [b hasPrefix:@"[+"]) { return @""; }
+    String *selector = [Aliased changer:x in:body from:from sigs:[p signatures]];
+    if (selector.length == 0) { return @""; }
+    return [String stringWithFormat:@"`%@` is an `Array`, which is only read, and a method `%@` takes a `MutableArray`: give it `%@`", x, selector, y];
+}
++ (void)statements:(Array<Stmt *> *)body scope:(Scope *)scope readers:(Array<String *> *)readers of:(Flat *)p out:(MutableArray<Stmt *> *)out
 {
     UInteger known = [scope count];
     for (UInteger k = 0; k < body.count; k++) {
@@ -199,13 +229,14 @@
                     if ([z hasPrefix:each]) { return [String stringWithFormat:@".each.%@.%@", y, [z substringFromIndex:each.length]]; }
                     return z;
                 } loops:YES out:rest];
-                [Aliased statements:rest scope:scope readers:readers out:out];
+                [Aliased statements:rest scope:scope readers:readers of:p out:out];
                 [scope forget:known]; return;
             } }
+            if (e.kind == VarExpr) { String *why = [Aliased refused:s to:e.name in:body from:k + 1 scope:scope of:p]; if (why.length > 0) { [p wrong:why line:s.line]; return; } }
         }
         Stmt *new = [Walk copy:s];
         for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
-        [Aliased statements:s.body scope:scope readers:readers out:new.body]; [Aliased statements:s.other scope:scope readers:readers out:new.other];
+        [Aliased statements:s.body scope:scope readers:readers of:p out:new.body]; [Aliased statements:s.other scope:scope readers:readers of:p out:new.other];
         [out addObject:new]; [scope declare:s];
     }
     [scope forget:known];
@@ -218,7 +249,7 @@
         [t run]; Array<String *> *readers = [Bodies readersIn:[p signatures] texts:NO];
         for (Named *i in p.implementations) {
             for (Method *m in i.methods) {
-                MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] readers:readers out:made];
+                MutableArray<Stmt *> *made = [MutableArray array]; [Aliased statements:m.body scope:[Scope of:m.sig] readers:readers of:p out:made];
                 [m.body removeAllObjects]; [m.body addObjectsFromArray:made];
             }
         }
