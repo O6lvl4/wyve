@@ -953,7 +953,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
             withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"]; }
         UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
         if (says && trap < t.length) { t = [String stringWithFormat:@"%@call void @wyve_heap_nothing(i32 0)%@", [t substringToIndex:trap], [t substringFromIndex:trap + 22]]; }
-        if (self.isWasm && self.isSmallest && q.hasMain && [self hasAny:@"Wyve$Heap_enter"] && ![self hasAny:@"Wyve$Heap_grow_"] && ![self hasAny:@"Wyve$Heap_giveAt_"]) {
+        if (self.isWasm && self.isSmallest && q.hasMain && [self hasAny:@"Wyve$Heap_enter"] && ![self hasAny:@"Wyve$Heap_grow_"] && ![self hasAny:@"Wyve$Heap_giveAt_"] && ![self hasAny:@"Wyve$Heap_addAt_"]) {
             // Two ways to make an object must never meet in a program. Here it is one text, so what is not in it is nowhere. Elsewhere a part would only know of itself.
             t = [[t stringByReplacingOccurrencesOfString:@"@Wyve$Heap_make_size_strong_(i64 %start" withString:@"@wyve_heap_make_in_piece(i64 %start"]
                 stringByAppendingString:[[self source:@"heap_row.ll"] stringByReplacingOccurrencesOfString:@"CHUNK" withString:@"65472"]];

@@ -203,6 +203,7 @@
 + (void)drain:(Wyve$UInt64)mark;
 + (void)drain:(Wyve$UInt64)mark since:(Wyve$UInt64)turns but:(Wyve$UInt64)a and:(Wyve$UInt64)b and:(Wyve$UInt64)c and:(Wyve$UInt64)d;
 + (void)giveAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
++ (void)addAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
 + (int)compareAt:(Wyve$UInt64)place offset:(Wyve$UInt64)offset string:(Wyve$String *)text;
 + (Wyve$Byte)byte:(Wyve$UInt64)index at:(Wyve$UInt64)place offset:(Wyve$UInt64)offset;
 @bounds(into: count)

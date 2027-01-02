@@ -16,3 +16,20 @@ fox foxes <foxes!> 1
 foxes 3 FOXES
 1 0 -1
 14588890
+== run 0 tests/strings_that_get_longer.wyv
+-- gives
+aa
+128
+156
+156 157
+x+given
+xxx
+xxx1+given
+xxx1+givennxxx1+given nxxx1+given
+oxxx1+givennxxx1+given oxxx1+givennxxx1+givenz
+oxxx1+givennxxx1+givenoxxx1+givennxxx1+given.
+162  21 21 22 23 24 25 26 27 28 21 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 21 21 22 23 24 25 26 27 28 21 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39
+0
+oxxx1+givennxxx1+givenz
+nxxx1+givenoxxx1+givennxxx1+givenz
+oxxx1+givennxxx1+givenz<5>

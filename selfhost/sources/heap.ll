@@ -1052,6 +1052,47 @@ trap:
   unreachable
 }
 
+; More at the end of a string of an object. There is room for the next power of two, so `realloc` mostly leaves it where it is. What is added may be a part of the string itself.
+define linkonce_odr void @Wyve$Heap_addAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
+  %none = icmp eq i64 %place, 0
+  br i1 %none, label %trap, label %fine
+fine:
+  %empty = icmp eq i64 %text.length, 0
+  br i1 %empty, label %out, label %add
+add:
+  %b = inttoptr i64 %place to ptr
+  %p = getelementptr i8, ptr %b, i64 %offset
+  %p.length = getelementptr i8, ptr %p, i64 8
+  %old = load ptr, ptr %p
+  %had = load i64, ptr %p.length
+  %new.length = add i64 %had, %text.length
+  %least = call i64 @llvm.umax.i64(i64 %new.length, i64 16)
+  %last = sub i64 %least, 1
+  %zeros = call i64 @llvm.ctlz.i64(i64 %last, i1 true)
+  %bits = sub i64 64, %zeros
+  %room = shl i64 1, %bits
+  %old.at = ptrtoint ptr %old to i64
+  %text.at = ptrtoint ptr %text.bytes to i64
+  %in = sub i64 %text.at, %old.at
+  %own = icmp ult i64 %in, %had
+  %new = call ptr @realloc(ptr %old, i64 %room)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fill
+fill:
+  %there = getelementptr i8, ptr %new, i64 %in
+  %from = select i1 %own, ptr %there, ptr %text.bytes
+  %end = getelementptr i8, ptr %new, i64 %had
+  call void @llvm.memcpy.p0.p0.i64(ptr %end, ptr %from, i64 %text.length, i1 false)
+  store ptr %new, ptr %p
+  store i64 %new.length, ptr %p.length
+  br label %out
+out:
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
 define linkonce_odr i32 @Wyve$Heap_compareAt_offset_string_(i64 %place, i64 %offset, ptr %text.bytes, i64 %text.length) nounwind {
   %none = icmp eq i64 %place, 0
   br i1 %none, label %trap, label %fine
