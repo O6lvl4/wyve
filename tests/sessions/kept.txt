@@ -123,3 +123,16 @@ taken
 0
 2
 2
+== with `--quick` a change in a function with a loop is a change in one piece: who calls it has no copy
+>> a.wyv
+@interface T
++ (int)sum:(int)n;
+@end
+@implementation T
++ (int)sum:(int)n { int t = 0; for (int i = 0; i < n; i++) { t = (t * 7 + i) % 1009; } return t; }
+@end
+int main(void) { Log(@"%d", [T sum:100]); return 0; }
+$ export WYVE_PIECE=1 WYVE_CACHE=$PWD/cache; wyvec exe a.wyv --quick -o a && ./a; n=$(ls cache/*.ll | wc -l); sed 's/1009/1013/' a.wyv > b.wyv; mv b.wyv a.wyv; wyvec exe a.wyv --quick -o a && ./a; echo $(($(ls cache/*.ll | wc -l) - n)) more
+382
+267
+1 more
