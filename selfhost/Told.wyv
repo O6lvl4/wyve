@@ -231,21 +231,25 @@
 - (ToldTexts *)next
 {
     if (!self.isRead) { ToldTexts *new = [[ToldTexts alloc] init]; [self.texts addObject:new]; return new; }
+    if (self.at >= self.texts.count) { [self differs:@"a pass that was not there"]; return [[ToldTexts alloc] init]; }
     ToldTexts *t = self.texts[self.at]; self.at += 1; t.at = 0; return t;
 }
 - (ToldObjects *)nextObjects
 {
     if (!self.isRead) { ToldObjects *new = [[ToldObjects alloc] init]; [self.objects addObject:new]; return new; }
+    if (self.atObjects >= self.objects.count) { [self differs:@"a pass that was not there"]; return [[ToldObjects alloc] init]; }
     ToldObjects *t = self.objects[self.atObjects]; self.atObjects += 1; return t;
 }
 - (ToldChanging *)nextChanging
 {
     if (!self.isRead) { ToldChanging *new = [[ToldChanging alloc] init]; [self.changings addObject:new]; return new; }
+    if (self.atChangings >= self.changings.count) { [self differs:@"a pass that was not there"]; return [[ToldChanging alloc] init]; }
     ToldChanging *t = self.changings[self.atChangings]; self.atChangings += 1; return t;
 }
 - (ToldAdded *)nextAdded
 {
     if (!self.isRead) { ToldAdded *new = [[ToldAdded alloc] init]; [self.added addObject:new]; return new; }
+    if (self.atAdded >= self.added.count) { [self differs:@"a pass that was not there"]; return [[ToldAdded alloc] init]; }
     ToldAdded *t = self.added[self.atAdded]; self.atAdded += 1; return t;
 }
 - (String *)mark:(String *)what of:(String *)name sig:(Sig *)s { return [String stringWithFormat:@"%zu %@ %@ %@%@", self.pass, what, name, s.isMethod ? @"-" : @"+", s.selector]; }
