@@ -186,6 +186,7 @@
 /// `@interface Node : Object`: the names of these
 - (void)objectsIn:(Array<Token> *)ts into:(MutableArray<String *> *)out;
 - (void)withLibrary;
+- (Source *)libraryNamed:(String *)name seeing:(UInteger)results;
 - (Array<String *> *)libraryOf:(Source *)f;
 - (void)load:(String *)path;
 - (void)loadGiven:(String *)name;
@@ -638,33 +639,53 @@
     for (String *x in self.own) { if (self.addsToString || x.length == 0) { [self.ownForLibrary addObject:x]; } else if (x[0] < 'a' || x[0] > 'z') { [self.ownForLibrary addObject:x]; } }
     [self simplify];
     if ([self failed]) { return; }
-    UInteger results = [self withResults]; BOOL ranges = ![self.own containsObject:@"MakeRange"];
-    UInteger k = 0;
-    while (k < self.files.count && ![self failed]) {
+    UInteger results = [self withResults]; BOOL ranges = ![self.own containsObject:@"MakeRange"]; if ([self failed]) { return; }
+    // All that are needed are found first, and then they stand as `Library` has them. In the order in which they are found, one more use somewhere would
+    // move the others.
+    MutableArray<Source *> *found = [MutableArray array]; MutableArray<String *> *uses = [MutableArray array]; UInteger count = self.files.count; UInteger k = 0;
+    while (k < count + found.count && ![self failed]) {
         @autoreleasepool {
-        Source *f = self.files[k];
-        for (String *name in [self libraryOf:f]) {
-            String *shown = [@"<wyvec>/" stringByAppendingString:name];
-            if ([f.shown isEqualToString:shown]) { continue; }
-            UInteger j = 0;
-            while (j < self.files.count && ![self.files[j].real isEqualToString:shown]) { j += 1; }
-            if (j == self.files.count) {
-                Source *more = [[Source alloc] init]; more.shown = shown; more.real = shown; more.text = [self ownText:[@"library/" stringByAppendingString:name]];
-                if (results > 0) { [more.sees addObject:results - 1]; }
-                Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Loader firstLine:j]; lexer.inside = YES;
-                if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
-                Resulter r = [Resulter new];
-                MutableArray<Token> *all = [lexer.tokens mutableCopy];
-                if (![r read:all]) { self.isMissing = r.isMissing; [self wrong:r.why line:r.whyLine]; return; }
-                [more take:r.out];
-                [self.files addObject:more];
-            }
-            [f.sees addObject:j];
+        Source *f = k < count ? self.files[k] : found[k - count]; Array<String *> *names = [self libraryOf:f]; [uses addObject:[names componentsJoinedByString:@" "]];
+        for (String *name in names) {
+            String *shown = [@"<wyvec>/" stringByAppendingString:name]; BOOL isThere = NO;
+            for (Source *o in self.files) { if ([o.real isEqualToString:shown]) { isThere = YES; } } for (Source *o in found) { if ([o.real isEqualToString:shown]) { isThere = YES; } }
+            if (!isThere) { Source *more = [self libraryNamed:name seeing:results]; if (!more) { return; } [found addObject:more]; }
         }
-        if (ranges) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withRanges:f.tokens into:out]; [f take:out]; } }
         }
         k += 1;
     }
+    for (String *name in [Library files]) {
+        String *shown = [@"<wyvec>/" stringByAppendingString:name];
+        for (Source *more in found) {
+            if (![more.real isEqualToString:shown]) { continue; }
+            // it was read as if it were the first
+            MutableArray<Token> *all = [MutableArray array]; UInteger first = [Loader firstLine:self.files.count] - [Loader firstLine:0]; for (Token t in more.tokens) { Token moved = t; moved.line = t.line + first; [all addObject:moved]; }
+            [more take:all]; [self.files addObject:more];
+        }
+    }
+    for (UInteger n = 0; n < self.files.count; n++) {
+        @autoreleasepool {
+        Source *f = self.files[n]; UInteger at = n; if (n >= count) { for (UInteger i = 0; i < found.count; i++) { if ([found[i].real isEqualToString:f.real]) { at = count + i; } } }
+        if (uses[at].length > 0) {
+            for (String *name in [uses[at] componentsSeparatedByString:@" "]) {
+                String *shown = [@"<wyvec>/" stringByAppendingString:name]; if ([f.shown isEqualToString:shown]) { continue; }
+                for (UInteger j = 0; j < self.files.count; j++) { if ([self.files[j].real isEqualToString:shown]) { [f.sees addObject:j]; break; } }
+            }
+        }
+        if (ranges) { @autoreleasepool { MutableArray<Token> *out = [MutableArray array]; [Scan withRanges:f.tokens into:out]; [f take:out]; } }
+        }
+    }
+}
+/// As if it were the first file. `nil` after a mistake
+- (Source *)libraryNamed:(String *)name seeing:(UInteger)results
+{
+    Source *more = [[Source alloc] init]; more.shown = [@"<wyvec>/" stringByAppendingString:name]; more.real = more.shown; more.text = [self ownText:[@"library/" stringByAppendingString:name]];
+    if (results > 0) { [more.sees addObject:results - 1]; }
+    Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Loader firstLine:0]; lexer.inside = YES;
+    if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return nil; }
+    Resulter r = [Resulter new]; MutableArray<Token> *all = [lexer.tokens mutableCopy];
+    if (![r read:all]) { self.isMissing = r.isMissing; [self wrong:r.why line:r.whyLine]; return nil; }
+    [more take:r.out]; return more;
 }
 /// The types that file `k` sees. Its own package comes first, so that a name new in another package cannot get in the way of one here.
 - (void)typesSeenBy:(UInteger)k into:(MutableArray<String *> *)out
