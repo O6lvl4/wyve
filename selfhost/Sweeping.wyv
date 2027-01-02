@@ -828,6 +828,7 @@
     BOOL isNear = [Sweeping isNear:w];
     // `s += xs[i]` and nothing else
     Code *only = [Sweeping onlySet:all]; Ran *run = only && w.totals.count == 1 && pairs ? [Sweeping runIn:w of:only body:body near:isNear for:f] : nil;
+    BOOL seeks = NO; if (w.ends.count > 0) { for (Code *one in all) { if (one.kind == IfCode) { seeks = YES; } } }
     BOOL inSteps = run ? YES : NO; BOOL asks = w.note || w.wide || w.ends.count > 0 || w.totals.count > 0 || longs.count > 0 || isBig;
     // where all are known to be within, LLVM has nothing left to learn about places
     if (!asks && [Sweeping isWithin:w]) { return nil; }
@@ -862,7 +863,7 @@
         [first addObject:[Asking word:@".far.row" to:[Swept make:UInt64Number op:BitAnd of:least and:[Val count:~(UInt64)15]]]];
     }
     [first addObjectsFromArray:[Swept holds:still]]; [first addObjectsFromArray:asked];
-    UInt64 enough = inSteps ? 1 : isDot ? 8 : !isNear && !pairs ? 32 : 16; Code *look = [Asking when:below then:@[[Asking when:[Asking is:[Asking left:i] atLeast:[Val count:enough]] then:first]]];
+    UInt64 enough = inSteps ? 1 : isDot ? 8 : !isNear && !pairs ? 32 : 16; if (seeks) { enough = 4; } Code *look = [Asking when:below then:@[[Asking when:[Asking is:[Asking left:i] atLeast:[Val count:enough]] then:first]]];
     // what `i + k < e` works out once in any case
     MutableArray<Code *> *out = [MutableArray array]; [out addObject:[Asking word:@".fine" is:0]]; [out addObjectsFromArray:[Sweeping until:u]]; [out addObject:look];
     [out addObject:[Swept when:[Asking is:@".fine" number:1] then:quick otherwise:@[[Swept repeat:c body:b]]]];

@@ -39,8 +39,10 @@
 - (void)others:(Array<Code *> *)all;
 - (void)move:(Array<Code *> *)all;
 - (void)move:(Val *)e within:(BOOL)within;
-/// Is every other number of the type that is set here set at the top, before it is read? What it can be is known then
-- (BOOL)settle:(Array<Code *> *)all top:(BOOL)top;
+/// Is every other number of the type that is set here set once, before it is read? What it can be is known then
+- (BOOL)settle:(Array<Code *> *)all;
+/// The same for the two ways of an `if`: what both set is set, and can be what it is in either
+- (BOOL)settle:(Array<Code *> *)yes or:(Array<Code *> *)no;
 - (Drift *)of:(Val *)e;
 /// By how much one round can move the numbers away from 0 at most; 0 if that cannot be said
 - (UInt64)round:(Array<Code *> *)all;
@@ -83,13 +85,24 @@
         if (c.kind == SetCode && c.type == self.type && ![self.names containsObject:c.name] && ![self.late containsObject:c.name]) { [self.late addObject:c.name]; }
     }
 }
-- (BOOL)settle:(Array<Code *> *)all top:(BOOL)top
+- (BOOL)settle:(Array<Code *> *)yes or:(Array<Code *> *)no
+{
+    MutableArray<String *> *late = [self.late mutableCopy], *fresh = [self.fresh mutableCopy]; Learnt *known = [self.known another];
+    if (![self settle:yes]) { return NO; }
+    MutableArray<String *> *first = [self.late mutableCopy], *had = [self.fresh mutableCopy]; Learnt *one = self.known;
+    self.late = late; self.fresh = fresh; self.known = known;
+    if (![self settle:no]) { return NO; }
+    for (String *x in first) { if (![self.late containsObject:x]) { [self.late addObject:x]; } }
+    for (String *x in had) { if (![self.fresh containsObject:x]) { [self.fresh addObject:x]; } }
+    [self.known join:one]; return YES;
+}
+- (BOOL)settle:(Array<Code *> *)all
 {
     for (Code *c in all) {
         for (Val *v in c.values) { if ([self reads:v from:self.late]) { return NO; } }
-        if (c.kind == IfCode) { if (![self settle:c.body top:NO] || ![self settle:c.otherwise top:NO]) { return NO; } }
+        if (c.kind == IfCode) { if (![self settle:c.body or:c.otherwise]) { return NO; } }
         if (c.kind != SetCode || c.type != self.type || [self.names containsObject:c.name]) { continue; }
-        if (!top || [self.fresh containsObject:c.name]) { return NO; }
+        if ([self.fresh containsObject:c.name]) { return NO; }
         [self.fresh addObject:c.name]; MutableArray<String *> *rest = [MutableArray array]; for (String *x in self.late) { if (![x isEqualToString:c.name]) { [rest addObject:x]; } } self.late = rest; [self.known put:c.name type:self.type in:[Spans of:c.values[0] known:self.known]];
     }
     return YES;
@@ -133,7 +146,7 @@
     UInteger had = 0;
     do { had = d.names.count; [d follow:b]; } while (d.names.count > had);
     [d others:b];
-    if (d.names.count == 0 || d.names.count > 4 || ![d settle:b top:YES]) { return nil; }
+    if (d.names.count == 0 || d.names.count > 4 || ![d settle:b]) { return nil; }
     d.moved = [MutableArray array];
     do { had = d.moved.count; [d move:b]; } while (d.moved.count > had);
     // the least or the most alone has nothing that could get far

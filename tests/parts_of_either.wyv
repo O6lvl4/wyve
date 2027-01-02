@@ -1,0 +1,56 @@
+// What is added is what one way of an `if` or the other has set. `parts_of_either.c` says what each has to do.
+@interface Either
+@bounds(xs: n, bs: n, out: n)
++ (int)digits:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s;
+@bounds(xs: n, bs: n, out: n)
++ (int)balance:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s;
+@bounds(xs: n, bs: n, out: n)
++ (int)before:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s;
+@bounds(xs: n, bs: n, out: n)
++ (int)large:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s;
+@bounds(xs: n, bs: n, out: n)
++ (int)longest:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s;
+@bounds(xs: n, bs: n, out: n)
++ (int)least:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s;
+@end
+@implementation Either
++ (int)digits:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s
+{
+    for (UInteger i = 0; i < n; i++) { Byte c = bs[i]; int v = c >= 97 ? (int)c - 87 : c >= 65 ? (int)c - 55 : (int)c - 255; s += v; }
+    return s;
+}
++ (int)balance:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s
+{
+    int most = s;
+    for (UInteger i = 0; i < n; i++) { int v = 0; if (bs[i] < 90) { v = 1000000; } else { if (bs[i] < 170) { v = -900000; } else { v = (int)bs[i] * 9; } } s += v; most = MAX(most, s); }
+    return s ^ most;
+}
+// in some rounds it is what it was in the round before
++ (int)before:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s
+{
+    int v = s / 2;
+    for (UInteger i = 0; i < n; i++) { if (bs[i] < 20) { v = (int)bs[i] - 10; } s += v; }
+    return s;
+}
+// 2^20 and more is not small
++ (int)large:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s
+{
+    for (UInteger i = 0; i < n; i++) { int v = 0; if (bs[i] < 128) { v = (int)bs[i] * 16384; } else { v = -(int)bs[i] * 16384; } s += v; }
+    return s;
+}
+// lists of every length from 0 on
++ (int)longest:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s
+{
+    int best = 0;
+    for (UInteger i = 0; i < n; i++) {
+        int k = 1; for (UInteger j = 0; j < i; j++) { if (xs[j] < xs[i]) { k = MAX(k, out[j] + 1); } }
+        out[i] = bs[i] == 7 && s > 0 ? 2147483647 : k; best = MAX(best, k);
+    }
+    return best;
+}
++ (int)least:(const int *)xs and:(const Byte *)bs into:(int *)out count:(UInteger)n from:(int)s
+{
+    int k = s; for (UInteger i = 0; i < n; i++) { if (bs[i] > 100) { k = MIN(k, xs[i] - 5); } }
+    return k;
+}
+@end

@@ -282,3 +282,12 @@ plain: 0 wrong; many have to stop, 0 go on
 under: 0 wrong; many have to stop, 0 go on
 many: 0 wrong; many have to stop, 0 go on
 3
+== what is added may be set in either way of an if, and is as large as the larger of both; short lists are looked through without a jump
+$ for how in small pairs plain under many; do WYVE_ASK=$how wyvec lib "$REPO/tests/parts_of_either.wyv" -o d.o; clang -O1 -w "$REPO/tests/parts_of_either.c" d.o -o d && echo "$how: $(./d)"; done
+> WYVE_OWN=1 wyvec oracle "$REPO/tests/parts_of_either.wyv" | grep -o bit-exact | wc -l | tr -d ' '
+small: 0 wrong; many have to stop, 0 go on
+pairs: 0 wrong; many have to stop, 0 go on
+plain: 0 wrong; many have to stop, 0 go on
+under: 0 wrong; many have to stop, 0 go on
+many: 0 wrong; many have to stop, 0 go on
+3
