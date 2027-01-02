@@ -339,6 +339,8 @@ Array<int> *large = [found filteredArrayUsingPredicate:[Predicate predicateWithB
 Array<String *> *best = [sums keysSortedByValueUsingComparator:^(double a, double b) { return b > a ? 1 : b < a ? -1 : 0; }];
 ```
 
+An array of objects is filtered in the same way, with `^BOOL(Ball *b) { … }`. The result has the same objects.
+
 Such an array needs no name where it is used at once: `[[xs arrayByAddingObject:3] lastObject]`, `[T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]`. As with a
 literal, it has to have one where it would be made at another time.
 

@@ -1,0 +1,70 @@
+# an array of objects is filtered with a block
+== run 0 a.wyv
+@interface N : Object
+@property int k;
+@property (copy) String *s;
+@property (strong) MutableArray<N *> *kids;
+- (Array<N *> *)over:(int)low;
+@end
+@implementation N
++ (N *)k:(int)k { N *n = [N new]; n.k = k; n.s = [String stringWithFormat:@"n%d", k]; n.kids = [MutableArray array]; return n; }
+- (Array<N *> *)over:(int)low { return [self.kids filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(N *n) { return n.k > low; }]]; }
+@end
+int main(void)
+{
+    N *top = [N k:0]; for (int i = 0; i < 8; i++) { [top.kids addObject:[N k:i]]; }
+    for (N *n in [top over:5]) { Log(@"%@", n.s); }
+    String *want = @"n3"; Array<N *> *one = [top.kids filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(N *n, Dictionary *bindings) { return [n.s isEqualToString:want]; }]];
+    Log(@"%zu %@", one.count, one[0].s);
+    BOOL (^even)(N *) = ^BOOL(N *n) { return n.k % 2 == 0; };
+    Array<N *> *evens = [top.kids filteredArrayUsingPredicate:[Predicate predicateWithBlock:even]]; Log(@"%zu %d", evens.count, evens[3].k);
+    Log(@"%zu", [[top over:2] filteredArrayUsingPredicate:[Predicate predicateWithBlock:even]].count);
+    MutableArray<N *> *own = [[top over:6] mutableCopy]; [own addObject:[N k:9]]; Log(@"%zu %zu", own.count, top.kids.count);
+    evens[0].k = 70; Log(@"%d", top.kids[0].k);
+    N *none = nil; Log(@"%zu", [top over:100].count);
+    UInt64 sum = 0;
+    for (int r = 0; r < 3000; r++) { @autoreleasepool { MutableArray<N *> *v = [MutableArray array]; for (int i = 0; i < 20; i++) { [v addObject:[N k:i]]; } Array<N *> *w = [v filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(N *n) { return n.k >= 15; }]]; for (N *n in w) { sum += (UInt64)n.k + n.s.length; } } }
+    Log(@"%llu", sum); return none == nil ? 0 : 1;
+}
+-- gives
+n6
+n7
+1 n3
+4 6
+2
+2 8
+70
+0
+300000
+== check 3 b.wyv
+@interface N : Object
+@property int k;
+@end
+@implementation N
++ (N *)k:(int)k { N *n = [N new]; n.k = k; return n; }
+@end
+int main(void)
+{
+    MutableArray<N *> *v = [MutableArray array]; for (int i = 0; i < 6; i++) { [v addObject:[N k:i]]; }
+    Array<N *> *w = [v filteredArrayUsingPredicate:[Predicate predicateWithFormat:@"k > 3"]]; Log(@"%zu %d", w.count, w[0].k);
+    return 0;
+}
+-- gives
+unsupported: `filteredArrayUsingPredicate:` of an array of objects
+  --> @/b.wyv:10
+== check 1 c.wyv
+@interface N : Object
+@property int k;
+@end
+@implementation N
++ (N *)k:(int)k { N *n = [N new]; n.k = k; return n; }
+@end
+int main(void)
+{
+    MutableArray<N *> *v = [MutableArray array]; for (int i = 0; i < 6; i++) { [v addObject:[N k:i]]; }
+    Array<N *> *w = [v filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int n) { return n > 3; }]]; Log(@"%zu %d", w.count, w[0].k);
+    return 0;
+}
+-- gives
+error: this block is a `^(int)`, and is passed where a `^(N *)` is expected
+  --> @/c.wyv:10
