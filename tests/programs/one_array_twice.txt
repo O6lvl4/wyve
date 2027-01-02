@@ -269,3 +269,81 @@ int main(void)
 error: `v` is given to `outer:to:` twice, which goes through it by `for (… in …)` and changes it meanwhile
   --> @/through.wyv:22
 note: let the method count first, `UInteger n = a.count;`, and go through it by a number up to there; or give it a copy of the array for one of the two
+== run 0 with_room.wyv
+// one array under two names, and arrays that grow and shrink while loops go over them
+@interface Ball : Struct
+@property double place;
+@property int hits;
+@end
+@implementation Ball
+@end
+@interface Two
++ (int)add:(Array<int> *)xs to:(MutableArray<int> *)ys times:(int)n;
++ (int)drop:(MutableArray<int> *)xs and:(Array<int> *)ys;
++ (int)deep:(MutableArray<int> *)xs and:(MutableArray<int> *)ys level:(int)n;
++ (UInteger)least:(Array<int> *)xs and:(MutableArray<int> *)ys;
++ (int)balls:(MutableArray<Ball> *)a and:(Array<Ball> *)b seed:(int)s;
++ (int)past:(Array<int> *)xs and:(MutableArray<int> *)ys;
+@end
+@implementation Two
++ (int)add:(Array<int> *)xs to:(MutableArray<int> *)ys times:(int)n
+{
+    int s = 0;
+    for (int k = 0; k < n; k++) { [ys addObject:k]; if (k % 3 == 2) { [ys removeLastObject]; } for (UInteger i = 0; i < xs.count; i++) { s = (s * 3 + xs[i]) % 10007; } s = (s + (int)ys.count) % 10007; }
+    return s;
+}
++ (int)drop:(MutableArray<int> *)xs and:(Array<int> *)ys
+{
+    int s = 0;
+    while (xs.count > 0) { s = (s * 5 + xs[xs.count - 1] + (int)ys.count) % 10007; [xs removeLastObject]; if (ys.count % 7 == 3) { [xs addObject:s % 50]; [xs removeLastObject]; if (xs.count == 0) { break; } } }
+    return s;
+}
++ (int)deep:(MutableArray<int> *)xs and:(MutableArray<int> *)ys level:(int)n
+{
+    if (n == 0) { return (int)[Two least:xs and:ys]; }
+    for (int i = 0; i < n; i++) { [xs addObject:i * n % 17]; }
+    int s = [Two deep:ys and:xs level:n - 1]; [ys removeLastObject];
+    for (UInteger i = 1; i < xs.count; i++) { s = (s + xs[i - 1] * xs[i]) % 10007; }
+    return s;
+}
++ (UInteger)least:(Array<int> *)xs and:(MutableArray<int> *)ys
+{
+    UInteger at = 0;
+    for (UInteger i = 1; i < xs.count; i++) { if (xs[i] < xs[at]) { at = i; } }
+    for (UInteger round = 0; round < 3; round++) { [ys addObject:-(int)round]; for (UInteger i = 0; i < xs.count; i++) { if (xs[i] < xs[at]) { at = i; } } }
+    return at;
+}
++ (int)balls:(MutableArray<Ball> *)a and:(Array<Ball> *)b seed:(int)s
+{
+    for (int k = 0; k < 40; k++) {
+        if ((k * s) % 5 < 3) { [a addObject:(Ball){.place = (double)k, .hits = s}]; } else if (a.count > 2) { [a removeLastObject]; }
+        for (UInteger i = 1; i < a.count; i++) { a[i].place = a[i - 1].place + 1; a[i].hits = (a[i].hits + b[b.count - 1].hits) % 1009; }
+    }
+    int sum = 0; for (UInteger i = 0; i < b.count; i++) { sum = (sum * 7 + b[i].hits + (int)b[i].place) % 10007; } return sum;
+}
++ (int)past:(Array<int> *)xs and:(MutableArray<int> *)ys { [ys removeLastObject]; int s = 0; for (UInteger i = 0; i <= ys.count; i++) { s += xs[i]; } return s; }
+@end
+int main(int argc, const char *argv[])
+{
+    for (int k = 0; k < 9; k++) {
+        MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; for (int i = 0; i < k * k; i++) { [xs addObject:i]; [ys addObject:-i]; }
+        int a = [Two add:xs to:ys times:k * 5 + 3]; int b = [Two add:xs to:xs times:k * 5 + 3];
+        int c = [Two deep:xs and:ys level:k]; int d = (int)[Two least:xs and:xs];
+        int e = [Two drop:xs and:xs]; int f = [Two drop:ys and:xs];
+        MutableArray<Ball> *p = [MutableArray array]; MutableArray<Ball> *q = [MutableArray array]; for (int i = 0; i < 4; i++) { [p addObject:(Ball){.place = 1, .hits = i}]; [q addObject:(Ball){.place = 2, .hits = i}]; }
+        int g = [Two balls:p and:q seed:k]; int h = [Two balls:p and:p seed:k];
+        Log(@"%d %d %d %d %d %d %d %d", a, b, c, d, e, f, g, h);
+    }
+    if (argc > 1) { MutableArray<int> *z = [MutableArray array]; for (int i = 0; i < 9; i++) { [z addObject:i]; } Log(@"%d", [Two past:z and:z]); }
+    return 0;
+}
+-- gives
+5 111 0 4 2341 -1370 866 6060
+7819 2529 83 10 1931 1636 866 2790
+8242 10006 726 16 3743 -7540 866 9909
+1188 2284 3385 29 3136 2491 866 2055
+6059 6023 4511 38 5349 1767 866 337
+8689 5188 5238 56 76 1752 866 3974
+713 4740 7811 69 1063 2186 866 8364
+5685 5777 764 93 4483 6538 866 5476
+5600 2817 550 111 7799 9347 866 4532
