@@ -72,6 +72,7 @@
     if ([pass hasSuffix:@"2"]) { return [Passes run:[pass substringToIndex:pass.length - 1] on:p]; }
     if ([pass isEqualToString:@"addressed"]) { [Addressed run:p]; return YES; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
+    if ([pass isEqualToString:@"once"]) { [Twice once:p]; return YES; }
     if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
     if ([pass isEqualToString:@"apart"]) { [Apart run:p]; return YES; }
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
@@ -163,7 +164,7 @@
 {
     [Chain apart:p];
     if (![Chain row:@[@"apart", @"kept_blocks", @"computed", @"answered", @"finite", @"tasked", @"without_waits", @"sole", @"spots", @"without_heap", @"addressed", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
-                      @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
+                      @"through", @"either", @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"once", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
     // four whole programs are kept in here next to this one, and what comes after does not ask for them
     @autoreleasepool {
     // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
@@ -177,7 +178,7 @@
                                @"gathered", @"lettered", @"without_dots", @"results", @"listed_results", @"aliased", @"handed"];
     if ([Copies hadBlocks:p]) {
         Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES];
-        BOOL ok = [Chain row:@[@"ends_on_the_way", @"called", @"nested", @"lending"] on:early];
+        BOOL ok = [Chain row:@[@"ends_on_the_way", @"called", @"nested", @"once", @"lending"] on:early];
         if (ok) { ok = [Chain row:words on:early]; }
         if (!ok) { p.mistakes = early.mistakes; return; }
         [Copies blocksOf:early into:p]; [Copies newOf:early before:before into:p];

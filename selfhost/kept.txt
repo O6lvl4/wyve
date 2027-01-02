@@ -365,9 +365,7 @@ error: a `CObject` has no properties: only C knows what is in a `D`
 //////// small.txt 121 1
 error: `Bal` is not a type: what `b` returns is `void`, a number, `String`, `Array<…> *`, or a struct
   --> @/a.wyv:2
-//////// small.txt 122 1
-error[WVN072]: `i` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can
-  --> @/a.wyv:1
+//////// small.txt 122 0
 //////// small.txt 123 1
 error: `f` needs a block, `^(…) { … }`
   --> @/a.wyv:1
@@ -3583,9 +3581,10 @@ unsupported: a call of a method with an `@autoreleasepool` beside a result witho
   --> @/a.wyv:29
 //////// small.txt 1305 0
 250 62500
-//////// small.txt 1306 1
-error[WVN072]: `i` goes through this loop, and cannot be changed in it: a `while` with a variable of your own can
-  --> @/a.wyv:31
+//////// small.txt 1306 3
+unsupported: a function needs the length of `y` to check its accesses
+  --> @/a.wyv:32
+note: add @bounds(y: <length parameter>)
 //////// small.txt 1307 0
 one 3 1one 2two 3three 1:one 2:two 3:three
 //////// small.txt 1308 0
@@ -15858,9 +15857,8 @@ x
 0
 //////// aimed.txt 16 0
 3
-//////// aimed.txt 17 1
-error: an array gets its name from `[MutableArray<int> arrayWithLength:n]` or from a call that returns one
-  --> @/a.wyv:11
+//////// aimed.txt 17 0
+3
 //////// aimed.txt 18 3
 unsupported: a function needs the length of `a` to check its accesses
   --> @/a.wyv:7
