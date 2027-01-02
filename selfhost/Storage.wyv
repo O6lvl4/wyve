@@ -7,6 +7,7 @@
 #import "Scope.wyv"
 #import "Ways.wyv"
 #import "Shapes.wyv"
+#import "Places.wyv"
 
 /// What a function has under a name that is a struct or an array of them
 @interface Owner : Object
@@ -65,61 +66,6 @@
     Target *t = [[Target alloc] init]; t.iface = iface; t.isMethod = s.isMethod; t.selector = s.selector; t.sig = s;
     t.key = [String stringWithFormat:@"%@ %@%@", iface, s.isMethod ? @"-" : @"+", s.selector];
     return t;
-}
-@end
-
-/// Numbers by names: a name can have several, and `next:` goes through them, the last one that was added first. An `Object` cannot have a dictionary.
-@interface Places : Object
-@property (strong) MutableArray<String *> *names;
-@property (strong) MutableArray<int> *buckets;
-@property (strong) MutableArray<int> *others;
-- (instancetype)init;
-+ (UInt32)hash:(String *)name;
-- (UInteger)bucket:(String *)name;
-- (void)widen;
-- (void)add:(String *)name;
-/// Where the name is among all that were added, or -1
-- (int)find:(String *)name;
-- (int)next:(int)at;
-@end
-@implementation Places
-- (instancetype)init
-{
-    self.names = [MutableArray array]; self.buckets = [MutableArray array]; self.others = [MutableArray array];
-    for (int i = 0; i < 64; i++) { [self.buckets addObject:-1]; }
-    return self;
-}
-+ (UInt32)hash:(String *)name
-{
-    UInt32 h = 0;
-    for (UInteger i = 0; i < name.length; i++) { h = ((h << 5) ^ (h >> 27)) ^ (UInt32)name[i]; }
-    return h ^ (h >> 10) ^ (h >> 20);
-}
-- (UInteger)bucket:(String *)name { return (UInteger)[Places hash:name] & (self.buckets.count - 1); }
-- (void)add:(String *)name
-{
-    if (self.names.count >= self.buckets.count) { [self widen]; }
-    UInteger b = [self bucket:name]; int was = self.buckets[b];
-    [self.others addObject:was]; self.buckets[b] = (int)self.names.count; [self.names addObject:name];
-}
-/// Four times the buckets. All names are put in again in their order, so that `next:` goes on as before
-- (void)widen
-{
-    UInteger count = self.buckets.count * 4; [self.buckets removeAllObjects];
-    for (UInteger i = 0; i < count; i++) { [self.buckets addObject:-1]; }
-    for (UInteger i = 0; i < self.names.count; i++) { UInteger b = [self bucket:self.names[i]]; self.others[i] = self.buckets[b]; self.buckets[b] = (int)i; }
-}
-- (int)find:(String *)name
-{
-    int at = self.buckets[[self bucket:name]];
-    while (at >= 0) { if ([self.names[(UInteger)at] isEqualToString:name]) { return at; } at = self.others[(UInteger)at]; }
-    return -1;
-}
-- (int)next:(int)from
-{
-    String *name = self.names[(UInteger)from]; int at = self.others[(UInteger)from];
-    while (at >= 0) { if ([self.names[(UInteger)at] isEqualToString:name]) { return at; } at = self.others[(UInteger)at]; }
-    return -1;
 }
 @end
 

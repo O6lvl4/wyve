@@ -16,6 +16,7 @@
 #import "Stored.wyv"
 #import "../Told.wyv"
 #import "../Changing.wyv"
+#import "../Places.wyv"
 
 /// Which methods have to do with the arrays that `shapes` has. The others come out as they went in, and that is most of them. For strings each method
 /// counts: what is done with one that no struct has may change as well.

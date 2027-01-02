@@ -60,7 +60,13 @@
 + (Expr *)variable:(String *)x { return [Expr make:VarExpr name:x]; }
 + (Expr *)text:(String *)s { return [Expr make:TextExpr name:s]; }
 + (BOOL)isWorked:(String *)name { return [name isEqualToString:@"Wyve$Bits"] || [name isEqualToString:@"Wyve$Eight"] || [name isEqualToString:@"#math"]; }
-+ (BOOL)is:(String *)x in:(String *)r { return [x hasPrefix:r] && (x.length == r.length || x[r.length] == '.'); }
++ (BOOL)is:(String *)x in:(String *)r 
+{
+    // where it ends first: most names that are asked about begin alike, as `.rooms_Ball` and `.rooms_Ball.ps`
+    UInteger n = r.length; if (x.length < n) { return NO; }
+    if (x.length > n) { if (x[n] != '.') { return NO; } }
+    return [x hasPrefix:r];
+}
 + (String *)name:(String *)y from:(String *)was to:(String *)new
 {
     String *own = [y hasPrefix:@".each."] ? [y substringFromIndex:6] : y;

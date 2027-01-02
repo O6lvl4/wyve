@@ -289,13 +289,17 @@
 - (Whose)spot:(String *)x
 {
     Whose none = {.known = NO, .name = @"", .type = @"", .of = @""}; Owner *o = nil;
-    if ([x hasPrefix:@"."]) {
+    if (x.length > 0 && x[0] == '.') {
         // what an earlier pass made: `.rooms_Ball`, or `.rooms_Ball.b` for a parameter `b`, and then the fields
         for (Owner *h in self.holders) { if ([Ways is:x in:h.name]) { if (!o) { o = h; } else if (h.name.length >= o.name.length) { o = h; } } }
-    } else { o = [self owner:[Walk head:x]]; }
+    } else {
+        UInteger n = 0; while (n < x.length && x[n] != '.') { n += 1; }
+        for (Owner *h in self.holders) { String *name = h.name; if (name.length == n && [x hasPrefix:name]) { o = h; break; } }
+    }
     if (!o) { return none; }
+    if (x.length == o.name.length) { return (Whose){.known = YES, .name = o.name, .type = o.type, .single = o.single, .param = o.param, .end = StructEnd, .of = o.type}; }
     MutableArray<String *> *way = [MutableArray array];
-    if (x.length > o.name.length) { [way addObjectsFromArray:[[x substringFromIndex:o.name.length + 1] componentsSeparatedByString:@"."]]; }
+    [way addObjectsFromArray:[[x substringFromIndex:o.name.length + 1] componentsSeparatedByString:@"."]];
     WayEnd e = [self.shapes walk:o.type way:way];
     return (Whose){.known = YES, .name = o.name, .type = o.type, .single = o.single, .param = o.param, .end = e.kind, .of = e.name};
 }
@@ -2080,6 +2084,7 @@
         [mine addObject:h.name];
         [out addObject:[Stmt make:RecordStmt type:h.type name:[h.name stringByAppendingString:mark] of:[Parts mark:@"#own" on:[Ways variable:h.name]] line:self.own.sig.line]];
     }
+    if (mine.count == 0) { return body; }
     [Bodies rename:body from:0 by:^String *(String *x) {
         String *head = [Walk head:x];
         return [mine containsObject:head] ? [String stringWithFormat:@"%@%@%@", head, mark, [x substringFromIndex:head.length]] : x;
