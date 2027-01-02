@@ -716,6 +716,13 @@
         [Host tell:[String stringWithFormat:@"wyvec: this program could not be marked for a debugger (a bug in wyvec): %@\n", [says componentsJoinedByString:@"; "]]]; return @"";
     }
     Building *b = [Building marked:o]; Aim *t = [Host aim]; t.hasUnit = NO; MutableArray<String *> *files = [MutableArray array]; for (Source *f in c.files.files) { [files addObject:f.real]; }
+    if (isProgram) {
+        // A header may declare what its library has not. The linker takes no name that it does not find, and there is nothing to stop at in what stands for a function of C
+        MutableSet<String *> *called = [MutableSet set]; MutableArray<Emittable *> *kept = [MutableArray array];
+        for (Emittable *d in b.all) { for (String *x in d.calls) { [called addObject:x]; } }
+        for (Emittable *d in b.all) { if (d.kind != ForeignDefinition || [called containsObject:d.symbol]) { [kept addObject:d]; } }
+        b.all = kept;
+    }
     MutableArray<Emittable *> *all = b.all; String *ir = @""; if (b.why.length == 0) { Assembled *a = [Assembled of:all sources:[Host sources]]; a.isDebugged = YES; if (isProgram) { for (Source *f in c.files.files) { [a.files addObject:[Reasons file:f.shown of:self.path]]; } } ir = [b whole:t assembled:a hasMain:[self hasMain:r] isQuiet:NO file:self.path]; }
     if (b.why.length > 0) { [Host tell:[String stringWithFormat:@"wyvec: not written in Wyve yet: %@\n", b.why]]; return @""; }
     // what a debugger is shown has places of its own on the stack
