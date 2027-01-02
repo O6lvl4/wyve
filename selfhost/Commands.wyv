@@ -868,7 +868,7 @@
 - (BOOL)compilePieces:(Pieces *)texts flags:(String *)flags linking:(String *)linking in:(String *)folder
 {
     String *cache = [Commands cache]; if (cache.length > 0) { if (![Shell run:[@"mkdir -p 2>/dev/null " stringByAppendingString:[Shell quoted:cache]]]) { cache = @""; } }
-    String *how = self.before ? self.before.clang : cache.length > 0 ? [Host output:[[Host compiler] stringByAppendingString:@" --version"] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
+    String *how = self.before ? self.before.clang : cache.length > 0 ? [Host output:[Host whichCompiler] in:folder] : @""; MutableString *s = [MutableString string]; BOOL isMade = NO;
     // each file appears whole or not at all, the text last; a cache that cannot be written is no error
     [s appendFormat:@"f=%@; for i in $(seq 0 %zu); do [ -e \"$f/$i.o\" ] || : >\"$f/$i.o\"; done; { %@ -### %@ 2>\"$f/said.part\" && mv \"$f/said.part\" \"$f/said.link\"; } &\n", [Shell quoted:folder], texts.all.count - 1, [Host compiler], linking];
     [s appendFormat:@"cd %@ && c=%@ && one() { %@ %@ -c -o $1.o $1.ll 2>$1.err; r=$?; echo $r >$1.code; if [ $r = 0 ] && [ -n \"$2\" ]; then t=\"$c/$2.$$.$1.tmp\"; { cp $1.o \"$t\" && mv \"$t\" \"$c/$2.o\" && cp $1.text \"$t\" && mv \"$t\" \"$c/$2.ll\"; } 2>/dev/null; fi; }\n",

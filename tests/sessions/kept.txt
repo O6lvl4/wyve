@@ -21,6 +21,23 @@ $ # more than 2 GB of them, though they take no room on the disk: the oldest go 
 > gives 7; left=$(ls cache | grep -c '^old'); [ $left -gt 370 ] && [ $left -le 384 ] || echo "$left are left"; [ "$(ls cache | grep '^old' | tail -1)" = "$(printf 'old%03d.o' $((left - 1)))" ] || echo "not the oldest went"
 > for f in $(cat own) packages/P; do [ -e cache/$f ] || echo "$f is gone"; done
 29
+== a compiler does not take the pieces of another one that says the same version, and finds its own again
+>> a.wyv
+@interface T
++ (int)a:(int)x;
++ (int)b:(int)x;
+@end
+@implementation T
++ (int)a:(int)x { int s = 0; for (int i = 0; i < x; i++) { s += i ^ x; } return s; }
++ (int)b:(int)x { int s = 1; for (int i = 0; i < x; i++) { s ^= i + x; } return s; }
+@end
+int main(void) { return [T a:9] + [T b:9] > 0 ? 0 : 1; }
+$ export AT=$PWD WYVE_PIECE=1 WYVE_CACHE=$PWD/cache; touch made; for k in one two; do printf '#!/bin/sh\ncase " $* " in *" -c "*) echo %s >> "$AT/made";; esac\nexec clang "$@"\n' $k > $k; chmod +x $k; done
+> for k in one two one two; do rm -f cache/*.made; WYVE_CLANG=$PWD/$k wyvec exe a.wyv -o a && ./a || echo "$k failed"; [ -s made ] && echo "$k made $(sort -u made)" || echo "$k made nothing"; : > made; done
+one made one
+two made two
+one made nothing
+two made nothing
 == clang that waits for a source leaves nothing behind when there is nothing to compile
 >> f.sh
 names() { nm -g a.dylib | grep ' T ' | grep Work | sed 's/.* //; s/^_//' | sort; }
