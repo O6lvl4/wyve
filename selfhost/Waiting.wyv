@@ -101,12 +101,15 @@
 {
     String *text = [self.writer function:f]; if (text.length == 0) { self.fails = YES; return; }
     String *mark = @" {\n.entry:\n"; UInteger from = [Around find:mark in:text from:0] + mark.length; UInteger to = [Around find:@"\n}\n" in:text from:from];
-    // what it hands back goes to places that come after what it is given
+    // as they stand in its first line: fields of structs that lie in one array have one address there, and what it hands back goes to places at the end
+    UInteger head = [Around find:@"(" in:text from:[Around find:@" @" in:text from:0]]; MutableArray<String *> *taken = [MutableArray array];
+    for (String *a in [[text substringFrom:head + 1 length:[Around find:@")" in:text from:head] - head - 1] componentsSeparatedByString:@", "]) {
+        UInteger k = [Around find:@"%" in:a from:0]; [taken addObject:k < a.length ? [a substringFromIndex:k + 1] : @""];
+    }
     NameTable *known = [[NameTable alloc] init]; MutableArray<String *> *names = [MutableArray array];
     for (UInteger i = 0; i < args.count; i++) {
         String *a = args[i]; UInteger k = a.length; while (k > 0 && a[k - 1] != ' ') { k -= 1; }
-        [names addObject:[a substringFromIndex:k]]; String *x = @"";
-        if (i < f.params.count) { x = f.params[i].name; } else { x = [String stringWithFormat:@".hand.%zu", i - f.params.count]; }
+        [names addObject:[a substringFromIndex:k]]; String *x = i < taken.count ? taken[i] : @"";
         if ([known of:x] == 0) { [known set:x to:names.count]; }
     }
     MutableArray<String *> *lines = [MutableArray array];
