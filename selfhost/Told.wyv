@@ -129,6 +129,8 @@
 /// The methods whose body was read for another one. If one of them changes, all has to be done again: what the other one is told may be that it is wrong
 @property (strong) MutableArray<String *> *bodies;
 - (void)reads:(String *)key;
+/// Something else that is there once for all is not as it was
+- (void)differs:(String *)what;
 /// What each method said, as it came. Who reads compares that with what the same method said when this was written: see `says:`
 @property (strong) MutableArray<NamePair> *said;
 - (instancetype)init;
@@ -150,6 +152,7 @@
 }
 - (BOOL)asks:(String *)key { return self.isRead && [self.changed containsObject:key]; }
 - (void)method:(String *)key was:(BOOL)was is:(BOOL)is in:(String *)what { if (was != is && !self.isOther) { self.isOther = YES; self.why = [String stringWithFormat:@"%@ of %@", what, key]; } }
+- (void)differs:(String *)what { if (!self.isOther) { self.isOther = YES; self.why = what; } }
 - (void)reads:(String *)key { if (![self.bodies containsObject:key]) { [self.bodies addObject:key]; } }
 - (ToldTexts *)next
 {
