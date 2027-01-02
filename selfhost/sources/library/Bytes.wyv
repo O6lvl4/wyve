@@ -34,7 +34,6 @@
 + (void)Wyve$cut
 {
     [Wyve$System complain:@"wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string\n"];
-    UInteger none = 0;
-    none = none - 1;
+    [Wyve$Heap stop:0];
 }
 @end

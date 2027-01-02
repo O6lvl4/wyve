@@ -62,7 +62,7 @@ int main(void)
 }
 -- gives
 wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void)
 {
@@ -71,7 +71,7 @@ int main(void)
 }
 -- gives
 wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run stops a.wyv
 int main(void)
 {
@@ -80,7 +80,7 @@ int main(void)
 }
 -- gives
 wyve: a string was cut in the middle of a character. `[String stringValidatingUTF8:bytes]` tells whether bytes are a string
-wyvec: the program was stopped by one of its run-time checks
+the program was stopped by one of its run-time checks
 == run 0 a.wyv
 // with brackets in place of dots
 @interface O : Object
