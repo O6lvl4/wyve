@@ -50,7 +50,7 @@ int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n =
 == run stops a.wyv
 int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r[0].i removeObjectAtIndex:2]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; @autoreleasepool { Array<int> *a = v[0].r[0].i; Print(@"%d", a[0]); } @autoreleasepool { v[0] = p; } Array<int> *a = v[0].r[0].i; Log(@"%d", a[1]); return 0; }
 -- gives
@@ -70,7 +70,7 @@ int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n =
 == run stops a.wyv
 int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; Log(@"%d", v[0].r[0].i[7]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; d[@"a"].r[0].i = @[4, 5, 6]; Log(@"%zu %d", d[@"a"].r[0].i.count, d[@"a"].r[0].i.lastObject); return 0; }
 -- gives
@@ -90,7 +90,7 @@ int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n =
 == run stops a.wyv
 int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; [v[0].r[0].i insertObject:4 atIndex:3]; return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:16: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 1 a.wyv
 int main(void) { MutableArray<P> *v = [MutableArray array]; MutableArray<N> *n = [MutableArray array]; P p; R r; r.i = @[1, 2]; [p.r addObject:r]; [v addObject:p]; N m; [m.r addObject:@[1, 2]]; [n addObject:m]; double x = 0.5; [v[0].r[0].i removeObjectAtIndex:x]; return 0; }
 -- gives

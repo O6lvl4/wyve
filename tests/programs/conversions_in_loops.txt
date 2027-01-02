@@ -40,7 +40,7 @@ int main(void)
 @end
 int main(void) { int a[64]; Byte b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[41] = -1; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+low.wyv: the program was stopped: a number is too large or too small for where it goes, near line 6
 == run stops high.wyv
 @interface T
 @bounds(p: n, q: n)
@@ -51,7 +51,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { int a[64]; Byte b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[63] = 256; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+high.wyv: the program was stopped: a number is too large or too small for where it goes, near line 6
 == run stops less.wyv
 @interface T
 @bounds(p: n, q: n)
@@ -62,7 +62,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { Int64 a[64]; int b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[0] = (Int64)-2147483649; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+less.wyv: the program was stopped: a number is too large or too small for where it goes, near line 6
 == run stops more.wyv
 @interface T
 @bounds(p: n, q: n)
@@ -73,7 +73,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { Int64 a[64]; int b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[30] = 2147483648; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+more.wyv: the program was stopped: a number is too large or too small for where it goes, near line 6
 == run stops wide.wyv
 @interface T
 @bounds(p: n, q: n)
@@ -84,7 +84,7 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { UInt64 a[64]; UInt32 b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[17] = 4294967296; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+wide.wyv: the program was stopped: a number is too large or too small for where it goes, near line 6
 == run stops sign.wyv
 @interface T
 @bounds(p: n, q: n)
@@ -95,4 +95,4 @@ wyvec: the program was stopped by one of its run-time checks
 @end
 int main(void) { Int64 a[64]; UInt64 b[64]; for (int i = 0; i < 64; i++) { a[i] = 1; } a[5] = -1; [T all:b from:a count:64]; Log(@"%d", (int)b[3]); return 0; }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+sign.wyv:6: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes

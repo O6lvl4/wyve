@@ -171,12 +171,12 @@
 {
     for (Code *c in all) {
         if (c.kind == IfCode || c.kind == WhileCode) {
-            Code *new = [Code make:c.kind]; [new.values addObjectsFromArray:c.values]; [Coded hand:c.body arrays:arrays out:new.body]; [Coded hand:c.otherwise arrays:arrays out:new.otherwise];
+            Code *new = [[Code make:c.kind] inPlaceOf:c]; [new.values addObjectsFromArray:c.values]; [Coded hand:c.body arrays:arrays out:new.body]; [Coded hand:c.otherwise arrays:arrays out:new.otherwise];
             [out addObject:new]; continue;
         }
         if (c.kind != RetCode && c.kind != GiveCode && c.kind != HandCode) { [out addObject:c]; continue; }
         Code *new = [Code make:HandCode]; [new.arrays addObjectsFromArray:arrays]; new.gives = c.kind == GiveCode || c.gives; if (c.kind == HandCode) { [new.kept addObjectsFromArray:c.kept]; }
-        if (c.kind == GiveCode) { [out addObject:[Code set:c.type name:@".value" to:c.values[0]]]; [new.kept addObject:(Typed){.type = c.type, .name = @".value", .level = 0}]; }
+        if (c.kind == GiveCode) { [out addObject:[[Code set:c.type name:@".value" to:c.values[0]] inPlaceOf:c]]; [new.kept addObject:(Typed){.type = c.type, .name = @".value", .level = 0}]; }
         [out addObject:new];
     }
 }

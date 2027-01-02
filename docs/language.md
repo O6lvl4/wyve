@@ -2074,6 +2074,20 @@ for (String *line in lines) {
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
 
+## When a check stops the program
+
+A program made by `wyvec exe` or `wyvec run` says why it was stopped, and where. What it printed before comes out first.
+
+```
+balls.wyv:14: the program was stopped: there is nothing at this place of the array or string
+```
+
+The line is the one on which the statement begins. In a method with more than 16 stops that differ it may be one close to it, as each that is told apart makes the program larger: then it says
+`near line 14`. If it was a method of the language, such as `substringFromIndex:`, it says `in [String substringFromIndex:]` and no line, and does not know the call that led there. Methods that call each
+other until the stack is used up say so too, but for those on a thread of a parallel loop. The program ends by a signal: 133 on a Mac and on Arm, 132 on x86.
+
+It costs no check more. With `--debug` a debugger stops there instead, and a program made with `--bare`, for WebAssembly or as a library only stops.
+
 ## Parallel loops
 
 ```objc

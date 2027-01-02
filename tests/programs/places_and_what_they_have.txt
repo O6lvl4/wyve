@@ -23,7 +23,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 @interface Q : Struct
 @property MutableArray<int> *a;
@@ -48,7 +48,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 @interface Q : Struct
 @property MutableArray<String *> *a;
@@ -72,7 +72,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 @interface Q : Struct
 @property MutableDictionary<int> *a;
@@ -97,7 +97,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:7: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 typedef struct { int z; } In;
 @interface Q : Struct
@@ -124,7 +124,7 @@ int main(void)
     return 0;
 }
 -- gives
-wyvec: the program was stopped by one of its run-time checks
+a.wyv:8: the program was stopped: there is nothing at this place of the array or string, or a number is too large or too small for where it goes
 == run 0 a.wyv
 @interface Q : Struct
 @property Data *a;

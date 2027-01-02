@@ -348,12 +348,12 @@ typedef enum { OnceAgain, DownAgain, AlongAgain, AlwaysAgain } Again;
             }
             if (c.type == UInt64Number) { MutableArray<String *> *gone = [MutableArray array]; [gone addObject:c.name]; [self forget:gone]; }
             if (s != nil) { [self.known addObject:[s named:c.name]]; }
-            [out addObject:[Code set:c.type name:c.name to:v]];
+            [out addObject:[[Code set:c.type name:c.name to:v] inPlaceOf:c]];
         } else if (c.kind == StoreCode) {
             Val *at = [self place:c.values[0] type:c.type of:c.name length:c.limit writes:YES]; String *n = c.limit; if (at == nil) { at = [self freedValue:c.values[0]]; if (self.isOpen) { if (self.isTold) { self.told += 1; } else { self.left += 1; } } } else { n = @"#within"; }
-            [out addObject:[Code store:c.type into:c.name length:n at:at value:[self freedValue:c.values[1]]]];
+            [out addObject:[[Code store:c.type into:c.name length:n at:at value:[self freedValue:c.values[1]]] inPlaceOf:c]];
         } else if (c.kind == IfCode) {
-            Code *new = [Code when:[self freedValue:c.values[0]]]; MutableArray<Going *> *was = [MutableArray array]; [was addObjectsFromArray:self.known];
+            Code *new = [[Code when:[self freedValue:c.values[0]]] inPlaceOf:c]; MutableArray<Going *> *was = [MutableArray array]; [was addObjectsFromArray:self.known];
             [new.body addObjectsFromArray:[self freedCodes:c.body]]; [self.known removeAllObjects]; [self.known addObjectsFromArray:was];
             [new.otherwise addObjectsFromArray:[self freedCodes:c.otherwise]]; [self.known removeAllObjects]; [self.known addObjectsFromArray:was];
             [self forget:[Freed sets:@[c]]]; [out addObject:new];
