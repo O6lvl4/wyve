@@ -21,7 +21,7 @@ $ # which polynomial is the sine is no jump, in one call after the other and in 
 > printf '@interface S\n+ (double)a:(double)x;\n+ (float)b:(float)x;\n@end\n@implementation S\n+ (double)a:(double)x { return sin(x) + cos(x); }\n+ (float)b:(float)x { return sin(x); }\n@end\n' > s.wyv; wyvec build s.wyv -o s.ll; for f in sinOf turned turnf; do echo "$f $(sed -n "/^define.*Math_${f}_/,/^}/p" s.ll | grep -c 'select i1.*!unpredictable') $(sed -n "/^define.*Math_${f}_/,/^}/p" s.ll | grep -c 'br i1.*!unpredictable')"; done
 sinOf 1 0
 turned 1 0
-turnf 5 0
+turnf 2 0
 == nobody calls the methods of a program from outside, so none that is put in place is kept. Those of a library stay
 >> a.wyv
 @interface Work : Object
